@@ -19,6 +19,17 @@ a { color:var(--accent); }
 .bulk label { display:flex; flex-direction:column; gap:.2rem; font-size:.9rem; }
 .pager { display:flex; gap:1.25rem; align-items:center; justify-content:center; margin:1rem 0; }
 .badge.scheduled { border-color:var(--accent); color:var(--accent); }
+.upload input[type=file] { display:block; width:100%; padding:1.5rem; border:2px dashed var(--line); border-radius:8px; background:var(--bg); margin-top:.35rem; }
+.media-grid { list-style:none; padding:0; display:grid; grid-template-columns:repeat(auto-fill, minmax(10rem, 1fr)); gap:.75rem; }
+.media-grid a { display:flex; flex-direction:column; gap:.35rem; padding:.5rem; background:var(--card); border:1px solid var(--line); border-radius:8px; text-decoration:none; color:var(--text); font-size:.85rem; overflow-wrap:anywhere; }
+.media-grid img { width:100%; aspect-ratio:4/3; object-fit:cover; border-radius:4px; background:var(--bg); }
+.media-large { max-width:100%; max-height:24rem; display:block; margin:0 auto 1rem; border-radius:6px; }
+.badge.low { background:transparent; color:var(--danger); border:1px solid currentColor; }
+.notice { padding:.6rem .9rem; border-left:4px solid var(--accent); background:var(--card); border-radius:4px; }
+.media-picker { max-width:48rem; width:90vw; border:1px solid var(--line); border-radius:10px; background:var(--card); color:var(--text); }
+.media-picker ul { list-style:none; padding:0; display:grid; grid-template-columns:repeat(auto-fill, minmax(8rem, 1fr)); gap:.5rem; max-height:60vh; overflow:auto; }
+.media-picker button.pick { display:flex; flex-direction:column; gap:.25rem; width:100%; padding:.35rem; font-size:.8rem; text-align:left; }
+.media-picker img { width:100%; aspect-ratio:4/3; object-fit:cover; }
 .field.color .swatch-row { display:flex; align-items:center; gap:.75rem; flex-wrap:wrap; }
 .field.color input[type=color] { width:3rem; height:2.25rem; padding:.1rem; border:1px solid var(--line); border-radius:6px; background:var(--card); }
 label.inline { display:inline-flex; align-items:center; gap:.35rem; font-weight:400; }

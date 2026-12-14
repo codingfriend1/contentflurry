@@ -136,4 +136,7 @@ export const migrations: readonly string[] = [
   );
   CREATE INDEX schedules_due ON schedules (publish_at);
   `,
+  `
+  ALTER TABLE media ADD COLUMN caption TEXT NOT NULL DEFAULT '';
+  `,
 ];
