@@ -19,6 +19,15 @@ a { color:var(--accent); }
 .bulk label { display:flex; flex-direction:column; gap:.2rem; font-size:.9rem; }
 .pager { display:flex; gap:1.25rem; align-items:center; justify-content:center; margin:1rem 0; }
 .badge.scheduled { border-color:var(--accent); color:var(--accent); }
+.field.color .swatch-row { display:flex; align-items:center; gap:.75rem; flex-wrap:wrap; }
+.field.color input[type=color] { width:3rem; height:2.25rem; padding:.1rem; border:1px solid var(--line); border-radius:6px; background:var(--card); }
+label.inline { display:inline-flex; align-items:center; gap:.35rem; font-weight:400; }
+.design-preview { grid-column:1 / -1; }
+.design-preview iframe { width:100%; height:38rem; border:1px solid var(--line); border-radius:8px; background:#fff; }
+.contrast { list-style:none; padding:0; margin:0 0 .75rem; display:grid; gap:.35rem; }
+.contrast li::before { display:inline-block; width:1.25rem; font-weight:700; }
+.contrast li.ok::before { content:"✓"; color:var(--ok); }
+.contrast li.low::before { content:"!"; color:var(--danger); }
 .menu table { width:100%; border-collapse:collapse; }
 .menu th { text-align:left; font-size:.85rem; font-weight:600; padding:.25rem .35rem; }
 .menu td { padding:.25rem .35rem; vertical-align:middle; position:relative; }

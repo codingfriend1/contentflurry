@@ -3,14 +3,19 @@ import {
   type Broker,
   ContentFlurryError,
   checkToken,
+  contrastRatio,
   type Data,
   type Doc,
+  designColors,
+  designCss,
   docToMarkdown,
   isContentFlurryError,
   markdownToDoc,
+  normalizeHex,
   type Principal,
   sign,
   signedToken,
+  themeColorDefaults,
 } from "@contentflurry/core";
 import { type ImportReport, importWordPress } from "@contentflurry/import-wordpress";
 import type { PluginHost } from "@contentflurry/plugins";
@@ -51,6 +56,8 @@ export interface AdminOptions {
   pluginHasFolder?: (name: string) => boolean;
   /** Renders theme versions that aren't live, for the Theme page's previews. */
   themes?: ThemePreviews;
+  /** The live site, so the Design page can preview colors and fonts before they're saved. */
+  site?: { render(path: string): Promise<{ status: number; html?: string }>; css(): string };
   clock?: () => number;
 }
 
@@ -569,7 +576,14 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     const def = broker.types[type];
     if (!def) return c.notFound();
     const visual = c.req.query("markdown") === undefined;
-    return page(c, `New ${singular(type)}`, editor(c, type, def, null, visual), 200, false, visual);
+    return page(
+      c,
+      `New ${singular(type)}`,
+      editor(c, type, def, null, visual),
+      200,
+      type === "design",
+      visual,
+    );
   });
 
   app.get("/admin/edit/:id", (c) => {
@@ -582,7 +596,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         String(doc.data.title ?? doc.data.name ?? "Edit"),
         editor(c, doc.type, def, doc, visual),
         200,
-        false,
+        doc.type === "design",
         visual,
       );
     } catch (err) {
@@ -874,6 +888,40 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     });
   });
 
+  // The home page (or another path) with design settings that aren't saved yet. The settings come
+  // in the address and only reach the page through designCss, which keeps known colors and fonts.
+  const designFrom = (q: Record<string, string | undefined>): Data => {
+    const data: Data = {};
+    for (const [k, v] of Object.entries(q))
+      if (!k.startsWith("_") && !k.includes("__") && !(q[`${k}__theme`] && v === q[`${k}__shown`]))
+        data[k] = v;
+    return data;
+  };
+  app.get("/admin/design/preview", async (c) => {
+    if (!options.site) return c.notFound();
+    const q = c.req.query();
+    const path = q._path?.startsWith("/") ? q._path : "/";
+    const tokens = new URLSearchParams(designFrom(q) as Record<string, string>);
+    const result = await options.site.render(path);
+    const body = (result.html ?? "").replaceAll(
+      'href="/_theme/tokens.css"',
+      `href="/admin/design/tokens.css?${tokens.toString().replaceAll("&", "&amp;")}"`,
+    );
+    return c.html(body, result.status as 200, {
+      "Content-Security-Policy": previewCsp,
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+      // The address carries the form, so it must not be passed on to images the page loads.
+      "Referrer-Policy": "no-referrer",
+    });
+  });
+  app.get("/admin/design/tokens.css", (c) =>
+    c.body(designCss(designFrom(c.req.query())), 200, {
+      "Content-Type": "text/css; charset=utf-8",
+      "Cache-Control": "no-store",
+    }),
+  );
+
   app.get("/admin/theme/:id/styles.css", (c) => {
     if (!options.themes) return c.notFound();
     try {
@@ -1098,12 +1146,14 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           ${hidden(c)}
           <input type="hidden" name="_id" value="${doc?.id ?? ""}" />
           <input type="hidden" name="_version" value="${doc?.versionId ?? ""}" />
-          ${Object.entries(def.fields).map(([name, field]) => (type === "navigation" && name === "items" ? menuInput(doc?.data[name]) : fieldInput(name, field, doc?.data[name], visual)))}
+          ${Object.entries(def.fields).map(([name, field]) => (type === "navigation" && name === "items" ? menuInput(doc?.data[name]) : type === "design" && name in designColors ? colorInput(name, field, doc?.data[name]) : fieldInput(name, field, doc?.data[name], visual)))}
           <div class="actions">
+            ${type === "design" && options.site ? html`<button formaction="/admin/design/preview" formmethod="get" formtarget="design-preview" formnovalidate>Preview changes</button>` : ""}
             <button name="_then" value="save">Save draft</button>
             <button name="_then" value="publish" class="primary">Save and publish</button>
           </div>
         </form>
+        ${type === "design" ? designPanel(doc) : ""}
         ${
           doc
             ? html`<aside class="card">
@@ -1140,6 +1190,68 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
             : ""
         }
       </div>`;
+  }
+
+  // The theme's own colors, which apply wherever a design setting is left empty.
+  const themeDefaults = () => themeColorDefaults(options.site?.css() ?? "");
+
+  // A color setting: a picker, starting at the theme's color when the setting is empty. "Theme's
+  // color" puts it back to empty, so the site follows the theme again; picking a new color wins over
+  // the tick, since the page has no script to untick it.
+  function colorInput(name: string, field: FieldDef, value: unknown): Html {
+    const set = typeof value === "string" && /^#[0-9a-f]{3,6}$/i.test(value.trim());
+    const shown = set ? normalizeHex(String(value)) : (themeDefaults()[name] ?? "#000000");
+    const id = `f_${name}`;
+    return html`<div class="field color">
+      <label for="${id}">${field.label ?? label(name)}</label>
+      <span class="swatch-row">
+        <input id="${id}" type="color" name="${name}" value="${shown}" />
+        <input type="hidden" name="${name}__shown" value="${shown}" />
+        <label class="inline"><input type="checkbox" name="${name}__theme" value="1" ${set ? "" : "checked"} /> Theme's color</label>
+      </span>
+      ${field.help ? html`<small class="muted">${field.help.replace(/,? ?e\.g\. #[0-9a-f]+/i, "") || ""}</small>` : ""}
+    </div>`;
+  }
+
+  // Contrast between the colors as they'd be after saving, and a preview of the home page with them.
+  function designPanel(doc: Doc | null): Html {
+    const d = { ...themeDefaults() } as Record<string, string>;
+    for (const k of Object.keys(designColors)) {
+      const v = doc?.data[k];
+      if (typeof v === "string" && /^#[0-9a-f]{3,6}$/i.test(v.trim())) d[k] = normalizeHex(v);
+    }
+    const pairs: [string, string, string][] = [
+      ["Text on background", "textColor", "backgroundColor"],
+      ["Headings on background", "headingColor", "backgroundColor"],
+      ["Links on background", "accentColor", "backgroundColor"],
+      ["Text on panels", "textColor", "surfaceColor"],
+    ];
+    const checks = pairs
+      .filter(([, a, b]) => d[a] && d[b])
+      .map(([name, a, b]) => ({ name, ratio: contrastRatio(d[a] as string, d[b] as string) }));
+    const query = new URLSearchParams(
+      Object.entries({ ...(doc?.data ?? {}) }).filter(([, v]) => typeof v === "string") as [
+        string,
+        string,
+      ][],
+    );
+    return html`<section class="card design-preview">
+      <h2>Readability</h2>
+      <ul class="contrast">
+        ${checks.map(
+          (
+            ch,
+          ) => html`<li class="${ch.ratio >= 4.5 ? "ok" : "low"}">${ch.name}: <strong>${ch.ratio.toFixed(1)} to 1</strong>
+            ${ch.ratio >= 4.5 ? "Easy to read." : "Too faint for many readers. Aim for at least 4.5 to 1."}</li>`,
+        )}
+      </ul>
+      <p class="muted">Checked on the saved draft. Preview changes shows unsaved ones below.</p>
+      ${
+        options.site
+          ? html`<iframe name="design-preview" title="Preview of the home page" src="/admin/design/preview?${query.toString()}"></iframe>`
+          : ""
+      }
+    </section>`;
   }
 
   // The menu as rows people can read: label, address (with the site's pages offered), position and
@@ -1231,6 +1343,10 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
 function readFields(def: TypeDef, body: Record<string, string | string[] | File>): Data {
   const data: Data = {};
   for (const [name, field] of Object.entries(def.fields)) {
+    if (body[`${name}__theme`] === "1" && body[name] === body[`${name}__shown`]) {
+      data[name] = null;
+      continue;
+    }
     if (name === "items" && body.menu_rows === "1") {
       data[name] = readMenu(body);
       continue;
