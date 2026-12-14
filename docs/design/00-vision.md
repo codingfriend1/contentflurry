@@ -1,6 +1,6 @@
 # 00 — Vision, values and scope
 
-> **ContentFurry** is the project name. A trademark search is still needed before a wider launch (see [14-roadmap.md](14-roadmap.md#open-decisions)).
+> **ContentFlurry** is the project name. A trademark search is still needed before a wider launch (see [14-roadmap.md](14-roadmap.md#open-decisions)).
 
 ## One sentence
 

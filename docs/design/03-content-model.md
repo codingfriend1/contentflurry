@@ -6,7 +6,7 @@ Content is typed data. Everything a site shows, including settings and navigatio
 
 | Concept | Meaning |
 |---|---|
-| **Type** | A schema: fields, routing, permissions. Defined in `contentfurry.config.ts` or contributed by a plugin. |
+| **Type** | A schema: fields, routing, permissions. Defined in `contentflurry.config.ts` or contributed by a plugin. |
 | **Collection** | A type with many documents (posts, pages, products). |
 | **Singleton** | A type with exactly one document per locale (site settings, design tokens, footer). |
 | **Document** | One item of a type, in one locale. Has an id, a status, and versions. |
@@ -16,7 +16,7 @@ Content is typed data. Everything a site shows, including settings and navigatio
 
 ## Schema DSL
 
-The schema DSL (`@contentfurry/schema`) is the single source of truth. From it we generate TypeScript types, JSON Schema (for the API, MCP tools and admin forms), Drizzle table definitions and indexes, and migrations.
+The schema DSL (`@contentflurry/schema`) is the single source of truth. From it we generate TypeScript types, JSON Schema (for the API, MCP tools and admin forms), Drizzle table definitions and indexes, and migrations.
 
 ### Field types (MVP)
 
@@ -160,9 +160,9 @@ const site = await ctx.singleton("site");
 
 ## Schema migrations
 
-- On start-up and on `contentfurry migrate`, the current schema is compared to the latest `schema_snapshots` entry.
+- On start-up and on `contentflurry migrate`, the current schema is compared to the latest `schema_snapshots` entry.
 - **Additive changes** (new type, new optional field, new index) apply automatically.
 - **Renames** use `renamedFrom` and are applied as data transforms.
-- **Destructive or ambiguous changes** (removing a field with data, changing a field's type, making a field required) refuse to apply until a migration file exists in `migrations/` describing the transform. `contentfurry migrate --plan` shows what will happen.
+- **Destructive or ambiguous changes** (removing a field with data, changing a field's type, making a field required) refuse to apply until a migration file exists in `migrations/` describing the transform. `contentflurry migrate --plan` shows what will happen.
 - An automatic backup is taken before any migration that changes data.
 - Old versions are migrated lazily on read when their `schema_version` is older, and rewritten on next save. This keeps migrations fast on large sites.

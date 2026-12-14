@@ -22,9 +22,9 @@ themes/starter/
 
 ```ts
 // theme.ts
-import { defineTheme } from "@contentfurry/theme-sdk";
+import { defineTheme } from "@contentflurry/theme-sdk";
 export default defineTheme({
-  name: "@contentfurry/theme-starter",
+  name: "@contentflurry/theme-starter",
   version: "1.0.0",
   core: "^1.0",
   supports: { types: ["post", "page", "category"], locales: "any" },
@@ -45,13 +45,13 @@ export default defineTheme({
 ## Components and layouts
 
 - Components are Preact function components rendered on the server.
-- Props are typed from the generated content types (`Post`, `Page`), so `post.author.name` autocompletes and a typo fails `contentfurry build`.
+- Props are typed from the generated content types (`Post`, `Page`), so `post.author.name` autocompletes and a typo fails `contentflurry build`.
 - Layouts are components that receive `{ ctx, doc }` and return the page body. A root `Document` component renders `<html>`, `<head>` (core injects SEO tags, canonical URL, structured data and asset links), and the body.
 
 ```tsx
 // layouts/Article.tsx
-import { Picture, RichText, Slot, type LayoutProps } from "@contentfurry/theme-sdk";
-import type { Post } from "@contentfurry/types";
+import { Picture, RichText, Slot, type LayoutProps } from "@contentflurry/theme-sdk";
+import type { Post } from "@contentflurry/types";
 
 export default async function Article({ ctx, doc }: LayoutProps<Post>) {
   const related = await ctx.query("post")
@@ -72,8 +72,8 @@ export default async function Article({ ctx, doc }: LayoutProps<Post>) {
 ## Overrides instead of child themes
 
 - A site (or an agency's site kit) can override any component listed in `overridable` by placing a file in `overrides/` with the same name.
-- `contentfurry build` checks the override's props against the original's exported prop types. If a theme update changes a component's props, the build fails with a clear message naming the override and the change, instead of silently breaking.
-- Overrides can wrap the original: `import { Original } from "@contentfurry/theme-sdk/original"`.
+- `contentflurry build` checks the override's props against the original's exported prop types. If a theme update changes a component's props, the build fails with a clear message naming the override and the change, instead of silently breaking.
+- Overrides can wrap the original: `import { Original } from "@contentflurry/theme-sdk/original"`.
 - Token overrides (defaults for a client kit) live in `overrides/tokens.json`.
 
 ## Blocks
@@ -82,7 +82,7 @@ A block is one file: its fields and its render function. The editor preview uses
 
 ```tsx
 // blocks/callout.tsx
-import { block, f } from "@contentfurry/theme-sdk";
+import { block, f } from "@contentflurry/theme-sdk";
 
 export default block({
   name: "callout",
@@ -111,7 +111,7 @@ export default block({
 
 ```tsx
 // islands/MenuToggle.tsx
-import { island } from "@contentfurry/theme-sdk";
+import { island } from "@contentflurry/theme-sdk";
 export default island({ hydrate: "interaction" }, function MenuToggle({ label }: { label: string }) {
   const [open, setOpen] = useState(false);
   return <button aria-expanded={open} onClick={() => setOpen(!open)}>{label}</button>;
@@ -122,7 +122,7 @@ Islands are the only theme code that runs in the browser. They receive serialize
 
 ## Accessibility requirements for themes
 
-Checked by `contentfurry theme check` and in the registry later:
+Checked by `contentflurry theme check` and in the registry later:
 - Landmarks (`header`, `nav`, `main`, `footer`), a skip link, one `h1` per page, logical heading order.
 - All interactive elements reachable and operable by keyboard, with visible focus styles.
 - Images require alt text or an explicit decorative flag (the editor enforces this; themes must render it).
@@ -141,11 +141,11 @@ Requirements: meets every budget in [04-rendering.md](04-rendering.md#performanc
 
 ## Developer loop
 
-- `contentfurry dev`: server, admin and theme with hot reload. Theme edits re-render the open page without losing scroll position.
-- **Seed content:** `contentfurry seed` loads realistic fixture content for every type. `contentfurry pull --content` copies content from a production site with personal data anonymized (requires an API token with read access).
+- `contentflurry dev`: server, admin and theme with hot reload. Theme edits re-render the open page without losing scroll position.
+- **Seed content:** `contentflurry seed` loads realistic fixture content for every type. `contentflurry pull --content` copies content from a production site with personal data anonymized (requires an API token with read access).
 - **Dev overlay** (toggle with a keyboard shortcut): outlines each region with its cache class (shared, segment, hole, island), shows tags, render times and which component rendered it.
-- `contentfurry theme check`: types, accessibility, budgets, token contrast, override compatibility.
-- Visual regression: `contentfurry theme snapshot` captures every layout at three widths with Playwright and compares against approved images.
+- `contentflurry theme check`: types, accessibility, budgets, token contrast, override compatibility.
+- Visual regression: `contentflurry theme snapshot` captures every layout at three widths with Playwright and compares against approved images.
 
 ## Distribution
 

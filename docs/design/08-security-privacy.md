@@ -61,7 +61,7 @@
 
 ## Secrets
 
-- `CONTENTFURRY_SECRET` from the environment derives signing and encryption keys (HKDF with purpose labels).
+- `CONTENTFLURRY_SECRET` from the environment derives signing and encryption keys (HKDF with purpose labels).
 - Plugin secrets (API keys entered by the owner) are encrypted at rest and only readable by plugins with `secrets:<name>`.
 - Secrets never appear in logs, exports (unless explicitly included and encrypted), or API responses.
 

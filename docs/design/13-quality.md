@@ -7,10 +7,10 @@
 | Unit | Vitest | Pure functions: schema compilation, query building, tag computation, text extraction, permission matching |
 | Property | fast-check | Schema migrations (random schemas and changes preserve data), query builder (results match a reference filter), rich text round trips (JSON ↔ Markdown ↔ JSON), sanitizer |
 | Integration | Vitest + in-memory SQLite + `testSite()` | Broker, API endpoints, publish flow, events, jobs, plugin host |
-| Differential cache | `@contentfurry/testing` | Cached vs uncached output under random edit sequences; multi-user shared output identity ([04-rendering.md](04-rendering.md#correctness-differential-testing)) |
-| Sandbox security | `@contentfurry/testing` | Escape attempts from plugins and themes ([08-security-privacy.md](08-security-privacy.md#security-test-suites-ci)) |
+| Differential cache | `@contentflurry/testing` | Cached vs uncached output under random edit sequences; multi-user shared output identity ([04-rendering.md](04-rendering.md#correctness-differential-testing)) |
+| Sandbox security | `@contentflurry/testing` | Escape attempts from plugins and themes ([08-security-privacy.md](08-security-privacy.md#security-test-suites-ci)) |
 | Authorization matrix | Generated | Every endpoint and MCP tool × every role and scope |
-| Plugin parity | `contentfurry plugin test` | Example plugins give identical results in the Node shim and WebAssembly |
+| Plugin parity | `contentflurry plugin test` | Example plugins give identical results in the Node shim and WebAssembly |
 | End to end | Playwright | Setup wizard, write and publish, schedule, preview link, media upload, design tokens, navigation, plugin install with permissions, agent draft review, WordPress import, backup and restore |
 | Accessibility | axe-core in Playwright | Every admin screen and every starter theme layout; keyboard-only scripts for key flows |
 | Visual regression | Playwright screenshots | Starter theme layouts at three widths, admin key screens |

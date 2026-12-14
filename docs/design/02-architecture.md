@@ -77,7 +77,7 @@ flowchart LR
 ## Repository layout
 
 ```
-contentfurry/
+contentflurry/
 ├─ packages/
 │  ├─ core/               # main process: http, data broker, cache, auth, jobs, events
 │  ├─ schema/             # content schema DSL → TS types, JSON Schema, Drizzle tables, migrations
@@ -90,7 +90,7 @@ contentfurry/
 │  ├─ admin/              # admin SPA
 │  ├─ mcp/                # MCP tools, resources, agent policy
 │  ├─ importer-wordpress/ # WXR parser, block/HTML conversion, report
-│  ├─ cli/                # create-contentfurry, contentfurry dev/build/migrate/export/import/backup
+│  ├─ cli/                # create-contentflurry, contentflurry dev/build/migrate/export/import/backup
 │  └─ testing/            # site harness, fixtures, differential and sandbox test suites
 ├─ themes/starter/
 ├─ plugins/examples/      # reading-time, contact-form, webhook-notifier
@@ -152,15 +152,15 @@ contentfurry/
 
 ## Configuration
 
-Structure lives in `contentfurry.config.ts`. Secrets live in environment variables. Site settings live in the database as content (see [01-self-critique.md](01-self-critique.md#c2-config-in-code-content-in-the-database-was-too-absolute)).
+Structure lives in `contentflurry.config.ts`. Secrets live in environment variables. Site settings live in the database as content (see [01-self-critique.md](01-self-critique.md#c2-config-in-code-content-in-the-database-was-too-absolute)).
 
 ```ts
-// contentfurry.config.ts
-import { defineConfig, f, type } from "@contentfurry/schema";
+// contentflurry.config.ts
+import { defineConfig, f, type } from "@contentflurry/schema";
 
 export default defineConfig({
   site: { defaultLocale: "en", locales: ["en"] },
-  theme: "@contentfurry/theme-starter",
+  theme: "@contentflurry/theme-starter",
   plugins: ["./plugins/reading-time", "@acme/contact-form@^1.2.0"],
   types: {
     post: type.collection({
@@ -185,13 +185,13 @@ Environment variables (all optional except the secret):
 
 | Variable | Purpose | Default |
 |---|---|---|
-| `CONTENTFURRY_SECRET` | Signing and encryption key (required) | none |
-| `CONTENTFURRY_DATA_DIR` | Database, media, backups | `./data` |
-| `CONTENTFURRY_PUBLIC_URL` | Canonical URL | from request in dev |
-| `CONTENTFURRY_PORT` | HTTP port | `3000` |
-| `CONTENTFURRY_SMTP_URL` | Outgoing email | email disabled |
-| `CONTENTFURRY_CDN` | CDN adapter (`cloudflare`, `fastly`, `none`) | `none` |
-| `CONTENTFURRY_LOG_LEVEL` | Log verbosity | `info` |
+| `CONTENTFLURRY_SECRET` | Signing and encryption key (required) | none |
+| `CONTENTFLURRY_DATA_DIR` | Database, media, backups | `./data` |
+| `CONTENTFLURRY_PUBLIC_URL` | Canonical URL | from request in dev |
+| `CONTENTFLURRY_PORT` | HTTP port | `3000` |
+| `CONTENTFLURRY_SMTP_URL` | Outgoing email | email disabled |
+| `CONTENTFLURRY_CDN` | CDN adapter (`cloudflare`, `fastly`, `none`) | `none` |
+| `CONTENTFLURRY_LOG_LEVEL` | Log verbosity | `info` |
 
 ## Performance design
 

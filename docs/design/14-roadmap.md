@@ -14,10 +14,10 @@ Each milestone ends with a working, demoable system. Acceptance criteria are wri
 
 ### M0 — Foundations
 - pnpm monorepo with the package layout from [02-architecture.md](02-architecture.md#repository-layout); TypeScript strict; Biome; Vitest; Playwright; Turborepo; CI on GitHub Actions.
-- `contentfurry` CLI skeleton with `dev`, `build`, `start`, `doctor`.
-- Config loading and validation for `contentfurry.config.ts`; environment variable handling; structured logging; error code system.
+- `contentflurry` CLI skeleton with `dev`, `build`, `start`, `doctor`.
+- Config loading and validation for `contentflurry.config.ts`; environment variable handling; structured logging; error code system.
 
-**Accept when:** `pnpm i && pnpm test && pnpm build` pass in CI on Linux and macOS; `contentfurry doctor` reports a valid fixture config; an invalid config produces an error with a code and a fix.
+**Accept when:** `pnpm i && pnpm test && pnpm build` pass in CI on Linux and macOS; `contentflurry doctor` reports a valid fixture config; an invalid config produces an error with a code and a fix.
 
 ### M1 — Content core
 - Schema DSL → types, JSON Schema, Drizzle tables, indexes; snapshot-based migrations (additive automatic, destructive blocked without a migration file).
@@ -53,14 +53,14 @@ Each milestone ends with a working, demoable system. Acceptance criteria are wri
 
 ### M5 — Plugins
 - Extism plugin host with permissions → host functions, limits, pooling; manifest validation; events and filters catalog; ordering; fragments; routes; jobs; KV; own types and `extends`; settings screens; lifecycle including permission diffs on update and uninstall choices.
-- Plugin SDK, Node dev shim, `contentfurry new plugin`, `plugin build`, `plugin test` with parity.
+- Plugin SDK, Node dev shim, `contentflurry new plugin`, `plugin build`, `plugin test` with parity.
 - Example plugins: reading-time, contact-form, webhook-notifier.
 
 **Accept when:** the sandbox escape suite passes; parity tests pass for all examples; a failing or slow plugin never blocks save, publish or page serving (tested); install and update screens show permissions in plain language.
 
 ### M6 — Themes and design
 - Tokens pipeline (DTCG → CSS variables, types, admin schema); Design screen with live preview and contrast enforcement; navigation editor; homepage setting; click-to-edit from the site.
-- Overrides with prop compatibility checks; `contentfurry theme check` and `snapshot`.
+- Overrides with prop compatibility checks; `contentflurry theme check` and `snapshot`.
 - Starter theme complete: blog, business sections, portfolio; light/dark; RTL-ready.
 
 **Accept when:** starter theme meets every budget and gets Lighthouse 100 for performance and accessibility on fixture pages; changing a token previews live and publishes as a draft; an incompatible override fails the build with a clear message.
@@ -73,10 +73,10 @@ Each milestone ends with a working, demoable system. Acceptance criteria are wri
 
 ### M8 — Migration, operations and launch
 - WordPress WXR importer with plan, mapping review, background job, report, redirects.
-- Backups, restore, export, import; admin-driven updates with smoke check and automatic rollback; setup wizard with setup token; Docker image; `create-contentfurry`.
+- Backups, restore, export, import; admin-driven updates with smoke check and automatic rollback; setup wizard with setup token; Docker image; `create-contentflurry`.
 - Docs for every MVP guide; `llms.txt` for docs.
 
-**Accept when:** golden import fixtures meet fidelity targets; 1,000-post import under 10 minutes on the benchmark machine; backup → restore round trip passes; a person new to the project goes from `npx create-contentfurry` to a published post in under 5 minutes in a usability test.
+**Accept when:** golden import fixtures meet fidelity targets; 1,000-post import under 10 minutes on the benchmark machine; backup → restore round trip passes; a person new to the project goes from `npx create-contentflurry` to a published post in under 5 minutes in a usability test.
 
 ## Phase 2 (after MVP)
 
@@ -107,7 +107,7 @@ These need the project owner's call. Each has a recommendation.
 
 | Decision | Options | Recommendation |
 |---|---|---|
-| **Name** | ContentFurry (npm and GitHub names were free on 2026-12-13) | Run a trademark search before a wider launch |
+| **Name** | ContentFlurry (npm and GitHub names were free on 2026-12-13) | Run a trademark search before a wider launch |
 | **Core license** | MIT/Apache-2.0 (maximum adoption; allows closed forks); GPL-3.0 (WordPress-like); AGPL-3.0 (closed SaaS forks must share changes) | AGPL-3.0 for core, Apache-2.0 for SDKs, starter theme and example plugins so extension authors can choose any license |
 | **Governance** | Single maintainer; foundation later; company-backed | Single maintainer with a public roadmap and decision log at first |
 | **Sustainability** | Hosted offering; paid support; registry fees; sponsorship | Decide after MVP; keep self-hosting first-class regardless (V1, V2) |

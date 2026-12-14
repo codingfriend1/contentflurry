@@ -1,4 +1,4 @@
-# ContentFurry
+# ContentFlurry
 
 An open-source publishing platform that keeps what made WordPress win (you own it, it installs in minutes, it runs on cheap hosting, non-developers can run a site) and rebuilds everything underneath:
 

@@ -14,7 +14,7 @@ A plugin adds content types, fields, behavior, routes, scheduled jobs, page frag
 
 ```ts
 // plugins/reading-time/plugin.ts
-import { plugin, f, on } from "@contentfurry/plugin-sdk";
+import { plugin, f, on } from "@contentflurry/plugin-sdk";
 
 export default plugin({
   name: "reading-time",
@@ -162,18 +162,18 @@ fragments: {
 ## API stability
 
 - The plugin API is versioned with semver, independent of core's release version.
-- Deprecations last at least one major version with runtime warnings and codemods (`contentfurry codemod <name>`).
+- Deprecations last at least one major version with runtime warnings and codemods (`contentflurry codemod <name>`).
 - Before each core release, CI runs every example plugin and (later) every registry plugin's tests against the release candidate.
 
 ## Developer experience
 
-- `contentfurry new plugin <name>`: one-file scaffold with a test and a `SPEC.md` template.
-- `contentfurry dev` runs plugins through the **Node dev shim**: same host API, real TypeScript, breakpoints, hot reload, permission checks still enforced.
-- `contentfurry plugin build`: compile to WebAssembly; `contentfurry plugin test`: run tests in both shim and WebAssembly modes and compare (parity).
+- `contentflurry new plugin <name>`: one-file scaffold with a test and a `SPEC.md` template.
+- `contentflurry dev` runs plugins through the **Node dev shim**: same host API, real TypeScript, breakpoints, hot reload, permission checks still enforced.
+- `contentflurry plugin build`: compile to WebAssembly; `contentflurry plugin test`: run tests in both shim and WebAssembly modes and compare (parity).
 - Test harness: an in-memory site with fixtures, a fake clock, fake outbound HTTP, and assertions on permission use.
 
 ```ts
-import { testSite } from "@contentfurry/testing";
+import { testSite } from "@contentflurry/testing";
 test("sets reading time on save", async () => {
   const site = await testSite({ plugins: ["./plugin.ts"] });
   const post = await site.as("editor").create("post", { title: "Hi", body: words(460) });

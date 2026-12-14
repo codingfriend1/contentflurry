@@ -2,9 +2,9 @@
 
 ## Installation paths (MVP)
 
-1. **`npx create-contentfurry my-site`**: asks three questions (site type: blog, business or portfolio; site name; whether to load sample content), writes the project, installs dependencies, and starts the dev server with the setup wizard open.
-2. **Docker:** `docker run -p 3000:3000 -v contentfurry-data:/data -e CONTENTFURRY_SECRET=… contentfurry/contentfurry` runs the starter project; mount a project directory to use your own config.
-3. **Hosts** (Hal): an official image plus documented environment variables, `/health` and `/ready` endpoints, and a non-interactive setup (`CONTENTFURRY_SETUP_TOKEN`) for one-click installers.
+1. **`npx create-contentflurry my-site`**: asks three questions (site type: blog, business or portfolio; site name; whether to load sample content), writes the project, installs dependencies, and starts the dev server with the setup wizard open.
+2. **Docker:** `docker run -p 3000:3000 -v contentflurry-data:/data -e CONTENTFLURRY_SECRET=… contentflurry/contentflurry` runs the starter project; mount a project directory to use your own config.
+3. **Hosts** (Hal): an official image plus documented environment variables, `/health` and `/ready` endpoints, and a non-interactive setup (`CONTENTFLURRY_SETUP_TOKEN`) for one-click installers.
 
 Single-binary distribution is a Phase 2 goal (see C14).
 
@@ -32,20 +32,20 @@ The wizard must take under two minutes. It requires a setup token printed in the
 
 ```
 data/
-├─ contentfurry.db         # SQLite database (WAL files alongside)
+├─ contentflurry.db         # SQLite database (WAL files alongside)
 ├─ media/             # originals and variants, content-addressed paths
 ├─ cache/             # optional disk cache tier (safe to delete)
 ├─ backups/           # local backups
 └─ logs/              # rotated JSON logs (if file logging enabled)
 ```
 
-Everything needed to move a site is the project directory plus `data/` (or a `contentfurry export` archive).
+Everything needed to move a site is the project directory plus `data/` (or a `contentflurry export` archive).
 
 ## Environments and deploys
 
 - **Structure** (config, theme, plugins, migrations) deploys with code: git push, build, restart.
 - **Content and site settings** stay in the production database.
-- **Staging:** a copy of production made with `contentfurry export` / `import` or `contentfurry pull` (content and media, with personal data anonymized). Staging sets `noindex` and shows an environment badge in the admin.
+- **Staging:** a copy of production made with `contentflurry export` / `import` or `contentflurry pull` (content and media, with personal data anonymized). Staging sets `noindex` and shows an environment badge in the admin.
 - **Zero-downtime restart:** the new process starts, runs migrations, warms the cache, then takes over the port (systemd socket activation or the Docker health check pattern). Documented recipes for systemd, Docker Compose, Fly.io, Render and a plain VPS with Caddy.
 
 ## Updates
@@ -60,7 +60,7 @@ Everything needed to move a site is the project directory plus `data/` (or a `co
 
 - Daily backup job: SQLite online backup (`VACUUM INTO` a temporary file) plus a media manifest; media files are content-addressed so incremental backups are cheap.
 - Retention: 7 daily, 4 weekly (configurable). Optional encryption and S3-compatible offsite upload.
-- `contentfurry backup now`, `contentfurry backup list`, `contentfurry restore <backup>` (restores into the data directory after backing up the current state).
+- `contentflurry backup now`, `contentflurry backup list`, `contentflurry restore <backup>` (restores into the data directory after backing up the current state).
 - Admin: Site health → Backups with download and restore.
 
 ## Observability
@@ -80,18 +80,18 @@ Everything needed to move a site is the project directory plus `data/` (or a `co
 
 | Command | Purpose |
 |---|---|
-| `contentfurry dev` | Development server with hot reload |
-| `contentfurry build` | Type check, build theme and admin assets, compile plugins |
-| `contentfurry start` | Production server |
-| `contentfurry migrate [--plan]` | Apply or show schema migrations |
-| `contentfurry seed` | Load fixture content |
-| `contentfurry export` / `import` | Full site archive |
-| `contentfurry pull --content` | Copy content from another site (anonymized) |
-| `contentfurry backup now|list` / `restore` | Backups |
-| `contentfurry import-wordpress <file.xml>` | WordPress import |
-| `contentfurry new plugin|block|theme <name>` | Scaffolds |
-| `contentfurry plugin build|test` | Plugin compile and tests |
-| `contentfurry theme check|snapshot` | Theme checks and visual snapshots |
-| `contentfurry users add|reset-password` | Recovery when locked out |
-| `contentfurry doctor` | Diagnose config, permissions, versions, disk space |
-| `contentfurry codemod <name>` | Automated code updates for API changes |
+| `contentflurry dev` | Development server with hot reload |
+| `contentflurry build` | Type check, build theme and admin assets, compile plugins |
+| `contentflurry start` | Production server |
+| `contentflurry migrate [--plan]` | Apply or show schema migrations |
+| `contentflurry seed` | Load fixture content |
+| `contentflurry export` / `import` | Full site archive |
+| `contentflurry pull --content` | Copy content from another site (anonymized) |
+| `contentflurry backup now|list` / `restore` | Backups |
+| `contentflurry import-wordpress <file.xml>` | WordPress import |
+| `contentflurry new plugin|block|theme <name>` | Scaffolds |
+| `contentflurry plugin build|test` | Plugin compile and tests |
+| `contentflurry theme check|snapshot` | Theme checks and visual snapshots |
+| `contentflurry users add|reset-password` | Recovery when locked out |
+| `contentflurry doctor` | Diagnose config, permissions, versions, disk space |
+| `contentflurry codemod <name>` | Automated code updates for API changes |
