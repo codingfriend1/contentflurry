@@ -150,13 +150,13 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       <nav aria-label="Admin">
         ${areas().map(
           (a) =>
-            html`<a href="${a.href}" ${a === areaOf(c.req.path) ? html`aria-current="page"` : ""}>${icon(a.label)}${a.label}</a>`,
+            // Areas are rebuilt on each call, so compare them by label.
+            html`<a href="${a.href}" ${a.label === areaOf(c.req.path)?.label ? html`aria-current="page"` : ""}>${icon(a.label)}${a.label}</a>${a.label === areaOf(c.req.path)?.label ? subnav(c.req.path) : ""}`,
         )}
         <a class="viewsite" href="/" target="_blank" rel="noopener">${icon("View site")}View site</a>
       </nav>
       <form method="post" action="/admin/logout" class="signout">${hidden(c)}<a class="me" href="/admin/account" title="Your account and passkeys"><span class="avatar" aria-hidden="true">${initials(signedIn.getStore()?.name ?? "")}</span><span>${signedIn.getStore()?.name}</span></a> <button>Sign out</button></form>
-    </header>
-    ${subnav(c.req.path)}`
+    </header>`
         : ""
     }
     <main>${body}</main>
@@ -327,12 +327,12 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   const subnav = (path: string) => {
     const area = areaOf(path);
     if (!area || area.pages.length < 2) return "";
-    return html`<nav class="subnav" aria-label="${area.label}">
+    return html`<div class="subnav" role="group" aria-label="${area.label}">
       ${area.pages.map(
         (p) =>
           html`<a href="${p.href}" ${path.startsWith(p.href) ? html`aria-current="page"` : ""}>${p.label}</a>`,
       )}
-    </nav>`;
+    </div>`;
   };
 
   const hidden = (c: Context) => html`<input type="hidden" name="_csrf" value="${csrf(c)}" />`;

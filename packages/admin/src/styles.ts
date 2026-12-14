@@ -15,10 +15,11 @@ body:has(> .bar) { padding-left:15rem; }
 .bar nav a[aria-current] { background:var(--accent-soft); color:var(--accent); opacity:1; }
 .bar nav .viewsite { margin-top:.6rem; color:var(--muted); }
 .icon { width:18px; height:18px; flex:none; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
-.subnav { display:flex; flex-wrap:wrap; gap:.35rem; padding:1.1rem 2.5rem 0; }
-.subnav a { padding:.35rem .85rem; border-radius:999px; text-decoration:none; color:var(--muted); font-weight:550; }
-.subnav a:hover { color:var(--text); }
-.subnav a[aria-current] { background:var(--card); color:var(--text); box-shadow:0 0 0 1px var(--line-strong); }
+/* The current area's pages, nested under it in the sidebar. */
+.subnav { display:flex; flex-direction:column; gap:.05rem; margin:.1rem 0 .4rem 1.55rem; padding-left:.6rem; border-left:1px solid var(--line-strong); }
+.bar .subnav a { padding:.32rem .6rem; font-weight:500; font-size:.9rem; color:var(--muted); opacity:1; }
+.bar .subnav a:hover { color:var(--text); }
+.bar .subnav a[aria-current] { background:transparent; color:var(--accent); font-weight:650; }
 .filters { display:flex; flex-wrap:wrap; gap:.75rem 1rem; align-items:flex-end; }
 .filters label { display:flex; flex-direction:column; gap:.2rem; font-size:.9rem; }
 .filters input[type=search] { min-width:16rem; }
@@ -86,7 +87,8 @@ h2 { font-size:1.02rem; margin:0 0 .75rem; }
   .bar nav .viewsite { margin-top:0; }
   .bar .signout { margin:0 0 0 auto; padding:0; border:0; }
   .me span:last-child { display:none; }
-  .subnav { padding:.7rem .9rem 0; overflow-x:auto; flex-wrap:nowrap; white-space:nowrap; }
+  .subnav { flex-direction:row; margin:0 .3rem; padding:0 .3rem; border-left:1px solid var(--line-strong); border-right:1px solid var(--line-strong); }
+  .bar .subnav a { white-space:nowrap; }
   main { padding:1.25rem .9rem 3rem; }
 }
 .error { border-color:var(--danger); }
