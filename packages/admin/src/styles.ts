@@ -52,4 +52,25 @@ main:has(.compare) { max-width:none; }
 ul.plain { list-style:none; padding:0; }
 ul.plain li { padding:.4rem 0; border-top:1px solid var(--line); }
 pre { overflow:auto; max-height:70vh; padding:.75rem; background:var(--line); border-radius:6px; font-size:.85rem; }
+.rt-toolbar { display:flex; flex-wrap:wrap; gap:.25rem; padding:.35rem; border:1px solid var(--line); border-bottom:0; border-radius:8px 8px 0 0; position:sticky; top:0; background:Canvas; z-index:1; }
+.rt-toolbar button { padding:.25rem .6rem; font-size:.9rem; }
+.rt-toolbar button[aria-pressed="true"] { background:var(--accent); color:#fff; border-color:var(--accent); }
+.rt-surface { border:1px solid var(--line); border-radius:0 0 8px 8px; }
+.ProseMirror { position:relative; white-space:pre-wrap; word-wrap:break-word; font-variant-ligatures:none; }
+.ProseMirror [contenteditable="false"] { white-space:normal; }
+.ProseMirror-hideselection *::selection { background:transparent; }
+.ProseMirror-selectednode { outline:2px solid var(--accent); }
+.ProseMirror-gapcursor { display:none; pointer-events:none; position:absolute; }
+.ProseMirror-gapcursor:after { content:""; display:block; position:absolute; top:-2px; width:20px; border-top:1px solid; }
+.ProseMirror-focused .ProseMirror-gapcursor { display:block; }
+.rt-content { min-height:22rem; padding:.75rem 1rem; line-height:1.6; outline:none; }
+.rt-content:focus-visible { box-shadow:inset 0 0 0 2px var(--accent); }
+.rt-content img { max-width:100%; height:auto; }
+.rt-content blockquote { border-left:3px solid var(--line); margin-left:0; padding-left:1rem; }
+.rt-content table { border-collapse:collapse; }
+.rt-content td, .rt-content th { border:1px solid var(--line); padding:.3rem .5rem; }
+.rt-content .cf-embed, .rt-content .cf-legacy { padding:.6rem; border:1px dashed var(--line); border-radius:6px; font-size:.9rem; }
+.rt-content .cf-footnotes { border-top:1px solid var(--line); margin-top:1.5rem; font-size:.9rem; }
+.rt-content [data-cf-footnote-body]::before { content:"[" attr(data-label) "] "; font-weight:600; }
+.rt-content .cf-footnote-ref { color:var(--accent); }
 `;

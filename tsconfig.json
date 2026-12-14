@@ -18,6 +18,7 @@
   "include": [
     "packages/*/src",
     "packages/*/test",
+    "packages/admin/editor",
     "packages/testing/fixtures",
     "themes",
     "examples",

@@ -93,6 +93,60 @@ describe("admin", () => {
     expect(broker.get(ownerPrincipal, d.id).status).toBe("published");
   });
 
+  it("offers the visual editor, accepts its document, and keeps Markdown as an option", async () => {
+    const d = broker.createDraft(ownerPrincipal, "post", { title: "Visual", slug: "visual" });
+    const res = await app.request(`/admin/edit/${d.id}`, { headers: { cookie } });
+    expect(res.headers.get("content-security-policy")).toContain("script-src 'self'");
+    const page = await res.text();
+    expect(page).toContain('<script src="/admin/editor.js" defer></script>');
+    expect(page).toContain("data-rich-json=");
+    const js = await app.request("/admin/editor.js");
+    expect(js.headers.get("content-type")).toContain("javascript");
+
+    const markdown = await app.request(`/admin/edit/${d.id}?markdown`, { headers: { cookie } });
+    expect(markdown.headers.get("content-security-policy")).not.toContain("script-src");
+    expect(await markdown.text()).not.toContain("data-rich-json");
+
+    const body = {
+      type: "doc",
+      content: [
+        { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "Hi" }] },
+        {
+          type: "paragraph",
+          content: [
+            { type: "text", text: "A " },
+            {
+              type: "text",
+              text: "link",
+              marks: [{ type: "link", attrs: { href: "/a", target: null } }],
+            },
+          ],
+        },
+      ],
+    };
+    await post("/admin/save/post", {
+      _id: d.id,
+      _version: d.versionId,
+      title: "Visual",
+      slug: "visual",
+      body: "ignored when the editor's document is sent",
+      body__json: JSON.stringify(body),
+    });
+    const saved = broker.get(ownerPrincipal, d.id, { draft: true }).data.body;
+    expect(JSON.stringify(saved)).toContain('"marks":[{"type":"link","attrs":{"href":"/a"}}]');
+    expect((saved as typeof body).content[0]).toEqual(body.content[0]);
+
+    const latest = broker.get(ownerPrincipal, d.id, { draft: true });
+    const bad = await post("/admin/save/post", {
+      _id: d.id,
+      _version: latest.versionId,
+      title: "Visual",
+      slug: "visual",
+      body__json: "{not json",
+    });
+    expect(bad.status).toBe(400);
+  });
+
   it("creates, edits with Markdown, and rolls back", async () => {
     const created = await post("/admin/save/post", {
       _id: "",
