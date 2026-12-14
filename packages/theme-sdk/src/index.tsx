@@ -1,4 +1,4 @@
-import type { ComponentChildren, VNode } from "preact";
+import { type ComponentChildren, h, type VNode } from "preact";
 
 // Runs inside the theme sandbox: no Node APIs, no imports beyond preact.
 
@@ -120,6 +120,24 @@ function videoPlayer(url: unknown): string | null {
   return vimeo ? `https://player.vimeo.com/video/${vimeo[1]}?dnt=1` : null;
 }
 
+/** A YouTube or Vimeo player for a video address; nothing for other addresses. */
+export function Video({ url, title }: { url: string; title?: string | undefined }): VNode | null {
+  const player = videoPlayer(url);
+  if (!player) return null;
+  return (
+    <div class="embed embed-video">
+      <iframe
+        src={player}
+        title={title ?? "Video"}
+        loading="lazy"
+        allow="encrypted-media; fullscreen; picture-in-picture"
+        allowFullScreen
+        referrerpolicy="strict-origin-when-cross-origin"
+      />
+    </div>
+  );
+}
+
 const safeLabel = (label: unknown): string => String(label ?? "").replace(/[^\w-]/g, "");
 
 interface RenderState {
@@ -127,10 +145,56 @@ interface RenderState {
   numbers: Map<string, number>;
   /** Labels whose first reference already has its id, so ids stay unique. */
   referenced: Set<string>;
+  /** Heading ids in document order, from `headings`. */
+  headingIds: string[];
+  /** 0 while rendering top-level blocks. */
+  depth: number;
+}
+
+function textOf(node: PMNode): string {
+  return node.text ?? (node.content ?? []).map(textOf).join("");
+}
+
+export interface Heading {
+  level: number;
+  text: string;
+  /** Anchor id that `RichText` gives the heading, for a table of contents. */
+  id: string;
+}
+
+/** Top-level headings of a rich text value with their anchor ids, e.g. for a table of contents. */
+export function headings(value: unknown): Heading[] {
+  const doc = value as PMNode | null | undefined;
+  const used = new Set<string>();
+  return (doc?.content ?? [])
+    .filter((n) => n.type === "heading")
+    .map((n) => {
+      const text = textOf(n).trim();
+      const base =
+        text
+          .toLowerCase()
+          .normalize("NFKD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-+|-+$/g, "")
+          .slice(0, 60) || "section";
+      let id = base;
+      for (let i = 2; used.has(id); i++) id = `${base}-${i}`;
+      used.add(id);
+      return { level: Math.min(Math.max(Number(n.attrs?.level) || 2, 2), 6), text, id };
+    });
+}
+
+/** Minutes to read a rich text value, at 230 words a minute. */
+export function readingTime(value: unknown): number {
+  const words = plainText(value).split(/\s+/).filter(Boolean).length;
+  return Math.max(1, Math.round(words / 230));
 }
 
 function renderNode(node: PMNode, key: number, state: RenderState): ComponentChildren {
+  state.depth++;
   const kids = (node.content ?? []).map((child, i) => renderNode(child, i, state));
+  state.depth--;
   const a = node.attrs ?? {};
   switch (node.type) {
     case "text":
@@ -140,7 +204,13 @@ function renderNode(node: PMNode, key: number, state: RenderState): ComponentChi
     case "heading": {
       const level = Math.min(Math.max(Number(a.level) || 2, 2), 6);
       const H = `h${level}` as "h2";
-      return <H key={key}>{kids}</H>;
+      // Only top-level headings are numbered by `headings`; nested ones get no id.
+      const id = state.depth === 0 ? state.headingIds.shift() : undefined;
+      return (
+        <H key={key} id={id}>
+          {kids}
+        </H>
+      );
     }
     case "bulletList":
       return <ul key={key}>{kids}</ul>;
@@ -173,20 +243,10 @@ function renderNode(node: PMNode, key: number, state: RenderState): ComponentChi
       );
     case "embed": {
       const player = videoPlayer(a.url);
-      if (player) {
+      if (player)
         return (
-          <div key={key} class="embed embed-video">
-            <iframe
-              src={player}
-              title={String(a.title ?? "Video")}
-              loading="lazy"
-              allow="encrypted-media; fullscreen; picture-in-picture"
-              allowFullScreen
-              referrerpolicy="strict-origin-when-cross-origin"
-            />
-          </div>
+          <Video key={key} url={String(a.url)} title={a.title ? String(a.title) : undefined} />
         );
-      }
       const href = safeHref(a.url);
       return href ? (
         <div key={key} class="embed">
@@ -253,7 +313,12 @@ export function RichText({ value }: { value: unknown }): VNode | null {
     if (block.type !== "footnotes") continue;
     for (const fn of block.content ?? []) numbers.set(safeLabel(fn.attrs?.label), numbers.size + 1);
   }
-  const state: RenderState = { numbers, referenced: new Set() };
+  const state: RenderState = {
+    numbers,
+    referenced: new Set(),
+    headingIds: headings(doc).map((h) => h.id),
+    depth: 0,
+  };
   return <div class="rich-text">{(doc.content ?? []).map((n, i) => renderNode(n, i, state))}</div>;
 }
 
@@ -291,4 +356,12 @@ export function formatDate(iso: unknown): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
   return `${months[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}`;
+}
+
+/**
+ * A place plugins can fill, e.g. `<Slot name="footer" />` for a newsletter signup. Core replaces it
+ * after rendering with safe HTML from approved plugins; with none, it renders nothing.
+ */
+export function Slot({ name }: { name: string }): VNode<{ name: string }> {
+  return h("cf-slot", { name });
 }

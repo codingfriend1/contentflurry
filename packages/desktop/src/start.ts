@@ -14,7 +14,7 @@ import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 const starterConfig = `// Your ContentFlurry site. Claude can add content types here when you ask for them.
 export default {
   site: { defaultLocale: "en", locales: ["en"] },
-  theme: "@contentflurry/theme-starter",
+  theme: "@contentflurry/theme-editorial",
   plugins: [],
   types: {},
 };

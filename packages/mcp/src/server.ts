@@ -11,7 +11,7 @@ import {
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 
-export const adminPages = ["home", "import"] as const;
+export const adminPages = ["home", "import", "compare"] as const;
 export type AdminPage = (typeof adminPages)[number];
 
 export interface McpContext {
@@ -244,7 +244,7 @@ export function createMcpServer(ctx: McpContext): McpServer {
     tool(
       "open_admin",
       "Open the site's admin in the owner's browser, already signed in. Page `home` is for reviewing and publishing; " +
-        "`import` copies in an existing WordPress site (posts, pages, images) when the owner gives its address.",
+        "`import` copies in an existing WordPress site (posts, pages, images) when the owner gives its address; `compare` shows old and new pages side by side after an import.",
       { page: z.enum(adminPages).optional() },
       async ({ page }) => open(page ?? "home"),
     );

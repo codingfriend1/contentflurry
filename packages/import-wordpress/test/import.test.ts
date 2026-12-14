@@ -202,6 +202,31 @@ describe("WordPress import", () => {
     expect(broker.query(owner, "post", { limit: 10 })).toHaveLength(3);
   });
 
+  it("doesn't touch the owner's own page when an imported one wants its address", async () => {
+    const mine = broker.publish(
+      owner,
+      broker.createDraft(owner, "page", { title: "Mine", slug: "about" }).id,
+    );
+    const report = await importWordPress(broker, owner, site, {
+      fetcher: fakeWordPress().fetcher,
+      publish: true,
+    });
+    expect(report.counts.pages).toEqual({ created: 1, alreadyImported: 0, failed: 0 });
+    expect(broker.bySlug(owner, "page", "about")?.id).toBe(mine.id);
+    expect(broker.bySlug(owner, "page", "about-2")?.data.title).toBe("About");
+    expect(broker.resolvePath(owner, "/about/")).toEqual({
+      kind: "redirect",
+      to: "/about-2",
+      status: 301,
+    });
+    expect(report.notes.some((n) => n.includes("“about-2”"))).toBe(true);
+    const again = await importWordPress(broker, owner, site, {
+      fetcher: fakeWordPress().fetcher,
+      publish: true,
+    });
+    expect(again.counts.pages).toEqual({ created: 0, alreadyImported: 1, failed: 0 });
+  });
+
   it("leaves everything as drafts when asked", async () => {
     const report = await importWordPress(broker, owner, site, { fetcher: fakeWordPress().fetcher });
     expect(report.published).toBe(0);

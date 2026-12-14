@@ -87,6 +87,14 @@ export const errorCodes = {
     message: "{url} is larger than the {max} MB the importer accepts.",
     fix: "Skip this file, or make it smaller on the old site and run the import again.",
   },
+  "CF-PLG001": {
+    message: "The plugin in {dir} can't be loaded: {reason}",
+    fix: "Fix the plugin's manifest (its `definePlugin({...})` call), or remove it from `plugins` in contentflurry.config.ts.",
+  },
+  "CF-PLG002": {
+    message: "Plugin “{name}” isn't running: {reason}",
+    fix: "Open Plugins in the admin to approve or re-enable it.",
+  },
 } as const satisfies Record<string, { message: string; fix: string }>;
 
 export type ErrorCode = keyof typeof errorCodes;

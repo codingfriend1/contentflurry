@@ -3,6 +3,7 @@ export { configSchema, defineConfig } from "./config/config-schema.ts";
 export type { Env } from "./config/env.ts";
 export { readEnv } from "./config/env.ts";
 export { configFileName, loadConfig, parseConfig } from "./config/load-config.ts";
+export { designCss } from "./content/design.ts";
 export type { PMMark, PMNode } from "./content/markdown.ts";
 export {
   docToMarkdown,
@@ -18,6 +19,7 @@ export type {
   Media,
   NewMedia,
   PathMatch,
+  PluginState,
   QueryOptions,
   VersionInfo,
 } from "./data/broker.ts";
