@@ -147,6 +147,10 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       chrome
         ? html`<header class="bar">
       <a class="logo" href="/admin"><span class="mark" aria-hidden="true"></span>ContentFlurry</a>
+      ${/* Phones: ☰ slides the sidebar in over the page; a checkbox, so no script is needed. */ ""}
+      <input type="checkbox" id="nav-toggle" class="nav-toggle" aria-label="Menu" />
+      <label for="nav-toggle" class="hamburger" aria-hidden="true"><span class="burger"></span></label>
+      <label for="nav-toggle" class="nav-backdrop" aria-hidden="true"></label>
       <nav aria-label="Admin">
         ${areas().map(
           (a) =>
@@ -165,8 +169,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           <form method="post" action="/admin/logout">${hidden(c)}<button class="link">Sign out</button></form>
         </div>
       </details>
-    </header>
-    ${phoneNav(c.req.path)}`
+    </header>`
         : ""
     }
     <main>${body}</main>
@@ -343,44 +346,6 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           html`<a href="${p.href}" ${path.startsWith(p.href) ? html`aria-current="page"` : ""}>${p.label}</a>`,
       )}
     </div>`;
-  };
-
-  // Phones: a bottom tab bar (Home, Content, Design, More) and, above the page,
-  // a switcher for the current area's sections. Both use <details>, so no scripts.
-  const primaryTabs = new Set(["Home", "Content", "Design"]);
-  const phoneNav = (path: string) => {
-    const current = areaOf(path);
-    const page = current?.pages.find((p) => path.startsWith(p.href));
-    const more = areas().filter((a) => !primaryTabs.has(a.label));
-    const inMore = Boolean(current && !primaryTabs.has(current.label));
-    return html`${
-      current && current.pages.length > 1
-        ? html`<details class="sections">
-            <summary><span class="muted">${current.label}</span> <strong>${page?.label ?? "Overview"}</strong></summary>
-            <div class="sections-menu" role="group" aria-label="${current.label}">
-              ${current.pages.map((p) => html`<a href="${p.href}" ${p === page ? html`aria-current="page"` : ""}>${p.label}</a>`)}
-            </div>
-          </details>`
-        : ""
-    }
-    <nav class="tabbar" aria-label="Admin">
-      ${areas()
-        .filter((a) => primaryTabs.has(a.label))
-        .map(
-          (a) =>
-            html`<a href="${a.href}" ${a.label === current?.label ? html`aria-current="page"` : ""}>${icon(a.label)}<span>${a.label}</span></a>`,
-        )}
-      <details class="more">
-        <summary ${inMore ? html`aria-current="page"` : ""}>${icon("More")}<span>More</span></summary>
-        <div class="sheet">
-          ${more.map(
-            (a) =>
-              html`<a href="${a.href}" ${a.label === current?.label ? html`aria-current="page"` : ""}>${icon(a.label)}${a.label}</a>`,
-          )}
-          <a class="sheet-viewsite" href="/" target="_blank" rel="noopener">${icon("View site")}View site</a>
-        </div>
-      </details>
-    </nav>`;
   };
 
   const hidden = (c: Context) => html`<input type="hidden" name="_csrf" value="${csrf(c)}" />`;
@@ -1841,6 +1806,27 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     </tr>`;
   }
 
+  // The side panel groups a post's settings by what they are for, so writing stays in the main
+  // column and the rest is found in one predictable place.
+  type SideGroup = "summary" | "organize" | "address";
+  const sideGroup = (name: string, f: FieldDef): SideGroup | null => {
+    if (f.kind === "richText" || name === "title" || name === "name") return null;
+    if (f.kind === "media" || /excerpt|summary|description|subtitle/i.test(name)) return "summary";
+    if (
+      f.kind === "slug" ||
+      f.kind === "datetime" ||
+      f.kind === "url" ||
+      /seo|canonical/i.test(name)
+    )
+      return "address";
+    return "organize";
+  };
+  const sideGroups: [SideGroup, string, boolean][] = [
+    ["summary", "Summary", true],
+    ["organize", "Organize", true],
+    ["address", "Address and date", false],
+  ];
+
   function editor(c: Context, type: string, def: TypeDef, doc: Doc | null, visual: boolean): Html {
     const history = doc ? broker.history(me(), doc.id) : [];
     const schedule = doc ? broker.scheduleOf(me(), doc.id) : null;
@@ -1848,21 +1834,61 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     const previewUrl = doc
       ? `/_preview/${doc.id}?token=${signedToken(secret, "preview", doc.id, now() + 86_400_000)}`
       : null;
-    return html`<h1>${doc ? String(doc.data.title ?? doc.data.name ?? label(type)) : `New ${singular(type)}`}</h1>
-      ${
-        doc
-          ? html`<p><span class="badge ${doc.status}">${statusLabel(doc.status)}</span>
-            ${live?.slug && def.route ? html` <a href="${def.route.replace(":slug", live.slug)}" target="_blank" rel="noopener">View live</a>` : ""}
-            ${previewUrl ? html` · <a href="${previewUrl}" target="_blank" rel="noopener">Preview draft</a>` : ""}</p>`
-          : ""
-      }
-      <div class="grid">
-        <form method="post" action="/admin/save/${type}" class="card">
+    // Writing fields stay in the main column; settings such as the address, dates, categories and
+    // the cover go in a Details panel beside it. Design and menus keep their own single column.
+    const fields = Object.entries(def.fields);
+    const render = ([name, field]: [string, FieldDef]) =>
+      type === "navigation" && name === "items"
+        ? menuInput(doc?.data[name])
+        : type === "design" && name in designColors
+          ? colorInput(name, field, doc?.data[name])
+          : fieldInput(name, field, doc?.data[name], visual, split);
+    const split = type !== "design" && type !== "navigation";
+    const groupOf = ([n, f]: [string, FieldDef]) => (split ? sideGroup(n, f) : null);
+    const title = doc
+      ? String(doc.data.title ?? doc.data.name ?? label(type))
+      : `New ${singular(type).toLowerCase()}`;
+    const back =
+      def.kind === "collection" ? { href: `/admin/content/${type}`, label: plural(type) } : null;
+    if (split)
+      return writer(c, type, def, doc, visual, { history, schedule, live, previewUrl, back });
+    return html`<div class="edit-head">
+        <div>
+          ${back ? html`<a class="back" href="${back.href}">← ${back.label}</a>` : ""}
+          <h1>${title}</h1>
+          ${
+            doc
+              ? html`<p class="meta">${schedule ? html`<span class="badge scheduled">Scheduled</span>` : html`<span class="badge ${doc.status}">${statusLabel(doc.status)}</span>`}
+                <span>Last saved ${when(doc.updatedAt)} by ${who(history.find((v) => v.current)?.createdBy ?? doc.createdBy)}</span></p>`
+              : ""
+          }
+        </div>
+        <div class="head-actions">
+          ${previewUrl ? html`<a class="button" href="${previewUrl}" target="_blank" rel="noopener">Preview draft</a>` : ""}
+          ${live?.slug && def.route ? html`<a class="button" href="${def.route.replace(":slug", live.slug)}" target="_blank" rel="noopener">View live</a>` : ""}
+        </div>
+      </div>
+      <div class="${split ? "editor" : "grid"}">
+        <form method="post" action="/admin/save/${type}" id="doc-form" class="${split ? "doc-form" : "card"}">
           ${hidden(c)}
           <input type="hidden" name="_id" value="${doc?.id ?? ""}" />
           <input type="hidden" name="_version" value="${doc?.versionId ?? ""}" />
-          ${Object.entries(def.fields).map(([name, field]) => (type === "navigation" && name === "items" ? menuInput(doc?.data[name]) : type === "design" && name in designColors ? colorInput(name, field, doc?.data[name]) : fieldInput(name, field, doc?.data[name], visual)))}
-          <div class="actions">
+          ${
+            split
+              ? html`<div class="card main-fields">${fields.filter((e) => !groupOf(e)).map(render)}</div>
+                ${
+                  fields.some(groupOf)
+                    ? html`<div class="side-fields">${sideGroups.map(([g, heading, open]) => {
+                        const mine = fields.filter((e) => groupOf(e) === g);
+                        return mine.length
+                          ? html`<details class="card side-group" ${open ? "open" : ""}><summary>${heading}</summary>${mine.map(render)}</details>`
+                          : "";
+                      })}</div>`
+                    : ""
+                }`
+              : fields.map(render)
+          }
+          <div class="actions ${split ? "card form-actions" : ""}">
             ${type === "design" && options.site ? html`<button formaction="/admin/design/preview" formmethod="get" formtarget="design-preview" formnovalidate>Preview changes</button>` : ""}
             <button name="_then" value="save">Save draft</button>
             <button name="_then" value="publish" class="primary">Save and publish</button>
@@ -1872,8 +1898,8 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         ${type === "design" ? designPanel(doc) : ""}
         ${
           doc
-            ? html`<aside class="card">
-              <h2>Status</h2>
+            ? html`<aside class="card status-panel">
+              <h2>Publishing</h2>
               <div class="stack">
                 ${doc.draftVersionId ? button(c, `/admin/publish/${doc.id}`, "Publish draft", "primary") : ""}
                 ${
@@ -1892,7 +1918,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
                 ${doc.publishedVersionId ? button(c, `/admin/unpublish/${doc.id}`, "Unpublish") : ""}
                 ${button(c, `/admin/trash/${doc.id}`, "Move to trash", "danger")}
               </div>
-              <h2>History</h2>
+              <details class="history-group"><summary>History (${history.length})</summary>
               <ol class="history">
                 ${history.map(
                   (v) => html`<li>
@@ -1901,11 +1927,160 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
                     ${v.current ? "" : button(c, `/admin/restore/${doc.id}/${v.id}`, "Restore as draft")}
                   </li>`,
                 )}
-              </ol>
+              </ol></details>
             </aside>`
             : ""
         }
       </div>`;
+  }
+
+  // The edit page has three tabs: Write (title and text), Details (address, summary, organizing)
+  // and Publish. Radio buttons switch them, so no script is needed; one form holds all three, so
+  // one save keeps everything, and the Publish tab's actions post that form to their own address.
+  function writer(
+    c: Context,
+    type: string,
+    def: TypeDef,
+    doc: Doc | null,
+    visual: boolean,
+    ctx: {
+      history: ReturnType<typeof broker.history>;
+      schedule: ReturnType<typeof broker.scheduleOf>;
+      live: Doc | null;
+      previewUrl: string | null;
+      back: { href: string; label: string } | null;
+    },
+  ): Html {
+    const { history, schedule, live, previewUrl, back } = ctx;
+    const fields = Object.entries(def.fields);
+    const value = (n: string) => doc?.data[n];
+    const titleName = def.title ?? (def.fields.title ? "title" : def.fields.name ? "name" : null);
+    const isSummary = (n: string, f: FieldDef) =>
+      f.kind === "text" && n !== titleName && /excerpt|summary|description|subtitle/i.test(n);
+    const inWriting = ([n, f]: [string, FieldDef]) =>
+      n === titleName || f.kind === "richText" || isSummary(n, f);
+    const rest = fields.filter((e) => !inWriting(e));
+    const urlFields = rest.filter(([, f]) => f.kind === "slug" || f.kind === "url");
+    const dateFields = rest.filter(([, f]) => f.kind === "datetime");
+    const mediaFields = rest.filter(([, f]) => f.kind === "media");
+    const otherFields = rest.filter(
+      (e) => !urlFields.includes(e) && !dateFields.includes(e) && !mediaFields.includes(e),
+    );
+    const field = ([n, f]: [string, FieldDef]) => fieldInput(n, f, value(n), visual, true);
+    const slug = typeof value("slug") === "string" ? String(value("slug")) : "";
+    const path = def.route && slug ? def.route.replace(":slug", slug) : null;
+    const act = (action: string, text: string, kind = "") =>
+      html`<button formaction="${action}" formnovalidate class="${kind}">${text}</button>`;
+    const section = (heading: string, body: unknown) =>
+      html`<section class="settings-section"><h3>${heading}</h3>${body}</section>`;
+    const titleField = titleName ? def.fields[titleName] : undefined;
+    const tab = (id: string, checked = false) =>
+      html`<input type="radio" name="_tab" id="tab-${id}" class="tab-radio" ${checked ? "checked" : ""} />`;
+    return html`<form method="post" action="/admin/save/${type}" id="doc-form" class="writer" novalidate>
+      ${hidden(c)}
+      <input type="hidden" name="_id" value="${doc?.id ?? ""}" />
+      <input type="hidden" name="_version" value="${doc?.versionId ?? ""}" />
+      ${tab("write", true)}${tab("details")}${tab("publish")}
+      <div class="writer-bar"><div class="writer-bar-inner">
+        ${back ? html`<a class="back" href="${back.href}">← ${back.label}</a>` : ""}
+        <nav class="writer-tabs" aria-label="Edit sections">
+          <label for="tab-write">Write</label>
+          <label for="tab-details">Details</label>
+          <label for="tab-publish">Publish${schedule ? html` <span class="badge scheduled">Scheduled</span>` : doc ? html` <span class="badge ${doc.status}">${statusLabel(doc.status)}</span>` : ""}</label>
+        </nav>
+        <span class="writer-actions">
+          ${previewUrl ? html`<a class="button" href="${previewUrl}" target="_blank" rel="noopener">Preview</a>` : ""}
+          <button name="_then" value="save">Save draft</button>
+        </span>
+      </div></div>
+      <div class="pane pane-write">
+        ${
+          titleName && titleField
+            ? html`<label class="sr-only" for="f-${titleName}">${titleField.label ?? label(titleName)}</label><textarea id="f-${titleName}" name="${titleName}" class="title-input" rows="1" placeholder="Title" ${titleField.required ? "required" : ""}>${String(value(titleName) ?? "")}</textarea>`
+            : ""
+        }
+        ${fields.filter(([, f]) => f.kind === "richText").map(field)}
+      </div>
+      <div class="pane pane-details">
+        ${
+          urlFields.length
+            ? section(
+                "Address",
+                html`${urlFields.map(field)}${
+                  path
+                    ? html`<p class="url-line">${icon("View site")}${live ? html`<a href="${path}" target="_blank" rel="noopener">${path}</a>` : html`<span>${path}</span>`}</p>`
+                    : ""
+                }`,
+              )
+            : ""
+        }
+        ${
+          fields.some(([n, f]) => isSummary(n, f)) || mediaFields.length
+            ? section(
+                "Summary",
+                html`${fields
+                  .filter(([n, f]) => isSummary(n, f))
+                  .map(
+                    ([n, f]) =>
+                      html`<div class="field"><label for="f-${n}">${f.label ?? label(n)}</label><textarea id="f-${n}" name="${n}" class="excerpt-input" rows="3" placeholder="A sentence or two shown in lists, previews and search results">${String(value(n) ?? "")}</textarea></div>`,
+                  )}${mediaFields.map(field)}`,
+              )
+            : ""
+        }
+        ${otherFields.length ? section("Organize", otherFields.map(field)) : ""}
+      </div>
+      <div class="pane pane-publish">
+        ${section(
+          "Status",
+          html`<p class="publish-state">${
+            !doc
+              ? "Not saved yet."
+              : schedule
+                ? html`Scheduled. Publishes on its own at <strong>${localTime(schedule.publishAt)}</strong>, including your save from <strong>${localTime(history.find((v) => v.id === schedule.versionId)?.createdAt ?? schedule.publishAt)}</strong>. Saving again updates what goes live. If Claude changes it, the schedule is cancelled.`
+                : doc.publishedVersionId
+                  ? doc.draftVersionId
+                    ? "Live, with saved changes that aren't live yet."
+                    : "Live. Everything saved is on the site."
+                  : "Draft. Not on the site yet."
+          }${doc ? html` <span class="muted">Last saved ${when(doc.updatedAt)} by ${who(history.find((v) => v.current)?.createdBy ?? doc.createdBy)}.</span>` : ""}</p>
+          <button name="_then" value="publish" class="primary big">${doc?.publishedVersionId ? "Save and update the live page" : "Save and publish now"}</button>`,
+        )}
+        ${dateFields.length ? section("Publish date", dateFields.map(field)) : ""}
+        ${
+          doc
+            ? html`${section(
+                "Publish later",
+                schedule
+                  ? act(`/admin/unschedule/${doc.id}`, "Cancel scheduled publish")
+                  : doc.draftVersionId
+                    ? html`<div class="schedule-row"><label>Date and time <input type="datetime-local" name="publish_at" /></label>${act(`/admin/schedule/${doc.id}`, "Schedule")}</div>`
+                    : html`<p class="muted">Save a change first, then you can schedule it.</p>`,
+              )}
+              ${section(
+                "More",
+                html`<div class="stack">
+                  ${doc.draftVersionId && doc.publishedVersionId ? act(`/admin/discard/${doc.id}`, "Discard unpublished changes") : ""}
+                  ${doc.publishedVersionId ? act(`/admin/unpublish/${doc.id}`, "Unpublish") : ""}
+                  ${act(`/admin/trash/${doc.id}`, "Move to trash", "danger")}
+                </div>`,
+              )}
+              ${section(
+                `History (${history.length})`,
+                html`<ol class="history">
+                  ${history.map(
+                    (v) => html`<li>
+                      <span>${v.message ?? "Saved"}${v.published ? html` <span class="badge published">live</span>` : ""}${v.current ? html` <span class="badge draft">current</span>` : ""}</span>
+                      <span class="muted">${who(v.createdBy)} · ${when(v.createdAt)}</span>
+                      ${v.current ? "" : act(`/admin/restore/${doc.id}/${v.id}`, "Restore as draft")}
+                    </li>`,
+                  )}
+                </ol>`,
+              )}`
+            : ""
+        }
+      </div>
+    </form>
+    ${visual && fields.some(([, f]) => f.kind === "richText") ? mediaPicker() : ""}`;
   }
 
   // The library, for the visual editor's Image button. Plain buttons; the editor script opens it.
@@ -2031,7 +2206,13 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     </fieldset>`;
   }
 
-  function fieldInput(name: string, field: FieldDef, value: unknown, visual = false): Html {
+  function fieldInput(
+    name: string,
+    field: FieldDef,
+    value: unknown,
+    visual = false,
+    focus = false,
+  ): Html {
     const id = `f-${name}`;
     const req = field.required ? "required" : "";
     const lbl = html`<label for="${id}">${field.label ?? label(name)}${field.required ? " *" : ""}</label>`;
@@ -2040,7 +2221,12 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       case "richText":
         // With the visual editor, the box carries the document as JSON for the script to load;
         // the script falls back to this Markdown box when it can't hold the document exactly.
-        return html`<div class="field">${lbl}<textarea id="${id}" name="${name}" rows="18" class="mono" ${
+        // Focus sits by the text it focuses; a checkbox, so no script is needed.
+        return html`<div class="field rich">${
+          focus
+            ? html`<div class="field-head">${lbl}<label class="button small focus-toggle"><input type="checkbox" id="focus" />Focus</label><button name="_then" value="save" class="small focus-save">Save draft</button><label for="focus" class="button small focus-exit">Exit focus</label></div>`
+            : lbl
+        }<textarea id="${id}" name="${name}" rows="18" class="mono" ${
           visual ? html`data-rich-json="${JSON.stringify(value ?? null)}"` : ""
         }>${docToMarkdown(value)}</textarea>
           <p class="muted md-help">Write in Markdown: **bold**, *italic*, ## heading, - list, [link](https://…), footnotes[^1]. A YouTube link alone on its line shows the video.</p>

@@ -505,7 +505,8 @@ describe("admin", () => {
     expect(doc.data.body).toMatchObject({ type: "doc" });
     const edit = await get(`/admin/edit/${id}`);
     expect(edit.text).toContain("Some **bold** text");
-    expect(edit.text).toContain("Preview draft");
+    expect(edit.text).toMatch(/href="\/_preview\/[^"]+"[^>]*>Preview</);
+    expect(edit.text).toContain(`formaction="/admin/trash/${id}"`);
 
     await post("/admin/save/post", {
       _id: id,
