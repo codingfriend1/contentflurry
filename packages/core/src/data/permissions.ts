@@ -48,6 +48,8 @@ export const agentDefaults: readonly Permission[] = [
   "media:read",
   // Proposed theme code is stored as a version the owner previews and switches to; it never goes live on its own.
   "theme:propose",
+  // Same for plugin code: a proposal waits for the owner, and its permissions need their approval too.
+  "plugin:propose",
 ];
 
 /** Destructive actions are never available to agents in the MVP, whatever their grants. */

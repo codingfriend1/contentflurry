@@ -20,6 +20,7 @@ export type {
   NewMedia,
   PathMatch,
   PluginState,
+  PluginVersion,
   QueryOptions,
   ThemeVersion,
   VersionInfo,

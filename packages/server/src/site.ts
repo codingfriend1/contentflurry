@@ -17,6 +17,7 @@ import {
 import { type LoadedPlugin, loadPlugin, PluginHost, pluginTypes } from "@contentflurry/plugins";
 import { Renderer } from "@contentflurry/render";
 import { Hono } from "hono";
+import { SitePlugins } from "./plugin-versions.ts";
 import { SiteThemes } from "./themes.ts";
 
 const require = createRequire(import.meta.url);
@@ -29,6 +30,7 @@ export interface Site {
   dataDir: string;
   plugins: PluginHost;
   themes: SiteThemes;
+  pluginVersions: SitePlugins;
 }
 
 // No third-party requests by default (invariant 10); themes can widen this later through their manifest.
@@ -79,13 +81,15 @@ export async function createSite(siteDir: string, env: Env, log: Logger): Promis
   }
   const broker = new Broker({
     db: openDatabase(join(dataDir, "site.db")),
-    types: { ...pluginTypes(loaded), ...config.types },
-    // Plugin data (e.g. newsletter subscribers) stays away from AI agents unless the owner allows it.
-    privateTypes: Object.keys(pluginTypes(loaded)),
+    types: config.types,
     defaultLocale: config.site.defaultLocale,
     mediaDir: join(dataDir, "media"),
   });
+  // Plugin data (e.g. newsletter subscribers) stays away from AI agents unless the owner allows it.
+  broker.setPluginTypes(pluginTypes(loaded));
   const plugins = new PluginHost({ broker, plugins: loaded, log });
+  const pluginVersions = new SitePlugins({ broker, host: plugins, folders: loaded, log });
+  await pluginVersions.start();
   const themes = new SiteThemes({ broker, folder: themeDir(siteDir, config.theme), log });
   const renderer = new Renderer({
     broker,
@@ -112,7 +116,15 @@ export async function createSite(siteDir: string, env: Env, log: Logger): Promis
       "Referrer-Policy": "no-referrer",
     });
   });
-  mountAdmin(app, { broker, secret, agentId: desktopAgentId, plugins, pluginErrors, themes });
+  mountAdmin(app, {
+    broker,
+    secret,
+    agentId: desktopAgentId,
+    plugins,
+    pluginErrors,
+    pluginHasFolder: (name) => pluginVersions.hasFolder(name),
+    themes,
+  });
   // Plugin routes: forms on the site post here. Only same-site posts, small bodies and a few a minute
   // per visitor; the plugin gets the form fields and nothing about the visitor.
   const recent = new Map<string, number[]>();
@@ -207,7 +219,7 @@ export async function createSite(siteDir: string, env: Env, log: Logger): Promis
       "Content-Type": "text/html; charset=utf-8",
     });
   });
-  return { app, broker, renderer, secret, dataDir, plugins, themes };
+  return { app, broker, renderer, secret, dataDir, plugins, themes, pluginVersions };
 }
 
 const escapeHtml = (s: string) =>

@@ -38,6 +38,10 @@ export interface LoadedPlugin {
   dir: string;
   info: PluginInfo;
   modules: Record<string, string>;
+  /** The source it was compiled from, so an agent can read it and propose changes. */
+  sources: Record<string, string>;
+  /** The proposed version it came from; absent for a plugin folder. */
+  version?: string;
 }
 
 const name = z.string().regex(/^[a-z][a-z0-9-]{0,39}$/, "use lowercase letters, digits and dashes");
@@ -97,21 +101,58 @@ function fail(dir: string, reason: string): never {
 }
 
 /** Read, compile and describe a plugin folder. Runs the plugin once, in the sandbox, to read its manifest. */
-export async function loadPlugin(dir: string): Promise<LoadedPlugin> {
-  const modules: Record<string, string> = {};
+/** Whether a path may be part of a plugin's source: .ts or .js files, no tests, nothing outside it. */
+export function isPluginSource(path: string): boolean {
+  return (
+    /^(?:[\w-]+\/)*[\w.-]+\.(?:ts|js)$/.test(path) &&
+    !path.split("/").includes("..") &&
+    !/\.test\./.test(path)
+  );
+}
+
+/** A plugin folder's source files, by relative path. */
+export function readPluginSources(dir: string): Record<string, string> {
+  const sources: Record<string, string> = {};
   const walk = (d: string) => {
     for (const entry of readdirSync(d, { withFileTypes: true })) {
       const full = join(d, entry.name);
       if (entry.isDirectory()) {
         if (entry.name !== "node_modules") walk(full);
-      } else if (/\.(ts|js)$/.test(entry.name) && !/\.test\./.test(entry.name)) {
-        const rel = relative(dir, full).split(sep).join("/");
-        modules[`plugin:${rel}`] = compileModule(readFileSync(full, "utf8"), rel);
+        continue;
       }
+      const rel = relative(dir, full).split(sep).join("/");
+      if (isPluginSource(rel)) sources[rel] = readFileSync(full, "utf8");
     }
   };
+  walk(dir);
+  return sources;
+}
+
+export async function loadPlugin(dir: string): Promise<LoadedPlugin> {
+  let sources: Record<string, string> = {};
   try {
-    walk(dir);
+    sources = readPluginSources(dir);
+  } catch (err) {
+    fail(dir, (err as Error).message);
+  }
+  return loadPluginFiles(sources, dir);
+}
+
+/**
+ * Compile plugin source and read its manifest in the sandbox. `label` names it in errors: the
+ * folder, or the version an agent proposed.
+ */
+export async function loadPluginFiles(
+  sources: Record<string, string>,
+  label: string,
+  version?: string,
+): Promise<LoadedPlugin> {
+  const dir = label;
+  const modules: Record<string, string> = {};
+  try {
+    for (const [rel, text] of Object.entries(sources)) {
+      if (isPluginSource(rel)) modules[`plugin:${rel}`] = compileModule(text, rel);
+    }
   } catch (err) {
     fail(dir, (err as Error).message);
   }
@@ -147,7 +188,7 @@ export async function loadPlugin(dir: string): Promise<LoadedPlugin> {
   const prefix = `${info.name.replaceAll("-", "_")}_`;
   const badType = Object.keys(info.types).find((t) => !t.startsWith(prefix));
   if (badType) fail(dir, `the type "${badType}" must start with "${prefix}"`);
-  return { dir, info: info as PluginInfo, modules };
+  return { dir, info: info as PluginInfo, modules, sources, ...(version ? { version } : {}) };
 }
 
 // Source in development; the desktop extension ships it already compiled to .js.
@@ -194,7 +235,7 @@ const systemPrincipal: Principal = {
  * counted; after `maxFailures` in a row the plugin is turned off and the site carries on without it.
  */
 export class PluginHost {
-  readonly plugins: ReadonlyMap<string, LoadedPlugin>;
+  private readonly plugins: Map<string, LoadedPlugin>;
   readonly outbox: OwnerMessage[] = [];
   private readonly broker: Broker;
   private readonly log: Logger | undefined;
@@ -225,6 +266,15 @@ export class PluginHost {
       unapproved: plugin.info.permissions.filter((p) => !state.approved.includes(p)),
       asks: plugin.info.permissions.map(describePermission),
     };
+  }
+
+  /** Swap in another version of a plugin, or add a new one. Its permissions are checked on each call. */
+  replace(plugin: LoadedPlugin): void {
+    this.plugins.set(plugin.info.name, plugin);
+  }
+
+  has(name: string): boolean {
+    return this.plugins.has(name);
   }
 
   list(): PluginStatus[] {

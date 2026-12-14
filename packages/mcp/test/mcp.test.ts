@@ -132,3 +132,47 @@ describe("theme tools", () => {
     ]);
   });
 });
+
+describe("plugin tools", () => {
+  it("list plugins, read their files and propose as the agent", async () => {
+    const proposals: string[] = [];
+    const plugins = {
+      list: () => [{ name: "newsletter", version: "1.0.0", description: "Signups" }],
+      sources: (name: string) => (name === "newsletter" ? { "plugin.ts": "x" } : {}),
+      propose: async (
+        p: Principal,
+        name: string,
+        _c: Record<string, string | null>,
+        note: string,
+      ) => {
+        proposals.push(`${p.id} ${name} ${note}`);
+        return { id: "v1", permissions: ["email:send"] };
+      },
+    };
+    const server = createMcpServer({
+      broker,
+      siteUrl: "http://localhost:4321",
+      secret: "s",
+      agent,
+      plugins,
+    });
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    client = new Client({ name: "test", version: "1" });
+    await Promise.all([server.connect(a), client.connect(b)]);
+
+    expect((await call("plugin_files")).value).toEqual([
+      { name: "newsletter", version: "1.0.0", description: "Signups" },
+    ]);
+    expect((await call("plugin_files", { name: "newsletter", path: "plugin.ts" })).text).toBe("x");
+    const r = await call("plugin_propose", {
+      name: "newsletter",
+      files: { "plugin.ts": "y" },
+      note: "Tweak",
+    });
+    expect(r.value.asksFor).toEqual(["email:send"]);
+    expect(proposals).toEqual(["agent:claude newsletter Tweak"]);
+    expect(
+      (await call("plugin_propose", { name: "Bad Name", files: {}, note: "Nope" })).isError,
+    ).toBe(true);
+  });
+});
