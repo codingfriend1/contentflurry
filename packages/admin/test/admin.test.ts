@@ -50,6 +50,33 @@ beforeEach(async () => {
 });
 
 describe("admin", () => {
+  it("keeps every ticked box when a form repeats a field", async () => {
+    await post("/admin/claude", { publish: ["post", "page"] });
+    expect(broker.principal({ id: agent.id, kind: "agent", name: "Claude" }).grants).toEqual(
+      expect.arrayContaining(["content:publish:post", "content:publish:page"]),
+    );
+  });
+
+  it("filters lists and confirms bulk actions before running them", async () => {
+    const a = broker.createDraft(ownerPrincipal, "post", { title: "Alpha", slug: "alpha" });
+    const b = broker.createDraft(ownerPrincipal, "post", { title: "Beta", slug: "beta" });
+    const list = (await get("/admin/content/post?q=alp")).text;
+    expect(list).toContain("Alpha");
+    expect(list).not.toContain(">Beta<");
+    expect(list).toContain("1 item");
+
+    const ask = await post("/admin/bulk/post", { action: "publish", ids: [a.id, b.id] });
+    expect(await ask.text()).toContain("Publish 2 posts?");
+    expect(broker.get(ownerPrincipal, a.id, { draft: true }).status).toBe("draft");
+
+    await post("/admin/bulk/post", { action: "publish", ids: [a.id, b.id], confirm: "yes" });
+    expect(broker.get(ownerPrincipal, a.id).status).toBe("published");
+    expect(broker.get(ownerPrincipal, b.id).status).toBe("published");
+    expect((await get("/admin/content/post?status=live")).text).toContain("2 items");
+    await post("/admin/bulk/post", { action: "trash", ids: [b.id], confirm: "yes" });
+    expect((await get("/admin/content/post")).text).toContain("1 item");
+  });
+
   it("groups pages into task-based areas and keeps plugin data out of Content", async () => {
     broker.setPluginTypes({
       newsletter_subscriber: { kind: "collection", fields: { email: { kind: "text" } } } as never,

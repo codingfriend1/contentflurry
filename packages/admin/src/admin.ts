@@ -352,7 +352,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       );
     }
     if (c.req.method === "POST") {
-      const body = await c.req.parseBody();
+      const body = await c.req.parseBody({ all: true });
       const origin = c.req.header("origin");
       const host = c.req.header("host");
       const sameOrigin = !origin || (host !== undefined && new URL(origin).host === host);
@@ -410,20 +410,154 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     );
   });
 
+  const statuses = [
+    ["", "All"],
+    ["draft", "Drafts"],
+    ["scheduled", "Scheduled"],
+    ["changes", "Live, with changes"],
+    ["live", "Live"],
+    ["unpublished", "Unpublished"],
+  ] as const;
+  const sorts = [
+    ["updated", "Recently changed"],
+    ["created", "Newest"],
+    ["title", "Title A–Z"],
+  ] as const;
+
   app.get("/admin/content/:type", (c) => {
     const type = c.req.param("type");
+    const q = c.req.query("q") ?? "";
+    const status = statuses.find(([v]) => v === c.req.query("status"))?.[0] ?? "";
+    const sort = sorts.find(([v]) => v === c.req.query("sort"))?.[0] ?? "updated";
+    const pageNo = Math.max(Number.parseInt(c.req.query("page") ?? "1", 10) || 1, 1);
+    const link = (changes: Record<string, string | number>) => {
+      const params = new URLSearchParams({
+        q,
+        status,
+        sort,
+        page: String(pageNo),
+        ...Object.fromEntries(Object.entries(changes).map(([k, v]) => [k, String(v)])),
+      });
+      for (const [k, v] of [...params])
+        if (!v || (k === "sort" && v === "updated") || (k === "page" && v === "1"))
+          params.delete(k);
+      const query = params.toString();
+      return `/admin/content/${type}${query ? `?${query}` : ""}`;
+    };
     try {
-      const docs = broker.query(owner(), type, { drafts: true, limit: 500 });
+      const pageSize = 50;
+      const { docs, total, scheduled } = broker.browse(owner(), type, {
+        search: q,
+        ...(status ? { status } : {}),
+        sort,
+        page: pageNo,
+        pageSize,
+      });
+      const pages = Math.max(Math.ceil(total / pageSize), 1);
       return page(
         c,
         plural(type),
         html`<h1>${plural(type)}</h1>
           <p><a class="button primary" href="/admin/new/${type}">New ${singular(type)}</a></p>
-          <section class="card">${docs.length ? html`<ul class="list">${docs.map((d) => row(d))}</ul>` : html`<p class="muted">None yet.</p>`}</section>`,
+          <form method="get" class="filters card" role="search" aria-label="Find ${plural(type).toLowerCase()}">
+            <label>Search <input type="search" name="q" value="${q}" placeholder="Title or address" /></label>
+            <label>Show <select name="status">${statuses.map(([v, l]) => html`<option value="${v}" ${v === status ? "selected" : ""}>${l}</option>`)}</select></label>
+            <label>Sort <select name="sort">${sorts.map(([v, l]) => html`<option value="${v}" ${v === sort ? "selected" : ""}>${l}</option>`)}</select></label>
+            <button>Apply</button>
+            ${q || status || sort !== "updated" ? html`<a href="/admin/content/${type}">Clear</a>` : ""}
+          </form>
+          <p class="muted" role="status">${total === 1 ? "1 item" : `${total} items`}${pages > 1 ? `, page ${pageNo} of ${pages}` : ""}</p>
+          ${
+            docs.length
+              ? html`<form method="post" action="/admin/bulk/${type}" class="card">
+                  ${hidden(c)}
+                  <ul class="list selectable">${docs.map((d) => row(d, scheduled.has(d.id)))}</ul>
+                  <div class="bulk">
+                    <label>With selected <select name="action">
+                      <option value="publish">Publish</option>
+                      <option value="unpublish">Unpublish</option>
+                      <option value="trash">Move to trash</option>
+                    </select></label>
+                    <button>Continue…</button>
+                  </div>
+                </form>`
+              : html`<section class="card"><p class="muted">${q || status ? "Nothing matches. Try another search or show all." : "None yet."}</p></section>`
+          }
+          ${
+            pages > 1
+              ? html`<nav class="pager" aria-label="Pages">
+                  ${pageNo > 1 ? html`<a href="${link({ page: pageNo - 1 })}" rel="prev">← Previous</a>` : ""}
+                  <span>Page ${pageNo} of ${pages}</span>
+                  ${pageNo < pages ? html`<a href="${link({ page: pageNo + 1 })}" rel="next">Next →</a>` : ""}
+                </nav>`
+              : ""
+          }`,
       );
     } catch (err) {
       return fail(c, err);
     }
+  });
+
+  // Bulk actions ask once, naming how many and which, then run each as its own audited change.
+  const bulkVerbs = { publish: "Publish", unpublish: "Unpublish", trash: "Move to trash" } as const;
+  app.post("/admin/bulk/:type", (c) => {
+    const type = c.req.param("type");
+    const body = formData(c);
+    const action = String(body.action ?? "") as keyof typeof bulkVerbs;
+    const ids = [body.ids ?? []].flat().map(String).slice(0, 200);
+    if (!(action in bulkVerbs) || !ids.length) return c.redirect(`/admin/content/${type}`);
+    const docs = ids.flatMap((id) => {
+      try {
+        const d = broker.get(owner(), id, { draft: true });
+        return d.type === type ? [d] : [];
+      } catch {
+        return [];
+      }
+    });
+    if (body.confirm !== "yes") {
+      const what =
+        docs.length === 1
+          ? `1 ${singular(type).toLowerCase()}`
+          : `${docs.length} ${plural(type).toLowerCase()}`;
+      return page(
+        c,
+        "Confirm",
+        html`<h1>${bulkVerbs[action]} ${what}?</h1>
+          <section class="card stack">
+            <ul>${docs.map((d) => html`<li>${String(d.data.title ?? d.data.name ?? "(untitled)")}</li>`)}</ul>
+            ${action === "trash" ? html`<p class="muted">Items in the trash can be brought back.</p>` : ""}
+            <form method="post" action="/admin/bulk/${type}" class="inline">
+              ${hidden(c)}<input type="hidden" name="action" value="${action}" /><input type="hidden" name="confirm" value="yes" />
+              ${docs.map((d) => html`<input type="hidden" name="ids" value="${d.id}" />`)}
+              <button class="primary">${bulkVerbs[action]} ${what}</button>
+            </form>
+            <p><a href="/admin/content/${type}">Cancel</a></p>
+          </section>`,
+      );
+    }
+    const failed: string[] = [];
+    for (const d of docs) {
+      try {
+        if (action === "publish") {
+          if (d.draftVersionId) broker.publish(owner(), d.id);
+        } else if (action === "unpublish") {
+          if (d.publishedVersionId) broker.unpublish(owner(), d.id);
+        } else broker.trash(owner(), d.id);
+      } catch (err) {
+        failed.push(
+          `${String(d.data.title ?? d.id)}: ${isContentFlurryError(err) ? err.message : "failed"}`,
+        );
+      }
+    }
+    if (!failed.length) return c.redirect(`/admin/content/${type}`);
+    return page(
+      c,
+      "Some changes failed",
+      html`<h1>Some changes failed</h1>
+        <section class="card"><p>The others were done. These weren't:</p><ul>${failed.map((f) => html`<li>${f}</li>`)}</ul>
+        <p><a href="/admin/content/${type}">Back to ${plural(type).toLowerCase()}</a></p></section>`,
+      400,
+    );
   });
 
   app.get("/admin/singleton/:type", (c) => {
@@ -935,10 +1069,13 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     return c.redirect("/admin");
   });
 
-  function row(d: Doc): Html {
+  function row(d: Doc, scheduled?: boolean): Html {
+    const title = String(d.data.title ?? d.data.name ?? "(untitled)");
     return html`<li>
-      <a href="/admin/edit/${d.id}">${String(d.data.title ?? d.data.name ?? "(untitled)")}</a>
+      ${scheduled === undefined ? "" : html`<input type="checkbox" name="ids" value="${d.id}" aria-label="Select ${title}" />`}
+      <a href="/admin/edit/${d.id}">${title}</a>
       <span class="badge ${d.status}">${statusLabel(d.status)}</span>
+      ${scheduled ? html`<span class="badge scheduled">Scheduled</span>` : ""}
       <span class="muted">${label(d.type)} · ${who(d.createdBy)} · ${when(d.updatedAt)}</span>
     </li>`;
   }
