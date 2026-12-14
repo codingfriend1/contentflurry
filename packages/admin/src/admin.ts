@@ -147,7 +147,6 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       chrome
         ? html`<header class="bar">
       <a class="logo" href="/admin"><span class="mark" aria-hidden="true"></span>ContentFlurry</a>
-      <a class="me-top" href="/admin/account" title="Your account and passkeys"><span class="avatar" aria-hidden="true">${initials(signedIn.getStore()?.name ?? "")}</span><span class="visually-hidden">Your account</span></a>
       ${/* Phones: a checkbox opens the menu, so it works without scripts. */ ""}
       <input type="checkbox" id="menu-toggle" class="menu-toggle" aria-label="Menu" />
       <label for="menu-toggle" class="hamburger" aria-hidden="true"><span></span></label>
@@ -159,7 +158,14 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         )}
         <a class="viewsite" href="/" target="_blank" rel="noopener">${icon("View site")}View site</a>
       </nav>
-      <form method="post" action="/admin/logout" class="signout">${hidden(c)}<a class="me" href="/admin/account" title="Your account and passkeys"><span class="avatar" aria-hidden="true">${initials(signedIn.getStore()?.name ?? "")}</span><span>${signedIn.getStore()?.name}</span></a> <button>Sign out</button></form>
+      ${/* Your account menu: a <details>, so it opens without scripts. */ ""}
+      <details class="user">
+        <summary><span class="avatar" aria-hidden="true">${initials(signedIn.getStore()?.name ?? "")}</span><span class="who">${signedIn.getStore()?.name}</span></summary>
+        <div class="user-menu">
+          <a href="/admin/account">Your account and passkeys</a>
+          <form method="post" action="/admin/logout">${hidden(c)}<button class="link">Sign out</button></form>
+        </div>
+      </details>
     </header>`
         : ""
     }
