@@ -83,7 +83,7 @@ h1 { font-size:1.75rem; letter-spacing:-.02em; margin:.25rem 0 1.25rem; }
 h2 { font-size:1.02rem; margin:0 0 .75rem; }
 .card { background:var(--card); border:1px solid var(--line); border-radius:var(--radius); padding:1.15rem 1.4rem; margin-bottom:1rem; box-shadow:0 1px 2px rgba(40,30,20,.04); }
 /* Phones: a slim top bar; ☰ slides the same sidebar in from the left, over the page. */
-.nav-toggle, .hamburger, .nav-backdrop { display:none; }
+.nav-toggle, .hamburger, .nav-backdrop, .me-link { display:none; }
 @media (max-width: 50rem) {
   body:has(> .bar) { padding-left:0; }
   .bar { position:sticky; top:0; z-index:10; width:auto; height:auto; flex-direction:row; align-items:center; gap:.5rem; padding:.55rem .9rem; border-right:0; border-bottom:1px solid var(--line); overflow:visible; }
@@ -235,8 +235,18 @@ pre { overflow:auto; max-height:70vh; padding:.75rem; background:var(--line); bo
 .editor .side-fields { grid-column:2; grid-row:2; }
 .editor > .status-panel { grid-column:2; grid-row:3; }
 .editor .form-actions button { flex:1; }
-.editor .side-fields h2, .editor .status-panel h2 { font-size:.8rem; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); margin:0 0 .75rem; }
-.editor .side-fields .field { margin-bottom:.9rem; }
+.editor .side-fields { display:flex; flex-direction:column; gap:1rem; }
+.side-group, .history-group { padding-top:.9rem; padding-bottom:.9rem; margin:0; }
+.side-group > summary, .history-group > summary { cursor:pointer; list-style:none; display:flex; justify-content:space-between; font-size:.8rem; text-transform:uppercase; letter-spacing:.05em; font-weight:650; color:var(--muted); }
+.side-group > summary::-webkit-details-marker, .history-group > summary::-webkit-details-marker { display:none; }
+.side-group > summary::after, .history-group > summary::after { content:"+"; font-size:1rem; line-height:1; }
+.side-group[open] > summary::after, .history-group[open] > summary::after { content:"–"; }
+.side-group[open] > summary { margin-bottom:.8rem; }
+.history-group { padding:0; margin-top:1rem; }
+.history-group[open] > summary { margin-bottom:.6rem; }
+.editor .status-panel h2 { font-size:.8rem; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); margin:0 0 .75rem; }
+.editor .side-group .field { margin-bottom:.9rem; }
+.editor .side-group .field:last-child { margin-bottom:0; }
 .main-fields .field:first-child input { font-size:1.35rem; font-weight:650; padding:.6rem .75rem; }
 .main-fields textarea[rows="18"] { min-height:28rem; }
 @media (max-width: 62rem) {

@@ -1806,16 +1806,26 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     </tr>`;
   }
 
-  const sideKinds = new Set<FieldDef["kind"]>([
-    "slug",
-    "number",
-    "boolean",
-    "datetime",
-    "enum",
-    "url",
-    "media",
-    "reference",
-  ]);
+  // The side panel groups a post's settings by what they are for, so writing stays in the main
+  // column and the rest is found in one predictable place.
+  type SideGroup = "summary" | "organize" | "address";
+  const sideGroup = (name: string, f: FieldDef): SideGroup | null => {
+    if (f.kind === "richText" || name === "title" || name === "name") return null;
+    if (f.kind === "media" || /excerpt|summary|description|subtitle/i.test(name)) return "summary";
+    if (
+      f.kind === "slug" ||
+      f.kind === "datetime" ||
+      f.kind === "url" ||
+      /seo|canonical/i.test(name)
+    )
+      return "address";
+    return "organize";
+  };
+  const sideGroups: [SideGroup, string, boolean][] = [
+    ["summary", "Summary", true],
+    ["organize", "Organize", true],
+    ["address", "Address and date", false],
+  ];
 
   function editor(c: Context, type: string, def: TypeDef, doc: Doc | null, visual: boolean): Html {
     const history = doc ? broker.history(me(), doc.id) : [];
@@ -1834,7 +1844,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           ? colorInput(name, field, doc?.data[name])
           : fieldInput(name, field, doc?.data[name], visual, split);
     const split = type !== "design" && type !== "navigation";
-    const isSide = ([, f]: [string, FieldDef]) => split && sideKinds.has(f.kind);
+    const groupOf = ([n, f]: [string, FieldDef]) => (split ? sideGroup(n, f) : null);
     const title = doc
       ? String(doc.data.title ?? doc.data.name ?? label(type))
       : `New ${singular(type).toLowerCase()}`;
@@ -1873,8 +1883,17 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           <input type="hidden" name="_version" value="${doc?.versionId ?? ""}" />
           ${
             split
-              ? html`<div class="card main-fields">${fields.filter((e) => !isSide(e)).map(render)}</div>
-                ${fields.some(isSide) ? html`<section class="card side-fields"><h2>Details</h2>${fields.filter(isSide).map(render)}</section>` : ""}`
+              ? html`<div class="card main-fields">${fields.filter((e) => !groupOf(e)).map(render)}</div>
+                ${
+                  fields.some(groupOf)
+                    ? html`<div class="side-fields">${sideGroups.map(([g, heading, open]) => {
+                        const mine = fields.filter((e) => groupOf(e) === g);
+                        return mine.length
+                          ? html`<details class="card side-group" ${open ? "open" : ""}><summary>${heading}</summary>${mine.map(render)}</details>`
+                          : "";
+                      })}</div>`
+                    : ""
+                }`
               : fields.map(render)
           }
           <div class="actions ${split ? "card form-actions" : ""}">
@@ -1907,7 +1926,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
                 ${doc.publishedVersionId ? button(c, `/admin/unpublish/${doc.id}`, "Unpublish") : ""}
                 ${button(c, `/admin/trash/${doc.id}`, "Move to trash", "danger")}
               </div>
-              <h2>History</h2>
+              <details class="history-group"><summary>History (${history.length})</summary>
               <ol class="history">
                 ${history.map(
                   (v) => html`<li>
@@ -1916,7 +1935,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
                     ${v.current ? "" : button(c, `/admin/restore/${doc.id}/${v.id}`, "Restore as draft")}
                   </li>`,
                 )}
-              </ol>
+              </ol></details>
             </aside>`
             : ""
         }
