@@ -68,6 +68,11 @@ export interface AdminOptions {
   /** The live site, so the Design page can preview colors and fonts before they're saved. */
   site?: { render(path: string): Promise<{ status: number; html?: string }>; css(): string };
   clock?: () => number;
+  /**
+   * The site's public address, such as https://example.com. Behind a host's proxy the request
+   * says http://, so passkeys, cookies and invite links use this instead when it's set.
+   */
+  publicUrl?: string | undefined;
 }
 
 type Html = ReturnType<typeof html>;
@@ -118,8 +123,12 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     const p = signedIn.getStore();
     return Boolean(p && can(p, "principals:manage"));
   };
+  const publicOrigin = options.publicUrl ? new URL(options.publicUrl).origin : undefined;
+  const originOf = (c: Context) => publicOrigin ?? new URL(c.req.url).origin;
   const cookieOpts = {
     httpOnly: true,
+    // Over https the session cookie is never sent on a plain http request.
+    secure: publicOrigin?.startsWith("https:") ?? false,
     sameSite: "Strict" as const,
     path: "/",
     maxAge: sessionDays * 86_400,
@@ -393,7 +402,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   // ---------- passkeys: signing in (before anyone is signed in) ----------
   const passkeys = new Passkeys(broker, now);
   const rp = (c: Context): Relying => {
-    const url = new URL(c.req.url);
+    const url = new URL(originOf(c));
     return { rpID: url.hostname, origin: url.origin };
   };
   const from = (c: Context) => c.req.header("x-forwarded-for")?.split(",")[0]?.trim() || "local";
@@ -413,6 +422,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     const { options, handle } = await passkeys.assertionOptions(rp(c), "signin");
     setCookie(c, handleCookie, handle, {
       httpOnly: true,
+      secure: cookieOpts.secure,
       sameSite: "Strict",
       path: "/admin/passkey",
       maxAge: 300,
@@ -1779,6 +1789,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     const { options, handle } = await passkeys.assertionOptions(rp(c), "confirm", me());
     setCookie(c, handleCookie, handle, {
       httpOnly: true,
+      secure: cookieOpts.secure,
       sameSite: "Strict",
       path: "/admin/passkey",
       maxAge: 300,
@@ -1814,6 +1825,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     const { options, handle } = await passkeys.registrationOptions(rp(c), me());
     setCookie(c, handleCookie, handle, {
       httpOnly: true,
+      secure: cookieOpts.secure,
       sameSite: "Strict",
       path: "/admin/passkey",
       maxAge: 300,
@@ -1881,7 +1893,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           ${
             fresh
               ? html`<section class="card notice"><h2>Copy this link and send it yourself</h2>
-                <p><input readonly class="mono" value="${new URL(c.req.url).origin}/admin/invite/${fresh}" aria-label="Link to send" /></p>
+                <p><input readonly class="mono" value="${originOf(c)}/admin/invite/${fresh}" aria-label="Link to send" /></p>
                 <p class="muted">It works once, within 7 days, and isn't shown again. Send it by a private message, not in public.</p></section>`
               : ""
           }

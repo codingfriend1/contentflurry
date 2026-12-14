@@ -6,20 +6,55 @@ summary: Run it on a small server, or export plain files to a free static host.
 ---
 There are two ways to put your site online.
 
-## A small server
+## A Node.js server
 
-ContentFlurry needs only Node.js and a folder: one process, one SQLite file, no database server. A small virtual server is plenty. Run it behind a web server that handles HTTPS (like Caddy), and set:
+ContentFlurry needs only Node.js 24 or later and a folder: one process, one SQLite file, no database server. That fits a small VPS or a Node.js hosting plan, and keeps everything working: the admin, scheduled posts, forms, search and Claude.
+
+Run it with `start`, which is made for servers:
+
+```bash
+pnpm contentflurry start ~/my-site
+```
+
+Unlike `dev`, it listens where the host tells it, stops cleanly when the host restarts it, and never prints a sign-in link into logs other people might read. Set these:
 
 | Setting | For |
 |---|---|
-| `CONTENTFLURRY_PUBLIC_URL` | Your site's address, used in feeds, sitemaps and links |
-| `CONTENTFLURRY_PORT` | The port it listens on (default 4321) |
-| `CONTENTFLURRY_DATA_DIR` | Where data lives (default: `data` in the site folder) |
-| `CONTENTFLURRY_SECRET` | A long random value for signing links |
+| `CONTENTFLURRY_PUBLIC_URL` | Your site's `https://` address. Passkeys, sign-in links, feeds and sitemaps use it, because behind a host's proxy the app itself only sees plain `http`. With an `https` address, sign-in cookies are only ever sent over `https`. |
+| `PORT` or `CONTENTFLURRY_PORT` | The port to listen on. Most hosts set `PORT` for you. |
+| `CONTENTFLURRY_HOST` | Where to listen. The default, `127.0.0.1`, is right behind your own web server; use `0.0.0.0` when the host's proxy connects from outside the machine. |
+| `CONTENTFLURRY_DATA_DIR` | Where the database, images and backups live. Put it **outside** the folder you deploy, so a redeploy never replaces it. |
+| `CONTENTFLURRY_SECRET` | A long random value for signing links. Keep it the same across restarts, or everyone is signed out. |
 
-This keeps everything working: the admin, scheduled posts, forms, search and Claude.
+To sign in the first time (or after losing every passkey), open a terminal on the server and run:
 
-> A packaged production server and update command are on the roadmap. Until then, this is for people comfortable running a Node.js app.
+```bash
+pnpm contentflurry setup-link ~/my-site
+```
+
+It prints a one-time link to your public address. Open it, add a passkey, and from then on sign in with the passkey.
+
+### On a VPS
+
+Any small Linux server works. Install Node.js 24 and pnpm, copy the ContentFlurry folder and your site folder to it, run `pnpm install --frozen-lockfile`, then keep `start` running with your system's service manager (such as systemd) and put a web server in front for HTTPS. Caddy does HTTPS on its own with two lines:
+
+```
+example.com
+reverse_proxy 127.0.0.1:4321
+```
+
+### On Hostinger
+
+Hostinger's Business and Cloud plans can run Node.js apps ([their guide](https://www.hostinger.com/support/how-to-deploy-a-nodejs-website-in-hostinger/)):
+
+1. In hPanel, add a website as a **Node.js app**, and connect the GitHub repository that holds ContentFlurry and your site folder (or upload it as a zip).
+2. Choose **Node.js 24**.
+3. Set the install or build command to `npx pnpm install --frozen-lockfile`.
+4. Set the start command to `node packages/cli/src/bin.ts start ./my-site`.
+5. Add the settings above as environment variables: `CONTENTFLURRY_PUBLIC_URL` (your domain with `https://`), `CONTENTFLURRY_HOST=0.0.0.0`, a `CONTENTFLURRY_SECRET`, and a `CONTENTFLURRY_DATA_DIR` outside the app's folder.
+6. Deploy, then sign in with `setup-link` from Hostinger's terminal (SSH).
+
+> These Hostinger steps follow Hostinger's documentation but haven't been tried on a live Hostinger account yet. Before you rely on it, check that the data folder survives a redeploy: add a post, redeploy, and make sure it's still there. Backups are kept in the data folder too, so also download one now and then.
 
 ## Plain files on a static host
 

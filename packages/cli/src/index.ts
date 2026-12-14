@@ -63,13 +63,39 @@ export async function main(
         await new Promise(() => {});
         return 0;
       }
+      case "start": {
+        // Production: listens where the host says (CONTENTFLURRY_HOST, PORT) and never prints a
+        // sign-in link, since a host's logs can be read by others. Use setup-link for that.
+        const parsed = readEnv(env);
+        const log = createLogger({ level: parsed.logLevel });
+        const site = await createSite(siteDir, parsed, log);
+        const server = await new Promise<ReturnType<typeof serve>>((ready) => {
+          const s = serve({ fetch: site.app.fetch, port: parsed.port, hostname: parsed.host }, () =>
+            ready(s),
+          );
+        });
+        out(
+          t("startRunning", {
+            address: `http://${parsed.host}:${parsed.port}`,
+            url: site.publicUrl ?? t("startNoUrl"),
+          }),
+        );
+        // Hosts stop apps with SIGTERM when they redeploy: finish open requests, then exit.
+        await new Promise<void>((stopped) => {
+          const stop = () => server.close(() => stopped());
+          process.once("SIGTERM", stop);
+          process.once("SIGINT", stop);
+        });
+        return 0;
+      }
       case "setup-link": {
         // The owner's way back in without Claude, for example after losing every passkey. Anyone
         // who can run this already controls the site's files, so it's safe to print here.
         const parsed = readEnv(env);
         const log = createLogger({ level: parsed.logLevel });
         const site = await createSite(siteDir, parsed, log);
-        const link = `${createLoginLink(site.secret, `http://localhost:${parsed.port}`)}&next=${encodeURIComponent("/admin/account")}`;
+        const base = site.publicUrl ?? `http://localhost:${parsed.port}`;
+        const link = `${createLoginLink(site.secret, base.replace(/\/$/, ""))}&next=${encodeURIComponent("/admin/account")}`;
         out(t("setupLink", { link }));
         return 0;
       }
