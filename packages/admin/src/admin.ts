@@ -354,9 +354,10 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     const more = areas().filter((a) => !primaryTabs.has(a.label));
     const inMore = Boolean(current && !primaryTabs.has(current.label));
     return html`${
-      current && current.pages.length > 1
+      // Only where the page is one of the area's sections; edit pages have their own back link.
+      current && current.pages.length > 1 && page
         ? html`<details class="sections">
-            <summary><span class="muted">${current.label}</span> <strong>${page?.label ?? "Overview"}</strong></summary>
+            <summary><span class="muted">${current.label}</span> <strong>${page.label}</strong></summary>
             <div class="sections-menu" role="group" aria-label="${current.label}">
               ${current.pages.map((p) => html`<a href="${p.href}" ${p === page ? html`aria-current="page"` : ""}>${p.label}</a>`)}
             </div>
@@ -1841,6 +1842,17 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     </tr>`;
   }
 
+  const sideKinds = new Set<FieldDef["kind"]>([
+    "slug",
+    "number",
+    "boolean",
+    "datetime",
+    "enum",
+    "url",
+    "media",
+    "reference",
+  ]);
+
   function editor(c: Context, type: string, def: TypeDef, doc: Doc | null, visual: boolean): Html {
     const history = doc ? broker.history(me(), doc.id) : [];
     const schedule = doc ? broker.scheduleOf(me(), doc.id) : null;
@@ -1848,21 +1860,50 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     const previewUrl = doc
       ? `/_preview/${doc.id}?token=${signedToken(secret, "preview", doc.id, now() + 86_400_000)}`
       : null;
-    return html`<h1>${doc ? String(doc.data.title ?? doc.data.name ?? label(type)) : `New ${singular(type)}`}</h1>
-      ${
-        doc
-          ? html`<p><span class="badge ${doc.status}">${statusLabel(doc.status)}</span>
-            ${live?.slug && def.route ? html` <a href="${def.route.replace(":slug", live.slug)}" target="_blank" rel="noopener">View live</a>` : ""}
-            ${previewUrl ? html` · <a href="${previewUrl}" target="_blank" rel="noopener">Preview draft</a>` : ""}</p>`
-          : ""
-      }
-      <div class="grid">
-        <form method="post" action="/admin/save/${type}" class="card">
+    // Writing fields stay in the main column; settings such as the address, dates, categories and
+    // the cover go in a Details panel beside it. Design and menus keep their own single column.
+    const fields = Object.entries(def.fields);
+    const render = ([name, field]: [string, FieldDef]) =>
+      type === "navigation" && name === "items"
+        ? menuInput(doc?.data[name])
+        : type === "design" && name in designColors
+          ? colorInput(name, field, doc?.data[name])
+          : fieldInput(name, field, doc?.data[name], visual);
+    const split = type !== "design" && type !== "navigation";
+    const isSide = ([, f]: [string, FieldDef]) => split && sideKinds.has(f.kind);
+    const title = doc
+      ? String(doc.data.title ?? doc.data.name ?? label(type))
+      : `New ${singular(type).toLowerCase()}`;
+    const back =
+      def.kind === "collection" ? { href: `/admin/content/${type}`, label: plural(type) } : null;
+    return html`<div class="edit-head">
+        <div>
+          ${back ? html`<a class="back" href="${back.href}">← ${back.label}</a>` : ""}
+          <h1>${title}</h1>
+          ${
+            doc
+              ? html`<p class="meta">${schedule ? html`<span class="badge scheduled">Scheduled</span>` : html`<span class="badge ${doc.status}">${statusLabel(doc.status)}</span>`}
+                <span>Last saved ${when(doc.updatedAt)} by ${who(history.find((v) => v.current)?.createdBy ?? doc.createdBy)}</span></p>`
+              : ""
+          }
+        </div>
+        <div class="head-actions">
+          ${previewUrl ? html`<a class="button" href="${previewUrl}" target="_blank" rel="noopener">Preview draft</a>` : ""}
+          ${live?.slug && def.route ? html`<a class="button" href="${def.route.replace(":slug", live.slug)}" target="_blank" rel="noopener">${icon("View site")}View live</a>` : ""}
+        </div>
+      </div>
+      <div class="${split ? "editor" : "grid"}">
+        <form method="post" action="/admin/save/${type}" class="${split ? "doc-form" : "card"}">
           ${hidden(c)}
           <input type="hidden" name="_id" value="${doc?.id ?? ""}" />
           <input type="hidden" name="_version" value="${doc?.versionId ?? ""}" />
-          ${Object.entries(def.fields).map(([name, field]) => (type === "navigation" && name === "items" ? menuInput(doc?.data[name]) : type === "design" && name in designColors ? colorInput(name, field, doc?.data[name]) : fieldInput(name, field, doc?.data[name], visual)))}
-          <div class="actions">
+          ${
+            split
+              ? html`<div class="card main-fields">${fields.filter((e) => !isSide(e)).map(render)}</div>
+                ${fields.some(isSide) ? html`<section class="card side-fields"><h2>Details</h2>${fields.filter(isSide).map(render)}</section>` : ""}`
+              : fields.map(render)
+          }
+          <div class="actions ${split ? "card form-actions" : ""}">
             ${type === "design" && options.site ? html`<button formaction="/admin/design/preview" formmethod="get" formtarget="design-preview" formnovalidate>Preview changes</button>` : ""}
             <button name="_then" value="save">Save draft</button>
             <button name="_then" value="publish" class="primary">Save and publish</button>
@@ -1872,8 +1913,8 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         ${type === "design" ? designPanel(doc) : ""}
         ${
           doc
-            ? html`<aside class="card">
-              <h2>Status</h2>
+            ? html`<aside class="card status-panel">
+              <h2>Publishing</h2>
               <div class="stack">
                 ${doc.draftVersionId ? button(c, `/admin/publish/${doc.id}`, "Publish draft", "primary") : ""}
                 ${

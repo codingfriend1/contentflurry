@@ -225,4 +225,28 @@ pre { overflow:auto; max-height:70vh; padding:.75rem; background:var(--line); bo
   .table td.title + td { margin-left:2.2rem; }
   .page-head { align-items:flex-start; }
 }
+.edit-head { display:flex; justify-content:space-between; align-items:flex-end; gap:1rem; margin-bottom:1.25rem; flex-wrap:wrap; }
+.edit-head h1 { margin:.15rem 0 .4rem; }
+.back { font-size:.88rem; color:var(--muted); text-decoration:none; }
+.back:hover { color:var(--accent); }
+.meta { margin:0; display:flex; flex-wrap:wrap; gap:.6rem; align-items:center; color:var(--muted); font-size:.9rem; }
+.head-actions { display:flex; gap:.5rem; }
+.head-actions .button { display:inline-flex; align-items:center; gap:.4rem; }
+.editor { display:grid; grid-template-columns:minmax(0,1fr) 20rem; grid-template-rows:auto auto 1fr; gap:1.25rem; align-items:start; }
+.editor > .doc-form { display:contents; }
+.editor .main-fields { grid-column:1; grid-row:1 / span 3; }
+.editor .form-actions { grid-column:2; grid-row:1; margin:0; }
+.editor .side-fields { grid-column:2; grid-row:2; }
+.editor > .status-panel { grid-column:2; grid-row:3; }
+.editor .form-actions button { flex:1; }
+.editor .side-fields h2, .editor .status-panel h2 { font-size:.8rem; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); margin:0 0 .75rem; }
+.editor .side-fields .field { margin-bottom:.9rem; }
+.main-fields .field:first-child input { font-size:1.35rem; font-weight:650; padding:.6rem .75rem; }
+.main-fields textarea[rows="18"] { min-height:28rem; }
+@media (max-width: 62rem) {
+  .editor { grid-template-columns:minmax(0,1fr); }
+  .editor .main-fields, .editor .form-actions, .editor .side-fields, .editor > .status-panel { grid-column:1; grid-row:auto; }
+  .editor .form-actions { position:sticky; bottom:.5rem; z-index:5; box-shadow:0 -4px 16px rgb(0 0 0 / .08); }
+}
+@media (max-width: 50rem) { .editor .form-actions { bottom:4.8rem; } }
 `;
