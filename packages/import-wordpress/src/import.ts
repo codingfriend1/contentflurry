@@ -175,6 +175,21 @@ export async function importWordPress(
       pattern,
     );
   };
+  // A slug already used by something that isn't this item (e.g. a page the owner made before
+  // importing) gets a number, so the import never fails on it or overwrites the owner's page.
+  const freeSlug = (type: string, key: string, wanted: string) => {
+    const taken = (slug: string) => {
+      const doc = broker.query(p, type, { where: { slug }, drafts: true, limit: 1 })[0];
+      return doc !== undefined && doc.id !== done.get(key);
+    };
+    if (!taken(wanted)) return wanted;
+    let n = 2;
+    while (taken(`${wanted}-${n}`)) n++;
+    notes.add(
+      `“${wanted}” was already used on this site, so the imported ${type} is at “${wanted}-${n}”.`,
+    );
+    return `${wanted}-${n}`;
+  };
   const paths = new Map<string, string>();
   const keyOf = (path: string) => path.replace(/\/+$/, "") || "/";
   const plan: { type: string; item: WpItem; key: string; slug: string }[] = [
@@ -185,7 +200,7 @@ export async function importWordPress(
       .sort((a, b) => (a.parent ? 1 : 0) - (b.parent ? 1 : 0))
       .map((item) => ({ type: "page", item, key: `page:${item.id}` })),
     ...posts.map((item) => ({ type: "post", item, key: `post:${item.id}` })),
-  ].map((entry) => ({ ...entry, slug: slugOf(entry.item) }));
+  ].map((entry) => ({ ...entry, slug: freeSlug(entry.type, entry.key, slugOf(entry.item)) }));
   for (const { type, item, slug } of plan) {
     const from = oldPath(item.link);
     const to = newPath(type, { slug });
