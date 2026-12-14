@@ -22,6 +22,8 @@ export const previewPrincipal: Principal = {
   grants: ["content:read:*", "content:readDrafts:*", "media:read"],
 };
 
+export type SlotFiller = (slot: string) => Promise<{ html: string; tags: string[] }>;
+
 export interface LoadedTheme {
   modules: Record<string, string>;
   css: string;
@@ -116,6 +118,7 @@ export class Renderer {
   private readonly cacheEnabled: boolean;
   private readonly log: Logger | undefined;
   private readonly clock: () => Date;
+  private readonly slots: SlotFiller | undefined;
   private readonly cache = new Map<string, CacheEntry>();
   private readonly byTag = new Map<string, Set<string>>();
   private readonly inflight = new Map<string, Promise<RenderResult>>();
@@ -127,7 +130,10 @@ export class Renderer {
     cache?: boolean;
     log?: Logger;
     clock?: () => Date;
+    /** Fills `<cf-slot>` markers a theme leaves (plugin fragments). Output is already safe HTML. */
+    slots?: SlotFiller;
   }) {
+    this.slots = options.slots;
     this.broker = options.broker;
     this.theme = options.theme;
     this.limits = options.limits ?? {};
@@ -182,6 +188,20 @@ export class Renderer {
       });
       return { status: 500, html: errorPage, tags: [] };
     }
+  }
+
+  /** Swap each `<cf-slot name="…"></cf-slot>` for what fills it; unfilled slots disappear. */
+  private async fillSlots(html: string, tags: Set<string>): Promise<string> {
+    const marker = /<cf-slot name="([a-z][a-z0-9.-]*)"><\/cf-slot>/g;
+    const names = new Set([...html.matchAll(marker)].map((m) => m[1] as string));
+    if (!names.size) return html;
+    const filled = new Map<string, string>();
+    for (const name of names) {
+      const result = this.slots ? await this.slots(name) : { html: "", tags: [] };
+      for (const t of result.tags) tags.add(t);
+      filled.set(name, result.html);
+    }
+    return html.replace(marker, (_, name: string) => filled.get(name) ?? "");
   }
 
   purge(tags: readonly string[]): void {
@@ -294,7 +314,9 @@ export class Renderer {
         now: this.clock().toISOString(),
       },
     });
-    const { found, html } = JSON.parse(out) as { found: boolean; html: string };
+    const parsed = JSON.parse(out) as { found: boolean; html: string };
+    const found = parsed.found;
+    const html = await this.fillSlots(parsed.html, tags);
     // A document whose type the theme can't show is a 404, not an empty 200.
     return { status: found ? status : 404, html, tags: [...tags] };
   }

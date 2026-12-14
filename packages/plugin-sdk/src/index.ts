@@ -48,7 +48,34 @@ export interface PluginManifest {
   permissions?: string[];
   /** Content types the plugin owns. Names must start with the plugin's name, e.g. `newsletter_subscriber`. */
   types?: Record<string, TypeDef>;
+  /** Theme slot → handler returning a fragment (`el(...)` nodes), e.g. `{ footer: "signupForm" }`. */
+  fragments?: Record<string, string>;
+  /** Route name → handler, served at `POST /_p/<plugin>/<route>`. Handlers get `RouteRequest`. */
+  routes?: Record<string, string>;
   handlers: Record<string, Handler>;
+}
+
+/** What a route handler receives. Core checks the request came from this site and limits its rate. */
+export interface RouteRequest {
+  route: string;
+  /** Form fields, as strings. */
+  form: Record<string, string>;
+}
+
+/** What a route handler returns: a message to show, or a site path to go to. */
+export type RouteResponse = { message: string; back?: string } | { redirect: string };
+
+/** A piece of page a plugin adds to a theme slot. Core turns it into safe HTML. */
+export type FragmentNode =
+  | string
+  | { tag: string; attrs?: Record<string, string | number | boolean>; children?: FragmentNode[] };
+
+export function el(
+  tag: string,
+  attrs: Record<string, string | number | boolean> | null,
+  ...children: FragmentNode[]
+): FragmentNode {
+  return { tag, ...(attrs ? { attrs } : {}), children };
 }
 
 export function definePlugin(manifest: PluginManifest): PluginManifest {

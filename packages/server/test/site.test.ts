@@ -110,6 +110,48 @@ export default definePlugin({
     expect(await plugins.call("good", "ping", null)).toBe("pong");
   });
 
+  it("runs the newsletter plugin: a signup form on every page that stores subscribers", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "cf-site-"));
+    const newsletter = fileURLToPath(
+      new URL("../../../examples/plugins/newsletter", import.meta.url),
+    );
+    writeFileSync(
+      join(dir, "contentflurry.config.ts"),
+      `export default { theme: "@contentflurry/theme-editorial", plugins: [${JSON.stringify(newsletter)}] };\n`,
+    );
+    const env = readEnv({ CONTENTFLURRY_DATA_DIR: join(dir, "data") });
+    const { app, broker, plugins } = await createSite(dir, env, createLogger({ sink: () => {} }));
+    const owner = { id: "o", kind: "user", name: "Owner", role: "owner" } as const;
+    expect(await (await app.request("/")).text()).not.toContain("cf-newsletter");
+    const post = (body: Record<string, string>, origin = "http://localhost") =>
+      app.request("/_p/newsletter/subscribe", {
+        method: "POST",
+        body: new URLSearchParams(body),
+        headers: { "content-type": "application/x-www-form-urlencoded", origin, host: "localhost" },
+      });
+    expect((await post({ email: "a@b.example" })).status).toBe(404);
+
+    broker.approvePlugin(owner, "newsletter", ["email:send"]);
+    const home = await (await app.request("/")).text();
+    expect(home).toContain('<form action="/_p/newsletter/subscribe" method="post">');
+    expect(home).not.toContain("cf-slot");
+
+    expect((await post({ email: "a@b.example" }, "https://evil.example")).status).toBe(403);
+    const ok = await post({ email: " A@B.example " });
+    expect(ok.status).toBe(200);
+    expect(await ok.text()).toContain("You're subscribed");
+    await post({ email: "a@b.example" });
+    await post({ email: "bot@b.example", website: "spam" });
+    expect(await (await post({ email: "nope" })).text()).toContain("doesn't look like an email");
+    const subs = broker.query(owner, "newsletter_subscriber", { drafts: true, limit: 10 });
+    expect(subs.map((d) => d.data.email)).toEqual(["a@b.example"]);
+    expect(plugins.outbox).toHaveLength(1);
+    expect(subs[0]?.createdBy).toBe("plugin:newsletter");
+
+    broker.disablePlugin(owner, "newsletter");
+    expect(await (await app.request("/")).text()).not.toContain("cf-newsletter");
+  });
+
   it("serves images safely and redirects old addresses to them", async () => {
     const env = readEnv({ CONTENTFLURRY_DATA_DIR: mkdtempSync(join(tmpdir(), "cf-site-")) });
     const { app, broker } = await createSite(fixture, env, createLogger({ sink: () => {} }));

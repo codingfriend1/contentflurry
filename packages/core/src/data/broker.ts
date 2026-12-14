@@ -500,6 +500,7 @@ export class Broker {
         .run(JSON.stringify(permissions), this.now(), name);
       this.audit(p, "plugin.approve", `plugin:${name}`, `Approved plugin ${name}: ${permissions.join(", ") || "no permissions"}`);
     });
+    this.emitTags([`plugin:${name}`]);
   }
 
   disablePlugin(p: Principal, name: string, reason: string | null = null): void {
@@ -511,6 +512,7 @@ export class Broker {
         .run(reason, this.now(), name);
       this.audit(p, "plugin.disable", `plugin:${name}`, reason ? `Turned off plugin ${name}: ${reason}` : `Turned off plugin ${name}`);
     });
+    this.emitTags([`plugin:${name}`]);
   }
 
   /** Count a failed plugin call; returns the number of failures in a row. */
@@ -766,7 +768,10 @@ export class Broker {
 
   private emit(type: string, id: string): void {
     // Routes and redirects may have changed too, so path lookups are tagged `routes`.
-    const tags = [`doc:${id}`, `type:${type}`, "routes"];
+    this.emitTags([`doc:${id}`, `type:${type}`, "routes"]);
+  }
+
+  private emitTags(tags: string[]): void {
     for (const listener of this.listeners) listener(tags);
   }
 
