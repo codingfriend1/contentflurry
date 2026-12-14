@@ -176,6 +176,9 @@ export function uuidv7(now = Date.now()): string {
  * The only path to data (invariant 1). Every method takes the calling principal and
  * checks permissions here, never in callers (invariant 2).
  */
+/** The message on versions the admin saves on its own while someone writes. */
+export const autosaveMessage = "Autosaved";
+
 export class Broker {
   readonly types: Record<string, TypeDef>;
   private readonly privateTypes: Set<string>;
@@ -260,7 +263,16 @@ export class Broker {
     p: Principal,
     id: string,
     patch: Data,
-    options: { baseVersionId: string; message?: string },
+    options: {
+      baseVersionId: string;
+      message?: string;
+      /**
+       * An autosave while someone is writing. It updates their own autosaved draft version in
+       * place when that version is under 30 minutes old and nothing is scheduled, so history gets
+       * one version per writing session instead of one per pause.
+       */
+      autosave?: boolean;
+    },
   ): Doc {
     const row = this.row(id);
     this.require(p, `content:write:${row.type}`, `edit this ${row.type}`, row.created_by === p.id);
@@ -275,9 +287,35 @@ export class Broker {
     const current = head ? this.versionData(head) : {};
     const clean = this.validate(row.type, { ...current, ...patch }, "draft");
     const now = this.now();
+    if (options.autosave && head && head === row.draft_version_id && head !== row.published_version_id) {
+      const prev = this.db
+        .prepare("SELECT created_by, created_at, message FROM versions WHERE id = ?")
+        .get(head) as { created_by: string; created_at: string; message: string | null };
+      const scheduled = this.db.prepare("SELECT 1 FROM schedules WHERE document_id = ?").get(id);
+      const fresh = Date.parse(now) - Date.parse(prev.created_at) < 30 * 60_000;
+      if (prev.created_by === p.id && prev.message === autosaveMessage && fresh && !scheduled) {
+        this.tx(() => {
+          this.db.prepare("UPDATE versions SET data = ? WHERE id = ?").run(JSON.stringify(clean), head);
+          this.db.prepare("DELETE FROM refs WHERE from_version_id = ?").run(head);
+          this.insertRefs(id, head, clean);
+          this.db
+            .prepare("UPDATE documents SET slug = ?, updated_at = ? WHERE id = ?")
+            .run(slugOf(this.typeDef(row.type), clean), now, id);
+        });
+        return this.load(id, "head");
+      }
+    }
     const versionId = uuidv7();
     this.tx(() => {
-      this.insertVersion(versionId, id, clean, p, now, options.message ?? null, head);
+      this.insertVersion(
+        versionId,
+        id,
+        clean,
+        p,
+        now,
+        options.autosave ? autosaveMessage : (options.message ?? null),
+        head,
+      );
       this.db
         .prepare(
           "UPDATE documents SET draft_version_id = ?, status = ?, slug = ?, updated_at = ? WHERE id = ?",
@@ -1618,6 +1656,11 @@ export class Broker {
          VALUES (?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(versionId, documentId, JSON.stringify(data), p.id, now, message, parent);
+    this.insertRefs(documentId, versionId, data);
+    this.pruneVersions(documentId);
+  }
+
+  private insertRefs(documentId: string, versionId: string, data: Data): void {
     const def = this.typeDef(this.row(documentId).type);
     const insertRef = this.db.prepare(
       "INSERT INTO refs (from_document_id, from_version_id, field_path, to_id) VALUES (?, ?, ?, ?)",
@@ -1629,7 +1672,6 @@ export class Broker {
         insertRef.run(documentId, versionId, name, String(to));
       }
     }
-    this.pruneVersions(documentId);
   }
 
   /**

@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { readFileSync } from "node:fs";
 import {
+  autosaveMessage,
   type Broker,
   ContentFlurryError,
   can,
@@ -177,7 +178,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
 </html>`,
       status as 200,
       {
-        "Content-Security-Policy": `default-src 'none'; style-src 'self'; img-src 'self' https: data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'${frames ? "; frame-src 'self' https:" : ""}${script ? "; script-src 'self'" : ""}${script === "passkey" ? "; connect-src 'self'" : ""}`,
+        "Content-Security-Policy": `default-src 'none'; style-src 'self'; img-src 'self' https: data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'${frames ? "; frame-src 'self' https:" : ""}${script ? "; script-src 'self'; connect-src 'self'" : ""}`,
         "Cache-Control": "no-store",
         "Referrer-Policy": "same-origin",
         "X-Content-Type-Options": "nosniff",
@@ -964,6 +965,30 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       return c.redirect(`/admin/edit/${doc.id}`);
     } catch (err) {
       return fail(c, err);
+    }
+  });
+
+  // The edit page's script saves a draft a few seconds after typing stops. Same checks as a
+  // normal save (session, form token, permissions, version); the broker merges autosaves into one
+  // version per writing session.
+  app.post("/admin/autosave/:type", (c) => {
+    const type = c.req.param("type");
+    const body = formData(c);
+    const def = broker.types[type];
+    if (!def) return c.notFound();
+    try {
+      const data = readFields(def, body);
+      const id = typeof body._id === "string" && body._id ? body._id : undefined;
+      const doc = id
+        ? broker.updateDraft(me(), id, data, {
+            baseVersionId: String(body._version),
+            autosave: true,
+          })
+        : broker.createDraft(me(), type, data, { message: autosaveMessage });
+      return json(c, { id: doc.id, versionId: doc.versionId, edit: `/admin/edit/${doc.id}` });
+    } catch (err) {
+      if (!isContentFlurryError(err)) throw err;
+      return json(c, { code: err.code, message: err.message, fix: err.fix }, 409);
     }
   });
 
@@ -2051,6 +2076,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           <label for="tab-publish">Publish${schedule ? html` <span class="badge scheduled">Scheduled</span>` : doc ? html` <span class="badge ${doc.status}">${statusLabel(doc.status)}</span>` : ""}</label>
         </nav>
         <span class="writer-actions">
+          <span class="autosave-status muted" data-autosave="/admin/autosave/${type}" role="status" aria-live="polite"></span>
           ${previewUrl ? html`<a class="button" href="${previewUrl}" target="_blank" rel="noopener">Preview</a>` : ""}
           <button name="_then" value="save">Save draft</button>
         </span>
@@ -2375,7 +2401,30 @@ function readFields(def: TypeDef, body: Record<string, string | string[] | File>
         data[name] = str === "" && !field.required ? null : (str ?? null);
     }
   }
+  // An empty address is made from the field it follows (usually the title), as people expect.
+  for (const [name, field] of Object.entries(def.fields)) {
+    if (
+      field.kind !== "slug" ||
+      !field.from ||
+      (typeof data[name] === "string" && data[name] !== "")
+    )
+      continue;
+    const made = slugify(String(data[field.from] ?? ""));
+    if (made) data[name] = made;
+  }
   return data;
+}
+
+function slugify(text: string): string {
+  return text
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/['’]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 80)
+    .replace(/-+$/, "");
 }
 
 const plural = (s: string) => {

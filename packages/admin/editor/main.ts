@@ -2,6 +2,7 @@ import { Editor } from "@tiptap/core";
 import { extensions } from "./extensions.ts";
 import { fitsEditor } from "./fits.ts";
 import { normalizeDoc } from "./normalize.ts";
+import "./autosave.ts";
 import "./menu.ts";
 
 // Turns each rich text box on the edit page into a visual editor. Without this script (or for a
@@ -143,7 +144,11 @@ function mount(box: HTMLTextAreaElement): void {
     },
   });
   const sync = () => {
-    value.value = JSON.stringify(normalizeDoc(editor.getJSON()));
+    const next = JSON.stringify(normalizeDoc(editor.getJSON()));
+    const changed = value.value !== "" && next !== value.value;
+    value.value = next;
+    // A hidden field fires no input event, so tell autosave the text changed.
+    if (changed) value.dispatchEvent(new Event("input", { bubbles: true }));
     for (const [i, t] of tools.entries()) {
       const b = toolbar.children[i] as HTMLButtonElement;
       b.setAttribute("aria-pressed", String(Boolean(t.active?.(editor))));
