@@ -1850,6 +1850,8 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       : `New ${singular(type).toLowerCase()}`;
     const back =
       def.kind === "collection" ? { href: `/admin/content/${type}`, label: plural(type) } : null;
+    if (split)
+      return writer(c, type, def, doc, visual, { history, schedule, live, previewUrl, back });
     return html`<div class="edit-head">
         <div>
           ${back ? html`<a class="back" href="${back.href}">← ${back.label}</a>` : ""}
@@ -1861,19 +1863,9 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
               : ""
           }
         </div>
-        ${/* Page actions in one menu; a <details>, so it opens without scripts. */ ""}
-        ${
-          split || previewUrl || (live?.slug && def.route)
-            ? html`<details class="page-menu">
-          <summary aria-label="Page actions">${icon("More")}</summary>
-          <div class="page-menu-items">
-            ${split ? html`<button form="doc-form" name="_then" value="save">Save draft</button>` : ""}
-            ${previewUrl ? html`<a href="${previewUrl}" target="_blank" rel="noopener">Preview draft</a>` : ""}
-            ${live?.slug && def.route ? html`<a href="${def.route.replace(":slug", live.slug)}" target="_blank" rel="noopener">View live</a>` : ""}
-          </div>
-        </details>`
-            : ""
-        }
+        <div class="head-actions">
+          ${previewUrl ? html`<a class="button" href="${previewUrl}" target="_blank" rel="noopener">Preview draft</a>` : ""}
+          ${live?.slug && def.route ? html`<a class="button" href="${def.route.replace(":slug", live.slug)}" target="_blank" rel="noopener">View live</a>` : ""}
         </div>
       </div>
       <div class="${split ? "editor" : "grid"}">
@@ -1940,6 +1932,133 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
             : ""
         }
       </div>`;
+  }
+
+  // Writing layout, after Ghost: a wide column with only the title, excerpt and text, and a
+  // settings panel that slides in from the right. One form holds everything, so one save keeps
+  // it all; the panel's actions post the same form to their own address.
+  function writer(
+    c: Context,
+    type: string,
+    def: TypeDef,
+    doc: Doc | null,
+    visual: boolean,
+    ctx: {
+      history: ReturnType<typeof broker.history>;
+      schedule: ReturnType<typeof broker.scheduleOf>;
+      live: Doc | null;
+      previewUrl: string | null;
+      back: { href: string; label: string } | null;
+    },
+  ): Html {
+    const { history, schedule, live, previewUrl, back } = ctx;
+    const fields = Object.entries(def.fields);
+    const value = (n: string) => doc?.data[n];
+    const titleName = def.title ?? (def.fields.title ? "title" : def.fields.name ? "name" : null);
+    const isSummary = (n: string, f: FieldDef) =>
+      f.kind === "text" && n !== titleName && /excerpt|summary|description|subtitle/i.test(n);
+    const inWriting = ([n, f]: [string, FieldDef]) =>
+      n === titleName || f.kind === "richText" || isSummary(n, f);
+    const rest = fields.filter((e) => !inWriting(e));
+    const urlFields = rest.filter(([, f]) => f.kind === "slug" || f.kind === "url");
+    const dateFields = rest.filter(([, f]) => f.kind === "datetime");
+    const mediaFields = rest.filter(([, f]) => f.kind === "media");
+    const otherFields = rest.filter(
+      (e) => !urlFields.includes(e) && !dateFields.includes(e) && !mediaFields.includes(e),
+    );
+    const field = ([n, f]: [string, FieldDef]) => fieldInput(n, f, value(n), visual, true);
+    const slug = typeof value("slug") === "string" ? String(value("slug")) : "";
+    const path = def.route && slug ? def.route.replace(":slug", slug) : null;
+    const act = (action: string, text: string, kind = "") =>
+      html`<button formaction="${action}" formnovalidate class="${kind}">${text}</button>`;
+    const section = (heading: string, body: unknown) =>
+      html`<section class="settings-section"><h3>${heading}</h3>${body}</section>`;
+    const titleField = titleName ? def.fields[titleName] : undefined;
+    return html`<form method="post" action="/admin/save/${type}" id="doc-form" class="writer">
+      ${hidden(c)}
+      <input type="hidden" name="_id" value="${doc?.id ?? ""}" />
+      <input type="hidden" name="_version" value="${doc?.versionId ?? ""}" />
+      <input type="checkbox" id="settings" class="settings-toggle" aria-label="Post settings" />
+      <div class="writer-bar">
+        ${back ? html`<a class="back" href="${back.href}">← ${back.label}</a>` : ""}
+        <span class="writer-status">${
+          doc
+            ? html`${schedule ? html`<span class="badge scheduled">Scheduled</span>` : html`<span class="badge ${doc.status}">${statusLabel(doc.status)}</span>`}
+              <span class="muted">Saved ${when(doc.updatedAt)}</span>`
+            : html`<span class="badge draft">New</span>`
+        }</span>
+        <span class="writer-actions">
+          ${previewUrl ? html`<a class="button" href="${previewUrl}" target="_blank" rel="noopener">Preview</a>` : ""}
+          <button name="_then" value="save">Save draft</button>
+          <button name="_then" value="publish" class="primary">${doc?.publishedVersionId ? "Update" : "Publish"}</button>
+          <label for="settings" class="button settings-open" title="Post settings">${icon("Settings")}<span>Settings</span></label>
+        </span>
+      </div>
+      <div class="writing">
+        ${
+          titleName && titleField
+            ? html`<label class="sr-only" for="f-${titleName}">${titleField.label ?? label(titleName)}</label><textarea id="f-${titleName}" name="${titleName}" class="title-input" rows="1" placeholder="Title" ${titleField.required ? "required" : ""}>${String(value(titleName) ?? "")}</textarea>`
+            : ""
+        }
+        ${fields
+          .filter(([n, f]) => isSummary(n, f))
+          .map(
+            ([n, f]) =>
+              html`<label class="sr-only" for="f-${n}">${f.label ?? label(n)}</label><textarea id="f-${n}" name="${n}" class="excerpt-input" rows="2" placeholder="Excerpt: a sentence or two shown in lists, previews and search results">${String(value(n) ?? "")}</textarea>`,
+          )}
+        ${
+          urlFields.length
+            ? html`<p class="url-line">${icon("View site")}${
+                path && live
+                  ? html`<a href="${path}" target="_blank" rel="noopener">${path}</a>`
+                  : html`<span>${path ?? "No address yet"}</span>`
+              }<label for="settings">Change</label></p>`
+            : ""
+        }
+        ${fields.filter(([, f]) => f.kind === "richText").map(field)}
+      </div>
+      <label for="settings" class="settings-backdrop" aria-hidden="true"></label>
+      <aside class="settings-panel" aria-label="Post settings">
+        <div class="settings-head"><h2>Post settings</h2><label for="settings" class="button small">Close</label></div>
+        ${urlFields.length ? section("Address", urlFields.map(field)) : ""}
+        ${dateFields.length ? section("Publish date", dateFields.map(field)) : ""}
+        ${mediaFields.length ? section("Images", mediaFields.map(field)) : ""}
+        ${otherFields.length ? section("Organize", otherFields.map(field)) : ""}
+        ${
+          doc
+            ? section(
+                "Publishing",
+                html`<div class="stack">
+                  ${
+                    schedule
+                      ? html`<p>Publishes on its own at <strong>${localTime(schedule.publishAt)}</strong>, including your save from <strong>${localTime(history.find((v) => v.id === schedule.versionId)?.createdAt ?? schedule.publishAt)}</strong>. Saving again updates what goes live. If Claude changes it, the schedule is cancelled.</p>
+                        ${act(`/admin/unschedule/${doc.id}`, "Cancel scheduled publish")}`
+                      : doc.draftVersionId
+                        ? html`<label>Publish later <input type="datetime-local" name="publish_at" /></label>
+                          ${act(`/admin/schedule/${doc.id}`, "Schedule")}`
+                        : ""
+                  }
+                  ${doc.draftVersionId && doc.publishedVersionId ? act(`/admin/discard/${doc.id}`, "Discard changes") : ""}
+                  ${doc.publishedVersionId ? act(`/admin/unpublish/${doc.id}`, "Unpublish") : ""}
+                  ${act(`/admin/trash/${doc.id}`, "Move to trash", "danger")}
+                </div>
+                <details class="history-group"><summary>History (${history.length})</summary>
+                  <ol class="history">
+                    ${history.map(
+                      (v) => html`<li>
+                        <span>${v.message ?? "Saved"}${v.published ? html` <span class="badge published">live</span>` : ""}${v.current ? html` <span class="badge draft">current</span>` : ""}</span>
+                        <span class="muted">${who(v.createdBy)} · ${when(v.createdAt)}</span>
+                        ${v.current ? "" : act(`/admin/restore/${doc.id}/${v.id}`, "Restore as draft")}
+                      </li>`,
+                    )}
+                  </ol>
+                </details>`,
+              )
+            : ""
+        }
+      </aside>
+    </form>
+    ${visual && fields.some(([, f]) => f.kind === "richText") ? mediaPicker() : ""}`;
   }
 
   // The library, for the visual editor's Image button. Plain buttons; the editor script opens it.
