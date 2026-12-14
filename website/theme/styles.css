@@ -1,0 +1,456 @@
+/* ContentFlurry website: warm neutrals and a calm green, like the admin. */
+:root {
+  color-scheme: light dark;
+  --bg: #f7f5f1;
+  --card: #ffffff;
+  --text: #24221e;
+  --muted: #6b665e;
+  --line: #e7e1d8;
+  --accent: #2f6f5e;
+  --accent-soft: #e4efe9;
+  --accent-text: #ffffff;
+  --code-bg: #f1ede6;
+  --radius: 14px;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161513;
+    --card: #1f1e1b;
+    --text: #ecebe7;
+    --muted: #a8a39b;
+    --line: #2e2c28;
+    --accent: #7fc3a9;
+    --accent-soft: #22342d;
+    --accent-text: #10241d;
+    --code-bg: #26251f;
+  }
+}
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+html {
+  -webkit-text-size-adjust: 100%;
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 17px/1.6 var(--font);
+}
+a {
+  color: var(--accent);
+}
+img {
+  max-width: 100%;
+  height: auto;
+}
+.wrap {
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: 0 1.25rem;
+}
+.narrow {
+  max-width: 46rem;
+  padding-top: 3rem;
+  padding-bottom: 4rem;
+}
+.muted {
+  color: var(--muted);
+}
+.skip {
+  position: absolute;
+  left: -999px;
+}
+.skip:focus {
+  left: 1rem;
+  top: 1rem;
+  background: var(--card);
+  padding: 0.5rem 1rem;
+  z-index: 10;
+}
+
+/* Header */
+.top {
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  backdrop-filter: blur(8px);
+}
+.top-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 3.75rem;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-weight: 700;
+  color: var(--text);
+  text-decoration: none;
+  font-size: 1.1rem;
+}
+.mark {
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 7px;
+  background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 55%, #a7d8c4));
+}
+.top nav {
+  display: flex;
+  gap: 1.25rem;
+  font-size: 0.95rem;
+}
+.top nav a {
+  white-space: nowrap;
+  color: var(--text);
+  text-decoration: none;
+  font-weight: 550;
+}
+.top nav a:hover,
+.top nav a[aria-current] {
+  color: var(--accent);
+}
+
+/* Buttons */
+.button {
+  display: inline-block;
+  padding: 0.7rem 1.2rem;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--text);
+  text-decoration: none;
+  font-weight: 650;
+}
+.button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+.button.ghost {
+  background: transparent;
+}
+
+/* Home */
+.hero {
+  padding: 5rem 0 3.5rem;
+}
+.eyebrow {
+  color: var(--accent);
+  font-weight: 700;
+  font-size: 0.85rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin: 0 0 0.6rem;
+}
+.hero h1 {
+  font-size: clamp(2.1rem, 5vw, 3.4rem);
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  max-width: 22ch;
+  margin: 0 0 1.2rem;
+}
+.lede {
+  font-size: 1.2rem;
+  color: var(--muted);
+  max-width: 44rem;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin: 2rem 0 1rem;
+}
+.note {
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+.features {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
+  gap: 1rem;
+  padding-bottom: 3rem;
+}
+.feature {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 1.4rem 1.5rem;
+}
+.feature h2 {
+  font-size: 1.1rem;
+  margin: 0 0 0.4rem;
+}
+.feature p {
+  margin: 0;
+  color: var(--muted);
+}
+.steps,
+.guide-index {
+  padding: 2rem 1.25rem 3rem;
+}
+.steps h2,
+.guide-index h2 {
+  font-size: 1.6rem;
+  letter-spacing: -0.01em;
+}
+.steps ol {
+  padding-left: 1.3rem;
+  display: grid;
+  gap: 0.8rem;
+  max-width: 50rem;
+}
+.guide-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: 1.5rem 2rem;
+}
+.guide-groups h3 {
+  font-size: 0.85rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  margin: 0 0 0.5rem;
+}
+.guide-groups ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.7rem;
+}
+.guide-groups li a {
+  font-weight: 650;
+  text-decoration: none;
+  display: block;
+}
+.guide-groups li .muted {
+  font-size: 0.92rem;
+  display: block;
+}
+
+.beliefs {
+  padding: 1rem 1.25rem 2rem;
+}
+.beliefs h2 {
+  font-size: 1.6rem;
+  letter-spacing: -0.01em;
+}
+.belief-links {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: 1rem;
+  margin-top: 1.5rem;
+}
+.belief-links a {
+  display: block;
+  padding: 1.2rem 1.3rem;
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+  text-decoration: none;
+  color: var(--text);
+}
+.belief-links strong {
+  display: block;
+  color: var(--accent);
+  font-size: 1.05rem;
+}
+.belief-links span {
+  display: block;
+  color: var(--muted);
+  font-size: 0.95rem;
+  margin-top: 0.2rem;
+}
+
+/* Guides */
+.docs {
+  display: grid;
+  grid-template-columns: 15rem minmax(0, 1fr);
+  gap: 3rem;
+  padding-top: 2.5rem;
+  padding-bottom: 4rem;
+}
+.sidebar {
+  position: sticky;
+  top: 5rem;
+  align-self: start;
+  font-size: 0.95rem;
+  max-height: calc(100vh - 6rem);
+  overflow: auto;
+}
+.sidebar h2 {
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  margin: 1.2rem 0 0.4rem;
+}
+.sidebar ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.sidebar a {
+  display: block;
+  padding: 0.3rem 0.6rem;
+  border-radius: 8px;
+  color: var(--text);
+  text-decoration: none;
+}
+.sidebar a[aria-current] {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 650;
+}
+.guide {
+  max-width: 46rem;
+}
+.guide h1 {
+  font-size: clamp(1.9rem, 4vw, 2.6rem);
+  line-height: 1.15;
+  letter-spacing: -0.015em;
+  margin: 0 0 0.6rem;
+}
+.toc {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+  padding: 0.9rem 1.2rem;
+  margin: 1.5rem 0;
+}
+.toc h2 {
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  margin: 0 0 0.3rem;
+}
+.toc ul {
+  margin: 0;
+  padding-left: 1.1rem;
+}
+.prose h2 {
+  font-size: 1.45rem;
+  margin: 2.2rem 0 0.6rem;
+  letter-spacing: -0.01em;
+}
+.prose h3 {
+  font-size: 1.15rem;
+  margin: 1.6rem 0 0.4rem;
+}
+.prose code {
+  font-family: var(--mono);
+  font-size: 0.88em;
+  background: var(--code-bg);
+  padding: 0.1em 0.35em;
+  border-radius: 5px;
+}
+.prose pre {
+  background: var(--code-bg);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 0.9rem 1.1rem;
+  overflow-x: auto;
+  line-height: 1.5;
+}
+.prose pre code {
+  background: none;
+  padding: 0;
+  font-size: 0.86rem;
+}
+.prose blockquote {
+  margin: 1.2rem 0;
+  padding: 0.6rem 1.1rem;
+  border-left: 3px solid var(--accent);
+  background: var(--accent-soft);
+  border-radius: 0 10px 10px 0;
+}
+.prose blockquote p {
+  margin: 0.3rem 0;
+}
+.prose table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.95rem;
+}
+.prose th,
+.prose td {
+  border-bottom: 1px solid var(--line);
+  padding: 0.5rem 0.6rem;
+  text-align: left;
+  vertical-align: top;
+}
+.pager {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+  margin-top: 3rem;
+}
+.pager a {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 0.9rem 1.1rem;
+  text-decoration: none;
+  font-weight: 650;
+  background: var(--card);
+}
+.pager a span {
+  display: block;
+  font-size: 0.8rem;
+  color: var(--muted);
+  font-weight: 500;
+}
+.pager .next {
+  text-align: right;
+  grid-column: 2;
+}
+.edit {
+  margin-top: 2rem;
+  font-size: 0.92rem;
+}
+
+/* Footer */
+.foot {
+  border-top: 1px solid var(--line);
+  padding: 2rem 0 3rem;
+  font-size: 0.92rem;
+}
+.foot p {
+  margin: 0.3rem 0;
+}
+
+@media (max-width: 52rem) {
+  .docs {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.5rem;
+  }
+  /* On phones the guide comes first and the full list of guides follows it. */
+  .sidebar {
+    order: 2;
+    position: static;
+    max-height: none;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--card);
+    padding: 0.4rem 0.8rem 0.8rem;
+  }
+  .hero {
+    padding-top: 3rem;
+  }
+  .top nav {
+    gap: 0.9rem;
+    font-size: 0.9rem;
+  }
+  .top nav .optional {
+    display: none;
+  }
+}

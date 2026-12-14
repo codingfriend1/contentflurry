@@ -16,7 +16,8 @@
     "site:doctor": "node packages/cli/src/bin.ts doctor packages/testing/fixtures/basic-site",
     "build:extension": "node scripts/build-editor.ts && node scripts/build-extension.ts",
     "contentflurry": "node packages/cli/src/bin.ts",
-    "build:editor": "node scripts/build-editor.ts"
+    "build:editor": "node scripts/build-editor.ts",
+    "website:build": "pnpm --filter contentflurry-website build"
   },
   "devDependencies": {
     "@anthropic-ai/mcpb": "2.1.2",
