@@ -49,6 +49,8 @@ label.inline { display:inline-flex; align-items:center; gap:.35rem; font-weight:
 .contrast li::before { display:inline-block; width:1.25rem; font-weight:700; }
 .contrast li.ok::before { content:"✓"; color:var(--ok); }
 .contrast li.low::before { content:"!"; color:var(--danger); }
+.menu-toggle, .hamburger, .me-top { display:none; }
+.menu-toggle { position:absolute; opacity:0; width:1px; height:1px; }
 .bar .signout { margin-top:auto; padding:.85rem .4rem 0; border-top:1px solid var(--line); display:flex; align-items:center; justify-content:space-between; gap:.5rem; font-size:.88rem; }
 .me { display:flex; align-items:center; gap:.55rem; min-width:0; color:var(--text); text-decoration:none; font-weight:600; }
 .me span:last-child { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -77,18 +79,24 @@ body:not(:has(> .bar)) main { margin:0 auto; }
 h1 { font-size:1.75rem; letter-spacing:-.02em; margin:.25rem 0 1.25rem; }
 h2 { font-size:1.02rem; margin:0 0 .75rem; }
 .card { background:var(--card); border:1px solid var(--line); border-radius:var(--radius); padding:1.15rem 1.4rem; margin-bottom:1rem; box-shadow:0 1px 2px rgba(40,30,20,.04); }
-/* Phones: the sidebar becomes a top bar whose links scroll sideways. */
+/* Phones: a top bar with the menu behind a ☰ button and your account at the top right. */
 @media (max-width: 50rem) {
   body:has(> .bar) { padding-left:0; }
-  .bar { position:static; width:auto; flex-direction:row; flex-wrap:wrap; align-items:center; gap:.35rem .75rem; padding:.6rem .9rem; border-right:0; border-bottom:1px solid var(--line); overflow:visible; }
-  .logo { padding:0; }
-  .bar nav { order:3; width:100%; flex-direction:row; overflow-x:auto; gap:.15rem; }
-  .bar nav a { white-space:nowrap; padding:.4rem .6rem; }
-  .bar nav .viewsite { margin-top:0; }
-  .bar .signout { margin:0 0 0 auto; padding:0; border:0; }
-  .me span:last-child { display:none; }
-  .subnav { flex-direction:row; margin:0 .3rem; padding:0 .3rem; border-left:1px solid var(--line-strong); border-right:1px solid var(--line-strong); }
-  .bar .subnav a { white-space:nowrap; }
+  .bar { position:sticky; top:0; z-index:10; width:auto; height:auto; flex-direction:row; flex-wrap:wrap; align-items:center; gap:0 .5rem; padding:.55rem .9rem; border-right:0; border-bottom:1px solid var(--line); overflow:visible; }
+  .logo { order:2; padding:0; margin-right:auto; }
+  .hamburger { order:1; display:grid; place-items:center; width:2.4rem; height:2.4rem; margin-left:-.4rem; border-radius:var(--radius-sm); cursor:pointer; }
+  .hamburger span, .hamburger span::before, .hamburger span::after { display:block; width:1.15rem; height:2px; border-radius:2px; background:var(--text); position:relative; transition:transform .15s; }
+  .hamburger span::before, .hamburger span::after { content:""; position:absolute; left:0; }
+  .hamburger span::before { top:-6px; } .hamburger span::after { top:6px; }
+  .menu-toggle:checked + .hamburger span { background:transparent; }
+  .menu-toggle:checked + .hamburger span::before { top:0; transform:rotate(45deg); }
+  .menu-toggle:checked + .hamburger span::after { top:0; transform:rotate(-45deg); }
+  .menu-toggle:focus-visible + .hamburger { outline:3px solid var(--accent); }
+  .me-top { order:3; display:block; text-decoration:none; }
+  .menu-toggle { display:block; }
+  .bar nav, .bar .signout { display:none; order:4; width:100%; }
+  .menu-toggle:checked ~ nav { display:flex; padding:.6rem 0 .3rem; }
+  .menu-toggle:checked ~ .signout { display:flex; margin:0; padding:.7rem .3rem .3rem; }
   main { padding:1.25rem .9rem 3rem; }
 }
 .error { border-color:var(--danger); }

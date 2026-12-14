@@ -147,6 +147,10 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       chrome
         ? html`<header class="bar">
       <a class="logo" href="/admin"><span class="mark" aria-hidden="true"></span>ContentFlurry</a>
+      <a class="me-top" href="/admin/account" title="Your account and passkeys"><span class="avatar" aria-hidden="true">${initials(signedIn.getStore()?.name ?? "")}</span><span class="visually-hidden">Your account</span></a>
+      ${/* Phones: a checkbox opens the menu, so it works without scripts. */ ""}
+      <input type="checkbox" id="menu-toggle" class="menu-toggle" aria-label="Menu" />
+      <label for="menu-toggle" class="hamburger" aria-hidden="true"><span></span></label>
       <nav aria-label="Admin">
         ${areas().map(
           (a) =>
