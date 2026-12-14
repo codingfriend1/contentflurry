@@ -73,7 +73,27 @@ label.inline { display:inline-flex; align-items:center; gap:.35rem; font-weight:
 .menu td:first-child input { width:4.5rem; }
 .menu input, .menu select { width:100%; }
 .menu tr.child td:nth-child(2) { padding-left:1.75rem; }
+/* With the drag script, the handle column comes first and the Order numbers are kept but hidden. */
+.menu table.draggable td:nth-child(2), .menu table.draggable th:nth-child(2) { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); padding:0; }
+.menu table.draggable tr.child td:nth-child(2) { padding:0; }
+.menu table.draggable tr.child td:nth-child(3) { padding-left:1.75rem; }
+.menu table.draggable tr.child td:nth-child(3)::before { content:"↳"; position:absolute; margin-left:-1.2rem; margin-top:.45rem; color:var(--muted); }
+.drag-handle { width:2.4rem; height:2.4rem; padding:0; border:1px solid transparent; background:none; color:var(--muted); font-size:1.2rem; line-height:1; cursor:grab; touch-action:none; border-radius:var(--radius-sm); }
+.drag-handle:hover, .drag-handle:focus-visible { border-color:var(--line-strong); color:var(--text); }
+.menu tr.dragging { background:var(--accent-soft); }
+.menu tr.dragging .drag-handle { cursor:grabbing; }
+.menu table.draggable tr.child td:nth-child(2)::before { content:none; }
 .menu tr.child td:nth-child(2)::before { content:"↳"; position:absolute; margin-left:-1.2rem; margin-top:.45rem; color:var(--muted); }
+/* Phones: each draggable row becomes a small card: handle and label on top, address and where below. */
+@media (max-width: 50rem) {
+  .menu table.draggable thead { display:none; }
+  .menu table.draggable tbody tr { display:grid; grid-template-columns:2.6rem 1fr; gap:.4rem; padding:.6rem 0; border-top:1px solid var(--line); }
+  .menu table.draggable td { padding:0; }
+  .menu table.draggable td:nth-child(1) { grid-row:1 / span 3; align-self:start; }
+  .menu table.draggable td:nth-child(3), .menu table.draggable td:nth-child(4), .menu table.draggable td:nth-child(5) { grid-column:2; }
+  .menu table.draggable tr.child td:nth-child(3) { padding-left:1.5rem; }
+  .menu table.draggable tr.child td:nth-child(3)::before { margin-left:-1.3rem; }
+}
 @media (max-width: 40rem) { .menu thead { display:none; } .menu tr { display:grid; grid-template-columns:4.5rem 1fr; gap:.25rem; padding:.5rem 0; border-top:1px solid var(--line); } }
 .tiles { list-style:none; padding:0; display:grid; grid-template-columns:repeat(auto-fill, minmax(15rem, 1fr)); gap:1rem; }
 .tiles li { margin:0; }

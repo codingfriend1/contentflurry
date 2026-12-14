@@ -36,6 +36,27 @@ describe("site server", () => {
     expect(preview.status).toBe(200);
     expect(preview.headers.get("x-robots-tag")).toBe("noindex");
     expect(await preview.text()).toContain("Unpublished");
+    // Preview mode: any page can be browsed with the draft in place, and links stay in preview.
+    const page = broker.publish(
+      owner,
+      broker.createDraft(owner, "page", { title: "Old page name", slug: "info" }).id,
+    );
+    const renamed = broker.updateDraft(
+      owner,
+      page.id,
+      { title: "New page name" },
+      { baseVersionId: page.versionId },
+    );
+    const pageToken = signedToken(secret, "preview", renamed.id, Date.now() + 60_000);
+    const elsewhere = await (
+      await app.request(`/_preview/${renamed.id}?token=${pageToken}&path=/sermons/grace`)
+    ).text();
+    expect(elsewhere).toContain("<h1>Grace</h1>");
+    expect(elsewhere).toContain("New page name");
+    expect(elsewhere).toContain("You're previewing a draft");
+    expect(elsewhere).toContain(`/_preview/${renamed.id}?token=`);
+    expect(elsewhere).toContain('href="/_theme/styles.css"');
+    expect(await (await app.request("/sermons/grace")).text()).not.toContain("New page name");
     expect((await app.request(`/_preview/${draft.id}?token=1.bad`)).status).toBe(403);
     const expired = signedToken(secret, "preview", draft.id, Date.now() - 1);
     expect((await app.request(`/_preview/${draft.id}?token=${expired}`)).status).toBe(403);

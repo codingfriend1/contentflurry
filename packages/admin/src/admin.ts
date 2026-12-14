@@ -2241,7 +2241,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     );
     return html`<fieldset class="menu">
       <legend>Links</legend>
-      <p class="muted">Change the numbers to reorder (2.5 goes between 2 and 3). Put a link in the dropdown of the link above it with "In dropdown". Clear a label to remove that link. The empty rows at the end add new links.</p>
+      <p class="muted">Drag the ⠿ handle to reorder, or change the numbers (2.5 goes between 2 and 3). Put a link in the dropdown of the link above it with "In dropdown". Clear a label to remove that link. The empty rows at the end add new links.</p>
       <input type="hidden" name="menu_rows" value="1" />
       <datalist id="menu-targets">${targets.map((t) => html`<option value="${t.url}">${t.title}</option>`)}</datalist>
       <table>

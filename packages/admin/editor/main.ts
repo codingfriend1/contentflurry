@@ -2,6 +2,7 @@ import { Editor } from "@tiptap/core";
 import { extensions } from "./extensions.ts";
 import { fitsEditor } from "./fits.ts";
 import { normalizeDoc } from "./normalize.ts";
+import "./menu.ts";
 
 // Turns each rich text box on the edit page into a visual editor. Without this script (or for a
 // document the editor can't hold exactly), the Markdown box keeps working as before.

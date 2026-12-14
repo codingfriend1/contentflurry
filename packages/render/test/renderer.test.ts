@@ -206,6 +206,29 @@ describe("Renderer with the starter theme", () => {
     expect((await renderer.renderPreview(neverPublished.id)).html).toContain("<h1>Brand new</h1>");
   });
 
+  it("previews a document without a page of its own on the home page, using the draft", async () => {
+    const siteDoc = publish("site", { title: "Live name" });
+    const menu = publish("page", { title: "Menu page", slug: "menu-page" });
+    const d = broker.updateDraft(
+      owner,
+      menu.id,
+      { title: "Draft menu page" },
+      { baseVersionId: menu.versionId },
+    );
+    // A page shows on the home page's navigation; its draft title shows there in its preview.
+    expect((await renderer.renderPreview(d.id)).html).toContain("Draft menu page");
+    const s = broker.updateDraft(
+      owner,
+      siteDoc.id,
+      { title: "Draft name" },
+      { baseVersionId: siteDoc.versionId },
+    );
+    const shown = (await renderer.renderPreview(s.id)).html ?? "";
+    expect(shown).toContain("Draft name");
+    expect(shown).not.toContain("not found");
+    expect((await renderer.render("/")).html).not.toContain("Draft name");
+  });
+
   it("serves a core error page when the theme crashes", async () => {
     const broken: LoadedTheme = {
       ...theme,
