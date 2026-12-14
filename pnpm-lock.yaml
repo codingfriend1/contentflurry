@@ -212,6 +212,9 @@ importers:
       '@contentflurry/import-wordpress':
         specifier: workspace:*
         version: link:../import-wordpress
+      '@contentflurry/plugins':
+        specifier: workspace:*
+        version: link:../plugins
       '@contentflurry/schema':
         specifier: workspace:*
         version: link:../schema
@@ -304,6 +307,30 @@ importers:
         specifier: 4.6.7
         version: 4.6.7
 
+  packages/plugin-sdk:
+    devDependencies:
+      '@contentflurry/schema':
+        specifier: workspace:*
+        version: link:../schema
+
+  packages/plugins:
+    dependencies:
+      '@contentflurry/core':
+        specifier: workspace:*
+        version: link:../core
+      '@contentflurry/plugin-sdk':
+        specifier: workspace:*
+        version: link:../plugin-sdk
+      '@contentflurry/render':
+        specifier: workspace:*
+        version: link:../render
+      '@contentflurry/schema':
+        specifier: workspace:*
+        version: link:../schema
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+
   packages/render:
     dependencies:
       '@contentflurry/core':
@@ -345,6 +372,9 @@ importers:
       '@contentflurry/core':
         specifier: workspace:*
         version: link:../core
+      '@contentflurry/plugins':
+        specifier: workspace:*
+        version: link:../plugins
       '@contentflurry/render':
         specifier: workspace:*
         version: link:../render

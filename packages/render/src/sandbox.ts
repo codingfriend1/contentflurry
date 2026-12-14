@@ -34,15 +34,29 @@ export class SandboxError extends Error {
   }
 }
 
+/** Who runs in a sandbox: decides the module namespace and the words in error messages. */
+export type SandboxKind = "theme" | "plugin";
+
+const allowedPackages: Record<SandboxKind, string> = {
+  theme: "preact, preact/hooks, @contentflurry/theme-sdk",
+  plugin: "@contentflurry/plugin-sdk",
+};
+
 /** Resolve `spec` imported from module `base` to a module name the loader knows. */
-export function resolveModule(base: string, spec: string, modules: ReadonlySet<string>): string {
+export function resolveModule(
+  base: string,
+  spec: string,
+  modules: ReadonlySet<string>,
+  kind: SandboxKind = "theme",
+): string {
+  const ns = `${kind}:`;
   if (!spec.startsWith(".") && !spec.startsWith("/")) {
     if (modules.has(spec)) return spec;
     throw new Error(
-      `Import of "${spec}" is not allowed in themes. Allowed packages: preact, preact/hooks, @contentflurry/theme-sdk`,
+      `Import of "${spec}" is not allowed in ${kind}s. Allowed packages: ${allowedPackages[kind]}`,
     );
   }
-  const baseParts = base.startsWith("theme:") ? base.slice(6).split("/").slice(0, -1) : [];
+  const baseParts = base.startsWith(ns) ? base.slice(ns.length).split("/").slice(0, -1) : [];
   const parts = spec.startsWith("/") ? [] : baseParts;
   for (const seg of spec.split("/")) {
     if (seg === "" || seg === ".") continue;
@@ -59,9 +73,11 @@ export function resolveModule(base: string, spec: string, modules: ReadonlySet<s
     `${path}/index.tsx`,
     `${path}/index.ts`,
   ]) {
-    if (modules.has(`theme:${candidate}`)) return `theme:${candidate}`;
+    if (modules.has(`${ns}${candidate}`)) return `${ns}${candidate}`;
   }
-  throw new Error(`Theme module "${spec}" (imported from ${base}) was not found`);
+  throw new Error(
+    `${kind === "theme" ? "Theme" : "Plugin"} module "${spec}" (imported from ${base}) was not found`,
+  );
 }
 
 /**
@@ -74,14 +90,20 @@ export async function runInSandbox(options: {
   host: HostCall;
   input: unknown;
   limits?: Partial<SandboxLimits>;
+  /** Default "theme". Plugins get no vendor packages (no preact), only the modules they're given. */
+  kind?: SandboxKind;
 }): Promise<string> {
+  const kind = options.kind ?? "theme";
   const engine = await loadEngine();
   const limits: SandboxLimits = {
     timeoutMs: 2000,
     memoryBytes: 64 * 1024 * 1024,
     ...options.limits,
   };
-  const all: Record<string, string> = { ...vendorModules(), ...options.modules };
+  const all: Record<string, string> = {
+    ...(kind === "theme" ? vendorModules() : {}),
+    ...options.modules,
+  };
   const names = new Set(Object.keys(all));
   const denied = new Map<string, string>();
 
@@ -99,7 +121,7 @@ export async function runInSandbox(options: {
     },
     (base, spec) => {
       try {
-        return resolveModule(base, spec, names);
+        return resolveModule(base, spec, names, kind);
       } catch (err) {
         // QuickJS drops normalizer error messages, so carry the reason to the loader in the name.
         const reason = (err as Error).message;
@@ -130,7 +152,7 @@ export async function runInSandbox(options: {
     if (result.error) {
       const err = vm.dump(result.error);
       result.error.dispose();
-      throw toSandboxError(err, deadline);
+      throw toSandboxError(err, deadline, kind);
     }
     const promise = result.value;
     // Drive async layouts to completion; every job runs under the same deadline.
@@ -141,7 +163,7 @@ export async function runInSandbox(options: {
           const err = vm.dump(state.error);
           state.error.dispose();
           promise.dispose();
-          throw toSandboxError(err, deadline);
+          throw toSandboxError(err, deadline, kind);
         }
         if (!state.notAPromise) state.value.dispose();
         break;
@@ -151,18 +173,18 @@ export async function runInSandbox(options: {
         const err = vm.dump(jobs.error);
         jobs.error.dispose();
         promise.dispose();
-        throw toSandboxError(err, deadline);
+        throw toSandboxError(err, deadline, kind);
       }
       if (jobs.value === 0 && vm.getPromiseState(promise).type === "pending") {
         promise.dispose();
-        throw new SandboxError("error", "The theme is waiting on something that never finishes.");
+        throw new SandboxError("error", `The ${kind} is waiting on something that never finishes.`);
       }
     }
     promise.dispose();
     const out = vm.getProp(vm.global, "__cf_result");
     const html = vm.typeof(out) === "string" ? vm.getString(out) : undefined;
     out.dispose();
-    if (html === undefined) throw new SandboxError("error", "The theme did not produce a page.");
+    if (html === undefined) throw new SandboxError("error", `The ${kind} did not return a result.`);
     return html;
   } finally {
     vm.dispose();
@@ -170,15 +192,15 @@ export async function runInSandbox(options: {
   }
 }
 
-function toSandboxError(dumped: unknown, deadline: number): SandboxError {
+function toSandboxError(dumped: unknown, deadline: number, kind: SandboxKind): SandboxError {
   const message =
     typeof dumped === "object" && dumped !== null && "message" in dumped
       ? String((dumped as { message: unknown }).message)
       : String(dumped);
   if (/interrupted/i.test(message) || Date.now() >= deadline) {
-    return new SandboxError("timeout", "The theme took too long to render this page.");
+    return new SandboxError("timeout", `The ${kind} took too long.`);
   }
   if (/out of memory/i.test(message))
-    return new SandboxError("memory", "The theme used too much memory.");
+    return new SandboxError("memory", `The ${kind} used too much memory.`);
   return new SandboxError("error", message);
 }

@@ -14,6 +14,7 @@ import {
   openDatabase,
   type Principal,
 } from "@contentflurry/core";
+import { type LoadedPlugin, loadPlugin, PluginHost, pluginTypes } from "@contentflurry/plugins";
 import { loadTheme, Renderer } from "@contentflurry/render";
 import { Hono } from "hono";
 
@@ -25,6 +26,7 @@ export interface Site {
   renderer: Renderer;
   secret: string;
   dataDir: string;
+  plugins: PluginHost;
 }
 
 // No third-party requests by default (invariant 10); themes can widen this later through their manifest.
@@ -61,9 +63,21 @@ export async function createSite(siteDir: string, env: Env, log: Logger): Promis
   const config = await loadConfig(siteDir);
   const dataDir = resolve(siteDir, env.dataDir);
   mkdirSync(dataDir, { recursive: true });
+  // A plugin that won't load is reported and skipped; the site still starts (invariant 8).
+  const loaded: LoadedPlugin[] = [];
+  const pluginErrors: string[] = [];
+  for (const entry of config.plugins) {
+    try {
+      loaded.push(await loadPlugin(resolve(siteDir, entry)));
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      pluginErrors.push(message);
+      log.error("Plugin not loaded", { plugin: entry, error: message });
+    }
+  }
   const broker = new Broker({
     db: openDatabase(join(dataDir, "site.db")),
-    types: config.types,
+    types: { ...pluginTypes(loaded), ...config.types },
     defaultLocale: config.site.defaultLocale,
     mediaDir: join(dataDir, "media"),
   });
@@ -86,7 +100,8 @@ export async function createSite(siteDir: string, env: Env, log: Logger): Promis
       "Referrer-Policy": "no-referrer",
     });
   });
-  mountAdmin(app, { broker, secret, agentId: desktopAgentId });
+  const plugins = new PluginHost({ broker, plugins: loaded, log });
+  mountAdmin(app, { broker, secret, agentId: desktopAgentId, plugins, pluginErrors });
   app.get("/_theme/styles.css", (c) =>
     c.body(renderer.css, 200, {
       "Content-Type": "text/css; charset=utf-8",
@@ -134,5 +149,5 @@ export async function createSite(siteDir: string, env: Env, log: Logger): Promis
       "Content-Type": "text/html; charset=utf-8",
     });
   });
-  return { app, broker, renderer, secret, dataDir };
+  return { app, broker, renderer, secret, dataDir, plugins };
 }

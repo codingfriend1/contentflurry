@@ -469,6 +469,63 @@ export class Broker {
     });
   }
 
+  // ---------- plugins ----------
+
+  /** State of every plugin the site has seen. Anyone who manages principals can see it. */
+  plugins(p: Principal): PluginState[] {
+    this.require(p, "principals:manage", "see plugins");
+    return (this.db.prepare("SELECT * FROM plugins ORDER BY name").all() as unknown as PluginRow[]).map(toPluginState);
+  }
+
+  /** State of one plugin, for the plugin host (a system principal). New plugins start pending. */
+  pluginState(name: string): PluginState {
+    const row = this.db.prepare("SELECT * FROM plugins WHERE name = ?").get(name) as PluginRow | undefined;
+    if (row) return toPluginState(row);
+    this.db
+      .prepare("INSERT INTO plugins (name, status, updated_at) VALUES (?, 'pending', ?)")
+      .run(name, this.now());
+    return { name, status: "pending", approved: [], failures: 0, lastError: null };
+  }
+
+  /**
+   * The owner approves exactly the permissions they saw. The plugin's principal gets them as grants,
+   * so the broker checks every call the plugin makes against what the owner approved.
+   */
+  approvePlugin(p: Principal, name: string, permissions: readonly Permission[]): void {
+    this.require(p, "principals:manage", "approve plugins");
+    this.pluginState(name);
+    this.tx(() => {
+      this.db
+        .prepare("UPDATE plugins SET status = 'active', approved = ?, failures = 0, last_error = NULL, updated_at = ? WHERE name = ?")
+        .run(JSON.stringify(permissions), this.now(), name);
+      this.audit(p, "plugin.approve", `plugin:${name}`, `Approved plugin ${name}: ${permissions.join(", ") || "no permissions"}`);
+    });
+  }
+
+  disablePlugin(p: Principal, name: string, reason: string | null = null): void {
+    if (p.kind !== "system") this.require(p, "principals:manage", "turn off plugins");
+    this.pluginState(name);
+    this.tx(() => {
+      this.db
+        .prepare("UPDATE plugins SET status = 'disabled', last_error = COALESCE(?, last_error), updated_at = ? WHERE name = ?")
+        .run(reason, this.now(), name);
+      this.audit(p, "plugin.disable", `plugin:${name}`, reason ? `Turned off plugin ${name}: ${reason}` : `Turned off plugin ${name}`);
+    });
+  }
+
+  /** Count a failed plugin call; returns the number of failures in a row. */
+  recordPluginFailure(name: string, error: string): number {
+    this.pluginState(name);
+    this.db
+      .prepare("UPDATE plugins SET failures = failures + 1, last_error = ?, updated_at = ? WHERE name = ?")
+      .run(error.slice(0, 500), this.now(), name);
+    return this.pluginState(name).failures;
+  }
+
+  recordPluginSuccess(name: string): void {
+    this.db.prepare("UPDATE plugins SET failures = 0 WHERE name = ? AND failures > 0").run(name);
+  }
+
   // ---------- reads ----------
 
   get(p: Principal, id: string, options: { draft?: boolean } = {}): Doc {
@@ -767,4 +824,32 @@ function withExtension(name: string, mime: string): string {
   const ext = dot > 0 ? name.slice(dot + 1) : "";
   if (allowed.includes(ext)) return name;
   return `${dot > 0 ? name.slice(0, dot) : name}.${allowed[0]}`;
+}
+
+export interface PluginState {
+  name: string;
+  status: "pending" | "active" | "disabled";
+  /** Permissions the owner approved; the plugin may use these and nothing else. */
+  approved: Permission[];
+  /** Failed calls in a row; the host turns a plugin off after a few. */
+  failures: number;
+  lastError: string | null;
+}
+
+interface PluginRow {
+  name: string;
+  status: PluginState["status"];
+  approved: string;
+  failures: number;
+  last_error: string | null;
+}
+
+function toPluginState(r: PluginRow): PluginState {
+  return {
+    name: r.name,
+    status: r.status,
+    approved: JSON.parse(r.approved) as Permission[],
+    failures: r.failures,
+    lastError: r.last_error,
+  };
 }

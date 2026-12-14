@@ -1,7 +1,8 @@
-import { mkdtempSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createLoginLink } from "@contentflurry/admin";
 import { createLogger, readEnv, signedToken } from "@contentflurry/core";
 import { describe, expect, it } from "vitest";
 import { createSite } from "../src/index.ts";
@@ -55,6 +56,58 @@ describe("site server", () => {
     expect(await tokens.text()).toContain("--cf-color-accent: #123456;");
     expect((await app.request("/_theme/fonts/missing.woff2")).status).toBe(404);
     expect((await app.request("/_theme/fonts/..%2Fstyles.css")).status).toBe(404);
+  });
+
+  it("starts with a broken plugin, and the owner approves a working one", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "cf-site-"));
+    writeFileSync(
+      join(dir, "contentflurry.config.ts"),
+      'export default { theme: "@contentflurry/theme-starter", plugins: ["./plugins/good", "./plugins/broken"] };\n',
+    );
+    mkdirSync(join(dir, "plugins/good"), { recursive: true });
+    mkdirSync(join(dir, "plugins/broken"), { recursive: true });
+    writeFileSync(
+      join(dir, "plugins/good/plugin.ts"),
+      `import { definePlugin, f, type } from "@contentflurry/plugin-sdk";
+export default definePlugin({
+  name: "good", version: "1.0.0", description: "Counts things.",
+  permissions: ["content:read:post"],
+  types: { good_count: type.collection({ fields: { n: f.int() } }) },
+  handlers: { ping: () => "pong" },
+});`,
+    );
+    writeFileSync(join(dir, "plugins/broken/plugin.ts"), "export default { name: 'Bad Name' };");
+    const log: string[] = [];
+    const env = readEnv({ CONTENTFLURRY_DATA_DIR: join(dir, "data") });
+    const { app, broker, plugins, secret } = await createSite(
+      dir,
+      env,
+      createLogger({ sink: (line) => log.push(line) }),
+    );
+    expect((await app.request("/")).status).toBe(200);
+    expect(log.join("\n")).toContain("Plugin not loaded");
+    expect(broker.types.good_count).toBeDefined();
+    await expect(plugins.call("good", "ping", null)).rejects.toThrow(/approval/);
+
+    const link = new URL(createLoginLink(secret, "http://localhost"));
+    const login = await app.request(link.pathname + link.search);
+    const cookie = login.headers.get("set-cookie")?.split(";")[0] ?? "";
+    const pageHtml = await (await app.request("/admin/plugins", { headers: { cookie } })).text();
+    expect(pageHtml).toContain("Read your posts (published)");
+    expect(pageHtml).toContain("broken");
+    const csrf = /name="_csrf" value="([^"]+)"/.exec(pageHtml)?.[1] ?? "";
+    const approve = await app.request("/admin/plugins/good", {
+      method: "POST",
+      body: new URLSearchParams({ _csrf: csrf, action: "approve" }),
+      headers: {
+        cookie,
+        "content-type": "application/x-www-form-urlencoded",
+        origin: "http://localhost",
+        host: "localhost",
+      },
+    });
+    expect(approve.status).toBe(302);
+    expect(await plugins.call("good", "ping", null)).toBe("pong");
   });
 
   it("serves images safely and redirects old addresses to them", async () => {

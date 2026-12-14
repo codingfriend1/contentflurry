@@ -11,6 +11,7 @@ import {
   signedToken,
 } from "@contentflurry/core";
 import { type ImportReport, importWordPress } from "@contentflurry/import-wordpress";
+import type { PluginHost } from "@contentflurry/plugins";
 import type { FieldDef, TypeDef } from "@contentflurry/schema";
 import type { Context, Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
@@ -36,6 +37,10 @@ export interface AdminOptions {
   secret: string;
   /** The desktop agent whose permissions the owner manages on the Claude page. */
   agentId: string;
+  /** The site's plugins; the owner approves and turns them off on the Plugins page. */
+  plugins?: PluginHost;
+  /** Plugins that couldn't be loaded, with the reason. */
+  pluginErrors?: readonly string[];
   clock?: () => number;
 }
 
@@ -88,6 +93,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           .map(([t]) => html`<a href="/admin/content/${t}">${label(t)}</a>`)}
         <a href="/admin/import">Import</a>
         <a href="/admin/compare">Compare</a>
+        <a href="/admin/plugins">Plugins</a>
         <a href="/admin/claude">Claude</a>
         <a href="/admin/activity">Activity</a>
         <a href="/" target="_blank" rel="noopener">View site</a>
@@ -341,6 +347,54 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       chosen.map((t) => `content:publish:${t}`),
     );
     return c.redirect("/admin/claude");
+  });
+
+  // ---- Plugins: the owner sees each permission in plain words and approves exactly that list.
+  app.get("/admin/plugins", (c) => {
+    const list = options.plugins?.list() ?? [];
+    const errors = options.pluginErrors ?? [];
+    return page(
+      c,
+      "Plugins",
+      html`<h1>Plugins</h1>
+        <p class="muted">Plugins run in a sandbox: they can only do what you approve here, and one that keeps failing is turned off on its own.</p>
+        ${errors.map((e) => html`<section class="card error"><p>${e}</p></section>`)}
+        ${list.length || errors.length ? "" : html`<section class="card"><p>No plugins yet. Add a plugin folder to <code>plugins</code> in contentflurry.config.ts, or ask Claude to write one.</p></section>`}
+        ${list.map(({ plugin, state, unapproved, asks }) => {
+          const { name, version, description, permissions } = plugin.info;
+          const label =
+            state.status === "disabled"
+              ? "Off"
+              : state.status === "pending" || unapproved.length
+                ? "Waiting for your approval"
+                : "On";
+          return html`<section class="card">
+            <h2>${name} <span class="muted">${version}</span> <span class="badge">${label}</span></h2>
+            <p>${description}</p>
+            <p><strong>It asks to:</strong></p>
+            <ul>${asks.length ? asks.map((a, i) => html`<li>${a}${unapproved.includes(permissions[i] ?? "") && state.status !== "pending" ? html` <em>(new)</em>` : ""}</li>`) : html`<li>Nothing beyond its own data</li>`}</ul>
+            ${state.lastError ? html`<p class="muted">Last problem: ${state.lastError}</p>` : ""}
+            <form method="post" action="/admin/plugins/${name}" class="inline">
+              ${hidden(c)}
+              ${
+                state.status === "active" && !unapproved.length
+                  ? html`<button name="action" value="off">Turn off</button>`
+                  : html`<button class="primary" name="action" value="approve">Approve and turn on</button>`
+              }
+            </form>
+          </section>`;
+        })}`,
+    );
+  });
+
+  app.post("/admin/plugins/:name", (c) => {
+    const status = options.plugins?.status(c.req.param("name"));
+    if (!status) return c.notFound();
+    const action = String(formData(c).action ?? "");
+    if (action === "approve")
+      broker.approvePlugin(owner(), status.plugin.info.name, status.plugin.info.permissions);
+    else if (action === "off") broker.disablePlugin(owner(), status.plugin.info.name);
+    return c.redirect("/admin/plugins");
   });
 
   const importForm = (c: Context, url = "") => html`<section class="card">
