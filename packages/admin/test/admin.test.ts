@@ -65,6 +65,58 @@ beforeEach(async () => {
 });
 
 describe("admin", () => {
+  it("invites an editor who can publish but can't manage people or Claude", async () => {
+    const invite = await (
+      await post("/admin/people/invite", { name: "Sam", role: "editor" })
+    ).text();
+    expect(invite).toContain("Copy this link");
+    const token = /\/admin\/invite\/([\w-]+)/.exec(invite)?.[1] ?? "";
+    expect(token).not.toBe("");
+    expect((await get("/admin/people")).text).not.toContain(token);
+
+    const ownerCookie = cookie;
+    const welcome = await app.request(`/admin/invite/${token}`);
+    expect(await welcome.text()).toContain("invited");
+    const join = await app.request(`/admin/invite/${token}`, {
+      method: "POST",
+      body: new URLSearchParams({ name: "Sam Lee" }),
+      headers: {
+        "content-type": "application/x-www-form-urlencoded",
+        origin: "http://localhost",
+        host: "localhost",
+      },
+    });
+    expect(join.status).toBe(303);
+    cookie = join.headers.get("set-cookie")?.split(";")[0] ?? "";
+    // A second use of the same link fails.
+    const again = await app.request(`/admin/invite/${token}`, {
+      method: "POST",
+      body: new URLSearchParams({}),
+    });
+    expect(again.status).toBe(403);
+
+    const home = (await get("/admin")).text;
+    expect(home).toContain("Sam Lee");
+    expect(home).not.toContain('href="/admin/area/people"');
+    expect((await get("/admin/people")).text).toContain("not allowed");
+    await post("/admin/claude", { publish: ["post"] });
+    expect(broker.principal(agent).grants ?? []).not.toContain("content:publish:post");
+    await post("/admin/save/post", {
+      _id: "",
+      _version: "",
+      title: "By Sam",
+      slug: "by-sam",
+      _then: "publish",
+    });
+    expect(broker.bySlug(ownerPrincipal, "post", "by-sam")?.status).toBe("published");
+
+    // The owner removes Sam, which ends Sam's session.
+    cookie = ownerCookie;
+    const sam = broker.people(ownerPrincipal).find((p) => p.name === "Sam Lee");
+    await post(`/admin/people/${sam?.id}/remove`, {});
+    expect(broker.people(ownerPrincipal).map((p) => p.name)).not.toContain("Sam Lee");
+  });
+
   it("uploads images, flags missing descriptions and offers them in the editor", async () => {
     const token = /name="_csrf" value="([^"]+)"/.exec((await get("/admin/claude")).text)?.[1] ?? "";
     const form = new FormData();

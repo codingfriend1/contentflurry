@@ -27,6 +27,7 @@ export type {
   Media,
   NewMedia,
   PathMatch,
+  Person,
   PluginState,
   PluginVersion,
   QueryOptions,
@@ -34,7 +35,7 @@ export type {
   ThemeVersion,
   VersionInfo,
 } from "./data/broker.ts";
-export { Broker, maxMediaBytes, sniffImage, uuidv7 } from "./data/broker.ts";
+export { Broker, maxMediaBytes, sessionDays, sniffImage, uuidv7 } from "./data/broker.ts";
 export { openDatabase } from "./data/database.ts";
 export type { Permission, Principal, Role } from "./data/permissions.ts";
 export { agentDefaults, can, permissionsOf, rolePermissions } from "./data/permissions.ts";
