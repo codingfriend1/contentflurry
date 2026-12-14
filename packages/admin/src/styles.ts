@@ -38,6 +38,11 @@ input[type=checkbox], input[type=radio] { accent-color:var(--accent); }
 .media-grid img { width:100%; aspect-ratio:4/3; object-fit:cover; border-radius:4px; background:var(--bg); }
 .autosave-status { font-size:.85rem; white-space:nowrap; align-self:center; }
 .autosave-status.error { color:var(--danger); white-space:normal; }
+.slash-menu { position:fixed; z-index:50; width:16rem; max-height:18rem; overflow:auto; margin:0; padding:.3rem; list-style:none; background:var(--card); border:1px solid var(--line); border-radius:10px; box-shadow:0 8px 24px rgb(0 0 0 / 14%); }
+.slash-menu li { display:flex; flex-direction:column; padding:.4rem .6rem; border-radius:7px; cursor:pointer; }
+.slash-menu li span { font-size:.8rem; color:var(--muted); }
+.slash-menu li[aria-selected="true"] { background:var(--accent-soft); }
+.slash-menu li[aria-selected="true"] strong { color:var(--accent); }
 .media-large { max-width:100%; max-height:24rem; display:block; margin:0 auto 1rem; border-radius:6px; }
 .badge.low { background:transparent; color:var(--danger); border:1px solid currentColor; }
 .notice { padding:.7rem 1rem; background:var(--accent-soft); color:var(--text); border-radius:var(--radius-sm); }
