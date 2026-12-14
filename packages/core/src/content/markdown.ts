@@ -213,7 +213,9 @@ function isEmbedLink(kids: PMNode[]): boolean {
   const only = kids[0];
   if (kids.length !== 1 || only?.type !== "text" || only.marks?.length !== 1) return false;
   const mark = only.marks[0];
-  return mark?.type === "link" && mark.attrs?.href === only.text && videoEmbed(only.text ?? "") !== null;
+  return (
+    mark?.type === "link" && mark.attrs?.href === only.text && videoEmbed(only.text ?? "") !== null
+  );
 }
 
 // ---------- ProseMirror → Markdown ----------

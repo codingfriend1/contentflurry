@@ -54,9 +54,7 @@ describe("Markdown for imported content", () => {
   });
 
   it("keeps tables", () => {
-    roundTrip(
-      "| Book | Theme |\n| --- | --- |\n| Ruth | Loyal **love** |\n| a \\| b |  |",
-    );
+    roundTrip("| Book | Theme |\n| --- | --- |\n| Ruth | Loyal **love** |\n| a \\| b |  |");
     const doc = markdownToDoc("| A |\n| --- |\n| 1 |");
     expect(doc.content?.[0]?.content?.[1]).toEqual({
       type: "tableRow",
