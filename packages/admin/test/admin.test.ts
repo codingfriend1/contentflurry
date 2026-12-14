@@ -45,11 +45,53 @@ async function post(path: string, fields: Record<string, string | string[]>, csr
 beforeEach(async () => {
   broker = new Broker({ db: openDatabase(":memory:") });
   app = new Hono();
-  mountAdmin(app, { broker, secret: "s", agentId: agent.id });
+  mountAdmin(app, {
+    broker,
+    secret: "s",
+    agentId: agent.id,
+    site: {
+      render: async () => ({
+        status: 200,
+        html: '<link rel="stylesheet" href="/_theme/tokens.css" /><h1>Home</h1>',
+      }),
+      css: () =>
+        ":root { --cf-color-accent: #2459a6; --cf-color-background: #fff; --cf-color-text: #27313d; }",
+    },
+  });
   await signIn();
 });
 
 describe("admin", () => {
+  it("edits design colors with pickers, checks contrast and previews unsaved changes", async () => {
+    const page = (await get("/admin/new/design")).text;
+    expect(page).toContain('type="color" name="accentColor" value="#2459a6"');
+    expect(page).toContain('name="accentColor__theme" value="1" checked');
+    expect(page).toContain("Text on background: <strong>13.2 to 1</strong>");
+
+    // A picked color is saved; "Theme's color" saves nothing so the theme's own applies.
+    // A picked color is saved even with "Theme's color" still ticked; an untouched one isn't.
+    await post("/admin/save/design", {
+      accentColor: "#bbbbbb",
+      accentColor__shown: "#2459a6",
+      accentColor__theme: "1",
+      textColor: "#27313d",
+      textColor__shown: "#27313d",
+      textColor__theme: "1",
+    });
+    const saved = broker.query(ownerPrincipal, "design", { drafts: true, limit: 1 })[0];
+    expect(saved?.data.accentColor).toBe("#bbbbbb");
+    expect(saved?.data.textColor ?? null).toBeNull();
+    expect((await get(`/admin/edit/${saved?.id}`)).text).toContain("Too faint");
+
+    // The preview gets unsaved settings as CSS, and only valid colors make it into that CSS.
+    const preview = (await get("/admin/design/preview?accentColor=%23ff0000&_csrf=x")).text;
+    expect(preview).toContain('href="/admin/design/tokens.css?accentColor=%23ff0000"');
+    const css = (await get("/admin/design/tokens.css?accentColor=%23ff0000&textColor=red;}body{x"))
+      .text;
+    expect(css).toContain("--cf-color-accent: #ff0000;");
+    expect(css).not.toContain("body");
+  });
+
   it("edits the menu as rows and stores the same shape themes read", async () => {
     const items = [
       { label: "Articles", children: [{ label: "Grace", url: "/tag/grace" }] },

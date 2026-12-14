@@ -10,7 +10,8 @@ const fontStacks: Record<string, string> = {
   "Source Serif 4": '"Source Serif 4", Georgia, "Times New Roman", serif',
 };
 
-const colors: Record<string, string> = {
+/** Design fields that are colors, and the CSS variable each sets. */
+export const designColors: Record<string, string> = {
   accentColor: "--cf-color-accent",
   headingColor: "--cf-color-heading",
   textColor: "--cf-color-text",
@@ -31,7 +32,7 @@ const isColor = (v: unknown): v is string =>
 /** CSS for a site's design settings; empty when nothing is set. Invalid values are skipped. */
 export function designCss(design: Data | undefined): string {
   const lines: string[] = [];
-  for (const [field, variable] of Object.entries(colors)) {
+  for (const [field, variable] of Object.entries(designColors)) {
     const value = design?.[field];
     if (isColor(value)) lines.push(`  ${variable}: ${value.trim()};`);
   }
@@ -40,4 +41,34 @@ export function designCss(design: Data | undefined): string {
     if (stack) lines.push(`  ${variable}: ${stack};`);
   }
   return lines.length ? `:root {\n${lines.join("\n")}\n}\n` : "";
+}
+
+/** A theme's own color defaults, read from its CSS (`--cf-color-…: #hex`), by design field. */
+export function themeColorDefaults(css: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [field, variable] of Object.entries(designColors)) {
+    const m = new RegExp(`${variable}\\s*:\\s*(#[0-9a-fA-F]{6}|#[0-9a-fA-F]{3})\\b`).exec(css);
+    if (m?.[1]) out[field] = normalizeHex(m[1]);
+  }
+  return out;
+}
+
+/** `#abc` → `#aabbcc`, lower case: the form `<input type="color">` needs. */
+export function normalizeHex(hex: string): string {
+  const h = hex.trim().toLowerCase();
+  return h.length === 4 ? `#${h[1]}${h[1]}${h[2]}${h[2]}${h[3]}${h[3]}` : h;
+}
+
+/** WCAG 2 contrast ratio between two colors, from 1 to 21. */
+export function contrastRatio(a: string, b: string): number {
+  const lum = (hex: string) => {
+    const n = normalizeHex(hex);
+    const [r, g, bl] = [1, 3, 5].map((i) => {
+      const c = Number.parseInt(n.slice(i, i + 2), 16) / 255;
+      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    }) as [number, number, number];
+    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+  };
+  const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p) as [number, number];
+  return (x + 0.05) / (y + 0.05);
 }
