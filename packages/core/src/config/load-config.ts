@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs";
+import { registerHooks } from "node:module";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
@@ -6,11 +7,35 @@ import { type ContentFlurryConfig, configSchema } from "./config-schema.ts";
 
 export const configFileName = "contentflurry.config.ts";
 
+let hooked = false;
+/**
+ * A site folder made by the desktop extension has no node_modules, so point its
+ * `@contentflurry/*` imports at the copies ContentFlurry itself runs from.
+ */
+function resolveOwnPackages(): void {
+  if (hooked) return;
+  hooked = true;
+  const own: Record<string, string> = {
+    "@contentflurry/core": new URL("../index.ts", import.meta.url).href,
+    "@contentflurry/schema": import.meta.resolve("@contentflurry/schema"),
+  };
+  // In a built bundle the sources are .js; keep the extension the running file has.
+  if (import.meta.url.endsWith(".js"))
+    own["@contentflurry/core"] = new URL("../index.js", import.meta.url).href;
+  registerHooks({
+    resolve(specifier, context, next) {
+      const url = own[specifier];
+      return url ? { url, shortCircuit: true } : next(specifier, context);
+    },
+  });
+}
+
 export async function loadConfig(siteDir: string): Promise<ContentFlurryConfig> {
   const dir = resolve(siteDir);
   const file = join(dir, configFileName);
   if (!existsSync(file)) throw new ContentFlurryError("CF-CFG001", { dir });
 
+  resolveOwnPackages();
   let raw: unknown;
   try {
     // Node 24 strips TypeScript types natively, so site configs need no build step.

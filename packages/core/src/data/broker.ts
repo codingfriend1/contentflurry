@@ -1,4 +1,6 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { builtInTypes, routeParams, type TypeDef, typeToZod } from "@contentflurry/schema";
 import type { z } from "zod";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
@@ -42,6 +44,40 @@ export interface QueryOptions {
   drafts?: boolean;
 }
 
+export interface Media {
+  id: string;
+  filename: string;
+  mime: string;
+  size: number;
+  width: number | null;
+  height: number | null;
+  alt: string;
+  /** Public URL, e.g. `/media/<id>/photo.jpg`. */
+  url: string;
+  createdAt: string;
+}
+
+export interface NewMedia {
+  bytes: Uint8Array;
+  filename: string;
+  alt?: string;
+  width?: number;
+  height?: number;
+}
+
+interface MediaRow {
+  id: string;
+  filename: string;
+  mime: string;
+  size: number;
+  width: number | null;
+  height: number | null;
+  alt: string;
+  created_at: string;
+}
+
+export const maxMediaBytes = 25 * 1024 * 1024;
+
 export type PathMatch =
   | { kind: "document"; doc: Doc }
   | { kind: "redirect"; to: string; status: number }
@@ -79,6 +115,7 @@ export class Broker {
   readonly types: Record<string, TypeDef>;
   readonly defaultLocale: string;
   private readonly db: DatabaseSync;
+  private readonly mediaDir: string | undefined;
   private readonly clock: () => Date;
   private readonly validators = new Map<string, { full: z.ZodObject; draft: z.ZodObject }>();
   private readonly listeners = new Set<(tags: string[]) => void>();
@@ -87,9 +124,12 @@ export class Broker {
     db: DatabaseSync;
     types?: Record<string, TypeDef>;
     defaultLocale?: string;
+    /** Where uploaded files are stored. Without it, media can be read but not added. */
+    mediaDir?: string;
     clock?: () => Date;
   }) {
     this.db = options.db;
+    this.mediaDir = options.mediaDir;
     this.types = { ...builtInTypes, ...options.types };
     this.defaultLocale = options.defaultLocale ?? "en";
     this.clock = options.clock ?? (() => new Date());
@@ -274,6 +314,220 @@ export class Broker {
     if (row.published_version_id) this.emit(row.type, id);
   }
 
+  // ---------- media ----------
+
+  /** Store an image. The same bytes added twice give the same media item. */
+  addMedia(p: Principal, input: NewMedia): Media {
+    this.require(p, "media:write", "add images");
+    const filename = safeFilename(input.filename);
+    if (input.bytes.byteLength > maxMediaBytes) {
+      throw new ContentFlurryError("CF-MED002", {
+        filename,
+        size: (input.bytes.byteLength / 1024 / 1024).toFixed(1),
+        max: String(maxMediaBytes / 1024 / 1024),
+      });
+    }
+    const mime = sniffImage(input.bytes);
+    if (!mime) throw new ContentFlurryError("CF-MED001", { filename });
+    const hash = createHash("sha256").update(input.bytes).digest("hex");
+    const existing = this.db.prepare("SELECT id FROM media WHERE hash = ?").get(hash) as { id: string } | undefined;
+    if (existing) return this.mediaById(existing.id);
+    if (!this.mediaDir) throw new Error("This site has no media folder configured.");
+    const id = uuidv7();
+    const name = withExtension(filename, mime);
+    const dir = join(this.mediaDir, id);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, name), input.bytes, { flag: "wx" });
+    this.tx(() => {
+      this.db
+        .prepare(
+          `INSERT INTO media (id, filename, mime, size, width, height, alt, hash, created_by, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(
+          id,
+          name,
+          mime,
+          input.bytes.byteLength,
+          input.width ?? null,
+          input.height ?? null,
+          input.alt ?? "",
+          hash,
+          p.id,
+          this.now(),
+        );
+      this.audit(p, "media.add", id, `Added image ${name}`);
+    });
+    return this.mediaById(id);
+  }
+
+  media(p: Principal, id: string): Media {
+    this.require(p, "media:read", "see images");
+    return this.mediaById(id);
+  }
+
+  /** The stored file behind a media item, for serving it. */
+  mediaFile(p: Principal, id: string): { path: string; mime: string; filename: string } {
+    const m = this.media(p, id);
+    if (!this.mediaDir) throw new ContentFlurryError("CF-DOC001", { what: "image", id });
+    return { path: join(this.mediaDir, m.id, m.filename), mime: m.mime, filename: m.filename };
+  }
+
+  // ---------- redirects and imports ----------
+
+  /** Send visitors of `from` to `to`, e.g. an address from an old site. */
+  setRedirect(p: Principal, from: string, to: string, status: 301 | 302 = 301): void {
+    this.require(p, "redirects:write", "add redirects");
+    const bad = (reason: string) => new ContentFlurryError("CF-RED001", { from, to, reason });
+    const isPath = (path: string) => /^\/(?!\/)/.test(path) && !/[\s\\]/.test(path);
+    if (!isPath(from) || !isPath(to)) throw bad("both must be paths on this site");
+    if (from === to) throw bad("it would point to itself");
+    const locale = this.defaultLocale;
+    const onward = this.db
+      .prepare("SELECT to_path FROM redirects WHERE from_path = ? AND locale = ?")
+      .get(to, locale) as { to_path: string } | undefined;
+    if (onward) to = onward.to_path;
+    if (from === to) throw bad("it would point to itself");
+    this.tx(() => {
+      // Keep redirects one hop long: anything that pointed at `from` now goes straight to `to`.
+      this.db.prepare("UPDATE redirects SET to_path = ? WHERE to_path = ? AND locale = ?").run(to, from, locale);
+      this.db
+        .prepare(
+          `INSERT INTO redirects (from_path, locale, to_path, status, source) VALUES (?, ?, ?, ?, 'manual')
+           ON CONFLICT (from_path, locale) DO UPDATE SET to_path = excluded.to_path, status = excluded.status`,
+        )
+        .run(from, locale, to, status);
+      this.audit(p, "redirect.set", from, `Redirected ${from} to ${to}`);
+    });
+    for (const listener of this.listeners) listener(["routes"]);
+  }
+
+  /** All redirects, e.g. to find a page's old address. */
+  redirects(p: Principal): { from: string; to: string; status: number }[] {
+    this.require(p, "content:read:*", "see redirects");
+    const rows = this.db
+      .prepare("SELECT from_path, to_path, status FROM redirects WHERE locale = ? ORDER BY from_path LIMIT 10000")
+      .all(this.defaultLocale) as { from_path: string; to_path: string; status: number }[];
+    return rows.map((r) => ({ from: r.from_path, to: r.to_path, status: r.status }));
+  }
+
+  /** Sources content was imported from, e.g. `wordpress:example.com`. */
+  importSources(p: Principal): string[] {
+    this.require(p, "content:readDrafts:*", "see what was imported");
+    const rows = this.db.prepare("SELECT DISTINCT source FROM imports ORDER BY source").all() as { source: string }[];
+    return rows.map((r) => r.source);
+  }
+
+  /** What was already imported from `source`: external id → local id. Lets an import run again safely. */
+  imported(p: Principal, source: string): Map<string, string> {
+    this.require(p, "content:readDrafts:*", "see what was imported");
+    const rows = this.db.prepare("SELECT external_id, local_id FROM imports WHERE source = ?").all(source) as {
+      external_id: string;
+      local_id: string;
+    }[];
+    return new Map(rows.map((r) => [r.external_id, r.local_id]));
+  }
+
+  recordImport(p: Principal, source: string, externalId: string, localId: string): void {
+    this.require(p, "content:write:*", "import content");
+    this.db
+      .prepare(
+        `INSERT INTO imports (source, external_id, local_id) VALUES (?, ?, ?)
+         ON CONFLICT (source, external_id) DO UPDATE SET local_id = excluded.local_id`,
+      )
+      .run(source, externalId, localId);
+  }
+
+  // ---------- principals ----------
+
+  /** Load a stored principal (agents and their grants), creating it on first use. */
+  principal(defaults: Principal): Principal {
+    const row = this.db.prepare("SELECT kind, name, role, grants FROM principals WHERE id = ?").get(defaults.id) as
+      | { kind: Principal["kind"]; name: string; role: string | null; grants: string }
+      | undefined;
+    if (!row) {
+      this.db
+        .prepare("INSERT INTO principals (id, kind, name, role, grants, created_at) VALUES (?, ?, ?, ?, ?, ?)")
+        .run(defaults.id, defaults.kind, defaults.name, defaults.role ?? null, JSON.stringify(defaults.grants ?? []), this.now());
+      return { ...defaults, grants: defaults.grants ?? [] };
+    }
+    return {
+      id: defaults.id,
+      kind: row.kind,
+      name: row.name,
+      ...(row.role ? { role: row.role as NonNullable<Principal["role"]> } : {}),
+      grants: JSON.parse(row.grants) as Permission[],
+    };
+  }
+
+  /** Change what another principal (usually an agent) may do. Only principals with `principals:manage` can. */
+  setGrants(p: Principal, principalId: string, grants: readonly Permission[]): void {
+    this.require(p, "principals:manage", "change what an AI agent is allowed to do");
+    this.tx(() => {
+      this.db.prepare("UPDATE principals SET grants = ? WHERE id = ?").run(JSON.stringify(grants), principalId);
+      this.audit(p, "principal.grants", principalId, `Set permissions to ${grants.join(", ") || "defaults"}`);
+    });
+  }
+
+  // ---------- plugins ----------
+
+  /** State of every plugin the site has seen. Anyone who manages principals can see it. */
+  plugins(p: Principal): PluginState[] {
+    this.require(p, "principals:manage", "see plugins");
+    return (this.db.prepare("SELECT * FROM plugins ORDER BY name").all() as unknown as PluginRow[]).map(toPluginState);
+  }
+
+  /** State of one plugin, for the plugin host (a system principal). New plugins start pending. */
+  pluginState(name: string): PluginState {
+    const row = this.db.prepare("SELECT * FROM plugins WHERE name = ?").get(name) as PluginRow | undefined;
+    if (row) return toPluginState(row);
+    this.db
+      .prepare("INSERT INTO plugins (name, status, updated_at) VALUES (?, 'pending', ?)")
+      .run(name, this.now());
+    return { name, status: "pending", approved: [], failures: 0, lastError: null };
+  }
+
+  /**
+   * The owner approves exactly the permissions they saw. The plugin's principal gets them as grants,
+   * so the broker checks every call the plugin makes against what the owner approved.
+   */
+  approvePlugin(p: Principal, name: string, permissions: readonly Permission[]): void {
+    this.require(p, "principals:manage", "approve plugins");
+    this.pluginState(name);
+    this.tx(() => {
+      this.db
+        .prepare("UPDATE plugins SET status = 'active', approved = ?, failures = 0, last_error = NULL, updated_at = ? WHERE name = ?")
+        .run(JSON.stringify(permissions), this.now(), name);
+      this.audit(p, "plugin.approve", `plugin:${name}`, `Approved plugin ${name}: ${permissions.join(", ") || "no permissions"}`);
+    });
+    this.emitTags([`plugin:${name}`]);
+  }
+
+  disablePlugin(p: Principal, name: string, reason: string | null = null): void {
+    if (p.kind !== "system") this.require(p, "principals:manage", "turn off plugins");
+    this.pluginState(name);
+    this.tx(() => {
+      this.db
+        .prepare("UPDATE plugins SET status = 'disabled', last_error = COALESCE(?, last_error), updated_at = ? WHERE name = ?")
+        .run(reason, this.now(), name);
+      this.audit(p, "plugin.disable", `plugin:${name}`, reason ? `Turned off plugin ${name}: ${reason}` : `Turned off plugin ${name}`);
+    });
+    this.emitTags([`plugin:${name}`]);
+  }
+
+  /** Count a failed plugin call; returns the number of failures in a row. */
+  recordPluginFailure(name: string, error: string): number {
+    this.pluginState(name);
+    this.db
+      .prepare("UPDATE plugins SET failures = failures + 1, last_error = ?, updated_at = ? WHERE name = ?")
+      .run(error.slice(0, 500), this.now(), name);
+    return this.pluginState(name).failures;
+  }
+
+  recordPluginSuccess(name: string): void {
+    this.db.prepare("UPDATE plugins SET failures = 0 WHERE name = ? AND failures > 0").run(name);
+  }
+
   // ---------- reads ----------
 
   get(p: Principal, id: string, options: { draft?: boolean } = {}): Doc {
@@ -433,6 +687,24 @@ export class Broker {
     };
   }
 
+  private mediaById(id: string): Media {
+    const row = this.db
+      .prepare("SELECT id, filename, mime, size, width, height, alt, created_at FROM media WHERE id = ?")
+      .get(id) as MediaRow | undefined;
+    if (!row) throw new ContentFlurryError("CF-DOC001", { what: "image", id });
+    return {
+      id: row.id,
+      filename: row.filename,
+      mime: row.mime,
+      size: row.size,
+      width: row.width,
+      height: row.height,
+      alt: row.alt,
+      url: `/media/${row.id}/${row.filename}`,
+      createdAt: row.created_at,
+    };
+  }
+
   private versionData(versionId: string, documentId?: string): Data {
     const row = this.db.prepare("SELECT document_id, data FROM versions WHERE id = ?").get(versionId) as
       | { document_id: string; data: string }
@@ -496,7 +768,10 @@ export class Broker {
 
   private emit(type: string, id: string): void {
     // Routes and redirects may have changed too, so path lookups are tagged `routes`.
-    const tags = [`doc:${id}`, `type:${type}`, "routes"];
+    this.emitTags([`doc:${id}`, `type:${type}`, "routes"]);
+  }
+
+  private emitTags(tags: string[]): void {
     for (const listener of this.listeners) listener(tags);
   }
 
@@ -515,4 +790,71 @@ function buildPath(pattern: string, data: Data): string {
     path = path.replace(`:${param}`, encodeURIComponent(String(data[param] ?? "")));
   }
   return path;
+}
+
+/** Identify an image by its bytes, never by name or claimed type. SVG is refused: it can carry scripts. */
+export function sniffImage(b: Uint8Array): string | null {
+  const ascii = (start: number, end: number) => String.fromCharCode(...b.subarray(start, end));
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg";
+  if (ascii(0, 8) === "\x89PNG\r\n\x1a\n") return "image/png";
+  if (ascii(0, 6) === "GIF87a" || ascii(0, 6) === "GIF89a") return "image/gif";
+  if (ascii(0, 4) === "RIFF" && ascii(8, 12) === "WEBP") return "image/webp";
+  if (ascii(4, 8) === "ftyp" && /^avi[fs]$/.test(ascii(8, 12))) return "image/avif";
+  return null;
+}
+
+const extensions: Record<string, string[]> = {
+  "image/jpeg": ["jpg", "jpeg"],
+  "image/png": ["png"],
+  "image/gif": ["gif"],
+  "image/webp": ["webp"],
+  "image/avif": ["avif"],
+};
+
+function safeFilename(name: string): string {
+  const base = name.split(/[\\/]/).pop() ?? "";
+  const clean = base
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]+/g, "-")
+    .replace(/-+\./g, ".")
+    .replace(/^[.-]+|-+$/g, "")
+    .slice(-100);
+  return clean || "image";
+}
+
+/** The served type comes from the extension, so it must match the sniffed type. */
+function withExtension(name: string, mime: string): string {
+  const allowed = extensions[mime] as string[];
+  const dot = name.lastIndexOf(".");
+  const ext = dot > 0 ? name.slice(dot + 1) : "";
+  if (allowed.includes(ext)) return name;
+  return `${dot > 0 ? name.slice(0, dot) : name}.${allowed[0]}`;
+}
+
+export interface PluginState {
+  name: string;
+  status: "pending" | "active" | "disabled";
+  /** Permissions the owner approved; the plugin may use these and nothing else. */
+  approved: Permission[];
+  /** Failed calls in a row; the host turns a plugin off after a few. */
+  failures: number;
+  lastError: string | null;
+}
+
+interface PluginRow {
+  name: string;
+  status: PluginState["status"];
+  approved: string;
+  failures: number;
+  last_error: string | null;
+}
+
+function toPluginState(r: PluginRow): PluginState {
+  return {
+    name: r.name,
+    status: r.status,
+    approved: JSON.parse(r.approved) as Permission[],
+    failures: r.failures,
+    lastError: r.last_error,
+  };
 }

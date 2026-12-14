@@ -15,5 +15,12 @@
     "jsx": "react-jsx",
     "jsxImportSource": "preact"
   },
-  "include": ["packages/*/src", "packages/*/test", "packages/testing/fixtures", "themes"]
+  "include": [
+    "packages/*/src",
+    "packages/*/test",
+    "packages/testing/fixtures",
+    "themes",
+    "examples",
+    "scripts"
+  ]
 }

@@ -3,8 +3,27 @@ export { configSchema, defineConfig } from "./config/config-schema.ts";
 export type { Env } from "./config/env.ts";
 export { readEnv } from "./config/env.ts";
 export { configFileName, loadConfig, parseConfig } from "./config/load-config.ts";
-export type { Data, Doc, DocStatus, PathMatch, QueryOptions, VersionInfo } from "./data/broker.ts";
-export { Broker, uuidv7 } from "./data/broker.ts";
+export { designCss } from "./content/design.ts";
+export type { PMMark, PMNode } from "./content/markdown.ts";
+export {
+  docToMarkdown,
+  linkifyInline,
+  markdownToDoc,
+  normalizeInline,
+  videoEmbed,
+} from "./content/markdown.ts";
+export type {
+  Data,
+  Doc,
+  DocStatus,
+  Media,
+  NewMedia,
+  PathMatch,
+  PluginState,
+  QueryOptions,
+  VersionInfo,
+} from "./data/broker.ts";
+export { Broker, maxMediaBytes, sniffImage, uuidv7 } from "./data/broker.ts";
 export { openDatabase } from "./data/database.ts";
 export type { Permission, Principal, Role } from "./data/permissions.ts";
 export { agentDefaults, can, permissionsOf, rolePermissions } from "./data/permissions.ts";
@@ -13,3 +32,4 @@ export { errorCodes } from "./errors/codes.ts";
 export { ContentFlurryError, isContentFlurryError } from "./errors/content-flurry-error.ts";
 export type { Logger, LogLevel, LogSink } from "./log/logger.ts";
 export { createLogger } from "./log/logger.ts";
+export { checkToken, ensureSecret, sign, signedToken, verify } from "./security/signing.ts";

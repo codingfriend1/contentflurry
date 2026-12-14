@@ -21,7 +21,13 @@
   },
   "overrides": [
     {
-      "includes": ["**/contentflurry.config.ts", "**/vitest.config.ts", "themes/*/index.tsx"],
+      "includes": [
+        "**/contentflurry.config.ts",
+        "**/vitest.config.ts",
+        "themes/*/index.tsx",
+        "**/plugin.ts",
+        "**/*.d.ts"
+      ],
       "linter": {
         "rules": {
           "style": {

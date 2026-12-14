@@ -1,0 +1,9 @@
+{
+  "name": "@contentflurry/plugin-newsletter",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@contentflurry/plugin-sdk": "workspace:*"
+  }
+}

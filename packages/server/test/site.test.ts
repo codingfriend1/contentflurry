@@ -1,8 +1,9 @@
-import { mkdtempSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createLogger, readEnv } from "@contentflurry/core";
+import { createLoginLink } from "@contentflurry/admin";
+import { createLogger, readEnv, signedToken } from "@contentflurry/core";
 import { describe, expect, it } from "vitest";
 import { createSite } from "../src/index.ts";
 
@@ -11,7 +12,11 @@ const fixture = fileURLToPath(new URL("../../testing/fixtures/basic-site", impor
 describe("site server", () => {
   it("serves pages, config types, styles and redirects over HTTP", async () => {
     const env = readEnv({ CONTENTFLURRY_DATA_DIR: mkdtempSync(join(tmpdir(), "cf-site-")) });
-    const { app, broker } = await createSite(fixture, env, createLogger({ sink: () => {} }));
+    const { app, broker, secret } = await createSite(
+      fixture,
+      env,
+      createLogger({ sink: () => {} }),
+    );
     const owner = { id: "o", kind: "user", name: "Owner", role: "owner" } as const;
     const s = broker.createDraft(owner, "sermon", { title: "Grace", slug: "grace" });
     broker.publish(owner, s.id);
@@ -25,7 +30,145 @@ describe("site server", () => {
     expect(sermon.status).toBe(200);
     expect(await sermon.text()).toContain("<h1>Grace</h1>");
     expect((await app.request("/missing")).status).toBe(404);
+    const draft = broker.createDraft(owner, "post", { title: "Unpublished", slug: "u" });
+    const token = signedToken(secret, "preview", draft.id, Date.now() + 60_000);
+    const preview = await app.request(`/_preview/${draft.id}?token=${token}`);
+    expect(preview.status).toBe(200);
+    expect(preview.headers.get("x-robots-tag")).toBe("noindex");
+    expect(await preview.text()).toContain("Unpublished");
+    expect((await app.request(`/_preview/${draft.id}?token=1.bad`)).status).toBe(403);
+    const expired = signedToken(secret, "preview", draft.id, Date.now() - 1);
+    expect((await app.request(`/_preview/${draft.id}?token=${expired}`)).status).toBe(403);
     const css = await app.request("/_theme/styles.css");
     expect(css.headers.get("content-type")).toContain("text/css");
+  });
+
+  it("serves design settings as CSS variables and only the theme's own fonts", async () => {
+    const env = readEnv({ CONTENTFLURRY_DATA_DIR: mkdtempSync(join(tmpdir(), "cf-site-")) });
+    const { app, broker } = await createSite(fixture, env, createLogger({ sink: () => {} }));
+    const owner = { id: "o", kind: "user", name: "Owner", role: "owner" } as const;
+    expect(await (await app.request("/_theme/tokens.css")).text()).toBe("");
+    const draft = broker.createDraft(owner, "design", { accentColor: "#123456" });
+    expect(await (await app.request("/_theme/tokens.css")).text()).toBe("");
+    broker.publish(owner, draft.id);
+    const tokens = await app.request("/_theme/tokens.css");
+    expect(tokens.headers.get("content-type")).toContain("text/css");
+    expect(await tokens.text()).toContain("--cf-color-accent: #123456;");
+    expect((await app.request("/_theme/fonts/missing.woff2")).status).toBe(404);
+    expect((await app.request("/_theme/fonts/..%2Fstyles.css")).status).toBe(404);
+  });
+
+  it("starts with a broken plugin, and the owner approves a working one", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "cf-site-"));
+    writeFileSync(
+      join(dir, "contentflurry.config.ts"),
+      'export default { theme: "@contentflurry/theme-starter", plugins: ["./plugins/good", "./plugins/broken"] };\n',
+    );
+    mkdirSync(join(dir, "plugins/good"), { recursive: true });
+    mkdirSync(join(dir, "plugins/broken"), { recursive: true });
+    writeFileSync(
+      join(dir, "plugins/good/plugin.ts"),
+      `import { definePlugin, f, type } from "@contentflurry/plugin-sdk";
+export default definePlugin({
+  name: "good", version: "1.0.0", description: "Counts things.",
+  permissions: ["content:read:post"],
+  types: { good_count: type.collection({ fields: { n: f.int() } }) },
+  handlers: { ping: () => "pong" },
+});`,
+    );
+    writeFileSync(join(dir, "plugins/broken/plugin.ts"), "export default { name: 'Bad Name' };");
+    const log: string[] = [];
+    const env = readEnv({ CONTENTFLURRY_DATA_DIR: join(dir, "data") });
+    const { app, broker, plugins, secret } = await createSite(
+      dir,
+      env,
+      createLogger({ sink: (line) => log.push(line) }),
+    );
+    expect((await app.request("/")).status).toBe(200);
+    expect(log.join("\n")).toContain("Plugin not loaded");
+    expect(broker.types.good_count).toBeDefined();
+    await expect(plugins.call("good", "ping", null)).rejects.toThrow(/approval/);
+
+    const link = new URL(createLoginLink(secret, "http://localhost"));
+    const login = await app.request(link.pathname + link.search);
+    const cookie = login.headers.get("set-cookie")?.split(";")[0] ?? "";
+    const pageHtml = await (await app.request("/admin/plugins", { headers: { cookie } })).text();
+    expect(pageHtml).toContain("Read your posts (published)");
+    expect(pageHtml).toContain("broken");
+    const csrf = /name="_csrf" value="([^"]+)"/.exec(pageHtml)?.[1] ?? "";
+    const approve = await app.request("/admin/plugins/good", {
+      method: "POST",
+      body: new URLSearchParams({ _csrf: csrf, action: "approve" }),
+      headers: {
+        cookie,
+        "content-type": "application/x-www-form-urlencoded",
+        origin: "http://localhost",
+        host: "localhost",
+      },
+    });
+    expect(approve.status).toBe(302);
+    expect(await plugins.call("good", "ping", null)).toBe("pong");
+  });
+
+  it("runs the newsletter plugin: a signup form on every page that stores subscribers", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "cf-site-"));
+    const newsletter = fileURLToPath(
+      new URL("../../../examples/plugins/newsletter", import.meta.url),
+    );
+    writeFileSync(
+      join(dir, "contentflurry.config.ts"),
+      `export default { theme: "@contentflurry/theme-editorial", plugins: [${JSON.stringify(newsletter)}] };\n`,
+    );
+    const env = readEnv({ CONTENTFLURRY_DATA_DIR: join(dir, "data") });
+    const { app, broker, plugins } = await createSite(dir, env, createLogger({ sink: () => {} }));
+    const owner = { id: "o", kind: "user", name: "Owner", role: "owner" } as const;
+    expect(await (await app.request("/")).text()).not.toContain("cf-newsletter");
+    const post = (body: Record<string, string>, origin = "http://localhost") =>
+      app.request("/_p/newsletter/subscribe", {
+        method: "POST",
+        body: new URLSearchParams(body),
+        headers: { "content-type": "application/x-www-form-urlencoded", origin, host: "localhost" },
+      });
+    expect((await post({ email: "a@b.example" })).status).toBe(404);
+
+    broker.approvePlugin(owner, "newsletter", ["email:send"]);
+    const home = await (await app.request("/")).text();
+    expect(home).toContain('<form action="/_p/newsletter/subscribe" method="post">');
+    expect(home).not.toContain("cf-slot");
+
+    expect((await post({ email: "a@b.example" }, "https://evil.example")).status).toBe(403);
+    const ok = await post({ email: " A@B.example " });
+    expect(ok.status).toBe(200);
+    expect(await ok.text()).toContain("You're subscribed");
+    await post({ email: "a@b.example" });
+    await post({ email: "bot@b.example", website: "spam" });
+    expect(await (await post({ email: "nope" })).text()).toContain("doesn't look like an email");
+    const subs = broker.query(owner, "newsletter_subscriber", { drafts: true, limit: 10 });
+    expect(subs.map((d) => d.data.email)).toEqual(["a@b.example"]);
+    expect(plugins.outbox).toHaveLength(1);
+    expect(subs[0]?.createdBy).toBe("plugin:newsletter");
+
+    broker.disablePlugin(owner, "newsletter");
+    expect(await (await app.request("/")).text()).not.toContain("cf-newsletter");
+  });
+
+  it("serves images safely and redirects old addresses to them", async () => {
+    const env = readEnv({ CONTENTFLURRY_DATA_DIR: mkdtempSync(join(tmpdir(), "cf-site-")) });
+    const { app, broker } = await createSite(fixture, env, createLogger({ sink: () => {} }));
+    const owner = { id: "o", kind: "user", name: "Owner", role: "owner" } as const;
+    const bytes = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
+    const m = broker.addMedia(owner, { bytes, filename: "coin.jpg" });
+    const res = await app.request(m.url);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("image/jpeg");
+    expect(res.headers.get("content-security-policy")).toContain("sandbox");
+    expect(new Uint8Array(await res.arrayBuffer())).toEqual(bytes);
+    expect((await app.request(`/media/${m.id}/other.jpg`)).status).toBe(404);
+    expect((await app.request("/media/not-an-id/coin.jpg")).status).toBe(404);
+
+    broker.setRedirect(owner, "/wp-content/uploads/2023/08/coin.jpg", m.url);
+    const old = await app.request("/wp-content/uploads/2023/08/coin.jpg");
+    expect(old.status).toBe(301);
+    expect(old.headers.get("location")).toBe(m.url);
   });
 });
