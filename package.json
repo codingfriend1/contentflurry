@@ -1,0 +1,24 @@
+{
+  "name": "contentflurry-monorepo",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.28.0",
+  "engines": {
+    "node": ">=24.11"
+  },
+  "scripts": {
+    "dev": "node packages/cli/src/bin.ts dev packages/testing/fixtures/basic-site",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "build": "pnpm typecheck",
+    "site:doctor": "node packages/cli/src/bin.ts doctor packages/testing/fixtures/basic-site"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.11",
+    "@types/node": "24.19.5",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}
