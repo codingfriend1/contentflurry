@@ -418,7 +418,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     switch (field.kind) {
       case "richText":
         return html`<div class="field">${lbl}<textarea id="${id}" name="${name}" rows="18" class="mono">${docToMarkdown(value)}</textarea>
-          <p class="muted">Write in Markdown: **bold**, *italic*, ## heading, - list, [link](https://…)</p>${help}</div>`;
+          <p class="muted">Write in Markdown: **bold**, *italic*, ## heading, - list, [link](https://…), footnotes[^1]. A YouTube link alone on its line shows the video.</p>${help}</div>`;
       case "boolean":
         return html`<div class="field"><label class="check"><input type="checkbox" id="${id}" name="${name}" value="true" ${value ? "checked" : ""} /> ${field.label ?? label(name)}</label></div>`;
       case "enum":

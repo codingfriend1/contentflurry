@@ -94,8 +94,32 @@ function renderText(node: PMNode): ComponentChildren {
   return out;
 }
 
-function renderNode(node: PMNode, key: number): ComponentChildren {
-  const kids = (node.content ?? []).map(renderNode);
+/** Same rules as core's `videoEmbed`; duplicated because the sandbox can't import core. */
+function videoPlayer(url: unknown): string | null {
+  if (typeof url !== "string") return null;
+  const yt =
+    /^https:\/\/(?:www\.)?(?:youtube(?:-nocookie)?\.com\/(?:embed\/|watch\?v=)|youtu\.be\/)([\w-]{6,20})(?:[?&#][^\s]*)?$/.exec(
+      url,
+    );
+  // The no-cookie player sets no tracking cookies until the visitor presses play.
+  if (yt) return `https://www.youtube-nocookie.com/embed/${yt[1]}`;
+  const vimeo = /^https:\/\/(?:player\.)?vimeo\.com\/(?:video\/)?(\d{4,12})(?:[?#][^\s]*)?$/.exec(
+    url,
+  );
+  return vimeo ? `https://player.vimeo.com/video/${vimeo[1]}?dnt=1` : null;
+}
+
+const safeLabel = (label: unknown): string => String(label ?? "").replace(/[^\w-]/g, "");
+
+interface RenderState {
+  /** Footnote label → its number, in the order the footnotes are listed. */
+  numbers: Map<string, number>;
+  /** Labels whose first reference already has its id, so ids stay unique. */
+  referenced: Set<string>;
+}
+
+function renderNode(node: PMNode, key: number, state: RenderState): ComponentChildren {
+  const kids = (node.content ?? []).map((child, i) => renderNode(child, i, state));
   const a = node.attrs ?? {};
   switch (node.type) {
     case "text":
@@ -110,7 +134,11 @@ function renderNode(node: PMNode, key: number): ComponentChildren {
     case "bulletList":
       return <ul key={key}>{kids}</ul>;
     case "orderedList":
-      return <ol key={key}>{kids}</ol>;
+      return (
+        <ol key={key} start={Number(a.start) > 1 ? Number(a.start) : undefined}>
+          {kids}
+        </ol>
+      );
     case "listItem":
       return <li key={key}>{kids}</li>;
     case "blockquote":
@@ -133,12 +161,68 @@ function renderNode(node: PMNode, key: number): ComponentChildren {
         </figure>
       );
     case "embed": {
+      const player = videoPlayer(a.url);
+      if (player) {
+        return (
+          <div key={key} class="embed embed-video">
+            <iframe
+              src={player}
+              title={String(a.title ?? "Video")}
+              loading="lazy"
+              allow="encrypted-media; fullscreen; picture-in-picture"
+              allowFullScreen
+              referrerpolicy="strict-origin-when-cross-origin"
+            />
+          </div>
+        );
+      }
       const href = safeHref(a.url);
       return href ? (
         <div key={key} class="embed">
           <a href={href}>{String(a.title ?? a.url)}</a>
         </div>
       ) : null;
+    }
+    case "table":
+      return (
+        <div key={key} class="table">
+          <table>
+            <tbody>{kids}</tbody>
+          </table>
+        </div>
+      );
+    case "tableRow":
+      return <tr key={key}>{kids}</tr>;
+    case "tableHeader":
+      return <th key={key}>{kids}</th>;
+    case "tableCell":
+      return <td key={key}>{kids}</td>;
+    case "footnoteRef": {
+      const label = safeLabel(a.label);
+      const first = !state.referenced.has(label);
+      state.referenced.add(label);
+      return (
+        <sup key={key} class="footnote-ref" id={first ? `fnref-${label}` : undefined}>
+          <a href={`#fn-${label}`}>{state.numbers.get(label) ?? label}</a>
+        </sup>
+      );
+    }
+    case "footnotes":
+      return (
+        <section key={key} class="footnotes">
+          <ol>{kids}</ol>
+        </section>
+      );
+    case "footnote": {
+      const label = safeLabel(a.label);
+      return (
+        <li key={key} id={`fn-${label}`}>
+          {kids}
+          <a href={`#fnref-${label}`} class="footnote-backref" aria-label="Back to text">
+            ↩
+          </a>
+        </li>
+      );
     }
     case "legacyHtml":
       // Core sanitizes legacy HTML before it reaches the sandbox and sets `sanitizedHtml`.
@@ -153,7 +237,13 @@ function renderNode(node: PMNode, key: number): ComponentChildren {
 export function RichText({ value }: { value: unknown }): VNode | null {
   const doc = value as PMNode | null | undefined;
   if (doc?.type !== "doc") return null;
-  return <div class="rich-text">{(doc.content ?? []).map(renderNode)}</div>;
+  const numbers = new Map<string, number>();
+  for (const block of doc.content ?? []) {
+    if (block.type !== "footnotes") continue;
+    for (const fn of block.content ?? []) numbers.set(safeLabel(fn.attrs?.label), numbers.size + 1);
+  }
+  const state: RenderState = { numbers, referenced: new Set() };
+  return <div class="rich-text">{(doc.content ?? []).map((n, i) => renderNode(n, i, state))}</div>;
 }
 
 /** Plain text of a rich text value, for excerpts. */

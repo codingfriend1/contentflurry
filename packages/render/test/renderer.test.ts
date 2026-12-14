@@ -1,5 +1,5 @@
 import { fileURLToPath } from "node:url";
-import { Broker, openDatabase, type Principal } from "@contentflurry/core";
+import { Broker, markdownToDoc, openDatabase, type Principal } from "@contentflurry/core";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { type LoadedTheme, loadTheme, Renderer } from "../src/index.ts";
 
@@ -63,6 +63,23 @@ describe("Renderer with the starter theme", () => {
     expect(post.html).toContain('<a href="/category/faith">Faith</a>');
     expect(post.html).toContain('<a href="/about">About</a>');
     expect((await renderer.render("/category/faith")).html).toContain("On grace");
+  });
+
+  it("renders footnotes, tables and video embeds from Markdown", async () => {
+    publish("post", {
+      title: "Notes",
+      slug: "notes",
+      body: markdownToDoc(
+        "Grace[^a] and again[^a], then[^b].\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n\n<https://www.youtube.com/watch?v=kJ6QruGbbwc>\n\n[^b]: Second.\n[^a]: First.",
+      ),
+    });
+    const html = (await renderer.render("/blog/notes")).html ?? "";
+    // Numbered in the order the notes are listed; only the first reference carries the id.
+    expect(html).toContain('<sup class="footnote-ref" id="fnref-a"><a href="#fn-a">1</a></sup>');
+    expect(html.match(/id="fnref-a"/g)?.length).toBe(1);
+    expect(html).toContain('<li id="fn-a">');
+    expect(html).toContain("<th><p>A</p></th>");
+    expect(html).toContain('src="https://www.youtube-nocookie.com/embed/kJ6QruGbbwc"');
   });
 
   it("returns 404 and redirects", async () => {

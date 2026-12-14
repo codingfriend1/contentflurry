@@ -37,3 +37,103 @@ describe("Markdown ↔ ProseMirror", () => {
     expect(docToMarkdown(markdownToDoc(src))).toBe(src);
   });
 });
+
+describe("Markdown for imported content", () => {
+  const roundTrip = (src: string) => expect(docToMarkdown(markdownToDoc(src))).toBe(src);
+
+  it("keeps footnotes as structured nodes", () => {
+    const doc = markdownToDoc(
+      "Grace[^1] and peace[^note].\n\n[^1]: First.\n[^note]: Second\n    \n    with two paragraphs.",
+    );
+    expect(doc.content?.[0]?.content?.[1]).toEqual({ type: "footnoteRef", attrs: { label: "1" } });
+    const notes = doc.content?.[1];
+    expect(notes?.type).toBe("footnotes");
+    expect(notes?.content?.map((n) => n.attrs?.label)).toEqual(["1", "note"]);
+    expect(notes?.content?.[1]?.content?.length).toBe(2);
+    expect(markdownToDoc(docToMarkdown(doc))).toEqual(doc);
+  });
+
+  it("keeps tables", () => {
+    roundTrip(
+      "| Book | Theme |\n| --- | --- |\n| Ruth | Loyal **love** |\n| a \\| b |  |",
+    );
+    const doc = markdownToDoc("| A |\n| --- |\n| 1 |");
+    expect(doc.content?.[0]?.content?.[1]).toEqual({
+      type: "tableRow",
+      content: [
+        {
+          type: "tableCell",
+          content: [{ type: "paragraph", content: [{ type: "text", text: "1" }] }],
+        },
+      ],
+    });
+  });
+
+  it("turns a video link alone on its line into an embed", () => {
+    const doc = markdownToDoc(
+      "<https://www.youtube.com/embed/kJ6QruGbbwc>\n\nSee https://youtu.be/kJ6QruGbbwc here.",
+    );
+    expect(doc.content?.[0]).toEqual({
+      type: "embed",
+      attrs: { url: "https://www.youtube.com/embed/kJ6QruGbbwc" },
+    });
+    expect(doc.content?.[1]?.type).toBe("paragraph");
+    expect(markdownToDoc(docToMarkdown(doc))).toEqual(doc);
+  });
+
+  it("keeps image captions and media ids", () => {
+    const src = '![A coin](/media/0190b6a0-0000-7000-8000-000000000000/coin.jpg "Vespasian coin")';
+    expect(markdownToDoc(src).content?.[0]).toEqual({
+      type: "image",
+      attrs: {
+        src: "/media/0190b6a0-0000-7000-8000-000000000000/coin.jpg",
+        alt: "A coin",
+        caption: "Vespasian coin",
+        mediaId: "0190b6a0-0000-7000-8000-000000000000",
+      },
+    });
+    roundTrip(src);
+  });
+
+  it("escapes text that Markdown would read as markup", () => {
+    const doc = {
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [{ type: "text", text: "1. Not a list, *not* bold, [not] a link & &amp; <b>" }],
+        },
+        { type: "paragraph", content: [{ type: "text", text: "# not a heading" }] },
+      ],
+    };
+    expect(markdownToDoc(docToMarkdown(doc))).toEqual(doc);
+  });
+
+  it("keeps nested structure inside lists and quotes", () => {
+    const doc = markdownToDoc("> quote\n>\n> - one\n> - two\n\n1. a\n\n   - nested\n2. b");
+    expect(markdownToDoc(docToMarkdown(doc))).toEqual(doc);
+    expect(doc.content?.[0]?.content?.[1]?.type).toBe("bulletList");
+  });
+
+  it("wraps a run of marked text once", () => {
+    const doc = {
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [
+            { type: "text", text: "see ", marks: [{ type: "link", attrs: { href: "/x" } }] },
+            {
+              type: "text",
+              text: "this",
+              marks: [{ type: "link", attrs: { href: "/x" } }, { type: "bold" }],
+            },
+            { type: "text", text: " now" },
+          ],
+        },
+      ],
+    };
+    expect(docToMarkdown(doc)).toBe("[see **this**](/x) now");
+    expect(markdownToDoc(docToMarkdown(doc))).toEqual(doc);
+  });
+});
