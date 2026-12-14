@@ -960,7 +960,7 @@ export class Broker {
         : options.sort === "created"
           ? "d.created_at DESC, d.id"
           : "d.updated_at DESC, d.id";
-    const pageSize = Math.min(Math.max(options.pageSize ?? 50, 1), 200);
+    const pageSize = Math.min(Math.max(options.pageSize ?? 50, 1), 1000);
     const pageNo = Math.max(options.page ?? 1, 1);
     const from = `FROM documents d JOIN versions v ON v.id = ${head} WHERE ${clauses.join(" AND ")}`;
     const total = (this.db.prepare(`SELECT count(*) AS n ${from}`).get(...params) as { n: number }).n;
