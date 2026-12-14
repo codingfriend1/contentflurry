@@ -62,3 +62,16 @@ export function videoOf(post: DocData): string | null {
   const embed = firstBlocks.find((n) => n.type === "embed");
   return typeof embed?.attrs?.url === "string" ? embed.attrs.url : null;
 }
+
+/** Plain text split into text and web addresses, so a theme can make the addresses links. */
+export function textParts(text: string): { text: string; url?: string }[] {
+  const parts: { text: string; url?: string }[] = [];
+  let last = 0;
+  for (const m of text.matchAll(/https?:\/\/[^\s<>"]+[^\s<>".,;:!?)]/g)) {
+    if (m.index > last) parts.push({ text: text.slice(last, m.index) });
+    parts.push({ text: m[0], url: m[0] });
+    last = m.index + m[0].length;
+  }
+  if (last < text.length) parts.push({ text: text.slice(last) });
+  return parts;
+}

@@ -1,6 +1,6 @@
 import type { LayoutProps } from "@contentflurry/theme-sdk";
 import { CardGrid } from "../components/Card.tsx";
-import { categoryCounts, latestPosts } from "../components/data.ts";
+import { categoryCounts, latestPosts, textParts } from "../components/data.ts";
 import { NotFound } from "./Page.tsx";
 
 export function Archive({ ctx, doc }: LayoutProps) {
@@ -19,7 +19,19 @@ export function Archive({ ctx, doc }: LayoutProps) {
             <a href="/">Home</a>
           </nav>
           <h1>{String(doc.data.name)}</h1>
-          {doc.data.description ? <p class="archive-text">{String(doc.data.description)}</p> : null}
+          {doc.data.description ? (
+            <p class="archive-text">
+              {textParts(String(doc.data.description)).map((part, i) =>
+                part.url ? (
+                  <a key={i} href={part.url} rel="noopener">
+                    {part.url.replace(/^https?:\/\/(www\.)?/, "").replace(/\/.*$/, "")}
+                  </a>
+                ) : (
+                  part.text
+                ),
+              )}
+            </p>
+          ) : null}
           <p class="meta">{posts.length === 1 ? "1 article" : `${posts.length} articles`}</p>
         </div>
       </section>

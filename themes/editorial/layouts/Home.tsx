@@ -5,8 +5,17 @@ import {
   latestPosts,
   mainCategory,
   pictureOf,
+  textParts,
   videoOf,
 } from "../components/data.ts";
+
+// The tile is one link, so addresses in its text can't be links too; the category page has them.
+const withoutLinks = (text: string) =>
+  textParts(text)
+    .filter((part) => !part.url)
+    .map((part) => part.text)
+    .join("")
+    .replace(/[\s:]+$/, "");
 
 export function Home({ ctx }: LayoutProps) {
   const posts = latestPosts(ctx);
@@ -65,7 +74,7 @@ export function Home({ ctx }: LayoutProps) {
                     <span class="count">{counts.get(t.id)} articles</span>
                   </span>
                   {t.data.description ? (
-                    <span class="topic-text">{String(t.data.description)}</span>
+                    <span class="topic-text">{withoutLinks(String(t.data.description))}</span>
                   ) : null}
                 </a>
               ))}
