@@ -334,10 +334,15 @@ export class Renderer {
       };
       layout = "search";
       status = 200;
-    } else if (preview) {
+    } else if (preview && this.urlOf(preview)) {
       source = preview;
       doc = toData(preview);
       layout = preview.type;
+      status = 200;
+    } else if (preview) {
+      // Menus, site settings and other documents without a page of their own: show the home
+      // page, with the draft swapped in wherever the theme reads it.
+      layout = "home";
       status = 200;
     } else if (path === "/") {
       layout = "home";
@@ -364,7 +369,10 @@ export class Renderer {
           return { status: slashed.status, location: slashed.to, tags: [...tags] };
       }
     }
-    const site = this.broker.query(renderPrincipal, "site", { limit: 1, locale })[0];
+    // In a preview, the draft stands in for its published version in every read.
+    const draft = (d: Doc) => (preview && d.id === preview.id ? preview : d);
+    const published = this.broker.query(renderPrincipal, "site", { limit: 1, locale })[0];
+    const site = preview?.type === "site" ? preview : published && draft(published);
     const host = (name: string, args: unknown): unknown => {
       const a = (args ?? {}) as {
         type?: string;
@@ -377,10 +385,10 @@ export class Renderer {
           tags.add(`type:${a.type}`);
           return this.broker
             .query(renderPrincipal, String(a.type), { ...(a.options ?? {}), locale, drafts: false })
-            .map(toData);
+            .map((d) => toData(draft(d)));
         case "get":
           try {
-            return toData(this.broker.get(renderPrincipal, String(a.id)));
+            return toData(draft(this.broker.get(renderPrincipal, String(a.id))));
           } catch {
             tags.add(`doc:${a.id}`);
             return null;
@@ -388,7 +396,7 @@ export class Renderer {
         case "bySlug": {
           tags.add(`type:${a.type}`);
           const found = this.broker.bySlug(renderPrincipal, String(a.type), String(a.slug), locale);
-          return found ? toData(found) : null;
+          return found ? toData(draft(found)) : null;
         }
         case "media": {
           tags.add(`media:${a.id}`);
