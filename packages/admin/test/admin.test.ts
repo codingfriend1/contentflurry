@@ -67,7 +67,7 @@ beforeEach(async () => {
 describe("admin", () => {
   it("invites an editor who can publish but can't manage people or Claude", async () => {
     const invite = await (
-      await post("/admin/people/invite", { name: "Sam", role: "editor" })
+      await post("/admin/people/invite", { name: "sam@example.com", role: "editor" })
     ).text();
     expect(invite).toContain("Copy this link");
     const token = /\/admin\/invite\/([\w-]+)/.exec(invite)?.[1] ?? "";
@@ -76,10 +76,12 @@ describe("admin", () => {
 
     const ownerCookie = cookie;
     const welcome = await app.request(`/admin/invite/${token}`);
-    expect(await welcome.text()).toContain("invited");
+    const welcomeText = await welcome.text();
+    expect(welcomeText).toContain("invited");
+    expect(welcomeText).not.toMatch(/<input[^>]*name="name"/);
     const join = await app.request(`/admin/invite/${token}`, {
       method: "POST",
-      body: new URLSearchParams({ name: "Sam Lee" }),
+      body: new URLSearchParams({}),
       headers: {
         "content-type": "application/x-www-form-urlencoded",
         origin: "http://localhost",
@@ -96,7 +98,7 @@ describe("admin", () => {
     expect(again.status).toBe(403);
 
     const home = (await get("/admin")).text;
-    expect(home).toContain("Sam Lee");
+    expect(home).toContain("sam@example.com");
     expect(home).not.toContain('href="/admin/area/people"');
     expect((await get("/admin/people")).text).toContain("not allowed");
     await post("/admin/claude", { publish: ["post"] });
@@ -112,9 +114,9 @@ describe("admin", () => {
 
     // The owner removes Sam, which ends Sam's session.
     cookie = ownerCookie;
-    const sam = broker.people(ownerPrincipal).find((p) => p.name === "Sam Lee");
+    const sam = broker.people(ownerPrincipal).find((p) => p.name === "sam@example.com");
     await post(`/admin/people/${sam?.id}/remove`, {});
-    expect(broker.people(ownerPrincipal).map((p) => p.name)).not.toContain("Sam Lee");
+    expect(broker.people(ownerPrincipal).map((p) => p.name)).not.toContain("sam@example.com");
   });
 
   it("uploads images, flags missing descriptions and offers them in the editor", async () => {

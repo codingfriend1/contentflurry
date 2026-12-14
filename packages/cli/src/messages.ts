@@ -7,6 +7,7 @@ Commands:
   doctor   Check Node.js, your config, environment and data folder
   dev      Start the development server
   import   Copy a WordPress site in: contentflurry import <address> [site-folder] [--drafts]
+  setup-link  Print a one-time link to sign in as the owner and add a passkey (also for a lost passkey)
   help     Show this help`,
   checkPassed: "ok",
   checkWarned: "warning",
@@ -15,6 +16,10 @@ Commands:
   doctorProblems: "{count} problem(s) found. Fix them and run `contentflurry doctor` again.",
   devRunning: "Your site is running at {url}. Press Ctrl+C to stop.",
   devAdmin: "Sign in to the admin (link works once, for 10 minutes): {link}",
+  devSetup:
+    "You have no passkey yet: open the link above to add one, so you can sign in without the terminal or Claude.",
+  setupLink:
+    "Open this to sign in as the owner and add a passkey (works once, for 10 minutes): {link}",
   fixLabel: "How to fix",
   importNeedsUrl:
     "Give the address of the WordPress site, e.g. `contentflurry import https://example.com`.",

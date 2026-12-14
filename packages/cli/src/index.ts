@@ -50,9 +50,25 @@ export async function main(
         const url = `http://localhost:${parsed.port}`;
         out(t("devRunning", { url }));
         // The terminal is the owner's own, so printing a one-time sign-in link here is fine.
-        out(t("devAdmin", { link: createLoginLink(site.secret, url) }));
+        const setup = !site.broker.passkeys(site.broker.principal(ownerPrincipal)).length;
+        out(
+          t("devAdmin", {
+            link: `${createLoginLink(site.secret, url)}${setup ? `&next=${encodeURIComponent("/admin/account")}` : ""}`,
+          }),
+        );
+        if (setup) out(t("devSetup"));
         // Keep running until the process is stopped.
         await new Promise(() => {});
+        return 0;
+      }
+      case "setup-link": {
+        // The owner's way back in without Claude, for example after losing every passkey. Anyone
+        // who can run this already controls the site's files, so it's safe to print here.
+        const parsed = readEnv(env);
+        const log = createLogger({ level: parsed.logLevel });
+        const site = await createSite(siteDir, parsed, log);
+        const link = `${createLoginLink(site.secret, `http://localhost:${parsed.port}`)}&next=${encodeURIComponent("/admin/account")}`;
+        out(t("setupLink", { link }));
         return 0;
       }
       case "import": {
