@@ -76,4 +76,23 @@ describe("public-site basics", () => {
       "/blog/grace",
     );
   });
+
+  it("serves a search page that isn't cached or indexed, and sends WordPress search links to it", async () => {
+    const { app } = await site();
+    const res = await app.request("http://localhost/search?q=gra");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("x-robots-tag")).toBe("noindex");
+    const html = await res.text();
+    expect(html).toContain('href="/blog/grace"');
+    expect(html).toContain("<mark>");
+    expect(html).not.toContain("Secret draft");
+    expect(html).not.toMatch(/[\uE000\uE001]/);
+    const escaped = await (
+      await app.request(`http://localhost/search?q=${encodeURIComponent("<script>")}`)
+    ).text();
+    expect(escaped).not.toContain("<script>");
+    const old = await app.request("http://localhost/?s=grace%20note");
+    expect(old.status).toBe(301);
+    expect(old.headers.get("location")).toBe("/search?q=grace%20note");
+  });
 });

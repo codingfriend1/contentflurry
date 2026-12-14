@@ -4,6 +4,7 @@ import { Archive } from "./layouts/Archive.tsx";
 import { Article } from "./layouts/Article.tsx";
 import { Home } from "./layouts/Home.tsx";
 import { NotFound, Page } from "./layouts/Page.tsx";
+import { Search } from "./layouts/Search.tsx";
 
 export default defineTheme({
   Document: Shell,
@@ -13,11 +14,14 @@ export default defineTheme({
     page: Page,
     category: Archive,
     tag: Archive,
+    search: Search,
     default: Page,
     notFound: NotFound,
   },
   title: (doc, ctx) => {
     const site = String(ctx.site.title ?? "My site");
+    if (ctx.search)
+      return ctx.search.query ? `Search: ${ctx.search.query} | ${site}` : `Search | ${site}`;
     const own = doc ? String(doc.data.title ?? doc.data.name ?? "") : "";
     return own
       ? `${own} | ${site}`

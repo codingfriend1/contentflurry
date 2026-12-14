@@ -133,6 +133,69 @@ h4 {
 .site-nav a[aria-current="page"] {
   color: var(--cf-color-accent);
 }
+.site-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.5rem;
+}
+.nav-search input,
+.search-form input {
+  font: inherit;
+  padding: 0.35rem 0.7rem;
+  border: 1px solid color-mix(in srgb, var(--cf-color-text) 25%, transparent);
+  border-radius: 999px;
+  background: var(--cf-color-background);
+  color: var(--cf-color-text);
+}
+.nav-search input {
+  width: 11rem;
+}
+.search-form {
+  display: flex;
+  gap: 0.5rem;
+  margin: 1rem 0 0.5rem;
+}
+.search-form input {
+  flex: 1;
+  max-width: 30rem;
+  padding: 0.55rem 0.9rem;
+}
+.search-form button {
+  font: inherit;
+  padding: 0.55rem 1.1rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--cf-color-accent);
+  color: var(--cf-color-background);
+  cursor: pointer;
+}
+.search-results {
+  list-style: none;
+  padding: 0;
+}
+.search-results li {
+  padding: 1.25rem 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--cf-color-text) 12%, transparent);
+}
+.search-results h2 {
+  margin: 0 0 0.25rem;
+  font-size: 1.3rem;
+}
+.search-results mark {
+  background: color-mix(in srgb, var(--cf-color-accent) 18%, transparent);
+  color: inherit;
+  padding: 0 0.1em;
+  border-radius: 2px;
+}
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
 .site-nav .has-sub {
   position: relative;
 }

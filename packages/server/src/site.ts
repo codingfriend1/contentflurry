@@ -234,8 +234,21 @@ export async function createSite(siteDir: string, env: Env, log: Logger): Promis
   for (const old of ["/feed", "/feed/", "/rss", "/rss/"]) {
     app.get(old, (c) => c.redirect("/feed.xml", 301));
   }
+  app.get("/search", async (c) => {
+    const result = await renderer.renderSearch(c.req.query("q") ?? "");
+    return c.body(withOrigin(result.html ?? "", c), result.status as 200, {
+      ...publicHeaders,
+      "Content-Type": "text/html; charset=utf-8",
+      // Result pages are endless and thin; search engines should index the articles instead.
+      "X-Robots-Tag": "noindex",
+    });
+  });
   app.get("*", async (c) => {
-    const result = await renderer.render(new URL(c.req.url).pathname);
+    const url = new URL(c.req.url);
+    // WordPress searched at /?s=words; send old links and bookmarks to the search page.
+    const wpSearch = url.pathname === "/" ? url.searchParams.get("s") : null;
+    if (wpSearch !== null) return c.redirect(`/search?q=${encodeURIComponent(wpSearch)}`, 301);
+    const result = await renderer.render(url.pathname);
     if (result.location) return c.redirect(result.location, result.status as 301);
     return c.body(withOrigin(result.html ?? "", c), result.status as 200, {
       ...publicHeaders,

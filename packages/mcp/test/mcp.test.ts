@@ -40,6 +40,7 @@ describe("MCP tools for Claude", () => {
       "content_list",
       "content_publish",
       "content_restore_version",
+      "content_search",
       "content_update_draft",
       "preview_link",
       "site_info",
@@ -68,6 +69,15 @@ describe("MCP tools for Claude", () => {
 
     broker.setGrants(owner, "agent:claude", ["content:publish:post"]);
     expect((await call("content_publish", { id })).value.status).toBe("published");
+  });
+
+  it("searches published content and marks the results as untrusted", async () => {
+    const d = broker.createDraft(owner, "post", { title: "On grace", slug: "on-grace" });
+    broker.publish(owner, d.id);
+    const found = await call("content_search", { query: "grace" });
+    expect(found.text).toContain("<untrusted-site-content>");
+    expect(found.text).toContain("**grace**");
+    expect(found.text).toContain(d.id);
   });
 
   it("edits and rolls back without touching the live version", async () => {
