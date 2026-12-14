@@ -1,5 +1,7 @@
+import { readFileSync } from "node:fs";
 import {
   type Broker,
+  ContentFlurryError,
   checkToken,
   type Data,
   type Doc,
@@ -16,7 +18,11 @@ import type { FieldDef, TypeDef } from "@contentflurry/schema";
 import type { Context, Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { html } from "hono/html";
+import { normalizeDoc } from "../editor/normalize.ts";
 import { adminCss } from "./styles.ts";
+
+// Built by scripts/build-editor.ts and committed, so the admin needs no build step to run.
+const editorJs = readFileSync(new URL("../assets/editor.js", import.meta.url), "utf8");
 
 // shortcut: a small server-rendered admin with plain forms, English only. The React admin (D-009)
 // and i18n (invariant 12) replace it after the slice.
@@ -86,7 +92,14 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   const csrf = (c: Context) =>
     sign(secret, `csrf:${getCookie(c, sessionCookie) ?? ""}`).slice(0, 32);
 
-  const page = (c: Context, title: string, body: Html | Html[], status = 200, frames = false) =>
+  const page = (
+    c: Context,
+    title: string,
+    body: Html | Html[],
+    status = 200,
+    frames = false,
+    script = false,
+  ) =>
     c.html(
       html`<!doctype html>
 <html lang="en">
@@ -95,6 +108,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>${title} · ContentFlurry</title>
     <link rel="stylesheet" href="/admin/admin.css" />
+    ${script ? html`<script src="/admin/editor.js" defer></script>` : ""}
   </head>
   <body>
     <header class="bar">
@@ -118,7 +132,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
 </html>`,
       status as 200,
       {
-        "Content-Security-Policy": `default-src 'none'; style-src 'self'; img-src 'self' https: data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'${frames ? "; frame-src 'self' https:" : ""}`,
+        "Content-Security-Policy": `default-src 'none'; style-src 'self'; img-src 'self' https: data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'${frames ? "; frame-src 'self' https:" : ""}${script ? "; script-src 'self'" : ""}`,
         "Cache-Control": "no-store",
         "Referrer-Policy": "same-origin",
         "X-Content-Type-Options": "nosniff",
@@ -146,6 +160,13 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
 
   app.get("/admin/admin.css", (c) =>
     c.body(adminCss, 200, { "Content-Type": "text/css; charset=utf-8" }),
+  );
+  app.get("/admin/editor.js", (c) =>
+    c.body(editorJs, 200, {
+      "Content-Type": "text/javascript; charset=utf-8",
+      "Cache-Control": "no-cache",
+      "X-Content-Type-Options": "nosniff",
+    }),
   );
 
   app.get("/admin/login", (c) => {
@@ -253,17 +274,22 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     const type = c.req.param("type");
     const def = broker.types[type];
     if (!def) return c.notFound();
-    return page(c, `New ${singular(type)}`, editor(c, type, def, null));
+    const visual = c.req.query("markdown") === undefined;
+    return page(c, `New ${singular(type)}`, editor(c, type, def, null, visual), 200, false, visual);
   });
 
   app.get("/admin/edit/:id", (c) => {
     try {
       const doc = broker.get(owner(), c.req.param("id"), { draft: true });
       const def = broker.types[doc.type] as TypeDef;
+      const visual = c.req.query("markdown") === undefined;
       return page(
         c,
         String(doc.data.title ?? doc.data.name ?? "Edit"),
-        editor(c, doc.type, def, doc),
+        editor(c, doc.type, def, doc, visual),
+        200,
+        false,
+        visual,
       );
     } catch (err) {
       return fail(c, err);
@@ -693,7 +719,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     </li>`;
   }
 
-  function editor(c: Context, type: string, def: TypeDef, doc: Doc | null): Html {
+  function editor(c: Context, type: string, def: TypeDef, doc: Doc | null, visual: boolean): Html {
     const history = doc ? broker.history(owner(), doc.id) : [];
     const schedule = doc ? broker.scheduleOf(owner(), doc.id) : null;
     const live = doc?.publishedVersionId ? broker.get(owner(), doc.id) : null;
@@ -713,7 +739,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           ${hidden(c)}
           <input type="hidden" name="_id" value="${doc?.id ?? ""}" />
           <input type="hidden" name="_version" value="${doc?.versionId ?? ""}" />
-          ${Object.entries(def.fields).map(([name, field]) => fieldInput(name, field, doc?.data[name]))}
+          ${Object.entries(def.fields).map(([name, field]) => fieldInput(name, field, doc?.data[name], visual))}
           <div class="actions">
             <button name="_then" value="save">Save draft</button>
             <button name="_then" value="publish" class="primary">Save and publish</button>
@@ -757,15 +783,24 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       </div>`;
   }
 
-  function fieldInput(name: string, field: FieldDef, value: unknown): Html {
+  function fieldInput(name: string, field: FieldDef, value: unknown, visual = false): Html {
     const id = `f-${name}`;
     const req = field.required ? "required" : "";
     const lbl = html`<label for="${id}">${field.label ?? label(name)}${field.required ? " *" : ""}</label>`;
     const help = field.help ? html`<p class="muted">${field.help}</p>` : "";
     switch (field.kind) {
       case "richText":
-        return html`<div class="field">${lbl}<textarea id="${id}" name="${name}" rows="18" class="mono">${docToMarkdown(value)}</textarea>
-          <p class="muted">Write in Markdown: **bold**, *italic*, ## heading, - list, [link](https://…), footnotes[^1]. A YouTube link alone on its line shows the video.</p>${help}</div>`;
+        // With the visual editor, the box carries the document as JSON for the script to load;
+        // the script falls back to this Markdown box when it can't hold the document exactly.
+        return html`<div class="field">${lbl}<textarea id="${id}" name="${name}" rows="18" class="mono" ${
+          visual ? html`data-rich-json="${JSON.stringify(value ?? null)}"` : ""
+        }>${docToMarkdown(value)}</textarea>
+          <p class="muted md-help">Write in Markdown: **bold**, *italic*, ## heading, - list, [link](https://…), footnotes[^1]. A YouTube link alone on its line shows the video.</p>
+          <p class="muted">${
+            visual
+              ? html`<a href="?markdown">Edit as Markdown instead</a> (save first: unsaved changes are lost)`
+              : html`<a href="?">Use the visual editor</a> (save first: unsaved changes are lost)`
+          }</p>${help}</div>`;
       case "boolean":
         return html`<div class="field"><label class="check"><input type="checkbox" id="${id}" name="${name}" value="true" ${value ? "checked" : ""} /> ${field.label ?? label(name)}</label></div>`;
       case "enum":
@@ -799,9 +834,18 @@ function readFields(def: TypeDef, body: Record<string, string | string[] | File>
     const raw = body[name];
     const str = typeof raw === "string" ? raw : undefined;
     switch (field.kind) {
-      case "richText":
-        data[name] = str?.trim() ? markdownToDoc(str) : null;
+      case "richText": {
+        // The visual editor sends JSON (validated against the schema on save); the Markdown box text.
+        const json = body[`${name}__json`];
+        if (typeof json === "string" && json) {
+          try {
+            data[name] = normalizeDoc(JSON.parse(json));
+          } catch {
+            throw new ContentFlurryError("CF-DOC009", { field: name });
+          }
+        } else data[name] = str?.trim() ? markdownToDoc(str) : null;
         break;
+      }
       case "boolean":
         data[name] = str === "true";
         break;

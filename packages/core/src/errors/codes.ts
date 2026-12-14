@@ -63,6 +63,10 @@ export const errorCodes = {
     message: "{when} isn't a time in the future.",
     fix: "Pick a date and time that hasn't passed yet, or publish now instead.",
   },
+  "CF-DOC009": {
+    message: "The text in `{field}` didn't arrive intact.",
+    fix: "Reload the page and try again, or switch to editing as Markdown.",
+  },
   "CF-QRY001": {
     message: "The field `{field}` on {type} can't be filtered or sorted because it isn't indexed.",
     fix: "Add `indexed: true` to the field in contentflurry.config.ts.",

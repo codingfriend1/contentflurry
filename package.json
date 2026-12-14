@@ -14,13 +14,15 @@
     "format": "biome check --write .",
     "build": "pnpm typecheck",
     "site:doctor": "node packages/cli/src/bin.ts doctor packages/testing/fixtures/basic-site",
-    "build:extension": "node scripts/build-extension.ts",
-    "contentflurry": "node packages/cli/src/bin.ts"
+    "build:extension": "node scripts/build-editor.ts && node scripts/build-extension.ts",
+    "contentflurry": "node packages/cli/src/bin.ts",
+    "build:editor": "node scripts/build-editor.ts"
   },
   "devDependencies": {
     "@anthropic-ai/mcpb": "2.1.2",
     "@biomejs/biome": "2.6.11",
     "@types/node": "24.19.5",
+    "rolldown": "1.5.0",
     "sucrase": "3.35.1",
     "typescript": "7.0.2",
     "vitest": "5.1.2"

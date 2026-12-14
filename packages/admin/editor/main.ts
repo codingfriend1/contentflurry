@@ -1,0 +1,138 @@
+import { Editor } from "@tiptap/core";
+import { extensions } from "./extensions.ts";
+import { fitsEditor } from "./fits.ts";
+import { normalizeDoc } from "./normalize.ts";
+
+// Turns each rich text box on the edit page into a visual editor. Without this script (or for a
+// document the editor can't hold exactly), the Markdown box keeps working as before.
+
+const safeUrl = (url: string) => /^(https?:|mailto:|tel:|\/|#)/i.test(url.trim());
+
+interface Tool {
+  label: string;
+  title: string;
+  run: (e: Editor) => void;
+  active?: (e: Editor) => boolean;
+}
+
+const tools: Tool[] = [
+  {
+    label: "B",
+    title: "Bold",
+    run: (e) => e.chain().focus().toggleBold().run(),
+    active: (e) => e.isActive("bold"),
+  },
+  {
+    label: "I",
+    title: "Italic",
+    run: (e) => e.chain().focus().toggleItalic().run(),
+    active: (e) => e.isActive("italic"),
+  },
+  {
+    label: "H2",
+    title: "Heading",
+    run: (e) => e.chain().focus().toggleHeading({ level: 2 }).run(),
+    active: (e) => e.isActive("heading", { level: 2 }),
+  },
+  {
+    label: "H3",
+    title: "Subheading",
+    run: (e) => e.chain().focus().toggleHeading({ level: 3 }).run(),
+    active: (e) => e.isActive("heading", { level: 3 }),
+  },
+  {
+    label: "• List",
+    title: "Bulleted list",
+    run: (e) => e.chain().focus().toggleBulletList().run(),
+    active: (e) => e.isActive("bulletList"),
+  },
+  {
+    label: "1. List",
+    title: "Numbered list",
+    run: (e) => e.chain().focus().toggleOrderedList().run(),
+    active: (e) => e.isActive("orderedList"),
+  },
+  {
+    label: "Quote",
+    title: "Quote",
+    run: (e) => e.chain().focus().toggleBlockquote().run(),
+    active: (e) => e.isActive("blockquote"),
+  },
+  {
+    label: "Link",
+    title: "Link (select text first)",
+    run: (e) => {
+      const current = String(e.getAttributes("link").href ?? "");
+      const url = window.prompt("Link address (leave empty to remove the link)", current);
+      if (url === null) return;
+      if (!url.trim()) e.chain().focus().extendMarkRange("link").unsetLink().run();
+      else if (safeUrl(url))
+        e.chain().focus().extendMarkRange("link").setLink({ href: url.trim() }).run();
+      else
+        window.alert(
+          "Use a web address (https://…), an email (mailto:…) or a path on this site (/…).",
+        );
+    },
+    active: (e) => e.isActive("link"),
+  },
+  { label: "↶", title: "Undo", run: (e) => e.chain().focus().undo().run() },
+  { label: "↷", title: "Redo", run: (e) => e.chain().focus().redo().run() },
+];
+
+function mount(box: HTMLTextAreaElement): void {
+  let doc: unknown;
+  try {
+    doc = JSON.parse(box.dataset.richJson ?? "null");
+  } catch {
+    return;
+  }
+  if (doc !== null && !fitsEditor(doc)) return;
+  const name = box.name;
+  const field = box.closest(".field");
+  const toolbar = document.createElement("div");
+  toolbar.className = "rt-toolbar";
+  toolbar.setAttribute("role", "toolbar");
+  toolbar.setAttribute("aria-label", "Formatting");
+  const surface = document.createElement("div");
+  surface.className = "rt-surface";
+  const value = document.createElement("input");
+  value.type = "hidden";
+  value.name = `${name}__json`;
+
+  const editor = new Editor({
+    element: surface,
+    extensions,
+    // Tiptap adds a <style> tag otherwise, which the admin's CSP blocks; admin.css has the rules.
+    injectCSS: false,
+    ...(doc ? { content: doc as object } : {}),
+    editorProps: {
+      attributes: { class: "rt-content", "aria-label": box.labels?.[0]?.textContent ?? "Text" },
+    },
+  });
+  const sync = () => {
+    value.value = JSON.stringify(normalizeDoc(editor.getJSON()));
+    for (const [i, t] of tools.entries()) {
+      const b = toolbar.children[i] as HTMLButtonElement;
+      b.setAttribute("aria-pressed", String(Boolean(t.active?.(editor))));
+    }
+  };
+  for (const t of tools) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = t.label;
+    b.title = t.title;
+    b.addEventListener("click", () => t.run(editor));
+    toolbar.append(b);
+  }
+  editor.on("transaction", sync);
+  sync();
+
+  // The Markdown box stays in the page but no longer submits; the editor's JSON does.
+  box.removeAttribute("name");
+  box.hidden = true;
+  field?.querySelector(".md-help")?.setAttribute("hidden", "");
+  box.after(toolbar, surface, value);
+}
+
+for (const box of document.querySelectorAll<HTMLTextAreaElement>("textarea[data-rich-json]"))
+  mount(box);
