@@ -274,6 +274,37 @@ export class Broker {
     if (row.published_version_id) this.emit(row.type, id);
   }
 
+  // ---------- principals ----------
+
+  /** Load a stored principal (agents and their grants), creating it on first use. */
+  principal(defaults: Principal): Principal {
+    const row = this.db.prepare("SELECT kind, name, role, grants FROM principals WHERE id = ?").get(defaults.id) as
+      | { kind: Principal["kind"]; name: string; role: string | null; grants: string }
+      | undefined;
+    if (!row) {
+      this.db
+        .prepare("INSERT INTO principals (id, kind, name, role, grants, created_at) VALUES (?, ?, ?, ?, ?, ?)")
+        .run(defaults.id, defaults.kind, defaults.name, defaults.role ?? null, JSON.stringify(defaults.grants ?? []), this.now());
+      return { ...defaults, grants: defaults.grants ?? [] };
+    }
+    return {
+      id: defaults.id,
+      kind: row.kind,
+      name: row.name,
+      ...(row.role ? { role: row.role as NonNullable<Principal["role"]> } : {}),
+      grants: JSON.parse(row.grants) as Permission[],
+    };
+  }
+
+  /** Change what another principal (usually an agent) may do. Only principals with `principals:manage` can. */
+  setGrants(p: Principal, principalId: string, grants: readonly Permission[]): void {
+    this.require(p, "principals:manage", "change what an AI agent is allowed to do");
+    this.tx(() => {
+      this.db.prepare("UPDATE principals SET grants = ? WHERE id = ?").run(JSON.stringify(grants), principalId);
+      this.audit(p, "principal.grants", principalId, `Set permissions to ${grants.join(", ") || "defaults"}`);
+    });
+  }
+
   // ---------- reads ----------
 
   get(p: Principal, id: string, options: { draft?: boolean } = {}): Doc {

@@ -143,6 +143,21 @@ describe("Renderer with the starter theme", () => {
     }
   }, 60000);
 
+  it("previews a draft without changing the live page or the cache", async () => {
+    const live = publish("post", { title: "Live title", slug: "p" });
+    await renderer.render("/blog/p");
+    const d = broker.updateDraft(
+      owner,
+      live.id,
+      { title: "Draft title" },
+      { baseVersionId: live.versionId },
+    );
+    expect((await renderer.renderPreview(d.id)).html).toContain("<h1>Draft title</h1>");
+    expect((await renderer.render("/blog/p")).html).toContain("<h1>Live title</h1>");
+    const neverPublished = broker.createDraft(owner, "page", { title: "Brand new", slug: "new" });
+    expect((await renderer.renderPreview(neverPublished.id)).html).toContain("<h1>Brand new</h1>");
+  });
+
   it("serves a core error page when the theme crashes", async () => {
     const broken: LoadedTheme = {
       ...theme,

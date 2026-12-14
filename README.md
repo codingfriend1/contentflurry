@@ -11,7 +11,23 @@ An open-source publishing platform that keeps what made WordPress win (you own i
 
 ## Status
 
-Design phase. The design documents are the specification for an MVP. No code yet.
+Early build. Content storage, the theme sandbox, the local site and the Claude desktop extension work; the admin, WordPress import and plugins are next. See the [build plan](docs/build-plan-slice-1.md).
+
+## Try it in the Claude desktop app
+
+```bash
+pnpm i
+pnpm build:extension
+```
+
+Then double-click `dist/contentflurry.mcpb` (or drag it into Claude's window) and choose a site folder. Ask Claude something like "What can you do with my ContentFlurry site?" or "Draft a blog post about our opening hours". Claude replies with a private preview link; nothing goes live until it's published.
+
+## Develop
+
+```bash
+pnpm dev    # serves the fixture site at http://localhost:4321
+pnpm test
+```
 
 ## Design documents
 

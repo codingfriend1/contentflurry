@@ -57,6 +57,7 @@ pnpm lint              # Biome; `pnpm format` fixes formatting
 pnpm build             # typecheck for now; asset builds arrive with themes and the admin
 pnpm site:doctor       # run `contentflurry doctor` on the fixture site
 pnpm dev               # serve the fixture site at http://localhost:4321
+pnpm build:extension   # build dist/contentflurry.mcpb for the Claude desktop app
 ```
 
 Planned: `pnpm test:e2e`, `pnpm test:security`, `pnpm bench`.

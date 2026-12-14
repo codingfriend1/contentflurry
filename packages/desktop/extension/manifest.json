@@ -1,0 +1,55 @@
+{
+  "manifest_version": "0.3",
+  "name": "contentflurry",
+  "display_name": "ContentFlurry",
+  "version": "0.1.0",
+  "description": "Your website, built and edited with Claude. Runs on your computer; nothing goes live until you publish.",
+  "long_description": "ContentFlurry runs a website on your computer while Claude is open. Ask Claude to write pages and posts, change the design or import an existing WordPress site. Claude writes drafts and gives you preview links; you publish and roll back in the admin. Themes and plugins run in a sandbox, so a mistake can't reach your files or the internet.",
+  "author": { "name": "ContentFlurry contributors" },
+  "license": "UNLICENSED",
+  "server": {
+    "type": "node",
+    "entry_point": "server/src/main.js",
+    "mcp_config": {
+      "command": "node",
+      "args": ["${__dirname}/server/src/main.js"],
+      "env": {
+        "CONTENTFLURRY_SITE_DIR": "${user_config.site_folder}",
+        "CONTENTFLURRY_PORT": "${user_config.port}"
+      }
+    }
+  },
+  "user_config": {
+    "site_folder": {
+      "type": "directory",
+      "title": "Site folder",
+      "description": "Where your site's content, settings and backups are kept.",
+      "default": "${DOCUMENTS}/ContentFlurry",
+      "required": false
+    },
+    "port": {
+      "type": "number",
+      "title": "Local port",
+      "description": "The site opens at http://localhost:<port>. The next free port is used if this one is taken.",
+      "default": 4321,
+      "min": 1024,
+      "max": 65535,
+      "required": false
+    }
+  },
+  "tools": [
+    { "name": "site_info", "description": "Site address, admin address and content types" },
+    { "name": "content_list", "description": "List pages, posts and other content" },
+    { "name": "content_get", "description": "Read a document" },
+    { "name": "content_create_draft", "description": "Write a new draft" },
+    { "name": "content_update_draft", "description": "Edit a document as a draft" },
+    { "name": "content_history", "description": "See earlier versions" },
+    { "name": "content_restore_version", "description": "Roll back to an earlier version" },
+    { "name": "preview_link", "description": "Private link to preview a draft" },
+    { "name": "content_publish", "description": "Publish, only if you allowed it" }
+  ],
+  "compatibility": {
+    "platforms": ["darwin", "win32"],
+    "runtimes": { "node": ">=24.11.0" }
+  }
+}

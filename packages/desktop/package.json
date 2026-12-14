@@ -1,0 +1,16 @@
+{
+  "name": "@contentflurry/desktop",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@contentflurry/core": "workspace:*",
+    "@contentflurry/mcp": "workspace:*",
+    "@contentflurry/server": "workspace:*",
+    "@hono/node-server": "2.1.11",
+    "@modelcontextprotocol/sdk": "1.32.2"
+  }
+}

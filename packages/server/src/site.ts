@@ -1,7 +1,15 @@
 import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
-import { Broker, type Env, type Logger, loadConfig, openDatabase } from "@contentflurry/core";
+import {
+  Broker,
+  checkToken,
+  type Env,
+  ensureSecret,
+  type Logger,
+  loadConfig,
+  openDatabase,
+} from "@contentflurry/core";
 import { loadTheme, Renderer } from "@contentflurry/render";
 import { Hono } from "hono";
 
@@ -11,6 +19,8 @@ export interface Site {
   app: Hono;
   broker: Broker;
   renderer: Renderer;
+  secret: string;
+  dataDir: string;
 }
 
 // No third-party requests by default (invariant 10); themes can widen this later through their manifest.
@@ -37,7 +47,23 @@ export async function createSite(siteDir: string, env: Env, log: Logger): Promis
   });
   const renderer = new Renderer({ broker, theme: loadTheme(themeDir(siteDir, config.theme)), log });
 
+  const secret = ensureSecret(dataDir, env.secret);
   const app = new Hono();
+  app.get("/_preview/:id", async (c) => {
+    const id = c.req.param("id");
+    if (!checkToken(secret, "preview", id, c.req.query("token") ?? "")) {
+      return c.text("This preview link has expired or is not valid. Ask for a new one.", 403);
+    }
+    const result = await renderer.renderPreview(id);
+    return c.body(result.html ?? "", result.status as 200, {
+      ...publicHeaders,
+      "Content-Type": "text/html; charset=utf-8",
+      "Cache-Control": "no-store",
+      // Drafts must never be indexed or shared onward.
+      "X-Robots-Tag": "noindex",
+      "Referrer-Policy": "no-referrer",
+    });
+  });
   app.get("/_theme/styles.css", (c) =>
     c.body(renderer.css, 200, {
       "Content-Type": "text/css; charset=utf-8",
@@ -52,5 +78,5 @@ export async function createSite(siteDir: string, env: Env, log: Logger): Promis
       "Content-Type": "text/html; charset=utf-8",
     });
   });
-  return { app, broker, renderer };
+  return { app, broker, renderer, secret, dataDir };
 }

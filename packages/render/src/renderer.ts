@@ -14,6 +14,14 @@ export const renderPrincipal: Principal = {
   grants: ["content:read:*"],
 };
 
+/** Previews show drafts, so they are never cached and are only reachable with a signed link. */
+export const previewPrincipal: Principal = {
+  id: "system:preview",
+  kind: "system",
+  name: "Preview renderer",
+  grants: ["content:read:*", "content:readDrafts:*"],
+};
+
 export interface LoadedTheme {
   modules: Record<string, string>;
   css: string;
@@ -149,6 +157,20 @@ export class Renderer {
     }
   }
 
+  /** Render a document's latest draft (or live version) as it would look when published. Never cached. */
+  async renderPreview(documentId: string): Promise<RenderResult> {
+    try {
+      const doc = this.broker.get(previewPrincipal, documentId, { draft: true });
+      return await this.renderUncached(this.urlOf(doc) ?? "/", doc.locale, doc);
+    } catch (err) {
+      this.log?.error("Preview render failed", {
+        documentId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+      return { status: 500, html: errorPage, tags: [] };
+    }
+  }
+
   purge(tags: readonly string[]): void {
     for (const tag of tags) {
       for (const key of this.byTag.get(tag) ?? []) this.cache.delete(key);
@@ -166,7 +188,7 @@ export class Renderer {
     }
   }
 
-  private async renderUncached(path: string, locale: string): Promise<RenderResult> {
+  private async renderUncached(path: string, locale: string, preview?: Doc): Promise<RenderResult> {
     const tags = new Set<string>(["routes", "type:site"]);
     const toData = (doc: Doc) => {
       tags.add(`doc:${doc.id}`);
@@ -176,7 +198,11 @@ export class Renderer {
     let layout = "notFound";
     let status = 404;
     let doc: ReturnType<typeof toData> | null = null;
-    if (path === "/") {
+    if (preview) {
+      doc = toData(preview);
+      layout = preview.type;
+      status = 200;
+    } else if (path === "/") {
       layout = "home";
       status = 200;
     } else {

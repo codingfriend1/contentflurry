@@ -7,3 +7,4 @@ packages/testing/fixtures/*/data/
 dist/
 .turbo/
 coverage/
+build/

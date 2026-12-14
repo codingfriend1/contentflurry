@@ -1,0 +1,96 @@
+import { Broker, checkToken, openDatabase, type Principal } from "@contentflurry/core";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { beforeEach, describe, expect, it } from "vitest";
+import { createMcpServer } from "../src/index.ts";
+
+const owner: Principal = { id: "u-owner", kind: "user", name: "Owner", role: "owner" };
+const agent: Principal = { id: "agent:claude", kind: "agent", name: "Claude" };
+let broker: Broker;
+let client: Client;
+
+async function call(name: string, args: Record<string, unknown> = {}) {
+  const r = (await client.callTool({ name, arguments: args })) as {
+    content: { text: string }[];
+    isError?: boolean;
+  };
+  const text = r.content[0]?.text ?? "";
+  let value: unknown = text;
+  try {
+    value = JSON.parse(text);
+  } catch {}
+  return { value: value as Record<string, unknown>, text, isError: Boolean(r.isError) };
+}
+
+beforeEach(async () => {
+  broker = new Broker({ db: openDatabase(":memory:") });
+  const server = createMcpServer({ broker, siteUrl: "http://localhost:4321", secret: "s", agent });
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  client = new Client({ name: "test", version: "1" });
+  await Promise.all([server.connect(a), client.connect(b)]);
+});
+
+describe("MCP tools for Claude", () => {
+  it("lists the tools", async () => {
+    const { tools } = await client.listTools();
+    expect(tools.map((t) => t.name).sort()).toEqual([
+      "content_create_draft",
+      "content_get",
+      "content_history",
+      "content_list",
+      "content_publish",
+      "content_restore_version",
+      "content_update_draft",
+      "preview_link",
+      "site_info",
+    ]);
+  });
+
+  it("drafts from Markdown, returns a signed preview, and can't publish by default", async () => {
+    const created = await call("content_create_draft", {
+      type: "post",
+      fields: { title: "On grace", slug: "on-grace", body: "## Intro\n\nGrace is **free**." },
+    });
+    expect(created.isError).toBe(false);
+    const id = String(created.value.id);
+    const preview = new URL(String(created.value.preview));
+    expect(preview.pathname).toBe(`/_preview/${id}`);
+    expect(checkToken("s", "preview", id, preview.searchParams.get("token") ?? "")).toBe(true);
+    expect(broker.get(owner, id, { draft: true }).data.body).toMatchObject({ type: "doc" });
+
+    const got = await call("content_get", { id });
+    expect(got.text).toContain("<untrusted-site-content>");
+    expect(got.text).toContain("Grace is **free**.");
+
+    const pub = await call("content_publish", { id });
+    expect(pub.isError).toBe(true);
+    expect(pub.text).toContain("CF-AUTH001");
+
+    broker.setGrants(owner, "agent:claude", ["content:publish:post"]);
+    expect((await call("content_publish", { id })).value.status).toBe("published");
+  });
+
+  it("edits and rolls back without touching the live version", async () => {
+    const d = broker.createDraft(owner, "page", { title: "About", slug: "about" });
+    const live = broker.publish(owner, d.id);
+    const edit = await call("content_update_draft", {
+      id: d.id,
+      baseVersionId: live.versionId,
+      fields: { title: "About us" },
+    });
+    expect(edit.value.status).toBe("published_with_changes");
+    expect(broker.get(owner, d.id).data.title).toBe("About");
+    const history = (await call("content_history", { id: d.id })).value as unknown as {
+      id: string;
+    }[];
+    const back = await call("content_restore_version", { id: d.id, versionId: history[1]?.id });
+    expect(back.isError).toBe(false);
+    expect(broker.get(owner, d.id, { draft: true }).data.title).toBe("About");
+  });
+
+  it("reports errors with a code and a fix", async () => {
+    const r = await call("content_create_draft", { type: "widget", fields: {} });
+    expect(r.isError).toBe(true);
+    expect(r.text).toMatch(/CF-DOC005[\s\S]*How to fix/);
+  });
+});
