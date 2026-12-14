@@ -1,3 +1,6 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Broker, openDatabase, type Principal } from "@contentflurry/core";
 import { Hono } from "hono";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -47,6 +50,30 @@ beforeEach(async () => {
 });
 
 describe("admin", () => {
+  it("backs up and restores only after the owner confirms", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "cf-admin-backup-"));
+    broker = new Broker({
+      db: openDatabase(join(dir, "site.db")),
+      backupDir: join(dir, "backups"),
+    });
+    app = new Hono();
+    mountAdmin(app, { broker, secret: "s", agentId: agent.id });
+    await signIn();
+    const d = broker.createDraft(ownerPrincipal, "post", { title: "Before", slug: "b" });
+    expect((await post("/admin/backups/now", {})).status).toBe(302);
+    const [backup] = broker.backups(ownerPrincipal);
+    expect((await get("/admin/backups")).text).toContain("Made by you");
+    broker.updateDraft(ownerPrincipal, d.id, { title: "After" }, { baseVersionId: d.versionId });
+
+    await post("/admin/backups/restore", { name: backup?.name ?? "" });
+    expect(broker.get(ownerPrincipal, d.id, { draft: true }).data.title).toBe("After");
+    await post("/admin/backups/restore", { name: backup?.name ?? "", confirm: "yes" });
+    expect(broker.get(ownerPrincipal, d.id, { draft: true }).data.title).toBe("Before");
+    expect((await post("/admin/backups/restore", { name: "../x", confirm: "yes" })).status).toBe(
+      400,
+    );
+  });
+
   it("requires sign-in and sets a strict CSP", async () => {
     const res = await app.request("/admin");
     expect(res.status).toBe(401);

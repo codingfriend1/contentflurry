@@ -13,6 +13,7 @@ export {
   videoEmbed,
 } from "./content/markdown.ts";
 export { ftsQuery, matchEnd, matchStart, textOf } from "./content/search.ts";
+export type { BackupInfo, BackupReason } from "./data/backups.ts";
 export type {
   Data,
   Doc,

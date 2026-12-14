@@ -53,7 +53,7 @@ export const agentDefaults: readonly Permission[] = [
 ];
 
 /** Destructive actions are never available to agents in the MVP, whatever their grants. */
-const agentForbidden = /^content:delete:/;
+const agentForbidden = /^(content:delete:|site:restore$)/;
 
 export function permissionsOf(p: Principal): Permission[] {
   const base =

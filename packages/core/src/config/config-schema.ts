@@ -13,8 +13,10 @@ export const configSchema = z.strictObject({
         .url({ protocol: /^https?$/ })
         .transform((u) => u.replace(/\/+$/, ""))
         .optional(),
+      /** How many versions of each post or page to keep. The live version and the draft are always kept. */
+      keepVersions: z.int().min(2).max(10_000).default(30),
     })
-    .default({ defaultLocale: "en", locales: ["en"] })
+    .default({ defaultLocale: "en", locales: ["en"], keepVersions: 30 })
     .refine((s) => s.locales.includes(s.defaultLocale), {
       message: "defaultLocale must be one of locales",
       path: ["defaultLocale"],

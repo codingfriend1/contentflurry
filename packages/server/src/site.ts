@@ -84,7 +84,11 @@ export async function createSite(siteDir: string, env: Env, log: Logger): Promis
     types: config.types,
     defaultLocale: config.site.defaultLocale,
     mediaDir: join(dataDir, "media"),
+    backupDir: join(dataDir, "backups"),
+    keepVersions: config.site.keepVersions,
   });
+  const pruned = broker.pruneAllVersions();
+  if (pruned) log.info("Removed old versions", { count: pruned, keep: config.site.keepVersions });
   // Plugin data (e.g. newsletter subscribers) stays away from AI agents unless the owner allows it.
   broker.setPluginTypes(pluginTypes(loaded));
   const plugins = new PluginHost({ broker, plugins: loaded, log });
@@ -271,6 +275,20 @@ export async function createSite(siteDir: string, env: Env, log: Logger): Promis
   publishDue();
   // unref: the timer alone never keeps the process (or a test) running.
   setInterval(publishDue, 30_000).unref();
+
+  // A daily backup: checked hourly, and at start for a site that was off when one was due.
+  const backupIfDue = () => {
+    try {
+      const b = broker.backupIfDue();
+      if (b) log.info("Backed up the site", { backup: b.name });
+    } catch (err) {
+      log.error("Automatic backup failed", {
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  };
+  backupIfDue();
+  setInterval(backupIfDue, 3_600_000).unref();
 
   return { app, broker, renderer, secret, dataDir, plugins, themes, pluginVersions };
 }
