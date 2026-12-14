@@ -1098,7 +1098,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           ${hidden(c)}
           <input type="hidden" name="_id" value="${doc?.id ?? ""}" />
           <input type="hidden" name="_version" value="${doc?.versionId ?? ""}" />
-          ${Object.entries(def.fields).map(([name, field]) => fieldInput(name, field, doc?.data[name], visual))}
+          ${Object.entries(def.fields).map(([name, field]) => (type === "navigation" && name === "items" ? menuInput(doc?.data[name]) : fieldInput(name, field, doc?.data[name], visual)))}
           <div class="actions">
             <button name="_then" value="save">Save draft</button>
             <button name="_then" value="publish" class="primary">Save and publish</button>
@@ -1140,6 +1140,47 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
             : ""
         }
       </div>`;
+  }
+
+  // The menu as rows people can read: label, address (with the site's pages offered), position and
+  // whether it's in the dropdown of the row above. Plain form fields, so it works without scripts.
+  function menuInput(value: unknown): Html {
+    const rows = flattenMenu(value);
+    const blank = { label: "", url: "", level: 0 };
+    const all = [...rows, blank, blank, blank];
+    const targets = Object.entries(broker.types).flatMap(([t, d]) =>
+      d.route && !broker.isPrivateType(t)
+        ? broker
+            .query(owner(), t, { limit: 500 })
+            .filter((doc) => doc.slug)
+            .map((doc) => ({
+              url: d.route?.replace(":slug", String(doc.slug)) ?? "",
+              title: `${String(doc.data[d.title ?? "title"] ?? doc.slug)} (${singular(t).toLowerCase()})`,
+            }))
+        : [],
+    );
+    return html`<fieldset class="menu">
+      <legend>Links</legend>
+      <p class="muted">Change the numbers to reorder (2.5 goes between 2 and 3). Put a link in the dropdown of the link above it with "In dropdown". Clear a label to remove that link. The empty rows at the end add new links.</p>
+      <input type="hidden" name="menu_rows" value="1" />
+      <datalist id="menu-targets">${targets.map((t) => html`<option value="${t.url}">${t.title}</option>`)}</datalist>
+      <table>
+        <thead><tr><th scope="col">Order</th><th scope="col">Label</th><th scope="col">Address</th><th scope="col">Where</th></tr></thead>
+        <tbody>
+          ${all.map(
+            (r, i) => html`<tr class="${r.level ? "child" : ""}">
+              <td><input name="menu_order" type="number" min="0" step="any" value="${i + 1}" aria-label="Order of link ${i + 1}" /></td>
+              <td><input name="menu_label" value="${r.label}" aria-label="Label of link ${i + 1}" /></td>
+              <td><input name="menu_url" value="${r.url}" list="menu-targets" placeholder="/about or https://…" aria-label="Address of link ${i + 1}" /></td>
+              <td><select name="menu_level" aria-label="Where link ${i + 1} goes">
+                <option value="0" ${r.level ? "" : "selected"}>In the menu</option>
+                <option value="1" ${r.level ? "selected" : ""}>In dropdown</option>
+              </select></td>
+            </tr>`,
+          )}
+        </tbody>
+      </table>
+    </fieldset>`;
   }
 
   function fieldInput(name: string, field: FieldDef, value: unknown, visual = false): Html {
@@ -1190,6 +1231,10 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
 function readFields(def: TypeDef, body: Record<string, string | string[] | File>): Data {
   const data: Data = {};
   for (const [name, field] of Object.entries(def.fields)) {
+    if (name === "items" && body.menu_rows === "1") {
+      data[name] = readMenu(body);
+      continue;
+    }
     const raw = body[name];
     const str = typeof raw === "string" ? raw : undefined;
     switch (field.kind) {
@@ -1264,3 +1309,49 @@ const who = (id: string) =>
 const when = (iso: string) => iso.replace("T", " ").slice(0, 16);
 const localTime = (iso: string) =>
   new Date(iso).toLocaleString("en", { dateStyle: "medium", timeStyle: "short" });
+
+interface MenuItem {
+  label: string;
+  url?: string;
+  children?: MenuItem[];
+}
+
+/** The stored menu as rows: top-level links, each followed by its dropdown links. */
+function flattenMenu(value: unknown): { label: string; url: string; level: number }[] {
+  const items = Array.isArray(value) ? (value as MenuItem[]) : [];
+  return items.flatMap((item) => [
+    { label: String(item.label ?? ""), url: String(item.url ?? ""), level: 0 },
+    ...(item.children ?? []).map((c) => ({
+      label: String(c.label ?? ""),
+      url: String(c.url ?? ""),
+      level: 1,
+    })),
+  ]);
+}
+
+/** Rows back into the stored menu: sorted by their order number; a dropdown row joins the link above. */
+function readMenu(body: Record<string, string | string[] | File>): MenuItem[] {
+  const list = (k: string) => [body[k] ?? []].flat().map((v) => (typeof v === "string" ? v : ""));
+  const labels = list("menu_label");
+  const urls = list("menu_url");
+  const levels = list("menu_level");
+  const orders = list("menu_order");
+  const rows = labels
+    .map((label, i) => ({
+      label: label.trim(),
+      url: (urls[i] ?? "").trim(),
+      level: levels[i] === "1" ? 1 : 0,
+      order: Number(orders[i]) || i + 1,
+      i,
+    }))
+    .filter((r) => r.label)
+    .sort((a, b) => a.order - b.order || a.i - b.i);
+  const menu: MenuItem[] = [];
+  for (const r of rows) {
+    const item: MenuItem = { label: r.label, ...(r.url ? { url: r.url } : {}) };
+    const parent = menu.at(-1);
+    if (r.level === 1 && parent) parent.children = [...(parent.children ?? []), item];
+    else menu.push(item);
+  }
+  return menu;
+}

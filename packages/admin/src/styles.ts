@@ -19,6 +19,14 @@ a { color:var(--accent); }
 .bulk label { display:flex; flex-direction:column; gap:.2rem; font-size:.9rem; }
 .pager { display:flex; gap:1.25rem; align-items:center; justify-content:center; margin:1rem 0; }
 .badge.scheduled { border-color:var(--accent); color:var(--accent); }
+.menu table { width:100%; border-collapse:collapse; }
+.menu th { text-align:left; font-size:.85rem; font-weight:600; padding:.25rem .35rem; }
+.menu td { padding:.25rem .35rem; vertical-align:middle; position:relative; }
+.menu td:first-child input { width:4.5rem; }
+.menu input, .menu select { width:100%; }
+.menu tr.child td:nth-child(2) { padding-left:1.75rem; }
+.menu tr.child td:nth-child(2)::before { content:"↳"; position:absolute; margin-left:-1.2rem; margin-top:.45rem; color:var(--muted); }
+@media (max-width: 40rem) { .menu thead { display:none; } .menu tr { display:grid; grid-template-columns:4.5rem 1fr; gap:.25rem; padding:.5rem 0; border-top:1px solid var(--line); } }
 .tiles { list-style:none; padding:0; display:grid; grid-template-columns:repeat(auto-fill, minmax(15rem, 1fr)); gap:1rem; }
 .tiles li { margin:0; }
 .tiles p { margin:.35rem 0 0; }
