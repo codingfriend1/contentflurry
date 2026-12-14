@@ -14,7 +14,7 @@ A plugin adds content types, fields, behavior, routes, scheduled jobs, page frag
 
 ```ts
 // plugins/reading-time/plugin.ts
-import { plugin, f, on } from "@hearthpress/plugin-sdk";
+import { plugin, f, on } from "@contentfurry/plugin-sdk";
 
 export default plugin({
   name: "reading-time",
@@ -162,18 +162,18 @@ fragments: {
 ## API stability
 
 - The plugin API is versioned with semver, independent of core's release version.
-- Deprecations last at least one major version with runtime warnings and codemods (`hearthpress codemod <name>`).
+- Deprecations last at least one major version with runtime warnings and codemods (`contentfurry codemod <name>`).
 - Before each core release, CI runs every example plugin and (later) every registry plugin's tests against the release candidate.
 
 ## Developer experience
 
-- `hearthpress new plugin <name>`: one-file scaffold with a test and a `SPEC.md` template.
-- `hearthpress dev` runs plugins through the **Node dev shim**: same host API, real TypeScript, breakpoints, hot reload, permission checks still enforced.
-- `hearthpress plugin build`: compile to WebAssembly; `hearthpress plugin test`: run tests in both shim and WebAssembly modes and compare (parity).
+- `contentfurry new plugin <name>`: one-file scaffold with a test and a `SPEC.md` template.
+- `contentfurry dev` runs plugins through the **Node dev shim**: same host API, real TypeScript, breakpoints, hot reload, permission checks still enforced.
+- `contentfurry plugin build`: compile to WebAssembly; `contentfurry plugin test`: run tests in both shim and WebAssembly modes and compare (parity).
 - Test harness: an in-memory site with fixtures, a fake clock, fake outbound HTTP, and assertions on permission use.
 
 ```ts
-import { testSite } from "@hearthpress/testing";
+import { testSite } from "@contentfurry/testing";
 test("sets reading time on save", async () => {
   const site = await testSite({ plugins: ["./plugin.ts"] });
   const post = await site.as("editor").create("post", { title: "Hi", body: words(460) });
@@ -181,7 +181,7 @@ test("sets reading time on save", async () => {
 });
 ```
 
-- Errors carry a code, a plain explanation and a fix, with a docs link: `HP-P012: Plugin "reviews" called fetch("tracker.example") without permission net:tracker.example. Add it to permissions in plugin.ts.`
+- Errors carry a code, a plain explanation and a fix, with a docs link: `CF-P012: Plugin "reviews" called fetch("tracker.example") without permission net:tracker.example. Add it to permissions in plugin.ts.`
 
 ## Escape hatch
 

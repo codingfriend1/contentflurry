@@ -10,7 +10,7 @@ Most early users will arrive from WordPress. The importer is an MVP feature with
 
 ## Mapping
 
-| WordPress | Hearthpress |
+| WordPress | ContentFurry |
 |---|---|
 | Post | `post` |
 | Page (with parent) | `page` (with `parent` reference) |
@@ -30,7 +30,7 @@ Most early users will arrive from WordPress. The importer is an MVP feature with
 
 ## Content conversion
 
-- **Block editor content:** parse block comment markers. Core blocks map to Hearthpress nodes (paragraph, heading, list, quote, image, gallery, embed, code, table, separator, buttons, details, columns → flattened sequence with a flag, cover → image plus heading). Unknown blocks become **legacy HTML blocks** with the block name recorded.
+- **Block editor content:** parse block comment markers. Core blocks map to ContentFurry nodes (paragraph, heading, list, quote, image, gallery, embed, code, table, separator, buttons, details, columns → flattened sequence with a flag, cover → image plus heading). Unknown blocks become **legacy HTML blocks** with the block name recorded.
 - **Classic editor content:** run `wpautop`-equivalent paragraph handling, then parse HTML into ProseMirror nodes with conversion rules. Anything unconvertible becomes a legacy HTML block.
 - **Shortcodes:** common ones converted (`[caption]`, `[gallery]`, `[embed]`, `[video]`, `[audio]`). Others are kept as legacy blocks and listed in the report with counts per shortcode, so a developer can write converters.
 - **Internal links** rewritten as references to the imported documents. **Media URLs** rewritten to the new media items.
@@ -54,7 +54,7 @@ Most early users will arrive from WordPress. The importer is an MVP feature with
 
 Shipped as docs and shown in the import report when metadata hints at these plugins:
 
-| WordPress plugin | In Hearthpress |
+| WordPress plugin | In ContentFurry |
 |---|---|
 | Yoast SEO, Rank Math | Built-in SEO |
 | WP Super Cache, W3 Total Cache, WP Rocket | Built-in caching |
@@ -70,7 +70,7 @@ Shipped as docs and shown in the import report when metadata hints at these plug
 
 ## Agent-assisted porting (Phase 2)
 
-An agent reads a WordPress plugin's behavior (its documentation, settings and observed output on the old site), writes a `SPEC.md`, and builds a Hearthpress plugin from it with tests. The import report links to this flow for unknown shortcodes and blocks.
+An agent reads a WordPress plugin's behavior (its documentation, settings and observed output on the old site), writes a `SPEC.md`, and builds a ContentFurry plugin from it with tests. The import report links to this flow for unknown shortcodes and blocks.
 
 ## Testing
 

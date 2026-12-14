@@ -27,7 +27,7 @@
 
 ### Conventions
 
-- Errors: `{ "error": { "code": "HP-C004", "message": "…", "fix": "…", "field": "slug", "docs": "…" } }` with correct HTTP status codes.
+- Errors: `{ "error": { "code": "CF-C004", "message": "…", "fix": "…", "field": "slug", "docs": "…" } }` with correct HTTP status codes.
 - `ETag` on every resource; `If-None-Match` for cheap revalidation.
 - Rate limits per token, with `RateLimit-*` headers.
 - Dates in ISO 8601 UTC.
@@ -36,13 +36,13 @@
 ## Webhooks
 
 - Configured in Settings → Integrations: URL, events (`content.published:post`, `media.uploaded`, …), and a secret.
-- Payloads signed with HMAC-SHA256 (`Hearthpress-Signature` header with timestamp to prevent replay).
+- Payloads signed with HMAC-SHA256 (`ContentFurry-Signature` header with timestamp to prevent replay).
 - Delivery through the job queue with exponential backoff (up to 24 hours), a delivery log with request/response, and manual redelivery.
 - SSRF protections apply ([08-security-privacy.md](08-security-privacy.md#outbound-requests-ssrf)).
 
 ## Email
 
-- Adapter interface; MVP ships SMTP (`HEARTHPRESS_SMTP_URL`). Provider adapters (Postmark, SES, Resend) come through plugins with `net:` permissions.
+- Adapter interface; MVP ships SMTP (`CONTENTFURRY_SMTP_URL`). Provider adapters (Postmark, SES, Resend) come through plugins with `net:` permissions.
 - Core emails: invites, password reset, magic links, sign-in alerts, scheduled publish failures, backup failures. Templates are themeable and translatable.
 - Without email configured, invites produce copyable links and the admin says clearly that email is off.
 
@@ -72,8 +72,8 @@
 
 ## Import and export
 
-- `hearthpress export`: one archive with the database snapshot, media files, `hearthpress.config.ts`, theme and plugin references, and a JSON export of all content (one file per document, readable without Hearthpress).
-- `hearthpress import`: restore an export into an empty site.
+- `contentfurry export`: one archive with the database snapshot, media files, `contentfurry.config.ts`, theme and plugin references, and a JSON export of all content (one file per document, readable without ContentFurry).
+- `contentfurry import`: restore an export into an empty site.
 - Per-type JSON and CSV export from the admin (selected rows or all).
 - WordPress import: see [12-wordpress-migration.md](12-wordpress-migration.md).
 

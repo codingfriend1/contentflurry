@@ -77,7 +77,7 @@ flowchart LR
 ## Repository layout
 
 ```
-hearthpress/
+contentfurry/
 ├─ packages/
 │  ├─ core/               # main process: http, data broker, cache, auth, jobs, events
 │  ├─ schema/             # content schema DSL → TS types, JSON Schema, Drizzle tables, migrations
@@ -90,7 +90,7 @@ hearthpress/
 │  ├─ admin/              # admin SPA
 │  ├─ mcp/                # MCP tools, resources, agent policy
 │  ├─ importer-wordpress/ # WXR parser, block/HTML conversion, report
-│  ├─ cli/                # create-hearthpress, hearthpress dev/build/migrate/export/import/backup
+│  ├─ cli/                # create-contentfurry, contentfurry dev/build/migrate/export/import/backup
 │  └─ testing/            # site harness, fixtures, differential and sandbox test suites
 ├─ themes/starter/
 ├─ plugins/examples/      # reading-time, contact-form, webhook-notifier
@@ -152,15 +152,15 @@ hearthpress/
 
 ## Configuration
 
-Structure lives in `hearthpress.config.ts`. Secrets live in environment variables. Site settings live in the database as content (see [01-self-critique.md](01-self-critique.md#c2-config-in-code-content-in-the-database-was-too-absolute)).
+Structure lives in `contentfurry.config.ts`. Secrets live in environment variables. Site settings live in the database as content (see [01-self-critique.md](01-self-critique.md#c2-config-in-code-content-in-the-database-was-too-absolute)).
 
 ```ts
-// hearthpress.config.ts
-import { defineConfig, f, type } from "@hearthpress/schema";
+// contentfurry.config.ts
+import { defineConfig, f, type } from "@contentfurry/schema";
 
 export default defineConfig({
   site: { defaultLocale: "en", locales: ["en"] },
-  theme: "@hearthpress/theme-starter",
+  theme: "@contentfurry/theme-starter",
   plugins: ["./plugins/reading-time", "@acme/contact-form@^1.2.0"],
   types: {
     post: type.collection({
@@ -185,13 +185,13 @@ Environment variables (all optional except the secret):
 
 | Variable | Purpose | Default |
 |---|---|---|
-| `HEARTHPRESS_SECRET` | Signing and encryption key (required) | none |
-| `HEARTHPRESS_DATA_DIR` | Database, media, backups | `./data` |
-| `HEARTHPRESS_PUBLIC_URL` | Canonical URL | from request in dev |
-| `HEARTHPRESS_PORT` | HTTP port | `3000` |
-| `HEARTHPRESS_SMTP_URL` | Outgoing email | email disabled |
-| `HEARTHPRESS_CDN` | CDN adapter (`cloudflare`, `fastly`, `none`) | `none` |
-| `HEARTHPRESS_LOG_LEVEL` | Log verbosity | `info` |
+| `CONTENTFURRY_SECRET` | Signing and encryption key (required) | none |
+| `CONTENTFURRY_DATA_DIR` | Database, media, backups | `./data` |
+| `CONTENTFURRY_PUBLIC_URL` | Canonical URL | from request in dev |
+| `CONTENTFURRY_PORT` | HTTP port | `3000` |
+| `CONTENTFURRY_SMTP_URL` | Outgoing email | email disabled |
+| `CONTENTFURRY_CDN` | CDN adapter (`cloudflare`, `fastly`, `none`) | `none` |
+| `CONTENTFURRY_LOG_LEVEL` | Log verbosity | `info` |
 
 ## Performance design
 

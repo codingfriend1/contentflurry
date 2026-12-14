@@ -19,7 +19,7 @@ Every part of a page falls into one of four classes:
 
 ```ts
 // themes/starter/routes.ts
-import { defineRoutes } from "@hearthpress/theme-sdk";
+import { defineRoutes } from "@contentfurry/theme-sdk";
 export default defineRoutes({
   "/": "Home",
   "type:post": "Article",
@@ -60,7 +60,7 @@ interface PersonalContext extends SegmentContext { user: PublicUser | null }
 A personal part of a page is declared as a hole:
 
 ```tsx
-import { hole } from "@hearthpress/theme-sdk";
+import { hole } from "@contentfurry/theme-sdk";
 
 export const AccountLink = hole("account-link", ({ user, t }) =>
   user ? <a href="/account">{t("signedInAs", { name: user.name })}</a>
@@ -78,7 +78,7 @@ export const AccountLink = hole("account-link", ({ user, t }) =>
 Segments are declared, low-cardinality dimensions resolved from the request in the main process.
 
 ```ts
-// hearthpress.config.ts
+// contentfurry.config.ts
 segments: {
   currency: { values: ["USD", "EUR", "GBP"], from: (req) => req.cookie("currency") ?? geoCurrency(req) },
   member:   { values: ["guest", "member"],   from: (req, session) => session?.isMember ? "member" : "guest" },

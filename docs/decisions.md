@@ -15,7 +15,7 @@ Decisions that shape the design. New decisions go at the bottom. Each entry: id,
 | D-009 | 2026-12-13 | Admin in React 19 with React Aria Components | Accessibility primitives; ecosystem | Preact; Svelte; Solid | Accepted |
 | D-010 | 2026-12-13 | REST + OpenAPI as the API; no GraphQL in MVP | Cacheable, simple permissions, typed clients | GraphQL first | Accepted |
 | D-011 | 2026-12-13 | Agents propose drafts by default; publishing needs an explicit grant | Prompt-injection risk; V8 | Same permissions as humans with no extra default | Accepted |
-| D-012 | 2026-12-13 | Ship as `npx create-hearthpress` and Docker in MVP; single binary later | Native dependencies (sharp, SQLite) complicate single executables | Single binary at MVP | Accepted |
+| D-012 | 2026-12-13 | Ship as `npx create-contentfurry` and Docker in MVP; single binary later | Native dependencies (sharp, SQLite) complicate single executables | Single binary at MVP | Accepted |
 | D-013 | 2026-12-13 | In-house permission matcher with a Cedar-compatible shape | Avoid an extra language and dependency before it's needed | Cedar; OpenFGA; Casbin | Accepted |
-| D-014 | 2026-12-13 | Project name: Hearthpress ("Tessera" was taken) | Free on npm and GitHub; fits the values of ownership and publishing | Tessera, Smalto, Tilework | Accepted, trademark search pending |
+| D-014 | 2026-12-13 | Project name: ContentFurry | Chosen by the owner; free on npm and GitHub | Tessera and ArtificialPress (taken); Hearthpress (interim name) | Accepted, trademark search pending |
 | D-015 | 2026-12-13 | License | See roadmap open decisions | — | Open |

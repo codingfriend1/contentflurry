@@ -1,6 +1,6 @@
 # 00 — Vision, values and scope
 
-> **Hearthpress**: a hearth is the center of a home, a place that is yours; "press" is the publishing tradition. A trademark search is still needed before a wider launch (see [14-roadmap.md](14-roadmap.md#open-decisions)).
+> **ContentFurry** is the project name. A trademark search is still needed before a wider launch (see [14-roadmap.md](14-roadmap.md#open-decisions)).
 
 ## One sentence
 
