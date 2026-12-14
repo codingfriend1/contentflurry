@@ -1887,11 +1887,20 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
               : ""
           }
         </div>
-        <div class="head-actions">
-          ${split ? html`<label class="button focus-toggle"><input type="checkbox" id="focus" />Focus</label>` : ""}
-          ${split ? html`<button form="doc-form" name="_then" value="save" class="phone-save">Save draft</button>` : ""}
-          ${previewUrl ? html`<a class="button" href="${previewUrl}" target="_blank" rel="noopener">Preview draft</a>` : ""}
-          ${live?.slug && def.route ? html`<a class="button" href="${def.route.replace(":slug", live.slug)}" target="_blank" rel="noopener">${icon("View site")}View live</a>` : ""}
+        ${/* Page actions in one menu; a <details>, so it opens without scripts. */ ""}
+        ${
+          split || previewUrl || (live?.slug && def.route)
+            ? html`<details class="page-menu">
+          <summary aria-label="Page actions"><span class="burger" aria-hidden="true"></span></summary>
+          <div class="page-menu-items">
+            ${split ? html`<button form="doc-form" name="_then" value="save">Save draft</button>` : ""}
+            ${previewUrl ? html`<a href="${previewUrl}" target="_blank" rel="noopener">Preview draft</a>` : ""}
+            ${live?.slug && def.route ? html`<a href="${def.route.replace(":slug", live.slug)}" target="_blank" rel="noopener">View live</a>` : ""}
+            ${split ? html`<label class="focus-toggle"><input type="checkbox" id="focus" />Focus mode</label>` : ""}
+          </div>
+        </details>`
+            : ""
+        }
         </div>
       </div>
       ${split ? html`<label for="focus" class="button focus-exit">Exit focus</label>` : ""}

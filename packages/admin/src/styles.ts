@@ -230,8 +230,19 @@ pre { overflow:auto; max-height:70vh; padding:.75rem; background:var(--line); bo
 .back { font-size:.88rem; color:var(--muted); text-decoration:none; }
 .back:hover { color:var(--accent); }
 .meta { margin:0; display:flex; flex-wrap:wrap; gap:.6rem; align-items:center; color:var(--muted); font-size:.9rem; }
-.head-actions { display:flex; gap:.5rem; }
-.head-actions .button { display:inline-flex; align-items:center; gap:.4rem; }
+.page-menu { position:relative; }
+.page-menu summary { list-style:none; display:grid; place-items:center; width:2.75rem; height:2.75rem; border:1px solid var(--line-strong); border-radius:var(--radius-sm); background:var(--card); cursor:pointer; }
+.page-menu summary::-webkit-details-marker { display:none; }
+.page-menu summary:focus-visible { outline:3px solid var(--accent); }
+.burger, .burger::before, .burger::after { display:block; width:1.1rem; height:2px; border-radius:2px; background:var(--text); position:relative; }
+.burger::before, .burger::after { content:""; position:absolute; left:0; }
+.burger::before { top:-6px; } .burger::after { top:6px; }
+.page-menu[open] .burger { background:transparent; }
+.page-menu[open] .burger::before { top:0; transform:rotate(45deg); }
+.page-menu[open] .burger::after { top:0; transform:rotate(-45deg); }
+.page-menu-items { position:absolute; right:0; top:calc(100% + .35rem); z-index:20; min-width:13rem; display:flex; flex-direction:column; padding:.3rem; background:var(--card); border:1px solid var(--line-strong); border-radius:var(--radius-sm); box-shadow:0 8px 24px rgb(0 0 0 / .12); }
+.page-menu-items > a, .page-menu-items > button, .page-menu-items > label { display:block; width:100%; text-align:left; padding:.7rem .75rem; border:0; border-radius:6px; background:none; color:var(--text); font:inherit; font-weight:550; text-decoration:none; cursor:pointer; }
+.page-menu-items > :hover { background:var(--soft); }
 .editor { display:grid; grid-template-columns:minmax(0,1fr) 20rem; grid-template-rows:auto auto 1fr; gap:1.25rem; align-items:start; }
 .editor > .doc-form { display:contents; }
 .editor .main-fields { grid-column:1; grid-row:1 / span 3; }
@@ -248,10 +259,10 @@ pre { overflow:auto; max-height:70vh; padding:.75rem; background:var(--line); bo
   .editor .main-fields, .editor .form-actions, .editor .side-fields, .editor > .status-panel { grid-column:1; grid-row:auto; }
   .editor .main-fields { order:1; } .editor .form-actions { order:2; } .editor .side-fields { order:3; } .editor > .status-panel { order:4; }
 }
-.phone-save { display:none; }
 /* Focus: only the title and the text, centered. A checkbox, so no script is needed. */
 .focus-toggle input { position:absolute; opacity:0; width:1px; height:1px; }
 .focus-toggle:has(input:focus-visible) { outline:3px solid var(--accent); }
+body:has(#focus:checked) .page-menu[open] .page-menu-items { display:none; }
 .focus-exit { display:none; }
 body:has(#focus:checked) { padding-left:0; padding-bottom:0; }
 body:has(#focus:checked) .bar, body:has(#focus:checked) .tabbar, body:has(#focus:checked) .sections,
@@ -270,10 +281,8 @@ body:has(#focus:checked) .focus-exit { display:inline-flex; position:fixed; top:
   body:has(.editor) { padding-bottom:0; }
   body:has(.editor) .tabbar { display:none; }
   body:has(.editor) .bar { position:static; }
-  .phone-save { display:inline-flex; }
-  .edit-head { align-items:flex-start; margin-bottom:.9rem; }
+  .edit-head { align-items:flex-start; flex-wrap:nowrap; margin-bottom:.9rem; }
   .edit-head h1 { font-size:1.45rem; }
-  .head-actions { flex-wrap:wrap; }
   .editor { gap:.9rem; }
   .editor .card { padding:.9rem .8rem; border-radius:12px; }
   .main-fields .field:first-child input { font-size:1.1rem; }
