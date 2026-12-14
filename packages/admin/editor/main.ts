@@ -2,6 +2,7 @@ import { Editor } from "@tiptap/core";
 import { extensions } from "./extensions.ts";
 import { fitsEditor } from "./fits.ts";
 import { normalizeDoc } from "./normalize.ts";
+import { attachSlashMenu, slashItems } from "./slash.ts";
 import "./autosave.ts";
 import "./menu.ts";
 
@@ -164,6 +165,7 @@ function mount(box: HTMLTextAreaElement): void {
   }
   editor.on("transaction", sync);
   sync();
+  attachSlashMenu(editor, surface, slashItems(pickImage));
 
   // The Markdown box stays in the page but no longer submits; the editor's JSON does.
   box.removeAttribute("name");
