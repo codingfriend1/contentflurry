@@ -250,10 +250,18 @@ export class Renderer {
   }
 
   /** Render a document's latest draft (or live version) as it would look when published. Never cached. */
-  async renderPreview(documentId: string): Promise<RenderResult> {
+  /**
+   * Render a page with a draft in place of its published version. With `path`, any page of the
+   * site can be browsed that way (a draft menu shows on every page); without it, the draft's own
+   * page, or the home page for a document that has none.
+   */
+  async renderPreview(documentId: string, path?: string): Promise<RenderResult> {
     try {
       const doc = this.broker.get(previewPrincipal, documentId, { draft: true });
-      return await this.renderUncached(this.urlOf(doc) ?? "/", doc.locale, doc);
+      const at = path ?? this.urlOf(doc) ?? "/";
+      // A draft that was never published has no address to find it by: show it directly there.
+      const direct = at === this.urlOf(doc) || (!path && !this.urlOf(doc));
+      return await this.renderUncached(at, doc.locale, doc, this.theme, undefined, direct);
     } catch (err) {
       this.log?.error("Preview render failed", {
         documentId,
@@ -306,6 +314,7 @@ export class Renderer {
     preview?: Doc,
     theme = this.theme,
     searchFor?: string,
+    previewHere = true,
   ): Promise<RenderResult> {
     const tags = new Set<string>(["routes", "type:site"]);
     const toData = (doc: Doc) => {
@@ -334,12 +343,12 @@ export class Renderer {
       };
       layout = "search";
       status = 200;
-    } else if (preview && this.urlOf(preview)) {
+    } else if (preview && previewHere && this.urlOf(preview)) {
       source = preview;
       doc = toData(preview);
       layout = preview.type;
       status = 200;
-    } else if (preview) {
+    } else if (preview && previewHere && path === "/") {
       // Menus, site settings and other documents without a page of their own: show the home
       // page, with the draft swapped in wherever the theme reads it.
       layout = "home";
@@ -352,9 +361,10 @@ export class Renderer {
       if (match.kind === "redirect")
         return { status: match.status, location: match.to, tags: [...tags] };
       if (match.kind === "document") {
-        source = match.doc;
-        doc = toData(match.doc);
-        layout = match.doc.type;
+        const found = preview && match.doc.id === preview.id ? preview : match.doc;
+        source = found;
+        doc = toData(found);
+        layout = found.type;
         status = 200;
       } else if (path.length > 1 && path.endsWith("/")) {
         // Old sites often used a trailing slash; send it to the address without one.
