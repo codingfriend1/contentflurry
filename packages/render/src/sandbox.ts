@@ -197,10 +197,11 @@ function toSandboxError(dumped: unknown, deadline: number, kind: SandboxKind): S
     typeof dumped === "object" && dumped !== null && "message" in dumped
       ? String((dumped as { message: unknown }).message)
       : String(dumped);
+  // Memory first: on a busy machine a script can run out of memory after its deadline has passed.
+  if (/out of memory/i.test(message))
+    return new SandboxError("memory", `The ${kind} used too much memory.`);
   if (/interrupted/i.test(message) || Date.now() >= deadline) {
     return new SandboxError("timeout", `The ${kind} took too long.`);
   }
-  if (/out of memory/i.test(message))
-    return new SandboxError("memory", `The ${kind} used too much memory.`);
   return new SandboxError("error", message);
 }
