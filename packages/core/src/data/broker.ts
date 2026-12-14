@@ -113,6 +113,7 @@ export function uuidv7(now = Date.now()): string {
  */
 export class Broker {
   readonly types: Record<string, TypeDef>;
+  private readonly privateTypes: ReadonlySet<string>;
   readonly defaultLocale: string;
   private readonly db: DatabaseSync;
   private readonly mediaDir: string | undefined;
@@ -126,8 +127,14 @@ export class Broker {
     defaultLocale?: string;
     /** Where uploaded files are stored. Without it, media can be read but not added. */
     mediaDir?: string;
+    /**
+     * Types that hold people's personal data, such as a plugin's newsletter subscribers. AI agents
+     * can't touch them through their defaults or wildcards, only with a grant that names the type.
+     */
+    privateTypes?: readonly string[];
     clock?: () => Date;
   }) {
+    this.privateTypes = new Set(options.privateTypes ?? []);
     this.db = options.db;
     this.mediaDir = options.mediaDir;
     this.types = { ...builtInTypes, ...options.types };
@@ -624,8 +631,20 @@ export class Broker {
 
   // ---------- internals ----------
 
+  /** Whether an AI agent may see this type at all (see `privateTypes`). */
+  agentMaySee(p: Principal, type: string): boolean {
+    if (p.kind !== "agent" || !this.privateTypes.has(type)) return true;
+    return (p.grants ?? []).some((g) => g.startsWith("content:") && g.endsWith(`:${type}`));
+  }
+
   private require(p: Principal, permission: Permission, action: string, isOwner = false): void {
-    if (!can(p, permission, isOwner)) {
+    const [area, verb, target] = permission.split(":");
+    const privateForAgent =
+      p.kind === "agent" && area === "content" && target !== undefined && this.privateTypes.has(target);
+    const allowed = privateForAgent
+      ? (p.grants ?? []).includes(`content:${verb}:${target}`)
+      : can(p, permission, isOwner);
+    if (!allowed) {
       throw new ContentFlurryError("CF-AUTH001", { principal: p.name, action, permission });
     }
   }
