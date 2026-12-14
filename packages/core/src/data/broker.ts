@@ -908,6 +908,73 @@ export class Broker {
     return rows.map((r) => this.load(r.id, options.drafts ? "head" : "published"));
   }
 
+  /**
+   * A page of documents for the admin's lists: drafts included, searched by title or slug,
+   * filtered by where they stand, newest change first unless sorted otherwise.
+   */
+  browse(
+    p: Principal,
+    type: string,
+    options: {
+      search?: string;
+      status?: "draft" | "live" | "changes" | "scheduled" | "unpublished";
+      sort?: "updated" | "created" | "title";
+      page?: number;
+      pageSize?: number;
+      locale?: string;
+    } = {},
+  ): { docs: Doc[]; total: number; scheduled: Set<string> } {
+    const def = this.typeDef(type);
+    this.require(p, `content:readDrafts:${type}`, `see ${type} drafts`);
+    const titleField = def.title ?? "title";
+    const head = "COALESCE(d.draft_version_id, d.published_version_id)";
+    const clauses = ["d.type = ?", "d.locale = ?", "d.deleted_at IS NULL", `${head} IS NOT NULL`];
+    const params: (string | number)[] = [type, options.locale ?? this.defaultLocale];
+    const search = options.search?.trim();
+    if (search) {
+      const like = `%${search.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
+      clauses.push(`(json_extract(v.data, ?) LIKE ? ESCAPE '\\' OR d.slug LIKE ? ESCAPE '\\')`);
+      params.push(`$.${titleField}`, like, like);
+    }
+    const scheduledIds = "SELECT document_id FROM schedules";
+    switch (options.status) {
+      case "draft":
+        clauses.push("d.published_version_id IS NULL", `d.id NOT IN (${scheduledIds})`);
+        break;
+      case "live":
+        clauses.push("d.published_version_id IS NOT NULL AND d.draft_version_id IS NULL");
+        break;
+      case "changes":
+        clauses.push("d.published_version_id IS NOT NULL AND d.draft_version_id IS NOT NULL");
+        break;
+      case "scheduled":
+        clauses.push(`d.id IN (${scheduledIds})`);
+        break;
+      case "unpublished":
+        clauses.push("d.status = 'archived'");
+        break;
+    }
+    const order =
+      options.sort === "title"
+        ? `lower(json_extract(v.data, '$.${titleField.replace(/[^\w]/g, "")}')) ASC, d.id`
+        : options.sort === "created"
+          ? "d.created_at DESC, d.id"
+          : "d.updated_at DESC, d.id";
+    const pageSize = Math.min(Math.max(options.pageSize ?? 50, 1), 200);
+    const pageNo = Math.max(options.page ?? 1, 1);
+    const from = `FROM documents d JOIN versions v ON v.id = ${head} WHERE ${clauses.join(" AND ")}`;
+    const total = (this.db.prepare(`SELECT count(*) AS n ${from}`).get(...params) as { n: number }).n;
+    const rows = this.db
+      .prepare(`SELECT d.id ${from} ORDER BY ${order} LIMIT ${pageSize} OFFSET ${(pageNo - 1) * pageSize}`)
+      .all(...params) as { id: string }[];
+    const scheduled = new Set(
+      (this.db.prepare(`${scheduledIds} WHERE document_id IN (SELECT value FROM json_each(?))`).all(
+        JSON.stringify(rows.map((r) => r.id)),
+      ) as { document_id: string }[]).map((r) => r.document_id),
+    );
+    return { docs: rows.map((r) => this.load(r.id, "head")), total, scheduled };
+  }
+
   bySlug(p: Principal, type: string, slug: string, locale?: string): Doc | null {
     return this.query(p, type, { where: { slug }, limit: 1, ...(locale ? { locale } : {}) })[0] ?? null;
   }
