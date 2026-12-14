@@ -278,20 +278,23 @@ body:has(#focus:checked) .rt-content { font-size:1.12rem; line-height:1.75; min-
    plain buttons, and settings in a panel that slides in from the right. Checkbox, so no script. */
 .sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
 main:has(> .writer) { max-width:none; padding-top:0; }
-.writer-bar { position:sticky; top:0; z-index:8; display:flex; align-items:center; gap:.75rem; margin:0 -2.5rem 1.5rem; padding:.7rem 2.5rem; background:color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter:blur(6px); border-bottom:1px solid var(--line); }
-.writer-bar .back { color:var(--muted); text-decoration:none; font-weight:550; }
-.writer-actions { margin-left:auto; display:flex; align-items:center; gap:.5rem; }
-.writer-actions .button, .writer-actions button { display:inline-flex; align-items:center; gap:.4rem; }
+/* One column width for the bar and every tab, so buttons, tabs and text share the same edges. */
+.writer { --col:46rem; --ctl:2.5rem; }
+.writer-bar { position:sticky; top:0; z-index:8; margin:0 -2.5rem 2rem; padding:.9rem 2.5rem; background:color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter:blur(6px); border-bottom:1px solid var(--line); }
+.writer-bar-inner { max-width:var(--col); margin:0 auto; display:grid; grid-template-columns:1fr auto; grid-template-areas:"back back" "tabs actions"; align-items:center; row-gap:.6rem; column-gap:1rem; }
+.writer-bar .back { grid-area:back; justify-self:start; color:var(--muted); text-decoration:none; font-weight:550; font-size:.9rem; }
+.writer-bar .back:hover { color:var(--text); }
+.writer-actions { grid-area:actions; display:flex; align-items:center; gap:.5rem; }
+.writer-actions .button, .writer-actions button { display:inline-flex; align-items:center; justify-content:center; height:var(--ctl); padding:0 1rem; margin:0; }
 .tab-radio { position:absolute; opacity:0; width:1px; height:1px; }
-.writer-tabs { display:flex; gap:.25rem; margin:0 auto; padding:.25rem; border:1px solid var(--line); border-radius:999px; background:var(--card); }
-.writer-tabs label { display:inline-flex; align-items:center; gap:.4rem; padding:.45rem 1.1rem; border-radius:999px; font-weight:600; color:var(--muted); cursor:pointer; white-space:nowrap; }
+.writer-tabs { grid-area:tabs; justify-self:start; display:flex; gap:.2rem; height:var(--ctl); padding:.2rem; border:1px solid var(--line-strong); border-radius:var(--radius-sm); background:var(--card); }
+.writer-tabs label { display:inline-flex; align-items:center; gap:.4rem; padding:0 .95rem; border-radius:6px; font-weight:600; color:var(--muted); cursor:pointer; white-space:nowrap; }
 .writer-tabs label:hover { color:var(--text); }
 .writer-tabs .badge { font-size:.72rem; }
 #tab-write:checked ~ .writer-bar label[for="tab-write"], #tab-details:checked ~ .writer-bar label[for="tab-details"], #tab-publish:checked ~ .writer-bar label[for="tab-publish"] { background:var(--accent-soft); color:var(--accent); }
 #tab-write:focus-visible ~ .writer-bar label[for="tab-write"], #tab-details:focus-visible ~ .writer-bar label[for="tab-details"], #tab-publish:focus-visible ~ .writer-bar label[for="tab-publish"] { outline:3px solid var(--accent); }
-.pane { display:none; max-width:46rem; margin:0 auto; }
+.pane { display:none; max-width:var(--col); margin:0 auto; }
 #tab-write:checked ~ .pane-write, #tab-details:checked ~ .pane-details, #tab-publish:checked ~ .pane-publish { display:block; }
-.pane-details, .pane-publish { max-width:40rem; }
 .pane .settings-section:first-child { border-top:0; padding-top:0; }
 .excerpt-input { width:100%; }
 .publish-state { font-size:1.05rem; line-height:1.55; }
@@ -314,10 +317,12 @@ main:has(> .writer) { max-width:none; padding-top:0; }
 body:has(#focus:checked) .writer-bar, body:has(#focus:checked) .title-input, body:has(#focus:checked) .sr-only { display:none; }
 body:has(#focus:checked) .writing .rt-toolbar { top:3rem; }
 @media (max-width: 50rem) {
-  .writer-bar { margin:0 -.9rem 1rem; padding:.55rem .9rem; flex-wrap:wrap; row-gap:.5rem; }
+  .writer-bar { margin:0 -.9rem 1.1rem; padding:.6rem .9rem; }
+  .writer-bar-inner { grid-template-columns:auto 1fr; grid-template-areas:"back actions" "tabs tabs"; }
+  .writer-actions { justify-self:end; }
   .writer-actions { gap:.4rem; }
-  .writer-actions .button, .writer-actions button { min-height:2.6rem; padding:.4rem .75rem; }
-  .writer-tabs { order:3; width:100%; justify-content:space-between; }
+  .writer-actions .button, .writer-actions button { padding:0 .7rem; }
+  .writer-tabs { justify-self:stretch; }
   .writer-tabs label { flex:1; justify-content:center; padding:.55rem .5rem; }
   .writer-tabs .badge { display:none; }
   .title-input { font-size:1.75rem; }

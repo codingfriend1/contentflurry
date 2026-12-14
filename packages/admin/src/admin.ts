@@ -1981,7 +1981,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       <input type="hidden" name="_id" value="${doc?.id ?? ""}" />
       <input type="hidden" name="_version" value="${doc?.versionId ?? ""}" />
       ${tab("write", true)}${tab("details")}${tab("publish")}
-      <div class="writer-bar">
+      <div class="writer-bar"><div class="writer-bar-inner">
         ${back ? html`<a class="back" href="${back.href}">← ${back.label}</a>` : ""}
         <nav class="writer-tabs" aria-label="Edit sections">
           <label for="tab-write">Write</label>
@@ -1993,7 +1993,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           <button name="_then" value="save">Save draft</button>
           <button name="_then" value="publish" class="primary">${doc?.publishedVersionId ? "Update" : "Publish"}</button>
         </span>
-      </div>
+      </div></div>
       <div class="pane pane-write">
         ${
           titleName && titleField
