@@ -11,6 +11,7 @@ import {
 import { routeParams } from "@contentflurry/schema";
 import { createFetcher, type Fetcher } from "./fetch.ts";
 import { htmlToDoc, htmlToText, imageSources } from "./html.ts";
+import { type MenuItem, parseMainMenu } from "./menu.ts";
 
 export interface ImportOptions {
   /** Publish what is published on the old site. Without it everything arrives as drafts. */
@@ -428,12 +429,60 @@ export async function importWordPress(
     }
   }
 
+  // ---- The main menu, from the home page. Imported once; after that it's the owner's to edit.
+  if (!done.has("menu:main")) {
+    try {
+      const res = await get(`${root}/`, { maxBytes: 2 * 1024 * 1024 });
+      const menu = res.status === 200 ? parseMainMenu(new TextDecoder().decode(res.bytes)) : null;
+      if (
+        menu &&
+        !broker.query(p, "navigation", { where: { slug: "main" }, drafts: true, limit: 1 }).length
+      ) {
+        const local = (item: MenuItem): MenuItem => {
+          const out: MenuItem = { label: item.label };
+          if (item.url) out.url = menuTarget(item.url);
+          if (item.children) out.children = item.children.map(local);
+          return out;
+        };
+        const nav = broker.createDraft(p, "navigation", {
+          name: "Main menu",
+          slug: "main",
+          items: menu.map(local),
+        });
+        remember("menu:main", nav.id);
+        if (options.publish) broker.publish(p, nav.id);
+        say("Imported the main menu.");
+      }
+    } catch (err) {
+      notes.add(
+        `The main menu couldn't be imported: ${isContentFlurryError(err) ? err.message : String(err)}`,
+      );
+    }
+  }
+  /** A menu link on the old site, as an address on this one. */
+  function menuTarget(href: string): string {
+    let path: string | null;
+    try {
+      path = oldPath(new URL(href, `${root}/`).toString());
+    } catch {
+      return href;
+    }
+    if (path === null) return href;
+    for (const candidate of [path, path.replace(/\/+$/, "") || "/"]) {
+      const match = broker.resolvePath(p, candidate);
+      if (match.kind === "redirect") return match.to;
+      if (match.kind === "document") return candidate;
+    }
+    if (path !== "/") notes.add(`The menu links to ${path}, which isn't on this site yet.`);
+    return path;
+  }
+
   if (!options.publish && created.length) {
     notes.add(
       "Everything arrived as drafts. Publish them from the admin when you're happy with them.",
     );
   }
-  notes.add("Comments, menus, widgets, plugins and user accounts aren't imported.");
+  notes.add("Comments, widgets, plugins and user accounts aren't imported.");
   report.notes = [...notes].slice(0, 100);
   options.log?.info("WordPress import finished", {
     source,

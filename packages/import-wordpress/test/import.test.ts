@@ -97,6 +97,16 @@ function fakeWordPress(extraPost = false): { fetcher: Fetcher; requests: string[
   const files: Record<string, Uint8Array> = {
     "/wp-content/uploads/2024/01/coin.jpg": jpeg,
     "/wp-content/uploads/extra.png": png,
+    "/": new TextEncoder().encode(`<html><body><header>
+      <nav class="footer-links" aria-label="Social"><ul><li><a href="https://social.example/">Social</a></li></ul></nav>
+      <nav id="site-nav" aria-label="Main"><ul>
+        <li class="has-sub"><details><summary>Articles</summary><ul>
+          <li><a href="${site}/articles/on-grace/">On grace <span class="count">4</span></a></li>
+          <li><a href="${site}/articles/missing/">Gone</a></li>
+        </ul></details></li>
+        <li><a href="${site}/about/">About <span class="screen-reader-text">me</span></a></li>
+        <li><a href="https://elsewhere.example/shop">Shop &amp; more</a></li>
+      </ul></nav></header></body></html>`),
   };
   const requests: string[] = [];
   const fetcher: Fetcher = async (raw) => {
@@ -252,5 +262,39 @@ describe("WordPress import", () => {
     await expect(
       importWordPress(broker, agent, site, { fetcher: fakeWordPress().fetcher }),
     ).rejects.toThrow(/not allowed/);
+  });
+
+  it("imports the main menu from the home page once, with dropdowns and new addresses", async () => {
+    const report = await importWordPress(broker, owner, site, {
+      fetcher: fakeWordPress().fetcher,
+      publish: true,
+    });
+    const nav = broker.bySlug(owner, "navigation", "main");
+    expect(nav?.data.items).toEqual([
+      {
+        label: "Articles",
+        children: [
+          { label: "On grace", url: "/blog/on-grace" },
+          { label: "Gone", url: "/articles/missing/" },
+        ],
+      },
+      { label: "About", url: "/about" },
+      { label: "Shop & more", url: "https://elsewhere.example/shop" },
+    ]);
+    expect(report.notes.some((n) => n.includes("/articles/missing/"))).toBe(true);
+
+    // The owner's edits survive another import.
+    const edited = broker.updateDraft(
+      owner,
+      String(nav?.id),
+      { items: [{ label: "Home", url: "/" }] },
+      { baseVersionId: String(nav?.versionId) },
+    );
+    broker.publish(owner, edited.id);
+    await importWordPress(broker, owner, site, { fetcher: fakeWordPress().fetcher, publish: true });
+    expect(broker.query(owner, "navigation", { limit: 5 })).toHaveLength(1);
+    expect(broker.bySlug(owner, "navigation", "main")?.data.items).toEqual([
+      { label: "Home", url: "/" },
+    ]);
   });
 });
