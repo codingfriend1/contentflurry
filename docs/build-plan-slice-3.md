@@ -39,7 +39,7 @@ Accessibility is checked in every step (keyboard, screen reader labels, contrast
 
 - **Passkey-first, with email codes as the backup** (owner, 2026-12-14).
 - **Passkey library (step 7).** [`@simplewebauthn/server`](https://github.com/MasterKale/SimpleWebAuthn) 14.2.0, MIT, the most widely used WebAuthn library for Node; about 0.9 MB. Writing WebAuthn verification ourselves isn't worth the security risk.
-- **Email library (step 7).** [`nodemailer`](https://github.com/nodemailer/nodemailer) 10.6.7, MIT-0, no dependencies, about 1.9 MB, the standard SMTP client for Node. Needed to send codes and invites. Needs the owner's approval as a runtime dependency.
+- **Email library (step 7).** [`nodemailer`](https://github.com/nodemailer/nodemailer) 10.6.7, MIT-0, no dependencies, about 1.9 MB, the standard SMTP client for Node. Needed to send codes and invites. Both libraries approved by the owner over Better Auth, which would bring its own user and session tables outside the broker.
 - **Invites** are links the owner can copy and send themselves, or emailed once SMTP is set up.
 - **Until SMTP is set up**, email codes can't be sent: the settings page says so, and people without a passkey need a new invite from the owner.
 
