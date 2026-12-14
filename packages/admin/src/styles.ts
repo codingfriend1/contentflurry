@@ -41,4 +41,12 @@ form.inline { display:inline; }
 .warning { color:var(--warn); }
 fieldset { border:1px solid var(--line); border-radius:8px; }
 :focus-visible { outline:3px solid var(--accent); outline-offset:2px; }
+.tabs { display:flex; flex-wrap:wrap; gap:.5rem 1rem; align-items:center; margin-bottom:1rem; }
+.tabs a[aria-current] { font-weight:700; }
+.tabs input { width:16rem; }
+.compare { display:grid; grid-template-columns:1fr 1fr; gap:1rem; }
+.compare figure { margin:0; }
+.compare figcaption { font-size:.85rem; margin-bottom:.4rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.compare iframe { width:100%; height:78vh; border:1px solid var(--line); border-radius:8px; background:#fff; }
+main:has(.compare) { max-width:none; }
 `;

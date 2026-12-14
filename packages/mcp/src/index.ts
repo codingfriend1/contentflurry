@@ -1,2 +1,2 @@
-export type { McpContext } from "./server.ts";
-export { createMcpServer } from "./server.ts";
+export type { AdminPage, McpContext } from "./server.ts";
+export { adminPages, createMcpServer } from "./server.ts";

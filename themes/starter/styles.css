@@ -65,3 +65,4 @@ blockquote { border-left: 3px solid var(--color-border); margin-left: 0; padding
 .footnote-backref {
   text-decoration: none;
 }
+.cover { display: block; max-width: 100%; height: auto; margin: 1rem 0; }

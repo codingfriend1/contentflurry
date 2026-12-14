@@ -1,0 +1,175 @@
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Broker, openDatabase, type Principal } from "@contentflurry/core";
+import { beforeEach, describe, expect, it } from "vitest";
+import {
+  describePermission,
+  loadPlugin,
+  maxFailures,
+  PluginHost,
+  pluginTypes,
+} from "../src/index.ts";
+
+const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", role: "owner" };
+
+function pluginDir(source: string): string {
+  const dir = mkdtempSync(join(tmpdir(), "cf-plugin-"));
+  writeFileSync(join(dir, "plugin.ts"), source);
+  return dir;
+}
+
+const manifest = (body: string, extra = "") => `
+import { definePlugin, f, type } from "@contentflurry/plugin-sdk";
+${extra}
+export default definePlugin({
+  name: "probe",
+  version: "1.0.0",
+  description: "Tests the sandbox.",
+  permissions: ["content:read:post"],
+  types: { probe_note: type.collection({ fields: { text: f.text() } }) },
+  handlers: { run: async (input, ctx) => { ${body} } },
+});
+`;
+
+async function host(body: string, extra = "") {
+  const plugin = await loadPlugin(pluginDir(manifest(body, extra)));
+  const broker = new Broker({ db: openDatabase(":memory:"), types: pluginTypes([plugin]) });
+  const h = new PluginHost({ broker, plugins: [plugin], limits: { timeoutMs: 300 } });
+  broker.approvePlugin(owner, "probe", ["content:read:post"]);
+  return { broker, h };
+}
+
+describe("plugin loading", () => {
+  it("reads the manifest and describes permissions plainly", async () => {
+    const p = await loadPlugin(pluginDir(manifest("return 1;")));
+    expect(p.info).toMatchObject({
+      name: "probe",
+      permissions: ["content:read:post"],
+      handlers: ["run"],
+    });
+    expect(Object.keys(p.info.types)).toEqual(["probe_note"]);
+    expect(describePermission("content:read:post")).toBe("Read your posts (published)");
+    expect(describePermission("email:send")).toBe("Send email to you, the site owner");
+  });
+
+  it.each([
+    // Each import is used, or the compiler would drop it.
+    ["node:fs", 'import fs from "node:fs"; globalThis.x = fs;'],
+    ["preact", 'import { h } from "preact"; globalThis.x = h;'],
+    ["a file outside", 'import x from "../../etc/passwd"; globalThis.x = x;'],
+  ])("refuses a plugin that imports %s", async (_, line) => {
+    await expect(loadPlugin(pluginDir(manifest("return 1;", line)))).rejects.toThrow(
+      /CF-PLG001|can't be loaded/,
+    );
+  });
+
+  it("refuses permissions it can't offer yet and types outside its namespace", async () => {
+    const net = manifest("return 1;").replace('"content:read:post"', '"net:evil.example"');
+    await expect(loadPlugin(pluginDir(net))).rejects.toThrow(/net:evil.example/);
+    const type = manifest("return 1;").replace("probe_note", "post");
+    await expect(loadPlugin(pluginDir(type))).rejects.toThrow(/must start with "probe_"/);
+  });
+});
+
+describe("plugin sandbox", () => {
+  let broker: Broker;
+  beforeEach(() => {
+    broker = new Broker({ db: openDatabase(":memory:") });
+  });
+
+  it("does nothing until the owner approves it, and again when it asks for more", async () => {
+    const plugin = await loadPlugin(pluginDir(manifest("return 1;")));
+    const h = new PluginHost({ broker, plugins: [plugin] });
+    await expect(h.call("probe", "run", null)).rejects.toThrow(/waiting for your approval/);
+    broker.approvePlugin(owner, "probe", []);
+    await expect(h.call("probe", "run", null)).rejects.toThrow(/waiting for your approval/);
+    broker.approvePlugin(owner, "probe", ["content:read:post"]);
+    expect(await h.call("probe", "run", null)).toBe(1);
+  });
+
+  it("has no network, filesystem, process or clock", async () => {
+    const { h } = await host(
+      "return [typeof fetch, typeof process, typeof require, typeof XMLHttpRequest, typeof setTimeout];",
+    );
+    expect(await h.call("probe", "run", null)).toEqual(Array(5).fill("undefined"));
+  });
+
+  it("can only do what was approved, plus its own types", async () => {
+    const { broker, h } = await host(`
+      if (input === "own") return ctx.create("probe_note", { text: "hi" }).type;
+      if (input === "post") return ctx.create("post", { title: "Spam", slug: "spam" });
+      if (input === "drafts") return ctx.query("post", { drafts: true });
+      if (input === "email") return ctx.emailOwner("Hi", "There");
+      return ctx.query("post").map((p) => p.data.title);
+    `);
+    const post = broker.createDraft(owner, "post", { title: "Hello", slug: "hello" });
+    broker.publish(owner, post.id);
+    broker.createDraft(owner, "post", { title: "Secret", slug: "secret" });
+    expect(await h.call("probe", "run", "read")).toEqual(["Hello"]);
+    expect(await h.call("probe", "run", "own")).toBe("probe_note");
+    await expect(h.call("probe", "run", "post")).rejects.toThrow(/permission|not allowed|can't/i);
+    await expect(h.call("probe", "run", "drafts")).rejects.toThrow(/permission|not allowed|can't/i);
+    expect(
+      broker.query(owner, "post", { drafts: true, limit: 10 }).map((d) => d.data.title),
+    ).not.toContain("Spam");
+  });
+
+  it("emails only the owner, and only with email:send", async () => {
+    const plugin = await loadPlugin(
+      pluginDir(
+        manifest('ctx.emailOwner("New signup", "a@b.example"); return null;').replace(
+          '["content:read:post"]',
+          '["email:send"]',
+        ),
+      ),
+    );
+    const h = new PluginHost({ broker, plugins: [plugin] });
+    broker.approvePlugin(owner, "probe", ["email:send"]);
+    await h.call("probe", "run", null);
+    expect(h.outbox[0]).toMatchObject({ plugin: "probe", subject: "New signup" });
+  });
+
+  it("stops runaway code and turns a plugin off after repeated failures", async () => {
+    const { broker, h } = await host("for (;;) {}");
+    for (let i = 0; i < maxFailures; i++) {
+      await expect(h.call("probe", "run", null)).rejects.toThrow(/took too long/);
+    }
+    expect(broker.pluginState("probe")).toMatchObject({ status: "disabled" });
+    await expect(h.call("probe", "run", null)).rejects.toThrow(/failed 3 times/);
+    expect(broker.auditLog(owner).some((e) => e.action === "plugin.disable")).toBe(true);
+  });
+
+  it("keeps no state between calls", async () => {
+    const { h } = await host("globalThis.n = (globalThis.n ?? 0) + 1; return globalThis.n;");
+    expect(await h.call("probe", "run", null)).toBe(1);
+    expect(await h.call("probe", "run", null)).toBe(1);
+  });
+
+  it("can't reach the host's own objects through the call bridge", async () => {
+    const { h } = await host(
+      'return [typeof __cf_call === "function" ? "bridge" : "none", Object.keys(globalThis).filter((k) => k.startsWith("__")).sort()];',
+    );
+    const [bridge] = (await h.call("probe", "run", null)) as [string];
+    expect(bridge).toBe("bridge");
+    await expect(
+      (await host('return __cf_call("constructor", "null");')).h.call("probe", "run", null),
+    ).resolves.toContain("Unknown host function");
+  });
+});
+
+describe("plugin folders", () => {
+  it("compiles helper files next to plugin.ts", async () => {
+    const dir = pluginDir(
+      manifest("return helper();", 'import { helper } from "./lib/helper.ts";'),
+    );
+    mkdirSync(join(dir, "lib"));
+    writeFileSync(join(dir, "lib/helper.ts"), 'export const helper = (): string => "from helper";');
+    const plugin = await loadPlugin(dir);
+    const broker = new Broker({ db: openDatabase(":memory:"), types: pluginTypes([plugin]) });
+    broker.approvePlugin(owner, "probe", ["content:read:post"]);
+    expect(await new PluginHost({ broker, plugins: [plugin] }).call("probe", "run", null)).toBe(
+      "from helper",
+    );
+  });
+});

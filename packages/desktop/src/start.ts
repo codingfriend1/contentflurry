@@ -14,7 +14,7 @@ import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 const starterConfig = `// Your ContentFlurry site. Claude can add content types here when you ask for them.
 export default {
   site: { defaultLocale: "en", locales: ["en"] },
-  theme: "@contentflurry/theme-starter",
+  theme: "@contentflurry/theme-editorial",
   plugins: [],
   types: {},
 };
@@ -86,9 +86,10 @@ export async function startDesktop(
     secret: site.secret,
     agent: { id: desktopAgentId, kind: "agent", name: "Claude (desktop app)" },
     // The sign-in link goes straight to the browser; the model never sees it.
-    openAdmin: async () => {
-      open(createLoginLink(site.secret, siteUrl));
-      return `Opened the admin at ${siteUrl}/admin in the owner's browser.`;
+    openAdmin: async (page) => {
+      const path = page === "home" ? "/admin" : `/admin/${page}`;
+      open(createLoginLink(site.secret, siteUrl, Date.now(), path));
+      return `Opened ${siteUrl}${path} in the owner's browser.`;
     },
   });
   await mcp.connect(transport);

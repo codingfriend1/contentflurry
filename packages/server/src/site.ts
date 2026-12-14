@@ -1,16 +1,20 @@
 import { mkdirSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { mountAdmin } from "@contentflurry/admin";
 import {
   Broker,
   checkToken,
+  designCss,
   type Env,
   ensureSecret,
   type Logger,
   loadConfig,
   openDatabase,
+  type Principal,
 } from "@contentflurry/core";
+import { type LoadedPlugin, loadPlugin, PluginHost, pluginTypes } from "@contentflurry/plugins";
 import { loadTheme, Renderer } from "@contentflurry/render";
 import { Hono } from "hono";
 
@@ -22,12 +26,13 @@ export interface Site {
   renderer: Renderer;
   secret: string;
   dataDir: string;
+  plugins: PluginHost;
 }
 
 // No third-party requests by default (invariant 10); themes can widen this later through their manifest.
 const publicHeaders: Record<string, string> = {
   "Content-Security-Policy":
-    "default-src 'self'; img-src 'self' https: data:; media-src 'self' https:; frame-src https:; object-src 'none'; base-uri 'self'",
+    "default-src 'self'; img-src 'self' https: data:; media-src 'self' https:; frame-src https:; object-src 'none'; base-uri 'self'; form-action 'self'",
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "strict-origin-when-cross-origin",
 };
@@ -37,6 +42,20 @@ export function themeDir(siteDir: string, theme: string): string {
   return dirname(require.resolve(`${theme}/package.json`));
 }
 
+const designPrincipal: Principal = {
+  id: "system:design",
+  kind: "system",
+  name: "Design settings",
+  grants: ["content:read:design"],
+};
+
+const mediaPrincipal: Principal = {
+  id: "system:media",
+  kind: "system",
+  name: "Image server",
+  grants: ["media:read"],
+};
+
 /** The agent identity Claude acts as from the desktop app; the owner manages its permissions in the admin. */
 export const desktopAgentId = "agent:claude-desktop";
 
@@ -44,12 +63,31 @@ export async function createSite(siteDir: string, env: Env, log: Logger): Promis
   const config = await loadConfig(siteDir);
   const dataDir = resolve(siteDir, env.dataDir);
   mkdirSync(dataDir, { recursive: true });
+  // A plugin that won't load is reported and skipped; the site still starts (invariant 8).
+  const loaded: LoadedPlugin[] = [];
+  const pluginErrors: string[] = [];
+  for (const entry of config.plugins) {
+    try {
+      loaded.push(await loadPlugin(resolve(siteDir, entry)));
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      pluginErrors.push(message);
+      log.error("Plugin not loaded", { plugin: entry, error: message });
+    }
+  }
   const broker = new Broker({
     db: openDatabase(join(dataDir, "site.db")),
-    types: config.types,
+    types: { ...pluginTypes(loaded), ...config.types },
     defaultLocale: config.site.defaultLocale,
+    mediaDir: join(dataDir, "media"),
   });
-  const renderer = new Renderer({ broker, theme: loadTheme(themeDir(siteDir, config.theme)), log });
+  const plugins = new PluginHost({ broker, plugins: loaded, log });
+  const renderer = new Renderer({
+    broker,
+    theme: loadTheme(themeDir(siteDir, config.theme)),
+    log,
+    slots: (slot) => plugins.renderSlot(slot),
+  });
 
   const secret = ensureSecret(dataDir, env.secret);
   const app = new Hono();
@@ -68,13 +106,93 @@ export async function createSite(siteDir: string, env: Env, log: Logger): Promis
       "Referrer-Policy": "no-referrer",
     });
   });
-  mountAdmin(app, { broker, secret, agentId: desktopAgentId });
+  mountAdmin(app, { broker, secret, agentId: desktopAgentId, plugins, pluginErrors });
+  // Plugin routes: forms on the site post here. Only same-site posts, small bodies and a few a minute
+  // per visitor; the plugin gets the form fields and nothing about the visitor.
+  const recent = new Map<string, number[]>();
+  app.post("/_p/:plugin/:route", async (c) => {
+    const name = c.req.param("plugin");
+    const route = c.req.param("route");
+    const handler = plugins.routeHandler(name, route);
+    if (!handler || !plugins.isActive(name)) return c.notFound();
+    const origin = c.req.header("origin") ?? c.req.header("referer") ?? "";
+    let sameSite = false;
+    try {
+      sameSite = new URL(origin).host === c.req.header("host");
+    } catch {}
+    if (!sameSite) return c.text("This form must be sent from the site itself.", 403);
+    if (Number(c.req.header("content-length") ?? 0) > 10_000)
+      return c.text("That's too much to send.", 413);
+    const visitor = `${name}:${c.req.header("x-forwarded-for") ?? "local"}`;
+    const now = Date.now();
+    const times = (recent.get(visitor) ?? []).filter((t) => now - t < 60_000);
+    if (times.length >= 10)
+      return c.text("Too many tries. Please wait a minute and try again.", 429);
+    recent.set(visitor, [...times, now]);
+    const body = await c.req.parseBody();
+    const form: Record<string, string> = {};
+    for (const [k, v] of Object.entries(body))
+      if (typeof v === "string") form[k] = v.slice(0, 2000);
+    let result: unknown;
+    try {
+      result = await plugins.call(name, handler, { route, form });
+    } catch {
+      return c.html(
+        messagePage("Sorry, that didn't work. Please try again later.", "/"),
+        500,
+        publicHeaders,
+      );
+    }
+    const r = (result ?? {}) as { redirect?: unknown; message?: unknown; back?: unknown };
+    const isPath = (v: unknown): v is string => typeof v === "string" && /^\/(?!\/)/.test(v);
+    if (isPath(r.redirect)) return c.redirect(r.redirect, 303);
+    const back = isPath(r.back) ? r.back : sameSitePath(origin);
+    return c.html(
+      messagePage(typeof r.message === "string" ? r.message : "Done.", back),
+      200,
+      publicHeaders,
+    );
+  });
+
   app.get("/_theme/styles.css", (c) =>
     c.body(renderer.css, 200, {
       "Content-Type": "text/css; charset=utf-8",
       "Cache-Control": "no-cache",
     }),
   );
+  // The owner's design settings, as CSS variables that override the theme's defaults.
+  app.get("/_theme/tokens.css", (c) => {
+    const design = broker.query(designPrincipal, "design", { limit: 1 })[0];
+    return c.body(designCss(design?.data), 200, {
+      "Content-Type": "text/css; charset=utf-8",
+      "Cache-Control": "no-cache",
+    });
+  });
+  app.get("/_theme/fonts/:name", (c) => {
+    const font = renderer.font(c.req.param("name"));
+    if (!font) return c.notFound();
+    return c.body(new Uint8Array(font), 200, {
+      "Content-Type": "font/woff2",
+      "Cache-Control": "public, max-age=86400",
+      "X-Content-Type-Options": "nosniff",
+    });
+  });
+  app.get("/media/:id/:name", async (c) => {
+    let file: { path: string; mime: string; filename: string };
+    try {
+      file = broker.mediaFile(mediaPrincipal, c.req.param("id"));
+    } catch {
+      return c.notFound();
+    }
+    if (file.filename !== c.req.param("name")) return c.notFound();
+    return c.body(await readFile(file.path), 200, {
+      "Content-Type": file.mime,
+      // A media id always names the same bytes, so browsers may keep it forever.
+      "Cache-Control": "public, max-age=31536000, immutable",
+      "X-Content-Type-Options": "nosniff",
+      "Content-Security-Policy": "default-src 'none'; sandbox",
+    });
+  });
   app.get("*", async (c) => {
     const result = await renderer.render(new URL(c.req.url).pathname);
     if (result.location) return c.redirect(result.location, result.status as 301);
@@ -83,5 +201,26 @@ export async function createSite(siteDir: string, env: Env, log: Logger): Promis
       "Content-Type": "text/html; charset=utf-8",
     });
   });
-  return { app, broker, renderer, secret, dataDir };
+  return { app, broker, renderer, secret, dataDir, plugins };
+}
+
+const escapeHtml = (s: string) =>
+  s
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+
+function sameSitePath(url: string): string {
+  try {
+    const u = new URL(url);
+    return u.pathname + u.search;
+  } catch {
+    return "/";
+  }
+}
+
+// A plain page for a plugin's reply, written by core so the plugin can't add markup to it.
+function messagePage(message: string, back: string): string {
+  return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(message.slice(0, 80))}</title><link rel="stylesheet" href="/_theme/styles.css"><body><main class="wrap narrow" style="padding:4rem 1.25rem"><p>${escapeHtml(message.slice(0, 500))}</p><p><a href="${escapeHtml(back)}">Go back</a></p></main></body></html>`;
 }

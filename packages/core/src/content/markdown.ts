@@ -66,6 +66,43 @@ export function normalizeInline(nodes: PMNode[]): PMNode[] {
   return out;
 }
 
+/**
+ * Turn bare web addresses in text into links, exactly as the Markdown parser would. Content from
+ * elsewhere (an import) goes through this so that saving it as Markdown doesn't change it.
+ */
+export function linkifyInline(nodes: PMNode[]): PMNode[] {
+  return nodes.flatMap((node) => {
+    const text = node.text ?? "";
+    const marks = node.marks ?? [];
+    if (
+      node.type !== "text" ||
+      marks.some((m) => m.type === "link" || m.type === "code") ||
+      !md.linkify.test(text)
+    ) {
+      return [node];
+    }
+    const out: PMNode[] = [];
+    let last = 0;
+    const piece = (t: string, extra: PMMark[] = []) => {
+      if (!t) return;
+      const all = [...extra, ...marks];
+      out.push(all.length ? { type: "text", text: t, marks: all } : { type: "text", text: t });
+    };
+    for (const match of md.linkify.match(text) ?? []) {
+      const href = md.normalizeLink(match.url);
+      if (!md.validateLink(href)) continue;
+      const shown = match.schema
+        ? md.normalizeLinkText(match.text)
+        : md.normalizeLinkText(`http://${match.text}`).replace(/^http:\/\//, "");
+      piece(text.slice(last, match.index));
+      piece(shown, [{ type: "link", attrs: { href } }]);
+      last = match.lastIndex;
+    }
+    piece(text.slice(last));
+    return normalizeInline(out);
+  });
+}
+
 const blockOpen: Record<string, (t: Token) => PMNode> = {
   paragraph_open: () => ({ type: "paragraph", content: [] }),
   heading_open: (t) => ({
