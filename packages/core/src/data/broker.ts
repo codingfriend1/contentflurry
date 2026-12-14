@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { sizedName } from "../media/sizes.ts";
+import { sizedName } from "../media/names.ts";
 import { builtInTypes, routeParams, type TypeDef, typeToZod } from "@contentflurry/schema";
 import type { z } from "zod";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";

@@ -1,7 +1,16 @@
 {
   "$schema": "https://biomejs.dev/schemas/2.6.11/schema.json",
   "files": {
-    "includes": ["**/*.ts", "**/*.tsx", "**/*.json", "!**/node_modules", "!**/data", "!**/dist"]
+    "includes": [
+      "**/*.ts",
+      "**/*.tsx",
+      "**/*.json",
+      "!**/node_modules",
+      "!**/data",
+      "!**/dist",
+      "!**/.wrangler",
+      "!experiments/cloudflare/src/theme.json"
+    ]
   },
   "formatter": {
     "indentStyle": "space",
@@ -27,12 +36,23 @@
         "themes/*/index.tsx",
         "website/theme/index.tsx",
         "**/plugin.ts",
-        "**/*.d.ts"
+        "**/*.d.ts",
+        "experiments/cloudflare/src/worker.ts"
       ],
       "linter": {
         "rules": {
           "style": {
             "noDefaultExport": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["experiments/**", "**/build-theme.ts"],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noConsole": "off"
           }
         }
       }
