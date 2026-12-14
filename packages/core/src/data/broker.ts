@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { sizedName } from "../media/sizes.ts";
 import { builtInTypes, routeParams, type TypeDef, typeToZod } from "@contentflurry/schema";
 import type { z } from "zod";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
@@ -64,6 +65,10 @@ export interface Media {
   caption: string;
   /** Public URL, e.g. `/media/<id>/photo.jpg`. */
   url: string;
+  /** Widths of the smaller WebP copies, e.g. [480, 960]. Empty until they're made. */
+  widths: number[];
+  /** For `<img srcset>`: the smaller copies and the original, or "" when there are none. */
+  srcset: string;
   createdAt: string;
 }
 
@@ -139,6 +144,7 @@ interface MediaRow {
   alt: string;
   caption: string;
   created_at: string;
+  variants: string | null;
 }
 
 export const maxMediaBytes = 25 * 1024 * 1024;
@@ -176,6 +182,9 @@ export function uuidv7(now = Date.now()): string {
  * The only path to data (invariant 1). Every method takes the calling principal and
  * checks permissions here, never in callers (invariant 2).
  */
+/** The message on versions the admin saves on its own while someone writes. */
+export const autosaveMessage = "Autosaved";
+
 export class Broker {
   readonly types: Record<string, TypeDef>;
   private readonly privateTypes: Set<string>;
@@ -260,7 +269,16 @@ export class Broker {
     p: Principal,
     id: string,
     patch: Data,
-    options: { baseVersionId: string; message?: string },
+    options: {
+      baseVersionId: string;
+      message?: string;
+      /**
+       * An autosave while someone is writing. It updates their own autosaved draft version in
+       * place when that version is under 30 minutes old and nothing is scheduled, so history gets
+       * one version per writing session instead of one per pause.
+       */
+      autosave?: boolean;
+    },
   ): Doc {
     const row = this.row(id);
     this.require(p, `content:write:${row.type}`, `edit this ${row.type}`, row.created_by === p.id);
@@ -275,9 +293,35 @@ export class Broker {
     const current = head ? this.versionData(head) : {};
     const clean = this.validate(row.type, { ...current, ...patch }, "draft");
     const now = this.now();
+    if (options.autosave && head && head === row.draft_version_id && head !== row.published_version_id) {
+      const prev = this.db
+        .prepare("SELECT created_by, created_at, message FROM versions WHERE id = ?")
+        .get(head) as { created_by: string; created_at: string; message: string | null };
+      const scheduled = this.db.prepare("SELECT 1 FROM schedules WHERE document_id = ?").get(id);
+      const fresh = Date.parse(now) - Date.parse(prev.created_at) < 30 * 60_000;
+      if (prev.created_by === p.id && prev.message === autosaveMessage && fresh && !scheduled) {
+        this.tx(() => {
+          this.db.prepare("UPDATE versions SET data = ? WHERE id = ?").run(JSON.stringify(clean), head);
+          this.db.prepare("DELETE FROM refs WHERE from_version_id = ?").run(head);
+          this.insertRefs(id, head, clean);
+          this.db
+            .prepare("UPDATE documents SET slug = ?, updated_at = ? WHERE id = ?")
+            .run(slugOf(this.typeDef(row.type), clean), now, id);
+        });
+        return this.load(id, "head");
+      }
+    }
     const versionId = uuidv7();
     this.tx(() => {
-      this.insertVersion(versionId, id, clean, p, now, options.message ?? null, head);
+      this.insertVersion(
+        versionId,
+        id,
+        clean,
+        p,
+        now,
+        options.autosave ? autosaveMessage : (options.message ?? null),
+        head,
+      );
       this.db
         .prepare(
           "UPDATE documents SET draft_version_id = ?, status = ?, slug = ?, updated_at = ? WHERE id = ?",
@@ -618,6 +662,48 @@ export class Broker {
     const m = this.media(p, id);
     if (!this.mediaDir) throw new ContentFlurryError("CF-DOC001", { what: "image", id });
     return { path: join(this.mediaDir, m.id, m.filename), mime: m.mime, filename: m.filename };
+  }
+
+  /** A resized copy's file, or null when this image has no copy at that width. */
+  mediaSizeFile(p: Principal, id: string, width: number): string | null {
+    const m = this.media(p, id);
+    if (!this.mediaDir || !m.widths.includes(width)) return null;
+    return join(this.mediaDir, m.id, sizedName(width));
+  }
+
+  /** Images whose resized copies haven't been tried yet, oldest first. */
+  mediaWithoutSizes(p: Principal, limit = 50): Media[] {
+    this.require(p, "media:write", "make resized copies of images");
+    const rows = this.db
+      .prepare("SELECT id FROM media WHERE variants IS NULL ORDER BY created_at LIMIT ?")
+      .all(limit) as { id: string }[];
+    return rows.map((r) => this.mediaById(r.id));
+  }
+
+  /**
+   * Stores the resized copies of an image (an empty list records that none could be made, so it
+   * isn't tried again), and fills in its size when the upload didn't know it.
+   */
+  setMediaSizes(
+    p: Principal,
+    id: string,
+    input: { width: number; height: number; sizes: { width: number; bytes: Uint8Array }[] },
+  ): Media {
+    this.require(p, "media:write", "make resized copies of images");
+    const m = this.mediaById(id);
+    if (!this.mediaDir) throw new Error("This site has no media folder configured.");
+    const widths: number[] = [];
+    for (const size of input.sizes) {
+      if (!Number.isInteger(size.width) || size.width <= 0) continue;
+      writeFileSync(join(this.mediaDir, m.id, sizedName(size.width)), size.bytes);
+      widths.push(size.width);
+    }
+    this.db
+      .prepare(
+        "UPDATE media SET variants = ?, width = COALESCE(width, ?), height = COALESCE(height, ?) WHERE id = ?",
+      )
+      .run(JSON.stringify(widths), input.width || null, input.height || null, id);
+    return this.mediaById(id);
   }
 
   // ---------- redirects and imports ----------
@@ -1283,6 +1369,13 @@ export class Broker {
     }));
   }
 
+  /** One version's fields, for comparing versions. Needs the same permission as the history. */
+  versionContent(p: Principal, id: string, versionId: string): Data {
+    const row = this.row(id);
+    this.require(p, `content:readDrafts:${row.type}`, `see the history of this ${row.type}`, row.created_by === p.id);
+    return this.versionData(versionId, id);
+  }
+
   query(p: Principal, type: string, options: QueryOptions = {}): Doc[] {
     const def = this.typeDef(type);
     if (options.drafts) this.require(p, `content:readDrafts:${type}`, `see ${type} drafts`);
@@ -1571,9 +1664,10 @@ export class Broker {
 
   private mediaById(id: string): Media {
     const row = this.db
-      .prepare("SELECT id, filename, mime, size, width, height, alt, caption, created_at FROM media WHERE id = ?")
+      .prepare("SELECT id, filename, mime, size, width, height, alt, caption, created_at, variants FROM media WHERE id = ?")
       .get(id) as MediaRow | undefined;
     if (!row) throw new ContentFlurryError("CF-DOC001", { what: "image", id });
+    const widths = row.variants ? (JSON.parse(row.variants) as number[]) : [];
     return {
       id: row.id,
       filename: row.filename,
@@ -1584,6 +1678,14 @@ export class Broker {
       alt: row.alt,
       caption: row.caption,
       url: `/media/${row.id}/${row.filename}`,
+      widths,
+      srcset:
+        widths.length && row.width
+          ? [
+              ...widths.map((w) => `/media/${row.id}/${sizedName(w)} ${w}w`),
+              `/media/${row.id}/${row.filename} ${row.width}w`,
+            ].join(", ")
+          : "",
       createdAt: row.created_at,
     };
   }
@@ -1618,6 +1720,11 @@ export class Broker {
          VALUES (?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(versionId, documentId, JSON.stringify(data), p.id, now, message, parent);
+    this.insertRefs(documentId, versionId, data);
+    this.pruneVersions(documentId);
+  }
+
+  private insertRefs(documentId: string, versionId: string, data: Data): void {
     const def = this.typeDef(this.row(documentId).type);
     const insertRef = this.db.prepare(
       "INSERT INTO refs (from_document_id, from_version_id, field_path, to_id) VALUES (?, ?, ?, ?)",
@@ -1629,7 +1736,6 @@ export class Broker {
         insertRef.run(documentId, versionId, name, String(to));
       }
     }
-    this.pruneVersions(documentId);
   }
 
   /**

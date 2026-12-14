@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { readFileSync } from "node:fs";
 import {
+  autosaveMessage,
   type Broker,
   ContentFlurryError,
   can,
@@ -13,6 +14,7 @@ import {
   docToMarkdown,
   isContentFlurryError,
   type Media,
+  makeMediaSizes,
   markdownToDoc,
   normalizeHex,
   type Principal,
@@ -29,6 +31,7 @@ import type { Context, Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { html, raw } from "hono/html";
 import { normalizeDoc } from "../editor/normalize.ts";
+import { diffText } from "./diff.ts";
 import { Passkeys, type Relying } from "./passkeys.ts";
 import { adminCss } from "./styles.ts";
 
@@ -178,7 +181,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
 </html>`,
       status as 200,
       {
-        "Content-Security-Policy": `default-src 'none'; style-src 'self'; img-src 'self' https: data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'${frames ? "; frame-src 'self' https:" : ""}${script ? "; script-src 'self'" : ""}${script === "passkey" ? "; connect-src 'self'" : ""}`,
+        "Content-Security-Policy": `default-src 'none'; style-src 'self'; img-src 'self' https: data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'${frames ? "; frame-src 'self' https:" : ""}${script ? "; script-src 'self'; connect-src 'self'" : ""}`,
         "Cache-Control": "no-store",
         "Referrer-Policy": "same-origin",
         "X-Content-Type-Options": "nosniff",
@@ -926,6 +929,113 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     );
   });
 
+  // Two versions side by side: rich text with words added and removed marked, other fields as
+  // before and after. Defaults to the version before the current one against the current one.
+  app.get("/admin/versions/:id", (c) => {
+    try {
+      const doc = broker.get(me(), c.req.param("id"), { draft: true });
+      const def = broker.types[doc.type] as TypeDef;
+      const history = broker.history(me(), doc.id);
+      const current = history.find((v) => v.current) ?? history[0];
+      const to = history.find((v) => v.id === c.req.query("to")) ?? current;
+      const from =
+        history.find((v) => v.id === c.req.query("from")) ??
+        history[history.findIndex((v) => v.id === to?.id) + 1] ??
+        to;
+      if (!to || !from) return c.notFound();
+      const before = broker.versionContent(me(), doc.id, from.id);
+      const after = broker.versionContent(me(), doc.id, to.id);
+      const name = (v: (typeof history)[number]) =>
+        `${when(v.createdAt)}, ${who(v.createdBy)}${v.published ? " (live)" : ""}${v.current ? " (current)" : ""}`;
+      const show = (value: unknown): string =>
+        value === null || value === undefined || value === ""
+          ? ""
+          : typeof value === "string" || typeof value === "number" || typeof value === "boolean"
+            ? String(value)
+            : JSON.stringify(value);
+      const changes = Object.entries(def.fields).flatMap(([field, f]) => {
+        const a =
+          f.kind === "richText" ? docToMarkdown(before[field] ?? null) : show(before[field]);
+        const b = f.kind === "richText" ? docToMarkdown(after[field] ?? null) : show(after[field]);
+        if (a === b) return [];
+        const title = f.label ?? label(field);
+        if (f.kind === "richText" || (f.kind === "text" && f.multiline)) {
+          return [
+            html`<section class="card diff"><h2>${title}</h2><div class="diff-text">${diffText(
+              a,
+              b,
+            ).map((piece) =>
+              piece.kind === "same"
+                ? piece.text
+                : piece.kind === "added"
+                  ? html`<ins>${piece.text}</ins>`
+                  : html`<del>${piece.text}</del>`,
+            )}</div></section>`,
+          ];
+        }
+        return [
+          html`<section class="card diff"><h2>${title}</h2><dl class="before-after"><dt>Before</dt><dd>${a || html`<span class="muted">Empty</span>`}</dd><dt>After</dt><dd>${b || html`<span class="muted">Empty</span>`}</dd></dl></section>`,
+        ];
+      });
+      const pick = (field: string, chosen: string) =>
+        html`<select name="${field}" id="v-${field}">${history.map(
+          (v) =>
+            html`<option value="${v.id}" ${v.id === chosen ? "selected" : ""}>${name(v)}</option>`,
+        )}</select>`;
+      return page(
+        c,
+        `Compare versions · ${String(doc.data.title ?? doc.data.name ?? doc.type)}`,
+        html`<p><a href="/admin/edit/${doc.id}">← Back to editing</a></p>
+          <h1>Compare versions</h1>
+          <form method="get" class="card compare-pick">
+            <label for="v-from">Older</label>${pick("from", from.id)}
+            <label for="v-to">Newer</label>${pick("to", to.id)}
+            <button>Compare</button>
+          </form>
+          <p class="muted diff-key"><ins>Added</ins> <del>Removed</del></p>
+          ${changes.length ? changes : html`<p class="card">These two versions are the same.</p>`}
+          ${to.current ? "" : html`<p>${button(c, `/admin/restore/${doc.id}/${to.id}`, "Restore the newer one as a draft")}</p>`}`,
+      );
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+
+  // The draft preview at phone, tablet or full width. Radio buttons switch the frame's width, so
+  // no script is needed.
+  app.get("/admin/preview/:id", (c) => {
+    try {
+      const doc = broker.get(me(), c.req.param("id"), { draft: true });
+      const src = `/_preview/${doc.id}?token=${signedToken(secret, "preview", doc.id, now() + 86_400_000)}`;
+      const sizes = [
+        ["phone", "Phone", "390px"],
+        ["tablet", "Tablet", "820px"],
+        ["full", "Full width", "100%"],
+      ] as const;
+      return page(
+        c,
+        `Preview · ${String(doc.data.title ?? doc.data.name ?? doc.type)}`,
+        html`<div class="device-preview">
+          ${sizes.map(([id], i) => html`<input type="radio" name="device" id="device-${id}" ${i === 0 ? "checked" : ""} />`)}
+          <div class="device-bar">
+            <a href="/admin/edit/${doc.id}">← Back to editing</a>
+            <div class="device-pick" role="group" aria-label="Screen size">
+              ${sizes.map(([id, name]) => html`<label for="device-${id}">${name}</label>`)}
+            </div>
+            <a href="${src}" target="_blank" rel="noopener">Open in a new tab</a>
+          </div>
+          <div class="device-stage">
+            <iframe src="${src}" title="Preview of the draft"></iframe>
+          </div>
+        </div>`,
+        200,
+        true,
+      );
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+
   app.get("/admin/edit/:id", (c) => {
     try {
       const doc = broker.get(me(), c.req.param("id"), { draft: true });
@@ -965,6 +1075,30 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       return c.redirect(`/admin/edit/${doc.id}`);
     } catch (err) {
       return fail(c, err);
+    }
+  });
+
+  // The edit page's script saves a draft a few seconds after typing stops. Same checks as a
+  // normal save (session, form token, permissions, version); the broker merges autosaves into one
+  // version per writing session.
+  app.post("/admin/autosave/:type", (c) => {
+    const type = c.req.param("type");
+    const body = formData(c);
+    const def = broker.types[type];
+    if (!def) return c.notFound();
+    try {
+      const data = readFields(def, body);
+      const id = typeof body._id === "string" && body._id ? body._id : undefined;
+      const doc = id
+        ? broker.updateDraft(me(), id, data, {
+            baseVersionId: String(body._version),
+            autosave: true,
+          })
+        : broker.createDraft(me(), type, data, { message: autosaveMessage });
+      return json(c, { id: doc.id, versionId: doc.versionId, edit: `/admin/edit/${doc.id}` });
+    } catch (err) {
+      if (!isContentFlurryError(err)) throw err;
+      return json(c, { code: err.code, message: err.message, fix: err.fix }, 409);
     }
   });
 
@@ -1454,6 +1588,8 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
             filename: file.name,
           });
           added.push(m.id);
+          // Smaller copies for phones; an image that can't be resized still uploads.
+          if (!m.widths.length) await makeMediaSizes(broker, m);
         } catch (err) {
           failed.push(
             `${file.name}: ${isContentFlurryError(err) ? err.message : "couldn't be added"}`,
@@ -1927,7 +2063,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           }
         </div>
         <div class="head-actions">
-          ${previewUrl ? html`<a class="button" href="${previewUrl}" target="_blank" rel="noopener">Preview draft</a>` : ""}
+          ${doc && previewUrl ? html`<a class="button" href="/admin/preview/${doc.id}">Preview</a>` : ""}
           ${live?.slug && def.route ? html`<a class="button" href="${def.route.replace(":slug", live.slug)}" target="_blank" rel="noopener">View live</a>` : ""}
         </div>
       </div>
@@ -1987,6 +2123,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
                   (v) => html`<li>
                     <span>${v.message ?? "Saved"}${v.published ? html` <span class="badge published">live</span>` : ""}${v.current ? html` <span class="badge draft">current</span>` : ""}</span>
                     <span class="muted">${who(v.createdBy)} · ${when(v.createdAt)}</span>
+                    ${v.current ? "" : html`<a class="button small" href="/admin/versions/${doc.id}?from=${v.id}">Compare with current</a>`}
                     ${v.current ? "" : button(c, `/admin/restore/${doc.id}/${v.id}`, "Restore as draft")}
                   </li>`,
                 )}
@@ -2052,7 +2189,8 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           <label for="tab-publish">Publish${schedule ? html` <span class="badge scheduled">Scheduled</span>` : doc ? html` <span class="badge ${doc.status}">${statusLabel(doc.status)}</span>` : ""}</label>
         </nav>
         <span class="writer-actions">
-          ${previewUrl ? html`<a class="button" href="${previewUrl}" target="_blank" rel="noopener">Preview</a>` : ""}
+          <span class="autosave-status muted" data-autosave="/admin/autosave/${type}" role="status" aria-live="polite"></span>
+          ${doc && previewUrl ? html`<a class="button" href="/admin/preview/${doc.id}">Preview</a>` : ""}
           <button name="_then" value="save">Save draft</button>
         </span>
       </div></div>
@@ -2134,6 +2272,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
                     (v) => html`<li>
                       <span>${v.message ?? "Saved"}${v.published ? html` <span class="badge published">live</span>` : ""}${v.current ? html` <span class="badge draft">current</span>` : ""}</span>
                       <span class="muted">${who(v.createdBy)} · ${when(v.createdAt)}</span>
+                      ${v.current ? "" : html`<a class="button small" href="/admin/versions/${doc.id}?from=${v.id}">Compare with current</a>`}
                       ${v.current ? "" : act(`/admin/restore/${doc.id}/${v.id}`, "Restore as draft")}
                     </li>`,
                   )}
@@ -2442,7 +2581,30 @@ function readFields(def: TypeDef, body: Record<string, string | string[] | File>
         data[name] = str === "" && !field.required ? null : (str ?? null);
     }
   }
+  // An empty address is made from the field it follows (usually the title), as people expect.
+  for (const [name, field] of Object.entries(def.fields)) {
+    if (
+      field.kind !== "slug" ||
+      !field.from ||
+      (typeof data[name] === "string" && data[name] !== "")
+    )
+      continue;
+    const made = slugify(String(data[field.from] ?? ""));
+    if (made) data[name] = made;
+  }
   return data;
+}
+
+function slugify(text: string): string {
+  return text
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/['’]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 80)
+    .replace(/-+$/, "");
 }
 
 const plural = (s: string) => {

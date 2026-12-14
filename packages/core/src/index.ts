@@ -37,7 +37,14 @@ export type {
   ThemeVersion,
   VersionInfo,
 } from "./data/broker.ts";
-export { Broker, maxMediaBytes, sessionDays, sniffImage, uuidv7 } from "./data/broker.ts";
+export {
+  autosaveMessage,
+  Broker,
+  maxMediaBytes,
+  sessionDays,
+  sniffImage,
+  uuidv7,
+} from "./data/broker.ts";
 export { openDatabase } from "./data/database.ts";
 export type { Permission, Principal, Role } from "./data/permissions.ts";
 export { agentDefaults, can, permissionsOf, rolePermissions } from "./data/permissions.ts";
@@ -46,4 +53,6 @@ export { errorCodes } from "./errors/codes.ts";
 export { ContentFlurryError, isContentFlurryError } from "./errors/content-flurry-error.ts";
 export type { Logger, LogLevel, LogSink } from "./log/logger.ts";
 export { createLogger } from "./log/logger.ts";
+export { fillMediaSizes, imageWorker, makeMediaSizes } from "./media/fill.ts";
+export { canResize, imageWidths, makeSizes, sizedName } from "./media/sizes.ts";
 export { checkToken, ensureSecret, sign, signedToken, verify } from "./security/signing.ts";

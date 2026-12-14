@@ -17,6 +17,8 @@ export interface MediaData {
   width: number | null;
   height: number | null;
   mime: string;
+  /** Smaller copies and the original for `<img srcset>`, or "" when there are none. */
+  srcset: string;
 }
 
 export interface QueryOptions {
@@ -249,7 +251,18 @@ function renderNode(node: PMNode, key: number, state: RenderState): ComponentChi
     case "image":
       return (
         <figure key={key}>
-          <img src={safeHref(a.src)} alt={String(a.alt ?? "")} loading="lazy" />
+          <img
+            src={safeHref(a.src)}
+            alt={String(a.alt ?? "")}
+            loading="lazy"
+            decoding="async"
+            {...(typeof a.srcset === "string" && a.srcset.startsWith("/media/")
+              ? { srcset: a.srcset, sizes: "(max-width: 48rem) 100vw, 48rem" }
+              : {})}
+            {...(Number(a.width) > 0 && Number(a.height) > 0
+              ? { width: Number(a.width), height: Number(a.height) }
+              : {})}
+          />
           {a.caption ? <figcaption>{String(a.caption)}</figcaption> : null}
         </figure>
       );

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createLoginLink } from "@contentflurry/admin";
-import { createLogger, readEnv, signedToken } from "@contentflurry/core";
+import { createLogger, imageWorker, readEnv, signedToken } from "@contentflurry/core";
 import { describe, expect, it } from "vitest";
 import { createSite } from "../src/index.ts";
 
@@ -33,6 +33,7 @@ describe("site server", () => {
     const draft = broker.createDraft(owner, "post", { title: "Unpublished", slug: "u" });
     const token = signedToken(secret, "preview", draft.id, Date.now() + 60_000);
     const preview = await app.request(`/_preview/${draft.id}?token=${token}`);
+    expect(preview.headers.get("content-security-policy")).toContain("frame-ancestors 'self'");
     expect(preview.status).toBe(200);
     expect(preview.headers.get("x-robots-tag")).toBe("noindex");
     expect(await preview.text()).toContain("Unpublished");
@@ -186,6 +187,29 @@ export default definePlugin({
     expect(new Uint8Array(await res.arrayBuffer())).toEqual(bytes);
     expect((await app.request(`/media/${m.id}/other.jpg`)).status).toBe(404);
     expect((await app.request("/media/not-an-id/coin.jpg")).status).toBe(404);
+
+    // Smaller copies are served beside the original, and rich text images list them in srcset.
+    broker.setMediaSizes(imageWorker, m.id, {
+      width: 1200,
+      height: 600,
+      sizes: [{ width: 480, bytes: Uint8Array.from([0x52, 0x49, 0x46, 0x46, 1]) }],
+    });
+    const small = await app.request(`/media/${m.id}/w480.webp`);
+    expect(small.status).toBe(200);
+    expect(small.headers.get("content-type")).toBe("image/webp");
+    expect((await app.request(`/media/${m.id}/w960.webp`)).status).toBe(404);
+    const post = broker.createDraft(owner, "post", {
+      title: "Coins",
+      slug: "coins",
+      body: {
+        type: "doc",
+        content: [{ type: "image", attrs: { src: m.url, alt: "A coin", mediaId: m.id } }],
+      },
+    });
+    broker.publish(owner, post.id);
+    const html = await (await app.request("/blog/coins")).text();
+    expect(html).toContain(`srcset="/media/${m.id}/w480.webp 480w, ${m.url} 1200w"`);
+    expect(html).toContain('width="1200" height="600"');
 
     broker.setRedirect(owner, "/wp-content/uploads/2023/08/coin.jpg", m.url);
     const old = await app.request("/wp-content/uploads/2023/08/coin.jpg");
