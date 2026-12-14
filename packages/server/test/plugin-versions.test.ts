@@ -1,0 +1,116 @@
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { createLoginLink } from "@contentflurry/admin";
+import { createLogger, readEnv } from "@contentflurry/core";
+import { describe, expect, it } from "vitest";
+import { createSite } from "../src/index.ts";
+
+const newsletter = fileURLToPath(new URL("../../../examples/plugins/newsletter", import.meta.url));
+const owner = { id: "user:owner", kind: "user", name: "Owner", role: "owner" } as const;
+const agent = { id: "agent:claude", kind: "agent", name: "Claude" } as const;
+
+function siteDir() {
+  const dir = mkdtempSync(join(tmpdir(), "cf-plugver-"));
+  writeFileSync(
+    join(dir, "contentflurry.config.ts"),
+    `export default { theme: "@contentflurry/theme-editorial", plugins: [${JSON.stringify(newsletter)}] };\n`,
+  );
+  return dir;
+}
+
+const start = (dir: string) =>
+  createSite(
+    dir,
+    readEnv({ CONTENTFLURRY_DATA_DIR: join(dir, "data") }),
+    createLogger({ sink: () => {} }),
+  );
+
+const hello = `import { definePlugin, el } from "@contentflurry/plugin-sdk";
+export default definePlugin({
+  name: "hello",
+  version: "1.0.0",
+  description: "Says hello in the footer.",
+  fragments: { footer: "say" },
+  handlers: { say: () => el("p", null, "Hello from a plugin Claude wrote") },
+});
+`;
+
+describe("plugin versions", () => {
+  it("an agent changes a plugin; the owner switches, it survives a restart, and switching back works", async () => {
+    const dir = siteDir();
+    const site = await start(dir);
+    site.broker.approvePlugin(owner, "newsletter", ["email:send"]);
+    expect(await (await site.app.request("/")).text()).toContain("Get new articles by email");
+
+    const plugin = site.pluginVersions.sources("newsletter")["plugin.ts"] ?? "";
+    const { id } = await site.pluginVersions.propose(
+      agent,
+      "newsletter",
+      { "plugin.ts": plugin.replace("Get new articles by email", "Join the list") },
+      "Shorter heading",
+    );
+    // Proposed is not live, and an agent can't switch.
+    expect(await (await site.app.request("/")).text()).toContain("Get new articles by email");
+    await expect(site.broker.usePluginVersion(agent, "newsletter", id)).rejects.toThrow(
+      /not allowed/,
+    );
+
+    await site.broker.usePluginVersion(owner, "newsletter", id);
+    expect(await (await site.app.request("/")).text()).toContain("Join the list");
+
+    const again = await start(dir);
+    expect(await (await again.app.request("/")).text()).toContain("Join the list");
+    await again.broker.usePluginVersion(owner, "newsletter", null);
+    expect(await (await again.app.request("/")).text()).toContain("Get new articles by email");
+  });
+
+  it("a new plugin from an agent waits for the owner to install and approve it", async () => {
+    const site = await start(siteDir());
+    const { id, permissions } = await site.pluginVersions.propose(
+      agent,
+      "hello",
+      { "plugin.ts": hello },
+      "Say hello",
+    );
+    expect(permissions).toEqual([]);
+    expect(site.plugins.has("hello")).toBe(false);
+    const link = new URL(createLoginLink(site.secret, "http://localhost"));
+    const cookie =
+      (await site.app.request(link.pathname + link.search)).headers
+        .get("set-cookie")
+        ?.split(";")[0] ?? "";
+    const pluginsPage = await (
+      await site.app.request("/admin/plugins", { headers: { cookie } })
+    ).text();
+    expect(pluginsPage).toContain("New from Claude");
+    expect(pluginsPage).toContain("Say hello");
+    const code = await (
+      await site.app.request(`/admin/plugins/versions/${id}`, { headers: { cookie } })
+    ).text();
+    expect(code).toContain("Hello from a plugin Claude wrote");
+    expect(code).toContain("&quot;@contentflurry/plugin-sdk&quot;");
+    await site.broker.usePluginVersion(owner, "hello", id);
+    expect(await (await site.app.request("/")).text()).not.toContain("Hello from a plugin");
+    site.broker.approvePlugin(owner, "hello", []);
+    expect(await (await site.app.request("/")).text()).toContain(
+      "Hello from a plugin Claude wrote",
+    );
+  });
+
+  it("refuses source that doesn't load, names another plugin, or reaches outside", async () => {
+    const site = await start(siteDir());
+    const p = site.pluginVersions;
+    await expect(
+      p.propose(agent, "hello", { "plugin.ts": "export default {" }, "Broken"),
+    ).rejects.toThrow(/CF-PLG001|load/);
+    await expect(p.propose(agent, "other", { "plugin.ts": hello }, "Wrong name")).rejects.toThrow(
+      /named "hello"/,
+    );
+    await expect(p.propose(agent, "hello", { "../x.ts": "x" }, "Escape")).rejects.toThrow(
+      /can't be part of a plugin/,
+    );
+    expect(site.broker.pluginVersions(owner)).toEqual([]);
+  });
+});

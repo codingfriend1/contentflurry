@@ -41,6 +41,8 @@ export interface AdminOptions {
   plugins?: PluginHost;
   /** Plugins that couldn't be loaded, with the reason. */
   pluginErrors?: readonly string[];
+  /** Whether a plugin has a folder to go back to (plugins Claude wrote from scratch don't). */
+  pluginHasFolder?: (name: string) => boolean;
   /** Renders theme versions that aren't live, for the Theme page's previews. */
   themes?: ThemePreviews;
   clock?: () => number;
@@ -362,16 +364,82 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   });
 
   // ---- Plugins: the owner sees each permission in plain words and approves exactly that list.
+  const versionList = (
+    c: Context,
+    name: string,
+    list: ReturnType<typeof broker.pluginVersions>,
+    canGoBack: boolean,
+  ) =>
+    list.length || canGoBack
+      ? html`<details${list.some((v) => v.status === "proposed") ? html` open` : ""}>
+          <summary>Versions from Claude (${list.length})</summary>
+          <ul class="plain">${list.map(
+            (v) => html`<li>
+              <strong>${v.note}</strong> ${v.status === "active" ? html`<span class="badge">In use</span>` : v.status === "proposed" ? html`<span class="badge">New</span>` : ""}
+              <span class="muted">${who(v.createdBy)} · ${when(v.createdAt)}</span>
+              <a href="/admin/plugins/versions/${v.id}">See the code</a>
+              ${v.status === "active" ? "" : html`<form method="post" action="/admin/plugins/${name}/use" class="inline">${hidden(c)}<button name="version" value="${v.id}">Use this version</button></form>`}
+            </li>`,
+          )}</ul>
+          ${canGoBack ? html`<form method="post" action="/admin/plugins/${name}/use" class="inline">${hidden(c)}<button name="version" value="original">Go back to the original</button></form>` : ""}
+        </details>`
+      : "";
+
+  app.get("/admin/plugins/versions/:id", (c) => {
+    let version: ReturnType<typeof broker.pluginVersion>;
+    try {
+      version = broker.pluginVersion(owner(), c.req.param("id"));
+    } catch (err) {
+      return fail(c, err);
+    }
+    return page(
+      c,
+      `Plugin ${version.name}`,
+      html`<h1>${version.name}: ${version.note}</h1>
+        <p class="muted">${who(version.createdBy)} · ${when(version.createdAt)} · <a href="/admin/plugins">Back to Plugins</a></p>
+        ${Object.entries(version.files).map(([path, text]) => html`<section class="card"><h2><code>${path}</code></h2><pre><code>${text}</code></pre></section>`)}`,
+    );
+  });
+
+  app.post("/admin/plugins/:name/use", async (c) => {
+    const choice = String(formData(c).version ?? "");
+    try {
+      await broker.usePluginVersion(
+        owner(),
+        c.req.param("name"),
+        choice === "original" ? null : choice,
+      );
+    } catch (err) {
+      return fail(c, err);
+    }
+    return c.redirect("/admin/plugins");
+  });
+
   app.get("/admin/plugins", (c) => {
     const list = options.plugins?.list() ?? [];
     const errors = options.pluginErrors ?? [];
+    const versions = broker.pluginVersions(owner());
+    const installed = new Set(list.map((p) => p.plugin.info.name));
+    const newPlugins = [...new Set(versions.map((v) => v.name))].filter((n) => !installed.has(n));
     return page(
       c,
       "Plugins",
       html`<h1>Plugins</h1>
         <p class="muted">Plugins run in a sandbox: they can only do what you approve here, and one that keeps failing is turned off on its own.</p>
         ${errors.map((e) => html`<section class="card error"><p>${e}</p></section>`)}
-        ${list.length || errors.length ? "" : html`<section class="card"><p>No plugins yet. Add a plugin folder to <code>plugins</code> in contentflurry.config.ts, or ask Claude to write one.</p></section>`}
+        ${newPlugins.map(
+          (n) => html`<section class="card">
+            <h2>${n} <span class="badge">New from Claude</span></h2>
+            <p class="muted">Claude wrote this plugin. Use a version to install it; it then asks for your approval before it runs.</p>
+            ${versionList(
+              c,
+              n,
+              versions.filter((v) => v.name === n),
+              false,
+            )}
+          </section>`,
+        )}
+        ${list.length || errors.length || newPlugins.length ? "" : html`<section class="card"><p>No plugins yet. Add a plugin folder to <code>plugins</code> in contentflurry.config.ts, or ask Claude to write one.</p></section>`}
         ${list.map(({ plugin, state, unapproved, asks }) => {
           const { name, version, description, permissions } = plugin.info;
           const label =
@@ -386,6 +454,13 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
             <p><strong>It asks to:</strong></p>
             <ul>${asks.length ? asks.map((a, i) => html`<li>${a}${unapproved.includes(permissions[i] ?? "") && state.status !== "pending" ? html` <em>(new)</em>` : ""}</li>`) : html`<li>Nothing beyond its own data</li>`}</ul>
             ${state.lastError ? html`<p class="muted">Last problem: ${state.lastError}</p>` : ""}
+            ${plugin.version ? html`<p class="muted">Running a version Claude wrote.</p>` : ""}
+            ${versionList(
+              c,
+              name,
+              versions.filter((v) => v.name === name),
+              Boolean(plugin.version) && (options.pluginHasFolder?.(name) ?? false),
+            )}
             <form method="post" action="/admin/plugins/${name}" class="inline">
               ${hidden(c)}
               ${

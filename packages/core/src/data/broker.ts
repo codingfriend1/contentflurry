@@ -113,7 +113,10 @@ export function uuidv7(now = Date.now()): string {
  */
 export class Broker {
   readonly types: Record<string, TypeDef>;
-  private readonly privateTypes: ReadonlySet<string>;
+  private readonly privateTypes: Set<string>;
+  private readonly pluginListeners = new Set<
+    (name: string, version: PluginVersion | null) => void | Promise<void>
+  >();
   private readonly themeListeners = new Set<(version: ThemeVersion | null) => void>();
   readonly defaultLocale: string;
   private readonly db: DatabaseSync;
@@ -542,6 +545,68 @@ export class Broker {
     return () => this.themeListeners.delete(listener);
   }
 
+  /** Store a plugin's complete source as a new version. It changes nothing until the owner switches to it. */
+  proposePlugin(p: Principal, name: string, files: Record<string, string>, note: string): PluginVersion {
+    this.require(p, "plugin:propose", "propose plugin changes");
+    const id = uuidv7();
+    const at = this.now();
+    this.tx(() => {
+      this.db
+        .prepare("INSERT INTO plugin_versions (id, name, files, note, status, created_by, created_at) VALUES (?, ?, ?, ?, 'proposed', ?, ?)")
+        .run(id, name, JSON.stringify(files), note, p.id, at);
+      this.audit(p, "plugin.propose", `plugin:${name}`, `Proposed a change to plugin ${name}: ${note}`);
+    });
+    return { id, name, note, status: "proposed", createdBy: p.id, createdAt: at, files };
+  }
+
+  /** Plugin versions, newest first, without their files. */
+  pluginVersions(p: Principal): Omit<PluginVersion, "files">[] {
+    this.require(p, "plugin:propose", "see plugin versions");
+    const rows = this.db
+      .prepare("SELECT id, name, note, status, created_by, created_at FROM plugin_versions ORDER BY id DESC LIMIT 200")
+      .all() as unknown as PluginVersionRow[];
+    return rows.map((r) => ({ id: r.id, name: r.name, note: r.note, status: r.status, createdBy: r.created_by, createdAt: r.created_at }));
+  }
+
+  pluginVersion(p: Principal, id: string): PluginVersion {
+    this.require(p, "plugin:propose", "see plugin versions");
+    const row = this.db.prepare("SELECT * FROM plugin_versions WHERE id = ?").get(id) as PluginVersionRow | undefined;
+    if (!row) throw new ContentFlurryError("CF-DOC001", { what: "plugin version", id });
+    return toPluginVersion(row);
+  }
+
+  /** The versions in use, one per plugin at most. For the site itself, at start. */
+  activePluginVersions(): PluginVersion[] {
+    const rows = this.db.prepare("SELECT * FROM plugin_versions WHERE status = 'active'").all() as unknown as PluginVersionRow[];
+    return rows.map(toPluginVersion);
+  }
+
+  /**
+   * Switch a plugin to a version, or back to its folder with `null`. Only someone who manages
+   * plugins can (the owner). Earlier versions stay, so this is also the rollback.
+   */
+  async usePluginVersion(p: Principal, name: string, id: string | null): Promise<void> {
+    this.require(p, "principals:manage", "switch plugin versions");
+    if (id && this.pluginVersion(p, id).name !== name) {
+      throw new ContentFlurryError("CF-DOC001", { what: `version of plugin ${name}`, id });
+    }
+    this.tx(() => {
+      this.db.prepare("UPDATE plugin_versions SET status = 'retired' WHERE status = 'active' AND name = ?").run(name);
+      if (id) this.db.prepare("UPDATE plugin_versions SET status = 'active' WHERE id = ?").run(id);
+      this.audit(p, "plugin.use", `plugin:${name}`, id ? `Switched plugin ${name} to version ${id}` : `Switched plugin ${name} back to its folder`);
+    });
+    const version = id ? this.pluginVersion(p, id) : null;
+    for (const listener of this.pluginListeners) await listener(name, version);
+    // After the swap, so no page is cached with the old version's output.
+    this.emitTags([`plugin:${name}`]);
+  }
+
+  /** Called after the owner switches a plugin's version (null: back to its folder). */
+  onPluginVersionChange(listener: (name: string, version: PluginVersion | null) => void | Promise<void>): () => void {
+    this.pluginListeners.add(listener);
+    return () => this.pluginListeners.delete(listener);
+  }
+
   /** State of one plugin, for the plugin host (a system principal). New plugins start pending. */
   pluginState(name: string): PluginState {
     const row = this.db.prepare("SELECT * FROM plugins WHERE name = ?").get(name) as PluginRow | undefined;
@@ -688,6 +753,21 @@ export class Broker {
   }
 
   // ---------- internals ----------
+
+  /**
+   * Add or update the types plugins own, after a plugin loads or the owner switches its version.
+   * They're private to agents. A plugin can't replace a built-in or config type.
+   */
+  setPluginTypes(types: Record<string, TypeDef>): void {
+    for (const [name, def] of Object.entries(types)) {
+      if (name in this.types && !this.privateTypes.has(name)) {
+        throw new Error(`A plugin can't redefine the type ${name}.`);
+      }
+      this.types[name] = def;
+      this.privateTypes.add(name);
+      this.validators.delete(name);
+    }
+  }
 
   /** Whether an AI agent may see this type at all (see `privateTypes`). */
   agentMaySee(p: Principal, type: string): boolean {
@@ -938,6 +1018,19 @@ function toThemeVersion(r: ThemeRow): ThemeVersion {
     createdAt: r.created_at,
     files: JSON.parse(r.files) as Record<string, string>,
   };
+}
+
+export interface PluginVersion extends ThemeVersion {
+  /** The plugin's name, from its manifest. */
+  name: string;
+}
+
+interface PluginVersionRow extends ThemeRow {
+  name: string;
+}
+
+function toPluginVersion(r: PluginVersionRow): PluginVersion {
+  return { ...toThemeVersion(r), name: r.name };
 }
 
 export interface PluginState {

@@ -11,7 +11,7 @@ import {
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 
-export const adminPages = ["home", "import", "compare", "theme"] as const;
+export const adminPages = ["home", "import", "compare", "theme", "plugins"] as const;
 export type AdminPage = (typeof adminPages)[number];
 
 export interface McpContext {
@@ -24,6 +24,17 @@ export interface McpContext {
   /** Opens the admin in the owner's browser without the sign-in token passing through the model. */
   /** Opens an admin page in the owner's browser, signed in. */
   openAdmin?: (page: AdminPage) => Promise<string>;
+  /** The site's plugin versions; without it the plugin tools aren't offered. */
+  plugins?: {
+    list(): { name: string; version: string; description: string }[];
+    sources(name: string): Record<string, string>;
+    propose(
+      p: Principal,
+      name: string,
+      changes: Record<string, string | null>,
+      note: string,
+    ): Promise<{ id: string; permissions: string[] }>;
+  };
   /** The site's theme versions; without it the theme tools aren't offered. */
   themes?: {
     sources(): Record<string, string>;
@@ -293,12 +304,58 @@ export function createMcpServer(ctx: McpContext): McpServer {
     );
   }
 
+  if (ctx.plugins) {
+    const plugins = ctx.plugins;
+    tool(
+      "plugin_files",
+      "Read the site's plugins: with no arguments, the installed plugins; with `name`, that plugin's files; with " +
+        "`name` and `path`, a file's source. Read one (e.g. newsletter) before writing your own: plugin.ts default-exports " +
+        "definePlugin({ name, version, description, permissions, types, fragments, routes, handlers }) from @contentflurry/plugin-sdk.",
+      { name: z.string().optional(), path: z.string().optional() },
+      ({ name, path }) => {
+        if (name === undefined) return plugins.list();
+        const files = plugins.sources(name);
+        if (path === undefined) {
+          return Object.entries(files).map(([p, text]) => ({
+            path: p,
+            bytes: Buffer.byteLength(text),
+          }));
+        }
+        if (!Object.hasOwn(files, path)) throw new Error(`The plugin ${name} has no file ${path}.`);
+        return files[path];
+      },
+      { readOnlyHint: true },
+    );
+
+    tool(
+      "plugin_propose",
+      "Propose a change to a plugin, or a new plugin. Give only the files you change (full new text; null deletes a file; " +
+        "a new plugin needs plugin.ts) and a short note the owner will read. It's checked to load, then saved as a version: " +
+        "nothing runs until the owner switches to it on the admin's Plugins page and approves its permissions. " +
+        "Plugins run in a sandbox and may only use the permissions the owner approves; their own types are private to you.",
+      {
+        name: z.string().regex(/^[a-z][a-z0-9-]{0,39}$/),
+        files: z.record(z.string(), z.string().nullable()),
+        note: z.string().min(3).max(200),
+      },
+      async ({ name, files, note }) => {
+        const { id, permissions } = await plugins.propose(agent(), name, files, note);
+        return {
+          id,
+          asksFor: permissions,
+          status:
+            "Saved as a new plugin version. Ask the owner to review it on the Plugins page (open_admin with page `plugins`).",
+        };
+      },
+    );
+  }
+
   if (ctx.openAdmin) {
     const open = ctx.openAdmin;
     tool(
       "open_admin",
       "Open the site's admin in the owner's browser, already signed in. Page `home` is for reviewing and publishing; " +
-        "`import` copies in an existing WordPress site (posts, pages, images) when the owner gives its address; `compare` shows old and new pages side by side after an import; `theme` is where the owner previews and switches to theme versions you proposed.",
+        "`import` copies in an existing WordPress site (posts, pages, images) when the owner gives its address; `compare` shows old and new pages side by side after an import; `theme` is where the owner previews and switches to theme versions you proposed; `plugins` is where they review plugin versions and approve permissions.",
       { page: z.enum(adminPages).optional() },
       async ({ page }) => open(page ?? "home"),
     );

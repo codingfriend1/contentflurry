@@ -49,4 +49,7 @@ fieldset { border:1px solid var(--line); border-radius:8px; }
 .compare figcaption { font-size:.85rem; margin-bottom:.4rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .compare iframe { width:100%; height:78vh; border:1px solid var(--line); border-radius:8px; background:#fff; }
 main:has(.compare) { max-width:none; }
+ul.plain { list-style:none; padding:0; }
+ul.plain li { padding:.4rem 0; border-top:1px solid var(--line); }
+pre { overflow:auto; max-height:70vh; padding:.75rem; background:var(--line); border-radius:6px; font-size:.85rem; }
 `;

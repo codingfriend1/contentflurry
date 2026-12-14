@@ -95,6 +95,14 @@ export const errorCodes = {
     message: "Plugin “{name}” isn't running: {reason}",
     fix: "Open Plugins in the admin to approve or re-enable it.",
   },
+  "CF-PLG003": {
+    message: "“{path}” can't be part of a plugin.",
+    fix: "Use .ts or .js files in the plugin folder or its subfolders, starting from plugin.ts.",
+  },
+  "CF-PLG004": {
+    message: "The plugin is too large: {detail}.",
+    fix: "Keep a plugin under {files} files and {bytes} bytes of source.",
+  },
   "CF-THM001": {
     message: "“{path}” can't be part of a theme.",
     fix: "Use .tsx, .ts, .jsx or .js files in the theme folder or its subfolders, plus one styles.css.",
