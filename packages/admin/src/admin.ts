@@ -13,6 +13,7 @@ import {
   designCss,
   docToMarkdown,
   isContentFlurryError,
+  makeMediaSizes,
   markdownToDoc,
   normalizeHex,
   type Principal,
@@ -1586,6 +1587,8 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
             filename: file.name,
           });
           added.push(m.id);
+          // Smaller copies for phones; an image that can't be resized still uploads.
+          if (!m.widths.length) await makeMediaSizes(broker, m);
         } catch (err) {
           failed.push(
             `${file.name}: ${isContentFlurryError(err) ? err.message : "couldn't be added"}`,

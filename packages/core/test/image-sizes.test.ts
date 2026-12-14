@@ -1,0 +1,74 @@
+import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import {
+  Broker,
+  fillMediaSizes,
+  imageWorker,
+  makeMediaSizes,
+  makeSizes,
+  openDatabase,
+  type Principal,
+  sniffImage,
+} from "../src/index.ts";
+
+const owner: Principal = { id: "u-owner", kind: "user", name: "Owner", role: "owner" };
+
+/** A real 1200×300 PNG, made with the same codecs. */
+async function photo(): Promise<Uint8Array> {
+  const { default: encode, init } = await import("@jsquash/png/encode.js");
+  const { createRequire } = await import("node:module");
+  const { dirname } = await import("node:path");
+  const dir = dirname(createRequire(import.meta.url).resolve("@jsquash/png/package.json"));
+  await init(new WebAssembly.Module(readFileSync(join(dir, "codec/pkg/squoosh_png_bg.wasm"))));
+  const width = 1200;
+  const height = 300;
+  const data = new Uint8ClampedArray(width * height * 4);
+  for (let i = 0; i < data.length; i += 4) {
+    data[i] = (i / 4) % 256;
+    data[i + 1] = 120;
+    data[i + 2] = 200;
+    data[i + 3] = 255;
+  }
+  return new Uint8Array(await encode({ data, width, height, colorSpace: "srgb" } as ImageData));
+}
+
+describe("resized images", () => {
+  it("makes WebP copies only at widths smaller than the original", async () => {
+    const made = await makeSizes(await photo(), "image/png");
+    expect([made.width, made.height]).toEqual([1200, 300]);
+    expect(made.sizes.map((s) => s.width)).toEqual([480, 960]);
+    for (const s of made.sizes) expect(sniffImage(s.bytes)).toBe("image/webp");
+  });
+
+  it("stores the copies, offers them as a srcset, and fills older images", async () => {
+    const mediaDir = mkdtempSync(join(tmpdir(), "cf-sizes-"));
+    const broker = new Broker({ db: openDatabase(":memory:"), mediaDir });
+    const added = broker.addMedia(owner, { bytes: await photo(), filename: "wide.png" });
+    expect(added.srcset).toBe("");
+
+    const m = await makeMediaSizes(broker, added);
+    expect(m.widths).toEqual([480, 960]);
+    expect([m.width, m.height]).toEqual([1200, 300]);
+    expect(m.srcset).toBe(
+      `/media/${m.id}/w480.webp 480w, /media/${m.id}/w960.webp 960w, /media/${m.id}/wide.png 1200w`,
+    );
+    expect(existsSync(broker.mediaSizeFile(imageWorker, m.id, 480) ?? "")).toBe(true);
+    expect(broker.mediaSizeFile(imageWorker, m.id, 1600)).toBeNull();
+
+    // Images that can't be resized are recorded too, so they aren't tried again.
+    const broken = broker.addMedia(owner, {
+      bytes: Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 9, 9]),
+      filename: "broken.jpg",
+    });
+    expect(await fillMediaSizes(broker)).toBe(1);
+    expect(broker.media(owner, broken.id).widths).toEqual([]);
+    expect(await fillMediaSizes(broker)).toBe(0);
+  });
+
+  it("can't be used to change content", () => {
+    const broker = new Broker({ db: openDatabase(":memory:") });
+    expect(() => broker.createDraft(imageWorker, "post", { title: "x", slug: "x" })).toThrow();
+  });
+});

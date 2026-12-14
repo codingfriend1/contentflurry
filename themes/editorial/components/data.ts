@@ -46,12 +46,19 @@ function first(node: Node | undefined, type: string): Node | undefined {
 }
 
 /** A picture for a post: its cover, else the first image in its text. */
-export function pictureOf(ctx: RenderContext, post: DocData): { url: string; alt: string } | null {
+export function pictureOf(
+  ctx: RenderContext,
+  post: DocData,
+): { url: string; alt: string; srcset: string } | null {
   const cover: MediaData | null = post.data.cover ? ctx.media(post.data.cover) : null;
-  if (cover) return { url: cover.url, alt: cover.alt };
+  if (cover) return { url: cover.url, alt: cover.alt, srcset: cover.srcset ?? "" };
   const img = first(post.data.body as Node | undefined, "image");
   return typeof img?.attrs?.src === "string"
-    ? { url: img.attrs.src, alt: String(img.attrs.alt ?? "") }
+    ? {
+        url: img.attrs.src,
+        alt: String(img.attrs.alt ?? ""),
+        srcset: typeof img.attrs.srcset === "string" ? img.attrs.srcset : "",
+      }
     : null;
 }
 
