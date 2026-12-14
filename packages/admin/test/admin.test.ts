@@ -50,6 +50,53 @@ beforeEach(async () => {
 });
 
 describe("admin", () => {
+  it("edits the menu as rows and stores the same shape themes read", async () => {
+    const items = [
+      { label: "Articles", children: [{ label: "Grace", url: "/tag/grace" }] },
+      { label: "About", url: "/about" },
+    ];
+    const nav = broker.createDraft(ownerPrincipal, "navigation", {
+      name: "Main menu",
+      slug: "main",
+      items,
+    });
+    const page = (await get(`/admin/edit/${nav.id}`)).text;
+    expect(page).toContain('name="menu_rows"');
+    expect(page).toContain('value="Grace"');
+    expect(page).not.toContain("&quot;children&quot;");
+
+    // Unchanged rows (plus the empty ones) save back to exactly the same menu.
+    const rows = (extra: { order: string; label: string; url: string; level: string }[]) => ({
+      _id: nav.id,
+      _version: broker.get(ownerPrincipal, nav.id, { draft: true }).versionId,
+      name: "Main menu",
+      slug: "main",
+      menu_rows: "1",
+      menu_order: ["1", "2", "3", ...extra.map((e) => e.order), "9"],
+      menu_label: ["Articles", "Grace", "About", ...extra.map((e) => e.label), ""],
+      menu_url: ["", "/tag/grace", "/about", ...extra.map((e) => e.url), ""],
+      menu_level: ["0", "1", "0", ...extra.map((e) => e.level), "0"],
+    });
+    await post("/admin/save/navigation", rows([]));
+    expect(broker.get(ownerPrincipal, nav.id, { draft: true }).data.items).toEqual(items);
+
+    // A new dropdown link ordered right after Grace joins the Articles dropdown.
+    await post(
+      "/admin/save/navigation",
+      rows([{ order: "2.5", label: "Purity", url: "/tag/purity", level: "1" }]),
+    );
+    expect(broker.get(ownerPrincipal, nav.id, { draft: true }).data.items).toEqual([
+      {
+        label: "Articles",
+        children: [
+          { label: "Grace", url: "/tag/grace" },
+          { label: "Purity", url: "/tag/purity" },
+        ],
+      },
+      { label: "About", url: "/about" },
+    ]);
+  });
+
   it("keeps every ticked box when a form repeats a field", async () => {
     await post("/admin/claude", { publish: ["post", "page"] });
     expect(broker.principal({ id: agent.id, kind: "agent", name: "Claude" }).grants).toEqual(
