@@ -7,6 +7,7 @@ Commands:
   doctor   Check Node.js, your config, environment and data folder
   dev      Start the development server
   import   Copy a WordPress site in: contentflurry import <address> [site-folder] [--drafts]
+  export   Write the site as plain files for a static host: contentflurry export <public-address> [site-folder] [--out dist]
   setup-link  Print a one-time link to sign in as the owner and add a passkey (also for a lost passkey)
   help     Show this help`,
   checkPassed: "ok",
@@ -26,6 +27,10 @@ Commands:
   importDone:
     "Imported {posts} posts, {pages} pages, {categories} categories, {tags} tags and {images} images. {published} items published, {redirects} old addresses redirected.",
   importNote: "  - {note}",
+  exportNeedsUrl:
+    "Give the address the site will live at, e.g. `contentflurry export https://example.com`. It's used for links in the sitemap, feed and page tags.",
+  exportDone:
+    "Wrote {pages} pages, {files} other files and {redirects} redirects to {outDir}. Upload that folder to any static host.",
 } as const;
 
 export function t(

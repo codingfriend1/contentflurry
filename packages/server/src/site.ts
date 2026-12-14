@@ -33,7 +33,6 @@ export interface Site {
   pluginVersions: SitePlugins;
 }
 
-// No third-party requests by default (invariant 10); themes can widen this later through their manifest.
 const previewCss = `.cf-preview-bar{position:sticky;top:0;z-index:2147483647;display:flex;gap:.75rem;justify-content:center;align-items:center;flex-wrap:wrap;padding:.5rem 1rem;background:#2f6f5e;color:#fff;font:14px/1.4 system-ui,sans-serif;text-align:center}.cf-preview-bar a{color:#fff;font-weight:600;text-decoration:underline}`;
 const escapeAttr = (text: string) =>
   text.replace(
@@ -41,7 +40,8 @@ const escapeAttr = (text: string) =>
     (ch) => ({ "&": "&amp;", '"': "&quot;", "<": "&lt;", ">": "&gt;" })[ch] ?? ch,
   );
 
-const publicHeaders: Record<string, string> = {
+// No third-party requests by default (invariant 10); themes can widen this later through their manifest.
+export const publicHeaders: Record<string, string> = {
   "Content-Security-Policy":
     "default-src 'self'; img-src 'self' https: data:; media-src 'self' https:; frame-src https:; object-src 'none'; base-uri 'self'; form-action 'self'",
   "X-Content-Type-Options": "nosniff",
@@ -70,7 +70,17 @@ const mediaPrincipal: Principal = {
 /** The agent identity Claude acts as from the desktop app; the owner manages its permissions in the admin. */
 export const desktopAgentId = "agent:claude-desktop";
 
-export async function createSite(siteDir: string, env: Env, log: Logger): Promise<Site> {
+export interface SiteOptions {
+  /** Render for `contentflurry export`: no search box, forms or plugin slots (see Renderer). */
+  staticSite?: boolean;
+}
+
+export async function createSite(
+  siteDir: string,
+  env: Env,
+  log: Logger,
+  options: SiteOptions = {},
+): Promise<Site> {
   const config = await loadConfig(siteDir);
   const dataDir = resolve(siteDir, env.dataDir);
   mkdirSync(dataDir, { recursive: true });
@@ -107,6 +117,7 @@ export async function createSite(siteDir: string, env: Env, log: Logger): Promis
     theme: themes.live(),
     log,
     slots: (slot) => plugins.renderSlot(slot),
+    staticSite: options.staticSite ?? false,
   });
   themes.attach(renderer);
 

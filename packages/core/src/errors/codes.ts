@@ -25,6 +25,10 @@ export const errorCodes = {
     message: "Unknown command `{command}`.",
     fix: "Run `contentflurry help` to see the available commands.",
   },
+  "CF-CLI002": {
+    message: "`{url}` isn't a web address the site can be exported for.",
+    fix: "Give a full http or https address, such as `https://example.com`.",
+  },
   "CF-AUTH001": {
     message: "{principal} is not allowed to {action}.",
     fix: "Ask the site owner for the `{permission}` permission, or use an account that has it.",

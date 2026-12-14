@@ -10,6 +10,7 @@ import { importWordPress } from "@contentflurry/import-wordpress";
 import { createSite } from "@contentflurry/server";
 import { serve } from "@hono/node-server";
 import { runDoctor } from "./doctor.ts";
+import { exportSite } from "./export.ts";
 import { t } from "./messages.ts";
 
 export { compareVersions, runDoctor } from "./doctor.ts";
@@ -69,6 +70,22 @@ export async function main(
         const site = await createSite(siteDir, parsed, log);
         const link = `${createLoginLink(site.secret, `http://localhost:${parsed.port}`)}&next=${encodeURIComponent("/admin/account")}`;
         out(t("setupLink", { link }));
+        return 0;
+      }
+      case "export": {
+        const outAt = argv.indexOf("--out");
+        const outDir = outAt > 0 ? argv[outAt + 1] : undefined;
+        const [, url, folder = "."] = argv.filter(
+          (a, i) => !a.startsWith("--") && (outAt < 0 || i !== outAt + 1),
+        );
+        if (!url) {
+          out(t("exportNeedsUrl"));
+          return 1;
+        }
+        const parsed = readEnv(env);
+        const log = createLogger({ level: parsed.logLevel });
+        const report = await exportSite(folder, outDir ?? `${folder}/dist`, url, parsed, log);
+        out(t("exportDone", { ...report }));
         return 0;
       }
       case "import": {
