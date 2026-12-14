@@ -147,9 +147,6 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       chrome
         ? html`<header class="bar">
       <a class="logo" href="/admin"><span class="mark" aria-hidden="true"></span>ContentFlurry</a>
-      ${/* Phones: a checkbox opens the menu, so it works without scripts. */ ""}
-      <input type="checkbox" id="menu-toggle" class="menu-toggle" aria-label="Menu" />
-      <label for="menu-toggle" class="hamburger" aria-hidden="true"><span></span></label>
       <nav aria-label="Admin">
         ${areas().map(
           (a) =>
@@ -166,7 +163,8 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           <form method="post" action="/admin/logout">${hidden(c)}<button class="link">Sign out</button></form>
         </div>
       </details>
-    </header>`
+    </header>
+    ${phoneNav(c.req.path)}`
         : ""
     }
     <main>${body}</main>
@@ -343,6 +341,44 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           html`<a href="${p.href}" ${path.startsWith(p.href) ? html`aria-current="page"` : ""}>${p.label}</a>`,
       )}
     </div>`;
+  };
+
+  // Phones: a bottom tab bar (Home, Content, Design, More) and, above the page,
+  // a switcher for the current area's sections. Both use <details>, so no scripts.
+  const primaryTabs = new Set(["Home", "Content", "Design"]);
+  const phoneNav = (path: string) => {
+    const current = areaOf(path);
+    const page = current?.pages.find((p) => path.startsWith(p.href));
+    const more = areas().filter((a) => !primaryTabs.has(a.label));
+    const inMore = Boolean(current && !primaryTabs.has(current.label));
+    return html`${
+      current && current.pages.length > 1
+        ? html`<details class="sections">
+            <summary><span class="muted">${current.label}</span> <strong>${page?.label ?? "Overview"}</strong></summary>
+            <div class="sections-menu" role="group" aria-label="${current.label}">
+              ${current.pages.map((p) => html`<a href="${p.href}" ${p === page ? html`aria-current="page"` : ""}>${p.label}</a>`)}
+            </div>
+          </details>`
+        : ""
+    }
+    <nav class="tabbar" aria-label="Admin">
+      ${areas()
+        .filter((a) => primaryTabs.has(a.label))
+        .map(
+          (a) =>
+            html`<a href="${a.href}" ${a.label === current?.label ? html`aria-current="page"` : ""}>${icon(a.label)}<span>${a.label}</span></a>`,
+        )}
+      <details class="more">
+        <summary ${inMore ? html`aria-current="page"` : ""}>${icon("More")}<span>More</span></summary>
+        <div class="sheet">
+          ${more.map(
+            (a) =>
+              html`<a href="${a.href}" ${a.label === current?.label ? html`aria-current="page"` : ""}>${icon(a.label)}${a.label}</a>`,
+          )}
+          <a href="/" target="_blank" rel="noopener">${icon("View site")}View site</a>
+        </div>
+      </details>
+    </nav>`;
   };
 
   const hidden = (c: Context) => html`<input type="hidden" name="_csrf" value="${csrf(c)}" />`;
@@ -2134,6 +2170,7 @@ const iconPaths: Record<string, string> = {
   "Site health": '<path d="M3 12h4l3-7 4 14 3-7h4"/>',
   "View site": '<path d="M14 4h6v6M20 4 10 14M18 14v6H4V6h6"/>',
   Add: '<path d="M12 5v14M5 12h14"/>',
+  More: '<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>',
   Search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
 };
 const icon = (name: string) =>
