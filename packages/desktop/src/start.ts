@@ -1,10 +1,12 @@
+import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
+import { createLoginLink } from "@contentflurry/admin";
 import { configFileName, createLogger, readEnv } from "@contentflurry/core";
 import { createMcpServer } from "@contentflurry/mcp";
-import { createSite } from "@contentflurry/server";
+import { createSite, desktopAgentId } from "@contentflurry/server";
 import { serve } from "@hono/node-server";
 import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 
@@ -12,7 +14,7 @@ import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 const starterConfig = `// Your ContentFlurry site. Claude can add content types here when you ask for them.
 export default {
   site: { defaultLocale: "en", locales: ["en"] },
-  theme: "@contentflurry/theme-starter",
+  theme: "@contentflurry/theme-editorial",
   plugins: [],
   types: {},
 };
@@ -45,11 +47,26 @@ export async function findPort(preferred: number, tries = 20): Promise<number> {
   throw new Error(`No free port between ${preferred} and ${preferred + tries - 1}`);
 }
 
+/** Open a URL in the person's default browser. No shell: the URL is passed as one argument. */
+export function openInBrowser(url: string): void {
+  const [cmd, args] =
+    process.platform === "darwin"
+      ? ["open", [url]]
+      : process.platform === "win32"
+        ? ["rundll32", ["url.dll,FileProtocolHandler", url]]
+        : ["xdg-open", [url]];
+  spawn(cmd as string, args as string[], { stdio: "ignore", detached: true }).unref();
+}
+
 /**
  * Entry point for the Claude desktop extension: serve the site on localhost and talk MCP over
  * the given transport (stdio in the extension). Logs go to stderr; stdout belongs to MCP.
  */
-export async function startDesktop(env: Record<string, string | undefined>, transport: Transport) {
+export async function startDesktop(
+  env: Record<string, string | undefined>,
+  transport: Transport,
+  open: (url: string) => void = openInBrowser,
+) {
   const siteDir = resolve(env.CONTENTFLURRY_SITE_DIR || defaultSiteDir());
   const created = prepareSiteDir(siteDir);
   const parsed = readEnv({
@@ -67,7 +84,13 @@ export async function startDesktop(env: Record<string, string | undefined>, tran
     broker: site.broker,
     siteUrl,
     secret: site.secret,
-    agent: { id: "agent:claude-desktop", kind: "agent", name: "Claude (desktop app)" },
+    agent: { id: desktopAgentId, kind: "agent", name: "Claude (desktop app)" },
+    // The sign-in link goes straight to the browser; the model never sees it.
+    openAdmin: async (page) => {
+      const path = page === "home" ? "/admin" : `/admin/${page}`;
+      open(createLoginLink(site.secret, siteUrl, Date.now(), path));
+      return `Opened ${siteUrl}${path} in the owner's browser.`;
+    },
   });
   await mcp.connect(transport);
   return {

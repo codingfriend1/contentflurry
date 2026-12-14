@@ -1,0 +1,26 @@
+import { type LayoutProps, RichText } from "@contentflurry/theme-sdk";
+
+export function Page({ ctx, doc }: LayoutProps) {
+  if (!doc) return NotFound({ ctx, doc });
+  return (
+    <article class="article page">
+      <header class="wrap narrow article-head">
+        <h1 class="article-title">{String(doc.data.title ?? doc.data.name ?? "")}</h1>
+      </header>
+      <div class="wrap narrow article-body">
+        <RichText value={doc.data.body} />
+      </div>
+    </article>
+  );
+}
+
+export function NotFound(_: LayoutProps) {
+  return (
+    <section class="wrap narrow article-head">
+      <h1 class="article-title">Page not found</h1>
+      <p>
+        Sorry, there's nothing here. <a href="/">Go to the home page</a>.
+      </p>
+    </section>
+  );
+}

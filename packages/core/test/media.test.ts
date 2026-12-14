@@ -1,0 +1,125 @@
+import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { beforeEach, describe, expect, it } from "vitest";
+import { Broker, maxMediaBytes, openDatabase, type Principal, sniffImage } from "../src/index.ts";
+
+const owner: Principal = { id: "u-owner", kind: "user", name: "Owner", role: "owner" };
+const agent: Principal = { id: "a-claude", kind: "agent", name: "Claude" };
+const editor: Principal = { id: "u-ed", kind: "user", name: "Editor", role: "editor" };
+
+// Smallest valid headers are enough: the broker identifies images by their first bytes.
+const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+const jpeg = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 9, 9]);
+const svg = new TextEncoder().encode(
+  '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>',
+);
+
+let broker: Broker;
+let mediaDir: string;
+beforeEach(() => {
+  mediaDir = mkdtempSync(join(tmpdir(), "cf-media-"));
+  broker = new Broker({ db: openDatabase(":memory:"), mediaDir });
+});
+
+describe("media", () => {
+  it("stores an image under a safe name with the right extension", () => {
+    const m = broker.addMedia(owner, {
+      bytes: png,
+      filename: "../../My Photo!.JPG",
+      alt: "A photo",
+      width: 10,
+      height: 5,
+    });
+    expect(m.mime).toBe("image/png");
+    expect(m.filename).toBe("my-photo.png");
+    expect(m.url).toBe(`/media/${m.id}/my-photo.png`);
+    expect(m).toMatchObject({ alt: "A photo", width: 10, height: 5, size: png.byteLength });
+    const file = broker.mediaFile(owner, m.id);
+    expect(file.path.startsWith(join(mediaDir, m.id))).toBe(true);
+    expect(readFileSync(file.path)).toEqual(Buffer.from(png));
+  });
+
+  it("gives the same item for the same bytes", () => {
+    const a = broker.addMedia(owner, { bytes: jpeg, filename: "a.jpg" });
+    const b = broker.addMedia(owner, { bytes: jpeg, filename: "b.jpg" });
+    expect(b.id).toBe(a.id);
+  });
+
+  it("refuses SVG, HTML and oversized files", () => {
+    expect(() => broker.addMedia(owner, { bytes: svg, filename: "x.png" })).toThrow(
+      /CF-MED001|not a supported image/,
+    );
+    expect(() =>
+      broker.addMedia(owner, { bytes: new TextEncoder().encode("<html>"), filename: "x.jpg" }),
+    ).toThrow(/not a supported image/);
+    const big = new Uint8Array(maxMediaBytes + 1);
+    big.set(jpeg);
+    expect(() => broker.addMedia(owner, { bytes: big, filename: "big.jpg" })).toThrow(
+      /over the 25 MB limit/,
+    );
+  });
+
+  it("lets agents read images but not add them by default", () => {
+    expect(() => broker.addMedia(agent, { bytes: png, filename: "a.png" })).toThrow(/not allowed/);
+    const m = broker.addMedia(owner, { bytes: png, filename: "a.png" });
+    expect(broker.media(agent, m.id).id).toBe(m.id);
+    expect(existsSync(join(mediaDir, m.id, "a.png"))).toBe(true);
+  });
+
+  it("identifies image types by their bytes", () => {
+    expect(sniffImage(Uint8Array.from([0x47, 0x49, 0x46, 0x38, 0x39, 0x61]))).toBe("image/gif");
+    expect(sniffImage(new TextEncoder().encode("RIFF\0\0\0\0WEBPVP8 "))).toBe("image/webp");
+    expect(sniffImage(new TextEncoder().encode("\0\0\0\x1cftypavif"))).toBe("image/avif");
+    expect(sniffImage(svg)).toBeNull();
+  });
+});
+
+describe("redirects", () => {
+  it("redirects old addresses in one hop", () => {
+    broker.setRedirect(owner, "/old/", "/older");
+    broker.setRedirect(owner, "/older", "/new");
+    expect(broker.resolvePath(owner, "/old/")).toEqual({
+      kind: "redirect",
+      to: "/new",
+      status: 301,
+    });
+    broker.setRedirect(owner, "/first", "/old/");
+    expect(broker.resolvePath(owner, "/first")).toEqual({
+      kind: "redirect",
+      to: "/new",
+      status: 301,
+    });
+  });
+
+  it("refuses redirects off the site or to themselves", () => {
+    expect(() => broker.setRedirect(owner, "/a", "//evil.example")).toThrow(/paths on this site/);
+    expect(() => broker.setRedirect(owner, "/a", "https://evil.example")).toThrow(
+      /paths on this site/,
+    );
+    expect(() => broker.setRedirect(owner, "/a", "/a")).toThrow(/point to itself/);
+    broker.setRedirect(owner, "/b", "/c");
+    expect(() => broker.setRedirect(owner, "/c", "/b")).toThrow(/point to itself/);
+  });
+
+  it("needs redirects:write, which editors have and agents don't", () => {
+    expect(() => broker.setRedirect(agent, "/a", "/b")).toThrow(/not allowed/);
+    broker.setRedirect(editor, "/a", "/b");
+  });
+
+  it("tells the page cache that routes changed", () => {
+    const seen: string[][] = [];
+    broker.onPublicChange((tags) => seen.push(tags));
+    broker.setRedirect(owner, "/a", "/b");
+    expect(seen).toEqual([["routes"]]);
+  });
+});
+
+describe("import map", () => {
+  it("remembers what came from where", () => {
+    broker.recordImport(owner, "wp:example.com", "post:1", "doc-1");
+    broker.recordImport(owner, "wp:example.com", "post:1", "doc-2");
+    expect(broker.imported(owner, "wp:example.com")).toEqual(new Map([["post:1", "doc-2"]]));
+    expect(broker.imported(owner, "wp:other.com").size).toBe(0);
+  });
+});

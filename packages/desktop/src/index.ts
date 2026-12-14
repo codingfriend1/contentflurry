@@ -1,1 +1,1 @@
-export { defaultSiteDir, findPort, prepareSiteDir, startDesktop } from "./start.ts";
+export { defaultSiteDir, findPort, openInBrowser, prepareSiteDir, startDesktop } from "./start.ts";

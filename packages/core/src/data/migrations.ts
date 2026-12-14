@@ -66,4 +66,35 @@ export const migrations: readonly string[] = [
     summary TEXT NOT NULL
   );
   `,
+  `
+  CREATE TABLE media (
+    id TEXT PRIMARY KEY,
+    filename TEXT NOT NULL,
+    mime TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    width INTEGER,
+    height INTEGER,
+    alt TEXT NOT NULL DEFAULT '',
+    hash TEXT NOT NULL,
+    created_by TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  );
+  CREATE UNIQUE INDEX media_hash ON media (hash);
+  CREATE TABLE imports (
+    source TEXT NOT NULL,
+    external_id TEXT NOT NULL,
+    local_id TEXT NOT NULL,
+    PRIMARY KEY (source, external_id)
+  );
+  `,
+  `
+  CREATE TABLE plugins (
+    name TEXT PRIMARY KEY,
+    status TEXT NOT NULL CHECK (status IN ('pending','active','disabled')),
+    approved TEXT NOT NULL DEFAULT '[]',
+    failures INTEGER NOT NULL DEFAULT 0,
+    last_error TEXT,
+    updated_at TEXT NOT NULL
+  );
+  `,
 ];

@@ -10,6 +10,7 @@ describe("desktop extension start-up", () => {
   it("creates a site folder, serves it, and lets Claude draft a post it can preview", async () => {
     const siteDir = join(mkdtempSync(join(tmpdir(), "cf-desktop-")), "My Site");
     const [serverSide, clientSide] = InMemoryTransport.createLinkedPair();
+    const opened: string[] = [];
     const app = await startDesktop(
       {
         CONTENTFLURRY_SITE_DIR: siteDir,
@@ -17,6 +18,7 @@ describe("desktop extension start-up", () => {
         CONTENTFLURRY_LOG_LEVEL: "error",
       },
       serverSide,
+      (url) => opened.push(url),
     );
     try {
       expect(readFileSync(join(siteDir, "contentflurry.config.ts"), "utf8")).toContain(
@@ -39,6 +41,24 @@ describe("desktop extension start-up", () => {
       expect(await page.text()).toContain("<strong>draft</strong>");
       // Not live until the owner publishes.
       expect((await fetch(`${app.siteUrl}/blog/hello`)).status).toBe(404);
+
+      // open_admin signs the owner in through their browser; the token never reaches Claude.
+      const o = (await client.callTool({ name: "open_admin", arguments: {} })) as {
+        content: { text: string }[];
+      };
+      expect(o.content[0]?.text).not.toContain("t=");
+      expect(opened).toHaveLength(1);
+      const login = await fetch(opened[0] as string, { redirect: "manual" });
+      expect(login.status).toBe(302);
+      const cookie = login.headers.get("set-cookie")?.split(";")[0] ?? "";
+      const admin = await fetch(`${app.siteUrl}/admin`, { headers: { cookie } });
+      expect(await admin.text()).toContain("Hello from Claude");
+      // A login link works once.
+      expect((await fetch(opened[0] as string, { redirect: "manual" })).status).toBe(403);
+      // Claude can open the import page directly.
+      await client.callTool({ name: "open_admin", arguments: { page: "import" } });
+      const importLogin = await fetch(opened[1] as string, { redirect: "manual" });
+      expect(importLogin.headers.get("location")).toBe("/admin/import");
     } finally {
       await app.close();
     }

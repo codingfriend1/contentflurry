@@ -26,6 +26,14 @@ export function routeParams(pattern: string): string[] {
   return [...pattern.matchAll(/:([a-zA-Z_]\w*)/g)].map((m) => m[1] as string);
 }
 
+/** Fonts a design can pick. Themes ship the web fonts they support (e.g. Source Serif 4). */
+export const fontChoices = [
+  "Theme default",
+  "System sans-serif",
+  "Georgia",
+  "Source Serif 4",
+] as const;
+
 export const builtInTypes: Record<string, TypeDef> = {
   page: type.collection({
     route: "/:slug",
@@ -79,6 +87,25 @@ export const builtInTypes: Record<string, TypeDef> = {
       name: f.text({ required: true }),
       slug: f.slug({ required: true, unique: true }),
       items: f.json(),
+    },
+  }),
+  // Design tokens every theme reads as CSS variables (see `designCss` in core). Versioned like
+  // content, so a design change can be previewed, published and rolled back.
+  design: type.singleton({
+    title: "accentColor",
+    fields: {
+      accentColor: f.text({ label: "Accent color", help: "Links and buttons, e.g. #2459a6" }),
+      headingColor: f.text({ label: "Heading color", help: "e.g. #1b2a41" }),
+      textColor: f.text({ label: "Text color", help: "e.g. #27313d" }),
+      backgroundColor: f.text({ label: "Background color", help: "e.g. #ffffff" }),
+      surfaceColor: f.text({ label: "Panel color", help: "Cards and boxes, e.g. #f3f6fb" }),
+      quoteColor: f.text({
+        label: "Quote line color",
+        help: "The bar beside quotes, e.g. #3f7229",
+      }),
+      headingFont: f.enum(fontChoices, { label: "Heading font" }),
+      articleFont: f.enum(fontChoices, { label: "Article text font" }),
+      uiFont: f.enum(fontChoices, { label: "Menus and labels font" }),
     },
   }),
   site: type.singleton({
