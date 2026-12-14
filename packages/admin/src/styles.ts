@@ -83,16 +83,15 @@ h1 { font-size:1.75rem; letter-spacing:-.02em; margin:.25rem 0 1.25rem; }
 h2 { font-size:1.02rem; margin:0 0 .75rem; }
 .card { background:var(--card); border:1px solid var(--line); border-radius:var(--radius); padding:1.15rem 1.4rem; margin-bottom:1rem; box-shadow:0 1px 2px rgba(40,30,20,.04); }
 /* Phones: a slim top bar, a section switcher, and a bottom tab bar within thumb reach. */
-.sections, .tabbar { display:none; }
+.sections, .tabbar, .me-link { display:none; }
 @media (max-width: 50rem) {
   body:has(> .bar) { padding-left:0; padding-bottom:4.5rem; }
   .bar { position:sticky; top:0; z-index:10; width:auto; height:auto; flex-direction:row; align-items:center; gap:.5rem; padding:.55rem .9rem; border-right:0; border-bottom:1px solid var(--line); overflow:visible; }
   .logo { padding:0; margin-right:auto; }
   .bar nav { display:none; }
-  .user { margin:0; padding:0; border:0; }
-  .user .who { display:none; }
-  .user summary { padding:.15rem; }
-  .user-menu { left:auto; right:0; top:calc(100% + .3rem); bottom:auto; width:14rem; }
+  .bar .user { display:none; }
+  .me-link { display:block; text-decoration:none; border-radius:50%; }
+  .me-link[aria-current] .avatar { box-shadow:0 0 0 2px var(--accent); }
   .sections { display:block; position:relative; margin:.75rem .9rem 0; }
   .sections summary { list-style:none; display:flex; align-items:center; gap:.4rem; padding:.55rem .8rem; background:var(--card); border:1px solid var(--line-strong); border-radius:var(--radius-sm); cursor:pointer; }
   .sections summary::-webkit-details-marker { display:none; }

@@ -156,6 +156,8 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         )}
       </nav>
       ${/* Your account menu: a <details>, so it opens without scripts. */ ""}
+      ${/* Phones: the avatar goes straight to your account page, where Sign out is. */ ""}
+      <a class="me-link" href="/admin/account" ${c.req.path === "/admin/account" ? html`aria-current="page"` : ""}><span class="avatar" aria-hidden="true">${initials(signedIn.getStore()?.name ?? "")}</span><span class="visually-hidden">Your account</span></a>
       <details class="user">
         <summary><span class="avatar" aria-hidden="true">${initials(signedIn.getStore()?.name ?? "")}</span><span class="who">${signedIn.getStore()?.name}</span></summary>
         <div class="user-menu">
@@ -1571,7 +1573,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     return page(
       c,
       "Your account",
-      html`<h1>Your account</h1>
+      html`<div class="page-head"><h1>Your account</h1><form method="post" action="/admin/logout" class="inline">${hidden(c)}<button>Sign out</button></form></div>
         ${
           welcome || !keys.length
             ? keys.length
