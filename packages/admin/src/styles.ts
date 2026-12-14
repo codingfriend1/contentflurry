@@ -6,7 +6,18 @@ export const adminCss = `
 body { margin:0; background:var(--bg); color:var(--text); font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; }
 a { color:var(--accent); }
 .bar { display:flex; flex-wrap:wrap; gap:1rem; align-items:center; padding:.75rem 1.25rem; background:var(--card); border-bottom:1px solid var(--line); }
-.bar nav { display:flex; flex-wrap:wrap; gap:1rem; }
+.bar nav { display:flex; flex-wrap:wrap; gap:.25rem 1rem; }
+.bar nav a, .subnav a { text-decoration:none; padding:.2rem 0; border-bottom:2px solid transparent; }
+.bar nav a[aria-current], .subnav a[aria-current] { border-bottom-color:var(--accent); font-weight:600; }
+.subnav { display:flex; flex-wrap:wrap; gap:.25rem 1.25rem; padding:.5rem 1.25rem; border-bottom:1px solid var(--line); font-size:.95rem; }
+.tiles { list-style:none; padding:0; display:grid; grid-template-columns:repeat(auto-fill, minmax(15rem, 1fr)); gap:1rem; }
+.tiles li { margin:0; }
+.tiles p { margin:.35rem 0 0; }
+@media (max-width: 40rem) {
+  .bar { gap:.5rem; padding:.6rem .9rem; }
+  .bar nav { gap:.15rem .8rem; font-size:.95rem; }
+  .subnav { padding:.4rem .9rem; overflow-x:auto; flex-wrap:nowrap; white-space:nowrap; }
+}
 .logo { font-weight:700; color:inherit; text-decoration:none; }
 main { max-width:72rem; margin:0 auto; padding:1.5rem 1.25rem 4rem; }
 h1 { font-size:1.6rem; margin:.5rem 0 1rem; }

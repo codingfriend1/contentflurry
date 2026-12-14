@@ -961,6 +961,11 @@ export class Broker {
     }
   }
 
+  /** Whether a type holds people's personal data (a plugin's), kept away from AI agents by default. */
+  isPrivateType(type: string): boolean {
+    return this.privateTypes.has(type);
+  }
+
   /** Whether an AI agent may see this type at all (see `privateTypes`). */
   agentMaySee(p: Principal, type: string): boolean {
     if (p.kind !== "agent" || !this.privateTypes.has(type)) return true;

@@ -114,20 +114,14 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     <header class="bar">
       <a class="logo" href="/admin">ContentFlurry</a>
       <nav aria-label="Admin">
-        <a href="/admin">Home</a>
-        ${Object.entries(broker.types)
-          .filter(([, d]) => d.kind === "collection")
-          .map(([t]) => html`<a href="/admin/content/${t}">${label(t)}</a>`)}
-        <a href="/admin/import">Import</a>
-        <a href="/admin/compare">Compare</a>
-        <a href="/admin/theme">Theme</a>
-        <a href="/admin/plugins">Plugins</a>
-        <a href="/admin/claude">Claude</a>
-        <a href="/admin/activity">Activity</a>
-        <a href="/admin/backups">Backups</a>
-        <a href="/" target="_blank" rel="noopener">View site</a>
+        ${areas().map(
+          (a) =>
+            html`<a href="${a.href}" ${a === areaOf(c.req.path) ? html`aria-current="page"` : ""}>${a.label}</a>`,
+        )}
+        <a href="/" target="_blank" rel="noopener">View site ↗</a>
       </nav>
     </header>
+    ${subnav(c.req.path)}
     <main>${body}</main>
   </body>
 </html>`,
@@ -139,6 +133,155 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         "X-Content-Type-Options": "nosniff",
       },
     );
+
+  // The admin's areas, by task (design doc 07): each lists its pages, which also make its landing page.
+  interface Area {
+    label: string;
+    href: string;
+    blurb?: string;
+    pages: { label: string; href: string; blurb: string }[];
+  }
+  const contentTypes = () =>
+    Object.entries(broker.types).filter(
+      ([t, d]) => d.kind === "collection" && t !== "navigation" && !broker.isPrivateType(t),
+    );
+  const areas = (): Area[] => [
+    { label: "Home", href: "/admin", pages: [] },
+    {
+      label: "Content",
+      href: "/admin/area/content",
+      blurb: "Everything on your site, by kind.",
+      pages: contentTypes().map(([t]) => ({
+        label: plural(t),
+        href: `/admin/content/${t}`,
+        blurb: "",
+      })),
+    },
+    {
+      label: "Design",
+      href: "/admin/area/design",
+      blurb: "How your site looks and how visitors find their way around.",
+      pages: [
+        {
+          label: "Colors and fonts",
+          href: "/admin/singleton/design",
+          blurb: "Your site's colors and typefaces.",
+        },
+        {
+          label: "Menus",
+          href: "/admin/content/navigation",
+          blurb: "The links in your site's header and footer.",
+        },
+        {
+          label: "Theme",
+          href: "/admin/theme",
+          blurb: "The layout of your pages, and versions Claude proposed.",
+        },
+      ],
+    },
+    {
+      label: "Plugins",
+      href: "/admin/plugins",
+      pages: [
+        {
+          label: "Installed plugins",
+          href: "/admin/plugins",
+          blurb: "What each plugin may do, and its versions.",
+        },
+        ...Object.keys(broker.types)
+          .filter((t) => broker.isPrivateType(t))
+          .map((t) => ({
+            label: plural(t),
+            href: `/admin/content/${t}`,
+            blurb: "Kept by a plugin.",
+          })),
+      ],
+    },
+    {
+      label: "People",
+      href: "/admin/area/people",
+      blurb: "Who can change your site.",
+      pages: [
+        { label: "Claude", href: "/admin/claude", blurb: "What Claude may do without asking you." },
+      ],
+    },
+    {
+      label: "Settings",
+      href: "/admin/area/settings",
+      blurb: "Your site's name, address and moving in from elsewhere.",
+      pages: [
+        {
+          label: "Site",
+          href: "/admin/singleton/site",
+          blurb: "Name, description and other site-wide details.",
+        },
+        {
+          label: "Import from WordPress",
+          href: "/admin/import",
+          blurb: "Copy posts, pages and images from a WordPress site.",
+        },
+        {
+          label: "Compare with old site",
+          href: "/admin/compare",
+          blurb: "Check imported pages against the originals.",
+        },
+      ],
+    },
+    {
+      label: "Site health",
+      href: "/admin/area/health",
+      blurb: "What happened on your site, and keeping it safe.",
+      pages: [
+        {
+          label: "Activity",
+          href: "/admin/activity",
+          blurb: "Everything people, Claude and plugins changed.",
+        },
+        {
+          label: "Backups",
+          href: "/admin/backups",
+          blurb: "Daily copies of your site, and restoring one.",
+        },
+      ],
+    },
+  ];
+  // Which area a page belongs to: the one whose pages (or landing page) it starts with.
+  const areaOf = (path: string): Area | undefined => {
+    const list = areas();
+    const doc = /^\/admin\/(?:edit|new|singleton|content)\/([^/?]+)/.exec(path);
+    let type = doc?.[1];
+    if (type && /^\/admin\/edit\//.test(path)) {
+      try {
+        type = broker.get(owner(), type, { draft: true }).type;
+      } catch {
+        type = undefined;
+      }
+    }
+    if (type) {
+      const hit = list.find((a) =>
+        a.pages.some(
+          (p) => p.href === `/admin/content/${type}` || p.href === `/admin/singleton/${type}`,
+        ),
+      );
+      if (hit) return hit;
+    }
+    return (
+      list.find(
+        (a) =>
+          a.href !== "/admin" && (path === a.href || a.pages.some((p) => path.startsWith(p.href))),
+      ) ?? (path === "/admin" ? list[0] : undefined)
+    );
+  };
+  const subnav = (path: string) => {
+    const area = areaOf(path);
+    if (!area || area.pages.length < 2) return "";
+    return html`<nav class="subnav" aria-label="${area.label}">
+      ${area.pages.map(
+        (p) =>
+          html`<a href="${p.href}" ${path.startsWith(p.href) ? html`aria-current="page"` : ""}>${p.label}</a>`,
+      )}
+    </nav>`;
+  };
 
   const hidden = (c: Context) => html`<input type="hidden" name="_csrf" value="${csrf(c)}" />`;
   const button = (c: Context, action: string, text: string, kind = "") =>
@@ -219,6 +362,24 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     }
     await next();
   });
+  app.get("/admin/area/:area", (c) => {
+    const area = areas().find((a) => a.href === `/admin/area/${c.req.param("area")}`);
+    if (!area) return c.notFound();
+    return page(
+      c,
+      area.label,
+      html`<h1>${area.label}</h1>
+        ${area.blurb ? html`<p class="muted">${area.blurb}</p>` : ""}
+        <ul class="tiles">
+          ${area.pages.map(
+            (p) =>
+              html`<li class="card"><a href="${p.href}"><strong>${p.label}</strong></a>${p.blurb ? html`<p class="muted">${p.blurb}</p>` : ""}</li>`,
+          )}
+        </ul>
+        ${area.label === "People" ? html`<p class="muted">Inviting other people, with roles such as editor or author, is coming next.</p>` : ""}`,
+    );
+  });
+
   app.get("/admin", (c) => {
     const p = owner();
     const pending = Object.keys(broker.types).flatMap((t) =>
@@ -239,10 +400,10 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         <section class="card">
           <h2>Content</h2>
           <ul class="list">
-            ${Object.entries(broker.types).map(
-              ([t, def]) =>
-                html`<li><a href="${def.kind === "singleton" ? `/admin/singleton/${t}` : `/admin/content/${t}`}">${label(t)}</a>
-                  <span class="muted">${def.kind === "singleton" ? "settings" : `${broker.query(p, t, { drafts: true, limit: 500 }).length} items`}</span></li>`,
+            ${contentTypes().map(
+              ([t]) =>
+                html`<li><a href="/admin/content/${t}">${plural(t)}</a>
+                  <span class="muted">${broker.query(p, t, { drafts: true, limit: 500 }).length} items</span></li>`,
             )}
           </ul>
         </section>`,
@@ -255,8 +416,8 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       const docs = broker.query(owner(), type, { drafts: true, limit: 500 });
       return page(
         c,
-        label(type),
-        html`<h1>${label(type)}</h1>
+        plural(type),
+        html`<h1>${plural(type)}</h1>
           <p><a class="button primary" href="/admin/new/${type}">New ${singular(type)}</a></p>
           <section class="card">${docs.length ? html`<ul class="list">${docs.map((d) => row(d))}</ul>` : html`<p class="muted">None yet.</p>`}</section>`,
       );
@@ -360,7 +521,10 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       kind: "agent",
       name: "Claude (desktop app)",
     });
-    const publishable = Object.entries(broker.types).filter(([, d]) => d.kind === "collection");
+    // Plugin data (subscribers and the like) isn't offered: agents can't touch it without a named grant.
+    const publishable = Object.entries(broker.types).filter(
+      ([t, d]) => d.kind === "collection" && !broker.isPrivateType(t),
+    );
     return page(
       c,
       "Claude",
@@ -933,6 +1097,13 @@ function readFields(def: TypeDef, body: Record<string, string | string[] | File>
   }
   return data;
 }
+
+const plural = (s: string) => {
+  const one = label(s);
+  if (/[^aeiou]y$/.test(one)) return `${one.slice(0, -1)}ies`;
+  if (/(s|x|ch|sh)$/.test(one)) return `${one}es`;
+  return one === "Person" ? "People" : `${one}s`;
+};
 
 const label = (s: string) =>
   s

@@ -50,6 +50,35 @@ beforeEach(async () => {
 });
 
 describe("admin", () => {
+  it("groups pages into task-based areas and keeps plugin data out of Content", async () => {
+    broker.setPluginTypes({
+      newsletter_subscriber: { kind: "collection", fields: { email: { kind: "text" } } } as never,
+    });
+    const home = (await get("/admin")).text;
+    const bar = home.slice(home.indexOf('<nav aria-label="Admin">'), home.indexOf("</nav>"));
+    for (const area of [
+      "Home",
+      "Content",
+      "Design",
+      "Plugins",
+      "People",
+      "Settings",
+      "Site health",
+    ]) {
+      expect(bar).toContain(`>${area}</a>`);
+    }
+    expect(bar).not.toContain("Newsletter");
+    const content = (await get("/admin/area/content")).text;
+    expect(content).toContain("Posts");
+    expect(content).not.toContain("Newsletter");
+    expect((await get("/admin/content/post")).text).toContain(
+      '<nav class="subnav" aria-label="Content">',
+    );
+    expect((await get("/admin/plugins")).text).toContain("Newsletter subscribers");
+    expect((await get("/admin/claude")).text).not.toContain('value="newsletter_subscriber"');
+    expect((await get("/admin/area/nope")).status).toBe(404);
+  });
+
   it("backs up and restores only after the owner confirms", async () => {
     const dir = mkdtempSync(join(tmpdir(), "cf-admin-backup-"));
     broker = new Broker({
