@@ -1,7 +1,7 @@
 ---
 title: Import from WordPress
 section: Use your site
-order: 6
+order: 10
 summary: Copy a WordPress site in, keeping every old link working.
 ---
 The importer reads any WordPress site's public API, so you don't need a plugin or a WordPress login.

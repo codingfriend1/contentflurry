@@ -1,7 +1,7 @@
 ---
 title: Install
 section: Get started
-order: 2
+order: 6
 summary: Get ContentFlurry running on your computer in a few minutes.
 ---
 ## What you need

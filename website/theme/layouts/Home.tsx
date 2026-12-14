@@ -67,6 +67,34 @@ export function Home({ ctx }: LayoutProps) {
         ))}
       </section>
 
+      <section class="wrap beliefs" aria-labelledby="beliefs-title">
+        <h2 id="beliefs-title">What we believe</h2>
+        <p class="lede">
+          ContentFlurry is shaped by ten binding values: you own it, it runs anywhere cheap, it's
+          safe by default, the interface is calm and honest, content is structured, AI follows the
+          same rules as people, and it stays private. When a choice conflicts with one, the value
+          wins.
+        </p>
+        <div class="belief-links">
+          <a href="/guides/values">
+            <strong>Our values</strong>
+            <span>Ten promises, and how we'd know we broke one</span>
+          </a>
+          <a href="/guides/how-it-works">
+            <strong>How it works</strong>
+            <span>One trusted core, sandboxes for everything else</span>
+          </a>
+          <a href="/guides/security">
+            <strong>Security</strong>
+            <span>What protects your site today, and what's still being built</span>
+          </a>
+          <a href="/guides/design-choices">
+            <strong>Design choices</strong>
+            <span>The trade-offs we made, and why</span>
+          </a>
+        </div>
+      </section>
+
       <section class="wrap steps" aria-labelledby="steps-title">
         <h2 id="steps-title">From nothing to a published site</h2>
         <ol>

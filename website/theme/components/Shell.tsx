@@ -27,6 +27,9 @@ export function Shell({ ctx, title, description, children }: DocumentProps) {
               <a href="/guides/what-is-contentflurry" aria-current={here("/guides")}>
                 Guides
               </a>
+              <a href="/guides/values" aria-current={here("/guides/values")}>
+                Values
+              </a>
               <a class="optional" href="/guides/install">
                 Get started
               </a>

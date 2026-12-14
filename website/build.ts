@@ -41,7 +41,7 @@ for (const file of readdirSync(dir)
   );
   publish("guide", {
     title: meta.title,
-    slug: file.replace(/^\d+-/, "").replace(/\.md$/, ""),
+    slug: file.replace(/^\d+[a-z]?-/, "").replace(/\.md$/, ""),
     summary: meta.summary,
     section: meta.section,
     order: Number(meta.order),

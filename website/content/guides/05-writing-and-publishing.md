@@ -1,7 +1,7 @@
 ---
 title: Writing and publishing
 section: Use your site
-order: 5
+order: 9
 summary: Drafts, previews, scheduling, versions and the editor.
 ---
 Open **Content** in the admin to see your posts, pages, categories and any types you've added. Search a list, filter it by status, select several items to publish or unpublish at once, and use **Load more** to see older items.

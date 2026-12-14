@@ -1,7 +1,7 @@
 ---
 title: Use it with Claude
 section: Get started
-order: 4
+order: 8
 summary: Add ContentFlurry to the Claude desktop app and run your site by asking.
 ---
 ContentFlurry comes as an extension for the Claude desktop app. Claude starts your site, and you can manage it by asking in plain language.

@@ -1,7 +1,7 @@
 ---
 title: Your first site
 section: Get started
-order: 3
+order: 7
 summary: Make a site folder, run it, and sign in to its admin.
 ---
 A ContentFlurry site is a folder with a settings file, `contentflurry.config.ts`. Everything else (the database, images and backups) is created inside it, in `data/`.

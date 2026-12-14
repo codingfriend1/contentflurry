@@ -1,7 +1,7 @@
 ---
 title: Design and menus
 section: Use your site
-order: 7
+order: 11
 summary: Colors, fonts, menus and switching themes, with no code.
 ---
 ## Colors and fonts

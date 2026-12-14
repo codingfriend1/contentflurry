@@ -1,7 +1,7 @@
 ---
 title: People and sign-in
 section: Use your site
-order: 8
+order: 12
 summary: Passkeys, invitations, roles and getting back in.
 ---
 ## Passkeys, not passwords
