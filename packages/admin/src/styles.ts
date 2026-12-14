@@ -36,6 +36,21 @@ input[type=checkbox], input[type=radio] { accent-color:var(--accent); }
 .media-grid { list-style:none; padding:0; display:grid; grid-template-columns:repeat(auto-fill, minmax(10rem, 1fr)); gap:.75rem; }
 .media-grid a { display:flex; flex-direction:column; gap:.35rem; padding:.5rem; background:var(--card); border:1px solid var(--line); border-radius:8px; text-decoration:none; color:var(--text); font-size:.85rem; overflow-wrap:anywhere; }
 .media-grid img { width:100%; aspect-ratio:4/3; object-fit:cover; border-radius:4px; background:var(--bg); }
+.media-field { border:0; padding:0; margin:0 0 1rem; min-width:0; }
+.media-field legend { font-weight:600; padding:0; margin-bottom:.35rem; }
+.media-current { display:flex; gap:.9rem; align-items:center; margin-bottom:.6rem; }
+.media-current img { width:7rem; aspect-ratio:4/3; object-fit:cover; border-radius:8px; border:1px solid var(--line); background:var(--bg); }
+.media-current div { display:flex; flex-direction:column; gap:.15rem; min-width:0; overflow-wrap:anywhere; font-size:.9rem; }
+.media-current p { margin:0; }
+.media-choose > summary { list-style:none; cursor:pointer; display:inline-block; }
+.media-choose > summary::-webkit-details-marker { display:none; }
+.media-options { display:grid; grid-template-columns:repeat(auto-fill, minmax(7.5rem, 1fr)); gap:.5rem; max-height:22rem; overflow:auto; margin:.75rem 0 .5rem; padding:.25rem; }
+.media-option { position:relative; display:flex; flex-direction:column; gap:.25rem; padding:.35rem; border:1px solid var(--line); border-radius:8px; background:var(--card); font-size:.78rem; cursor:pointer; overflow-wrap:anywhere; }
+.media-option input { position:absolute; opacity:0; inset:0; margin:0; cursor:pointer; }
+.media-option img { width:100%; aspect-ratio:4/3; object-fit:cover; border-radius:5px; background:var(--bg); }
+.media-option.none { justify-content:center; align-items:center; min-height:6rem; color:var(--muted); }
+.media-option:has(input:checked) { border-color:var(--accent); box-shadow:0 0 0 2px var(--accent); }
+.media-option:has(input:focus-visible) { outline:2px solid var(--accent); outline-offset:2px; }
 .media-large { max-width:100%; max-height:24rem; display:block; margin:0 auto 1rem; border-radius:6px; }
 .badge.low { background:transparent; color:var(--danger); border:1px solid currentColor; }
 .notice { padding:.7rem 1rem; background:var(--accent-soft); color:var(--text); border-radius:var(--radius-sm); }

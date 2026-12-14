@@ -149,6 +149,34 @@ describe("admin", () => {
     expect(editPage).toContain('class="media-picker"');
     expect(editPage).toContain(`data-media-id="${id}"`);
     expect(editPage).toContain('data-alt="Children by a lake"');
+
+    // A cover image is chosen from the library, not typed as JSON, and can be removed again.
+    expect(editPage).toContain('class="field media-field"');
+    expect(editPage).toContain(`<input type="radio" name="cover" value="${id}"`);
+    await post("/admin/save/post", {
+      _id: "",
+      _version: "",
+      title: "Trip",
+      slug: "trip",
+      cover: id,
+    });
+    const trip = broker.query(ownerPrincipal, "post", { where: { slug: "trip" }, drafts: true })[0];
+    expect(trip?.data.cover).toBe(id);
+    const tripPage = (await get(`/admin/edit/${trip?.id}`)).text;
+    expect(tripPage).toContain("field-trip.png");
+    expect(tripPage).toContain("Alt text: Children by a lake");
+    expect(tripPage).toMatch(new RegExp(`value="${id}" checked`));
+    await post("/admin/save/post", {
+      _id: trip?.id ?? "",
+      _version: trip?.versionId ?? "",
+      title: "Trip",
+      slug: "trip",
+      cover: "",
+    });
+    expect(
+      broker.query(ownerPrincipal, "post", { where: { slug: "trip" }, drafts: true })[0]?.data
+        .cover,
+    ).toBeNull();
   });
 
   it("edits design colors with pickers, checks contrast and previews unsaved changes", async () => {
