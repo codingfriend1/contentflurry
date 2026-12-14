@@ -644,15 +644,72 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         html`<li><div><strong>${noAlt} image${noAlt === 1 ? " has" : "s have"} no description.</strong> <span class="muted">Descriptions help people who use screen readers, and search engines.</span></div><a class="button" href="/admin/media?missing=alt">Add descriptions</a></li>`,
       );
 
+    // Summary cards: a quick count of what's on the site, each a link to the list behind it.
+    const count = (type: string, status?: "draft" | "live" | "changes" | "scheduled") => {
+      try {
+        return broker.browse(p, type, { ...(status ? { status } : {}), pageSize: 1 }).total;
+      } catch {
+        return null;
+      }
+    };
+    const stat = (href: string, label: string, value: number | string, note: string, kind = "") =>
+      html`<a class="stat ${kind}" href="${href}"><span class="stat-label">${label}</span><strong>${value}</strong><span class="muted">${note}</span></a>`;
+    const stats: Html[] = [];
+    for (const [type, name] of [
+      ["post", "Posts"],
+      ["page", "Pages"],
+    ] as const) {
+      const all = count(type);
+      if (all === null) continue;
+      const drafts = count(type, "draft") ?? 0;
+      stats.push(
+        stat(
+          `/admin/content/${type}`,
+          name,
+          all,
+          drafts ? `${drafts} draft${drafts === 1 ? "" : "s"}` : "No drafts",
+        ),
+      );
+    }
+    stats.push(
+      stat(
+        "#review",
+        "To review",
+        review.total,
+        review.total ? "Drafts to look over" : "Nothing waiting",
+      ),
+    );
+    stats.push(
+      stat(
+        "#coming-up",
+        "Scheduled",
+        soon.length,
+        soon[0] ? `Next ${localTime(soon[0].at)}` : "Nothing scheduled",
+      ),
+    );
+    if (manages()) {
+      const last = backupsOf(p)[0];
+      stats.push(
+        stat(
+          "/admin/health",
+          "Last backup",
+          last ? shortDate(last.createdAt) : "None",
+          last ? "Daily while running" : "Back up from Site health",
+          "wide",
+        ),
+      );
+    }
+
     return page(
       c,
       "Home",
-      html`<h1>Your site</h1>
+      html`<div class="page-head"><h1>Your site</h1>${count("post") !== null ? html`<a class="button primary" href="/admin/new/post">${icon("Add")}New post</a>` : ""}</div>
+        <div class="stats">${stats}</div>
         <section class="card">
           <h2>Needs your attention</h2>
           ${todo.length ? html`<ul class="list attention">${todo}</ul>` : html`<p><strong>All good.</strong> <span class="muted">Nothing needs you right now.</span></p>`}
         </section>
-        <section class="card">
+        <section class="card" id="review">
           <h2>Waiting for review (${review.total})</h2>
           ${
             review.total
@@ -668,7 +725,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         </section>
         ${
           soon.length
-            ? html`<section class="card"><h2>Coming up</h2><ul class="list">${soon.map(
+            ? html`<section class="card" id="coming-up"><h2>Coming up</h2><ul class="list">${soon.map(
                 ({ doc, at }) =>
                   html`<li><a href="/admin/edit/${doc.id}">${String(doc.data.title ?? doc.slug ?? "Untitled")}</a> <span class="muted">publishes ${localTime(at)}</span></li>`,
               )}</ul></section>`
