@@ -1,0 +1,42 @@
+import type { TypeDef } from "@contentflurry/schema";
+import { z } from "zod";
+
+const localeCode = z.string().regex(/^[a-z]{2,3}(-[A-Z]{2})?$/, "must look like `en` or `en-US`");
+
+export const configSchema = z.strictObject({
+  site: z
+    .strictObject({
+      defaultLocale: localeCode.default("en"),
+      locales: z.array(localeCode).min(1).default(["en"]),
+    })
+    .default({ defaultLocale: "en", locales: ["en"] })
+    .refine((s) => s.locales.includes(s.defaultLocale), {
+      message: "defaultLocale must be one of locales",
+      path: ["defaultLocale"],
+    }),
+  theme: z.string().min(1).default("@contentflurry/theme-starter"),
+  plugins: z.array(z.string().min(1)).default([]),
+  types: z
+    .record(
+      z.string().regex(/^[a-z][a-z0-9_]*$/, "type names are lower_snake_case"),
+      z.custom<TypeDef>(isTypeDef, "use type.collection({...}) or type.singleton({...})"),
+    )
+    .default({}),
+});
+
+export type ContentFlurryConfigInput = z.input<typeof configSchema>;
+export type ContentFlurryConfig = z.output<typeof configSchema>;
+
+export function defineConfig(config: ContentFlurryConfigInput): ContentFlurryConfigInput {
+  return config;
+}
+
+function isTypeDef(value: unknown): value is TypeDef {
+  if (typeof value !== "object" || value === null) return false;
+  const v = value as { kind?: unknown; fields?: unknown };
+  return (
+    (v.kind === "collection" || v.kind === "singleton") &&
+    typeof v.fields === "object" &&
+    v.fields !== null
+  );
+}

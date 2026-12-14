@@ -1,0 +1,13 @@
+{
+  "name": "@contentflurry/theme-sdk",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.tsx",
+    "./package.json": "./package.json"
+  },
+  "dependencies": {
+    "preact": "11.3.0"
+  }
+}

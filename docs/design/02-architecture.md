@@ -64,7 +64,7 @@ flowchart LR
 - Server-side JSX via Preact and `preact-render-to-string`. Islands hydrate with Preact on the client.
 - If a worker crashes or exceeds its time budget (default 2 s), it is killed and replaced, and the request is served from the last good cached copy if there is one.
 
-> **Open question:** Node's permission model has been tightened over several releases. M2 includes a spike to confirm it blocks every escape we care about on Node 24; if not, the fallback is running theme code inside QuickJS-in-WebAssembly like plugins, at a performance cost.
+> **Resolved (D-020):** the spike showed Node 24's permission model doesn't block network access, so themes run inside QuickJS compiled to WebAssembly instead. Theme code is compiled with sucrase and loaded through an import allowlist; data comes only from host functions backed by the broker.
 
 ### Plugin host (`packages/plugin-host`)
 - Extism host SDK running WebAssembly plugins compiled with the Extism JS PDK (TypeScript) or other PDKs (Rust, Go).
@@ -106,8 +106,8 @@ contentflurry/
 | Runtime | Node.js 24 LTS | Permission model for render workers; broad native module support |
 | HTTP | Hono | Portable; can move to other runtimes later |
 | Build/dev | Vite (Rolldown) | Theme and admin builds, hot reload |
-| Database | SQLite via libSQL, WAL mode | One writer queue in the broker; Postgres in Phase 2 |
-| ORM / SQL | Drizzle | Tables generated from the content schema |
+| Database | SQLite via Node's built-in `node:sqlite`, WAL mode | One writer queue in the broker; Postgres in Phase 2 (D-019) |
+| ORM / SQL | Hand-written SQL in the broker | Field data is JSON per version; indexes via `json_extract` (D-019) |
 | Validation | Own schema DSL → JSON Schema; Zod 4 internally; Standard Schema exposed | |
 | Rich text | Tiptap (MIT core only) on ProseMirror | Stored as ProseMirror JSON; Yjs-ready |
 | Admin UI | React 19 + React Aria Components | Accessibility primitives |
@@ -188,7 +188,7 @@ Environment variables (all optional except the secret):
 | `CONTENTFLURRY_SECRET` | Signing and encryption key (required) | none |
 | `CONTENTFLURRY_DATA_DIR` | Database, media, backups | `./data` |
 | `CONTENTFLURRY_PUBLIC_URL` | Canonical URL | from request in dev |
-| `CONTENTFLURRY_PORT` | HTTP port | `3000` |
+| `CONTENTFLURRY_PORT` | HTTP port | `4321` (3000 clashes with many dev servers) |
 | `CONTENTFLURRY_SMTP_URL` | Outgoing email | email disabled |
 | `CONTENTFLURRY_CDN` | CDN adapter (`cloudflare`, `fastly`, `none`) | `none` |
 | `CONTENTFLURRY_LOG_LEVEL` | Log verbosity | `info` |

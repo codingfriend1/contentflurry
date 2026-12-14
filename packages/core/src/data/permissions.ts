@@ -1,0 +1,80 @@
+// Permission strings follow docs/design/06-plugins.md#permission-vocabulary: area:action[:target].
+export type Permission = string;
+
+export type Role = "owner" | "admin" | "editor" | "author" | "contributor" | "viewer";
+
+export interface Principal {
+  id: string;
+  kind: "user" | "agent" | "plugin" | "system";
+  name: string;
+  role?: Role;
+  /** Extra permissions granted explicitly, e.g. `content:publish:post` for an agent. */
+  grants?: readonly Permission[];
+}
+
+const everyContent = [
+  "content:read:*",
+  "content:readDrafts:*",
+  "content:write:*",
+  "content:publish:*",
+  "content:delete:*",
+  "media:read",
+  "media:write",
+];
+
+// `:own` limits a permission to documents the principal created.
+export const rolePermissions: Record<Role, readonly Permission[]> = {
+  owner: ["*"],
+  admin: ["*"],
+  editor: [...everyContent, "content:rawHtml", "redirects:write"],
+  author: [
+    "content:read:*",
+    "content:readDrafts:own",
+    "content:write:own",
+    "content:publish:own",
+    "content:delete:own",
+    "media:read",
+    "media:write",
+  ],
+  contributor: ["content:read:*", "content:readDrafts:own", "content:write:own", "media:read"],
+  viewer: ["content:read:*", "content:readDrafts:*", "media:read"],
+};
+
+/** Agents propose by default (invariant 9): read and draft, never publish or delete without a grant. */
+export const agentDefaults: readonly Permission[] = [
+  "content:read:*",
+  "content:readDrafts:*",
+  "content:write:*",
+  "media:read",
+];
+
+/** Destructive actions are never available to agents in the MVP, whatever their grants. */
+const agentForbidden = /^content:delete:/;
+
+export function permissionsOf(p: Principal): Permission[] {
+  const base =
+    p.kind === "agent" ? [...agentDefaults] : p.role ? [...rolePermissions[p.role]] : [];
+  const all = [...base, ...(p.grants ?? [])];
+  return p.kind === "agent" ? all.filter((perm) => !agentForbidden.test(perm)) : all;
+}
+
+function matches(held: Permission, wanted: Permission): boolean {
+  if (held === "*" || held === wanted) return true;
+  const h = held.split(":");
+  const w = wanted.split(":");
+  if (h.length !== w.length) return false;
+  return h.every((part, i) => part === w[i] || (i === h.length - 1 && part === "*"));
+}
+
+/**
+ * Can `principal` do `area:action:target`? When the target is a content type and the
+ * principal only holds the `:own` form, `isOwner` decides.
+ */
+export function can(principal: Principal, wanted: Permission, isOwner = false): boolean {
+  if (principal.kind === "agent" && agentForbidden.test(wanted)) return false;
+  const held = permissionsOf(principal);
+  if (held.some((h) => matches(h, wanted))) return true;
+  if (!isOwner) return false;
+  const own = wanted.replace(/:[^:]+$/, ":own");
+  return own !== wanted && held.includes(own);
+}

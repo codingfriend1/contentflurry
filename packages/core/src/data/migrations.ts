@@ -1,0 +1,100 @@
+// Core tables. Append new migrations; never edit an applied one.
+export const migrations: readonly string[] = [
+  `
+  CREATE TABLE principals (
+    id TEXT PRIMARY KEY,
+    kind TEXT NOT NULL CHECK (kind IN ('user','agent','plugin','system')),
+    name TEXT NOT NULL,
+    role TEXT,
+    grants TEXT NOT NULL DEFAULT '[]',
+    created_at TEXT NOT NULL
+  );
+  CREATE TABLE documents (
+    id TEXT PRIMARY KEY,
+    type TEXT NOT NULL,
+    locale TEXT NOT NULL,
+    status TEXT NOT NULL,
+    slug TEXT,
+    published_version_id TEXT,
+    draft_version_id TEXT,
+    created_by TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    deleted_at TEXT
+  );
+  CREATE INDEX documents_type_locale ON documents (type, locale, deleted_at);
+  CREATE UNIQUE INDEX documents_slug ON documents (type, locale, slug) WHERE slug IS NOT NULL AND deleted_at IS NULL;
+  CREATE TABLE versions (
+    id TEXT PRIMARY KEY,
+    document_id TEXT NOT NULL REFERENCES documents(id),
+    data TEXT NOT NULL,
+    schema_version INTEGER NOT NULL DEFAULT 1,
+    created_by TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    message TEXT,
+    parent_version_id TEXT
+  );
+  CREATE INDEX versions_document ON versions (document_id, created_at);
+  CREATE TABLE refs (
+    from_document_id TEXT NOT NULL,
+    from_version_id TEXT NOT NULL,
+    field_path TEXT NOT NULL,
+    to_id TEXT NOT NULL
+  );
+  CREATE INDEX refs_to ON refs (to_id);
+  CREATE INDEX refs_from ON refs (from_version_id);
+  CREATE TABLE routes (
+    path TEXT NOT NULL,
+    locale TEXT NOT NULL,
+    document_id TEXT NOT NULL,
+    PRIMARY KEY (path, locale)
+  );
+  CREATE TABLE redirects (
+    from_path TEXT NOT NULL,
+    locale TEXT NOT NULL,
+    to_path TEXT NOT NULL,
+    status INTEGER NOT NULL DEFAULT 301,
+    source TEXT NOT NULL DEFAULT 'auto',
+    PRIMARY KEY (from_path, locale)
+  );
+  CREATE TABLE audit_log (
+    id TEXT PRIMARY KEY,
+    at TEXT NOT NULL,
+    principal_id TEXT NOT NULL,
+    action TEXT NOT NULL,
+    target TEXT NOT NULL,
+    summary TEXT NOT NULL
+  );
+  `,
+  `
+  CREATE TABLE media (
+    id TEXT PRIMARY KEY,
+    filename TEXT NOT NULL,
+    mime TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    width INTEGER,
+    height INTEGER,
+    alt TEXT NOT NULL DEFAULT '',
+    hash TEXT NOT NULL,
+    created_by TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  );
+  CREATE UNIQUE INDEX media_hash ON media (hash);
+  CREATE TABLE imports (
+    source TEXT NOT NULL,
+    external_id TEXT NOT NULL,
+    local_id TEXT NOT NULL,
+    PRIMARY KEY (source, external_id)
+  );
+  `,
+  `
+  CREATE TABLE plugins (
+    name TEXT PRIMARY KEY,
+    status TEXT NOT NULL CHECK (status IN ('pending','active','disabled')),
+    approved TEXT NOT NULL DEFAULT '[]',
+    failures INTEGER NOT NULL DEFAULT 0,
+    last_error TEXT,
+    updated_at TEXT NOT NULL
+  );
+  `,
+];

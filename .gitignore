@@ -1,8 +1,10 @@
 node_modules/
-data/
+/data/
+packages/testing/fixtures/*/data/
 .env
 .env.*
 .DS_Store
 dist/
 .turbo/
 coverage/
+build/

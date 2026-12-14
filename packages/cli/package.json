@@ -1,0 +1,19 @@
+{
+  "name": "@contentflurry/cli",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "contentflurry": "./src/bin.ts"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@contentflurry/admin": "workspace:*",
+    "@contentflurry/core": "workspace:*",
+    "@contentflurry/import-wordpress": "workspace:*",
+    "@contentflurry/server": "workspace:*",
+    "@hono/node-server": "2.1.11"
+  }
+}

@@ -1,0 +1,675 @@
+import {
+  type Broker,
+  checkToken,
+  type Data,
+  type Doc,
+  docToMarkdown,
+  isContentFlurryError,
+  markdownToDoc,
+  type Principal,
+  sign,
+  signedToken,
+} from "@contentflurry/core";
+import { type ImportReport, importWordPress } from "@contentflurry/import-wordpress";
+import type { PluginHost } from "@contentflurry/plugins";
+import type { FieldDef, TypeDef } from "@contentflurry/schema";
+import type { Context, Hono } from "hono";
+import { deleteCookie, getCookie, setCookie } from "hono/cookie";
+import { html } from "hono/html";
+import { adminCss } from "./styles.ts";
+
+// shortcut: a small server-rendered admin with plain forms, English only. The React admin (D-009)
+// and i18n (invariant 12) replace it after the slice.
+
+export const ownerPrincipal: Principal = {
+  id: "user:owner",
+  kind: "user",
+  name: "Site owner",
+  role: "owner",
+};
+
+const sessionCookie = "cf_session";
+const sessionDays = 30;
+const loginMinutes = 10;
+
+export interface AdminOptions {
+  broker: Broker;
+  secret: string;
+  /** The desktop agent whose permissions the owner manages on the Claude page. */
+  agentId: string;
+  /** The site's plugins; the owner approves and turns them off on the Plugins page. */
+  plugins?: PluginHost;
+  /** Plugins that couldn't be loaded, with the reason. */
+  pluginErrors?: readonly string[];
+  clock?: () => number;
+}
+
+type Html = ReturnType<typeof html>;
+
+/** A one-time sign-in link. `next` is an admin path to land on, such as `/admin/import`. */
+export function createLoginLink(
+  secret: string,
+  siteUrl: string,
+  now = Date.now(),
+  next = "/admin",
+): string {
+  const nonce = sign(secret, `nonce:${now}:${Math.random()}`).slice(0, 16);
+  const link = `${siteUrl}/admin/login?n=${nonce}&t=${signedToken(secret, "login", nonce, now + loginMinutes * 60_000)}`;
+  return next === "/admin" ? link : `${link}&next=${encodeURIComponent(next)}`;
+}
+
+// Only admin pages, so a crafted link can't send a signed-in owner somewhere else.
+const safeNext = (next: string | undefined) =>
+  next && /^\/admin(\/[\w-]+)*$/.test(next) ? next : "/admin";
+
+export function mountAdmin(app: Hono, options: AdminOptions): void {
+  const { broker, secret } = options;
+  const now = options.clock ?? Date.now;
+  const usedNonces = new Set<string>();
+  const owner = () => broker.principal(ownerPrincipal);
+
+  const sessionOk = (c: Context) =>
+    checkToken(secret, "session", "owner", getCookie(c, sessionCookie) ?? "", now());
+  const csrf = (c: Context) =>
+    sign(secret, `csrf:${getCookie(c, sessionCookie) ?? ""}`).slice(0, 32);
+
+  const page = (c: Context, title: string, body: Html | Html[], status = 200, frames = false) =>
+    c.html(
+      html`<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>${title} · ContentFlurry</title>
+    <link rel="stylesheet" href="/admin/admin.css" />
+  </head>
+  <body>
+    <header class="bar">
+      <a class="logo" href="/admin">ContentFlurry</a>
+      <nav aria-label="Admin">
+        <a href="/admin">Home</a>
+        ${Object.entries(broker.types)
+          .filter(([, d]) => d.kind === "collection")
+          .map(([t]) => html`<a href="/admin/content/${t}">${label(t)}</a>`)}
+        <a href="/admin/import">Import</a>
+        <a href="/admin/compare">Compare</a>
+        <a href="/admin/plugins">Plugins</a>
+        <a href="/admin/claude">Claude</a>
+        <a href="/admin/activity">Activity</a>
+        <a href="/" target="_blank" rel="noopener">View site</a>
+      </nav>
+    </header>
+    <main>${body}</main>
+  </body>
+</html>`,
+      status as 200,
+      {
+        "Content-Security-Policy": `default-src 'none'; style-src 'self'; img-src 'self' https: data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'${frames ? "; frame-src 'self' https:" : ""}`,
+        "Cache-Control": "no-store",
+        "Referrer-Policy": "same-origin",
+        "X-Content-Type-Options": "nosniff",
+      },
+    );
+
+  const hidden = (c: Context) => html`<input type="hidden" name="_csrf" value="${csrf(c)}" />`;
+  const button = (c: Context, action: string, text: string, kind = "") =>
+    html`<form method="post" action="${action}" class="inline">${hidden(c)}<button class="${kind}">${text}</button></form>`;
+
+  const fail = (c: Context, err: unknown) => {
+    if (!isContentFlurryError(err)) throw err;
+    return page(
+      c,
+      "Something needs fixing",
+      html`<section class="card error" role="alert">
+        <h1>${err.message}</h1>
+        <p>${err.fix}</p>
+        <p class="muted">Code ${err.code}</p>
+        <p><a href="/admin">Back to the admin</a></p>
+      </section>`,
+      400,
+    );
+  };
+
+  app.get("/admin/admin.css", (c) =>
+    c.body(adminCss, 200, { "Content-Type": "text/css; charset=utf-8" }),
+  );
+
+  app.get("/admin/login", (c) => {
+    const n = c.req.query("n") ?? "";
+    const t = c.req.query("t") ?? "";
+    if (!n || usedNonces.has(n) || !checkToken(secret, "login", n, t, now())) {
+      return page(
+        c,
+        "Sign-in link expired",
+        html`<section class="card"><h1>This sign-in link has expired or was already used</h1>
+        <p>Ask Claude to “open the ContentFlurry admin” for a new one.</p></section>`,
+        403,
+      );
+    }
+    usedNonces.add(n);
+    setCookie(
+      c,
+      sessionCookie,
+      signedToken(secret, "session", "owner", now() + sessionDays * 86_400_000),
+      {
+        httpOnly: true,
+        sameSite: "Strict",
+        path: "/",
+        maxAge: sessionDays * 86_400,
+      },
+    );
+    return c.redirect(safeNext(c.req.query("next")));
+  });
+
+  // Everything below needs the owner's session; every change also needs the CSRF token and a same-origin request.
+  app.use("/admin/*", async (c, next) => {
+    if (!sessionOk(c)) {
+      return page(
+        c,
+        "Sign in",
+        html`<section class="card"><h1>Sign in to your site</h1>
+        <p>In the Claude app, ask Claude to “open the ContentFlurry admin”. It opens this page already signed in.</p></section>`,
+        401,
+      );
+    }
+    if (c.req.method === "POST") {
+      const body = await c.req.parseBody();
+      const origin = c.req.header("origin");
+      const host = c.req.header("host");
+      const sameOrigin = !origin || (host !== undefined && new URL(origin).host === host);
+      if (!sameOrigin || body._csrf !== csrf(c))
+        return c.text("This form expired. Go back, reload the page and try again.", 403);
+      c.set("body" as never, body as never);
+    }
+    await next();
+  });
+  app.get("/admin", (c) => {
+    const p = owner();
+    const pending = Object.keys(broker.types).flatMap((t) =>
+      broker.query(p, t, { drafts: true, limit: 100 }).filter((d) => d.status !== "published"),
+    );
+    return page(
+      c,
+      "Home",
+      html`<h1>Your site</h1>
+        <section class="card">
+          <h2>Waiting for review (${pending.length})</h2>
+          ${
+            pending.length
+              ? html`<ul class="list">${pending.map((d) => row(d))}</ul>`
+              : html`<p class="muted">Nothing waiting. Ask Claude for a new post or page and it will show up here.</p>`
+          }
+        </section>
+        <section class="card">
+          <h2>Content</h2>
+          <ul class="list">
+            ${Object.entries(broker.types).map(
+              ([t, def]) =>
+                html`<li><a href="${def.kind === "singleton" ? `/admin/singleton/${t}` : `/admin/content/${t}`}">${label(t)}</a>
+                  <span class="muted">${def.kind === "singleton" ? "settings" : `${broker.query(p, t, { drafts: true, limit: 500 }).length} items`}</span></li>`,
+            )}
+          </ul>
+        </section>`,
+    );
+  });
+
+  app.get("/admin/content/:type", (c) => {
+    const type = c.req.param("type");
+    try {
+      const docs = broker.query(owner(), type, { drafts: true, limit: 500 });
+      return page(
+        c,
+        label(type),
+        html`<h1>${label(type)}</h1>
+          <p><a class="button primary" href="/admin/new/${type}">New ${singular(type)}</a></p>
+          <section class="card">${docs.length ? html`<ul class="list">${docs.map((d) => row(d))}</ul>` : html`<p class="muted">None yet.</p>`}</section>`,
+      );
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+
+  app.get("/admin/singleton/:type", (c) => {
+    const type = c.req.param("type");
+    const existing = broker.query(owner(), type, { drafts: true, limit: 1 })[0];
+    return c.redirect(existing ? `/admin/edit/${existing.id}` : `/admin/new/${type}`);
+  });
+
+  app.get("/admin/new/:type", (c) => {
+    const type = c.req.param("type");
+    const def = broker.types[type];
+    if (!def) return c.notFound();
+    return page(c, `New ${singular(type)}`, editor(c, type, def, null));
+  });
+
+  app.get("/admin/edit/:id", (c) => {
+    try {
+      const doc = broker.get(owner(), c.req.param("id"), { draft: true });
+      const def = broker.types[doc.type] as TypeDef;
+      return page(
+        c,
+        String(doc.data.title ?? doc.data.name ?? "Edit"),
+        editor(c, doc.type, def, doc),
+      );
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+
+  const formData = (c: Context) =>
+    c.get("body" as never) as Record<string, string | string[] | File>;
+
+  app.post("/admin/save/:type", (c) => {
+    const type = c.req.param("type");
+    const body = formData(c);
+    const def = broker.types[type];
+    if (!def) return c.notFound();
+    try {
+      const data = readFields(def, body);
+      const id = typeof body._id === "string" && body._id ? body._id : undefined;
+      const doc = id
+        ? broker.updateDraft(owner(), id, data, {
+            baseVersionId: String(body._version),
+            message: "Edited in the admin",
+          })
+        : broker.createDraft(owner(), type, data, { message: "Created in the admin" });
+      if (body._then === "publish") broker.publish(owner(), doc.id);
+      return c.redirect(`/admin/edit/${doc.id}`);
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+
+  const action = (path: string, run: (id: string, c: Context) => unknown) =>
+    app.post(path, (c) => {
+      const id = c.req.param("id") as string;
+      try {
+        run(id, c);
+        return c.redirect(`/admin/edit/${id}`);
+      } catch (err) {
+        return fail(c, err);
+      }
+    });
+  action("/admin/publish/:id", (id) => broker.publish(owner(), id));
+  action("/admin/unpublish/:id", (id) => broker.unpublish(owner(), id));
+  action("/admin/discard/:id", (id) => broker.discardDraft(owner(), id));
+  action("/admin/restore/:id/:version", (id, c) =>
+    broker.restoreVersion(owner(), id, c.req.param("version") as string),
+  );
+  app.post("/admin/trash/:id", (c) => {
+    try {
+      const doc = broker.get(owner(), c.req.param("id"), { draft: true });
+      broker.trash(owner(), doc.id);
+      return c.redirect(`/admin/content/${doc.type}`);
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+
+  app.get("/admin/claude", (c) => {
+    const agent = broker.principal({
+      id: options.agentId,
+      kind: "agent",
+      name: "Claude (desktop app)",
+    });
+    const publishable = Object.entries(broker.types).filter(([, d]) => d.kind === "collection");
+    return page(
+      c,
+      "Claude",
+      html`<h1>What Claude can do</h1>
+        <section class="card">
+          <p>Claude can always read your content and write drafts. Drafts never change your live site. Claude can never delete anything.</p>
+          <form method="post" action="/admin/claude">
+            ${hidden(c)}
+            <fieldset>
+              <legend>Let Claude publish without asking you</legend>
+              ${publishable.map(
+                ([t]) =>
+                  html`<label class="check"><input type="checkbox" name="publish" value="${t}" ${agent.grants?.includes(`content:publish:${t}`) ? "checked" : ""} /> ${label(t)}</label>`,
+              )}
+            </fieldset>
+            <p class="warning">If Claude reads a page or email with hidden instructions, it could publish something you didn't intend. Leave these off unless you check Claude's work anyway.</p>
+            <button class="primary">Save</button>
+          </form>
+        </section>`,
+    );
+  });
+
+  app.post("/admin/claude", (c) => {
+    const body = formData(c);
+    const chosen = ([] as unknown[])
+      .concat(body.publish ?? [])
+      .map(String)
+      .filter((t) => broker.types[t]);
+    broker.setGrants(
+      owner(),
+      options.agentId,
+      chosen.map((t) => `content:publish:${t}`),
+    );
+    return c.redirect("/admin/claude");
+  });
+
+  // ---- Plugins: the owner sees each permission in plain words and approves exactly that list.
+  app.get("/admin/plugins", (c) => {
+    const list = options.plugins?.list() ?? [];
+    const errors = options.pluginErrors ?? [];
+    return page(
+      c,
+      "Plugins",
+      html`<h1>Plugins</h1>
+        <p class="muted">Plugins run in a sandbox: they can only do what you approve here, and one that keeps failing is turned off on its own.</p>
+        ${errors.map((e) => html`<section class="card error"><p>${e}</p></section>`)}
+        ${list.length || errors.length ? "" : html`<section class="card"><p>No plugins yet. Add a plugin folder to <code>plugins</code> in contentflurry.config.ts, or ask Claude to write one.</p></section>`}
+        ${list.map(({ plugin, state, unapproved, asks }) => {
+          const { name, version, description, permissions } = plugin.info;
+          const label =
+            state.status === "disabled"
+              ? "Off"
+              : state.status === "pending" || unapproved.length
+                ? "Waiting for your approval"
+                : "On";
+          return html`<section class="card">
+            <h2>${name} <span class="muted">${version}</span> <span class="badge">${label}</span></h2>
+            <p>${description}</p>
+            <p><strong>It asks to:</strong></p>
+            <ul>${asks.length ? asks.map((a, i) => html`<li>${a}${unapproved.includes(permissions[i] ?? "") && state.status !== "pending" ? html` <em>(new)</em>` : ""}</li>`) : html`<li>Nothing beyond its own data</li>`}</ul>
+            ${state.lastError ? html`<p class="muted">Last problem: ${state.lastError}</p>` : ""}
+            <form method="post" action="/admin/plugins/${name}" class="inline">
+              ${hidden(c)}
+              ${
+                state.status === "active" && !unapproved.length
+                  ? html`<button name="action" value="off">Turn off</button>`
+                  : html`<button class="primary" name="action" value="approve">Approve and turn on</button>`
+              }
+            </form>
+          </section>`;
+        })}`,
+    );
+  });
+
+  app.post("/admin/plugins/:name", (c) => {
+    const status = options.plugins?.status(c.req.param("name"));
+    if (!status) return c.notFound();
+    const action = String(formData(c).action ?? "");
+    if (action === "approve")
+      broker.approvePlugin(owner(), status.plugin.info.name, status.plugin.info.permissions);
+    else if (action === "off") broker.disablePlugin(owner(), status.plugin.info.name);
+    return c.redirect("/admin/plugins");
+  });
+
+  const importForm = (c: Context, url = "") => html`<section class="card">
+      <form method="post" action="/admin/import">
+        ${hidden(c)}
+        <label for="url">Address of your WordPress site</label>
+        <input id="url" name="url" type="url" required placeholder="https://example.com" value="${url}" />
+        <label class="check"><input type="checkbox" name="publish" value="1" checked /> Publish what's published on the old site</label>
+        <p class="muted">Copies posts, pages, categories, tags, images and the site title through WordPress's public API.
+          Old addresses keep working: they redirect to the new ones. Running it again only adds what's new.
+          It can take a minute for a large site.</p>
+        <button class="primary">Import</button>
+      </form>
+    </section>`;
+
+  app.get("/admin/import", (c) =>
+    page(c, "Import", html`<h1>Import from WordPress</h1>${importForm(c)}`),
+  );
+
+  app.post("/admin/import", async (c) => {
+    const body = formData(c);
+    const url = String(body.url ?? "");
+    let report: ImportReport;
+    try {
+      report = await importWordPress(broker, owner(), url, { publish: body.publish === "1" });
+    } catch (err) {
+      return fail(c, err);
+    }
+    const rows = (["posts", "pages", "categories", "tags", "images"] as const).map((k) => {
+      const n = report.counts[k];
+      return html`<li><span>${label(k)}</span><span class="muted">${n.created} added${n.alreadyImported ? `, ${n.alreadyImported} already here` : ""}${n.failed ? `, ${n.failed} failed` : ""}</span></li>`;
+    });
+    return page(
+      c,
+      "Import finished",
+      html`<h1>Imported ${report.site.title || report.site.url}</h1>
+        <section class="card">
+          <ul class="list">${rows}</ul>
+          <p>${report.published} items published. ${report.redirects} old addresses now redirect to the new ones.</p>
+          <p><a href="/" target="_blank" rel="noopener">View your site</a> · <a href="/admin/compare">Compare it with the old site</a> · <a href="/admin">Review drafts</a></p>
+        </section>
+        ${
+          report.notes.length
+            ? html`<section class="card"><h2>Worth knowing</h2><ul>${report.notes.map((n) => html`<li>${n}</li>`)}</ul></section>`
+            : ""
+        }`,
+    );
+  });
+
+  // Side by side: the old site on the left, this site on the right. Old addresses redirect here,
+  // so both frames load the same old path.
+  app.get("/admin/compare", (c) => {
+    const p = owner();
+    const source = broker.importSources(p).find((s) => s.startsWith("wordpress:"));
+    if (!source) {
+      return page(
+        c,
+        "Compare",
+        html`<h1>Compare with your old site</h1>
+          <section class="card"><p>Import a site first, then compare its pages with this one here.</p>
+          <p><a class="button" href="/admin/import">Import from WordPress</a></p></section>`,
+      );
+    }
+    const oldBase = `https://${source.slice("wordpress:".length)}`;
+    const oldPathOf = new Map<string, string>();
+    for (const r of broker.redirects(p)) if (!oldPathOf.has(r.to)) oldPathOf.set(r.to, r.from);
+    const latest = broker.query(p, "post", { orderBy: ["publishedAt", "desc"], limit: 1 })[0];
+    const category = broker.query(p, "category", { limit: 1 })[0];
+    const about =
+      broker.query(p, "page", { limit: 20 }).find((d) => d.slug === "about") ??
+      broker.query(p, "page", { limit: 1 })[0];
+    const urlOf = (type: string, slug: string | null) =>
+      (broker.types[type]?.route ?? "").replace(":slug", slug ?? "");
+    const choices = [
+      { label: "Home", path: "/" },
+      ...(latest ? [{ label: "Newest post", path: urlOf("post", latest.slug) }] : []),
+      ...(category ? [{ label: "A category", path: urlOf("category", category.slug) }] : []),
+      ...(about
+        ? [{ label: String(about.data.title ?? "A page"), path: urlOf("page", about.slug) }]
+        : []),
+    ];
+    const asked = c.req.query("path");
+    const path = asked && /^\/(?!\/)[^\s]*$/.test(asked) ? asked : "/";
+    const oldPath = oldPathOf.get(path) ?? path;
+    return page(
+      c,
+      "Compare",
+      html`<h1>Compare with your old site</h1>
+        <nav class="tabs" aria-label="Pages to compare">
+          ${choices.map((ch) => html`<a href="/admin/compare?path=${encodeURIComponent(ch.path)}" ${ch.path === path ? html`aria-current="page"` : ""}>${ch.label}</a>`)}
+          <form method="get" action="/admin/compare" class="inline"><input name="path" value="${path}" aria-label="Address on this site" /><button>Compare</button></form>
+        </nav>
+        <div class="compare">
+          <figure><figcaption>Old site · <a href="${oldBase}${oldPath}" target="_blank" rel="noopener noreferrer">${oldBase}${oldPath}</a></figcaption>
+            <iframe src="${oldBase}${oldPath}" title="Old site" referrerpolicy="no-referrer" sandbox="allow-same-origin allow-scripts"></iframe></figure>
+          <figure><figcaption>New site · <a href="${path}" target="_blank" rel="noopener">${path}</a></figcaption>
+            <iframe src="${path}" title="New site"></iframe></figure>
+        </div>`,
+      200,
+      true,
+    );
+  });
+
+  app.get("/admin/activity", (c) =>
+    page(
+      c,
+      "Activity",
+      html`<h1>Activity</h1>
+        <section class="card"><ul class="list">
+          ${broker
+            .auditLog(owner(), 200)
+            .map(
+              (e) =>
+                html`<li><span>${e.summary}</span><span class="muted">${who(e.principalId)} · ${when(e.at)}</span></li>`,
+            )}
+        </ul></section>`,
+    ),
+  );
+
+  app.post("/admin/logout", (c) => {
+    deleteCookie(c, sessionCookie, { path: "/" });
+    return c.redirect("/admin");
+  });
+
+  function row(d: Doc): Html {
+    return html`<li>
+      <a href="/admin/edit/${d.id}">${String(d.data.title ?? d.data.name ?? "(untitled)")}</a>
+      <span class="badge ${d.status}">${statusLabel(d.status)}</span>
+      <span class="muted">${label(d.type)} · ${who(d.createdBy)} · ${when(d.updatedAt)}</span>
+    </li>`;
+  }
+
+  function editor(c: Context, type: string, def: TypeDef, doc: Doc | null): Html {
+    const history = doc ? broker.history(owner(), doc.id) : [];
+    const live = doc?.publishedVersionId ? broker.get(owner(), doc.id) : null;
+    const previewUrl = doc
+      ? `/_preview/${doc.id}?token=${signedToken(secret, "preview", doc.id, now() + 86_400_000)}`
+      : null;
+    return html`<h1>${doc ? String(doc.data.title ?? doc.data.name ?? label(type)) : `New ${singular(type)}`}</h1>
+      ${
+        doc
+          ? html`<p><span class="badge ${doc.status}">${statusLabel(doc.status)}</span>
+            ${live?.slug && def.route ? html` <a href="${def.route.replace(":slug", live.slug)}" target="_blank" rel="noopener">View live</a>` : ""}
+            ${previewUrl ? html` · <a href="${previewUrl}" target="_blank" rel="noopener">Preview draft</a>` : ""}</p>`
+          : ""
+      }
+      <div class="grid">
+        <form method="post" action="/admin/save/${type}" class="card">
+          ${hidden(c)}
+          <input type="hidden" name="_id" value="${doc?.id ?? ""}" />
+          <input type="hidden" name="_version" value="${doc?.versionId ?? ""}" />
+          ${Object.entries(def.fields).map(([name, field]) => fieldInput(name, field, doc?.data[name]))}
+          <div class="actions">
+            <button name="_then" value="save">Save draft</button>
+            <button name="_then" value="publish" class="primary">Save and publish</button>
+          </div>
+        </form>
+        ${
+          doc
+            ? html`<aside class="card">
+              <h2>Status</h2>
+              <div class="stack">
+                ${doc.draftVersionId ? button(c, `/admin/publish/${doc.id}`, "Publish draft", "primary") : ""}
+                ${doc.draftVersionId && doc.publishedVersionId ? button(c, `/admin/discard/${doc.id}`, "Discard changes") : ""}
+                ${doc.publishedVersionId ? button(c, `/admin/unpublish/${doc.id}`, "Unpublish") : ""}
+                ${button(c, `/admin/trash/${doc.id}`, "Move to trash", "danger")}
+              </div>
+              <h2>History</h2>
+              <ol class="history">
+                ${history.map(
+                  (v) => html`<li>
+                    <span>${v.message ?? "Saved"}${v.published ? html` <span class="badge published">live</span>` : ""}${v.current ? html` <span class="badge draft">current</span>` : ""}</span>
+                    <span class="muted">${who(v.createdBy)} · ${when(v.createdAt)}</span>
+                    ${v.current ? "" : button(c, `/admin/restore/${doc.id}/${v.id}`, "Restore as draft")}
+                  </li>`,
+                )}
+              </ol>
+            </aside>`
+            : ""
+        }
+      </div>`;
+  }
+
+  function fieldInput(name: string, field: FieldDef, value: unknown): Html {
+    const id = `f-${name}`;
+    const req = field.required ? "required" : "";
+    const lbl = html`<label for="${id}">${field.label ?? label(name)}${field.required ? " *" : ""}</label>`;
+    const help = field.help ? html`<p class="muted">${field.help}</p>` : "";
+    switch (field.kind) {
+      case "richText":
+        return html`<div class="field">${lbl}<textarea id="${id}" name="${name}" rows="18" class="mono">${docToMarkdown(value)}</textarea>
+          <p class="muted">Write in Markdown: **bold**, *italic*, ## heading, - list, [link](https://…), footnotes[^1]. A YouTube link alone on its line shows the video.</p>${help}</div>`;
+      case "boolean":
+        return html`<div class="field"><label class="check"><input type="checkbox" id="${id}" name="${name}" value="true" ${value ? "checked" : ""} /> ${field.label ?? label(name)}</label></div>`;
+      case "enum":
+        return html`<div class="field">${lbl}<select id="${id}" name="${name}"><option value=""></option>${field.values.map((v) => html`<option ${v === value ? "selected" : ""}>${v}</option>`)}</select>${help}</div>`;
+      case "reference": {
+        const options = broker.query(owner(), field.to, { drafts: true, limit: 500 });
+        const chosen = new Set(Array.isArray(value) ? value : value ? [value] : []);
+        return html`<div class="field">${lbl}<select id="${id}" name="${name}" ${field.many ? "multiple" : ""}>
+          ${field.many ? "" : html`<option value=""></option>`}
+          ${options.map((o) => html`<option value="${o.id}" ${chosen.has(o.id) ? "selected" : ""}>${String(o.data.title ?? o.data.name ?? o.id)}</option>`)}
+          </select>${help}</div>`;
+      }
+      case "datetime":
+        return html`<div class="field">${lbl}<input type="datetime-local" id="${id}" name="${name}" value="${typeof value === "string" ? value.slice(0, 16) : ""}" />${help}</div>`;
+      case "number":
+        return html`<div class="field">${lbl}<input type="number" id="${id}" name="${name}" value="${value ?? ""}" ${req} />${help}</div>`;
+      case "json":
+      case "media":
+        return html`<div class="field">${lbl}<textarea id="${id}" name="${name}" rows="4" class="mono">${value === undefined || value === null ? "" : JSON.stringify(value, null, 2)}</textarea>${help}</div>`;
+      default:
+        return field.kind === "text" && field.multiline
+          ? html`<div class="field">${lbl}<textarea id="${id}" name="${name}" rows="3" ${req}>${String(value ?? "")}</textarea>${help}</div>`
+          : html`<div class="field">${lbl}<input id="${id}" name="${name}" value="${String(value ?? "")}" ${req} />${help}</div>`;
+    }
+  }
+}
+
+function readFields(def: TypeDef, body: Record<string, string | string[] | File>): Data {
+  const data: Data = {};
+  for (const [name, field] of Object.entries(def.fields)) {
+    const raw = body[name];
+    const str = typeof raw === "string" ? raw : undefined;
+    switch (field.kind) {
+      case "richText":
+        data[name] = str?.trim() ? markdownToDoc(str) : null;
+        break;
+      case "boolean":
+        data[name] = str === "true";
+        break;
+      case "number":
+        data[name] = str ? Number(str) : null;
+        break;
+      case "datetime":
+        data[name] = str ? new Date(`${str}:00.000Z`).toISOString() : null;
+        break;
+      case "reference":
+        data[name] = field.many
+          ? ([] as unknown[])
+              .concat(raw ?? [])
+              .map(String)
+              .filter(Boolean)
+          : str || null;
+        break;
+      case "json":
+      case "media":
+        data[name] = str?.trim() ? (JSON.parse(str) as unknown) : null;
+        break;
+      default:
+        data[name] = str === "" && !field.required ? null : (str ?? null);
+    }
+  }
+  return data;
+}
+
+const label = (s: string) =>
+  s
+    .replace(/[_-]/g, " ")
+    .replace(/^\w/, (m) => m.toUpperCase())
+    .replace(/([a-z])([A-Z])/g, "$1 $2");
+const singular = (s: string) => label(s).toLowerCase();
+const statusLabel = (s: string) =>
+  ({
+    draft: "Draft",
+    published: "Live",
+    published_with_changes: "Live, with unpublished changes",
+    archived: "Unpublished",
+  })[s] ?? s;
+const who = (id: string) =>
+  id.startsWith("agent:")
+    ? "Claude"
+    : id === "user:owner"
+      ? "You"
+      : id.startsWith("system:")
+        ? "ContentFlurry"
+        : id;
+const when = (iso: string) => iso.replace("T", " ").slice(0, 16);

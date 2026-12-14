@@ -1,0 +1,10 @@
+{
+  "name": "@contentflurry/theme-starter",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@contentflurry/theme-sdk": "workspace:*",
+    "preact": "11.3.0"
+  }
+}
