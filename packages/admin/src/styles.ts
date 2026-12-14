@@ -1,6 +1,6 @@
 // Served as a file so the admin's CSP can forbid inline styles and scripts.
 export const adminCss = `
-:root { --bg:#f6f4f0; --card:#fff; --side:#fbfaf7; --text:#24221e; --muted:#6f6a62; --line:#ebe6df; --line-strong:#ddd6cc; --soft:#faf8f5; --accent:#2f6f5e; --accent-soft:#e4efe9; --accent-text:#fff; --danger:#b3261e; --ok:#2f7a4b; --ok-soft:#e5f2ea; --warn:#9a6212; --warn-soft:#f8eedd; --radius:14px; --radius-sm:9px; }
+:root { color-scheme:light dark; --bg:#f6f4f0; --card:#fff; --side:#fbfaf7; --text:#24221e; --muted:#6f6a62; --line:#ebe6df; --line-strong:#ddd6cc; --soft:#faf8f5; --accent:#2f6f5e; --accent-soft:#e4efe9; --accent-text:#fff; --danger:#b3261e; --ok:#2f7a4b; --ok-soft:#e5f2ea; --warn:#9a6212; --warn-soft:#f8eedd; --radius:14px; --radius-sm:9px; }
 @media (prefers-color-scheme: dark) { :root { --bg:#161513; --card:#1f1e1b; --side:#1a1917; --text:#ecebe7; --muted:#a8a39b; --line:#2e2c28; --line-strong:#3a3833; --soft:#24231f; --accent:#7fc3a9; --accent-soft:#22342d; --accent-text:#10241d; --danger:#f2b8b5; --ok:#86d19e; --ok-soft:#1e3326; --warn:#f0c27a; --warn-soft:#3a2e1a; } }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust:100%; }
@@ -23,6 +23,8 @@ body:has(> .bar) { padding-left:15rem; }
 .bar .subnav a[aria-current] { background:transparent; color:var(--accent); font-weight:650; }
 .filters { display:flex; flex-wrap:wrap; gap:.75rem 1rem; align-items:flex-end; }
 .filters label { display:flex; flex-direction:column; gap:.2rem; font-size:.9rem; }
+.filters label.inline { flex-direction:row; align-items:center; align-self:center; }
+input[type=checkbox], input[type=radio] { accent-color:var(--accent); }
 .filters input[type=search] { min-width:16rem; }
 .selectable li { display:flex; flex-wrap:wrap; gap:.4rem .6rem; align-items:center; }
 .selectable input[type=checkbox] { width:1.1rem; height:1.1rem; }
