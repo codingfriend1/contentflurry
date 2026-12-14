@@ -124,6 +124,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         <a href="/admin/plugins">Plugins</a>
         <a href="/admin/claude">Claude</a>
         <a href="/admin/activity">Activity</a>
+        <a href="/admin/backups">Backups</a>
         <a href="/" target="_blank" rel="noopener">View site</a>
       </nav>
     </header>
@@ -705,6 +706,65 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         </ul></section>`,
     ),
   );
+
+  app.get("/admin/backups", (c) => {
+    const list = broker.backups(owner());
+    const reasons = {
+      manual: "Made by you",
+      daily: "Daily, automatic",
+      "before-restore": "Taken before a restore",
+    };
+    return page(
+      c,
+      "Backups",
+      html`<h1>Backups</h1>
+        <section class="card stack">
+          <p>A backup is a copy of all your content, settings, theme and plugin versions, and images. One is made automatically every day; daily ones are kept for a week, then one a week for a month. Backups you make yourself are kept until you delete the folder.</p>
+          <p class="muted">They're stored in the <code>backups</code> folder inside your site's data folder. Copy that folder somewhere else, such as an external drive, to protect against losing this computer.</p>
+          ${button(c, "/admin/backups/now", "Back up now", "primary")}
+        </section>
+        <section class="card">
+          <h2>Restore</h2>
+          <p>Restoring puts the whole site back as it was at that time. Your site as it is now is backed up first, so you can undo a restore by restoring that copy.</p>
+          ${
+            list.length
+              ? html`<ul class="list">
+                ${list.map(
+                  (b) => html`<li>
+                    <span><strong>${when(b.createdAt)}</strong> · ${reasons[b.reason]}<br /><span class="muted">${b.documents} documents, ${b.mediaFiles} files, ${(b.bytes / 1_048_576).toFixed(1)} MB</span></span>
+                    <form method="post" action="/admin/backups/restore" class="inline">${hidden(c)}
+                      <input type="hidden" name="name" value="${b.name}" />
+                      <label><input type="checkbox" name="confirm" value="yes" required /> Replace my site with this backup</label>
+                      <button>Restore</button>
+                    </form>
+                  </li>`,
+                )}
+              </ul>`
+              : html`<p class="muted">No backups yet.</p>`
+          }
+        </section>`,
+    );
+  });
+
+  app.post("/admin/backups/now", (c) => {
+    try {
+      broker.backup(owner());
+    } catch (err) {
+      return fail(c, err);
+    }
+    return c.redirect("/admin/backups");
+  });
+
+  app.post("/admin/backups/restore", async (c) => {
+    const body = formData(c);
+    if (body.confirm !== "yes") return c.redirect("/admin/backups");
+    try {
+      await broker.restore(owner(), String(body.name ?? ""));
+    } catch (err) {
+      return fail(c, err);
+    }
+    return c.redirect("/admin/activity");
+  });
 
   app.post("/admin/logout", (c) => {
     deleteCookie(c, sessionCookie, { path: "/" });

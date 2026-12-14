@@ -5,6 +5,14 @@ import { builtInTypes, routeParams, type TypeDef, typeToZod } from "@contentflur
 import type { z } from "zod";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import type { DatabaseSync } from "./database.ts";
+import {
+  type BackupInfo,
+  type BackupReason,
+  createBackup,
+  listBackups,
+  pruneBackups,
+  restoreBackup,
+} from "./backups.ts";
 import { ftsQuery, matchEnd, matchStart, textOf } from "../content/search.ts";
 import { can, type Permission, type Principal } from "./permissions.ts";
 
@@ -74,6 +82,14 @@ const scheduler: Principal = {
   grants: ["content:publish:*"],
 };
 
+/** Takes the daily automatic backup. */
+const backupJob: Principal = {
+  id: "system:backups",
+  kind: "system",
+  name: "Automatic backups",
+  grants: ["site:backup"],
+};
+
 export interface NewMedia {
   bytes: Uint8Array;
   filename: string;
@@ -138,6 +154,8 @@ export class Broker {
   readonly defaultLocale: string;
   private readonly db: DatabaseSync;
   private readonly mediaDir: string | undefined;
+  private readonly keepVersions: number;
+  private readonly backupDir: string | undefined;
   private readonly clock: () => Date;
   private readonly validators = new Map<string, { full: z.ZodObject; draft: z.ZodObject }>();
   private readonly listeners = new Set<(tags: string[]) => void>();
@@ -153,8 +171,14 @@ export class Broker {
      * can't touch them through their defaults or wildcards, only with a grant that names the type.
      */
     privateTypes?: readonly string[];
+    /** How many versions of each document to keep (the live one and the draft are always kept). */
+    keepVersions?: number;
+    /** Where backups are kept. Without it, backups aren't available. */
+    backupDir?: string;
     clock?: () => Date;
   }) {
+    this.backupDir = options.backupDir;
+    this.keepVersions = Math.max(2, options.keepVersions ?? 30);
     this.privateTypes = new Set(options.privateTypes ?? []);
     this.db = options.db;
     this.mediaDir = options.mediaDir;
@@ -720,6 +744,55 @@ export class Broker {
     this.emitTags([`plugin:${name}`]);
   }
 
+  /** Back up the database and media now. Automatic backups run as the system principal. */
+  backup(p: Principal, reason: BackupReason = "manual"): BackupInfo {
+    this.require(p, "site:backup", "back up the site");
+    const info = createBackup(this.db, this.backupDirs(), reason, this.clock());
+    this.audit(p, "site.backup", `backup:${info.name}`, `Backed up the site (${info.documents} documents, ${info.mediaFiles} files)`);
+    if (reason !== "manual") pruneBackups(this.backupDirs().backupDir);
+    return info;
+  }
+
+  backups(p: Principal): BackupInfo[] {
+    this.require(p, "site:backup", "see the site's backups");
+    return listBackups(this.backupDirs().backupDir);
+  }
+
+  /** Take the daily backup if the newest one is a day old or more. Returns it, or null if none was due. */
+  backupIfDue(): BackupInfo | null {
+    if (!this.backupDir) return null;
+    const last = listBackups(this.backupDir)[0]?.createdAt;
+    if (last && this.clock().getTime() - Date.parse(last) < 86_400_000) return null;
+    return this.backup(backupJob, "daily");
+  }
+
+  /**
+   * Put the site back as it was in a backup. A backup of the current state is taken first, so a
+   * restore can itself be undone. Never available to AI agents, whatever their grants.
+   */
+  async restore(p: Principal, name: string): Promise<BackupInfo> {
+    this.require(p, "site:restore", "restore a backup");
+    const safety = this.backup(p, "before-restore");
+    const pluginsBefore = new Set(this.activePluginVersions().map((v) => v.name));
+    restoreBackup(this.db, this.backupDirs(), name);
+    this.db.exec("DELETE FROM search");
+    this.indexAll();
+    this.audit(p, "site.restore", `backup:${name}`, `Restored the backup from ${name}; the state before is backup ${safety.name}`);
+    for (const listener of this.themeListeners) listener(this.activeTheme());
+    const active = this.activePluginVersions();
+    for (const name of new Set([...pluginsBefore, ...active.map((v) => v.name)])) {
+      const version = active.find((v) => v.name === name) ?? null;
+      for (const listener of this.pluginListeners) await listener(name, version);
+    }
+    this.emitTags(["*"]);
+    return safety;
+  }
+
+  private backupDirs(): { backupDir: string; mediaDir: string | undefined } {
+    if (!this.backupDir) throw new Error("This site has no backup folder configured.");
+    return { backupDir: this.backupDir, mediaDir: this.mediaDir };
+  }
+
   /** Called after the owner switches a plugin's version (null: back to its folder). */
   onPluginVersionChange(listener: (name: string, version: PluginVersion | null) => void | Promise<void>): () => void {
     this.pluginListeners.add(listener);
@@ -1022,7 +1095,39 @@ export class Broker {
         insertRef.run(documentId, versionId, name, String(to));
       }
     }
-    // shortcut: versions are kept forever; the 50-version retention job comes with the job queue.
+    this.pruneVersions(documentId);
+  }
+
+  /**
+   * Keep a document's newest `keepVersions` versions. The live version, the draft and a scheduled
+   * version are always kept, whatever their age, so pruning never changes what's on the site.
+   */
+  private pruneVersions(documentId: string): void {
+    const old = this.db
+      .prepare(
+        `SELECT v.id FROM versions v JOIN documents d ON d.id = v.document_id
+         WHERE v.document_id = ?
+           AND v.id IS NOT d.published_version_id AND v.id IS NOT d.draft_version_id
+           AND v.id NOT IN (SELECT version_id FROM schedules WHERE document_id = ?)
+           AND v.rowid NOT IN (SELECT rowid FROM versions WHERE document_id = ? ORDER BY rowid DESC LIMIT ?)`,
+      )
+      .all(documentId, documentId, documentId, this.keepVersions) as { id: string }[];
+    const dropRefs = this.db.prepare("DELETE FROM refs WHERE from_version_id = ?");
+    const dropVersion = this.db.prepare("DELETE FROM versions WHERE id = ?");
+    for (const { id } of old) {
+      dropRefs.run(id);
+      dropVersion.run(id);
+    }
+  }
+
+  /** Apply the version limit to every document, e.g. after it's lowered or on the upgrade that adds it. */
+  pruneAllVersions(): number {
+    const before = (this.db.prepare("SELECT count(*) AS n FROM versions").get() as { n: number }).n;
+    const ids = this.db.prepare("SELECT id FROM documents").all() as { id: string }[];
+    this.tx(() => {
+      for (const { id } of ids) this.pruneVersions(id);
+    });
+    return before - (this.db.prepare("SELECT count(*) AS n FROM versions").get() as { n: number }).n;
   }
 
   private audit(p: Principal, action: string, target: string, summary: string): void {

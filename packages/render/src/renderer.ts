@@ -278,6 +278,12 @@ export class Renderer {
   }
 
   purge(tags: readonly string[]): void {
+    // "*" means everything changed at once, e.g. after a backup is restored.
+    if (tags.includes("*")) {
+      this.cache.clear();
+      this.byTag.clear();
+      return;
+    }
     for (const tag of tags) {
       for (const key of this.byTag.get(tag) ?? []) this.cache.delete(key);
       this.byTag.delete(tag);
