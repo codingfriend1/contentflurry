@@ -122,4 +122,35 @@ describe("people", () => {
     expect(broker.sessionPrincipal(session)).toBeNull();
     expect(broker.principal(editor).grants).toEqual([]);
   });
+
+  it("a session is fresh for ten minutes after sign-in or confirming", () => {
+    const { session } = join_("editor");
+    expect(broker.sessionIsFresh(session)).toBe(true);
+    time = new Date(time.getTime() + 11 * 60_000);
+    expect(broker.sessionIsFresh(session)).toBe(false);
+    broker.markSessionVerified(session);
+    expect(broker.sessionIsFresh(session)).toBe(true);
+  });
+
+  it("keeps passkeys to their owners", () => {
+    const { principal: admin } = join_("admin", "Ada");
+    const { principal: editor } = join_("editor", "Eve");
+    const key = (id: string) => ({ id, publicKey: "pk", counter: 0, name: id });
+    broker.addPasskey(owner, key("owner-key"));
+    broker.addPasskey(editor, key("eve-key"));
+    expect(broker.passkeys(editor).map((k) => k.id)).toEqual(["eve-key"]);
+    expect(() => broker.passkeys(editor, owner.id)).toThrow(/not allowed/);
+    expect(() => broker.removePasskey(editor, "owner-key")).toThrow(/not allowed/);
+    expect(() => broker.removePasskey(admin, "owner-key")).toThrow(/only the owner/);
+    broker.removePasskey(admin, "eve-key");
+    expect(broker.passkeyForSignIn("eve-key")).toBeNull();
+    expect(broker.passkeyForSignIn("owner-key")?.principalId).toBe(owner.id);
+  });
+
+  it("a restore keeps today's passkeys", async () => {
+    const backup = broker.backup(owner);
+    broker.addPasskey(owner, { id: "new-key", publicKey: "pk", counter: 0, name: "New" });
+    await broker.restore(owner, backup.name);
+    expect(broker.passkeyForSignIn("new-key")).not.toBeNull();
+  });
 });

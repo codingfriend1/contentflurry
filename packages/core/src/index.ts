@@ -26,6 +26,8 @@ export type {
   DocStatus,
   Media,
   NewMedia,
+  NewPasskey,
+  PasskeyInfo,
   PathMatch,
   Person,
   PluginState,
