@@ -61,6 +61,7 @@ export interface Media {
   width: number | null;
   height: number | null;
   alt: string;
+  caption: string;
   /** Public URL, e.g. `/media/<id>/photo.jpg`. */
   url: string;
   createdAt: string;
@@ -106,6 +107,7 @@ interface MediaRow {
   width: number | null;
   height: number | null;
   alt: string;
+  caption: string;
   created_at: string;
 }
 
@@ -516,6 +518,69 @@ export class Broker {
   media(p: Principal, id: string): Media {
     this.require(p, "media:read", "see images");
     return this.mediaById(id);
+  }
+
+  /** Images, newest first: by file name, alt text or caption, or only those missing alt text. */
+  listMedia(
+    p: Principal,
+    options: { search?: string; missingAlt?: boolean; limit?: number } = {},
+  ): { items: Media[]; total: number } {
+    this.require(p, "media:read", "see images");
+    const where: string[] = [];
+    const args: string[] = [];
+    const search = options.search?.trim();
+    if (search) {
+      const like = `%${search.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;
+      where.push("(filename LIKE ? ESCAPE '\\' OR alt LIKE ? ESCAPE '\\' OR caption LIKE ? ESCAPE '\\')");
+      args.push(like, like, like);
+    }
+    if (options.missingAlt) where.push("trim(alt) = ''");
+    const sql = where.length ? ` WHERE ${where.join(" AND ")}` : "";
+    const limit = Math.min(Math.max(options.limit ?? 60, 1), 1000);
+    const total = (this.db.prepare(`SELECT count(*) AS n FROM media${sql}`).get(...args) as { n: number }).n;
+    const ids = this.db
+      .prepare(`SELECT id FROM media${sql} ORDER BY created_at DESC, id DESC LIMIT ?`)
+      .all(...args, limit) as { id: string }[];
+    return { items: ids.map((r) => this.mediaById(r.id)), total };
+  }
+
+  /** Change an image's alt text or caption. Posts that already show it keep what they stored. */
+  updateMedia(p: Principal, id: string, changes: { alt?: string; caption?: string }): Media {
+    this.require(p, "media:write", "change images");
+    const m = this.mediaById(id);
+    const alt = (changes.alt ?? m.alt).trim().slice(0, 500);
+    const caption = (changes.caption ?? m.caption).trim().slice(0, 1000);
+    this.tx(() => {
+      this.db.prepare("UPDATE media SET alt = ?, caption = ? WHERE id = ?").run(alt, caption, id);
+      this.audit(p, "media.update", id, `Changed the description of ${m.filename}`);
+    });
+    return this.mediaById(id);
+  }
+
+  /** Documents whose draft or live version shows this image. */
+  mediaUsage(p: Principal, id: string): { id: string; type: string; title: string; live: boolean }[] {
+    this.require(p, "media:read", "see images");
+    this.require(p, "content:readDrafts:*", "see where images are used");
+    const m = this.mediaById(id);
+    const rows = this.db
+      .prepare(
+        `SELECT DISTINCT d.id, d.type, d.published_version_id AS pub, v.id AS vid, v.data FROM documents d
+         JOIN versions v ON v.id IN (d.draft_version_id, d.published_version_id)
+         WHERE d.deleted_at IS NULL AND instr(v.data, ?) > 0`,
+      )
+      .all(m.id) as { id: string; type: string; pub: string | null; vid: string; data: string }[];
+    const seen = new Map<string, { id: string; type: string; title: string; live: boolean }>();
+    for (const r of rows) {
+      const data = JSON.parse(r.data) as Data;
+      const prev = seen.get(r.id);
+      seen.set(r.id, {
+        id: r.id,
+        type: r.type,
+        title: String(data.title ?? data.name ?? r.id),
+        live: (prev?.live ?? false) || r.pub === r.vid,
+      });
+    }
+    return [...seen.values()];
   }
 
   /** The stored file behind a media item, for serving it. */
@@ -1110,7 +1175,7 @@ export class Broker {
 
   private mediaById(id: string): Media {
     const row = this.db
-      .prepare("SELECT id, filename, mime, size, width, height, alt, created_at FROM media WHERE id = ?")
+      .prepare("SELECT id, filename, mime, size, width, height, alt, caption, created_at FROM media WHERE id = ?")
       .get(id) as MediaRow | undefined;
     if (!row) throw new ContentFlurryError("CF-DOC001", { what: "image", id });
     return {
@@ -1121,6 +1186,7 @@ export class Broker {
       width: row.width,
       height: row.height,
       alt: row.alt,
+      caption: row.caption,
       url: `/media/${row.id}/${row.filename}`,
       createdAt: row.created_at,
     };

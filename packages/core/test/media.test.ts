@@ -122,4 +122,44 @@ describe("import map", () => {
     expect(broker.imported(owner, "wp:example.com")).toEqual(new Map([["post:1", "doc-2"]]));
     expect(broker.imported(owner, "wp:other.com").size).toBe(0);
   });
+
+  it("lists, describes and finds where images are used", () => {
+    const a = broker.addMedia(owner, { bytes: png, filename: "sunrise.png" });
+    const b = broker.addMedia(owner, { bytes: jpeg, filename: "fifty%.jpg", alt: "A hill" });
+    expect(broker.listMedia(owner).total).toBe(2);
+    expect(broker.listMedia(owner, { missingAlt: true }).items.map((m) => m.id)).toEqual([a.id]);
+    expect(broker.listMedia(owner, { search: "hill" }).items.map((m) => m.id)).toEqual([b.id]);
+    expect(broker.listMedia(owner, { search: "%" }).total).toBe(0);
+
+    const described = broker.updateMedia(owner, a.id, {
+      alt: "  Sun over water ",
+      caption: "Morning",
+    });
+    expect(described).toMatchObject({ alt: "Sun over water", caption: "Morning" });
+    expect(broker.listMedia(owner, { missingAlt: true }).total).toBe(0);
+    const viewer: Principal = { id: "u-v", kind: "user", name: "Viewer", role: "viewer" };
+    expect(() => broker.updateMedia(viewer, a.id, { alt: "x" })).toThrow();
+
+    const post = broker.createDraft(owner, "post", {
+      title: "Dawn",
+      slug: "dawn",
+      body: {
+        type: "doc",
+        content: [{ type: "image", attrs: { src: a.url, alt: "", mediaId: a.id } }],
+      },
+    });
+    expect(broker.mediaUsage(owner, a.id)).toEqual([
+      { id: post.id, type: "post", title: "Dawn", live: false },
+    ]);
+    broker.publish(owner, post.id);
+    expect(broker.mediaUsage(owner, a.id)[0]?.live).toBe(true);
+    expect(broker.mediaUsage(owner, b.id)).toEqual([]);
+    const contributor: Principal = {
+      id: "u-c",
+      kind: "user",
+      name: "Contributor",
+      role: "contributor",
+    };
+    expect(() => broker.mediaUsage(contributor, a.id)).toThrow();
+  });
 });

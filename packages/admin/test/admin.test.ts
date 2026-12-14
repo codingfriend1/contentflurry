@@ -43,13 +43,48 @@ async function post(path: string, fields: Record<string, string | string[]>, csr
 }
 
 beforeEach(async () => {
-  broker = new Broker({ db: openDatabase(":memory:") });
+  broker = new Broker({
+    db: openDatabase(":memory:"),
+    mediaDir: mkdtempSync(join(tmpdir(), "cf-admin-media-")),
+  });
   app = new Hono();
   mountAdmin(app, { broker, secret: "s", agentId: agent.id });
   await signIn();
 });
 
 describe("admin", () => {
+  it("uploads images, flags missing descriptions and offers them in the editor", async () => {
+    const token = /name="_csrf" value="([^"]+)"/.exec((await get("/admin/claude")).text)?.[1] ?? "";
+    const form = new FormData();
+    form.append("_csrf", token);
+    const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 7]);
+    form.append("files", new File([png], "Field Trip.png", { type: "image/png" }));
+    const res = await app.request("/admin/media/upload", {
+      method: "POST",
+      body: form,
+      headers: { cookie, origin: "http://localhost", host: "localhost" },
+    });
+    expect(res.status).toBe(303);
+    const id = /\/admin\/media\/([^?]+)/.exec(res.headers.get("location") ?? "")?.[1] ?? "";
+
+    const list = (await get("/admin/media")).text;
+    expect(list).toContain("field-trip.png");
+    expect(list).toContain("No description");
+    expect(list).toContain("1 image has no description");
+
+    await post(`/admin/media/${id}`, { alt: "Children by a lake", caption: "Spring trip" });
+    expect(broker.media(ownerPrincipal, id)).toMatchObject({
+      alt: "Children by a lake",
+      caption: "Spring trip",
+    });
+    expect((await get("/admin/media")).text).not.toContain("No description");
+
+    const editPage = (await get("/admin/new/post")).text;
+    expect(editPage).toContain('class="media-picker"');
+    expect(editPage).toContain(`data-media-id="${id}"`);
+    expect(editPage).toContain('data-alt="Children by a lake"');
+  });
+
   it("edits the menu as rows and stores the same shape themes read", async () => {
     const items = [
       { label: "Articles", children: [{ label: "Grace", url: "/tag/grace" }] },

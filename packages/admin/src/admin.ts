@@ -151,11 +151,18 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       label: "Content",
       href: "/admin/area/content",
       blurb: "Everything on your site, by kind.",
-      pages: contentTypes().map(([t]) => ({
-        label: plural(t),
-        href: `/admin/content/${t}`,
-        blurb: "",
-      })),
+      pages: [
+        ...contentTypes().map(([t]) => ({
+          label: plural(t),
+          href: `/admin/content/${t}`,
+          blurb: "",
+        })),
+        {
+          label: "Images",
+          href: "/admin/media",
+          blurb: "Upload images and describe them for readers who can't see them.",
+        },
+      ],
     },
     {
       label: "Design",
@@ -1003,6 +1010,141 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     ),
   );
 
+  // ---------- images ----------
+
+  app.get("/admin/media", (c) => {
+    const q = c.req.query("q") ?? "";
+    const missing = c.req.query("missing") === "alt";
+    const shown = Math.min(
+      Math.max(Number.parseInt(c.req.query("shown") ?? "", 10) || 60, 60),
+      1000,
+    );
+    const { items, total } = broker.listMedia(owner(), {
+      search: q,
+      missingAlt: missing,
+      limit: shown,
+    });
+    const noAlt = broker.listMedia(owner(), { missingAlt: true, limit: 1 }).total;
+    const more = new URLSearchParams({
+      ...(q ? { q } : {}),
+      ...(missing ? { missing: "alt" } : {}),
+      shown: String(shown + 60),
+    });
+    return page(
+      c,
+      "Images",
+      html`<h1>Images</h1>
+        <form method="post" action="/admin/media/upload" enctype="multipart/form-data" class="card upload">
+          ${hidden(c)}
+          <label>Add images <input type="file" name="files" accept="image/png,image/jpeg,image/gif,image/webp,image/avif" multiple required /></label>
+          <p class="muted">Choose files or drag them onto the box above. Up to 25 MB each.</p>
+          <button class="primary">Upload</button>
+        </form>
+        ${noAlt ? html`<p class="notice">${noAlt === 1 ? "1 image has" : `${noAlt} images have`} no description for readers who can't see it. <a href="/admin/media?missing=alt">Show them</a></p>` : ""}
+        <form method="get" class="filters card" role="search" aria-label="Find images">
+          <label>Search <input type="search" name="q" value="${q}" placeholder="File name, description or caption" /></label>
+          <label class="inline"><input type="checkbox" name="missing" value="alt" ${missing ? "checked" : ""} /> Only without a description</label>
+          <button>Apply</button>
+          ${q || missing ? html`<a href="/admin/media">Clear</a>` : ""}
+        </form>
+        <p class="muted" role="status">${total === 1 ? "1 image" : `${total} images`}${items.length < total ? `, showing ${items.length}` : ""}</p>
+        <ul class="media-grid">
+          ${items.map(
+            (m, i) => html`<li id="m${i + 1}"><a href="/admin/media/${m.id}">
+              <img src="${m.url}" alt="${m.alt}" loading="lazy" />
+              <span>${m.filename}</span>
+              ${m.alt.trim() ? "" : html`<span class="badge low">No description</span>`}
+            </a></li>`,
+          )}
+        </ul>
+        ${items.length < total ? html`<p class="pager"><a class="button" href="/admin/media?${more.toString()}#m${items.length + 1}">Load ${Math.min(60, total - items.length)} more</a></p>` : ""}`,
+    );
+  });
+
+  app.post("/admin/media/upload", (c) => {
+    const files = [formData(c).files ?? []].flat().filter((f): f is File => typeof f !== "string");
+    return (async () => {
+      const added: string[] = [];
+      const failed: string[] = [];
+      for (const file of files) {
+        try {
+          const m = broker.addMedia(owner(), {
+            bytes: new Uint8Array(await file.arrayBuffer()),
+            filename: file.name,
+          });
+          added.push(m.id);
+        } catch (err) {
+          failed.push(
+            `${file.name}: ${isContentFlurryError(err) ? err.message : "couldn't be added"}`,
+          );
+        }
+      }
+      if (!failed.length && added.length === 1)
+        return c.redirect(`/admin/media/${added[0]}?added=1`, 303);
+      if (!failed.length) return c.redirect("/admin/media", 303);
+      return page(
+        c,
+        "Some images weren't added",
+        html`<h1>Some images weren't added</h1>
+          <section class="card"><ul>${failed.map((f) => html`<li>${f}</li>`)}</ul>
+          <p>${added.length ? `${added.length} other ${added.length === 1 ? "image was" : "images were"} added. ` : ""}<a href="/admin/media">Back to images</a></p></section>`,
+        400,
+      );
+    })();
+  });
+
+  app.get("/admin/media/:id", (c) => {
+    try {
+      const m = broker.media(owner(), c.req.param("id"));
+      const used = broker.mediaUsage(owner(), m.id);
+      return page(
+        c,
+        m.filename,
+        html`<h1>${m.filename}</h1>
+          ${c.req.query("added") ? html`<p class="notice">Added. Describe it below so readers who can't see it know what it shows.</p>` : ""}
+          <div class="grid">
+            <form method="post" action="/admin/media/${m.id}" class="card">
+              ${hidden(c)}
+              <img class="media-large" src="${m.url}" alt="${m.alt}" />
+              <div class="field"><label for="alt">Description (alt text)</label>
+                <input id="alt" name="alt" value="${m.alt}" maxlength="500" />
+                <small class="muted">What the image shows, in a sentence, for people using screen readers. Leave it empty only if it's purely decorative.</small></div>
+              <div class="field"><label for="caption">Caption</label>
+                <input id="caption" name="caption" value="${m.caption}" maxlength="1000" />
+                <small class="muted">Shown under the image when it's added to a post.</small></div>
+              <div class="actions"><button class="primary">Save</button></div>
+            </form>
+            <aside class="card">
+              <h2>Details</h2>
+              <p class="muted">${m.mime} · ${(m.size / 1024).toFixed(0)} KB${m.width && m.height ? ` · ${m.width} × ${m.height}` : ""}</p>
+              <p><label>Address <input readonly value="${m.url}" /></label></p>
+              <h2>Used in</h2>
+              ${
+                used.length
+                  ? html`<ul>${used.map((u) => html`<li><a href="/admin/edit/${u.id}">${u.title}</a> <span class="muted">${singular(u.type).toLowerCase()}${u.live ? ", live" : ", draft"}</span></li>`)}</ul>`
+                  : html`<p class="muted">Not used yet. Add it to a post with the Image button in the editor.</p>`
+              }
+            </aside>
+          </div>`,
+      );
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+
+  app.post("/admin/media/:id", (c) => {
+    const body = formData(c);
+    try {
+      broker.updateMedia(owner(), c.req.param("id"), {
+        alt: typeof body.alt === "string" ? body.alt : "",
+        caption: typeof body.caption === "string" ? body.caption : "",
+      });
+      return c.redirect(`/admin/media/${c.req.param("id")}`, 303);
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+
   app.get("/admin/backups", (c) => {
     const list = broker.backups(owner());
     const reasons = {
@@ -1104,6 +1246,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
             <button name="_then" value="publish" class="primary">Save and publish</button>
           </div>
         </form>
+        ${visual && Object.values(def.fields).some((f) => f.kind === "richText") ? mediaPicker() : ""}
         ${
           doc
             ? html`<aside class="card">
@@ -1140,6 +1283,26 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
             : ""
         }
       </div>`;
+  }
+
+  // The library, for the visual editor's Image button. Plain buttons; the editor script opens it.
+  function mediaPicker(): Html {
+    const { items } = broker.listMedia(owner(), { limit: 200 });
+    return html`<dialog class="media-picker" aria-label="Add an image">
+      <form method="dialog"><p><strong>Add an image</strong> <button>Close</button></p></form>
+      ${
+        items.length
+          ? html`<ul>${items.map(
+              (
+                m,
+              ) => html`<li><button type="button" class="pick" data-src="${m.url}" data-alt="${m.alt}" data-caption="${m.caption}" data-media-id="${m.id}">
+                <img src="${m.url}" alt="" loading="lazy" /><span>${m.alt || m.filename}</span>
+              </button></li>`,
+            )}</ul>`
+          : html`<p>No images yet. <a href="/admin/media" target="_blank">Upload some</a>, then reload this page.</p>`
+      }
+      <p class="muted"><a href="/admin/media" target="_blank">Open the image library</a></p>
+    </dialog>`;
   }
 
   // The menu as rows people can read: label, address (with the site's pages offered), position and

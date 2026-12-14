@@ -75,9 +75,41 @@ const tools: Tool[] = [
     },
     active: (e) => e.isActive("link"),
   },
+  {
+    label: "Image",
+    title: "Add an image from your library",
+    run: (e) => pickImage(e),
+  },
   { label: "↶", title: "Undo", run: (e) => e.chain().focus().undo().run() },
   { label: "↷", title: "Redo", run: (e) => e.chain().focus().redo().run() },
 ];
+
+// The edit page lists the library's images in a dialog (rendered by the server); choosing one adds
+// it where the cursor is, with its description and caption.
+function pickImage(editor: Editor): void {
+  const dialog = document.querySelector<HTMLDialogElement>("dialog.media-picker");
+  if (!dialog) return;
+  const choose = (event: Event) => {
+    const pick = (event.target as HTMLElement).closest<HTMLButtonElement>("button.pick");
+    if (!pick) return;
+    const { src, alt, caption, mediaId } = pick.dataset;
+    if (!src || !safeUrl(src)) return;
+    editor
+      .chain()
+      .focus()
+      .insertContent({
+        type: "image",
+        attrs: { src, alt: alt ?? "", mediaId: mediaId ?? null, ...(caption ? { caption } : {}) },
+      })
+      .run();
+    dialog.close();
+  };
+  dialog.addEventListener("click", choose);
+  dialog.addEventListener("close", () => dialog.removeEventListener("click", choose), {
+    once: true,
+  });
+  dialog.showModal();
+}
 
 function mount(box: HTMLTextAreaElement): void {
   let doc: unknown;
