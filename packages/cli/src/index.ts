@@ -1,4 +1,5 @@
 import { stdout } from "node:process";
+import { createLoginLink } from "@contentflurry/admin";
 import {
   ContentFlurryError,
   createLogger,
@@ -45,7 +46,10 @@ export async function main(
         await new Promise<void>((ready) => {
           serve({ fetch: site.app.fetch, port: parsed.port, hostname: "127.0.0.1" }, () => ready());
         });
-        out(t("devRunning", { url: `http://localhost:${parsed.port}` }));
+        const url = `http://localhost:${parsed.port}`;
+        out(t("devRunning", { url }));
+        // The terminal is the owner's own, so printing a one-time sign-in link here is fine.
+        out(t("devAdmin", { link: createLoginLink(site.secret, url) }));
         // Keep running until the process is stopped.
         await new Promise(() => {});
         return 0;

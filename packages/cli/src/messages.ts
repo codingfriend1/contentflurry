@@ -13,6 +13,7 @@ Commands:
   doctorAllGood: "Everything looks good.",
   doctorProblems: "{count} problem(s) found. Fix them and run `contentflurry doctor` again.",
   devRunning: "Your site is running at {url}. Press Ctrl+C to stop.",
+  devAdmin: "Sign in to the admin (link works once, for 10 minutes): {link}",
   fixLabel: "How to fix",
 } as const;
 

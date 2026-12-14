@@ -1,0 +1,149 @@
+import { Broker, openDatabase, type Principal } from "@contentflurry/core";
+import { Hono } from "hono";
+import { beforeEach, describe, expect, it } from "vitest";
+import { createLoginLink, mountAdmin, ownerPrincipal } from "../src/index.ts";
+
+const agent: Principal = { id: "agent:claude-desktop", kind: "agent", name: "Claude" };
+let broker: Broker;
+let app: Hono;
+let cookie: string;
+
+async function signIn() {
+  const link = new URL(createLoginLink("s", "http://localhost"));
+  const res = await app.request(link.pathname + link.search);
+  expect(res.status).toBe(302);
+  cookie = res.headers.get("set-cookie")?.split(";")[0] ?? "";
+}
+
+async function get(path: string) {
+  const res = await app.request(path, { headers: { cookie } });
+  return { status: res.status, text: await res.text(), headers: res.headers };
+}
+
+async function post(path: string, fields: Record<string, string | string[]>, csrf = true) {
+  const form = new URLSearchParams();
+  if (csrf) {
+    const token = /name="_csrf" value="([^"]+)"/.exec((await get("/admin/claude")).text)?.[1] ?? "";
+    form.append("_csrf", token);
+  }
+  for (const [k, v] of Object.entries(fields)) for (const one of [v].flat()) form.append(k, one);
+  return app.request(path, {
+    method: "POST",
+    body: form,
+    headers: {
+      cookie,
+      "content-type": "application/x-www-form-urlencoded",
+      origin: "http://localhost",
+      host: "localhost",
+    },
+  });
+}
+
+beforeEach(async () => {
+  broker = new Broker({ db: openDatabase(":memory:") });
+  app = new Hono();
+  mountAdmin(app, { broker, secret: "s", agentId: agent.id });
+  await signIn();
+});
+
+describe("admin", () => {
+  it("requires sign-in and sets a strict CSP", async () => {
+    const res = await app.request("/admin");
+    expect(res.status).toBe(401);
+    expect(res.headers.get("content-security-policy")).toContain("default-src 'none'");
+    const fresh = await app.request("/admin/content/post");
+    expect(fresh.status).toBe(401);
+  });
+
+  it("rejects an expired or reused sign-in link", async () => {
+    const link = new URL(createLoginLink("s", "http://localhost", Date.now() - 11 * 60_000));
+    expect((await app.request(link.pathname + link.search)).status).toBe(403);
+    const once = new URL(createLoginLink("s", "http://localhost"));
+    await app.request(once.pathname + once.search);
+    expect((await app.request(once.pathname + once.search)).status).toBe(403);
+  });
+
+  it("shows Claude's drafts for review and publishes them", async () => {
+    const d = broker.createDraft(agent, "post", { title: "From Claude", slug: "from-claude" });
+    const home = await get("/admin");
+    expect(home.text).toContain("Waiting for review (1)");
+    expect(home.text).toContain("Claude");
+    const res = await post(`/admin/publish/${d.id}`, {});
+    expect(res.status).toBe(302);
+    expect(broker.get(ownerPrincipal, d.id).status).toBe("published");
+  });
+
+  it("creates, edits with Markdown, and rolls back", async () => {
+    const created = await post("/admin/save/post", {
+      _id: "",
+      _version: "",
+      title: "Hello",
+      slug: "hello",
+      body: "Some **bold** text",
+    });
+    const id = created.headers.get("location")?.split("/").pop() ?? "";
+    const doc = broker.get(ownerPrincipal, id, { draft: true });
+    expect(doc.data.body).toMatchObject({ type: "doc" });
+    const edit = await get(`/admin/edit/${id}`);
+    expect(edit.text).toContain("Some **bold** text");
+    expect(edit.text).toContain("Preview draft");
+
+    await post("/admin/save/post", {
+      _id: id,
+      _version: doc.versionId,
+      title: "Hello again",
+      slug: "hello",
+      _then: "publish",
+    });
+    expect(broker.get(ownerPrincipal, id).data.title).toBe("Hello again");
+    const first = broker.history(ownerPrincipal, id).at(-1)?.id ?? "";
+    await post(`/admin/restore/${id}/${first}`, {});
+    await post(`/admin/publish/${id}`, {});
+    expect(broker.get(ownerPrincipal, id).data.title).toBe("Hello");
+  });
+
+  it("blocks changes without the form token or from another site", async () => {
+    const d = broker.createDraft(agent, "post", { title: "X", slug: "x" });
+    expect((await post(`/admin/publish/${d.id}`, {}, false)).status).toBe(403);
+    const token = /name="_csrf" value="([^"]+)"/.exec((await get("/admin/claude")).text)?.[1] ?? "";
+    const evil = await app.request(`/admin/publish/${d.id}`, {
+      method: "POST",
+      body: new URLSearchParams({ _csrf: token }),
+      headers: {
+        cookie,
+        "content-type": "application/x-www-form-urlencoded",
+        origin: "https://evil.example",
+        host: "localhost",
+      },
+    });
+    expect(evil.status).toBe(403);
+    expect(broker.get(ownerPrincipal, d.id, { draft: true }).status).toBe("draft");
+  });
+
+  it("lets the owner allow Claude to publish one type", async () => {
+    await post("/admin/claude", { publish: ["post"] });
+    const stored = broker.principal(agent);
+    expect(stored.grants).toEqual(["content:publish:post"]);
+    expect((await get("/admin/claude")).text).toMatch(/value="post" checked/);
+    await post("/admin/claude", {});
+    expect(broker.principal(agent).grants).toEqual([]);
+  });
+
+  it("escapes content in pages", async () => {
+    broker.createDraft(agent, "post", { title: "<script>alert(1)</script>", slug: "s" });
+    const home = await get("/admin");
+    expect(home.text).not.toContain("<script>alert(1)</script>");
+    expect(home.text).toContain("&lt;script&gt;");
+  });
+
+  it("shows errors with a fix", async () => {
+    const res = await post("/admin/save/post", {
+      _id: "",
+      _version: "",
+      title: "",
+      slug: "Bad Slug",
+    });
+    expect(res.status).toBe(400);
+    expect(await res.text()).toContain("Correct the fields listed above");
+  });
+});

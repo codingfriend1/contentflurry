@@ -204,8 +204,23 @@ importers:
         specifier: 5.1.2
         version: 5.1.2(@types/node@24.19.5)(vite@8.4.2(@types/node@24.19.5))
 
+  packages/admin:
+    dependencies:
+      '@contentflurry/core':
+        specifier: workspace:*
+        version: link:../core
+      '@contentflurry/schema':
+        specifier: workspace:*
+        version: link:../schema
+      hono:
+        specifier: 5.0.2
+        version: 5.0.2
+
   packages/cli:
     dependencies:
+      '@contentflurry/admin':
+        specifier: workspace:*
+        version: link:../admin
       '@contentflurry/core':
         specifier: workspace:*
         version: link:../core
@@ -234,6 +249,9 @@ importers:
 
   packages/desktop:
     dependencies:
+      '@contentflurry/admin':
+        specifier: workspace:*
+        version: link:../admin
       '@contentflurry/core':
         specifier: workspace:*
         version: link:../core
@@ -297,6 +315,9 @@ importers:
 
   packages/server:
     dependencies:
+      '@contentflurry/admin':
+        specifier: workspace:*
+        version: link:../admin
       '@contentflurry/core':
         specifier: workspace:*
         version: link:../core

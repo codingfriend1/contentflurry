@@ -1,6 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
+import { mountAdmin } from "@contentflurry/admin";
 import {
   Broker,
   checkToken,
@@ -36,6 +37,9 @@ export function themeDir(siteDir: string, theme: string): string {
   return dirname(require.resolve(`${theme}/package.json`));
 }
 
+/** The agent identity Claude acts as from the desktop app; the owner manages its permissions in the admin. */
+export const desktopAgentId = "agent:claude-desktop";
+
 export async function createSite(siteDir: string, env: Env, log: Logger): Promise<Site> {
   const config = await loadConfig(siteDir);
   const dataDir = resolve(siteDir, env.dataDir);
@@ -64,6 +68,7 @@ export async function createSite(siteDir: string, env: Env, log: Logger): Promis
       "Referrer-Policy": "no-referrer",
     });
   });
+  mountAdmin(app, { broker, secret, agentId: desktopAgentId });
   app.get("/_theme/styles.css", (c) =>
     c.body(renderer.css, 200, {
       "Content-Type": "text/css; charset=utf-8",

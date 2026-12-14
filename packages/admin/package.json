@@ -1,0 +1,14 @@
+{
+  "name": "@contentflurry/admin",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@contentflurry/core": "workspace:*",
+    "@contentflurry/schema": "workspace:*",
+    "hono": "5.0.2"
+  }
+}
