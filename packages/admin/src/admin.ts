@@ -484,7 +484,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     try {
       const session = broker.signInWithCode(email, String(body.code ?? "").slice(0, 10), device(c));
       setCookie(c, sessionCookie, session, cookieOpts);
-      return c.redirect("/admin/account?recovered=1", 303);
+      return c.redirect("/admin/account", 303);
     } catch {
       passkeys.failed(from(c), "A wrong or expired email code was entered");
       return codeForm(
@@ -572,14 +572,15 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         <p class="muted" data-passkey-status role="status"></p>
         ${
           broker.canSendMail()
-            ? html`<details><summary>Lost your passkey? Get a code by email</summary>
+            ? html`<details><summary>No passkey yet, or yours were reset? Sign in with an email code</summary>
               <form method="post" action="/admin/code/send" class="stack">
                 <label>Your email <input type="email" name="email" required autocomplete="email" /></label>
                 <button>Email me a code</button>
               </form></details>`
-            : html`<p>Lost your passkey? Ask the site owner for a new sign-in link.</p>`
+            : ""
         }
-        <p class="muted">Site owner: in the Claude app, ask Claude to “open the ContentFlurry admin”.</p></section>`,
+        <p>Lost your passkey? Ask a site admin to reset your passkeys, then sign in with an email code and add a new one.</p>
+        <p class="muted">Site owner: run <code>contentflurry setup-link</code> in a terminal on the computer or server that runs your site, or ask Claude to “open the ContentFlurry admin”.</p></section>`,
         401,
         false,
         "passkey",
@@ -593,6 +594,17 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       if (!sameOrigin || body._csrf !== csrf(c))
         return c.text("This form expired. Go back, reload the page and try again.", 403);
       c.set("body" as never, body as never);
+    }
+    // An email code only lets someone with no passkey add one (as in a passkey reset); the rest of
+    // the admin needs a passkey or a one-time link.
+    if (broker.sessionMethod(getCookie(c, sessionCookie) ?? "") === "code") {
+      const allowed = [
+        "/admin/account",
+        "/admin/passkey/register/options",
+        "/admin/passkey/register",
+        "/admin/logout",
+      ];
+      if (!allowed.includes(c.req.path)) return c.redirect("/admin/account", 303);
     }
     await signedIn.run(principal, next);
   });
@@ -610,7 +622,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
               html`<li class="card"><a href="${p.href}"><strong>${p.label}</strong></a>${p.blurb ? html`<p class="muted">${p.blurb}</p>` : ""}</li>`,
           )}
         </ul>
-        ${area.label === "People" ? html`<p class="muted">Inviting other people, with roles such as editor or author, is coming next.</p>` : ""}`,
+`,
     );
   });
 
@@ -1484,7 +1496,13 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       c,
       "Your account",
       html`<h1>Your account</h1>
-        ${c.req.query("recovered") ? html`<p class="notice">You're signed in with an email code. If you lost a passkey, remove it below and add a new one.</p>` : ""}
+        ${
+          broker.sessionMethod(mySession(c)) === "code"
+            ? html`<p class="notice">You signed in with an email code. Add a passkey to use the rest of the admin.</p>`
+            : !keys.length && !welcome
+              ? html`<p class="notice">Add a passkey on this device so you can sign in without a link.</p>`
+              : ""
+        }
         ${welcome && !keys.length ? html`<p class="notice">Welcome. Add a passkey now, so you can sign in again later with Face ID, Touch ID, Windows Hello or your phone.</p>` : ""}
         <section class="card" data-passkey-area>
           <h2>Passkeys</h2>
@@ -1712,6 +1730,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     );
     deleteCookie(c, handleCookie, { path: "/admin/passkey" });
     if (!ok) return json(c, { message: "That passkey couldn't be added. Please try again." }, 400);
+    broker.upgradeCodeSession(me(), mySession(c));
     return json(c, { next: "/admin/account" });
   });
 
@@ -1799,6 +1818,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
                       : html`<div class="row-actions">
                         ${self || p.role === "owner" ? "" : html`<form method="post" action="/admin/people/${p.id}/role">${hidden(c)}${roleSelect("role", p.role)} <button>Change role</button></form>`}
                         ${self ? "" : button(c, `/admin/people/${p.id}/link`, "New sign-in link")}
+                        ${!self && broker.passkeys(me(), p.id).length ? button(c, `/admin/people/${p.id}/reset`, "Reset passkeys") : ""}
                         ${p.sessions.length ? button(c, `/admin/people/${p.id}/signout`, "Sign out everywhere") : ""}
                         ${self || p.role === "owner" ? "" : button(c, `/admin/people/${p.id}/remove`, "Remove", "danger")}
                       </div>`
@@ -1806,7 +1826,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
                 </li>`;
               })}
             </ul>
-            <p class="muted">People sign in with a passkey they add on their account page. Someone who lost theirs can use a new sign-in link from here; a link works once.</p>
+            <p class="muted">People sign in with a passkey they add on their account page. If someone loses theirs, first make sure it's really them (for example by phone), then choose Reset passkeys: they can sign in with an email code and add a new one. Without email set up, give them a new sign-in link instead; a link works once.</p>
           </section>`,
       );
     } catch (err) {
@@ -1833,10 +1853,14 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           broker.setRole(me(), id, String(body.role) as Role);
           break;
         case "link": {
-          const person = broker.people(me()).find((p) => p.id === id);
-          const token = broker.createInvite(me(), { name: person?.name ?? "", principalId: id });
+          const token = broker.createInvite(me(), { principalId: id });
           return peoplePage(c, token);
         }
+        case "reset":
+          return broker.resetPasskeys(me(), id).then(
+            () => c.redirect("/admin/people", 303),
+            (err: unknown) => fail(c, err),
+          );
         case "signout":
           broker.signOutEverywhere(me(), id);
           if (id === me().id) deleteCookie(c, sessionCookie, { path: "/" });

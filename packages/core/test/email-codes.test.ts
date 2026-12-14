@@ -165,4 +165,48 @@ describe("email codes", () => {
     broker.renameSelf(broker.principal(eve), "");
     expect(broker.principal(eve).name).toBe("eve@example.com");
   });
+
+  it("codes are only for people without a passkey; a reset turns them back on", async () => {
+    const { principal: admin } = broker.acceptInvite(broker.createInvite(owner, { role: "admin" }));
+    const { principal: eve, session } = broker.acceptInvite(
+      broker.createInvite(owner, { role: "editor" }),
+    );
+    await withEmail(eve, "eve@example.com");
+    broker.addPasskey(eve, { id: "eve-key", publicKey: "pk", counter: 0, name: "Phone" });
+    expect(sent.at(-1)?.subject).toBe("A passkey was added to your account");
+
+    // With a passkey, asking for a code sends a note without one, and no code signs in.
+    await broker.sendSignInCode("eve@example.com");
+    expect(sent.at(-1)?.subject).toBe("Signing in to your site");
+    expect(sent.at(-1)?.text).not.toMatch(/\b\d{6}\b/);
+    expect(() => broker.signInWithCode("eve@example.com", "123456")).toThrow();
+
+    // Only someone who manages people can reset, never their own, and the owner's only by the owner.
+    await expect(broker.resetPasskeys(eve, admin.id)).rejects.toThrow(/not allowed/);
+    await expect(broker.resetPasskeys(admin, admin.id)).rejects.toThrow();
+    await expect(broker.resetPasskeys(admin, owner.id)).rejects.toThrow(/only the owner/);
+    await broker.resetPasskeys(admin, eve.id);
+    expect(broker.passkeys(owner, eve.id)).toHaveLength(0);
+    expect(broker.sessionPrincipal(session)).toBeNull();
+    expect(sent.at(-1)).toMatchObject({
+      to: "eve@example.com",
+      subject: "Your passkeys were reset",
+    });
+
+    // Now a code works, but only as a "code" session until a passkey is added.
+    time = new Date(time.getTime() + 20 * 60_000);
+    await broker.sendSignInCode("eve@example.com");
+    const codeSession = broker.signInWithCode("eve@example.com", codeIn(), "Phone");
+    expect(broker.sessionMethod(codeSession)).toBe("code");
+    broker.upgradeCodeSession(broker.principal(eve), codeSession);
+    expect(broker.sessionMethod(codeSession)).toBe("code");
+    broker.addPasskey(broker.principal(eve), {
+      id: "eve-key-2",
+      publicKey: "pk",
+      counter: 0,
+      name: "New phone",
+    });
+    broker.upgradeCodeSession(broker.principal(eve), codeSession);
+    expect(broker.sessionMethod(codeSession)).toBe("passkey");
+  });
 });

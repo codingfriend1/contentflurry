@@ -5,11 +5,12 @@ import { Broker, openDatabase } from "@contentflurry/core";
 import { Hono } from "hono";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createLoginLink, mountAdmin, ownerPrincipal } from "../src/index.ts";
+import { SoftAuthenticator } from "./soft-authenticator.ts";
 
 let broker: Broker;
 let app: Hono;
 let session: string;
-let sent: { to: string; subject: string }[];
+let sent: { to: string; subject: string; text: string }[];
 const lastCode = () => /\b(\d{6})\b/.exec(sent.at(-1)?.subject ?? "")?.[1] ?? "";
 
 async function csrf() {
@@ -50,7 +51,7 @@ beforeEach(async () => {
 describe("email in the admin", () => {
   it("sets up email, confirms the owner's address, then signs in with a code", async () => {
     // Before email is set up, the sign-in page doesn't offer codes.
-    expect(await (await app.request("/admin")).text()).not.toContain("Get a code by email");
+    expect(await (await app.request("/admin")).text()).not.toContain("Sign in with an email code");
 
     await send("/admin/settings/email", {
       _csrf: await csrf(),
@@ -73,7 +74,7 @@ describe("email in the admin", () => {
     // Signed out: ask for a code, then use it.
     session = "";
     const page = await (await app.request("/admin")).text();
-    expect(page).toContain("Get a code by email");
+    expect(page).toContain("Sign in with an email code");
     const asked = await send("/admin/code/send", { email: "owner@example.com" });
     expect(await asked.text()).toContain("Check your email");
     await new Promise((r) => setTimeout(r, 10));
@@ -88,6 +89,46 @@ describe("email in the admin", () => {
     expect((await app.request("/admin/account", { headers: { cookie: session } })).status).toBe(
       200,
     );
+    // A code only opens the account page, to add a passkey.
+    const elsewhere = await app.request("/admin/content/post", { headers: { cookie: session } });
+    expect(elsewhere.status).toBe(303);
+    expect(elsewhere.headers.get("location")).toBe("/admin/account");
+    const key = new SoftAuthenticator();
+    const opts = await send("/admin/passkey/register/options", { _csrf: await csrf() });
+    const { options } = (await opts.json()) as { options: { challenge: string } };
+    const handle =
+      opts.headers
+        .getSetCookie()
+        .map((c) => c.split(";")[0])
+        .find((c) => c?.startsWith("cf_passkey=")) ?? "";
+    const added = await app.request("/admin/passkey/register", {
+      method: "POST",
+      body: new URLSearchParams({
+        _csrf: await csrf(),
+        name: "Key",
+        credential: JSON.stringify(key.create(options)),
+      }),
+      headers: {
+        cookie: `${session}; ${handle}`,
+        "content-type": "application/x-www-form-urlencoded",
+        origin: "http://localhost",
+        host: "localhost",
+      },
+    });
+    expect(added.status).toBe(200);
+    await new Promise((r) => setTimeout(r, 10));
+    expect(sent.at(-1)?.subject).toBe("A passkey was added to your account");
+    expect(
+      (await app.request("/admin/content/post", { headers: { cookie: session } })).status,
+    ).toBe(200);
+
+    // Now that the owner has a passkey, codes are off for them: the email says so, with no code.
+    session = "";
+    await send("/admin/code/send", { email: "owner@example.com" });
+    await new Promise((r) => setTimeout(r, 10));
+    expect(sent.at(-1)?.subject).toBe("Signing in to your site");
+    expect(sent.at(-1)?.text).not.toMatch(/\b\d{6}\b/);
+    session = `cf_session=${broker.startSession(ownerPrincipal.id)}`;
   });
 
   it("answers the same for unknown addresses and refuses other sites", async () => {

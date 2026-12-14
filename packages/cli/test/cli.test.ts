@@ -46,10 +46,12 @@ describe("contentflurry CLI", () => {
     expect(output).toContain("CF-CLI001");
   });
 
-  it("prints a one-time owner sign-in link", async () => {
-    const { code, output } = await run(["sign-in", fixture("basic-site")]);
+  it("prints a one-time owner setup link", async () => {
+    const { code, output } = await run(["setup-link", fixture("basic-site")]);
     expect(code).toBe(0);
-    expect(output).toMatch(/Sign in as the owner .*http:\/\/localhost:\d+\/admin\/login\?n=/);
+    expect(output).toMatch(
+      /sign in as the owner and add a passkey .*http:\/\/localhost:\d+\/admin\/login\?n=.*next=/,
+    );
   });
 
   it("prints help", async () => {

@@ -34,6 +34,7 @@ export type {
   PluginVersion,
   QueryOptions,
   Schedule,
+  SignInMethod,
   ThemeVersion,
   VersionInfo,
 } from "./data/broker.ts";

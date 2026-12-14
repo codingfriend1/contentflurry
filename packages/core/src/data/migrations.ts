@@ -191,5 +191,6 @@ export const migrations: readonly string[] = [
     used_at TEXT
   );
   CREATE INDEX email_codes_principal ON email_codes (principal_id, created_at);
+  ALTER TABLE sessions ADD COLUMN method TEXT NOT NULL DEFAULT 'link';
   `,
 ];

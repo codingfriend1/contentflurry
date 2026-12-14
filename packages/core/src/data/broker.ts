@@ -101,6 +101,9 @@ const backupJob: Principal = {
   grants: ["site:backup"],
 };
 
+/** How a session signed in. Only a passkey or a one-time link gives the whole admin. */
+export type SignInMethod = "passkey" | "link" | "code";
+
 export interface PasskeyInfo {
   id: string;
   name: string;
@@ -909,6 +912,7 @@ export class Broker {
         .run(key.id, p.id, key.publicKey, key.counter, JSON.stringify(key.transports ?? []), key.name.slice(0, 100) || "Passkey", this.now());
       this.audit(p, "passkey.add", p.id, `Added a passkey (${key.name || "Passkey"})`);
     });
+    void this.notify(p.id, "A passkey was added to your account", `A passkey named "${key.name || "Passkey"}" was added to your account. If this wasn't you, ask the site owner to sign you out everywhere and reset your passkeys.`);
   }
 
   /** Remove one of your passkeys, or anyone's if you manage people (not the owner's, unless you are the owner). */
@@ -925,6 +929,7 @@ export class Broker {
       this.db.prepare("DELETE FROM passkeys WHERE id = ?").run(id);
       this.audit(p, "passkey.remove", row.principal_id, `Removed a passkey (${row.name})`);
     });
+    void this.notify(row.principal_id, "A passkey was removed from your account", `The passkey "${row.name}" was removed from your account. If this wasn't you, tell the site owner.`);
   }
 
   /**
@@ -952,7 +957,7 @@ export class Broker {
         | undefined;
       if (!row) throw new ContentFlurryError("CF-AUTH002", {});
       this.db.prepare("UPDATE passkeys SET counter = ?, last_used_at = ? WHERE id = ?").run(counter, this.now(), id);
-      session = this.insertSession(row.principal_id, device);
+      session = this.insertSession(row.principal_id, device, "passkey");
       this.db
         .prepare("INSERT INTO audit_log (id, at, principal_id, action, target, summary) VALUES (?, ?, ?, ?, ?, ?)")
         .run(uuidv7(), this.now(), row.principal_id, "signin.passkey", row.principal_id, `Signed in with a passkey${device ? ` (${device})` : ""}`);
@@ -1099,6 +1104,16 @@ export class Broker {
     } catch {
       return; // too many codes lately: stay quiet rather than reveal the account
     }
+    if (this.countPasskeys(row.id)) {
+      // The code is made only to count toward the limit; it can't be used and isn't sent.
+      this.db.prepare("UPDATE email_codes SET used_at = ? WHERE principal_id = ? AND used_at IS NULL").run(this.now(), row.id);
+      await this.mail({
+        to: address,
+        subject: "Signing in to your site",
+        text: "Someone asked for a sign-in code for your account. Your account uses a passkey, so email codes are turned off for it.\n\nIf you lost your passkey, ask a site admin to reset your passkeys; you can then sign in with a code and add a new one. If you didn't ask, you can ignore this email.",
+      });
+      return;
+    }
     await this.mail({
       to: address,
       subject: `${code} is your sign-in code`,
@@ -1114,10 +1129,12 @@ export class Broker {
       .get(address) as { id: string } | undefined;
     if (!row) throw new ContentFlurryError("CF-AUTH007", {});
     // Checked outside the transaction, so a wrong try is counted even though this call fails.
+    // Someone with a passkey can't sign in with a code: an admin resets their passkeys first.
+    if (this.countPasskeys(row.id)) throw new ContentFlurryError("CF-AUTH007", {});
     this.useCode(row.id, "signin", code);
     let session = "";
     this.tx(() => {
-      session = this.insertSession(row.id, device);
+      session = this.insertSession(row.id, device, "code");
       this.db
         .prepare("INSERT INTO audit_log (id, at, principal_id, action, target, summary) VALUES (?, ?, ?, ?, ?, ?)")
         .run(uuidv7(), this.now(), row.id, "signin.code", row.id, `Signed in with an email code${device ? ` (${device})` : ""}`);
@@ -1161,6 +1178,53 @@ export class Broker {
       }).catch(() => {});
     }
     return address;
+  }
+
+  private countPasskeys(principalId: string): number {
+    return (this.db.prepare("SELECT COUNT(*) AS n FROM passkeys WHERE principal_id = ?").get(principalId) as { n: number }).n;
+  }
+
+  /** How this session signed in: a passkey, a one-time link, or an email code. */
+  sessionMethod(token: string): SignInMethod | null {
+    const row = this.db.prepare("SELECT method FROM sessions WHERE id = ?").get(hashToken(token)) as
+      | { method: SignInMethod }
+      | undefined;
+    return row?.method ?? null;
+  }
+
+  /**
+   * After someone who signed in with an email code adds their first passkey, their session counts
+   * as a passkey session (they can now use the whole admin).
+   */
+  upgradeCodeSession(p: Principal, token: string): void {
+    if (!this.countPasskeys(p.id)) return;
+    this.db
+      .prepare("UPDATE sessions SET method = 'passkey', verified_at = ? WHERE id = ? AND principal_id = ? AND method = 'code'")
+      .run(this.now(), hashToken(token), p.id);
+  }
+
+  /**
+   * For someone who lost their passkeys, after an admin has confirmed it's really them: remove
+   * their passkeys and sign them out, so they can sign in with an email code and add a new one.
+   */
+  async resetPasskeys(p: Principal, principalId: string): Promise<void> {
+    this.require(p, "principals:manage", "reset someone's passkeys");
+    const target = this.userRow(principalId);
+    if (principalId === p.id) throw new ContentFlurryError("CF-AUTH003", { name: target.name, reason: "reset your own passkeys on your account page instead" });
+    this.guardOwner(p, target, target.name);
+    this.tx(() => {
+      this.db.prepare("DELETE FROM passkeys WHERE principal_id = ?").run(principalId);
+      this.db.prepare("DELETE FROM sessions WHERE principal_id = ?").run(principalId);
+      this.audit(p, "passkey.reset", principalId, `Reset the passkeys of ${this.principal({ id: principalId, kind: "user", name: "" }).name}`);
+    });
+    await this.notify(principalId, "Your passkeys were reset", "A site admin reset the passkeys on your account and signed you out everywhere.\n\nTo get back in, go to the site's admin, choose to sign in with an email code, then add a new passkey on your account page. If you didn't ask for this, tell the site owner.");
+  }
+
+  /** A security notice to someone's confirmed email, if the site can send mail. Never fails the action. */
+  private async notify(principalId: string, subject: string, text: string): Promise<void> {
+    const to = this.emailOf(principalId);
+    if (!to || !this.canSendMail()) return;
+    await this.mail({ to, subject, text }).catch(() => {});
   }
 
   /** Sign out this one browser. */
@@ -1207,15 +1271,15 @@ export class Broker {
     });
   }
 
-  private insertSession(principalId: string, device: string): string {
+  private insertSession(principalId: string, device: string, method: SignInMethod = "link"): string {
     const token = randomBytes(32).toString("base64url");
     const now = this.now();
     const expires = new Date(Date.parse(now) + sessionDays * 86_400_000).toISOString();
     this.db
       .prepare(
-        "INSERT INTO sessions (id, principal_id, created_at, last_seen_at, expires_at, device, verified_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO sessions (id, principal_id, created_at, last_seen_at, expires_at, device, verified_at, method) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
       )
-      .run(hashToken(token), principalId, now, now, expires, device.slice(0, 200), now);
+      .run(hashToken(token), principalId, now, now, expires, device.slice(0, 200), now, method);
     return token;
   }
 
