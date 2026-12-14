@@ -155,8 +155,18 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         )}
         <a class="viewsite" href="/" target="_blank" rel="noopener">${icon("View site")}View site</a>
       </nav>
-      <form method="post" action="/admin/logout" class="signout">${hidden(c)}<a class="me" href="/admin/account" title="Your account and passkeys"><span class="avatar" aria-hidden="true">${initials(signedIn.getStore()?.name ?? "")}</span><span>${signedIn.getStore()?.name}</span></a> <button>Sign out</button></form>
-    </header>`
+      ${/* Your account menu: a <details>, so it opens without scripts. */ ""}
+      ${/* Phones: the avatar goes straight to your account page, where Sign out is. */ ""}
+      <a class="me-link" href="/admin/account" ${c.req.path === "/admin/account" ? html`aria-current="page"` : ""}><span class="avatar" aria-hidden="true">${initials(signedIn.getStore()?.name ?? "")}</span><span class="visually-hidden">Your account</span></a>
+      <details class="user">
+        <summary><span class="avatar" aria-hidden="true">${initials(signedIn.getStore()?.name ?? "")}</span><span class="who">${signedIn.getStore()?.name}</span></summary>
+        <div class="user-menu">
+          <a href="/admin/account">Your account and passkeys</a>
+          <form method="post" action="/admin/logout">${hidden(c)}<button class="link">Sign out</button></form>
+        </div>
+      </details>
+    </header>
+    ${phoneNav(c.req.path)}`
         : ""
     }
     <main>${body}</main>
@@ -333,6 +343,44 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           html`<a href="${p.href}" ${path.startsWith(p.href) ? html`aria-current="page"` : ""}>${p.label}</a>`,
       )}
     </div>`;
+  };
+
+  // Phones: a bottom tab bar (Home, Content, Design, More) and, above the page,
+  // a switcher for the current area's sections. Both use <details>, so no scripts.
+  const primaryTabs = new Set(["Home", "Content", "Design"]);
+  const phoneNav = (path: string) => {
+    const current = areaOf(path);
+    const page = current?.pages.find((p) => path.startsWith(p.href));
+    const more = areas().filter((a) => !primaryTabs.has(a.label));
+    const inMore = Boolean(current && !primaryTabs.has(current.label));
+    return html`${
+      current && current.pages.length > 1
+        ? html`<details class="sections">
+            <summary><span class="muted">${current.label}</span> <strong>${page?.label ?? "Overview"}</strong></summary>
+            <div class="sections-menu" role="group" aria-label="${current.label}">
+              ${current.pages.map((p) => html`<a href="${p.href}" ${p === page ? html`aria-current="page"` : ""}>${p.label}</a>`)}
+            </div>
+          </details>`
+        : ""
+    }
+    <nav class="tabbar" aria-label="Admin">
+      ${areas()
+        .filter((a) => primaryTabs.has(a.label))
+        .map(
+          (a) =>
+            html`<a href="${a.href}" ${a.label === current?.label ? html`aria-current="page"` : ""}>${icon(a.label)}<span>${a.label}</span></a>`,
+        )}
+      <details class="more">
+        <summary ${inMore ? html`aria-current="page"` : ""}>${icon("More")}<span>More</span></summary>
+        <div class="sheet">
+          ${more.map(
+            (a) =>
+              html`<a href="${a.href}" ${a.label === current?.label ? html`aria-current="page"` : ""}>${icon(a.label)}${a.label}</a>`,
+          )}
+          <a class="sheet-viewsite" href="/" target="_blank" rel="noopener">${icon("View site")}View site</a>
+        </div>
+      </details>
+    </nav>`;
   };
 
   const hidden = (c: Context) => html`<input type="hidden" name="_csrf" value="${csrf(c)}" />`;
@@ -710,24 +758,45 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         sort,
         pageSize: shown,
       });
+      // Counts for the status chips; each is one quick count query.
+      const counts = Object.fromEntries(
+        statuses.map(([v]) => [
+          v,
+          broker.browse(me(), type, { search: q, ...(v ? { status: v } : {}), pageSize: 1 }).total,
+        ]),
+      );
+      const filtered = Boolean(q || status);
       return page(
         c,
         plural(type),
-        html`<h1>${plural(type)}</h1>
-          <p><a class="button primary" href="/admin/new/${type}">New ${singular(type)}</a></p>
-          <form method="get" class="filters card" role="search" aria-label="Find ${plural(type).toLowerCase()}">
-            <label>Search <input type="search" name="q" value="${q}" placeholder="Title or address" /></label>
-            <label>Show <select name="status">${statuses.map(([v, l]) => html`<option value="${v}" ${v === status ? "selected" : ""}>${l}</option>`)}</select></label>
-            <label>Sort <select name="sort">${sorts.map(([v, l]) => html`<option value="${v}" ${v === sort ? "selected" : ""}>${l}</option>`)}</select></label>
+        html`<div class="page-head">
+            <div><h1>${plural(type)}</h1>
+            <p class="lede">${counts[""] === 1 ? `1 ${singular(type).toLowerCase()}` : `${counts[""]} ${plural(type).toLowerCase()}`}${counts.draft ? ` · ${counts.draft} draft${counts.draft === 1 ? "" : "s"}` : ""}${counts.scheduled ? ` · ${counts.scheduled} scheduled` : ""}</p></div>
+            <a class="button primary" href="/admin/new/${type}">${icon("Add")}New ${singular(type).toLowerCase()}</a>
+          </div>
+          <form method="get" class="toolbar" role="search" aria-label="Find ${plural(type).toLowerCase()}">
+            <label class="search">${icon("Search")}<span class="visually-hidden">Search</span><input type="search" name="q" value="${q}" placeholder="Search ${plural(type).toLowerCase()}" /></label>
+            <input type="hidden" name="status" value="${status}" />
+            <label class="sort"><span class="visually-hidden">Sort</span><select name="sort">${sorts.map(([v, l]) => html`<option value="${v}" ${v === sort ? "selected" : ""}>${l}</option>`)}</select></label>
             <button>Apply</button>
-            ${q || status || sort !== "updated" ? html`<a href="/admin/content/${type}">Clear</a>` : ""}
+            ${filtered || sort !== "updated" ? html`<a class="clear" href="/admin/content/${type}">Clear</a>` : ""}
           </form>
-          <p class="muted" role="status">${total === 1 ? "1 item" : `${total} items`}${docs.length < total ? `, showing ${docs.length}` : ""}</p>
+          <nav class="chips" aria-label="Show">
+            ${statuses
+              .filter(([v]) => !v || counts[v] || v === status)
+              .map(
+                ([v, l]) =>
+                  html`<a href="${link({ status: v, shown: step })}" ${v === status ? html`aria-current="true"` : ""}>${l} <b>${counts[v]}</b></a>`,
+              )}
+          </nav>
           ${
             docs.length
-              ? html`<form method="post" action="/admin/bulk/${type}" class="card">
+              ? html`<form method="post" action="/admin/bulk/${type}" class="card flush">
                   ${hidden(c)}
-                  <ul class="list selectable">${docs.map((d, i) => row(d, scheduled.has(d.id), i + 1))}</ul>
+                  <table class="table">
+                    <thead><tr><th class="pick"><span class="visually-hidden">Select</span></th><th>Title</th><th>Status</th><th>Author</th><th>Updated</th></tr></thead>
+                    <tbody>${docs.map((d, i) => row(d, scheduled.has(d.id), i + 1))}</tbody>
+                  </table>
                   <div class="bulk">
                     <label>With selected <select name="action">
                       <option value="publish">Publish</option>
@@ -735,9 +804,10 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
                       <option value="trash">Move to trash</option>
                     </select></label>
                     <button>Continue…</button>
+                    <span class="muted" role="status">${total === 1 ? "1 item" : `${total} items`}${docs.length < total ? `, showing ${docs.length}` : ""}</span>
                   </div>
                 </form>`
-              : html`<section class="card"><p class="muted">${q || status ? "Nothing matches. Try another search or show all." : "None yet."}</p></section>`
+              : html`<section class="card empty"><p><strong>${filtered ? "Nothing matches." : `No ${plural(type).toLowerCase()} yet.`}</strong></p><p class="muted">${filtered ? "Try another search or show all." : html`Write one yourself, or ask Claude to draft one for you.`}</p>${filtered ? html`<a class="button" href="/admin/content/${type}">Show all</a>` : html`<a class="button primary" href="/admin/new/${type}">New ${singular(type).toLowerCase()}</a>`}</section>`
           }
           ${
             docs.length < total && shown < 1000
@@ -1503,7 +1573,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     return page(
       c,
       "Your account",
-      html`<h1>Your account</h1>
+      html`<div class="page-head"><h1>Your account</h1><form method="post" action="/admin/logout" class="inline">${hidden(c)}<button>Sign out</button></form></div>
         ${
           welcome || !keys.length
             ? keys.length
@@ -1761,13 +1831,14 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
 
   function row(d: Doc, scheduled?: boolean, n?: number): Html {
     const title = String(d.data.title ?? d.data.name ?? "(untitled)");
-    return html`<li ${n ? html`id="n${n}"` : ""}>
-      ${scheduled === undefined ? "" : html`<input type="checkbox" name="ids" value="${d.id}" aria-label="Select ${title}" />`}
-      <a href="/admin/edit/${d.id}">${title}</a>
-      <span class="badge ${d.status}">${statusLabel(d.status)}</span>
-      ${scheduled ? html`<span class="badge scheduled">Scheduled</span>` : ""}
-      <span class="muted">${label(d.type)} · ${who(d.createdBy)} · ${when(d.updatedAt)}</span>
-    </li>`;
+    const by = who(d.createdBy);
+    return html`<tr ${n ? html`id="n${n}"` : ""}>
+      <td class="pick"><input type="checkbox" name="ids" value="${d.id}" aria-label="Select ${title}" /></td>
+      <td class="title"><a href="/admin/edit/${d.id}">${title}</a>${d.slug ? html`<span class="muted">${d.slug}</span>` : ""}</td>
+      <td>${scheduled ? html`<span class="badge scheduled">Scheduled</span>` : html`<span class="badge ${d.status}">${statusLabel(d.status)}</span>`}</td>
+      <td class="${by === "Claude" ? "by-claude" : "muted"}">${by}</td>
+      <td class="muted nowrap"><time datetime="${d.updatedAt}" title="${localTime(d.updatedAt)}">${shortDate(d.updatedAt)}</time></td>
+    </tr>`;
   }
 
   function editor(c: Context, type: string, def: TypeDef, doc: Doc | null, visual: boolean): Html {
@@ -2100,6 +2171,9 @@ const iconPaths: Record<string, string> = {
     '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>',
   "Site health": '<path d="M3 12h4l3-7 4 14 3-7h4"/>',
   "View site": '<path d="M14 4h6v6M20 4 10 14M18 14v6H4V6h6"/>',
+  Add: '<path d="M12 5v14M5 12h14"/>',
+  More: '<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>',
+  Search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
 };
 const icon = (name: string) =>
   iconPaths[name]
@@ -2113,6 +2187,17 @@ const initials = (name: string) =>
     .map((w) => w[0]?.toUpperCase())
     .join("") || "?";
 const when = (iso: string) => iso.replace("T", " ").slice(0, 16);
+// "Today 4:45 PM", "Aug 10", or "Aug 10, 2025" for older years.
+const shortDate = (iso: string, today = new Date()) => {
+  const d = new Date(iso);
+  if (d.toDateString() === today.toDateString())
+    return `Today ${d.toLocaleTimeString("en", { hour: "numeric", minute: "2-digit" })}`;
+  return d.toLocaleDateString("en", {
+    month: "short",
+    day: "numeric",
+    ...(d.getFullYear() === today.getFullYear() ? {} : { year: "numeric" }),
+  });
+};
 const localTime = (iso: string) =>
   new Date(iso).toLocaleString("en", { dateStyle: "medium", timeStyle: "short" });
 
