@@ -176,4 +176,8 @@ export const migrations: readonly string[] = [
   ALTER TABLE sessions ADD COLUMN verified_at TEXT;
   UPDATE sessions SET verified_at = created_at;
   `,
+  // Widths of the resized copies made for each image; NULL until they've been tried.
+  `
+  ALTER TABLE media ADD COLUMN variants TEXT;
+  `,
 ];
