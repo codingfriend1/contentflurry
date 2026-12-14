@@ -194,6 +194,41 @@ describe("admin", () => {
     expect(await stale.json()).toMatchObject({ code: "CF-DOC003" });
   });
 
+  it("compares two versions word by word", async () => {
+    const draft = broker.createDraft(ownerPrincipal, "post", {
+      title: "Lake trip",
+      slug: "lake",
+      body: {
+        type: "doc",
+        content: [
+          { type: "paragraph", content: [{ type: "text", text: "We walked to the lake." }] },
+        ],
+      },
+    });
+    const next = broker.updateDraft(
+      ownerPrincipal,
+      draft.id,
+      {
+        title: "Lake day",
+        body: {
+          type: "doc",
+          content: [
+            { type: "paragraph", content: [{ type: "text", text: "We ran to the lake." }] },
+          ],
+        },
+      },
+      { baseVersionId: draft.versionId },
+    );
+    const page = (await get(`/admin/versions/${next.id}`)).text;
+    expect(page).toContain("<del>walked</del>");
+    expect(page).toContain("<ins>ran</ins>");
+    expect(page).toMatch(/Before<\/dt><dd>Lake trip/);
+    expect(page).toMatch(/After<\/dt><dd>Lake day/);
+    expect((await get(`/admin/edit/${next.id}`)).text).toContain(
+      `/admin/versions/${next.id}?from=${draft.versionId}`,
+    );
+  });
+
   it("edits design colors with pickers, checks contrast and previews unsaved changes", async () => {
     const page = (await get("/admin/new/design")).text;
     expect(page).toContain('type="color" name="accentColor" value="#2459a6"');

@@ -1321,6 +1321,13 @@ export class Broker {
     }));
   }
 
+  /** One version's fields, for comparing versions. Needs the same permission as the history. */
+  versionContent(p: Principal, id: string, versionId: string): Data {
+    const row = this.row(id);
+    this.require(p, `content:readDrafts:${row.type}`, `see the history of this ${row.type}`, row.created_by === p.id);
+    return this.versionData(versionId, id);
+  }
+
   query(p: Principal, type: string, options: QueryOptions = {}): Doc[] {
     const def = this.typeDef(type);
     if (options.drafts) this.require(p, `content:readDrafts:${type}`, `see ${type} drafts`);
