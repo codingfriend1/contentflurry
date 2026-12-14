@@ -176,6 +176,8 @@ export async function createSite(
         // Drafts must never be indexed or shared onward.
         "X-Robots-Tag": "noindex",
         "Referrer-Policy": "no-referrer",
+        // Only the admin's own device preview may show a draft in a frame.
+        "Content-Security-Policy": `${publicHeaders["Content-Security-Policy"]}; frame-ancestors 'self'`,
       },
     );
   });

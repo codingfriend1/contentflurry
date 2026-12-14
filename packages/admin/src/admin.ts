@@ -999,6 +999,41 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     }
   });
 
+  // The draft preview at phone, tablet or full width. Radio buttons switch the frame's width, so
+  // no script is needed.
+  app.get("/admin/preview/:id", (c) => {
+    try {
+      const doc = broker.get(me(), c.req.param("id"), { draft: true });
+      const src = `/_preview/${doc.id}?token=${signedToken(secret, "preview", doc.id, now() + 86_400_000)}`;
+      const sizes = [
+        ["phone", "Phone", "390px"],
+        ["tablet", "Tablet", "820px"],
+        ["full", "Full width", "100%"],
+      ] as const;
+      return page(
+        c,
+        `Preview · ${String(doc.data.title ?? doc.data.name ?? doc.type)}`,
+        html`<div class="device-preview">
+          ${sizes.map(([id], i) => html`<input type="radio" name="device" id="device-${id}" ${i === 0 ? "checked" : ""} />`)}
+          <div class="device-bar">
+            <a href="/admin/edit/${doc.id}">← Back to editing</a>
+            <div class="device-pick" role="group" aria-label="Screen size">
+              ${sizes.map(([id, name]) => html`<label for="device-${id}">${name}</label>`)}
+            </div>
+            <a href="${src}" target="_blank" rel="noopener">Open in a new tab</a>
+          </div>
+          <div class="device-stage">
+            <iframe src="${src}" title="Preview of the draft"></iframe>
+          </div>
+        </div>`,
+        200,
+        true,
+      );
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+
   app.get("/admin/edit/:id", (c) => {
     try {
       const doc = broker.get(me(), c.req.param("id"), { draft: true });
@@ -2024,7 +2059,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           }
         </div>
         <div class="head-actions">
-          ${previewUrl ? html`<a class="button" href="${previewUrl}" target="_blank" rel="noopener">Preview draft</a>` : ""}
+          ${doc && previewUrl ? html`<a class="button" href="/admin/preview/${doc.id}">Preview</a>` : ""}
           ${live?.slug && def.route ? html`<a class="button" href="${def.route.replace(":slug", live.slug)}" target="_blank" rel="noopener">View live</a>` : ""}
         </div>
       </div>
@@ -2151,7 +2186,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         </nav>
         <span class="writer-actions">
           <span class="autosave-status muted" data-autosave="/admin/autosave/${type}" role="status" aria-live="polite"></span>
-          ${previewUrl ? html`<a class="button" href="${previewUrl}" target="_blank" rel="noopener">Preview</a>` : ""}
+          ${doc && previewUrl ? html`<a class="button" href="/admin/preview/${doc.id}">Preview</a>` : ""}
           <button name="_then" value="save">Save draft</button>
         </span>
       </div></div>

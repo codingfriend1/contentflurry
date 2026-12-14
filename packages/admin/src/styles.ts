@@ -53,6 +53,16 @@ del { background:color-mix(in srgb, var(--danger) 14%, transparent); color:var(-
 .before-after { display:grid; grid-template-columns:auto 1fr; gap:.3rem .9rem; margin:0; }
 .before-after dt { color:var(--muted); font-size:.85rem; }
 .before-after dd { margin:0; overflow-wrap:anywhere; }
+.device-preview > input { position:absolute; opacity:0; pointer-events:none; }
+.device-bar { display:flex; flex-wrap:wrap; gap:.6rem 1rem; align-items:center; justify-content:space-between; margin-bottom:1rem; }
+.device-pick { display:inline-flex; padding:3px; gap:2px; background:var(--soft); border:1px solid var(--line); border-radius:999px; }
+.device-pick label { padding:.35rem .9rem; border-radius:999px; cursor:pointer; font-size:.9rem; color:var(--muted); }
+#device-phone:checked ~ .device-bar label[for="device-phone"], #device-tablet:checked ~ .device-bar label[for="device-tablet"], #device-full:checked ~ .device-bar label[for="device-full"] { background:var(--card); color:var(--text); box-shadow:0 1px 3px rgb(0 0 0 / 10%); }
+.device-preview > input:focus-visible ~ .device-bar .device-pick { outline:2px solid var(--accent); outline-offset:2px; }
+.device-stage { display:flex; justify-content:center; padding:1rem; background:var(--soft); border:1px solid var(--line); border-radius:var(--radius); overflow:auto; }
+.device-stage iframe { width:390px; max-width:100%; height:min(80vh, 844px); border:1px solid var(--line-strong); border-radius:28px; background:#fff; transition:width .2s; }
+#device-tablet:checked ~ .device-stage iframe { width:820px; border-radius:18px; }
+#device-full:checked ~ .device-stage iframe { width:100%; border-radius:8px; }
 .media-large { max-width:100%; max-height:24rem; display:block; margin:0 auto 1rem; border-radius:6px; }
 .badge.low { background:transparent; color:var(--danger); border:1px solid currentColor; }
 .notice { padding:.7rem 1rem; background:var(--accent-soft); color:var(--text); border-radius:var(--radius-sm); }

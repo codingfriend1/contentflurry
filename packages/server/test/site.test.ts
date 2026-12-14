@@ -33,6 +33,7 @@ describe("site server", () => {
     const draft = broker.createDraft(owner, "post", { title: "Unpublished", slug: "u" });
     const token = signedToken(secret, "preview", draft.id, Date.now() + 60_000);
     const preview = await app.request(`/_preview/${draft.id}?token=${token}`);
+    expect(preview.headers.get("content-security-policy")).toContain("frame-ancestors 'self'");
     expect(preview.status).toBe(200);
     expect(preview.headers.get("x-robots-tag")).toBe("noindex");
     expect(await preview.text()).toContain("Unpublished");
