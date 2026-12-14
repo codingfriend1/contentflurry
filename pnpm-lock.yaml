@@ -206,6 +206,15 @@ importers:
 
   packages/core:
     dependencies:
+      '@contentflurry/schema':
+        specifier: workspace:*
+        version: link:../schema
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+
+  packages/schema:
+    dependencies:
       zod:
         specifier: 4.6.7
         version: 4.6.7
@@ -215,6 +224,9 @@ importers:
       '@contentflurry/core':
         specifier: workspace:*
         version: link:../core
+      '@contentflurry/schema':
+        specifier: workspace:*
+        version: link:../schema
 
 packages:
 

@@ -21,7 +21,7 @@ describe("contentflurry doctor", () => {
   it("passes on a valid fixture site", async () => {
     const { code, output } = await run(["doctor", fixture("basic-site")]);
     expect(code).toBe(0);
-    expect(output).toContain("Config: theme @contentflurry/theme-starter; 2 type(s)");
+    expect(output).toContain("Config: theme @contentflurry/theme-starter; 1 type(s)");
     expect(output).toContain("Everything looks good.");
   });
 

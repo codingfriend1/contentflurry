@@ -25,6 +25,44 @@ export const errorCodes = {
     message: "Unknown command `{command}`.",
     fix: "Run `contentflurry help` to see the available commands.",
   },
+  "CF-AUTH001": {
+    message: "{principal} is not allowed to {action}.",
+    fix: "Ask the site owner for the `{permission}` permission, or use an account that has it.",
+  },
+  "CF-DOC001": {
+    message: "No {what} with id {id} was found.",
+    fix: "Check the id. It may have been moved to the trash.",
+  },
+  "CF-DOC002": {
+    message: "The {type} has invalid fields: {issues}",
+    fix: "Correct the fields listed above and save again.",
+  },
+  "CF-DOC003": {
+    message:
+      "This {type} changed since you opened it (you edited version {base}, the latest is {latest}).",
+    fix: "Reload to see the latest version, then apply your changes again.",
+  },
+  "CF-DOC004": {
+    message: "The address {path} is already used by another document.",
+    fix: "Change the slug so the address is unique, then publish again.",
+  },
+  "CF-DOC005": {
+    message: "There is no content type called `{type}`.",
+    fix: "Use one of: {known}. New types go in contentflurry.config.ts.",
+  },
+  "CF-DOC006": {
+    message:
+      "This document is used by {count} other document(s), so it can't be moved to the trash.",
+    fix: "Remove it from the documents listed in Where used, then try again.",
+  },
+  "CF-DOC007": {
+    message: "There are no unpublished changes to {action}.",
+    fix: "Edit the document first.",
+  },
+  "CF-QRY001": {
+    message: "The field `{field}` on {type} can't be filtered or sorted because it isn't indexed.",
+    fix: "Add `indexed: true` to the field in contentflurry.config.ts.",
+  },
 } as const satisfies Record<string, { message: string; fix: string }>;
 
 export type ErrorCode = keyof typeof errorCodes;

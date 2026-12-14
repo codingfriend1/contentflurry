@@ -12,7 +12,7 @@ describe("ContentFlurryError", () => {
 
   it("every registered code has the CF-<area><number> shape, a message and a fix", () => {
     for (const [code, entry] of Object.entries(errorCodes)) {
-      expect(code).toMatch(/^CF-[A-Z]{3}\d{3}$/);
+      expect(code).toMatch(/^CF-[A-Z]{3,4}\d{3}$/);
       expect(entry.message.length).toBeGreaterThan(0);
       expect(entry.fix.length).toBeGreaterThan(0);
     }
