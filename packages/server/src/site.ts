@@ -15,8 +15,9 @@ import {
   type Principal,
 } from "@contentflurry/core";
 import { type LoadedPlugin, loadPlugin, PluginHost, pluginTypes } from "@contentflurry/plugins";
-import { loadTheme, Renderer } from "@contentflurry/render";
+import { Renderer } from "@contentflurry/render";
 import { Hono } from "hono";
+import { SiteThemes } from "./themes.ts";
 
 const require = createRequire(import.meta.url);
 
@@ -27,6 +28,7 @@ export interface Site {
   secret: string;
   dataDir: string;
   plugins: PluginHost;
+  themes: SiteThemes;
 }
 
 // No third-party requests by default (invariant 10); themes can widen this later through their manifest.
@@ -84,12 +86,14 @@ export async function createSite(siteDir: string, env: Env, log: Logger): Promis
     mediaDir: join(dataDir, "media"),
   });
   const plugins = new PluginHost({ broker, plugins: loaded, log });
+  const themes = new SiteThemes({ broker, folder: themeDir(siteDir, config.theme), log });
   const renderer = new Renderer({
     broker,
-    theme: loadTheme(themeDir(siteDir, config.theme)),
+    theme: themes.live(),
     log,
     slots: (slot) => plugins.renderSlot(slot),
   });
+  themes.attach(renderer);
 
   const secret = ensureSecret(dataDir, env.secret);
   const app = new Hono();
@@ -108,7 +112,7 @@ export async function createSite(siteDir: string, env: Env, log: Logger): Promis
       "Referrer-Policy": "no-referrer",
     });
   });
-  mountAdmin(app, { broker, secret, agentId: desktopAgentId, plugins, pluginErrors });
+  mountAdmin(app, { broker, secret, agentId: desktopAgentId, plugins, pluginErrors, themes });
   // Plugin routes: forms on the site post here. Only same-site posts, small bodies and a few a minute
   // per visitor; the plugin gets the form fields and nothing about the visitor.
   const recent = new Map<string, number[]>();
@@ -203,7 +207,7 @@ export async function createSite(siteDir: string, env: Env, log: Logger): Promis
       "Content-Type": "text/html; charset=utf-8",
     });
   });
-  return { app, broker, renderer, secret, dataDir, plugins };
+  return { app, broker, renderer, secret, dataDir, plugins, themes };
 }
 
 const escapeHtml = (s: string) =>

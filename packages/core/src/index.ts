@@ -21,6 +21,7 @@ export type {
   PathMatch,
   PluginState,
   QueryOptions,
+  ThemeVersion,
   VersionInfo,
 } from "./data/broker.ts";
 export { Broker, maxMediaBytes, sniffImage, uuidv7 } from "./data/broker.ts";

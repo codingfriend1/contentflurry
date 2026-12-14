@@ -94,3 +94,41 @@ describe("MCP tools for Claude", () => {
     expect(r.text).toMatch(/CF-DOC005[\s\S]*How to fix/);
   });
 });
+
+describe("theme tools", () => {
+  it("read theme files and propose changes as the agent, without going live", async () => {
+    const proposals: { who: string; changes: Record<string, string | null>; note: string }[] = [];
+    const themes = {
+      sources: () => ({ "index.tsx": "export default {}", "styles.css": "body{}" }),
+      propose: async (p: Principal, changes: Record<string, string | null>, note: string) => {
+        proposals.push({ who: p.id, changes, note });
+        return { id: "v1" };
+      },
+    };
+    const server = createMcpServer({
+      broker,
+      siteUrl: "http://localhost:4321",
+      secret: "s",
+      agent,
+      themes,
+    });
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    client = new Client({ name: "test", version: "1" });
+    await Promise.all([server.connect(a), client.connect(b)]);
+
+    expect((await call("theme_files")).value).toEqual([
+      { path: "index.tsx", bytes: 17 },
+      { path: "styles.css", bytes: 6 },
+    ]);
+    expect((await call("theme_files", { path: "styles.css" })).text).toBe("body{}");
+    expect((await call("theme_files", { path: "nope.tsx" })).isError).toBe(true);
+    const r = await call("theme_propose", {
+      files: { "styles.css": "body{color:red}" },
+      note: "Red text",
+    });
+    expect(r.value.id).toBe("v1");
+    expect(proposals).toEqual([
+      { who: "agent:claude", changes: { "styles.css": "body{color:red}" }, note: "Red text" },
+    ]);
+  });
+});

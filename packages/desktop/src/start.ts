@@ -85,6 +85,7 @@ export async function startDesktop(
     siteUrl,
     secret: site.secret,
     agent: { id: desktopAgentId, kind: "agent", name: "Claude (desktop app)" },
+    themes: site.themes,
     // The sign-in link goes straight to the browser; the model never sees it.
     openAdmin: async (page) => {
       const path = page === "home" ? "/admin" : `/admin/${page}`;

@@ -95,6 +95,18 @@ export const errorCodes = {
     message: "Plugin “{name}” isn't running: {reason}",
     fix: "Open Plugins in the admin to approve or re-enable it.",
   },
+  "CF-THM001": {
+    message: "“{path}” can't be part of a theme.",
+    fix: "Use .tsx, .ts, .jsx or .js files in the theme folder or its subfolders, plus one styles.css.",
+  },
+  "CF-THM002": {
+    message: "The theme is too large: {detail}.",
+    fix: "Keep a theme under {files} files and {bytes} bytes of source.",
+  },
+  "CF-THM003": {
+    message: "The proposed theme doesn't work: {reason}",
+    fix: "Fix the problem and propose it again. Nothing was changed on the site.",
+  },
 } as const satisfies Record<string, { message: string; fix: string }>;
 
 export type ErrorCode = keyof typeof errorCodes;

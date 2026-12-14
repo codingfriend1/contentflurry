@@ -114,6 +114,7 @@ export function uuidv7(now = Date.now()): string {
 export class Broker {
   readonly types: Record<string, TypeDef>;
   private readonly privateTypes: ReadonlySet<string>;
+  private readonly themeListeners = new Set<(version: ThemeVersion | null) => void>();
   readonly defaultLocale: string;
   private readonly db: DatabaseSync;
   private readonly mediaDir: string | undefined;
@@ -484,6 +485,63 @@ export class Broker {
     return (this.db.prepare("SELECT * FROM plugins ORDER BY name").all() as unknown as PluginRow[]).map(toPluginState);
   }
 
+  /** Store a complete set of theme files as a new version. It changes nothing until the owner switches to it. */
+  proposeTheme(p: Principal, files: Record<string, string>, note: string): ThemeVersion {
+    this.require(p, "theme:propose", "propose theme changes");
+    const id = uuidv7();
+    const at = this.now();
+    this.tx(() => {
+      this.db
+        .prepare("INSERT INTO theme_versions (id, files, note, status, created_by, created_at) VALUES (?, ?, ?, 'proposed', ?, ?)")
+        .run(id, JSON.stringify(files), note, p.id, at);
+      this.audit(p, "theme.propose", `theme:${id}`, `Proposed a theme change: ${note}`);
+    });
+    return { id, note, status: "proposed", createdBy: p.id, createdAt: at, files };
+  }
+
+  /** Theme versions, newest first, without their files. */
+  themeVersions(p: Principal): Omit<ThemeVersion, "files">[] {
+    this.require(p, "theme:propose", "see theme versions");
+    const rows = this.db
+      .prepare("SELECT id, note, status, created_by, created_at FROM theme_versions ORDER BY id DESC LIMIT 100")
+      .all() as unknown as ThemeRow[];
+    return rows.map((r) => ({ id: r.id, note: r.note, status: r.status, createdBy: r.created_by, createdAt: r.created_at }));
+  }
+
+  themeVersion(p: Principal, id: string): ThemeVersion {
+    this.require(p, "theme:propose", "see theme versions");
+    const row = this.db.prepare("SELECT * FROM theme_versions WHERE id = ?").get(id) as ThemeRow | undefined;
+    if (!row) throw new ContentFlurryError("CF-DOC001", { what: "theme version", id });
+    return toThemeVersion(row);
+  }
+
+  /** The theme version in use, or null for the theme folder named in the config. For the site itself. */
+  activeTheme(): ThemeVersion | null {
+    const row = this.db.prepare("SELECT * FROM theme_versions WHERE status = 'active'").get() as ThemeRow | undefined;
+    return row ? toThemeVersion(row) : null;
+  }
+
+  /**
+   * Switch the live site to a theme version, or back to the theme folder with `null`. Only the owner
+   * can: agents propose, people decide (invariant 9). Earlier versions stay, so this is also the rollback.
+   */
+  useTheme(p: Principal, id: string | null): void {
+    this.require(p, "theme:activate", "switch the site's theme");
+    if (id) this.themeVersion(p, id);
+    this.tx(() => {
+      this.db.prepare("UPDATE theme_versions SET status = 'retired' WHERE status = 'active'").run();
+      if (id) this.db.prepare("UPDATE theme_versions SET status = 'active' WHERE id = ?").run(id);
+      this.audit(p, "theme.use", `theme:${id ?? "original"}`, id ? `Switched the site to theme version ${id}` : "Switched the site back to its original theme");
+    });
+    for (const listener of this.themeListeners) listener(this.activeTheme());
+  }
+
+  /** Called after the owner switches theme versions, with the version now in use (null: the theme folder). */
+  onThemeChange(listener: (version: ThemeVersion | null) => void): () => void {
+    this.themeListeners.add(listener);
+    return () => this.themeListeners.delete(listener);
+  }
+
   /** State of one plugin, for the plugin host (a system principal). New plugins start pending. */
   pluginState(name: string): PluginState {
     const row = this.db.prepare("SELECT * FROM plugins WHERE name = ?").get(name) as PluginRow | undefined;
@@ -848,6 +906,38 @@ function withExtension(name: string, mime: string): string {
   const ext = dot > 0 ? name.slice(dot + 1) : "";
   if (allowed.includes(ext)) return name;
   return `${dot > 0 ? name.slice(0, dot) : name}.${allowed[0]}`;
+}
+
+export interface ThemeVersion {
+  id: string;
+  /** What changed and why, in the proposer's words. */
+  note: string;
+  /** Proposed: waiting for the owner. Active: live. Retired: was live before. */
+  status: "proposed" | "active" | "retired";
+  createdBy: string;
+  createdAt: string;
+  /** Every source file of the theme, by path. */
+  files: Record<string, string>;
+}
+
+interface ThemeRow {
+  id: string;
+  files: string;
+  note: string;
+  status: ThemeVersion["status"];
+  created_by: string;
+  created_at: string;
+}
+
+function toThemeVersion(r: ThemeRow): ThemeVersion {
+  return {
+    id: r.id,
+    note: r.note,
+    status: r.status,
+    createdBy: r.created_by,
+    createdAt: r.created_at,
+    files: JSON.parse(r.files) as Record<string, string>,
+  };
 }
 
 export interface PluginState {
