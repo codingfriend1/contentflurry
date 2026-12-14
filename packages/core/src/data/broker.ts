@@ -402,6 +402,22 @@ export class Broker {
     for (const listener of this.listeners) listener(["routes"]);
   }
 
+  /** All redirects, e.g. to find a page's old address. */
+  redirects(p: Principal): { from: string; to: string; status: number }[] {
+    this.require(p, "content:read:*", "see redirects");
+    const rows = this.db
+      .prepare("SELECT from_path, to_path, status FROM redirects WHERE locale = ? ORDER BY from_path LIMIT 10000")
+      .all(this.defaultLocale) as { from_path: string; to_path: string; status: number }[];
+    return rows.map((r) => ({ from: r.from_path, to: r.to_path, status: r.status }));
+  }
+
+  /** Sources content was imported from, e.g. `wordpress:example.com`. */
+  importSources(p: Principal): string[] {
+    this.require(p, "content:readDrafts:*", "see what was imported");
+    const rows = this.db.prepare("SELECT DISTINCT source FROM imports ORDER BY source").all() as { source: string }[];
+    return rows.map((r) => r.source);
+  }
+
   /** What was already imported from `source`: external id → local id. Lets an import run again safely. */
   imported(p: Principal, source: string): Map<string, string> {
     this.require(p, "content:readDrafts:*", "see what was imported");

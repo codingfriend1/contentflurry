@@ -68,7 +68,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   const csrf = (c: Context) =>
     sign(secret, `csrf:${getCookie(c, sessionCookie) ?? ""}`).slice(0, 32);
 
-  const page = (c: Context, title: string, body: Html | Html[], status = 200) =>
+  const page = (c: Context, title: string, body: Html | Html[], status = 200, frames = false) =>
     c.html(
       html`<!doctype html>
 <html lang="en">
@@ -87,6 +87,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           .filter(([, d]) => d.kind === "collection")
           .map(([t]) => html`<a href="/admin/content/${t}">${label(t)}</a>`)}
         <a href="/admin/import">Import</a>
+        <a href="/admin/compare">Compare</a>
         <a href="/admin/claude">Claude</a>
         <a href="/admin/activity">Activity</a>
         <a href="/" target="_blank" rel="noopener">View site</a>
@@ -97,8 +98,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
 </html>`,
       status as 200,
       {
-        "Content-Security-Policy":
-          "default-src 'none'; style-src 'self'; img-src 'self' https: data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+        "Content-Security-Policy": `default-src 'none'; style-src 'self'; img-src 'self' https: data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'${frames ? "; frame-src 'self' https:" : ""}`,
         "Cache-Control": "no-store",
         "Referrer-Policy": "same-origin",
         "X-Content-Type-Options": "nosniff",
@@ -380,13 +380,67 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         <section class="card">
           <ul class="list">${rows}</ul>
           <p>${report.published} items published. ${report.redirects} old addresses now redirect to the new ones.</p>
-          <p><a href="/" target="_blank" rel="noopener">View your site</a> · <a href="/admin">Review drafts</a></p>
+          <p><a href="/" target="_blank" rel="noopener">View your site</a> · <a href="/admin/compare">Compare it with the old site</a> · <a href="/admin">Review drafts</a></p>
         </section>
         ${
           report.notes.length
             ? html`<section class="card"><h2>Worth knowing</h2><ul>${report.notes.map((n) => html`<li>${n}</li>`)}</ul></section>`
             : ""
         }`,
+    );
+  });
+
+  // Side by side: the old site on the left, this site on the right. Old addresses redirect here,
+  // so both frames load the same old path.
+  app.get("/admin/compare", (c) => {
+    const p = owner();
+    const source = broker.importSources(p).find((s) => s.startsWith("wordpress:"));
+    if (!source) {
+      return page(
+        c,
+        "Compare",
+        html`<h1>Compare with your old site</h1>
+          <section class="card"><p>Import a site first, then compare its pages with this one here.</p>
+          <p><a class="button" href="/admin/import">Import from WordPress</a></p></section>`,
+      );
+    }
+    const oldBase = `https://${source.slice("wordpress:".length)}`;
+    const oldPathOf = new Map<string, string>();
+    for (const r of broker.redirects(p)) if (!oldPathOf.has(r.to)) oldPathOf.set(r.to, r.from);
+    const latest = broker.query(p, "post", { orderBy: ["publishedAt", "desc"], limit: 1 })[0];
+    const category = broker.query(p, "category", { limit: 1 })[0];
+    const about =
+      broker.query(p, "page", { limit: 20 }).find((d) => d.slug === "about") ??
+      broker.query(p, "page", { limit: 1 })[0];
+    const urlOf = (type: string, slug: string | null) =>
+      (broker.types[type]?.route ?? "").replace(":slug", slug ?? "");
+    const choices = [
+      { label: "Home", path: "/" },
+      ...(latest ? [{ label: "Newest post", path: urlOf("post", latest.slug) }] : []),
+      ...(category ? [{ label: "A category", path: urlOf("category", category.slug) }] : []),
+      ...(about
+        ? [{ label: String(about.data.title ?? "A page"), path: urlOf("page", about.slug) }]
+        : []),
+    ];
+    const asked = c.req.query("path");
+    const path = asked && /^\/(?!\/)[^\s]*$/.test(asked) ? asked : "/";
+    const oldPath = oldPathOf.get(path) ?? path;
+    return page(
+      c,
+      "Compare",
+      html`<h1>Compare with your old site</h1>
+        <nav class="tabs" aria-label="Pages to compare">
+          ${choices.map((ch) => html`<a href="/admin/compare?path=${encodeURIComponent(ch.path)}" ${ch.path === path ? html`aria-current="page"` : ""}>${ch.label}</a>`)}
+          <form method="get" action="/admin/compare" class="inline"><input name="path" value="${path}" aria-label="Address on this site" /><button>Compare</button></form>
+        </nav>
+        <div class="compare">
+          <figure><figcaption>Old site · <a href="${oldBase}${oldPath}" target="_blank" rel="noopener noreferrer">${oldBase}${oldPath}</a></figcaption>
+            <iframe src="${oldBase}${oldPath}" title="Old site" referrerpolicy="no-referrer" sandbox="allow-same-origin allow-scripts"></iframe></figure>
+          <figure><figcaption>New site · <a href="${path}" target="_blank" rel="noopener">${path}</a></figcaption>
+            <iframe src="${path}" title="New site"></iframe></figure>
+        </div>`,
+      200,
+      true,
     );
   });
 

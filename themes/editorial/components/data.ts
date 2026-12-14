@@ -1,0 +1,64 @@
+import type { DocData, MediaData, RenderContext } from "@contentflurry/theme-sdk";
+
+/** Posts newest first. */
+export function latestPosts(ctx: RenderContext, limit = 200): DocData[] {
+  return ctx.query("post", { orderBy: ["publishedAt", "desc"], limit });
+}
+
+export function categoriesOf(ctx: RenderContext, post: DocData): DocData[] {
+  const ids = Array.isArray(post.data.categories) ? (post.data.categories as string[]) : [];
+  return ids.map((id) => ctx.get(id)).filter((c): c is DocData => c !== null);
+}
+
+/** The category to show on a post: the most specific one, skipping catch-alls used by every post. */
+export function mainCategory(ctx: RenderContext, post: DocData, counts: Counts): DocData | null {
+  const cats = categoriesOf(ctx, post).filter((c) => (counts.get(c.id) ?? 0) < counts.total);
+  return cats.sort((a, b) => (counts.get(a.id) ?? 0) - (counts.get(b.id) ?? 0))[0] ?? null;
+}
+
+export type Counts = Map<string, number> & { total: number };
+
+/** How many posts each category has, and how many posts there are. */
+export function categoryCounts(posts: DocData[]): Counts {
+  const counts = Object.assign(new Map<string, number>(), { total: posts.length });
+  for (const p of posts) {
+    for (const id of Array.isArray(p.data.categories) ? (p.data.categories as string[]) : []) {
+      counts.set(id, (counts.get(id) ?? 0) + 1);
+    }
+  }
+  return counts;
+}
+
+interface Node {
+  type: string;
+  attrs?: Record<string, unknown>;
+  content?: Node[];
+}
+
+function first(node: Node | undefined, type: string): Node | undefined {
+  if (!node) return undefined;
+  if (node.type === type) return node;
+  for (const c of node.content ?? []) {
+    const found = first(c, type);
+    if (found) return found;
+  }
+  return undefined;
+}
+
+/** A picture for a post: its cover, else the first image in its text. */
+export function pictureOf(ctx: RenderContext, post: DocData): { url: string; alt: string } | null {
+  const cover: MediaData | null = post.data.cover ? ctx.media(post.data.cover) : null;
+  if (cover) return { url: cover.url, alt: cover.alt };
+  const img = first(post.data.body as Node | undefined, "image");
+  return typeof img?.attrs?.src === "string"
+    ? { url: img.attrs.src, alt: String(img.attrs.alt ?? "") }
+    : null;
+}
+
+/** The first video in a post, if it opens with one. */
+export function videoOf(post: DocData): string | null {
+  const body = post.data.body as Node | undefined;
+  const firstBlocks = (body?.content ?? []).slice(0, 3);
+  const embed = firstBlocks.find((n) => n.type === "embed");
+  return typeof embed?.attrs?.url === "string" ? embed.attrs.url : null;
+}

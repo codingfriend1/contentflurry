@@ -42,6 +42,21 @@ describe("site server", () => {
     expect(css.headers.get("content-type")).toContain("text/css");
   });
 
+  it("serves design settings as CSS variables and only the theme's own fonts", async () => {
+    const env = readEnv({ CONTENTFLURRY_DATA_DIR: mkdtempSync(join(tmpdir(), "cf-site-")) });
+    const { app, broker } = await createSite(fixture, env, createLogger({ sink: () => {} }));
+    const owner = { id: "o", kind: "user", name: "Owner", role: "owner" } as const;
+    expect(await (await app.request("/_theme/tokens.css")).text()).toBe("");
+    const draft = broker.createDraft(owner, "design", { accentColor: "#123456" });
+    expect(await (await app.request("/_theme/tokens.css")).text()).toBe("");
+    broker.publish(owner, draft.id);
+    const tokens = await app.request("/_theme/tokens.css");
+    expect(tokens.headers.get("content-type")).toContain("text/css");
+    expect(await tokens.text()).toContain("--cf-color-accent: #123456;");
+    expect((await app.request("/_theme/fonts/missing.woff2")).status).toBe(404);
+    expect((await app.request("/_theme/fonts/..%2Fstyles.css")).status).toBe(404);
+  });
+
   it("serves images safely and redirects old addresses to them", async () => {
     const env = readEnv({ CONTENTFLURRY_DATA_DIR: mkdtempSync(join(tmpdir(), "cf-site-")) });
     const { app, broker } = await createSite(fixture, env, createLogger({ sink: () => {} }));

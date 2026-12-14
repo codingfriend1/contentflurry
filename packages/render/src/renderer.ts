@@ -25,7 +25,11 @@ export const previewPrincipal: Principal = {
 export interface LoadedTheme {
   modules: Record<string, string>;
   css: string;
+  /** Web fonts the theme ships in its `fonts/` folder, by file name. */
+  fonts: Record<string, Buffer>;
 }
+
+const maxFontBytes = 512 * 1024;
 
 export interface RenderResult {
   status: number;
@@ -39,6 +43,7 @@ const require = createRequire(import.meta.url);
 /** Read and compile a theme folder. Runs in trusted core code; the result is handed to the sandbox. */
 export function loadTheme(dir: string): LoadedTheme {
   const modules: Record<string, string> = {};
+  const fonts: Record<string, Buffer> = {};
   let css = "";
   const walk = (d: string) => {
     for (const entry of readdirSync(d, { withFileTypes: true })) {
@@ -52,6 +57,9 @@ export function loadTheme(dir: string): LoadedTheme {
         modules[`theme:${rel}`] = compileModule(readFileSync(full, "utf8"), rel);
       } else if (rel === "styles.css") {
         css = readFileSync(full, "utf8");
+      } else if (/^fonts\/[\w.-]+\.woff2$/.test(rel)) {
+        const bytes = readFileSync(full);
+        if (bytes.byteLength <= maxFontBytes) fonts[rel.slice("fonts/".length)] = bytes;
       }
     }
   };
@@ -62,7 +70,7 @@ export function loadTheme(dir: string): LoadedTheme {
     "src/index.tsx",
   );
   modules["@contentflurry/theme-sdk"] = compileModule(readFileSync(sdkFile, "utf8"), "index.tsx");
-  return { modules, css };
+  return { modules, css, fonts };
 }
 
 const entry = `
@@ -131,6 +139,10 @@ export class Renderer {
 
   get css(): string {
     return this.theme.css;
+  }
+
+  font(name: string): Buffer | undefined {
+    return Object.hasOwn(this.theme.fonts, name) ? this.theme.fonts[name] : undefined;
   }
 
   async render(path: string, locale = this.broker.defaultLocale): Promise<RenderResult> {

@@ -166,4 +166,19 @@ describe("admin", () => {
     expect(res.status).toBe(400);
     expect(await res.text()).toContain("Correct the fields listed above");
   });
+  it("compares a page with the imported site's old address side by side", async () => {
+    const empty = await get("/admin/compare");
+    expect(empty.text).toContain("Import a site first");
+    const post = broker.createDraft(ownerPrincipal, "post", { title: "Hi", slug: "hi" });
+    broker.publish(ownerPrincipal, post.id);
+    broker.recordImport(ownerPrincipal, "wordpress:old.example", "post:1", post.id);
+    broker.setRedirect(ownerPrincipal, "/2020/hi/", "/blog/hi");
+    const page = await get("/admin/compare?path=%2Fblog%2Fhi");
+    expect(page.text).toContain('src="https://old.example/2020/hi/"');
+    expect(page.text).toContain('src="/blog/hi"');
+    expect(page.headers.get("content-security-policy")).toContain("frame-src 'self' https:");
+    const odd = await get("/admin/compare?path=%2F%2Fevil.example");
+    expect(odd.text).toContain('src="https://old.example/"');
+    expect((await get("/admin")).headers.get("content-security-policy")).not.toContain("frame-src");
+  });
 });

@@ -348,6 +348,9 @@ importers:
       '@contentflurry/render':
         specifier: workspace:*
         version: link:../render
+      '@contentflurry/theme-editorial':
+        specifier: workspace:*
+        version: link:../../themes/editorial
       '@contentflurry/theme-starter':
         specifier: workspace:*
         version: link:../../themes/starter
@@ -369,6 +372,15 @@ importers:
 
   packages/theme-sdk:
     dependencies:
+      preact:
+        specifier: 11.3.0
+        version: 11.3.0(preact-render-to-string@6.8.4)
+
+  themes/editorial:
+    dependencies:
+      '@contentflurry/theme-sdk':
+        specifier: workspace:*
+        version: link:../../packages/theme-sdk
       preact:
         specifier: 11.3.0
         version: 11.3.0(preact-render-to-string@6.8.4)
