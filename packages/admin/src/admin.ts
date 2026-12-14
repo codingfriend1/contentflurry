@@ -429,31 +429,33 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     const q = c.req.query("q") ?? "";
     const status = statuses.find(([v]) => v === c.req.query("status"))?.[0] ?? "";
     const sort = sorts.find(([v]) => v === c.req.query("sort"))?.[0] ?? "updated";
-    const pageNo = Math.max(Number.parseInt(c.req.query("page") ?? "1", 10) || 1, 1);
+    // "Load more" shows the next 50 under the ones already shown; it's a plain link, so it works without scripts.
+    const step = 50;
+    const shown = Math.min(
+      Math.max(Number.parseInt(c.req.query("shown") ?? "", 10) || step, step),
+      1000,
+    );
     const link = (changes: Record<string, string | number>) => {
       const params = new URLSearchParams({
         q,
         status,
         sort,
-        page: String(pageNo),
+        shown: String(shown),
         ...Object.fromEntries(Object.entries(changes).map(([k, v]) => [k, String(v)])),
       });
       for (const [k, v] of [...params])
-        if (!v || (k === "sort" && v === "updated") || (k === "page" && v === "1"))
+        if (!v || (k === "sort" && v === "updated") || (k === "shown" && v === String(step)))
           params.delete(k);
       const query = params.toString();
       return `/admin/content/${type}${query ? `?${query}` : ""}`;
     };
     try {
-      const pageSize = 50;
       const { docs, total, scheduled } = broker.browse(owner(), type, {
         search: q,
         ...(status ? { status } : {}),
         sort,
-        page: pageNo,
-        pageSize,
+        pageSize: shown,
       });
-      const pages = Math.max(Math.ceil(total / pageSize), 1);
       return page(
         c,
         plural(type),
@@ -466,12 +468,12 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
             <button>Apply</button>
             ${q || status || sort !== "updated" ? html`<a href="/admin/content/${type}">Clear</a>` : ""}
           </form>
-          <p class="muted" role="status">${total === 1 ? "1 item" : `${total} items`}${pages > 1 ? `, page ${pageNo} of ${pages}` : ""}</p>
+          <p class="muted" role="status">${total === 1 ? "1 item" : `${total} items`}${docs.length < total ? `, showing ${docs.length}` : ""}</p>
           ${
             docs.length
               ? html`<form method="post" action="/admin/bulk/${type}" class="card">
                   ${hidden(c)}
-                  <ul class="list selectable">${docs.map((d) => row(d, scheduled.has(d.id)))}</ul>
+                  <ul class="list selectable">${docs.map((d, i) => row(d, scheduled.has(d.id), i + 1))}</ul>
                   <div class="bulk">
                     <label>With selected <select name="action">
                       <option value="publish">Publish</option>
@@ -484,12 +486,8 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
               : html`<section class="card"><p class="muted">${q || status ? "Nothing matches. Try another search or show all." : "None yet."}</p></section>`
           }
           ${
-            pages > 1
-              ? html`<nav class="pager" aria-label="Pages">
-                  ${pageNo > 1 ? html`<a href="${link({ page: pageNo - 1 })}" rel="prev">← Previous</a>` : ""}
-                  <span>Page ${pageNo} of ${pages}</span>
-                  ${pageNo < pages ? html`<a href="${link({ page: pageNo + 1 })}" rel="next">Next →</a>` : ""}
-                </nav>`
+            docs.length < total && shown < 1000
+              ? html`<p class="pager"><a class="button" href="${link({ shown: shown + step })}#n${docs.length + 1}">Load ${Math.min(step, total - docs.length)} more</a></p>`
               : ""
           }`,
       );
@@ -1069,9 +1067,9 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     return c.redirect("/admin");
   });
 
-  function row(d: Doc, scheduled?: boolean): Html {
+  function row(d: Doc, scheduled?: boolean, n?: number): Html {
     const title = String(d.data.title ?? d.data.name ?? "(untitled)");
-    return html`<li>
+    return html`<li ${n ? html`id="n${n}"` : ""}>
       ${scheduled === undefined ? "" : html`<input type="checkbox" name="ids" value="${d.id}" aria-label="Select ${title}" />`}
       <a href="/admin/edit/${d.id}">${title}</a>
       <span class="badge ${d.status}">${statusLabel(d.status)}</span>

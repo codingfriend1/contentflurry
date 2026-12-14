@@ -73,8 +73,16 @@ describe("admin", () => {
     expect(broker.get(ownerPrincipal, a.id).status).toBe("published");
     expect(broker.get(ownerPrincipal, b.id).status).toBe("published");
     expect((await get("/admin/content/post?status=live")).text).toContain("2 items");
+    for (let i = 0; i < 55; i++)
+      broker.createDraft(ownerPrincipal, "post", { title: `Many ${i}`, slug: `many-${i}` });
+    const first = (await get("/admin/content/post?q=many")).text;
+    expect(first).toContain("55 items, showing 50");
+    expect(first).toContain('href="/admin/content/post?q=many&amp;shown=100#n51">Load 5 more</a>');
+    const more = (await get("/admin/content/post?q=many&shown=100")).text;
+    expect(more).toContain('id="n55"');
+    expect(more).not.toContain("Load");
     await post("/admin/bulk/post", { action: "trash", ids: [b.id], confirm: "yes" });
-    expect((await get("/admin/content/post")).text).toContain("1 item");
+    expect((await get("/admin/content/post?q=beta")).text).toContain("Nothing matches");
   });
 
   it("groups pages into task-based areas and keeps plugin data out of Content", async () => {
