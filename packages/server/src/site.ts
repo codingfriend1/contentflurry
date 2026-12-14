@@ -80,6 +80,8 @@ export async function createSite(siteDir: string, env: Env, log: Logger): Promis
   const broker = new Broker({
     db: openDatabase(join(dataDir, "site.db")),
     types: { ...pluginTypes(loaded), ...config.types },
+    // Plugin data (e.g. newsletter subscribers) stays away from AI agents unless the owner allows it.
+    privateTypes: Object.keys(pluginTypes(loaded)),
     defaultLocale: config.site.defaultLocale,
     mediaDir: join(dataDir, "media"),
   });

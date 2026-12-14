@@ -134,19 +134,21 @@ export function createMcpServer(ctx: McpContext): McpServer {
       siteUrl: ctx.siteUrl,
       adminUrl: `${ctx.siteUrl}/admin`,
       types: Object.fromEntries(
-        Object.entries(broker.types).map(([name, def]) => [
-          name,
-          {
-            kind: def.kind,
-            route: def.route ?? null,
-            fields: Object.fromEntries(
-              Object.entries(def.fields).map(([f, d]) => [
-                f,
-                { kind: d.kind, required: Boolean(d.required) },
-              ]),
-            ),
-          },
-        ]),
+        Object.entries(broker.types)
+          .filter(([name]) => broker.agentMaySee(agent(), name))
+          .map(([name, def]) => [
+            name,
+            {
+              kind: def.kind,
+              route: def.route ?? null,
+              fields: Object.fromEntries(
+                Object.entries(def.fields).map(([f, d]) => [
+                  f,
+                  { kind: d.kind, required: Boolean(d.required) },
+                ]),
+              ),
+            },
+          ]),
       ),
       yourPermissions: agent().grants?.length ? agent().grants : "drafts only (default)",
     }),
