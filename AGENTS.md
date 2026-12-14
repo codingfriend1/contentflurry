@@ -1,4 +1,4 @@
-# AGENTS.md — instructions for AI agents building Tessera
+# AGENTS.md — instructions for AI agents building Hearthpress
 
 This file is for AI coding agents (and humans) working in this repository. Read it fully before your first change.
 
@@ -40,7 +40,7 @@ Never break these. If a task seems to require breaking one, stop and ask a human
 - Named exports; no default exports except where a framework requires them (config files, plugin and theme entry points).
 - Files and folders in `kebab-case`; types and components in `PascalCase`; functions and variables in `camelCase`.
 - Validate all external input at the boundary (HTTP, IPC, plugin host messages, MCP) with schemas generated from the schema DSL or Zod.
-- Errors: throw `TesseraError` with a registered code (`TSR-<area><number>`), message, fix and optional docs link. Register new codes in `packages/core/src/errors/codes.ts`.
+- Errors: throw `HearthpressError` with a registered code (`HP-<area><number>`), message, fix and optional docs link. Register new codes in `packages/core/src/errors/codes.ts`.
 - Logging: structured, through the core logger; never `console.log` in committed code; never log secrets or personal data.
 - Formatting and linting: Biome. Don't hand-format.
 - Comments explain why, not what.

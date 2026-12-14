@@ -140,7 +140,7 @@ See [09-ai.md](09-ai.md).
 
 **Problem:** sharp (image processing) and SQLite drivers are native modules, which complicates single-executable builds on every platform. Promising a single binary at MVP risks weeks of packaging work.
 
-**Revision:** MVP ships as **an `npx create-tessera` installer and a Docker image**. A single binary is a Phase 2 goal once the dependency set is stable.
+**Revision:** MVP ships as **an `npx create-hearthpress` installer and a Docker image**. A single binary is a Phase 2 goal once the dependency set is stable.
 
 ## C15. Supporting two databases from day one doubles the work
 

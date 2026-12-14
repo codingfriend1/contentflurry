@@ -1,6 +1,6 @@
 # 00 — Vision, values and scope
 
-> **Tessera** is a working name: a tessera is one tile in a mosaic, which fits a system built from small typed pieces. Choosing the final name is an open decision (see [14-roadmap.md](14-roadmap.md#open-decisions)).
+> **Hearthpress**: a hearth is the center of a home, a place that is yours; "press" is the publishing tradition. A trademark search is still needed before a wider launch (see [14-roadmap.md](14-roadmap.md#open-decisions)).
 
 ## One sentence
 

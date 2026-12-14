@@ -2,9 +2,9 @@
 
 ## Installation paths (MVP)
 
-1. **`npx create-tessera my-site`**: asks three questions (site type: blog, business or portfolio; site name; whether to load sample content), writes the project, installs dependencies, and starts the dev server with the setup wizard open.
-2. **Docker:** `docker run -p 3000:3000 -v tessera-data:/data -e TESSERA_SECRET=… tessera/tessera` runs the starter project; mount a project directory to use your own config.
-3. **Hosts** (Hal): an official image plus documented environment variables, `/health` and `/ready` endpoints, and a non-interactive setup (`TESSERA_SETUP_TOKEN`) for one-click installers.
+1. **`npx create-hearthpress my-site`**: asks three questions (site type: blog, business or portfolio; site name; whether to load sample content), writes the project, installs dependencies, and starts the dev server with the setup wizard open.
+2. **Docker:** `docker run -p 3000:3000 -v hearthpress-data:/data -e HEARTHPRESS_SECRET=… hearthpress/hearthpress` runs the starter project; mount a project directory to use your own config.
+3. **Hosts** (Hal): an official image plus documented environment variables, `/health` and `/ready` endpoints, and a non-interactive setup (`HEARTHPRESS_SETUP_TOKEN`) for one-click installers.
 
 Single-binary distribution is a Phase 2 goal (see C14).
 
@@ -32,20 +32,20 @@ The wizard must take under two minutes. It requires a setup token printed in the
 
 ```
 data/
-├─ tessera.db         # SQLite database (WAL files alongside)
+├─ hearthpress.db         # SQLite database (WAL files alongside)
 ├─ media/             # originals and variants, content-addressed paths
 ├─ cache/             # optional disk cache tier (safe to delete)
 ├─ backups/           # local backups
 └─ logs/              # rotated JSON logs (if file logging enabled)
 ```
 
-Everything needed to move a site is the project directory plus `data/` (or a `tessera export` archive).
+Everything needed to move a site is the project directory plus `data/` (or a `hearthpress export` archive).
 
 ## Environments and deploys
 
 - **Structure** (config, theme, plugins, migrations) deploys with code: git push, build, restart.
 - **Content and site settings** stay in the production database.
-- **Staging:** a copy of production made with `tessera export` / `import` or `tessera pull` (content and media, with personal data anonymized). Staging sets `noindex` and shows an environment badge in the admin.
+- **Staging:** a copy of production made with `hearthpress export` / `import` or `hearthpress pull` (content and media, with personal data anonymized). Staging sets `noindex` and shows an environment badge in the admin.
 - **Zero-downtime restart:** the new process starts, runs migrations, warms the cache, then takes over the port (systemd socket activation or the Docker health check pattern). Documented recipes for systemd, Docker Compose, Fly.io, Render and a plain VPS with Caddy.
 
 ## Updates
@@ -60,7 +60,7 @@ Everything needed to move a site is the project directory plus `data/` (or a `te
 
 - Daily backup job: SQLite online backup (`VACUUM INTO` a temporary file) plus a media manifest; media files are content-addressed so incremental backups are cheap.
 - Retention: 7 daily, 4 weekly (configurable). Optional encryption and S3-compatible offsite upload.
-- `tessera backup now`, `tessera backup list`, `tessera restore <backup>` (restores into the data directory after backing up the current state).
+- `hearthpress backup now`, `hearthpress backup list`, `hearthpress restore <backup>` (restores into the data directory after backing up the current state).
 - Admin: Site health → Backups with download and restore.
 
 ## Observability
@@ -80,18 +80,18 @@ Everything needed to move a site is the project directory plus `data/` (or a `te
 
 | Command | Purpose |
 |---|---|
-| `tessera dev` | Development server with hot reload |
-| `tessera build` | Type check, build theme and admin assets, compile plugins |
-| `tessera start` | Production server |
-| `tessera migrate [--plan]` | Apply or show schema migrations |
-| `tessera seed` | Load fixture content |
-| `tessera export` / `import` | Full site archive |
-| `tessera pull --content` | Copy content from another site (anonymized) |
-| `tessera backup now|list` / `restore` | Backups |
-| `tessera import-wordpress <file.xml>` | WordPress import |
-| `tessera new plugin|block|theme <name>` | Scaffolds |
-| `tessera plugin build|test` | Plugin compile and tests |
-| `tessera theme check|snapshot` | Theme checks and visual snapshots |
-| `tessera users add|reset-password` | Recovery when locked out |
-| `tessera doctor` | Diagnose config, permissions, versions, disk space |
-| `tessera codemod <name>` | Automated code updates for API changes |
+| `hearthpress dev` | Development server with hot reload |
+| `hearthpress build` | Type check, build theme and admin assets, compile plugins |
+| `hearthpress start` | Production server |
+| `hearthpress migrate [--plan]` | Apply or show schema migrations |
+| `hearthpress seed` | Load fixture content |
+| `hearthpress export` / `import` | Full site archive |
+| `hearthpress pull --content` | Copy content from another site (anonymized) |
+| `hearthpress backup now|list` / `restore` | Backups |
+| `hearthpress import-wordpress <file.xml>` | WordPress import |
+| `hearthpress new plugin|block|theme <name>` | Scaffolds |
+| `hearthpress plugin build|test` | Plugin compile and tests |
+| `hearthpress theme check|snapshot` | Theme checks and visual snapshots |
+| `hearthpress users add|reset-password` | Recovery when locked out |
+| `hearthpress doctor` | Diagnose config, permissions, versions, disk space |
+| `hearthpress codemod <name>` | Automated code updates for API changes |
