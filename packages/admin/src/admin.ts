@@ -691,10 +691,10 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       const last = backupsOf(p)[0];
       stats.push(
         stat(
-          "/admin/health",
+          "/admin/backups",
           "Last backup",
           last ? shortDate(last.createdAt) : "None",
-          last ? "Daily while running" : "Back up from Site health",
+          last ? "Daily while running" : "None yet: make one now",
           "wide",
         ),
       );
