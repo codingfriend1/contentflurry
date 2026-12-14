@@ -244,22 +244,26 @@ pre { overflow:auto; max-height:70vh; padding:.75rem; background:var(--line); bo
   .editor .main-fields, .editor .form-actions, .editor .side-fields, .editor > .status-panel { grid-column:1; grid-row:auto; }
   .editor .main-fields { order:1; } .editor .form-actions { order:2; } .editor .side-fields { order:3; } .editor > .status-panel { order:4; }
 }
-/* Focus: only the title and the text, centered. A checkbox, so no script is needed. */
+/* Focus: only the body, centered. A checkbox, so no script is needed. */
+.field-head { display:flex; align-items:center; justify-content:space-between; gap:.5rem; margin-bottom:.35rem; }
+.field-head > label:first-child { margin:0; }
+.button.small { padding:.3rem .7rem; font-size:.85rem; }
 .focus-toggle input { position:absolute; opacity:0; width:1px; height:1px; }
 .focus-toggle:has(input:focus-visible) { outline:3px solid var(--accent); }
-body:has(#focus:checked) .page-menu[open] .page-menu-items { display:none; }
-.focus-exit { display:none; }
+.focus-exit, .focus-save { display:none; }
 body:has(#focus:checked) { padding-left:0; padding-bottom:0; }
-body:has(#focus:checked) .bar,
-body:has(#focus:checked) .edit-head, body:has(#focus:checked) .side-fields, body:has(#focus:checked) .status-panel { display:none; }
+body:has(#focus:checked) .bar, body:has(#focus:checked) .edit-head, body:has(#focus:checked) .side-fields,
+body:has(#focus:checked) .status-panel, body:has(#focus:checked) .form-actions,
+body:has(#focus:checked) .main-fields > .field:not(.rich), body:has(#focus:checked) .rich .muted,
+body:has(#focus:checked) .rich .field-head > label:first-child, body:has(#focus:checked) .focus-toggle { display:none; }
 body:has(#focus:checked) main { max-width:none; }
-body:has(#focus:checked) .editor { grid-template-columns:minmax(0,44rem); justify-content:center; padding-top:2.5rem; }
-body:has(#focus:checked) .editor .main-fields, body:has(#focus:checked) .editor .form-actions { grid-column:1; grid-row:auto; }
-body:has(#focus:checked) .editor .main-fields { background:transparent; border:0; box-shadow:none; padding:0; }
-body:has(#focus:checked) .editor .form-actions { justify-content:flex-end; background:transparent; border:0; box-shadow:none; padding:0; }
-body:has(#focus:checked) .editor .form-actions button { flex:none; }
-body:has(#focus:checked) .rt-content { font-size:1.12rem; line-height:1.75; min-height:60vh; }
-body:has(#focus:checked) .focus-exit { display:inline-flex; position:fixed; top:.75rem; right:.75rem; z-index:30; }
+body:has(#focus:checked) .editor { grid-template-columns:minmax(0,44rem); justify-content:center; padding-top:1rem; }
+body:has(#focus:checked) .editor .main-fields { grid-column:1; grid-row:auto; background:transparent; border:0; box-shadow:none; padding:0; }
+body:has(#focus:checked) .rich .field-head { position:sticky; top:0; z-index:6; justify-content:flex-end; padding:.5rem 0; background:var(--bg); }
+body:has(#focus:checked) .focus-exit, body:has(#focus:checked) .focus-save { display:inline-flex; }
+body:has(#focus:checked) .rich .field-head { gap:.5rem; }
+body:has(#focus:checked) .rt-toolbar { top:3rem; }
+body:has(#focus:checked) .rt-content { font-size:1.12rem; line-height:1.75; min-height:75vh; }
 /* Phones: writing comes first. No tab bar on edit pages, a toolbar that stays at the top while
    you scroll, bigger buttons spaced apart, and saving at the top and after the text, never over it. */
 @media (max-width: 50rem) {

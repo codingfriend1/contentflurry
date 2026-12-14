@@ -1832,7 +1832,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         ? menuInput(doc?.data[name])
         : type === "design" && name in designColors
           ? colorInput(name, field, doc?.data[name])
-          : fieldInput(name, field, doc?.data[name], visual);
+          : fieldInput(name, field, doc?.data[name], visual, split);
     const split = type !== "design" && type !== "navigation";
     const isSide = ([, f]: [string, FieldDef]) => split && sideKinds.has(f.kind);
     const title = doc
@@ -1860,14 +1860,12 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
             ${split ? html`<button form="doc-form" name="_then" value="save">Save draft</button>` : ""}
             ${previewUrl ? html`<a href="${previewUrl}" target="_blank" rel="noopener">Preview draft</a>` : ""}
             ${live?.slug && def.route ? html`<a href="${def.route.replace(":slug", live.slug)}" target="_blank" rel="noopener">View live</a>` : ""}
-            ${split ? html`<label class="focus-toggle"><input type="checkbox" id="focus" />Focus mode</label>` : ""}
           </div>
         </details>`
             : ""
         }
         </div>
       </div>
-      ${split ? html`<label for="focus" class="button focus-exit">Exit focus</label>` : ""}
       <div class="${split ? "editor" : "grid"}">
         <form method="post" action="/admin/save/${type}" id="doc-form" class="${split ? "doc-form" : "card"}">
           ${hidden(c)}
@@ -2048,7 +2046,13 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     </fieldset>`;
   }
 
-  function fieldInput(name: string, field: FieldDef, value: unknown, visual = false): Html {
+  function fieldInput(
+    name: string,
+    field: FieldDef,
+    value: unknown,
+    visual = false,
+    focus = false,
+  ): Html {
     const id = `f-${name}`;
     const req = field.required ? "required" : "";
     const lbl = html`<label for="${id}">${field.label ?? label(name)}${field.required ? " *" : ""}</label>`;
@@ -2057,7 +2061,12 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       case "richText":
         // With the visual editor, the box carries the document as JSON for the script to load;
         // the script falls back to this Markdown box when it can't hold the document exactly.
-        return html`<div class="field">${lbl}<textarea id="${id}" name="${name}" rows="18" class="mono" ${
+        // Focus sits by the text it focuses; a checkbox, so no script is needed.
+        return html`<div class="field rich">${
+          focus
+            ? html`<div class="field-head">${lbl}<label class="button small focus-toggle"><input type="checkbox" id="focus" />Focus</label><button name="_then" value="save" class="small focus-save">Save draft</button><label for="focus" class="button small focus-exit">Exit focus</label></div>`
+            : lbl
+        }<textarea id="${id}" name="${name}" rows="18" class="mono" ${
           visual ? html`data-rich-json="${JSON.stringify(value ?? null)}"` : ""
         }>${docToMarkdown(value)}</textarea>
           <p class="muted md-help">Write in Markdown: **bold**, *italic*, ## heading, - list, [link](https://…), footnotes[^1]. A YouTube link alone on its line shows the video.</p>
