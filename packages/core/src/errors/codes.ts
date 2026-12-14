@@ -59,6 +59,10 @@ export const errorCodes = {
     message: "There are no unpublished changes to {action}.",
     fix: "Edit the document first.",
   },
+  "CF-DOC008": {
+    message: "{when} isn't a time in the future.",
+    fix: "Pick a date and time that hasn't passed yet, or publish now instead.",
+  },
   "CF-DOC009": {
     message: "The text in `{field}` didn't arrive intact.",
     fix: "Reload the page and try again, or switch to editing as Markdown.",

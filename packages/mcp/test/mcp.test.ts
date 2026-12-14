@@ -40,6 +40,7 @@ describe("MCP tools for Claude", () => {
       "content_list",
       "content_publish",
       "content_restore_version",
+      "content_schedule",
       "content_search",
       "content_update_draft",
       "preview_link",
@@ -67,7 +68,14 @@ describe("MCP tools for Claude", () => {
     expect(pub.isError).toBe(true);
     expect(pub.text).toContain("CF-AUTH001");
 
+    expect((await call("content_schedule", { id, at: "2099-01-01T09:00:00Z" })).text).toContain(
+      "CF-AUTH001",
+    );
     broker.setGrants(owner, "agent:claude", ["content:publish:post"]);
+    expect(
+      (await call("content_schedule", { id, at: "2099-01-01T09:00:00+01:00" })).value.scheduled,
+    ).toBe("2099-01-01T08:00:00.000Z");
+    expect((await call("content_schedule", { id, at: null })).value.scheduled).toBeNull();
     expect((await call("content_publish", { id })).value.status).toBe("published");
   });
 

@@ -255,6 +255,23 @@ export async function createSite(siteDir: string, env: Env, log: Logger): Promis
       "Content-Type": "text/html; charset=utf-8",
     });
   });
+  // Scheduled publishing: check every 30 seconds, and once now for anything due while the site was off.
+  const publishDue = () => {
+    try {
+      for (const r of broker.publishDue()) {
+        if (r.published) log.info("Published on schedule", { id: r.id });
+        else log.warn("Didn't publish on schedule", { id: r.id, reason: r.reason });
+      }
+    } catch (err) {
+      log.error("Scheduled publishing failed", {
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  };
+  publishDue();
+  // unref: the timer alone never keeps the process (or a test) running.
+  setInterval(publishDue, 30_000).unref();
+
   return { app, broker, renderer, secret, dataDir, plugins, themes, pluginVersions };
 }
 

@@ -58,6 +58,22 @@ export interface Media {
   createdAt: string;
 }
 
+export interface Schedule {
+  documentId: string;
+  /** The draft version that will go live. */
+  versionId: string;
+  publishAt: string;
+  createdBy: string;
+}
+
+/** Publishes what someone with publish rights scheduled; it never decides what to publish itself. */
+const scheduler: Principal = {
+  id: "system:scheduler",
+  kind: "system",
+  name: "Scheduled publishing",
+  grants: ["content:publish:*"],
+};
+
 export interface NewMedia {
   bytes: Uint8Array;
   filename: string;
@@ -218,6 +234,17 @@ export class Broker {
           id,
         );
       this.audit(p, "content.update", id, `Saved ${row.type} draft`);
+      // A scheduled publish follows edits by someone who could publish them anyway; anyone else's
+      // edit (an agent's, by default) cancels it, so nothing goes live that wasn't approved.
+      const scheduled = this.db.prepare("SELECT 1 FROM schedules WHERE document_id = ?").get(id);
+      if (scheduled) {
+        if (can(p, `content:publish:${row.type}`, row.created_by === p.id)) {
+          this.db.prepare("UPDATE schedules SET version_id = ? WHERE document_id = ?").run(versionId, id);
+        } else {
+          this.db.prepare("DELETE FROM schedules WHERE document_id = ?").run(id);
+          this.audit(p, "content.unschedule", id, `Scheduled publish cancelled: ${p.name} changed the draft`);
+        }
+      }
     });
     return this.load(id, "head");
   }
@@ -270,6 +297,92 @@ export class Broker {
     return this.load(id, "published");
   }
 
+  /**
+   * Publish the current draft at a later time. Later edits by someone who can publish move the
+   * schedule to the new draft; anyone else's edit cancels it (see updateDraft), so nothing
+   * unreviewed goes live on a timer. Scheduling needs the same permission as publishing.
+   */
+  schedulePublish(p: Principal, id: string, at: Date): Schedule {
+    const row = this.row(id);
+    this.require(p, `content:publish:${row.type}`, `publish this ${row.type}`, row.created_by === p.id);
+    if (!row.draft_version_id) throw new ContentFlurryError("CF-DOC007", { action: "schedule" });
+    if (Number.isNaN(at.getTime()) || at.getTime() <= this.clock().getTime()) {
+      throw new ContentFlurryError("CF-DOC008", { when: Number.isNaN(at.getTime()) ? "That" : at.toISOString() });
+    }
+    const schedule: Schedule = {
+      documentId: id,
+      versionId: row.draft_version_id,
+      publishAt: at.toISOString(),
+      createdBy: p.id,
+    };
+    this.tx(() => {
+      this.db
+        .prepare(
+          `INSERT INTO schedules (document_id, version_id, publish_at, created_by, created_at) VALUES (?, ?, ?, ?, ?)
+           ON CONFLICT (document_id) DO UPDATE SET version_id = excluded.version_id,
+           publish_at = excluded.publish_at, created_by = excluded.created_by, created_at = excluded.created_at`,
+        )
+        .run(id, schedule.versionId, schedule.publishAt, p.id, this.now());
+      this.audit(p, "content.schedule", id, `Scheduled ${row.type} to publish at ${schedule.publishAt}`);
+    });
+    return schedule;
+  }
+
+  cancelSchedule(p: Principal, id: string): void {
+    const row = this.row(id);
+    this.require(p, `content:publish:${row.type}`, `publish this ${row.type}`, row.created_by === p.id);
+    this.tx(() => {
+      const gone = this.db.prepare("DELETE FROM schedules WHERE document_id = ?").run(id);
+      if (gone.changes) this.audit(p, "content.unschedule", id, `Cancelled the scheduled publish of this ${row.type}`);
+    });
+  }
+
+  /** The scheduled publish of a document, if it has one. */
+  scheduleOf(p: Principal, id: string): Schedule | null {
+    const row = this.row(id);
+    this.require(p, `content:readDrafts:${row.type}`, `see this ${row.type}'s drafts`, row.created_by === p.id);
+    const s = this.db
+      .prepare("SELECT version_id, publish_at, created_by FROM schedules WHERE document_id = ?")
+      .get(id) as { version_id: string; publish_at: string; created_by: string } | undefined;
+    return s ? { documentId: id, versionId: s.version_id, publishAt: s.publish_at, createdBy: s.created_by } : null;
+  }
+
+  /**
+   * Publish everything that's due. Called by the server on a timer. Returns what happened to each
+   * due item; a failure (the draft changed, an address is taken) is audited and dropped, never retried.
+   */
+  publishDue(): { id: string; published: boolean; reason?: string }[] {
+    const due = this.db
+      .prepare("SELECT document_id, version_id, created_by FROM schedules WHERE publish_at <= ? ORDER BY publish_at")
+      .all(this.now()) as { document_id: string; version_id: string; created_by: string }[];
+    const results: { id: string; published: boolean; reason?: string }[] = [];
+    for (const s of due) {
+      this.db.prepare("DELETE FROM schedules WHERE document_id = ?").run(s.document_id);
+      const row = this.db
+        .prepare("SELECT draft_version_id, deleted_at FROM documents WHERE id = ?")
+        .get(s.document_id) as { draft_version_id: string | null; deleted_at: string | null } | undefined;
+      const reason = !row || row.deleted_at
+        ? "it was deleted"
+        : row.draft_version_id !== s.version_id
+          ? "the draft changed after it was scheduled"
+          : null;
+      if (reason) {
+        this.audit(scheduler, "content.schedule.skip", s.document_id, `Didn't publish on schedule: ${reason}`);
+        results.push({ id: s.document_id, published: false, reason });
+        continue;
+      }
+      try {
+        this.publish(scheduler, s.document_id);
+        results.push({ id: s.document_id, published: true });
+      } catch (err) {
+        const why = err instanceof Error ? err.message : String(err);
+        this.audit(scheduler, "content.schedule.skip", s.document_id, `Didn't publish on schedule: ${why}`);
+        results.push({ id: s.document_id, published: false, reason: why });
+      }
+    }
+    return results;
+  }
+
   unpublish(p: Principal, id: string): Doc {
     const row = this.row(id);
     this.require(p, `content:publish:${row.type}`, `unpublish this ${row.type}`, row.created_by === p.id);
@@ -298,6 +411,7 @@ export class Broker {
       this.db
         .prepare("UPDATE documents SET draft_version_id = NULL, status = 'published', updated_at = ? WHERE id = ?")
         .run(this.now(), id);
+      this.db.prepare("DELETE FROM schedules WHERE document_id = ?").run(id);
       this.audit(p, "content.discard", id, `Discarded ${row.type} changes`);
     });
     return this.load(id, "published");
@@ -479,6 +593,8 @@ export class Broker {
     this.require(p, "principals:manage", "change what an AI agent is allowed to do");
     this.tx(() => {
       this.db.prepare("UPDATE principals SET grants = ? WHERE id = ?").run(JSON.stringify(grants), principalId);
+      // Its scheduled publishes were allowed under the old permissions, so they don't carry over.
+      this.db.prepare("DELETE FROM schedules WHERE created_by = ?").run(principalId);
       this.audit(p, "principal.grants", principalId, `Set permissions to ${grants.join(", ") || "defaults"}`);
     });
   }
