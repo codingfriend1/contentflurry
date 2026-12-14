@@ -11,7 +11,7 @@ import {
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 
-export const adminPages = ["home", "import", "compare"] as const;
+export const adminPages = ["home", "import", "compare", "theme"] as const;
 export type AdminPage = (typeof adminPages)[number];
 
 export interface McpContext {
@@ -24,6 +24,15 @@ export interface McpContext {
   /** Opens the admin in the owner's browser without the sign-in token passing through the model. */
   /** Opens an admin page in the owner's browser, signed in. */
   openAdmin?: (page: AdminPage) => Promise<string>;
+  /** The site's theme versions; without it the theme tools aren't offered. */
+  themes?: {
+    sources(): Record<string, string>;
+    propose(
+      p: Principal,
+      changes: Record<string, string | null>,
+      note: string,
+    ): Promise<{ id: string }>;
+  };
   clock?: () => number;
 }
 
@@ -239,12 +248,55 @@ export function createMcpServer(ctx: McpContext): McpServer {
     ({ id }) => summary(broker.publish(agent(), id)),
   );
 
+  if (ctx.themes) {
+    const themes = ctx.themes;
+    tool(
+      "theme_files",
+      "Read the site's theme: without `path`, the list of its files; with `path`, that file's source. " +
+        "Themes are Preact TSX using @contentflurry/theme-sdk, plus one styles.css. Colors and fonts are design settings " +
+        "(the `design` document), not theme code: change those with content_update_draft instead.",
+      { path: z.string().optional() },
+      ({ path }) => {
+        const files = themes.sources();
+        if (path === undefined) {
+          return Object.entries(files).map(([p, text]) => ({
+            path: p,
+            bytes: Buffer.byteLength(text),
+          }));
+        }
+        if (!Object.hasOwn(files, path)) throw new Error(`The theme has no file ${path}.`);
+        return files[path];
+      },
+      { readOnlyHint: true },
+    );
+
+    tool(
+      "theme_propose",
+      "Propose a change to the theme's code. Give only the files you change (full new text; null deletes a file) and a " +
+        "short note the owner will read. It's checked to compile and render the home page, then saved as a version: " +
+        "nothing changes on the site until the owner previews it and switches to it on the admin's Theme page. " +
+        "Themes run in a sandbox with no network, files or secrets.",
+      {
+        files: z.record(z.string(), z.string().nullable()),
+        note: z.string().min(3).max(200),
+      },
+      async ({ files, note }) => {
+        const { id } = await themes.propose(agent(), files, note);
+        return {
+          id,
+          status:
+            "Saved as a new theme version. Ask the owner to review it on the Theme page (open_admin with page `theme`).",
+        };
+      },
+    );
+  }
+
   if (ctx.openAdmin) {
     const open = ctx.openAdmin;
     tool(
       "open_admin",
       "Open the site's admin in the owner's browser, already signed in. Page `home` is for reviewing and publishing; " +
-        "`import` copies in an existing WordPress site (posts, pages, images) when the owner gives its address; `compare` shows old and new pages side by side after an import.",
+        "`import` copies in an existing WordPress site (posts, pages, images) when the owner gives its address; `compare` shows old and new pages side by side after an import; `theme` is where the owner previews and switches to theme versions you proposed.",
       { page: z.enum(adminPages).optional() },
       async ({ page }) => open(page ?? "home"),
     );

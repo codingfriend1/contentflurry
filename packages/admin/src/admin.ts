@@ -41,10 +41,21 @@ export interface AdminOptions {
   plugins?: PluginHost;
   /** Plugins that couldn't be loaded, with the reason. */
   pluginErrors?: readonly string[];
+  /** Renders theme versions that aren't live, for the Theme page's previews. */
+  themes?: ThemePreviews;
   clock?: () => number;
 }
 
 type Html = ReturnType<typeof html>;
+
+export interface ThemePreviews {
+  preview(p: Principal, id: string, path: string): Promise<{ status: number; html?: string }>;
+  css(p: Principal, id: string): string;
+}
+
+// Theme output shown in the admin: same limits as the public site, and it can't submit forms.
+const previewCsp =
+  "default-src 'self'; img-src 'self' https: data:; media-src 'self' https:; frame-src https:; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'self'";
 
 /** A one-time sign-in link. `next` is an admin path to land on, such as `/admin/import`. */
 export function createLoginLink(
@@ -93,6 +104,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           .map(([t]) => html`<a href="/admin/content/${t}">${label(t)}</a>`)}
         <a href="/admin/import">Import</a>
         <a href="/admin/compare">Compare</a>
+        <a href="/admin/theme">Theme</a>
         <a href="/admin/plugins">Plugins</a>
         <a href="/admin/claude">Claude</a>
         <a href="/admin/activity">Activity</a>
@@ -395,6 +407,78 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       broker.approvePlugin(owner(), status.plugin.info.name, status.plugin.info.permissions);
     else if (action === "off") broker.disablePlugin(owner(), status.plugin.info.name);
     return c.redirect("/admin/plugins");
+  });
+
+  app.get("/admin/theme", (c) => {
+    const versions = broker.themeVersions(owner());
+    const live = versions.find((v) => v.status === "active");
+    return page(
+      c,
+      "Theme",
+      html`<h1>Theme</h1>
+        <p class="muted">When Claude changes your theme's code, each change is kept here as a version. Nothing changes on your site until you switch to it, and you can switch back at any time.</p>
+        <section class="card">
+          <h2>In use: ${live ? live.note : "your original theme"}</h2>
+          ${live ? button(c, "/admin/theme/original", "Go back to the original theme") : html`<p class="muted">From the theme folder named in contentflurry.config.ts.</p>`}
+        </section>
+        ${versions.length ? "" : html`<section class="card"><p>No versions yet. Ask Claude to change something about how your site looks.</p></section>`}
+        ${versions.map(
+          (v) => html`<section class="card">
+            <h2>${v.note} ${v.status === "active" ? html`<span class="badge">In use</span>` : v.status === "proposed" ? html`<span class="badge">New</span>` : ""}</h2>
+            <p class="muted">${who(v.createdBy)} · ${when(v.createdAt)}</p>
+            <p><a href="/admin/theme/${v.id}/preview" target="_blank" rel="noopener">Preview the home page</a></p>
+            ${v.status === "active" ? "" : button(c, `/admin/theme/${v.id}`, "Use this version", "primary")}
+          </section>`,
+        )}`,
+    );
+  });
+
+  app.post("/admin/theme/original", (c) => {
+    broker.useTheme(owner(), null);
+    return c.redirect("/admin/theme");
+  });
+
+  app.post("/admin/theme/:id", (c) => {
+    try {
+      broker.useTheme(owner(), c.req.param("id"));
+    } catch (err) {
+      return fail(c, err);
+    }
+    return c.redirect("/admin/theme");
+  });
+
+  app.get("/admin/theme/:id/preview", async (c) => {
+    if (!options.themes) return c.notFound();
+    const id = c.req.param("id");
+    const path = c.req.query("path") ?? "/";
+    let result: { status: number; html?: string };
+    try {
+      result = await options.themes.preview(owner(), id, path.startsWith("/") ? path : "/");
+    } catch (err) {
+      return fail(c, err);
+    }
+    // Point the page at this version's styles instead of the live theme's.
+    const body = (result.html ?? "").replaceAll(
+      'href="/_theme/styles.css"',
+      `href="/admin/theme/${encodeURIComponent(id)}/styles.css"`,
+    );
+    return c.html(body, result.status as 200, {
+      "Content-Security-Policy": previewCsp,
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+    });
+  });
+
+  app.get("/admin/theme/:id/styles.css", (c) => {
+    if (!options.themes) return c.notFound();
+    try {
+      return c.body(options.themes.css(owner(), c.req.param("id")), 200, {
+        "Content-Type": "text/css; charset=utf-8",
+        "Cache-Control": "no-store",
+      });
+    } catch {
+      return c.notFound();
+    }
   });
 
   const importForm = (c: Context, url = "") => html`<section class="card">

@@ -46,6 +46,8 @@ export const agentDefaults: readonly Permission[] = [
   "content:readDrafts:*",
   "content:write:*",
   "media:read",
+  // Proposed theme code is stored as a version the owner previews and switches to; it never goes live on its own.
+  "theme:propose",
 ];
 
 /** Destructive actions are never available to agents in the MVP, whatever their grants. */

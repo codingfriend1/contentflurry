@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, relative, sep } from "node:path";
 import type { Broker, Doc, Logger, Principal, QueryOptions } from "@contentflurry/core";
@@ -38,15 +38,18 @@ export interface RenderResult {
   html?: string;
   location?: string;
   tags: string[];
+  /** Why a render failed, for whoever is checking a theme (not shown to visitors). */
+  error?: string;
 }
 
 const require = createRequire(import.meta.url);
 
-/** Read and compile a theme folder. Runs in trusted core code; the result is handed to the sandbox. */
-export function loadTheme(dir: string): LoadedTheme {
-  const modules: Record<string, string> = {};
-  const fonts: Record<string, Buffer> = {};
-  let css = "";
+/** Limits on theme source an agent can propose; a real theme is far smaller. */
+export const themeSourceLimits = { files: 200, bytes: 1024 * 1024 } as const;
+
+/** The editable text files of a theme folder (code and styles, not fonts or tests), by relative path. */
+export function readThemeSources(dir: string): Record<string, string> {
+  const sources: Record<string, string> = {};
   const walk = (d: string) => {
     for (const entry of readdirSync(d, { withFileTypes: true })) {
       const full = join(d, entry.name);
@@ -55,24 +58,60 @@ export function loadTheme(dir: string): LoadedTheme {
         continue;
       }
       const rel = relative(dir, full).split(sep).join("/");
-      if (/\.(tsx?|jsx?)$/.test(entry.name) && !/\.test\./.test(entry.name)) {
-        modules[`theme:${rel}`] = compileModule(readFileSync(full, "utf8"), rel);
-      } else if (rel === "styles.css") {
-        css = readFileSync(full, "utf8");
-      } else if (/^fonts\/[\w.-]+\.woff2$/.test(rel)) {
-        const bytes = readFileSync(full);
-        if (bytes.byteLength <= maxFontBytes) fonts[rel.slice("fonts/".length)] = bytes;
-      }
+      if (isThemeSource(rel)) sources[rel] = readFileSync(full, "utf8");
     }
   };
   walk(dir);
-  if (!modules["theme:index.tsx"]) throw new Error(`Theme in ${dir} has no index.tsx`);
+  return sources;
+}
+
+/** Whether a path may be part of a theme's source. Anything else is ignored or refused. */
+export function isThemeSource(path: string): boolean {
+  return (
+    /^(?:[\w-]+\/)*[\w.-]+\.(?:tsx?|jsx?|css)$/.test(path) &&
+    !path.split("/").includes("..") &&
+    !/\.test\./.test(path) &&
+    (!path.endsWith(".css") || path === "styles.css")
+  );
+}
+
+/** The web fonts in a theme folder's `fonts/`. Fonts aren't editable by agents; they come from the folder. */
+export function readThemeFonts(dir: string): Record<string, Buffer> {
+  const fonts: Record<string, Buffer> = {};
+  const fontDir = join(dir, "fonts");
+  if (!existsSync(fontDir)) return fonts;
+  for (const name of readdirSync(fontDir)) {
+    if (!/^[\w.-]+\.woff2$/.test(name)) continue;
+    const bytes = readFileSync(join(fontDir, name));
+    if (bytes.byteLength <= maxFontBytes) fonts[name] = bytes;
+  }
+  return fonts;
+}
+
+/** Compile theme source. Runs in trusted core code; the result is handed to the sandbox. */
+export function compileTheme(
+  sources: Record<string, string>,
+  fonts: Record<string, Buffer> = {},
+): LoadedTheme {
+  const modules: Record<string, string> = {};
+  let css = "";
+  for (const [rel, text] of Object.entries(sources)) {
+    if (!isThemeSource(rel)) continue;
+    if (rel === "styles.css") css = text;
+    else modules[`theme:${rel}`] = compileModule(text, rel);
+  }
+  if (!modules["theme:index.tsx"]) throw new Error("The theme has no index.tsx");
   const sdkFile = join(
     dirname(require.resolve("@contentflurry/theme-sdk/package.json")),
     "src/index.tsx",
   );
   modules["@contentflurry/theme-sdk"] = compileModule(readFileSync(sdkFile, "utf8"), "index.tsx");
   return { modules, css, fonts };
+}
+
+/** Read and compile a theme folder. */
+export function loadTheme(dir: string): LoadedTheme {
+  return compileTheme(readThemeSources(dir), readThemeFonts(dir));
 }
 
 const entry = `
@@ -113,7 +152,7 @@ interface CacheEntry extends RenderResult {
 
 export class Renderer {
   private readonly broker: Broker;
-  private readonly theme: LoadedTheme;
+  private theme: LoadedTheme;
   private readonly limits: Partial<SandboxLimits>;
   private readonly cacheEnabled: boolean;
   private readonly log: Logger | undefined;
@@ -141,6 +180,27 @@ export class Renderer {
     this.log = options.log;
     this.clock = options.clock ?? (() => new Date());
     this.broker.onPublicChange((tags) => this.purge(tags));
+  }
+
+  /** Switch to another version of the theme. Every cached page was made by the old one, so all go. */
+  useTheme(theme: LoadedTheme): void {
+    this.theme = theme;
+    this.cache.clear();
+    this.byTag.clear();
+  }
+
+  /** Render a page with a theme that isn't live yet, so the owner can look before switching. Never cached. */
+  async renderWithTheme(theme: LoadedTheme, path: string): Promise<RenderResult> {
+    try {
+      return await this.renderUncached(path, this.broker.defaultLocale, undefined, theme);
+    } catch (err) {
+      return {
+        status: 500,
+        html: errorPage,
+        tags: [],
+        error: err instanceof Error ? err.message : String(err),
+      };
+    }
   }
 
   get css(): string {
@@ -221,7 +281,12 @@ export class Renderer {
     }
   }
 
-  private async renderUncached(path: string, locale: string, preview?: Doc): Promise<RenderResult> {
+  private async renderUncached(
+    path: string,
+    locale: string,
+    preview?: Doc,
+    theme = this.theme,
+  ): Promise<RenderResult> {
     const tags = new Set<string>(["routes", "type:site"]);
     const toData = (doc: Doc) => {
       tags.add(`doc:${doc.id}`);
@@ -302,7 +367,7 @@ export class Renderer {
     };
     const out = await runInSandbox({
       entry,
-      modules: this.theme.modules,
+      modules: theme.modules,
       host,
       limits: this.limits,
       input: {

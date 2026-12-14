@@ -97,4 +97,15 @@ export const migrations: readonly string[] = [
     updated_at TEXT NOT NULL
   );
   `,
+  `
+  CREATE TABLE theme_versions (
+    id TEXT PRIMARY KEY,
+    files TEXT NOT NULL,
+    note TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('proposed','active','retired')),
+    created_by TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  );
+  CREATE UNIQUE INDEX theme_versions_active ON theme_versions (status) WHERE status = 'active';
+  `,
 ];
