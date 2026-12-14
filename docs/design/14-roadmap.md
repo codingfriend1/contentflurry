@@ -108,7 +108,7 @@ These need the project owner's call. Each has a recommendation.
 | Decision | Options | Recommendation |
 |---|---|---|
 | **Name** | ContentFlurry (npm and GitHub names were free on 2026-12-13) | Run a trademark search before a wider launch |
-| **Core license** | MIT/Apache-2.0 (maximum adoption; allows closed forks); GPL-3.0 (WordPress-like); AGPL-3.0 (closed SaaS forks must share changes) | AGPL-3.0 for core, Apache-2.0 for SDKs, starter theme and example plugins so extension authors can choose any license |
+| **Core license** | Decided (D-015): AGPL-3.0 for core, Apache-2.0 for SDKs, built-in themes and example plugins | — |
 | **Governance** | Single maintainer; foundation later; company-backed | Single maintainer with a public roadmap and decision log at first |
 | **Sustainability** | Hosted offering; paid support; registry fees; sponsorship | Decide after MVP; keep self-hosting first-class regardless (V1, V2) |
 | **CDN adapter for MVP** | Cloudflare or Fastly | Cloudflare for reach; confirm in M2 that purge-by-tag is available on the plans target users have |
