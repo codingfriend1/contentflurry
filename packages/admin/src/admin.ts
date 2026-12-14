@@ -727,7 +727,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
                 ${doc.draftVersionId ? button(c, `/admin/publish/${doc.id}`, "Publish draft", "primary") : ""}
                 ${
                   schedule
-                    ? html`<p>Publishes on its own at <strong>${localTime(schedule.publishAt)}</strong>, unless the draft changes before then.</p>
+                    ? html`<p>Publishes on its own at <strong>${localTime(schedule.publishAt)}</strong>, with any changes you save before then. If Claude changes it, the schedule is cancelled.</p>
                       ${button(c, `/admin/unschedule/${doc.id}`, "Cancel scheduled publish")}`
                     : doc.draftVersionId
                       ? html`<form method="post" action="/admin/schedule/${doc.id}" class="schedule">

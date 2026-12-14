@@ -26,16 +26,36 @@ describe("scheduled publishing", () => {
     expect(broker.publishDue()).toEqual([]);
   });
 
-  it("skips the publish if the draft changed after it was scheduled", () => {
+  it("publishes the owner's later edits, but an agent's edit cancels the schedule", () => {
     const { broker, tick } = site();
+    const agent: Principal = { id: "agent:claude", kind: "agent", name: "Claude" };
     const d = broker.createDraft(owner, "post", { title: "Soon", slug: "soon" });
     broker.schedulePublish(owner, d.id, new Date(start.getTime() + 60_000));
-    broker.updateDraft(owner, d.id, { title: "Changed" }, { baseVersionId: d.versionId });
+    const edited = broker.updateDraft(
+      owner,
+      d.id,
+      { title: "Better" },
+      { baseVersionId: d.versionId },
+    );
+    expect(broker.scheduleOf(owner, d.id)?.versionId).toBe(edited.versionId);
+    broker.updateDraft(agent, d.id, { title: "Sneaky" }, { baseVersionId: edited.versionId });
+    expect(broker.scheduleOf(owner, d.id)).toBeNull();
     tick(60_000);
+    expect(broker.publishDue()).toEqual([]);
+    expect(broker.get(owner, d.id, { draft: true }).status).toBe("draft");
+  });
+
+  it("skips a due publish whose draft no longer matches", () => {
+    const db = openDatabase(":memory:");
+    let now = start.getTime();
+    const broker = new Broker({ db, clock: () => new Date(now) });
+    const d = broker.createDraft(owner, "post", { title: "Soon", slug: "soon" });
+    broker.schedulePublish(owner, d.id, new Date(start.getTime() + 60_000));
+    db.prepare("UPDATE schedules SET version_id = 'other'").run();
+    now += 60_000;
     expect(broker.publishDue()).toEqual([
       { id: d.id, published: false, reason: "the draft changed after it was scheduled" },
     ]);
-    expect(broker.get(owner, d.id, { draft: true }).status).toBe("draft");
   });
 
   it("needs publish rights, a draft and a future time; agents lose schedules when their rights change", () => {

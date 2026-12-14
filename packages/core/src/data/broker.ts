@@ -234,6 +234,17 @@ export class Broker {
           id,
         );
       this.audit(p, "content.update", id, `Saved ${row.type} draft`);
+      // A scheduled publish follows edits by someone who could publish them anyway; anyone else's
+      // edit (an agent's, by default) cancels it, so nothing goes live that wasn't approved.
+      const scheduled = this.db.prepare("SELECT 1 FROM schedules WHERE document_id = ?").get(id);
+      if (scheduled) {
+        if (can(p, `content:publish:${row.type}`, row.created_by === p.id)) {
+          this.db.prepare("UPDATE schedules SET version_id = ? WHERE document_id = ?").run(versionId, id);
+        } else {
+          this.db.prepare("DELETE FROM schedules WHERE document_id = ?").run(id);
+          this.audit(p, "content.unschedule", id, `Scheduled publish cancelled: ${p.name} changed the draft`);
+        }
+      }
     });
     return this.load(id, "head");
   }
@@ -287,8 +298,8 @@ export class Broker {
   }
 
   /**
-   * Publish the current draft at a later time. It's the draft as it is now that goes live: if it
-   * changes before then (by anyone, Claude included), the scheduled publish is skipped, so nothing
+   * Publish the current draft at a later time. Later edits by someone who can publish move the
+   * schedule to the new draft; anyone else's edit cancels it (see updateDraft), so nothing
    * unreviewed goes live on a timer. Scheduling needs the same permission as publishing.
    */
   schedulePublish(p: Principal, id: string, at: Date): Schedule {
@@ -400,6 +411,7 @@ export class Broker {
       this.db
         .prepare("UPDATE documents SET draft_version_id = NULL, status = 'published', updated_at = ? WHERE id = ?")
         .run(this.now(), id);
+      this.db.prepare("DELETE FROM schedules WHERE document_id = ?").run(id);
       this.audit(p, "content.discard", id, `Discarded ${row.type} changes`);
     });
     return this.load(id, "published");
