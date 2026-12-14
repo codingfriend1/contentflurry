@@ -139,4 +139,26 @@ export const migrations: readonly string[] = [
   `
   ALTER TABLE media ADD COLUMN caption TEXT NOT NULL DEFAULT '';
   `,
+  `
+  ALTER TABLE principals ADD COLUMN removed_at TEXT;
+  CREATE TABLE sessions (
+    id TEXT PRIMARY KEY,
+    principal_id TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    last_seen_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    device TEXT NOT NULL DEFAULT ''
+  );
+  CREATE INDEX sessions_principal ON sessions (principal_id);
+  CREATE TABLE invites (
+    id TEXT PRIMARY KEY,
+    principal_id TEXT,
+    name TEXT NOT NULL,
+    role TEXT,
+    created_by TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    used_at TEXT
+  );
+  `,
 ];

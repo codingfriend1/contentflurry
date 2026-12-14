@@ -1,7 +1,9 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { readFileSync } from "node:fs";
 import {
   type Broker,
   ContentFlurryError,
+  can,
   checkToken,
   contrastRatio,
   type Data,
@@ -13,6 +15,8 @@ import {
   markdownToDoc,
   normalizeHex,
   type Principal,
+  type Role,
+  sessionDays,
   sign,
   signedToken,
   themeColorDefaults,
@@ -40,7 +44,6 @@ export const ownerPrincipal: Principal = {
 };
 
 const sessionCookie = "cf_session";
-const sessionDays = 30;
 const loginMinutes = 10;
 
 export interface AdminOptions {
@@ -92,10 +95,29 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   const { broker, secret } = options;
   const now = options.clock ?? Date.now;
   const usedNonces = new Set<string>();
-  const owner = () => broker.principal(ownerPrincipal);
-
-  const sessionOk = (c: Context) =>
-    checkToken(secret, "session", "owner", getCookie(c, sessionCookie) ?? "", now());
+  // Who is signed in, for this request. Every broker call below runs as them, so the broker's
+  // permission checks apply to each person, not to one shared owner.
+  const signedIn = new AsyncLocalStorage<Principal>();
+  const me = (): Principal => {
+    const p = signedIn.getStore();
+    if (!p)
+      throw new ContentFlurryError("CF-AUTH001", {
+        principal: "Nobody",
+        action: "use the admin",
+        permission: "a session",
+      });
+    return p;
+  };
+  const manages = () => {
+    const p = signedIn.getStore();
+    return Boolean(p && can(p, "principals:manage"));
+  };
+  const cookieOpts = {
+    httpOnly: true,
+    sameSite: "Strict" as const,
+    path: "/",
+    maxAge: sessionDays * 86_400,
+  };
   const csrf = (c: Context) =>
     sign(secret, `csrf:${getCookie(c, sessionCookie) ?? ""}`).slice(0, 32);
 
@@ -106,6 +128,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     status = 200,
     frames = false,
     script = false,
+    chrome = Boolean(signedIn.getStore()),
   ) =>
     c.html(
       html`<!doctype html>
@@ -118,7 +141,9 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     ${script ? html`<script src="/admin/editor.js" defer></script>` : ""}
   </head>
   <body>
-    <header class="bar">
+    ${
+      chrome
+        ? html`<header class="bar">
       <a class="logo" href="/admin">ContentFlurry</a>
       <nav aria-label="Admin">
         ${areas().map(
@@ -127,8 +152,11 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         )}
         <a href="/" target="_blank" rel="noopener">View site ↗</a>
       </nav>
+      <form method="post" action="/admin/logout" class="signout">${hidden(c)}<span class="muted">${signedIn.getStore()?.name}</span> <button>Sign out</button></form>
     </header>
-    ${subnav(c.req.path)}
+    ${subnav(c.req.path)}`
+        : ""
+    }
     <main>${body}</main>
   </body>
 </html>`,
@@ -152,7 +180,10 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     Object.entries(broker.types).filter(
       ([t, d]) => d.kind === "collection" && t !== "navigation" && !broker.isPrivateType(t),
     );
-  const areas = (): Area[] => [
+  // People who can't manage the site see only the areas they can use; the broker refuses the rest anyway.
+  const adminOnly = new Set(["Plugins", "People", "Settings", "Site health"]);
+  const areas = (): Area[] => allAreas().filter((a) => manages() || !adminOnly.has(a.label));
+  const allAreas = (): Area[] => [
     { label: "Home", href: "/admin", pages: [] },
     {
       label: "Content",
@@ -216,6 +247,11 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       href: "/admin/area/people",
       blurb: "Who can change your site.",
       pages: [
+        {
+          label: "People",
+          href: "/admin/people",
+          blurb: "Invite people, set their roles and sign them out.",
+        },
         { label: "Claude", href: "/admin/claude", blurb: "What Claude may do without asking you." },
       ],
     },
@@ -266,7 +302,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     let type = doc?.[1];
     if (type && /^\/admin\/edit\//.test(path)) {
       try {
-        type = broker.get(owner(), type, { draft: true }).type;
+        type = broker.get(me(), type, { draft: true }).type;
       } catch {
         type = undefined;
       }
@@ -340,23 +376,63 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       );
     }
     usedNonces.add(n);
-    setCookie(
-      c,
-      sessionCookie,
-      signedToken(secret, "session", "owner", now() + sessionDays * 86_400_000),
-      {
-        httpOnly: true,
-        sameSite: "Strict",
-        path: "/",
-        maxAge: sessionDays * 86_400,
-      },
-    );
+    // The link is the owner's (only Claude and the command line can make one).
+    broker.principal(ownerPrincipal);
+    setCookie(c, sessionCookie, broker.startSession(ownerPrincipal.id, device(c)), cookieOpts);
     return c.redirect(safeNext(c.req.query("next")));
   });
 
-  // Everything below needs the owner's session; every change also needs the CSRF token and a same-origin request.
+  // An invite, or a sign-in link the owner made for someone. The token in the address is the secret;
+  // it works once, so it's used only when the form is sent, not when the page is opened.
+  app.get("/admin/invite/:token", (c) => {
+    const info = broker.inviteInfo(c.req.param("token"));
+    if (!info) return expiredLink(c);
+    return page(
+      c,
+      info.existing ? "Sign in" : "Join this site",
+      html`<section class="card narrow">
+        <h1>${info.existing ? `Sign in as ${info.name}` : "You're invited"}</h1>
+        ${info.existing ? "" : html`<p>You'll be able to work on this site as ${info.role === "admin" ? "an" : "a"} <strong>${info.role}</strong>. ${roleHelp[info.role ?? "viewer"] ?? ""}</p>`}
+        <form method="post">
+          ${info.existing ? "" : html`<div class="field"><label for="name">Your name</label><input id="name" name="name" value="${info.name}" maxlength="100" required /></div>`}
+          <button class="primary">${info.existing ? "Sign in" : "Join"}</button>
+        </form>
+      </section>`,
+      200,
+      false,
+      false,
+      false,
+    );
+  });
+  app.post("/admin/invite/:token", async (c) => {
+    const origin = c.req.header("origin");
+    if (origin && new URL(origin).host !== c.req.header("host")) return expiredLink(c);
+    const body = await c.req.parseBody();
+    try {
+      const { session } = broker.acceptInvite(c.req.param("token"), {
+        name: typeof body.name === "string" ? body.name : "",
+        device: device(c),
+      });
+      setCookie(c, sessionCookie, session, cookieOpts);
+      return c.redirect("/admin", 303);
+    } catch {
+      return expiredLink(c);
+    }
+  });
+
+  const expiredLink = (c: Context) =>
+    page(
+      c,
+      "Link expired",
+      html`<section class="card narrow"><h1>This link has expired or was already used</h1>
+      <p>Ask the person who sent it for a new one.</p></section>`,
+      403,
+    );
+
+  // Everything below needs a session; every change also needs the CSRF token and a same-origin request.
   app.use("/admin/*", async (c, next) => {
-    if (!sessionOk(c)) {
+    const principal = broker.sessionPrincipal(getCookie(c, sessionCookie) ?? "");
+    if (!principal) {
       return page(
         c,
         "Sign in",
@@ -374,7 +450,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         return c.text("This form expired. Go back, reload the page and try again.", 403);
       c.set("body" as never, body as never);
     }
-    await next();
+    await signedIn.run(principal, next);
   });
   app.get("/admin/area/:area", (c) => {
     const area = areas().find((a) => a.href === `/admin/area/${c.req.param("area")}`);
@@ -395,7 +471,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   });
 
   app.get("/admin", (c) => {
-    const p = owner();
+    const p = me();
     const pending = Object.keys(broker.types).flatMap((t) =>
       broker.query(p, t, { drafts: true, limit: 100 }).filter((d) => d.status !== "published"),
     );
@@ -464,7 +540,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       return `/admin/content/${type}${query ? `?${query}` : ""}`;
     };
     try {
-      const { docs, total, scheduled } = broker.browse(owner(), type, {
+      const { docs, total, scheduled } = broker.browse(me(), type, {
         search: q,
         ...(status ? { status } : {}),
         sort,
@@ -520,7 +596,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     if (!(action in bulkVerbs) || !ids.length) return c.redirect(`/admin/content/${type}`);
     const docs = ids.flatMap((id) => {
       try {
-        const d = broker.get(owner(), id, { draft: true });
+        const d = broker.get(me(), id, { draft: true });
         return d.type === type ? [d] : [];
       } catch {
         return [];
@@ -551,10 +627,10 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     for (const d of docs) {
       try {
         if (action === "publish") {
-          if (d.draftVersionId) broker.publish(owner(), d.id);
+          if (d.draftVersionId) broker.publish(me(), d.id);
         } else if (action === "unpublish") {
-          if (d.publishedVersionId) broker.unpublish(owner(), d.id);
-        } else broker.trash(owner(), d.id);
+          if (d.publishedVersionId) broker.unpublish(me(), d.id);
+        } else broker.trash(me(), d.id);
       } catch (err) {
         failed.push(
           `${String(d.data.title ?? d.id)}: ${isContentFlurryError(err) ? err.message : "failed"}`,
@@ -574,7 +650,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
 
   app.get("/admin/singleton/:type", (c) => {
     const type = c.req.param("type");
-    const existing = broker.query(owner(), type, { drafts: true, limit: 1 })[0];
+    const existing = broker.query(me(), type, { drafts: true, limit: 1 })[0];
     return c.redirect(existing ? `/admin/edit/${existing.id}` : `/admin/new/${type}`);
   });
 
@@ -595,7 +671,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
 
   app.get("/admin/edit/:id", (c) => {
     try {
-      const doc = broker.get(owner(), c.req.param("id"), { draft: true });
+      const doc = broker.get(me(), c.req.param("id"), { draft: true });
       const def = broker.types[doc.type] as TypeDef;
       const visual = c.req.query("markdown") === undefined;
       return page(
@@ -623,12 +699,12 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       const data = readFields(def, body);
       const id = typeof body._id === "string" && body._id ? body._id : undefined;
       const doc = id
-        ? broker.updateDraft(owner(), id, data, {
+        ? broker.updateDraft(me(), id, data, {
             baseVersionId: String(body._version),
             message: "Edited in the admin",
           })
-        : broker.createDraft(owner(), type, data, { message: "Created in the admin" });
-      if (body._then === "publish") broker.publish(owner(), doc.id);
+        : broker.createDraft(me(), type, data, { message: "Created in the admin" });
+      if (body._then === "publish") broker.publish(me(), doc.id);
       return c.redirect(`/admin/edit/${doc.id}`);
     } catch (err) {
       return fail(c, err);
@@ -645,23 +721,23 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         return fail(c, err);
       }
     });
-  action("/admin/publish/:id", (id) => broker.publish(owner(), id));
-  action("/admin/unpublish/:id", (id) => broker.unpublish(owner(), id));
+  action("/admin/publish/:id", (id) => broker.publish(me(), id));
+  action("/admin/unpublish/:id", (id) => broker.unpublish(me(), id));
   // The time comes from a datetime-local field, which has no time zone: it's the owner's local
   // time, and the site runs on the owner's computer.
   action("/admin/schedule/:id", (id, c) => {
     const at = formData(c).publish_at;
-    broker.schedulePublish(owner(), id, new Date(typeof at === "string" ? at : ""));
+    broker.schedulePublish(me(), id, new Date(typeof at === "string" ? at : ""));
   });
-  action("/admin/unschedule/:id", (id) => broker.cancelSchedule(owner(), id));
-  action("/admin/discard/:id", (id) => broker.discardDraft(owner(), id));
+  action("/admin/unschedule/:id", (id) => broker.cancelSchedule(me(), id));
+  action("/admin/discard/:id", (id) => broker.discardDraft(me(), id));
   action("/admin/restore/:id/:version", (id, c) =>
-    broker.restoreVersion(owner(), id, c.req.param("version") as string),
+    broker.restoreVersion(me(), id, c.req.param("version") as string),
   );
   app.post("/admin/trash/:id", (c) => {
     try {
-      const doc = broker.get(owner(), c.req.param("id"), { draft: true });
-      broker.trash(owner(), doc.id);
+      const doc = broker.get(me(), c.req.param("id"), { draft: true });
+      broker.trash(me(), doc.id);
       return c.redirect(`/admin/content/${doc.type}`);
     } catch (err) {
       return fail(c, err);
@@ -707,7 +783,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       .map(String)
       .filter((t) => broker.types[t]);
     broker.setGrants(
-      owner(),
+      me(),
       options.agentId,
       chosen.map((t) => `content:publish:${t}`),
     );
@@ -739,7 +815,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   app.get("/admin/plugins/versions/:id", (c) => {
     let version: ReturnType<typeof broker.pluginVersion>;
     try {
-      version = broker.pluginVersion(owner(), c.req.param("id"));
+      version = broker.pluginVersion(me(), c.req.param("id"));
     } catch (err) {
       return fail(c, err);
     }
@@ -756,7 +832,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     const choice = String(formData(c).version ?? "");
     try {
       await broker.usePluginVersion(
-        owner(),
+        me(),
         c.req.param("name"),
         choice === "original" ? null : choice,
       );
@@ -769,7 +845,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   app.get("/admin/plugins", (c) => {
     const list = options.plugins?.list() ?? [];
     const errors = options.pluginErrors ?? [];
-    const versions = broker.pluginVersions(owner());
+    const versions = broker.pluginVersions(me());
     const installed = new Set(list.map((p) => p.plugin.info.name));
     const newPlugins = [...new Set(versions.map((v) => v.name))].filter((n) => !installed.has(n));
     return page(
@@ -830,13 +906,13 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     if (!status) return c.notFound();
     const action = String(formData(c).action ?? "");
     if (action === "approve")
-      broker.approvePlugin(owner(), status.plugin.info.name, status.plugin.info.permissions);
-    else if (action === "off") broker.disablePlugin(owner(), status.plugin.info.name);
+      broker.approvePlugin(me(), status.plugin.info.name, status.plugin.info.permissions);
+    else if (action === "off") broker.disablePlugin(me(), status.plugin.info.name);
     return c.redirect("/admin/plugins");
   });
 
   app.get("/admin/theme", (c) => {
-    const versions = broker.themeVersions(owner());
+    const versions = broker.themeVersions(me());
     const live = versions.find((v) => v.status === "active");
     return page(
       c,
@@ -860,13 +936,13 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   });
 
   app.post("/admin/theme/original", (c) => {
-    broker.useTheme(owner(), null);
+    broker.useTheme(me(), null);
     return c.redirect("/admin/theme");
   });
 
   app.post("/admin/theme/:id", (c) => {
     try {
-      broker.useTheme(owner(), c.req.param("id"));
+      broker.useTheme(me(), c.req.param("id"));
     } catch (err) {
       return fail(c, err);
     }
@@ -879,7 +955,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     const path = c.req.query("path") ?? "/";
     let result: { status: number; html?: string };
     try {
-      result = await options.themes.preview(owner(), id, path.startsWith("/") ? path : "/");
+      result = await options.themes.preview(me(), id, path.startsWith("/") ? path : "/");
     } catch (err) {
       return fail(c, err);
     }
@@ -932,7 +1008,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   app.get("/admin/theme/:id/styles.css", (c) => {
     if (!options.themes) return c.notFound();
     try {
-      return c.body(options.themes.css(owner(), c.req.param("id")), 200, {
+      return c.body(options.themes.css(me(), c.req.param("id")), 200, {
         "Content-Type": "text/css; charset=utf-8",
         "Cache-Control": "no-store",
       });
@@ -963,7 +1039,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     const url = String(body.url ?? "");
     let report: ImportReport;
     try {
-      report = await importWordPress(broker, owner(), url, { publish: body.publish === "1" });
+      report = await importWordPress(broker, me(), url, { publish: body.publish === "1" });
     } catch (err) {
       return fail(c, err);
     }
@@ -991,7 +1067,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   // Side by side: the old site on the left, this site on the right. Old addresses redirect here,
   // so both frames load the same old path.
   app.get("/admin/compare", (c) => {
-    const p = owner();
+    const p = me();
     const source = broker.importSources(p).find((s) => s.startsWith("wordpress:"));
     if (!source) {
       return page(
@@ -1049,7 +1125,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       html`<h1>Activity</h1>
         <section class="card"><ul class="list">
           ${broker
-            .auditLog(owner(), 200)
+            .auditLog(me(), 200)
             .map(
               (e) =>
                 html`<li><span>${e.summary}</span><span class="muted">${who(e.principalId)} · ${when(e.at)}</span></li>`,
@@ -1067,12 +1143,12 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       Math.max(Number.parseInt(c.req.query("shown") ?? "", 10) || 60, 60),
       1000,
     );
-    const { items, total } = broker.listMedia(owner(), {
+    const { items, total } = broker.listMedia(me(), {
       search: q,
       missingAlt: missing,
       limit: shown,
     });
-    const noAlt = broker.listMedia(owner(), { missingAlt: true, limit: 1 }).total;
+    const noAlt = broker.listMedia(me(), { missingAlt: true, limit: 1 }).total;
     const more = new URLSearchParams({
       ...(q ? { q } : {}),
       ...(missing ? { missing: "alt" } : {}),
@@ -1116,7 +1192,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       const failed: string[] = [];
       for (const file of files) {
         try {
-          const m = broker.addMedia(owner(), {
+          const m = broker.addMedia(me(), {
             bytes: new Uint8Array(await file.arrayBuffer()),
             filename: file.name,
           });
@@ -1143,8 +1219,8 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
 
   app.get("/admin/media/:id", (c) => {
     try {
-      const m = broker.media(owner(), c.req.param("id"));
-      const used = broker.mediaUsage(owner(), m.id);
+      const m = broker.media(me(), c.req.param("id"));
+      const used = broker.mediaUsage(me(), m.id);
       return page(
         c,
         m.filename,
@@ -1183,7 +1259,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   app.post("/admin/media/:id", (c) => {
     const body = formData(c);
     try {
-      broker.updateMedia(owner(), c.req.param("id"), {
+      broker.updateMedia(me(), c.req.param("id"), {
         alt: typeof body.alt === "string" ? body.alt : "",
         caption: typeof body.caption === "string" ? body.caption : "",
       });
@@ -1194,7 +1270,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   });
 
   app.get("/admin/backups", (c) => {
-    const list = broker.backups(owner());
+    const list = broker.backups(me());
     const reasons = {
       manual: "Made by you",
       daily: "Daily, automatic",
@@ -1234,7 +1310,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
 
   app.post("/admin/backups/now", (c) => {
     try {
-      broker.backup(owner());
+      broker.backup(me());
     } catch (err) {
       return fail(c, err);
     }
@@ -1245,14 +1321,131 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     const body = formData(c);
     if (body.confirm !== "yes") return c.redirect("/admin/backups");
     try {
-      await broker.restore(owner(), String(body.name ?? ""));
+      await broker.restore(me(), String(body.name ?? ""));
     } catch (err) {
       return fail(c, err);
     }
     return c.redirect("/admin/activity");
   });
 
+  // ---------- people ----------
+
+  app.get("/admin/people", (c) => peoplePage(c));
+  // A new link is shown in the response to the form, never in an address, so it isn't kept in the
+  // browser's history.
+  function peoplePage(c: Context, fresh?: string) {
+    try {
+      const people = broker.people(me());
+      const isOwner = me().role === "owner";
+      const roles = (["admin", "editor", "author", "contributor", "viewer"] as Role[]).filter(
+        (r) => r !== "admin" || isOwner,
+      );
+      const roleSelect = (name: string, current?: Role) =>
+        html`<select name="${name}">${roles.map((r) => html`<option value="${r}" ${r === current ? "selected" : ""}>${label(r)}</option>`)}</select>`;
+      return page(
+        c,
+        "People",
+        html`<h1>People</h1>
+          ${
+            fresh
+              ? html`<section class="card notice"><h2>Copy this link and send it yourself</h2>
+                <p><input readonly class="mono" value="${new URL(c.req.url).origin}/admin/invite/${fresh}" aria-label="Link to send" /></p>
+                <p class="muted">It works once, within 7 days, and isn't shown again. Send it by a private message, not in public.</p></section>`
+              : ""
+          }
+          <section class="card">
+            <h2>Invite someone</h2>
+            <form method="post" action="/admin/people/invite" class="filters">
+              ${hidden(c)}
+              <label>Name <input name="name" required maxlength="100" /></label>
+              <label>Role ${roleSelect("role", "editor")}</label>
+              <button class="primary">Make invite link</button>
+            </form>
+            <dl class="roles">${roles.map((r) => html`<dt>${label(r)}</dt><dd>${roleHelp[r]}</dd>`)}</dl>
+          </section>
+          <section class="card">
+            <h2>Who can sign in</h2>
+            <ul class="list people">
+              ${people.map((p) => {
+                const self = p.id === me().id;
+                const locked = !self && (p.role === "owner" || (p.role === "admin" && !isOwner));
+                return html`<li>
+                  <div><strong>${p.name}</strong>${self ? " (you)" : ""} <span class="badge">${label(p.role)}</span>
+                    <div class="muted">${
+                      p.sessions.length
+                        ? p.sessions
+                            .map(
+                              (s) =>
+                                `${s.device || "A browser"}, last active ${when(s.lastSeenAt)}`,
+                            )
+                            .join(" · ")
+                        : "Not signed in anywhere"
+                    }</div></div>
+                  ${
+                    locked
+                      ? ""
+                      : html`<div class="row-actions">
+                        ${self || p.role === "owner" ? "" : html`<form method="post" action="/admin/people/${p.id}/role">${hidden(c)}${roleSelect("role", p.role)} <button>Change role</button></form>`}
+                        ${self ? "" : button(c, `/admin/people/${p.id}/link`, "New sign-in link")}
+                        ${p.sessions.length ? button(c, `/admin/people/${p.id}/signout`, "Sign out everywhere") : ""}
+                        ${self || p.role === "owner" ? "" : button(c, `/admin/people/${p.id}/remove`, "Remove", "danger")}
+                      </div>`
+                  }
+                </li>`;
+              })}
+            </ul>
+            <p class="muted">Until passkey sign-in arrives, people sign in with a link from this page. A link works once.</p>
+          </section>`,
+      );
+    } catch (err) {
+      return fail(c, err);
+    }
+  }
+
+  app.post("/admin/people/invite", (c) => {
+    const body = formData(c);
+    try {
+      const token = broker.createInvite(me(), {
+        name: typeof body.name === "string" ? body.name : "",
+        role: String(body.role) as Role,
+      });
+      return peoplePage(c, token);
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+
+  app.post("/admin/people/:id/:action", (c) => {
+    const id = c.req.param("id");
+    const body = formData(c);
+    try {
+      switch (c.req.param("action")) {
+        case "role":
+          broker.setRole(me(), id, String(body.role) as Role);
+          break;
+        case "link": {
+          const person = broker.people(me()).find((p) => p.id === id);
+          const token = broker.createInvite(me(), { name: person?.name ?? "", principalId: id });
+          return peoplePage(c, token);
+        }
+        case "signout":
+          broker.signOutEverywhere(me(), id);
+          if (id === me().id) deleteCookie(c, sessionCookie, { path: "/" });
+          break;
+        case "remove":
+          broker.removePerson(me(), id);
+          break;
+        default:
+          return c.notFound();
+      }
+      return c.redirect("/admin/people", 303);
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+
   app.post("/admin/logout", (c) => {
+    broker.endSession(getCookie(c, sessionCookie) ?? "");
     deleteCookie(c, sessionCookie, { path: "/" });
     return c.redirect("/admin");
   });
@@ -1269,9 +1462,9 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   }
 
   function editor(c: Context, type: string, def: TypeDef, doc: Doc | null, visual: boolean): Html {
-    const history = doc ? broker.history(owner(), doc.id) : [];
-    const schedule = doc ? broker.scheduleOf(owner(), doc.id) : null;
-    const live = doc?.publishedVersionId ? broker.get(owner(), doc.id) : null;
+    const history = doc ? broker.history(me(), doc.id) : [];
+    const schedule = doc ? broker.scheduleOf(me(), doc.id) : null;
+    const live = doc?.publishedVersionId ? broker.get(me(), doc.id) : null;
     const previewUrl = doc
       ? `/_preview/${doc.id}?token=${signedToken(secret, "preview", doc.id, now() + 86_400_000)}`
       : null;
@@ -1337,7 +1530,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
 
   // The library, for the visual editor's Image button. Plain buttons; the editor script opens it.
   function mediaPicker(): Html {
-    const { items } = broker.listMedia(owner(), { limit: 200 });
+    const { items } = broker.listMedia(me(), { limit: 200 });
     return html`<dialog class="media-picker" aria-label="Add an image">
       <form method="dialog"><p><strong>Add an image</strong> <button>Close</button></p></form>
       ${
@@ -1426,7 +1619,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     const targets = Object.entries(broker.types).flatMap(([t, d]) =>
       d.route && !broker.isPrivateType(t)
         ? broker
-            .query(owner(), t, { limit: 500 })
+            .query(me(), t, { limit: 500 })
             .filter((doc) => doc.slug)
             .map((doc) => ({
               url: d.route?.replace(":slug", String(doc.slug)) ?? "",
@@ -1481,7 +1674,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       case "enum":
         return html`<div class="field">${lbl}<select id="${id}" name="${name}"><option value=""></option>${field.values.map((v) => html`<option ${v === value ? "selected" : ""}>${v}</option>`)}</select>${help}</div>`;
       case "reference": {
-        const options = broker.query(owner(), field.to, { drafts: true, limit: 500 });
+        const options = broker.query(me(), field.to, { drafts: true, limit: 500 });
         const chosen = new Set(Array.isArray(value) ? value : value ? [value] : []);
         return html`<div class="field">${lbl}<select id="${id}" name="${name}" ${field.many ? "multiple" : ""}>
           ${field.many ? "" : html`<option value=""></option>`}
@@ -1633,4 +1826,38 @@ function readMenu(body: Record<string, string | string[] | File>): MenuItem[] {
     else menu.push(item);
   }
   return menu;
+}
+
+const roleHelp: Record<string, string> = {
+  admin: "Everything, including people, plugins, Claude's permissions, settings and backups.",
+  editor: "Write, publish and delete anything, and manage images and redirects.",
+  author: "Write, publish and delete their own posts and pages, and add images.",
+  contributor: "Write drafts of their own for someone else to publish.",
+  viewer: "Read everything, drafts included, without changing anything.",
+};
+
+/** A short, readable name for the browser a session is in, e.g. "Safari on Mac". */
+function device(c: Context): string {
+  const ua = c.req.header("user-agent") ?? "";
+  const browser = /Edg\//.test(ua)
+    ? "Edge"
+    : /Firefox\//.test(ua)
+      ? "Firefox"
+      : /Chrome\//.test(ua)
+        ? "Chrome"
+        : /Safari\//.test(ua)
+          ? "Safari"
+          : "";
+  const os = /iPhone|iPad/.test(ua)
+    ? "iPhone or iPad"
+    : /Android/.test(ua)
+      ? "Android"
+      : /Mac OS X/.test(ua)
+        ? "Mac"
+        : /Windows/.test(ua)
+          ? "Windows"
+          : /Linux/.test(ua)
+            ? "Linux"
+            : "";
+  return browser && os ? `${browser} on ${os}` : browser || os;
 }

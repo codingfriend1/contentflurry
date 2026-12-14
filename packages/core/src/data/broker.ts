@@ -14,7 +14,7 @@ import {
   restoreBackup,
 } from "./backups.ts";
 import { ftsQuery, matchEnd, matchStart, textOf } from "../content/search.ts";
-import { can, type Permission, type Principal } from "./permissions.ts";
+import { can, type Permission, type Principal, type Role } from "./permissions.ts";
 
 export type DocStatus = "draft" | "published" | "published_with_changes" | "archived";
 export type Data = Record<string, unknown>;
@@ -90,6 +90,19 @@ const backupJob: Principal = {
   name: "Automatic backups",
   grants: ["site:backup"],
 };
+
+export interface Person {
+  id: string;
+  name: string;
+  role: Role;
+  createdAt: string;
+  sessions: { startedAt: string; lastSeenAt: string; device: string }[];
+}
+
+/** How long a sign-in lasts without being used again. */
+export const sessionDays = 30;
+
+const hashToken = (token: string) => createHash("sha256").update(`cf-session:${token}`).digest("hex");
 
 export interface NewMedia {
   bytes: Uint8Array;
@@ -659,8 +672,10 @@ export class Broker {
 
   /** Load a stored principal (agents and their grants), creating it on first use. */
   principal(defaults: Principal): Principal {
-    const row = this.db.prepare("SELECT kind, name, role, grants FROM principals WHERE id = ?").get(defaults.id) as
-      | { kind: Principal["kind"]; name: string; role: string | null; grants: string }
+    const row = this.db
+      .prepare("SELECT kind, name, role, grants, removed_at FROM principals WHERE id = ?")
+      .get(defaults.id) as
+      | { kind: Principal["kind"]; name: string; role: string | null; grants: string; removed_at: string | null }
       | undefined;
     if (!row) {
       this.db
@@ -668,6 +683,8 @@ export class Broker {
         .run(defaults.id, defaults.kind, defaults.name, defaults.role ?? null, JSON.stringify(defaults.grants ?? []), this.now());
       return { ...defaults, grants: defaults.grants ?? [] };
     }
+    // Someone who was removed keeps their name (for the activity log) and nothing else.
+    if (row.removed_at) return { id: defaults.id, kind: row.kind, name: row.name, grants: [] };
     return {
       id: defaults.id,
       kind: row.kind,
@@ -675,6 +692,210 @@ export class Broker {
       ...(row.role ? { role: row.role as NonNullable<Principal["role"]> } : {}),
       grants: JSON.parse(row.grants) as Permission[],
     };
+  }
+
+  // ---------- people, invites and sessions ----------
+  // Tokens are random and only their SHA-256 is stored, so a copy of the database (or a backup)
+  // can't be used to sign in.
+
+  /** Everyone who can sign in to the admin, with their sessions. Needs `principals:manage`. */
+  people(p: Principal): Person[] {
+    this.require(p, "principals:manage", "see who can sign in");
+    const rows = this.db
+      .prepare("SELECT id, name, role, created_at FROM principals WHERE kind = 'user' AND removed_at IS NULL ORDER BY created_at")
+      .all() as { id: string; name: string; role: string | null; created_at: string }[];
+    const sessions = this.db
+      .prepare("SELECT principal_id, created_at, last_seen_at, device FROM sessions WHERE expires_at > ? ORDER BY last_seen_at DESC")
+      .all(this.now()) as { principal_id: string; created_at: string; last_seen_at: string; device: string }[];
+    return rows.map((r) => ({
+      id: r.id,
+      name: r.name,
+      role: (r.role ?? "viewer") as Role,
+      createdAt: r.created_at,
+      sessions: sessions
+        .filter((s) => s.principal_id === r.id)
+        .map((s) => ({ startedAt: s.created_at, lastSeenAt: s.last_seen_at, device: s.device })),
+    }));
+  }
+
+  /**
+   * A one-time link token: a new person with `role` (an invite), or `principalId` signing in again.
+   * Valid for 7 days. Only the hash is kept, so it's shown once.
+   */
+  createInvite(p: Principal, input: { name: string; role?: Role; principalId?: string }): string {
+    this.require(p, "principals:manage", "invite people");
+    const name = input.name.trim().slice(0, 100);
+    if (input.principalId) {
+      const target = this.userRow(input.principalId);
+      this.guardOwner(p, target, name || target.name);
+    } else {
+      this.checkRole(p, input.role, name || "Someone");
+    }
+    const token = randomBytes(32).toString("base64url");
+    const expires = new Date(Date.parse(this.now()) + 7 * 86_400_000).toISOString();
+    this.tx(() => {
+      this.db
+        .prepare(
+          "INSERT INTO invites (id, principal_id, name, role, created_by, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        )
+        .run(hashToken(token), input.principalId ?? null, name || "New person", input.principalId ? null : (input.role ?? null), p.id, this.now(), expires);
+      this.audit(
+        p,
+        input.principalId ? "person.signInLink" : "person.invite",
+        input.principalId ?? name,
+        input.principalId ? `Made a sign-in link for ${name}` : `Invited ${name || "someone"} as ${input.role}`,
+      );
+    });
+    return token;
+  }
+
+  /** What an unused, unexpired link is for, without using it. */
+  inviteInfo(token: string): { name: string; role: Role | null; existing: boolean } | null {
+    const row = this.inviteRow(token);
+    return row ? { name: row.name, role: (row.role as Role | null) ?? null, existing: Boolean(row.principal_id) } : null;
+  }
+
+  /**
+   * Use a link: creates the invited person (or finds the one signing in again) and starts a
+   * session. Returns the session token for the cookie. A link works once.
+   */
+  acceptInvite(token: string, input: { name?: string; device?: string } = {}): { principal: Principal; session: string } {
+    const row = this.inviteRow(token);
+    if (!row) throw new ContentFlurryError("CF-AUTH002", {});
+    let id = row.principal_id;
+    let session = "";
+    this.tx(() => {
+      const used = this.db
+        .prepare("UPDATE invites SET used_at = ? WHERE id = ? AND used_at IS NULL")
+        .run(this.now(), row.id);
+      if (used.changes !== 1) throw new ContentFlurryError("CF-AUTH002", {});
+      if (!id) {
+        id = `user:${uuidv7()}`;
+        const name = (input.name ?? "").trim().slice(0, 100) || row.name;
+        this.db
+          .prepare("INSERT INTO principals (id, kind, name, role, grants, created_at) VALUES (?, 'user', ?, ?, '[]', ?)")
+          .run(id, name, row.role, this.now());
+        this.db.prepare("INSERT INTO audit_log (id, at, principal_id, action, target, summary) VALUES (?, ?, ?, ?, ?, ?)")
+          .run(uuidv7(), this.now(), id, "person.join", id, `${name} accepted an invite as ${row.role}`);
+      }
+      session = this.insertSession(id, input.device ?? "");
+    });
+    const principal = this.sessionPrincipal(session);
+    if (!principal || !id) throw new ContentFlurryError("CF-AUTH002", {});
+    return { principal, session };
+  }
+
+  /** Start a session for someone already signed in another way (the owner's Claude-opened link). */
+  startSession(principalId: string, device = ""): string {
+    let session = "";
+    this.tx(() => {
+      session = this.insertSession(principalId, device);
+    });
+    return session;
+  }
+
+  /** Who a session cookie belongs to, or null if it's unknown, expired or the person was removed. */
+  sessionPrincipal(token: string): Principal | null {
+    if (!token) return null;
+    const row = this.db
+      .prepare(
+        `SELECT s.id, s.principal_id, s.last_seen_at, p.kind, p.name, p.role FROM sessions s
+         JOIN principals p ON p.id = s.principal_id
+         WHERE s.id = ? AND s.expires_at > ? AND p.removed_at IS NULL`,
+      )
+      .get(hashToken(token), this.now()) as
+      | { id: string; principal_id: string; last_seen_at: string; kind: string; name: string; role: string | null }
+      | undefined;
+    if (!row || row.kind !== "user") return null;
+    // Note activity at most every few minutes, so browsing doesn't write on every request.
+    if (Date.parse(this.now()) - Date.parse(row.last_seen_at) > 5 * 60_000)
+      this.db.prepare("UPDATE sessions SET last_seen_at = ? WHERE id = ?").run(this.now(), row.id);
+    return this.principal({ id: row.principal_id, kind: "user", name: row.name });
+  }
+
+  /** Sign out this one browser. */
+  endSession(token: string): void {
+    this.db.prepare("DELETE FROM sessions WHERE id = ?").run(hashToken(token));
+  }
+
+  /** Sign someone out on every device. Anyone may do it for themselves. */
+  signOutEverywhere(p: Principal, principalId: string): void {
+    if (principalId !== p.id) {
+      this.require(p, "principals:manage", "sign other people out");
+      this.guardOwner(p, this.userRow(principalId), principalId);
+    }
+    this.tx(() => {
+      this.db.prepare("DELETE FROM sessions WHERE principal_id = ?").run(principalId);
+      this.audit(p, "person.signOut", principalId, "Signed out everywhere");
+    });
+  }
+
+  /** Change someone's role. Nobody can be made owner here, and only the owner changes an admin. */
+  setRole(p: Principal, principalId: string, role: Role): void {
+    this.require(p, "principals:manage", "change people's roles");
+    const target = this.userRow(principalId);
+    this.guardOwner(p, target, target.name);
+    this.checkRole(p, role, target.name);
+    this.tx(() => {
+      this.db.prepare("UPDATE principals SET role = ? WHERE id = ?").run(role, principalId);
+      this.audit(p, "person.role", principalId, `Made ${target.name} ${role === "admin" ? "an" : "a"} ${role}`);
+    });
+  }
+
+  /** Remove someone: they're signed out everywhere and their links stop working. Their work stays. */
+  removePerson(p: Principal, principalId: string): void {
+    this.require(p, "principals:manage", "remove people");
+    const target = this.userRow(principalId);
+    this.guardOwner(p, target, target.name);
+    if (principalId === p.id) throw new ContentFlurryError("CF-AUTH003", { name: target.name, reason: "you can't remove yourself" });
+    this.tx(() => {
+      this.db.prepare("UPDATE principals SET removed_at = ? WHERE id = ?").run(this.now(), principalId);
+      this.db.prepare("DELETE FROM sessions WHERE principal_id = ?").run(principalId);
+      this.db.prepare("UPDATE invites SET used_at = ? WHERE principal_id = ? AND used_at IS NULL").run(this.now(), principalId);
+      this.audit(p, "person.remove", principalId, `Removed ${target.name}`);
+    });
+  }
+
+  private insertSession(principalId: string, device: string): string {
+    const token = randomBytes(32).toString("base64url");
+    const now = this.now();
+    const expires = new Date(Date.parse(now) + sessionDays * 86_400_000).toISOString();
+    this.db
+      .prepare("INSERT INTO sessions (id, principal_id, created_at, last_seen_at, expires_at, device) VALUES (?, ?, ?, ?, ?, ?)")
+      .run(hashToken(token), principalId, now, now, expires, device.slice(0, 200));
+    return token;
+  }
+
+  private inviteRow(token: string) {
+    if (!token) return undefined;
+    return this.db
+      .prepare("SELECT id, principal_id, name, role FROM invites WHERE id = ? AND used_at IS NULL AND expires_at > ?")
+      .get(hashToken(token), this.now()) as
+      | { id: string; principal_id: string | null; name: string; role: string | null }
+      | undefined;
+  }
+
+  private userRow(id: string): { id: string; name: string; role: string | null } {
+    const row = this.db
+      .prepare("SELECT id, name, role FROM principals WHERE id = ? AND kind = 'user' AND removed_at IS NULL")
+      .get(id) as { id: string; name: string; role: string | null } | undefined;
+    if (!row) throw new ContentFlurryError("CF-DOC001", { what: "person", id });
+    return row;
+  }
+
+  /** The owner is only changed by the owner, and admins only by the owner. */
+  private guardOwner(p: Principal, target: { id: string; role: string | null }, name: string): void {
+    if (target.id === p.id) return;
+    if (target.role === "owner" || (target.role === "admin" && p.role !== "owner"))
+      throw new ContentFlurryError("CF-AUTH003", { name, reason: `only the owner can change ${target.role === "owner" ? "the owner" : "an admin"}` });
+  }
+
+  private checkRole(p: Principal, role: Role | undefined, name: string): void {
+    const allowed: Role[] = ["admin", "editor", "author", "contributor", "viewer"];
+    if (!role || !allowed.includes(role))
+      throw new ContentFlurryError("CF-AUTH003", { name, reason: "that isn't a role people can be given" });
+    if (role === "admin" && p.role !== "owner")
+      throw new ContentFlurryError("CF-AUTH003", { name, reason: "only the owner can make someone an admin" });
   }
 
   /** Change what another principal (usually an agent) may do. Only principals with `principals:manage` can. */

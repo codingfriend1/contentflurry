@@ -29,6 +29,14 @@ export const errorCodes = {
     message: "{principal} is not allowed to {action}.",
     fix: "Ask the site owner for the `{permission}` permission, or use an account that has it.",
   },
+  "CF-AUTH002": {
+    message: "This link has expired or was already used.",
+    fix: "Ask the site owner for a new link.",
+  },
+  "CF-AUTH003": {
+    message: "{name} can't be given that role: {reason}.",
+    fix: "Choose admin, editor, author, contributor or viewer. The owner's role can't be changed here.",
+  },
   "CF-DOC001": {
     message: "No {what} with id {id} was found.",
     fix: "Check the id. It may have been moved to the trash.",

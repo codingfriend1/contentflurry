@@ -39,6 +39,14 @@ label.inline { display:inline-flex; align-items:center; gap:.35rem; font-weight:
 .contrast li::before { display:inline-block; width:1.25rem; font-weight:700; }
 .contrast li.ok::before { content:"✓"; color:var(--ok); }
 .contrast li.low::before { content:"!"; color:var(--danger); }
+.bar .signout { margin-left:auto; display:flex; align-items:center; gap:.5rem; font-size:.9rem; }
+.narrow { max-width:32rem; margin:2rem auto; }
+.people li { display:flex; justify-content:space-between; gap:1rem; flex-wrap:wrap; align-items:flex-start; }
+.row-actions { display:flex; gap:.5rem; flex-wrap:wrap; align-items:center; }
+.row-actions form { display:inline-flex; gap:.35rem; align-items:center; }
+.roles { display:grid; grid-template-columns:max-content 1fr; gap:.25rem 1rem; font-size:.9rem; margin:1rem 0 0; }
+.roles dt { font-weight:600; }
+.roles dd { margin:0; color:var(--muted); }
 .menu table { width:100%; border-collapse:collapse; }
 .menu th { text-align:left; font-size:.85rem; font-weight:600; padding:.25rem .35rem; }
 .menu td { padding:.25rem .35rem; vertical-align:middle; position:relative; }
