@@ -9,6 +9,7 @@ import {
   designCss,
   type Env,
   ensureSecret,
+  fillMediaSizes,
   type Logger,
   loadConfig,
   openDatabase,
@@ -176,6 +177,8 @@ export async function createSite(
         // Drafts must never be indexed or shared onward.
         "X-Robots-Tag": "noindex",
         "Referrer-Policy": "no-referrer",
+        // Only the admin's own device preview may show a draft in a frame.
+        "Content-Security-Policy": `${publicHeaders["Content-Security-Policy"]}; frame-ancestors 'self'`,
       },
     );
   });
@@ -266,9 +269,14 @@ export async function createSite(
     } catch {
       return c.notFound();
     }
-    if (file.filename !== c.req.param("name")) return c.notFound();
-    return c.body(await readFile(file.path), 200, {
-      "Content-Type": file.mime,
+    const name = c.req.param("name");
+    const sized = /^w(\d{2,4})\.webp$/.exec(name);
+    const sizedPath = sized
+      ? broker.mediaSizeFile(mediaPrincipal, c.req.param("id"), Number(sized[1]))
+      : null;
+    if (file.filename !== name && !sizedPath) return c.notFound();
+    return c.body(await readFile(sizedPath ?? file.path), 200, {
+      "Content-Type": sizedPath ? "image/webp" : file.mime,
       // A media id always names the same bytes, so browsers may keep it forever.
       "Cache-Control": "public, max-age=31536000, immutable",
       "X-Content-Type-Options": "nosniff",
@@ -345,6 +353,19 @@ export async function createSite(
   };
   backupIfDue();
   setInterval(backupIfDue, 3_600_000).unref();
+
+  // Smaller copies of images that don't have them yet (older uploads and imports), in the background.
+  if (!options.staticSite) {
+    void fillMediaSizes(broker)
+      .then((count) => {
+        if (count) log.info("Made smaller copies of images", { count });
+      })
+      .catch((err: unknown) =>
+        log.error("Couldn't make smaller copies of images", {
+          error: err instanceof Error ? err.message : String(err),
+        }),
+      );
+  }
 
   return { app, broker, renderer, secret, dataDir, plugins, themes, pluginVersions };
 }

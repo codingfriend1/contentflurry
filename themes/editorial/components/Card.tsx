@@ -27,7 +27,13 @@ export function Card({ ctx, post, counts }: { ctx: RenderContext; post: DocData;
     <article class="card">
       {picture ? (
         <div class="card-media">
-          <img src={picture.url} alt={picture.alt} loading="lazy" />
+          <img
+            src={picture.url}
+            alt={picture.alt}
+            loading="lazy"
+            srcset={picture.srcset || undefined}
+            sizes={picture.srcset ? "(max-width: 40rem) 100vw, 24rem" : undefined}
+          />
         </div>
       ) : null}
       <div class="card-body">

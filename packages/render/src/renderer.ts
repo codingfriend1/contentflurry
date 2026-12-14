@@ -327,7 +327,13 @@ export class Renderer {
     const tags = new Set<string>(["routes", "type:site"]);
     const toData = (doc: Doc) => {
       tags.add(`doc:${doc.id}`);
-      return { id: doc.id, type: doc.type, slug: doc.slug, url: this.urlOf(doc), data: doc.data };
+      return {
+        id: doc.id,
+        type: doc.type,
+        slug: doc.slug,
+        url: this.urlOf(doc),
+        data: this.sized(doc.data, tags) as Doc["data"],
+      };
     };
 
     let layout = "notFound";
@@ -427,6 +433,7 @@ export class Renderer {
               width: m.width,
               height: m.height,
               mime: m.mime,
+              srcset: m.srcset,
             };
           } catch {
             return null;
@@ -501,6 +508,35 @@ export class Renderer {
         ? { publishedAt: (d.publishedAt as string | undefined) ?? null, updatedAt: doc.updatedAt }
         : null,
     };
+  }
+
+  /**
+   * Adds the smaller copies of library images (`srcset`) and their size to rich text image nodes,
+   * so themes can send phones a small file and reserve the image's space.
+   */
+  private sized(value: unknown, tags: Set<string>): unknown {
+    if (Array.isArray(value)) return value.map((v) => this.sized(v, tags));
+    if (!value || typeof value !== "object") return value;
+    const node = value as Record<string, unknown>;
+    const attrs = node.attrs as Record<string, unknown> | undefined;
+    if (node.type === "image" && typeof attrs?.mediaId === "string") {
+      tags.add(`media:${attrs.mediaId}`);
+      try {
+        const m = this.broker.media(renderPrincipal, attrs.mediaId);
+        return {
+          ...node,
+          attrs: {
+            ...attrs,
+            ...(m.srcset ? { srcset: m.srcset } : {}),
+            width: attrs.width ?? m.width,
+            height: attrs.height ?? m.height,
+          },
+        };
+      } catch {
+        return node;
+      }
+    }
+    return Object.fromEntries(Object.entries(node).map(([k, v]) => [k, this.sized(v, tags)]));
   }
 
   /** Every published page with an address, for the sitemap. */

@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { sizedName } from "../media/sizes.ts";
 import { builtInTypes, routeParams, type TypeDef, typeToZod } from "@contentflurry/schema";
 import type { z } from "zod";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
@@ -64,6 +65,10 @@ export interface Media {
   caption: string;
   /** Public URL, e.g. `/media/<id>/photo.jpg`. */
   url: string;
+  /** Widths of the smaller WebP copies, e.g. [480, 960]. Empty until they're made. */
+  widths: number[];
+  /** For `<img srcset>`: the smaller copies and the original, or "" when there are none. */
+  srcset: string;
   createdAt: string;
 }
 
@@ -139,6 +144,7 @@ interface MediaRow {
   alt: string;
   caption: string;
   created_at: string;
+  variants: string | null;
 }
 
 export const maxMediaBytes = 25 * 1024 * 1024;
@@ -656,6 +662,48 @@ export class Broker {
     const m = this.media(p, id);
     if (!this.mediaDir) throw new ContentFlurryError("CF-DOC001", { what: "image", id });
     return { path: join(this.mediaDir, m.id, m.filename), mime: m.mime, filename: m.filename };
+  }
+
+  /** A resized copy's file, or null when this image has no copy at that width. */
+  mediaSizeFile(p: Principal, id: string, width: number): string | null {
+    const m = this.media(p, id);
+    if (!this.mediaDir || !m.widths.includes(width)) return null;
+    return join(this.mediaDir, m.id, sizedName(width));
+  }
+
+  /** Images whose resized copies haven't been tried yet, oldest first. */
+  mediaWithoutSizes(p: Principal, limit = 50): Media[] {
+    this.require(p, "media:write", "make resized copies of images");
+    const rows = this.db
+      .prepare("SELECT id FROM media WHERE variants IS NULL ORDER BY created_at LIMIT ?")
+      .all(limit) as { id: string }[];
+    return rows.map((r) => this.mediaById(r.id));
+  }
+
+  /**
+   * Stores the resized copies of an image (an empty list records that none could be made, so it
+   * isn't tried again), and fills in its size when the upload didn't know it.
+   */
+  setMediaSizes(
+    p: Principal,
+    id: string,
+    input: { width: number; height: number; sizes: { width: number; bytes: Uint8Array }[] },
+  ): Media {
+    this.require(p, "media:write", "make resized copies of images");
+    const m = this.mediaById(id);
+    if (!this.mediaDir) throw new Error("This site has no media folder configured.");
+    const widths: number[] = [];
+    for (const size of input.sizes) {
+      if (!Number.isInteger(size.width) || size.width <= 0) continue;
+      writeFileSync(join(this.mediaDir, m.id, sizedName(size.width)), size.bytes);
+      widths.push(size.width);
+    }
+    this.db
+      .prepare(
+        "UPDATE media SET variants = ?, width = COALESCE(width, ?), height = COALESCE(height, ?) WHERE id = ?",
+      )
+      .run(JSON.stringify(widths), input.width || null, input.height || null, id);
+    return this.mediaById(id);
   }
 
   // ---------- redirects and imports ----------
@@ -1321,6 +1369,13 @@ export class Broker {
     }));
   }
 
+  /** One version's fields, for comparing versions. Needs the same permission as the history. */
+  versionContent(p: Principal, id: string, versionId: string): Data {
+    const row = this.row(id);
+    this.require(p, `content:readDrafts:${row.type}`, `see the history of this ${row.type}`, row.created_by === p.id);
+    return this.versionData(versionId, id);
+  }
+
   query(p: Principal, type: string, options: QueryOptions = {}): Doc[] {
     const def = this.typeDef(type);
     if (options.drafts) this.require(p, `content:readDrafts:${type}`, `see ${type} drafts`);
@@ -1609,9 +1664,10 @@ export class Broker {
 
   private mediaById(id: string): Media {
     const row = this.db
-      .prepare("SELECT id, filename, mime, size, width, height, alt, caption, created_at FROM media WHERE id = ?")
+      .prepare("SELECT id, filename, mime, size, width, height, alt, caption, created_at, variants FROM media WHERE id = ?")
       .get(id) as MediaRow | undefined;
     if (!row) throw new ContentFlurryError("CF-DOC001", { what: "image", id });
+    const widths = row.variants ? (JSON.parse(row.variants) as number[]) : [];
     return {
       id: row.id,
       filename: row.filename,
@@ -1622,6 +1678,14 @@ export class Broker {
       alt: row.alt,
       caption: row.caption,
       url: `/media/${row.id}/${row.filename}`,
+      widths,
+      srcset:
+        widths.length && row.width
+          ? [
+              ...widths.map((w) => `/media/${row.id}/${sizedName(w)} ${w}w`),
+              `/media/${row.id}/${row.filename} ${row.width}w`,
+            ].join(", ")
+          : "",
       createdAt: row.created_at,
     };
   }

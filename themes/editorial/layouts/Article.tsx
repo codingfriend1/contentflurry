@@ -39,6 +39,8 @@ export function Article({ ctx, doc }: LayoutProps) {
           <img
             src={cover.url}
             alt={cover.alt}
+            srcset={cover.srcset || undefined}
+            sizes={cover.srcset ? "(max-width: 48rem) 100vw, 48rem" : undefined}
             width={cover.width ?? undefined}
             height={cover.height ?? undefined}
           />
