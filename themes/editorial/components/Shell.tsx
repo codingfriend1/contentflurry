@@ -107,14 +107,17 @@ export function Shell({ ctx, title, description, children }: DocumentProps) {
                   <NavEntry key={`${i.label}${i.url}`} item={i} path={ctx.path} />
                 ))}
               </ul>
-              <search>
-                <form class="nav-search" method="get" action="/search">
-                  <label class="visually-hidden" for="nav-q">
-                    Search articles
-                  </label>
-                  <input id="nav-q" type="search" name="q" placeholder="Search articles" />
-                </form>
-              </search>
+              {/* An exported site has no server to search with. */}
+              {ctx.static ? null : (
+                <search>
+                  <form class="nav-search" method="get" action="/search">
+                    <label class="visually-hidden" for="nav-q">
+                      Search articles
+                    </label>
+                    <input id="nav-q" type="search" name="q" placeholder="Search articles" />
+                  </form>
+                </search>
+              )}
             </nav>
           </div>
         </header>

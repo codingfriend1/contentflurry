@@ -1,0 +1,120 @@
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { ownerPrincipal } from "@contentflurry/admin";
+import type { Env } from "@contentflurry/core";
+import { ContentFlurryError, type Logger } from "@contentflurry/core";
+import { createSite, publicHeaders } from "@contentflurry/server";
+
+export interface ExportReport {
+  pages: number;
+  files: number;
+  redirects: number;
+  outDir: string;
+}
+
+// Server-only addresses that have no place in a folder of plain files.
+const skip = /^\/(admin|_preview|_p|_cf|search)(\/|$|\?)/;
+
+/**
+ * Write a site as plain files any static host can serve (Cloudflare Pages, Netlify, GitHub Pages,
+ * a plain web server). Pages are found from the sitemap and by following links from the home
+ * page; theme files, fonts and images are copied as pages use them. Redirects (old addresses)
+ * go to `_redirects` and security headers to `_headers`, which many static hosts read.
+ */
+export async function exportSite(
+  siteDir: string,
+  outDir: string,
+  publicUrl: string,
+  env: Env,
+  log: Logger,
+): Promise<ExportReport> {
+  if (!URL.canParse(publicUrl) || !/^https?:$/.test(new URL(publicUrl).protocol)) {
+    throw new ContentFlurryError("CF-CLI002", { url: publicUrl });
+  }
+  const base = new URL(publicUrl).origin;
+  const site = await createSite(siteDir, env, log, { staticSite: true });
+  const out = resolve(outDir);
+  rmSync(out, { recursive: true, force: true });
+  mkdirSync(out, { recursive: true });
+
+  const seen = new Set<string>();
+  const queue = ["/", "/sitemap.xml", "/robots.txt", "/feed.xml"];
+  const redirects = new Map<string, string>();
+  let pages = 0;
+  let files = 0;
+
+  const enqueue = (ref: string) => {
+    let url: URL;
+    try {
+      url = new URL(ref.replaceAll("&amp;", "&"), base);
+    } catch {
+      return;
+    }
+    if (url.origin !== base) return;
+    const path = decodeURI(url.pathname);
+    if (url.search || skip.test(path) || seen.has(path)) return;
+    queue.push(path);
+  };
+
+  // Pages are written as `about.html`, which static hosts (Cloudflare Pages, Netlify) serve at
+  // `/about`, the same address the site uses; `about/index.html` would be served at `/about/`.
+  const fileFor = (path: string, html: boolean) => {
+    const clean = path.replace(/\/+$/, "") || "/";
+    if (!html) return join(out, clean);
+    return clean === "/" ? join(out, "index.html") : join(out, `${clean}.html`);
+  };
+
+  while (queue.length) {
+    const path = queue.shift() as string;
+    if (seen.has(path)) continue;
+    seen.add(path);
+    const res = await site.app.request(new Request(`${base}${encodeURI(path)}`));
+    if (res.status >= 300 && res.status < 400) {
+      const to = res.headers.get("location");
+      if (to) {
+        const target = new URL(to, base);
+        redirects.set(path, target.origin === base ? target.pathname + target.search : target.href);
+        if (target.origin === base) enqueue(target.pathname);
+      }
+      continue;
+    }
+    if (res.status !== 200) {
+      log.warn("Export skipped a page that didn't load", { path, status: res.status });
+      continue;
+    }
+    const type = res.headers.get("content-type") ?? "";
+    const isHtml = type.includes("text/html");
+    const body = new Uint8Array(await res.arrayBuffer());
+    const file = fileFor(path, isHtml);
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, body);
+    if (isHtml) pages++;
+    else files++;
+    if (isHtml || type.includes("css") || type.includes("xml")) {
+      const text = new TextDecoder().decode(body);
+      for (const m of text.matchAll(/\s(?:href|src)="([^"]+)"/g)) enqueue(m[1] as string);
+      for (const m of text.matchAll(/\ssrcset="([^"]+)"/g))
+        for (const part of (m[1] as string).split(",")) enqueue(part.trim().split(/\s+/)[0] ?? "");
+      for (const m of text.matchAll(/url\(\s*['"]?([^'")]+)['"]?\s*\)/g)) enqueue(m[1] as string);
+      for (const m of text.matchAll(/<loc>([^<]+)<\/loc>/g)) enqueue(m[1] as string);
+    }
+  }
+
+  // The not-found page, which static hosts serve for unknown addresses.
+  const missing = await site.app.request(new Request(`${base}/__contentflurry_not_found__`));
+  writeFileSync(join(out, "404.html"), new Uint8Array(await missing.arrayBuffer()));
+
+  // Old addresses the site redirects (imports keep every old WordPress link working).
+  const owner = site.broker.principal(ownerPrincipal);
+  for (const r of site.broker.redirects(owner))
+    if (!redirects.has(r.from)) redirects.set(r.from, r.to);
+  const lines = [...redirects].map(([from, to]) => `${encodeURI(from)} ${to} 301`);
+  writeFileSync(join(out, "_redirects"), lines.length ? `${lines.join("\n")}\n` : "");
+  writeFileSync(
+    join(out, "_headers"),
+    `/*\n${Object.entries(publicHeaders)
+      .map(([k, v]) => `  ${k}: ${v}`)
+      .join("\n")}\n`,
+  );
+  return { pages, files, redirects: redirects.size, outDir: out };
+}

@@ -38,6 +38,11 @@ export interface RenderContext {
   media(id: unknown): MediaData | null;
   /** On the search page (layout `search`): the visitor's words and the matching pages, best first. */
   search?: { query: string; results: SearchResult[] };
+  /**
+   * True when the site is exported as plain files (`contentflurry export`): there's no server, so
+   * leave out the search box and forms.
+   */
+  static: boolean;
 }
 
 export interface SearchResult extends DocData {

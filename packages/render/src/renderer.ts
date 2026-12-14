@@ -126,7 +126,7 @@ const call = (name, args) => {
   return r.value;
 };
 const ctx = Object.freeze({
-  path: input.path, locale: input.locale, now: input.now, site: input.site, search: input.search ?? undefined,
+  path: input.path, locale: input.locale, now: input.now, site: input.site, search: input.search ?? undefined, static: input.static === true,
   query: (type, options) => call("query", { type, options }),
   get: (id) => call("get", { id }),
   bySlug: (type, slug) => call("bySlug", { type, slug }),
@@ -163,6 +163,7 @@ export class Renderer {
   private readonly byTag = new Map<string, Set<string>>();
   private readonly inflight = new Map<string, Promise<RenderResult>>();
 
+  private readonly staticSite: boolean;
   constructor(options: {
     broker: Broker;
     theme: LoadedTheme;
@@ -172,7 +173,13 @@ export class Renderer {
     clock?: () => Date;
     /** Fills `<cf-slot>` markers a theme leaves (plugin fragments). Output is already safe HTML. */
     slots?: SlotFiller;
+    /**
+     * The site is being exported as plain files: there is no server behind it, so themes are told
+     * (`ctx.static`) to leave out search and forms, and plugin slots stay empty.
+     */
+    staticSite?: boolean;
   }) {
+    this.staticSite = options.staticSite ?? false;
     this.slots = options.slots;
     this.broker = options.broker;
     this.theme = options.theme;
@@ -276,6 +283,7 @@ export class Renderer {
     const marker = /<cf-slot name="([a-z][a-z0-9.-]*)"><\/cf-slot>/g;
     const names = new Set([...html.matchAll(marker)].map((m) => m[1] as string));
     if (!names.size) return html;
+    if (this.staticSite) return html.replace(marker, "");
     const filled = new Map<string, string>();
     for (const name of names) {
       const result = this.slots ? await this.slots(name) : { html: "", tags: [] };
@@ -441,6 +449,7 @@ export class Renderer {
         search,
         site: site ? toData(site).data : {},
         now: this.clock().toISOString(),
+        static: this.staticSite,
       },
     });
     const parsed = JSON.parse(out) as { found: boolean; html: string };
