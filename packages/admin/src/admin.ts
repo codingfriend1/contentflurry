@@ -147,6 +147,10 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       chrome
         ? html`<header class="bar">
       <a class="logo" href="/admin"><span class="mark" aria-hidden="true"></span>ContentFlurry</a>
+      ${/* Phones: ☰ slides the sidebar in over the page; a checkbox, so no script is needed. */ ""}
+      <input type="checkbox" id="nav-toggle" class="nav-toggle" aria-label="Menu" />
+      <label for="nav-toggle" class="hamburger" aria-hidden="true"><span class="burger"></span></label>
+      <label for="nav-toggle" class="nav-backdrop" aria-hidden="true"></label>
       <nav aria-label="Admin">
         ${areas().map(
           (a) =>
@@ -165,8 +169,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           <form method="post" action="/admin/logout">${hidden(c)}<button class="link">Sign out</button></form>
         </div>
       </details>
-    </header>
-    ${phoneNav(c.req.path)}`
+    </header>`
         : ""
     }
     <main>${body}</main>
@@ -343,45 +346,6 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           html`<a href="${p.href}" ${path.startsWith(p.href) ? html`aria-current="page"` : ""}>${p.label}</a>`,
       )}
     </div>`;
-  };
-
-  // Phones: a bottom tab bar (Home, Content, Design, More) and, above the page,
-  // a switcher for the current area's sections. Both use <details>, so no scripts.
-  const primaryTabs = new Set(["Home", "Content", "Design"]);
-  const phoneNav = (path: string) => {
-    const current = areaOf(path);
-    const page = current?.pages.find((p) => path.startsWith(p.href));
-    const more = areas().filter((a) => !primaryTabs.has(a.label));
-    const inMore = Boolean(current && !primaryTabs.has(current.label));
-    return html`${
-      // Only where the page is one of the area's sections; edit pages have their own back link.
-      current && current.pages.length > 1 && page
-        ? html`<details class="sections">
-            <summary><span class="muted">${current.label}</span> <strong>${page.label}</strong></summary>
-            <div class="sections-menu" role="group" aria-label="${current.label}">
-              ${current.pages.map((p) => html`<a href="${p.href}" ${p === page ? html`aria-current="page"` : ""}>${p.label}</a>`)}
-            </div>
-          </details>`
-        : ""
-    }
-    <nav class="tabbar" aria-label="Admin">
-      ${areas()
-        .filter((a) => primaryTabs.has(a.label))
-        .map(
-          (a) =>
-            html`<a href="${a.href}" ${a.label === current?.label ? html`aria-current="page"` : ""}>${icon(a.label)}<span>${a.label}</span></a>`,
-        )}
-      <details class="more">
-        <summary ${inMore ? html`aria-current="page"` : ""}>${icon("More")}<span>More</span></summary>
-        <div class="sheet">
-          ${more.map(
-            (a) =>
-              html`<a href="${a.href}" ${a.label === current?.label ? html`aria-current="page"` : ""}>${icon(a.label)}${a.label}</a>`,
-          )}
-          <a class="sheet-viewsite" href="/" target="_blank" rel="noopener">${icon("View site")}View site</a>
-        </div>
-      </details>
-    </nav>`;
   };
 
   const hidden = (c: Context) => html`<input type="hidden" name="_csrf" value="${csrf(c)}" />`;
@@ -1891,7 +1855,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         ${
           split || previewUrl || (live?.slug && def.route)
             ? html`<details class="page-menu">
-          <summary aria-label="Page actions"><span class="burger" aria-hidden="true"></span></summary>
+          <summary aria-label="Page actions">${icon("More")}</summary>
           <div class="page-menu-items">
             ${split ? html`<button form="doc-form" name="_then" value="save">Save draft</button>` : ""}
             ${previewUrl ? html`<a href="${previewUrl}" target="_blank" rel="noopener">Preview draft</a>` : ""}

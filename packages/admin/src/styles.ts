@@ -82,35 +82,23 @@ body:not(:has(> .bar)) main { margin:0 auto; }
 h1 { font-size:1.75rem; letter-spacing:-.02em; margin:.25rem 0 1.25rem; }
 h2 { font-size:1.02rem; margin:0 0 .75rem; }
 .card { background:var(--card); border:1px solid var(--line); border-radius:var(--radius); padding:1.15rem 1.4rem; margin-bottom:1rem; box-shadow:0 1px 2px rgba(40,30,20,.04); }
-/* Phones: a slim top bar, a section switcher, and a bottom tab bar within thumb reach. */
-.sections, .tabbar, .me-link { display:none; }
+/* Phones: a slim top bar; ☰ slides the same sidebar in from the left, over the page. */
+.nav-toggle, .hamburger, .nav-backdrop { display:none; }
 @media (max-width: 50rem) {
-  body:has(> .bar) { padding-left:0; padding-bottom:4.5rem; }
+  body:has(> .bar) { padding-left:0; }
   .bar { position:sticky; top:0; z-index:10; width:auto; height:auto; flex-direction:row; align-items:center; gap:.5rem; padding:.55rem .9rem; border-right:0; border-bottom:1px solid var(--line); overflow:visible; }
+  .nav-toggle { display:block; position:absolute; opacity:0; width:1px; height:1px; }
+  .hamburger { order:-1; display:grid; place-items:center; width:2.6rem; height:2.6rem; margin-left:-.45rem; border-radius:var(--radius-sm); cursor:pointer; }
+  .nav-toggle:focus-visible + .hamburger { outline:3px solid var(--accent); }
   .logo { padding:0; margin-right:auto; }
-  .bar nav { display:none; }
+  .bar nav { position:fixed; top:0; bottom:0; left:0; z-index:40; width:min(82vw, 18rem); padding:1rem .8rem; overflow-y:auto; background:var(--side); border-right:1px solid var(--line); box-shadow:8px 0 30px rgb(0 0 0 / .15); transform:translateX(-105%); transition:transform .2s ease; visibility:hidden; }
+  .nav-toggle:checked ~ nav { transform:none; visibility:visible; }
+  .nav-backdrop { position:fixed; inset:0; z-index:35; background:rgb(0 0 0 / .35); }
+  .nav-toggle:checked ~ .nav-backdrop { display:block; }
+  .bar nav a { padding:.7rem .75rem; }
   .bar .user { display:none; }
   .me-link { display:block; text-decoration:none; border-radius:50%; }
   .me-link[aria-current] .avatar { box-shadow:0 0 0 2px var(--accent); }
-  .sections { display:block; position:relative; margin:.75rem .9rem 0; }
-  .sections summary { list-style:none; display:flex; align-items:center; gap:.4rem; padding:.55rem .8rem; background:var(--card); border:1px solid var(--line-strong); border-radius:var(--radius-sm); cursor:pointer; }
-  .sections summary::-webkit-details-marker { display:none; }
-  .sections summary::after { content:""; margin-left:auto; width:.5rem; height:.5rem; border-right:2px solid var(--muted); border-bottom:2px solid var(--muted); transform:rotate(45deg) translateY(-2px); }
-  .sections[open] summary::after { transform:rotate(-135deg); }
-  .sections-menu { position:absolute; left:0; right:0; top:calc(100% + .3rem); z-index:15; display:flex; flex-direction:column; padding:.3rem; background:var(--card); border:1px solid var(--line-strong); border-radius:var(--radius-sm); box-shadow:0 8px 24px rgb(0 0 0 / .12); }
-  .sections-menu a { padding:.65rem .7rem; border-radius:6px; color:var(--text); text-decoration:none; }
-  .sections-menu a[aria-current] { background:var(--accent-soft); color:var(--accent); font-weight:600; }
-  .tabbar { display:flex; position:fixed; left:0; right:0; bottom:0; z-index:20; background:var(--bg-elevated, var(--card)); border-top:1px solid var(--line); padding:.3rem .3rem calc(.3rem + env(safe-area-inset-bottom)); }
-  .tabbar > a, .tabbar .more > summary { flex:1; display:flex; flex-direction:column; align-items:center; gap:.15rem; padding:.35rem 0; font-size:.72rem; font-weight:600; color:var(--muted); text-decoration:none; border-radius:var(--radius-sm); list-style:none; cursor:pointer; }
-  .tabbar .more { flex:1; display:flex; }
-  .tabbar .more > summary::-webkit-details-marker { display:none; }
-  .tabbar .icon { width:22px; height:22px; }
-  .tabbar [aria-current] { color:var(--accent); }
-  .tabbar .more[open] > summary { color:var(--text); }
-  .sheet { position:fixed; left:.6rem; right:.6rem; bottom:calc(4.4rem + env(safe-area-inset-bottom)); display:flex; flex-direction:column; padding:.4rem; background:var(--card); border:1px solid var(--line-strong); border-radius:14px; box-shadow:0 -8px 30px rgb(0 0 0 / .15); }
-  .sheet a { display:flex; align-items:center; gap:.7rem; padding:.8rem .8rem; border-radius:8px; color:var(--text); text-decoration:none; font-weight:550; }
-  .sheet a[aria-current] { background:var(--accent-soft); color:var(--accent); }
-  .sheet .sheet-viewsite { margin-top:.3rem; border-top:1px solid var(--line); border-radius:0 0 8px 8px; color:var(--muted); }
   main { padding:1.25rem .9rem 3rem; }
 }
 .error { border-color:var(--danger); }
@@ -237,9 +225,6 @@ pre { overflow:auto; max-height:70vh; padding:.75rem; background:var(--line); bo
 .burger, .burger::before, .burger::after { display:block; width:1.1rem; height:2px; border-radius:2px; background:var(--text); position:relative; }
 .burger::before, .burger::after { content:""; position:absolute; left:0; }
 .burger::before { top:-6px; } .burger::after { top:6px; }
-.page-menu[open] .burger { background:transparent; }
-.page-menu[open] .burger::before { top:0; transform:rotate(45deg); }
-.page-menu[open] .burger::after { top:0; transform:rotate(-45deg); }
 .page-menu-items { position:absolute; right:0; top:calc(100% + .35rem); z-index:20; min-width:13rem; display:flex; flex-direction:column; padding:.3rem; background:var(--card); border:1px solid var(--line-strong); border-radius:var(--radius-sm); box-shadow:0 8px 24px rgb(0 0 0 / .12); }
 .page-menu-items > a, .page-menu-items > button, .page-menu-items > label { display:block; width:100%; text-align:left; padding:.7rem .75rem; border:0; border-radius:6px; background:none; color:var(--text); font:inherit; font-weight:550; text-decoration:none; cursor:pointer; }
 .page-menu-items > :hover { background:var(--soft); }
@@ -265,7 +250,7 @@ pre { overflow:auto; max-height:70vh; padding:.75rem; background:var(--line); bo
 body:has(#focus:checked) .page-menu[open] .page-menu-items { display:none; }
 .focus-exit { display:none; }
 body:has(#focus:checked) { padding-left:0; padding-bottom:0; }
-body:has(#focus:checked) .bar, body:has(#focus:checked) .tabbar, body:has(#focus:checked) .sections,
+body:has(#focus:checked) .bar,
 body:has(#focus:checked) .edit-head, body:has(#focus:checked) .side-fields, body:has(#focus:checked) .status-panel { display:none; }
 body:has(#focus:checked) main { max-width:none; }
 body:has(#focus:checked) .editor { grid-template-columns:minmax(0,44rem); justify-content:center; padding-top:2.5rem; }
@@ -278,8 +263,6 @@ body:has(#focus:checked) .focus-exit { display:inline-flex; position:fixed; top:
 /* Phones: writing comes first. No tab bar on edit pages, a toolbar that stays at the top while
    you scroll, bigger buttons spaced apart, and saving at the top and after the text, never over it. */
 @media (max-width: 50rem) {
-  body:has(.editor) { padding-bottom:0; }
-  body:has(.editor) .tabbar { display:none; }
   body:has(.editor) .bar { position:static; }
   .edit-head { align-items:flex-start; flex-wrap:nowrap; margin-bottom:.9rem; }
   .edit-head h1 { font-size:1.45rem; }
