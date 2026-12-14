@@ -7,23 +7,60 @@ import {
 
 interface NavItem {
   label: string;
-  url: string;
+  url?: string;
+  children?: NavItem[];
+}
+
+function navItems(raw: unknown, depth = 0): NavItem[] {
+  if (!Array.isArray(raw) || depth > 1) return [];
+  return raw.flatMap((i: Partial<NavItem>) => {
+    if (typeof i?.label !== "string") return [];
+    const children = navItems(i.children, depth + 1);
+    const item: NavItem = { label: i.label };
+    if (typeof i.url === "string") item.url = i.url;
+    if (children.length) item.children = children;
+    return item.url || item.children ? [item] : [];
+  });
 }
 
 /** The `main` navigation menu if there is one, else the site's pages. */
 function menu(ctx: RenderContext): NavItem[] {
   const nav = ctx.bySlug("navigation", "main");
-  const items =
-    nav && Array.isArray(nav.data.items) ? (nav.data.items as Partial<NavItem>[]) : null;
-  if (items) {
-    return items
-      .filter((i) => typeof i.label === "string" && typeof i.url === "string")
-      .map((i) => ({ label: String(i.label), url: String(i.url) }));
-  }
+  if (nav && Array.isArray(nav.data.items)) return navItems(nav.data.items);
   return ctx
     .query("page", { limit: 8 })
     .filter((p: DocData) => p.url)
     .map((p) => ({ label: String(p.data.title), url: p.url as string }));
+}
+
+/** A dropdown is a <details>: it opens with a click or the keyboard and needs no script. */
+function NavEntry({ item, path }: { item: NavItem; path: string }) {
+  if (item.children) {
+    return (
+      <li class="has-sub">
+        <details>
+          <summary>{item.label}</summary>
+          <ul>
+            {item.url ? (
+              <li>
+                <a href={item.url}>{item.label}</a>
+              </li>
+            ) : null}
+            {item.children.map((c) => (
+              <NavEntry key={`${c.label}${c.url}`} item={c} path={path} />
+            ))}
+          </ul>
+        </details>
+      </li>
+    );
+  }
+  return (
+    <li>
+      <a href={item.url ?? "/"} aria-current={path === item.url ? "page" : undefined}>
+        {item.label}
+      </a>
+    </li>
+  );
 }
 
 export function Shell({ ctx, title, description, children }: DocumentProps) {
@@ -65,11 +102,11 @@ export function Shell({ ctx, title, description, children }: DocumentProps) {
               <span>{siteTitle}</span>
             </a>
             <nav class="site-nav" aria-label="Main">
-              {items.map((i) => (
-                <a key={i.url} href={i.url} aria-current={ctx.path === i.url ? "page" : undefined}>
-                  {i.label}
-                </a>
-              ))}
+              <ul>
+                {items.map((i) => (
+                  <NavEntry key={`${i.label}${i.url}`} item={i} path={ctx.path} />
+                ))}
+              </ul>
             </nav>
           </div>
         </header>
@@ -82,11 +119,13 @@ export function Shell({ ctx, title, description, children }: DocumentProps) {
               {tagline ? <p class="footer-tagline">{tagline}</p> : null}
             </div>
             <nav aria-label="Footer">
-              {items.map((i) => (
-                <a key={i.url} href={i.url}>
-                  {i.label}
-                </a>
-              ))}
+              {items
+                .filter((i) => i.url)
+                .map((i) => (
+                  <a key={i.url} href={i.url ?? "/"}>
+                    {i.label}
+                  </a>
+                ))}
             </nav>
           </div>
           <div class="wrap footer-legal">
