@@ -309,6 +309,17 @@ main:has(> .writer) { max-width:none; padding-top:0; }
 .settings-section .field { margin-bottom:.9rem; }
 .settings-section .field:last-child { margin-bottom:0; }
 .settings-section .stack { display:flex; flex-direction:column; gap:.6rem; align-items:flex-start; }
+/* Fixes for what Ghost users complain about: the open panel never covers Publish (it moves
+   the text aside on wide screens, leaving the button bar in view), and publishing stays one click. */
+@media (min-width: 62rem) {
+  .settings-panel { z-index:7; box-shadow:none; transition:transform .2s ease, visibility .2s; }
+  .settings-toggle:checked ~ .settings-backdrop { display:none; }
+  main:has(.settings-toggle:checked) { padding-right:calc(26rem + 2.5rem); }
+  .settings-toggle:checked ~ .writer-bar .settings-open { background:var(--accent-soft); border-color:var(--accent); color:var(--accent); }
+  .settings-head .button { display:none; }
+  .writer-bar .back, .writer-status { white-space:nowrap; }
+  .settings-toggle:checked ~ .writer-bar .writer-status .muted { display:none; }
+}
 body:has(#focus:checked) .writer-bar, body:has(#focus:checked) .title-input, body:has(#focus:checked) .excerpt-input,
 body:has(#focus:checked) .url-line, body:has(#focus:checked) .sr-only { display:none; }
 body:has(#focus:checked) .writing .rt-toolbar { top:3rem; }
