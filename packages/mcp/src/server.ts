@@ -5,6 +5,8 @@ import {
   docToMarkdown,
   isContentFlurryError,
   markdownToDoc,
+  matchEnd,
+  matchStart,
   type Principal,
   signedToken,
 } from "@contentflurry/core";
@@ -176,6 +178,25 @@ export function createMcpServer(ctx: McpContext): McpServer {
     },
     ({ type, drafts, limit }) =>
       broker.query(agent(), type, { drafts: drafts ?? true, limit: limit ?? 50 }).map(summary),
+    { readOnlyHint: true },
+  );
+
+  tool(
+    "content_search",
+    "Full-text search over published pages and posts, best matches first, with a snippet around each match. " +
+      "Use it to find what the site already says about a topic before drafting or linking.",
+    { query: z.string().min(1).max(200), limit: z.number().int().min(1).max(50).optional() },
+    ({ query, limit }) =>
+      untrusted(
+        JSON.stringify(
+          broker.search(agent(), query, { limit: limit ?? 10 }).map((r) => ({
+            ...summary(r.doc),
+            snippet: r.snippet.replaceAll(matchStart, "**").replaceAll(matchEnd, "**"),
+          })),
+          null,
+          2,
+        ),
+      ),
     { readOnlyHint: true },
   );
 

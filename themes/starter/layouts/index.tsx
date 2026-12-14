@@ -1,4 +1,4 @@
-import { formatDate, type LayoutProps, RichText } from "@contentflurry/theme-sdk";
+import { formatDate, Highlight, type LayoutProps, RichText } from "@contentflurry/theme-sdk";
 import { PostCard } from "../components/PostCard.tsx";
 
 export function Home({ ctx }: LayoutProps) {
@@ -83,6 +83,32 @@ export function NotFound(_: LayoutProps) {
       <p>
         Sorry, there's nothing here. <a href="/">Go to the home page</a>.
       </p>
+    </section>
+  );
+}
+
+export function Search({ ctx }: LayoutProps) {
+  const search = ctx.search ?? { query: "", results: [] };
+  return (
+    <section class="page">
+      <h1>Search</h1>
+      <search>
+        <form method="get" action="/search">
+          <input type="search" name="q" value={search.query} aria-label="Search" />
+          <button type="submit">Search</button>
+        </form>
+      </search>
+      {search.query && !search.results.length ? <p>Nothing found.</p> : null}
+      <ol>
+        {search.results.map((r) => (
+          <li key={r.id}>
+            <a href={r.url ?? "/"}>{String(r.data.title ?? r.data.name ?? "")}</a>
+            <p>
+              <Highlight text={r.snippet} />
+            </p>
+          </li>
+        ))}
+      </ol>
     </section>
   );
 }

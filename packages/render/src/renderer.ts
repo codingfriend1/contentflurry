@@ -126,7 +126,7 @@ const call = (name, args) => {
   return r.value;
 };
 const ctx = Object.freeze({
-  path: input.path, locale: input.locale, now: input.now, site: input.site,
+  path: input.path, locale: input.locale, now: input.now, site: input.site, search: input.search ?? undefined,
   query: (type, options) => call("query", { type, options }),
   get: (id) => call("get", { id }),
   bySlug: (type, slug) => call("bySlug", { type, slug }),
@@ -237,6 +237,18 @@ export class Renderer {
     }
   }
 
+  /** The search page for some words. Never cached: every search is different. */
+  async renderSearch(query: string, locale = this.broker.defaultLocale): Promise<RenderResult> {
+    try {
+      return await this.renderUncached("/search", locale, undefined, this.theme, query);
+    } catch (err) {
+      this.log?.error("Search render failed", {
+        error: err instanceof Error ? err.message : String(err),
+      });
+      return { status: 500, html: errorPage, tags: [] };
+    }
+  }
+
   /** Render a document's latest draft (or live version) as it would look when published. Never cached. */
   async renderPreview(documentId: string): Promise<RenderResult> {
     try {
@@ -287,6 +299,7 @@ export class Renderer {
     locale: string,
     preview?: Doc,
     theme = this.theme,
+    searchFor?: string,
   ): Promise<RenderResult> {
     const tags = new Set<string>(["routes", "type:site"]);
     const toData = (doc: Doc) => {
@@ -298,7 +311,24 @@ export class Renderer {
     let status = 404;
     let doc: ReturnType<typeof toData> | null = null;
     let source: Doc | null = null;
-    if (preview) {
+    let search: {
+      query: string;
+      results: (ReturnType<typeof toData> & { snippet: string })[];
+    } | null = null;
+    if (searchFor !== undefined) {
+      // Results depend on the words, not just the path, so search pages are never cached.
+      const query = searchFor.trim().slice(0, 200);
+      search = {
+        query,
+        results: query
+          ? this.broker
+              .search(renderPrincipal, query, { locale, limit: 30 })
+              .map((r) => ({ ...toData(r.doc), snippet: r.snippet }))
+          : [],
+      };
+      layout = "search";
+      status = 200;
+    } else if (preview) {
       source = preview;
       doc = toData(preview);
       layout = preview.type;
@@ -384,6 +414,7 @@ export class Renderer {
         locale,
         layout,
         doc,
+        search,
         site: site ? toData(site).data : {},
         now: this.clock().toISOString(),
       },

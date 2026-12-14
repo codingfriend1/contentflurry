@@ -120,4 +120,10 @@ export const migrations: readonly string[] = [
   );
   CREATE UNIQUE INDEX plugin_versions_active ON plugin_versions (name) WHERE status = 'active';
   `,
+  `
+  CREATE VIRTUAL TABLE search USING fts5(
+    doc_id UNINDEXED, type UNINDEXED, locale UNINDEXED, title, body,
+    tokenize = 'porter unicode61 remove_diacritics 2'
+  );
+  `,
 ];

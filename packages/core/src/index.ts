@@ -12,6 +12,7 @@ export {
   normalizeInline,
   videoEmbed,
 } from "./content/markdown.ts";
+export { ftsQuery, matchEnd, matchStart, textOf } from "./content/search.ts";
 export type {
   Data,
   Doc,

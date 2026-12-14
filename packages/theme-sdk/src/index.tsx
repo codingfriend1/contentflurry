@@ -36,6 +36,13 @@ export interface RenderContext {
   bySlug(type: string, slug: string): DocData | null;
   /** An image from a media field, e.g. `ctx.media(doc.data.cover)`. */
   media(id: unknown): MediaData | null;
+  /** On the search page (layout `search`): the visitor's words and the matching pages, best first. */
+  search?: { query: string; results: SearchResult[] };
+}
+
+export interface SearchResult extends DocData {
+  /** A few words around the match. Show it with <Highlight text={…} />. */
+  snippet: string;
 }
 
 export interface LayoutProps {
@@ -54,7 +61,7 @@ export interface DocumentProps {
 
 export interface Theme {
   Document: (props: DocumentProps) => VNode;
-  /** By content type, plus `home`, `notFound` and an optional `default` for types without their own layout. */
+  /** By content type, plus `home`, `notFound`, an optional `search` (see `ctx.search`) and an optional `default` for types without their own layout. */
   layouts: Partial<Record<string, Layout>> & { home: Layout; notFound: Layout };
   /** Title for the <title> tag. */
   title?: (doc: DocData | null, ctx: RenderContext) => string;
@@ -362,6 +369,20 @@ export function formatDate(iso: unknown): string {
  * A place plugins can fill, e.g. `<Slot name="footer" />` for a newsletter signup. Core replaces it
  * after rendering with safe HTML from approved plugins; with none, it renders nothing.
  */
+/** A search snippet with its matching words in <mark>. Everything else stays plain, escaped text. */
+export function Highlight({ text }: { text: string }): VNode {
+  const parts = text.split(/(\uE000[^\uE001]*\uE001)/);
+  return h(
+    "span",
+    null,
+    parts.map((part) =>
+      part.startsWith("\uE000")
+        ? h("mark", null, part.slice(1, -1))
+        : part.replace(/[\uE000\uE001]/g, ""),
+    ),
+  );
+}
+
 export function Slot({ name }: { name: string }): VNode<{ name: string }> {
   return h("cf-slot", { name });
 }

@@ -1,6 +1,6 @@
 import { defineTheme } from "@contentflurry/theme-sdk";
 import { Shell } from "./components/Shell.tsx";
-import { Article, Category, Home, NotFound, Page } from "./layouts/index.tsx";
+import { Article, Category, Home, NotFound, Page, Search } from "./layouts/index.tsx";
 
 export default defineTheme({
   Document: Shell,
@@ -12,6 +12,7 @@ export default defineTheme({
     page: Page,
     category: Category,
     tag: Category,
+    search: Search,
   },
   title: (doc, ctx) => {
     const site = String(ctx.site.title ?? "My site");

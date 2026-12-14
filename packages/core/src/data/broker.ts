@@ -5,6 +5,7 @@ import { builtInTypes, routeParams, type TypeDef, typeToZod } from "@contentflur
 import type { z } from "zod";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import type { DatabaseSync } from "./database.ts";
+import { ftsQuery, matchEnd, matchStart, textOf } from "../content/search.ts";
 import { can, type Permission, type Principal } from "./permissions.ts";
 
 export type DocStatus = "draft" | "published" | "published_with_changes" | "archived";
@@ -144,6 +145,8 @@ export class Broker {
     this.types = { ...builtInTypes, ...options.types };
     this.defaultLocale = options.defaultLocale ?? "en";
     this.clock = options.clock ?? (() => new Date());
+    const indexed = this.db.prepare("SELECT count(*) AS n FROM search").get() as { n: number };
+    if (indexed.n === 0) this.indexAll();
   }
 
   /** Called after a change to live content commits, with the cache tags it invalidates. */
@@ -924,8 +927,68 @@ export class Broker {
   }
 
   private emit(type: string, id: string): void {
+    this.index(id);
     // Routes and redirects may have changed too, so path lookups are tagged `routes`.
-    this.emitTags([`doc:${id}`, `type:${type}`, "routes"]);
+    this.emitTags([`doc:${id}`, `type:${type}`, "routes", "search"]);
+  }
+
+  /** Keep a document's search entry in step with its published version (none if it isn't live). */
+  private index(id: string): void {
+    this.db.prepare("DELETE FROM search WHERE doc_id = ?").run(id);
+    const row = this.db
+      .prepare("SELECT type, locale FROM documents WHERE id = ? AND deleted_at IS NULL AND published_version_id IS NOT NULL")
+      .get(id) as { type: string; locale: string } | undefined;
+    const def = row ? this.types[row.type] : undefined;
+    if (!row || !def?.route) return;
+    const doc = this.load(id, "published");
+    const title = String(doc.data[def.title ?? "title"] ?? "");
+    const body = Object.entries(def.fields)
+      .filter(([name, f]) => (f.kind === "text" || f.kind === "richText") && name !== (def.title ?? "title"))
+      .map(([name]) => textOf(doc.data[name]))
+      .join("\n");
+    this.db
+      .prepare("INSERT INTO search (doc_id, type, locale, title, body) VALUES (?, ?, ?, ?, ?)")
+      .run(id, row.type, row.locale, textOf(title), body);
+  }
+
+  /** Index everything published. Runs when the index is empty, e.g. after the upgrade that adds it. */
+  private indexAll(): void {
+    const ids = this.db
+      .prepare("SELECT id FROM documents WHERE deleted_at IS NULL AND published_version_id IS NOT NULL")
+      .all() as { id: string }[];
+    this.tx(() => {
+      for (const { id } of ids) this.index(id);
+    });
+  }
+
+  /**
+   * Search published pages that have an address, best matches first. Each result has a short
+   * snippet with matches between `matchStart` and `matchEnd`. Types the principal can't read, and
+   * private types for agents, are left out rather than refused.
+   */
+  search(
+    p: Principal,
+    input: string,
+    options: { types?: string[]; limit?: number; locale?: string } = {},
+  ): { doc: Doc; snippet: string }[] {
+    const match = ftsQuery(input);
+    if (!match) return [];
+    const types = (options.types ?? Object.keys(this.types)).filter(
+      (t) => this.types[t]?.route && can(p, `content:read:${t}`) && this.agentMaySee(p, t),
+    );
+    if (!types.length) return [];
+    const limit = Math.min(Math.max(options.limit ?? 20, 1), 50);
+    const rows = this.db
+      .prepare(
+        `SELECT doc_id, snippet(search, -1, ?, ?, '…', 24) AS snippet FROM search
+         WHERE search MATCH ? AND locale = ? AND type IN (${types.map(() => "?").join(",")})
+         ORDER BY bm25(search, 0.0, 0.0, 0.0, 10.0, 1.0) LIMIT ${limit}`,
+      )
+      .all(matchStart, matchEnd, match, options.locale ?? this.defaultLocale, ...types) as {
+      doc_id: string;
+      snippet: string;
+    }[];
+    return rows.map((r) => ({ doc: this.load(r.doc_id, "published"), snippet: r.snippet.trim() }));
   }
 
   private emitTags(tags: string[]): void {
