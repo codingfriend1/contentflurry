@@ -1,0 +1,94 @@
+# AGENTS.md — instructions for AI agents building Tessera
+
+This file is for AI coding agents (and humans) working in this repository. Read it fully before your first change.
+
+## Project status
+
+**Design phase.** No code exists yet. The design documents in `docs/design/` are the specification. The first implementation milestone is **M0 — Foundations** in [docs/design/14-roadmap.md](docs/design/14-roadmap.md).
+
+## Read in this order
+
+1. [docs/design/00-vision.md](docs/design/00-vision.md): values (binding) and scope
+2. [docs/design/01-self-critique.md](docs/design/01-self-critique.md): why the design is shaped the way it is
+3. [docs/design/14-roadmap.md](docs/design/14-roadmap.md): milestones and acceptance criteria
+4. [docs/design/02-architecture.md](docs/design/02-architecture.md): processes, trust boundaries, stack
+5. The design doc for the area you're working on
+6. [docs/decisions.md](docs/decisions.md): decisions made since the design was written
+
+## Architectural invariants
+
+Never break these. If a task seems to require breaking one, stop and ask a human.
+
+1. **One path to data.** Only the data broker (`packages/core`) talks to the database. Nothing else imports the database client.
+2. **Permissions are checked in the broker** for every principal (user, agent, plugin, render context). Never only in UI or API handlers.
+3. **Untrusted code is isolated.** Themes run in render workers without filesystem, network, environment or child-process access. Plugins run in the WebAssembly host. Core never loads third-party code into the main process.
+4. **Shared renders have no user.** Shared and segment render contexts never contain user, session or cookie data, enforced at runtime.
+5. **Every render read records cache tags.** No data reaches a render without going through the broker.
+6. **Cache off equals cache on.** Output with the cache disabled must match cached output; the differential suite enforces it.
+7. **Content is structured.** Rich text is stored as ProseMirror JSON, never HTML. Raw HTML exists only in legacy HTML blocks, sanitized on render.
+8. **Plugins never block the core loop.** Plugin failures or timeouts can't prevent saving, publishing or serving pages.
+9. **Agents propose by default.** MCP writes create drafts. Publishing requires an explicit grant.
+10. **No third-party requests by default** from the admin or the public site (fonts, scripts, analytics, update checks).
+11. **Locale-aware from day one.** Documents have a locale; queries and routes take it into account even with one locale.
+12. **All user-facing strings go through i18n.**
+13. **Every error has a code, a plain message and a fix.**
+14. **Runs on one small server.** No required external services (Redis, Postgres, cloud APIs) in MVP.
+
+## Conventions
+
+- TypeScript strict, ESM only, Node.js 24 LTS.
+- Named exports; no default exports except where a framework requires them (config files, plugin and theme entry points).
+- Files and folders in `kebab-case`; types and components in `PascalCase`; functions and variables in `camelCase`.
+- Validate all external input at the boundary (HTTP, IPC, plugin host messages, MCP) with schemas generated from the schema DSL or Zod.
+- Errors: throw `TesseraError` with a registered code (`TSR-<area><number>`), message, fix and optional docs link. Register new codes in `packages/core/src/errors/codes.ts`.
+- Logging: structured, through the core logger; never `console.log` in committed code; never log secrets or personal data.
+- Formatting and linting: Biome. Don't hand-format.
+- Comments explain why, not what.
+
+## Commands
+
+Planned for M0; update this section when they exist.
+
+```bash
+pnpm i                 # install
+pnpm dev               # run the fixture site with hot reload
+pnpm test              # unit + integration
+pnpm test:e2e          # Playwright end to end + accessibility
+pnpm test:security     # sandbox escape, cache leak, authorization matrix
+pnpm bench             # performance budgets
+pnpm typecheck
+pnpm lint
+pnpm build
+```
+
+## How to do a task
+
+1. Find the milestone item in the roadmap and the design doc section it belongs to.
+2. If the docs are ambiguous or wrong, propose a doc change first (small PR or a note in the PR description), then implement.
+3. Write a failing test that captures the acceptance criterion.
+4. Make the smallest change that passes it. Prefer boring code.
+5. Run `pnpm typecheck && pnpm lint && pnpm test`, plus e2e, security or bench suites when your area is covered by them.
+6. Update docs and the changelog if behavior or public APIs changed. Record any design decision in `docs/decisions.md`.
+7. Keep pull requests small (aim for under 400 changed lines, excluding generated files and fixtures), with a description of what, why, and how it was verified.
+
+## Definition of done
+
+See [docs/design/13-quality.md](docs/design/13-quality.md#definition-of-done-for-any-change).
+
+## Ask a human before
+
+- Adding a runtime dependency (include: what it replaces, size, maintenance, license).
+- Changing anything in the invariants list, the permission vocabulary, or the security model.
+- Changing a public API (plugin SDK, theme SDK, REST, MCP, CLI) in a breaking way.
+- Choosing a license, name, or anything listed under Open decisions in the roadmap.
+- Deleting data in migrations or changing backup/restore behavior.
+
+## Security-sensitive areas
+
+Changes here need a human reviewer: data broker, auth, plugin host, render worker, sanitizer, uploads, outbound requests, MCP permission filtering, audit log, backups.
+
+## Working with the design docs
+
+- The docs describe intent. Code is the truth once it exists; when they disagree, fix one of them in the same PR.
+- Don't add features that aren't in the current milestone without recording why in `docs/decisions.md`.
+- Use the self-critique format (original, problem, revision) when you find a design flaw.

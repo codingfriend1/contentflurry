@@ -1,0 +1,43 @@
+# Tessera (working name)
+
+An open-source publishing platform that keeps what made WordPress win (you own it, it installs in minutes, it runs on cheap hosting, non-developers can run a site) and rebuilds everything underneath:
+
+- **Structured content** stored as typed data, not HTML blobs
+- **Sandboxed plugins and themes** with permissions you can read before installing
+- **Static-site speed for dynamic sites** through cache tags, segments and per-user holes
+- **A calm admin** where nothing goes live by accident and previews match the real site
+- **AI agents as accountable users** that propose changes for human approval through MCP
+- **Runs on one small server** with SQLite; a CDN is optional
+
+## Status
+
+Design phase. The design documents are the specification for an MVP. No code yet.
+
+## Design documents
+
+| Doc | What it covers |
+|---|---|
+| [00 Vision](docs/design/00-vision.md) | Values, personas, scope, success measures |
+| [01 Self-critique](docs/design/01-self-critique.md) | What the first ideas got wrong and how the design changed |
+| [02 Architecture](docs/design/02-architecture.md) | Processes, trust boundaries, stack, request flows |
+| [03 Content model](docs/design/03-content-model.md) | Schema DSL, storage, rich text, lifecycle, query API, migrations |
+| [04 Rendering](docs/design/04-rendering.md) | Routes, render contexts, holes, segments, cache tags, previews |
+| [05 Themes](docs/design/05-themes.md) | Tokens, components, overrides, blocks, islands, starter theme |
+| [06 Plugins](docs/design/06-plugins.md) | Manifest, permissions, runtime, events, fragments, routes, DX |
+| [07 Admin UX](docs/design/07-admin-ux.md) | Information architecture, editor, lists, media, design, health |
+| [08 Security & privacy](docs/design/08-security-privacy.md) | Threat model, auth, web security, uploads, SSRF, audit, privacy |
+| [09 AI](docs/design/09-ai.md) | Agent accounts, MCP tools, prompt-injection defenses, spec-first plugins |
+| [10 API & integrations](docs/design/10-api-integrations.md) | REST, webhooks, email, SEO, search, export, future commerce |
+| [11 Operations](docs/design/11-operations.md) | Install, deploy, updates, backups, observability, CLI |
+| [12 WordPress migration](docs/design/12-wordpress-migration.md) | Importer, mapping, redirects, plugin equivalents |
+| [13 Quality](docs/design/13-quality.md) | Test layers, performance budgets, definition of done |
+| [14 Roadmap](docs/design/14-roadmap.md) | MVP milestones with acceptance criteria, phases, risks, open decisions |
+| [Decision log](docs/decisions.md) | Decisions and their reasons |
+
+## For AI agents
+
+Start with [AGENTS.md](AGENTS.md).
+
+## License
+
+Not yet chosen. See [open decisions](docs/design/14-roadmap.md#open-decisions).

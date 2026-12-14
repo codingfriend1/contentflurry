@@ -1,0 +1,85 @@
+# 10 — API, SEO and integrations
+
+## REST API
+
+- Base path `/api/v1`. JSON only. An OpenAPI 3.1 document is generated per site from the schema at `/api/v1/openapi.json`, so clients and agents get exact types.
+- **Authentication:** session cookie + CSRF token (admin SPA), or `Authorization: Bearer <token>` (API tokens and agent tokens).
+- **Public read access:** published content of types marked `api: { public: true }` can be read without a token (off by default). CORS origins configurable.
+
+### Endpoints (MVP)
+
+| Method & path | Purpose |
+|---|---|
+| `GET /content/{type}` | List with filters (`?filter[publishedAt][gte]=…`), sort, `include`, cursor pagination |
+| `GET /content/{type}/{id}` | One document (`?version=draft|published|<id>`) |
+| `POST /content/{type}` | Create draft |
+| `PATCH /content/{type}/{id}` | Update draft (requires `If-Match` with the base version for optimistic locking) |
+| `POST /content/{type}/{id}/publish` | Publish (optional `at` for scheduling) |
+| `POST /content/{type}/{id}/unpublish` | Unpublish |
+| `DELETE /content/{type}/{id}` | Move to trash |
+| `GET /content/{type}/{id}/versions` | Version history |
+| `GET /singletons/{name}` / `PATCH` / `POST …/publish` | Singletons |
+| `GET /media`, `POST /media`, `PATCH /media/{id}` | Media |
+| `GET /search?q=` | Full-text search across public types |
+| `GET /schema` | Content schema (JSON Schema) |
+| `GET /me` | Current principal and capabilities |
+| `/users`, `/roles`, `/tokens`, `/agents`, `/plugins`, `/health`, `/jobs`, `/audit` | Admin resources |
+
+### Conventions
+
+- Errors: `{ "error": { "code": "TSR-C004", "message": "…", "fix": "…", "field": "slug", "docs": "…" } }` with correct HTTP status codes.
+- `ETag` on every resource; `If-None-Match` for cheap revalidation.
+- Rate limits per token, with `RateLimit-*` headers.
+- Dates in ISO 8601 UTC.
+- Versioning: breaking changes only in a new major path (`/api/v2`), with the old version kept for at least 12 months.
+
+## Webhooks
+
+- Configured in Settings → Integrations: URL, events (`content.published:post`, `media.uploaded`, …), and a secret.
+- Payloads signed with HMAC-SHA256 (`Tessera-Signature` header with timestamp to prevent replay).
+- Delivery through the job queue with exponential backoff (up to 24 hours), a delivery log with request/response, and manual redelivery.
+- SSRF protections apply ([08-security-privacy.md](08-security-privacy.md#outbound-requests-ssrf)).
+
+## Email
+
+- Adapter interface; MVP ships SMTP (`TESSERA_SMTP_URL`). Provider adapters (Postmark, SES, Resend) come through plugins with `net:` permissions.
+- Core emails: invites, password reset, magic links, sign-in alerts, scheduled publish failures, backup failures. Templates are themeable and translatable.
+- Without email configured, invites produce copyable links and the admin says clearly that email is off.
+
+## SEO (built in, not a plugin)
+
+- **Per document:** SEO title, meta description, canonical override, noindex toggle, share image, with a live preview of search result and social cards.
+- **Defaults:** title template (`%title% · %site%`), default share image, per-type rules.
+- **Generated:** `<title>`, meta description, canonical, Open Graph and Twitter/X card tags, `hreflang` when multilingual, JSON-LD structured data (Article, WebPage, Person, Organization, BreadcrumbList; types can map fields to schema.org properties in config).
+- **Sitemaps:** `/sitemap.xml` index with per-type sitemaps, `lastmod` from publish times, excluding noindex documents.
+- **Feeds:** RSS/Atom for posts and per category.
+- **Redirects:** automatic on URL changes, manual management, 410 for intentionally removed content, import from CSV.
+- **robots.txt** managed in settings; staging environments default to `noindex` everywhere.
+- **llms.txt** generated from public content (optional, on by default), listing key pages with summaries.
+- **Checks** in the publish panel and a site-wide SEO report in Site health (missing descriptions, duplicate titles, orphaned pages, broken internal links).
+
+## Search
+
+- SQLite FTS5 index of extracted plain text from published documents (title boosted), with locale-aware tokenization where available.
+- `/search` route in the theme and `GET /api/v1/search`.
+- Plugins can add searchable text via `search.document` and later provide alternative backends (Meilisearch, Typesense) through an adapter.
+- Phase 2: semantic search with `sqlite-vec` using owner-configured embeddings.
+
+## Forms
+
+- MVP: forms are provided by the `contact-form` example plugin to prove the plugin model.
+- Phase 2: a core form builder (fields from the same schema DSL, submissions as a non-publishable type, spam protection without third-party CAPTCHAs: honeypot, timing, rate limits, optional proof-of-work).
+
+## Import and export
+
+- `tessera export`: one archive with the database snapshot, media files, `tessera.config.ts`, theme and plugin references, and a JSON export of all content (one file per document, readable without Tessera).
+- `tessera import`: restore an export into an empty site.
+- Per-type JSON and CSV export from the admin (selected rows or all).
+- WordPress import: see [12-wordpress-migration.md](12-wordpress-migration.md).
+
+## Future integrations (designed for, not in MVP)
+
+- **Commerce:** product, variant, price, inventory and order types; cart holes and segment pricing; checkout as origin routes; payment providers as plugins with `net:` permissions. Money handling stays in a trusted core module, not in plugins.
+- **Memberships:** member segment, gated content variants, payment through the same commerce core.
+- **Newsletters:** post-to-email using the email adapter and a subscriber type.
+- **Multisite / multi-tenant:** one process serving many sites, each with its own database file; designed so the data broker is always scoped to one site.

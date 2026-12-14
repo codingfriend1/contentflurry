@@ -1,0 +1,115 @@
+# 14 — MVP scope, milestones and roadmap
+
+## MVP in one paragraph
+
+A single-node publishing platform on SQLite that a small publication or business can install in minutes, import from WordPress, edit calmly (drafts of live pages, preview, schedule, history), style without code (tokens, navigation), extend with sandboxed plugins, and let AI agents draft content through MCP for human approval, all with built-in SEO, caching, backups and a fully accessible admin.
+
+## Not in MVP
+
+Real-time collaboration, change sets, comments, the form builder (a plugin covers contact forms), translation UI (storage is locale-ready), Postgres, multiple app nodes, edge-side holes, the plugin registry, visual schema editor, visual theme builder, custom plugin admin UI, commerce, memberships, newsletters, multisite, single binary, built-in AI assistance.
+
+## Milestones
+
+Each milestone ends with a working, demoable system. Acceptance criteria are written so an agent can verify them.
+
+### M0 — Foundations
+- pnpm monorepo with the package layout from [02-architecture.md](02-architecture.md#repository-layout); TypeScript strict; Biome; Vitest; Playwright; Turborepo; CI on GitHub Actions.
+- `tessera` CLI skeleton with `dev`, `build`, `start`, `doctor`.
+- Config loading and validation for `tessera.config.ts`; environment variable handling; structured logging; error code system.
+
+**Accept when:** `pnpm i && pnpm test && pnpm build` pass in CI on Linux and macOS; `tessera doctor` reports a valid fixture config; an invalid config produces an error with a code and a fix.
+
+### M1 — Content core
+- Schema DSL → types, JSON Schema, Drizzle tables, indexes; snapshot-based migrations (additive automatic, destructive blocked without a migration file).
+- Data broker with the query API, principals and permissions; documents, versions, drafts, publish, unpublish, trash, restore; references and "where used"; routes and auto-redirects; FTS5 search; job queue with scheduled publishing.
+- Better Auth: Owner setup, passwords, passkeys, sessions; default roles.
+- REST API for content, singletons, schema, me; OpenAPI generation.
+- Audit log.
+
+**Accept when:** integration tests cover the full lifecycle; property tests for migrations and queries pass; the authorization matrix passes for all default roles; scheduled publishing works with a fake clock.
+
+### M2 — Rendering
+- Render worker pool with Node permission model (including the escape spike; decide fallback if needed and record in the decision log).
+- Routes, layouts, shared/segment/personal contexts, holes, islands, assets; cache with tags, coalescing, stale-while-revalidate; previews with signed links.
+- Starter theme, first pass (blog layouts).
+- Core routes: sitemap, feeds, robots, llms.txt, security.txt; SEO head tags and JSON-LD.
+- One CDN adapter.
+
+**Accept when:** differential cache tests pass over 1,000 random edit sequences; multi-user identity tests pass; theme sandbox escape tests pass; cached TTFB and uncached render budgets met on the benchmark.
+
+### M3 — Admin shell and content lists
+- Admin SPA on the design system; IA from [07-admin-ux.md](07-admin-ux.md#information-architecture); role-aware Home; command palette; notifications center; keyboard shortcuts.
+- Content lists: columns, filters, saved views, inline and bulk edit, bulk actions.
+- Settings: General, SEO, Search, Email, API tokens; Users and roles with invites and "view as".
+
+**Accept when:** e2e tests for list, filter, saved views, bulk edit and invites pass; axe shows zero serious violations on every screen; keyboard-only script completes "find a post and change its category".
+
+### M4 — Editor and media
+- Tiptap/ProseMirror editor with core blocks, Markdown shortcuts, slash menu, outline; theme blocks rendered through the server; fields panel generated from schema.
+- Autosave, optimistic locking with presence, publish panel with checks, scheduling, undo publish, history with compare and restore (whole or per field), live preview with widths.
+- Media library: upload, variants, focal point, alt text, folders, tags, usage, replace, duplicates; EXIF location stripping.
+
+**Accept when:** e2e "write, preview, schedule, publish, undo" passes; "edit a published page without changing the live site until publish" passes; sanitizer fuzzing passes; image pipeline produces AVIF/WebP/JPEG variants within budget.
+
+### M5 — Plugins
+- Extism plugin host with permissions → host functions, limits, pooling; manifest validation; events and filters catalog; ordering; fragments; routes; jobs; KV; own types and `extends`; settings screens; lifecycle including permission diffs on update and uninstall choices.
+- Plugin SDK, Node dev shim, `tessera new plugin`, `plugin build`, `plugin test` with parity.
+- Example plugins: reading-time, contact-form, webhook-notifier.
+
+**Accept when:** the sandbox escape suite passes; parity tests pass for all examples; a failing or slow plugin never blocks save, publish or page serving (tested); install and update screens show permissions in plain language.
+
+### M6 — Themes and design
+- Tokens pipeline (DTCG → CSS variables, types, admin schema); Design screen with live preview and contrast enforcement; navigation editor; homepage setting; click-to-edit from the site.
+- Overrides with prop compatibility checks; `tessera theme check` and `snapshot`.
+- Starter theme complete: blog, business sections, portfolio; light/dark; RTL-ready.
+
+**Accept when:** starter theme meets every budget and gets Lighthouse 100 for performance and accessibility on fixture pages; changing a token previews live and publishes as a draft; an incompatible override fails the build with a clear message.
+
+### M7 — AI and integrations
+- Agent principals, tokens, rate limits, anomaly pause; MCP server with the MVP tools; Markdown ↔ rich text conversion; untrusted content marking; Review list in the admin.
+- Webhooks with signing, retries and delivery log; SMTP email.
+
+**Accept when:** an agent using an MCP client can query content, create a draft with blocks and media, and get a preview link, but cannot publish without the explicit grant (tested); prompt-injection fixtures in content don't widen what the agent can do; webhook deliveries are signed and retried.
+
+### M8 — Migration, operations and launch
+- WordPress WXR importer with plan, mapping review, background job, report, redirects.
+- Backups, restore, export, import; admin-driven updates with smoke check and automatic rollback; setup wizard with setup token; Docker image; `create-tessera`.
+- Docs for every MVP guide; `llms.txt` for docs.
+
+**Accept when:** golden import fixtures meet fidelity targets; 1,000-post import under 10 minutes on the benchmark machine; backup → restore round trip passes; a person new to the project goes from `npx create-tessera` to a published post in under 5 minutes in a usability test.
+
+## Phase 2 (after MVP)
+
+Real-time collaboration (Yjs) and suggestion mode; change sets; comments; form builder; translation UI; Postgres adapter and multi-node; edge holes and segment variation at the CDN; plugin registry with signing, provenance and permission display; custom plugin admin UI in sandboxed iframes; visual schema editor and managed schema mode; built-in AI assistance (bring your own provider); board and calendar views; client mode and white-labeling; single binary; semantic search; privacy-respecting analytics; WordPress REST import and agent-assisted plugin porting.
+
+## Phase 3
+
+Commerce core (products, carts, checkout, payments via plugins); memberships; newsletters; multi-tenant hosting; visual theme builder; spec-based plugin regeneration with canary rollout; registry licensing and payouts; edge read replicas.
+
+## Risks
+
+| Risk | Likelihood | Impact | Mitigation |
+|---|---|---|---|
+| Scope creep delays MVP | High | High | Strict milestone acceptance criteria; "not in MVP" list; decision log for any addition |
+| Node permission model insufficient for render isolation | Medium | High | M2 spike first; fallback to QuickJS-in-WebAssembly rendering with heavier caching |
+| QuickJS plugin performance too slow | Medium | Medium | Plugins off the hot path; Rust/Go PDKs; pooling; budgets in CI |
+| SQLite write contention on busy sites | Low | Medium | Single write queue, WAL, batched autosaves; Postgres in Phase 2 |
+| Editor complexity (ProseMirror) eats the schedule | High | High | Use Tiptap's MIT core; limit MVP blocks; strong e2e coverage |
+| Non-developers blocked by code-defined schema | High | Medium | Starter configs cover common sites; visual schema editor early in Phase 2 |
+| Adoption: WordPress ecosystem gravity | High | High | Excellent importer, plugin equivalents guide, agent-assisted porting, hosting partnerships |
+| AI-written code in this repo lowers quality | Medium | High | Invariants, tests at every layer, human review on security-sensitive areas, small PRs |
+| Maintainer bandwidth | High | High | Narrow MVP; clear docs so agents and contributors can work independently |
+| License choice deters contributors or hosts | Medium | Medium | Decide before first public release (below) |
+
+## Open decisions
+
+These need the project owner's call. Each has a recommendation.
+
+| Decision | Options | Recommendation |
+|---|---|---|
+| **Name** | Tessera (working name) or another | Pick before public launch; check trademarks and package names |
+| **Core license** | MIT/Apache-2.0 (maximum adoption; allows closed forks); GPL-3.0 (WordPress-like); AGPL-3.0 (closed SaaS forks must share changes) | AGPL-3.0 for core, Apache-2.0 for SDKs, starter theme and example plugins so extension authors can choose any license |
+| **Governance** | Single maintainer; foundation later; company-backed | Single maintainer with a public roadmap and decision log at first |
+| **Sustainability** | Hosted offering; paid support; registry fees; sponsorship | Decide after MVP; keep self-hosting first-class regardless (V1, V2) |
+| **CDN adapter for MVP** | Cloudflare or Fastly | Cloudflare for reach; confirm in M2 that purge-by-tag is available on the plans target users have |
+| **Admin framework** | React (chosen) vs Preact compat | Keep React for React Aria and ecosystem |
