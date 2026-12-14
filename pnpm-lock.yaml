@@ -213,6 +213,15 @@ importers:
         specifier: workspace:*
         version: link:../../../packages/plugin-sdk
 
+  experiments/cloudflare:
+    dependencies:
+      '@jitl/quickjs-wasmfile-release-sync':
+        specifier: 0.32.0
+        version: 0.32.0
+      quickjs-emscripten-core:
+        specifier: 0.32.0
+        version: 0.32.0
+
   packages/admin:
     dependencies:
       '@contentflurry/core':

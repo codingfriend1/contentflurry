@@ -10,6 +10,11 @@ function read(pkg: string, file: string): string {
 
 let cache: Record<string, string> | undefined;
 
+/** For hosts with no filesystem (Cloudflare Workers): the same files, read ahead of time. */
+export function provideVendorModules(modules: Record<string, string>): void {
+  cache = modules;
+}
+
 /** The only bare imports theme code may use. Read by trusted core code, then handed to the sandbox. */
 export function vendorModules(): Record<string, string> {
   cache ??= {

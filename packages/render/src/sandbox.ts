@@ -20,6 +20,12 @@ export interface SandboxLimits {
 export type HostCall = (name: string, args: unknown) => unknown;
 
 let wasm: Promise<QuickJSWASMModule> | undefined;
+
+/** For hosts that can't load WebAssembly from a file (Cloudflare Workers): an engine made there. */
+export function provideEngine(engine: Promise<QuickJSWASMModule>): void {
+  wasm = engine;
+}
+
 export function loadEngine(): Promise<QuickJSWASMModule> {
   wasm ??= newQuickJSWASMModuleFromVariant(import("@jitl/quickjs-wasmfile-release-sync"));
   return wasm;
