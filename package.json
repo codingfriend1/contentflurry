@@ -14,7 +14,8 @@
     "format": "biome check --write .",
     "build": "pnpm typecheck",
     "site:doctor": "node packages/cli/src/bin.ts doctor packages/testing/fixtures/basic-site",
-    "build:extension": "node scripts/build-extension.ts"
+    "build:extension": "node scripts/build-extension.ts",
+    "contentflurry": "node packages/cli/src/bin.ts"
   },
   "devDependencies": {
     "@anthropic-ai/mcpb": "2.1.2",

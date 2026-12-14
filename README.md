@@ -22,6 +22,8 @@ pnpm build:extension
 
 Then double-click `dist/contentflurry.mcpb` (or drag it into Claude's window) and choose a site folder. Ask Claude something like "What can you do with my ContentFlurry site?" or "Draft a blog post about our opening hours". Claude replies with a private preview link; nothing goes live until it's published.
 
+Have a WordPress site? Ask Claude to "import my WordPress site". It opens the admin's Import page, which copies in your posts, pages, categories, tags and images through WordPress's public API. Old addresses keep working: they redirect to the new ones. From a terminal, run `pnpm contentflurry import https://example.com path/to/site`.
+
 ## Develop
 
 ```bash

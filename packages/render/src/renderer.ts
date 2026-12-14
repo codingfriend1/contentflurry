@@ -214,6 +214,12 @@ export class Renderer {
         doc = toData(match.doc);
         layout = match.doc.type;
         status = 200;
+      } else if (path.length > 1 && path.endsWith("/")) {
+        // Old sites often used a trailing slash; send it to the address without one.
+        const bare = path.replace(/\/+$/, "");
+        if (this.broker.resolvePath(renderPrincipal, bare, locale).kind !== "none") {
+          return { status: 301, location: bare, tags: [...tags] };
+        }
       }
     }
     const site = this.broker.query(renderPrincipal, "site", { limit: 1, locale })[0];

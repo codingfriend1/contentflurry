@@ -55,6 +55,26 @@ describe("admin", () => {
     expect(fresh.status).toBe(401);
   });
 
+  it("lands on the page a sign-in link names, but only inside the admin", async () => {
+    const to = async (next: string) => {
+      const link = new URL(createLoginLink("s", "http://localhost", Date.now(), next));
+      return (await app.request(link.pathname + link.search)).headers.get("location");
+    };
+    expect(await to("/admin/import")).toBe("/admin/import");
+    expect(await to("https://evil.example/admin")).toBe("/admin");
+    expect(await to("//evil.example")).toBe("/admin");
+    expect(await to("/admin/../x")).toBe("/admin");
+  });
+
+  it("shows the import form and reports bad addresses plainly", async () => {
+    const page = await get("/admin/import");
+    expect(page.text).toContain("Import from WordPress");
+    expect(page.text).toContain('name="_csrf"');
+    const res = await post("/admin/import", { url: "http://127.0.0.1/", publish: "1" });
+    expect(res.status).toBe(400);
+    expect(await res.text()).toContain("private network");
+  });
+
   it("rejects an expired or reused sign-in link", async () => {
     const link = new URL(createLoginLink("s", "http://localhost", Date.now() - 11 * 60_000));
     expect((await app.request(link.pathname + link.search)).status).toBe(403);

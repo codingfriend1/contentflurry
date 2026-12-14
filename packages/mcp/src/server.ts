@@ -11,6 +11,9 @@ import {
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 
+export const adminPages = ["home", "import"] as const;
+export type AdminPage = (typeof adminPages)[number];
+
 export interface McpContext {
   broker: Broker;
   /** Base URL of the running site, e.g. http://localhost:4321 */
@@ -19,7 +22,8 @@ export interface McpContext {
   /** The agent this connection acts as. Re-read on every call so new grants apply at once. */
   agent: Principal;
   /** Opens the admin in the owner's browser without the sign-in token passing through the model. */
-  openAdmin?: () => Promise<string>;
+  /** Opens an admin page in the owner's browser, signed in. */
+  openAdmin?: (page: AdminPage) => Promise<string>;
   clock?: () => number;
 }
 
@@ -239,9 +243,10 @@ export function createMcpServer(ctx: McpContext): McpServer {
     const open = ctx.openAdmin;
     tool(
       "open_admin",
-      "Open the site's admin in the owner's browser, already signed in, so they can review and publish.",
-      {},
-      async () => open(),
+      "Open the site's admin in the owner's browser, already signed in. Page `home` is for reviewing and publishing; " +
+        "`import` copies in an existing WordPress site (posts, pages, images) when the owner gives its address.",
+      { page: z.enum(adminPages).optional() },
+      async ({ page }) => open(page ?? "home"),
     );
   }
 

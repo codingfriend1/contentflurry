@@ -107,6 +107,12 @@ describe("Renderer with the starter theme", () => {
     );
   });
 
+  it("sends a trailing slash to the address without one", async () => {
+    publish("page", { title: "About", slug: "about" });
+    expect(await renderer.render("/about/")).toMatchObject({ status: 301, location: "/about" });
+    expect((await renderer.render("/nothing/")).status).toBe(404);
+  });
+
   it("returns 404 and redirects", async () => {
     const p = publish("post", { title: "Old", slug: "old" });
     const d = broker.updateDraft(owner, p.id, { slug: "new" }, { baseVersionId: p.versionId });

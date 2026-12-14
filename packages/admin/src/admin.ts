@@ -10,6 +10,7 @@ import {
   sign,
   signedToken,
 } from "@contentflurry/core";
+import { type ImportReport, importWordPress } from "@contentflurry/import-wordpress";
 import type { FieldDef, TypeDef } from "@contentflurry/schema";
 import type { Context, Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
@@ -40,10 +41,21 @@ export interface AdminOptions {
 
 type Html = ReturnType<typeof html>;
 
-export function createLoginLink(secret: string, siteUrl: string, now = Date.now()): string {
+/** A one-time sign-in link. `next` is an admin path to land on, such as `/admin/import`. */
+export function createLoginLink(
+  secret: string,
+  siteUrl: string,
+  now = Date.now(),
+  next = "/admin",
+): string {
   const nonce = sign(secret, `nonce:${now}:${Math.random()}`).slice(0, 16);
-  return `${siteUrl}/admin/login?n=${nonce}&t=${signedToken(secret, "login", nonce, now + loginMinutes * 60_000)}`;
+  const link = `${siteUrl}/admin/login?n=${nonce}&t=${signedToken(secret, "login", nonce, now + loginMinutes * 60_000)}`;
+  return next === "/admin" ? link : `${link}&next=${encodeURIComponent(next)}`;
 }
+
+// Only admin pages, so a crafted link can't send a signed-in owner somewhere else.
+const safeNext = (next: string | undefined) =>
+  next && /^\/admin(\/[\w-]+)*$/.test(next) ? next : "/admin";
 
 export function mountAdmin(app: Hono, options: AdminOptions): void {
   const { broker, secret } = options;
@@ -74,6 +86,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         ${Object.entries(broker.types)
           .filter(([, d]) => d.kind === "collection")
           .map(([t]) => html`<a href="/admin/content/${t}">${label(t)}</a>`)}
+        <a href="/admin/import">Import</a>
         <a href="/admin/claude">Claude</a>
         <a href="/admin/activity">Activity</a>
         <a href="/" target="_blank" rel="noopener">View site</a>
@@ -139,7 +152,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         maxAge: sessionDays * 86_400,
       },
     );
-    return c.redirect("/admin");
+    return c.redirect(safeNext(c.req.query("next")));
   });
 
   // Everything below needs the owner's session; every change also needs the CSRF token and a same-origin request.
@@ -328,6 +341,53 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       chosen.map((t) => `content:publish:${t}`),
     );
     return c.redirect("/admin/claude");
+  });
+
+  const importForm = (c: Context, url = "") => html`<section class="card">
+      <form method="post" action="/admin/import">
+        ${hidden(c)}
+        <label for="url">Address of your WordPress site</label>
+        <input id="url" name="url" type="url" required placeholder="https://example.com" value="${url}" />
+        <label class="check"><input type="checkbox" name="publish" value="1" checked /> Publish what's published on the old site</label>
+        <p class="muted">Copies posts, pages, categories, tags, images and the site title through WordPress's public API.
+          Old addresses keep working: they redirect to the new ones. Running it again only adds what's new.
+          It can take a minute for a large site.</p>
+        <button class="primary">Import</button>
+      </form>
+    </section>`;
+
+  app.get("/admin/import", (c) =>
+    page(c, "Import", html`<h1>Import from WordPress</h1>${importForm(c)}`),
+  );
+
+  app.post("/admin/import", async (c) => {
+    const body = formData(c);
+    const url = String(body.url ?? "");
+    let report: ImportReport;
+    try {
+      report = await importWordPress(broker, owner(), url, { publish: body.publish === "1" });
+    } catch (err) {
+      return fail(c, err);
+    }
+    const rows = (["posts", "pages", "categories", "tags", "images"] as const).map((k) => {
+      const n = report.counts[k];
+      return html`<li><span>${label(k)}</span><span class="muted">${n.created} added${n.alreadyImported ? `, ${n.alreadyImported} already here` : ""}${n.failed ? `, ${n.failed} failed` : ""}</span></li>`;
+    });
+    return page(
+      c,
+      "Import finished",
+      html`<h1>Imported ${report.site.title || report.site.url}</h1>
+        <section class="card">
+          <ul class="list">${rows}</ul>
+          <p>${report.published} items published. ${report.redirects} old addresses now redirect to the new ones.</p>
+          <p><a href="/" target="_blank" rel="noopener">View your site</a> · <a href="/admin">Review drafts</a></p>
+        </section>
+        ${
+          report.notes.length
+            ? html`<section class="card"><h2>Worth knowing</h2><ul>${report.notes.map((n) => html`<li>${n}</li>`)}</ul></section>`
+            : ""
+        }`,
+    );
   });
 
   app.get("/admin/activity", (c) =>

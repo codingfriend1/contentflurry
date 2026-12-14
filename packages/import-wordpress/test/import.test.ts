@@ -1,0 +1,231 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Broker, openDatabase, type Principal } from "@contentflurry/core";
+import { beforeEach, describe, expect, it } from "vitest";
+import { type Fetcher, importWordPress } from "../src/index.ts";
+
+const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", role: "owner" };
+const jpeg = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
+const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 4]);
+const site = "https://old.example";
+
+/** A tiny WordPress site, served the way its REST API answers. */
+function fakeWordPress(extraPost = false): { fetcher: Fetcher; requests: string[] } {
+  const posts = [
+    {
+      id: 10,
+      slug: "on-grace",
+      link: `${site}/articles/on-grace/`,
+      title: { rendered: "On grace &amp; truth" },
+      content: {
+        rendered: `<p>See <a href="${site}/about/">about</a> and <a href="${site}/articles/on-peace/#top">peace</a>.</p>
+          <p><img src="${site}/wp-content/uploads/2024/01/coin-300x200.jpg" alt="Coin"></p>
+          <p><img src="${site}/wp-content/uploads/extra.png" alt="Extra"></p>`,
+      },
+      excerpt: { rendered: "<p>About grace [&hellip;]</p>" },
+      date_gmt: "2024-03-04T05:06:07",
+      featured_media: 50,
+      categories: [2],
+      tags: [3],
+    },
+    {
+      id: 11,
+      slug: "on-peace",
+      link: `${site}/articles/on-peace/`,
+      title: { rendered: "On peace" },
+      content: { rendered: "<p>Peace.</p>" },
+      excerpt: { rendered: "" },
+      date_gmt: "2024-03-05T00:00:00",
+      featured_media: 0,
+      categories: [2],
+      tags: [],
+    },
+  ];
+  if (extraPost) {
+    posts.push({
+      ...posts[1],
+      id: 12,
+      slug: "on-hope",
+      link: `${site}/articles/on-hope/`,
+      title: { rendered: "On hope" },
+    } as (typeof posts)[number]);
+  }
+  const routes: Record<string, unknown> = {
+    "/wp-json/": {
+      name: "Old &amp; Gold",
+      description: "A blog",
+      namespaces: ["oembed/1.0", "wp/v2"],
+    },
+    "/wp-json/wp/v2/categories": [
+      {
+        id: 2,
+        slug: "faith",
+        name: "Faith",
+        description: "",
+        link: `${site}/articles/category/faith/`,
+      },
+    ],
+    "/wp-json/wp/v2/tags": [{ id: 3, slug: "hope", name: "Hope", link: `${site}/tag/hope/` }],
+    "/wp-json/wp/v2/pages": [
+      {
+        id: 20,
+        slug: "about",
+        link: `${site}/about/`,
+        title: { rendered: "About" },
+        content: { rendered: "<p>Hi</p>" },
+        excerpt: { rendered: "" },
+        parent: 0,
+      },
+    ],
+    "/wp-json/wp/v2/posts": posts,
+    "/wp-json/wp/v2/media": [
+      {
+        id: 50,
+        source_url: `${site}/wp-content/uploads/2024/01/coin.jpg`,
+        mime_type: "image/jpeg",
+        alt_text: "A coin",
+        media_details: {
+          width: 900,
+          height: 600,
+          sizes: { medium: { source_url: `${site}/wp-content/uploads/2024/01/coin-300x200.jpg` } },
+        },
+      },
+      { id: 51, source_url: `${site}/wp-content/uploads/talk.mp3`, mime_type: "audio/mpeg" },
+    ],
+  };
+  const files: Record<string, Uint8Array> = {
+    "/wp-content/uploads/2024/01/coin.jpg": jpeg,
+    "/wp-content/uploads/extra.png": png,
+  };
+  const requests: string[] = [];
+  const fetcher: Fetcher = async (raw) => {
+    requests.push(raw);
+    const url = new URL(raw);
+    const headers = new Headers({ "x-wp-totalpages": "1" });
+    if (url.pathname in routes) {
+      return {
+        url: raw,
+        status: 200,
+        headers,
+        bytes: new TextEncoder().encode(JSON.stringify(routes[url.pathname])),
+      };
+    }
+    const file = files[url.pathname];
+    return file
+      ? { url: raw, status: 200, headers, bytes: file }
+      : { url: raw, status: 404, headers, bytes: new Uint8Array() };
+  };
+  return { fetcher, requests };
+}
+
+let broker: Broker;
+beforeEach(() => {
+  broker = new Broker({
+    db: openDatabase(":memory:"),
+    mediaDir: mkdtempSync(join(tmpdir(), "cf-import-")),
+  });
+});
+
+describe("WordPress import", () => {
+  it("copies posts, pages, terms, images and the site title, and publishes them", async () => {
+    const { fetcher } = fakeWordPress();
+    const report = await importWordPress(broker, owner, "old.example/", { fetcher, publish: true });
+    expect(report.site).toEqual({ title: "Old & Gold", tagline: "A blog", url: site });
+    expect(report.counts.posts.created).toBe(2);
+    expect(report.counts.pages.created).toBe(1);
+    expect(report.counts.categories.created).toBe(1);
+    expect(report.counts.tags.created).toBe(1);
+    expect(report.counts.images.created).toBe(2);
+    expect(report.notes.some((n) => n.includes("1 non-image file"))).toBe(true);
+
+    const post = broker.bySlug(owner, "post", "on-grace");
+    expect(post?.status).toBe("published");
+    expect(post?.data).toMatchObject({
+      title: "On grace & truth",
+      excerpt: "About grace",
+      publishedAt: "2024-03-04T05:06:07Z",
+    });
+    const cover = broker.media(owner, String(post?.data.cover));
+    expect(cover).toMatchObject({ alt: "A coin", width: 900, height: 600, mime: "image/jpeg" });
+    expect(post?.data.categories).toEqual([broker.bySlug(owner, "category", "faith")?.id]);
+    expect(post?.data.tags).toEqual([broker.bySlug(owner, "tag", "hope")?.id]);
+
+    // Links and images in content point at the new site.
+    const body = JSON.stringify(post?.data.body);
+    expect(body).toContain('"href":"/about"');
+    expect(body).toContain('"href":"/blog/on-peace#top"');
+    expect(body).toContain(`"src":"${cover.url}"`);
+    expect(body).toMatch(/"src":"\/media\/[0-9a-f-]{36}\/extra\.png"/);
+
+    expect(broker.query(owner, "site", { limit: 1 })[0]?.data).toEqual({
+      title: "Old & Gold",
+      tagline: "A blog",
+    });
+  });
+
+  it("keeps old addresses working", async () => {
+    const { fetcher } = fakeWordPress();
+    await importWordPress(broker, owner, site, { fetcher, publish: true });
+    const cover = broker.media(owner, String(broker.bySlug(owner, "post", "on-grace")?.data.cover));
+    expect(broker.resolvePath(owner, "/articles/on-grace/")).toEqual({
+      kind: "redirect",
+      to: "/blog/on-grace",
+      status: 301,
+    });
+    expect(broker.resolvePath(owner, "/about/")).toEqual({
+      kind: "redirect",
+      to: "/about",
+      status: 301,
+    });
+    expect(broker.resolvePath(owner, "/articles/category/faith/")).toEqual({
+      kind: "redirect",
+      to: "/category/faith",
+      status: 301,
+    });
+    expect(broker.resolvePath(owner, "/wp-content/uploads/2024/01/coin-300x200.jpg")).toEqual({
+      kind: "redirect",
+      to: cover.url,
+      status: 301,
+    });
+    expect(broker.resolvePath(owner, "/about").kind).toBe("document");
+  });
+
+  it("can run again: only new items are added", async () => {
+    await importWordPress(broker, owner, site, { fetcher: fakeWordPress().fetcher, publish: true });
+    const { fetcher, requests } = fakeWordPress(true);
+    const again = await importWordPress(broker, owner, site, { fetcher, publish: true });
+    expect(again.counts.posts).toEqual({ created: 1, alreadyImported: 2, failed: 0 });
+    expect(again.counts.images.created).toBe(0);
+    // Images imported before aren't downloaded again.
+    expect(requests.some((r) => r.endsWith("coin.jpg"))).toBe(false);
+    expect(broker.query(owner, "post", { limit: 10 })).toHaveLength(3);
+  });
+
+  it("leaves everything as drafts when asked", async () => {
+    const report = await importWordPress(broker, owner, site, { fetcher: fakeWordPress().fetcher });
+    expect(report.published).toBe(0);
+    expect(broker.query(owner, "post", { limit: 10 })).toHaveLength(0);
+    expect(broker.query(owner, "post", { drafts: true, limit: 10 })).toHaveLength(2);
+    expect(report.notes.some((n) => n.includes("arrived as drafts"))).toBe(true);
+  });
+
+  it("says plainly when a site isn't WordPress", async () => {
+    const fetcher: Fetcher = async (url) => ({
+      url,
+      status: 200,
+      headers: new Headers(),
+      bytes: new TextEncoder().encode("<html>"),
+    });
+    await expect(
+      importWordPress(broker, owner, "https://not-wp.example", { fetcher }),
+    ).rejects.toThrow(/didn't answer like a WordPress site/);
+  });
+
+  it("needs permission to write content", async () => {
+    const agent: Principal = { id: "agent:x", kind: "agent", name: "Agent" };
+    await expect(
+      importWordPress(broker, agent, site, { fetcher: fakeWordPress().fetcher }),
+    ).rejects.toThrow(/not allowed/);
+  });
+});

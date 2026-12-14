@@ -75,6 +75,18 @@ export const errorCodes = {
     message: "A redirect from {from} to {to} can't be saved: {reason}.",
     fix: "Use paths on this site that start with a single /, and don't redirect a path to itself.",
   },
+  "CF-IMP001": {
+    message: "{url} can't be imported: {reason}.",
+    fix: "Use the public address of the WordPress site, like https://example.com.",
+  },
+  "CF-IMP002": {
+    message: "{url} didn't answer like a WordPress site: {reason}.",
+    fix: "Check that the site is online and that its REST API at /wp-json/ isn't turned off by a security plugin.",
+  },
+  "CF-IMP003": {
+    message: "{url} is larger than the {max} MB the importer accepts.",
+    fix: "Skip this file, or make it smaller on the old site and run the import again.",
+  },
 } as const satisfies Record<string, { message: string; fix: string }>;
 
 export type ErrorCode = keyof typeof errorCodes;

@@ -86,9 +86,10 @@ export async function startDesktop(
     secret: site.secret,
     agent: { id: desktopAgentId, kind: "agent", name: "Claude (desktop app)" },
     // The sign-in link goes straight to the browser; the model never sees it.
-    openAdmin: async () => {
-      open(createLoginLink(site.secret, siteUrl));
-      return `Opened the admin at ${siteUrl}/admin in the owner's browser.`;
+    openAdmin: async (page) => {
+      const path = page === "home" ? "/admin" : `/admin/${page}`;
+      open(createLoginLink(site.secret, siteUrl, Date.now(), path));
+      return `Opened ${siteUrl}${path} in the owner's browser.`;
     },
   });
   await mcp.connect(transport);
