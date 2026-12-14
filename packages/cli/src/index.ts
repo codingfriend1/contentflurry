@@ -14,6 +14,7 @@ import { exportSite } from "./export.ts";
 import { t } from "./messages.ts";
 
 export { compareVersions, runDoctor } from "./doctor.ts";
+export { type ExportReport, exportSite } from "./export.ts";
 
 const label = { pass: "checkPassed", warn: "checkWarned", fail: "checkFailed" } as const;
 

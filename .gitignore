@@ -8,3 +8,4 @@ dist/
 .turbo/
 coverage/
 build/
+website/dist

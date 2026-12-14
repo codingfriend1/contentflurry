@@ -1,0 +1,29 @@
+---
+title: Writing and publishing
+section: Use your site
+order: 5
+summary: Drafts, previews, scheduling, versions and the editor.
+---
+Open **Content** in the admin to see your posts, pages, categories and any types you've added. Search a list, filter it by status, select several items to publish or unpublish at once, and use **Load more** to see older items.
+
+## The editor
+
+Posts and pages open in a three-tab editor:
+
+- **Write**: the title and the body. The body is a visual editor with headings, lists, quotes, links, images, tables, embeds and footnotes. Press **Focus** next to the body to hide everything else.
+- **Details**: the address (slug), excerpt, cover image, categories, tags and any other fields.
+- **Publish**: the status, publishing now or on a schedule, and the version history.
+
+Prefer Markdown? Choose **Edit as Markdown instead** under the body.
+
+## Drafts and previews
+
+Saving never changes the live site. Each save makes a new draft version. **Preview draft** opens the real site with your draft in place, and you can click around it: every page shows the draft until you choose **Leave preview**. That also works for things that aren't a page of their own, like a menu.
+
+## Publish or schedule
+
+**Publish** makes the draft live. **Schedule** picks a date and time to publish it, in your own time zone. If you edit a scheduled item before then, your changes go live with it. If someone without publishing rights (like Claude, by default) edits it, the schedule is cancelled, so nothing goes live unreviewed.
+
+## Versions
+
+Every save is a version. **Publish → History** lists them with who made each one. Restore any version as a new draft, then publish it. The site keeps the last 30 versions of each document, and never deletes the live one, the current draft, or a scheduled one.

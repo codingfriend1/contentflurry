@@ -1,0 +1,35 @@
+---
+title: Import from WordPress
+section: Use your site
+order: 6
+summary: Copy a WordPress site in, keeping every old link working.
+---
+The importer reads any WordPress site's public API, so you don't need a plugin or a WordPress login.
+
+## In the admin
+
+Go to **Settings → Import from WordPress**, enter the site's address, and choose whether to publish what's imported or keep it as drafts. Or ask Claude to "import my WordPress site".
+
+## From a terminal
+
+```bash
+pnpm contentflurry import https://example.com ~/my-site
+pnpm contentflurry import https://example.com ~/my-site --drafts
+```
+
+## What comes across
+
+- Posts, pages, categories and tags, with their dates and addresses.
+- Images, in every size WordPress made, stored in your site.
+- Formatting, turned into structured content: headings, lists, quotes, tables, video embeds and footnotes.
+- Old addresses: each one redirects to the new address, including image addresses and links with a trailing slash. WordPress's feed and search addresses keep working too.
+
+Scripts, forms and hidden elements are left out, and the import report lists anything it couldn't bring across. You can run the import again: items already imported are updated, not copied twice.
+
+## Check the result
+
+**Settings → Compare with old site** shows an old page and its new version side by side, so you can check them quickly.
+
+## Your menu
+
+If your WordPress theme built the menu into its own code, WordPress doesn't expose it, so it isn't imported. Set it up under **Design → Menus** instead.
