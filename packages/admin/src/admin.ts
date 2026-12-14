@@ -306,6 +306,13 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     });
   action("/admin/publish/:id", (id) => broker.publish(owner(), id));
   action("/admin/unpublish/:id", (id) => broker.unpublish(owner(), id));
+  // The time comes from a datetime-local field, which has no time zone: it's the owner's local
+  // time, and the site runs on the owner's computer.
+  action("/admin/schedule/:id", (id, c) => {
+    const at = formData(c).publish_at;
+    broker.schedulePublish(owner(), id, new Date(typeof at === "string" ? at : ""));
+  });
+  action("/admin/unschedule/:id", (id) => broker.cancelSchedule(owner(), id));
   action("/admin/discard/:id", (id) => broker.discardDraft(owner(), id));
   action("/admin/restore/:id/:version", (id, c) =>
     broker.restoreVersion(owner(), id, c.req.param("version") as string),
@@ -688,6 +695,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
 
   function editor(c: Context, type: string, def: TypeDef, doc: Doc | null): Html {
     const history = doc ? broker.history(owner(), doc.id) : [];
+    const schedule = doc ? broker.scheduleOf(owner(), doc.id) : null;
     const live = doc?.publishedVersionId ? broker.get(owner(), doc.id) : null;
     const previewUrl = doc
       ? `/_preview/${doc.id}?token=${signedToken(secret, "preview", doc.id, now() + 86_400_000)}`
@@ -717,6 +725,18 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
               <h2>Status</h2>
               <div class="stack">
                 ${doc.draftVersionId ? button(c, `/admin/publish/${doc.id}`, "Publish draft", "primary") : ""}
+                ${
+                  schedule
+                    ? html`<p>Publishes on its own at <strong>${localTime(schedule.publishAt)}</strong>, unless the draft changes before then.</p>
+                      ${button(c, `/admin/unschedule/${doc.id}`, "Cancel scheduled publish")}`
+                    : doc.draftVersionId
+                      ? html`<form method="post" action="/admin/schedule/${doc.id}" class="schedule">
+                          ${hidden(c)}
+                          <label>Publish later <input type="datetime-local" name="publish_at" required /></label>
+                          <button>Schedule</button>
+                        </form>`
+                      : ""
+                }
                 ${doc.draftVersionId && doc.publishedVersionId ? button(c, `/admin/discard/${doc.id}`, "Discard changes") : ""}
                 ${doc.publishedVersionId ? button(c, `/admin/unpublish/${doc.id}`, "Unpublish") : ""}
                 ${button(c, `/admin/trash/${doc.id}`, "Move to trash", "danger")}
@@ -832,3 +852,5 @@ const who = (id: string) =>
         ? "ContentFlurry"
         : id;
 const when = (iso: string) => iso.replace("T", " ").slice(0, 16);
+const localTime = (iso: string) =>
+  new Date(iso).toLocaleString("en", { dateStyle: "medium", timeStyle: "short" });

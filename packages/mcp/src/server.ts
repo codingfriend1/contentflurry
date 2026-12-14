@@ -282,6 +282,22 @@ export function createMcpServer(ctx: McpContext): McpServer {
     ({ id }) => summary(broker.publish(agent(), id)),
   );
 
+  tool(
+    "content_schedule",
+    "Schedule a draft to publish at a future time (ISO 8601 with a time zone, e.g. 2026-12-20T09:00:00-05:00), " +
+      "or pass `at: null` to cancel. Needs the same permission as publishing. The draft as it is now is what goes live: " +
+      "if it's edited before then, the scheduled publish is skipped.",
+    { id: z.string(), at: z.iso.datetime({ offset: true }).nullable() },
+    ({ id, at }) => {
+      if (at === null) {
+        broker.cancelSchedule(agent(), id);
+        return { id, scheduled: null };
+      }
+      const s = broker.schedulePublish(agent(), id, new Date(at));
+      return { id, scheduled: s.publishAt };
+    },
+  );
+
   if (ctx.themes) {
     const themes = ctx.themes;
     tool(

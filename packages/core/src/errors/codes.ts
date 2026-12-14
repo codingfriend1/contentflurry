@@ -59,6 +59,10 @@ export const errorCodes = {
     message: "There are no unpublished changes to {action}.",
     fix: "Edit the document first.",
   },
+  "CF-DOC008": {
+    message: "{when} isn't a time in the future.",
+    fix: "Pick a date and time that hasn't passed yet, or publish now instead.",
+  },
   "CF-QRY001": {
     message: "The field `{field}` on {type} can't be filtered or sorted because it isn't indexed.",
     fix: "Add `indexed: true` to the field in contentflurry.config.ts.",

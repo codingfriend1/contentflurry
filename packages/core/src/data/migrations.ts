@@ -126,4 +126,14 @@ export const migrations: readonly string[] = [
     tokenize = 'porter unicode61 remove_diacritics 2'
   );
   `,
+  `
+  CREATE TABLE schedules (
+    document_id TEXT PRIMARY KEY REFERENCES documents (id) ON DELETE CASCADE,
+    version_id TEXT NOT NULL,
+    publish_at TEXT NOT NULL,
+    created_by TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  );
+  CREATE INDEX schedules_due ON schedules (publish_at);
+  `,
 ];

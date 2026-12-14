@@ -93,6 +93,25 @@ describe("admin", () => {
     expect(broker.get(ownerPrincipal, d.id).status).toBe("published");
   });
 
+  it("schedules a draft to publish later and cancels it", async () => {
+    const d = broker.createDraft(ownerPrincipal, "post", { title: "Later", slug: "later" });
+    expect((await get(`/admin/edit/${d.id}`)).text).toContain('name="publish_at"');
+    const at = new Date(Date.now() + 3_600_000);
+    const local = new Date(at.getTime() - at.getTimezoneOffset() * 60_000)
+      .toISOString()
+      .slice(0, 16);
+    expect((await post(`/admin/schedule/${d.id}`, { publish_at: local })).status).toBe(302);
+    expect(broker.scheduleOf(ownerPrincipal, d.id)?.publishAt.slice(0, 16)).toBe(
+      at.toISOString().slice(0, 16),
+    );
+    expect((await get(`/admin/edit/${d.id}`)).text).toContain("Cancel scheduled publish");
+    await post(`/admin/unschedule/${d.id}`, {});
+    expect(broker.scheduleOf(ownerPrincipal, d.id)).toBeNull();
+    expect((await post(`/admin/schedule/${d.id}`, { publish_at: "2000-01-01T00:00" })).status).toBe(
+      400,
+    );
+  });
+
   it("creates, edits with Markdown, and rolls back", async () => {
     const created = await post("/admin/save/post", {
       _id: "",
