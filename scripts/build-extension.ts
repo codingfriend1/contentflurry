@@ -68,7 +68,7 @@ function transpileDir(dir: string): void {
       delete pkg.devDependencies;
       writeFileSync(full, `${JSON.stringify(pkg, null, 2)}\n`);
     }
-    // .tsx files are themes: the sandbox compiles them from source, so they stay as they are.
+    // .tsx files are theme code (the theme SDK's included): the sandbox compiles them from source.
   }
 }
 transpileDir(join(server, "src"));
@@ -77,6 +77,9 @@ writeFileSync(
   `${JSON.stringify({ name: "contentflurry-desktop", private: true, type: "module" }, null, 2)}\n`,
 );
 for (const pkg of readdirSync(join(server, "node_modules/@contentflurry"))) {
+  // Themes are source the sandbox compiles itself, .ts files included: compiling them here would
+  // break their imports (a theme's `./data.ts` would become data.js).
+  if (pkg.startsWith("theme-") && pkg !== "theme-sdk") continue;
   transpileDir(join(server, "node_modules/@contentflurry", pkg));
 }
 
