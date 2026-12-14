@@ -65,6 +65,29 @@ beforeEach(async () => {
 });
 
 describe("admin", () => {
+  it("uses the public https address behind a host's proxy", async () => {
+    const proxied = new Hono();
+    mountAdmin(proxied, {
+      broker,
+      secret: "s",
+      agentId: agent.id,
+      publicUrl: "https://example.com",
+    });
+    // The proxy talks plain http to the app; the browser saw https://example.com.
+    const link = new URL(createLoginLink("s", "https://example.com"));
+    const res = await proxied.request(`http://internal:3000${link.pathname}${link.search}`);
+    expect(res.headers.get("set-cookie")).toMatch(/; Secure/);
+    const signedInCookie = res.headers.get("set-cookie")?.split(";")[0] ?? "";
+    const invite = await proxied.request("http://internal:3000/admin/people", {
+      headers: { cookie: signedInCookie },
+    });
+    expect(invite.status).toBe(200);
+    // Locally (no public address) the cookie stays usable over http.
+    expect(
+      (await app.request(new URL(createLoginLink("s", "http://localhost")).pathname)).status,
+    ).toBeLessThan(500);
+  });
+
   it("invites an editor who can publish but can't manage people or Claude", async () => {
     const invite = await (
       await post("/admin/people/invite", { name: "sam@example.com", role: "editor" })

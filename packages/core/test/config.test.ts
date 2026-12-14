@@ -48,6 +48,12 @@ describe("readEnv", () => {
     expect(readEnv({})).toMatchObject({ port: 4321, dataDir: "./data", logLevel: "info" });
   });
 
+  it("takes the port a host gives in PORT, and where to listen", () => {
+    expect(readEnv({ PORT: "3000" })).toMatchObject({ port: 3000, host: "127.0.0.1" });
+    expect(readEnv({ PORT: "3000", CONTENTFLURRY_PORT: "8080" }).port).toBe(8080);
+    expect(readEnv({ CONTENTFLURRY_HOST: "0.0.0.0" }).host).toBe("0.0.0.0");
+  });
+
   it.each([
     ["CONTENTFLURRY_PORT", "abc"],
     ["CONTENTFLURRY_PORT", "70000"],

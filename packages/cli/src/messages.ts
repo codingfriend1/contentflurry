@@ -6,6 +6,7 @@ export const messages = {
 Commands:
   doctor   Check Node.js, your config, environment and data folder
   dev      Start the development server
+  start    Run the site in production (listens on CONTENTFLURRY_HOST and PORT, no sign-in link printed)
   import   Copy a WordPress site in: contentflurry import <address> [site-folder] [--drafts]
   export   Write the site as plain files for a static host: contentflurry export <public-address> [site-folder] [--out dist]
   setup-link  Print a one-time link to sign in as the owner and add a passkey (also for a lost passkey)
@@ -16,6 +17,10 @@ Commands:
   doctorAllGood: "Everything looks good.",
   doctorProblems: "{count} problem(s) found. Fix them and run `contentflurry doctor` again.",
   devRunning: "Your site is running at {url}. Press Ctrl+C to stop.",
+  startRunning:
+    "ContentFlurry is listening on {address} for {url}. Run `contentflurry setup-link` to sign in.",
+  startNoUrl:
+    "an unset public address (set CONTENTFLURRY_PUBLIC_URL to your https:// address so passkeys and links work)",
   devAdmin: "Sign in to the admin (link works once, for 10 minutes): {link}",
   devSetup:
     "You have no passkey yet: open the link above to add one, so you can sign in without the terminal or Claude.",

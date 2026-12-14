@@ -32,6 +32,8 @@ export interface Site {
   plugins: PluginHost;
   themes: SiteThemes;
   pluginVersions: SitePlugins;
+  /** The public address from CONTENTFLURRY_PUBLIC_URL or the config, if either is set. */
+  publicUrl: string | undefined;
 }
 
 const previewCss = `.cf-preview-bar{position:sticky;top:0;z-index:2147483647;display:flex;gap:.75rem;justify-content:center;align-items:center;flex-wrap:wrap;padding:.5rem 1rem;background:#2f6f5e;color:#fff;font:14px/1.4 system-ui,sans-serif;text-align:center}.cf-preview-bar a{color:#fff;font-weight:600;text-decoration:underline}`;
@@ -123,7 +125,8 @@ export async function createSite(
   themes.attach(renderer);
 
   // The site's own address, for absolute links in feeds and head tags: the configured one, else this request's.
-  const origin = (c: Context) => config.site.url ?? new URL(c.req.url).origin;
+  const publicUrl = env.publicUrl ?? config.site.url;
+  const origin = (c: Context) => publicUrl ?? new URL(c.req.url).origin;
   const withOrigin = (text: string, c: Context) => text.replaceAll(originMarker, origin(c));
 
   const previewHref = (id: string, token: string, path: string) =>
@@ -191,6 +194,7 @@ export async function createSite(
     pluginHasFolder: (name) => pluginVersions.hasFolder(name),
     themes,
     site: { render: (path) => renderer.render(path), css: () => renderer.css },
+    publicUrl,
   });
   // Plugin routes: forms on the site post here. Only same-site posts, small bodies and a few a minute
   // per visitor; the plugin gets the form fields and nothing about the visitor.
@@ -367,7 +371,7 @@ export async function createSite(
       );
   }
 
-  return { app, broker, renderer, secret, dataDir, plugins, themes, pluginVersions };
+  return { app, broker, renderer, secret, dataDir, plugins, themes, pluginVersions, publicUrl };
 }
 
 const escapeHtml = (s: string) =>

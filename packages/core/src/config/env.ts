@@ -6,13 +6,16 @@ export interface Env {
   dataDir: string;
   publicUrl: string | undefined;
   port: number;
+  /** Where `start` listens: 127.0.0.1 by default; hosts that proxy to the app usually need 0.0.0.0. */
+  host: string;
   logLevel: LogLevel;
 }
 
 const logLevels: readonly LogLevel[] = ["debug", "info", "warn", "error"];
 
 export function readEnv(source: Record<string, string | undefined>): Env {
-  const port = Number(source.CONTENTFLURRY_PORT ?? "4321");
+  // Most hosts (Hostinger, Render, Railway, Heroku-style) give the port in PORT.
+  const port = Number(source.CONTENTFLURRY_PORT ?? source.PORT ?? "4321");
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
     throw new ContentFlurryError("CF-ENV001", {
       name: "CONTENTFLURRY_PORT",
@@ -38,6 +41,7 @@ export function readEnv(source: Record<string, string | undefined>): Env {
     dataDir: source.CONTENTFLURRY_DATA_DIR ?? "./data",
     publicUrl,
     port,
+    host: source.CONTENTFLURRY_HOST ?? "127.0.0.1",
     logLevel,
   };
 }
