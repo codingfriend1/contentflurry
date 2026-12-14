@@ -129,4 +129,8 @@ pre { overflow:auto; max-height:70vh; padding:.75rem; background:var(--line); bo
 .rt-content .cf-footnotes { border-top:1px solid var(--line); margin-top:1.5rem; font-size:.9rem; }
 .rt-content [data-cf-footnote-body]::before { content:"[" attr(data-label) "] "; font-weight:600; }
 .rt-content .cf-footnote-ref { color:var(--accent); }
+.attention li { align-items:center; }
+.facts { display:grid; grid-template-columns:max-content 1fr; gap:.35rem 1rem; margin:0; }
+.facts dt { font-weight:600; }
+.facts dd { margin:0; }
 `;

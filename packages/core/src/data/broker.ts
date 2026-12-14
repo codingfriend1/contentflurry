@@ -1376,6 +1376,56 @@ export class Broker {
     return { docs: rows.map((r) => this.load(r.id, "head")), total, scheduled };
   }
 
+  /**
+   * Drafts someone has to look at before they go live: written by Claude, a plugin, or a
+   * contributor (who can't publish), and not already scheduled. Newest first, only types `p` can
+   * see drafts of, and never agents' private types.
+   */
+  needsReview(p: Principal, limit = 20): { docs: { doc: Doc; by: string }[]; total: number } {
+    // Plugin data (such as subscribers) isn't content to review.
+    const types = Object.keys(this.types).filter(
+      (t) => !this.privateTypes.has(t) && this.allowed(p, `content:readDrafts:${t}`),
+    );
+    if (!types.length) return { docs: [], total: 0 };
+    const from = `FROM documents d JOIN versions v ON v.id = d.draft_version_id
+      LEFT JOIN principals a ON a.id = v.created_by
+      WHERE d.deleted_at IS NULL AND d.type IN (SELECT value FROM json_each(?))
+        AND d.id NOT IN (SELECT document_id FROM schedules)
+        AND (v.created_by LIKE 'agent:%' OR v.created_by LIKE 'plugin:%' OR a.role = 'contributor')`;
+    const args = [JSON.stringify(types)];
+    const total = (this.db.prepare(`SELECT count(*) AS n ${from}`).get(...args) as { n: number }).n;
+    const rows = this.db
+      .prepare(`SELECT d.id, v.created_by ${from} ORDER BY v.created_at DESC LIMIT ${Math.min(Math.max(limit, 1), 100)}`)
+      .all(...args) as { id: string; created_by: string }[];
+    return {
+      docs: rows.map((r) => ({
+        doc: this.load(r.id, "head"),
+        by: r.created_by.startsWith("agent:") ? "Claude" : r.created_by.startsWith("plugin:") ? `the ${r.created_by.slice(7)} plugin` : this.principal({ id: r.created_by, kind: "user", name: "" }).name,
+      })),
+      total,
+    };
+  }
+
+  /** The soonest scheduled publishes `p` can see. */
+  upcoming(p: Principal, limit = 5): { doc: Doc; at: string }[] {
+    const rows = this.db
+      .prepare("SELECT document_id, publish_at FROM schedules ORDER BY publish_at LIMIT 100")
+      .all() as { document_id: string; publish_at: string }[];
+    const out: { doc: Doc; at: string }[] = [];
+    for (const r of rows) {
+      const doc = this.load(r.document_id, "head");
+      if (this.privateTypes.has(doc.type) || !this.allowed(p, `content:readDrafts:${doc.type}`)) continue;
+      out.push({ doc, at: r.publish_at });
+      if (out.length >= limit) break;
+    }
+    return out;
+  }
+
+  /** How many versions of each document are kept. */
+  get versionLimit(): number {
+    return this.keepVersions;
+  }
+
   bySlug(p: Principal, type: string, slug: string, locale?: string): Doc | null {
     return this.query(p, type, { where: { slug }, limit: 1, ...(locale ? { locale } : {}) })[0] ?? null;
   }
@@ -1438,6 +1488,16 @@ export class Broker {
   agentMaySee(p: Principal, type: string): boolean {
     if (p.kind !== "agent" || !this.privateTypes.has(type)) return true;
     return (p.grants ?? []).some((g) => g.startsWith("content:") && g.endsWith(`:${type}`));
+  }
+
+  /** The same check as `require`, as a yes or no. */
+  private allowed(p: Principal, permission: Permission): boolean {
+    try {
+      this.require(p, permission, "check");
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   private require(p: Principal, permission: Permission, action: string, isOwner = false): void {

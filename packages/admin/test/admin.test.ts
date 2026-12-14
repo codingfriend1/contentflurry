@@ -292,6 +292,61 @@ describe("admin", () => {
     expect((await get("/admin/area/nope")).status).toBe(404);
   });
 
+  it("Home lists what needs attention, each with a fix, or says all good", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "cf-admin-home-"));
+    let time = new Date("2026-03-01T12:00:00Z");
+    broker = new Broker({
+      db: openDatabase(join(dir, "site.db")),
+      backupDir: join(dir, "backups"),
+      clock: () => time,
+    });
+    broker.backup(ownerPrincipal, "manual");
+    const plugin = {
+      plugin: { info: { name: "newsletter" } },
+      state: {
+        name: "newsletter",
+        status: "disabled",
+        approved: [],
+        failures: 3,
+        lastError: "Timed out",
+      },
+      unapproved: [],
+      asks: [],
+    };
+    app = new Hono();
+    mountAdmin(app, {
+      broker,
+      secret: "s",
+      agentId: agent.id,
+      clock: () => time.getTime(),
+      plugins: { list: () => [plugin], status: () => plugin } as never,
+    });
+    await signIn();
+    const fresh = (await get("/admin")).text;
+    expect(fresh).toContain("newsletter turned itself off");
+    expect(fresh).toContain('href="/admin/plugins"');
+    expect(fresh).not.toContain("days old");
+
+    time = new Date("2026-03-04T12:00:00Z");
+    await signIn();
+    const stale = (await get("/admin")).text;
+    expect(stale).toContain("The last backup is 3 days old.");
+    expect(stale).toContain('action="/admin/backups/now"');
+    expect((await get("/admin/area/health")).text).toContain("1 off");
+
+    plugin.state.status = "active";
+    plugin.state.lastError = null as never;
+    broker.backup(ownerPrincipal, "manual");
+    const draft = broker.createDraft(agent, "post", { title: "From Claude", slug: "c" });
+    const home = (await get("/admin")).text;
+    expect(home).not.toContain("turned itself off");
+    expect(home).toContain("Waiting for review (1)");
+    broker.schedulePublish(ownerPrincipal, draft.id, new Date("2026-03-05T12:00:00Z"));
+    const later = (await get("/admin")).text;
+    expect(later).toContain("Waiting for review (0)");
+    expect(later).toContain("Coming up");
+  });
+
   it("backs up and restores only after the owner confirms", async () => {
     const dir = mkdtempSync(join(tmpdir(), "cf-admin-backup-"));
     broker = new Broker({
