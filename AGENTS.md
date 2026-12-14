@@ -4,7 +4,7 @@ This file is for AI coding agents (and humans) working in this repository. Read 
 
 ## Project status
 
-**Design phase.** No code exists yet. The design documents in `docs/design/` are the specification. The first implementation milestone is **M0 — Foundations** in [docs/design/14-roadmap.md](docs/design/14-roadmap.md).
+**Building Slice 1.** The design documents in `docs/design/` are the specification. Work follows the vertical slice in [docs/build-plan-slice-1.md](docs/build-plan-slice-1.md), which cuts through the milestones in [docs/design/14-roadmap.md](docs/design/14-roadmap.md).
 
 ## Read in this order
 
@@ -47,19 +47,19 @@ Never break these. If a task seems to require breaking one, stop and ask a human
 
 ## Commands
 
-Planned for M0; update this section when they exist.
+TypeScript runs directly on Node 24 (native type stripping), so there is no build step in development. Use only erasable TypeScript syntax (no enums, namespaces or parameter properties) and import local files with their `.ts` extension.
 
 ```bash
 pnpm i                 # install
-pnpm dev               # run the fixture site with hot reload
-pnpm test              # unit + integration
-pnpm test:e2e          # Playwright end to end + accessibility
-pnpm test:security     # sandbox escape, cache leak, authorization matrix
-pnpm bench             # performance budgets
-pnpm typecheck
-pnpm lint
-pnpm build
+pnpm test              # unit + integration (Vitest)
+pnpm typecheck         # tsc, no emit
+pnpm lint              # Biome; `pnpm format` fixes formatting
+pnpm build             # typecheck for now; asset builds arrive with themes and the admin
+pnpm site:doctor       # run `contentflurry doctor` on the fixture site
+pnpm dev               # run `contentflurry dev` on the fixture site (server arrives in step 3)
 ```
+
+Planned: `pnpm test:e2e`, `pnpm test:security`, `pnpm bench`.
 
 ## How to do a task
 

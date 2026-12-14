@@ -1,0 +1,43 @@
+import { ContentFlurryError } from "../errors/content-flurry-error.ts";
+import type { LogLevel } from "../log/logger.ts";
+
+export interface Env {
+  secret: string | undefined;
+  dataDir: string;
+  publicUrl: string | undefined;
+  port: number;
+  logLevel: LogLevel;
+}
+
+const logLevels: readonly LogLevel[] = ["debug", "info", "warn", "error"];
+
+export function readEnv(source: Record<string, string | undefined>): Env {
+  const port = Number(source.CONTENTFLURRY_PORT ?? "4321");
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new ContentFlurryError("CF-ENV001", {
+      name: "CONTENTFLURRY_PORT",
+      reason: "must be a whole number from 1 to 65535",
+    });
+  }
+  const logLevel = (source.CONTENTFLURRY_LOG_LEVEL ?? "info") as LogLevel;
+  if (!logLevels.includes(logLevel)) {
+    throw new ContentFlurryError("CF-ENV001", {
+      name: "CONTENTFLURRY_LOG_LEVEL",
+      reason: `must be one of ${logLevels.join(", ")}`,
+    });
+  }
+  const publicUrl = source.CONTENTFLURRY_PUBLIC_URL;
+  if (publicUrl !== undefined && !URL.canParse(publicUrl)) {
+    throw new ContentFlurryError("CF-ENV001", {
+      name: "CONTENTFLURRY_PUBLIC_URL",
+      reason: "must be a full URL like https://example.com",
+    });
+  }
+  return {
+    secret: source.CONTENTFLURRY_SECRET,
+    dataDir: source.CONTENTFLURRY_DATA_DIR ?? "./data",
+    publicUrl,
+    port,
+    logLevel,
+  };
+}

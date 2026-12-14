@@ -188,7 +188,7 @@ Environment variables (all optional except the secret):
 | `CONTENTFLURRY_SECRET` | Signing and encryption key (required) | none |
 | `CONTENTFLURRY_DATA_DIR` | Database, media, backups | `./data` |
 | `CONTENTFLURRY_PUBLIC_URL` | Canonical URL | from request in dev |
-| `CONTENTFLURRY_PORT` | HTTP port | `3000` |
+| `CONTENTFLURRY_PORT` | HTTP port | `4321` (3000 clashes with many dev servers) |
 | `CONTENTFLURRY_SMTP_URL` | Outgoing email | email disabled |
 | `CONTENTFLURRY_CDN` | CDN adapter (`cloudflare`, `fastly`, `none`) | `none` |
 | `CONTENTFLURRY_LOG_LEVEL` | Log verbosity | `info` |
