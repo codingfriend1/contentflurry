@@ -3,6 +3,7 @@ export const adminCss = `
 :root { --bg:#f6f4f0; --card:#fff; --side:#fbfaf7; --text:#24221e; --muted:#6f6a62; --line:#ebe6df; --line-strong:#ddd6cc; --soft:#faf8f5; --accent:#2f6f5e; --accent-soft:#e4efe9; --accent-text:#fff; --danger:#b3261e; --ok:#2f7a4b; --ok-soft:#e5f2ea; --warn:#9a6212; --warn-soft:#f8eedd; --radius:14px; --radius-sm:9px; }
 @media (prefers-color-scheme: dark) { :root { --bg:#161513; --card:#1f1e1b; --side:#1a1917; --text:#ecebe7; --muted:#a8a39b; --line:#2e2c28; --line-strong:#3a3833; --soft:#24231f; --accent:#7fc3a9; --accent-soft:#22342d; --accent-text:#10241d; --danger:#f2b8b5; --ok:#86d19e; --ok-soft:#1e3326; --warn:#f0c27a; --warn-soft:#3a2e1a; } }
 * { box-sizing: border-box; }
+html { -webkit-text-size-adjust:100%; }
 body { margin:0; background:var(--bg); color:var(--text); font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif; -webkit-font-smoothing:antialiased; }
 a { color:var(--accent); }
 body:has(> .bar) { padding-left:15rem; }
@@ -326,6 +327,10 @@ body:has(#focus:checked) .writing .rt-toolbar { top:3rem; }
   .writer-tabs label { flex:1; justify-content:center; padding:.55rem .5rem; }
   .writer-tabs .badge { display:none; }
   .title-input { font-size:1.75rem; }
+  /* iOS zooms into any field under 16px when you tap it, and stays zoomed, which leaves the
+     page wider than the screen. Phone fields are 16px or more, and nothing may scroll sideways. */
+  input:not([type=checkbox]):not([type=radio]):not([type=color]), textarea, select, .rt-content { font-size:max(16px, 1em); }
+  body { overflow-x:clip; }
   .writing .rt-toolbar { top:0; }
   body:has(.writer) .bar { position:static; }
 }
@@ -341,7 +346,7 @@ body:has(#focus:checked) .writing .rt-toolbar { top:3rem; }
   .main-fields textarea { field-sizing:content; min-height:4.5rem; }
   .rt-toolbar { flex-wrap:nowrap; overflow-x:auto; gap:.45rem; padding:.45rem; top:0; z-index:5; scrollbar-width:none; }
   .rt-toolbar button { min-width:2.75rem; min-height:2.75rem; padding:.3rem .7rem; font-size:1rem; flex:none; }
-  .rt-content { padding:.8rem .7rem; font-size:1.05rem; min-height:60vh; }
+  .rt-content { padding:.8rem .7rem; font-size:17px; min-height:60vh; }
   .editor .form-actions { flex-direction:column; gap:.75rem; }
   .editor .form-actions button { width:100%; min-height:3rem; }
 }

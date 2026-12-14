@@ -1991,7 +1991,6 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         <span class="writer-actions">
           ${previewUrl ? html`<a class="button" href="${previewUrl}" target="_blank" rel="noopener">Preview</a>` : ""}
           <button name="_then" value="save">Save draft</button>
-          <button name="_then" value="publish" class="primary">${doc?.publishedVersionId ? "Update" : "Publish"}</button>
         </span>
       </div></div>
       <div class="pane pane-write">
