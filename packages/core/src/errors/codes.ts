@@ -37,6 +37,34 @@ export const errorCodes = {
     message: "{name} can't be given that role: {reason}.",
     fix: "Choose admin, editor, author, contributor or viewer. The owner's role can't be changed here.",
   },
+  "CF-AUTH004": {
+    message: "This site can't send email yet.",
+    fix: "The owner can set up outgoing email under Settings, Email, with the SMTP details from their email provider.",
+  },
+  "CF-AUTH005": {
+    message: "You don't have a confirmed email address yet.",
+    fix: "Add one on your account page first.",
+  },
+  "CF-AUTH006": {
+    message: "Too many codes were sent in the last 15 minutes.",
+    fix: "Wait a few minutes, then ask for a new code. Use the newest code you received.",
+  },
+  "CF-AUTH007": {
+    message: "That code is wrong or has expired.",
+    fix: "Check the newest email and type its 6 digits, or ask for a new code. A code works once, for 10 minutes.",
+  },
+  "CF-AUTH008": {
+    message: "{email} can't be used as your email address.",
+    fix: "Check it for typos. Each person needs their own address.",
+  },
+  "CF-AUTH009": {
+    message: "Some email settings are missing or wrong: {issues}.",
+    fix: "Fill in the server, port and sender address from your email provider's SMTP help page.",
+  },
+  "CF-AUTH010": {
+    message: "A name is needed.",
+    fix: "Type the name you'd like people on this site to see.",
+  },
   "CF-DOC001": {
     message: "No {what} with id {id} was found.",
     fix: "Check the id. It may have been moved to the trash.",

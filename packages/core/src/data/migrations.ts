@@ -176,4 +176,20 @@ export const migrations: readonly string[] = [
   ALTER TABLE sessions ADD COLUMN verified_at TEXT;
   UPDATE sessions SET verified_at = created_at;
   `,
+  `
+  ALTER TABLE principals ADD COLUMN email TEXT;
+  CREATE UNIQUE INDEX principals_email ON principals (email) WHERE email IS NOT NULL AND removed_at IS NULL;
+  CREATE TABLE email_codes (
+    id TEXT PRIMARY KEY,
+    principal_id TEXT NOT NULL,
+    purpose TEXT NOT NULL CHECK (purpose IN ('signin', 'email')),
+    email TEXT NOT NULL,
+    code_hash TEXT NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    used_at TEXT
+  );
+  CREATE INDEX email_codes_principal ON email_codes (principal_id, created_at);
+  `,
 ];

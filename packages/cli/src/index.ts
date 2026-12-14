@@ -51,8 +51,23 @@ export async function main(
         out(t("devRunning", { url }));
         // The terminal is the owner's own, so printing a one-time sign-in link here is fine.
         out(t("devAdmin", { link: createLoginLink(site.secret, url) }));
+        const owner = site.broker.principal(ownerPrincipal);
+        if (!site.broker.passkeys(owner).length) out(t("devSetup"));
         // Keep running until the process is stopped.
         await new Promise(() => {});
+        return 0;
+      }
+      case "sign-in": {
+        // The owner's way in without Claude, for example after losing every passkey with no email
+        // set up. Anyone who can run this already controls the site's files.
+        const parsed = readEnv(env);
+        const log = createLogger({ level: parsed.logLevel });
+        const site = await createSite(siteDir, parsed, log);
+        out(
+          t("signInLink", {
+            link: createLoginLink(site.secret, `http://localhost:${parsed.port}`),
+          }),
+        );
         return 0;
       }
       case "import": {

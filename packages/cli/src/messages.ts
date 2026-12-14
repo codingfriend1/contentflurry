@@ -7,6 +7,7 @@ Commands:
   doctor   Check Node.js, your config, environment and data folder
   dev      Start the development server
   import   Copy a WordPress site in: contentflurry import <address> [site-folder] [--drafts]
+  sign-in  Print a one-time link to sign in to the admin as the owner (for a running site)
   help     Show this help`,
   checkPassed: "ok",
   checkWarned: "warning",
@@ -15,6 +16,9 @@ Commands:
   doctorProblems: "{count} problem(s) found. Fix them and run `contentflurry doctor` again.",
   devRunning: "Your site is running at {url}. Press Ctrl+C to stop.",
   devAdmin: "Sign in to the admin (link works once, for 10 minutes): {link}",
+  devSetup:
+    "First time here? Open the link above, then add a passkey on your account page so you can sign in without the terminal or Claude.",
+  signInLink: "Sign in as the owner (link works once, for 10 minutes): {link}",
   fixLabel: "How to fix",
   importNeedsUrl:
     "Give the address of the WordPress site, e.g. `contentflurry import https://example.com`.",

@@ -1,4 +1,14 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
+import {
+  isEmail,
+  type MailMessage,
+  type MailSettings,
+  mailSettingsSchema,
+  readMailSettings,
+  type SendMail,
+  smtpSend,
+  writeMailSettings,
+} from "../mail/mailer.ts";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { builtInTypes, routeParams, type TypeDef, typeToZod } from "@contentflurry/schema";
@@ -111,6 +121,7 @@ export interface NewPasskey {
 export interface Person {
   id: string;
   name: string;
+  email: string | null;
   role: Role;
   createdAt: string;
   sessions: { startedAt: string; lastSeenAt: string; device: string }[];
@@ -118,6 +129,9 @@ export interface Person {
 
 /** How long a sign-in lasts without being used again. */
 export const sessionDays = 30;
+
+const hashCode = (principalId: string, code: string) =>
+  createHash("sha256").update(`cf-code:${principalId}:${code}`).digest("hex");
 
 const hashToken = (token: string) => createHash("sha256").update(`cf-session:${token}`).digest("hex");
 
@@ -189,6 +203,8 @@ export class Broker {
   private readonly keepVersions: number;
   private readonly backupDir: string | undefined;
   private readonly clock: () => Date;
+  private readonly mailFile: string | undefined;
+  private readonly sendMail: SendMail;
   private readonly validators = new Map<string, { full: z.ZodObject; draft: z.ZodObject }>();
   private readonly listeners = new Set<(tags: string[]) => void>();
 
@@ -207,8 +223,14 @@ export class Broker {
     keepVersions?: number;
     /** Where backups are kept. Without it, backups aren't available. */
     backupDir?: string;
+    /** Where the outgoing-mail settings are kept (they hold a password, so not in the database). */
+    mailFile?: string;
+    /** How mail is sent; tests replace it. */
+    sendMail?: SendMail;
     clock?: () => Date;
   }) {
+    this.mailFile = options.mailFile;
+    this.sendMail = options.sendMail ?? smtpSend;
     this.backupDir = options.backupDir;
     this.keepVersions = Math.max(2, options.keepVersions ?? 30);
     this.privateTypes = new Set(options.privateTypes ?? []);
@@ -719,14 +741,15 @@ export class Broker {
   people(p: Principal): Person[] {
     this.require(p, "principals:manage", "see who can sign in");
     const rows = this.db
-      .prepare("SELECT id, name, role, created_at FROM principals WHERE kind = 'user' AND removed_at IS NULL ORDER BY created_at")
-      .all() as { id: string; name: string; role: string | null; created_at: string }[];
+      .prepare("SELECT id, name, email, role, created_at FROM principals WHERE kind = 'user' AND removed_at IS NULL ORDER BY created_at")
+      .all() as { id: string; name: string; email: string | null; role: string | null; created_at: string }[];
     const sessions = this.db
       .prepare("SELECT principal_id, created_at, last_seen_at, device FROM sessions WHERE expires_at > ? ORDER BY last_seen_at DESC")
       .all(this.now()) as { principal_id: string; created_at: string; last_seen_at: string; device: string }[];
     return rows.map((r) => ({
       id: r.id,
       name: r.name,
+      email: r.email,
       role: (r.role ?? "viewer") as Role,
       createdAt: r.created_at,
       sessions: sessions
@@ -923,6 +946,196 @@ export class Broker {
     this.db
       .prepare("INSERT INTO audit_log (id, at, principal_id, action, target, summary) VALUES (?, ?, ?, ?, ?, ?)")
       .run(uuidv7(), this.now(), "system:signin", "signin.failed", "", reason.slice(0, 200));
+  }
+
+  /** Change the name you're shown by in the admin. */
+  renameSelf(p: Principal, name: string): void {
+    const clean = name.trim().slice(0, 100);
+    if (p.kind !== "user" || !clean) throw new ContentFlurryError("CF-AUTH010", {});
+    this.db.prepare("UPDATE principals SET name = ? WHERE id = ?").run(clean, p.id);
+    this.audit(p, "person.rename", p.id, `Changed their name to ${clean}`);
+  }
+
+  // ---------- email: settings, addresses and one-time codes ----------
+
+  /** The outgoing-mail settings, without the password. */
+  mailSettings(p: Principal): (Omit<MailSettings, "password"> & { hasPassword: boolean }) | null {
+    this.require(p, "principals:manage", "see the email settings");
+    const s = this.mailFile ? readMailSettings(this.mailFile) : null;
+    if (!s) return null;
+    const { password, ...rest } = s;
+    return { ...rest, hasPassword: password.length > 0 };
+  }
+
+  /** Save the outgoing-mail settings. A blank password keeps the saved one. */
+  setMailSettings(p: Principal, input: unknown): void {
+    this.require(p, "principals:manage", "change the email settings");
+    if (!this.mailFile) throw new ContentFlurryError("CF-AUTH004", {});
+    const parsed = mailSettingsSchema.safeParse(input);
+    if (!parsed.success)
+      throw new ContentFlurryError("CF-AUTH009", {
+        issues: parsed.error.issues.map((i) => i.path.join(".")).join(", "),
+      });
+    const raw = parsed.data;
+    const old = readMailSettings(this.mailFile);
+    writeMailSettings(this.mailFile, { ...raw, password: raw.password || old?.password || "" });
+    this.audit(p, "mail.settings", "", `Changed the email settings (${raw.host})`);
+  }
+
+  /** Whether the site can send email. */
+  canSendMail(): boolean {
+    return Boolean(this.mailFile && readMailSettings(this.mailFile));
+  }
+
+  private async mail(message: MailMessage): Promise<void> {
+    const settings = this.mailFile ? readMailSettings(this.mailFile) : null;
+    if (!settings) throw new ContentFlurryError("CF-AUTH004", {});
+    await this.sendMail(settings, message);
+  }
+
+  /** Send a test message to your own email address. */
+  async sendTestMail(p: Principal): Promise<string> {
+    this.require(p, "principals:manage", "send a test email");
+    const to = this.emailOf(p.id);
+    if (!to) throw new ContentFlurryError("CF-AUTH005", {});
+    await this.mail({ to, subject: "Test email from your site", text: "Email from your ContentFlurry site works." });
+    return to;
+  }
+
+  emailOf(principalId: string): string | null {
+    const row = this.db.prepare("SELECT email FROM principals WHERE id = ?").get(principalId) as
+      | { email: string | null }
+      | undefined;
+    return row?.email ?? null;
+  }
+
+  /** Codes sent to this person in the last 15 minutes; more than 3 is refused. */
+  private codesSentRecently(principalId: string): number {
+    const since = new Date(Date.parse(this.now()) - 15 * 60_000).toISOString();
+    const row = this.db
+      .prepare("SELECT COUNT(*) AS n FROM email_codes WHERE principal_id = ? AND created_at > ?")
+      .get(principalId, since) as { n: number };
+    return row.n;
+  }
+
+  private newCode(principalId: string, purpose: "signin" | "email", email: string): string {
+    if (this.codesSentRecently(principalId) >= 3) throw new ContentFlurryError("CF-AUTH006", {});
+    const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
+    const now = this.now();
+    // A new code replaces any earlier one for the same purpose.
+    this.db
+      .prepare("UPDATE email_codes SET used_at = ? WHERE principal_id = ? AND purpose = ? AND used_at IS NULL")
+      .run(now, principalId, purpose);
+    this.db
+      .prepare(
+        "INSERT INTO email_codes (id, principal_id, purpose, email, code_hash, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      )
+      .run(uuidv7(), principalId, purpose, email, hashCode(principalId, code), now, new Date(Date.parse(now) + 10 * 60_000).toISOString());
+    return code;
+  }
+
+  /**
+   * Check a code. Five wrong tries use it up. Returns the email it was sent to, or throws.
+   * Comparison is constant-time.
+   */
+  private useCode(principalId: string, purpose: "signin" | "email", code: string): string {
+    const row = this.db
+      .prepare(
+        "SELECT id, email, code_hash, attempts, expires_at FROM email_codes WHERE principal_id = ? AND purpose = ? AND used_at IS NULL ORDER BY created_at DESC LIMIT 1",
+      )
+      .get(principalId, purpose) as
+      | { id: string; email: string; code_hash: string; attempts: number; expires_at: string }
+      | undefined;
+    if (!row || row.expires_at <= this.now() || row.attempts >= 5) throw new ContentFlurryError("CF-AUTH007", {});
+    const given = Buffer.from(hashCode(principalId, code.replace(/\D/g, "")));
+    const ok = given.length === row.code_hash.length && timingSafeEqual(given, Buffer.from(row.code_hash));
+    if (!ok) {
+      this.db.prepare("UPDATE email_codes SET attempts = attempts + 1 WHERE id = ?").run(row.id);
+      throw new ContentFlurryError("CF-AUTH007", {});
+    }
+    this.db.prepare("UPDATE email_codes SET used_at = ? WHERE id = ?").run(this.now(), row.id);
+    return row.email;
+  }
+
+  /**
+   * Email a sign-in code to whoever has this address. Says nothing about whether anyone does, so
+   * the form can't be used to find out who has an account here.
+   */
+  async sendSignInCode(email: string): Promise<void> {
+    const address = email.trim().toLowerCase();
+    if (!isEmail(address) || !this.canSendMail()) return;
+    const row = this.db
+      .prepare("SELECT id FROM principals WHERE email = ? AND kind = 'user' AND removed_at IS NULL")
+      .get(address) as { id: string } | undefined;
+    if (!row) return;
+    let code: string;
+    try {
+      code = this.newCode(row.id, "signin", address);
+    } catch {
+      return; // too many codes lately: stay quiet rather than reveal the account
+    }
+    await this.mail({
+      to: address,
+      subject: `${code} is your sign-in code`,
+      text: `Your sign-in code is ${code}.\n\nIt works once, for 10 minutes. If you didn't ask for it, you can ignore this email: nobody can sign in without the code.`,
+    });
+  }
+
+  /** Sign in with an emailed code. Returns a session token, or throws if the code is wrong. */
+  signInWithCode(email: string, code: string, device = ""): string {
+    const address = email.trim().toLowerCase();
+    const row = this.db
+      .prepare("SELECT id FROM principals WHERE email = ? AND kind = 'user' AND removed_at IS NULL")
+      .get(address) as { id: string } | undefined;
+    if (!row) throw new ContentFlurryError("CF-AUTH007", {});
+    // Checked outside the transaction, so a wrong try is counted even though this call fails.
+    this.useCode(row.id, "signin", code);
+    let session = "";
+    this.tx(() => {
+      session = this.insertSession(row.id, device);
+      this.db
+        .prepare("INSERT INTO audit_log (id, at, principal_id, action, target, summary) VALUES (?, ?, ?, ?, ?, ?)")
+        .run(uuidv7(), this.now(), row.id, "signin.code", row.id, `Signed in with an email code${device ? ` (${device})` : ""}`);
+    });
+    return session;
+  }
+
+  /**
+   * Start setting or changing your email: a code goes to the new address, and the address
+   * changes only when it comes back. The old address, if any, is told.
+   */
+  async requestEmailChange(p: Principal, email: string): Promise<void> {
+    if (p.kind !== "user") throw new ContentFlurryError("CF-AUTH001", { principal: p.name, action: "set an email address", permission: "a person's account" });
+    const address = email.trim().toLowerCase();
+    if (!isEmail(address)) throw new ContentFlurryError("CF-AUTH008", { email: address });
+    const taken = this.db
+      .prepare("SELECT id FROM principals WHERE email = ? AND removed_at IS NULL AND id <> ?")
+      .get(address, p.id);
+    if (taken) throw new ContentFlurryError("CF-AUTH008", { email: address });
+    const code = this.newCode(p.id, "email", address);
+    await this.mail({
+      to: address,
+      subject: `${code} is your code to confirm this email`,
+      text: `Enter ${code} on your account page to use this address for signing in.\n\nIt works once, for 10 minutes. If you didn't ask for it, you can ignore this email.`,
+    });
+  }
+
+  /** Finish an email change with the code sent to the new address. */
+  async confirmEmail(p: Principal, code: string): Promise<string> {
+    const old = this.emailOf(p.id);
+    const address = this.useCode(p.id, "email", code);
+    this.tx(() => {
+      this.db.prepare("UPDATE principals SET email = ? WHERE id = ?").run(address, p.id);
+      this.audit(p, "email.change", p.id, old ? "Changed their email address" : "Added an email address");
+    });
+    if (old && old !== address) {
+      await this.mail({
+        to: old,
+        subject: "Your email address was changed",
+        text: `The email address for your account on this site was changed to ${address}. If you didn't do this, ask the site owner to sign you out everywhere.`,
+      }).catch(() => {});
+    }
+    return address;
   }
 
   /** Sign out this one browser. */

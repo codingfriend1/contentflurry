@@ -85,6 +85,7 @@ export async function createSite(siteDir: string, env: Env, log: Logger): Promis
     defaultLocale: config.site.defaultLocale,
     mediaDir: join(dataDir, "media"),
     backupDir: join(dataDir, "backups"),
+    mailFile: join(dataDir, "mail.json"),
     keepVersions: config.site.keepVersions,
   });
   const pruned = broker.pruneAllVersions();

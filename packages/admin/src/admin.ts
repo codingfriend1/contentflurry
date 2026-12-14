@@ -268,6 +268,11 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           blurb: "Name, description and other site-wide details.",
         },
         {
+          label: "Email",
+          href: "/admin/settings/email",
+          blurb: "How your site sends sign-in codes and other email.",
+        },
+        {
           label: "Import from WordPress",
           href: "/admin/import",
           blurb: "Copy posts, pages and images from a WordPress site.",
@@ -436,6 +441,60 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     return json(c, { next: "/admin" });
   });
 
+  // ---------- email codes: signing in without a passkey ----------
+
+  const codeForm = (c: Context, email: string, error = "") =>
+    page(
+      c,
+      "Enter your code",
+      html`<section class="card narrow"><h1>Check your email</h1>
+        ${error ? html`<p class="error" role="alert">${error}</p>` : ""}
+        <p>If <strong>${email}</strong> belongs to someone on this site, we've sent a 6-digit code to it. It works for 10 minutes.</p>
+        <form method="post" action="/admin/code/signin" class="stack">
+          <input type="hidden" name="email" value="${email}" />
+          <label>Code <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required autofocus /></label>
+          <button class="primary">Sign in</button>
+        </form>
+        <p class="muted"><a href="/admin">Start again</a></p></section>`,
+      error ? 401 : 200,
+      false,
+      false,
+      false,
+    );
+
+  app.post("/admin/code/send", async (c) => {
+    if (!sameSite(c)) return c.text("This form must be sent from the site itself.", 403);
+    if (passkeys.limited(from(c))) return c.text("Too many tries. Please wait ten minutes.", 429);
+    const email = String((await c.req.parseBody()).email ?? "")
+      .trim()
+      .slice(0, 254);
+    // Same answer whether or not anyone has this address. Sending happens in the background, so
+    // the response time doesn't give it away either.
+    void broker
+      .sendSignInCode(email)
+      .catch(() => passkeys.failed(from(c), "An email code couldn't be sent"));
+    return codeForm(c, email);
+  });
+
+  app.post("/admin/code/signin", async (c) => {
+    if (!sameSite(c)) return c.text("This form must be sent from the site itself.", 403);
+    if (passkeys.limited(from(c))) return c.text("Too many tries. Please wait ten minutes.", 429);
+    const body = await c.req.parseBody();
+    const email = String(body.email ?? "").slice(0, 254);
+    try {
+      const session = broker.signInWithCode(email, String(body.code ?? "").slice(0, 10), device(c));
+      setCookie(c, sessionCookie, session, cookieOpts);
+      return c.redirect("/admin/account?recovered=1", 303);
+    } catch {
+      passkeys.failed(from(c), "A wrong or expired email code was entered");
+      return codeForm(
+        c,
+        email,
+        "That code is wrong or has expired. Check the newest email, or start again for a new code.",
+      );
+    }
+  });
+
   app.get("/admin/login", (c) => {
     const n = c.req.query("n") ?? "";
     const t = c.req.query("t") ?? "";
@@ -512,7 +571,15 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         html`<section class="card narrow" data-passkey-area><h1>Sign in to your site</h1>
         <p><button class="primary" data-passkey-signin hidden>Sign in with a passkey</button></p>
         <p class="muted" data-passkey-status role="status"></p>
-        <p>Lost your passkey? Ask the site owner for a new sign-in link.</p>
+        ${
+          broker.canSendMail()
+            ? html`<details><summary>Lost your passkey? Get a code by email</summary>
+              <form method="post" action="/admin/code/send" class="stack">
+                <label>Your email <input type="email" name="email" required autocomplete="email" /></label>
+                <button>Email me a code</button>
+              </form></details>`
+            : html`<p>Lost your passkey? Ask the site owner for a new sign-in link.</p>`
+        }
         <p class="muted">Site owner: in the Claude app, ask Claude to “open the ContentFlurry admin”.</p></section>`,
         401,
         false,
@@ -1418,6 +1485,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       c,
       "Your account",
       html`<h1>Your account</h1>
+        ${c.req.query("recovered") ? html`<p class="notice">You're signed in with an email code. If you lost a passkey, remove it below and add a new one.</p>` : ""}
         ${welcome && !keys.length ? html`<p class="notice">Welcome, ${me().name}. Add a passkey now, so you can sign in again later with Face ID, Touch ID, Windows Hello or your phone.</p>` : ""}
         <section class="card" data-passkey-area>
           <h2>Passkeys</h2>
@@ -1445,6 +1513,34 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           <p class="muted" data-passkey-status role="status"></p>
         </section>
         <section class="card">
+          <h2>Name</h2>
+          <form method="post" action="/admin/account/name" class="filters">${hidden(c)}
+            <label>Your name <input name="name" required maxlength="100" value="${me().name}" /></label>
+            <button>Save</button></form>
+        </section>
+        <section class="card">
+          <h2>Email</h2>
+          <p class="muted">Used to send you a sign-in code if you lose your passkeys. It isn't shown to visitors.</p>
+          ${(() => {
+            const email = broker.emailOf(me().id);
+            const sent = c.req.query("sent");
+            return html`<p>${email ? html`Your email is <strong>${email}</strong>.` : html`<strong>You haven't added an email yet.</strong>`}</p>
+              ${
+                !broker.canSendMail()
+                  ? html`<p class="muted">This site can't send email yet${manages() ? html`: <a href="/admin/settings/email">set up email</a>` : ", so ask the owner to set it up"}.</p>`
+                  : sent
+                    ? html`<form method="post" action="/admin/account/email/confirm" class="filters">${hidden(c)}
+                        <label>Code sent to ${sent} <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required /></label>
+                        <button class="primary">Confirm email</button></form>`
+                    : fresh
+                      ? html`<form method="post" action="/admin/account/email" class="filters">${hidden(c)}
+                          <label>${email ? "New email" : "Email"} <input type="email" name="email" required autocomplete="email" /></label>
+                          <button>Send a code to confirm it</button></form>`
+                      : html`<p class="muted">To change it, first confirm it's you above.</p>`
+              }`;
+          })()}
+        </section>
+        <section class="card">
           <h2>Signed in</h2>
           <p>${button(c, `/admin/people/${encodeURIComponent(me().id)}/signout`, "Sign out everywhere")}</p>
         </section>`,
@@ -1452,6 +1548,106 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       false,
       "passkey",
     );
+  });
+
+  app.post("/admin/account/name", (c) => {
+    try {
+      broker.renameSelf(me(), String(formData(c).name ?? ""));
+      return c.redirect("/admin/account", 303);
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+
+  app.post("/admin/account/email", async (c) => {
+    try {
+      if (!broker.sessionIsFresh(mySession(c)))
+        return fail(
+          c,
+          new ContentFlurryError("CF-AUTH001", {
+            principal: me().name,
+            action: "change your email without confirming it's you",
+            permission: "a recent sign-in",
+          }),
+        );
+      const email = String(formData(c).email ?? "")
+        .trim()
+        .toLowerCase();
+      await broker.requestEmailChange(me(), email);
+      return c.redirect(`/admin/account?sent=${encodeURIComponent(email)}`, 303);
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+
+  app.post("/admin/account/email/confirm", async (c) => {
+    try {
+      await broker.confirmEmail(me(), String(formData(c).code ?? "").slice(0, 10));
+      return c.redirect("/admin/account", 303);
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+
+  // ---------- outgoing email settings ----------
+
+  app.get("/admin/settings/email", (c) => {
+    try {
+      const s = broker.mailSettings(me());
+      const v = (k: "host" | "user" | "from") => s?.[k] ?? "";
+      const tested = c.req.query("tested");
+      return page(
+        c,
+        "Email",
+        html`<h1>Email</h1>
+          ${tested ? html`<p class="notice">A test email was sent to ${tested}. If it doesn't arrive, check the details and your spam folder.</p>` : ""}
+          <section class="card">
+            <p>Your site sends sign-in codes by email. Enter the outgoing mail (SMTP) details from your email provider; most providers list them in their help pages. Any provider works, and nothing is sent anywhere else.</p>
+            <form method="post" action="/admin/settings/email" class="stack">${hidden(c)}
+              <label>Server <input name="host" required value="${v("host")}" placeholder="smtp.example.com" /></label>
+              <label>Port <input name="port" required inputmode="numeric" value="${s?.port ?? 587}" /></label>
+              <label>Security <select name="security">
+                <option value="starttls" ${s?.security !== "tls" ? "selected" : ""}>STARTTLS (usually port 587)</option>
+                <option value="tls" ${s?.security === "tls" ? "selected" : ""}>TLS (usually port 465)</option>
+              </select></label>
+              <label>Username <input name="user" autocomplete="off" value="${v("user")}" /></label>
+              <label>Password <input type="password" name="password" autocomplete="new-password" placeholder="${s?.hasPassword ? "Saved. Leave blank to keep it" : ""}" /></label>
+              <p class="muted">The password is kept in a file only your site can read, not in the database or backups. With many providers you create an “app password” for this.</p>
+              <label>Send from <input name="from" required value="${v("from")}" placeholder="My Site &lt;hello@example.com&gt;" /></label>
+              <button class="primary">Save</button>
+            </form>
+          </section>
+          ${s ? html`<section class="card"><h2>Check it works</h2><p>${button(c, "/admin/settings/email/test", "Send me a test email")}</p></section>` : ""}`,
+      );
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+
+  app.post("/admin/settings/email", (c) => {
+    try {
+      const b = formData(c);
+      broker.setMailSettings(me(), {
+        host: b.host,
+        port: b.port,
+        security: b.security,
+        user: b.user ?? "",
+        password: b.password ?? "",
+        from: b.from,
+      });
+      return c.redirect("/admin/settings/email", 303);
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+
+  app.post("/admin/settings/email/test", async (c) => {
+    try {
+      const to = await broker.sendTestMail(me());
+      return c.redirect(`/admin/settings/email?tested=${encodeURIComponent(to)}`, 303);
+    } catch (err) {
+      return fail(c, err);
+    }
   });
 
   app.post("/admin/passkey/confirm/options", async (c) => {
