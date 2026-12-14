@@ -26,7 +26,7 @@ const everyContent = [
 export const rolePermissions: Record<Role, readonly Permission[]> = {
   owner: ["*"],
   admin: ["*"],
-  editor: [...everyContent, "content:rawHtml"],
+  editor: [...everyContent, "content:rawHtml", "redirects:write"],
   author: [
     "content:read:*",
     "content:readDrafts:own",

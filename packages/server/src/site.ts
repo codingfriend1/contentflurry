@@ -1,4 +1,5 @@
 import { mkdirSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { mountAdmin } from "@contentflurry/admin";
@@ -10,6 +11,7 @@ import {
   type Logger,
   loadConfig,
   openDatabase,
+  type Principal,
 } from "@contentflurry/core";
 import { loadTheme, Renderer } from "@contentflurry/render";
 import { Hono } from "hono";
@@ -37,6 +39,13 @@ export function themeDir(siteDir: string, theme: string): string {
   return dirname(require.resolve(`${theme}/package.json`));
 }
 
+const mediaPrincipal: Principal = {
+  id: "system:media",
+  kind: "system",
+  name: "Image server",
+  grants: ["media:read"],
+};
+
 /** The agent identity Claude acts as from the desktop app; the owner manages its permissions in the admin. */
 export const desktopAgentId = "agent:claude-desktop";
 
@@ -48,6 +57,7 @@ export async function createSite(siteDir: string, env: Env, log: Logger): Promis
     db: openDatabase(join(dataDir, "site.db")),
     types: config.types,
     defaultLocale: config.site.defaultLocale,
+    mediaDir: join(dataDir, "media"),
   });
   const renderer = new Renderer({ broker, theme: loadTheme(themeDir(siteDir, config.theme)), log });
 
@@ -75,6 +85,22 @@ export async function createSite(siteDir: string, env: Env, log: Logger): Promis
       "Cache-Control": "no-cache",
     }),
   );
+  app.get("/media/:id/:name", async (c) => {
+    let file: { path: string; mime: string; filename: string };
+    try {
+      file = broker.mediaFile(mediaPrincipal, c.req.param("id"));
+    } catch {
+      return c.notFound();
+    }
+    if (file.filename !== c.req.param("name")) return c.notFound();
+    return c.body(await readFile(file.path), 200, {
+      "Content-Type": file.mime,
+      // A media id always names the same bytes, so browsers may keep it forever.
+      "Cache-Control": "public, max-age=31536000, immutable",
+      "X-Content-Type-Options": "nosniff",
+      "Content-Security-Policy": "default-src 'none'; sandbox",
+    });
+  });
   app.get("*", async (c) => {
     const result = await renderer.render(new URL(c.req.url).pathname);
     if (result.location) return c.redirect(result.location, result.status as 301);

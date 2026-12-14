@@ -10,6 +10,15 @@ export interface DocData {
   data: Record<string, unknown>;
 }
 
+export interface MediaData {
+  id: string;
+  url: string;
+  alt: string;
+  width: number | null;
+  height: number | null;
+  mime: string;
+}
+
 export interface QueryOptions {
   where?: Record<string, string | number | boolean>;
   orderBy?: [string, "asc" | "desc"];
@@ -25,6 +34,8 @@ export interface RenderContext {
   query(type: string, options?: QueryOptions): DocData[];
   get(id: string): DocData | null;
   bySlug(type: string, slug: string): DocData | null;
+  /** An image from a media field, e.g. `ctx.media(doc.data.cover)`. */
+  media(id: unknown): MediaData | null;
 }
 
 export interface LayoutProps {

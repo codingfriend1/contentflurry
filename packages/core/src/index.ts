@@ -5,8 +5,17 @@ export { readEnv } from "./config/env.ts";
 export { configFileName, loadConfig, parseConfig } from "./config/load-config.ts";
 export type { PMNode } from "./content/markdown.ts";
 export { docToMarkdown, markdownToDoc } from "./content/markdown.ts";
-export type { Data, Doc, DocStatus, PathMatch, QueryOptions, VersionInfo } from "./data/broker.ts";
-export { Broker, uuidv7 } from "./data/broker.ts";
+export type {
+  Data,
+  Doc,
+  DocStatus,
+  Media,
+  NewMedia,
+  PathMatch,
+  QueryOptions,
+  VersionInfo,
+} from "./data/broker.ts";
+export { Broker, maxMediaBytes, sniffImage, uuidv7 } from "./data/broker.ts";
 export { openDatabase } from "./data/database.ts";
 export type { Permission, Principal, Role } from "./data/permissions.ts";
 export { agentDefaults, can, permissionsOf, rolePermissions } from "./data/permissions.ts";

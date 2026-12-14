@@ -41,4 +41,24 @@ describe("site server", () => {
     const css = await app.request("/_theme/styles.css");
     expect(css.headers.get("content-type")).toContain("text/css");
   });
+
+  it("serves images safely and redirects old addresses to them", async () => {
+    const env = readEnv({ CONTENTFLURRY_DATA_DIR: mkdtempSync(join(tmpdir(), "cf-site-")) });
+    const { app, broker } = await createSite(fixture, env, createLogger({ sink: () => {} }));
+    const owner = { id: "o", kind: "user", name: "Owner", role: "owner" } as const;
+    const bytes = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
+    const m = broker.addMedia(owner, { bytes, filename: "coin.jpg" });
+    const res = await app.request(m.url);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("image/jpeg");
+    expect(res.headers.get("content-security-policy")).toContain("sandbox");
+    expect(new Uint8Array(await res.arrayBuffer())).toEqual(bytes);
+    expect((await app.request(`/media/${m.id}/other.jpg`)).status).toBe(404);
+    expect((await app.request("/media/not-an-id/coin.jpg")).status).toBe(404);
+
+    broker.setRedirect(owner, "/wp-content/uploads/2023/08/coin.jpg", m.url);
+    const old = await app.request("/wp-content/uploads/2023/08/coin.jpg");
+    expect(old.status).toBe(301);
+    expect(old.headers.get("location")).toBe(m.url);
+  });
 });

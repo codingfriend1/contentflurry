@@ -1,4 +1,6 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { builtInTypes, routeParams, type TypeDef, typeToZod } from "@contentflurry/schema";
 import type { z } from "zod";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
@@ -42,6 +44,40 @@ export interface QueryOptions {
   drafts?: boolean;
 }
 
+export interface Media {
+  id: string;
+  filename: string;
+  mime: string;
+  size: number;
+  width: number | null;
+  height: number | null;
+  alt: string;
+  /** Public URL, e.g. `/media/<id>/photo.jpg`. */
+  url: string;
+  createdAt: string;
+}
+
+export interface NewMedia {
+  bytes: Uint8Array;
+  filename: string;
+  alt?: string;
+  width?: number;
+  height?: number;
+}
+
+interface MediaRow {
+  id: string;
+  filename: string;
+  mime: string;
+  size: number;
+  width: number | null;
+  height: number | null;
+  alt: string;
+  created_at: string;
+}
+
+export const maxMediaBytes = 25 * 1024 * 1024;
+
 export type PathMatch =
   | { kind: "document"; doc: Doc }
   | { kind: "redirect"; to: string; status: number }
@@ -79,6 +115,7 @@ export class Broker {
   readonly types: Record<string, TypeDef>;
   readonly defaultLocale: string;
   private readonly db: DatabaseSync;
+  private readonly mediaDir: string | undefined;
   private readonly clock: () => Date;
   private readonly validators = new Map<string, { full: z.ZodObject; draft: z.ZodObject }>();
   private readonly listeners = new Set<(tags: string[]) => void>();
@@ -87,9 +124,12 @@ export class Broker {
     db: DatabaseSync;
     types?: Record<string, TypeDef>;
     defaultLocale?: string;
+    /** Where uploaded files are stored. Without it, media can be read but not added. */
+    mediaDir?: string;
     clock?: () => Date;
   }) {
     this.db = options.db;
+    this.mediaDir = options.mediaDir;
     this.types = { ...builtInTypes, ...options.types };
     this.defaultLocale = options.defaultLocale ?? "en";
     this.clock = options.clock ?? (() => new Date());
@@ -272,6 +312,114 @@ export class Broker {
       this.audit(p, "content.trash", id, `Moved ${row.type} to the trash`);
     });
     if (row.published_version_id) this.emit(row.type, id);
+  }
+
+  // ---------- media ----------
+
+  /** Store an image. The same bytes added twice give the same media item. */
+  addMedia(p: Principal, input: NewMedia): Media {
+    this.require(p, "media:write", "add images");
+    const filename = safeFilename(input.filename);
+    if (input.bytes.byteLength > maxMediaBytes) {
+      throw new ContentFlurryError("CF-MED002", {
+        filename,
+        size: (input.bytes.byteLength / 1024 / 1024).toFixed(1),
+        max: String(maxMediaBytes / 1024 / 1024),
+      });
+    }
+    const mime = sniffImage(input.bytes);
+    if (!mime) throw new ContentFlurryError("CF-MED001", { filename });
+    const hash = createHash("sha256").update(input.bytes).digest("hex");
+    const existing = this.db.prepare("SELECT id FROM media WHERE hash = ?").get(hash) as { id: string } | undefined;
+    if (existing) return this.mediaById(existing.id);
+    if (!this.mediaDir) throw new Error("This site has no media folder configured.");
+    const id = uuidv7();
+    const name = withExtension(filename, mime);
+    const dir = join(this.mediaDir, id);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, name), input.bytes, { flag: "wx" });
+    this.tx(() => {
+      this.db
+        .prepare(
+          `INSERT INTO media (id, filename, mime, size, width, height, alt, hash, created_by, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(
+          id,
+          name,
+          mime,
+          input.bytes.byteLength,
+          input.width ?? null,
+          input.height ?? null,
+          input.alt ?? "",
+          hash,
+          p.id,
+          this.now(),
+        );
+      this.audit(p, "media.add", id, `Added image ${name}`);
+    });
+    return this.mediaById(id);
+  }
+
+  media(p: Principal, id: string): Media {
+    this.require(p, "media:read", "see images");
+    return this.mediaById(id);
+  }
+
+  /** The stored file behind a media item, for serving it. */
+  mediaFile(p: Principal, id: string): { path: string; mime: string; filename: string } {
+    const m = this.media(p, id);
+    if (!this.mediaDir) throw new ContentFlurryError("CF-DOC001", { what: "image", id });
+    return { path: join(this.mediaDir, m.id, m.filename), mime: m.mime, filename: m.filename };
+  }
+
+  // ---------- redirects and imports ----------
+
+  /** Send visitors of `from` to `to`, e.g. an address from an old site. */
+  setRedirect(p: Principal, from: string, to: string, status: 301 | 302 = 301): void {
+    this.require(p, "redirects:write", "add redirects");
+    const bad = (reason: string) => new ContentFlurryError("CF-RED001", { from, to, reason });
+    const isPath = (path: string) => /^\/(?!\/)/.test(path) && !/[\s\\]/.test(path);
+    if (!isPath(from) || !isPath(to)) throw bad("both must be paths on this site");
+    if (from === to) throw bad("it would point to itself");
+    const locale = this.defaultLocale;
+    const onward = this.db
+      .prepare("SELECT to_path FROM redirects WHERE from_path = ? AND locale = ?")
+      .get(to, locale) as { to_path: string } | undefined;
+    if (onward) to = onward.to_path;
+    if (from === to) throw bad("it would point to itself");
+    this.tx(() => {
+      // Keep redirects one hop long: anything that pointed at `from` now goes straight to `to`.
+      this.db.prepare("UPDATE redirects SET to_path = ? WHERE to_path = ? AND locale = ?").run(to, from, locale);
+      this.db
+        .prepare(
+          `INSERT INTO redirects (from_path, locale, to_path, status, source) VALUES (?, ?, ?, ?, 'manual')
+           ON CONFLICT (from_path, locale) DO UPDATE SET to_path = excluded.to_path, status = excluded.status`,
+        )
+        .run(from, locale, to, status);
+      this.audit(p, "redirect.set", from, `Redirected ${from} to ${to}`);
+    });
+    for (const listener of this.listeners) listener(["routes"]);
+  }
+
+  /** What was already imported from `source`: external id → local id. Lets an import run again safely. */
+  imported(p: Principal, source: string): Map<string, string> {
+    this.require(p, "content:readDrafts:*", "see what was imported");
+    const rows = this.db.prepare("SELECT external_id, local_id FROM imports WHERE source = ?").all(source) as {
+      external_id: string;
+      local_id: string;
+    }[];
+    return new Map(rows.map((r) => [r.external_id, r.local_id]));
+  }
+
+  recordImport(p: Principal, source: string, externalId: string, localId: string): void {
+    this.require(p, "content:write:*", "import content");
+    this.db
+      .prepare(
+        `INSERT INTO imports (source, external_id, local_id) VALUES (?, ?, ?)
+         ON CONFLICT (source, external_id) DO UPDATE SET local_id = excluded.local_id`,
+      )
+      .run(source, externalId, localId);
   }
 
   // ---------- principals ----------
@@ -464,6 +612,24 @@ export class Broker {
     };
   }
 
+  private mediaById(id: string): Media {
+    const row = this.db
+      .prepare("SELECT id, filename, mime, size, width, height, alt, created_at FROM media WHERE id = ?")
+      .get(id) as MediaRow | undefined;
+    if (!row) throw new ContentFlurryError("CF-DOC001", { what: "image", id });
+    return {
+      id: row.id,
+      filename: row.filename,
+      mime: row.mime,
+      size: row.size,
+      width: row.width,
+      height: row.height,
+      alt: row.alt,
+      url: `/media/${row.id}/${row.filename}`,
+      createdAt: row.created_at,
+    };
+  }
+
   private versionData(versionId: string, documentId?: string): Data {
     const row = this.db.prepare("SELECT document_id, data FROM versions WHERE id = ?").get(versionId) as
       | { document_id: string; data: string }
@@ -546,4 +712,43 @@ function buildPath(pattern: string, data: Data): string {
     path = path.replace(`:${param}`, encodeURIComponent(String(data[param] ?? "")));
   }
   return path;
+}
+
+/** Identify an image by its bytes, never by name or claimed type. SVG is refused: it can carry scripts. */
+export function sniffImage(b: Uint8Array): string | null {
+  const ascii = (start: number, end: number) => String.fromCharCode(...b.subarray(start, end));
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg";
+  if (ascii(0, 8) === "\x89PNG\r\n\x1a\n") return "image/png";
+  if (ascii(0, 6) === "GIF87a" || ascii(0, 6) === "GIF89a") return "image/gif";
+  if (ascii(0, 4) === "RIFF" && ascii(8, 12) === "WEBP") return "image/webp";
+  if (ascii(4, 8) === "ftyp" && /^avi[fs]$/.test(ascii(8, 12))) return "image/avif";
+  return null;
+}
+
+const extensions: Record<string, string[]> = {
+  "image/jpeg": ["jpg", "jpeg"],
+  "image/png": ["png"],
+  "image/gif": ["gif"],
+  "image/webp": ["webp"],
+  "image/avif": ["avif"],
+};
+
+function safeFilename(name: string): string {
+  const base = name.split(/[\\/]/).pop() ?? "";
+  const clean = base
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]+/g, "-")
+    .replace(/-+\./g, ".")
+    .replace(/^[.-]+|-+$/g, "")
+    .slice(-100);
+  return clean || "image";
+}
+
+/** The served type comes from the extension, so it must match the sniffed type. */
+function withExtension(name: string, mime: string): string {
+  const allowed = extensions[mime] as string[];
+  const dot = name.lastIndexOf(".");
+  const ext = dot > 0 ? name.slice(dot + 1) : "";
+  if (allowed.includes(ext)) return name;
+  return `${dot > 0 ? name.slice(0, dot) : name}.${allowed[0]}`;
 }

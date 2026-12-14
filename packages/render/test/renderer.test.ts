@@ -1,3 +1,6 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Broker, markdownToDoc, openDatabase, type Principal } from "@contentflurry/core";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -80,6 +83,28 @@ describe("Renderer with the starter theme", () => {
     expect(html).toContain('<li id="fn-a">');
     expect(html).toContain("<th><p>A</p></th>");
     expect(html).toContain('src="https://www.youtube-nocookie.com/embed/kJ6QruGbbwc"');
+  });
+
+  it("lets themes look up images from media fields", async () => {
+    const withMedia = new Broker({
+      db: openDatabase(":memory:"),
+      clock,
+      mediaDir: mkdtempSync(join(tmpdir(), "cf-render-media-")),
+    });
+    const r = new Renderer({ broker: withMedia, theme, clock });
+    const m = withMedia.addMedia(owner, {
+      bytes: Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 1]),
+      filename: "cover.jpg",
+      alt: "Sunrise",
+      width: 800,
+      height: 600,
+    });
+    const d = withMedia.createDraft(owner, "post", { title: "Pic", slug: "pic", cover: m.id });
+    withMedia.publish(owner, d.id);
+    const html = (await r.render("/blog/pic")).html ?? "";
+    expect(html).toContain(
+      `<img class="cover" src="${m.url}" alt="Sunrise" width="800" height="600"/>`,
+    );
   });
 
   it("returns 404 and redirects", async () => {

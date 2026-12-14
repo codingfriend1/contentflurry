@@ -11,7 +11,7 @@ export const renderPrincipal: Principal = {
   id: "system:render",
   kind: "system",
   name: "Page renderer",
-  grants: ["content:read:*"],
+  grants: ["content:read:*", "media:read"],
 };
 
 /** Previews show drafts, so they are never cached and are only reachable with a signed link. */
@@ -19,7 +19,7 @@ export const previewPrincipal: Principal = {
   id: "system:preview",
   kind: "system",
   name: "Preview renderer",
-  grants: ["content:read:*", "content:readDrafts:*"],
+  grants: ["content:read:*", "content:readDrafts:*", "media:read"],
 };
 
 export interface LoadedTheme {
@@ -80,6 +80,7 @@ const ctx = Object.freeze({
   query: (type, options) => call("query", { type, options }),
   get: (id) => call("get", { id }),
   bySlug: (type, slug) => call("bySlug", { type, slug }),
+  media: (id) => call("media", { id }),
 });
 const layout = theme.layouts[input.layout] ?? (input.doc ? theme.layouts.default : undefined);
 const body = await (layout ?? theme.layouts.notFound)({ ctx, doc: layout ? input.doc : null });
@@ -240,6 +241,22 @@ export class Renderer {
           tags.add(`type:${a.type}`);
           const found = this.broker.bySlug(renderPrincipal, String(a.type), String(a.slug), locale);
           return found ? toData(found) : null;
+        }
+        case "media": {
+          tags.add(`media:${a.id}`);
+          try {
+            const m = this.broker.media(renderPrincipal, String(a.id));
+            return {
+              id: m.id,
+              url: m.url,
+              alt: m.alt,
+              width: m.width,
+              height: m.height,
+              mime: m.mime,
+            };
+          } catch {
+            return null;
+          }
         }
         default:
           throw new Error(`Unknown host function ${name}`);

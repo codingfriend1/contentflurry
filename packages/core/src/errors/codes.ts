@@ -63,6 +63,18 @@ export const errorCodes = {
     message: "The field `{field}` on {type} can't be filtered or sorted because it isn't indexed.",
     fix: "Add `indexed: true` to the field in contentflurry.config.ts.",
   },
+  "CF-MED001": {
+    message: "{filename} is not a supported image.",
+    fix: "Use a JPEG, PNG, GIF, WebP or AVIF file. SVG isn't accepted because it can carry scripts.",
+  },
+  "CF-MED002": {
+    message: "{filename} is {size} MB, over the {max} MB limit.",
+    fix: "Resize or compress the image, then add it again.",
+  },
+  "CF-RED001": {
+    message: "A redirect from {from} to {to} can't be saved: {reason}.",
+    fix: "Use paths on this site that start with a single /, and don't redirect a path to itself.",
+  },
 } as const satisfies Record<string, { message: string; fix: string }>;
 
 export type ErrorCode = keyof typeof errorCodes;
