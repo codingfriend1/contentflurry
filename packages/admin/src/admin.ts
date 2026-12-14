@@ -467,7 +467,6 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         <h1>${info.existing ? `Sign in as ${info.name}` : "You're invited"}</h1>
         ${info.existing ? "" : html`<p>You'll be able to work on this site as ${info.role === "admin" ? "an" : "a"} <strong>${info.role}</strong>. ${roleHelp[info.role ?? "viewer"] ?? ""}</p>`}
         <form method="post">
-          ${info.existing ? "" : html`<div class="field"><label for="name">Your name</label><input id="name" name="name" value="${info.name}" maxlength="100" required /></div>`}
           <button class="primary">${info.existing ? "Sign in" : "Join"}</button>
         </form>
       </section>`,
@@ -512,8 +511,8 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         html`<section class="card narrow" data-passkey-area><h1>Sign in to your site</h1>
         <p><button class="primary" data-passkey-signin hidden>Sign in with a passkey</button></p>
         <p class="muted" data-passkey-status role="status"></p>
-        <p>Lost your passkey? Ask the site owner for a new sign-in link.</p>
-        <p class="muted">Site owner: in the Claude app, ask Claude to “open the ContentFlurry admin”.</p></section>`,
+        <p>Lost your passkey? Ask the site owner or an admin for a new sign-in link, then add a new passkey.</p>
+        <p class="muted">Site owner: run <code>contentflurry setup-link</code> in a terminal where your site runs, or ask Claude to “open the ContentFlurry admin”.</p></section>`,
         401,
         false,
         "passkey",
@@ -1418,7 +1417,13 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       c,
       "Your account",
       html`<h1>Your account</h1>
-        ${welcome && !keys.length ? html`<p class="notice">Welcome, ${me().name}. Add a passkey now, so you can sign in again later with Face ID, Touch ID, Windows Hello or your phone.</p>` : ""}
+        ${
+          welcome || !keys.length
+            ? keys.length
+              ? html`<p class="notice">Add a passkey on this device. If you lost one, remove it below so nobody else can use it.</p>`
+              : html`<p class="notice">Welcome. Add a passkey now, so you can sign in again later with Face ID, Touch ID, Windows Hello or your phone.</p>`
+            : ""
+        }
         <section class="card" data-passkey-area>
           <h2>Passkeys</h2>
           <p class="muted">A passkey lets you sign in with your fingerprint, face or device PIN instead of a password. Add one on each device you use.</p>
@@ -1568,7 +1573,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
             <h2>Invite someone</h2>
             <form method="post" action="/admin/people/invite" class="filters">
               ${hidden(c)}
-              <label>Name <input name="name" required maxlength="100" /></label>
+              <label>Who is it for? <input name="name" required maxlength="100" placeholder="A username, name or email" /></label>
               <label>Role ${roleSelect("role", "editor")}</label>
               <button class="primary">Make invite link</button>
             </form>
@@ -1611,7 +1616,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
                 </li>`;
               })}
             </ul>
-            <p class="muted">People sign in with a passkey they add on their account page. Someone who lost theirs can use a new sign-in link from here; a link works once.</p>
+            <p class="muted">People sign in with a passkey they add on their account page. If someone loses theirs, make sure it's really them, then send them a new sign-in link from here: they add a new passkey and can remove the lost one. A link works once.</p>
           </section>`,
       );
     } catch (err) {
