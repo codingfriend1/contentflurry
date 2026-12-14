@@ -1900,7 +1900,9 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         : type === "design" && name in designColors
           ? colorInput(name, field, doc?.data[name])
           : fieldInput(name, field, doc?.data[name], visual, split);
-    const split = type !== "design" && type !== "navigation";
+    // The Write / Details / Publish tabs are for things you write: a type with a body to fill in.
+    // Settings, menus and the design form stay one plain form.
+    const split = Object.values(def.fields).some((f) => f.kind === "richText");
     const groupOf = ([n, f]: [string, FieldDef]) => (split ? sideGroup(n, f) : null);
     const title = doc
       ? String(doc.data.title ?? doc.data.name ?? label(type))
