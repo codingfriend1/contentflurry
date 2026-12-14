@@ -1,0 +1,472 @@
+import {
+  type Broker,
+  ContentFlurryError,
+  can,
+  type Data,
+  isContentFlurryError,
+  type Logger,
+  maxMediaBytes,
+  type Principal,
+} from "@contentflurry/core";
+import { routeParams } from "@contentflurry/schema";
+import { createFetcher, type Fetcher } from "./fetch.ts";
+import { htmlToDoc, htmlToText, imageSources } from "./html.ts";
+
+export interface ImportOptions {
+  /** Publish what is published on the old site. Without it everything arrives as drafts. */
+  publish?: boolean;
+  fetcher?: Fetcher;
+  log?: Logger;
+  /** Called with short progress messages, e.g. for a terminal. */
+  progress?: (message: string) => void;
+}
+
+export interface ImportCount {
+  created: number;
+  alreadyImported: number;
+  failed: number;
+}
+
+export interface ImportReport {
+  site: { title: string; tagline: string; url: string };
+  counts: Record<"posts" | "pages" | "categories" | "tags" | "images", ImportCount>;
+  published: number;
+  redirects: number;
+  /** Plain-language notes for the owner, most important first. */
+  notes: string[];
+}
+
+interface WpItem {
+  id: number;
+  link: string;
+  slug: string;
+  status?: string;
+  title?: { rendered: string };
+  name?: string;
+  description?: string;
+  content?: { rendered: string };
+  excerpt?: { rendered: string };
+  date_gmt?: string;
+  featured_media?: number;
+  categories?: number[];
+  tags?: number[];
+  parent?: number;
+}
+
+interface WpMedia {
+  id: number;
+  source_url: string;
+  mime_type: string;
+  alt_text?: string;
+  media_details?: {
+    width?: number;
+    height?: number;
+    sizes?: Record<string, { source_url: string }>;
+  };
+}
+
+const jsonMax = 50 * 1024 * 1024;
+const maxPages = 100;
+
+/**
+ * Copy a WordPress site in through its public REST API: posts, pages, categories, tags, images and
+ * the site title. Old addresses redirect to the new ones. Safe to run again: items imported before
+ * are skipped.
+ */
+export async function importWordPress(
+  broker: Broker,
+  p: Principal,
+  siteUrl: string,
+  options: ImportOptions = {},
+): Promise<ImportReport> {
+  // An import fetches from the internet and changes the whole site, so it needs more than drafting.
+  for (const permission of ["content:write:*", "media:write", "redirects:write"]) {
+    if (!can(p, permission)) {
+      throw new ContentFlurryError("CF-AUTH001", {
+        principal: p.name,
+        action: "import a site",
+        permission,
+      });
+    }
+  }
+  const get = options.fetcher ?? createFetcher();
+  const say = options.progress ?? (() => {});
+  const base = siteUrl.trim().replace(/\/+$/, "");
+  const baseUrl = new URL(/^https?:\/\//i.test(base) ? base : `https://${base}`);
+  const root = baseUrl.toString().replace(/\/+$/, "");
+  const source = `wordpress:${baseUrl.host}${baseUrl.pathname.replace(/\/+$/, "")}`;
+  const notes = new Set<string>();
+  const count = (): ImportCount => ({ created: 0, alreadyImported: 0, failed: 0 });
+  const report: ImportReport = {
+    site: { title: "", tagline: "", url: root },
+    counts: { posts: count(), pages: count(), categories: count(), tags: count(), images: count() },
+    published: 0,
+    redirects: 0,
+    notes: [],
+  };
+
+  const json = async <T>(url: string): Promise<{ data: T; headers: Headers }> => {
+    const res = await get(url, { maxBytes: jsonMax });
+    if (res.status !== 200) {
+      throw new ContentFlurryError("CF-IMP002", {
+        url,
+        reason: `it answered with status ${res.status}`,
+      });
+    }
+    try {
+      return { data: JSON.parse(new TextDecoder().decode(res.bytes)) as T, headers: res.headers };
+    } catch {
+      throw new ContentFlurryError("CF-IMP002", { url, reason: "the answer wasn't JSON" });
+    }
+  };
+  const list = async <T>(endpoint: string): Promise<T[]> => {
+    const all: T[] = [];
+    for (let page = 1; page <= maxPages; page++) {
+      const { data, headers } = await json<T[]>(
+        `${root}/wp-json/wp/v2/${endpoint}?per_page=100&page=${page}`,
+      );
+      all.push(...data);
+      if (page >= Number(headers.get("x-wp-totalpages") ?? 1) || data.length === 0) break;
+    }
+    return all;
+  };
+
+  say("Reading the site…");
+  const info = (
+    await json<{ name?: string; description?: string; namespaces?: string[] }>(`${root}/wp-json/`)
+  ).data;
+  if (!info.namespaces?.includes("wp/v2")) {
+    throw new ContentFlurryError("CF-IMP002", {
+      url: root,
+      reason: "its REST API has no wp/v2 routes",
+    });
+  }
+  report.site.title = htmlToText(info.name ?? "");
+  report.site.tagline = htmlToText(info.description ?? "");
+  const [categories, tags, pages, posts, media] = [
+    await list<WpItem>("categories"),
+    await list<WpItem>("tags"),
+    await list<WpItem>("pages"),
+    await list<WpItem>("posts"),
+    await list<WpMedia>("media"),
+  ];
+  say(`Found ${posts.length} posts, ${pages.length} pages and ${media.length} images.`);
+
+  const done = broker.imported(p, source);
+  const remember = (key: string, id: string) => {
+    broker.recordImport(p, source, key, id);
+    done.set(key, id);
+  };
+
+  // ---- Addresses: old path → new path, so links in content point at the new site.
+  const oldPath = (link: string) => {
+    try {
+      const u = new URL(link);
+      return u.host === baseUrl.host ? decodeURI(u.pathname) : null;
+    } catch {
+      return null;
+    }
+  };
+  const newPath = (type: string, data: Data) => {
+    const pattern = broker.types[type]?.route;
+    if (!pattern) return null;
+    return routeParams(pattern).reduce(
+      (path, param) => path.replace(`:${param}`, encodeURIComponent(String(data[param] ?? ""))),
+      pattern,
+    );
+  };
+  // A slug already used by something that isn't this item (e.g. a page the owner made before
+  // importing) gets a number, so the import never fails on it or overwrites the owner's page.
+  const freeSlug = (type: string, key: string, wanted: string) => {
+    const taken = (slug: string) => {
+      const doc = broker.query(p, type, { where: { slug }, drafts: true, limit: 1 })[0];
+      return doc !== undefined && doc.id !== done.get(key);
+    };
+    if (!taken(wanted)) return wanted;
+    let n = 2;
+    while (taken(`${wanted}-${n}`)) n++;
+    notes.add(
+      `“${wanted}” was already used on this site, so the imported ${type} is at “${wanted}-${n}”.`,
+    );
+    return `${wanted}-${n}`;
+  };
+  const paths = new Map<string, string>();
+  const keyOf = (path: string) => path.replace(/\/+$/, "") || "/";
+  const plan: { type: string; item: WpItem; key: string; slug: string }[] = [
+    ...categories.map((item) => ({ type: "category", item, key: `category:${item.id}` })),
+    ...tags.map((item) => ({ type: "tag", item, key: `tag:${item.id}` })),
+    // Parents first, so child pages can point at them.
+    ...[...pages]
+      .sort((a, b) => (a.parent ? 1 : 0) - (b.parent ? 1 : 0))
+      .map((item) => ({ type: "page", item, key: `page:${item.id}` })),
+    ...posts.map((item) => ({ type: "post", item, key: `post:${item.id}` })),
+  ].map((entry) => ({ ...entry, slug: freeSlug(entry.type, entry.key, slugOf(entry.item)) }));
+  for (const { type, item, slug } of plan) {
+    const from = oldPath(item.link);
+    const to = newPath(type, { slug });
+    // The old home page stays the home page.
+    if (from && to && keyOf(from) !== "/") paths.set(keyOf(from), to);
+  }
+
+  // ---- Images: originals from the media library, plus any other image on the site used in content.
+  const imageByUrl = new Map<string, { src: string; mediaId: string }>();
+  const mediaById = new Map<number, string>();
+  const urlKey = (u: string) => {
+    try {
+      const url = new URL(u, root);
+      return url.host === baseUrl.host ? `${url.host}${decodeURI(url.pathname)}` : url.toString();
+    } catch {
+      return u;
+    }
+  };
+  const addImage = async (
+    url: string,
+    input: { alt?: string; width?: number; height?: number },
+    key?: string,
+  ) => {
+    const known = key ? done.get(key) : undefined;
+    if (known) {
+      report.counts.images.alreadyImported++;
+      return broker.media(p, known);
+    }
+    try {
+      const res = await get(url, { maxBytes: maxMediaBytes });
+      if (res.status !== 200) throw new Error(`status ${res.status}`);
+      const m = broker.addMedia(p, {
+        bytes: res.bytes,
+        filename: decodeURIComponent(new URL(url).pathname.split("/").pop() ?? "image"),
+        ...(input.alt ? { alt: input.alt } : {}),
+        ...(input.width ? { width: input.width } : {}),
+        ...(input.height ? { height: input.height } : {}),
+      });
+      if (key) remember(key, m.id);
+      report.counts.images.created++;
+      return m;
+    } catch (err) {
+      report.counts.images.failed++;
+      notes.add(
+        `An image couldn't be copied (${url}): ${isContentFlurryError(err) ? err.message : String((err as Error).message ?? err)}`,
+      );
+      return null;
+    }
+  };
+  const images = media.filter((m) => m.mime_type?.startsWith("image/") && m.source_url);
+  if (media.length > images.length) {
+    notes.add(
+      `${media.length - images.length} non-image files (like PDFs or audio) in the media library weren't copied. Links to them still point at the old site.`,
+    );
+  }
+  say(`Copying ${images.length} images…`);
+  await inBatches(images, 4, async (item) => {
+    const d = item.media_details ?? {};
+    const m = await addImage(
+      item.source_url,
+      {
+        alt: item.alt_text ?? "",
+        ...(d.width ? { width: d.width } : {}),
+        ...(d.height ? { height: d.height } : {}),
+      },
+      `media:${item.id}`,
+    );
+    if (!m) return;
+    mediaById.set(item.id, m.id);
+    for (const u of [item.source_url, ...Object.values(d.sizes ?? {}).map((s) => s.source_url)]) {
+      imageByUrl.set(urlKey(u), { src: m.url, mediaId: m.id });
+    }
+  });
+  // Images used in content but missing from the library (e.g. uploaded by a plugin).
+  const extra = new Set<string>();
+  for (const { item } of plan) {
+    for (const src of imageSources(item.content?.rendered ?? "")) {
+      const key = urlKey(src);
+      if (!imageByUrl.has(key) && key.startsWith(baseUrl.host))
+        extra.add(new URL(src, root).toString());
+    }
+  }
+  await inBatches([...extra], 4, async (url) => {
+    const m = await addImage(url, {}, `url:${urlKey(url)}`);
+    if (m) imageByUrl.set(urlKey(url), { src: m.url, mediaId: m.id });
+  });
+
+  // ---- Documents.
+  const convertContext = (title: string) => ({
+    link(href: string) {
+      let url: URL;
+      try {
+        url = new URL(href, root);
+      } catch {
+        return href;
+      }
+      if (url.host !== baseUrl.host || href.startsWith("#")) return href;
+      const image = imageByUrl.get(urlKey(href));
+      if (image) return image.src;
+      const path = paths.get(keyOf(decodeURI(url.pathname)));
+      return (path ?? decodeURI(url.pathname)) + url.search + url.hash;
+    },
+    image(src: string) {
+      const found = imageByUrl.get(urlKey(src));
+      if (found) return found;
+      if (!/^https:\/\//.test(src)) return null;
+      // Images on the old site that couldn't be copied are already in the notes.
+      if (new URL(src).host !== baseUrl.host) {
+        notes.add(
+          `“${title}” shows an image from another site (${new URL(src).host}). It still loads from there.`,
+        );
+      }
+      return { src };
+    },
+    warn(message: string) {
+      notes.add(`“${title}”: ${message}`);
+    },
+  });
+
+  const site = broker.query(p, "site", { drafts: true, limit: 1 })[0];
+  const siteData = { title: report.site.title || "My site", tagline: report.site.tagline };
+  const siteDoc = site
+    ? broker.updateDraft(p, site.id, siteData, {
+        baseVersionId: site.versionId,
+        message: "Imported from WordPress",
+      })
+    : broker.createDraft(p, "site", siteData, { message: "Imported from WordPress" });
+
+  const created: { id: string; type: string; key: string }[] = [];
+  const idOf = (prefix: string, wpId: number | undefined) =>
+    wpId ? done.get(`${prefix}:${wpId}`) : undefined;
+  say("Creating posts and pages…");
+  for (const { type, item, key, slug } of plan) {
+    const bucket =
+      report.counts[
+        type === "category"
+          ? "categories"
+          : type === "tag"
+            ? "tags"
+            : (`${type}s` as "posts" | "pages")
+      ];
+    if (done.has(key)) {
+      bucket.alreadyImported++;
+      continue;
+    }
+    const title = htmlToText(item.title?.rendered ?? item.name ?? "") || slug;
+    let data: Data;
+    if (type === "category" || type === "tag") {
+      data = { name: htmlToText(item.name ?? "") || slug, slug };
+      if (type === "category" && item.description) data.description = htmlToText(item.description);
+    } else {
+      data = { title, slug, body: htmlToDoc(item.content?.rendered ?? "", convertContext(title)) };
+      const excerpt = htmlToText(item.excerpt?.rendered ?? "").replace(
+        /\s*(\[(…|&hellip;|\.\.\.)\]|Continue reading.*)$/i,
+        "",
+      );
+      if (excerpt) data.excerpt = excerpt;
+      const cover = item.featured_media ? mediaById.get(item.featured_media) : undefined;
+      if (cover) data.cover = cover;
+      if (type === "post") {
+        if (item.date_gmt) data.publishedAt = `${item.date_gmt}Z`;
+        const cats = (item.categories ?? []).map((id) => idOf("category", id)).filter(Boolean);
+        const tagIds = (item.tags ?? []).map((id) => idOf("tag", id)).filter(Boolean);
+        if (cats.length) data.categories = cats;
+        if (tagIds.length) data.tags = tagIds;
+      } else {
+        const parent = idOf("page", item.parent);
+        if (parent) data.parent = parent;
+      }
+    }
+    try {
+      const doc = broker.createDraft(p, type, data, { message: `Imported from ${root}` });
+      remember(key, doc.id);
+      created.push({ id: doc.id, type, key });
+      bucket.created++;
+    } catch (err) {
+      bucket.failed++;
+      notes.add(
+        `${label(type)} “${title}” couldn't be imported: ${isContentFlurryError(err) ? err.message : String(err)}`,
+      );
+    }
+  }
+
+  // ---- Publish, then send old addresses to the new ones. Redirects to drafts start working once
+  // they're published.
+  if (options.publish) {
+    say("Publishing…");
+    for (const doc of [{ id: siteDoc.id, type: "site", key: "" }, ...created]) {
+      try {
+        broker.publish(p, doc.id);
+        report.published++;
+      } catch (err) {
+        notes.add(
+          `Couldn't publish a ${doc.type}: ${isContentFlurryError(err) ? err.message : String(err)}`,
+        );
+      }
+    }
+  }
+  for (const { type, item, slug } of plan) {
+    const from = oldPath(item.link);
+    const to = newPath(type, { slug });
+    if (from && to) redirect(from, to);
+  }
+  for (const item of images) {
+    const id = mediaById.get(item.id);
+    if (!id) continue;
+    const to = broker.media(p, id).url;
+    for (const u of [
+      item.source_url,
+      ...Object.values(item.media_details?.sizes ?? {}).map((s) => s.source_url),
+    ]) {
+      const from = oldPath(u);
+      if (from) redirect(from, to);
+    }
+  }
+  function redirect(from: string, to: string) {
+    if (from === to || keyOf(from) === "/") return;
+    try {
+      broker.setRedirect(p, from, to);
+      report.redirects++;
+    } catch (err) {
+      notes.add(
+        `The old address ${from} couldn't be redirected: ${isContentFlurryError(err) ? err.message : String(err)}`,
+      );
+    }
+  }
+
+  if (!options.publish && created.length) {
+    notes.add(
+      "Everything arrived as drafts. Publish them from the admin when you're happy with them.",
+    );
+  }
+  notes.add("Comments, menus, widgets, plugins and user accounts aren't imported.");
+  report.notes = [...notes].slice(0, 100);
+  options.log?.info("WordPress import finished", {
+    source,
+    published: report.published,
+    redirects: report.redirects,
+  });
+  return report;
+}
+
+function slugOf(item: WpItem): string {
+  let slug = item.slug ?? "";
+  try {
+    slug = decodeURIComponent(slug);
+  } catch {}
+  slug = slug
+    .normalize("NFKD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  return slug || `item-${item.id}`;
+}
+
+function label(type: string): string {
+  return type.charAt(0).toUpperCase() + type.slice(1);
+}
+
+async function inBatches<T>(
+  items: T[],
+  size: number,
+  fn: (item: T) => Promise<void>,
+): Promise<void> {
+  for (let i = 0; i < items.length; i += size) {
+    await Promise.all(items.slice(i, i + size).map(fn));
+  }
+}

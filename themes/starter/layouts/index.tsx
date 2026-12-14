@@ -13,11 +13,21 @@ export function Home({ ctx }: LayoutProps) {
 export function Article({ ctx, doc }: LayoutProps) {
   if (!doc) return NotFound({ ctx, doc });
   const categories = Array.isArray(doc.data.categories) ? (doc.data.categories as string[]) : [];
+  const cover = doc.data.cover ? ctx.media(doc.data.cover) : null;
   return (
     <article class="article">
       <h1>{String(doc.data.title)}</h1>
       {doc.data.publishedAt ? (
         <time datetime={String(doc.data.publishedAt)}>{formatDate(doc.data.publishedAt)}</time>
+      ) : null}
+      {cover ? (
+        <img
+          class="cover"
+          src={cover.url}
+          alt={cover.alt}
+          width={cover.width ?? undefined}
+          height={cover.height ?? undefined}
+        />
       ) : null}
       <RichText value={doc.data.body} />
       {categories.length ? (

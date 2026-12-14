@@ -55,6 +55,26 @@ describe("admin", () => {
     expect(fresh.status).toBe(401);
   });
 
+  it("lands on the page a sign-in link names, but only inside the admin", async () => {
+    const to = async (next: string) => {
+      const link = new URL(createLoginLink("s", "http://localhost", Date.now(), next));
+      return (await app.request(link.pathname + link.search)).headers.get("location");
+    };
+    expect(await to("/admin/import")).toBe("/admin/import");
+    expect(await to("https://evil.example/admin")).toBe("/admin");
+    expect(await to("//evil.example")).toBe("/admin");
+    expect(await to("/admin/../x")).toBe("/admin");
+  });
+
+  it("shows the import form and reports bad addresses plainly", async () => {
+    const page = await get("/admin/import");
+    expect(page.text).toContain("Import from WordPress");
+    expect(page.text).toContain('name="_csrf"');
+    const res = await post("/admin/import", { url: "http://127.0.0.1/", publish: "1" });
+    expect(res.status).toBe(400);
+    expect(await res.text()).toContain("private network");
+  });
+
   it("rejects an expired or reused sign-in link", async () => {
     const link = new URL(createLoginLink("s", "http://localhost", Date.now() - 11 * 60_000));
     expect((await app.request(link.pathname + link.search)).status).toBe(403);
@@ -145,5 +165,20 @@ describe("admin", () => {
     });
     expect(res.status).toBe(400);
     expect(await res.text()).toContain("Correct the fields listed above");
+  });
+  it("compares a page with the imported site's old address side by side", async () => {
+    const empty = await get("/admin/compare");
+    expect(empty.text).toContain("Import a site first");
+    const post = broker.createDraft(ownerPrincipal, "post", { title: "Hi", slug: "hi" });
+    broker.publish(ownerPrincipal, post.id);
+    broker.recordImport(ownerPrincipal, "wordpress:old.example", "post:1", post.id);
+    broker.setRedirect(ownerPrincipal, "/2020/hi/", "/blog/hi");
+    const page = await get("/admin/compare?path=%2Fblog%2Fhi");
+    expect(page.text).toContain('src="https://old.example/2020/hi/"');
+    expect(page.text).toContain('src="/blog/hi"');
+    expect(page.headers.get("content-security-policy")).toContain("frame-src 'self' https:");
+    const odd = await get("/admin/compare?path=%2F%2Fevil.example");
+    expect(odd.text).toContain('src="https://old.example/"');
+    expect((await get("/admin")).headers.get("content-security-policy")).not.toContain("frame-src");
   });
 });
