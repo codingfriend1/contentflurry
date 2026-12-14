@@ -529,6 +529,37 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     }
     await signedIn.run(principal, next);
   });
+  // A plain summary of how the site is doing, for the Site health area.
+  const health = () => {
+    const p = me();
+    const backups = backupsOf(p);
+    const last = backups[0];
+    const plugins = options.plugins?.list() ?? [];
+    const count = (st: string) => plugins.filter((x) => x.state.status === st).length;
+    const rows: [string, string][] = [
+      [
+        "Last backup",
+        last
+          ? `${when(last.createdAt)} (${backups.length} kept, ${(backups.reduce((n, b) => n + b.bytes, 0) / 1e6).toFixed(1)} MB in all)`
+          : "None yet",
+      ],
+      [
+        "Plugins",
+        plugins.length
+          ? `${count("active")} on, ${count("pending")} waiting for approval, ${count("disabled")} off`
+          : "None installed",
+      ],
+      ["Scheduled to publish", String(broker.upcoming(p, 100).length)],
+      [
+        "Versions kept",
+        `The last ${broker.versionLimit} of each page or post, plus the live one and the draft`,
+      ],
+      ["Waiting for review", String(broker.needsReview(p, 1).total)],
+      ["Node.js", process.version],
+    ];
+    return html`<section class="card"><h2>At a glance</h2><dl class="facts">${rows.map(([k, v]) => html`<dt>${k}</dt><dd>${v}</dd>`)}</dl></section>`;
+  };
+
   app.get("/admin/area/:area", (c) => {
     const area = areas().find((a) => a.href === `/admin/area/${c.req.param("area")}`);
     if (!area) return c.notFound();
@@ -537,6 +568,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       area.label,
       html`<h1>${area.label}</h1>
         ${area.blurb ? html`<p class="muted">${area.blurb}</p>` : ""}
+        ${area.label === "Site health" ? health() : ""}
         <ul class="tiles">
           ${area.pages.map(
             (p) =>
@@ -547,33 +579,88 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     );
   });
 
+  // Sites set up without a backup folder (such as tests) simply have no backups to report.
+  const backupsOf = (p: Principal) => {
+    try {
+      return broker.backups(p);
+    } catch {
+      return [];
+    }
+  };
+
+  // Home: what needs attention, each with what to do about it, or "All good".
   app.get("/admin", (c) => {
     const p = me();
-    const pending = Object.keys(broker.types).flatMap((t) =>
-      broker.query(p, t, { drafts: true, limit: 100 }).filter((d) => d.status !== "published"),
-    );
+    const review = broker.needsReview(p, 10);
+    const soon = broker.upcoming(p, 5);
+    const todo: Html[] = [];
+    if (!broker.passkeys(p).length)
+      todo.push(
+        html`<li><div><strong>You have no passkey yet.</strong> <span class="muted">Without one you need a new sign-in link each time.</span></div><a class="button" href="/admin/account">Add a passkey</a></li>`,
+      );
+    if (manages()) {
+      for (const err of options.pluginErrors ?? [])
+        todo.push(
+          html`<li><div><strong>A plugin couldn't load.</strong> <span class="muted">${err}</span></div><a class="button" href="/admin/plugins">Open plugins</a></li>`,
+        );
+      for (const s of options.plugins?.list() ?? []) {
+        if (s.state.status === "disabled" && s.state.lastError)
+          todo.push(
+            html`<li><div><strong>${s.plugin.info.name} turned itself off</strong> after failing several times. <span class="muted">${s.state.lastError}</span></div><a class="button" href="/admin/plugins">Check and turn it back on</a></li>`,
+          );
+        else if (s.state.status === "pending" || s.unapproved.length)
+          todo.push(
+            html`<li><div><strong>${s.plugin.info.name} is waiting for your approval.</strong> <span class="muted">It does nothing until you approve what it asks for.</span></div><a class="button" href="/admin/plugins">Review</a></li>`,
+          );
+      }
+      const last = backupsOf(p)[0];
+      const days = last
+        ? (now() - Date.parse(last.createdAt)) / 86_400_000
+        : Number.POSITIVE_INFINITY;
+      if (days > 2)
+        todo.push(
+          html`<li><div><strong>${last ? `The last backup is ${Math.floor(days)} days old.` : "There's no backup yet."}</strong> <span class="muted">Backups run daily while the site is running.</span></div>${button(c, "/admin/backups/now", "Back up now", "primary")}</li>`,
+        );
+    }
+    let noAlt = 0;
+    try {
+      noAlt = broker.listMedia(p, { missingAlt: true, limit: 1 }).total;
+    } catch {}
+    if (noAlt)
+      todo.push(
+        html`<li><div><strong>${noAlt} image${noAlt === 1 ? " has" : "s have"} no description.</strong> <span class="muted">Descriptions help people who use screen readers, and search engines.</span></div><a class="button" href="/admin/media?missing=alt">Add descriptions</a></li>`,
+      );
+
     return page(
       c,
       "Home",
       html`<h1>Your site</h1>
         <section class="card">
-          <h2>Waiting for review (${pending.length})</h2>
-          ${
-            pending.length
-              ? html`<ul class="list">${pending.map((d) => row(d))}</ul>`
-              : html`<p class="muted">Nothing waiting. Ask Claude for a new post or page and it will show up here.</p>`
-          }
+          <h2>Needs your attention</h2>
+          ${todo.length ? html`<ul class="list attention">${todo}</ul>` : html`<p><strong>All good.</strong> <span class="muted">Nothing needs you right now.</span></p>`}
         </section>
         <section class="card">
-          <h2>Content</h2>
-          <ul class="list">
-            ${contentTypes().map(
-              ([t]) =>
-                html`<li><a href="/admin/content/${t}">${plural(t)}</a>
-                  <span class="muted">${broker.query(p, t, { drafts: true, limit: 500 }).length} items</span></li>`,
-            )}
-          </ul>
-        </section>`,
+          <h2>Waiting for review (${review.total})</h2>
+          ${
+            review.total
+              ? html`<ul class="list">${review.docs.map(
+                  ({ doc, by }) =>
+                    html`<li><div><a href="/admin/edit/${doc.id}"><strong>${String(doc.data.title ?? doc.slug ?? "Untitled")}</strong></a>
+                      <div class="muted">${singular(doc.type)} by ${by}, ${when(doc.updatedAt)}</div></div>
+                      <a class="button" href="/admin/edit/${doc.id}">Review</a></li>`,
+                )}</ul>
+                ${review.total > review.docs.length ? html`<p class="muted">And ${review.total - review.docs.length} more.</p>` : ""}`
+              : html`<p class="muted">Nothing waiting. Drafts from Claude, plugins or contributors show up here until someone publishes them.</p>`
+          }
+        </section>
+        ${
+          soon.length
+            ? html`<section class="card"><h2>Coming up</h2><ul class="list">${soon.map(
+                ({ doc, at }) =>
+                  html`<li><a href="/admin/edit/${doc.id}">${String(doc.data.title ?? doc.slug ?? "Untitled")}</a> <span class="muted">publishes ${localTime(at)}</span></li>`,
+              )}</ul></section>`
+            : ""
+        }`,
     );
   });
 
