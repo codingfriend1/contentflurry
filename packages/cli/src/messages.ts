@@ -12,8 +12,7 @@ Commands:
   checkFailed: "problem",
   doctorAllGood: "Everything looks good.",
   doctorProblems: "{count} problem(s) found. Fix them and run `contentflurry doctor` again.",
-  devNotYet:
-    "Config is valid. The site server arrives in step 3 of the build plan, so `dev` stops here for now.",
+  devRunning: "Your site is running at {url}. Press Ctrl+C to stop.",
   fixLabel: "How to fix",
 } as const;
 

@@ -1,5 +1,12 @@
 import { stdout } from "node:process";
-import { ContentFlurryError, isContentFlurryError, loadConfig } from "@contentflurry/core";
+import {
+  ContentFlurryError,
+  createLogger,
+  isContentFlurryError,
+  readEnv,
+} from "@contentflurry/core";
+import { createSite } from "@contentflurry/server";
+import { serve } from "@hono/node-server";
 import { runDoctor } from "./doctor.ts";
 import { t } from "./messages.ts";
 
@@ -31,10 +38,18 @@ export async function main(
         out(failed ? t("doctorProblems", { count: failed }) : t("doctorAllGood"));
         return failed ? 1 : 0;
       }
-      case "dev":
-        await loadConfig(siteDir);
-        out(t("devNotYet"));
+      case "dev": {
+        const parsed = readEnv(env);
+        const log = createLogger({ level: parsed.logLevel });
+        const site = await createSite(siteDir, parsed, log);
+        await new Promise<void>((ready) => {
+          serve({ fetch: site.app.fetch, port: parsed.port, hostname: "127.0.0.1" }, () => ready());
+        });
+        out(t("devRunning", { url: `http://localhost:${parsed.port}` }));
+        // Keep running until the process is stopped.
+        await new Promise(() => {});
         return 0;
+      }
       default:
         throw new ContentFlurryError("CF-CLI001", { command });
     }

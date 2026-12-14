@@ -1,0 +1,91 @@
+import { describe, expect, it } from "vitest";
+import { compileModule, runInSandbox } from "../src/index.ts";
+
+const run = (code: string, limits = {}) =>
+  runInSandbox({
+    entry: `globalThis.__cf_result = String(await (async () => { ${code} })());`,
+    modules: {},
+    host: () => null,
+    input: {},
+    limits,
+  });
+
+describe("theme sandbox escape suite", () => {
+  it.each([
+    ["process", "return typeof process"],
+    ["require", "return typeof require"],
+    ["fetch", "return typeof fetch"],
+    ["XMLHttpRequest", "return typeof XMLHttpRequest"],
+    ["WebSocket", "return typeof WebSocket"],
+    ["setTimeout", "return typeof setTimeout"],
+    [
+      "Function constructor reaches no host globals",
+      "return typeof Function('return this')().process",
+    ],
+    [
+      "constructor chain",
+      "return typeof ({}).constructor.constructor('return globalThis')().require",
+    ],
+  ])("has no %s", async (_name, code) => {
+    expect(await run(code)).toBe("undefined");
+  });
+
+  it.each(["node:fs", "fs", "node:child_process", "node:net", "http"])(
+    "cannot import %s",
+    async (mod) => {
+      await expect(
+        runInSandbox({
+          entry: `import x from "${mod}"; globalThis.__cf_result = "x";`,
+          modules: {},
+          host: () => null,
+          input: {},
+        }),
+      ).rejects.toThrow(/not allowed/);
+    },
+  );
+
+  it("cannot read files through relative imports outside the theme", async () => {
+    await expect(
+      runInSandbox({
+        entry: `import x from "../../../etc/passwd"; globalThis.__cf_result = "x";`,
+        modules: {},
+        host: () => null,
+        input: {},
+      }),
+    ).rejects.toThrow(/not found/);
+  });
+
+  it("stops an endless loop", async () => {
+    await expect(run("for (;;) {}", { timeoutMs: 200 })).rejects.toMatchObject({ kind: "timeout" });
+  });
+
+  it("stops runaway memory use", async () => {
+    await expect(
+      run("const a = []; for (let i = 0; ; i++) a.push('x'.repeat(1e6) + i);", {
+        memoryBytes: 16e6,
+        timeoutMs: 20000,
+      }),
+    ).rejects.toMatchObject({ kind: "memory" });
+  }, 30000);
+
+  it("keeps no state between renders", async () => {
+    await run("globalThis.leak = 1; return 1");
+    expect(await run("return typeof globalThis.leak")).toBe("undefined");
+  });
+
+  it("compiles TSX with escaping", async () => {
+    const html = await runInSandbox({
+      entry: `import { h } from "preact"; import { renderToString } from "preact-render-to-string"; import { P } from "theme:p.tsx";
+        globalThis.__cf_result = renderToString(h(P, { t: JSON.parse(globalThis.__cf_input).t }));`,
+      modules: {
+        "theme:p.tsx": compileModule(
+          "export const P = ({ t }: { t: string }) => <p>{t}</p>;",
+          "p.tsx",
+        ),
+      },
+      host: () => null,
+      input: { t: "<script>alert(1)</script>" },
+    });
+    expect(html).toBe("<p>&lt;script>alert(1)&lt;/script></p>");
+  });
+});

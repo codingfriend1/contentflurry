@@ -10,6 +10,8 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@contentflurry/core": "workspace:*"
+    "@contentflurry/core": "workspace:*",
+    "@contentflurry/server": "workspace:*",
+    "@hono/node-server": "2.1.11"
   }
 }

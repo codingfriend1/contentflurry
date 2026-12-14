@@ -1,0 +1,16 @@
+{
+  "name": "@contentflurry/server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@contentflurry/core": "workspace:*",
+    "@contentflurry/render": "workspace:*",
+    "@contentflurry/theme-starter": "workspace:*",
+    "@hono/node-server": "2.1.11",
+    "hono": "5.0.2"
+  }
+}

@@ -1,0 +1,250 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, join, relative, sep } from "node:path";
+import type { Broker, Doc, Logger, Principal, QueryOptions } from "@contentflurry/core";
+import { routeParams } from "@contentflurry/schema";
+import { compileModule } from "./compile.ts";
+import { runInSandbox, type SandboxLimits } from "./sandbox.ts";
+
+/** Shared renders read published content only and carry no user (invariant 4). */
+export const renderPrincipal: Principal = {
+  id: "system:render",
+  kind: "system",
+  name: "Page renderer",
+  grants: ["content:read:*"],
+};
+
+export interface LoadedTheme {
+  modules: Record<string, string>;
+  css: string;
+}
+
+export interface RenderResult {
+  status: number;
+  html?: string;
+  location?: string;
+  tags: string[];
+}
+
+const require = createRequire(import.meta.url);
+
+/** Read and compile a theme folder. Runs in trusted core code; the result is handed to the sandbox. */
+export function loadTheme(dir: string): LoadedTheme {
+  const modules: Record<string, string> = {};
+  let css = "";
+  const walk = (d: string) => {
+    for (const entry of readdirSync(d, { withFileTypes: true })) {
+      const full = join(d, entry.name);
+      if (entry.isDirectory()) {
+        if (entry.name !== "node_modules") walk(full);
+        continue;
+      }
+      const rel = relative(dir, full).split(sep).join("/");
+      if (/\.(tsx?|jsx?)$/.test(entry.name) && !/\.test\./.test(entry.name)) {
+        modules[`theme:${rel}`] = compileModule(readFileSync(full, "utf8"), rel);
+      } else if (rel === "styles.css") {
+        css = readFileSync(full, "utf8");
+      }
+    }
+  };
+  walk(dir);
+  if (!modules["theme:index.tsx"]) throw new Error(`Theme in ${dir} has no index.tsx`);
+  const sdkFile = join(
+    dirname(require.resolve("@contentflurry/theme-sdk/package.json")),
+    "src/index.tsx",
+  );
+  modules["@contentflurry/theme-sdk"] = compileModule(readFileSync(sdkFile, "utf8"), "index.tsx");
+  return { modules, css };
+}
+
+const entry = `
+import { h } from "preact";
+import { renderToString } from "preact-render-to-string";
+import theme from "theme:index.tsx";
+const input = JSON.parse(globalThis.__cf_input);
+const call = (name, args) => {
+  const r = JSON.parse(globalThis.__cf_call(name, JSON.stringify(args ?? null)));
+  if ("error" in r) throw new Error(r.error);
+  return r.value;
+};
+const ctx = Object.freeze({
+  path: input.path, locale: input.locale, now: input.now, site: input.site,
+  query: (type, options) => call("query", { type, options }),
+  get: (id) => call("get", { id }),
+  bySlug: (type, slug) => call("bySlug", { type, slug }),
+});
+const layout = theme.layouts[input.layout] ?? (input.doc ? theme.layouts.default : undefined);
+const body = await (layout ?? theme.layouts.notFound)({ ctx, doc: layout ? input.doc : null });
+const title = theme.title ? theme.title(layout ? input.doc : null, ctx) : String(input.site.title ?? "");
+globalThis.__cf_result = JSON.stringify({
+  found: Boolean(layout),
+  html: "<!doctype html>" + renderToString(h(theme.Document, { ctx, title }, body)),
+});
+`;
+
+// Rendered by core, not the theme, so it works even when the theme is broken.
+const errorPage =
+  '<!doctype html><html lang="en"><meta charset="utf-8"><title>Something went wrong</title>' +
+  '<body style="font-family:system-ui;max-width:40rem;margin:4rem auto;padding:0 1rem">' +
+  "<h1>This page could not be shown</h1><p>The site's theme had a problem. Please try again in a moment.</p>";
+
+interface CacheEntry extends RenderResult {
+  key: string;
+}
+
+export class Renderer {
+  private readonly broker: Broker;
+  private readonly theme: LoadedTheme;
+  private readonly limits: Partial<SandboxLimits>;
+  private readonly cacheEnabled: boolean;
+  private readonly log: Logger | undefined;
+  private readonly clock: () => Date;
+  private readonly cache = new Map<string, CacheEntry>();
+  private readonly byTag = new Map<string, Set<string>>();
+  private readonly inflight = new Map<string, Promise<RenderResult>>();
+
+  constructor(options: {
+    broker: Broker;
+    theme: LoadedTheme;
+    limits?: Partial<SandboxLimits>;
+    cache?: boolean;
+    log?: Logger;
+    clock?: () => Date;
+  }) {
+    this.broker = options.broker;
+    this.theme = options.theme;
+    this.limits = options.limits ?? {};
+    this.cacheEnabled = options.cache ?? true;
+    this.log = options.log;
+    this.clock = options.clock ?? (() => new Date());
+    this.broker.onPublicChange((tags) => this.purge(tags));
+  }
+
+  get css(): string {
+    return this.theme.css;
+  }
+
+  async render(path: string, locale = this.broker.defaultLocale): Promise<RenderResult> {
+    const key = `${locale}|${path}`;
+    if (this.cacheEnabled) {
+      const hit = this.cache.get(key);
+      if (hit) return hit;
+      const pending = this.inflight.get(key);
+      if (pending) return pending;
+    }
+    // Coalesce: concurrent requests for one key share a single render.
+    const work = this.renderUncached(path, locale).finally(() => this.inflight.delete(key));
+    this.inflight.set(key, work);
+    try {
+      const result = await work;
+      if (this.cacheEnabled && result.status < 500) this.store(key, result);
+      return result;
+    } catch (err) {
+      // No stale fallback: a purged page may have been unpublished, and serving it would leak it.
+      this.log?.error("Theme render failed", {
+        path,
+        error: err instanceof Error ? err.message : String(err),
+      });
+      return { status: 500, html: errorPage, tags: [] };
+    }
+  }
+
+  purge(tags: readonly string[]): void {
+    for (const tag of tags) {
+      for (const key of this.byTag.get(tag) ?? []) this.cache.delete(key);
+      this.byTag.delete(tag);
+    }
+  }
+
+  private store(key: string, result: RenderResult): void {
+    const entry: CacheEntry = { ...result, key };
+    this.cache.set(key, entry);
+    for (const tag of result.tags) {
+      const keys = this.byTag.get(tag) ?? new Set<string>();
+      keys.add(key);
+      this.byTag.set(tag, keys);
+    }
+  }
+
+  private async renderUncached(path: string, locale: string): Promise<RenderResult> {
+    const tags = new Set<string>(["routes", "type:site"]);
+    const toData = (doc: Doc) => {
+      tags.add(`doc:${doc.id}`);
+      return { id: doc.id, type: doc.type, slug: doc.slug, url: this.urlOf(doc), data: doc.data };
+    };
+
+    let layout = "notFound";
+    let status = 404;
+    let doc: ReturnType<typeof toData> | null = null;
+    if (path === "/") {
+      layout = "home";
+      status = 200;
+    } else {
+      const match = this.broker.resolvePath(renderPrincipal, path, locale);
+      if (match.kind === "redirect")
+        return { status: match.status, location: match.to, tags: [...tags] };
+      if (match.kind === "document") {
+        doc = toData(match.doc);
+        layout = match.doc.type;
+        status = 200;
+      }
+    }
+    const site = this.broker.query(renderPrincipal, "site", { limit: 1, locale })[0];
+    const host = (name: string, args: unknown): unknown => {
+      const a = (args ?? {}) as {
+        type?: string;
+        id?: string;
+        slug?: string;
+        options?: QueryOptions;
+      };
+      switch (name) {
+        case "query":
+          tags.add(`type:${a.type}`);
+          return this.broker
+            .query(renderPrincipal, String(a.type), { ...(a.options ?? {}), locale, drafts: false })
+            .map(toData);
+        case "get":
+          try {
+            return toData(this.broker.get(renderPrincipal, String(a.id)));
+          } catch {
+            tags.add(`doc:${a.id}`);
+            return null;
+          }
+        case "bySlug": {
+          tags.add(`type:${a.type}`);
+          const found = this.broker.bySlug(renderPrincipal, String(a.type), String(a.slug), locale);
+          return found ? toData(found) : null;
+        }
+        default:
+          throw new Error(`Unknown host function ${name}`);
+      }
+    };
+    const out = await runInSandbox({
+      entry,
+      modules: this.theme.modules,
+      host,
+      limits: this.limits,
+      input: {
+        path,
+        locale,
+        layout,
+        doc,
+        site: site ? toData(site).data : {},
+        now: this.clock().toISOString(),
+      },
+    });
+    const { found, html } = JSON.parse(out) as { found: boolean; html: string };
+    // A document whose type the theme can't show is a 404, not an empty 200.
+    return { status: found ? status : 404, html, tags: [...tags] };
+  }
+
+  private urlOf(doc: Doc): string | null {
+    const pattern = this.broker.types[doc.type]?.route;
+    if (!pattern) return null;
+    let url = pattern;
+    for (const param of routeParams(pattern)) {
+      url = url.replace(`:${param}`, encodeURIComponent(String(doc.data[param] ?? "")));
+    }
+    return url;
+  }
+}

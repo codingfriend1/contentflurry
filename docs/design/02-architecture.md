@@ -64,7 +64,7 @@ flowchart LR
 - Server-side JSX via Preact and `preact-render-to-string`. Islands hydrate with Preact on the client.
 - If a worker crashes or exceeds its time budget (default 2 s), it is killed and replaced, and the request is served from the last good cached copy if there is one.
 
-> **Open question:** Node's permission model has been tightened over several releases. M2 includes a spike to confirm it blocks every escape we care about on Node 24; if not, the fallback is running theme code inside QuickJS-in-WebAssembly like plugins, at a performance cost.
+> **Resolved (D-020):** the spike showed Node 24's permission model doesn't block network access, so themes run inside QuickJS compiled to WebAssembly instead. Theme code is compiled with sucrase and loaded through an import allowlist; data comes only from host functions backed by the broker.
 
 ### Plugin host (`packages/plugin-host`)
 - Extism host SDK running WebAssembly plugins compiled with the Extism JS PDK (TypeScript) or other PDKs (Rust, Go).

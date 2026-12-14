@@ -81,6 +81,7 @@ export class Broker {
   private readonly db: DatabaseSync;
   private readonly clock: () => Date;
   private readonly validators = new Map<string, { full: z.ZodObject; draft: z.ZodObject }>();
+  private readonly listeners = new Set<(tags: string[]) => void>();
 
   constructor(options: {
     db: DatabaseSync;
@@ -92,6 +93,12 @@ export class Broker {
     this.types = { ...builtInTypes, ...options.types };
     this.defaultLocale = options.defaultLocale ?? "en";
     this.clock = options.clock ?? (() => new Date());
+  }
+
+  /** Called after a change to live content commits, with the cache tags it invalidates. */
+  onPublicChange(listener: (tags: string[]) => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
   }
 
   // ---------- writes ----------
@@ -205,6 +212,7 @@ export class Broker {
         .run(now, id);
       this.audit(p, "content.publish", id, `Published ${row.type}${path ? ` at ${path}` : ""}`);
     });
+    this.emit(row.type, id);
     return this.load(id, "published");
   }
 
@@ -222,6 +230,7 @@ export class Broker {
         .run(this.now(), id);
       this.audit(p, "content.unpublish", id, `Unpublished ${row.type}`);
     });
+    this.emit(row.type, id);
     return this.load(id, "head");
   }
 
@@ -262,6 +271,7 @@ export class Broker {
       this.db.prepare("UPDATE documents SET deleted_at = ? WHERE id = ?").run(this.now(), id);
       this.audit(p, "content.trash", id, `Moved ${row.type} to the trash`);
     });
+    if (row.published_version_id) this.emit(row.type, id);
   }
 
   // ---------- reads ----------
@@ -482,6 +492,12 @@ export class Broker {
       this.db.exec("ROLLBACK");
       throw err;
     }
+  }
+
+  private emit(type: string, id: string): void {
+    // Routes and redirects may have changed too, so path lookups are tagged `routes`.
+    const tags = [`doc:${id}`, `type:${type}`, "routes"];
+    for (const listener of this.listeners) listener(tags);
   }
 
   private now(): string {
