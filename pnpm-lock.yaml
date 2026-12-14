@@ -204,6 +204,12 @@ importers:
         specifier: 5.1.2
         version: 5.1.2(@types/node@24.19.5)(vite@8.4.2(@types/node@24.19.5))
 
+  examples/plugins/newsletter:
+    devDependencies:
+      '@contentflurry/plugin-sdk':
+        specifier: workspace:*
+        version: link:../../../packages/plugin-sdk
+
   packages/admin:
     dependencies:
       '@contentflurry/core':

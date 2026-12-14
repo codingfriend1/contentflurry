@@ -15,6 +15,7 @@ import type { PluginDoc } from "@contentflurry/plugin-sdk";
 import { compileModule, runInSandbox, type SandboxLimits } from "@contentflurry/render";
 import type { TypeDef } from "@contentflurry/schema";
 import { z } from "zod";
+import { fragmentToHtml } from "./fragment.ts";
 import { describePermission, isSupportedPermission, ownTypePermissions } from "./permissions.ts";
 
 const require = createRequire(import.meta.url);
@@ -28,6 +29,8 @@ export interface PluginInfo {
   description: string;
   permissions: Permission[];
   types: Record<string, TypeDef>;
+  fragments: Record<string, string>;
+  routes: Record<string, string>;
   handlers: string[];
 }
 
@@ -54,6 +57,10 @@ const manifestSchema = z.strictObject({
       }),
     )
     .default({}),
+  /** Theme slot → handler that returns a fragment, e.g. `{ footer: "signupForm" }`. */
+  fragments: z.record(z.string().regex(/^[a-z][a-z0-9.-]*$/), z.string()).default({}),
+  /** Route name → handler, served at `POST /_p/<plugin>/<route>`. */
+  routes: z.record(z.string().regex(/^[a-z][a-z0-9-]*$/), z.string()).default({}),
   handlers: z.array(z.string()),
 });
 
@@ -133,6 +140,10 @@ export async function loadPlugin(dir: string): Promise<LoadedPlugin> {
   const info = parsed.data;
   const unsupported = info.permissions.find((p) => !isSupportedPermission(p));
   if (unsupported) fail(dir, `the permission "${unsupported}" isn't available to plugins yet`);
+  const missing = [...Object.values(info.fragments), ...Object.values(info.routes)].find(
+    (h) => !info.handlers.includes(h),
+  );
+  if (missing) fail(dir, `there is no handler called "${missing}"`);
   const prefix = `${info.name.replaceAll("-", "_")}_`;
   const badType = Object.keys(info.types).find((t) => !t.startsWith(prefix));
   if (badType) fail(dir, `the type "${badType}" must start with "${prefix}"`);
@@ -272,6 +283,42 @@ export class PluginHost {
       }
       throw err;
     }
+  }
+
+  /** Whether calls to the plugin would run now. */
+  isActive(name: string): boolean {
+    const { state, unapproved } = this.status(name);
+    return state.status === "active" && unapproved.length === 0;
+  }
+
+  /**
+   * HTML for a theme slot from every active plugin that fills it. A failing plugin adds nothing, so
+   * the page still renders (invariant 8). Tagged `plugin:<name>`, so approving or turning a plugin off
+   * refreshes cached pages.
+   */
+  async renderSlot(slot: string): Promise<{ html: string; tags: string[] }> {
+    const tags: string[] = [];
+    let html = "";
+    for (const [name, plugin] of this.plugins) {
+      const handler = plugin.info.fragments[slot];
+      if (!handler) continue;
+      tags.push(`plugin:${name}`);
+      if (!this.isActive(name)) continue;
+      try {
+        html += fragmentToHtml(await this.call(name, handler, { slot }), name);
+      } catch {
+        // Already logged and counted by `call`.
+      }
+    }
+    return { html, tags };
+  }
+
+  /** The handler for `POST /_p/<plugin>/<route>`, or null when there's none. */
+  routeHandler(name: string, route: string): string | null {
+    const plugin = this.plugins.get(name);
+    return plugin && Object.hasOwn(plugin.info.routes, route)
+      ? (plugin.info.routes[route] ?? null)
+      : null;
   }
 
   private hostCall(p: Principal, fn: string, args: unknown): unknown {

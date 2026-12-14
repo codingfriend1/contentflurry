@@ -1,4 +1,9 @@
-import type { DocData, DocumentProps, RenderContext } from "@contentflurry/theme-sdk";
+import {
+  type DocData,
+  type DocumentProps,
+  type RenderContext,
+  Slot,
+} from "@contentflurry/theme-sdk";
 
 interface NavItem {
   label: string;
@@ -69,6 +74,7 @@ export function Shell({ ctx, title, description, children }: DocumentProps) {
           </div>
         </header>
         <main id="main">{children}</main>
+        <Slot name="footer" />
         <footer class="site-footer">
           <div class="wrap footer-inner">
             <div>
