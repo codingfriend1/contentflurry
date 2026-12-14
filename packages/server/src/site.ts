@@ -132,6 +132,7 @@ export async function createSite(siteDir: string, env: Env, log: Logger): Promis
     pluginErrors,
     pluginHasFolder: (name) => pluginVersions.hasFolder(name),
     themes,
+    site: { render: (path) => renderer.render(path), css: () => renderer.css },
   });
   // Plugin routes: forms on the site post here. Only same-site posts, small bodies and a few a minute
   // per visitor; the plugin gets the form fields and nothing about the visitor.

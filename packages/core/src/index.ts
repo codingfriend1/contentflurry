@@ -3,7 +3,13 @@ export { configSchema, defineConfig } from "./config/config-schema.ts";
 export type { Env } from "./config/env.ts";
 export { readEnv } from "./config/env.ts";
 export { configFileName, loadConfig, parseConfig } from "./config/load-config.ts";
-export { designCss } from "./content/design.ts";
+export {
+  contrastRatio,
+  designColors,
+  designCss,
+  normalizeHex,
+  themeColorDefaults,
+} from "./content/design.ts";
 export type { PMMark, PMNode } from "./content/markdown.ts";
 export {
   docToMarkdown,
