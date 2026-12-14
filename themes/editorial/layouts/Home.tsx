@@ -1,4 +1,5 @@
 import { type LayoutProps, plainText, Video } from "@contentflurry/theme-sdk";
+import { BookShelf, books } from "../components/Books.tsx";
 import { CardGrid, Meta } from "../components/Card.tsx";
 import {
   categoryCounts,
@@ -32,10 +33,14 @@ export function Home({ ctx }: LayoutProps) {
   const video = videoOf(lead);
   const picture = video ? null : pictureOf(ctx, lead);
   const category = mainCategory(ctx, lead, counts);
-  // Topics: categories that hold some but not all posts (a catch-all category says nothing).
+  const shelf = books(ctx);
+  const bookSeries = new Set(shelf.map((b) => b.data.series));
+  // Topics: categories that hold some but not all posts (a catch-all category says nothing),
+  // leaving out ones that are a book's chapters, which the shelf already shows.
   const topics = ctx
     .query("category", { limit: 100 })
     .filter((c) => (counts.get(c.id) ?? 0) > 0 && (counts.get(c.id) ?? 0) < posts.length)
+    .filter((c) => !bookSeries.has(c.id))
     .sort((a, b) => (counts.get(b.id) ?? 0) - (counts.get(a.id) ?? 0));
   return (
     <>
@@ -79,6 +84,14 @@ export function Home({ ctx }: LayoutProps) {
                 </a>
               ))}
             </div>
+          </div>
+        </section>
+      ) : null}
+      {shelf.length ? (
+        <section class="section">
+          <div class="wrap">
+            <h2 class="section-title">Books</h2>
+            <BookShelf ctx={ctx} list={shelf} counts={counts} />
           </div>
         </section>
       ) : null}

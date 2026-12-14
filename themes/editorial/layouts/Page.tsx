@@ -1,4 +1,5 @@
 import { type LayoutProps, RichText } from "@contentflurry/theme-sdk";
+import { BookList, books } from "../components/Books.tsx";
 
 export function Page({ ctx, doc }: LayoutProps) {
   if (!doc) return NotFound({ ctx, doc });
@@ -10,6 +11,12 @@ export function Page({ ctx, doc }: LayoutProps) {
       <div class="wrap narrow article-body">
         <RichText value={doc.data.body} />
       </div>
+      {/* A page with the slug `books` lists the site's books after its own text. */}
+      {doc.data.slug === "books" ? (
+        <div class="wrap">
+          <BookList ctx={ctx} list={books(ctx)} />
+        </div>
+      ) : null}
     </article>
   );
 }
