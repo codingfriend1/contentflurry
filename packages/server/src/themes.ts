@@ -3,6 +3,7 @@ import {
   compileTheme,
   isThemeSource,
   type LoadedTheme,
+  originMarker,
   type Renderer,
   type RenderResult,
   readThemeFonts,
@@ -104,7 +105,11 @@ export class SiteThemes {
   /** A page rendered with a version that may not be live, for the owner to look at before switching. */
   async preview(p: Principal, id: string, path: string): Promise<RenderResult> {
     const version = this.broker.themeVersion(p, id);
-    return this.attached.renderWithTheme(compileTheme(version.files, this.fonts), path);
+    const result = await this.attached.renderWithTheme(
+      compileTheme(version.files, this.fonts),
+      path,
+    );
+    return result.html ? { ...result, html: result.html.replaceAll(originMarker, "") } : result;
   }
 
   css(p: Principal, id: string): string {
