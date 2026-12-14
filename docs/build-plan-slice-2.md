@@ -25,7 +25,7 @@ Each step is one pull request against `main`, ends with something the owner can 
 | 2 | **Menus.** Import WordPress menus (with dropdowns) into the `navigation` singleton; editorial theme renders them, keyboard accessible | M6 navigation, M8 | The test site's header menu matches the original, dropdowns included |
 | 3 | **Search.** SQLite FTS5 index kept up to date by the broker; `/search` page in the theme; `content_search` tool for Claude | M1 search | Searching a phrase from an imported post finds it; drafts never appear |
 | 4 | **Books shelf.** A `book` type (title, cover, link, order), imported from the original where possible, shown on the home page and its own page | Test site parity | The home page's books shelf matches the original |
-| 5 | **Video feed, privacy first.** A YouTube plugin that shows the channel's latest videos as thumbnails stored on the site; the player only loads when a visitor clicks (no third-party requests by default, invariant 10) | M5 example | The home video band matches the original without loading anything from YouTube until clicked |
+| 5 | **Video feed plugin, privacy first.** An optional plugin, not part of core: the owner installs it and approves its permissions like any other. It shows a channel's latest videos or any playlist, as thumbnails stored on the site; the player only loads when a visitor clicks (no third-party requests by default, invariant 10). Needs a new plugin permission for outbound requests limited to named hosts (`net:fetch:www.youtube.com`), shown in plain language and approved by the owner | M5 (network permission), test site parity | The home video band matches the original, a playlist band works too, and nothing loads from YouTube until a visitor clicks |
 | 6 | **Rich text editor.** Tiptap editor in the admin for rich text fields: headings, lists, links, images from the media library, embeds, footnotes; autosave as draft | M4 (subset) | The owner edits an imported post in the browser and publishes it; the stored content stays ProseMirror JSON |
 | 7 | **Backups and restore.** One-click backup of the database and media to a file in the site folder, a daily automatic one, and restore from the admin; version retention (keep the last 50 per document) | M8 backups, M1 retention | Backup → wipe → restore gives back the same site; old versions beyond 50 are pruned |
 | 8 | **Scheduled publishing.** A small job queue; "publish at" in the admin and for Claude (`content_schedule`, owner grant needed like publishing) | M1 jobs | A post scheduled for a minute ahead goes live on time, tested with a fake clock |
@@ -40,10 +40,9 @@ Tiptap (MIT core) and the parts of React it needs, in step 6. Both are already n
 
 ## Open questions for the owner
 
-1. **Video feed (step 5):** is showing the channel's latest videos enough, or should it also list playlists?
-2. **Order:** steps 1 to 3 make the site complete for visitors; step 6 makes editing comfortable. Should the editor move earlier?
+1. **Order:** steps 1 to 3 make the site complete for visitors; step 6 makes editing comfortable. Should the editor move earlier?
 
 ## Risks
 
-- Step 5 fetches video titles and thumbnails from YouTube's public feed at the owner's request, from the site, not the visitor's browser. If the public feed changes, the band shows what was fetched last.
+- Step 5 adds the first plugin permission that reaches the internet, which is a security-model change. It's limited to hosts the plugin names, read only (GET), with size and time limits, and goes through the same address checks as the importer. The plugin fetches YouTube's public channel and playlist feeds from the site, not the visitor's browser; if a feed changes, the band shows what was fetched last.
 - Tiptap and React add weight to the admin bundle. The public site doesn't load them.
