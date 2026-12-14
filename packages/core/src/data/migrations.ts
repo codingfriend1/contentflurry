@@ -161,4 +161,19 @@ export const migrations: readonly string[] = [
     used_at TEXT
   );
   `,
+  `
+  CREATE TABLE passkeys (
+    id TEXT PRIMARY KEY,
+    principal_id TEXT NOT NULL,
+    public_key TEXT NOT NULL,
+    counter INTEGER NOT NULL DEFAULT 0,
+    transports TEXT NOT NULL DEFAULT '[]',
+    name TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    last_used_at TEXT
+  );
+  CREATE INDEX passkeys_principal ON passkeys (principal_id);
+  ALTER TABLE sessions ADD COLUMN verified_at TEXT;
+  UPDATE sessions SET verified_at = created_at;
+  `,
 ];

@@ -91,6 +91,23 @@ const backupJob: Principal = {
   grants: ["site:backup"],
 };
 
+export interface PasskeyInfo {
+  id: string;
+  name: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+}
+
+export interface NewPasskey {
+  /** The credential id, base64url. */
+  id: string;
+  /** The public key, base64url (COSE). */
+  publicKey: string;
+  counter: number;
+  transports?: string[];
+  name: string;
+}
+
 export interface Person {
   id: string;
   name: string;
@@ -813,6 +830,101 @@ export class Broker {
     return this.principal({ id: row.principal_id, kind: "user", name: row.name });
   }
 
+  /**
+   * Whether this session proved who it is recently (it was just started, or the person confirmed
+   * with a passkey or an email code). Adding or removing a passkey needs it, so a stolen cookie
+   * alone can't take over an account.
+   */
+  sessionIsFresh(token: string, minutes = 10): boolean {
+    const row = this.db.prepare("SELECT verified_at FROM sessions WHERE id = ?").get(hashToken(token)) as
+      | { verified_at: string | null }
+      | undefined;
+    return Boolean(row?.verified_at && Date.parse(this.now()) - Date.parse(row.verified_at) < minutes * 60_000);
+  }
+
+  /** Record that this session just proved who it is again. */
+  markSessionVerified(token: string): void {
+    this.db.prepare("UPDATE sessions SET verified_at = ? WHERE id = ?").run(this.now(), hashToken(token));
+  }
+
+  /** The passkeys someone can sign in with. People see their own; managers see anyone's. */
+  passkeys(p: Principal, principalId = p.id): PasskeyInfo[] {
+    if (principalId !== p.id) this.require(p, "principals:manage", "see other people's passkeys");
+    const rows = this.db
+      .prepare("SELECT id, name, created_at, last_used_at FROM passkeys WHERE principal_id = ? ORDER BY created_at")
+      .all(principalId) as { id: string; name: string; created_at: string; last_used_at: string | null }[];
+    return rows.map((r) => ({ id: r.id, name: r.name, createdAt: r.created_at, lastUsedAt: r.last_used_at }));
+  }
+
+  /** Store a passkey the person just created. Only for themselves, and the admin checks freshness first. */
+  addPasskey(p: Principal, key: NewPasskey): void {
+    if (p.kind !== "user") throw new ContentFlurryError("CF-AUTH001", { principal: p.name, action: "add a passkey", permission: "a person's account" });
+    this.tx(() => {
+      this.db
+        .prepare(
+          "INSERT INTO passkeys (id, principal_id, public_key, counter, transports, name, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        )
+        .run(key.id, p.id, key.publicKey, key.counter, JSON.stringify(key.transports ?? []), key.name.slice(0, 100) || "Passkey", this.now());
+      this.audit(p, "passkey.add", p.id, `Added a passkey (${key.name || "Passkey"})`);
+    });
+  }
+
+  /** Remove one of your passkeys, or anyone's if you manage people (not the owner's, unless you are the owner). */
+  removePasskey(p: Principal, id: string): void {
+    const row = this.db.prepare("SELECT principal_id, name FROM passkeys WHERE id = ?").get(id) as
+      | { principal_id: string; name: string }
+      | undefined;
+    if (!row) throw new ContentFlurryError("CF-DOC001", { what: "passkey", id });
+    if (row.principal_id !== p.id) {
+      this.require(p, "principals:manage", "remove other people's passkeys");
+      this.guardOwner(p, this.userRow(row.principal_id), row.principal_id);
+    }
+    this.tx(() => {
+      this.db.prepare("DELETE FROM passkeys WHERE id = ?").run(id);
+      this.audit(p, "passkey.remove", row.principal_id, `Removed a passkey (${row.name})`);
+    });
+  }
+
+  /**
+   * The stored key for a sign-in attempt. Used before anyone is signed in, so it returns only what
+   * checking a signature needs, and nothing for removed people.
+   */
+  passkeyForSignIn(id: string): { principalId: string; publicKey: string; counter: number; transports: string[] } | null {
+    const row = this.db
+      .prepare(
+        `SELECT k.principal_id, k.public_key, k.counter, k.transports FROM passkeys k
+         JOIN principals p ON p.id = k.principal_id WHERE k.id = ? AND p.removed_at IS NULL`,
+      )
+      .get(id) as { principal_id: string; public_key: string; counter: number; transports: string } | undefined;
+    return row
+      ? { principalId: row.principal_id, publicKey: row.public_key, counter: row.counter, transports: JSON.parse(row.transports) as string[] }
+      : null;
+  }
+
+  /** After a verified passkey signature: keep its counter and start a session. */
+  signInWithPasskey(id: string, counter: number, device = ""): string {
+    let session = "";
+    this.tx(() => {
+      const row = this.db.prepare("SELECT principal_id FROM passkeys WHERE id = ?").get(id) as
+        | { principal_id: string }
+        | undefined;
+      if (!row) throw new ContentFlurryError("CF-AUTH002", {});
+      this.db.prepare("UPDATE passkeys SET counter = ?, last_used_at = ? WHERE id = ?").run(counter, this.now(), id);
+      session = this.insertSession(row.principal_id, device);
+      this.db
+        .prepare("INSERT INTO audit_log (id, at, principal_id, action, target, summary) VALUES (?, ?, ?, ?, ?, ?)")
+        .run(uuidv7(), this.now(), row.principal_id, "signin.passkey", row.principal_id, `Signed in with a passkey${device ? ` (${device})` : ""}`);
+    });
+    return session;
+  }
+
+  /** Keep a record of a failed sign-in, without anything the attempt sent. */
+  recordFailedSignIn(reason: string): void {
+    this.db
+      .prepare("INSERT INTO audit_log (id, at, principal_id, action, target, summary) VALUES (?, ?, ?, ?, ?, ?)")
+      .run(uuidv7(), this.now(), "system:signin", "signin.failed", "", reason.slice(0, 200));
+  }
+
   /** Sign out this one browser. */
   endSession(token: string): void {
     this.db.prepare("DELETE FROM sessions WHERE id = ?").run(hashToken(token));
@@ -851,6 +963,7 @@ export class Broker {
     this.tx(() => {
       this.db.prepare("UPDATE principals SET removed_at = ? WHERE id = ?").run(this.now(), principalId);
       this.db.prepare("DELETE FROM sessions WHERE principal_id = ?").run(principalId);
+      this.db.prepare("DELETE FROM passkeys WHERE principal_id = ?").run(principalId);
       this.db.prepare("UPDATE invites SET used_at = ? WHERE principal_id = ? AND used_at IS NULL").run(this.now(), principalId);
       this.audit(p, "person.remove", principalId, `Removed ${target.name}`);
     });
@@ -861,8 +974,10 @@ export class Broker {
     const now = this.now();
     const expires = new Date(Date.parse(now) + sessionDays * 86_400_000).toISOString();
     this.db
-      .prepare("INSERT INTO sessions (id, principal_id, created_at, last_seen_at, expires_at, device) VALUES (?, ?, ?, ?, ?, ?)")
-      .run(hashToken(token), principalId, now, now, expires, device.slice(0, 200));
+      .prepare(
+        "INSERT INTO sessions (id, principal_id, created_at, last_seen_at, expires_at, device, verified_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      )
+      .run(hashToken(token), principalId, now, now, expires, device.slice(0, 200), now);
     return token;
   }
 

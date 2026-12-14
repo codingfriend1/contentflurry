@@ -11,6 +11,7 @@
     "@contentflurry/import-wordpress": "workspace:*",
     "@contentflurry/plugins": "workspace:*",
     "@contentflurry/schema": "workspace:*",
+    "@simplewebauthn/server": "14.2.0",
     "hono": "5.0.2"
   },
   "devDependencies": {

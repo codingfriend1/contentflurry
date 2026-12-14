@@ -28,10 +28,12 @@ import type { Context, Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { html } from "hono/html";
 import { normalizeDoc } from "../editor/normalize.ts";
+import { Passkeys, type Relying } from "./passkeys.ts";
 import { adminCss } from "./styles.ts";
 
 // Built by scripts/build-editor.ts and committed, so the admin needs no build step to run.
 const editorJs = readFileSync(new URL("../assets/editor.js", import.meta.url), "utf8");
+const passkeyJs = readFileSync(new URL("../assets/passkey.js", import.meta.url), "utf8");
 
 // shortcut: a small server-rendered admin with plain forms, English only. The React admin (D-009)
 // and i18n (invariant 12) replace it after the slice.
@@ -127,7 +129,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     body: Html | Html[],
     status = 200,
     frames = false,
-    script = false,
+    script: boolean | "passkey" = false,
     chrome = Boolean(signedIn.getStore()),
   ) =>
     c.html(
@@ -138,7 +140,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>${title} · ContentFlurry</title>
     <link rel="stylesheet" href="/admin/admin.css" />
-    ${script ? html`<script src="/admin/editor.js" defer></script>` : ""}
+    ${script ? html`<script src="/admin/${script === "passkey" ? "passkey" : "editor"}.js" defer></script>` : ""}
   </head>
   <body>
     ${
@@ -152,7 +154,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         )}
         <a href="/" target="_blank" rel="noopener">View site ↗</a>
       </nav>
-      <form method="post" action="/admin/logout" class="signout">${hidden(c)}<span class="muted">${signedIn.getStore()?.name}</span> <button>Sign out</button></form>
+      <form method="post" action="/admin/logout" class="signout">${hidden(c)}<a href="/admin/account" title="Your account and passkeys">${signedIn.getStore()?.name}</a> <button>Sign out</button></form>
     </header>
     ${subnav(c.req.path)}`
         : ""
@@ -162,7 +164,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
 </html>`,
       status as 200,
       {
-        "Content-Security-Policy": `default-src 'none'; style-src 'self'; img-src 'self' https: data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'${frames ? "; frame-src 'self' https:" : ""}${script ? "; script-src 'self'" : ""}`,
+        "Content-Security-Policy": `default-src 'none'; style-src 'self'; img-src 'self' https: data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'${frames ? "; frame-src 'self' https:" : ""}${script ? "; script-src 'self'" : ""}${script === "passkey" ? "; connect-src 'self'" : ""}`,
         "Cache-Control": "no-store",
         "Referrer-Policy": "same-origin",
         "X-Content-Type-Options": "nosniff",
@@ -363,6 +365,77 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     }),
   );
 
+  app.get("/admin/passkey.js", (c) =>
+    c.body(passkeyJs, 200, {
+      "Content-Type": "text/javascript; charset=utf-8",
+      "Cache-Control": "no-cache",
+      "X-Content-Type-Options": "nosniff",
+    }),
+  );
+
+  // ---------- passkeys: signing in (before anyone is signed in) ----------
+  const passkeys = new Passkeys(broker, now);
+  const rp = (c: Context): Relying => {
+    const url = new URL(c.req.url);
+    return { rpID: url.hostname, origin: url.origin };
+  };
+  const from = (c: Context) => c.req.header("x-forwarded-for")?.split(",")[0]?.trim() || "local";
+  const sameSite = (c: Context) => {
+    const origin = c.req.header("origin");
+    return !origin || new URL(origin).host === c.req.header("host");
+  };
+  const handleCookie = "cf_passkey";
+  const json = (c: Context, data: unknown, status = 200) =>
+    c.json(data as object, status as 200, { "Cache-Control": "no-store" });
+
+  app.post("/admin/passkey/signin/options", async (c) => {
+    if (!sameSite(c))
+      return json(c, { message: "This form must be sent from the site itself." }, 403);
+    if (passkeys.limited(from(c)))
+      return json(c, { message: "Too many tries. Please wait ten minutes." }, 429);
+    const { options, handle } = await passkeys.assertionOptions(rp(c), "signin");
+    setCookie(c, handleCookie, handle, {
+      httpOnly: true,
+      sameSite: "Strict",
+      path: "/admin/passkey",
+      maxAge: 300,
+    });
+    return json(c, { options, handle: "" });
+  });
+  app.post("/admin/passkey/signin", async (c) => {
+    if (!sameSite(c))
+      return json(c, { message: "This form must be sent from the site itself." }, 403);
+    if (passkeys.limited(from(c)))
+      return json(c, { message: "Too many tries. Please wait ten minutes." }, 429);
+    const body = await c.req.parseBody();
+    let response: unknown;
+    try {
+      response = JSON.parse(String(body.credential ?? ""));
+    } catch {}
+    const ok = await passkeys.verifyAssertion(
+      rp(c),
+      getCookie(c, handleCookie) ?? "",
+      "signin",
+      response as never,
+    );
+    deleteCookie(c, handleCookie, { path: "/admin/passkey" });
+    if (!ok) {
+      passkeys.failed(from(c), "A passkey sign-in didn't match a passkey on this site");
+      return json(
+        c,
+        { message: "That passkey isn't set up for this site. Ask the owner for a sign-in link." },
+        401,
+      );
+    }
+    setCookie(
+      c,
+      sessionCookie,
+      broker.signInWithPasskey(ok.credentialId, ok.counter, device(c)),
+      cookieOpts,
+    );
+    return json(c, { next: "/admin" });
+  });
+
   app.get("/admin/login", (c) => {
     const n = c.req.query("n") ?? "";
     const t = c.req.query("t") ?? "";
@@ -414,7 +487,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         device: device(c),
       });
       setCookie(c, sessionCookie, session, cookieOpts);
-      return c.redirect("/admin", 303);
+      return c.redirect("/admin/account?welcome=1", 303);
     } catch {
       return expiredLink(c);
     }
@@ -436,9 +509,14 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       return page(
         c,
         "Sign in",
-        html`<section class="card"><h1>Sign in to your site</h1>
-        <p>In the Claude app, ask Claude to “open the ContentFlurry admin”. It opens this page already signed in.</p></section>`,
+        html`<section class="card narrow" data-passkey-area><h1>Sign in to your site</h1>
+        <p><button class="primary" data-passkey-signin hidden>Sign in with a passkey</button></p>
+        <p class="muted" data-passkey-status role="status"></p>
+        <p>Lost your passkey? Ask the site owner for a new sign-in link.</p>
+        <p class="muted">Site owner: in the Claude app, ask Claude to “open the ContentFlurry admin”.</p></section>`,
         401,
+        false,
+        "passkey",
       );
     }
     if (c.req.method === "POST") {
@@ -1328,6 +1406,139 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     return c.redirect("/admin/activity");
   });
 
+  // ---------- your account and passkeys ----------
+
+  const mySession = (c: Context) => getCookie(c, sessionCookie) ?? "";
+
+  app.get("/admin/account", (c) => {
+    const keys = broker.passkeys(me());
+    const fresh = broker.sessionIsFresh(mySession(c));
+    const welcome = c.req.query("welcome");
+    return page(
+      c,
+      "Your account",
+      html`<h1>Your account</h1>
+        ${welcome && !keys.length ? html`<p class="notice">Welcome, ${me().name}. Add a passkey now, so you can sign in again later with Face ID, Touch ID, Windows Hello or your phone.</p>` : ""}
+        <section class="card" data-passkey-area>
+          <h2>Passkeys</h2>
+          <p class="muted">A passkey lets you sign in with your fingerprint, face or device PIN instead of a password. Add one on each device you use.</p>
+          ${
+            keys.length
+              ? html`<ul class="list">${keys.map(
+                  (
+                    k,
+                  ) => html`<li><div><strong>${k.name}</strong><div class="muted">Added ${when(k.createdAt)}${k.lastUsedAt ? `, last used ${when(k.lastUsedAt)}` : ", not used yet"}</div></div>
+                    ${fresh ? button(c, `/admin/passkey/${encodeURIComponent(k.id)}/remove`, "Remove", "danger") : ""}</li>`,
+                )}</ul>`
+              : html`<p><strong>You have no passkeys yet.</strong> Without one, you'll need a new sign-in link each time.</p>`
+          }
+          ${
+            fresh
+              ? html`<form data-passkey-register hidden class="filters">
+                  ${hidden(c)}
+                  <label>Name for this passkey <input name="name" maxlength="100" value="${device(c) || "This device"}" /></label>
+                  <button class="primary">Add a passkey</button>
+                </form>`
+              : html`<p>To add or remove a passkey, first confirm it's you.</p>
+                ${keys.length ? html`<p><button data-passkey-signin="confirm" data-csrf="${csrf(c)}" hidden>Confirm with a passkey</button></p>` : html`<p class="muted">Ask the site owner for a new sign-in link, then come back here within ten minutes.</p>`}`
+          }
+          <p class="muted" data-passkey-status role="status"></p>
+        </section>
+        <section class="card">
+          <h2>Signed in</h2>
+          <p>${button(c, `/admin/people/${encodeURIComponent(me().id)}/signout`, "Sign out everywhere")}</p>
+        </section>`,
+      200,
+      false,
+      "passkey",
+    );
+  });
+
+  app.post("/admin/passkey/confirm/options", async (c) => {
+    const { options, handle } = await passkeys.assertionOptions(rp(c), "confirm", me());
+    setCookie(c, handleCookie, handle, {
+      httpOnly: true,
+      sameSite: "Strict",
+      path: "/admin/passkey",
+      maxAge: 300,
+    });
+    return json(c, { options, handle: "" });
+  });
+  app.post("/admin/passkey/confirm", async (c) => {
+    if (passkeys.limited(from(c)))
+      return json(c, { message: "Too many tries. Please wait ten minutes." }, 429);
+    let response: unknown;
+    try {
+      response = JSON.parse(String(formData(c).credential ?? ""));
+    } catch {}
+    const ok = await passkeys.verifyAssertion(
+      rp(c),
+      getCookie(c, handleCookie) ?? "",
+      "confirm",
+      response as never,
+    );
+    deleteCookie(c, handleCookie, { path: "/admin/passkey" });
+    if (!ok) {
+      passkeys.failed(from(c), `${me().name} couldn't confirm with a passkey`);
+      return json(c, { message: "That didn't match one of your passkeys." }, 401);
+    }
+    broker.signInWithPasskey(ok.credentialId, ok.counter); // keeps the counter; the extra session is discarded
+    broker.markSessionVerified(mySession(c));
+    return json(c, { next: "/admin/account" });
+  });
+
+  app.post("/admin/passkey/register/options", async (c) => {
+    if (!broker.sessionIsFresh(mySession(c)))
+      return json(c, { message: "Confirm it's you first, then try again." }, 403);
+    const { options, handle } = await passkeys.registrationOptions(rp(c), me());
+    setCookie(c, handleCookie, handle, {
+      httpOnly: true,
+      sameSite: "Strict",
+      path: "/admin/passkey",
+      maxAge: 300,
+    });
+    return json(c, { options, handle: "" });
+  });
+  app.post("/admin/passkey/register", async (c) => {
+    if (!broker.sessionIsFresh(mySession(c)))
+      return json(c, { message: "Confirm it's you first, then try again." }, 403);
+    const body = formData(c);
+    let response: unknown;
+    try {
+      response = JSON.parse(String(body.credential ?? ""));
+    } catch {}
+    const ok = await passkeys.register(
+      rp(c),
+      getCookie(c, handleCookie) ?? "",
+      me(),
+      response as never,
+      String(body.name ?? ""),
+    );
+    deleteCookie(c, handleCookie, { path: "/admin/passkey" });
+    if (!ok) return json(c, { message: "That passkey couldn't be added. Please try again." }, 400);
+    return json(c, { next: "/admin/account" });
+  });
+
+  app.post("/admin/passkey/:id/remove", (c) => {
+    try {
+      const id = c.req.param("id");
+      const mine = broker.passkeys(me()).some((k) => k.id === id);
+      if (mine && !broker.sessionIsFresh(mySession(c)))
+        return fail(
+          c,
+          new ContentFlurryError("CF-AUTH001", {
+            principal: me().name,
+            action: "remove a passkey without confirming it's you",
+            permission: "a recent sign-in",
+          }),
+        );
+      broker.removePasskey(me(), id);
+      return c.redirect("/admin/account", 303);
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+
   // ---------- people ----------
 
   app.get("/admin/people", (c) => peoplePage(c));
@@ -1380,7 +1591,13 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
                             )
                             .join(" · ")
                         : "Not signed in anywhere"
-                    }</div></div>
+                    }</div>
+                    <div class="muted">${(() => {
+                      const n = broker.passkeys(me(), p.id).length;
+                      return n
+                        ? `${n} passkey${n === 1 ? "" : "s"}`
+                        : "No passkey yet: they sign in with a link";
+                    })()}</div></div>
                   ${
                     locked
                       ? ""
@@ -1394,7 +1611,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
                 </li>`;
               })}
             </ul>
-            <p class="muted">Until passkey sign-in arrives, people sign in with a link from this page. A link works once.</p>
+            <p class="muted">People sign in with a passkey they add on their account page. Someone who lost theirs can use a new sign-in link from here; a link works once.</p>
           </section>`,
       );
     } catch (err) {
