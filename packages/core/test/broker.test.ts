@@ -289,3 +289,18 @@ describe("permissions (checked in the broker)", () => {
     }
   });
 });
+
+describe("stored principals", () => {
+  it("only the owner can grant an agent publishing, and it's audited", () => {
+    const stored = broker.principal({ id: "a-claude", kind: "agent", name: "Claude" });
+    expect(stored.grants).toEqual([]);
+    expect(() => broker.setGrants(author, "a-claude", ["content:publish:post"])).toThrow(
+      expect.objectContaining({ code: "CF-AUTH001" }),
+    );
+    broker.setGrants(owner, "a-claude", ["content:publish:post"]);
+    const granted = broker.principal({ id: "a-claude", kind: "agent", name: "Claude" });
+    const d = broker.createDraft(granted, "post", { title: "T", slug: "t" });
+    expect(broker.publish(granted, d.id).status).toBe("published");
+    expect(broker.auditLog(owner).some((e) => e.action === "principal.grants")).toBe(true);
+  });
+});

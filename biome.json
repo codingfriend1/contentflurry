@@ -1,7 +1,7 @@
 {
   "$schema": "https://biomejs.dev/schemas/2.6.11/schema.json",
   "files": {
-    "includes": ["**/*.ts", "**/*.json", "!**/node_modules", "!**/data", "!**/dist"]
+    "includes": ["**/*.ts", "**/*.tsx", "**/*.json", "!**/node_modules", "!**/data", "!**/dist"]
   },
   "formatter": {
     "indentStyle": "space",
@@ -21,7 +21,13 @@
   },
   "overrides": [
     {
-      "includes": ["**/contentflurry.config.ts", "**/vitest.config.ts"],
+      "includes": [
+        "**/contentflurry.config.ts",
+        "**/vitest.config.ts",
+        "themes/*/index.tsx",
+        "**/plugin.ts",
+        "**/*.d.ts"
+      ],
       "linter": {
         "rules": {
           "style": {

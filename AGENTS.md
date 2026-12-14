@@ -21,7 +21,7 @@ Never break these. If a task seems to require breaking one, stop and ask a human
 
 1. **One path to data.** Only the data broker (`packages/core`) talks to the database. Nothing else imports the database client.
 2. **Permissions are checked in the broker** for every principal (user, agent, plugin, render context). Never only in UI or API handlers.
-3. **Untrusted code is isolated.** Themes run in render workers without filesystem, network, environment or child-process access. Plugins run in the WebAssembly host. Core never loads third-party code into the main process.
+3. **Untrusted code is isolated.** Themes run in the QuickJS WebAssembly sandbox (D-020) with no filesystem, network, environment or process access. Plugins run in the WebAssembly host. Core never loads third-party code into the main process's own JavaScript realm; sandboxes may run inside it.
 4. **Shared renders have no user.** Shared and segment render contexts never contain user, session or cookie data, enforced at runtime.
 5. **Every render read records cache tags.** No data reaches a render without going through the broker.
 6. **Cache off equals cache on.** Output with the cache disabled must match cached output; the differential suite enforces it.
@@ -56,7 +56,9 @@ pnpm typecheck         # tsc, no emit
 pnpm lint              # Biome; `pnpm format` fixes formatting
 pnpm build             # typecheck for now; asset builds arrive with themes and the admin
 pnpm site:doctor       # run `contentflurry doctor` on the fixture site
-pnpm dev               # run `contentflurry dev` on the fixture site (server arrives in step 3)
+pnpm dev               # serve the fixture site at http://localhost:4321
+pnpm build:extension   # build dist/contentflurry.mcpb for the Claude desktop app
+pnpm contentflurry import <wordpress-url> [site-folder] [--drafts]   # copy a WordPress site in
 ```
 
 Planned: `pnpm test:e2e`, `pnpm test:security`, `pnpm bench`.

@@ -1,5 +1,14 @@
 import { stdout } from "node:process";
-import { ContentFlurryError, isContentFlurryError, loadConfig } from "@contentflurry/core";
+import { createLoginLink, ownerPrincipal } from "@contentflurry/admin";
+import {
+  ContentFlurryError,
+  createLogger,
+  isContentFlurryError,
+  readEnv,
+} from "@contentflurry/core";
+import { importWordPress } from "@contentflurry/import-wordpress";
+import { createSite } from "@contentflurry/server";
+import { serve } from "@hono/node-server";
 import { runDoctor } from "./doctor.ts";
 import { t } from "./messages.ts";
 
@@ -31,10 +40,55 @@ export async function main(
         out(failed ? t("doctorProblems", { count: failed }) : t("doctorAllGood"));
         return failed ? 1 : 0;
       }
-      case "dev":
-        await loadConfig(siteDir);
-        out(t("devNotYet"));
+      case "dev": {
+        const parsed = readEnv(env);
+        const log = createLogger({ level: parsed.logLevel });
+        const site = await createSite(siteDir, parsed, log);
+        await new Promise<void>((ready) => {
+          serve({ fetch: site.app.fetch, port: parsed.port, hostname: "127.0.0.1" }, () => ready());
+        });
+        const url = `http://localhost:${parsed.port}`;
+        out(t("devRunning", { url }));
+        // The terminal is the owner's own, so printing a one-time sign-in link here is fine.
+        out(t("devAdmin", { link: createLoginLink(site.secret, url) }));
+        // Keep running until the process is stopped.
+        await new Promise(() => {});
         return 0;
+      }
+      case "import": {
+        const [, url, folder = "."] = argv.filter((a) => !a.startsWith("--"));
+        if (!url) {
+          out(t("importNeedsUrl"));
+          return 1;
+        }
+        const parsed = readEnv(env);
+        const log = createLogger({ level: parsed.logLevel });
+        const site = await createSite(folder, parsed, log);
+        const report = await importWordPress(
+          site.broker,
+          site.broker.principal(ownerPrincipal),
+          url,
+          {
+            publish: !argv.includes("--drafts"),
+            log,
+            progress: out,
+          },
+        );
+        const n = (k: keyof typeof report.counts) => report.counts[k].created;
+        out(
+          t("importDone", {
+            posts: n("posts"),
+            pages: n("pages"),
+            categories: n("categories"),
+            tags: n("tags"),
+            images: n("images"),
+            published: report.published,
+            redirects: report.redirects,
+          }),
+        );
+        for (const note of report.notes) out(t("importNote", { note }));
+        return 0;
+      }
       default:
         throw new ContentFlurryError("CF-CLI001", { command });
     }

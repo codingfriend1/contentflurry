@@ -1,0 +1,221 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { Broker, markdownToDoc, openDatabase, type Principal } from "@contentflurry/core";
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { type LoadedTheme, loadTheme, Renderer } from "../src/index.ts";
+
+const owner: Principal = { id: "u-owner", kind: "user", name: "Owner", role: "owner" };
+const starter = fileURLToPath(new URL("../../../themes/starter", import.meta.url));
+const para = (text: string) => ({
+  type: "doc",
+  content: [{ type: "paragraph", content: [{ type: "text", text }] }],
+});
+const clock = () => new Date("2026-12-14T00:00:00.000Z");
+
+let theme: LoadedTheme;
+let broker: Broker;
+let renderer: Renderer;
+
+beforeAll(() => {
+  theme = loadTheme(starter);
+});
+
+beforeEach(() => {
+  broker = new Broker({ db: openDatabase(":memory:"), clock });
+  renderer = new Renderer({ broker, theme, clock });
+  const site = broker.createDraft(owner, "site", { title: "Test Site", tagline: "Words" });
+  broker.publish(owner, site.id);
+});
+
+function publish(type: string, data: Record<string, unknown>) {
+  const d = broker.createDraft(owner, type, data);
+  return broker.publish(owner, d.id);
+}
+
+describe("Renderer with the starter theme", () => {
+  it("renders the home page with published posts only", async () => {
+    publish("post", {
+      title: "First post",
+      slug: "first",
+      body: para("Hello"),
+      publishedAt: "2026-03-04T00:00:00.000Z",
+    });
+    broker.createDraft(owner, "post", { title: "Secret draft", slug: "secret" });
+    const r = await renderer.render("/");
+    expect(r.status).toBe(200);
+    expect(r.html).toContain("<title>Test Site</title>");
+    expect(r.html).toContain('href="/blog/first"');
+    expect(r.html).toContain("March 4, 2026");
+    expect(r.html).not.toContain("Secret draft");
+  });
+
+  it("renders an article and a page, with the page in the menu", async () => {
+    const cat = publish("category", { name: "Faith", slug: "faith" });
+    publish("post", {
+      title: "On grace",
+      slug: "on-grace",
+      body: para("Body text"),
+      categories: [cat.id],
+    });
+    publish("page", { title: "About", slug: "about", body: para("About text") });
+    const post = await renderer.render("/blog/on-grace");
+    expect(post.html).toContain("<h1>On grace</h1>");
+    expect(post.html).toContain("<p>Body text</p>");
+    expect(post.html).toContain('<a href="/category/faith">Faith</a>');
+    expect(post.html).toContain('<a href="/about">About</a>');
+    expect((await renderer.render("/category/faith")).html).toContain("On grace");
+  });
+
+  it("renders footnotes, tables and video embeds from Markdown", async () => {
+    publish("post", {
+      title: "Notes",
+      slug: "notes",
+      body: markdownToDoc(
+        "Grace[^a] and again[^a], then[^b].\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n\n<https://www.youtube.com/watch?v=kJ6QruGbbwc>\n\n[^b]: Second.\n[^a]: First.",
+      ),
+    });
+    const html = (await renderer.render("/blog/notes")).html ?? "";
+    // Numbered in the order the notes are listed; only the first reference carries the id.
+    expect(html).toContain('<sup class="footnote-ref" id="fnref-a"><a href="#fn-a">1</a></sup>');
+    expect(html.match(/id="fnref-a"/g)?.length).toBe(1);
+    expect(html).toContain('<li id="fn-a">');
+    expect(html).toContain("<th><p>A</p></th>");
+    expect(html).toContain('src="https://www.youtube-nocookie.com/embed/kJ6QruGbbwc"');
+  });
+
+  it("lets themes look up images from media fields", async () => {
+    const withMedia = new Broker({
+      db: openDatabase(":memory:"),
+      clock,
+      mediaDir: mkdtempSync(join(tmpdir(), "cf-render-media-")),
+    });
+    const r = new Renderer({ broker: withMedia, theme, clock });
+    const m = withMedia.addMedia(owner, {
+      bytes: Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 1]),
+      filename: "cover.jpg",
+      alt: "Sunrise",
+      width: 800,
+      height: 600,
+    });
+    const d = withMedia.createDraft(owner, "post", { title: "Pic", slug: "pic", cover: m.id });
+    withMedia.publish(owner, d.id);
+    const html = (await r.render("/blog/pic")).html ?? "";
+    expect(html).toContain(
+      `<img class="cover" src="${m.url}" alt="Sunrise" width="800" height="600"/>`,
+    );
+  });
+
+  it("sends a trailing slash to the address without one", async () => {
+    publish("page", { title: "About", slug: "about" });
+    expect(await renderer.render("/about/")).toMatchObject({ status: 301, location: "/about" });
+    expect((await renderer.render("/nothing/")).status).toBe(404);
+  });
+
+  it("returns 404 and redirects", async () => {
+    const p = publish("post", { title: "Old", slug: "old" });
+    const d = broker.updateDraft(owner, p.id, { slug: "new" }, { baseVersionId: p.versionId });
+    broker.publish(owner, d.id);
+    expect(await renderer.render("/blog/old")).toMatchObject({
+      status: 301,
+      location: "/blog/new",
+    });
+    expect((await renderer.render("/nope")).status).toBe(404);
+  });
+
+  it("purges cached pages when content they used changes", async () => {
+    const p = publish("post", { title: "Version one", slug: "v" });
+    expect((await renderer.render("/")).html).toContain("Version one");
+    const d = broker.updateDraft(
+      owner,
+      p.id,
+      { title: "Version two" },
+      { baseVersionId: p.versionId },
+    );
+    // Saving a draft doesn't change the live site.
+    expect((await renderer.render("/")).html).toContain("Version one");
+    broker.publish(owner, d.id);
+    expect((await renderer.render("/")).html).toContain("Version two");
+  });
+
+  it("cache off equals cache on over random edits (invariant 6)", async () => {
+    const uncached = new Renderer({ broker, theme, clock, cache: false });
+    const paths = ["/", "/about", "/blog/a", "/blog/b", "/category/c", "/nope"];
+    const ids: string[] = [];
+    let seed = 42;
+    const rand = (n: number) => {
+      seed = (seed * 1103515245 + 12345) % 2 ** 31;
+      return seed % n;
+    };
+    const cat = publish("category", { name: "C", slug: "c" });
+    for (let step = 0; step < 60; step++) {
+      const action = rand(4);
+      if (action === 0 || ids.length === 0) {
+        const slug = ["a", "b", "about"][rand(3)] as string;
+        const type = slug === "about" ? "page" : "post";
+        try {
+          ids.push(
+            publish(type, {
+              title: `T${step}`,
+              slug,
+              categories: type === "post" ? [cat.id] : undefined,
+            }).id,
+          );
+        } catch {
+          // Slug taken: fine, the random walk moves on.
+        }
+      } else {
+        const id = ids[rand(ids.length)] as string;
+        try {
+          const head = broker.get(owner, id, { draft: true });
+          if (action === 1) {
+            broker.updateDraft(owner, id, { title: `T${step}` }, { baseVersionId: head.versionId });
+            broker.publish(owner, id);
+          } else if (action === 2) broker.unpublish(owner, id);
+          else broker.publish(owner, id);
+        } catch {
+          // Nothing to publish, or already gone.
+        }
+      }
+      for (const path of paths) {
+        const [a, b] = [await renderer.render(path), await uncached.render(path)];
+        expect({ path, step, status: a.status, html: a.html, location: a.location }).toEqual({
+          path,
+          step,
+          status: b.status,
+          html: b.html,
+          location: b.location,
+        });
+      }
+    }
+  }, 60000);
+
+  it("previews a draft without changing the live page or the cache", async () => {
+    const live = publish("post", { title: "Live title", slug: "p" });
+    await renderer.render("/blog/p");
+    const d = broker.updateDraft(
+      owner,
+      live.id,
+      { title: "Draft title" },
+      { baseVersionId: live.versionId },
+    );
+    expect((await renderer.renderPreview(d.id)).html).toContain("<h1>Draft title</h1>");
+    expect((await renderer.render("/blog/p")).html).toContain("<h1>Live title</h1>");
+    const neverPublished = broker.createDraft(owner, "page", { title: "Brand new", slug: "new" });
+    expect((await renderer.renderPreview(neverPublished.id)).html).toContain("<h1>Brand new</h1>");
+  });
+
+  it("serves a core error page when the theme crashes", async () => {
+    const broken: LoadedTheme = {
+      ...theme,
+      modules: {
+        ...theme.modules,
+        "theme:index.tsx": "export default { layouts: { home() { throw new Error('boom') } } };",
+      },
+    };
+    const r = await new Renderer({ broker, theme: broken, clock }).render("/");
+    expect(r.status).toBe(500);
+    expect(r.html).toContain("This page could not be shown");
+  });
+});

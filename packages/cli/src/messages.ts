@@ -6,15 +6,21 @@ export const messages = {
 Commands:
   doctor   Check Node.js, your config, environment and data folder
   dev      Start the development server
+  import   Copy a WordPress site in: contentflurry import <address> [site-folder] [--drafts]
   help     Show this help`,
   checkPassed: "ok",
   checkWarned: "warning",
   checkFailed: "problem",
   doctorAllGood: "Everything looks good.",
   doctorProblems: "{count} problem(s) found. Fix them and run `contentflurry doctor` again.",
-  devNotYet:
-    "Config is valid. The site server arrives in step 3 of the build plan, so `dev` stops here for now.",
+  devRunning: "Your site is running at {url}. Press Ctrl+C to stop.",
+  devAdmin: "Sign in to the admin (link works once, for 10 minutes): {link}",
   fixLabel: "How to fix",
+  importNeedsUrl:
+    "Give the address of the WordPress site, e.g. `contentflurry import https://example.com`.",
+  importDone:
+    "Imported {posts} posts, {pages} pages, {categories} categories, {tags} tags and {images} images. {published} items published, {redirects} old addresses redirected.",
+  importNote: "  - {note}",
 } as const;
 
 export function t(
