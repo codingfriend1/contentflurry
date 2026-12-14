@@ -73,31 +73,45 @@ const setup = (table: HTMLTableElement) => {
 
     handle.addEventListener("pointerdown", (e) => {
       e.preventDefault();
-      try {
-        handle.setPointerCapture(e.pointerId);
-      } catch {}
+      // Listen on the whole page, not the handle: moving the row in the page drops pointer
+      // capture, and the rest of the drag would be lost.
       const group = block(row);
       for (const r of group) r.classList.add("dragging");
       const move = (ev: PointerEvent) => {
-        const target = rows().find((r) => {
-          if (group.includes(r) || (!isChild(row) && isChild(r))) return false;
+        if (ev.pointerId !== e.pointerId) return;
+        const hovered = rows().find((r) => {
+          if (group.includes(r)) return false;
           const box = r.getBoundingClientRect();
           return ev.clientY >= box.top && ev.clientY <= box.bottom;
         });
-        if (!target) return;
-        const box = target.getBoundingClientRect();
-        place(group, ev.clientY < box.top + box.height / 2 ? target : after(target, row));
+        if (!hovered) return;
+        // A top-level link lands beside whole groups: over a dropdown link, use its group.
+        let target: Element = hovered;
+        if (!isChild(row))
+          while (isChild(target) && target.previousElementSibling)
+            target = target.previousElementSibling;
+        const span = isChild(row)
+          ? [target as HTMLTableRowElement]
+          : block(target as HTMLTableRowElement);
+        const top = span[0]?.getBoundingClientRect().top ?? 0;
+        const bottom = span[span.length - 1]?.getBoundingClientRect().bottom ?? 0;
+        place(
+          group,
+          ev.clientY < (top + bottom) / 2
+            ? target
+            : (span[span.length - 1]?.nextElementSibling ?? null),
+        );
       };
       const done = () => {
         for (const r of group) r.classList.remove("dragging");
-        handle.removeEventListener("pointermove", move);
-        handle.removeEventListener("pointerup", done);
-        handle.removeEventListener("pointercancel", done);
+        window.removeEventListener("pointermove", move);
+        window.removeEventListener("pointerup", done);
+        window.removeEventListener("pointercancel", done);
         renumber();
       };
-      handle.addEventListener("pointermove", move);
-      handle.addEventListener("pointerup", done);
-      handle.addEventListener("pointercancel", done);
+      window.addEventListener("pointermove", move);
+      window.addEventListener("pointerup", done);
+      window.addEventListener("pointercancel", done);
     });
   }
   body.addEventListener("input", renumber);
