@@ -106,8 +106,8 @@ contentflurry/
 | Runtime | Node.js 24 LTS | Permission model for render workers; broad native module support |
 | HTTP | Hono | Portable; can move to other runtimes later |
 | Build/dev | Vite (Rolldown) | Theme and admin builds, hot reload |
-| Database | SQLite via libSQL, WAL mode | One writer queue in the broker; Postgres in Phase 2 |
-| ORM / SQL | Drizzle | Tables generated from the content schema |
+| Database | SQLite via Node's built-in `node:sqlite`, WAL mode | One writer queue in the broker; Postgres in Phase 2 (D-019) |
+| ORM / SQL | Hand-written SQL in the broker | Field data is JSON per version; indexes via `json_extract` (D-019) |
 | Validation | Own schema DSL → JSON Schema; Zod 4 internally; Standard Schema exposed | |
 | Rich text | Tiptap (MIT core only) on ProseMirror | Stored as ProseMirror JSON; Yjs-ready |
 | Admin UI | React 19 + React Aria Components | Accessibility primitives |

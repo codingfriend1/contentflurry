@@ -9,7 +9,7 @@ describe("loadConfig", () => {
   it("loads and validates a TypeScript config without a build step", async () => {
     const config = await loadConfig(fixture("basic-site"));
     expect(config.site.defaultLocale).toBe("en");
-    expect(Object.keys(config.types)).toEqual(["post", "page"]);
+    expect(Object.keys(config.types)).toEqual(["sermon"]);
   });
 
   it("reports a missing config with CF-CFG001", async () => {

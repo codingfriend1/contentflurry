@@ -1,0 +1,502 @@
+import { randomBytes } from "node:crypto";
+import { builtInTypes, routeParams, type TypeDef, typeToZod } from "@contentflurry/schema";
+import type { z } from "zod";
+import { ContentFlurryError } from "../errors/content-flurry-error.ts";
+import type { DatabaseSync } from "./database.ts";
+import { can, type Permission, type Principal } from "./permissions.ts";
+
+export type DocStatus = "draft" | "published" | "published_with_changes" | "archived";
+export type Data = Record<string, unknown>;
+
+export interface Doc {
+  id: string;
+  type: string;
+  locale: string;
+  status: DocStatus;
+  slug: string | null;
+  /** The version these fields come from. */
+  versionId: string;
+  data: Data;
+  publishedVersionId: string | null;
+  draftVersionId: string | null;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface VersionInfo {
+  id: string;
+  createdBy: string;
+  createdAt: string;
+  message: string | null;
+  published: boolean;
+  current: boolean;
+}
+
+export interface QueryOptions {
+  where?: Record<string, string | number | boolean>;
+  orderBy?: [field: string, direction: "asc" | "desc"];
+  limit?: number;
+  locale?: string;
+  /** Return drafts where they exist (needs `content:readDrafts`). */
+  drafts?: boolean;
+}
+
+export type PathMatch =
+  | { kind: "document"; doc: Doc }
+  | { kind: "redirect"; to: string; status: number }
+  | { kind: "none" };
+
+interface DocRow {
+  id: string;
+  type: string;
+  locale: string;
+  status: DocStatus;
+  slug: string | null;
+  published_version_id: string | null;
+  draft_version_id: string | null;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+  deleted_at: string | null;
+}
+
+/** UUIDv7: time-sortable ids (docs/design/03-content-model.md#ids). */
+export function uuidv7(now = Date.now()): string {
+  const b = randomBytes(16);
+  b.writeUIntBE(now, 0, 6);
+  b[6] = ((b[6] as number) & 0x0f) | 0x70;
+  b[8] = ((b[8] as number) & 0x3f) | 0x80;
+  const h = b.toString("hex");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
+/**
+ * The only path to data (invariant 1). Every method takes the calling principal and
+ * checks permissions here, never in callers (invariant 2).
+ */
+export class Broker {
+  readonly types: Record<string, TypeDef>;
+  readonly defaultLocale: string;
+  private readonly db: DatabaseSync;
+  private readonly clock: () => Date;
+  private readonly validators = new Map<string, { full: z.ZodObject; draft: z.ZodObject }>();
+
+  constructor(options: {
+    db: DatabaseSync;
+    types?: Record<string, TypeDef>;
+    defaultLocale?: string;
+    clock?: () => Date;
+  }) {
+    this.db = options.db;
+    this.types = { ...builtInTypes, ...options.types };
+    this.defaultLocale = options.defaultLocale ?? "en";
+    this.clock = options.clock ?? (() => new Date());
+  }
+
+  // ---------- writes ----------
+
+  createDraft(
+    p: Principal,
+    type: string,
+    data: Data,
+    options: { locale?: string; message?: string } = {},
+  ): Doc {
+    const def = this.typeDef(type);
+    this.require(p, `content:write:${type}`, `create ${type} drafts`, true);
+    const clean = this.validate(type, data, "draft");
+    const now = this.now();
+    const id = uuidv7();
+    const versionId = uuidv7();
+    const locale = options.locale ?? this.defaultLocale;
+    this.tx(() => {
+      this.db
+        .prepare(
+          `INSERT INTO documents (id, type, locale, status, slug, draft_version_id, created_by, created_at, updated_at)
+           VALUES (?, ?, ?, 'draft', ?, ?, ?, ?, ?)`,
+        )
+        .run(id, type, locale, slugOf(def, clean), versionId, p.id, now, now);
+      this.insertVersion(versionId, id, clean, p, now, options.message ?? null, null);
+      this.audit(p, "content.create", id, `Created ${type} draft`);
+    });
+    return this.load(id, "head");
+  }
+
+  /** Patch fields. Creates a draft of a published document if there isn't one. */
+  updateDraft(
+    p: Principal,
+    id: string,
+    patch: Data,
+    options: { baseVersionId: string; message?: string },
+  ): Doc {
+    const row = this.row(id);
+    this.require(p, `content:write:${row.type}`, `edit this ${row.type}`, row.created_by === p.id);
+    const head = row.draft_version_id ?? row.published_version_id;
+    if (head !== options.baseVersionId) {
+      throw new ContentFlurryError("CF-DOC003", {
+        type: row.type,
+        base: options.baseVersionId,
+        latest: String(head),
+      });
+    }
+    const current = head ? this.versionData(head) : {};
+    const clean = this.validate(row.type, { ...current, ...patch }, "draft");
+    const now = this.now();
+    const versionId = uuidv7();
+    this.tx(() => {
+      this.insertVersion(versionId, id, clean, p, now, options.message ?? null, head);
+      this.db
+        .prepare(
+          "UPDATE documents SET draft_version_id = ?, status = ?, slug = ?, updated_at = ? WHERE id = ?",
+        )
+        .run(
+          versionId,
+          row.published_version_id ? "published_with_changes" : "draft",
+          slugOf(this.typeDef(row.type), clean),
+          now,
+          id,
+        );
+      this.audit(p, "content.update", id, `Saved ${row.type} draft`);
+    });
+    return this.load(id, "head");
+  }
+
+  publish(p: Principal, id: string): Doc {
+    const row = this.row(id);
+    this.require(p, `content:publish:${row.type}`, `publish this ${row.type}`, row.created_by === p.id);
+    if (!row.draft_version_id) {
+      throw new ContentFlurryError("CF-DOC007", { action: "publish" });
+    }
+    const def = this.typeDef(row.type);
+    const data = this.validate(row.type, this.versionData(row.draft_version_id), "full");
+    const path = def.route ? buildPath(def.route, data) : null;
+    const now = this.now();
+    this.tx(() => {
+      if (path) {
+        const taken = this.db
+          .prepare("SELECT document_id FROM routes WHERE path = ? AND locale = ?")
+          .get(path, row.locale) as { document_id: string } | undefined;
+        if (taken && taken.document_id !== id) throw new ContentFlurryError("CF-DOC004", { path });
+        const old = this.db
+          .prepare("SELECT path FROM routes WHERE document_id = ?")
+          .get(id) as { path: string } | undefined;
+        this.db.prepare("DELETE FROM routes WHERE document_id = ?").run(id);
+        this.db.prepare("INSERT INTO routes (path, locale, document_id) VALUES (?, ?, ?)").run(path, row.locale, id);
+        // A path that becomes live again must not keep redirecting away.
+        this.db.prepare("DELETE FROM redirects WHERE from_path = ? AND locale = ?").run(path, row.locale);
+        if (old && old.path !== path) {
+          this.db
+            .prepare(
+              `INSERT INTO redirects (from_path, locale, to_path, status, source) VALUES (?, ?, ?, 301, 'auto')
+               ON CONFLICT (from_path, locale) DO UPDATE SET to_path = excluded.to_path`,
+            )
+            .run(old.path, row.locale, path);
+          // Earlier redirects pointing at the old path now point at the new one, so there are no chains.
+          this.db
+            .prepare("UPDATE redirects SET to_path = ? WHERE to_path = ? AND locale = ?")
+            .run(path, old.path, row.locale);
+        }
+      }
+      this.db
+        .prepare(
+          `UPDATE documents SET published_version_id = draft_version_id, draft_version_id = NULL,
+           status = 'published', updated_at = ? WHERE id = ?`,
+        )
+        .run(now, id);
+      this.audit(p, "content.publish", id, `Published ${row.type}${path ? ` at ${path}` : ""}`);
+    });
+    return this.load(id, "published");
+  }
+
+  unpublish(p: Principal, id: string): Doc {
+    const row = this.row(id);
+    this.require(p, `content:publish:${row.type}`, `unpublish this ${row.type}`, row.created_by === p.id);
+    this.tx(() => {
+      this.db.prepare("DELETE FROM routes WHERE document_id = ?").run(id);
+      // Keep the last published version as a draft so nothing is lost.
+      this.db
+        .prepare(
+          `UPDATE documents SET draft_version_id = COALESCE(draft_version_id, published_version_id),
+           published_version_id = NULL, status = 'archived', updated_at = ? WHERE id = ?`,
+        )
+        .run(this.now(), id);
+      this.audit(p, "content.unpublish", id, `Unpublished ${row.type}`);
+    });
+    return this.load(id, "head");
+  }
+
+  discardDraft(p: Principal, id: string): Doc {
+    const row = this.row(id);
+    this.require(p, `content:write:${row.type}`, `discard changes to this ${row.type}`, row.created_by === p.id);
+    if (!row.draft_version_id || !row.published_version_id) {
+      throw new ContentFlurryError("CF-DOC007", { action: "discard" });
+    }
+    this.tx(() => {
+      this.db
+        .prepare("UPDATE documents SET draft_version_id = NULL, status = 'published', updated_at = ? WHERE id = ?")
+        .run(this.now(), id);
+      this.audit(p, "content.discard", id, `Discarded ${row.type} changes`);
+    });
+    return this.load(id, "published");
+  }
+
+  /** One-click rollback: any earlier version becomes the new draft. Publish to make it live. */
+  restoreVersion(p: Principal, id: string, versionId: string): Doc {
+    const row = this.row(id);
+    this.require(p, `content:write:${row.type}`, `restore this ${row.type}`, row.created_by === p.id);
+    const data = this.versionData(versionId, id);
+    const head = row.draft_version_id ?? row.published_version_id;
+    return this.updateDraft(p, id, data, {
+      baseVersionId: head as string,
+      message: `Restored version from ${this.versionCreatedAt(versionId)}`,
+    });
+  }
+
+  trash(p: Principal, id: string): void {
+    const row = this.row(id);
+    this.require(p, `content:delete:${row.type}`, `move this ${row.type} to the trash`, row.created_by === p.id);
+    const users = this.whereUsed(id);
+    if (users.length) throw new ContentFlurryError("CF-DOC006", { count: users.length });
+    this.tx(() => {
+      this.db.prepare("DELETE FROM routes WHERE document_id = ?").run(id);
+      this.db.prepare("UPDATE documents SET deleted_at = ? WHERE id = ?").run(this.now(), id);
+      this.audit(p, "content.trash", id, `Moved ${row.type} to the trash`);
+    });
+  }
+
+  // ---------- reads ----------
+
+  get(p: Principal, id: string, options: { draft?: boolean } = {}): Doc {
+    const row = this.row(id);
+    if (options.draft) {
+      this.require(p, `content:readDrafts:${row.type}`, `see drafts of this ${row.type}`, row.created_by === p.id);
+      return this.load(id, "head");
+    }
+    this.require(p, `content:read:${row.type}`, `read ${row.type}`);
+    if (!row.published_version_id) throw new ContentFlurryError("CF-DOC001", { what: row.type, id });
+    return this.load(id, "published");
+  }
+
+  history(p: Principal, id: string): VersionInfo[] {
+    const row = this.row(id);
+    this.require(p, `content:readDrafts:${row.type}`, `see the history of this ${row.type}`, row.created_by === p.id);
+    const head = row.draft_version_id ?? row.published_version_id;
+    const rows = this.db
+      .prepare(
+        "SELECT id, created_by, created_at, message FROM versions WHERE document_id = ? ORDER BY rowid DESC",
+      )
+      .all(id) as { id: string; created_by: string; created_at: string; message: string | null }[];
+    return rows.map((v) => ({
+      id: v.id,
+      createdBy: v.created_by,
+      createdAt: v.created_at,
+      message: v.message,
+      published: v.id === row.published_version_id,
+      current: v.id === head,
+    }));
+  }
+
+  query(p: Principal, type: string, options: QueryOptions = {}): Doc[] {
+    const def = this.typeDef(type);
+    if (options.drafts) this.require(p, `content:readDrafts:${type}`, `see ${type} drafts`);
+    else this.require(p, `content:read:${type}`, `read ${type}`);
+    const version = options.drafts ? "COALESCE(d.draft_version_id, d.published_version_id)" : "d.published_version_id";
+    const params: (string | number)[] = [type, options.locale ?? this.defaultLocale];
+    const clauses = ["d.type = ?", "d.locale = ?", "d.deleted_at IS NULL", `${version} IS NOT NULL`];
+    for (const [field, value] of Object.entries(options.where ?? {})) {
+      clauses.push(`${this.indexedColumn(def, type, field)} = ?`);
+      params.push(typeof value === "boolean" ? Number(value) : value);
+    }
+    let order = "d.created_at DESC";
+    if (options.orderBy) {
+      const [field, dir] = options.orderBy;
+      order = `${this.indexedColumn(def, type, field)} ${dir === "asc" ? "ASC" : "DESC"}, d.id`;
+    }
+    const limit = Math.min(Math.max(options.limit ?? 50, 1), 500);
+    const rows = this.db
+      .prepare(
+        `SELECT d.id FROM documents d JOIN versions v ON v.id = ${version}
+         WHERE ${clauses.join(" AND ")} ORDER BY ${order} LIMIT ${limit}`,
+      )
+      .all(...params) as { id: string }[];
+    return rows.map((r) => this.load(r.id, options.drafts ? "head" : "published"));
+  }
+
+  bySlug(p: Principal, type: string, slug: string, locale?: string): Doc | null {
+    return this.query(p, type, { where: { slug }, limit: 1, ...(locale ? { locale } : {}) })[0] ?? null;
+  }
+
+  /** Resolve a public URL path to a published document or a redirect. */
+  resolvePath(p: Principal, path: string, locale = this.defaultLocale): PathMatch {
+    const route = this.db
+      .prepare("SELECT document_id FROM routes WHERE path = ? AND locale = ?")
+      .get(path, locale) as { document_id: string } | undefined;
+    if (route) return { kind: "document", doc: this.get(p, route.document_id) };
+    const redirect = this.db
+      .prepare("SELECT to_path, status FROM redirects WHERE from_path = ? AND locale = ?")
+      .get(path, locale) as { to_path: string; status: number } | undefined;
+    return redirect ? { kind: "redirect", to: redirect.to_path, status: redirect.status } : { kind: "none" };
+  }
+
+  /** Ids of live documents whose current version references `id`. */
+  whereUsed(id: string): string[] {
+    const rows = this.db
+      .prepare(
+        `SELECT DISTINCT d.id FROM refs r JOIN documents d ON d.id = r.from_document_id
+         WHERE r.to_id = ? AND d.deleted_at IS NULL
+           AND r.from_version_id IN (d.published_version_id, d.draft_version_id)`,
+      )
+      .all(id) as { id: string }[];
+    return rows.map((r) => r.id);
+  }
+
+  auditLog(p: Principal, limit = 100): { at: string; principalId: string; action: string; target: string; summary: string }[] {
+    this.require(p, "audit:read", "read the audit log");
+    const rows = this.db
+      .prepare("SELECT at, principal_id, action, target, summary FROM audit_log ORDER BY rowid DESC LIMIT ?")
+      .all(limit) as { at: string; principal_id: string; action: string; target: string; summary: string }[];
+    return rows.map((r) => ({ at: r.at, principalId: r.principal_id, action: r.action, target: r.target, summary: r.summary }));
+  }
+
+  // ---------- internals ----------
+
+  private require(p: Principal, permission: Permission, action: string, isOwner = false): void {
+    if (!can(p, permission, isOwner)) {
+      throw new ContentFlurryError("CF-AUTH001", { principal: p.name, action, permission });
+    }
+  }
+
+  private typeDef(type: string): TypeDef {
+    const def = this.types[type];
+    if (!def) throw new ContentFlurryError("CF-DOC005", { type, known: Object.keys(this.types).join(", ") });
+    return def;
+  }
+
+  private validate(type: string, data: Data, mode: "draft" | "full"): Data {
+    let v = this.validators.get(type);
+    if (!v) {
+      const full = typeToZod(this.typeDef(type));
+      v = { full, draft: full.partial() };
+      this.validators.set(type, v);
+    }
+    const result = (mode === "full" ? v.full : v.draft).safeParse(data);
+    if (result.success) return result.data as Data;
+    const issues = result.error.issues
+      .map((i) => `${i.path.join(".") || "(fields)"}: ${i.message}`)
+      .join("; ");
+    throw new ContentFlurryError("CF-DOC002", { type, issues });
+  }
+
+  private indexedColumn(def: TypeDef, type: string, field: string): string {
+    const f = def.fields[field];
+    if (!f || !(f.indexed || f.unique)) throw new ContentFlurryError("CF-QRY001", { field, type });
+    // Field names are checked against the schema above, so interpolating them is safe.
+    return field === "slug" ? "d.slug" : `json_extract(v.data, '$.${field}')`;
+  }
+
+  private row(id: string): DocRow {
+    const row = this.db.prepare("SELECT * FROM documents WHERE id = ? AND deleted_at IS NULL").get(id) as
+      | DocRow
+      | undefined;
+    if (!row) throw new ContentFlurryError("CF-DOC001", { what: "document", id });
+    return row;
+  }
+
+  private load(id: string, which: "head" | "published"): Doc {
+    const row = this.row(id);
+    const versionId =
+      which === "published" ? row.published_version_id : (row.draft_version_id ?? row.published_version_id);
+    if (!versionId) throw new ContentFlurryError("CF-DOC001", { what: row.type, id });
+    return {
+      id: row.id,
+      type: row.type,
+      locale: row.locale,
+      status: row.status,
+      slug: row.slug,
+      versionId,
+      data: this.versionData(versionId),
+      publishedVersionId: row.published_version_id,
+      draftVersionId: row.draft_version_id,
+      createdBy: row.created_by,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    };
+  }
+
+  private versionData(versionId: string, documentId?: string): Data {
+    const row = this.db.prepare("SELECT document_id, data FROM versions WHERE id = ?").get(versionId) as
+      | { document_id: string; data: string }
+      | undefined;
+    if (!row || (documentId && row.document_id !== documentId)) {
+      throw new ContentFlurryError("CF-DOC001", { what: "version", id: versionId });
+    }
+    return JSON.parse(row.data) as Data;
+  }
+
+  private versionCreatedAt(versionId: string): string {
+    const row = this.db.prepare("SELECT created_at FROM versions WHERE id = ?").get(versionId) as { created_at: string };
+    return row.created_at;
+  }
+
+  private insertVersion(
+    versionId: string,
+    documentId: string,
+    data: Data,
+    p: Principal,
+    now: string,
+    message: string | null,
+    parent: string | null,
+  ): void {
+    this.db
+      .prepare(
+        `INSERT INTO versions (id, document_id, data, created_by, created_at, message, parent_version_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(versionId, documentId, JSON.stringify(data), p.id, now, message, parent);
+    const def = this.typeDef(this.row(documentId).type);
+    const insertRef = this.db.prepare(
+      "INSERT INTO refs (from_document_id, from_version_id, field_path, to_id) VALUES (?, ?, ?, ?)",
+    );
+    for (const [name, field] of Object.entries(def.fields)) {
+      if (field.kind !== "reference" && field.kind !== "media") continue;
+      const value = data[name];
+      for (const to of Array.isArray(value) ? value : value ? [value] : []) {
+        insertRef.run(documentId, versionId, name, String(to));
+      }
+    }
+    // shortcut: versions are kept forever; the 50-version retention job comes with the job queue.
+  }
+
+  private audit(p: Principal, action: string, target: string, summary: string): void {
+    this.db
+      .prepare("INSERT INTO audit_log (id, at, principal_id, action, target, summary) VALUES (?, ?, ?, ?, ?, ?)")
+      .run(uuidv7(), this.now(), p.id, action, target, summary);
+  }
+
+  private tx(fn: () => void): void {
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      fn();
+      this.db.exec("COMMIT");
+    } catch (err) {
+      this.db.exec("ROLLBACK");
+      throw err;
+    }
+  }
+
+  private now(): string {
+    return this.clock().toISOString();
+  }
+}
+
+function slugOf(def: TypeDef, data: Data): string | null {
+  return def.fields.slug && typeof data.slug === "string" ? data.slug : null;
+}
+
+function buildPath(pattern: string, data: Data): string {
+  let path = pattern;
+  for (const param of routeParams(pattern)) {
+    path = path.replace(`:${param}`, encodeURIComponent(String(data[param] ?? "")));
+  }
+  return path;
+}
