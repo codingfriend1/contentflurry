@@ -55,6 +55,10 @@ describe("desktop extension start-up", () => {
       expect(await admin.text()).toContain("Hello from Claude");
       // A login link works once.
       expect((await fetch(opened[0] as string, { redirect: "manual" })).status).toBe(403);
+      // Claude can open the import page directly.
+      await client.callTool({ name: "open_admin", arguments: { page: "import" } });
+      const importLogin = await fetch(opened[1] as string, { redirect: "manual" });
+      expect(importLogin.headers.get("location")).toBe("/admin/import");
     } finally {
       await app.close();
     }

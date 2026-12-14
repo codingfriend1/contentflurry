@@ -22,10 +22,16 @@ export const previewPrincipal: Principal = {
   grants: ["content:read:*", "content:readDrafts:*", "media:read"],
 };
 
+export type SlotFiller = (slot: string) => Promise<{ html: string; tags: string[] }>;
+
 export interface LoadedTheme {
   modules: Record<string, string>;
   css: string;
+  /** Web fonts the theme ships in its `fonts/` folder, by file name. */
+  fonts: Record<string, Buffer>;
 }
+
+const maxFontBytes = 512 * 1024;
 
 export interface RenderResult {
   status: number;
@@ -39,6 +45,7 @@ const require = createRequire(import.meta.url);
 /** Read and compile a theme folder. Runs in trusted core code; the result is handed to the sandbox. */
 export function loadTheme(dir: string): LoadedTheme {
   const modules: Record<string, string> = {};
+  const fonts: Record<string, Buffer> = {};
   let css = "";
   const walk = (d: string) => {
     for (const entry of readdirSync(d, { withFileTypes: true })) {
@@ -52,6 +59,9 @@ export function loadTheme(dir: string): LoadedTheme {
         modules[`theme:${rel}`] = compileModule(readFileSync(full, "utf8"), rel);
       } else if (rel === "styles.css") {
         css = readFileSync(full, "utf8");
+      } else if (/^fonts\/[\w.-]+\.woff2$/.test(rel)) {
+        const bytes = readFileSync(full);
+        if (bytes.byteLength <= maxFontBytes) fonts[rel.slice("fonts/".length)] = bytes;
       }
     }
   };
@@ -62,7 +72,7 @@ export function loadTheme(dir: string): LoadedTheme {
     "src/index.tsx",
   );
   modules["@contentflurry/theme-sdk"] = compileModule(readFileSync(sdkFile, "utf8"), "index.tsx");
-  return { modules, css };
+  return { modules, css, fonts };
 }
 
 const entry = `
@@ -108,6 +118,7 @@ export class Renderer {
   private readonly cacheEnabled: boolean;
   private readonly log: Logger | undefined;
   private readonly clock: () => Date;
+  private readonly slots: SlotFiller | undefined;
   private readonly cache = new Map<string, CacheEntry>();
   private readonly byTag = new Map<string, Set<string>>();
   private readonly inflight = new Map<string, Promise<RenderResult>>();
@@ -119,7 +130,10 @@ export class Renderer {
     cache?: boolean;
     log?: Logger;
     clock?: () => Date;
+    /** Fills `<cf-slot>` markers a theme leaves (plugin fragments). Output is already safe HTML. */
+    slots?: SlotFiller;
   }) {
+    this.slots = options.slots;
     this.broker = options.broker;
     this.theme = options.theme;
     this.limits = options.limits ?? {};
@@ -131,6 +145,10 @@ export class Renderer {
 
   get css(): string {
     return this.theme.css;
+  }
+
+  font(name: string): Buffer | undefined {
+    return Object.hasOwn(this.theme.fonts, name) ? this.theme.fonts[name] : undefined;
   }
 
   async render(path: string, locale = this.broker.defaultLocale): Promise<RenderResult> {
@@ -170,6 +188,20 @@ export class Renderer {
       });
       return { status: 500, html: errorPage, tags: [] };
     }
+  }
+
+  /** Swap each `<cf-slot name="…"></cf-slot>` for what fills it; unfilled slots disappear. */
+  private async fillSlots(html: string, tags: Set<string>): Promise<string> {
+    const marker = /<cf-slot name="([a-z][a-z0-9.-]*)"><\/cf-slot>/g;
+    const names = new Set([...html.matchAll(marker)].map((m) => m[1] as string));
+    if (!names.size) return html;
+    const filled = new Map<string, string>();
+    for (const name of names) {
+      const result = this.slots ? await this.slots(name) : { html: "", tags: [] };
+      for (const t of result.tags) tags.add(t);
+      filled.set(name, result.html);
+    }
+    return html.replace(marker, (_, name: string) => filled.get(name) ?? "");
   }
 
   purge(tags: readonly string[]): void {
@@ -214,6 +246,12 @@ export class Renderer {
         doc = toData(match.doc);
         layout = match.doc.type;
         status = 200;
+      } else if (path.length > 1 && path.endsWith("/")) {
+        // Old sites often used a trailing slash; send it to the address without one.
+        const bare = path.replace(/\/+$/, "");
+        if (this.broker.resolvePath(renderPrincipal, bare, locale).kind !== "none") {
+          return { status: 301, location: bare, tags: [...tags] };
+        }
       }
     }
     const site = this.broker.query(renderPrincipal, "site", { limit: 1, locale })[0];
@@ -276,7 +314,9 @@ export class Renderer {
         now: this.clock().toISOString(),
       },
     });
-    const { found, html } = JSON.parse(out) as { found: boolean; html: string };
+    const parsed = JSON.parse(out) as { found: boolean; html: string };
+    const found = parsed.found;
+    const html = await this.fillSlots(parsed.html, tags);
     // A document whose type the theme can't show is a 404, not an empty 200.
     return { status: found ? status : 404, html, tags: [...tags] };
   }

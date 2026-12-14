@@ -1,0 +1,399 @@
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { basename, dirname, join, relative, sep } from "node:path";
+import {
+  type Broker,
+  ContentFlurryError,
+  can,
+  type Doc,
+  type Logger,
+  type Permission,
+  type PluginState,
+  type Principal,
+} from "@contentflurry/core";
+import type { PluginDoc } from "@contentflurry/plugin-sdk";
+import { compileModule, runInSandbox, type SandboxLimits } from "@contentflurry/render";
+import type { TypeDef } from "@contentflurry/schema";
+import { z } from "zod";
+import { fragmentToHtml } from "./fragment.ts";
+import { describePermission, isSupportedPermission, ownTypePermissions } from "./permissions.ts";
+
+const require = createRequire(import.meta.url);
+
+/** A plugin turns itself off after this many failed calls in a row. */
+export const maxFailures = 3;
+
+export interface PluginInfo {
+  name: string;
+  version: string;
+  description: string;
+  permissions: Permission[];
+  types: Record<string, TypeDef>;
+  fragments: Record<string, string>;
+  routes: Record<string, string>;
+  handlers: string[];
+}
+
+export interface LoadedPlugin {
+  dir: string;
+  info: PluginInfo;
+  modules: Record<string, string>;
+}
+
+const name = z.string().regex(/^[a-z][a-z0-9-]{0,39}$/, "use lowercase letters, digits and dashes");
+const field = z.looseObject({ kind: z.string() });
+const manifestSchema = z.strictObject({
+  name,
+  version: z.string().regex(/^\d+\.\d+\.\d+$/, "use a version like 1.0.0"),
+  description: z.string().min(1).max(300),
+  permissions: z.array(z.string()).default([]),
+  types: z
+    .record(
+      z.string().regex(/^[a-z][a-z0-9_]*$/),
+      z.strictObject({
+        kind: z.literal("collection"),
+        fields: z.record(z.string(), field),
+        title: z.string().optional(),
+      }),
+    )
+    .default({}),
+  /** Theme slot → handler that returns a fragment, e.g. `{ footer: "signupForm" }`. */
+  fragments: z.record(z.string().regex(/^[a-z][a-z0-9.-]*$/), z.string()).default({}),
+  /** Route name → handler, served at `POST /_p/<plugin>/<route>`. */
+  routes: z.record(z.string().regex(/^[a-z][a-z0-9-]*$/), z.string()).default({}),
+  handlers: z.array(z.string()),
+});
+
+const describeEntry = `
+import plugin from "plugin:plugin.ts";
+const { handlers, ...rest } = plugin ?? {};
+globalThis.__cf_result = JSON.stringify({ ...rest, handlers: Object.keys(handlers ?? {}) });
+`;
+
+const callEntry = `
+import plugin from "plugin:plugin.ts";
+const input = JSON.parse(globalThis.__cf_input);
+const call = (name, args) => {
+  const r = JSON.parse(globalThis.__cf_call(name, JSON.stringify(args ?? null)));
+  if ("error" in r) throw new Error(r.error);
+  return r.value;
+};
+const ctx = Object.freeze({
+  now: input.now,
+  query: (type, options) => call("query", { type, options }),
+  get: (id) => call("get", { id }),
+  bySlug: (type, slug) => call("bySlug", { type, slug }),
+  create: (type, data) => call("create", { type, data }),
+  publish: (id) => call("publish", { id }),
+  emailOwner: (subject, text) => call("emailOwner", { subject, text }),
+  log: (message) => call("log", { message: String(message) }),
+});
+const value = await plugin.handlers[input.handler](input.payload, ctx);
+globalThis.__cf_result = JSON.stringify({ value: value === undefined ? null : value });
+`;
+
+function fail(dir: string, reason: string): never {
+  throw new ContentFlurryError("CF-PLG001", { dir: basename(dir), reason });
+}
+
+/** Read, compile and describe a plugin folder. Runs the plugin once, in the sandbox, to read its manifest. */
+export async function loadPlugin(dir: string): Promise<LoadedPlugin> {
+  const modules: Record<string, string> = {};
+  const walk = (d: string) => {
+    for (const entry of readdirSync(d, { withFileTypes: true })) {
+      const full = join(d, entry.name);
+      if (entry.isDirectory()) {
+        if (entry.name !== "node_modules") walk(full);
+      } else if (/\.(ts|js)$/.test(entry.name) && !/\.test\./.test(entry.name)) {
+        const rel = relative(dir, full).split(sep).join("/");
+        modules[`plugin:${rel}`] = compileModule(readFileSync(full, "utf8"), rel);
+      }
+    }
+  };
+  try {
+    walk(dir);
+  } catch (err) {
+    fail(dir, (err as Error).message);
+  }
+  if (!modules["plugin:plugin.ts"]) fail(dir, "there is no plugin.ts");
+  modules["@contentflurry/plugin-sdk"] = sdkModule();
+
+  let raw: unknown;
+  try {
+    raw = JSON.parse(
+      await runInSandbox({
+        entry: describeEntry,
+        modules,
+        host: noHost,
+        input: null,
+        kind: "plugin",
+      }),
+    );
+  } catch (err) {
+    fail(dir, (err as Error).message);
+  }
+  const parsed = manifestSchema.safeParse(raw);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    fail(dir, `${issue?.path.join(".") || "manifest"}: ${issue?.message ?? "is not valid"}`);
+  }
+  const info = parsed.data;
+  const unsupported = info.permissions.find((p) => !isSupportedPermission(p));
+  if (unsupported) fail(dir, `the permission "${unsupported}" isn't available to plugins yet`);
+  const missing = [...Object.values(info.fragments), ...Object.values(info.routes)].find(
+    (h) => !info.handlers.includes(h),
+  );
+  if (missing) fail(dir, `there is no handler called "${missing}"`);
+  const prefix = `${info.name.replaceAll("-", "_")}_`;
+  const badType = Object.keys(info.types).find((t) => !t.startsWith(prefix));
+  if (badType) fail(dir, `the type "${badType}" must start with "${prefix}"`);
+  return { dir, info: info as PluginInfo, modules };
+}
+
+// Source in development; the desktop extension ships it already compiled to .js.
+let sdkSource: string | undefined;
+function sdkModule(): string {
+  if (sdkSource === undefined) {
+    const root = join(dirname(require.resolve("@contentflurry/plugin-sdk/package.json")), "src");
+    const file = existsSync(join(root, "index.ts")) ? "index.ts" : "index.js";
+    sdkSource = compileModule(readFileSync(join(root, file), "utf8"), file);
+  }
+  return sdkSource;
+}
+
+const noHost = () => {
+  throw new Error("Plugins can't call the site while they are being loaded.");
+};
+
+export interface PluginStatus {
+  plugin: LoadedPlugin;
+  state: PluginState;
+  /** Permissions the plugin asks for that the owner hasn't approved (yet). */
+  unapproved: Permission[];
+  /** Plain-language list of what the plugin asks for. */
+  asks: string[];
+}
+
+/** Email the plugins sent the owner. Kept in memory until the site has mail settings. */
+export interface OwnerMessage {
+  at: string;
+  plugin: string;
+  subject: string;
+  text: string;
+}
+
+const systemPrincipal: Principal = {
+  id: "system:plugin-host",
+  kind: "system",
+  name: "Plugin host",
+};
+
+/**
+ * Runs plugin handlers in the sandbox. Each call gets a fresh runtime, the plugin's own principal
+ * (grants = what the owner approved, plus its own types), and a time and memory budget. Failures are
+ * counted; after `maxFailures` in a row the plugin is turned off and the site carries on without it.
+ */
+export class PluginHost {
+  readonly plugins: ReadonlyMap<string, LoadedPlugin>;
+  readonly outbox: OwnerMessage[] = [];
+  private readonly broker: Broker;
+  private readonly log: Logger | undefined;
+  private readonly limits: Partial<SandboxLimits>;
+  private readonly clock: () => Date;
+
+  constructor(options: {
+    broker: Broker;
+    plugins: readonly LoadedPlugin[];
+    log?: Logger;
+    limits?: Partial<SandboxLimits>;
+    clock?: () => Date;
+  }) {
+    this.broker = options.broker;
+    this.plugins = new Map(options.plugins.map((p) => [p.info.name, p]));
+    this.log = options.log;
+    this.limits = { timeoutMs: 1000, memoryBytes: 32 * 1024 * 1024, ...options.limits };
+    this.clock = options.clock ?? (() => new Date());
+  }
+
+  status(name: string): PluginStatus {
+    const plugin = this.plugins.get(name);
+    if (!plugin) throw new ContentFlurryError("CF-PLG002", { name, reason: "it isn't installed" });
+    const state = this.broker.pluginState(name);
+    return {
+      plugin,
+      state,
+      unapproved: plugin.info.permissions.filter((p) => !state.approved.includes(p)),
+      asks: plugin.info.permissions.map(describePermission),
+    };
+  }
+
+  list(): PluginStatus[] {
+    return [...this.plugins.keys()].map((n) => this.status(n));
+  }
+
+  /** The identity a plugin's calls run as: approved permissions plus its own types, nothing else. */
+  principalOf(name: string): Principal {
+    const { plugin, state } = this.status(name);
+    const approved = plugin.info.permissions.filter((p) => state.approved.includes(p));
+    return {
+      id: `plugin:${name}`,
+      kind: "plugin",
+      name,
+      grants: [...approved, ...ownTypePermissions(Object.keys(plugin.info.types))],
+    };
+  }
+
+  async call(name: string, handler: string, payload: unknown): Promise<unknown> {
+    const { plugin, state, unapproved } = this.status(name);
+    if (state.status === "disabled") {
+      throw new ContentFlurryError("CF-PLG002", {
+        name,
+        reason: state.lastError ?? "it was turned off",
+      });
+    }
+    if (state.status === "pending" || unapproved.length) {
+      throw new ContentFlurryError("CF-PLG002", { name, reason: "it's waiting for your approval" });
+    }
+    if (!plugin.info.handlers.includes(handler)) {
+      throw new ContentFlurryError("CF-PLG002", { name, reason: `it has no handler "${handler}"` });
+    }
+    const principal = this.principalOf(name);
+    try {
+      const out = await runInSandbox({
+        entry: callEntry,
+        modules: plugin.modules,
+        host: (fn, args) => this.hostCall(principal, fn, args),
+        input: { handler, payload, now: this.clock().toISOString() },
+        limits: this.limits,
+        kind: "plugin",
+      });
+      this.broker.recordPluginSuccess(name);
+      return (JSON.parse(out) as { value: unknown }).value;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      const failures = this.broker.recordPluginFailure(name, message);
+      this.log?.warn("Plugin call failed", { plugin: name, handler, error: message, failures });
+      if (failures >= maxFailures) {
+        this.broker.disablePlugin(
+          systemPrincipal,
+          name,
+          `it failed ${failures} times in a row (${message})`,
+        );
+        this.log?.error("Plugin turned off after repeated failures", { plugin: name });
+      }
+      throw err;
+    }
+  }
+
+  /** Whether calls to the plugin would run now. */
+  isActive(name: string): boolean {
+    const { state, unapproved } = this.status(name);
+    return state.status === "active" && unapproved.length === 0;
+  }
+
+  /**
+   * HTML for a theme slot from every active plugin that fills it. A failing plugin adds nothing, so
+   * the page still renders (invariant 8). Tagged `plugin:<name>`, so approving or turning a plugin off
+   * refreshes cached pages.
+   */
+  async renderSlot(slot: string): Promise<{ html: string; tags: string[] }> {
+    const tags: string[] = [];
+    let html = "";
+    for (const [name, plugin] of this.plugins) {
+      const handler = plugin.info.fragments[slot];
+      if (!handler) continue;
+      tags.push(`plugin:${name}`);
+      if (!this.isActive(name)) continue;
+      try {
+        html += fragmentToHtml(await this.call(name, handler, { slot }), name);
+      } catch {
+        // Already logged and counted by `call`.
+      }
+    }
+    return { html, tags };
+  }
+
+  /** The handler for `POST /_p/<plugin>/<route>`, or null when there's none. */
+  routeHandler(name: string, route: string): string | null {
+    const plugin = this.plugins.get(name);
+    return plugin && Object.hasOwn(plugin.info.routes, route)
+      ? (plugin.info.routes[route] ?? null)
+      : null;
+  }
+
+  private hostCall(p: Principal, fn: string, args: unknown): unknown {
+    const a = (args ?? {}) as Record<string, unknown>;
+    const str = (v: unknown) => (typeof v === "string" ? v : "");
+    switch (fn) {
+      case "query": {
+        const options = (a.options ?? {}) as Record<string, unknown>;
+        return this.broker
+          .query(p, str(a.type), {
+            ...(isRecord(options.where) ? { where: options.where as Record<string, string> } : {}),
+            ...(Array.isArray(options.orderBy)
+              ? { orderBy: options.orderBy as [string, "asc" | "desc"] }
+              : {}),
+            limit: Math.min(Number(options.limit) || 20, 200),
+            drafts: options.drafts === true,
+          })
+          .map((d) => this.toPluginDoc(d));
+      }
+      case "get":
+        return this.toPluginDoc(this.broker.get(p, str(a.id)));
+      case "bySlug": {
+        const doc = this.broker.bySlug(p, str(a.type), str(a.slug));
+        return doc ? this.toPluginDoc(doc) : null;
+      }
+      case "create":
+        return this.toPluginDoc(
+          this.broker.createDraft(p, str(a.type), isRecord(a.data) ? a.data : {}, {
+            message: `Created by the ${p.name} plugin`,
+          }),
+        );
+      case "publish":
+        return this.toPluginDoc(this.broker.publish(p, str(a.id)));
+      case "emailOwner": {
+        if (!can(p, "email:send")) {
+          throw new Error(
+            `The ${p.name} plugin can't send email: the owner hasn't approved email:send.`,
+          );
+        }
+        const message = {
+          at: this.clock().toISOString(),
+          plugin: p.name,
+          subject: str(a.subject).slice(0, 200),
+          text: str(a.text).slice(0, 10_000),
+        };
+        this.outbox.unshift(message);
+        this.outbox.length = Math.min(this.outbox.length, 100);
+        this.log?.info("Plugin emailed the owner", { plugin: p.name, subject: message.subject });
+        return null;
+      }
+      case "log":
+        this.log?.info("Plugin log", { plugin: p.name, message: str(a.message).slice(0, 1000) });
+        return null;
+      default:
+        throw new Error(`Unknown host function ${fn}`);
+    }
+  }
+
+  private toPluginDoc(d: Doc): PluginDoc {
+    const route = this.broker.types[d.type]?.route;
+    return {
+      id: d.id,
+      type: d.type,
+      slug: d.slug,
+      url: route && d.slug ? route.replace(":slug", d.slug) : null,
+      status: d.status,
+      data: d.data,
+    };
+  }
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** Content types the plugins bring, to add to the site's own. */
+export function pluginTypes(plugins: readonly LoadedPlugin[]): Record<string, TypeDef> {
+  return Object.assign({}, ...plugins.map((p) => p.info.types));
+}

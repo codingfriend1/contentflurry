@@ -78,7 +78,7 @@
     },
     {
       "name": "open_admin",
-      "description": "Open the admin in your browser, signed in"
+      "description": "Open the admin in your browser, signed in, to review content or import a WordPress site"
     }
   ],
   "compatibility": {
