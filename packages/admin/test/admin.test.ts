@@ -151,6 +151,49 @@ describe("admin", () => {
     expect(editPage).toContain('data-alt="Children by a lake"');
   });
 
+  it("autosaves drafts into one version per writing session", async () => {
+    const page = (await get("/admin/new/post")).text;
+    expect(page).toContain('data-autosave="/admin/autosave/post"');
+    const first = await post("/admin/autosave/post", {
+      _id: "",
+      _version: "",
+      title: "Draft",
+      slug: "",
+    });
+    const made = (await first.json()) as { id: string; versionId: string };
+    let version = made.versionId;
+    for (const title of ["Draft one", "Draft one two"]) {
+      const res = await post("/admin/autosave/post", {
+        _id: made.id,
+        _version: version,
+        title,
+        slug: "draft",
+      });
+      version = ((await res.json()) as { versionId: string }).versionId;
+    }
+    expect(version).toBe(made.versionId);
+    // An empty address was made from the title.
+    expect(
+      broker.query(ownerPrincipal, "post", { where: { slug: "draft" }, drafts: true }),
+    ).toHaveLength(1);
+    expect(broker.history(ownerPrincipal, made.id)).toHaveLength(1);
+    // A stale version is refused, so an old tab can't overwrite newer work.
+    await post("/admin/save/post", {
+      _id: made.id,
+      _version: version,
+      title: "Saved",
+      slug: "draft",
+    });
+    const stale = await post("/admin/autosave/post", {
+      _id: made.id,
+      _version: version,
+      title: "Old tab",
+      slug: "draft",
+    });
+    expect(stale.status).toBe(409);
+    expect(await stale.json()).toMatchObject({ code: "CF-DOC003" });
+  });
+
   it("edits design colors with pickers, checks contrast and previews unsaved changes", async () => {
     const page = (await get("/admin/new/design")).text;
     expect(page).toContain('type="color" name="accentColor" value="#2459a6"');
