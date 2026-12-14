@@ -1,0 +1,79 @@
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { createLogger, readEnv } from "@contentflurry/core";
+import { describe, expect, it } from "vitest";
+import { createSite } from "../src/index.ts";
+
+const fixture = fileURLToPath(new URL("../../testing/fixtures/basic-site", import.meta.url));
+const owner = { id: "user:owner", kind: "user", name: "Owner", role: "owner" } as const;
+
+async function site(dir = fixture) {
+  const env = readEnv({ CONTENTFLURRY_DATA_DIR: mkdtempSync(join(tmpdir(), "cf-public-")) });
+  const s = await createSite(dir, env, createLogger({ sink: () => {} }));
+  const info = s.broker.createDraft(owner, "site", { title: "Fixture & Co", tagline: "Notes" });
+  s.broker.publish(owner, info.id);
+  const post = s.broker.createDraft(owner, "post", {
+    title: "Grace <today>",
+    slug: "grace",
+    excerpt: "A short note on grace.",
+    publishedAt: "2026-12-01T10:00:00.000Z",
+  });
+  s.broker.publish(owner, post.id);
+  s.broker.createDraft(owner, "post", { title: "Secret draft", slug: "secret" });
+  return s;
+}
+
+describe("public-site basics", () => {
+  it("adds canonical, Open Graph and JSON-LD tags with the site's address", async () => {
+    const { app, renderer } = await site();
+    const page = await (await app.request("http://localhost/blog/grace")).text();
+    expect(page).toContain('<link rel="canonical" href="http://localhost/blog/grace">');
+    expect(page).toContain('<meta property="og:title" content="Grace &lt;today&gt;">');
+    expect(page).toContain('<meta property="og:description" content="A short note on grace.">');
+    expect(page.match(/<meta name="description"/g)?.length ?? 0).toBeLessThanOrEqual(1);
+    expect(page).toContain('"@type":"BlogPosting"');
+    expect(page).toContain('"headline":"Grace \\u003ctoday>"');
+    expect(page).not.toContain("__CF_ORIGIN__");
+    const home = await (await app.request("http://localhost/")).text();
+    expect(home).toContain('<meta property="og:type" content="website">');
+    expect(renderer.feedItems().map((i) => i.title)).toEqual(["Grace <today>"]);
+  });
+
+  it("serves a sitemap, an RSS feed and robots.txt, without drafts", async () => {
+    const { app } = await site();
+    const map = await (await app.request("http://localhost/sitemap.xml")).text();
+    expect(map).toContain("<loc>http://localhost/blog/grace</loc>");
+    expect(map).not.toContain("secret");
+    const feed = await app.request("http://localhost/feed.xml");
+    expect(feed.headers.get("content-type")).toContain("application/rss+xml");
+    const xml = await feed.text();
+    expect(xml).toContain("<title>Fixture &amp; Co</title>");
+    expect(xml).toContain("<link>http://localhost/blog/grace</link>");
+    expect(xml).not.toContain("Secret draft");
+    expect((await app.request("http://localhost/feed/")).headers.get("location")).toBe("/feed.xml");
+    expect(await (await app.request("http://localhost/robots.txt")).text()).toContain(
+      "Sitemap: http://localhost/sitemap.xml",
+    );
+  });
+
+  it("uses the configured address, and reaches old addresses with or without the slash", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "cf-public-site-"));
+    writeFileSync(
+      join(dir, "contentflurry.config.ts"),
+      `export default { site: { url: "https://example.org/" }, theme: "@contentflurry/theme-starter" };\n`,
+    );
+    const { app, broker } = await site(dir);
+    expect(await (await app.request("http://localhost/blog/grace")).text()).toContain(
+      'href="https://example.org/blog/grace"',
+    );
+    broker.setRedirect(owner, "/2020/01/grace/", "/blog/grace");
+    expect((await app.request("http://localhost/2020/01/grace/")).headers.get("location")).toBe(
+      "/blog/grace",
+    );
+    expect((await app.request("http://localhost/2020/01/grace")).headers.get("location")).toBe(
+      "/blog/grace",
+    );
+  });
+});

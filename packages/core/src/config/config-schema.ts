@@ -8,6 +8,11 @@ export const configSchema = z.strictObject({
     .strictObject({
       defaultLocale: localeCode.default("en"),
       locales: z.array(localeCode).min(1).default(["en"]),
+      /** The public address, for feeds, the sitemap and links shared on social sites. Without it, the address the page was asked for is used. */
+      url: z
+        .url({ protocol: /^https?$/ })
+        .transform((u) => u.replace(/\/+$/, ""))
+        .optional(),
     })
     .default({ defaultLocale: "en", locales: ["en"] })
     .refine((s) => s.locales.includes(s.defaultLocale), {

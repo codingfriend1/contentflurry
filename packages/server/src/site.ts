@@ -15,8 +15,8 @@ import {
   type Principal,
 } from "@contentflurry/core";
 import { type LoadedPlugin, loadPlugin, PluginHost, pluginTypes } from "@contentflurry/plugins";
-import { Renderer } from "@contentflurry/render";
-import { Hono } from "hono";
+import { originMarker, Renderer, rssFeed, sitemap } from "@contentflurry/render";
+import { type Context, Hono } from "hono";
 import { SitePlugins } from "./plugin-versions.ts";
 import { SiteThemes } from "./themes.ts";
 
@@ -99,6 +99,10 @@ export async function createSite(siteDir: string, env: Env, log: Logger): Promis
   });
   themes.attach(renderer);
 
+  // The site's own address, for absolute links in feeds and head tags: the configured one, else this request's.
+  const origin = (c: Context) => config.site.url ?? new URL(c.req.url).origin;
+  const withOrigin = (text: string, c: Context) => text.replaceAll(originMarker, origin(c));
+
   const secret = ensureSecret(dataDir, env.secret);
   const app = new Hono();
   app.get("/_preview/:id", async (c) => {
@@ -107,7 +111,7 @@ export async function createSite(siteDir: string, env: Env, log: Logger): Promis
       return c.text("This preview link has expired or is not valid. Ask for a new one.", 403);
     }
     const result = await renderer.renderPreview(id);
-    return c.body(result.html ?? "", result.status as 200, {
+    return c.body(withOrigin(result.html ?? "", c), result.status as 200, {
       ...publicHeaders,
       "Content-Type": "text/html; charset=utf-8",
       "Cache-Control": "no-store",
@@ -211,10 +215,29 @@ export async function createSite(siteDir: string, env: Env, log: Logger): Promis
       "Content-Security-Policy": "default-src 'none'; sandbox",
     });
   });
+  app.get("/robots.txt", (c) =>
+    c.text(
+      `User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /_preview/\nDisallow: /_p/\n\nSitemap: ${origin(c)}/sitemap.xml\n`,
+    ),
+  );
+  app.get("/sitemap.xml", (c) =>
+    c.body(withOrigin(sitemap(renderer.sitemapEntries()), c), 200, {
+      "Content-Type": "application/xml; charset=utf-8",
+    }),
+  );
+  app.get("/feed.xml", (c) =>
+    c.body(withOrigin(rssFeed(renderer.siteInfo(), renderer.feedItems()), c), 200, {
+      "Content-Type": "application/rss+xml; charset=utf-8",
+    }),
+  );
+  // WordPress's feed addresses, which feed readers already follow.
+  for (const old of ["/feed", "/feed/", "/rss", "/rss/"]) {
+    app.get(old, (c) => c.redirect("/feed.xml", 301));
+  }
   app.get("*", async (c) => {
     const result = await renderer.render(new URL(c.req.url).pathname);
     if (result.location) return c.redirect(result.location, result.status as 301);
-    return c.body(result.html ?? "", result.status as 200, {
+    return c.body(withOrigin(result.html ?? "", c), result.status as 200, {
       ...publicHeaders,
       "Content-Type": "text/html; charset=utf-8",
     });

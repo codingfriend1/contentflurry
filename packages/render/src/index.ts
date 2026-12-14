@@ -13,3 +13,13 @@ export {
 } from "./renderer.ts";
 export type { HostCall, SandboxKind, SandboxLimits } from "./sandbox.ts";
 export { resolveModule, runInSandbox, SandboxError } from "./sandbox.ts";
+export type { FeedItem, PageMeta } from "./seo.ts";
+export {
+  escapeXml,
+  headTags,
+  injectHead,
+  originMarker,
+  plainText,
+  rssFeed,
+  sitemap,
+} from "./seo.ts";

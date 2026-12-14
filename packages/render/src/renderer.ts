@@ -5,6 +5,7 @@ import type { Broker, Doc, Logger, Principal, QueryOptions } from "@contentflurr
 import { routeParams } from "@contentflurry/schema";
 import { compileModule } from "./compile.ts";
 import { runInSandbox, type SandboxLimits } from "./sandbox.ts";
+import { type FeedItem, headTags, injectHead, type PageMeta, plainText } from "./seo.ts";
 
 /** Shared renders read published content only and carry no user (invariant 4). */
 export const renderPrincipal: Principal = {
@@ -296,7 +297,9 @@ export class Renderer {
     let layout = "notFound";
     let status = 404;
     let doc: ReturnType<typeof toData> | null = null;
+    let source: Doc | null = null;
     if (preview) {
+      source = preview;
       doc = toData(preview);
       layout = preview.type;
       status = 200;
@@ -308,6 +311,7 @@ export class Renderer {
       if (match.kind === "redirect")
         return { status: match.status, location: match.to, tags: [...tags] };
       if (match.kind === "document") {
+        source = match.doc;
         doc = toData(match.doc);
         layout = match.doc.type;
         status = 200;
@@ -317,6 +321,11 @@ export class Renderer {
         if (this.broker.resolvePath(renderPrincipal, bare, locale).kind !== "none") {
           return { status: 301, location: bare, tags: [...tags] };
         }
+      } else {
+        // And the other way: WordPress addresses were saved with the slash, but people type them without.
+        const slashed = this.broker.resolvePath(renderPrincipal, `${path}/`, locale);
+        if (slashed.kind === "redirect")
+          return { status: slashed.status, location: slashed.to, tags: [...tags] };
       }
     }
     const site = this.broker.query(renderPrincipal, "site", { limit: 1, locale })[0];
@@ -381,9 +390,93 @@ export class Renderer {
     });
     const parsed = JSON.parse(out) as { found: boolean; html: string };
     const found = parsed.found;
-    const html = await this.fillSlots(parsed.html, tags);
+    let html = await this.fillSlots(parsed.html, tags);
+    if (found && status === 200) {
+      html = injectHead(html, headTags(this.pageMeta(source, path, site, tags)));
+    }
     // A document whose type the theme can't show is a 404, not an empty 200.
     return { status: found ? status : 404, html, tags: [...tags] };
+  }
+
+  private pageMeta(
+    doc: Doc | null,
+    path: string,
+    site: Doc | undefined,
+    tags: Set<string>,
+  ): PageMeta {
+    const siteTitle = String(site?.data.title ?? "");
+    if (!doc) {
+      return {
+        title: siteTitle,
+        siteTitle,
+        url: path,
+        description: String(site?.data.tagline ?? ""),
+      };
+    }
+    const d = doc.data;
+    const title = String(d.title ?? d.name ?? siteTitle);
+    const description = plainText(d.excerpt || d.description || d.body || "", 200);
+    let image: PageMeta["image"] = null;
+    if (typeof d.cover === "string") {
+      tags.add(`media:${d.cover}`);
+      try {
+        const m = this.broker.media(renderPrincipal, d.cover);
+        image = { url: m.url, alt: m.alt, width: m.width, height: m.height };
+      } catch {
+        image = null;
+      }
+    }
+    const isArticle = "publishedAt" in (this.broker.types[doc.type]?.fields ?? {});
+    return {
+      title,
+      siteTitle,
+      url: this.urlOf(doc) ?? path,
+      description,
+      image,
+      article: isArticle
+        ? { publishedAt: (d.publishedAt as string | undefined) ?? null, updatedAt: doc.updatedAt }
+        : null,
+    };
+  }
+
+  /** Every published page with an address, for the sitemap. */
+  sitemapEntries(): { url: string; updatedAt: string }[] {
+    const entries = [{ url: "/", updatedAt: new Date().toISOString() }];
+    for (const [type, def] of Object.entries(this.broker.types)) {
+      if (!def.route) continue;
+      // shortcut: 500 per type is plenty for the sites this slice targets; a sitemap index comes later.
+      for (const doc of this.broker.query(renderPrincipal, type, { limit: 500 })) {
+        const url = this.urlOf(doc);
+        if (url) entries.push({ url, updatedAt: doc.updatedAt });
+      }
+    }
+    return entries;
+  }
+
+  /** The newest posts, for the RSS feed. */
+  feedItems(limit = 20): FeedItem[] {
+    if (!this.broker.types.post) return [];
+    return this.broker
+      .query(renderPrincipal, "post", { orderBy: ["publishedAt", "desc"], limit })
+      .flatMap((doc) => {
+        const url = this.urlOf(doc);
+        return url
+          ? [
+              {
+                title: String(doc.data.title ?? ""),
+                url,
+                description: plainText(doc.data.excerpt || doc.data.body || "", 300),
+                publishedAt: String(doc.data.publishedAt ?? doc.createdAt),
+              },
+            ]
+          : [];
+      });
+  }
+
+  /** The site's title and tagline, for feeds. */
+  siteInfo(): { title: string; description: string } {
+    const site = this.broker.query(renderPrincipal, "site", { limit: 1 })[0];
+    return { title: String(site?.data.title ?? ""), description: String(site?.data.tagline ?? "") };
   }
 
   private urlOf(doc: Doc): string | null {
