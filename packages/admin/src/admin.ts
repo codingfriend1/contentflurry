@@ -1934,9 +1934,9 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       </div>`;
   }
 
-  // Writing layout, after Ghost: a wide column with only the title, excerpt and text, and a
-  // settings panel that slides in from the right. One form holds everything, so one save keeps
-  // it all; the panel's actions post the same form to their own address.
+  // The edit page has three tabs: Write (title and text), Details (address, summary, organizing)
+  // and Publish. Radio buttons switch them, so no script is needed; one form holds all three, so
+  // one save keeps everything, and the Publish tab's actions post that form to their own address.
   function writer(
     c: Context,
     type: string,
@@ -1974,89 +1974,112 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     const section = (heading: string, body: unknown) =>
       html`<section class="settings-section"><h3>${heading}</h3>${body}</section>`;
     const titleField = titleName ? def.fields[titleName] : undefined;
-    return html`<form method="post" action="/admin/save/${type}" id="doc-form" class="writer">
+    const tab = (id: string, checked = false) =>
+      html`<input type="radio" name="_tab" id="tab-${id}" class="tab-radio" ${checked ? "checked" : ""} />`;
+    return html`<form method="post" action="/admin/save/${type}" id="doc-form" class="writer" novalidate>
       ${hidden(c)}
       <input type="hidden" name="_id" value="${doc?.id ?? ""}" />
       <input type="hidden" name="_version" value="${doc?.versionId ?? ""}" />
-      <input type="checkbox" id="settings" class="settings-toggle" aria-label="Post settings" />
+      ${tab("write", true)}${tab("details")}${tab("publish")}
       <div class="writer-bar">
         ${back ? html`<a class="back" href="${back.href}">← ${back.label}</a>` : ""}
-        <span class="writer-status">${
-          doc
-            ? html`${schedule ? html`<span class="badge scheduled">Scheduled</span>` : html`<span class="badge ${doc.status}">${statusLabel(doc.status)}</span>`}
-              <span class="muted">Saved ${when(doc.updatedAt)}</span>`
-            : html`<span class="badge draft">New</span>`
-        }</span>
+        <nav class="writer-tabs" aria-label="Edit sections">
+          <label for="tab-write">Write</label>
+          <label for="tab-details">Details</label>
+          <label for="tab-publish">Publish${schedule ? html` <span class="badge scheduled">Scheduled</span>` : doc ? html` <span class="badge ${doc.status}">${statusLabel(doc.status)}</span>` : ""}</label>
+        </nav>
         <span class="writer-actions">
           ${previewUrl ? html`<a class="button" href="${previewUrl}" target="_blank" rel="noopener">Preview</a>` : ""}
           <button name="_then" value="save">Save draft</button>
           <button name="_then" value="publish" class="primary">${doc?.publishedVersionId ? "Update" : "Publish"}</button>
-          <label for="settings" class="button settings-open" title="Post settings">${icon("Settings")}<span>Settings</span></label>
         </span>
       </div>
-      <div class="writing">
+      <div class="pane pane-write">
         ${
           titleName && titleField
             ? html`<label class="sr-only" for="f-${titleName}">${titleField.label ?? label(titleName)}</label><textarea id="f-${titleName}" name="${titleName}" class="title-input" rows="1" placeholder="Title" ${titleField.required ? "required" : ""}>${String(value(titleName) ?? "")}</textarea>`
             : ""
         }
-        ${fields
-          .filter(([n, f]) => isSummary(n, f))
-          .map(
-            ([n, f]) =>
-              html`<label class="sr-only" for="f-${n}">${f.label ?? label(n)}</label><textarea id="f-${n}" name="${n}" class="excerpt-input" rows="2" placeholder="Excerpt: a sentence or two shown in lists, previews and search results">${String(value(n) ?? "")}</textarea>`,
-          )}
-        ${
-          urlFields.length
-            ? html`<p class="url-line">${icon("View site")}${
-                path && live
-                  ? html`<a href="${path}" target="_blank" rel="noopener">${path}</a>`
-                  : html`<span>${path ?? "No address yet"}</span>`
-              }<label for="settings">Change</label></p>`
-            : ""
-        }
         ${fields.filter(([, f]) => f.kind === "richText").map(field)}
       </div>
-      <label for="settings" class="settings-backdrop" aria-hidden="true"></label>
-      <aside class="settings-panel" aria-label="Post settings">
-        <div class="settings-head"><h2>Post settings</h2><label for="settings" class="button small">Close</label></div>
-        ${urlFields.length ? section("Address", urlFields.map(field)) : ""}
-        ${dateFields.length ? section("Publish date", dateFields.map(field)) : ""}
-        ${mediaFields.length ? section("Images", mediaFields.map(field)) : ""}
-        ${otherFields.length ? section("Organize", otherFields.map(field)) : ""}
+      <div class="pane pane-details">
         ${
-          doc
+          urlFields.length
             ? section(
-                "Publishing",
-                html`<div class="stack">
-                  ${
-                    schedule
-                      ? html`<p>Publishes on its own at <strong>${localTime(schedule.publishAt)}</strong>, including your save from <strong>${localTime(history.find((v) => v.id === schedule.versionId)?.createdAt ?? schedule.publishAt)}</strong>. Saving again updates what goes live. If Claude changes it, the schedule is cancelled.</p>
-                        ${act(`/admin/unschedule/${doc.id}`, "Cancel scheduled publish")}`
-                      : doc.draftVersionId
-                        ? html`<label>Publish later <input type="datetime-local" name="publish_at" /></label>
-                          ${act(`/admin/schedule/${doc.id}`, "Schedule")}`
-                        : ""
-                  }
-                  ${doc.draftVersionId && doc.publishedVersionId ? act(`/admin/discard/${doc.id}`, "Discard changes") : ""}
-                  ${doc.publishedVersionId ? act(`/admin/unpublish/${doc.id}`, "Unpublish") : ""}
-                  ${act(`/admin/trash/${doc.id}`, "Move to trash", "danger")}
-                </div>
-                <details class="history-group"><summary>History (${history.length})</summary>
-                  <ol class="history">
-                    ${history.map(
-                      (v) => html`<li>
-                        <span>${v.message ?? "Saved"}${v.published ? html` <span class="badge published">live</span>` : ""}${v.current ? html` <span class="badge draft">current</span>` : ""}</span>
-                        <span class="muted">${who(v.createdBy)} · ${when(v.createdAt)}</span>
-                        ${v.current ? "" : act(`/admin/restore/${doc.id}/${v.id}`, "Restore as draft")}
-                      </li>`,
-                    )}
-                  </ol>
-                </details>`,
+                "Address",
+                html`${urlFields.map(field)}${
+                  path
+                    ? html`<p class="url-line">${icon("View site")}${live ? html`<a href="${path}" target="_blank" rel="noopener">${path}</a>` : html`<span>${path}</span>`}</p>`
+                    : ""
+                }`,
               )
             : ""
         }
-      </aside>
+        ${
+          fields.some(([n, f]) => isSummary(n, f)) || mediaFields.length
+            ? section(
+                "Summary",
+                html`${fields
+                  .filter(([n, f]) => isSummary(n, f))
+                  .map(
+                    ([n, f]) =>
+                      html`<div class="field"><label for="f-${n}">${f.label ?? label(n)}</label><textarea id="f-${n}" name="${n}" class="excerpt-input" rows="3" placeholder="A sentence or two shown in lists, previews and search results">${String(value(n) ?? "")}</textarea></div>`,
+                  )}${mediaFields.map(field)}`,
+              )
+            : ""
+        }
+        ${otherFields.length ? section("Organize", otherFields.map(field)) : ""}
+      </div>
+      <div class="pane pane-publish">
+        ${section(
+          "Status",
+          html`<p class="publish-state">${
+            !doc
+              ? "Not saved yet."
+              : schedule
+                ? html`Scheduled. Publishes on its own at <strong>${localTime(schedule.publishAt)}</strong>, including your save from <strong>${localTime(history.find((v) => v.id === schedule.versionId)?.createdAt ?? schedule.publishAt)}</strong>. Saving again updates what goes live. If Claude changes it, the schedule is cancelled.`
+                : doc.publishedVersionId
+                  ? doc.draftVersionId
+                    ? "Live, with saved changes that aren't live yet."
+                    : "Live. Everything saved is on the site."
+                  : "Draft. Not on the site yet."
+          }${doc ? html` <span class="muted">Last saved ${when(doc.updatedAt)} by ${who(history.find((v) => v.current)?.createdBy ?? doc.createdBy)}.</span>` : ""}</p>
+          <button name="_then" value="publish" class="primary big">${doc?.publishedVersionId ? "Save and update the live page" : "Save and publish now"}</button>`,
+        )}
+        ${dateFields.length ? section("Publish date", dateFields.map(field)) : ""}
+        ${
+          doc
+            ? html`${section(
+                "Publish later",
+                schedule
+                  ? act(`/admin/unschedule/${doc.id}`, "Cancel scheduled publish")
+                  : doc.draftVersionId
+                    ? html`<div class="schedule-row"><label>Date and time <input type="datetime-local" name="publish_at" /></label>${act(`/admin/schedule/${doc.id}`, "Schedule")}</div>`
+                    : html`<p class="muted">Save a change first, then you can schedule it.</p>`,
+              )}
+              ${section(
+                "More",
+                html`<div class="stack">
+                  ${doc.draftVersionId && doc.publishedVersionId ? act(`/admin/discard/${doc.id}`, "Discard unpublished changes") : ""}
+                  ${doc.publishedVersionId ? act(`/admin/unpublish/${doc.id}`, "Unpublish") : ""}
+                  ${act(`/admin/trash/${doc.id}`, "Move to trash", "danger")}
+                </div>`,
+              )}
+              ${section(
+                `History (${history.length})`,
+                html`<ol class="history">
+                  ${history.map(
+                    (v) => html`<li>
+                      <span>${v.message ?? "Saved"}${v.published ? html` <span class="badge published">live</span>` : ""}${v.current ? html` <span class="badge draft">current</span>` : ""}</span>
+                      <span class="muted">${who(v.createdBy)} · ${when(v.createdAt)}</span>
+                      ${v.current ? "" : act(`/admin/restore/${doc.id}/${v.id}`, "Restore as draft")}
+                    </li>`,
+                  )}
+                </ol>`,
+              )}`
+            : ""
+        }
+      </div>
     </form>
     ${visual && fields.some(([, f]) => f.kind === "richText") ? mediaPicker() : ""}`;
   }

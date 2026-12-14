@@ -280,57 +280,47 @@ body:has(#focus:checked) .rt-content { font-size:1.12rem; line-height:1.75; min-
 main:has(> .writer) { max-width:none; padding-top:0; }
 .writer-bar { position:sticky; top:0; z-index:8; display:flex; align-items:center; gap:.75rem; margin:0 -2.5rem 1.5rem; padding:.7rem 2.5rem; background:color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter:blur(6px); border-bottom:1px solid var(--line); }
 .writer-bar .back { color:var(--muted); text-decoration:none; font-weight:550; }
-.writer-status { display:flex; align-items:center; gap:.6rem; font-size:.9rem; }
 .writer-actions { margin-left:auto; display:flex; align-items:center; gap:.5rem; }
 .writer-actions .button, .writer-actions button { display:inline-flex; align-items:center; gap:.4rem; }
-.settings-open svg { width:1.1rem; height:1.1rem; }
-.settings-toggle { position:absolute; opacity:0; width:1px; height:1px; }
-.settings-toggle:focus-visible ~ .writer-bar .settings-open { outline:3px solid var(--accent); }
-.writing { max-width:46rem; margin:0 auto; }
-.title-input, .excerpt-input { display:block; width:100%; border:0; background:transparent; padding:0; resize:none; field-sizing:content; color:var(--text); font-family:inherit; }
-.title-input:focus, .excerpt-input:focus { outline:none; box-shadow:none; }
+.tab-radio { position:absolute; opacity:0; width:1px; height:1px; }
+.writer-tabs { display:flex; gap:.25rem; margin:0 auto; padding:.25rem; border:1px solid var(--line); border-radius:999px; background:var(--card); }
+.writer-tabs label { display:inline-flex; align-items:center; gap:.4rem; padding:.45rem 1.1rem; border-radius:999px; font-weight:600; color:var(--muted); cursor:pointer; white-space:nowrap; }
+.writer-tabs label:hover { color:var(--text); }
+.writer-tabs .badge { font-size:.72rem; }
+#tab-write:checked ~ .writer-bar label[for="tab-write"], #tab-details:checked ~ .writer-bar label[for="tab-details"], #tab-publish:checked ~ .writer-bar label[for="tab-publish"] { background:var(--accent-soft); color:var(--accent); }
+#tab-write:focus-visible ~ .writer-bar label[for="tab-write"], #tab-details:focus-visible ~ .writer-bar label[for="tab-details"], #tab-publish:focus-visible ~ .writer-bar label[for="tab-publish"] { outline:3px solid var(--accent); }
+.pane { display:none; max-width:46rem; margin:0 auto; }
+#tab-write:checked ~ .pane-write, #tab-details:checked ~ .pane-details, #tab-publish:checked ~ .pane-publish { display:block; }
+.pane-details, .pane-publish { max-width:40rem; }
+.pane .settings-section:first-child { border-top:0; padding-top:0; }
+.excerpt-input { width:100%; }
+.publish-state { font-size:1.05rem; line-height:1.55; }
+.button.big, button.big { padding:.8rem 1.4rem; font-size:1.05rem; }
+.schedule-row { display:flex; align-items:flex-end; gap:.6rem; flex-wrap:wrap; }
+.title-input { display:block; width:100%; border:0; background:transparent; padding:0; resize:none; field-sizing:content; color:var(--text); font-family:inherit; }
+.title-input:focus { outline:none; box-shadow:none; }
 .title-input { font-size:2.5rem; line-height:1.15; font-weight:750; letter-spacing:-.02em; min-height:3rem; margin-bottom:.6rem; }
-.excerpt-input { font-size:1.2rem; line-height:1.5; color:var(--muted); min-height:2rem; margin-bottom:.9rem; }
-.url-line { display:flex; align-items:center; gap:.45rem; margin:0 0 1.5rem; padding:.55rem .8rem; border:1px solid var(--line); border-radius:var(--radius-sm); background:var(--card); font-size:.95rem; }
+.url-line { display:flex; align-items:center; gap:.45rem; margin:.6rem 0 0; padding:.55rem .8rem; border:1px solid var(--line); border-radius:var(--radius-sm); background:var(--card); font-size:.95rem; }
 .url-line svg { width:1rem; height:1rem; color:var(--muted); flex:none; }
 .url-line a, .url-line span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:550; }
-.url-line label { margin-left:auto; color:var(--accent); font-weight:600; cursor:pointer; }
 .writing .rich .field-head > label:first-child { color:var(--muted); font-size:.85rem; font-weight:600; }
 .writing .rt-content { font-size:1.1rem; line-height:1.75; min-height:60vh; }
 .writing .rt-toolbar { top:3.6rem; }
-.settings-backdrop { display:none; position:fixed; inset:0; z-index:30; background:rgb(0 0 0 / .25); }
-.settings-panel { position:fixed; top:0; right:0; bottom:0; z-index:31; width:min(92vw, 26rem); overflow-y:auto; padding:1.25rem 1.4rem 2rem; background:var(--card); border-left:1px solid var(--line); box-shadow:-10px 0 30px rgb(0 0 0 / .12); transform:translateX(105%); visibility:hidden; transition:transform .2s ease, visibility .2s; }
-.settings-toggle:checked ~ .settings-panel { transform:none; visibility:visible; }
-.settings-toggle:checked ~ .settings-backdrop { display:block; }
-.settings-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:1rem; }
-.settings-head h2 { margin:0; font-size:1.15rem; }
 .settings-section { padding:1rem 0; border-top:1px solid var(--line); }
 .settings-section h3 { margin:0 0 .7rem; font-size:.8rem; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); }
 .settings-section .field { margin-bottom:.9rem; }
 .settings-section .field:last-child { margin-bottom:0; }
 .settings-section .stack { display:flex; flex-direction:column; gap:.6rem; align-items:flex-start; }
-/* Fixes for what Ghost users complain about: the open panel never covers Publish (it moves
-   the text aside on wide screens, leaving the button bar in view), and publishing stays one click. */
-@media (min-width: 62rem) {
-  .settings-panel { z-index:7; box-shadow:none; transition:transform .2s ease, visibility .2s; }
-  .settings-toggle:checked ~ .settings-backdrop { display:none; }
-  main:has(.settings-toggle:checked) { padding-right:calc(26rem + 2.5rem); }
-  .settings-toggle:checked ~ .writer-bar .settings-open { background:var(--accent-soft); border-color:var(--accent); color:var(--accent); }
-  .settings-head .button { display:none; }
-  .writer-bar .back, .writer-status { white-space:nowrap; }
-  .settings-toggle:checked ~ .writer-bar .writer-status .muted { display:none; }
-}
-body:has(#focus:checked) .writer-bar, body:has(#focus:checked) .title-input, body:has(#focus:checked) .excerpt-input,
-body:has(#focus:checked) .url-line, body:has(#focus:checked) .sr-only { display:none; }
+body:has(#focus:checked) .writer-bar, body:has(#focus:checked) .title-input, body:has(#focus:checked) .sr-only { display:none; }
 body:has(#focus:checked) .writing .rt-toolbar { top:3rem; }
 @media (max-width: 50rem) {
   .writer-bar { margin:0 -.9rem 1rem; padding:.55rem .9rem; flex-wrap:wrap; row-gap:.5rem; }
-  .writer-status .muted { display:none; }
   .writer-actions { gap:.4rem; }
   .writer-actions .button, .writer-actions button { min-height:2.6rem; padding:.4rem .75rem; }
-  .settings-open span { display:none; }
+  .writer-tabs { order:3; width:100%; justify-content:space-between; }
+  .writer-tabs label { flex:1; justify-content:center; padding:.55rem .5rem; }
+  .writer-tabs .badge { display:none; }
   .title-input { font-size:1.75rem; }
-  .excerpt-input { font-size:1.05rem; }
   .writing .rt-toolbar { top:0; }
   body:has(.writer) .bar { position:static; }
 }
