@@ -104,7 +104,9 @@ describe("admin", () => {
     expect(broker.scheduleOf(ownerPrincipal, d.id)?.publishAt.slice(0, 16)).toBe(
       at.toISOString().slice(0, 16),
     );
-    expect((await get(`/admin/edit/${d.id}`)).text).toContain("Cancel scheduled publish");
+    const edit = (await get(`/admin/edit/${d.id}`)).text;
+    expect(edit).toContain("Cancel scheduled publish");
+    expect(edit).toContain("including your save from");
     await post(`/admin/unschedule/${d.id}`, {});
     expect(broker.scheduleOf(ownerPrincipal, d.id)).toBeNull();
     expect((await post(`/admin/schedule/${d.id}`, { publish_at: "2000-01-01T00:00" })).status).toBe(
