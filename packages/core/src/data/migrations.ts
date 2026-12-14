@@ -87,4 +87,14 @@ export const migrations: readonly string[] = [
     PRIMARY KEY (source, external_id)
   );
   `,
+  `
+  CREATE TABLE plugins (
+    name TEXT PRIMARY KEY,
+    status TEXT NOT NULL CHECK (status IN ('pending','active','disabled')),
+    approved TEXT NOT NULL DEFAULT '[]',
+    failures INTEGER NOT NULL DEFAULT 0,
+    last_error TEXT,
+    updated_at TEXT NOT NULL
+  );
+  `,
 ];

@@ -19,6 +19,7 @@ export type {
   Media,
   NewMedia,
   PathMatch,
+  PluginState,
   QueryOptions,
   VersionInfo,
 } from "./data/broker.ts";

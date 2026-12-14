@@ -1,4 +1,4 @@
-import type { ComponentChildren, VNode } from "preact";
+import { type ComponentChildren, h, type VNode } from "preact";
 
 // Runs inside the theme sandbox: no Node APIs, no imports beyond preact.
 
@@ -356,4 +356,12 @@ export function formatDate(iso: unknown): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
   return `${months[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}`;
+}
+
+/**
+ * A place plugins can fill, e.g. `<Slot name="footer" />` for a newsletter signup. Core replaces it
+ * after rendering with safe HTML from approved plugins; with none, it renders nothing.
+ */
+export function Slot({ name }: { name: string }): VNode<{ name: string }> {
+  return h("cf-slot", { name });
 }
