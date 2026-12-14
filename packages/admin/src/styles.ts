@@ -13,7 +13,7 @@ body:has(> .bar) { padding-left:15rem; }
 .bar nav a { display:flex; align-items:center; gap:.65rem; padding:.5rem .65rem; border-radius:var(--radius-sm); color:var(--text); text-decoration:none; font-weight:550; opacity:.85; }
 .bar nav a:hover { background:var(--soft); opacity:1; }
 .bar nav a[aria-current] { background:var(--accent-soft); color:var(--accent); opacity:1; }
-.bar nav .viewsite { margin-bottom:.6rem; padding-bottom:.85rem; border-bottom:1px solid var(--line); border-radius:var(--radius-sm) var(--radius-sm) 0 0; color:var(--muted); }
+.bar nav .viewsite { margin-top:.6rem; padding-top:.85rem; border-top:1px solid var(--line); border-radius:0 0 var(--radius-sm) var(--radius-sm); color:var(--muted); }
 .icon { width:18px; height:18px; flex:none; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
 /* The current area's pages, nested under it in the sidebar. */
 .subnav { display:flex; flex-direction:column; gap:.05rem; margin:.1rem 0 .4rem 1.55rem; padding-left:.6rem; border-left:1px solid var(--line-strong); }

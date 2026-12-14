@@ -148,12 +148,12 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         ? html`<header class="bar">
       <a class="logo" href="/admin"><span class="mark" aria-hidden="true"></span>ContentFlurry</a>
       <nav aria-label="Admin">
-        <a class="viewsite" href="/" target="_blank" rel="noopener">${icon("View site")}View site</a>
         ${areas().map(
           (a) =>
             // Areas are rebuilt on each call, so compare them by label.
             html`<a href="${a.href}" ${a.label === areaOf(c.req.path)?.label ? html`aria-current="page"` : ""}>${icon(a.label)}${a.label}</a>${a.label === areaOf(c.req.path)?.label ? subnav(c.req.path) : ""}`,
         )}
+        <a class="viewsite" href="/" target="_blank" rel="noopener">${icon("View site")}View site</a>
       </nav>
       ${/* Your account menu: a <details>, so it opens without scripts. */ ""}
       ${/* Phones: the avatar goes straight to your account page, where Sign out is. */ ""}
