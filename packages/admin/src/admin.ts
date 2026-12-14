@@ -26,7 +26,7 @@ import type { PluginHost } from "@contentflurry/plugins";
 import type { FieldDef, TypeDef } from "@contentflurry/schema";
 import type { Context, Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
-import { html } from "hono/html";
+import { html, raw } from "hono/html";
 import { normalizeDoc } from "../editor/normalize.ts";
 import { Passkeys, type Relying } from "./passkeys.ts";
 import { adminCss } from "./styles.ts";
@@ -146,15 +146,15 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     ${
       chrome
         ? html`<header class="bar">
-      <a class="logo" href="/admin">ContentFlurry</a>
+      <a class="logo" href="/admin"><span class="mark" aria-hidden="true"></span>ContentFlurry</a>
       <nav aria-label="Admin">
         ${areas().map(
           (a) =>
-            html`<a href="${a.href}" ${a === areaOf(c.req.path) ? html`aria-current="page"` : ""}>${a.label}</a>`,
+            html`<a href="${a.href}" ${a === areaOf(c.req.path) ? html`aria-current="page"` : ""}>${icon(a.label)}${a.label}</a>`,
         )}
-        <a href="/" target="_blank" rel="noopener">View site ↗</a>
+        <a class="viewsite" href="/" target="_blank" rel="noopener">${icon("View site")}View site</a>
       </nav>
-      <form method="post" action="/admin/logout" class="signout">${hidden(c)}<a href="/admin/account" title="Your account and passkeys">${signedIn.getStore()?.name}</a> <button>Sign out</button></form>
+      <form method="post" action="/admin/logout" class="signout">${hidden(c)}<a class="me" href="/admin/account" title="Your account and passkeys"><span class="avatar" aria-hidden="true">${initials(signedIn.getStore()?.name ?? "")}</span><span>${signedIn.getStore()?.name}</span></a> <button>Sign out</button></form>
     </header>
     ${subnav(c.req.path)}`
         : ""
@@ -2087,6 +2087,31 @@ const who = (id: string) =>
       : id.startsWith("system:")
         ? "ContentFlurry"
         : id;
+// Line icons for the sidebar, drawn inline (no icon font or third-party request).
+const iconPaths: Record<string, string> = {
+  Home: '<path d="M3 10.5 12 3l9 7.5V21H3z"/>',
+  Content: '<path d="M5 3h10l4 4v14H5z"/><path d="M9 12h6M9 16h6"/>',
+  Design:
+    '<circle cx="12" cy="12" r="9"/><circle cx="8.5" cy="10" r="1.2"/><circle cx="15.5" cy="10" r="1.2"/><circle cx="12" cy="15.5" r="1.2"/>',
+  Plugins: '<path d="M9 3v4M15 3v4M6 7h12v5a6 6 0 0 1-12 0zM12 18v3"/>',
+  People:
+    '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20a6.5 6.5 0 0 0-4-6"/>',
+  Settings:
+    '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>',
+  "Site health": '<path d="M3 12h4l3-7 4 14 3-7h4"/>',
+  "View site": '<path d="M14 4h6v6M20 4 10 14M18 14v6H4V6h6"/>',
+};
+const icon = (name: string) =>
+  iconPaths[name]
+    ? raw(`<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${iconPaths[name]}</svg>`)
+    : "";
+const initials = (name: string) =>
+  name
+    .split(/[\s@._-]+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase())
+    .join("") || "?";
 const when = (iso: string) => iso.replace("T", " ").slice(0, 16);
 const localTime = (iso: string) =>
   new Date(iso).toLocaleString("en", { dateStyle: "medium", timeStyle: "short" });
