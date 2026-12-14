@@ -691,10 +691,10 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       const last = backupsOf(p)[0];
       stats.push(
         stat(
-          "/admin/health",
+          "/admin/backups",
           "Last backup",
           last ? shortDate(last.createdAt) : "None",
-          last ? "Daily while running" : "Back up from Site health",
+          last ? "Daily while running" : "None yet: make one now",
           "wide",
         ),
       );
@@ -1767,12 +1767,15 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
                 return html`<li>
                   <div><strong>${p.name}</strong>${self ? " (you)" : ""} <span class="badge">${label(p.role)}</span>
                     <div class="muted">${
+                      // Group sign-ins by device, so a browser signed in many times shows once.
                       p.sessions.length
-                        ? p.sessions
-                            .map(
-                              (s) =>
-                                `${s.device || "A browser"}, last active ${when(s.lastSeenAt)}`,
-                            )
+                        ? [...Map.groupBy(p.sessions, (s) => s.device || "A browser").entries()]
+                            .map(([device, list]) => {
+                              const latest = list.reduce((a, b) =>
+                                a.lastSeenAt > b.lastSeenAt ? a : b,
+                              );
+                              return `${device}${list.length > 1 ? ` (${list.length} sign-ins)` : ""}, last active ${when(latest.lastSeenAt)}`;
+                            })
                             .join(" · ")
                         : "Not signed in anywhere"
                     }</div>
