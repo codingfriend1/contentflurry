@@ -3,13 +3,19 @@ on:
   push:
     branches: [main]
   pull_request:
+concurrency:
+  # A newer push to the same branch makes older runs pointless.
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
   check:
     strategy:
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        # macOS runners queue for a long time on this account, so pull requests check on Linux only
+        # and macOS runs after a merge to main.
+        os: ${{ github.event_name == 'push' && fromJSON('["ubuntu-latest","macos-latest"]') || fromJSON('["ubuntu-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
