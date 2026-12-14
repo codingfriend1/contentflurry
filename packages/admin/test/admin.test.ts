@@ -284,9 +284,9 @@ describe("admin", () => {
     const content = (await get("/admin/area/content")).text;
     expect(content).toContain("Posts");
     expect(content).not.toContain("Newsletter");
-    expect((await get("/admin/content/post")).text).toContain(
-      '<nav class="subnav" aria-label="Content">',
-    );
+    const postsPage = (await get("/admin/content/post")).text;
+    expect(postsPage).toContain('href="/admin/area/content" aria-current="page"');
+    expect(postsPage).toContain('<div class="subnav" role="group" aria-label="Content">');
     expect((await get("/admin/plugins")).text).toContain("Newsletter subscribers");
     expect((await get("/admin/claude")).text).not.toContain('value="newsletter_subscriber"');
     expect((await get("/admin/area/nope")).status).toBe(404);
