@@ -1888,12 +1888,15 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           }
         </div>
         <div class="head-actions">
+          ${split ? html`<label class="button focus-toggle"><input type="checkbox" id="focus" />Focus</label>` : ""}
+          ${split ? html`<button form="doc-form" name="_then" value="save" class="phone-save">Save draft</button>` : ""}
           ${previewUrl ? html`<a class="button" href="${previewUrl}" target="_blank" rel="noopener">Preview draft</a>` : ""}
           ${live?.slug && def.route ? html`<a class="button" href="${def.route.replace(":slug", live.slug)}" target="_blank" rel="noopener">${icon("View site")}View live</a>` : ""}
         </div>
       </div>
+      ${split ? html`<label for="focus" class="button focus-exit">Exit focus</label>` : ""}
       <div class="${split ? "editor" : "grid"}">
-        <form method="post" action="/admin/save/${type}" class="${split ? "doc-form" : "card"}">
+        <form method="post" action="/admin/save/${type}" id="doc-form" class="${split ? "doc-form" : "card"}">
           ${hidden(c)}
           <input type="hidden" name="_id" value="${doc?.id ?? ""}" />
           <input type="hidden" name="_version" value="${doc?.versionId ?? ""}" />

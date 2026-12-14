@@ -157,7 +157,7 @@ main:has(.compare) { max-width:none; }
 ul.plain { list-style:none; padding:0; }
 ul.plain li { padding:.4rem 0; border-top:1px solid var(--line); }
 pre { overflow:auto; max-height:70vh; padding:.75rem; background:var(--line); border-radius:6px; font-size:.85rem; }
-.rt-toolbar { display:flex; flex-wrap:wrap; gap:.25rem; padding:.35rem; border:1px solid var(--line); border-bottom:0; border-radius:8px 8px 0 0; position:sticky; top:0; background:Canvas; z-index:1; }
+.rt-toolbar { display:flex; flex-wrap:wrap; gap:.25rem; padding:.35rem; border:1px solid var(--line); border-bottom:0; border-radius:8px 8px 0 0; position:sticky; top:0; background:var(--card); z-index:1; }
 .rt-toolbar button { padding:.25rem .6rem; font-size:.9rem; }
 .rt-toolbar button[aria-pressed="true"] { background:var(--accent); color:#fff; border-color:var(--accent); }
 .rt-surface { border:1px solid var(--line); border-radius:0 0 8px 8px; }
@@ -246,7 +246,42 @@ pre { overflow:auto; max-height:70vh; padding:.75rem; background:var(--line); bo
 @media (max-width: 62rem) {
   .editor { grid-template-columns:minmax(0,1fr); }
   .editor .main-fields, .editor .form-actions, .editor .side-fields, .editor > .status-panel { grid-column:1; grid-row:auto; }
-  .editor .form-actions { position:sticky; bottom:.5rem; z-index:5; box-shadow:0 -4px 16px rgb(0 0 0 / .08); }
+  .editor .main-fields { order:1; } .editor .form-actions { order:2; } .editor .side-fields { order:3; } .editor > .status-panel { order:4; }
 }
-@media (max-width: 50rem) { .editor .form-actions { bottom:4.8rem; } }
+.phone-save { display:none; }
+/* Focus: only the title and the text, centered. A checkbox, so no script is needed. */
+.focus-toggle input { position:absolute; opacity:0; width:1px; height:1px; }
+.focus-toggle:has(input:focus-visible) { outline:3px solid var(--accent); }
+.focus-exit { display:none; }
+body:has(#focus:checked) { padding-left:0; padding-bottom:0; }
+body:has(#focus:checked) .bar, body:has(#focus:checked) .tabbar, body:has(#focus:checked) .sections,
+body:has(#focus:checked) .edit-head, body:has(#focus:checked) .side-fields, body:has(#focus:checked) .status-panel { display:none; }
+body:has(#focus:checked) main { max-width:none; }
+body:has(#focus:checked) .editor { grid-template-columns:minmax(0,44rem); justify-content:center; padding-top:2.5rem; }
+body:has(#focus:checked) .editor .main-fields, body:has(#focus:checked) .editor .form-actions { grid-column:1; grid-row:auto; }
+body:has(#focus:checked) .editor .main-fields { background:transparent; border:0; box-shadow:none; padding:0; }
+body:has(#focus:checked) .editor .form-actions { justify-content:flex-end; background:transparent; border:0; box-shadow:none; padding:0; }
+body:has(#focus:checked) .editor .form-actions button { flex:none; }
+body:has(#focus:checked) .rt-content { font-size:1.12rem; line-height:1.75; min-height:60vh; }
+body:has(#focus:checked) .focus-exit { display:inline-flex; position:fixed; top:.75rem; right:.75rem; z-index:30; }
+/* Phones: writing comes first. No tab bar on edit pages, a toolbar that stays at the top while
+   you scroll, bigger buttons spaced apart, and saving at the top and after the text, never over it. */
+@media (max-width: 50rem) {
+  body:has(.editor) { padding-bottom:0; }
+  body:has(.editor) .tabbar { display:none; }
+  body:has(.editor) .bar { position:static; }
+  .phone-save { display:inline-flex; }
+  .edit-head { align-items:flex-start; margin-bottom:.9rem; }
+  .edit-head h1 { font-size:1.45rem; }
+  .head-actions { flex-wrap:wrap; }
+  .editor { gap:.9rem; }
+  .editor .card { padding:.9rem .8rem; border-radius:12px; }
+  .main-fields .field:first-child input { font-size:1.1rem; }
+  .main-fields textarea { field-sizing:content; min-height:4.5rem; }
+  .rt-toolbar { flex-wrap:nowrap; overflow-x:auto; gap:.45rem; padding:.45rem; top:0; z-index:5; scrollbar-width:none; }
+  .rt-toolbar button { min-width:2.75rem; min-height:2.75rem; padding:.3rem .7rem; font-size:1rem; flex:none; }
+  .rt-content { padding:.8rem .7rem; font-size:1.05rem; min-height:60vh; }
+  .editor .form-actions { flex-direction:column; gap:.75rem; }
+  .editor .form-actions button { width:100%; min-height:3rem; }
+}
 `;
