@@ -154,4 +154,15 @@ describe("email codes", () => {
     );
     expect(dump).not.toContain(codeIn());
   });
+
+  it("asks nobody for a name: people are shown by email, or by role until they add one", async () => {
+    const { principal: eve } = broker.acceptInvite(broker.createInvite(owner, { role: "editor" }));
+    expect(eve.name).toBe("Editor without an email yet");
+    await withEmail(eve, "eve@example.com");
+    expect(broker.principal(eve).name).toBe("eve@example.com");
+    broker.renameSelf(broker.principal(eve), "Eve L.");
+    expect(broker.people(owner).find((p) => p.id === eve.id)?.name).toBe("Eve L.");
+    broker.renameSelf(broker.principal(eve), "");
+    expect(broker.principal(eve).name).toBe("eve@example.com");
+  });
 });

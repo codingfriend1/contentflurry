@@ -130,6 +130,13 @@ export interface Person {
 /** How long a sign-in lasts without being used again. */
 export const sessionDays = 30;
 
+/**
+ * What to call a person. Names are optional (they're personal data, so nobody is asked for one by
+ * default); without one, a confirmed email, and without that, their role.
+ */
+const shownAs = (name: string, email: string | null, role: string | null) =>
+  name || email || `${(role ?? "person").replace(/^./, (c) => c.toUpperCase())} without an email yet`;
+
 const hashCode = (principalId: string, code: string) =>
   createHash("sha256").update(`cf-code:${principalId}:${code}`).digest("hex");
 
@@ -712,9 +719,16 @@ export class Broker {
   /** Load a stored principal (agents and their grants), creating it on first use. */
   principal(defaults: Principal): Principal {
     const row = this.db
-      .prepare("SELECT kind, name, role, grants, removed_at FROM principals WHERE id = ?")
+      .prepare("SELECT kind, name, email, role, grants, removed_at FROM principals WHERE id = ?")
       .get(defaults.id) as
-      | { kind: Principal["kind"]; name: string; role: string | null; grants: string; removed_at: string | null }
+      | {
+          kind: Principal["kind"];
+          name: string;
+          email: string | null;
+          role: string | null;
+          grants: string;
+          removed_at: string | null;
+        }
       | undefined;
     if (!row) {
       this.db
@@ -723,11 +737,12 @@ export class Broker {
       return { ...defaults, grants: defaults.grants ?? [] };
     }
     // Someone who was removed keeps their name (for the activity log) and nothing else.
-    if (row.removed_at) return { id: defaults.id, kind: row.kind, name: row.name, grants: [] };
+    const name = row.kind === "user" ? shownAs(row.name, row.email, row.role) : row.name;
+    if (row.removed_at) return { id: defaults.id, kind: row.kind, name, grants: [] };
     return {
       id: defaults.id,
       kind: row.kind,
-      name: row.name,
+      name,
       ...(row.role ? { role: row.role as NonNullable<Principal["role"]> } : {}),
       grants: JSON.parse(row.grants) as Permission[],
     };
@@ -748,7 +763,7 @@ export class Broker {
       .all(this.now()) as { principal_id: string; created_at: string; last_seen_at: string; device: string }[];
     return rows.map((r) => ({
       id: r.id,
-      name: r.name,
+      name: shownAs(r.name, r.email, r.role),
       email: r.email,
       role: (r.role ?? "viewer") as Role,
       createdAt: r.created_at,
@@ -762,9 +777,9 @@ export class Broker {
    * A one-time link token: a new person with `role` (an invite), or `principalId` signing in again.
    * Valid for 7 days. Only the hash is kept, so it's shown once.
    */
-  createInvite(p: Principal, input: { name: string; role?: Role; principalId?: string }): string {
+  createInvite(p: Principal, input: { name?: string; role?: Role; principalId?: string }): string {
     this.require(p, "principals:manage", "invite people");
-    const name = input.name.trim().slice(0, 100);
+    const name = (input.name ?? "").trim().slice(0, 100);
     if (input.principalId) {
       const target = this.userRow(input.principalId);
       this.guardOwner(p, target, name || target.name);
@@ -778,12 +793,14 @@ export class Broker {
         .prepare(
           "INSERT INTO invites (id, principal_id, name, role, created_by, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
         )
-        .run(hashToken(token), input.principalId ?? null, name || "New person", input.principalId ? null : (input.role ?? null), p.id, this.now(), expires);
+        .run(hashToken(token), input.principalId ?? null, name, input.principalId ? null : (input.role ?? null), p.id, this.now(), expires);
       this.audit(
         p,
         input.principalId ? "person.signInLink" : "person.invite",
         input.principalId ?? name,
-        input.principalId ? `Made a sign-in link for ${name}` : `Invited ${name || "someone"} as ${input.role}`,
+        input.principalId
+          ? `Made a sign-in link for ${this.principal({ id: input.principalId, kind: "user", name: "" }).name}`
+          : `Invited ${name || "someone"} as ${input.role}`,
       );
     });
     return token;
@@ -792,7 +809,9 @@ export class Broker {
   /** What an unused, unexpired link is for, without using it. */
   inviteInfo(token: string): { name: string; role: Role | null; existing: boolean } | null {
     const row = this.inviteRow(token);
-    return row ? { name: row.name, role: (row.role as Role | null) ?? null, existing: Boolean(row.principal_id) } : null;
+    if (!row) return null;
+    const name = row.principal_id ? this.principal({ id: row.principal_id, kind: "user", name: "" }).name : row.name;
+    return { name, role: (row.role as Role | null) ?? null, existing: Boolean(row.principal_id) };
   }
 
   /**
@@ -816,7 +835,7 @@ export class Broker {
           .prepare("INSERT INTO principals (id, kind, name, role, grants, created_at) VALUES (?, 'user', ?, ?, '[]', ?)")
           .run(id, name, row.role, this.now());
         this.db.prepare("INSERT INTO audit_log (id, at, principal_id, action, target, summary) VALUES (?, ?, ?, ?, ?, ?)")
-          .run(uuidv7(), this.now(), id, "person.join", id, `${name} accepted an invite as ${row.role}`);
+          .run(uuidv7(), this.now(), id, "person.join", id, `${shownAs(name, null, row.role)} accepted an invite as ${row.role}`);
       }
       session = this.insertSession(id, input.device ?? "");
     });
@@ -948,12 +967,18 @@ export class Broker {
       .run(uuidv7(), this.now(), "system:signin", "signin.failed", "", reason.slice(0, 200));
   }
 
-  /** Change the name you're shown by in the admin. */
+  /** The display name someone chose, or "" if they haven't. */
+  ownName(p: Principal): string {
+    const row = this.db.prepare("SELECT name FROM principals WHERE id = ?").get(p.id) as { name: string } | undefined;
+    return row?.name ?? "";
+  }
+
+  /** Set or clear the optional name you're shown by (for example as the author of posts). */
   renameSelf(p: Principal, name: string): void {
     const clean = name.trim().slice(0, 100);
-    if (p.kind !== "user" || !clean) throw new ContentFlurryError("CF-AUTH010", {});
+    if (p.kind !== "user") throw new ContentFlurryError("CF-AUTH010", {});
     this.db.prepare("UPDATE principals SET name = ? WHERE id = ?").run(clean, p.id);
-    this.audit(p, "person.rename", p.id, `Changed their name to ${clean}`);
+    this.audit(p, "person.rename", p.id, clean ? "Changed their display name" : "Removed their display name");
   }
 
   // ---------- email: settings, addresses and one-time codes ----------

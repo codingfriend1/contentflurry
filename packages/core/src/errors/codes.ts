@@ -62,8 +62,8 @@ export const errorCodes = {
     fix: "Fill in the server, port and sender address from your email provider's SMTP help page.",
   },
   "CF-AUTH010": {
-    message: "A name is needed.",
-    fix: "Type the name you'd like people on this site to see.",
+    message: "Only people can have a display name.",
+    fix: "Change names for Claude or plugins on their own pages.",
   },
   "CF-DOC001": {
     message: "No {what} with id {id} was found.",

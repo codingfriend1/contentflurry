@@ -526,7 +526,6 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         <h1>${info.existing ? `Sign in as ${info.name}` : "You're invited"}</h1>
         ${info.existing ? "" : html`<p>You'll be able to work on this site as ${info.role === "admin" ? "an" : "a"} <strong>${info.role}</strong>. ${roleHelp[info.role ?? "viewer"] ?? ""}</p>`}
         <form method="post">
-          ${info.existing ? "" : html`<div class="field"><label for="name">Your name</label><input id="name" name="name" value="${info.name}" maxlength="100" required /></div>`}
           <button class="primary">${info.existing ? "Sign in" : "Join"}</button>
         </form>
       </section>`,
@@ -1486,7 +1485,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       "Your account",
       html`<h1>Your account</h1>
         ${c.req.query("recovered") ? html`<p class="notice">You're signed in with an email code. If you lost a passkey, remove it below and add a new one.</p>` : ""}
-        ${welcome && !keys.length ? html`<p class="notice">Welcome, ${me().name}. Add a passkey now, so you can sign in again later with Face ID, Touch ID, Windows Hello or your phone.</p>` : ""}
+        ${welcome && !keys.length ? html`<p class="notice">Welcome. Add a passkey now, so you can sign in again later with Face ID, Touch ID, Windows Hello or your phone.</p>` : ""}
         <section class="card" data-passkey-area>
           <h2>Passkeys</h2>
           <p class="muted">A passkey lets you sign in with your fingerprint, face or device PIN instead of a password. Add one on each device you use.</p>
@@ -1513,9 +1512,10 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           <p class="muted" data-passkey-status role="status"></p>
         </section>
         <section class="card">
-          <h2>Name</h2>
+          <h2>Display name</h2>
+          <p class="muted">Optional. If you set one, it can be shown as the author of posts you write. Leave it blank to stay anonymous.</p>
           <form method="post" action="/admin/account/name" class="filters">${hidden(c)}
-            <label>Your name <input name="name" required maxlength="100" value="${me().name}" /></label>
+            <label>Display name <input name="name" maxlength="100" value="${broker.ownName(me())}" /></label>
             <button>Save</button></form>
         </section>
         <section class="card">
@@ -1764,7 +1764,6 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
             <h2>Invite someone</h2>
             <form method="post" action="/admin/people/invite" class="filters">
               ${hidden(c)}
-              <label>Name <input name="name" required maxlength="100" /></label>
               <label>Role ${roleSelect("role", "editor")}</label>
               <button class="primary">Make invite link</button>
             </form>
@@ -1818,10 +1817,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   app.post("/admin/people/invite", (c) => {
     const body = formData(c);
     try {
-      const token = broker.createInvite(me(), {
-        name: typeof body.name === "string" ? body.name : "",
-        role: String(body.role) as Role,
-      });
+      const token = broker.createInvite(me(), { role: String(body.role) as Role });
       return peoplePage(c, token);
     } catch (err) {
       return fail(c, err);
