@@ -13,6 +13,7 @@ import {
   designCss,
   docToMarkdown,
   isContentFlurryError,
+  type Media,
   makeMediaSizes,
   markdownToDoc,
   normalizeHex,
@@ -2407,6 +2408,65 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     </fieldset>`;
   }
 
+  // One image from the library: the current one, then a grid of recent images to choose from
+  // with radio buttons, so it works without scripts and with a keyboard. The stored value stays
+  // the media id.
+  function mediaInput(
+    id: string,
+    name: string,
+    field: FieldDef & { kind: "media" },
+    value: unknown,
+    help: Html | string,
+  ): Html {
+    const current = typeof value === "string" && value ? value : null;
+    let chosen: Media | null = null;
+    if (current) {
+      try {
+        chosen = broker.media(me(), current);
+      } catch {
+        chosen = null;
+      }
+    }
+    const images = (m: Media) =>
+      !field.accept ||
+      field.accept.some(
+        (a) => a === m.mime || (a.endsWith("/*") && m.mime.startsWith(a.slice(0, -1))),
+      );
+    const recent = broker.listMedia(me(), { limit: 48 }).items.filter(images);
+    const options =
+      chosen && !recent.some((m) => m.id === chosen.id) ? [chosen, ...recent] : recent;
+    const nameOf = field.label ?? label(name);
+    return html`<fieldset class="field media-field" id="${id}">
+      <legend>${nameOf}${field.required ? " *" : ""}</legend>
+      <div class="media-current">
+        ${
+          chosen
+            ? html`<img src="${chosen.url}" alt="" /><div><strong>${chosen.filename}</strong><span class="muted">${chosen.alt ? `Alt text: ${chosen.alt}` : "No alt text yet"}</span><a href="/admin/media/${chosen.id}">Edit image details</a></div>`
+            : current
+              ? html`<p class="muted">The chosen image is missing. Choose another.</p>`
+              : html`<p class="muted">No image chosen.</p>`
+        }
+      </div>
+      <details class="media-choose">
+        <summary class="button small">${chosen ? "Change image" : "Choose image"}</summary>
+        ${
+          options.length
+            ? html`<div class="media-options">
+                ${field.required ? "" : html`<label class="media-option none"><input type="radio" name="${name}" value="" ${current ? "" : "checked"} /><span>No image</span></label>`}
+                ${options.map(
+                  (m) =>
+                    html`<label class="media-option"><input type="radio" name="${name}" value="${m.id}" ${m.id === current ? "checked" : ""} /><img src="${m.url}" alt="" loading="lazy" /><span>${m.filename}</span></label>`,
+                )}
+              </div>`
+            : html`<p class="muted">There are no images yet.</p>`
+        }
+        <p class="muted">${options.length >= 48 ? "Showing the newest images. " : ""}<a href="/admin/media" target="_blank" rel="noopener">Upload or find images in the library</a>, then reload this page to see them.</p>
+      </details>
+      ${current && !options.some((m) => m.id === current) ? html`<input type="hidden" name="${name}" value="${current}" />` : ""}
+      ${help}
+    </fieldset>`;
+  }
+
   function fieldInput(
     name: string,
     field: FieldDef,
@@ -2452,8 +2512,10 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         return html`<div class="field">${lbl}<input type="datetime-local" id="${id}" name="${name}" value="${typeof value === "string" ? value.slice(0, 16) : ""}" />${help}</div>`;
       case "number":
         return html`<div class="field">${lbl}<input type="number" id="${id}" name="${name}" value="${value ?? ""}" ${req} />${help}</div>`;
-      case "json":
       case "media":
+        if (!field.many) return mediaInput(id, name, field, value, help);
+        return html`<div class="field">${lbl}<textarea id="${id}" name="${name}" rows="4" class="mono">${value === undefined || value === null ? "" : JSON.stringify(value, null, 2)}</textarea>${help}</div>`;
+      case "json":
         return html`<div class="field">${lbl}<textarea id="${id}" name="${name}" rows="4" class="mono">${value === undefined || value === null ? "" : JSON.stringify(value, null, 2)}</textarea>${help}</div>`;
       default:
         return field.kind === "text" && field.multiline
@@ -2506,8 +2568,13 @@ function readFields(def: TypeDef, body: Record<string, string | string[] | File>
               .filter(Boolean)
           : str || null;
         break;
+      case "media": {
+        // The picker sends a bare id; a many-image field still sends JSON.
+        const raw = str?.trim() ?? "";
+        data[name] = !raw ? null : /^["[{]/.test(raw) ? (JSON.parse(raw) as unknown) : raw;
+        break;
+      }
       case "json":
-      case "media":
         data[name] = str?.trim() ? (JSON.parse(str) as unknown) : null;
         break;
       default:
