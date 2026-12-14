@@ -110,6 +110,7 @@ h2 { font-size:1.02rem; margin:0 0 .75rem; }
   .sheet { position:fixed; left:.6rem; right:.6rem; bottom:calc(4.4rem + env(safe-area-inset-bottom)); display:flex; flex-direction:column; padding:.4rem; background:var(--card); border:1px solid var(--line-strong); border-radius:14px; box-shadow:0 -8px 30px rgb(0 0 0 / .15); }
   .sheet a { display:flex; align-items:center; gap:.7rem; padding:.8rem .8rem; border-radius:8px; color:var(--text); text-decoration:none; font-weight:550; }
   .sheet a[aria-current] { background:var(--accent-soft); color:var(--accent); }
+  .sheet .sheet-viewsite { margin-top:.3rem; border-top:1px solid var(--line); border-radius:0 0 8px 8px; color:var(--muted); }
   main { padding:1.25rem .9rem 3rem; }
 }
 .error { border-color:var(--danger); }

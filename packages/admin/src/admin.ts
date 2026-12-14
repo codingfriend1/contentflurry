@@ -373,11 +373,11 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       <details class="more">
         <summary ${inMore ? html`aria-current="page"` : ""}>${icon("More")}<span>More</span></summary>
         <div class="sheet">
-          <a href="/" target="_blank" rel="noopener">${icon("View site")}View site</a>
           ${more.map(
             (a) =>
               html`<a href="${a.href}" ${a.label === current?.label ? html`aria-current="page"` : ""}>${icon(a.label)}${a.label}</a>`,
           )}
+          <a class="sheet-viewsite" href="/" target="_blank" rel="noopener">${icon("View site")}View site</a>
         </div>
       </details>
     </nav>`;
