@@ -21,6 +21,7 @@ import {
   type PluginHost,
   pluginTypes,
   readPluginSources,
+  textPieceName,
 } from "@contentflurry/plugins";
 import { packageFrom } from "./npm.ts";
 import { fetchPlugin } from "./npm-plugins.ts";
@@ -473,11 +474,15 @@ export class SitePlugins {
   }
 
   /** Installed plugins, for an agent to see what exists. */
-  list(): { name: string; version: string; description: string }[] {
+  list(): { name: string; version: string; description: string; inText?: string[] }[] {
+    const pieces = this.host.textPieces().filter((x) => this.host.isActive(x.plugin));
+    const lines = (name: string) =>
+      pieces.filter((x) => x.plugin === name).map((x) => `::plugin ${textPieceName(x, pieces)}`);
     return this.host.list().map(({ plugin: { info } }) => ({
       name: info.name,
       version: info.version,
       description: info.description,
+      ...(lines(info.name).length ? { inText: lines(info.name) } : {}),
     }));
   }
 

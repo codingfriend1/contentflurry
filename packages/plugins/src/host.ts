@@ -7,6 +7,7 @@ import {
   can,
   type Doc,
   errorFields,
+  inTheText,
   isContentFlurryError,
   type Logger,
   type OwnRule,
@@ -86,6 +87,13 @@ export interface PlacedPiece {
   /** Null when the owner hid it. */
   place: string | null;
 }
+
+/** How the text names a piece: the plugin alone when that's enough, so it outlives a renamed place. */
+export const textPieceName = (
+  it: { plugin: string; slot: string },
+  all: readonly { plugin: string }[],
+): string =>
+  all.filter((x) => x.plugin === it.plugin).length > 1 ? `${it.plugin}/${it.slot}` : it.plugin;
 
 export interface PluginInfo {
   name: string;
@@ -776,15 +784,21 @@ export class PluginHost {
     slot: string,
     path: string | null = null,
     page: { id: string; type: string } | null = null,
+    /** Pieces someone put in the text of this page, as `plugin/slot`. They don't show a second time. */
+    inText: ReadonlySet<string> = new Set(),
   ): Promise<{ html: string; tags: string[]; instead: boolean }> {
     // Pages drawn before a plugin is added or moved here carry no tag of its own, so that refreshes this.
     const tags = new Set(["plugins"]);
     let html = "";
     let instead = false;
-    for (const { plugin: name, piece, place } of this.pieces()) {
+    for (const { plugin: name, slot: own, piece, place } of this.pieces()) {
       if (place !== slot) continue;
       tags.add(`plugin:${name}`);
       if (!this.isActive(name)) continue;
+      if (inText.has(`${name}/${own}`)) {
+        if (piece.instead) instead = true;
+        continue;
+      }
       try {
         const drawn = await this.fragment(name, piece.run, { slot, path, page }, tags);
         html += drawn;
@@ -794,6 +808,38 @@ export class PluginHost {
       }
     }
     return { html, tags: [...tags], instead };
+  }
+
+  /** What can be put in the text of a page, whether its plugin is on or not. */
+  textPieces(): Omit<PlacedPiece, "place">[] {
+    return this.pieces()
+      .filter(({ piece }) => piece.places?.includes(inTheText) ?? true)
+      .map(({ place: _, ...piece }) => piece);
+  }
+
+  /**
+   * HTML for a piece someone put in the text of a page (D-124). It shows there wherever the owner put
+   * it otherwise, also when that's nowhere. Null when there's no such piece, or its plugin is off.
+   */
+  async renderInText(
+    plugin: string,
+    slot: string | null,
+    path: string | null = null,
+    page: { id: string; type: string } | null = null,
+  ): Promise<{ html: string; tags: string[]; piece: string | null }> {
+    const tags = new Set(["plugins", `plugin:${plugin}`]);
+    const nothing = () => ({ html: "", tags: [...tags], piece: null });
+    const it = this.textPieces().find(
+      (x) => x.plugin === plugin && (slot === null || x.slot === slot),
+    );
+    if (!it || !this.isActive(plugin)) return nothing();
+    try {
+      const html = await this.fragment(plugin, it.piece.run, { slot: inTheText, path, page }, tags);
+      return html ? { html, tags: [...tags], piece: `${plugin}/${it.slot}` } : nothing();
+    } catch {
+      // Already logged and counted by `call`.
+      return nothing();
+    }
   }
 
   /** Every piece the plugins here show, in the order they show, with where the owner wants each. */

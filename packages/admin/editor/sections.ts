@@ -1,5 +1,5 @@
 import { type Editor, mergeAttributes, Node } from "@tiptap/core";
-import { TextSelection } from "@tiptap/pm/state";
+import { NodeSelection, TextSelection } from "@tiptap/pm/state";
 import type { SlashItem } from "./slash.ts";
 
 // Callouts, banners, buttons and rows of features (D-123). They're typed into in place, and a bar
@@ -61,6 +61,55 @@ const Feature = box(
   },
 });
 
+/** A piece a plugin can show in the text, as the page lists them. */
+export interface PluginPiece {
+  /** `newsletter`, or `shop/cart` for one of several. */
+  name: string;
+  label: string;
+  on: boolean;
+}
+
+// The same for every text on the page, so it's read once and the block can say what it is.
+let pieces: PluginPiece[] = [];
+export const usePieces = (list: PluginPiece[]): void => {
+  pieces = list;
+};
+
+const pieceOf = (attrs: Record<string, unknown>) => {
+  const name = [attrs.plugin, attrs.piece].filter(Boolean).join("/");
+  const known = pieces.find((p) => p.name === name || p.name.startsWith(`${name}/`));
+  return {
+    label: known?.label ?? name,
+    on: known?.on ?? false,
+    says: known?.on
+      ? "From a plugin. Preview shows how it looks."
+      : "Visitors see nothing here, because this plugin isn't on. Turning it on brings it back.",
+  };
+};
+
+/** Something a plugin shows (D-124). It's drawn when the page is, so here it's only a box with its name. */
+const Plugin = Node.create({
+  name: "plugin",
+  group: "block",
+  atom: true,
+  draggable: true,
+  addAttributes: () => ({ ...attribute("plugin"), ...attribute("piece") }),
+  parseHTML: () => [{ tag: "div[data-cf-plugin]" }],
+  renderHTML: ({ node, HTMLAttributes }) => {
+    const { label, on, says } = pieceOf(node.attrs);
+    return [
+      "div",
+      mergeAttributes(HTMLAttributes, {
+        "data-cf-plugin": "",
+        class: "cf-plugin",
+        ...(on ? {} : { "data-off": "" }),
+      }),
+      ["strong", {}, label],
+      ["span", {}, says],
+    ];
+  },
+});
+
 export const sectionNodes = [
   Callout,
   box("banner", inside, "block").extend({
@@ -71,11 +120,15 @@ export const sectionNodes = [
   box("features", "feature+", "block"),
   Feature,
   Button,
+  Plugin,
 ];
 
 /** The kind of section the cursor is in, the innermost first, and where it is. */
 function around(editor: Editor, ...names: string[]) {
-  const { $from } = editor.state.selection;
+  const { selection } = editor.state;
+  const { $from } = selection;
+  if (selection instanceof NodeSelection && names.includes(selection.node.type.name))
+    return { node: selection.node, from: selection.from, to: selection.to, depth: $from.depth + 1 };
   for (let depth = $from.depth; depth > 0; depth--) {
     const node = $from.node(depth);
     if (names.includes(node.type.name))
@@ -199,6 +252,27 @@ export const sectionItems: SlashItem[] = [
   },
 ];
 
+/** One for each piece, left out while it's in the text already: it shows once on a page. */
+export const pluginItems = (): SlashItem[] =>
+  pieces
+    .filter((p) => p.on)
+    .map(({ name, label }) => {
+      const [plugin, piece = null] = name.split("/");
+      return {
+        label,
+        hint: "From a plugin",
+        keywords: `plugin ${name}`,
+        fits: (e) => {
+          let used = false;
+          e.state.doc.descendants((node) => {
+            used ||= node.type.name === "plugin" && pieceOf(node.attrs).label === label;
+          });
+          return !used && fits("plugin")(e);
+        },
+        run: (e) => place(e, { type: "plugin", attrs: { plugin, piece } }),
+      };
+    });
+
 const tones = [
   ["", "Note"],
   ["tip", "Tip"],
@@ -269,7 +343,7 @@ export function sectionBar(editor: Editor): HTMLElement {
   const draw = () => {
     // While an address is typed the bar stays as it is.
     if (document.activeElement === address) return;
-    const at = around(editor, "button", "callout", "banner", "feature");
+    const at = around(editor, "plugin", "button", "callout", "banner", "feature");
     const kind = at?.node.type.name ?? "";
     const row = kind === "feature" ? around(editor, "features") : null;
     const key = JSON.stringify([kind, at?.from, at?.node.attrs, row?.node.childCount]);
@@ -307,6 +381,15 @@ export function sectionBar(editor: Editor): HTMLElement {
         address,
         button("Remove button", () => remove("button")),
         problem,
+      );
+    } else if (kind === "plugin") {
+      const { label, says } = pieceOf(at.node.attrs);
+      const about = document.createElement("span");
+      about.textContent = says;
+      bar.replaceChildren(
+        name(label),
+        about,
+        button("Remove it", () => remove("plugin")),
       );
     } else if (kind === "banner")
       bar.replaceChildren(

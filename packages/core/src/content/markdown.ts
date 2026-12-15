@@ -5,7 +5,7 @@ import { blockHtml } from "./html-blocks.ts";
 // Agents and the simple admin editor write Markdown; content is stored as ProseMirror JSON (invariant 7).
 // Node types: doc, paragraph, heading, bulletList, orderedList, listItem, blockquote, codeBlock,
 // horizontalRule, image, embed, table, tableRow, tableHeader, tableCell, footnotes, footnote,
-// legacyHtml, callout, banner, features, feature, button; inline: text, hardBreak, footnoteRef.
+// legacyHtml, callout, banner, features, feature, button, plugin; inline: text, hardBreak, footnoteRef.
 
 export interface PMMark {
   type: string;
@@ -74,6 +74,28 @@ md.block.ruler.before(
     state.parentType = parentType;
     state.lineMax = lineMax;
     state.line = end + 1;
+    return true;
+  },
+  { alt: ["paragraph", "reference", "blockquote", "list"] },
+);
+
+/** Something a plugin shows, on its own line: `::plugin newsletter`, or `::plugin shop/cart` for one of several. */
+const pluginLine = /^::plugin[ \t]+([a-z][a-z0-9-]{0,39})(?:\/([a-z][a-z0-9.-]{0,39}))?[ \t]*$/;
+
+md.block.ruler.before(
+  "fence",
+  "plugin",
+  (state, startLine, _endLine, silent) => {
+    if ((state.sCount[startLine] ?? 0) - state.blkIndent >= 4) return false;
+    const start = (state.bMarks[startLine] ?? 0) + (state.tShift[startLine] ?? 0);
+    const line = pluginLine.exec(state.src.slice(start, state.eMarks[startLine]));
+    if (!line) return false;
+    if (silent) return true;
+    const token = state.push("plugin", "", 0);
+    token.map = [startLine, startLine + 1];
+    token.attrSet("plugin", line[1] ?? "");
+    if (line[2]) token.attrSet("piece", line[2]);
+    state.line = startLine + 1;
     return true;
   },
   { alt: ["paragraph", "reference", "blockquote", "list"] },
@@ -301,6 +323,8 @@ export function markdownToDoc(markdown: string): PMNode {
         attrs: { language: t.info.trim() || null },
         content: t.content ? [{ type: "text", text: t.content.replace(/\n$/, "") }] : [],
       });
+    } else if (t.type === "plugin") {
+      top().content?.push({ type: "plugin", attrs: Object.fromEntries(t.attrs ?? []) });
     } else if (t.type === "hr") {
       top().content?.push({ type: "horizontalRule" });
     }
@@ -364,7 +388,9 @@ function escapeLineStarts(text: string): string {
   return text
     .split("\n")
     .map((line) =>
-      line.replace(/^(\s*)([#>+=-]|:::)/, "$1\\$2").replace(/^(\s*)(\d+)([.)])/, "$1$2\\$3"),
+      line
+        .replace(/^(\s*)([#>+=-]|:::|::plugin)/, "$1\\$2")
+        .replace(/^(\s*)(\d+)([.)])/, "$1$2\\$3"),
     )
     .join("\n");
 }
@@ -488,6 +514,8 @@ function blockToMarkdown(n: PMNode): string {
       const fence = text.includes("```") ? "~~~~" : "```";
       return `${fence}${String(n.attrs?.language ?? "")}\n${text}\n${fence}`;
     }
+    case "plugin":
+      return `::plugin ${[n.attrs?.plugin, n.attrs?.piece].filter(Boolean).join("/")}`;
     case "horizontalRule":
       return "---";
     case "image":

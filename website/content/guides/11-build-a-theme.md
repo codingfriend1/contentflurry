@@ -130,6 +130,7 @@ Put older articles in a `<details>` with "Show more articles" as its `<summary>`
 | `.banner` | Usually a heading, a sentence and a button |
 | `.features` and `.feature` | The row, and each one in it |
 | `.button` | The link in a button, inside `.button-row` |
+| `.cf-piece` | Around what a plugin shows, when someone put it in the text |
 
 Without styles they still read well: a callout is plain text and a button is a link.
 

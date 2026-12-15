@@ -6,7 +6,8 @@
       "version": "1.4.0",
       "changes": [
         "Plugins can show at the top of every page and at the start or end of every article. Choose where under Design, Plugin places.",
-        "Callouts, banners, buttons and rows of features have a look of their own."
+        "Callouts, banners, buttons and rows of features have a look of their own.",
+        "So do plugins put in the text of a page."
       ]
     },
     {

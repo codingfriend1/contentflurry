@@ -254,6 +254,9 @@ pre { overflow:auto; max-height:70vh; padding:.75rem; background:var(--line); bo
 .rt-content .cf-feature > :first-child, .rt-content .cf-banner > :first-child, .rt-content .cf-callout > :first-child { margin-top:.2rem; }
 .rt-content .cf-button { margin:.8rem 0; }
 .rt-content .cf-button span { display:inline-block; min-width:6rem; min-height:1.6em; padding:.35rem 1rem; border-radius:8px; background:var(--accent); color:var(--accent-text); font-weight:600; }
+.rt-content .cf-plugin { display:grid; gap:.15rem; margin:1.2rem 0; padding:.8rem 1rem; border:1px dashed var(--line-strong); border-radius:8px; background:var(--card); cursor:pointer; }
+.rt-content .cf-plugin span { color:var(--muted); font-size:.9rem; }
+.rt-content .cf-plugin[data-off] span { color:var(--warn); }
 .rt-surface { border:1px solid var(--line); border-radius:0 0 8px 8px; }
 .ProseMirror { position:relative; white-space:pre-wrap; word-wrap:break-word; font-variant-ligatures:none; }
 .ProseMirror [contenteditable="false"] { white-space:normal; }

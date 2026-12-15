@@ -58,11 +58,24 @@ export const previewPrincipal: Principal = {
   grants: ["content:read:*", "content:readDrafts:*", "media:read"],
 };
 
+/** Draws what a plugin shows where someone put it in the text. `piece` says which it was, if any. */
+export type PieceFiller = (
+  plugin: string,
+  slot: string | null,
+  path: string | null,
+  page: { id: string; type: string } | null,
+) => Promise<{ html: string; tags: string[]; piece: string | null }>;
+
+/** Most different plugin pieces in the text of one page. */
+const mostPieces = 20;
+
 export type SlotFiller = (
   slot: string,
   path: string | null,
   /** The item whose page it is, if it's one. */
   page: { id: string; type: string } | null,
+  /** Pieces already shown in the text, as `plugin/slot`. */
+  inText: ReadonlySet<string>,
 ) => Promise<{
   html: string;
   tags: string[];
@@ -233,6 +246,7 @@ export class Renderer {
   private readonly log: Logger | undefined;
   private readonly clock: () => Date;
   private readonly slots: SlotFiller | undefined;
+  private readonly pieces: PieceFiller | undefined;
   private readonly cache = new Map<string, CacheEntry>();
   private readonly byTag = new Map<string, Set<string>>();
   private readonly inflight = new Map<string, Promise<RenderResult>>();
@@ -252,6 +266,8 @@ export class Renderer {
     clock?: () => Date;
     /** Fills `<cf-slot>` markers a theme leaves (plugin fragments). Output is already safe HTML. */
     slots?: SlotFiller;
+    /** The same for the `<cf-piece>` markers `RichText` leaves. */
+    pieces?: PieceFiller;
     /**
      * The site is being exported as plain files: there is no server behind it, so themes are told
      * (`ctx.static`) to leave out search and forms, and plugin slots stay empty.
@@ -260,6 +276,7 @@ export class Renderer {
   }) {
     this.staticSite = options.staticSite ?? false;
     this.slots = options.slots;
+    this.pieces = options.pieces;
     this.broker = options.broker;
     this.theme = options.theme;
     this.limits = options.limits ?? {};
@@ -442,18 +459,21 @@ export class Renderer {
    * comes first, unless a plugin is made to take its place.
    */
   private async fillSlots(
-    html: string,
+    drawn: string,
     tags: Set<string>,
     path: string | null,
     page: { id: string; type: string } | null,
   ): Promise<string> {
+    const { html, inText } = await this.fillPieces(drawn, tags, path, page);
     const marker = /<cf-slot name="([a-z][a-z0-9.-]*)">([\s\S]*?)<\/cf-slot>/g;
     const names = new Set([...html.matchAll(marker)].map((m) => m[1] as string));
     if (!names.size) return html;
     if (this.staticSite) return html.replace(marker, (_, _name, own: string) => own);
     const filled = new Map<string, { html: string; instead?: boolean }>();
     for (const name of names) {
-      const result = this.slots ? await this.slots(name, path, page) : { html: "", tags: [] };
+      const result = this.slots
+        ? await this.slots(name, path, page, inText)
+        : { html: "", tags: [] };
       for (const t of result.tags) tags.add(t);
       filled.set(name, result);
     }
@@ -461,6 +481,41 @@ export class Renderer {
       const { html, instead } = filled.get(name) ?? { html: "" };
       return instead ? html : own + html;
     });
+  }
+
+  /**
+   * Swap each `<cf-piece name="plugin/slot">` for what the plugin shows. Only the first of the same
+   * piece is drawn: two forms with the same ids would confuse browsers and screen readers.
+   */
+  private async fillPieces(
+    html: string,
+    tags: Set<string>,
+    path: string | null,
+    page: { id: string; type: string } | null,
+  ): Promise<{ html: string; inText: Set<string> }> {
+    const marker = /<cf-piece name="([a-z][a-z0-9-]*)(?:\/([a-z][a-z0-9.-]*))?"><\/cf-piece>/g;
+    const inText = new Set<string>();
+    const filled = new Map<string, string>();
+    if (!this.staticSite && this.pieces)
+      for (const [, plugin = "", slot] of html.matchAll(marker)) {
+        const key = `${plugin}/${slot ?? ""}`;
+        // A page can't be made slow by asking for very many.
+        if (filled.has(key) || filled.size >= mostPieces) continue;
+        const result = await this.pieces(plugin, slot ?? null, path, page);
+        for (const t of result.tags) tags.add(t);
+        const again = result.piece === null || inText.has(result.piece);
+        filled.set(key, again ? "" : `<div class="cf-piece">${result.html}</div>`);
+        if (result.piece !== null) inText.add(result.piece);
+      }
+    return {
+      html: html.replace(marker, (_, plugin: string, slot?: string) => {
+        const key = `${plugin}/${slot ?? ""}`;
+        const piece = filled.get(key) ?? "";
+        filled.delete(key);
+        return piece;
+      }),
+      inText,
+    };
   }
 
   purge(tags: readonly string[]): void {

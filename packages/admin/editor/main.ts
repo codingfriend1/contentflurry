@@ -2,7 +2,7 @@ import { Editor } from "@tiptap/core";
 import { extensions } from "./extensions.ts";
 import { fitsEditor } from "./fits.ts";
 import { normalizeDoc } from "./normalize.ts";
-import { sectionBar } from "./sections.ts";
+import { sectionBar, usePieces } from "./sections.ts";
 import { attachSlashMenu, slashItems } from "./slash.ts";
 import "./autosave.ts";
 
@@ -139,6 +139,7 @@ function mount(box: HTMLTextAreaElement): void {
   } catch {
     return;
   }
+  usePieces(JSON.parse(box.dataset.richPlugins ?? "[]"));
   if (doc !== null && !fitsEditor(doc)) return;
   const name = box.name;
   const field = box.closest(".field");

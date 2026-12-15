@@ -1,4 +1,9 @@
-import { Broker, type Principal as CorePrincipal, openDatabase } from "@contentflurry/core";
+import {
+  Broker,
+  type Principal as CorePrincipal,
+  inTheText,
+  openDatabase,
+} from "@contentflurry/core";
 import type { EventName, RouteResponse, SiteEvent, TypeDef } from "@contentflurry/plugin-sdk";
 import { loadPlugin, PluginHost, pluginTypes } from "./host.ts";
 
@@ -123,7 +128,8 @@ export async function testPlugin(
   return {
     call: (handler, input) => call(handler, input),
     async slot(slot, at = "/") {
-      const handler = fragments[slot]?.run;
+      const inText = Object.values(fragments).find((f) => f.places?.includes(slot) ?? true);
+      const handler = (fragments[slot] ?? (slot === inTheText ? inText : undefined))?.run;
       if (!handler) throw new Error(listed(`fragment for the slot "${slot}"`, fragments));
       const on =
         typeof at === "string"

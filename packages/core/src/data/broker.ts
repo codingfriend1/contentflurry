@@ -4610,6 +4610,11 @@ export class Broker {
     return { name, status: "pending", approved: [], failures: 0, lastError: null };
   }
 
+  /** Whether the owner has a plugin turned on, for telling whoever writes. Says nothing else about it. */
+  pluginIsOn(name: string): boolean {
+    return Boolean(this.db.prepare("SELECT 1 FROM plugins WHERE name = ? AND status = 'active'").get(name));
+  }
+
   /**
    * The owner approves exactly the permissions they saw. The plugin's principal gets them as grants,
    * so the broker checks every call the plugin makes against what the owner approved.

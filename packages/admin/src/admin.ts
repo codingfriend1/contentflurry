@@ -98,7 +98,7 @@ import {
   zoneOffset,
 } from "@contentflurry/core";
 import { type ImportReport, importWordPress } from "@contentflurry/import-wordpress";
-import type { PluginHost } from "@contentflurry/plugins";
+import { type PluginHost, textPieceName } from "@contentflurry/plugins";
 import type { FieldDef, TypeDef } from "@contentflurry/schema";
 import type { Context, Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
@@ -3025,6 +3025,16 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     return html`<p class="warning"><strong>It needs a page to show on.</strong> Publish a page with the address <code>${where.slugs[0]}</code>, and the form appears on it. <a href="/admin/new/page">New page</a></p>`;
   };
 
+  /** What plugins can show in the text of a page, for the editor. `name` is how the text says it. */
+  const textPieces = () => {
+    const all = options.plugins?.textPieces() ?? [];
+    return all.map((x) => ({
+      name: textPieceName(x, all),
+      label: [pluginLabel(x.plugin), x.piece.label].filter(Boolean).join(": "),
+      on: options.plugins?.isActive(x.plugin) ?? false,
+    }));
+  };
+
   const themePlaces = () => options.site?.places?.() ?? [];
   /** The pieces of plugins that are on, each with its name and whether visitors can see it. */
   const placed = () => {
@@ -3103,7 +3113,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       "Plugin places",
       html`<div class="page-head"><div><h1>Plugin places</h1>
           <p class="lede">${places.length ? `Your theme has ${places.length === 1 ? "one place" : `${places.length} places`} where plugins can show. Choose what goes in each. Changes are live straight away.` : "Your theme has no places for plugins yet. Ask Claude to add some, or switch to a theme that has them."}</p></div></div>
-        ${moved ? html`<section class="card theme-updated" role="status"><h2>${moved.place === null ? `${moved.label} is hidden` : `${moved.label} is moved`}</h2><p>${moved.place === null ? "It's off your pages, and nothing it collected is lost. Move it to a place to show it again." : html`Its place is now <strong>${placeLabel(moved.place, places)}</strong>.`}</p></section>` : ""}
+        ${moved ? html`<section class="card theme-updated" role="status"><h2>${moved.place === null ? `${moved.label} is hidden` : `${moved.label} is moved`}</h2><p>${moved.place === null ? "It's off your pages, except where someone put it in the text of one. Nothing it collected is lost. Move it to a place to show it again." : html`Its place is now <strong>${placeLabel(moved.place, places)}</strong>.`}</p></section>` : ""}
         ${
           pieces.length
             ? html`<div class="places-grid"><div>
@@ -5310,7 +5320,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       ).length;
       const headings = checks.filter((k) => k.what === "heading").length;
       return html`<ul class="fixes">
-        ${checks.map((k) => (k.what === "link" ? html`<li>“${k.text || k.href}” links to <span class="mono">${k.href}</span>, ${k.leads === "draft" ? "which isn't published" : "which doesn't exist"}</li>` : k.what === "button" ? html`<li>${k.text ? `The button “${k.text}”` : "A button"} has no address</li>` : ""))}
+        ${checks.map((k) => (k.what === "link" ? html`<li>“${k.text || k.href}” links to <span class="mono">${k.href}</span>, ${k.leads === "draft" ? "which isn't published" : "which doesn't exist"}</li>` : k.what === "button" ? html`<li>${k.text ? `The button “${k.text}”` : "A button"} has no address</li>` : k.what === "plugin" ? html`<li>${pluginLabel(k.plugin)} is in the text, but that plugin isn't on</li>` : ""))}
         ${pictures ? html`<li>${pictures === 1 ? "A picture has" : `${pictures} pictures have`} no description</li>` : ""}
         ${headings ? html`<li>${headings === 1 ? "A heading skips" : `${headings} headings skip`} a level</li>` : ""}
       </ul>`;
@@ -8315,6 +8325,14 @@ ${accessPreview("What they'll be able to do", start)}
             "Visitors don't see it until it goes somewhere. Click it in the text and fill in the address above.",
             go("write", "Go to the text"),
           );
+        case "plugin":
+          return item(
+            `${pluginLabel(k.plugin)} isn't on`,
+            "Visitors see nothing where you put it in the text. It shows there again when the plugin is on.",
+            manages()
+              ? html`<a class="button small" href="/admin/plugins" target="_blank">See the plugins</a>`
+              : go("write", "Go to the text"),
+          );
         case "long-title":
           return item(
             "The title is long",
@@ -8743,7 +8761,9 @@ ${accessPreview("What they'll be able to do", start)}
             ? html`<div class="field-head">${lbl}<label class="button small focus-toggle"><input type="checkbox" id="focus" />Focus</label><button name="_then" value="save" class="small focus-save">Save draft</button><label for="focus" class="button small focus-exit">Exit focus</label></div>`
             : lbl
         }<textarea id="${id}" name="${name}" rows="18" class="mono" ${
-          visual ? html`data-rich-json="${JSON.stringify(value ?? null)}"` : ""
+          visual
+            ? html`data-rich-json="${JSON.stringify(value ?? null)}" data-rich-plugins="${JSON.stringify(textPieces())}"`
+            : ""
         }>${docToMarkdown(value)}</textarea>
           <p class="muted md-help">Write in Markdown: **bold**, *italic*, ## heading, - list, [link](https://…), footnotes[^1]. A YouTube link alone on its line shows the video. For a callout, banner or row of features, see <a href="https://contentflurry.com/guides/writing-and-publishing#blocks" target="_blank" rel="noopener">the guide</a>.</p>
           <p class="muted">${

@@ -20,13 +20,13 @@ Work went in slices through the milestones (D-016), so most are partly done. Eac
 | M3 Admin and lists | Mostly | Seven areas, filters, bulk changes, command palette, people, groups, roles, members, pages only members can open | Saved views, inline edits |
 | M4 Editor and media | Mostly | Visual editor, callouts, banners, buttons and rows of features, autosave, compare, scheduling, image library with replacing and deleting everywhere, resized images, checks before publishing | Focal point, folders |
 | M5 Plugins | Partly | Sandbox, approval, own types, fragments, form routes, four built-in plugins with updates, reacting to events and to each other, schedules, warnings before publishing, contacting outside services | One example of each kind |
-| M6 Themes and design | Mostly | Two themes, theme settings with live preview, menus, themes from npm, places for plugins the owner fills | A theme's own blocks, overrides, theme checks |
+| M6 Themes and design | Mostly | Two themes, theme settings with live preview, menus, themes from npm, places for plugins the owner fills, plugins' pieces in the text of a page | A theme's own blocks, overrides, theme checks |
 | M7 AI and integrations | Mostly | Claude's tools, proposals, limits, review list, keys, webhooks, email | `/mcp` address, media tools |
 | M8 Migration and launch | Partly | WordPress import, backups, static export, installer, npm packages, guides | Docker, WXR |
 | M9 Trust and control | Done | D-053 to D-061 | — |
 | M10 Privacy by default | Done | D-062 to D-066 | — |
 
-Next: making it safe for a real site. Old HTML blocks are done (D-089); so are locked backups kept off the server (D-093); so is updating a theme from the admin (D-097); so are hearing about new versions of ContentFlurry (D-098) and installing them from the admin (D-099). Browser and accessibility tests run on every pull request (D-100). Plugins that come with ContentFlurry are added and updated in the admin (D-101). People who build plugins have commands to start and test one, see changes as they save, and get errors with the file and line (D-102). Plugins can have settings an owner changes in the admin (D-103). Code editors suggest and check plugins, themes and tests as they're written (D-104). Any plugin published on npm can be added by its name, updated and undone in the admin (D-105), and so can any theme (D-121). The owner chooses where on a page each plugin shows (D-122). The editor points out what is worth fixing before you publish (D-106). Version 0.4.1 has everything up to D-100.
+Next: making it safe for a real site. Old HTML blocks are done (D-089); so are locked backups kept off the server (D-093); so is updating a theme from the admin (D-097); so are hearing about new versions of ContentFlurry (D-098) and installing them from the admin (D-099). Browser and accessibility tests run on every pull request (D-100). Plugins that come with ContentFlurry are added and updated in the admin (D-101). People who build plugins have commands to start and test one, see changes as they save, and get errors with the file and line (D-102). Plugins can have settings an owner changes in the admin (D-103). Code editors suggest and check plugins, themes and tests as they're written (D-104). Any plugin published on npm can be added by its name, updated and undone in the admin (D-105), and so can any theme (D-121). The owner chooses where on a page each plugin shows (D-122), and whoever writes can put one in the text (D-124). The editor points out what is worth fixing before you publish (D-106). Version 0.4.1 has everything up to D-100.
 
 ## Milestones
 
@@ -121,6 +121,15 @@ The site keeps as little personal data as it can while keeping the safeguards ab
 - **Encryption at rest, explained.** The hosting guide covers disk encryption on common hosts, and `doctor --production` reminds the operator to confirm it.
 
 **Accept when:** an exported file contains everything the database holds about that person and nothing about anyone else; after an erase, a search of the database and backups made afterwards finds neither the email nor the name, nor (when deletion was chosen) any of their documents; the Privacy page's list matches the database schema (a test fails if a new personal field appears without a stated purpose and lifetime).
+
+## Next: a security review, then faster and livelier pages
+
+In this order, since the second part builds on whatever the first one changes.
+
+1. **A security review of everything that's built.** Look for ways in through sign-in, permissions, uploads, plugins, themes, agents, the API, outgoing requests, backups and what's installed. Each problem found is fixed, with a test that fails without the fix. Anything serious that's in a published version is released before its details are written down here.
+2. **Small interactive parts, parts that aren't cached, and CDNs.** [04-rendering.md](04-rendering.md) describes islands, holes, segments and CDN adapters. Islands come first, then holes, which need them behind a CDN, then one adapter.
+
+**Accept when:** every finding is fixed or has a written reason to leave it; a page with no interactive part still ships no JavaScript; a personal part never ends up in a cached page; and a change shows on a page behind a CDN as soon as it does without one.
 
 ## Themes worth choosing, plugins worth copying
 

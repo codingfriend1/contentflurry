@@ -42,6 +42,10 @@ Mind the **gap**.
 ## Join us
 :::
 
+::plugin newsletter
+
+::plugin shop/cart
+
 ::: features
 ### One
 Words
@@ -74,6 +78,7 @@ describe("the rich text editor's schema", () => {
         "banner",
         "feature",
         "button",
+        "plugin",
       ]),
     );
     expect(fitsEditor(doc)).toBe(true);

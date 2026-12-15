@@ -15,7 +15,7 @@ const topics = ({ data }: PluginDoc): string[] =>
 
 export default definePlugin({
   name: "related-posts",
-  version: "1.1.0",
+  version: "1.2.0",
   description: "Shows a few posts about the same things under each post.",
   permissions: ["content:read:post"],
   settings: {
@@ -26,7 +26,11 @@ export default definePlugin({
   },
   // It needs a post to compare with, and takes the place of the theme's own list, if it has one.
   fragments: {
-    "article.end": { run: "related", places: ["article.start", "article.end"], instead: true },
+    "article.end": {
+      run: "related",
+      places: ["article.start", "article.end", "content"],
+      instead: true,
+    },
   },
   handlers: {
     related: ({ page }: FragmentRequest, { get, query, settings }) => {

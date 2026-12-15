@@ -373,6 +373,13 @@ function renderNode(node: PMNode, key: number, state: RenderState): ComponentChi
         </p>
       ) : null;
     }
+    case "plugin": {
+      // Core puts in what the plugin shows, or nothing when it's off.
+      const name = [a.plugin, a.piece].filter(Boolean).join("/");
+      return /^[a-z][a-z0-9-]*(\/[a-z][a-z0-9.-]*)?$/.test(name)
+        ? h("cf-piece", { key, name })
+        : null;
+    }
     case "legacyHtml":
       // Core cleans the HTML before a theme gets it; what was saved never reaches this far.
       return a.html ? (

@@ -15,6 +15,9 @@ export const sharedPlaces: readonly ThemePlace[] = [
   { id: "footer", label: "Bottom of every page" },
 ];
 
+/** In the text of a page, where whoever writes it put the piece (D-124). No theme has to provide it. */
+export const inTheText = "content";
+
 export const placeId = /^[a-z][a-z0-9.-]{0,39}$/;
 const maxPlaces = 20;
 
@@ -40,7 +43,7 @@ export function themePlaces(sources: Record<string, string>): ThemePlace[] {
       for (const m of text
         .replace(/\/\*[\s\S]*?\*\//g, "")
         .matchAll(/<Slot\b[^>]*?\bname=(?:\{\s*)?["'`]([^"'`]+)["'`]/g))
-        if (placeId.test(m[1] ?? "")) found.add(m[1] as string);
+        if (placeId.test(m[1] ?? "") && m[1] !== inTheText) found.add(m[1] as string);
   const order = (id: string) => {
     const at = sharedPlaces.findIndex((p) => p.id === id);
     return at < 0 ? sharedPlaces.length : at;

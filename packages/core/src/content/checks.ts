@@ -17,13 +17,15 @@ export type ContentCheck =
   | { what: "heading"; field: string; text: string; level: number; after: number }
   /** A button without an address, which visitors don't see. */
   | { what: "button"; field: string; text: string }
+  /** A plugin's piece in the text, when that plugin isn't on. */
+  | { what: "plugin"; field: string; plugin: string }
   | { what: "long-title"; length: number }
   | { what: "no-summary" }
   | { what: "no-cover"; field: string };
 
 /** Worth fixing, because it gets in a reader's way. The others only make a page do better. */
 export const gettingInTheWay = (check: ContentCheck) =>
-  ["picture", "chosen-picture", "link", "button", "heading"].includes(check.what);
+  ["picture", "chosen-picture", "link", "button", "plugin", "heading"].includes(check.what);
 
 /** Search engines cut titles at roughly this many letters. */
 const longTitle = 70;
@@ -61,8 +63,11 @@ export function checkContent(
       let level = 1;
       const links = new Map<string, string>();
       const pictures = new Set<string>();
+      const off = new Set<string>();
       const walk = (node: Node) => {
         if (node.type === "image" && blank(node.attrs?.alt)) pictures.add(String(node.attrs?.src));
+        if (node.type === "plugin" && !broker.pluginIsOn(String(node.attrs?.plugin)))
+          off.add(String(node.attrs?.plugin));
         if (node.type === "heading") {
           const next = Number(node.attrs?.level ?? 2);
           if (next > level + 1)
@@ -90,6 +95,7 @@ export function checkContent(
       };
       if (value && typeof value === "object") walk(value as Node);
       for (const src of pictures) found.push({ what: "picture", field, src });
+      for (const plugin of off) found.push({ what: "plugin", field, plugin });
       for (const [href, text] of links) {
         const path = ownPath(href, siteUrl);
         if (path === null || path.replace(/\/+$/, "") === own) continue;

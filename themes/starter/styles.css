@@ -206,3 +206,16 @@ article > .cf-newsletter .cf-newsletter-inner {
   overflow: hidden;
   clip-path: inset(50%);
 }
+.cf-piece {
+  margin: 2rem 0;
+}
+.cf-piece > * {
+  margin: 0;
+  padding-block: 1.25rem;
+  border-block: 1px solid var(--cf-color-border);
+  font-size: 1rem;
+  line-height: 1.6;
+}
+.cf-piece > * > div {
+  padding: 0;
+}

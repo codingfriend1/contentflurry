@@ -19,7 +19,7 @@ export interface UnmetRule {
 }
 
 /** Which rule turns a piece of advice into something that has to be fixed. */
-export function ruleOf(check: ContentCheck): PublishRule {
+export function ruleOf(check: ContentCheck): PublishRule | null {
   switch (check.what) {
     case "picture":
     case "chosen-picture":
@@ -27,6 +27,9 @@ export function ruleOf(check: ContentCheck): PublishRule {
     case "link":
     case "button":
       return "links";
+    // Whether a plugin is on is up to the site's owner, not to whoever publishes.
+    case "plugin":
+      return null;
     case "heading":
       return "headings";
     case "long-title":
@@ -110,7 +113,7 @@ export function unmetRules(
   if (rules.every((rule) => rule.startsWith("filled:"))) return found;
   for (const check of checkContent(broker, reader, doc, siteUrl)) {
     const rule = ruleOf(check);
-    if (rules.includes(rule) && !rule.startsWith("filled:"))
+    if (rule && rules.includes(rule) && !rule.startsWith("filled:"))
       found.push({ rule, fix: wordsFor(check, def) });
   }
   return found;
@@ -128,6 +131,8 @@ function wordsFor(check: ContentCheck, def: TypeDef): string {
       return `A level ${check.level} heading ${check.after === 1 ? "comes first" : `follows level ${check.after}`}. Make it level ${check.after + 1}.`;
     case "button":
       return `Give the button “${short(check.text || "without words")}” an address.`;
+    case "plugin":
+      return `The plugin ${short(check.plugin)} isn't on, so visitors see nothing in its place.`;
     case "long-title":
       return `The title has ${check.length} letters. Shorten it, or add a shorter one for search results.`;
     case "no-summary":
