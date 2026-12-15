@@ -401,14 +401,28 @@ export async function createSite(
     try {
       const b = broker.backupIfDue();
       if (b) log.info("Backed up the site", { backup: b.name });
-      const pruned = broker.pruneActivity();
-      if (pruned) log.info("Removed old activity", { count: pruned });
     } catch (err) {
       log.error("Automatic backup failed", {
         error: err instanceof Error ? err.message : String(err),
       });
     }
   };
+  // Personal data past its stated lifetime (see the Privacy page) goes before the backup is taken,
+  // and whether or not backups are on or work.
+  const tidy = () => {
+    try {
+      const activity = broker.pruneActivity();
+      if (activity) log.info("Removed old activity", { count: activity });
+      const signIns = broker.pruneSignIns();
+      if (signIns) log.info("Removed ended sign-ins and used links", { count: signIns });
+    } catch (err) {
+      log.error("Couldn't remove old activity and sign-ins", {
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  };
+  tidy();
+  const tidyTimer = setInterval(tidy, 3_600_000).unref();
   let backupTimer: ReturnType<typeof setInterval> | undefined;
   if (!options.noBackups) {
     backupIfDue();
@@ -440,6 +454,7 @@ export async function createSite(
 
   const close = () => {
     clearInterval(publishTimer);
+    clearInterval(tidyTimer);
     if (backupTimer) clearInterval(backupTimer);
     db.close();
   };
