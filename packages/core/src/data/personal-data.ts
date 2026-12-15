@@ -292,6 +292,8 @@ export const notPersonal: readonly string[] = [
   "imports.*",
   "plugins.*",
   "plugin_settings.*",
+  "plugin_jobs.*",
+  "plugin_schedules.*",
   // What anyone can read on npm, the publisher's name there included.
   "npm_plugins.*",
   "roles.*",

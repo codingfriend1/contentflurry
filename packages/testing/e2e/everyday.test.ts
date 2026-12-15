@@ -263,6 +263,25 @@ describe("pictures", () => {
   });
 });
 
+describe("what plugins do by themselves", () => {
+  it("shows what one couldn't finish, and tries it again", async () => {
+    await fill(s);
+    const page = await (await s.signedIn()).newPage();
+    await page.goto("/admin");
+    await page.getByText("The digest plugin couldn't finish something").waitFor();
+    await page.goto("/admin/plugins");
+    const card = page.locator("#plugin-digest");
+    await card.getByText(/Runs next:/).waitFor();
+    await card.scrollIntoViewIfNeeded();
+    await shot(page, "plugin-jobs");
+    await card.getByRole("button", { name: /Try again/ }).click();
+    await page.getByText("Trying again now").waitFor();
+    await s.site.pluginJobs?.run();
+    await page.reload();
+    expect(await card.getByText("couldn't finish").count()).toBe(0);
+  });
+});
+
 describe("replacing and deleting a picture", () => {
   it("swaps it on a live page, removes it everywhere, and brings it back from the trash", async () => {
     await fill(s);

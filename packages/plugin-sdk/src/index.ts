@@ -109,7 +109,54 @@ export interface PluginManifest<S extends Settings = Settings> {
   fragments?: Record<string, string>;
   /** Route name → handler, served at `POST /_p/<plugin>/<route>`. Handlers get `RouteRequest`. */
   routes?: Record<string, string>;
+  /**
+   * What on the site the plugin reacts to → handler, e.g. `{ "content.published:post": "announce" }`.
+   * Use `:*` for every kind of content. Handlers get `SiteEvent`. The owner approves each one.
+   */
+  on?: Partial<Record<EventName, string>>;
+  /** Handlers that run by themselves, e.g. `{ digest: { every: "day", at: "08:00", run: "sendDigest" } }`. They get `ScheduledRun`. */
+  schedules?: Record<string, Schedule>;
   handlers: Record<string, Handler<SettingValues<S>>>;
+}
+
+type ContentEvent =
+  "content.published" | "content.updated" | "content.unpublished" | "content.trashed";
+export type EventName = `${ContentEvent}:${string}` | "media.added";
+
+/** When a handler runs. Times are 24-hour, by the clock of the site's own time zone. */
+export type Schedule = { run: string } & (
+  | { every: "hour" }
+  | { every: "day"; at: string }
+  | {
+      every: "week";
+      on: "monday" | "tuesday" | "wednesday" | "thursday" | "friday" | "saturday" | "sunday";
+      at: string;
+    }
+);
+
+/** What a handler in `on` receives, soon after it happened. */
+export interface SiteEvent {
+  /** The same each time this event is tried again after a failure, so you can tell it's a repeat. */
+  id: string;
+  /** Such as `content.published`. */
+  event: string;
+  /** When it happened (ISO 8601). */
+  at: string;
+  /**
+   * Which item it was about. To see what it says, use `ctx.get(data.id)` and ask for
+   * `content:read:<type>`. Images have only an id.
+   */
+  data: { id: string; type?: string; locale?: string; path?: string };
+}
+
+/** What a scheduled handler receives. */
+export interface ScheduledRun {
+  /** The same each time this run is tried again after a failure. */
+  id: string;
+  /** Its name in `schedules`. */
+  schedule: string;
+  /** When it was due, or when the site was back on if it was off then (ISO 8601). */
+  at: string;
 }
 
 /** What a fragment handler receives. */

@@ -13,6 +13,8 @@ const messages: Record<string, string> = {
   trashed: "Moved to the trash. It's under Content, Trash",
   untrashed: "Brought back as a draft",
   purged: "Deleted forever",
+  tryingAgain: "Trying again now",
+  dismissed: "Dismissed",
   imageReplaced: "Replaced everywhere",
   imageTrashed: "Moved to the trash. It's under Content, Trash",
   imageBack: "Brought back",

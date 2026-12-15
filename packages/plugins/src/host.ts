@@ -10,8 +10,11 @@ import {
   isContentFlurryError,
   type Logger,
   type Permission,
+  type PluginJob,
+  type PluginSchedule,
   type PluginState,
   type Principal,
+  weekdays,
 } from "@contentflurry/core";
 import type { PluginDoc } from "@contentflurry/plugin-sdk";
 import {
@@ -23,7 +26,14 @@ import {
 import type { TypeDef } from "@contentflurry/schema";
 import { z } from "zod";
 import { fragmentToHtml } from "./fragment.ts";
-import { describePermission, isSupportedPermission, ownTypePermissions } from "./permissions.ts";
+import {
+  asksOf,
+  describePermission,
+  eventProblem,
+  isAsk,
+  isSupportedPermission,
+  ownTypePermissions,
+} from "./permissions.ts";
 import { checkSettings, type PluginSetting, settingsSchema, settingValues } from "./settings.ts";
 import { explain, explainSyntax } from "./where.ts";
 
@@ -36,11 +46,15 @@ export interface PluginInfo {
   name: string;
   version: string;
   description: string;
+  /** What the owner approves: the permissions it lists, what it reacts to and how often it runs. */
   permissions: Permission[];
   types: Record<string, TypeDef>;
   settings: Record<string, PluginSetting>;
   fragments: Record<string, string>;
   routes: Record<string, string>;
+  /** Event → handler. */
+  on: Record<string, string>;
+  schedules: Record<string, PluginSchedule & { run: string }>;
   handlers: string[];
 }
 
@@ -55,6 +69,9 @@ export interface LoadedPlugin {
 }
 
 const name = z.string().regex(/^[a-z][a-z0-9-]{0,39}$/, "use lowercase letters, digits and dashes");
+const clockTime = z
+  .string()
+  .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "use a 24-hour time like 08:00 or 17:30");
 const field = z.looseObject({ kind: z.string() });
 const manifestSchema = z.strictObject({
   name,
@@ -77,6 +94,24 @@ const manifestSchema = z.strictObject({
   fragments: z.record(z.string().regex(/^[a-z][a-z0-9.-]*$/), z.string()).default({}),
   /** Route name → handler, served at `POST /_p/<plugin>/<route>`. */
   routes: z.record(z.string().regex(/^[a-z][a-z0-9-]*$/), z.string()).default({}),
+  /** Event → handler, e.g. `{ "content.published:post": "announce" }`. */
+  on: z.record(z.string(), z.string()).default({}),
+  /** Name → when to run which handler. */
+  schedules: z
+    .record(
+      z.string().regex(/^[a-z][a-z0-9-]{0,39}$/, "use lowercase letters, digits and dashes"),
+      z.discriminatedUnion("every", [
+        z.strictObject({ every: z.literal("hour"), run: z.string() }),
+        z.strictObject({ every: z.literal("day"), at: clockTime, run: z.string() }),
+        z.strictObject({
+          every: z.literal("week"),
+          on: z.enum(weekdays),
+          at: clockTime,
+          run: z.string(),
+        }),
+      ]),
+    )
+    .default({}),
   handlers: z.array(z.string()),
 });
 
@@ -199,9 +234,14 @@ export async function loadPluginFiles(
       dir,
       `the permission "${unsupported}" isn't available to plugins. Use one like "content:read:post", "content:write:post", "media:read" or "email:send"`,
     );
-  const missing = [...Object.values(info.fragments), ...Object.values(info.routes)].find(
-    (h) => !info.handlers.includes(h),
-  );
+  const badEvent = Object.keys(info.on).map(eventProblem).find(Boolean);
+  if (badEvent) fail(dir, `on: ${badEvent}`);
+  const missing = [
+    ...Object.values(info.fragments),
+    ...Object.values(info.routes),
+    ...Object.values(info.on),
+    ...Object.values(info.schedules).map((s) => s.run),
+  ].find((h) => !info.handlers.includes(h));
   if (missing)
     fail(
       dir,
@@ -210,6 +250,10 @@ export async function loadPluginFiles(
   const prefix = `${info.name.replaceAll("-", "_")}_`;
   const badType = Object.keys(info.types).find((t) => !t.startsWith(prefix));
   if (badType) fail(dir, `the type "${badType}" must start with "${prefix}"`);
+  const own = Object.keys(info.on).find((e) => Object.hasOwn(info.types, e.split(":")[1] ?? ""));
+  if (own)
+    fail(dir, `on: "${own}" is about the plugin's own data, which isn't announced to any plugin`);
+  info.permissions.push(...asksOf(info));
   return { dir, info: info as PluginInfo, modules, sources, ...(version ? { version } : {}) };
 }
 
@@ -280,6 +324,11 @@ export class PluginHost {
     this.limits = { timeoutMs: 1000, memoryBytes: 32 * 1024 * 1024, ...options.limits };
     this.clock = options.clock ?? (() => new Date());
     this.keepOn = options.keepOn ?? false;
+    this.broker.setPluginsHearing((event, type) =>
+      [...this.plugins.values()]
+        .filter(({ info }) => handlerFor(info, event, type) && this.isActive(info.name))
+        .map(({ info }) => info.name),
+    );
   }
 
   status(name: string): PluginStatus {
@@ -315,7 +364,7 @@ export class PluginHost {
   /** The identity a plugin's calls run as: approved permissions plus its own types, nothing else. */
   principalOf(name: string): Principal {
     const { plugin, state } = this.status(name);
-    const approved = plugin.info.permissions.filter((p) => state.approved.includes(p));
+    const approved = plugin.info.permissions.filter((p) => state.approved.includes(p) && !isAsk(p));
     return {
       id: `plugin:${name}`,
       kind: "plugin",
@@ -336,7 +385,38 @@ export class PluginHost {
     return problems;
   }
 
-  async call(name: string, handler: string, payload: unknown): Promise<unknown> {
+  /** The plugins that would run now. */
+  active(): LoadedPlugin[] {
+    return [...this.plugins.values()].filter(({ info }) => this.isActive(info.name));
+  }
+
+  /**
+   * Do something a plugin reacts to or has scheduled. Returns what went wrong, or null. Failing here
+   * never turns the plugin off, since its forms and page pieces may work fine: the job is tried
+   * again, and the owner is told when it's given up on.
+   */
+  async runJob(job: PluginJob): Promise<string | null> {
+    const info = this.plugins.get(job.plugin)?.info;
+    const { id, at, name, data } = job;
+    const [handler, input] =
+      job.kind === "event"
+        ? [
+            info && handlerFor(info, name, (data.type as string) ?? null),
+            { id, at, event: name, data },
+          ]
+        : [info?.schedules[name]?.run, { id, at, schedule: name }];
+    // The plugin changed since, and doesn't do this any more.
+    if (!handler) return null;
+    try {
+      await this.call(job.plugin, handler, input, job);
+      return null;
+    } catch (err) {
+      const plugin = this.plugins.get(job.plugin);
+      return plugin ? explain(err, plugin.sources) : null;
+    }
+  }
+
+  async call(name: string, handler: string, payload: unknown, job?: PluginJob): Promise<unknown> {
     const { plugin, state, unapproved } = this.status(name);
     if (state.status === "disabled") {
       throw new ContentFlurryError("CF-PLG002", {
@@ -357,7 +437,9 @@ export class PluginHost {
         modules: plugin.modules,
         host: (fn, args) => {
           try {
-            return this.hostCall(principal, fn, args);
+            return this.broker.causedBy(name, job?.depth ?? 0, () =>
+              this.hostCall(principal, fn, args),
+            );
           } catch (err) {
             throw withPermission(err, fn, args);
           }
@@ -371,15 +453,15 @@ export class PluginHost {
         limits: this.limits,
         kind: "plugin",
       });
-      this.broker.recordPluginSuccess(name);
+      if (!job) this.broker.recordPluginSuccess(name);
       return (JSON.parse(out) as { value: unknown }).value;
     } catch (err) {
       const message = explain(err, plugin.sources);
-      const failures = this.broker.recordPluginFailure(name, message);
+      const failures = job ? 0 : this.broker.recordPluginFailure(name, message);
       this.log?.warn("Plugin call failed", {
         plugin: name,
         handler,
-        failures,
+        ...(job ? { job: job.name } : { failures }),
         ...errorFields(err),
         problem: message,
       });
@@ -511,6 +593,11 @@ export class PluginHost {
       data: d.data,
     };
   }
+}
+
+/** The handler for an event. One for that type goes before one for everything. */
+function handlerFor(info: PluginInfo, event: string, type: string | null): string | undefined {
+  return type === null ? info.on[event] : (info.on[`${event}:${type}`] ?? info.on[`${event}:*`]);
 }
 
 const permissionFor: Record<string, string> = {

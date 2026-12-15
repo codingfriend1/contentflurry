@@ -4,7 +4,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createLoginLink, ownerPrincipal } from "@contentflurry/admin";
-import { createLogger, markdownToDoc, type Principal, readEnv } from "@contentflurry/core";
+import {
+  createLogger,
+  markdownToDoc,
+  maxChain,
+  type Principal,
+  readEnv,
+} from "@contentflurry/core";
 import { createSite, type Site, type SiteOptions } from "@contentflurry/server";
 import { serve } from "@hono/node-server";
 import { type Browser, type BrowserContext, chromium, type Page } from "playwright-core";
@@ -132,6 +138,28 @@ export async function fill({ site, owner }: BrowserSite): Promise<void> {
   );
   await broker.usePluginVersion(owner, "contact", id);
   broker.approvePlugin(owner, "contact", []);
+  // One that does things by itself, and couldn't finish something.
+  const digest = await broker.proposePlugin(
+    owner,
+    "digest",
+    {
+      "plugin.ts": `import { definePlugin } from "@contentflurry/plugin-sdk";
+export default definePlugin({
+  name: "digest",
+  version: "1.0.0",
+  description: "Sends you a summary of what went live.",
+  on: { "content.published:post": "note" },
+  schedules: { morning: { every: "day", at: "08:00", run: "send" } },
+  handlers: { note: () => {}, send: () => {} },
+});
+`,
+    },
+    "Added Digest",
+  );
+  await broker.usePluginVersion(owner, "digest", digest.id);
+  broker.approvePlugin(owner, "digest", ["event:content.published:post", "schedule:day"]);
+  broker.causedBy("contact", maxChain, () => publish("post", { title: "Loop", slug: "loop" }));
+  await site.pluginJobs?.run();
   // As if someone had looked it up, because nothing here asks npm.
   broker.keepNpmPlugin({
     package: npmPlugin,

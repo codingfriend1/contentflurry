@@ -158,6 +158,18 @@ export {
 } from "./data/permissions.ts";
 export { notPersonal, type PersonalData, personalData } from "./data/personal-data.ts";
 export {
+  jobRetries,
+  keepJobDays,
+  maxChain,
+  nextRun,
+  type PluginEventName,
+  type PluginJob,
+  type PluginProblem,
+  type PluginSchedule,
+  pluginEvents,
+  weekdays,
+} from "./data/plugin-jobs.ts";
+export {
   type Condition,
   conditionOps,
   covers,

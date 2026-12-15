@@ -72,6 +72,7 @@ export function purgeDocuments(db: DatabaseSync, ids: readonly string[]): void {
       "DELETE FROM refs WHERE to_id = ?",
       "DELETE FROM search WHERE doc_id = ?",
       "DELETE FROM webhook_deliveries WHERE json_extract(data, '$.id') = ?",
+      "DELETE FROM plugin_jobs WHERE json_extract(data, '$.id') = ?",
       "DELETE FROM imports WHERE local_id = ?",
       "DELETE FROM versions WHERE document_id = ?",
       "DELETE FROM documents WHERE id = ?",

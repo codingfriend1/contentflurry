@@ -11,6 +11,8 @@ import type { z } from "zod";
 import { ContentFlurryError, isContentFlurryError } from "../errors/content-flurry-error.ts";
 import type { DatabaseSync } from "./database.ts";
 import { endKeys, keysMadeBy, purgeDocuments, scrubPerson } from "./erase.ts";
+import { isTimeZone } from "../content/time-zones.ts";
+import { jobRetries, keepJobDays, maxChain, nextRun, type PluginEventName, type PluginJob, type PluginProblem, type PluginSchedule, pluginEvents } from "./plugin-jobs.ts";
 import {
   type BackupInfo,
   type BackupReason,
@@ -2295,7 +2297,8 @@ export class Broker {
    * Tell the webhooks that asked. Called inside the transaction that makes the change, so a message
    * goes out if, and only if, the change was saved.
    */
-  private notify(event: WebhookEvent, data: Record<string, unknown>): void {
+  private notify(event: WebhookEvent, data: Record<string, unknown>, type: string | null = null): void {
+    this.tellPlugins(event, type, data);
     const hooks = this.db
       .prepare("SELECT id, made_by FROM webhooks WHERE stopped IS NULL AND EXISTS (SELECT 1 FROM json_each(events) WHERE value = ?)")
       .all(event) as { id: string; made_by: string }[];
@@ -2307,7 +2310,7 @@ export class Broker {
   private notifyContent(event: WebhookEvent, row: DocRow, path: string | null, more: Record<string, unknown> = {}): void {
     // To outside tools a page that only members can open isn't on the site at all.
     if (this.privateTypes.has(row.type) || row.audience === "members") return;
-    this.notify(event, { id: row.id, type: row.type, locale: row.locale, ...(path ? { path } : {}), ...more });
+    this.notify(event, { id: row.id, type: row.type, locale: row.locale, ...(path ? { path } : {}), ...more }, row.type);
   }
 
   private livePath(id: string): string | null {
@@ -3690,6 +3693,8 @@ export class Broker {
     this.tx(() => {
       this.db.prepare("UPDATE plugin_versions SET status = 'retired' WHERE status = 'active' AND name = ?").run(name);
       this.db.prepare("DELETE FROM plugins WHERE name = ?").run(name);
+      this.db.prepare("DELETE FROM plugin_jobs WHERE plugin = ?").run(name);
+      this.db.prepare("DELETE FROM plugin_schedules WHERE plugin = ?").run(name);
       this.audit(p, "plugin.remove", `plugin:${name}`, `Removed plugin ${name}. What it stored is kept`);
     });
     for (const listener of this.pluginListeners) await listener(name, null);
@@ -4049,6 +4054,155 @@ export class Broker {
     return { backupDir: this.backupDir, mediaDir: this.mediaDir };
   }
 
+  // ---------- what plugins do by themselves (D-109) ----------
+
+  private pluginsHearing: (event: PluginEventName, type: string | null) => string[] = () => [];
+  private cause: { plugin: string; depth: number } | null = null;
+
+  /** The plugin host says which plugins are on and approved to hear about something. */
+  setPluginsHearing(hearing: (event: PluginEventName, type: string | null) => string[]): void {
+    this.pluginsHearing = hearing;
+  }
+
+  /** Whatever `run` changes is the work of `plugin`, `depth` steps into a chain of plugins. */
+  causedBy<T>(plugin: string, depth: number, run: () => T): T {
+    const before = this.cause;
+    this.cause = { plugin, depth };
+    try {
+      return run();
+    } finally {
+      this.cause = before;
+    }
+  }
+
+  /** Inside the transaction that makes the change, like `notify`. A plugin isn't told of its own changes. */
+  private tellPlugins(event: string, type: string | null, data: Record<string, unknown>): void {
+    if (!Object.hasOwn(pluginEvents, event)) return;
+    const depth = this.cause ? this.cause.depth + 1 : 0;
+    for (const plugin of this.pluginsHearing(event as PluginEventName, type)) {
+      if (plugin === this.cause?.plugin) continue;
+      const looping = depth > maxChain;
+      this.queueJob({ plugin, kind: "event", name: event, data, depth }, looping ? "Plugins kept setting each other off, so your site stopped them" : null);
+    }
+  }
+
+  private queueJob(job: Pick<PluginJob, "plugin" | "kind" | "name" | "data" | "depth">, problem: string | null = null): void {
+    const at = this.now();
+    this.db
+      .prepare("INSERT INTO plugin_jobs (id, plugin, kind, name, data, at, depth, next_at, problem) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .run(uuidv7(), job.plugin, job.kind, job.name, JSON.stringify(job.data), at, job.depth, problem ? null : at, problem);
+  }
+
+  /**
+   * Queue what's due of the schedules of plugins that are on. One that came round while the site or
+   * the plugin was off: the site catches up once, a plugin that was off doesn't.
+   */
+  runPluginSchedules(wanted: readonly { plugin: string; name: string; schedule: PluginSchedule }[]): void {
+    const known = this.db.prepare("SELECT plugin, name, rule, next_at FROM plugin_schedules").all() as { plugin: string; name: string; rule: string; next_at: string }[];
+    if (!wanted.length && !known.length) return;
+    const site = this.db
+      .prepare("SELECT json_extract(v.data, '$.timezone') AS zone FROM documents d JOIN versions v ON v.id = d.published_version_id WHERE d.type = 'site' AND d.deleted_at IS NULL LIMIT 1")
+      .get() as { zone: unknown } | undefined;
+    const zone = isTimeZone(site?.zone) ? site.zone : (Intl.DateTimeFormat().resolvedOptions().timeZone ?? "UTC");
+    const now = this.now();
+    const left = new Map(known.map((k) => [`${k.plugin} ${k.name}`, k]));
+    for (const { plugin, name, schedule } of wanted) {
+      const rule = JSON.stringify([schedule, zone]);
+      const before = left.get(`${plugin} ${name}`);
+      left.delete(`${plugin} ${name}`);
+      const due = before?.rule === rule && before.next_at <= now;
+      if (before?.rule === rule && !due) continue;
+      this.tx(() => {
+        // Another program running the same site may have got here first.
+        if (due && !this.db.prepare("SELECT 1 FROM plugin_schedules WHERE plugin = ? AND name = ? AND next_at = ?").get(plugin, name, before.next_at)) return;
+        this.db
+          .prepare("INSERT INTO plugin_schedules (plugin, name, rule, next_at) VALUES (?, ?, ?, ?) ON CONFLICT (plugin, name) DO UPDATE SET rule = excluded.rule, next_at = excluded.next_at")
+          .run(plugin, name, rule, nextRun(schedule, now, zone));
+        // One that's still waiting or being tried again does for this time too.
+        if (due && !this.db.prepare("SELECT 1 FROM plugin_jobs WHERE plugin = ? AND kind = 'schedule' AND name = ? AND next_at IS NOT NULL").get(plugin, name))
+          this.queueJob({ plugin, kind: "schedule", name, data: {}, depth: 0 });
+      });
+    }
+    for (const gone of left.values()) this.db.prepare("DELETE FROM plugin_schedules WHERE plugin = ? AND name = ?").run(gone.plugin, gone.name);
+  }
+
+  /** When each schedule of a plugin comes round next. */
+  pluginNextRuns(p: Principal, plugin: string): { name: string; at: string }[] {
+    this.require(p, "principals:manage", "see plugins");
+    return this.db.prepare("SELECT name, next_at AS at FROM plugin_schedules WHERE plugin = ? ORDER BY next_at").all(plugin) as { name: string; at: string }[];
+  }
+
+  /**
+   * Take the next job of one of these plugins. Taking it counts as a try and puts the next one two
+   * minutes ahead, so a job that brings the whole site down isn't tried forever.
+   */
+  takePluginJob(plugins: readonly string[]): PluginJob | null {
+    const now = this.now();
+    // One statement, so two programs running the same site never take the same job.
+    const take = this.db.prepare(
+      `UPDATE plugin_jobs SET attempts = attempts + 1, next_at = ? WHERE id = (
+         SELECT id FROM plugin_jobs WHERE next_at <= ? AND plugin IN (SELECT value FROM json_each(?)) ORDER BY next_at, rowid LIMIT 1
+       ) RETURNING id, plugin, kind, name, at, data, depth, attempts`,
+    );
+    for (;;) {
+      const row = take.get(new Date(Date.parse(now) + 120_000).toISOString(), now, JSON.stringify(plugins)) as
+        | (Omit<PluginJob, "data"> & { data: string; attempts: number })
+        | undefined;
+      if (!row) return null;
+      const { attempts, ...job } = row;
+      if (attempts <= jobRetries.length + 1) return { ...job, data: JSON.parse(job.data) as Data };
+      this.finishPluginJob(row.id, "The site stopped while it was running");
+    }
+  }
+
+  /** Note how a job went. One that failed is tried again later, until it's given up on. Returns whether it was. */
+  finishPluginJob(id: string, problem: string | null): boolean {
+    const row = this.db.prepare("SELECT plugin, attempts FROM plugin_jobs WHERE id = ?").get(id) as { plugin: string; attempts: number } | undefined;
+    if (!row) return false;
+    if (problem === null) {
+      this.db.prepare("DELETE FROM plugin_jobs WHERE id = ?").run(id);
+      return false;
+    }
+    const wait = jobRetries[row.attempts - 1];
+    const next = wait === undefined ? null : new Date(Date.parse(this.now()) + wait * 1000).toISOString();
+    this.tx(() => {
+      const first = !this.db.prepare("SELECT 1 FROM plugin_jobs WHERE plugin = ? AND next_at IS NULL").get(row.plugin);
+      this.db.prepare("UPDATE plugin_jobs SET next_at = ?, problem = ? WHERE id = ?").run(next, problem.slice(0, 500), id);
+      if (!next && first)
+        this.tellOwner("problem", {
+          subject: `The ${oneLine(row.plugin, 60)} plugin couldn't finish something`,
+          text: "It tried four times. The rest of your site is fine. Open Plugins to see what went wrong, and to try again.",
+          path: "/admin/plugins",
+        });
+    });
+    return next === null;
+  }
+
+  /** What plugins gave up on, for each plugin. */
+  pluginProblems(p: Principal): PluginProblem[] {
+    this.require(p, "principals:manage", "see plugins");
+    // SQLite takes `problem` from the row with the highest `at`.
+    return this.db
+      .prepare("SELECT plugin, count(*) AS count, max(at) AS last, problem FROM plugin_jobs WHERE next_at IS NULL GROUP BY plugin ORDER BY plugin")
+      .all() as unknown as PluginProblem[];
+  }
+
+  /** Try what a plugin gave up on once more, or forget about it. */
+  settlePluginProblems(p: Principal, plugin: string, again: boolean): void {
+    this.require(p, "principals:manage", "manage plugins");
+    this.tx(() => {
+      const { changes } = again
+        ? this.db.prepare("UPDATE plugin_jobs SET next_at = ?, attempts = 0, depth = 0 WHERE plugin = ? AND next_at IS NULL").run(this.now(), plugin)
+        : this.db.prepare("DELETE FROM plugin_jobs WHERE plugin = ? AND next_at IS NULL").run(plugin);
+      if (changes) this.audit(p, "plugin.retry", `plugin:${plugin}`, `${again ? "Tried again" : "Dismissed"} what plugin ${plugin} couldn't finish`);
+    });
+  }
+
+  prunePluginJobs(): number {
+    const cutoff = new Date(Date.parse(this.now()) - keepJobDays * 86_400_000).toISOString();
+    return Number(this.db.prepare("DELETE FROM plugin_jobs WHERE at < ?").run(cutoff).changes);
+  }
+
   /** Called after the owner switches a plugin's version (null: back to its folder). */
   onPluginVersionChange(listener: (name: string, version: PluginVersion | null) => void | Promise<void>): () => void {
     this.pluginListeners.add(listener);
@@ -4112,6 +4266,9 @@ export class Broker {
       this.db
         .prepare("UPDATE plugins SET status = 'disabled', last_error = COALESCE(?, last_error), updated_at = ? WHERE name = ?")
         .run(reason, this.now(), name);
+      // While it's off it misses what happens, so nothing from now runs when it's back on.
+      this.db.prepare("DELETE FROM plugin_jobs WHERE plugin = ? AND next_at IS NOT NULL").run(name);
+      this.db.prepare("DELETE FROM plugin_schedules WHERE plugin = ?").run(name);
       this.audit(p, "plugin.disable", `plugin:${name}`, reason ? `Turned off plugin ${name}: ${reason}` : `Turned off plugin ${name}`);
       if (p.kind === "system")
         this.tellOwner("problem", {

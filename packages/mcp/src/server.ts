@@ -398,7 +398,10 @@ export function createMcpServer(ctx: McpContext): McpServer {
       "plugin_files",
       "Read the site's plugins: with no arguments, the installed plugins; with `name`, that plugin's files; with " +
         "`name` and `path`, a file's source. Read one (e.g. newsletter) before writing your own: plugin.ts default-exports " +
-        "definePlugin({ name, version, description, permissions, types, fragments, routes, handlers }) from @contentflurry/plugin-sdk.",
+        "definePlugin({ name, version, description, permissions, types, fragments, routes, on, schedules, handlers }) from @contentflurry/plugin-sdk. " +
+        'To react to something: on: { "content.published:post": "handler" } (also content.updated, content.unpublished, ' +
+        "content.trashed and media.added); its input is { id, event, at, data: { id, type, path } }. To run by itself: " +
+        'schedules: { digest: { every: "day", at: "08:00", run: "handler" } } (or "hour", or "week" with on: "monday").',
       { name: z.string().optional(), path: z.string().optional() },
       ({ name, path }) => {
         if (name === undefined) return plugins.list();

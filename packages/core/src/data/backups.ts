@@ -103,7 +103,7 @@ export function restoreBackup(
     const tables = (
       db
         .prepare(
-          "SELECT name FROM main.sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name != 'search' AND name NOT LIKE 'search_%' AND name NOT IN ('principals', 'sessions', 'invites', 'passkeys', 'api_keys', 'webhooks', 'webhook_deliveries', 'mail_settings', 'mail_waiting', 'offsite_settings', 'offsite_files', 'update_check', 'member_settings', 'members', 'member_passkeys', 'member_sessions', 'member_codes', 'member_help', 'member_mail', 'roles', 'erasures', 'shares', 'type_access', 'sensitive_actions', 'groups', 'group_members', 'role_holders')",
+          "SELECT name FROM main.sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name != 'search' AND name NOT LIKE 'search_%' AND name NOT IN ('principals', 'sessions', 'invites', 'passkeys', 'api_keys', 'webhooks', 'webhook_deliveries', 'plugin_jobs', 'plugin_schedules', 'mail_settings', 'mail_waiting', 'offsite_settings', 'offsite_files', 'update_check', 'member_settings', 'members', 'member_passkeys', 'member_sessions', 'member_codes', 'member_help', 'member_mail', 'roles', 'erasures', 'shares', 'type_access', 'sensitive_actions', 'groups', 'group_members', 'role_holders')",
         )
         .all() as { name: string }[]
     ).map((t) => t.name);
@@ -203,7 +203,7 @@ export function recoverSite(dataDir: string, backup: string): void {
   const db = openDatabase(temp);
   try {
     db.exec(
-      "DELETE FROM sessions; DELETE FROM invites; DELETE FROM api_keys; DELETE FROM member_sessions; DELETE FROM member_codes; DELETE FROM mail_waiting; DELETE FROM member_mail; DELETE FROM webhook_deliveries; DELETE FROM offsite_settings; DELETE FROM offsite_files; PRAGMA journal_mode = DELETE;",
+      "DELETE FROM sessions; DELETE FROM invites; DELETE FROM api_keys; DELETE FROM member_sessions; DELETE FROM member_codes; DELETE FROM mail_waiting; DELETE FROM member_mail; DELETE FROM webhook_deliveries; DELETE FROM plugin_jobs; DELETE FROM plugin_schedules; DELETE FROM offsite_settings; DELETE FROM offsite_files; PRAGMA journal_mode = DELETE;",
     );
   } finally {
     db.close();
