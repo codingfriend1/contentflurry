@@ -59,6 +59,8 @@ Layouts get `ctx`, which reads the site's published content:
 - `ctx.media(doc.data.cover)` gives an image's address, size and alt text.
 - `ctx.site` holds site settings; `ctx.path` is the current address.
 
+`formatDate` follows the time zone and date style the owner chose, so use it instead of formatting dates yourself. If the owner puts a page first, your `home` layout draws the list of posts at `/blog` (or wherever posts live) instead of `/`.
+
 The SDK also has `RichText`, `headings` (for a table of contents), `readingTime`, `plainText`, `formatDate`, `Video` and `Highlight`.
 
 ## Styles and fonts

@@ -7,10 +7,12 @@ interface Common {
   localized?: boolean;
   label?: string;
   help?: string;
+  /** A heading the admin shows this field under, with others of the same group. */
+  group?: string;
 }
 
 export type FieldDef =
-  | ({ kind: "text"; multiline?: boolean; maxLength?: number } & Common)
+  | ({ kind: "text"; multiline?: boolean; maxLength?: number; format?: "timeZone" } & Common)
   | ({ kind: "richText" } & Common)
   | ({ kind: "slug"; from?: string } & Common)
   | ({ kind: "number"; min?: number; max?: number; int?: boolean } & Common)
@@ -64,6 +66,15 @@ const safeUrl = z
     "must be http(s), mailto, tel or a relative path",
   );
 
+const isTimeZone = (v: unknown) => {
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: String(v) });
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 export function fieldToZod(def: FieldDef): z.ZodType {
   let s: z.ZodType;
   switch (def.kind) {
@@ -71,6 +82,11 @@ export function fieldToZod(def: FieldDef): z.ZodType {
       let t = z.string();
       if (def.maxLength) t = t.max(def.maxLength);
       s = def.required ? t.min(1) : t;
+      if (def.format === "timeZone")
+        s = s.refine(
+          (v) => isTimeZone(v),
+          "choose a time zone from the list, like America/Chicago",
+        );
       break;
     }
     case "richText":

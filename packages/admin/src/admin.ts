@@ -23,8 +23,10 @@ import {
   docToMarkdown,
   type EraseChoice,
   endedKeyDays,
+  fromZoned,
   isContentFlurryError,
   isMailAddress,
+  isTimeZone,
   keepDeliveryDays,
   keepErrorDays,
   keepMailDays,
@@ -53,12 +55,15 @@ import {
   type ThemeRecommendations,
   themeSettingsFor,
   themesWithSettings,
+  timeZones,
   toProblem,
+  toZoned,
   unjoinedDays,
   type Webhook,
   type WebhookEvent,
   webhookEvents,
   webhookSecret,
+  zoneOffset,
 } from "@contentflurry/core";
 import { type ImportReport, importWordPress } from "@contentflurry/import-wordpress";
 import type { PluginHost } from "@contentflurry/plugins";
@@ -258,8 +263,9 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     frames = false,
     script: boolean | "passkey" = false,
     chrome = Boolean(signedIn.getStore()),
-  ) =>
-    c.html(
+  ) => {
+    const scripts = chrome || Boolean(signedIn.getStore());
+    return c.html(
       html`<!doctype html>
 <html lang="en">
   <head>
@@ -267,7 +273,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>${title} · ContentFlurry</title>
     <link rel="stylesheet" href="/admin/admin.css?v=${adminCssVersion}" />
-    ${chrome ? html`<script src="/admin/admin.js" defer></script>` : ""}
+    ${scripts ? html`<script src="/admin/admin.js" defer></script>` : ""}
     ${script ? html`<script src="/admin/${script === "passkey" ? "passkey" : "editor"}.js" defer></script>` : ""}
   </head>
   <body>
@@ -306,12 +312,13 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
 </html>`,
       status as 200,
       {
-        "Content-Security-Policy": `default-src 'none'; style-src 'self'; img-src 'self' https: data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'${frames ? "; frame-src 'self' https:" : ""}${script || chrome ? "; script-src 'self'; connect-src 'self'" : ""}`,
+        "Content-Security-Policy": `default-src 'none'; style-src 'self'; img-src 'self' https: data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'${frames ? "; frame-src 'self' https:" : ""}${script || scripts ? "; script-src 'self'; connect-src 'self'" : ""}`,
         "Cache-Control": "no-store",
         "Referrer-Policy": "same-origin",
         "X-Content-Type-Options": "nosniff",
       },
     );
+  };
 
   // The admin's areas, by task (design doc 07): each lists its pages, which also make its landing page.
   interface Area {
@@ -459,7 +466,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         {
           label: "Site",
           href: "/admin/singleton/site",
-          blurb: "Name, description and other site-wide details.",
+          blurb: "Name, time zone, home page and how search engines see your site.",
         },
         ...(can(me(), "redirects:write") && can(me(), "content:publish:site")
           ? [
@@ -894,7 +901,8 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       }
       c.set("body" as never, body as never);
     }
-    await signedIn.run(principal, next);
+    const zone = broker.query(principal, "site", { limit: 1 })[0]?.data.timezone;
+    await siteZone.run(isTimeZone(zone) ? zone : undefined, () => signedIn.run(principal, next));
   });
   // A plain summary of how the site is doing, for the Site health area.
   const health = () => {
@@ -969,6 +977,10 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     if (!broker.passkeys(p).length)
       todo.push(
         html`<li><div><strong>You have no passkey yet.</strong> <span class="muted">Without one you need a new sign-in link each time.</span></div><a class="button" href="/admin/account">Add a passkey</a></li>`,
+      );
+    if (p.role === "owner" && !broker.query(p, "site", { limit: 1 }).length)
+      todo.unshift(
+        html`<li><div><strong>Finish setting up your site.</strong> <span class="muted">Bring in a WordPress site, or name a new one.</span></div><a class="button primary" href="/admin/welcome?step=2">Carry on</a></li>`,
       );
     if (manages()) {
       for (const { type } of broker.typeAccess(p).filter((t) => t.choice === "new"))
@@ -1781,11 +1793,10 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   action("/admin/audience/:id/everyone", "for-everyone", (id) =>
     broker.setAudience(me(), id, "everyone"),
   );
-  // The time comes from a datetime-local field, which has no time zone: it's the owner's local
-  // time, and the site runs on the owner's computer.
+  // The time comes from a datetime-local field, which has no time zone: it's the time where the site is.
   action("/admin/schedule/:id", "scheduled", (id, c) => {
     const at = formData(c).publish_at;
-    broker.schedulePublish(me(), id, new Date(typeof at === "string" ? at : ""));
+    broker.schedulePublish(me(), id, fromZoned(typeof at === "string" ? at : "", clockZone()));
   });
   action("/admin/unschedule/:id", "unscheduled", (id) => broker.cancelSchedule(me(), id));
   action("/admin/discard/:id", "discarded", (id) => broker.discardDraft(me(), id));
@@ -2816,7 +2827,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   });
 
   const importForm = (c: Context, url = "") => html`<section class="card">
-      <form method="post" action="/admin/import">
+      <form method="post" action="/admin/import" data-busy="Copying the site. This can take a minute or two…">
         ${hidden(c)}
         <label for="url">Address of your WordPress site</label>
         <input id="url" name="url" type="url" required placeholder="https://example.com" value="${url}" />
@@ -2833,8 +2844,135 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     page(c, "Import", html`<h1>Import from WordPress</h1>${importForm(c)}`),
   );
 
+  // The owner's first visit: a passkey, then moving in, then the site's name. Each step can be skipped,
+  // and nothing is kept about which were: Home offers whatever is still missing.
+  const welcomeSteps = ["Your passkey", "Your content", "Your site"];
+  const welcomePage = (c: Context, step: number, body: Html, status = 200) =>
+    page(
+      c,
+      welcomeSteps[step - 1] ?? "Welcome",
+      html`<div class="welcome">
+        <p class="welcome-mark"><span class="mark" aria-hidden="true"></span>ContentFlurry</p>
+        <ol class="welcome-steps" aria-label="Setting up">${welcomeSteps.map((s, i) => html`<li ${i + 1 === step ? html`aria-current="step"` : ""} class="${i + 1 < step ? "done" : ""}">${s}</li>`)}</ol>
+        ${body}
+      </div>`,
+      status,
+      false,
+      step === 1 ? "passkey" : false,
+      false,
+    );
+  const moveIn = (c: Context, url = "", problem?: unknown) =>
+    welcomePage(
+      c,
+      2,
+      html`<section class="card">
+        <h1>Are you moving from WordPress?</h1>
+        <p>ContentFlurry can copy your posts, pages, images and menu. It only reads your old site, so nothing there changes, and your pages keep their addresses.</p>
+        ${problem ? html`<p class="warning" role="alert">${isContentFlurryError(problem) ? `${problem.message} ${problem.fix}` : "That didn't work. Try again."}</p>` : ""}
+        <form method="post" action="/admin/import" data-busy="Copying your site. This can take a minute or two…">
+          ${hidden(c)}
+          <input type="hidden" name="welcome" value="1" />
+          <label for="url">Address of your WordPress site</label>
+          <input id="url" name="url" type="url" required placeholder="https://example.com" value="${url}" />
+          <label class="check"><input type="checkbox" name="publish" value="1" checked /> Publish what's published there. Leave it out to check everything as drafts first.</label>
+          <button class="primary">Copy my site</button>
+        </form>
+      </section>
+      <p class="welcome-skip"><a class="button" href="/admin/welcome?step=3">No, start with an empty site</a></p>`,
+      problem ? 400 : 200,
+    );
+
+  app.get("/admin/welcome", (c) => {
+    const p = me();
+    if (p.role !== "owner") return c.redirect("/admin");
+    const site = broker.query(p, "site", { drafts: true, limit: 1 })[0];
+    const hasKey = broker.passkeys(p).length > 0;
+    // Someone coming back to a site that's set up, such as after losing a passkey, goes straight there.
+    if (!c.req.query("step") && site)
+      return c.redirect(hasKey ? "/admin" : "/admin/account?welcome=1");
+    const step = Number(c.req.query("step")) || (hasKey ? 2 : 1);
+    if (step === 1)
+      return welcomePage(
+        c,
+        1,
+        html`<section class="card" data-passkey-area>
+          <h1>Welcome. First, let's make sure you can get back in.</h1>
+          <p>A passkey signs you in with your fingerprint, your face or this device's PIN. There's no password to remember, and nothing that can be stolen from your site.</p>
+          ${
+            hasKey
+              ? html`<p class="notice">You have a passkey. You can go on.</p>`
+              : html`<form data-passkey-register hidden>
+                ${hidden(c)}
+                <input type="hidden" name="next" value="/admin/welcome" />
+                <input type="hidden" name="name" value="${device(c) || "This device"}" />
+                <button class="primary">Add a passkey</button>
+              </form>
+              <p class="muted" data-passkey-status role="status"></p>`
+          }
+        </section>
+        <p class="welcome-skip"><a class="button" href="/admin/welcome?step=2">${hasKey ? "Next" : "Do this later"}</a></p>`,
+      );
+    if (step === 2) return moveIn(c);
+    if (step === 3) {
+      const field = (name: string) => broker.types.site?.fields[name] as FieldDef;
+      return welcomePage(
+        c,
+        3,
+        html`<section class="card">
+          <h1>${site ? "Check your site's details" : "What's your site called?"}</h1>
+          <form method="post" action="/admin/welcome">
+            ${hidden(c)}
+            ${fieldInput("title", field("title"), site?.data.title)}
+            ${fieldInput("tagline", field("tagline"), site?.data.tagline)}
+            <div class="field"><label for="f-timezone">Time zone</label>${zonePicker("f-timezone", "timezone", site?.data.timezone, true)}
+              <p class="muted">${String(site?.data.timezone ?? "").startsWith("Etc/") ? "From your old site. Search for your city instead, so daylight saving is right." : "Decides the day shown on a post, and the times you see here."}</p></div>
+            ${fieldInput("hideFromSearch", field("hideFromSearch"), site?.data.hideFromSearch)}
+            <button class="primary">Finish</button>
+          </form>
+        </section>
+        <p class="welcome-skip"><a class="button" href="/admin/welcome?step=4">Do this later</a></p>`,
+      );
+    }
+    const posts = broker.browse(p, "post", { pageSize: 1 }).total;
+    const next = (href: string, name: string, text: string) =>
+      html`<li><div><strong>${name}</strong> <span class="muted">${text}</span></div><a class="button" href="${href}">Open</a></li>`;
+    return page(
+      c,
+      site ? "You're set up" : "Finding your way around",
+      html`<div class="page-head"><div><h1>${site ? "You're set up" : "Finding your way around"}</h1><p class="lede">Here's where things are. Everything stays a draft until you publish it, and you can undo any change from its history.</p></div></div>
+        <section class="card"><h2>Good places to start</h2><ul class="list attention">
+          ${posts ? next("/admin/compare", "Compare with your old site", "See each old page beside its new one.") : next("/admin/new/post", "Write your first post", "Under Content, with your pages, images and menus.")}
+          ${next("/admin/theme", "Choose how it looks", "Under Design: themes, colors and fonts, with a live preview.")}
+          ${next("/admin/singleton/navigation", posts ? "Check your menu" : "Make a menu", "The links at the top of your site.")}
+          ${next("/admin/claude", "Decide what Claude can do", "It can only make drafts until you say otherwise.")}
+          ${next("/admin/area/settings", "Look through the settings", "Addresses, search engines, email and more.")}
+        </ul></section>
+        <p><a class="button primary" href="/admin">Go to your site's Home</a> <a class="button" href="/" target="_blank" rel="noopener">View your site</a></p>`,
+    );
+  });
+  app.post("/admin/welcome", (c) => {
+    const p = me();
+    const def = broker.types.site;
+    if (!def) return c.notFound();
+    try {
+      const all = readFields(def, formData(c));
+      const data = Object.fromEntries(
+        ["title", "tagline", "timezone", "hideFromSearch"].map((n) => [n, all[n]]),
+      );
+      const now = broker.query(p, "site", { drafts: true, limit: 1 })[0];
+      const saved = now
+        ? broker.updateDraft(p, now.id, data, { baseVersionId: now.versionId })
+        : broker.createDraft(p, "site", data);
+      if (saved.draftVersionId) broker.publish(p, saved.id);
+      return c.redirect("/admin/welcome?step=4", 303);
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+
   app.post("/admin/import", async (c) => {
     const body = formData(c);
+    const welcome = body.welcome === "1";
     const url = String(body.url ?? "");
     let report: ImportReport;
     try {
@@ -2846,6 +2984,8 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         );
       report = await importWordPress(broker, me(), url, { publish: body.publish === "1" });
     } catch (err) {
+      if (welcome && isContentFlurryError(err) && err.code.startsWith("CF-IMP"))
+        return moveIn(c, url, err);
       return fail(c, err);
     }
     const rows = (["posts", "pages", "categories", "tags", "images"] as const).map((k) => {
@@ -2859,6 +2999,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         <section class="card">
           <ul class="list">${rows}</ul>
           <p>${report.published} items published. ${report.redirects} old addresses now redirect to the new ones.</p>
+          ${welcome ? html`<p><a class="button primary" href="/admin/welcome?step=3">Next: check your site's details</a></p>` : ""}
           <p><a href="/" target="_blank" rel="noopener">View your site</a> · <a href="/admin/compare">Compare it with the old site</a> · <a href="/admin">Review drafts</a></p>
         </section>
         ${
@@ -3534,7 +3675,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     deleteCookie(c, handleCookie, { path: "/admin/passkey" });
     if (!ok)
       return problem(c, problemFor(400, "That passkey couldn't be added. Please try again."));
-    return json(c, { next: "/admin/account" });
+    return json(c, { next: body.next ? safeNext(String(body.next)) : "/admin/account" });
   });
 
   app.post("/admin/passkey/:id/remove", (c) => {
@@ -4621,7 +4762,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     groups: listOf(body.group),
     // The last day they can work, so it runs to the end of that day where the site is.
     ...(typeof body.ends === "string"
-      ? { endsAt: body.ends ? new Date(`${body.ends}T23:59:59.999`) : null }
+      ? { endsAt: body.ends ? fromZoned(`${body.ends}T23:59:59.999`, clockZone()) : null }
       : {}),
   });
   const endField = (ends: string | null) =>
@@ -5258,9 +5399,11 @@ ${accessPreview("What they'll be able to do", start)}
     const title =
       type === "design"
         ? `Customize ${currentThemeName()}`
-        : doc
-          ? String(doc.data.title ?? doc.data.name ?? label(type))
-          : `New ${singular(type).toLowerCase()}`;
+        : type === "site"
+          ? "Site settings"
+          : doc
+            ? String(doc.data.title ?? doc.data.name ?? label(type))
+            : `New ${singular(type).toLowerCase()}`;
     const back =
       type === "design"
         ? { href: "/admin/theme", label: "Theme" }
@@ -5310,7 +5453,7 @@ ${accessPreview("What they'll be able to do", start)}
                       })}</div>`
                     : ""
                 }`
-              : html`${fields.map(render)}${shareField(type, doc)}${limitedNote(type, def, access)}`
+              : html`${grouped(fields).map(([heading, mine]) => html`${heading ? html`<h2 class="field-group">${heading}</h2>` : ""}${mine.map(render)}`)}${shareField(type, doc)}${limitedNote(type, def, access)}`
           }
           <div class="actions ${split ? "card form-actions" : ""}" ${type === "design" && !Object.keys(settings).length ? "hidden" : ""}>
             ${type === "design" && options.site ? html`<button formaction="/admin/design/preview" formmethod="get" formtarget="design-preview" formnovalidate class="apply">Preview changes</button>` : ""}
@@ -5386,10 +5529,14 @@ ${accessPreview("What they'll be able to do", start)}
     const value = (n: string) => doc?.data[n];
     const titleName = def.title ?? (def.fields.title ? "title" : def.fields.name ? "name" : null);
     const isSummary = (n: string, f: FieldDef) =>
-      f.kind === "text" && n !== titleName && /excerpt|summary|description|subtitle/i.test(n);
+      f.kind === "text" &&
+      !f.group &&
+      n !== titleName &&
+      /excerpt|summary|description|subtitle/i.test(n);
     const inWriting = ([n, f]: [string, FieldDef]) =>
       n === titleName || f.kind === "richText" || isSummary(n, f);
-    const rest = fields.filter((e) => !inWriting(e));
+    const own = grouped(fields).filter(([heading]) => heading);
+    const rest = fields.filter((e) => !inWriting(e) && !e[1].group);
     const urlFields = rest.filter(([, f]) => f.kind === "slug" || f.kind === "url");
     const dateFields = rest.filter(([, f]) => f.kind === "datetime");
     const mediaFields = rest.filter(([, f]) => f.kind === "media");
@@ -5467,6 +5614,7 @@ ${accessPreview("What they'll be able to do", start)}
             : ""
         }
         ${otherFields.length ? section("Organize", otherFields.map(field)) : ""}
+        ${own.map(([heading, mine]) => section(heading, mine.map(field)))}
         ${sharing ? section("People", sharing) : ""}
       </div>
       <div class="pane pane-publish">
@@ -5937,7 +6085,7 @@ ${accessPreview("What they'll be able to do", start)}
               : html`<a href="?">Use the visual editor</a> (save first: unsaved changes are lost)`
           }</p>${help}</div>`;
       case "boolean":
-        return html`<div class="field"><label class="check"><input type="checkbox" id="${id}" name="${name}" value="true" ${value ? "checked" : ""} /> ${field.label ?? label(name)}</label></div>`;
+        return html`<div class="field"><label class="check"><input type="checkbox" id="${id}" name="${name}" value="true" ${value ? "checked" : ""} /> ${field.label ?? label(name)}</label>${help}</div>`;
       case "enum":
         return html`<div class="field">${lbl}<select id="${id}" name="${name}"><option value=""></option>${field.values.map((v) => html`<option ${v === value ? "selected" : ""}>${v}</option>`)}</select>${help}</div>`;
       case "reference": {
@@ -5976,7 +6124,7 @@ ${accessPreview("What they'll be able to do", start)}
           </select>${help}</div>`;
       }
       case "datetime":
-        return html`<div class="field">${lbl}<input type="datetime-local" id="${id}" name="${name}" value="${typeof value === "string" ? value.slice(0, 16) : ""}" /><input type="hidden" name="${name}__was" value="${typeof value === "string" ? value : ""}" />${help}</div>`;
+        return html`<div class="field">${lbl}<input type="datetime-local" id="${id}" name="${name}" value="${typeof value === "string" ? toZoned(value, siteZone.getStore() ?? "UTC") : ""}" /><input type="hidden" name="${name}__was" value="${typeof value === "string" ? value : ""}" />${help}</div>`;
       case "number":
         return html`<div class="field">${lbl}<input type="number" id="${id}" name="${name}" value="${value ?? ""}" ${req} />${help}</div>`;
       case "media":
@@ -5985,11 +6133,42 @@ ${accessPreview("What they'll be able to do", start)}
       case "json":
         return html`<div class="field">${lbl}<textarea id="${id}" name="${name}" rows="4" class="mono">${value === undefined || value === null ? "" : JSON.stringify(value, null, 2)}</textarea>${help}</div>`;
       default:
+        if (field.kind === "text" && field.format === "timeZone")
+          return html`<div class="field">${lbl}${zonePicker(id, name, value)}${help}</div>`;
         return field.kind === "text" && field.multiline
           ? html`<div class="field">${lbl}<textarea id="${id}" name="${name}" rows="3" ${req}>${String(value ?? "")}</textarea>${help}</div>`
           : html`<div class="field">${lbl}<input id="${id}" name="${name}" value="${String(value ?? "")}" ${req} />${help}</div>`;
     }
   }
+}
+
+/** Fields under the headings they ask for (`group`), in order; the ones without come first. */
+function grouped(fields: [string, FieldDef][]): [string, [string, FieldDef][]][] {
+  const groups = new Map<string, [string, FieldDef][]>([["", []]]);
+  for (const e of fields) {
+    const heading = e[1].group ?? "";
+    groups.set(heading, [...(groups.get(heading) ?? []), e]);
+  }
+  return [...groups].filter(([, mine]) => mine.length);
+}
+
+/** Every time zone by region, with how far it is from UTC today: "Chicago (UTC−6)". */
+function zonePicker(id: string, name: string, value: unknown, guess = false): Html {
+  const regions = Map.groupBy(timeZones(), ([z]) => (z.includes("/") ? z.split("/")[0] : "UTC"));
+  const ahead = (minutes: number) => {
+    const m = Math.abs(minutes);
+    const rest = m % 60 ? `:${String(m % 60).padStart(2, "0")}` : "";
+    return minutes ? `UTC${minutes < 0 ? "−" : "+"}${Math.floor(m / 60)}${rest}` : "UTC";
+  };
+  const place = (z: string) => z.split("/").slice(1).join(", ").replaceAll("_", " ");
+  return html`<select id="${id}" name="${name}" data-picker ${guess ? "data-guess-zone" : ""}>
+    <option value="">Not chosen (UTC)</option>
+    ${typeof value === "string" && isTimeZone(value) && !timeZones().some(([z]) => z === value) ? html`<option value="${value}" selected>${ahead(zoneOffset(value, Date.now()))}${value.startsWith("Etc/") ? ", without daylight saving" : ` (${value})`}</option>` : ""}
+    ${[...regions].map(
+      ([region, zones]) =>
+        html`<optgroup label="${region ?? ""}">${zones.map(([z, m]) => html`<option value="${z}" ${z === value ? "selected" : ""}>${place(z) ? `${place(z)} (${ahead(m)})` : z}</option>`)}</optgroup>`,
+    )}
+  </select>`;
 }
 
 function readFields(def: TypeDef, body: Record<string, string | string[] | File>): Data {
@@ -6026,12 +6205,13 @@ function readFields(def: TypeDef, body: Record<string, string | string[] | File>
         break;
       case "datetime": {
         // The box shows minutes only; an untouched date keeps its seconds.
+        const zone = siteZone.getStore() ?? "UTC";
         const was = body[`${name}__was`];
-        if (str && typeof was === "string" && was.slice(0, 16) === str) {
+        if (str && typeof was === "string" && was && toZoned(was, zone) === str) {
           data[name] = was;
           break;
         }
-        data[name] = str ? new Date(`${str}:00.000Z`).toISOString() : null;
+        data[name] = str ? fromZoned(str, zone).toISOString() : null;
         break;
       }
       case "reference":
@@ -6055,6 +6235,10 @@ function readFields(def: TypeDef, body: Record<string, string | string[] | File>
         data[name] = str === "" && !field.required ? null : (str ?? null);
     }
   }
+  // An address typed as words ("My first post") is tidied up instead of refused.
+  for (const [name, field] of Object.entries(def.fields))
+    if (field.kind === "slug" && typeof data[name] === "string")
+      data[name] = slugify(data[name]) || data[name];
   // An empty address is made from the field it follows (usually the title), as people expect.
   for (const [name, field] of Object.entries(def.fields)) {
     if (
@@ -6130,25 +6314,33 @@ const initials = (name: string) =>
     .slice(0, 2)
     .map((w) => w[0]?.toUpperCase())
     .join("") || "?";
-const when = (iso: string) => iso.replace("T", " ").slice(0, 16);
+// The site's time zone for the request being answered; none until the owner chooses one.
+const siteZone = new AsyncLocalStorage<string | undefined>();
+const clockZone = () =>
+  siteZone.getStore() ?? Intl.DateTimeFormat().resolvedOptions().timeZone ?? "UTC";
+const when = (iso: string) => toZoned(iso, siteZone.getStore() ?? "UTC").replace("T", " ");
 // "Today 4:45 PM", "Aug 10", or "Aug 10, 2025" for older years.
 const shortDate = (iso: string, today = new Date()) => {
   const d = new Date(iso);
-  if (d.toDateString() === today.toDateString())
-    return `Today ${d.toLocaleTimeString("en", { hour: "numeric", minute: "2-digit" })}`;
+  const timeZone = clockZone();
+  const [day, now] = [localDay(iso), localDay(today.toISOString())];
+  if (day === now)
+    return `Today ${d.toLocaleTimeString("en", { timeZone, hour: "numeric", minute: "2-digit" })}`;
   return d.toLocaleDateString("en", {
+    timeZone,
     month: "short",
     day: "numeric",
-    ...(d.getFullYear() === today.getFullYear() ? {} : { year: "numeric" }),
+    ...(day.slice(0, 4) === now.slice(0, 4) ? {} : { year: "numeric" }),
   });
 };
 // The day where the site is, as a date field wants it.
-const localDay = (iso: string) => {
-  const d = new Date(iso);
-  return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
-};
+const localDay = (iso: string) => toZoned(iso, clockZone()).slice(0, 10);
 const localTime = (iso: string) =>
-  new Date(iso).toLocaleString("en", { dateStyle: "medium", timeStyle: "short" });
+  new Date(iso).toLocaleString("en", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: clockZone(),
+  });
 
 interface MenuItem {
   label: string;

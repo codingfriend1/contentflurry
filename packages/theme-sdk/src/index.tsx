@@ -390,12 +390,32 @@ const months = [
   "December",
 ];
 
-/** "March 4, 2026". The sandbox has no Intl, so English dates are built by hand for now. */
+/**
+ * A day, such as "March 4, 2026", in the site's time zone and the style its owner chose. The sandbox
+ * has no Intl, so core passes in when the zone's offset changed and the date is built by hand.
+ */
 export function formatDate(iso: unknown): string {
   if (typeof iso !== "string") return "";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  return `${months[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}`;
+  const at = Date.parse(iso);
+  if (Number.isNaN(at)) return "";
+  const site = (globalThis as { __cf_dates?: { style?: string; changes?: [number, number][] } })
+    .__cf_dates;
+  const changes = site?.changes ?? [];
+  const offset = (changes.findLast(([from]) => from <= at) ?? changes[0])?.[1] ?? 0;
+  const d = new Date(at + offset * 60_000);
+  const [day, month, year] = [d.getUTCDate(), months[d.getUTCMonth()] ?? "", d.getUTCFullYear()];
+  switch (site?.style) {
+    case "31 December 2026":
+      return `${day} ${month} ${year}`;
+    case "Dec 31, 2026":
+      return `${month.slice(0, 3)} ${day}, ${year}`;
+    case "31 Dec 2026":
+      return `${day} ${month.slice(0, 3)} ${year}`;
+    case "2026-12-31":
+      return d.toISOString().slice(0, 10);
+    default:
+      return `${month} ${day}, ${year}`;
+  }
 }
 
 /**

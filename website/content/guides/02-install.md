@@ -16,7 +16,7 @@ npx create-contentflurry my-site
 
 This makes a folder called `my-site`, installs ContentFlurry in it, starts the site on your computer and opens its admin in your browser. Nothing goes online. `npx` comes with Node.js, and asks before it downloads the installer the first time.
 
-The admin asks you to add a passkey (Face ID, Touch ID, Windows Hello or a phone), so you can sign in next time without the terminal.
+The admin walks you through setting up your site, starting with a passkey (Face ID, Touch ID, Windows Hello or a phone), so you can sign in next time without the terminal.
 
 Press Ctrl+C in the terminal to stop the site. To start it again:
 

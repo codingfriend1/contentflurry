@@ -100,7 +100,7 @@ export async function main(
         out(t("devRunning", { url }));
         // The terminal is the owner's own, so printing a one-time sign-in link here is fine.
         const setup = !site.broker.passkeys(site.broker.principal(ownerPrincipal)).length;
-        const link = `${createLoginLink(site.secret, url)}${setup ? `&next=${encodeURIComponent("/admin/account")}` : ""}`;
+        const link = `${createLoginLink(site.secret, url)}${setup ? `&next=${encodeURIComponent("/admin/welcome")}` : ""}`;
         out(t("devAdmin", { link }));
         if (argv.includes("--open")) openInBrowser(link);
         if (setup) out(t("devSetup"));
@@ -158,7 +158,7 @@ export async function main(
         });
         const site = await createSite(siteDir, parsed, log);
         const base = site.publicUrl ?? `http://localhost:${parsed.port}`;
-        const link = `${createLoginLink(site.secret, base.replace(/\/$/, ""))}&next=${encodeURIComponent("/admin/account")}`;
+        const link = `${createLoginLink(site.secret, base.replace(/\/$/, ""))}&next=${encodeURIComponent("/admin/welcome")}`;
         out(t("setupLink", { link }));
         return 0;
       }

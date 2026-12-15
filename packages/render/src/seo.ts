@@ -55,6 +55,11 @@ export interface PageMeta {
   description: string;
   image?: { url: string; alt: string; width?: number | null; height?: number | null } | null;
   article?: { publishedAt?: string | null; updatedAt: string } | null;
+  /** A title the owner wrote for search engines, in place of the one the theme makes. */
+  ownTitle?: string | null;
+  icon?: string | null;
+  /** Ask search engines not to list the page. */
+  hidden?: boolean;
 }
 
 /** Canonical link, Open Graph and JSON-LD. URLs are site paths; `originMarker` makes them absolute. */
@@ -95,6 +100,21 @@ export function headTags(meta: PageMeta): string {
     );
   }
   return tags.join("");
+}
+
+/** The parts of the head that hold whatever the theme writes: the owner's title, icon and privacy choice. */
+export function ownerHead(html: string, meta: PageMeta): string {
+  if (meta.ownTitle) {
+    const title = `<title>${escapeXml(meta.ownTitle)}</title>`;
+    html = html.replace(/<title\b[^>]*>[^<]*<\/title>/i, () => title);
+  }
+  let tags = "";
+  // Read by every search engine, and it also works on a static copy, unlike a header.
+  if (meta.hidden) tags += '<meta name="robots" content="noindex">';
+  if (meta.icon && !/<link[^>]+rel=["']?(?:shortcut )?icon/i.test(html))
+    tags += `<link rel="icon" href="${escapeXml(meta.icon)}">`;
+  const at = html.search(/<\/head>/i);
+  return !tags || at === -1 ? html : html.slice(0, at) + tags + html.slice(at);
 }
 
 /** Put tags into a page's head, unless the theme already set a canonical link itself. */

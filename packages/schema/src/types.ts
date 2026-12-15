@@ -34,6 +34,18 @@ export const fontChoices = [
   "Source Serif 4",
 ] as const;
 
+/** How dates look on the site, each written as the last day of 2026. */
+export const dateStyles = [
+  "December 31, 2026",
+  "31 December 2026",
+  "Dec 31, 2026",
+  "31 Dec 2026",
+  "2026-12-31",
+] as const;
+
+const seo = { group: "Search engines" };
+const dates = { group: "Dates" };
+
 export const builtInTypes: Record<string, TypeDef> = {
   page: type.collection({
     route: "/:slug",
@@ -45,6 +57,22 @@ export const builtInTypes: Record<string, TypeDef> = {
       parent: f.reference("page"),
       excerpt: f.text({ multiline: true }),
       cover: f.media({ accept: ["image/*"] }),
+      searchTitle: f.text({
+        ...seo,
+        label: "Title in search results",
+        help: "Leave empty to use the title.",
+      }),
+      searchDescription: f.text({
+        ...seo,
+        multiline: true,
+        label: "Description in search results",
+        help: "One or two sentences, about 150 letters. Leave empty to use the excerpt, or the start of the text.",
+      }),
+      hideFromSearch: f.boolean({
+        ...seo,
+        label: "Keep this out of search engines",
+        help: "Anyone with the address can still open it. It can take search engines a few weeks to notice.",
+      }),
     },
   }),
   post: type.collection({
@@ -61,6 +89,22 @@ export const builtInTypes: Record<string, TypeDef> = {
       tags: f.reference("tag", { many: true }),
       publishedAt: f.datetime({ indexed: true }),
       featured: f.boolean(),
+      searchTitle: f.text({
+        ...seo,
+        label: "Title in search results",
+        help: "Leave empty to use the title.",
+      }),
+      searchDescription: f.text({
+        ...seo,
+        multiline: true,
+        label: "Description in search results",
+        help: "One or two sentences, about 150 letters. Leave empty to use the excerpt, or the start of the text.",
+      }),
+      hideFromSearch: f.boolean({
+        ...seo,
+        label: "Keep this out of search engines",
+        help: "Anyone with the address can still open it. It can take search engines a few weeks to notice.",
+      }),
     },
   }),
   person: type.collection({
@@ -117,10 +161,48 @@ export const builtInTypes: Record<string, TypeDef> = {
   site: type.singleton({
     title: "title",
     fields: {
-      title: f.text({ required: true }),
-      tagline: f.text(),
-      timezone: f.text(),
+      title: f.text({ required: true, label: "Site name" }),
+      tagline: f.text({ help: "What the site is about, in a few words." }),
       logo: f.media({ accept: ["image/*"] }),
+      icon: f.media({
+        accept: ["image/*"],
+        label: "Browser icon",
+        help: "The small picture on a browser tab. Use a square one, at least 48 by 48 pixels.",
+      }),
+      timezone: f.text({
+        ...dates,
+        format: "timeZone",
+        label: "Time zone",
+        help: "Decides the day shown on a post, and when scheduled posts go live.",
+      }),
+      dateStyle: f.enum(dateStyles, { ...dates, label: "How dates look" }),
+      homePage: f.reference("page", {
+        group: "Home page",
+        label: "Show this page first",
+        help: "Leave empty for the theme's own home page. If you choose one, your posts are listed where their addresses start, such as /blog.",
+      }),
+      homeTitle: f.text({
+        ...seo,
+        label: "Title of the home page in search results",
+        help: "Leave empty to use the site's name and tagline.",
+      }),
+      homeDescription: f.text({
+        ...seo,
+        multiline: true,
+        label: "Description of the home page in search results",
+        help: "One or two sentences, about 150 letters. Leave empty to use the tagline.",
+      }),
+      shareImage: f.media({
+        ...seo,
+        accept: ["image/*"],
+        label: "Picture for shared links",
+        help: "Shown when someone shares a page that has no cover. 1200 by 630 pixels works best.",
+      }),
+      hideFromSearch: f.boolean({
+        ...seo,
+        label: "Ask search engines not to list this site",
+        help: "For a site that isn't ready yet. Anyone with the address can still open it.",
+      }),
     },
   }),
 };

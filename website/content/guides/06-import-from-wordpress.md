@@ -21,11 +21,14 @@ npx contentflurry import https://example.com --drafts
 
 - Posts, pages, categories and tags, with their dates and addresses.
 - Images, in every size WordPress made, stored in your site.
+- The site's name, tagline, logo, browser icon, time zone and main menu, if you haven't set your own. Every post shows the same day as before.
 - Formatting, turned into structured content: headings, lists, quotes, tables, video embeds and footnotes.
 - Sound and video players, question-and-answer boxes, definition lists, and tables with merged cells or pictures. These are kept as **HTML blocks**. Files they play still load from the old site, so copy those before you switch it off.
 - Old addresses. A new site takes on your old pattern, so posts at `/articles/my-post` stay at `/articles/my-post`. Anything that does move redirects, including image addresses and links with a trailing slash. WordPress's feed and search addresses keep working too.
 
 Scripts, forms and hidden elements are left out, and the import report lists anything it couldn't bring across. You can run the import again: only what's new is added, and what's already here stays as it is.
+
+If the old site's clock was set as hours from UTC instead of a city, the report says so. Choose your city under **Settings → Site** to follow daylight saving.
 
 ## Check the result
 

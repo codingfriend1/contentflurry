@@ -11,7 +11,7 @@ Open **Content** in the admin to see your posts, pages, categories and any types
 Posts and pages open in a three-tab editor:
 
 - **Write**: the title and the body. The body is a visual editor with headings, lists, quotes, links, images, tables, embeds and footnotes. Press **Focus** next to the body to hide everything else.
-- **Details**: the address (slug), excerpt, cover image, categories, tags and any other fields.
+- **Details**: the address (slug; type any words and they're made into a valid one), excerpt, cover image, categories, tags and any other fields.
 - **Publish**: the status, publishing now or on a schedule, and the version history.
 
 Prefer Markdown? Choose **Edit as Markdown instead** under the body.
@@ -32,7 +32,13 @@ Everyone who works on your site can see every image in the library, including on
 
 ## Publish or schedule
 
-**Publish** makes the draft live. **Schedule** picks a date and time to publish it, in your own time zone. If you edit a scheduled item before then, your changes go live with it. If someone without publishing rights (like Claude, by default) edits it, the schedule is cancelled, so nothing goes live unreviewed.
+**Publish** makes the draft live. **Schedule** picks a date and time to publish it, in your site's time zone (**Settings → Site**). If you edit a scheduled item before then, your changes go live with it. If someone without publishing rights (like Claude, by default) edits it, the schedule is cancelled, so nothing goes live unreviewed.
+
+## Search engines
+
+Under **Details → Search engines** you can give a post or page its own title and description for search results, or ask search engines not to list it. That also takes it out of your sitemap. Leave these empty and your site uses the page's title and its excerpt or first lines.
+
+Hiding a page only asks search engines to leave it out. Anyone with the address can still open it. To keep a page private, use [members](/guides/members) or leave it as a draft.
 
 ## Versions
 

@@ -70,6 +70,96 @@ describe("public-site basics", () => {
     expect(renderer.feedItems().map((i) => i.title)).toEqual(["Grace <today>"]);
   });
 
+  it("shows dates in the site's time zone and style", async () => {
+    const { app, broker } = await site();
+    const info = broker.query(owner, "site", { limit: 1 })[0] as { id: string };
+    const set = (data: Record<string, unknown>) => {
+      const now = broker.get(owner, info.id);
+      broker.updateDraft(owner, info.id, data, { baseVersionId: now.versionId });
+      broker.publish(owner, info.id);
+    };
+    const late = broker.createDraft(owner, "post", {
+      title: "Late",
+      slug: "late",
+      publishedAt: "2024-03-05T02:00:00.000Z",
+    });
+    broker.publish(owner, late.id);
+    const page = async () => (await app.request("http://localhost/blog/late")).text();
+    expect(await page()).toContain(">March 5, 2024<");
+    set({ timezone: "America/Chicago" });
+    expect(await page()).toContain(">March 4, 2024<");
+    set({ dateStyle: "31 Dec 2026" });
+    expect(await page()).toContain(">4 Mar 2024<");
+    expect(() => set({ timezone: "Central" })).toThrow(/time zone/);
+  });
+
+  it("uses the owner's own titles, icon and share picture, and keeps hidden pages out", async () => {
+    const { app, broker } = await site();
+    const text = async (path: string) => (await app.request(`http://localhost${path}`)).text();
+    const post = broker.bySlug(owner, "post", "grace") as { id: string; versionId: string };
+    broker.updateDraft(
+      owner,
+      post.id,
+      { searchTitle: "What is <grace>?", searchDescription: "Short answer.", hideFromSearch: true },
+      { baseVersionId: post.versionId },
+    );
+    broker.publish(owner, post.id);
+    const page = await text("/blog/grace");
+    expect(page).toContain("<title>What is &lt;grace&gt;?</title>");
+    expect(page.match(/<title/g)).toHaveLength(1);
+    expect(page).toContain('content="Short answer."');
+    expect(page).toContain('<meta name="robots" content="noindex">');
+    expect(await text("/sitemap.xml")).not.toContain("/blog/grace");
+    expect(await text("/")).not.toContain("noindex");
+
+    const info = broker.query(owner, "site", { limit: 1 })[0] as { id: string; versionId: string };
+    const picture = broker.addMedia(owner, {
+      filename: "icon.png",
+      bytes: Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 4]),
+    });
+    broker.updateDraft(
+      owner,
+      info.id,
+      { icon: picture.id, shareImage: picture.id, homeTitle: "Home & more", hideFromSearch: true },
+      { baseVersionId: info.versionId },
+    );
+    broker.publish(owner, info.id);
+    const home = await text("/");
+    expect(home).toContain("<title>Home &amp; more</title>");
+    expect(home).toContain(`<link rel="icon" href="${picture.url}">`);
+    expect(home).toContain(`<meta property="og:image" content="http://localhost${picture.url}">`);
+    expect(home).toContain('<meta name="robots" content="noindex">');
+    expect(await text("/sitemap.xml")).not.toContain("<loc>");
+    // Search engines have to be able to open a page to see that it asks not to be listed.
+    expect(await text("/robots.txt")).toContain("Allow: /");
+  });
+
+  it("shows a chosen page first, and lists posts where their addresses start", async () => {
+    const { app, broker } = await site();
+    const get = (path: string) => app.request(`http://localhost${path}`);
+    expect((await get("/blog")).status).toBe(404);
+    const page = broker.createDraft(owner, "page", { title: "Welcome in", slug: "welcome" });
+    const info = broker.query(owner, "site", { limit: 1 })[0] as { id: string; versionId: string };
+    broker.updateDraft(owner, info.id, { homePage: page.id }, { baseVersionId: info.versionId });
+    broker.publish(owner, info.id);
+    // Until that page is live, the theme's home page stays.
+    expect(await (await get("/")).text()).toContain("/blog/grace");
+    broker.publish(owner, page.id);
+    const home = await (await get("/")).text();
+    expect(home).toContain("Welcome in</h1>");
+    expect(home).toContain('<link rel="canonical" href="http://localhost/">');
+    expect((await get("/welcome")).headers.get("location")).toBe("/");
+    expect(await (await get("/blog")).text()).toContain("/blog/grace");
+    const map = await (await get("/sitemap.xml")).text();
+    expect(map).toContain("<loc>http://localhost/blog</loc>");
+    expect(map).not.toContain("/welcome");
+    // Anything else the owner puts at that address wins.
+    broker.publish(owner, broker.createDraft(owner, "page", { title: "Mine", slug: "blog" }).id);
+    expect(await (await get("/blog")).text()).toContain("Mine</h1>");
+    broker.unpublish(owner, page.id);
+    expect((await get("/")).status).toBe(200);
+  });
+
   it("serves a sitemap, an RSS feed and robots.txt, without drafts", async () => {
     const { app } = await site();
     const map = await (await app.request("http://localhost/sitemap.xml")).text();

@@ -34,6 +34,14 @@ export {
 export { fromPlainFields, toPlainFields } from "./content/plain-fields.ts";
 export { ftsQuery, matchEnd, matchStart, textOf } from "./content/search.ts";
 export {
+  fromZoned,
+  isTimeZone,
+  timeZones,
+  toZoned,
+  zoneChanges,
+  zoneOffset,
+} from "./content/time-zones.ts";
+export {
   type ApiKey,
   endedKeyDays,
   keyIdPrefix,

@@ -298,7 +298,7 @@ describe("email in the admin", () => {
     const page = await s.post("/admin/people/invite", invite);
     expect(page.text).toContain("We emailed the link to sam@there.example");
     const link = s.sent[1]?.link?.url ?? "";
-    expect(link).toMatch(/\/admin\/invite\/\w/);
+    expect(link).toMatch(/\/admin\/invite\/[\w-]/);
     expect(page.text).toContain(link);
     expect((await s.app.request(new URL(link).pathname)).status).toBe(200);
 
