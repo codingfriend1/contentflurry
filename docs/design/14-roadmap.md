@@ -122,6 +122,17 @@ The site keeps as little personal data as it can while keeping the safeguards ab
 
 **Accept when:** an exported file contains everything the database holds about that person and nothing about anyone else; after an erase, a search of the database and backups made afterwards finds neither the email nor the name, nor (when deletion was chosen) any of their documents; the Privacy page's list matches the database schema (a test fails if a new personal field appears without a stated purpose and lifetime).
 
+## Once most features are in: tests, then a cleanup
+
+In this order, so the tests catch anything the cleanup breaks.
+
+1. **A thorough test suite.** Tests for everything people rely on, including what today's suites leave out: [13-quality.md](13-quality.md) lists those.
+2. **A major refactor.** Better organized, less repetition and fewer lines, easier to read and maintain. The largest files, the admin and the data broker, are split by area. Nothing changes for the people using a site, or for existing themes and plugins.
+
+**Accept when:** the full suite passes before and after the refactor, with no test loosened to get there.
+
+**An idea, not decided:** Vue for themes and plugins, beside today's TSX themes and plain TypeScript plugins.
+
 ## Phase 2 (after MVP)
 
 Real-time collaboration (Yjs) and suggestion mode; change sets; comments; form builder; translation UI; Postgres adapter and multi-node; edge holes and segment variation at the CDN; plugin registry with signing, provenance and permission display; custom plugin admin UI in sandboxed iframes; visual schema editor and managed schema mode; built-in AI assistance (bring your own provider); board and calendar views; client mode and white-labeling; single binary; semantic search; privacy-respecting analytics; WordPress REST import and agent-assisted plugin porting.
