@@ -120,6 +120,19 @@ Editorial shows one way to offer them. Each color set in its `theme.json` also h
 
 Put older articles in a `<details>` with "Show more articles" as its `<summary>`, as Editorial's `components/Card.tsx` does. It needs no script, works in an exported site, and pictures with `loading="lazy"` wait until it's opened.
 
+### Blocks people add while writing
+
+`RichText` draws every block in the editor, so there's nothing to add to your layouts. Give these classes a look in `styles.css`:
+
+| Class | What it is |
+|---|---|
+| `.callout`, `.callout-tip`, `.callout-warning` | A box. The last two start with `.callout-label`, which says "Tip" or "Warning" |
+| `.banner` | Usually a heading, a sentence and a button |
+| `.features` and `.feature` | The row, and each one in it |
+| `.button` | The link in a button, inside `.button-row` |
+
+Without styles they still read well: a callout is plain text and a button is a link.
+
 ### Places for plugins
 
 Put a `<Slot>` wherever plugins may show. The owner chooses what goes in each under **Design → Plugin places**.

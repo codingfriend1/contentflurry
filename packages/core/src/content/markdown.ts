@@ -5,7 +5,7 @@ import { blockHtml } from "./html-blocks.ts";
 // Agents and the simple admin editor write Markdown; content is stored as ProseMirror JSON (invariant 7).
 // Node types: doc, paragraph, heading, bulletList, orderedList, listItem, blockquote, codeBlock,
 // horizontalRule, image, embed, table, tableRow, tableHeader, tableCell, footnotes, footnote,
-// legacyHtml; inline: text, hardBreak, footnoteRef.
+// legacyHtml, callout, banner, features, feature, button; inline: text, hardBreak, footnoteRef.
 
 export interface PMMark {
   type: string;
@@ -28,6 +28,59 @@ const htmlFence = "html-block";
 // HTML is off: raw HTML in Markdown is shown as text, never stored as markup. The one exception is a
 // fenced `html-block`, which takes a permission to add and is cleaned whenever it's drawn.
 const md = new MarkdownIt({ html: false, linkify: true, breaks: false }).use(footnotePlugin);
+
+/** Blocks made of other blocks, written between `::: callout` and `:::` (D-123). */
+const sections = /^(:{3,})[ \t]*(callout|banner|features)(?:[ \t]+(tip|warning))?[ \t]*$/;
+
+// Not a library: a line of colons closes the nearest one opened with as many, so blocks can be nested
+// and a code sample full of colons can't end one early. One that's never closed stays plain text.
+md.block.ruler.before(
+  "fence",
+  "section",
+  (state, startLine, endLine, silent) => {
+    const lineAt = (n: number) =>
+      state.src.slice((state.bMarks[n] ?? 0) + (state.tShift[n] ?? 0), state.eMarks[n]);
+    if ((state.sCount[startLine] ?? 0) - state.blkIndent >= 4) return false;
+    const open = sections.exec(lineAt(startLine));
+    if (!open) return false;
+    const [, colons = "", name = "", tone] = open;
+    // Lines already known to open something that's never closed, so a text full of them isn't read
+    // to the end again for each one.
+    const env = state.env as { unclosed?: Set<string> };
+    env.unclosed ??= new Set();
+    if (env.unclosed.has(`${startLine}-${endLine}`)) return false;
+    const opened = [startLine];
+    let end = startLine;
+    while (opened.length && ++end < endLine) {
+      const line = lineAt(end).trimEnd();
+      if (line && (state.sCount[end] ?? 0) < state.blkIndent) break;
+      if (line === colons) opened.pop();
+      else if (sections.exec(line)?.[1] === colons) opened.push(end);
+    }
+    if (opened.length) {
+      for (const line of opened) env.unclosed.add(`${line}-${endLine}`);
+      return false;
+    }
+    if (silent) return true;
+    const { parentType, lineMax } = state;
+    state.lineMax = end;
+    const token = state.push("section_open", "div", 1);
+    token.info = name;
+    token.block = true;
+    token.map = [startLine, end];
+    if (name === "callout" && tone) token.attrSet("tone", tone);
+    state.md.block.tokenize(state, startLine + 1, end);
+    state.push("section_close", "div", -1);
+    state.parentType = parentType;
+    state.lineMax = lineMax;
+    state.line = end + 1;
+    return true;
+  },
+  { alt: ["paragraph", "reference", "blockquote", "list"] },
+);
+
+/** Written after a link alone on its line to make it a button. */
+const buttonMark = "{.button}";
 
 /** Outermost first. Keeping one order makes equal content compare equal, whatever its source. */
 const markOrder = ["link", "bold", "italic", "strike", "underline", "code"];
@@ -123,6 +176,10 @@ const blockOpen: Record<string, (t: Token) => PMNode> = {
       : { type: "orderedList", attrs: { start }, content: [] };
   },
   list_item_open: () => ({ type: "listItem", content: [] }),
+  section_open: (t) => {
+    const tone = t.attrGet("tone");
+    return { type: t.info, ...(tone ? { attrs: { tone } } : {}), content: [] };
+  },
   blockquote_open: () => ({ type: "blockquote", content: [] }),
   table_open: () => ({ type: "table", content: [] }),
   tr_open: () => ({ type: "tableRow", content: [] }),
@@ -222,6 +279,11 @@ export function markdownToDoc(markdown: string): PMNode {
         parent.type = "image";
         parent.attrs = kids[0].attrs ?? {};
         delete parent.content;
+      } else if (parent.type === "paragraph" && buttonOf(t.content, kids)) {
+        const button = buttonOf(t.content, kids) as PMNode;
+        parent.type = "button";
+        if (button.attrs) parent.attrs = button.attrs;
+        parent.content = button.content ?? [];
       } else if (parent.type === "paragraph" && isEmbedLink(kids)) {
         // A video link alone on its line becomes an embedded player.
         parent.type = "embed";
@@ -248,10 +310,38 @@ export function markdownToDoc(markdown: string): PMNode {
     if (n.type === "listItem" && n.content?.some((c) => c.type === "text")) {
       n.content = [{ type: "paragraph", content: n.content }];
     }
+    if (n.type === "features") n.content = featuresOf(n.content ?? []);
     n.content?.forEach(fix);
   };
   fix(root);
   return root;
+}
+
+/** Each heading in a row of features starts the next one. */
+function featuresOf(blocks: PMNode[]): PMNode[] {
+  const out: PMNode[] = [];
+  for (const block of blocks) {
+    if (block.type === "heading" || !out.length) out.push({ type: "feature", content: [] });
+    out.at(-1)?.content?.push(block);
+  }
+  return out;
+}
+
+/** `[Read more](/about){.button}`. `source` is as it was typed, where an escaped `\{` still shows. */
+function buttonOf(source: string, kids: PMNode[]): PMNode | null {
+  if (!/\)\{\.button\}\s*$/.test(source)) return null;
+  const label = kids.slice(0, -1);
+  const linkOf = (n?: PMNode) => n?.marks?.find((m) => m.type === "link")?.attrs?.href;
+  const empty = /^\[\]\(([^()\s]*)\)\{\.button\}\s*$/.exec(source);
+  const href = empty ? empty[1] : linkOf(label[0]);
+  if (kids.at(-1)?.text !== buttonMark || typeof href !== "string") return null;
+  if (label.some((n) => n.type !== "text" || linkOf(n) !== href)) return null;
+  const text = label.map((n) => n.text ?? "").join("");
+  return {
+    type: "button",
+    ...(href ? { attrs: { href } } : {}),
+    content: text ? [{ type: "text", text }] : [],
+  };
 }
 
 function isEmbedLink(kids: PMNode[]): boolean {
@@ -274,7 +364,7 @@ function escapeLineStarts(text: string): string {
   return text
     .split("\n")
     .map((line) =>
-      line.replace(/^(\s*)([#>+=-])/, "$1\\$2").replace(/^(\s*)(\d+)([.)])/, "$1$2\\$3"),
+      line.replace(/^(\s*)([#>+=-]|:::)/, "$1\\$2").replace(/^(\s*)(\d+)([.)])/, "$1$2\\$3"),
     )
     .join("\n");
 }
@@ -340,6 +430,8 @@ function leafToMarkdown(n: PMNode): string {
   }
 }
 
+const textOf = (n: PMNode): string => n.text ?? (n.content ?? []).map(textOf).join("");
+
 function indent(text: string, first: string, rest: string): string {
   return text
     .split("\n")
@@ -354,7 +446,10 @@ function blocksToMarkdown(nodes: PMNode[] = []): string {
 function blockToMarkdown(n: PMNode): string {
   switch (n.type) {
     case "paragraph":
-      return escapeLineStarts(inlineToMarkdown(n.content));
+      return escapeLineStarts(inlineToMarkdown(n.content)).replace(
+        /\)\{(?=\.button\}\s*$)/,
+        ")\\{",
+      );
     case "heading":
       return `${"#".repeat(Number(n.attrs?.level ?? 2))} ${inlineToMarkdown(n.content)}`;
     case "bulletList":
@@ -366,6 +461,22 @@ function blockToMarkdown(n: PMNode): string {
           return indent(blocksToMarkdown(li.content), marker, " ".repeat(marker.length));
         })
         .join("\n");
+    }
+    case "callout":
+    case "banner":
+    case "features": {
+      const blocks =
+        n.type === "features" ? (n.content ?? []).flatMap((f) => f.content ?? []) : n.content;
+      const inner = blocksToMarkdown(blocks);
+      // Longer than any run of colons inside, so nothing in it can close it early.
+      const longest = Math.max(2, ...[...inner.matchAll(/:+/g)].map((m) => m[0].length));
+      const colons = ":".repeat(longest + 1);
+      const tone = n.type === "callout" && n.attrs?.tone ? ` ${String(n.attrs.tone)}` : "";
+      return `${colons} ${n.type}${tone}\n${inner}\n${colons}`;
+    }
+    case "button": {
+      const href = String(n.attrs?.href ?? "").replace(/[()\s]/g, encodeURIComponent);
+      return `[${escapeText(textOf(n).trim())}](${href})${buttonMark}`;
     }
     case "blockquote":
       return blocksToMarkdown(n.content)

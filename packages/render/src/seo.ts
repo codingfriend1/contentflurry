@@ -39,7 +39,7 @@ export function plainText(value: unknown, max = 300): string {
     }
     if (Array.isArray(n.content)) {
       for (const child of n.content) walk(child);
-      if (n.type === "paragraph" || n.type === "heading") parts.push(" ");
+      if (n.type === "paragraph" || n.type === "heading" || n.type === "button") parts.push(" ");
     }
   };
   if (typeof value === "string") parts.push(value);

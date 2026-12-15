@@ -229,9 +229,31 @@ main:has(.compare) { max-width:none; }
 ul.plain { list-style:none; padding:0; }
 ul.plain li { padding:.4rem 0; border-top:1px solid var(--line); }
 pre { overflow:auto; max-height:70vh; padding:.75rem; background:var(--line); border-radius:6px; font-size:.85rem; }
-.rt-toolbar { display:flex; flex-wrap:wrap; gap:.25rem; padding:.35rem; border:1px solid var(--line); border-bottom:0; border-radius:8px 8px 0 0; position:sticky; top:0; background:var(--card); z-index:1; }
+/* Both bars stay in view under the page's own bar, whose height the editor's script measures. */
+.rt-bars { position:sticky; top:var(--writer-bar, 0); z-index:5; }
+.rt-toolbar { display:flex; flex-wrap:wrap; gap:.25rem; padding:.35rem; border:1px solid var(--line); border-bottom:0; border-radius:8px 8px 0 0; background:var(--card); }
 .rt-toolbar button { padding:.25rem .6rem; font-size:.9rem; }
-.rt-toolbar button[aria-pressed="true"] { background:var(--accent); color:#fff; border-color:var(--accent); }
+.rt-toolbar button[aria-pressed="true"] { background:var(--accent); color:var(--accent-text); border-color:var(--accent); }
+.rt-section { display:flex; flex-wrap:wrap; align-items:center; gap:.35rem .5rem; padding:.35rem .6rem; border:1px solid var(--line); border-bottom:0; background:var(--accent-soft); font-size:.9rem; }
+.rt-section[hidden] { display:none; }
+.rt-section strong { margin-right:.3rem; }
+.rt-section button { padding:.2rem .6rem; min-height:2rem; font-size:.9rem; }
+.rt-section button[aria-pressed="true"] { background:var(--accent); color:var(--accent-text); border-color:var(--accent); }
+.rt-section input { flex:1 1 12rem; max-width:24rem; min-height:2rem; padding:.2rem .6rem; }
+.rt-problem { flex-basis:100%; color:var(--warn); }
+.rt-problem:empty { display:none; }
+.rt-content .cf-callout, .rt-content .cf-banner { margin:1.2rem 0; padding:.6rem 1rem; border-radius:8px; background:var(--card); }
+.rt-content .cf-banner { text-align:center; }
+.rt-content .cf-callout { border-left:4px solid var(--line-strong); }
+.rt-content .cf-callout[data-tone] { border-left-color:var(--accent); }
+.rt-content .cf-callout[data-tone="warning"] { border-left-color:var(--warn); }
+.rt-content .cf-callout[data-tone]::before { display:block; font-weight:650; font-size:.9rem; content:"Tip"; }
+.rt-content .cf-callout[data-tone="warning"]::before { content:"Warning"; }
+.rt-content .cf-features { display:grid; grid-template-columns:repeat(auto-fit, minmax(11rem, 1fr)); gap:.75rem; margin:1.2rem 0; }
+.rt-content .cf-feature { padding:.6rem .9rem; border:1px dashed var(--line-strong); border-radius:8px; }
+.rt-content .cf-feature > :first-child, .rt-content .cf-banner > :first-child, .rt-content .cf-callout > :first-child { margin-top:.2rem; }
+.rt-content .cf-button { margin:.8rem 0; }
+.rt-content .cf-button span { display:inline-block; min-width:6rem; min-height:1.6em; padding:.35rem 1rem; border-radius:8px; background:var(--accent); color:var(--accent-text); font-weight:600; }
 .rt-surface { border:1px solid var(--line); border-radius:0 0 8px 8px; }
 .ProseMirror { position:relative; white-space:pre-wrap; word-wrap:break-word; font-variant-ligatures:none; }
 .ProseMirror [contenteditable="false"] { white-space:normal; }
@@ -411,7 +433,7 @@ body:has(#focus:checked) .editor .main-fields { grid-column:1; grid-row:auto; ba
 body:has(#focus:checked) .rich .field-head { position:sticky; top:0; z-index:6; justify-content:flex-end; padding:.5rem 0; background:var(--bg); }
 body:has(#focus:checked) .focus-exit, body:has(#focus:checked) .focus-save { display:inline-flex; }
 body:has(#focus:checked) .rich .field-head { gap:.5rem; }
-body:has(#focus:checked) .rt-toolbar { top:3rem; }
+body:has(#focus:checked) .rt-bars { top:3rem; }
 body:has(#focus:checked) .rt-content { font-size:1.12rem; line-height:1.75; min-height:75vh; }
 /* Writing layout, after Ghost: a wide, calm column for the title, excerpt and text, a slim bar of
    plain buttons, and settings in a panel that slides in from the right. Checkbox, so no script. */
@@ -447,7 +469,6 @@ main:has(> .writer) { max-width:none; padding-top:0; }
 .url-line a, .url-line span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:550; }
 .writing .rich .field-head > label:first-child { color:var(--muted); font-size:.85rem; font-weight:600; }
 .writing .rt-content { font-size:1.1rem; line-height:1.75; min-height:60vh; }
-.writing .rt-toolbar { top:3.6rem; }
 .field-group { margin:1.8rem 0 .9rem; padding-top:1.4rem; border-top:1px solid var(--line); font-size:1.05rem; }
 .checks { list-style:none; margin:0; padding:0; border:1px solid var(--line); border-radius:8px; }
 .checks > li { display:flex; flex-wrap:wrap; align-items:center; gap:.6rem 1rem; padding:.85rem 1rem; }
@@ -469,7 +490,6 @@ main:has(> .writer) { max-width:none; padding-top:0; }
 .settings-section .field:last-child { margin-bottom:0; }
 .settings-section .stack { display:flex; flex-direction:column; gap:.6rem; align-items:flex-start; }
 body:has(#focus:checked) .writer-bar, body:has(#focus:checked) .title-input, body:has(#focus:checked) .sr-only { display:none; }
-body:has(#focus:checked) .writing .rt-toolbar { top:3rem; }
 @media (max-width: 50rem) {
   .writer-bar { margin:0 -.9rem 1.1rem; padding:.6rem .9rem; }
   .writer-bar-inner { grid-template-columns:auto 1fr; grid-template-areas:"back actions" "tabs tabs"; }
@@ -484,7 +504,6 @@ body:has(#focus:checked) .writing .rt-toolbar { top:3rem; }
      page wider than the screen. Phone fields are 16px or more, and nothing may scroll sideways. */
   input:not([type=checkbox]):not([type=radio]):not([type=color]), textarea, select, .rt-content { font-size:max(16px, 1em); }
   body { overflow-x:clip; }
-  .writing .rt-toolbar { top:0; }
   body:has(.writer) .bar { position:static; }
 }
 /* Phones: writing comes first. No tab bar on edit pages, a toolbar that stays at the top while
@@ -497,7 +516,7 @@ body:has(#focus:checked) .writing .rt-toolbar { top:3rem; }
   .editor .card { padding:.9rem .8rem; border-radius:12px; }
   .main-fields .field:first-child input { font-size:1.1rem; }
   .main-fields textarea { field-sizing:content; min-height:4.5rem; }
-  .rt-toolbar { flex-wrap:nowrap; overflow-x:auto; gap:.45rem; padding:.45rem; top:0; z-index:5; scrollbar-width:none; }
+  .rt-toolbar { flex-wrap:nowrap; overflow-x:auto; gap:.45rem; padding:.45rem; scrollbar-width:none; }
   .rt-toolbar button { min-width:2.75rem; min-height:2.75rem; padding:.3rem .7rem; font-size:1rem; flex:none; }
   .rt-content { padding:.8rem .7rem; font-size:17px; min-height:60vh; }
   .editor .form-actions { flex-direction:column; gap:.75rem; }

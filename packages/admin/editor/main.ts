@@ -2,6 +2,7 @@ import { Editor } from "@tiptap/core";
 import { extensions } from "./extensions.ts";
 import { fitsEditor } from "./fits.ts";
 import { normalizeDoc } from "./normalize.ts";
+import { sectionBar } from "./sections.ts";
 import { attachSlashMenu, slashItems } from "./slash.ts";
 import "./autosave.ts";
 
@@ -82,9 +83,30 @@ const tools: Tool[] = [
     title: "Add an image from your library",
     run: (e) => pickImage(e),
   },
+  {
+    label: "+ Block",
+    title: "Add a block, such as a callout, a button or a table",
+    run: (e) => addBlock(e),
+  },
   { label: "↶", title: "Undo", run: (e) => e.chain().focus().undo().run() },
   { label: "↷", title: "Redo", run: (e) => e.chain().focus().redo().run() },
 ];
+
+/** Opens the list of blocks on an empty line, the way typing "/" there does. */
+function addBlock(editor: Editor): void {
+  const { $from } = editor.state.selection;
+  const line = $from.parent;
+  if (line.type.name === "paragraph" && !line.content.size)
+    editor.chain().focus().insertContent("/").run();
+  else {
+    const after = $from.depth ? $from.after() : editor.state.doc.content.size;
+    editor
+      .chain()
+      .insertContentAt(after, { type: "paragraph", content: [{ type: "text", text: "/" }] })
+      .focus(after + 2)
+      .run();
+  }
+}
 
 // The chooser is in the admin's page script (client/chooser.ts), shared with image fields. Picking
 // one adds it where the cursor is, with its description and caption.
@@ -159,6 +181,7 @@ function mount(box: HTMLTextAreaElement): void {
     b.addEventListener("click", () => t.run(editor));
     toolbar.append(b);
   }
+  const bar = sectionBar(editor);
   editor.on("transaction", sync);
   sync();
   attachSlashMenu(editor, surface, slashItems(pickImage));
@@ -167,8 +190,17 @@ function mount(box: HTMLTextAreaElement): void {
   box.removeAttribute("name");
   box.hidden = true;
   field?.querySelector(".md-help")?.setAttribute("hidden", "");
-  box.after(toolbar, surface, value);
+  const bars = document.createElement("div");
+  bars.className = "rt-bars";
+  bars.append(toolbar, bar);
+  box.after(bars, surface, value);
 }
 
 for (const box of document.querySelectorAll<HTMLTextAreaElement>("textarea[data-rich-json]"))
   mount(box);
+
+const writerBar = document.querySelector<HTMLElement>(".writer-bar");
+if (writerBar)
+  new ResizeObserver(() =>
+    document.documentElement.style.setProperty("--writer-bar", `${writerBar.offsetHeight}px`),
+  ).observe(writerBar);

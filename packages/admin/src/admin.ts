@@ -5310,7 +5310,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       ).length;
       const headings = checks.filter((k) => k.what === "heading").length;
       return html`<ul class="fixes">
-        ${checks.map((k) => (k.what === "link" ? html`<li>“${k.text || k.href}” links to <span class="mono">${k.href}</span>, ${k.leads === "draft" ? "which isn't published" : "which doesn't exist"}</li>` : ""))}
+        ${checks.map((k) => (k.what === "link" ? html`<li>“${k.text || k.href}” links to <span class="mono">${k.href}</span>, ${k.leads === "draft" ? "which isn't published" : "which doesn't exist"}</li>` : k.what === "button" ? html`<li>${k.text ? `The button “${k.text}”` : "A button"} has no address</li>` : ""))}
         ${pictures ? html`<li>${pictures === 1 ? "A picture has" : `${pictures} pictures have`} no description</li>` : ""}
         ${headings ? html`<li>${headings === 1 ? "A heading skips" : `${headings} headings skip`} a level</li>` : ""}
       </ul>`;
@@ -8309,6 +8309,12 @@ ${accessPreview("What they'll be able to do", start)}
             `It's level ${k.level}${k.after === 1 ? " and comes first" : ` right after level ${k.after}`}. People who use screen readers find their way by headings. Make it level ${k.after + 1}.`,
             go("write", "Go to the text"),
           );
+        case "button":
+          return item(
+            k.text ? `The button “${k.text}” has no address` : "A button has no address",
+            "Visitors don't see it until it goes somewhere. Click it in the text and fill in the address above.",
+            go("write", "Go to the text"),
+          );
         case "long-title":
           return item(
             "The title is long",
@@ -8739,7 +8745,7 @@ ${accessPreview("What they'll be able to do", start)}
         }<textarea id="${id}" name="${name}" rows="18" class="mono" ${
           visual ? html`data-rich-json="${JSON.stringify(value ?? null)}"` : ""
         }>${docToMarkdown(value)}</textarea>
-          <p class="muted md-help">Write in Markdown: **bold**, *italic*, ## heading, - list, [link](https://…), footnotes[^1]. A YouTube link alone on its line shows the video.</p>
+          <p class="muted md-help">Write in Markdown: **bold**, *italic*, ## heading, - list, [link](https://…), footnotes[^1]. A YouTube link alone on its line shows the video. For a callout, banner or row of features, see <a href="https://contentflurry.com/guides/writing-and-publishing#blocks" target="_blank" rel="noopener">the guide</a>.</p>
           <p class="muted">${
             visual
               ? html`<a href="?markdown">Edit as Markdown instead</a> (save first: unsaved changes are lost)`

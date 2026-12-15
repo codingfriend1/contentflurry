@@ -97,6 +97,69 @@ describe("writing", () => {
       .toContain("Second frost");
   });
 
+  it("adds a callout, a row of features, and a banner with a button", async () => {
+    const page = await (await s.signedIn()).newPage();
+    const keys = page.keyboard;
+    const bar = (name: string) => page.getByRole("group", { name });
+    await page.goto("/admin/new/post");
+    await page.getByLabel("Title", { exact: true }).fill("Open day");
+    await page.getByRole("textbox", { name: "Body" }).click();
+
+    await page.getByRole("button", { name: "+ Block" }).click();
+    await page.getByRole("option", { name: /^Callout/ }).waitFor();
+    await keys.type("callout");
+    await keys.press("Enter");
+    await keys.type("Bring boots.");
+    await bar("Callout").getByRole("button", { name: "Tip" }).click();
+    await page.locator(".ProseMirror-focused").waitFor();
+    // Two Enters leave it, and the empty line goes with them.
+    await keys.press("Enter");
+    await keys.press("Enter");
+    await keys.type("/features");
+    await keys.press("Enter");
+    // Enter goes from title to text to the next one, and out after the last.
+    for (const name of ["Tours", "Cake", "Seeds"]) {
+      await keys.type(name);
+      await keys.press("Enter");
+      await keys.type(`About ${name}.`);
+      await keys.press("Enter");
+      await keys.press("Enter");
+    }
+    await keys.type("/banner");
+    await keys.press("Enter");
+    await keys.type("See you there");
+    await keys.press("Enter");
+    await keys.type("From nine to noon.");
+    await keys.press("ArrowDown");
+    await keys.type("Write to us");
+    const address = page.getByRole("textbox", { name: "Where the button goes" });
+    await page.getByText("Visitors don't see it until it has an address.").waitFor();
+    await address.fill("contact");
+    await page.getByText("Start with / for a page here").waitFor();
+    await address.fill("/contact");
+    await address.press("Enter");
+    await page.locator(".ProseMirror-focused").waitFor();
+    await keys.type("!");
+    await page.locator(".cf-feature").last().getByRole("heading").click();
+    await bar("Row of features").getByRole("button", { name: "Add one" }).click();
+    await page.locator(".ProseMirror-focused").waitFor();
+    await keys.type("Mistake");
+    await shot(page, "blocks-editor");
+    await bar("Row of features").getByRole("button", { name: "Remove this one" }).click();
+
+    await section(page, "Publish");
+    await page.getByRole("button", { name: "Publish now" }).click();
+    await page.getByText("Open day").first().waitFor();
+    const { text } = await visit("/blog/open-day");
+    expect(text).toContain(
+      '<div class="callout callout-tip" role="note"><p class="callout-label">Tip</p><p>Bring boots.</p></div>',
+    );
+    expect(text).toMatch(/<a class="button" href="\/contact">Write to us!<\/a>/);
+    expect(
+      [...text.matchAll(/<div class="feature"><h\d>(\w+)<\/h\d><p>([^<]+)/g)].map((m) => m[2]),
+    ).toEqual(["About Tours.", "About Cake.", "About Seeds."]);
+  });
+
   it("works with only a keyboard: find a post and change its title", async () => {
     await fill(s);
     const page = await (await s.signedIn()).newPage();

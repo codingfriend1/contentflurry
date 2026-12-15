@@ -222,7 +222,42 @@ export default definePlugin({
     email: "someone.with.a.rather.long.address@example.com",
     message: "Do you sell seeds?",
   });
-  publish("page", { title: "About", slug: "about", body: markdownToDoc("A page about **us**.") });
+  publish("page", {
+    title: "About",
+    slug: "about",
+    body: markdownToDoc(`A page about **us**.
+
+::: callout
+We're closed in January.
+:::
+
+::: callout tip
+Come early for the best tomatoes.
+:::
+
+::: callout warning
+The path is steep.
+:::
+
+::: features
+## Grown here
+Nothing travels further than a mile.
+
+## Picked today
+What you see was in the ground this morning.
+
+## Fairly priced
+The same for everyone.
+:::
+
+::: banner
+## Come and see
+
+We're open on Saturdays from nine to noon.
+
+[Write to us](/contact){.button}
+:::`),
+  });
   const post = publish("post", {
     title: "Planting garlic",
     slug: "planting-garlic",

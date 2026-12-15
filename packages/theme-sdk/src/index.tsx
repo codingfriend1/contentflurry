@@ -334,6 +334,45 @@ function renderNode(node: PMNode, key: number, state: RenderState): ComponentChi
         </li>
       );
     }
+    case "callout": {
+      // The word says what the color does, for people who can't see it.
+      const tone = a.tone === "tip" ? "Tip" : a.tone === "warning" ? "Warning" : null;
+      return (
+        <div key={key} class={`callout${tone ? ` callout-${a.tone}` : ""}`} role="note">
+          {tone ? <p class="callout-label">{tone}</p> : null}
+          {kids}
+        </div>
+      );
+    }
+    case "banner":
+      return (
+        <div key={key} class="banner">
+          {kids}
+        </div>
+      );
+    case "features":
+      return (
+        <div key={key} class="features">
+          {kids}
+        </div>
+      );
+    case "feature":
+      return (
+        <div key={key} class="feature">
+          {kids}
+        </div>
+      );
+    case "button": {
+      const href = safeHref(a.href);
+      // Nothing to press until it has both.
+      return href && textOf(node).trim() ? (
+        <p key={key} class="button-row">
+          <a class="button" href={href}>
+            {kids}
+          </a>
+        </p>
+      ) : null;
+    }
     case "legacyHtml":
       // Core cleans the HTML before a theme gets it; what was saved never reaches this far.
       return a.html ? (
@@ -368,7 +407,7 @@ export function plainText(value: unknown, max = Number.POSITIVE_INFINITY): strin
     if (n.text) parts.push(n.text);
     if (n.type === "legacyHtml") parts.push(`${String(n.attrs?.text ?? "")} `);
     for (const c of n.content ?? []) walk(c);
-    if (n.type === "paragraph" || n.type === "heading") parts.push(" ");
+    if (n.type === "paragraph" || n.type === "heading" || n.type === "button") parts.push(" ");
   };
   if (value && typeof value === "object") walk(value as PMNode);
   const text = parts.join("").replace(/\s+/g, " ").trim();

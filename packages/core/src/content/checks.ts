@@ -15,13 +15,15 @@ export type ContentCheck =
   | { what: "chosen-picture"; field: string; media: string }
   | { what: "link"; field: string; href: string; text: string; leads: "draft" | "nowhere" }
   | { what: "heading"; field: string; text: string; level: number; after: number }
+  /** A button without an address, which visitors don't see. */
+  | { what: "button"; field: string; text: string }
   | { what: "long-title"; length: number }
   | { what: "no-summary" }
   | { what: "no-cover"; field: string };
 
 /** Worth fixing, because it gets in a reader's way. The others only make a page do better. */
 export const gettingInTheWay = (check: ContentCheck) =>
-  ["picture", "chosen-picture", "link", "heading"].includes(check.what);
+  ["picture", "chosen-picture", "link", "button", "heading"].includes(check.what);
 
 /** Search engines cut titles at roughly this many letters. */
 const longTitle = 70;
@@ -72,6 +74,12 @@ export function checkContent(
               after: level,
             });
           level = next;
+        }
+        if (node.type === "button") {
+          const href = String(node.attrs?.href ?? "").trim();
+          const text = textOf(node).trim();
+          if (href) links.set(href, text);
+          else found.push({ what: "button", field, text });
         }
         for (const mark of node.marks ?? [])
           if (mark.type === "link") {
