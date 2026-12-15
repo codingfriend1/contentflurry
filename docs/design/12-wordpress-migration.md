@@ -1,5 +1,7 @@
 # 12 — Migrating from WordPress
 
+> **Where this stands (2026-12-15).** Built: importing through WordPress's public API (D-028), listed as Phase 2 below, because it needs only the site's address. It brings in posts, pages, categories, tags, the main menu and images, redirects old addresses, reports what it couldn't convert, and can be run again without making copies. HTML it doesn't understand keeps its text and loses its markup, rather than becoming a legacy block. Still to come: authors, export files (WXR), custom post types and fields, shortcodes, comments and SEO plugin data. Decisions: [decisions.md](../decisions.md).
+
 Most early users will arrive from WordPress. The importer is an MVP feature with measurable targets: a 1,000-post site in under 10 minutes, with at least 95% of posts needing no manual fixes.
 
 ## Inputs

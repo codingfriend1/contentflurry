@@ -1,5 +1,7 @@
 # 11 — Installation and operations
 
+> **Where this stands (2026-12-15).** Built: `npx create-contentflurry` (D-083), running on a Node host with `start` (D-045), start-up checks (D-056), the guided `deploy` (D-057), daily backups and restore (D-038), and readable or JSON logs (D-063). Still to come: Docker, `/health` and `/ready`, staging copies, updates from the admin, and off-site backups. Decisions: [decisions.md](../decisions.md).
+
 ## Installation paths (MVP)
 
 1. **`npx create-contentflurry my-site`**: asks three questions (site type: blog, business or portfolio; site name; whether to load sample content), writes the project, installs dependencies, and starts the dev server with the setup wizard open.
@@ -12,7 +14,9 @@ Single-binary distribution is a Phase 2 goal (see C14).
 
 ## Setup wizard
 
-First visit to a fresh site:
+> **Built:** the installer opens the admin already signed in, or `contentflurry setup-link` prints a one-time link on a server. The owner adds a passkey and gets started; there are no passwords and no separate wizard yet.
+
+The original design, on the first visit to a fresh site:
 1. Create the Owner account (passkey offered first, password as fallback).
 2. Site name, language, timezone (detected from the browser).
 3. Optional: import from WordPress (upload a WXR export).
@@ -79,6 +83,8 @@ Everything needed to move a site is the project directory plus `data/` (or a `co
 - **Phase 3:** read replicas of SQLite (libSQL/Turso-style replication) for edge reads; multi-tenant hosting.
 
 ## CLI reference (MVP)
+
+> **Commands today:** `doctor`, `dev`, `start`, `import`, `export`, `deploy`, `secret`, `setup-link` and `help`. Run `contentflurry help` for what each one does. Backups are made and restored in the admin. The table is the original plan; `export` and `import` mean something else today (D-028, D-042).
 
 | Command | Purpose |
 |---|---|

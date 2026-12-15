@@ -1,6 +1,6 @@
 # Build plan: Slice 2, "Ready to replace WordPress"
 
-Status: proposed, 2026-12-14.
+Status: complete. Kept as a record of the plan; [the roadmap](design/14-roadmap.md) has the current state.
 
 ## Goal
 

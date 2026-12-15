@@ -15,7 +15,7 @@ Most WordPress sites that get hacked are hacked through a plugin, because every 
 | An AI agent misled by text on a page | Drafts by default, its own limited permissions, content marked untrusted, activity log, rollback |
 | A visitor attacking forms | Same-site checks, rate limits, validation, plugin forms only on the site's own address |
 | Someone stealing a sign-in | Passkeys only (nothing to phish), hashed session tokens, `httpOnly` `SameSite=Strict` cookies |
-| An author injecting scripts | Structured rich text, escaping by default, raw HTML only with a special permission |
+| An author injecting scripts | Structured rich text, escaping by default, and raw HTML is never drawn |
 
 ## Sign-in
 
@@ -31,11 +31,11 @@ Most WordPress sites that get hacked are hacked through a plugin, because every 
 
 ## Permissions
 
-One permission system covers people, Claude and plugins, and every check happens in the broker. Roles go from Owner to Viewer. Claude's default permissions don't include publishing or deleting. Nobody can make someone an owner, and a restore can't bring back someone you removed.
+One permission system covers people, Claude, plugins and the keys you give other tools, and every check happens in the broker. The built-in roles go from Owner to Viewer, and [you can make your own](/guides/people-and-sign-in), down to single fields. A key or Claude can never do more than the person it works for. Claude's default permissions don't include publishing or deleting. Nobody can make someone an owner, and a restore can't bring back someone you removed.
 
 ## On the web
 
-- A strict Content Security Policy on the admin: no inline scripts, and scripts only on the few pages that need them (the editor and passkey pages).
+- A strict Content Security Policy on the admin: no inline scripts, and only scripts that come from your own site.
 - Form protection with signed tokens and same-site checks.
 - `nosniff`, a strict referrer policy, and no framing of the admin.
 - Rich text links only allow safe schemes (`http`, `https`, `mailto`, `tel`, relative).
@@ -43,7 +43,9 @@ One permission system covers people, Claude and plugins, and every check happens
 
 ## Outbound requests
 
-The WordPress importer only fetches public addresses. Every DNS answer and every redirect is checked against private and local network ranges, so an import can't be pointed at your own network.
+Your site contacts other addresses only when you ask it to: the WordPress importer, and any [webhooks](/guides/webhooks) you add. Both reach public addresses only. The importer checks the address, and every redirect, against private and local network ranges before each request. Webhooks check it as the connection is made, and don't follow redirects.
+
+Webhook messages are signed, go only over https, and say what happened and to which item, never what you wrote or who did it.
 
 ## Logs and audits
 
@@ -72,7 +74,7 @@ The secret part of an invite link is hidden, and people appear by id rather than
 
 ## Privacy
 
-No telemetry, no third-party requests, no cookies for visitors, and plugin data that holds personal details (like a subscriber list) is hidden from AI unless you grant it by name.
+No telemetry, no third-party requests unless you set up a webhook, no cookies for visitors, and plugin data that holds personal details (like a subscriber list) is hidden from AI unless you grant it by name.
 
 **Site health → Privacy** in the admin lists everything the site keeps about people, why, and for how long. The list is checked against the database on every change to ContentFlurry, so nothing personal can be added without being listed. Ended sign-ins, used links and old activity are deleted automatically. The same page can start a privacy notice for your visitors: a draft that matches your site, with the parts only you know left in square brackets.
 
@@ -83,6 +85,6 @@ We'd rather say what's missing than imply it's done:
 - A published security policy and private reporting channel
 - Encrypted backups and off-site backup storage
 - A tamper-evident (hash-chained) activity log
-- A sandbox-escape test suite run on every change, and a packaged, hardened production server
+- A wider set of sandbox-escape tests. The ones we have run on every change
 
 Until those land, ContentFlurry is for trying out, not for sites where a breach would hurt.

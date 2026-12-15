@@ -1,6 +1,6 @@
 # Build plan: Slice 4, "Writing without friction"
 
-Status: proposed. Follows [slice 3](build-plan-slice-3.md), which is complete.
+Status: complete, except the focal point. Kept as a record of the plan; [the roadmap](design/14-roadmap.md) has the current state.
 
 ## Goal
 

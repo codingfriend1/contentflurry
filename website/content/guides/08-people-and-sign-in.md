@@ -66,7 +66,7 @@ When several people do the same work, make a group under **People → Groups**. 
 
 ### Your own roles
 
-When someone needs something in between, go to **People → Roles** and choose **Make a role**. Start from nothing, or from a role that's close. Then make two choices for each kind of content (pages, posts, menus, and any types your site adds): how far they go, from seeing drafts to writing, publishing and deleting, and whose items it covers. Each step includes the ones before it. These choices cover every field, with no conditions. To open less than that, choose **Only some items or fields** in the same menu. If neither fits, choose **Set each one myself**. You can also let them upload images, manage redirects or use raw HTML blocks.
+When someone needs something in between, go to **People → Roles** and choose **Make a role**. Start from nothing, or from a role that's close. Then make two choices for each kind of content (pages, posts, menus, and any types your site adds): how far they go, from seeing drafts to writing, publishing and deleting, and whose items it covers. Each step includes the ones before it. These choices cover every field, with no conditions. To open less than that, choose **Only some items or fields** in the same menu. If neither fits, choose **Set each one myself**. You can also let them upload images, or manage redirects.
 
 **Shared with them** lets people work on an item together without opening up everyone's. Every kind of content has a **Shared with** field, under **Details** for posts and pages. Pick one or more people, and it's saved with the item. You can pick authors, contributors, and anyone whose own role has that choice for that kind of content, and the list says what it lets them do. Only the person who made the item, or someone who can write everyone's, can share it.
 
@@ -89,6 +89,8 @@ To give a broad choice as well, such as writing their own posts and also changin
 ### Outside tools
 
 Another app or script can read and write content with a key of its own. Make one under **People → Outside tools**. It stays inside the roles you choose, and can never do more than you can. See [the web API](/guides/web-api).
+
+The same page is where your site can tell a tool when something happens, such as a post going live. See [Webhooks](/guides/webhooks).
 
 ### New kinds of content
 

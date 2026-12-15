@@ -4,7 +4,9 @@ This file is for AI coding agents (and humans) working in this repository. Read 
 
 ## Project status
 
-**Building Slice 1.** The design documents in `docs/design/` are the specification. Work follows the vertical slice in [docs/build-plan-slice-1.md](docs/build-plan-slice-1.md), which cuts through the milestones in [docs/design/14-roadmap.md](docs/design/14-roadmap.md).
+Slices 1 to 4 and milestones M9 and M10 are built, and ContentFlurry is on npm. [The roadmap](docs/design/14-roadmap.md#where-things-stand-2026-12-15) shows what's done and what's next in each milestone. The design documents in `docs/design/` describe the whole intent, so each opens with what's built so far and what changed. The user guides live in `website/content/guides`.
+
+One gap to know about: the sanitizer for legacy HTML blocks (invariant 7) doesn't exist yet, so those blocks aren't drawn at all.
 
 ## Read in this order
 
@@ -54,10 +56,13 @@ pnpm i                 # install
 pnpm test              # unit + integration (Vitest)
 pnpm typecheck         # tsc, no emit
 pnpm lint              # Biome; `pnpm format` fixes formatting
-pnpm build             # typecheck for now; asset builds arrive with themes and the admin
+pnpm build             # the same as typecheck
+pnpm build:editor      # rebuild the admin's scripts after changing packages/admin/client or editor
 pnpm site:doctor       # run `contentflurry doctor` on the fixture site
 pnpm dev               # serve the fixture site at http://localhost:4321
 pnpm build:extension   # build dist/contentflurry.mcpb for the Claude desktop app
+pnpm build:npm         # build the two npm packages; `node scripts/check-npm.ts` installs and tries them
+pnpm website:build     # build contentflurry.com into website/dist
 pnpm contentflurry import <wordpress-url> [site-folder] [--drafts]   # copy a WordPress site in
 ```
 
@@ -69,8 +74,8 @@ Planned: `pnpm test:e2e`, `pnpm test:security`, `pnpm bench`.
 2. If the docs are ambiguous or wrong, propose a doc change first (small PR or a note in the PR description), then implement.
 3. Write a failing test that captures the acceptance criterion.
 4. Make the smallest change that passes it. Prefer boring code.
-5. Run `pnpm typecheck && pnpm lint && pnpm test`, plus e2e, security or bench suites when your area is covered by them.
-6. Update docs and the changelog if behavior or public APIs changed. Record any design decision in `docs/decisions.md`.
+5. Run `pnpm typecheck && pnpm lint && pnpm test`.
+6. Update the docs if behavior or public APIs changed: the user guide in `website/content/guides`, and the note at the top of the design doc. Record any design decision in `docs/decisions.md`.
 7. Keep pull requests small (aim for under 400 changed lines, excluding generated files and fixtures), with a description of what, why, and how it was verified.
 
 ## Definition of done

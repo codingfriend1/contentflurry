@@ -1,7 +1,7 @@
 ---
 title: Contribute
 section: Help build it
-order: 19
+order: 20
 summary: How the code is organized, how to run the tests, and where to start.
 ---
 ContentFlurry is open source and early, so there's a lot to shape. Issues and pull requests are welcome on GitHub.
@@ -23,14 +23,17 @@ pnpm dev
 |---|---|
 | `packages/core` | The data broker (the only code that touches the database), permissions, versions, backups |
 | `packages/schema` | Content types and fields |
+| `packages/plugin-sdk`, `packages/theme-sdk` | What plugins and themes import |
 | `packages/render` | The renderer, theme sandbox and cache |
 | `packages/server` | The web server for a site |
 | `packages/admin` | The admin pages and editor |
 | `packages/plugins` | The plugin host |
 | `packages/mcp`, `packages/desktop` | Claude's tools and the desktop extension |
 | `packages/import-wordpress` | The WordPress importer |
-| `packages/cli` | The `contentflurry` command |
+| `packages/cli`, `packages/create-contentflurry` | The `contentflurry` command and the installer |
 | `themes/`, `examples/plugins/` | Built-in themes and example plugins |
+| `website/` | contentflurry.com, including these guides |
+| `examples/demo` | demo.contentflurry.com |
 | `docs/` | The design, build plans and decision log |
 
 ## Run the checks

@@ -1,5 +1,7 @@
 # 02 — Architecture
 
+> **Where this stands (2026-12-15).** Built differently in four places, and the sections below say so: everything runs in one process, with themes and plugins in QuickJS sandboxes inside it (D-020, D-030); the admin is server-rendered pages with small scripts, not a single-page app (D-025, D-047); sign-in is our own passkeys and links, not Better Auth (D-040, D-062); and TypeScript runs without a build (D-018). The render worker pool, media worker, general job queue, per-user holes, segments, islands and CDN adapters aren't built. The diagram shows the original design. Decisions: [decisions.md](../decisions.md).
+
 ## Shape of the system
 
 One origin server, made of a few processes with clear trust boundaries. Everything runs on one small machine. A CDN in front is optional.
@@ -54,11 +56,13 @@ flowchart LR
 - **Data broker:** the only code that talks to the database. Exposes a typed query API, enforces permissions for the calling principal (user, agent, plugin, render context), and records cache tags for render requests.
 - **Cache:** in-memory LRU with an optional disk tier. Entries are keyed by path, locale and segment, and tagged. See [04-rendering.md](04-rendering.md).
 - **Event bus:** synchronous filters and asynchronous events, dispatched to core handlers and plugins in declared order.
-- **Job runner:** SQLite-backed queue for scheduled publishing, webhooks, image processing, plugin cron jobs, backups and imports. Retries with backoff and a dead-letter view in Site health.
-- **Auth:** Better Auth (passwords, passkeys, sessions, optional TOTP).
+- **Timed work:** scheduled publishing (D-036), webhooks (D-084) and daily backups (D-038) each keep their own table or folder, checked by a timer in the site process. A general job queue is still to come.
+- **Auth:** passkeys and one-time links, with sessions in our own table. No passwords (D-039, D-040, D-062).
 - **MCP server:** official MCP TypeScript SDK. See [09-ai.md](09-ai.md).
 
 ### Render workers (`packages/render`)
+> The first two points below are the original design, replaced by D-020.
+
 - A pool of Node.js child processes started with `--permission` and no `--allow-fs-*`, `--allow-child-process` or `--allow-worker` grants. Theme code is loaded from a pre-bundled file passed at start-up, so no filesystem access is needed at runtime.
 - Each render request carries a route match and a render context. Data comes back from the broker over IPC on demand.
 - Server-side JSX via Preact and `preact-render-to-string`. Islands hydrate with Preact on the client.
@@ -66,12 +70,18 @@ flowchart LR
 
 > **Resolved (D-020):** the spike showed Node 24's permission model doesn't block network access, so themes run inside QuickJS compiled to WebAssembly instead. Theme code is compiled with sucrase and loaded through an import allowlist; data comes only from host functions backed by the broker.
 
-### Plugin host (`packages/plugin-host`)
+### Plugin host (`packages/plugins`)
+
+> **Built (D-030):** plugins run in the same QuickJS sandbox as themes, not Extism: a fresh sandbox per call, one second and 32 MB by default, and no network. The points below are the original design.
+
 - Extism host SDK running WebAssembly plugins compiled with the Extism JS PDK (TypeScript) or other PDKs (Rust, Go).
 - One pooled instance set per plugin, with memory and time limits per call.
 - Host functions are generated from the permission vocabulary. A plugin without `net:api.example.com` simply has no working `fetch` for that host.
 
 ### Media worker
+
+> **Built (D-044, D-046):** no separate worker or sharp. Resized WebP copies are made with jSquash (WebAssembly), and photo locations are removed as files are stored. Duplicate detection and AVIF aren't built.
+
 - A worker thread running sharp. Generates AVIF/WebP/JPEG variants and responsive sizes, reads dimensions, strips EXIF location data, computes a perceptual hash for duplicate detection.
 
 ## Repository layout
@@ -79,21 +89,23 @@ flowchart LR
 ```
 contentflurry/
 ├─ packages/
-│  ├─ core/               # main process: http, data broker, cache, auth, jobs, events
-│  ├─ schema/             # content schema DSL → TS types, JSON Schema
-│  ├─ render/             # render worker, JSX runtime, islands, asset manifest
-│  ├─ plugin-host/        # Extism host, permission → host function mapping, limits
-│  ├─ plugin-sdk/         # what plugin authors import; also the Node dev shim
-│  ├─ theme-sdk/          # what theme authors import: components, tokens, hooks
-│  ├─ editor/             # Tiptap/ProseMirror schema, core blocks, block field UI
-│  ├─ ui/                 # admin design system on React Aria Components
-│  ├─ admin/              # admin SPA
-│  ├─ mcp/                # MCP tools, resources, agent policy
-│  ├─ importer-wordpress/ # WXR parser, block/HTML conversion, report
-│  ├─ cli/                # create-contentflurry, contentflurry dev/build/migrate/export/import/backup
-│  └─ testing/            # site harness, fixtures, differential and sandbox test suites
-├─ themes/starter/
-├─ plugins/examples/      # reading-time, contact-form, webhook-notifier
+│  ├─ core/                  # data broker, permissions, versions, backups, errors, logging
+│  ├─ schema/                # content types and fields
+│  ├─ render/                # theme sandbox, renderer and page cache
+│  ├─ plugins/               # plugin host
+│  ├─ plugin-sdk/            # what plugin authors import
+│  ├─ theme-sdk/             # what theme authors import
+│  ├─ server/                # the site's web server, web API and webhooks
+│  ├─ admin/                 # admin pages, scripts and the editor
+│  ├─ mcp/                   # Claude's tools
+│  ├─ desktop/               # the Claude desktop extension
+│  ├─ import-wordpress/      # WordPress importer
+│  ├─ cli/                   # the contentflurry command
+│  ├─ create-contentflurry/  # npx create-contentflurry
+│  └─ testing/               # fixture sites
+├─ themes/                   # starter, editorial
+├─ examples/                 # demo site, example plugins
+├─ website/                  # contentflurry.com
 ├─ docs/
 └─ AGENTS.md
 ```
@@ -105,23 +117,23 @@ contentflurry/
 | Language | TypeScript (strict), ESM | One language across core, themes, admin and default plugins |
 | Runtime | Node.js 24 LTS | Permission model for render workers; broad native module support |
 | HTTP | Hono | Portable; can move to other runtimes later |
-| Build/dev | Vite (Rolldown) | Theme and admin builds, hot reload |
+| Build/dev | Node's type stripping; sucrase for themes and plugins; Rolldown for admin scripts | No build in development (D-018, D-021) |
 | Database | SQLite via Node's built-in `node:sqlite`, WAL mode | One writer queue in the broker; Postgres in Phase 2 (D-019) |
 | ORM / SQL | Hand-written SQL in the broker | Field data is JSON per version; indexes via `json_extract` (D-019) |
 | Validation | Own schema DSL → JSON Schema; Zod 4 internally; Standard Schema exposed | |
 | Rich text | Tiptap (MIT core only) on ProseMirror | Stored as ProseMirror JSON; Yjs-ready |
-| Admin UI | React 19 + React Aria Components | Accessibility primitives |
+| Admin UI | Server-rendered HTML with Hono's `html`, plus small scripts | Works without scripts where it can (D-025, D-047) |
 | Theme rendering | Preact + preact-render-to-string | Small islands |
-| CSS | Native CSS + Lightning CSS; tokens as custom properties | Tailwind allowed in themes, not in core |
-| Images | sharp | |
-| Auth | Better Auth | Passkeys, passwords, TOTP |
-| Plugins | Extism (host) + Extism JS PDK | Rust/Go PDKs also supported |
+| CSS | Native CSS; tokens as custom properties | |
+| Images | jSquash (WebAssembly) | No native build (D-044) |
+| Auth | Own sessions + `@simplewebauthn/server` | Passkeys and one-time links (D-040) |
+| Themes and plugins | QuickJS in WebAssembly | One sandbox for both (D-020, D-030) |
 | Search | SQLite FTS5 | Pluggable later (Meilisearch, Typesense) |
-| Jobs | Own SQLite-backed queue | Small; pg-boss equivalent when on Postgres |
+| Timed work | Small tables and timers | A general queue when it's needed (D-036) |
 | AI protocol | MCP TypeScript SDK | |
-| Tests | Vitest, Playwright, axe-core, fast-check | |
+| Tests | Vitest | Playwright, axe-core and fast-check are planned |
 | Lint/format | Biome | |
-| Packages | pnpm workspaces + Turborepo | |
+| Packages | pnpm workspaces | Published to npm as two packages (D-083) |
 
 ## Key request flows
 
@@ -185,13 +197,15 @@ Environment variables (all optional except the secret):
 
 | Variable | Purpose | Default |
 |---|---|---|
-| `CONTENTFLURRY_SECRET` | Signing and encryption key (required) | none |
+| `CONTENTFLURRY_SECRET` | Signing key (required by `start`, D-056) | made for you in `dev` |
 | `CONTENTFLURRY_DATA_DIR` | Database, media, backups | `./data` |
 | `CONTENTFLURRY_PUBLIC_URL` | Canonical URL | from request in dev |
-| `CONTENTFLURRY_PORT` | HTTP port | `4321` (3000 clashes with many dev servers) |
-| `CONTENTFLURRY_SMTP_URL` | Outgoing email | email disabled |
-| `CONTENTFLURRY_CDN` | CDN adapter (`cloudflare`, `fastly`, `none`) | `none` |
+| `CONTENTFLURRY_PORT` (or `PORT`) | HTTP port | `4321` (3000 clashes with many dev servers) |
+| `CONTENTFLURRY_HOST` | Address to listen on | `127.0.0.1` |
+| `CONTENTFLURRY_LOG_FORMAT` | `pretty` or `json` | by terminal |
+| `CONTENTFLURRY_DISK_ENCRYPTED` | Your answer about disk encryption, for `doctor` | asks |
 | `CONTENTFLURRY_LOG_LEVEL` | Log verbosity | `info` |
+| `CONTENTFLURRY_SMTP_URL`, `CONTENTFLURRY_CDN` | Planned | — |
 
 ## Performance design
 

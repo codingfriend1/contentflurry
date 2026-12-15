@@ -1,6 +1,6 @@
 # Build plan: Slice 1, "Owner's test drive"
 
-Status: proposed, 2026-12-14. Waiting on the owner's go-ahead.
+Status: complete. Kept as a record of the plan; [the roadmap](design/14-roadmap.md) has the current state.
 
 ## Goal
 

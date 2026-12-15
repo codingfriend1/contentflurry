@@ -1,5 +1,7 @@
 # 08 — Security and privacy
 
+> **Where this stands (2026-12-15).** Built: the one permission system, checked in the broker; passkeys; custom roles; confirming it's you; the activity log; safe errors; redacted logs; photo location removal; and downloading or erasing a person's data. Still to come: a hash-chained log, encrypted and off-site backups, a security policy with private reporting, SVG and other file types, and a sanitizer for legacy HTML (it isn't drawn until then). The [security guide](https://contentflurry.com/guides/security) says what protects a site today. Decisions: [decisions.md](../decisions.md).
+
 ## Threat model
 
 | Actor | Goal | Main defenses |
@@ -15,12 +17,12 @@
 
 ## Authentication
 
-- **Better Auth** with: passkeys (recommended, prompted after first sign-in), email + password, TOTP second factor. Magic links when email is configured.
-- Passwords: checked against length and a breached-password list (local k-anonymity check against a bundled or downloaded list; no third-party call unless enabled).
-- **Sessions:** httpOnly, `Secure`, `SameSite=Lax` cookies; rotated on sign-in and privilege change; idle timeout 14 days, absolute 90 days (configurable); list and revoke sessions in the admin.
-- **Rate limiting** on sign-in, password reset and invites, per account and per IP, with exponential backoff.
-- Owners can require passkeys or TOTP for roles (default: required for Owner and Admin after setup).
-- **No XML-RPC**, no legacy auth endpoints.
+- **Passkeys** (WebAuthn, checked with `@simplewebauthn/server`), always with a face, fingerprint or device PIN, so one sign-in is two factors (D-040, D-060).
+- **One-time links** for invites, a new device, and the owner's first sign-in or recovery from the server's terminal (D-041). Only a hash is stored.
+- **No passwords, ever** (D-062): nothing to phish, reuse or leak, and less personal data.
+- **Sessions:** 30 days, `httpOnly`, `SameSite=Strict`, `Secure` on https; only a hash is stored. People can be signed out everywhere, and confirming it's you replaces the session.
+- **Confirm it's you:** giving access, changing what code runs, restoring the site and handling other people's data need a passkey used in the last five minutes (D-075, D-076).
+- **Rate limiting** on sign-in and passkey attempts, with failures in the activity log.
 
 ## Authorization
 
@@ -57,7 +59,7 @@
 
 - Only plugins with `net:<host>` and core features (webhooks, embeds, update checks if enabled) make outbound requests.
 - Requests resolve DNS, then refuse private, loopback, link-local and metadata addresses (IPv4 and IPv6), and re-check after redirects. HTTPS only by default.
-- Webhook destinations are owner-entered and shown in the audit log.
+- Webhook destinations are entered by someone who manages the site and checked as the connection is made. Redirects aren't followed (D-084).
 
 ## Secrets
 
@@ -70,7 +72,7 @@
 - Append-only table recording: sign-ins, permission changes, content publish/unpublish/delete, settings changes, plugin and theme install/update/uninstall, agent actions, exports, restores.
 - Each entry: time, principal (and on whose behalf for agents), action, target, summary, and hashes of before/after state.
 - Admins can read and export the log but not edit it through the application. Entries are chained by hash so tampering with the database file is detectable.
-- Retention default 1 year, configurable.
+- Entries are kept for 90 days, or as long as the site's config says (`keepActivityDays`).
 
 ## Supply chain
 
@@ -90,8 +92,8 @@
 
 ## Backups
 
-- Daily automatic backups (database online backup plus a manifest of media files), kept 7 daily and 4 weekly by default.
-- Optional encryption with a key from the environment, and optional upload to S3-compatible storage.
+- Daily automatic backups (the database plus the media files), kept 7 daily and 4 weekly (D-038).
+- Planned: optional encryption with a key from the environment, and optional upload to S3-compatible storage.
 - Restore is tested in CI: back up a fixture site, restore into an empty directory, run the full content check.
 
 ## Vulnerability handling

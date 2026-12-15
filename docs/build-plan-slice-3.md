@@ -1,6 +1,6 @@
 # Build plan: Slice 3, "An admin anyone can use"
 
-Status: proposed. Follows [slice 2](build-plan-slice-2.md), which is complete.
+Status: complete, except email codes and sending mail, which were left for later (D-041). Kept as a record of the plan; [the roadmap](design/14-roadmap.md) has the current state.
 
 ## Goal
 

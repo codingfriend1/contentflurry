@@ -22,7 +22,7 @@ Claude connects to your site as its own account, with its own permissions. By de
 
 ## Plugins and themes in a sandbox
 
-Plugins and themes run inside a WebAssembly sandbox with no access to your files, network or passwords. A plugin asks for permissions in plain words (for example "send email to you"), and nothing runs until you approve them.
+Plugins and themes run inside a WebAssembly sandbox with no access to your files, network or passwords. A plugin asks for permissions in plain words (for example "read your published posts"), and nothing runs until you approve them.
 
 ## Yours, and portable
 

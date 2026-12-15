@@ -8,7 +8,12 @@ ContentFlurry comes as an extension for the Claude desktop app. Claude starts yo
 
 ## Install the extension
 
+There's no ready-made download yet, so for now you build the extension from the source. You need Node.js 24.11 or newer, git, and pnpm (turn it on with `corepack enable`).
+
 ```bash
+git clone https://github.com/codingfriend1/contentflurry.git
+cd contentflurry
+pnpm i
 pnpm build:extension
 ```
 
@@ -55,4 +60,4 @@ Every change Claude makes is in **Site health → Activity**, with who it was wo
 
 ## The tools Claude gets
 
-For developers, the extension is an MCP server with these tools: `site_info`, `content_list`, `content_get`, `content_search`, `content_create_draft`, `content_update_draft`, `content_publish`, `content_schedule`, `content_history`, `content_restore_version`, `theme_files`, `theme_propose`, `plugin_files` and `plugin_propose`. Each call is checked against Claude's permissions, and anything read from the site is marked as untrusted content.
+For developers, the extension is an MCP server with these tools: `site_info`, `content_list`, `content_get`, `content_search`, `content_create_draft`, `content_update_draft`, `content_publish`, `content_schedule`, `content_history`, `content_restore_version`, `theme_files`, `theme_propose`, `plugin_files`, `plugin_propose` and `open_admin`. Each call is checked against Claude's permissions, and anything read from the site is marked as untrusted content.

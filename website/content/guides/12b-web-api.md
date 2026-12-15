@@ -73,6 +73,10 @@ curl -X PATCH https://example.com/api/v1/content/post/ID \
   -d '{"fields": {"excerpt": "A short summary"}}'
 ```
 
+### Hear about changes
+
+To find out when something is published without asking over and over, add a [webhook](/guides/webhooks). Its message holds the item's id, ready for `GET /api/v1/content/post/ID`.
+
 ### When something goes wrong
 
 Errors are JSON with a `code`, what happened in `detail`, and how to fix it in `fix`. See [Error codes](/guides/error-codes).
