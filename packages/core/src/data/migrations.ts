@@ -309,4 +309,31 @@ export const migrations: readonly string[] = [
   );
   CREATE INDEX api_keys_made_by ON api_keys (made_by);
   `,
+  // Webhooks, and the messages they send. A message is saved with the change it's about and sent
+  // afterwards, so a restart in between doesn't lose it. `next_at` is empty once it's done with.
+  `
+  CREATE TABLE webhooks (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    url TEXT NOT NULL,
+    events TEXT NOT NULL,
+    made_by TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    stopped TEXT
+  );
+  CREATE TABLE webhook_deliveries (
+    id TEXT PRIMARY KEY,
+    webhook_id TEXT NOT NULL,
+    event TEXT NOT NULL,
+    data TEXT NOT NULL,
+    at TEXT NOT NULL,
+    status TEXT NOT NULL,
+    attempts INTEGER NOT NULL,
+    next_at TEXT,
+    sent_at TEXT,
+    problem TEXT
+  );
+  CREATE INDEX webhook_deliveries_due ON webhook_deliveries (next_at) WHERE next_at IS NOT NULL;
+  CREATE INDEX webhook_deliveries_of ON webhook_deliveries (webhook_id);
+  `,
 ];

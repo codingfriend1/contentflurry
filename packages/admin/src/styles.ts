@@ -767,6 +767,12 @@ button.quiet:hover { color:var(--danger); border-color:transparent; background:v
 /* Rows that open something: the whole row is the link. */
 .rows { list-style:none; margin:0 -.75rem; padding:0; }
 .rows li + li { border-top:1px solid var(--line); }
+.hook-form .card > label + label { display:block; margin-top:.9rem; }
+.hook-form label:not(.check) + p { margin-top:.35rem; }
+.hook-form h3 { margin:1rem 0 .25rem; font-size:.85rem; color:var(--muted); }
+.hook-form + .card { margin-top:1.5rem; }
+.tools-head { display:flex; justify-content:space-between; align-items:center; gap:1rem; margin:1.75rem 0 .75rem; }
+.tools-head h2 { margin:0; }
 .key-rows li { display:flex; gap:.5rem 1rem; align-items:center; flex-wrap:wrap; padding:.8rem .75rem; }
 .key-rows .grow { flex:1 1 16rem; min-width:0; }
 .key-rows p { margin:.2rem 0 0; }

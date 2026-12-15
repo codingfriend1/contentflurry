@@ -18,6 +18,22 @@ import {
   pruneBackups,
   restoreBackup,
 } from "./backups.ts";
+import {
+  type Delivery,
+  type DeliveryEvent,
+  dropWaiting,
+  keepDeliveryDays,
+  maxWebhooks,
+  type NewWebhook,
+  nextTry,
+  type OutgoingMessage,
+  queueMessage,
+  type SendResult,
+  type Webhook,
+  type WebhookEvent,
+  webhookEvents,
+  webhookUrlProblem,
+} from "./webhooks.ts";
 import { type ApiKey, endedKeyDays, keyIdPrefix, keyPrefix, maxKeyDays, type NewApiKey } from "./api-keys.ts";
 import { ftsQuery, matchEnd, matchStart, textOf } from "../content/search.ts";
 import { agentSwitches, confirmMinutes,
@@ -64,6 +80,8 @@ export interface PersonExport {
   passkeys: { name: string; createdAt: string; lastUsedAt: string | null }[];
   /** Keys they made for outside tools. */
   keys: { name: string; createdAt: string; expiresAt: string; lastUsedAt: string | null }[];
+  /** Webhooks they set up. */
+  webhooks: { name: string; url: string; createdAt: string }[];
   sessions: { device: string; createdAt: string; lastSeenAt: string; expiresAt: string }[];
   activity: { at: string; action: string; summary: string; address: string | null }[];
   documents: { id: string; type: string; status: string; createdAt: string; updatedAt: string; data: Data }[];
@@ -198,6 +216,9 @@ const scheduler: Principal = {
   name: "Scheduled publishing",
   grants: ["content:publish:*"],
 };
+
+/** Stops a webhook whose tool doesn't answer. */
+const webhookJob: Principal = { id: "system:webhooks", kind: "system", name: "Webhooks", grants: [] };
 
 /** Takes the daily automatic backup. */
 const backupJob: Principal = {
@@ -398,6 +419,7 @@ export class Broker {
   private readonly listeners = new Set<(tags: string[]) => void>();
 
   private readonly confirmChanges: boolean;
+  private backupFailing = false;
   private liveMedia: { version: number; ids: Set<string> } | null = null;
 
   constructor(options: {
@@ -489,6 +511,9 @@ export class Broker {
         .run(id, type, locale, slugOf(def, clean), versionId, origin.created_by, origin.agent_id ?? null, now, now);
       this.insertVersion(versionId, id, clean, p, now, options.message ?? null, null);
       this.audit(p, "content.create", id, `Created ${type} draft`);
+      if (this.privateTypes.has(type)) {
+        if (p.kind === "plugin") this.notify("form.received", { id, type });
+      } else if (this.leavesForReview(p, type, origin)) this.notify("review.waiting", { id, type });
     });
     return this.view(p, this.load(id, "head"));
   }
@@ -602,6 +627,14 @@ export class Broker {
           this.audit(p, "content.unschedule", id, `Scheduled publish cancelled: ${p.name} changed the draft`, "Scheduled publish cancelled: the draft was changed");
         }
       }
+      // Once when it starts waiting, not again for every save while it does.
+      if (
+        !this.privateTypes.has(row.type) &&
+        this.leavesForReview(p, row.type, row) &&
+        !this.db.prepare("SELECT 1 FROM schedules WHERE document_id = ?").get(id) &&
+        (scheduled || !row.draft_version_id || !this.wroteForReview(row.draft_version_id, row))
+      )
+        this.notify("review.waiting", { id, type: row.type });
     });
     return this.view(p, this.load(id, "head"));
   }
@@ -650,6 +683,7 @@ export class Broker {
         )
         .run(now, id);
       this.audit(p, "content.publish", id, `Published ${row.type}${path ? ` at ${path}` : ""}`);
+      this.notifyContent(row.published_version_id ? "content.updated" : "content.published", row, path);
     });
     this.emit(row.type, id);
     return this.view(p, this.load(id, "published"));
@@ -683,6 +717,7 @@ export class Broker {
         )
         .run(id, schedule.versionId, schedule.publishAt, p.id, this.now());
       this.audit(p, "content.schedule", id, `Scheduled ${row.type} to publish at ${schedule.publishAt}`);
+      this.notifyContent("content.scheduled", row, null, { publishAt: schedule.publishAt });
     });
     return schedule;
   }
@@ -751,6 +786,7 @@ export class Broker {
   unpublish(p: Principal, id: string): Doc {
     const row = this.row(id);
     this.require(p, `content:publish:${row.type}`, `unpublish this ${row.type}`, row);
+    const path = this.livePath(id);
     this.tx(() => {
       this.db.prepare("DELETE FROM routes WHERE document_id = ?").run(id);
       // Keep the last published version as a draft so nothing is lost.
@@ -761,6 +797,7 @@ export class Broker {
         )
         .run(this.now(), id);
       this.audit(p, "content.unpublish", id, `Unpublished ${row.type}`);
+      if (row.published_version_id) this.notifyContent("content.unpublished", row, path);
     });
     this.emit(row.type, id);
     return this.view(p, this.load(id, "head"));
@@ -806,10 +843,12 @@ export class Broker {
     this.require(p, `content:delete:${row.type}`, `move this ${row.type} to the trash`, row);
     const users = this.whereUsed(id);
     if (users.length) throw new ContentFlurryError("CF-DOC006", { count: users.length });
+    const path = this.livePath(id);
     this.tx(() => {
       this.db.prepare("DELETE FROM routes WHERE document_id = ?").run(id);
       this.db.prepare("UPDATE documents SET deleted_at = ? WHERE id = ?").run(this.now(), id);
       this.audit(p, "content.trash", id, `Moved ${row.type} to the trash`);
+      this.notifyContent("content.trashed", row, path);
     });
     if (row.published_version_id) this.emit(row.type, id);
   }
@@ -859,6 +898,7 @@ export class Broker {
           this.now(),
         );
       this.audit(p, "media.add", id, `Added image ${name}`);
+      this.notify("media.added", { id });
     });
     return this.mediaById(id);
   }
@@ -1345,6 +1385,231 @@ export class Broker {
         rules: t.rules.map((r) => ({ ...r, publish: r.publish && publishes(t.type), delete: false })),
       })),
     };
+  }
+
+  // ---------- webhooks ----------
+
+  /** People only, even for an agent someone gave everything: a webhook sends out news of the site. */
+  private managesWebhooks(p: Principal, action: string): void {
+    this.require(p, "principals:manage", action);
+    if (p.kind !== "user") throw new ContentFlurryError("CF-AUTH001", { principal: p.name, action, permission: "a person's account" });
+  }
+
+  /** Whether whoever set a webhook up can still manage the site. Like a key, it doesn't outlast them. */
+  private makerManages(id: string): boolean {
+    return !this.stoppedPerson(id) && this.holds(this.knownPerson(id), "principals:manage");
+  }
+
+  webhooks(p: Principal): Webhook[] {
+    this.managesWebhooks(p, "see webhooks");
+    const rows = this.db
+      .prepare(
+        `SELECT w.*, p.name AS maker,
+           (SELECT at || ' ' || status FROM webhook_deliveries d WHERE d.webhook_id = w.id ORDER BY d.rowid DESC LIMIT 1) AS last
+         FROM webhooks w JOIN principals p ON p.id = w.made_by ORDER BY w.rowid DESC`,
+      )
+      .all() as { id: string; name: string; url: string; events: string; made_by: string; created_at: string; stopped: Webhook["stopped"]; maker: string; last: string | null }[];
+    return rows.map((r) => {
+      const [at, status] = r.last?.split(" ") ?? [];
+      return {
+        id: r.id,
+        name: r.name,
+        url: r.url,
+        events: JSON.parse(r.events) as WebhookEvent[],
+        madeBy: { id: r.made_by, name: r.maker },
+        createdAt: r.created_at,
+        stopped: this.makerManages(r.made_by) ? r.stopped : "maker",
+        last: at ? { at, status: status as Delivery["status"] } : null,
+      };
+    });
+  }
+
+  webhook(p: Principal, id: string): Webhook {
+    const hook = this.webhooks(p).find((w) => w.id === id);
+    if (!hook) throw new ContentFlurryError("CF-DOC001", { what: "webhook", id });
+    return hook;
+  }
+
+  /**
+   * Add a webhook, or change one. It asks for a passkey, because from then on the site sends news to
+   * that address. Whoever saves it vouches for it, so saving one whose maker left starts it again.
+   */
+  saveWebhook(p: Principal, input: NewWebhook): string {
+    this.managesWebhooks(p, "set up a webhook");
+    this.confirmed(p, "set up a webhook");
+    const before = input.id ? this.webhook(p, input.id) : null;
+    const name = input.name.trim().slice(0, 60);
+    const url = input.url.trim();
+    const events = [...new Set(input.events)].filter((e) => Object.hasOwn(webhookEvents, e));
+    const stop = (reason: string) => new ContentFlurryError("CF-HOOK001", { name: name || "(unnamed)", reason });
+    if (!name) throw stop("it needs a name, such as the tool's");
+    const problem = webhookUrlProblem(url);
+    if (problem) throw stop(problem);
+    if (!events.length) throw stop("choose at least one thing to send");
+    const count = (this.db.prepare("SELECT count(*) AS n FROM webhooks").get() as { n: number }).n;
+    if (!before && count >= maxWebhooks) throw stop(`a site can have ${maxWebhooks}. Remove one you don't use first`);
+    const id = before?.id ?? uuidv7();
+    this.tx(() => {
+      if (before)
+        this.db.prepare("UPDATE webhooks SET name = ?, url = ?, events = ?, made_by = ? WHERE id = ?").run(name, url, JSON.stringify(events), p.id, id);
+      else
+        this.db
+          .prepare("INSERT INTO webhooks (id, name, url, events, made_by, created_at) VALUES (?, ?, ?, ?, ?, ?)")
+          .run(id, name, url, JSON.stringify(events), p.id, this.now());
+      // Many tools put a password of sorts in the address, so only its site goes in the log.
+      this.audit(p, before ? "webhook.update" : "webhook.create", id, `${before ? "Changed" : "Made"} the webhook ${name}, which tells ${new URL(url).host} about: ${events.join(", ")}`);
+    });
+    return id;
+  }
+
+  /** Stop sending for now, or start again. What happens while it's paused isn't sent later. */
+  pauseWebhook(p: Principal, id: string, paused: boolean): void {
+    const hook = this.webhook(p, id);
+    this.tx(() => {
+      this.db.prepare("UPDATE webhooks SET stopped = ? WHERE id = ?").run(paused ? "paused" : null, id);
+      if (paused) dropWaiting(this.db, id, "The webhook was paused");
+      this.audit(p, "webhook.pause", id, `${paused ? "Paused" : "Started"} the webhook ${hook.name}`);
+    });
+  }
+
+  removeWebhook(p: Principal, id: string): void {
+    const hook = this.webhook(p, id);
+    this.tx(() => {
+      this.db.prepare("DELETE FROM webhook_deliveries WHERE webhook_id = ?").run(id);
+      this.db.prepare("DELETE FROM webhooks WHERE id = ?").run(id);
+      this.audit(p, "webhook.remove", id, `Removed the webhook ${hook.name}`);
+    });
+  }
+
+  /** Send a message that's only for checking that the tool gets it. */
+  testWebhook(p: Principal, id: string): void {
+    const hook = this.webhook(p, id);
+    if (hook.stopped === "maker") throw new ContentFlurryError("CF-HOOK002", { name: hook.name });
+    queueMessage(this.db, { id: uuidv7(), webhookId: id, event: "webhook.test", data: {}, at: this.now() });
+  }
+
+  /** What a webhook sent lately, newest first. */
+  webhookDeliveries(p: Principal, id: string, limit = 50): Delivery[] {
+    this.webhook(p, id);
+    const rows = this.db
+      .prepare("SELECT id, event, at, status, attempts, next_at, problem FROM webhook_deliveries WHERE webhook_id = ? ORDER BY rowid DESC LIMIT ?")
+      .all(id, limit) as { id: string; event: DeliveryEvent; at: string; status: Delivery["status"]; attempts: number; next_at: string | null; problem: string | null }[];
+    return rows.map((r) => ({ id: r.id, event: r.event, at: r.at, status: r.status, attempts: r.attempts, nextAt: r.next_at, problem: r.problem }));
+  }
+
+  /** Send a message again, with the same id, so a tool that did get it can tell. */
+  resendDelivery(p: Principal, webhookId: string, id: string): void {
+    const hook = this.webhook(p, webhookId);
+    if (hook.stopped === "maker") throw new ContentFlurryError("CF-HOOK002", { name: hook.name });
+    const { changes } = this.db
+      .prepare("UPDATE webhook_deliveries SET status = 'waiting', attempts = 0, next_at = ?, problem = NULL WHERE id = ? AND webhook_id = ?")
+      .run(this.now(), id, webhookId);
+    if (!changes) throw new ContentFlurryError("CF-DOC001", { what: "message", id });
+  }
+
+  /** Webhooks with something to send now. For the server, like `publishDue`. */
+  webhooksDue(): string[] {
+    const rows = this.db.prepare("SELECT DISTINCT webhook_id AS id FROM webhook_deliveries WHERE next_at <= ?").all(this.now()) as { id: string }[];
+    return rows.map((r) => r.id);
+  }
+
+  /**
+   * Take the next message to send for a webhook. Taking it puts its next try a minute ahead, so two
+   * processes on the same site don't both send it, and one that stops halfway doesn't lose it.
+   */
+  takeMessage(webhookId: string): OutgoingMessage | null {
+    const hook = this.db.prepare("SELECT url, made_by FROM webhooks WHERE id = ?").get(webhookId) as { url: string; made_by: string } | undefined;
+    if (!hook) return null;
+    if (!this.makerManages(hook.made_by)) {
+      dropWaiting(this.db, webhookId, "Whoever set this webhook up can't manage the site now");
+      return null;
+    }
+    const now = this.now();
+    const row = this.db
+      .prepare(
+        `UPDATE webhook_deliveries SET next_at = ? WHERE id = (
+           SELECT id FROM webhook_deliveries WHERE webhook_id = ? AND next_at <= ? ORDER BY next_at, rowid LIMIT 1
+         ) RETURNING id, event, data, at`,
+      )
+      .get(new Date(Date.parse(now) + 60_000).toISOString(), webhookId, now) as { id: string; event: DeliveryEvent; data: string; at: string } | undefined;
+    return row ? { id: row.id, webhookId, url: hook.url, event: row.event, at: row.at, data: JSON.parse(row.data) as Data } : null;
+  }
+
+  /**
+   * Note how a try went, and whether to try again. A webhook whose tool answers "gone", or that gave
+   * up on a message with nothing arriving since, stops until a person starts it again.
+   */
+  recordSend(id: string, result: SendResult): { status: Delivery["status"]; stopped: boolean } | null {
+    const row = this.db.prepare("SELECT webhook_id, event, at, attempts, status FROM webhook_deliveries WHERE id = ?").get(id) as
+      | { webhook_id: string; event: DeliveryEvent; at: string; attempts: number; status: Delivery["status"] }
+      | undefined;
+    if (!row) return null;
+    const attempts = row.attempts + 1;
+    const now = this.now();
+    const code = "status" in result ? result.status : 0;
+    const arrived = code >= 200 && code < 300;
+    const gone = code === 410;
+    // A message that was dropped while it was on its way (the webhook was paused) isn't tried again.
+    const once = row.event === "webhook.test" || row.status !== "waiting" || gone;
+    const next = arrived || once ? null : nextTry(now, attempts, "status" in result ? result.retryAfter : 0);
+    const status = arrived ? "sent" : next ? "waiting" : "failed";
+    const problem = arrived ? null : "problem" in result ? result.problem : code >= 300 && code < 400 ? `It sent us to another address (${code}). Use that address instead` : `It answered with an error (${code})`;
+    let stopped = false;
+    this.tx(() => {
+      this.db
+        .prepare("UPDATE webhook_deliveries SET status = ?, attempts = ?, next_at = ?, problem = ?, sent_at = ? WHERE id = ?")
+        .run(status, attempts, next, problem, arrived ? now : null, id);
+      if (status !== "failed" || row.event === "webhook.test" || row.status !== "waiting") return;
+      const since = this.db.prepare("SELECT 1 FROM webhook_deliveries WHERE webhook_id = ? AND sent_at >= ?").get(row.webhook_id, row.at);
+      if (since && !gone) return;
+      const { changes } = this.db
+        .prepare("UPDATE webhooks SET stopped = ? WHERE id = ? AND stopped IS NULL")
+        .run(gone ? "gone" : "failing", row.webhook_id);
+      if (!changes) return;
+      stopped = true;
+      dropWaiting(this.db, row.webhook_id, "The webhook stopped, because its tool didn't answer");
+      this.audit(webhookJob, "webhook.stop", row.webhook_id, gone ? "Stopped a webhook: its tool said it's no longer wanted" : "Stopped a webhook: its tool didn't answer for a day");
+    });
+    return { status, stopped };
+  }
+
+  /** Remove finished messages past their time. Returns how many went. */
+  pruneDeliveries(): number {
+    const cutoff = new Date(Date.parse(this.now()) - keepDeliveryDays * 86_400_000).toISOString();
+    return Number(this.db.prepare("DELETE FROM webhook_deliveries WHERE at < ? AND status != 'waiting'").run(cutoff).changes);
+  }
+
+  /**
+   * Tell the webhooks that asked. Called inside the transaction that makes the change, so a message
+   * goes out if, and only if, the change was saved.
+   */
+  private notify(event: WebhookEvent, data: Record<string, unknown>): void {
+    const hooks = this.db
+      .prepare("SELECT id, made_by FROM webhooks WHERE stopped IS NULL AND EXISTS (SELECT 1 FROM json_each(events) WHERE value = ?)")
+      .all(event) as { id: string; made_by: string }[];
+    for (const hook of hooks)
+      if (this.makerManages(hook.made_by)) queueMessage(this.db, { id: uuidv7(), webhookId: hook.id, event, data, at: this.now() });
+  }
+
+  /** What's private, such as subscribers, is never mentioned. */
+  private notifyContent(event: WebhookEvent, row: DocRow, path: string | null, more: Record<string, unknown> = {}): void {
+    if (this.privateTypes.has(row.type)) return;
+    this.notify(event, { id: row.id, type: row.type, locale: row.locale, ...(path ? { path } : {}), ...more });
+  }
+
+  private livePath(id: string): string | null {
+    return (this.db.prepare("SELECT path FROM routes WHERE document_id = ?").get(id) as { path: string } | undefined)?.path ?? null;
+  }
+
+  /** Whether what they write waits for someone else, as `needsReview` lists it. */
+  private leavesForReview(p: Principal, type: string, doc: Origin): boolean {
+    return p.kind === "agent" || p.kind === "plugin" || (p.kind === "user" && !this.holds(p, `content:publish:${type}`, doc));
+  }
+
+  private wroteForReview(versionId: string, row: DocRow): boolean {
+    const { created_by: by } = this.db.prepare("SELECT created_by FROM versions WHERE id = ?").get(versionId) as { created_by: string };
+    if (by.startsWith("agent:") || by.startsWith("plugin:")) return true;
+    return this.leavesForReview(this.knownPerson(by), row.type, row);
   }
 
   // ---------- custom roles ----------
@@ -2200,6 +2465,10 @@ export class Broker {
         "SELECT p.name, k.created_at, k.expires_at, k.last_used_at FROM api_keys k JOIN principals p ON p.id = k.principal_id WHERE k.made_by = ? ORDER BY k.created_at",
         id,
       ).map((k) => ({ name: k.name, createdAt: k.created_at, expiresAt: k.expires_at, lastUsedAt: k.last_used_at })),
+      webhooks: all<{ name: string; url: string; created_at: string }>(
+        "SELECT name, url, created_at FROM webhooks WHERE made_by = ? ORDER BY created_at",
+        id,
+      ).map((w) => ({ name: w.name, url: w.url, createdAt: w.created_at })),
       sessions: all<{ device: string; created_at: string; last_seen_at: string; expires_at: string }>(
         "SELECT device, created_at, last_seen_at, expires_at FROM sessions WHERE principal_id = ? ORDER BY created_at",
         id,
@@ -2570,6 +2839,7 @@ export class Broker {
       this.db.prepare("UPDATE theme_versions SET status = 'retired' WHERE status = 'active'").run();
       if (id) this.db.prepare("UPDATE theme_versions SET status = 'active' WHERE id = ?").run(id);
       this.audit(p, "theme.use", `theme:${id ?? "original"}`, id ? `Switched the site to theme version ${id}` : "Switched the site back to its original theme");
+      this.notify("site.theme_changed", { version: id });
     });
     for (const listener of this.themeListeners) listener(this.activeTheme());
   }
@@ -2653,9 +2923,18 @@ export class Broker {
   /** Take the daily backup if the newest one is a day old or more. Returns it, or null if none was due. */
   backupIfDue(): BackupInfo | null {
     if (!this.backupDir) return null;
-    const last = listBackups(this.backupDir)[0]?.createdAt;
-    if (last && this.clock().getTime() - Date.parse(last) < 86_400_000) return null;
-    return this.backup(backupJob, "daily");
+    try {
+      const last = listBackups(this.backupDir)[0]?.createdAt;
+      if (last && this.clock().getTime() - Date.parse(last) < 86_400_000) return null;
+      const info = this.backup(backupJob, "daily");
+      this.backupFailing = false;
+      return info;
+    } catch (err) {
+      // It's tried again every hour, so only the first failure is worth a message.
+      if (!this.backupFailing) this.notify("site.backup_failed", {});
+      this.backupFailing = true;
+      throw err;
+    }
   }
 
   /**

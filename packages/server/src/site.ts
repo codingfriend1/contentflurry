@@ -35,6 +35,7 @@ import { apiProblem, siteApi } from "./api.ts";
 import { developerPage, handleErrors, mayShowDetails, sendProblem } from "./errors.ts";
 import { SitePlugins } from "./plugin-versions.ts";
 import { SiteThemes } from "./themes.ts";
+import { startWebhooks } from "./webhooks.ts";
 
 const require = createRequire(import.meta.url);
 
@@ -115,6 +116,8 @@ export interface SiteOptions {
   noErrorLog?: boolean;
   /** Don't ask people to confirm it's them before sensitive changes (for demo sandboxes, which have no passkeys). */
   noConfirm?: boolean;
+  /** Send no webhooks (for demo sandboxes, where a visitor could point them at anyone). */
+  noWebhooks?: boolean;
   /**
    * Show the full error in the browser, to someone on this computer (see `mayShowDetails`). Only
    * `contentflurry dev` turns it on.
@@ -215,6 +218,10 @@ export async function createSite(
       );
 
   const secret = ensureSecret(dataDir, env.secret);
+  const webhooks =
+    options.staticSite || options.noWebhooks
+      ? undefined
+      : startWebhooks({ broker, secret, siteUrl: publicUrl, log });
   const app = new Hono();
   logRequests(app, log);
   const showErrors = Boolean(options.showErrors) && !env.publicUrl?.startsWith("https:");
@@ -269,6 +276,7 @@ export async function createSite(
   mountAdmin(app, {
     broker,
     secret,
+    sendWebhook: (id) => webhooks?.send(id) ?? Promise.resolve(),
     agentId: desktopAgentId,
     plugins,
     pluginErrors,
@@ -481,6 +489,8 @@ export async function createSite(
       if (activity) log.info("Removed old activity", { count: activity });
       const signIns = broker.pruneSignIns();
       if (signIns) log.info("Removed ended sign-ins and used links", { count: signIns });
+      const messages = broker.pruneDeliveries();
+      if (messages) log.info("Removed old webhook messages", { count: messages });
     } catch (err) {
       log.error("Couldn't remove old activity and sign-ins", {
         ...errorFields(err),
@@ -519,6 +529,7 @@ export async function createSite(
   }
 
   const close = () => {
+    webhooks?.stop();
     clearInterval(publishTimer);
     stopWatching?.();
     errors?.flush();

@@ -35,6 +35,7 @@ const blocked = [
   /^\/admin\/import/,
   /^\/admin\/claude/,
   /^\/admin\/keys/,
+  /^\/admin\/webhooks/,
   /^\/api\//,
 ];
 
@@ -86,7 +87,7 @@ export class Sandboxes {
       this.#siteDir,
       { ...this.#env, dataDir, secret: randomBytes(32).toString("hex") },
       this.#log,
-      { noBackups: true, noErrorLog: true, noConfirm: true },
+      { noBackups: true, noErrorLog: true, noConfirm: true, noWebhooks: true },
     );
     this.#seed(site);
     // Smaller copies of the sample images, in the background; pages use the original until then.
@@ -137,7 +138,7 @@ export class Sandboxes {
       return page(
         403,
         "Not in the demo",
-        "Uploads, people, passkeys, plugins, backups, imports, the Claude connection and keys for outside tools are turned off in the demo. Everything else works.",
+        "Uploads, people, passkeys, plugins, backups, imports, the Claude connection and connections to outside tools are turned off in the demo. Everything else works.",
         '<a href="/admin">Back to the admin</a>',
       );
     const length = Number(request.headers.get("content-length") ?? 0);

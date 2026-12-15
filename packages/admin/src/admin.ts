@@ -16,12 +16,14 @@ import {
   contrastRatio,
   covers,
   type Data,
+  type Delivery,
   type Doc,
   designCss,
   docToMarkdown,
   type EraseChoice,
   endedKeyDays,
   isContentFlurryError,
+  keepDeliveryDays,
   keepErrorDays,
   keyIdPrefix,
   type Media,
@@ -46,6 +48,10 @@ import {
   themeSettingsFor,
   themesWithSettings,
   toProblem,
+  type Webhook,
+  type WebhookEvent,
+  webhookEvents,
+  webhookSecret,
 } from "@contentflurry/core";
 import { type ImportReport, importWordPress } from "@contentflurry/import-wordpress";
 import type { PluginHost } from "@contentflurry/plugins";
@@ -105,6 +111,8 @@ export interface AdminOptions {
     renderWithDesign?(path: string, data: Data): Promise<{ status: number; html?: string }>;
   };
   clock?: () => number;
+  /** Send what a webhook has waiting now, and wait for the answer (the test button). */
+  sendWebhook?: (id: string) => Promise<void>;
   /**
    * The site's public address, such as https://example.com. Behind a host's proxy the request
    * says http://, so passkeys, cookies and invite links use this instead when it's set.
@@ -357,7 +365,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         {
           label: "Outside tools",
           href: "/admin/keys",
-          blurb: "Keys that let other apps and scripts read and write content.",
+          blurb: "Let other apps work with your content, or tell them when something happens.",
         },
         {
           label: "Check access",
@@ -426,7 +434,8 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     },
   ];
   // Which area a page belongs to: the one whose pages (or landing page) it starts with.
-  const areaOf = (path: string): Area | undefined => {
+  const areaOf = (at: string): Area | undefined => {
+    const path = at.replace("/admin/webhooks", "/admin/keys");
     const list = areas();
     const doc = /^\/admin\/(?:edit|new|singleton|content)\/([^/?]+)/.exec(path);
     let type = doc?.[1];
@@ -454,7 +463,9 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       ) ?? (path === "/admin" ? list[0] : undefined)
     );
   };
-  const subnav = (path: string) => {
+  // Webhooks are set up from the Outside tools page, so they're shown as part of it.
+  const subnav = (at: string) => {
+    const path = at.replace("/admin/webhooks", "/admin/keys");
     const area = areaOf(path);
     if (!area || area.pages.length < 2) return "";
     return html`<div class="subnav" role="group" aria-label="${area.label}">
@@ -887,6 +898,11 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
             html`<li><div><strong>${s.plugin.info.name} is waiting for your approval.</strong> <span class="muted">It does nothing until you approve what it asks for.</span></div><a class="button" href="/admin/plugins">Review</a></li>`,
           );
       }
+      for (const w of broker.webhooks(p))
+        if (w.stopped && w.stopped !== "paused")
+          todo.push(
+            html`<li><div><strong>The webhook ${w.name} has stopped.</strong> <span class="muted">${w.stopped === "maker" ? "Whoever set it up can't manage the site now." : "Its tool didn't answer."}</span></div><a class="button" href="/admin/webhooks/${w.id}">Check it</a></li>`,
+          );
       const last = backupsOf(p)[0];
       const days = last
         ? (now() - Date.parse(last.createdAt)) / 86_400_000
@@ -1768,6 +1784,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
 
   const keysPage = (c: Context, made?: { token: string; name: string }) => {
     const keys = broker.apiKeys(me());
+    const hooks = broker.webhooks(me());
     return page(
       c,
       "Outside tools",
@@ -1779,8 +1796,8 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           : ""
       }
       <div class="page-head"><div><h1>Outside tools</h1>
-        <p class="lede">A key lets another app or script read and write content here, such as a form that files new posts. Each key has its own limits and an end date.</p></div>
-        <a class="button primary" href="/admin/keys/new">Make a key</a></div>
+        <p class="lede">Connect other apps and scripts to your site. A <strong>key</strong> lets a tool read and write here. A <strong>webhook</strong> tells a tool when something happens here.</p></div></div>
+      <div class="tools-head"><h2>Keys</h2><a class="button" href="/admin/keys/new">Make a key</a></div>
       ${
         keys.length
           ? html`<section class="card"><ul class="rows key-rows">${keys.map(
@@ -1790,7 +1807,19 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
                 <p class="muted">${k.stopped === "maker" ? `${who(k.madeBy.id)} made it and can't sign in now, so it doesn't work.` : `${k.stopped ? "Ended" : "Ends"} ${shortDate(k.expiresAt).replace("Today", "today")}. ${k.lastUsedAt ? `Last used ${shortDate(k.lastUsedAt).replace("Today", "today")}.` : "Not used yet."} Made by ${k.madeBy.id === me().id ? "you" : k.madeBy.name}.`} The key ends in <span class="mono">${k.hint}</span>.</p></div>
                 <form method="post" action="/admin/keys/${k.id}/end" data-confirm="${`End the key for ${k.name}? The tool using it stops working straight away.`}">${hidden(c)}<button aria-label="End the key for ${k.name}">End key</button></form></li>`,
             )}</ul></section>`
-          : html`<section class="card empty"><p><strong>No tools are connected.</strong> Only your team and Claude can change content.</p></section>`
+          : html`<section class="card empty"><p><strong>No keys.</strong> Only your team and Claude can change content.</p></section>`
+      }
+      <div class="tools-head"><h2>Webhooks</h2><a class="button" href="/admin/webhooks/new">Add a webhook</a></div>
+      ${
+        hooks.length
+          ? html`<section class="card"><ul class="rows key-rows">${hooks.map(
+              (
+                w,
+              ) => html`<li><div class="grow"><a href="/admin/webhooks/${w.id}"><strong>${w.name}</strong></a> ${hookBadge(w)}
+                <p class="muted">Tells ${hostOf(w.url)} about ${w.events.length === 1 ? "one thing" : `${w.events.length} things`}. ${w.last ? `Last sent ${when(w.last.at)}.` : "Nothing sent yet."}</p></div>
+                <a class="button" href="/admin/webhooks/${w.id}" aria-label="Open ${w.name}">Open</a></li>`,
+            )}</ul></section>`
+          : html`<section class="card empty"><p><strong>No webhooks.</strong> Add one to post to a chat, rebuild another site or start an automation when you publish.</p></section>`
       }
       <section class="card"><h2>Using a key</h2>
         <p>The tool sends its key with every request. To check that one works:</p>
@@ -1873,6 +1902,161 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       return fail(c, err);
     }
     return c.redirect("/admin/keys");
+  });
+
+  // ---- Webhooks: what to tell another tool, and what became of each message.
+  const hostOf = (url: string) => new URL(url).host;
+  const hookBadge = (w: Webhook) =>
+    w.stopped
+      ? html`<span class="badge low">${w.stopped === "paused" ? "Paused" : "Stopped"}</span>`
+      : w.last?.status === "waiting"
+        ? html`<span class="badge">Sending</span>`
+        : "";
+  const eventName = (event: string) =>
+    event === "webhook.test"
+      ? "Test message"
+      : (webhookEvents[event as WebhookEvent]?.label ?? event);
+  const hookForm = (c: Context, w?: Webhook) => {
+    const chosen = w?.events ?? ["content.published"];
+    const areas = [...new Set(Object.values(webhookEvents).map((e) => e.area))];
+    return html`<form method="post" action="/admin/webhooks" class="access-form hook-form"><div class="card">
+      ${hidden(c)}${w ? html`<input type="hidden" name="id" value="${w.id}" />` : ""}
+      <label>Which tool is it for? <input name="name" required maxlength="60" placeholder="Team chat" value="${w?.name ?? ""}" /></label>
+      <label>Where to send it <input name="url" type="url" required maxlength="2000" placeholder="https://" pattern="https://.*" title="An address that starts with https://" autocomplete="off" spellcheck="false" value="${w?.url ?? ""}" aria-describedby="hook-url-help" /></label>
+      <p class="muted" id="hook-url-help">The tool gives you this address, often under “webhook” in its settings. Keep it private.</p>
+      <fieldset class="checks described"><legend>Tell it when</legend>
+        ${areas.map(
+          (area) =>
+            html`<h3>${area}</h3>${Object.entries(webhookEvents)
+              .filter(([, e]) => e.area === area)
+              .map(
+                ([id, e]) =>
+                  html`<label class="check"><input type="checkbox" name="event" value="${id}" ${chosen.includes(id as WebhookEvent) ? "checked" : ""} /> <span><strong>${e.label}</strong> <span class="muted">${e.help}</span></span></label>`,
+              )}`,
+        )}
+      </fieldset>
+      <p class="muted">Each message says what happened and to which item. It never includes what you wrote, or anyone's name.</p>
+      </div><div class="actions"><button class="primary">${w ? "Save" : "Add webhook"}</button>${w ? "" : html`<a class="button quiet" href="/admin/keys">Cancel</a>`}</div></form>`;
+  };
+
+  const hookPage = (c: Context, id: string, fresh = false) => {
+    const w = broker.webhook(me(), id);
+    const sent = broker.webhookDeliveries(me(), id);
+    const stopped = {
+      paused: "It's paused, so it isn't told about anything.",
+      failing:
+        "We stopped sending, because it hadn't answered for a day. Check the address, send a test, then start it again.",
+      gone: "We stopped sending, because it answered that this address is no longer used. Get a new address from the tool.",
+      maker: `${who(w.madeBy.id)} set it up and can't manage the site now. Check the address is one you trust, then save it to start it again.`,
+    };
+    const result = (d: Delivery) =>
+      d.status === "sent"
+        ? html`<span class="badge">Arrived</span>`
+        : d.status === "failed"
+          ? html`<span class="badge low">Didn't arrive</span> <span class="muted">${d.problem}.</span>`
+          : html`<span class="badge">Waiting</span> <span class="muted">${d.problem ? `${d.problem}. Next try ${localTime(d.nextAt ?? d.at)}.` : "It goes out in a few seconds."}</span>`;
+    return page(
+      c,
+      w.name,
+      html`${
+        fresh
+          ? html`<section class="card fresh-link"><h2>Copy the signing secret</h2>
+            <p class="copy-row"><input readonly class="mono" value="${webhookSecret(secret, id)}" aria-label="The signing secret for ${w.name}" autocomplete="off" /><button type="button" class="primary" data-copy hidden>Copy secret</button></p>
+            <p class="muted">This is the only time it's shown. If the tool asks for a secret, paste it there, so it can check that messages really come from your site. If it doesn't ask, you don't need it.</p></section>`
+          : ""
+      }
+      <p class="crumb"><a href="/admin/keys">← Outside tools</a></p>
+      <div class="page-head"><div><h1>${w.name} ${hookBadge(w)}</h1>
+        <p class="lede">${w.stopped ? stopped[w.stopped] : `Tells ${hostOf(w.url)} when something happens.`}</p></div>
+        ${w.stopped === "maker" ? "" : html`<form method="post" action="/admin/webhooks/${id}/test">${hidden(c)}<button class="primary">Send a test</button></form>`}</div>
+      <section class="card"><h2>Recent messages</h2>
+        ${
+          sent.length
+            ? html`<ul class="list">${sent.map(
+                (
+                  d,
+                ) => html`<li><div><strong>${eventName(d.event)}</strong> <span class="muted">${localTime(d.at)}</span><p>${result(d)}</p></div>
+                ${d.status === "failed" && w.stopped !== "maker" && d.event !== "webhook.test" ? html`<form method="post" action="/admin/webhooks/${id}/resend">${hidden(c)}<button name="message" value="${d.id}" aria-label="Send “${eventName(d.event)}” again">Send again</button></form>` : ""}</li>`,
+              )}</ul><p class="muted">Kept for ${keepDeliveryDays} days. One that doesn't arrive is tried again for about a day.</p>`
+            : html`<p class="muted">Nothing yet. Send a test to check that it works.</p>`
+        }</section>
+      <h2>What it sends</h2>
+      ${hookForm(c, w)}
+      <section class="card"><h2>${w.stopped ? "Start or remove it" : "Pause or remove it"}</h2>
+        <p class="muted">What happens while it's paused isn't sent later. Removing it also removes its list of messages.</p>
+        <div class="actions">${w.stopped === "maker" ? "" : html`<form method="post" action="/admin/webhooks/${id}/pause">${hidden(c)}<button name="paused" value="${w.stopped ? "no" : "yes"}">${w.stopped ? "Start again" : "Pause"}</button></form>`}
+        <form method="post" action="/admin/webhooks/${id}/remove" data-confirm="${`Remove the webhook ${w.name}? The tool stops hearing from your site.`}">${hidden(c)}<button class="danger">Remove</button></form></div></section>`,
+    );
+  };
+
+  app.get("/admin/webhooks/new", (c) => {
+    try {
+      broker.webhooks(me());
+      return page(
+        c,
+        "Add a webhook",
+        html`<p class="crumb"><a href="/admin/keys">← Outside tools</a></p>
+        <div class="page-head"><div><h1>Add a webhook</h1>
+          <p class="lede">Your site sends a short message to the tool each time something you choose happens. <a href="https://contentflurry.com/guides/webhooks">Read the guide to webhooks</a></p></div></div>
+        ${hookForm(c)}`,
+      );
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+
+  app.get("/admin/webhooks/:id", (c) => {
+    try {
+      return hookPage(c, c.req.param("id"));
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+
+  app.post("/admin/webhooks", (c) => {
+    const body = formData(c);
+    const id = body.id ? String(body.id) : undefined;
+    try {
+      const saved = broker.saveWebhook(me(), {
+        ...(id ? { id } : {}),
+        name: String(body.name ?? ""),
+        url: String(body.url ?? ""),
+        events: listOf(body.event),
+      });
+      if (id) return c.redirect(`/admin/webhooks/${saved}`);
+      c.header("Cache-Control", "no-store");
+      return hookPage(c, saved, true);
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+
+  app.post("/admin/webhooks/:id/:action", async (c) => {
+    const id = c.req.param("id");
+    const body = formData(c);
+    try {
+      switch (c.req.param("action")) {
+        case "test":
+          broker.testWebhook(me(), id);
+          await options.sendWebhook?.(id);
+          break;
+        case "resend":
+          broker.resendDelivery(me(), id, String(body.message ?? ""));
+          await options.sendWebhook?.(id);
+          break;
+        case "pause":
+          broker.pauseWebhook(me(), id, body.paused !== "no");
+          break;
+        case "remove":
+          broker.removeWebhook(me(), id);
+          return c.redirect("/admin/keys");
+        default:
+          return c.notFound();
+      }
+    } catch (err) {
+      return fail(c, err);
+    }
+    return c.redirect(`/admin/webhooks/${id}`);
   });
 
   // ---- Plugins: the owner sees each permission in plain words and approves exactly that list.

@@ -1175,7 +1175,7 @@ describe("seeing what someone can do", () => {
   });
 
   it("makes a key for an outside tool, shows it once, and ends it", async () => {
-    expect((await get("/admin/keys")).text).toContain("No tools are connected");
+    expect((await get("/admin/keys")).text).toContain("No keys.");
     const form = (await get("/admin/keys/new")).text;
     for (const role of ["admin", "owner"])
       expect(form).not.toContain(`name="role" value="${role}"`);
@@ -1210,7 +1210,33 @@ describe("seeing what someone can do", () => {
     );
     await post(`/admin/keys/${key.id}/end`, {});
     expect(broker.keyPrincipal(token)).toBeNull();
-    expect((await get("/admin/keys")).text).toContain("No tools are connected");
+    expect((await get("/admin/keys")).text).toContain("No keys.");
+  });
+
+  it("adds a webhook, shows its secret once, and sends, pauses and removes it", async () => {
+    const made = await post("/admin/webhooks", {
+      name: "Team chat",
+      url: "https://tool.example/in",
+      event: "content.published",
+    });
+    expect(made.headers.get("cache-control")).toBe("no-store");
+    const secret = /value="(whsec_[^"]+)"/.exec(await made.text())?.[1] as string;
+    expect(secret).toBeTruthy();
+    const hook = broker.webhooks(ownerPrincipal)[0];
+    const at = `/admin/webhooks/${hook?.id}`;
+    const shown = (await get(at)).text;
+    expect(shown).toContain("Team chat");
+    expect(shown).not.toContain(secret);
+
+    await post(`${at}/test`, {});
+    expect((await get(at)).text).toContain("Test message");
+    await post(`${at}/pause`, { paused: "yes" });
+    expect((await get("/admin/keys")).text).toContain("Paused");
+    await post(`${at}/remove`, {});
+    expect((await get("/admin/keys")).text).toContain("No webhooks.");
+    expect((await post("/admin/webhooks", { name: "X", url: "http://a.example" })).status).toBe(
+      422,
+    );
   });
 
   it("shows what the ticked roles add up to, only to people who manage people", async () => {

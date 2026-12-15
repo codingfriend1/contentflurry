@@ -1,6 +1,6 @@
 import { lookup as dnsLookup } from "node:dns/promises";
-import { BlockList, isIP } from "node:net";
-import { ContentFlurryError } from "@contentflurry/core";
+import { isIP } from "node:net";
+import { ContentFlurryError, isPublicAddress } from "@contentflurry/core";
 
 export interface FetchResult {
   url: string;
@@ -11,42 +11,6 @@ export interface FetchResult {
 
 /** Fetches one URL from the public internet. Tests pass a fake. */
 export type Fetcher = (url: string, options: { maxBytes: number }) => Promise<FetchResult>;
-
-// Addresses a URL from an import must never reach: this machine, the local network and
-// cloud metadata endpoints. Otherwise an import could read services that aren't public.
-const blocked = new BlockList();
-for (const [net, prefix] of [
-  ["0.0.0.0", 8],
-  ["10.0.0.0", 8],
-  ["100.64.0.0", 10],
-  ["127.0.0.0", 8],
-  ["169.254.0.0", 16],
-  ["172.16.0.0", 12],
-  ["192.0.0.0", 24],
-  ["192.168.0.0", 16],
-  ["198.18.0.0", 15],
-  ["224.0.0.0", 3],
-] as const) {
-  blocked.addSubnet(net, prefix, "ipv4");
-}
-for (const [net, prefix] of [
-  ["::", 127],
-  ["fc00::", 7],
-  ["fe80::", 10],
-  ["ff00::", 8],
-  ["64:ff9b::", 96],
-  ["2001:db8::", 32],
-] as const) {
-  blocked.addSubnet(net, prefix, "ipv6");
-}
-
-export function isPublicAddress(ip: string): boolean {
-  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(ip);
-  if (mapped) return isPublicAddress(mapped[1] as string);
-  const family = isIP(ip);
-  if (family === 0) return false;
-  return !blocked.check(ip, family === 4 ? "ipv4" : "ipv6");
-}
 
 type Lookup = (host: string) => Promise<string[]>;
 
