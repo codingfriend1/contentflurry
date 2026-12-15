@@ -6,7 +6,7 @@ summary: Passkeys, invitations, roles and getting back in.
 ---
 ## Passkeys, not passwords
 
-People sign in with a passkey: Face ID, Touch ID, Windows Hello, a phone or a security key. There are no passwords to forget or leak, and no email setup is needed. Add a passkey for each device on your account page (click your avatar).
+People sign in with a passkey: Face ID, Touch ID, Windows Hello, a phone or a security key. There are no passwords to forget or leak, and no email setup is needed. Add a passkey for each device on your account page (click your avatar). Every sign-in checks your face, fingerprint or device PIN as well as the device itself, so a passkey counts as two factors. A security key with no PIN or fingerprint set up won't be accepted.
 
 ## Inviting someone
 
