@@ -6,6 +6,12 @@
   "type": "module",
   "releases": [
     {
+      "version": "1.2.0",
+      "changes": [
+        "Choose whether it shows at the top or bottom of your contact page, under Design, Plugin places."
+      ]
+    },
+    {
       "version": "1.1.0",
       "changes": [
         "Change the form's words in the admin, under Settings."

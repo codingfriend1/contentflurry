@@ -17,7 +17,7 @@ const maxMessage = 2000;
 
 export default definePlugin({
   name: "contact",
-  version: "1.1.0",
+  version: "1.2.0",
   description:
     "Adds a contact form to your contact page, keeps the messages on your site and tells you about each one.",
   permissions: ["email:send"],
@@ -58,7 +58,8 @@ export default definePlugin({
       required: true,
     }),
   },
-  fragments: { footer: "form" },
+  // Only the contact page has it, and that's a page, so the places in articles would never show it.
+  fragments: { footer: { run: "form", places: ["top", "footer"] } },
   routes: { send: "send" },
   handlers: {
     form: ({ path }: FragmentRequest, { settings }) => {

@@ -141,6 +141,10 @@ blockquote { border-left: 3px solid var(--cf-color-border); margin-left: 0; padd
   margin: 0 auto;
   padding: 0 1.25rem;
 }
+/* Inside an article, the page already has margins. */
+article > .cf-newsletter .cf-newsletter-inner {
+  padding: 0;
+}
 .cf-newsletter h2,
 .cf-contact h2 {
   margin: 0 0 0.5rem;

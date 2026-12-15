@@ -53,6 +53,13 @@ export {
   ruleThan,
   type SavedRule,
 } from "./content/own-rules.ts";
+export {
+  placeId,
+  placeLabel,
+  sharedPlaces,
+  type ThemePlace,
+  themePlaces,
+} from "./content/places.ts";
 export { fromPlainFields, toPlainFields } from "./content/plain-fields.ts";
 export {
   fieldLabel,
@@ -105,6 +112,7 @@ export type {
   Person,
   PersonExport,
   PersonWork,
+  PluginPlace,
   PluginState,
   PluginVersion,
   QueryOptions,

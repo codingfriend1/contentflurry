@@ -36,6 +36,7 @@ export function Article({ ctx, doc }: LayoutProps) {
           height={cover.height ?? undefined}
         />
       ) : null}
+      <Slot name="article.start" />
       <RichText value={doc.data.body} />
       {categories.length ? (
         <p class="meta">
@@ -51,7 +52,7 @@ export function Article({ ctx, doc }: LayoutProps) {
             ))}
         </p>
       ) : null}
-      <Slot name="article.related" />
+      <Slot name="article.end" />
     </article>
   );
 }

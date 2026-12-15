@@ -139,23 +139,24 @@ describe("Renderer with the starter theme", () => {
     expect((await r.render("/blog/pic")).html).toContain('alt="Dawn"');
   });
 
-  it("shows what a theme put inside a slot when no plugin has anything for it", async () => {
+  it("keeps what a theme put inside a slot, unless a plugin takes its place", async () => {
     const own = {
       ...theme,
       modules: Object.fromEntries(
         Object.entries(theme.modules).map(([name, code]) => [
           name,
-          code.replace('name: "article.related"', `$&, children: "The theme's own $$& list"`),
+          code.replace('name: "article.end"', `$&, children: "The theme's own $$& list"`),
         ]),
       ),
     };
     publish("post", { title: "A", slug: "a" });
     const about: unknown[] = [];
     let filled = "";
+    let instead = false;
     const page = async (staticSite = false) => {
       const slots = async (name: string, path: string | null, on: unknown) => {
-        if (name === "article.related") about.push([path, on]);
-        return { html: name === "article.related" ? filled : "", tags: [] };
+        if (name === "article.end") about.push([path, on]);
+        return { html: name === "article.end" ? filled : "", tags: [], instead };
       };
       const r = new Renderer({ broker, theme: own, clock, slots, staticSite });
       return (await r.render("/blog/a")).html ?? "";
@@ -163,6 +164,8 @@ describe("Renderer with the starter theme", () => {
     expect(await page()).toContain("own $&amp; list");
     expect(await page(true)).toContain("own $&amp; list");
     filled = "<p>From a plugin</p>";
+    expect(await page()).toMatch(/own \$&amp; list.*From a plugin/);
+    instead = true;
     const html = await page();
     expect(html).toContain("<p>From a plugin</p>");
     expect(html).not.toContain("own $");

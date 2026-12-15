@@ -6,6 +6,12 @@
   "type": "module",
   "releases": [
     {
+      "version": "1.1.0",
+      "changes": [
+        "Choose whether it shows at the start or end of articles, under Design, Plugin places."
+      ]
+    },
+    {
       "version": "1.0.0",
       "changes": [
         "A few posts about the same things show under each post."

@@ -10,6 +10,20 @@ summary: Your theme's settings, menus and switching themes, with no code.
 
 Each theme keeps its own settings. Switch to another theme and back, and your settings for it come back. A theme you've customized shows "Your settings are saved", with **Erase settings** to start it from its defaults again. **Reset to defaults** on the Customize page does the same for the theme in use. Old settings stay in the design's history, so you can restore them.
 
+## Plugin places
+
+Your theme has a few named places where plugins can show. Both built-in themes have four: the top of every page, the start of every article, the end of every article and the bottom of every page. Each plugin starts in a place that suits it, so there's nothing to set up.
+
+To change that, open **Design → Plugin places**. It lists each place and what's in it, beside a preview of your site.
+
+- **Move** a plugin by picking another place from its list. It changes on every page at once.
+- **Change the order** with the arrows when a place has more than one plugin.
+- **Hide** a plugin by picking **Nowhere**. It waits under **Not showing** and nothing it collected is lost.
+
+Some plugins only offer the places they fit. Related posts needs an article, and the contact form shows only on your contact page.
+
+Your choices stay when you switch themes. If the new theme doesn't have a place, its plugins wait under **Not showing**, and **Home** and **Design** tell you so you can pick another. If you switch back, they return to where they were.
+
 ## Menus
 
 **Content → Menus** edits your site's main menu. Each link has a label and an address, and you can pick a page from a list. Drag a link by its handle to move it (a link moves with its dropdown items), or use the arrow keys. Indent a link to put it in a dropdown under the one above. **Preview draft** shows the draft menu on your real site before you publish it.

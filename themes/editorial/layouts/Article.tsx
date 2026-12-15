@@ -53,6 +53,7 @@ export function Article({ ctx, doc }: LayoutProps) {
           </ol>
         </details>
       ) : null}
+      <Slot name="article.start" />
       <div class="wrap narrow article-body">
         <RichText value={doc.data.body} />
       </div>
@@ -65,8 +66,8 @@ export function Article({ ctx, doc }: LayoutProps) {
           ))}
         </footer>
       ) : null}
-      {/* A plugin can choose better ones; this is what shows without it. */}
-      <Slot name="article.related">
+      {/* The Related posts plugin takes the place of this list; others show after it. */}
+      <Slot name="article.end">
         {related.length ? (
           <section class="wrap section" aria-labelledby="more-in">
             <h2 class="section-title" id="more-in">

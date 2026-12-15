@@ -46,6 +46,7 @@ export function Shell({ ctx, title, description, children }: DocumentProps) {
             </nav>
           </div>
         </header>
+        <Slot name="top" />
         <main id="main" class="wrap">
           {children}
         </main>

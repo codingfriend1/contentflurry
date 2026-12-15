@@ -146,6 +146,18 @@ export const setting = {
   ): Setting<C[]> => ({ type: "multiselect", default: [], ...o }),
 };
 
+/** More about a piece a plugin shows, when its handler's name isn't enough. */
+export interface PluginPiece {
+  /** The handler that draws it. */
+  run: string;
+  /** What the owner calls it, for a plugin with more than one, e.g. `Signup form`. */
+  label?: string;
+  /** The only places it makes sense in, e.g. `["article.start", "article.end"]`. Leave it out for any. */
+  places?: string[];
+  /** Show it in place of what the theme puts there itself, such as the theme's own list of posts. */
+  instead?: boolean;
+}
+
 type Settings = Record<string, Setting>;
 export type SettingValues<S extends Settings> = { [K in keyof S]: S[K]["default"] };
 
@@ -161,8 +173,13 @@ export interface PluginManifest<S extends Settings = Settings> {
   types?: Record<string, TypeDef>;
   /** What the owner can change in the admin, made with `setting`. Handlers read it as `ctx.settings`. */
   settings?: S;
-  /** Theme slot → handler returning a fragment (`el(...)` nodes), e.g. `{ footer: "signupForm" }`. Handlers get `FragmentRequest`. */
-  fragments?: Record<string, string>;
+  /**
+   * Place in the theme → handler returning a fragment (`el(...)` nodes), e.g. `{ footer: "signupForm" }`.
+   * Themes share `top`, `article.start`, `article.end` and `footer`. It's where the piece starts: the
+   * owner can move it, so it should look right anywhere, or say where it fits with `places`.
+   * Handlers get `FragmentRequest`.
+   */
+  fragments?: Record<string, string | PluginPiece>;
   /** Route name → handler, served at `POST /_p/<plugin>/<route>`. Handlers get `RouteRequest`. */
   routes?: Record<string, string>;
   /**

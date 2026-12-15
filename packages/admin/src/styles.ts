@@ -675,6 +675,15 @@ main:has(.design-grid) { max-width:none; }
   .design-grid > .design-preview { position:static; max-height:none; }
   .design-grid .design-preview iframe { height:70vh; }
 }
+.places-grid { display:grid; grid-template-columns:minmax(0, 1fr) minmax(20rem, 1fr); gap:1.25rem; align-items:start; }
+.places-preview { position:sticky; top:1rem; }
+.places-preview iframe { width:100%; height:34rem; border:1px solid var(--line); border-radius:8px; background:#fff; }
+.place li { display:block; }
+.place form { display:flex; flex-wrap:nowrap; align-items:center; gap:.5rem; margin-top:.5rem; }
+.place select { flex:1 1 auto; min-width:0; width:auto; }
+.place button:disabled { opacity:.35; cursor:default; }
+.place .just-moved strong { color:var(--ok); }
+@media (max-width: 75rem) { .places-grid { grid-template-columns:minmax(0, 1fr); } .places-preview { position:static; } }
 /* Theme gallery: each theme drawn small, live, on your own home page. */
 .theme-gallery { list-style:none; margin:0 0 1.25rem; padding:0; display:grid; grid-template-columns:repeat(auto-fill, minmax(19rem, 1fr)); gap:1.1rem; }
 .theme-card { padding:0; margin:0; overflow:hidden; display:flex; flex-direction:column; transition:transform .18s var(--ease), box-shadow .18s; }

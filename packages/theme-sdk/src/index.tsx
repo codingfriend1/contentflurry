@@ -433,9 +433,11 @@ export function Highlight({ text }: { text: string }): VNode {
 }
 
 /**
- * A place plugins can fill, e.g. `<Slot name="footer" />` for a newsletter signup. Core replaces it
- * after rendering with safe HTML from approved plugins. What you put inside shows when no plugin has
- * anything for it; that can't hold another slot.
+ * A place where plugins can show, e.g. `<Slot name="footer" />`. The owner chooses what goes in it.
+ * Core replaces it after rendering with safe HTML from approved plugins, and leaves nothing behind
+ * when it's empty. Use the names themes share where they fit: `top`, `article.start`, `article.end`
+ * and `footer`. Write the name out, so the admin can list it. What you put inside shows too, before
+ * the plugins, unless one is made to take its place. That can't hold another slot.
  */
 export function Slot({
   name,

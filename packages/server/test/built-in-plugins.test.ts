@@ -3,7 +3,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createLoginLink, ownerPrincipal } from "@contentflurry/admin";
-import { createLogger, type Principal, parseThemeReleases, readEnv } from "@contentflurry/core";
+import {
+  createLogger,
+  markdownToDoc,
+  type Principal,
+  parseThemeReleases,
+  readEnv,
+} from "@contentflurry/core";
 import { loadPlugin, readPluginSources, testPlugin } from "@contentflurry/plugins";
 import { describe, expect, it } from "vitest";
 import { createSite, type SiteOptions } from "../src/index.ts";
@@ -31,13 +37,14 @@ async function open(dir: string, options: SiteOptions = {}) {
     for (const [, name, value] of form
       .slice(0, form.indexOf("</form>"))
       .matchAll(/<input type="hidden" name="([^"]+)" value="([^"]*)"/g))
-      body.append(
-        name as string,
-        (value as string)
-          .replaceAll("&quot;", '"')
-          .replaceAll("&#39;", "'")
-          .replaceAll("&amp;", "&"),
-      );
+      if (!Object.hasOwn(extra, name as string))
+        body.append(
+          name as string,
+          (value as string)
+            .replaceAll("&quot;", '"')
+            .replaceAll("&#39;", "'")
+            .replaceAll("&amp;", "&"),
+        );
     return s.app.request(action, {
       method: "POST",
       body,
@@ -250,11 +257,11 @@ describe("the related posts plugin", () => {
     post("Garlic <soup>", [garlic]);
     post("Weeds", [garden]);
     const old = post("Old cars", [cars]);
-    const html = await p.slot("article.related", here);
+    const html = await p.slot("article.end", here);
     expect(list(html)).toHaveLength(2);
     expect(list(html)[0]).toBe("Garlic &lt;soup&gt;");
-    expect(await p.slot("article.related", old)).toBe("");
-    expect(await p.slot("article.related", "/")).toBe("");
+    expect(await p.slot("article.end", old)).toBe("");
+    expect(await p.slot("article.end", "/")).toBe("");
   });
 
   it("shows under a post instead of the theme's own, and is never out of date", async () => {
@@ -284,15 +291,120 @@ describe("the related posts plugin", () => {
     broker.setAudience(owner, soup.id, "members");
     expect(list(await s.publicPage("/stories/planting"))).toEqual([]);
     // What it read is noted, so a saved page never outlives a change to it.
-    const { tags } = await s.plugins.renderSlot("article.related", "/stories/planting", {
+    const { tags } = await s.plugins.renderSlot("article.end", "/stories/planting", {
       id: soup.id,
       type: "post",
     });
     expect(tags).toContain(`doc:${soup.id}`);
     // A page only members can open isn't an error that turns the plugin off.
     for (let i = 0; i < 4; i++)
-      await s.plugins.renderSlot("article.related", "/stories/soup", { id: soup.id, type: "post" });
+      await s.plugins.renderSlot("article.end", "/stories/soup", { id: soup.id, type: "post" });
     expect(s.plugins.isActive("related-posts")).toBe(true);
+  });
+});
+
+describe("where plugins show", () => {
+  async function filled() {
+    const s = await open(newDir());
+    const { broker, owner } = s;
+    const add = (type: string, data: Record<string, unknown>) =>
+      broker.publish(owner, broker.createDraft(owner, type, data).id);
+    const tag = add("tag", { name: "Garlic", slug: "garlic" });
+    for (const slug of ["planting", "soup"])
+      add("post", {
+        title: slug,
+        slug,
+        tags: [tag.id],
+        body: markdownToDoc("## Start here\n\nText."),
+      });
+    add("page", { title: "Contact", slug: "contact" });
+    for (const name of ["newsletter", "contact", "related-posts"])
+      await s.press(`/admin/plugins/add/${name}`, `/admin/plugins/add/${name}`);
+    const move = (plugin: string, slot: string, go: string, place = "") =>
+      s.press("/admin/places", "/admin/places", { plugin, slot, go, place });
+    /** The order things come in on a page. */
+    const order = async (path = "/blog/planting") =>
+      [
+        ...(await s.publicPage(path)).matchAll(
+          /class="(cf-(?:newsletter|related|contact)|site-header|site-footer)"|<h2[^>]*>(Start here)/g,
+        ),
+      ].map((m) => (m[1] ?? "words").replace(/^(?:cf|site)-/, ""));
+    return { ...s, move, order };
+  }
+
+  it("starts where each plugin puts it, and goes where the owner says", async () => {
+    const s = await filled();
+    expect(await s.order()).toEqual(["header", "words", "related", "newsletter", "footer"]);
+    expect(await s.order("/contact")).toEqual(["header", "contact", "newsletter", "footer"]);
+
+    const moved = await s.move("newsletter", "footer", "move", "article.start");
+    expect(await s.look(moved.headers.get("location") ?? "")).toContain(
+      "Newsletter signup is moved",
+    );
+    expect(await s.order()).toEqual(["header", "newsletter", "words", "related", "footer"]);
+    expect(await s.order("/")).toEqual(["header", "footer"]);
+    await s.move("newsletter", "footer", "move", "article.end");
+    expect(await s.order()).toEqual(["header", "words", "related", "newsletter", "footer"]);
+    await s.move("newsletter", "footer", "up");
+    expect(await s.order()).toEqual(["header", "words", "newsletter", "related", "footer"]);
+    await s.move("newsletter", "footer", "up");
+    await s.move("newsletter", "footer", "down");
+    expect(await s.order()).toEqual(["header", "words", "related", "newsletter", "footer"]);
+    await s.move("newsletter", "footer", "move", "top");
+    expect(await s.order("/")).toEqual(["header", "newsletter", "footer"]);
+
+    await s.move("newsletter", "footer", "move", "");
+    expect(await s.order()).toEqual(["header", "words", "related", "footer"]);
+    expect(await s.look("/admin/plugins")).toContain("hidden it from your pages");
+    // Hiding is the owner's choice, so nothing nags about it.
+    expect(await s.look("/admin")).not.toContain("showing.</strong>");
+  });
+
+  it("keeps the choice when a plugin is removed and comes back", async () => {
+    const s = await filled();
+    await s.move("newsletter", "footer", "move", "top");
+    await s.press("/admin/plugins", "/admin/plugins/newsletter/remove");
+    expect(await s.order("/")).toEqual(["header", "footer"]);
+    await s.press("/admin/plugins/add/newsletter", "/admin/plugins/add/newsletter");
+    expect(await s.order("/")).toEqual(["header", "newsletter", "footer"]);
+  });
+
+  it("says when a theme has no place for one, and brings it back with a theme that has", async () => {
+    const s = await filled();
+    await s.move("newsletter", "footer", "move", "article.end");
+    const layout = s.themes.sources()["layouts/index.tsx"] ?? "";
+    const { id } = await s.themes.propose(
+      agent,
+      { "layouts/index.tsx": layout.replace('<Slot name="article.end" />', "") },
+      "No place at the end",
+    );
+    s.broker.useTheme(s.owner, id);
+    expect(await s.order()).toEqual(["header", "words", "footer"]);
+    for (const page of ["/admin", "/admin/theme"])
+      expect(await s.look(page)).toMatch(/Newsletter signup.*showing/);
+    const places = await s.look("/admin/places");
+    expect(places).toContain("Your theme has no “End of every article”");
+    expect(places.split("<h2>Not showing</h2>")[1]).toContain("Newsletter signup");
+
+    s.broker.useTheme(s.owner, null);
+    expect(await s.order()).toEqual(["header", "words", "related", "newsletter", "footer"]);
+    expect(await s.look("/admin/theme")).not.toContain("aren't showing");
+  });
+
+  it("refuses places it doesn't fit or that aren't there, and people who can't manage the site", async () => {
+    const s = await filled();
+    const page = await s.look("/admin/places");
+    const contact = page.split('value="contact"')[1]?.split("</form>")[0] ?? "";
+    expect(contact).toContain("Top of every page");
+    expect(contact).not.toContain("every article");
+    for (const place of ["article.end", "sidebar"])
+      expect(await (await s.move("contact", "footer", "move", place)).text()).toContain(
+        "CF-PLG016",
+      );
+    expect(() =>
+      s.plugins.movePiece(agent, { plugin: "newsletter", slot: "footer" }, { place: null }, []),
+    ).toThrow(/not allowed/);
+    expect(await s.order("/contact")).toEqual(["header", "contact", "newsletter", "footer"]);
   });
 });
 

@@ -123,7 +123,7 @@ export async function testPlugin(
   return {
     call: (handler, input) => call(handler, input),
     async slot(slot, at = "/") {
-      const handler = fragments[slot];
+      const handler = fragments[slot]?.run;
       if (!handler) throw new Error(listed(`fragment for the slot "${slot}"`, fragments));
       const on =
         typeof at === "string"
