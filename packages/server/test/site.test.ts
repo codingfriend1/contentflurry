@@ -178,7 +178,7 @@ export default definePlugin({
       });
     expect((await post({ email: "a@b.example" })).status).toBe(404);
 
-    broker.approvePlugin(owner, "newsletter", ["email:send"]);
+    broker.approvePlugin(owner, "newsletter", plugins.status("newsletter").plugin.info.permissions);
     const home = await (await app.request("/")).text();
     expect(home).toContain('<form action="/_p/newsletter/subscribe" method="post">');
     expect(home).not.toContain("cf-slot");

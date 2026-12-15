@@ -369,4 +369,4 @@ A site takes only the `.ts` and `.js` files in your package, with `plugin.ts` at
 
 Each call gets a fresh sandbox, one second and 32 MB by default, and no file access. It can contact only the services the owner approved. A slow or broken plugin can never stop the site from saving, publishing or serving pages.
 
-The [newsletter](https://github.com/codingfriend1/contentflurry/tree/main/plugins/newsletter) and [contact form](https://github.com/codingfriend1/contentflurry/tree/main/plugins/contact) that [come with ContentFlurry](/guides/plugins) are complete ones to learn from.
+The [newsletter](https://github.com/codingfriend1/contentflurry/tree/main/plugins/newsletter) and [contact form](https://github.com/codingfriend1/contentflurry/tree/main/plugins/contact) that [come with ContentFlurry](/guides/plugins) are complete ones to learn from. For a plugin that hears from another one and contacts a service, see [MailerLite](https://github.com/codingfriend1/contentflurry/tree/main/plugins/mailerlite). To connect a different email service, copy it and change `services` and the `add` handler.

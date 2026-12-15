@@ -14,6 +14,7 @@ Open **Plugins**. Under **Add a plugin** are the ones that come with ContentFlur
 |---|---|
 | Contact form | Adds a form to your contact page. You get each message without showing your own address |
 | Newsletter signup | Adds a form at the bottom of every page and keeps the list of addresses. You send the newsletter yourself, with the email service you like |
+| MailerLite | Adds people who sign up to your list in MailerLite, a service that sends newsletters. See [below](#send-sign-ups-to-mailerlite) |
 
 Choose **Add** to see what the plugin may do, then **Add and turn on**. ContentFlurry asks for your passkey first, unless you used it in the last five minutes.
 
@@ -49,6 +50,23 @@ Some plugins work with another company's service, such as one that sends newslet
 If the service needs a key, choose **Add it** and paste the key. ContentFlurry stores it encrypted and adds it to each request itself. The plugin never gets it, and it's only sent to the address you added it for. Removing the plugin deletes the key.
 
 Choose **Settings** to see its latest requests: when, to which address, and whether it worked. What was sent isn't kept, since it could be about someone. If it's about your visitors, mention the service in your privacy notice. **Privacy** lists these plugins for you.
+
+## Send sign-ups to MailerLite
+
+The Newsletter signup plugin collects addresses. To write to them, you need a service that sends newsletters. With the MailerLite plugin, new subscribers go there by themselves.
+
+1. [Make a MailerLite account](https://www.mailerlite.com/signup). Check [its prices](https://www.mailerlite.com/pricing) for how much of its API your plan includes.
+2. Open **Plugins** and add **Newsletter signup**, if you don't have it, and then **MailerLite**.
+3. Open [API in MailerLite](https://dashboard.mailerlite.com/integrations/api), choose **Generate new token** and copy the token. MailerLite shows it only once.
+4. Back on your site, choose **Add it** on the MailerLite plugin, paste the token and save.
+
+**Ask people to confirm.** Anyone can type someone else's address in a form. In MailerLite, open **Account settings → Subscribe settings** and turn on **Double opt-in for API and integrations**. MailerLite then emails each new person to ask if it was really them.
+
+**Put them in a group** by adding its ID under the plugin's **Settings**. The IDs are on the same MailerLite page as the token.
+
+**People who signed up before** aren't sent. Choose **Download CSV** on the subscriber list and import the file in MailerLite.
+
+Say in your [privacy notice](/guides/security) that MailerLite gets people's addresses. When someone asks to be removed, remove them in both places. If MailerLite doesn't answer, your site tries again for about half an hour. If that doesn't work, Home tells you.
 
 ## See what people sent
 

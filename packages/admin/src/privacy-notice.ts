@@ -6,14 +6,14 @@ export function privacyNotice(site: {
   name: string;
   activityDays: number;
   sessionDays: number;
-  /** Names of active plugins, which may collect things of their own. */
-  plugins: readonly string[];
+  /** Active plugins, which may collect things of their own, and the addresses they can send them to. */
+  plugins: readonly { name: string; hosts: readonly string[] }[];
   /** How long a member's sign-in lasts, or null when the site has no members. */
   memberSessionDays: number | null;
 }): string {
   const plugins = site.plugins.map(
-    (p) =>
-      `- **${p}:** [say what it collects from visitors, why, and how long you keep it, or delete this line]`,
+    ({ name, hosts }) =>
+      `- **${name}:** [say what it collects from visitors, why, and how long you keep it, or delete this line]${hosts.length ? ` It can send things to ${hosts.join(" and ")}: [say which company that is, and what it gets]` : ""}`,
   );
   return `This notice explains what ${site.name || "this site"} keeps about you, and why.
 

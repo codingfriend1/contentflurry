@@ -115,6 +115,13 @@ const builtInPlugins = [
       "A form at the bottom of every page that collects email addresses. You send the newsletter yourself, with the email service you like.",
   },
   {
+    id: "mailerlite",
+    pkg: "@contentflurry/plugin-mailerlite",
+    label: "MailerLite",
+    blurb:
+      "Adds people who sign up with the Newsletter signup plugin to your list in MailerLite, a service that sends newsletters. You need an account there.",
+  },
+  {
     id: "contact",
     pkg: "@contentflurry/plugin-contact",
     label: "Contact form",
