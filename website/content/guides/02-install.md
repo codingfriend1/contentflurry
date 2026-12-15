@@ -6,32 +6,49 @@ summary: Get ContentFlurry running on your computer in a few minutes.
 ---
 ## What you need
 
-- **Node.js 24.11 or newer.** Check with `node --version`. Get it from nodejs.org, or with a version manager like `nvm` or `fnm`.
-- **pnpm**, the package manager ContentFlurry uses. Turn it on with `corepack enable`, which comes with Node.js.
-- **git**, to download the code.
+**Node.js 24.11 or newer.** Check with `node --version`. Get it from [nodejs.org](https://nodejs.org).
 
-## Download and install
+## Make a site
 
 ```bash
-git clone https://github.com/codingfriend1/contentflurry.git
-cd contentflurry
-pnpm i
+npx create-contentflurry my-site
 ```
+
+This makes a folder called `my-site`, installs ContentFlurry in it, starts the site on your computer and opens its admin in your browser. Nothing goes online. `npx` comes with Node.js, and asks before it downloads the installer the first time.
+
+The admin asks you to add a passkey (Face ID, Touch ID, Windows Hello or a phone), so you can sign in next time without the terminal.
+
+Press Ctrl+C in the terminal to stop the site. To start it again:
+
+```bash
+cd my-site
+npm run dev
+```
+
+The installer never changes a folder that already has files in it. Add `--no-start` to make the site without starting it. It also works with `pnpm dlx create-contentflurry`.
 
 ## Check everything works
 
+In your site's folder:
+
 ```bash
-pnpm contentflurry doctor packages/testing/fixtures/basic-site
+npx contentflurry doctor
 ```
 
 `doctor` checks your Node.js version, the site's settings file, the environment and the data folder, and tells you how to fix anything it finds.
 
-## Start the example site
+## Update
+
+Download a backup first (in the admin, under **Site health → Backups**), because an update can change the database in a way an older version can't open. Then, in your site's folder:
 
 ```bash
-pnpm dev
+npm install contentflurry@latest
 ```
 
-Open http://localhost:4321 to see the site. The terminal also prints a one-time link to the admin: open it to sign in as the owner. The first time, you're asked to add a passkey (Face ID, Touch ID, Windows Hello or a phone), so next time you sign in without the terminal.
+Stop the site and start it again to use the new version.
 
-Next: [create your own site](/guides/your-first-site).
+## Run it from the source
+
+To work on ContentFlurry itself, see [Contribute](/guides/contribute).
+
+Next: [your first site](/guides/your-first-site).

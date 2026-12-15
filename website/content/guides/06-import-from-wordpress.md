@@ -13,8 +13,8 @@ Go to **Settings → Import from WordPress**, enter the site's address, and choo
 ## From a terminal
 
 ```bash
-pnpm contentflurry import https://example.com ~/my-site
-pnpm contentflurry import https://example.com ~/my-site --drafts
+npx contentflurry import https://example.com
+npx contentflurry import https://example.com --drafts
 ```
 
 ## What comes across

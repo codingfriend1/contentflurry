@@ -1,0 +1,127 @@
+// Builds the two packages people install from npm, as .tgz files in dist/npm:
+// - contentflurry: everything, with our own packages bundled inside, so there's one thing to
+//   install and update, and none of the inner names has to exist on npm.
+// - create-contentflurry: the one-command installer.
+import { execFileSync, execSync } from "node:child_process";
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { transpileDir } from "./transpile.ts";
+
+const root = new URL("..", import.meta.url).pathname;
+const build = join(root, "build/npm");
+const out = join(build, "contentflurry");
+const dist = join(root, "dist/npm");
+const json = (path: string) => JSON.parse(readFileSync(path, "utf8"));
+
+for (const dir of [build, dist]) {
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+}
+
+const cli = json(join(root, "packages/cli/package.json"));
+const installer = json(join(root, "packages/create-contentflurry/package.json"));
+// The installer asks for exactly its own version of contentflurry.
+if (installer.version !== cli.version)
+  throw new Error(`Versions differ: cli ${cli.version}, create-contentflurry ${installer.version}`);
+
+/** Only what git tracks is copied, so nothing that happens to be on this computer can get out. */
+const copyTracked = (from: string, to: string) => {
+  const files = execFileSync("git", ["ls-files", "-z", from], { cwd: root, encoding: "utf8" });
+  for (const file of files.split("\0").filter(Boolean)) {
+    const rel = file.slice(from.length + 1);
+    if (/^(test|client)\//.test(rel)) continue;
+    if (existsSync(join(root, file))) cpSync(join(root, file), join(to, rel), { recursive: true });
+  }
+};
+
+const folderOf = (name: string) => {
+  const short = name.replace("@contentflurry/", "");
+  return short.startsWith("theme-") && short !== "theme-sdk"
+    ? `themes/${short.slice("theme-".length)}`
+    : `packages/${short}`;
+};
+
+// Our own packages, followed from the CLI, and the outside packages they need between them.
+const inner = new Map<string, string>();
+const outside: Record<string, string> = {};
+const follow = (pkg: { dependencies?: Record<string, string> }) => {
+  for (const [name, spec] of Object.entries(pkg.dependencies ?? {})) {
+    if (!spec.startsWith("workspace:")) {
+      if (outside[name] && outside[name] !== spec)
+        throw new Error(`Two versions of ${name}: ${outside[name]} and ${spec}`);
+      outside[name] = spec;
+    } else if (!inner.has(name)) {
+      inner.set(name, folderOf(name));
+      follow(json(join(root, folderOf(name), "package.json")));
+    }
+  }
+};
+follow(cli);
+
+copyTracked("packages/cli", out);
+transpileDir(join(out, "src"));
+for (const [name, folder] of inner) {
+  const to = join(out, "node_modules", name);
+  copyTracked(folder, to);
+  // A theme is source the sandbox compiles itself; compiling it here would break its imports.
+  if (!folder.startsWith("themes/")) transpileDir(to);
+  const pkg = json(join(to, "package.json"));
+  delete pkg.dependencies;
+  delete pkg.devDependencies;
+  pkg.version = cli.version;
+  writeFileSync(join(to, "package.json"), `${JSON.stringify(pkg, null, 2)}\n`);
+}
+
+const sorted = (o: Record<string, string>) =>
+  Object.fromEntries(Object.entries(o).sort(([a], [b]) => a.localeCompare(b)));
+writeFileSync(
+  join(out, "package.json"),
+  `${JSON.stringify(
+    {
+      name: "contentflurry",
+      version: cli.version,
+      description: "An open-source publishing system made to be built and run with AI.",
+      license: cli.license,
+      type: "module",
+      bin: { contentflurry: "src/bin.js" },
+      exports: { ".": "./src/index.js", "./package.json": "./package.json" },
+      files: ["src"],
+      engines: { node: ">=24.11" },
+      homepage: "https://contentflurry.com",
+      repository: installer.repository.url
+        ? { type: "git", url: installer.repository.url }
+        : undefined,
+      bugs: "https://github.com/codingfriend1/contentflurry/issues",
+      dependencies: sorted({
+        ...outside,
+        ...Object.fromEntries([...inner.keys()].map((n) => [n, cli.version])),
+      }),
+      bundleDependencies: [...inner.keys()].sort(),
+    },
+    null,
+    2,
+  )}\n`,
+);
+cpSync(join(root, "LICENSE"), join(out, "LICENSE"));
+cpSync(join(root, "packages/cli/README.md"), join(out, "README.md"));
+
+const installerOut = join(build, "create-contentflurry");
+copyTracked("packages/create-contentflurry", installerOut);
+cpSync(join(root, "LICENSE"), join(installerOut, "LICENSE"));
+
+// Anyone can read what's on npm, for good: it must not say where it was built.
+for (const dir of [out, installerOut]) {
+  let leaks = "";
+  try {
+    leaks = execFileSync("grep", ["-rlE", `${root.replace(/\/$/, "")}|/Users/|/home/runner`, dir], {
+      encoding: "utf8",
+    }).trim();
+  } catch {
+    // grep exits with 1 when nothing matches: the package is clean.
+  }
+  if (leaks) throw new Error(`Build paths leaked into the package:\n${leaks}`);
+  execSync(`npm pack --silent --pack-destination ${JSON.stringify(dist)}`, {
+    cwd: dir,
+    stdio: "inherit",
+  });
+}

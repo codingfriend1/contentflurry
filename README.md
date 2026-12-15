@@ -13,6 +13,16 @@ An open-source publishing platform that keeps what made WordPress win (you own i
 
 Early build. Content storage, the theme sandbox, the local site and the Claude desktop extension work; the admin, WordPress import and plugins are next. See the [build plan](docs/build-plan-slice-1.md).
 
+## Start a site
+
+With Node.js 24.11 or newer:
+
+```bash
+npx create-contentflurry my-site
+```
+
+It installs ContentFlurry in a new folder, starts the site on your computer and opens its admin. See the [install guide](https://contentflurry.com/guides/install).
+
 ## Try it in the Claude desktop app
 
 ```bash

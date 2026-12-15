@@ -8,6 +8,8 @@
 
 Single-binary distribution is a Phase 2 goal (see C14).
 
+> **Built so far (D-083):** the first path, without the questions about site type and sample content. It only asks for a folder name, so a person gets to their site sooner.
+
 ## Setup wizard
 
 First visit to a fresh site:

@@ -116,6 +116,6 @@ Two things are left to you: their name where someone typed it into a page, such 
 ## Lost passkey
 
 - **Someone else:** once you've checked it's really them, an owner or admin opens their entry in **People** and makes a new sign-in link. They add a new passkey and remove the lost one.
-- **You, the owner:** run `pnpm contentflurry setup-link ~/my-site` on the computer that runs the site.
+- **You, the owner:** run `npx contentflurry setup-link` in the site's folder, on the computer that runs it.
 
 There's no public sign-up page, so nobody can claim your site by finding it first.
