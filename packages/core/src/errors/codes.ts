@@ -56,7 +56,12 @@ export const errorCodes = {
   },
   "CF-AUTH008": {
     message: "To {action}, first confirm it's you.",
-    fix: "Use your passkey, or sign in again with a new link, then try again within ten minutes.",
+    fix: "Use your passkey, or sign in again with a new link, then try again within five minutes.",
+  },
+  "CF-AUTH009": {
+    message:
+      "{principal} can't {action}: this site asks for a passkey first, so a person has to do it.",
+    fix: "Leave it as a draft and ask someone with the right role to finish it in the admin.",
   },
   "CF-AUTH002": {
     message: "This link has expired or was already used.",

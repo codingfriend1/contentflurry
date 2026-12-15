@@ -69,6 +69,7 @@ export {
   agentDefaults,
   builtInRoles,
   can,
+  confirmMinutes,
   decide,
   isBuiltInRole,
   isCustomRolePermission,

@@ -14,9 +14,13 @@ Go to **People**, choose **Invite**, type something that identifies them (a name
 
 ### When you're asked to confirm it's you
 
-Giving someone access is the change an attacker would want most, so ContentFlurry asks for your passkey before it, unless you used it in the last ten minutes. What you were doing then finishes by itself. It also asks before changing or removing people and roles, downloading or erasing someone's data, changing what Claude may do, approving a plugin and restoring a backup.
+Giving someone access is the change an attacker would want most, so ContentFlurry asks for your passkey before it, unless you used it in the last five minutes. What you were doing then finishes by itself. It also asks before changing or removing people and roles, downloading or erasing someone's data, changing what Claude may do, approving a plugin and restoring a backup.
 
 Signing someone out and turning a plugin off never ask, so you can stop trouble quickly. If you have no passkey yet, sign in again with a new link instead.
+
+You can add more. Under **People → Roles → Choose actions**, tick what else should ask: publishing or deleting any kind of content, changing the design or site settings, or switching the theme. Publishing includes unpublishing and scheduling.
+
+Claude and plugins can't do anything you tick, even if you let them publish, because nobody is there to confirm. Their work waits as a draft. The actions that always ask can't be turned off.
 
 ## Roles
 

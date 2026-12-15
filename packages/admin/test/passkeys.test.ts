@@ -236,4 +236,45 @@ describe("passkeys", () => {
       (await send(`/admin/people/${id}/role`, { role: "admin", _csrf: await csrf() })).status,
     ).toBe(303);
   });
+
+  it("asks before the actions the owner chose, without losing what was typed", async () => {
+    await signInWithLink();
+    const owner = broker.principal(ownerPrincipal);
+    const set = { ask: "content:publish:post", _csrf: await csrf() };
+    expect((await send("/admin/roles/confirm", set)).status).toBe(302);
+    time += 4 * 60_000;
+    const first = await send("/admin/save/post", {
+      _csrf: set._csrf,
+      title: "One",
+      slug: "one",
+      _then: "publish",
+    });
+    expect(first.status).toBe(302);
+    time += 2 * 60_000;
+
+    const asked = await send("/admin/save/post", {
+      _csrf: set._csrf,
+      title: "Two",
+      slug: "two",
+      _then: "publish",
+    });
+    expect(asked.status).toBe(403);
+    expect(await asked.text()).toContain("Confirm it&#39;s you");
+    // The draft is kept, and only publishing is left.
+    const two = broker.browse(owner, "post", { search: "Two" }).docs[0];
+    expect(two?.status).toBe("draft");
+
+    const bulk = await send("/admin/bulk/post", {
+      _csrf: set._csrf,
+      action: "publish",
+      ids: two?.id ?? "",
+      confirm: "yes",
+    });
+    expect(bulk.status).toBe(403);
+    expect(await bulk.text()).toContain("Confirm it&#39;s you");
+    await signInWithLink();
+    expect(
+      (await send(`/admin/publish/${two?.id}`, { _csrf: await csrf() })).headers.get("location"),
+    ).toContain("done=published");
+  });
 });

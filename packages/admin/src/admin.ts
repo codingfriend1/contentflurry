@@ -10,6 +10,7 @@ import {
   can,
   checkToken,
   conditionOps,
+  confirmMinutes,
   contrastRatio,
   covers,
   type Data,
@@ -436,11 +437,14 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     html`<form method="post" action="${action}" class="inline">${hidden(c)}<button class="${kind}" ${confirm ? html`data-confirm="${confirm}"` : ""}>${text}</button></form>`;
 
   // Asks for a passkey, then sends the same form again, so nothing has to be filled in twice.
-  const confirmFirst = (c: Context, err: ContentFlurryError) => {
-    const url = new URL(c.req.url);
-    const fields = Object.entries(formData(c)).flatMap(([name, value]) =>
-      name === "_csrf" ? [] : [value].flat().map((v) => [name, v] as const),
-    );
+  // `action` sends a different form instead, when part of the work is already saved.
+  const confirmFirst = (c: Context, err: ContentFlurryError, action?: string) => {
+    const url = new URL(action ?? c.req.url, c.req.url);
+    const fields = action
+      ? []
+      : Object.entries(formData(c)).flatMap(([name, value]) =>
+          name === "_csrf" ? [] : [value].flat().map((v) => [name, v] as const),
+        );
     return page(
       c,
       "Confirm it's you",
@@ -454,8 +458,8 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
                 ${fields.map(([name, value]) => (typeof value === "string" ? html`<input type="hidden" name="${name}" value="${value}" />` : ""))}
               </form>
               <p><button class="primary" data-passkey-signin="confirm" data-csrf="${csrf(c)}" data-then="confirm-first" hidden>Confirm with a passkey</button></p>
-              <p class="muted">You won't be asked again for ten minutes.</p>`
-            : html`<p>You have no passkey yet. Sign in again with a new sign-in link, then come back within ten minutes. Add a passkey on <a href="/admin/account">Your account</a> so this takes one touch next time.</p>
+              <p class="muted">You won't be asked again for ${confirmMinutes} minutes.</p>`
+            : html`<p>You have no passkey yet. Sign in again with a new sign-in link, then come back within ${confirmMinutes} minutes. Add a passkey on <a href="/admin/account">Your account</a> so this takes one touch next time.</p>
               <p class="muted">Site owner: run <code>contentflurry setup-link</code> where your site runs, or ask Claude to “open the ContentFlurry admin”.</p>`
         }
         <p class="muted" data-passkey-status role="status"></p>
@@ -1144,6 +1148,8 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     const had = (Array.isArray(d.data[field]) ? d.data[field] : []) as unknown[];
     if (had.includes(target) === add) return false;
     const next = add ? [...had, target] : had.filter((x) => x !== target);
+    if (d.publishedVersionId && !d.draftVersionId && broker.may(me(), "publish", { id: d.id }))
+      broker.confirmBefore(me(), [`content:publish:${d.type}`], "change live items");
     broker.updateDraft(
       me(),
       d.id,
@@ -1229,6 +1235,8 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           if (d.publishedVersionId) broker.unpublish(me(), d.id);
         } else broker.trash(me(), d.id);
       } catch (err) {
+        // It's asked before the first one changes, and sending the form again skips any already done.
+        if (isContentFlurryError(err) && err.code === "CF-AUTH008") return fail(c, err);
         failed.push(
           `${String(d.data.title ?? d.id)}: ${isContentFlurryError(err) ? err.message : "failed"}`,
         );
@@ -1495,7 +1503,16 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           })
         : broker.createDraft(me(), type, data, { message: "Created in the admin" });
       saveSharing(doc.id, body);
-      if (body._then === "publish") broker.publish(me(), doc.id);
+      if (body._then === "publish") {
+        try {
+          broker.publish(me(), doc.id);
+        } catch (err) {
+          // The draft is saved, so only publishing is left to do.
+          if (isContentFlurryError(err) && err.code === "CF-AUTH008")
+            return confirmFirst(c, err, `/admin/publish/${doc.id}`);
+          throw err;
+        }
+      }
       return c.redirect(
         `/admin/edit/${doc.id}?done=${body._then === "publish" ? "published" : body._reset === "1" ? "reset" : "saved"}`,
       );
@@ -1574,6 +1591,11 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       kind: "agent",
       name: "Claude (desktop app)",
     });
+    const asks = new Set(
+      can(me(), "principals:manage")
+        ? broker.sensitiveActions(me()).flatMap((x) => (x.asks ? [x.action] : []))
+        : [],
+    );
     // Plugin data (subscribers and the like) isn't offered: agents can't touch it without a named grant.
     const publishable = Object.entries(broker.types).filter(
       ([t, d]) => d.kind === "collection" && !broker.isPrivateType(t),
@@ -1590,7 +1612,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
               <legend>Let Claude publish without asking you</legend>
               ${publishable.map(
                 ([t]) =>
-                  html`<label class="check"><input type="checkbox" name="publish" value="${t}" ${agent.grants?.includes(`content:publish:${t}`) ? "checked" : ""} /> ${label(t)}</label>`,
+                  html`<label class="check"><input type="checkbox" name="publish" value="${t}" ${agent.grants?.includes(`content:publish:${t}`) ? "checked" : ""} /> ${label(t)}${asks.has(`content:publish:${t}`) ? html` <span class="muted">Asks for a passkey, so Claude can't</span>` : ""}</label>`,
               )}
             </fieldset>
             <p class="warning">If Claude reads a page or email with hidden instructions, it could publish something you didn't intend. Leave these off unless you check Claude's work anyway.</p>
@@ -1754,6 +1776,8 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         const next = { ...(all as Data) };
         delete next[theme];
         const pending = Boolean(doc.draftVersionId);
+        if (!pending)
+          broker.confirmBefore(me(), ["content:publish:design"], "change the live design");
         broker.updateDraft(
           me(),
           doc.id,
@@ -1933,7 +1957,11 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   });
 
   app.post("/admin/theme/original", (c) => {
-    broker.useTheme(me(), null);
+    try {
+      broker.useTheme(me(), null);
+    } catch (err) {
+      return fail(c, err);
+    }
     return c.redirect("/admin/theme?done=theme");
   });
 
@@ -2041,6 +2069,12 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     const url = String(body.url ?? "");
     let report: ImportReport;
     try {
+      if (body.publish === "1")
+        broker.confirmBefore(
+          me(),
+          Object.keys(broker.types).map((t) => `content:publish:${t}`),
+          "publish what's imported",
+        );
       report = await importWordPress(broker, me(), url, { publish: body.publish === "1" });
     } catch (err) {
       return fail(c, err);
@@ -2633,7 +2667,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
                   <button class="primary">Add a passkey</button>
                 </form>`
               : html`<p>To add or remove a passkey, first confirm it's you.</p>
-                ${keys.length ? html`<p><button data-passkey-signin="confirm" data-csrf="${csrf(c)}" hidden>Confirm with a passkey</button></p>` : html`<p class="muted">Ask the site owner for a new sign-in link, then come back here within ten minutes.</p>`}`
+                ${keys.length ? html`<p><button data-passkey-signin="confirm" data-csrf="${csrf(c)}" hidden>Confirm with a passkey</button></p>` : html`<p class="muted">Ask the site owner for a new sign-in link, then come back here within ${confirmMinutes} minutes.</p>`}`
           }
           <p class="muted" data-passkey-status role="status"></p>
         </section>
@@ -2907,6 +2941,14 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
               <a class="button" href="/admin/roles/type/${t.type}">${t.choice === "new" ? "Choose" : "Change"}</a>
             </li>`,
           )}</ul>
+        </section>
+        <section class="card">
+          <h2>Actions that ask for a passkey</h2>
+          <p class="muted">${(() => {
+            const chosen = broker.sensitiveActions(me()).filter((x) => x.asks).length;
+            return `Giving someone access always asks. ${chosen ? `You also chose ${chosen} ${chosen === 1 ? "action" : "actions"}.` : "You can add others, such as publishing pages."}`;
+          })()}</p>
+          <p><a class="button" href="/admin/roles/confirm">Choose actions</a></p>
         </section>
         <form method="post" action="/admin/roles/save" class="card role-form" id="role-form">
           ${hidden(c)}
@@ -3192,6 +3234,68 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
 
   const typeName = (t: string) => roleTypes().find(([type]) => type === t)?.[1] ?? plural(t);
 
+  // Which actions ask for a passkey, beyond the ones that always do.
+  app.get("/admin/roles/confirm", (c) => {
+    try {
+      const actions = new Map(broker.sensitiveActions(me()).map((x) => [x.action, x.asks]));
+      const box = (action: string, text: string, where = "") =>
+        html`<label class="check"><input type="checkbox" name="ask" value="${action}" ${actions.get(action) ? "checked" : ""} ${where ? html`aria-label="${text} ${where}"` : ""} /> ${text}</label>`;
+      const site = [
+        ["content:publish:design", "Changing the live design"],
+        ["content:publish:site", "Changing the live site settings"],
+        ["theme:activate", "Switching the theme"],
+      ].filter(([a]) => actions.has(a as string)) as [string, string][];
+      const others = [...actions.keys()].filter((a) => {
+        const [, verb, type = ""] = a.split(":");
+        return (
+          verb === "publish" &&
+          broker.types[type]?.kind === "singleton" &&
+          !site.some(([x]) => x === a)
+        );
+      });
+      return page(
+        c,
+        "Actions that ask for a passkey",
+        html`<p class="crumb"><a href="/admin/roles">← Roles</a></p>
+        <div class="page-head"><div><h1>Actions that ask for a passkey</h1>
+        <p class="lede">Before these, people touch their passkey again, unless they did in the last ${confirmMinutes} minutes. It protects your site if someone gets hold of a browser that's signed in.</p></div></div>
+        <section class="card">
+          <h2>Always</h2>
+          <p>Inviting, changing or removing people. Making or changing roles. Changing what Claude can do. Approving a plugin or switching its version. Restoring a backup. Downloading or erasing someone's data.</p>
+          <p class="muted">These can't be turned off, because someone who stole a signed-in browser would turn them off first.</p>
+        </section>
+        <form method="post" action="/admin/roles/confirm" class="card">
+          ${hidden(c)}
+          <h2>Your choices</h2>
+          <div class="table-wrap"><table class="table">
+            <thead><tr><th>Content</th><th colspan="2">Ask before</th></tr></thead>
+            <tbody>${roleTypes().map(
+              ([t, name]) => html`<tr><th scope="row">${name}</th>
+                <td>${box(`content:publish:${t}`, "Publishing", name)}</td>
+                <td>${box(`content:delete:${t}`, "Deleting", name)}</td></tr>`,
+            )}</tbody>
+          </table></div>
+          <h3>The whole site</h3><div class="checks" role="group" aria-label="The whole site">
+            ${site.map(([a, text]) => box(a, text))}
+            ${others.map((a) => box(a, `Publishing ${label(a.split(":")[2] ?? "").toLowerCase()}`))}
+          </div>
+          <p class="muted">Publishing includes unpublishing and scheduling. <strong>Claude and plugins can't do anything ticked here</strong>, even if you let them publish, because nobody is there to confirm. Their work waits as a draft.</p>
+          <div class="actions"><button class="primary">Save</button><a class="button quiet" href="/admin/roles">Cancel</a></div>
+        </form>`,
+      );
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+  app.post("/admin/roles/confirm", (c) => {
+    try {
+      broker.setSensitiveActions(me(), [formData(c).ask ?? []].flat().map(String));
+      return c.redirect("/admin/roles?done=updated");
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+
   // Who can work with one kind of content. New ones stay closed until this is answered.
   app.get("/admin/roles/type/:type", (c) => {
     try {
@@ -3292,6 +3396,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       if (check.allowed) return `Claude can do this with all ${items}.`;
       if (check.verb === "delete") return "Claude can never delete anything.";
       if (check.verb === "share") return "Only people can share.";
+      if (check.asks) return "This asks for a passkey, so only a person can do it.";
       return `Claude can't do this with ${items} unless you allow it on the Claude page.`;
     }
     if (check.othersWaiting)
@@ -3389,7 +3494,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
                   }</p>
                   <ul class="access-list">${checks.map(
                     (x) =>
-                      html`<li><span class="badge ${x.allowed ? "published" : "low"}">${x.allowed ? "Yes" : "No"}</span><strong>${accessWords[x.verb]}</strong><span class="muted">${accessReason(result, x)}</span></li>`,
+                      html`<li><span class="badge ${x.allowed ? "published" : "low"}">${x.allowed ? "Yes" : "No"}</span><strong>${accessWords[x.verb]}</strong><span class="muted">${accessReason(result, x)}${x.asks && x.allowed ? " Asks for their passkey first." : ""}</span></li>`,
                   )}</ul>
                   <p class="muted">${result.item.live ? "" : "It isn't live yet, so only people who can see drafts can open it."}</p>
                   <h3>Fields</h3>

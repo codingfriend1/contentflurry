@@ -22,7 +22,7 @@ export interface Principal {
   rolePermissions?: readonly Permission[];
   /** For a custom role: its "Some" rules, filled in by the broker. */
   roleRules?: readonly RoleRule[];
-  /** False when signed in through a session that hasn't proved who it is in the last ten minutes. */
+  /** False when signed in through a session that hasn't proved who it is in the last few minutes (`confirmMinutes`). */
   confirmed?: boolean;
 }
 
@@ -82,6 +82,12 @@ export const agentDefaults: readonly Permission[] = [
   // Same for plugin code: a proposal waits for the owner, and its permissions need their approval too.
   "plugin:propose",
 ];
+
+/**
+ * How recently someone must have proved who they are before a sensitive change. Confirming is one
+ * touch of a passkey, so the window can be short.
+ */
+export const confirmMinutes = 5;
 
 /** Destructive actions are never available to agents in the MVP, whatever their grants. */
 const agentForbidden = /^(content:delete:|site:restore$)/;
