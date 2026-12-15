@@ -77,6 +77,7 @@ export type {
   DocStatus,
   EraseChoice,
   Group,
+  ImageSwap,
   Media,
   NewMedia,
   NewPasskey,

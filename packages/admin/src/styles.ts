@@ -1036,7 +1036,14 @@ button.small { padding:.3rem .7rem; font-size:.85rem; }
 .chooser-body { flex:1; overflow:auto; padding:1rem; outline:none; }
 .chooser-body[aria-busy] { opacity:.6; }
 .media-do { display:flex; gap:.5rem; }
+.media-do [hidden] { display:none; }
 ::view-transition-group(picked) { animation-duration:.32s; animation-timing-function:cubic-bezier(.2,.8,.2,1); }
+.image-do { margin:1rem 0 0; }
+.change-head { display:flex; gap:1.25rem; align-items:center; margin-bottom:1.25rem; }
+.change-head img { width:8rem; max-height:8rem; object-fit:contain; border-radius:10px; background:var(--soft); }
+.change-head h1 { margin:0; overflow-wrap:anywhere; }
+.change-head .lede { margin:.25rem 0 0; }
+.trash-pic { width:3rem; height:2.25rem; margin-right:.6rem; object-fit:cover; border-radius:5px; vertical-align:middle; }
 /* Only when the window is made narrower with details open: they cover the wall. */
 @media (max-width: 61.99rem) { .with-details .library-main { display:block; } .library-details { position:fixed; inset:0; z-index:50; max-height:none; border:0; border-radius:0; } }
 @media (hover: none) { .tile-name { opacity:1; } }

@@ -250,6 +250,18 @@ export const errorCodes = {
     message: "{filename} is {size} MB, over the {max} MB limit.",
     fix: "Resize or compress the image, then add it again.",
   },
+  "CF-MED003": {
+    message: "{filename} is still used in {count} place(s), so it can't be deleted.",
+    fix: "Replace it with another image, or remove it from those places. The image's own page does both.",
+  },
+  "CF-MED004": {
+    message: "That image can't take this one's place.",
+    fix: "Choose a different image, one that isn't in the trash.",
+  },
+  "CF-MED005": {
+    message: "It's used inside old HTML in a way that can't be changed safely.",
+    fix: "Open the page and change the HTML block by hand.",
+  },
   "CF-RED001": {
     message: "A redirect from {from} to {to} can't be saved: {reason}.",
     fix: "Use paths on this site that start with a single /, and don't redirect a path to itself.",

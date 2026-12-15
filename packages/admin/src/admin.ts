@@ -30,6 +30,7 @@ import {
   explainTrouble,
   fromZoned,
   gettingInTheWay,
+  type ImageSwap,
   isContentFlurryError,
   isMailAddress,
   isTimeZone,
@@ -2138,11 +2139,28 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   action("/admin/restore/:id/:version", "restored", (id, c) =>
     broker.restoreVersion(me(), id, c.req.param("version") as string),
   );
+  // Images share the trash with content. No content type can have this name.
+  const imageKind = "~image";
+  const kindOf = (type: string) => (type === imageKind ? "image" : singular(type));
+  const kindsOf = (type: string) => (type === imageKind ? "Images" : plural(type));
+  const inTrash = () =>
+    [
+      ...broker.trashed(me()),
+      ...broker.trashedMedia(me()).map((m) => ({
+        id: m.id,
+        type: imageKind,
+        title: m.filename,
+        wasLive: false,
+        deletedAt: m.deletedAt ?? "",
+        goesAt: new Date(Date.parse(m.deletedAt ?? "") + trashDays * 86_400_000).toISOString(),
+      })),
+    ].sort((a, b) => b.deletedAt.localeCompare(a.deletedAt));
   app.get("/admin/trash", (c) => {
     try {
-      const all = broker.trashed(me());
+      const all = inTrash();
+      const pictures = new Map(broker.trashedMedia(me()).map((m) => [m.id, m]));
       const types = [...new Set(all.map((item) => item.type))].sort((a, b) =>
-        plural(a).localeCompare(plural(b)),
+        kindsOf(a).localeCompare(kindsOf(b)),
       );
       const type = types.find((t) => t === c.req.query("type")) ?? "";
       const found = type ? all.filter((item) => item.type === type) : all;
@@ -2157,12 +2175,12 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         c,
         "Trash",
         html`<div class="page-head"><div><h1>Trash</h1>
-            <p class="lede">What you delete stays here for ${trashDays} days, then it's deleted forever. Bringing something back makes it a draft, so you choose when it goes live again.</p></div></div>
+            <p class="lede">What you delete stays here for ${trashDays} days, then it's deleted forever. Bringing a page or post back makes it a draft, so you choose when it goes live again. An image comes back to your library.</p></div></div>
           ${
             types.length > 1
               ? html`<nav class="chips" aria-label="Show"><a href="/admin/trash" ${type ? "" : html`aria-current="true"`}>All <b>${all.length}</b></a>${types.map(
                   (t) =>
-                    html`<a href="/admin/trash?type=${t}" ${t === type ? html`aria-current="true"` : ""}>${plural(t)} <b>${all.filter((item) => item.type === t).length}</b></a>`,
+                    html`<a href="/admin/trash?type=${t}" ${t === type ? html`aria-current="true"` : ""}>${kindsOf(t)} <b>${all.filter((item) => item.type === t).length}</b></a>`,
                 )}</nav>`
               : ""
           }
@@ -2174,8 +2192,8 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
                     <tbody>${items.map(
                       (item, i) => html`<tr id="n${i + 1}">
                         <td class="pick"><input type="checkbox" name="ids" value="${item.id}" aria-label="Select ${item.title || "(untitled)"}" /></td>
-                        <td class="title"><strong>${item.title || "(untitled)"}</strong>${item.wasLive ? html` <span class="muted">Was live</span>` : ""}</td>
-                        <td class="kind">${singular(item.type)}</td><td>${localTime(item.deletedAt)}</td><td>${left(item.goesAt)}</td>
+                        <td class="title">${pictures.has(item.id) ? html`<img class="trash-pic" src="${pictures.get(item.id)?.url}" alt="" loading="lazy" />` : ""}<strong>${item.title || "(untitled)"}</strong>${item.wasLive ? html` <span class="muted">Was live</span>` : ""}</td>
+                        <td class="kind">${kindOf(item.type)}</td><td>${localTime(item.deletedAt)}</td><td>${left(item.goesAt)}</td>
                         <td class="trash-do"><button name="restore" value="${item.id}" aria-label="Restore ${item.title || "(untitled)"}">Restore</button>
                           <button class="danger" name="forever" value="${item.id}" aria-label="Delete forever: ${item.title || "(untitled)"}">Delete forever</button></td></tr>`,
                     )}</tbody>
@@ -2202,7 +2220,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     const one = String(body[verb] ?? "");
     const wanted = new Set(one === "selected" ? [body.ids ?? []].flat().map(String) : [one]);
     try {
-      const items = broker.trashed(me()).filter((item) => wanted.has(item.id));
+      const items = inTrash().filter((item) => wanted.has(item.id));
       const [first] = items;
       if (!first) return c.redirect("/admin/trash", 303);
       const back = html`<p class="crumb"><a href="/admin/trash">← Trash</a></p>`;
@@ -2212,6 +2230,11 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         for (const item of items) {
           const name = item.title || "(untitled)";
           try {
+            if (item.type === imageKind) {
+              broker.untrashMedia(me(), item.id);
+              done++;
+              continue;
+            }
             const { slug, moved } = broker.untrash(me(), item.id);
             done++;
             if (moved)
@@ -2225,15 +2248,19 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         }
         if (!notes.length)
           return c.redirect(
-            items.length === 1 && broker.may(me(), "write", { id: first.id })
-              ? `/admin/edit/${first.id}?done=untrashed`
-              : "/admin/trash?done=untrashed",
+            first.type === imageKind && items.length === 1
+              ? `/admin/media/${first.id}?done=imageBack`
+              : items.length === 1 && broker.may(me(), "write", { id: first.id })
+                ? `/admin/edit/${first.id}?done=untrashed`
+                : items.every((item) => item.type !== imageKind)
+                  ? "/admin/trash?done=untrashed"
+                  : "/admin/trash?done=imageBack",
             303,
           );
         return page(
           c,
           "Trash",
-          html`${back}<h1>${done === 1 ? "1 item is back as a draft" : `${done} items are back as drafts`}</h1>
+          html`${back}<h1>${done === 1 ? "1 item is back" : `${done} items are back`}</h1>
             <section class="card"><p>Good to know:</p><ul>${notes.map((n) => html`<li>${n}</li>`)}</ul></section>`,
         );
       }
@@ -2243,17 +2270,17 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           c,
           "Delete forever",
           html`${back}<h1>Delete ${what} forever?</h1>
-            <section class="card"><ul>${items.map((item) => html`<li>${item.title || "(untitled)"} <span class="muted">${singular(item.type)}</span></li>`)}</ul>
-              <p>Every version goes too, and this can't be undone. Images stay in your library. Backups made before now still have ${items.length === 1 ? "it" : "them"} until they're cleared out.</p>
+            <section class="card"><ul>${items.map((item) => html`<li>${item.title || "(untitled)"} <span class="muted">${kindOf(item.type)}</span></li>`)}</ul>
+              <p>Every version goes too, and this can't be undone.${items.some((item) => item.type === imageKind) ? " Earlier versions of pages that showed a deleted image have a gap there." : " Images stay in your library."} Backups made before now still have ${items.length === 1 ? "it" : "them"} until they're cleared out.</p>
               <form method="post" action="/admin/trash">${hidden(c)}<input type="hidden" name="confirm" value="yes" /><input type="hidden" name="forever" value="selected" />
                 ${items.map((item) => html`<input type="hidden" name="ids" value="${item.id}" />`)}
                 <div class="actions"><button class="danger">Delete forever</button><a class="button quiet" href="/admin/trash">Cancel</a></div></form></section>`,
         );
       }
-      broker.purge(
-        me(),
-        items.map((item) => item.id),
-      );
+      const ids = (images: boolean) =>
+        items.filter((item) => (item.type === imageKind) === images).map((item) => item.id);
+      broker.purgeMedia(me(), ids(true));
+      broker.purge(me(), ids(false));
       return c.redirect("/admin/trash?done=purged", 303);
     } catch (err) {
       return fail(c, err);
@@ -4696,7 +4723,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
             <div class="image-info">
               <h1>${m.filename}</h1>
               <p class="muted">${[m.width && m.height ? `${m.width} × ${m.height}` : "", size, (m.mime.split("/")[1] ?? "").toUpperCase(), `added ${shortDate(m.createdAt).replace(/^Today/, "today")}`].filter(Boolean).join(" · ")}</p>
-              <form method="post" action="/admin/media/${m.id}">
+              <form method="post" action="/admin/media/${m.id}" data-image-form>
                 ${hidden(c)}
                 <div class="field"><label for="alt">Description</label>
                   <textarea id="alt" name="alt" rows="3" maxlength="500" ${edits ? "" : "readonly"}>${m.alt}</textarea>
@@ -4716,10 +4743,17 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
                 }
                 ${edits ? html`<div class="actions"><button class="primary">Save</button><button class="save-next" name="_next" value="1" data-save-next hidden>Save and next</button></div>` : ""}
               </form>
+              ${
+                m.deletedAt
+                  ? html`<p class="notice">This image is in the trash. <a href="/admin/trash?type=${imageKind}">Bring it back from there</a>.</p>`
+                  : edits
+                    ? html`<p class="image-do"><a class="button" href="/admin/media/${m.id}/change">${broker.mayDeleteMedia(me(), m.id) ? "Replace or delete" : "Replace"}</a></p>`
+                    : ""
+              }
               <h2>Used in</h2>
               ${
                 used.length
-                  ? html`<ul>${used.map((u) => html`<li><a href="/admin/edit/${u.id}">${u.title}</a> <span class="muted">${singular(u.type).toLowerCase()}${u.live ? ", live" : ", draft"}</span></li>`)}</ul>`
+                  ? html`<ul>${used.map((u) => html`<li>${u.opens ? html`<a href="/admin/edit/${u.id}">${u.title}</a>` : u.title} <span class="muted">${singular(u.type).toLowerCase()}${u.live ? ", live" : ", draft"}</span></li>`)}</ul>`
                   : html`<p class="muted">Nothing yet. In the editor, choose Image to add it to a post.</p>`
               }
               <h2>Address</h2>
@@ -4727,6 +4761,95 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
             </div>
           </div>`,
       );
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+
+  // Replacing and deleting share a page, since someone deleting a picture that's in use usually
+  // wants one or the other everywhere it shows.
+  app.get("/admin/media/:id/change", (c) => {
+    try {
+      const m = broker.media(me(), c.req.param("id"));
+      if (m.deletedAt || !mayAddImages()) return c.redirect(`/admin/media/${m.id}`, 303);
+      const used = broker.mediaUsage(me(), m.id);
+      const live = used.filter((u) => u.live).length;
+      const places = used.length === 1 ? "1 place" : `${used.length} places`;
+      const deletes = broker.mayDeleteMedia(me(), m.id);
+      const linked = m.open
+        ? html`<p class="muted">Anyone with its address can open this image, so an email or another site may link to it.</p>`
+        : "";
+      return page(
+        c,
+        deletes ? "Replace or delete" : "Replace",
+        html`<p><a href="/admin/media/${m.id}">← ${m.filename}</a></p>
+          <div class="change-head"><img src="${m.url}" alt="${m.alt}" /><div><h1>${deletes ? "Replace or delete" : "Replace"} ${m.filename}</h1>
+            <p class="lede">${used.length ? `It's used in ${places}${!live ? ", none of them live" : live === used.length ? (live === 1 ? ", which is live" : ", all live") : `, ${live} of them live`}.` : "Nothing uses it."}</p></div></div>
+          ${
+            used.length
+              ? html`<details class="card" ${used.length <= 8 ? "open" : ""}><summary>Where it's used</summary><ul>${used.map((u) => html`<li>${u.opens ? html`<a href="/admin/edit/${u.id}">${u.title}</a>` : u.title} <span class="muted">${singular(u.type)}, ${u.live ? "live" : "draft"}</span></li>`)}</ul></details>
+                <form method="post" action="/admin/media/${m.id}/replace" class="card">${hidden(c)}
+                  <h2>Replace it everywhere</h2>
+                  <p>Pick another image, or add a new one. It takes this one's place in ${places}.${live ? " Live pages change straight away." : ""}</p>
+                  ${mediaInput("to", "to", { kind: "media", label: "New image", accept: ["image/*"], required: true } as FieldDef & { kind: "media" }, null, "")}
+                  ${m.open ? html`${linked}<p class="muted">Those links keep showing this one, so it stays in your library.</p>` : deletes ? html`<p class="muted">This one then goes to the trash for ${trashDays} days.</p>` : ""}
+                  <div class="actions"><button class="primary">Replace everywhere</button></div></form>`
+              : ""
+          }
+          ${
+            deletes
+              ? html`<form method="post" action="/admin/media/${m.id}/delete" class="card">${hidden(c)}
+                  <h2>${used.length ? "Remove it everywhere and delete it" : "Delete it"}</h2>
+                  <p>${used.length ? `It's taken out of ${places}, then goes to the trash.${live ? " Live pages change straight away." : ""}` : "It goes to the trash."} You can bring the image back for ${trashDays} days.${used.length ? " To put it back on a page, open that page's history and restore the version from before." : ""}</p>
+                  ${linked}
+                  <input type="hidden" name="everywhere" value="${used.length ? "1" : ""}" />
+                  <div class="actions"><button class="danger" ${used.length ? html`data-confirm="Remove this image from ${places} and delete it?${live ? " Live pages change straight away." : ""}" data-danger` : ""}>${used.length ? "Remove everywhere and delete" : "Move to trash"}</button></div></form>`
+              : ""
+          }`,
+      );
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+
+  /** Where an image is still used, for someone to finish by hand. */
+  const stillUsed = (c: Context, m: Media, done: ImageSwap, what: string) =>
+    page(
+      c,
+      "Still used in some places",
+      html`<p><a href="/admin/media/${m.id}">← ${m.filename}</a></p>
+        <h1>Still used in ${done.left.length === 1 ? "1 place" : `${done.left.length} places`}</h1>
+        <section class="card"><p>${done.changed ? `${what} in ${done.changed === 1 ? "1 place" : `${done.changed} places`}. ` : "Nothing was changed. "}These are left, so the image is still in your library:</p>
+          <ul>${done.left.map((l) => html`<li>${l.id ? html`<a href="/admin/edit/${l.id}">${l.title}</a>` : l.title}: ${l.why}</li>`)}</ul></section>`,
+    );
+
+  app.post("/admin/media/:id/replace", (c) => {
+    const to = formData(c).to;
+    const id = c.req.param("id");
+    try {
+      if (typeof to !== "string" || !to)
+        return c.redirect(`/admin/media/${id}/change?done=pickImage`, 303);
+      const m = broker.media(me(), id);
+      const done = broker.swapMedia(me(), id, to);
+      if (done.left.length) return stillUsed(c, m, done, "Replaced");
+      if (!m.open && broker.mayDeleteMedia(me(), id)) broker.trashMedia(me(), id);
+      return c.redirect(`/admin/media/${encodeURIComponent(to)}?done=imageReplaced`, 303);
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+
+  app.post("/admin/media/:id/delete", (c) => {
+    const id = c.req.param("id");
+    try {
+      const m = broker.media(me(), id);
+      // Only what the page said: if it came into use meanwhile, the refusal says so.
+      if (formData(c).everywhere === "1" && broker.mayDeleteMedia(me(), id)) {
+        const done = broker.swapMedia(me(), id, null);
+        if (done.left.length) return stillUsed(c, m, done, "Removed");
+      }
+      broker.trashMedia(me(), id);
+      return c.redirect("/admin/media?done=imageTrashed", 303);
     } catch (err) {
       return fail(c, err);
     }
