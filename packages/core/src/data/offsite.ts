@@ -70,6 +70,15 @@ export function checkOffsite(input: NewOffsiteSettings): Required<Omit<NewOffsit
   if (!/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/.test(bucket) || bucket.includes("..")) throw stop("that isn't a bucket's name. It has small letters, numbers and dashes");
   const accessKey = input.accessKey.trim();
   if (!/^[\x21-\x7e]{1,200}$/.test(accessKey) || /[,/=]/.test(accessKey)) throw stop("that isn't a key's ID. Copy it again from your storage provider");
+  // Cloudflare shows several values that look alike, and its own refusal doesn't say which is wrong.
+  if (host.endsWith(".r2.cloudflarestorage.com")) {
+    if (accessKey === host.split(".")[0]) throw stop("the Key ID is your Cloudflare account's ID. Use the one called Access Key ID, shown when you make an R2 token");
+    if (accessKey.length !== 32)
+      throw stop(`the Key ID has ${accessKey.length} characters, and Cloudflare's have 32. Use the one called Access Key ID, not the Token value or the Secret Access Key`);
+    const secret = (input.secretKey ?? "").trim();
+    if (secret && secret.length !== 64)
+      throw stop(`the secret key has ${secret.length} characters, and Cloudflare's have 64. Use the one called Secret Access Key, not the Token value`);
+  }
   const region = (input.region ?? "").trim().toLowerCase() || regionOf(host);
   if (!/^[a-z0-9-]{1,40}$/.test(region)) throw stop("that isn't a region, such as eu-west-1");
   return { endpoint: url.origin, bucket, accessKey, region };

@@ -244,12 +244,13 @@ describe("passkeys", () => {
     // Fetching the keys from the storage company took longer than the confirming lasts.
     time += 11 * 60_000;
     const path = "/admin/backups/storage/save";
+    const typedSecret = "5ec7e7".repeat(11).slice(0, 64);
     const form = {
       _csrf,
       endpoint: "https://abc.r2.cloudflarestorage.com",
       bucket: "my-backups",
-      accessKey: "KEYID",
-      secretKey: "typed-secret",
+      accessKey: "a".repeat(32),
+      secretKey: typedSecret,
       region: "",
     };
     const ask = async () => {
@@ -257,7 +258,7 @@ describe("passkeys", () => {
       expect(asked.status).toBe(403);
       const html = await asked.text();
       expect(html).toContain(`action="${path}"`);
-      expect(html).not.toContain("typed-secret");
+      expect(html).not.toContain(typedSecret);
       return /name="_held" value="([^"]+)"/.exec(html)?.[1] ?? "";
     };
     const first = await ask();
@@ -278,7 +279,7 @@ describe("passkeys", () => {
     expect(saved.headers.get("location")).toBe("/admin/backups");
     expect(tested).toEqual(["tested"]);
     expect(broker.offsite(owner)).toMatchObject({ bucket: "my-backups", region: "auto" });
-    expect(broker.offsiteAccount("s")).toMatchObject({ secretKey: "typed-secret" });
+    expect(broker.offsiteAccount("s")).toMatchObject({ secretKey: typedSecret });
     expect((await send(path, { _csrf, _held })).status).toBe(410);
   });
 
