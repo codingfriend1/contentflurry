@@ -12,8 +12,6 @@ Your site works without email. Connect a mail account and it can do more:
 
 It sends through an address you already have, the way a mail app does. There's no service to sign up for, and ContentFlurry never sees your mail.
 
-> Email is newer than version 0.1.0 on npm. If **Settings** has no **Email** page, it'll arrive with the next release.
-
 ## Set it up
 
 Open **Settings → Email** and choose **Set up email**. You'll confirm it's you with your passkey first, because this page holds a password.

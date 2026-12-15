@@ -27,8 +27,6 @@ An early build: ready to try and contribute to, but not yet for sites where a br
 - Email, through a mail account you already have: invites, and a note when something needs you
 - Moving and keeping: WordPress import, daily backups, and export to plain files
 
-Webhooks, email and members arrive on npm with the release after 0.1.0.
-
 **Not yet:** plugin events and outbound requests, and per-user parts of cached pages. The [roadmap](docs/design/14-roadmap.md#where-things-stand-2026-12-15) has the full list.
 
 ## Start a site

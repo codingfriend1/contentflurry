@@ -8,8 +8,6 @@ Members are visitors with an account on your public site. They're separate from 
 
 Your site keeps one personal detail about a member, their email address. It never asks for a name or a password.
 
-> Members are newer than version 0.1.0 on npm. If **People** has no **Members** page, it'll arrive with the next release.
-
 ## Turn it on
 
 Members get their sign-in codes by email, so [set up email](/guides/email) first. Then open **People → Members** and choose:
