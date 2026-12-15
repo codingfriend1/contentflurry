@@ -2,11 +2,11 @@
 title: Design and menus
 section: Use your site
 order: 11
-summary: Colors, fonts, menus and switching themes, with no code.
+summary: Styles, menus and switching themes, with no code.
 ---
-## Colors and fonts
+## Style
 
-**Design → Colors and fonts** sets your theme's colors and fonts. The preview beside the form updates as you change them, and a contrast check warns you when text would be hard to read. Fonts come from a built-in list of fonts that are hosted with your site, so visitors' browsers never contact another company.
+**Design → Style** shows the styles your theme offers, usually three. Each is a whole set of colors and fonts made for the theme and checked for readability, so you pick a look rather than single colors. The preview beside them shows your home page in the style you pick. Fonts are hosted with your site, so visitors' browsers never contact another company.
 
 ## Menus
 
@@ -14,7 +14,7 @@ summary: Colors, fonts, menus and switching themes, with no code.
 
 ## Themes
 
-**Design → Theme** lists the theme your site uses and any versions Claude has proposed. You can preview a version, switch to it, and switch back at any time. Your theme's own folder always stays as the original, so there's always a way back.
+**Design → Theme** shows your site's own theme and the themes that come with ContentFlurry, each with a live preview of your home page, plus any versions Claude has proposed. Switching keeps all your content. You can preview a version, switch to it, and switch back at any time. Your theme's own folder always stays as the original, so there's always a way back.
 
 ContentFlurry comes with two themes:
 

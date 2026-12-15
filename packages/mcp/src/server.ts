@@ -303,8 +303,9 @@ export function createMcpServer(ctx: McpContext): McpServer {
     tool(
       "theme_files",
       "Read the site's theme: without `path`, the list of its files; with `path`, that file's source. " +
-        "Themes are Preact TSX using @contentflurry/theme-sdk, plus one styles.css. Colors and fonts are design settings " +
-        "(the `design` document), not theme code: change those with content_update_draft instead.",
+        "Themes are Preact TSX using @contentflurry/theme-sdk, plus one styles.css. The owner picks one of the theme's style " +
+        'kits (`[data-cf-kit="id"]` blocks in styles.css, each a whole set of --cf-color-* and --cf-font-* values) in ' +
+        "the `design` document's `style` field. To change colors, propose kits that keep text and links at 4.5 to 1 contrast.",
       { path: z.string().optional() },
       ({ path }) => {
         const files = themes.sources();

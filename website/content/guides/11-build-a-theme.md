@@ -59,7 +59,7 @@ The SDK also has `RichText`, `headings` (for a table of contents), `readingTime`
 
 ## Styles and fonts
 
-`theme/styles.css` is served at `/_theme/styles.css`. Use CSS variables for colors and fonts so **Design → Colors and fonts** can change them. Fonts go in `theme/fonts/` as `.woff2` files.
+`theme/styles.css` is served at `/_theme/styles.css`. Use `--cf-color-*` and `--cf-font-*` CSS variables for colors and fonts, and offer three style kits the owner picks from under **Design → Style**: blocks like `[data-cf-kit="night"] { --cf-kit-name: "Night"; --cf-color-background: #14171c; … }`. The first kit should match your `:root` values. Keep text and links at a contrast of at least 4.5 to 1 in every kit. Fonts go in `theme/fonts/` as `.woff2` files.
 
 ## The sandbox
 

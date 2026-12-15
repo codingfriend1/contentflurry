@@ -8,7 +8,9 @@ export {
   designColors,
   designCss,
   normalizeHex,
+  type StyleKit,
   themeColorDefaults,
+  themeKits,
 } from "./content/design.ts";
 export type { PMMark, PMNode } from "./content/markdown.ts";
 export {
