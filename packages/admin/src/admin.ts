@@ -3577,8 +3577,8 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         ${
           a.problem
             ? html`<p role="alert">${a.problem}.</p><div class="actions"><a class="button primary" href="/admin/backups/storage">Change the settings</a></div>`
-            : html`<p>The storage works: ${place}. One step is left: save your recovery key. Nothing is sent before that.</p>
-              <div class="actions">${button(c, "/admin/backups/key", "Show my recovery key", "primary")} <a class="button" href="/admin/backups/storage">Change the storage</a></div>`
+            : html`<p>The storage works: ${place}. One step is left: your recovery key. Nothing is sent before that.</p>
+              <div class="actions">${button(c, "/admin/backups/key", "Make a recovery key", "primary")} <a class="button" href="/admin/backups/key/own">Use one I already have</a> <a class="button quiet" href="/admin/backups/storage">Change the storage</a></div>`
         }</section>`;
     const sending = offsite.sending();
     return html`<section class="card ${a.problem && !sending ? "error" : ""}"><div class="card-head"><h2>Off this server</h2><a class="button" href="/admin/backups/storage">Change</a></div>
@@ -3590,7 +3590,8 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       <div class="actions"><a class="button" href="/admin/backups/stored">Restore from storage</a>
         ${sending ? "" : button(c, "/admin/backups/send", "Send the newest now")}
         ${button(c, "/admin/backups/key", "Make a new recovery key", "quiet", "Make a new recovery key? Once you've saved it, everything is sent again and locked with it. Keep the old key too, because backups made until then open only with that one.")}
-        ${button(c, "/admin/backups/away-off", "Stop sending", "danger", "Stop sending backups off this server? What's already in your storage stays there, and you still need your recovery key to open it.")}</div></section>`;
+        <a class="button quiet" href="/admin/backups/key/own">Use a key I already have</a>
+        ${button(c, "/admin/backups/away-off", "Stop sending", "danger", "Stop sending backups off this server? What's already in your storage stays there. Keep your recovery key: it still opens those backups, and you can use it again if you set this up later.")}</div></section>`;
   };
 
   // Confirming comes before the forms. If it runs out while someone fills one in, `hold` keeps it.
@@ -3702,6 +3703,56 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       ${wrong ? html`<p class="warning" role="alert">That isn't the key you were shown. Copy it again from where you saved it.</p>` : ""}
       <label>Paste the key from where you saved it <input name="key" type="password" required maxlength="200" autocomplete="off" spellcheck="false" /></label>
       <div class="actions"><button class="primary">I've saved it. Start sending backups</button></div></form>`;
+  // A key from before, so someone who sets this up again has one key to keep instead of two.
+  const ownKeyPage = (c: Context, wrong = "") =>
+    page(
+      c,
+      "Use your recovery key",
+      html`<p class="crumb"><a href="/admin/backups">← Backups</a></p>
+        <div class="page-head"><div><h1>Use a recovery key you already have</h1>
+          <p class="lede">Paste the key you saved when you set up backups before, here or on another ContentFlurry site. Then one key opens both the older backups and the new ones.</p></div></div>
+        ${wrong ? html`<section class="card storage-problem" role="alert"><h2>That key can't be used</h2><p>${wrong}</p></section>` : ""}
+        <form method="post" action="/admin/backups/key/own" class="setup-step card">${hidden(c)}
+          <div class="field ${wrong ? "wrong" : ""}"><label for="own-key">Recovery key</label>
+            <input id="own-key" name="key" type="password" required maxlength="200" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="own-key-help" ${wrong ? html`aria-invalid="true" autofocus` : ""} />
+            <p class="muted" id="own-key-help">It starts with AGE-SECRET-KEY-1. This server uses it once to work out the half that locks backups, and doesn't keep it.</p></div>
+          <p class="muted">If someone else may have seen this key, make a new one instead.</p>
+          <div class="actions"><button class="primary">Use this key</button><a class="button quiet" href="/admin/backups">Cancel</a></div></form>`,
+      wrong ? 400 : 200,
+    );
+  app.get("/admin/backups/key/own", (c) => {
+    if (!options.offsite) return c.notFound();
+    try {
+      broker.mayChangeOffsite(me());
+      return broker.offsite(me()) ? ownKeyPage(c) : c.redirect("/admin/backups/storage");
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+  app.post("/admin/backups/key/own", (c) => {
+    const { offsite } = options;
+    if (!offsite) return c.notFound();
+    try {
+      broker.confirmRecoveryKey(
+        me(),
+        String(formData(c).key ?? ""),
+        new URL(originOf(c)).hostname,
+        true,
+      );
+      broker.backup(me(), "daily");
+      void offsite.send();
+      return c.redirect("/admin/backups", 303);
+    } catch (err) {
+      if (isContentFlurryError(err) && err.code === "CF-AUTH008")
+        return confirmFirst(c, err, { hold: true });
+      if (isContentFlurryError(err) && err.code === "CF-BAK001")
+        return ownKeyPage(
+          c,
+          "Copy the whole key again from where you saved it. It starts with AGE-SECRET-KEY-1.",
+        );
+      return fail(c, err);
+    }
+  });
   app.post("/admin/backups/key", (c) => {
     if (!options.offsite) return c.notFound();
     try {

@@ -3479,13 +3479,24 @@ export class Broker {
     return keys.identity;
   }
 
-  /** Start using the new recovery key. With a different key, everything is sent again to a new folder. */
-  confirmRecoveryKey(p: Principal, typed: string, label: string): void {
+  /**
+   * Start using the new recovery key, or with `own` one they already have, from earlier backups or
+   * another site. With a different key, everything is sent again to a new folder.
+   */
+  confirmRecoveryKey(p: Principal, typed: string, label: string, own = false): void {
     this.mayChangeOffsite(p);
     const row = this.offsiteRow();
     const recipient = recipientOf(typed);
-    if (!row?.pending_recipient || !recipient || recipient !== row.pending_recipient)
+    if (own && !recipient)
+      throw new ContentFlurryError("CF-BAK001", { reason: "that isn't a recovery key. It starts with AGE-SECRET-KEY-1" });
+    if (own && !row) throw new ContentFlurryError("CF-BAK001", { reason: "choose where they go first" });
+    if (!row || !recipient || (!own && recipient !== row.pending_recipient))
       throw new ContentFlurryError("CF-BAK001", { reason: "that isn't the recovery key you were just shown" });
+    // The key in use already: nothing has to be sent again.
+    if (recipient === row.recipient) {
+      this.db.exec("UPDATE offsite_settings SET pending_recipient = NULL WHERE id = 1");
+      return;
+    }
     this.tx(() => {
       this.db.exec("DELETE FROM offsite_files");
       this.db
