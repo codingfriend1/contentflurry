@@ -1,6 +1,6 @@
 # 11 — Installation and operations
 
-> **Where this stands (2026-12-15).** Built: `npx create-contentflurry` (D-083), running on a Node host with `start` (D-045), start-up checks (D-056), the guided `deploy` (D-057), daily backups and restore (D-038), and readable or JSON logs (D-063). Still to come: Docker, `/health` and `/ready`, staging copies, updates from the admin, and off-site backups. Decisions: [decisions.md](../decisions.md).
+> **Where this stands (2026-12-15).** Built: `npx create-contentflurry` (D-083), running on a Node host with `start` (D-045), start-up checks (D-056), the guided `deploy` (D-057), daily backups and restore (D-038), locked backups off the server and recovery onto a new one (D-093), and readable or JSON logs (D-063). Still to come: Docker, `/health` and `/ready`, staging copies and updates from the admin. Decisions: [decisions.md](../decisions.md).
 
 ## Installation paths (MVP)
 
@@ -65,7 +65,7 @@ Everything needed to move a site is the project directory plus `data/` (or a `co
 ## Backups and restore
 
 - Daily backup job: SQLite online backup (`VACUUM INTO` a temporary file) plus a media manifest; media files are content-addressed so incremental backups are cheap.
-- Retention: 7 daily, 4 weekly (configurable). Optional encryption and S3-compatible offsite upload.
+- Retention: 7 daily, 4 weekly (configurable). Optionally sent to S3-compatible storage, locked with the owner's recovery key (D-093).
 - `contentflurry backup now`, `contentflurry backup list`, `contentflurry restore <backup>` (restores into the data directory after backing up the current state).
 - Admin: Site health → Backups with download and restore.
 
@@ -84,7 +84,7 @@ Everything needed to move a site is the project directory plus `data/` (or a `co
 
 ## CLI reference (MVP)
 
-> **Commands today:** `doctor`, `dev`, `start`, `import`, `export`, `deploy`, `secret`, `setup-link` and `help`. Run `contentflurry help` for what each one does. Backups are made and restored in the admin. The table is the original plan; `export` and `import` mean something else today (D-028, D-042).
+> **Commands today:** `doctor`, `dev`, `start`, `import`, `export`, `deploy`, `secret`, `setup-link`, `recover` and `help`. Run `contentflurry help` for what each one does. Backups are made and restored in the admin. The table is the original plan; `export` and `import` mean something else today (D-028, D-042).
 
 | Command | Purpose |
 |---|---|

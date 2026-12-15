@@ -120,6 +120,22 @@ export const errorCodes = {
     message: "That isn't one email address, so nothing was made or sent.",
     fix: "Go back and correct it, or leave it empty to send the link yourself.",
   },
+  "CF-BAK001": {
+    message: "Backups off your server can't be set up: {reason}.",
+    fix: "Correct it and try again.",
+  },
+  "CF-BAK002": {
+    message: "That isn't the recovery key for this backup.",
+    fix: "Copy the whole key again, from AGE-SECRET-KEY to the end. A backup opens only with the key you had when it was made.",
+  },
+  "CF-BAK003": {
+    message: "Your backup storage didn't work: {reason}.",
+    fix: "Check the settings under Site health → Backups and at your storage provider, then try again.",
+  },
+  "CF-BAK004": {
+    message: "The site can't be recovered here: {reason}.",
+    fix: "Make a new site folder with `npx create-contentflurry my-site --no-start` and recover into that.",
+  },
   "CF-AUTH002": {
     message: "This link has expired or was already used.",
     fix: "Ask the site owner for a new link.",

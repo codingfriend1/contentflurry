@@ -2,7 +2,7 @@
 title: Backups and restore
 section: Use your site
 order: 15
-summary: Daily backups, manual ones, and undoing a restore.
+summary: Daily backups, locked copies off your server, and getting a lost site back.
 ---
 ## Automatic backups
 
@@ -18,6 +18,47 @@ Choose **Restore** next to a backup. Your content, settings and images go back t
 
 Who can get in stays as it is now: people, passkeys, sessions, roles, groups, keys and webhooks. So a restore can't bring back someone you removed.
 
-## Off your computer
+## Keep a copy off the server
 
-For a copy somewhere else, copy the whole site folder, or a backup folder, to another drive or cloud storage. To publish a copy of the public site anywhere, see [Publish and host](/guides/publish-and-host).
+If the server is lost, the backups on it are lost too. Your site can send each backup to storage that you have an account with: Cloudflare R2, Backblaze B2, Amazon S3, or anything else that works like S3. It's off until you set it up, and the storage company may charge you for the space.
+
+1. With the storage company, make a bucket that isn't public, and a key that can read and write only in that bucket.
+   - **Cloudflare R2:** an API token with **Object Read & Write** for that bucket. The address ends in `r2.cloudflarestorage.com`.
+   - **Backblaze B2:** an application key for that bucket, not the master key. The address is the **Endpoint** shown with the bucket, such as `s3.us-west-004.backblazeb2.com`.
+   - **Amazon S3:** the address is `s3.`, your region, then `.amazonaws.com`, such as `s3.eu-west-1.amazonaws.com`.
+2. Open **Site health → Backups → Set it up**, fill these in and choose **Save and try it**. Your site writes a small test file, reads it back and removes it.
+3. Choose **Show my recovery key**, save the key somewhere that isn't the server, such as your password manager, and paste it back to show that you have it.
+
+The first backup is sent right away, and then each new one. An image is sent only once. If something goes wrong, Home tells you, and your site tries again every hour. Daily backups are cleared out on the same schedule as on the server; ones you made yourself stay until you delete them in your storage.
+
+### Your recovery key
+
+Backups are locked before they leave. Your server keeps only the key that locks them. The recovery key, which opens them, is shown to you once and never kept on the server. So neither the storage company nor someone who breaks into your server can read what's stored.
+
+**If you lose both the server and the recovery key, nobody can open the backups**, and that includes us. You can make a new key while the server is still running. Everything is then sent again, locked with the new one. Keep the old key for as long as you want to open the older backups.
+
+Backups are in the open [age](https://age-encryption.org) format, so the free `age` program opens them too, without ContentFlurry.
+
+### Protect backups from being deleted
+
+Someone who breaks into your server could use the storage key to delete what's stored. To prevent that, turn on versioning or a lock in your bucket's settings, or use a key that can't delete. With a key that can't delete, your site carries on and leaves old backups for you to clear out.
+
+### Restore one
+
+While your site is running, choose **Restore from storage**, pick a backup and paste your recovery key. Your site as it is now is backed up first.
+
+If the server is lost, [install ContentFlurry](/guides/install) on a new one, stop the site, and run this in its folder:
+
+```bash
+npx contentflurry recover
+```
+
+It asks for the storage details and your recovery key, and brings back your content, settings, images, people and passkeys. Passkeys work only on the address they were made for, so keep the same domain or sign in with a link from `npx contentflurry setup-link`. Nobody is signed in at first, and you set up backup storage, your email password and keys for outside tools again.
+
+## What isn't in a backup
+
+Your site's own folder: `contentflurry.config.ts`, and any theme or plugin folders you made yourself. Keep those in Git or copy them somewhere safe.
+
+## Copies by hand
+
+You can also copy the whole site folder, or a backup folder, to another drive. Those copies aren't locked, so look after them. To publish a copy of the public site anywhere, see [Publish and host](/guides/publish-and-host).

@@ -6,6 +6,7 @@ import {
   type AccessSummary,
   agentSwitches,
   autosaveMessage,
+  type BackupReason,
   type Broker,
   type Condition,
   ContentFlurryError,
@@ -44,6 +45,7 @@ import {
   problemFor,
   type Role,
   type RoleRule,
+  regionOf,
   resolveThemeOptions,
   rolePermissions,
   ruleAllows,
@@ -131,6 +133,16 @@ export interface AdminOptions {
     paragraphs: string[];
     link?: { label: string; url: string };
   }) => Promise<string | null>;
+  /** Backups kept off the server. Without it, they aren't offered. */
+  offsite?: {
+    sending(): boolean;
+    send(): Promise<void>;
+    test(): Promise<void>;
+    list(): Promise<
+      { id: string; site: string; name: string; createdAt: string; reason: BackupReason }[]
+    >;
+    fetch(p: Principal, id: string, identity: string): Promise<string>;
+  };
   /** Send what a webhook has waiting now, and wait for the answer (the test button). */
   sendWebhook?: (id: string) => Promise<void>;
   /**
@@ -1010,6 +1022,13 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       if (mail?.problem)
         todo.push(
           html`<li><div><strong>Email isn't going out.</strong> <span class="muted">${mail.problem}.</span></div><a class="button" href="/admin/email">Check it</a></li>`,
+        );
+      const away = options.offsite ? broker.offsite(p) : null;
+      if (away?.problem || (away && !away.on))
+        todo.push(
+          away.on
+            ? html`<li><div><strong>Backups aren't reaching your storage.</strong> <span class="muted">${away.problem}.</span></div><a class="button" href="/admin/backups">Check it</a></li>`
+            : html`<li><div><strong>Finish setting up backups off your server.</strong> <span class="muted">Nothing is sent until you've saved your recovery key.</span></div><a class="button" href="/admin/backups">Finish</a></li>`,
         );
       const last = backupsOf(p)[0];
       const days = last
@@ -3485,22 +3504,237 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     }
   });
 
+  const backupReasons = {
+    manual: "Made by you",
+    daily: "Daily, automatic",
+    "before-restore": "Taken before a restore",
+  };
+  const awayCard = (c: Context) => {
+    const { offsite } = options;
+    if (!offsite || !manages()) return "";
+    const a = broker.offsite(me());
+    if (!a)
+      return html`<section class="card"><h2>Keep a copy off this server</h2>
+        <p>If this server is lost, the backups on it are lost too. Your site can send each backup to storage you have an account with, such as Cloudflare R2, Backblaze B2 or Amazon S3.</p>
+        <p class="muted">Backups are locked before they leave. Only a recovery key that you keep can open them: not the storage company, and not someone who breaks into this server.</p>
+        <div class="actions"><a class="button primary" href="/admin/backups/storage">Set it up</a></div></section>`;
+    const place = html`<strong>${a.bucket}</strong> at ${new URL(a.endpoint).host}`;
+    if (!a.on)
+      return html`<section class="card ${a.problem ? "error" : ""}"><h2>Keep a copy off this server</h2>
+        ${
+          a.problem
+            ? html`<p role="alert">${a.problem}.</p><div class="actions"><a class="button primary" href="/admin/backups/storage">Change the settings</a></div>`
+            : html`<p>The storage works: ${place}. One step is left: save your recovery key. Nothing is sent before that.</p>
+              <div class="actions">${button(c, "/admin/backups/key", "Show my recovery key", "primary")} <a class="button" href="/admin/backups/storage">Change the storage</a></div>`
+        }</section>`;
+    const sending = offsite.sending();
+    return html`<section class="card ${a.problem && !sending ? "error" : ""}"><div class="card-head"><h2>Off this server</h2><a class="button" href="/admin/backups/storage">Change</a></div>
+      ${a.problem && !sending ? html`<p role="alert"><strong>The last backup didn't arrive.</strong> ${a.problem}. It's tried again every hour.</p>` : ""}
+      ${sending ? html`<p role="status">Sending a backup now. The first one takes longest, because it has all your images. You can leave this page. <a href="/admin/backups">Check again</a></p>` : ""}
+      <dl class="facts mail-facts"><dt>Kept in</dt><dd>${place}</dd>
+        <dt>Last arrived</dt><dd>${a.sentAt ? localTime(a.sentAt) : "Nothing yet"}</dd></dl>
+      <p class="muted">Daily ones are kept as long as the ones here. Backups you make yourself stay until you delete them in your storage.</p>
+      <div class="actions"><a class="button" href="/admin/backups/stored">Restore from storage</a>
+        ${sending ? "" : button(c, "/admin/backups/send", "Send the newest now")}
+        ${button(c, "/admin/backups/key", "Make a new recovery key", "quiet", "Make a new recovery key? Once you've saved it, everything is sent again and locked with it. Keep the old key too, because backups made until then open only with that one.")}
+        ${button(c, "/admin/backups/away-off", "Stop sending", "danger", "Stop sending backups off this server? What's already in your storage stays there, and you still need your recovery key to open it.")}</div></section>`;
+  };
+
+  // Confirming comes before the forms, so a key that's been typed is never sent back to the browser.
+  const storageForm = (c: Context) => {
+    if (!options.offsite) return c.notFound();
+    try {
+      broker.mayChangeOffsite(me());
+      const a = broker.offsite(me());
+      const known = a && regionOf(new URL(a.endpoint).hostname) === a.region;
+      return page(
+        c,
+        "Backup storage",
+        html`<p class="crumb"><a href="/admin/backups">← Backups</a></p>
+          <div class="page-head"><div><h1>Where should backups go?</h1>
+            <p class="lede">Any storage that works like Amazon S3. Make a bucket that isn't public, and a key that can only read and write in that bucket.</p></div></div>
+          <form method="post" action="/admin/backups/storage/save" class="access-form hook-form">${hidden(c)}
+            <div class="card">
+              <label>Address of the storage <input name="endpoint" required maxlength="300" placeholder="https://s3.example.com" autocomplete="off" spellcheck="false" value="${a?.endpoint ?? ""}" aria-describedby="away-endpoint" /></label>
+              <p class="muted" id="away-endpoint">Often called the “S3 API” or “endpoint”. Leave the bucket's name out of it.</p>
+              <label>Bucket <input name="bucket" required maxlength="63" autocomplete="off" spellcheck="false" value="${a?.bucket ?? ""}" /></label>
+              <label>Key ID <input name="accessKey" required maxlength="200" autocomplete="off" spellcheck="false" value="${a?.accessKey ?? ""}" /></label>
+              <label>Secret key <input name="secretKey" type="password" ${a ? "" : "required"} maxlength="1000" autocomplete="new-password" aria-describedby="away-secret" /></label>
+              <p class="muted" id="away-secret">${a ? "Leave it empty to keep the one you saved. " : ""}It's stored locked, and never shown again.</p>
+              <details ${a && !known ? "open" : ""}><summary>The region, if your provider gives one</summary>
+                <label>Region <input name="region" maxlength="40" autocomplete="off" spellcheck="false" placeholder="Worked out from the address" value="${a && !known ? a.region : ""}" /></label></details>
+            </div>
+            <div class="card"><h2>Where to find these</h2>
+              <dl class="roles"><dt>Cloudflare R2</dt><dd>Under R2, make a bucket, then an API token with “Object Read &amp; Write” for that bucket. The address ends in r2.cloudflarestorage.com.</dd>
+                <dt>Backblaze B2</dt><dd>The address is the “Endpoint” shown with your bucket, such as s3.us-west-004.backblazeb2.com. Make an application key for that bucket.</dd>
+                <dt>Amazon S3</dt><dd>The address is s3. then your region, such as s3.eu-west-1.amazonaws.com.</dd></dl>
+              <p class="muted"><a href="https://contentflurry.com/guides/backups">Read the guide to backups</a></p></div>
+            <div class="actions"><button class="primary">Save and try it</button><a class="button quiet" href="/admin/backups">Cancel</a></div></form>`,
+      );
+    } catch (err) {
+      return fail(c, err);
+    }
+  };
+  app.get("/admin/backups/storage", storageForm);
+  app.post("/admin/backups/storage", storageForm);
+  app.post("/admin/backups/storage/save", async (c) => {
+    if (!options.offsite) return c.notFound();
+    const body = formData(c);
+    const text = (name: string) => (typeof body[name] === "string" ? (body[name] as string) : "");
+    try {
+      broker.saveOffsite(
+        me(),
+        secret,
+        {
+          endpoint: text("endpoint"),
+          bucket: text("bucket"),
+          accessKey: text("accessKey"),
+          secretKey: text("secretKey"),
+          region: text("region"),
+        },
+        new URL(originOf(c)).hostname,
+      );
+      await options.offsite.test();
+      if (broker.offsite(me())?.on) void options.offsite.send();
+      return c.redirect("/admin/backups", 303);
+    } catch (err) {
+      if (isContentFlurryError(err) && err.code === "CF-AUTH008")
+        return confirmFirst(c, err, "/admin/backups/storage");
+      // It's saved, and the page says what's wrong with it.
+      if (isContentFlurryError(err) && err.code === "CF-BAK003")
+        return c.redirect("/admin/backups", 303);
+      return fail(c, err);
+    }
+  });
+
+  const keyForm = (
+    c: Context,
+    wrong = false,
+  ) => html`<form method="post" action="/admin/backups/key/confirm" class="access-form hook-form">${hidden(c)}
+      ${wrong ? html`<p class="warning" role="alert">That isn't the key you were shown. Copy it again from where you saved it.</p>` : ""}
+      <label>Paste the key from where you saved it <input name="key" type="password" required maxlength="200" autocomplete="off" spellcheck="false" /></label>
+      <div class="actions"><button class="primary">I've saved it. Start sending backups</button></div></form>`;
+  app.post("/admin/backups/key", (c) => {
+    if (!options.offsite) return c.notFound();
+    try {
+      const key = broker.newRecoveryKey(me());
+      return page(
+        c,
+        "Your recovery key",
+        html`<p class="crumb"><a href="/admin/backups">← Backups</a></p>
+          <div class="page-head"><div><h1>Save your recovery key</h1>
+            <p class="lede">This opens your backups if this server is ever lost. It's shown only now, and this server doesn't keep it.</p></div></div>
+          <section class="card"><h2>1. Save it somewhere that isn't this server</h2>
+            <p class="copy-row"><input readonly class="mono" value="${key}" aria-label="Your recovery key" autocomplete="off" /><button type="button" class="primary" data-copy hidden>Copy key</button></p>
+            <p>Your password manager is a good place. Printing it works too.</p>
+            <p class="muted"><strong>If you lose both this server and this key, nobody can open your backups.</strong> Anyone who has the key and gets into your storage can read them, so treat it like a password.</p></section>
+          <section class="card"><h2>2. Show that you have it</h2>${keyForm(c)}</section>`,
+      );
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+  app.post("/admin/backups/key/confirm", (c) => {
+    const { offsite } = options;
+    if (!offsite) return c.notFound();
+    try {
+      broker.confirmRecoveryKey(me(), String(formData(c).key ?? ""), new URL(originOf(c)).hostname);
+      // A new one, so what's sent first is the site as it is now.
+      broker.backup(me(), "daily");
+      void offsite.send();
+      return c.redirect("/admin/backups", 303);
+    } catch (err) {
+      if (isContentFlurryError(err) && err.code === "CF-AUTH008")
+        return confirmFirst(c, err, "/admin/backups");
+      if (!isContentFlurryError(err) || err.code !== "CF-BAK001") return fail(c, err);
+      return page(
+        c,
+        "Your recovery key",
+        html`<p class="crumb"><a href="/admin/backups">← Backups</a></p>
+          <section class="card"><h1>Show that you have your recovery key</h1>${keyForm(c, true)}</section>
+          <section class="card"><h2>Didn't save it?</h2><p class="muted">Nothing has been locked with it yet, so you can simply make another.</p>
+            <div class="actions">${button(c, "/admin/backups/key", "Make a new key")}</div></section>`,
+        400,
+      );
+    }
+  });
+  app.post("/admin/backups/send", (c) => {
+    try {
+      broker.mayChangeOffsite(me());
+      void options.offsite?.send();
+      return c.redirect("/admin/backups", 303);
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+  app.post("/admin/backups/away-off", (c) => {
+    try {
+      broker.removeOffsite(me());
+      return c.redirect("/admin/backups", 303);
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+
+  const storedPage = async (c: Context) => {
+    if (!options.offsite) return c.notFound();
+    try {
+      broker.mayChangeOffsite(me());
+      broker.backupFolder(me());
+      const list = await options.offsite.list();
+      const mine = broker.offsite(me())?.folder.split("/")[1];
+      const others = list.some((b) => b.site !== mine);
+      return page(
+        c,
+        "Restore from storage",
+        html`<p class="crumb"><a href="/admin/backups">← Backups</a></p>
+          <div class="page-head"><div><h1>Restore from storage</h1>
+            <p class="lede">The backup is brought back here and opened with your recovery key. Your site as it is now is backed up first, so you can undo this.</p></div></div>
+          ${
+            list.length
+              ? html`<form method="post" action="/admin/backups/stored/restore" class="access-form hook-form" data-busy="Bringing the backup back. This can take a few minutes…">${hidden(c)}
+                <div class="card">
+                  <label>Which backup? <select name="id" required>${list.slice(0, 200).map((b) => html`<option value="${b.id}">${when(b.createdAt)} · ${backupReasons[b.reason]}${others ? ` · ${b.site}` : ""}</option>`)}</select></label>
+                  <label>Your recovery key <input name="key" type="password" required maxlength="200" autocomplete="off" spellcheck="false" placeholder="AGE-SECRET-KEY-…" aria-describedby="away-key" /></label>
+                  <p class="muted" id="away-key">It's used for this and not kept.</p>
+                  <label class="check"><input type="checkbox" name="confirm" value="yes" required /> Replace my site with this backup</label>
+                </div>
+                <div class="actions"><button class="primary">Restore</button><a class="button quiet" href="/admin/backups">Cancel</a></div></form>`
+              : html`<section class="card"><p>${options.offsite.sending() ? "The first backup is still on its way. Come back in a few minutes." : "There are no backups in your storage yet."}</p></section>`
+          }`,
+      );
+    } catch (err) {
+      return fail(c, err);
+    }
+  };
+  app.get("/admin/backups/stored", storedPage);
+  app.post("/admin/backups/stored", storedPage);
+  app.post("/admin/backups/stored/restore", async (c) => {
+    const body = formData(c);
+    if (!options.offsite || body.confirm !== "yes") return c.redirect("/admin/backups", 303);
+    try {
+      const name = await options.offsite.fetch(me(), String(body.id ?? ""), String(body.key ?? ""));
+      await broker.restore(me(), name);
+      return c.redirect("/admin/activity", 303);
+    } catch (err) {
+      if (isContentFlurryError(err) && err.code === "CF-AUTH008")
+        return confirmFirst(c, err, "/admin/backups/stored");
+      return fail(c, err);
+    }
+  });
+
   app.get("/admin/backups", (c) => {
     const list = broker.backups(me());
-    const reasons = {
-      manual: "Made by you",
-      daily: "Daily, automatic",
-      "before-restore": "Taken before a restore",
-    };
     return page(
       c,
       "Backups",
       html`<h1>Backups</h1>
         <section class="card stack">
           <p>A backup is a copy of all your content, settings, theme and plugin versions, and images. One is made automatically every day; daily ones are kept for a week, then one a week for a month. Backups you make yourself are kept until you delete the folder.</p>
-          <p class="muted">They're stored in the <code>backups</code> folder inside your site's data folder. Copy that folder somewhere else, such as an external drive, to protect against losing this computer.</p>
-          ${button(c, "/admin/backups/now", "Back up now", "primary")}
+          <p class="muted">They're stored in the <code>backups</code> folder inside your site's data folder. Your own theme and plugin folders and <code>contentflurry.config.ts</code> aren't in them, so keep a copy of your site's folder too, such as in Git.</p>
+          <div class="actions">${button(c, "/admin/backups/now", "Back up now", "primary")}</div>
         </section>
+        ${awayCard(c)}
         <section class="card">
           <h2>Restore</h2>
           <p>Restoring puts the whole site back as it was at that time. Your site as it is now is backed up first, so you can undo a restore by restoring that copy.</p>
@@ -3509,7 +3743,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
               ? html`<ul class="list">
                 ${list.map(
                   (b) => html`<li>
-                    <span><strong>${when(b.createdAt)}</strong> · ${reasons[b.reason]}<br /><span class="muted">${b.documents} documents, ${b.mediaFiles} files, ${(b.bytes / 1_048_576).toFixed(1)} MB</span></span>
+                    <span><strong>${when(b.createdAt)}</strong> · ${backupReasons[b.reason]}<br /><span class="muted">${b.documents} documents, ${b.mediaFiles} files, ${(b.bytes / 1_048_576).toFixed(1)} MB</span></span>
                     <form method="post" action="/admin/backups/restore" class="inline" data-confirm="Replace your whole site with the backup from ${when(b.createdAt)}? Your site as it is now is backed up first, so you can undo this." data-confirm-action="Restore this backup" data-danger>${hidden(c)}
                       <input type="hidden" name="name" value="${b.name}" />
                       <label><input type="checkbox" name="confirm" value="yes" required data-confirm-box /> Replace my site with this backup</label>
@@ -3527,6 +3761,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   app.post("/admin/backups/now", (c) => {
     try {
       broker.backup(me());
+      void options.offsite?.send();
     } catch (err) {
       return fail(c, err);
     }

@@ -39,13 +39,11 @@ export function createBackup(
   reason: BackupReason,
   now: Date,
 ): BackupInfo {
-  // Seconds are enough to tell backups apart; a second backup in the same second waits its turn.
+  // Names go by the second, and say which is newest. Another in the same second takes the next one.
+  const taken = new Set(listBackups(dirs.backupDir).map((b) => b.createdAt));
   let at = new Date(Math.floor(now.getTime() / 1000) * 1000);
-  let name = folderName(at, reason);
-  while (existsSync(join(dirs.backupDir, name))) {
-    at = new Date(at.getTime() + 1000);
-    name = folderName(at, reason);
-  }
+  while (taken.has(at.toISOString())) at = new Date(at.getTime() + 1000);
+  const name = folderName(at, reason);
   const dir = join(dirs.backupDir, name);
   const partial = `${dir}.partial`;
   rmSync(partial, { recursive: true, force: true });
@@ -105,7 +103,7 @@ export function restoreBackup(
     const tables = (
       db
         .prepare(
-          "SELECT name FROM main.sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name != 'search' AND name NOT LIKE 'search_%' AND name NOT IN ('principals', 'sessions', 'invites', 'passkeys', 'api_keys', 'webhooks', 'webhook_deliveries', 'mail_settings', 'mail_waiting', 'member_settings', 'members', 'member_passkeys', 'member_sessions', 'member_codes', 'member_help', 'member_mail', 'roles', 'erasures', 'shares', 'type_access', 'sensitive_actions', 'groups', 'group_members', 'role_holders')",
+          "SELECT name FROM main.sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name != 'search' AND name NOT LIKE 'search_%' AND name NOT IN ('principals', 'sessions', 'invites', 'passkeys', 'api_keys', 'webhooks', 'webhook_deliveries', 'mail_settings', 'mail_waiting', 'offsite_settings', 'offsite_files', 'member_settings', 'members', 'member_passkeys', 'member_sessions', 'member_codes', 'member_help', 'member_mail', 'roles', 'erasures', 'shares', 'type_access', 'sensitive_actions', 'groups', 'group_members', 'role_holders')",
         )
         .all() as { name: string }[]
     ).map((t) => t.name);
@@ -148,7 +146,13 @@ export function restoreBackup(
  * and the 5 newest safety copies taken before a restore. Backups made by hand are never removed.
  */
 export function pruneBackups(backupDir: string): string[] {
-  const all = listBackups(backupDir);
+  const removed = oldBackups(listBackups(backupDir));
+  for (const name of removed) rmSync(join(backupDir, name), { recursive: true, force: true });
+  return removed;
+}
+
+/** Which backups are old enough to go, newest first in `all`. The same rule holds off the server. */
+export function oldBackups(all: readonly Pick<BackupInfo, "name" | "createdAt" | "reason">[]): string[] {
   const keep = new Set<string>();
   const daily = all.filter((b) => b.reason === "daily");
   for (const b of daily.slice(0, 7)) keep.add(b.name);
@@ -161,13 +165,52 @@ export function pruneBackups(backupDir: string): string[] {
     }
   }
   for (const b of all.filter((b) => b.reason === "before-restore").slice(0, 5)) keep.add(b.name);
-  const removed: string[] = [];
-  for (const b of all) {
-    if (b.reason === "manual" || keep.has(b.name)) continue;
-    rmSync(join(backupDir, b.name), { recursive: true, force: true });
-    removed.push(b.name);
+  return all.filter((b) => b.reason !== "manual" && !keep.has(b.name)).map((b) => b.name);
+}
+
+/** When and why a backup was made, from its name, or null if it isn't one's name. */
+export function readBackupName(name: string): Pick<BackupInfo, "name" | "createdAt" | "reason"> | null {
+  const m = /^(\d{4}-\d\d-\d\d)T(\d\d)-(\d\d)-(\d\d)Z-(manual|daily|before-restore)$/.exec(name);
+  return m ? { name, createdAt: `${m[1]}T${m[2]}:${m[3]}:${m[4]}.000Z`, reason: m[5] as BackupReason } : null;
+}
+
+/**
+ * Put a whole backup in place on a new server: content, people, roles and passkeys too, unlike a
+ * restore. Only where there's no content yet and the site isn't running. Nobody is signed in
+ * afterwards, and old invites and keys for outside tools don't come back.
+ */
+export function recoverSite(dataDir: string, backup: string): void {
+  const site = join(dataDir, "site.db");
+  if (existsSync(site)) {
+    const db = openDatabase(site);
+    try {
+      if ((db.prepare("SELECT count(*) AS n FROM documents").get() as { n: number }).n)
+        throw new ContentFlurryError("CF-BAK004", { reason: "it already has content, which would be lost" });
+      try {
+        // Fails while anything else has the database open.
+        db.exec("PRAGMA journal_mode = DELETE");
+      } catch {
+        throw new ContentFlurryError("CF-BAK004", { reason: "the site is running. Stop it first" });
+      }
+    } finally {
+      db.close();
+    }
   }
-  return removed;
+  const temp = join(dataDir, "recovering.db");
+  for (const f of [temp, `${temp}-wal`, `${temp}-shm`]) rmSync(f, { force: true });
+  copyFileSync(join(backup, "site.db"), temp);
+  const db = openDatabase(temp);
+  try {
+    db.exec(
+      "DELETE FROM sessions; DELETE FROM invites; DELETE FROM api_keys; DELETE FROM member_sessions; DELETE FROM member_codes; DELETE FROM mail_waiting; DELETE FROM member_mail; DELETE FROM webhook_deliveries; DELETE FROM offsite_settings; DELETE FROM offsite_files; PRAGMA journal_mode = DELETE;",
+    );
+  } finally {
+    db.close();
+  }
+  if (existsSync(join(backup, "media"))) copyTree(join(backup, "media"), join(dataDir, "media"));
+  // Last, so a crash before this leaves the folder ready to try again.
+  for (const f of [`${site}-wal`, `${site}-shm`]) rmSync(f, { force: true });
+  renameSync(temp, site);
 }
 
 /** The folder of a named backup, refusing anything that isn't one (so a name can't point elsewhere). */
