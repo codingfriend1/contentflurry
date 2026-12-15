@@ -118,6 +118,17 @@ describe("the admin", () => {
       await page.getByRole("combobox").fill("garlic");
       await page.getByRole("option", { name: /garlic/ }).waitFor();
       problems.push(...(await check(page, `the search box (${size})`)));
+      if (size !== "phone") {
+        await page.goto("/admin/media");
+        await page.locator("a.tile").first().click();
+        await page.getByRole("button", { name: "Close details" }).waitFor();
+        problems.push(...(await check(page, `an image's details (${size})`)));
+      }
+      await page.goto("/admin/new/post");
+      await page.locator('nav[aria-label="Edit sections"]').getByText("Details").click();
+      await page.getByRole("button", { name: "Choose image" }).first().click();
+      await page.locator("dialog a.tile").first().waitFor();
+      problems.push(...(await check(page, `the image chooser (${size})`)));
       await context.close();
     }
     // Enough to notice if following links ever stops working.

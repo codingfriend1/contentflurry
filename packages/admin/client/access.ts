@@ -98,7 +98,11 @@ export const setupAccess = () => {
     });
   }
 
-  for (const button of document.querySelectorAll<HTMLButtonElement>("[data-copy]")) {
+  setupCopy();
+};
+
+export const setupCopy = (root: ParentNode = document) => {
+  for (const button of root.querySelectorAll<HTMLButtonElement>("[data-copy]")) {
     const input = button.parentElement?.querySelector<HTMLInputElement | HTMLTextAreaElement>(
       "input, textarea",
     );

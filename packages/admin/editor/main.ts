@@ -86,31 +86,28 @@ const tools: Tool[] = [
   { label: "↷", title: "Redo", run: (e) => e.chain().focus().redo().run() },
 ];
 
-// The edit page lists the library's images in a dialog (rendered by the server); choosing one adds
-// it where the cursor is, with its description and caption.
+// The chooser is in the admin's page script (client/chooser.ts), shared with image fields. Picking
+// one adds it where the cursor is, with its description and caption.
 function pickImage(editor: Editor): void {
-  const dialog = document.querySelector<HTMLDialogElement>("dialog.media-picker");
-  if (!dialog) return;
-  const choose = (event: Event) => {
-    const pick = (event.target as HTMLElement).closest<HTMLButtonElement>("button.pick");
-    if (!pick) return;
-    const { src, alt, caption, mediaId } = pick.dataset;
-    if (!src || !safeUrl(src)) return;
+  const done = (image: { id: string; url: string; alt: string; caption: string }) => {
+    if (!safeUrl(image.url)) return;
     editor
       .chain()
       .focus()
       .insertContent({
         type: "image",
-        attrs: { src, alt: alt ?? "", mediaId: mediaId ?? null, ...(caption ? { caption } : {}) },
+        attrs: {
+          src: image.url,
+          alt: image.alt,
+          mediaId: image.id,
+          ...(image.caption ? { caption: image.caption } : {}),
+        },
       })
       .run();
-    dialog.close();
   };
-  dialog.addEventListener("click", choose);
-  dialog.addEventListener("close", () => dialog.removeEventListener("click", choose), {
-    once: true,
-  });
-  dialog.showModal();
+  document.dispatchEvent(
+    new CustomEvent("cf:choose-image", { detail: { accept: ["image/*"], done } }),
+  );
 }
 
 function mount(box: HTMLTextAreaElement): void {

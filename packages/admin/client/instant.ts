@@ -67,6 +67,9 @@ const swap = async (url: URL, push: boolean) => {
   }
 };
 
+/** Show what changed on the server, where you are. */
+export const refresh = () => swap(new URL(location.href), false);
+
 const urlOf = (form: HTMLFormElement) => {
   const url = new URL(form.action || location.href, location.href);
   url.search = "";

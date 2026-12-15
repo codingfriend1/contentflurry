@@ -30,6 +30,14 @@ Saving never changes the live site. Each save makes a new draft version. **Previ
 
 A preview link works for a day for anyone you send it to, as long as you can still open the draft yourself. If you lose access, so does the link. You can't cancel one link early yet.
 
+## Images
+
+**Content → Images** shows every picture, newest first. Drop files anywhere on that page, paste one, or choose **Add images**. Each can be up to 25 MB. If one can't be added, it says why and the others still arrive.
+
+Choose a picture to see its details beside the others: its description, caption, address, and the pages that use it. **Save and next** is the quick way through many pictures, and the left and right arrow keys move between them. On a phone, a picture opens on a page of its own.
+
+The editor's **Image** button and image fields such as the cover open the same pictures in a window, where you can search, or add a new one without leaving your post.
+
 ### Who can open an image
 
 A new image is private. People who work on your site can see it, and it opens to everyone when a live page uses it. If no live page uses it anymore, it's private again, though a copy someone already loaded can stay in their browser and in shared caches for up to an hour.

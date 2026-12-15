@@ -169,19 +169,43 @@ describe("admin", () => {
     const list = (await get("/admin/media")).text;
     expect(list).toContain("field-trip.png");
     expect(list).toContain("No description");
-    expect(list).toContain("1 image has no description");
 
     await post(`/admin/media/${id}`, { alt: "Children by a lake", caption: "Spring trip" });
     expect(broker.media(ownerPrincipal, id)).toMatchObject({
       alt: "Children by a lake",
       caption: "Spring trip",
     });
-    expect((await get("/admin/media")).text).not.toContain("No description");
+    expect((await get("/admin/media")).text).not.toContain('class="tile-flag"');
+
+    // The chooser reads each picture's words from the library page.
+    expect((await get("/admin/media")).text).toContain("Children by a lake");
+
+    // The page script sends one file at a time and gets an answer it can show beside it.
+    const sendFile = async (bytes: Uint8Array<ArrayBuffer>, name: string) => {
+      const one = new FormData();
+      one.append("_csrf", token);
+      one.append("files", new File([bytes], name));
+      const answer = await app.request("/admin/media/upload", {
+        method: "POST",
+        body: one,
+        headers: {
+          cookie,
+          origin: "http://localhost",
+          host: "localhost",
+          accept: "application/json",
+        },
+      });
+      return (await answer.json()) as {
+        added: { id: string; already: boolean }[];
+        failed: { name: string; why: string }[];
+      };
+    };
+    expect((await sendFile(png, "again.png")).added).toMatchObject([{ id, already: true }]);
+    const refused = await sendFile(Uint8Array.from([1, 2, 3]), "notes.txt");
+    expect(refused).toMatchObject({ added: [], failed: [{ name: "notes.txt" }] });
+    expect(refused.failed[0]?.why).toMatch(/PNG/i);
 
     const editPage = (await get("/admin/new/post")).text;
-    expect(editPage).toContain('class="media-picker"');
-    expect(editPage).toContain(`data-media-id="${id}"`);
-    expect(editPage).toContain('data-alt="Children by a lake"');
 
     // A cover image is chosen from the library, not typed as JSON, and can be removed again.
     expect(editPage).toContain('class="field media-field"');
@@ -197,7 +221,7 @@ describe("admin", () => {
     expect(trip?.data.cover).toBe(id);
     const tripPage = (await get(`/admin/edit/${trip?.id}`)).text;
     expect(tripPage).toContain("field-trip.png");
-    expect(tripPage).toContain("Alt text: Children by a lake");
+    expect(tripPage).toContain("Description: Children by a lake");
     expect(tripPage).toMatch(new RegExp(`value="${id}" checked`));
     await post("/admin/save/post", {
       _id: trip?.id ?? "",
