@@ -871,6 +871,17 @@ describe("privacy page", () => {
     expect(text).toContain(`Kept: ${broker.keepActivityDays} days`);
     expect(text).not.toContain("Days}");
   });
+
+  it("starts a privacy notice as a draft, never published", async () => {
+    const res = await post("/admin/privacy/notice", {});
+    expect(res.status).toBe(303);
+    const id = res.headers.get("location")?.split("/").pop() ?? "";
+    const draft = broker.get(ownerPrincipal, id, { draft: true });
+    expect(draft.status).toBe("draft");
+    const body = JSON.stringify(draft.data.body);
+    expect(body).toContain(`kept for ${broker.keepActivityDays} days`);
+    expect(body).toContain("[an email address people can write to about privacy]");
+  });
 });
 
 describe("a person's data", () => {

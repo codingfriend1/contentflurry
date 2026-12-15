@@ -41,6 +41,7 @@ import { html, raw } from "hono/html";
 import { normalizeDoc } from "../editor/normalize.ts";
 import { diffText } from "./diff.ts";
 import { Passkeys, type Relying } from "./passkeys.ts";
+import { privacyNotice } from "./privacy-notice.ts";
 import { adminCss } from "./styles.ts";
 
 // Built by scripts/build-editor.ts and committed, so the admin needs no build step to run.
@@ -1954,6 +1955,41 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   });
 
   // The same entries as a spreadsheet, for keeping or for investigating a problem elsewhere.
+  // Needs a page type with a rich text body, which a site can leave out of its config.
+  const canStartNotice = () =>
+    broker.types.page?.fields.body?.kind === "richText" && can(me(), "content:write:page");
+
+  app.post("/admin/privacy/notice", (c) => {
+    if (!canStartNotice()) return c.notFound();
+    try {
+      const site = broker.query(me(), "site", { limit: 1 })[0]?.data;
+      const draft = broker.createDraft(
+        me(),
+        "page",
+        {
+          title: "Privacy",
+          body: markdownToDoc(
+            privacyNotice({
+              name: String(site?.title ?? ""),
+              activityDays: broker.keepActivityDays,
+              sessionDays,
+              plugins: can(me(), "principals:manage")
+                ? broker
+                    .plugins(me())
+                    .filter((p) => p.status === "active")
+                    .map((p) => p.name)
+                : [],
+            }),
+          ),
+        },
+        { message: "Started from the privacy notice" },
+      );
+      return c.redirect(`/admin/edit/${draft.id}`, 303);
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+
   app.get("/admin/privacy", (c) => {
     const kept = (text: string) =>
       text
@@ -1975,6 +2011,12 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         <section class="card">
           <h2>Visitors</h2>
           <p>ContentFlurry sets no cookies for visitors, has no tracking, and loads nothing from other companies by itself. Plugins, and videos or other embeds you add to a page, can change that.</p>
+          ${
+            canStartNotice()
+              ? html`<p>Most privacy laws ask you to tell visitors what you keep. This starts a draft page that matches your site. Fill in the parts in [square brackets], check it fits the laws where you are, then publish it.</p>
+                ${button(c, "/admin/privacy/notice", "Start a privacy notice")}`
+              : ""
+          }
         </section>
         <section class="card">
           <h2>Cookies in the admin</h2>
