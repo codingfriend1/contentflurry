@@ -182,6 +182,34 @@ describe("pictures", () => {
       .not.toBe(second);
     expect(await page.getByRole("dialog").count()).toBe(0);
 
+    // Text copied from Word brings a picture of itself along. It's the text that's pasted.
+    const before = s.site.broker.listMedia(s.owner).total;
+    const took = await details.getByLabel("Description").evaluate((box) => {
+      const data = new DataTransfer();
+      data.setData("text/plain", "Some words");
+      data.items.add(new File(["x"], "image.png", { type: "image/png" }));
+      const paste = new ClipboardEvent("paste", {
+        clipboardData: data,
+        bubbles: true,
+        cancelable: true,
+      });
+      box.dispatchEvent(paste);
+      return paste.defaultPrevented;
+    });
+    expect(took).toBe(false);
+    expect(s.site.broker.listMedia(s.owner).total).toBe(before);
+
+    // Changes can be thrown away, but only by saying so.
+    await details.getByLabel("Description").fill("Never mind");
+    await details.getByRole("button", { name: "Close details" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
+    expect(await details.getByLabel("Description").inputValue()).toBe("Never mind");
+    await details.getByRole("button", { name: "Close details" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Don't save" }).click();
+    await details.waitFor({ state: "hidden" });
+    expect(s.site.broker.listMedia(s.owner, { search: "Never mind" }).total).toBe(0);
+    await page.locator("a.tile").first().click();
+
     // Words you haven't saved are never dropped without asking.
     await details.getByLabel("Description").fill("Half a thought");
     await details.getByRole("button", { name: "Close details" }).click();

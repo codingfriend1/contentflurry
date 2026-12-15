@@ -122,7 +122,11 @@ export const uploadAll = async (files: File[], token: string, list: HTMLElement)
     await attempt();
     await next();
   };
+  // Leaving now would stop the ones that haven't arrived.
+  const stay = (e: BeforeUnloadEvent) => e.preventDefault();
+  window.addEventListener("beforeunload", stay);
   await Promise.all([next(), next()]);
+  window.removeEventListener("beforeunload", stay);
   list.hidden = !list.children.length;
   return added;
 };
@@ -154,7 +158,8 @@ export const takeDrops = (on: HTMLElement, where: HTMLElement, take: (files: Fil
   });
   on.addEventListener("paste", (e) => {
     const files = [...(e.clipboardData?.files ?? [])];
-    if (!files.length) return;
+    // Text copied from Word or a web page brings a picture of itself along. The text is what's meant.
+    if (!files.length || e.clipboardData?.types.includes("text/plain")) return;
     e.preventDefault();
     take(files);
   });

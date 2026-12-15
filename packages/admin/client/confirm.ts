@@ -1,7 +1,8 @@
 // Styled confirm dialogs. A button or form with data-confirm="…" asks first; the text names what
 // happens. Without the script, the server's own checks (like the backup checkbox) still apply.
-export const ask = (message: string, action: string, danger: boolean) =>
-  new Promise<boolean>((resolve) => {
+/** `other` adds a second way on, such as "Don't save". Cancel and Escape always change nothing. */
+export const ask = (message: string, action: string, danger: boolean, other?: string) =>
+  new Promise<boolean | "other">((resolve) => {
     const dialog = document.createElement("dialog");
     dialog.className = "confirm";
     const p = Object.assign(document.createElement("p"), { textContent: message });
@@ -15,10 +16,19 @@ export const ask = (message: string, action: string, danger: boolean) =>
       textContent: action,
       className: danger ? "danger-solid" : "primary",
     });
-    row.append(cancel, ok);
+    row.append(cancel);
+    if (other) {
+      const button = Object.assign(document.createElement("button"), {
+        type: "button",
+        textContent: other,
+      });
+      button.addEventListener("click", () => finish("other"));
+      row.append(button);
+    }
+    row.append(ok);
     dialog.append(p, row);
     document.body.append(dialog);
-    const finish = (answer: boolean) => {
+    const finish = (answer: boolean | "other") => {
       dialog.close();
       dialog.remove();
       resolve(answer);

@@ -105,7 +105,8 @@ export const setupLibrary = () => {
     await saving;
     const f = form();
     if (!f || !changed(f)) return true;
-    return (await ask("Save your changes to this image first?", "Save", false)) ? save(f) : false;
+    const answer = await ask("Save your changes to this image?", "Save", false, "Don't save");
+    return answer === "other" || (answer && save(f));
   };
 
   const step = (by: number) => {

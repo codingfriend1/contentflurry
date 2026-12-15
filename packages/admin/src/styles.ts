@@ -1037,6 +1037,8 @@ button.small { padding:.3rem .7rem; font-size:.85rem; }
 .chooser-body[aria-busy] { opacity:.6; }
 .media-do { display:flex; gap:.5rem; }
 ::view-transition-group(picked) { animation-duration:.32s; animation-timing-function:cubic-bezier(.2,.8,.2,1); }
+/* Only when the window is made narrower with details open: they cover the wall. */
+@media (max-width: 61.99rem) { .with-details .library-main { display:block; } .library-details { position:fixed; inset:0; z-index:50; max-height:none; border:0; border-radius:0; } }
 @media (hover: none) { .tile-name { opacity:1; } }
 @media (max-width: 50rem) { .library { --row:8.5rem; } .tile-size { display:none; } .library-bar .toolbar { flex-basis:100%; } .chooser { width:100vw; max-width:none; height:100dvh; border:0; border-radius:0; margin:0; } }
 `;
