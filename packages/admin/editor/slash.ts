@@ -1,4 +1,5 @@
 import type { Editor } from "@tiptap/core";
+import { sectionItems } from "./sections.ts";
 
 // Typing "/" at the start of an empty line opens a list of blocks to add. Keep typing to filter,
 // use the arrow keys and Enter to choose, or Escape to close. Every block can be added without
@@ -8,6 +9,8 @@ export interface SlashItem {
   label: string;
   hint: string;
   keywords: string;
+  /** Left out of the list where it can't go. */
+  fits?: (e: Editor) => boolean;
   run: (e: Editor) => void;
 }
 
@@ -43,6 +46,7 @@ export function slashItems(pickImage: (e: Editor) => void): SlashItem[] {
       keywords: "blockquote quote",
       run: (e) => e.chain().focus().setBlockquote().run(),
     },
+    ...sectionItems,
     {
       label: "Code",
       hint: "Code or commands",
@@ -161,7 +165,9 @@ export function attachSlashMenu(editor: Editor, surface: HTMLElement, items: Sla
     }
     const query = (match[1] ?? "").trim().toLowerCase();
     shown = items.filter(
-      (item) => !query || `${item.label} ${item.keywords}`.toLowerCase().includes(query),
+      (item) =>
+        (item.fits?.(editor) ?? true) &&
+        (!query || `${item.label} ${item.keywords}`.toLowerCase().includes(query)),
     );
     if (!shown.length) {
       close();

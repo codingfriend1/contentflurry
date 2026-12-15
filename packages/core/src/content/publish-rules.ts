@@ -25,6 +25,7 @@ export function ruleOf(check: ContentCheck): PublishRule {
     case "chosen-picture":
       return "pictures";
     case "link":
+    case "button":
       return "links";
     case "heading":
       return "headings";
@@ -125,6 +126,8 @@ function wordsFor(check: ContentCheck, def: TypeDef): string {
       return `The link to ${short(check.href)} doesn't open a page. Correct it, or publish that page first.`;
     case "heading":
       return `A level ${check.level} heading ${check.after === 1 ? "comes first" : `follows level ${check.after}`}. Make it level ${check.after + 1}.`;
+    case "button":
+      return `Give the button “${short(check.text || "without words")}” an address.`;
     case "long-title":
       return `The title has ${check.length} letters. Shorten it, or add a shorter one for search results.`;
     case "no-summary":

@@ -24,6 +24,23 @@ Posts and pages open in a three-tab editor:
 
 Prefer Markdown? Choose **Edit as Markdown instead** under the body.
 
+### Blocks
+
+Choose **+ Block** above the body, or type `/` on an empty line, for everything you can add. Four blocks make part of a page stand out:
+
+| Block | What it's for | In Markdown |
+|---|---|---|
+| Callout | A box for a note, a tip or a warning | `::: callout`, `::: callout tip` or `::: callout warning`, then the text, then `:::` |
+| Button | A link that's easy to press | `[Sign up](/join){.button}` alone on its line |
+| Banner | A title, a sentence and a button together | `::: banner`, then what goes in it, then `:::` |
+| Row of features | Short points side by side, one under another on a phone | `::: features`, then a heading and a sentence for each, then `:::` |
+
+You type into them in place. When the cursor is in one, a bar above the text changes it: the kind of callout, where a button goes, or how many features are in the row. Press Enter on an empty line to leave a block.
+
+Your theme decides how they look. They belong to your content, so they stay when you switch themes.
+
+A button without an address doesn't show to visitors. The **Publish** tab tells you if you forgot one.
+
 ## Drafts and previews
 
 Saving never changes the live site. Each save makes a new draft version. **Preview draft** opens the real site with your draft in place, and you can click around it: every page shows the draft until you choose **Leave preview**. That also works for things that aren't a page of their own, like a menu.

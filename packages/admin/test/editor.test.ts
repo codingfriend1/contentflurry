@@ -32,6 +32,23 @@ https://www.youtube.com/watch?v=dQw4w9WgXcQ
 | - | - |
 | 1 | 2 |
 
+::: callout warning
+Mind the **gap**.
+
+[More](/more){.button}
+:::
+
+::: banner
+## Join us
+:::
+
+::: features
+### One
+Words
+
+### Two
+:::
+
 [^1]: The footnote, with **bold**.
 `;
 
@@ -53,6 +70,10 @@ describe("the rich text editor's schema", () => {
         "table",
         "codeBlock",
         "orderedList",
+        "callout",
+        "banner",
+        "feature",
+        "button",
       ]),
     );
     expect(fitsEditor(doc)).toBe(true);

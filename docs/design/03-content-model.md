@@ -107,7 +107,7 @@ Every document has a `locale`. A translated document is a separate document shar
 
 - Stored as ProseMirror JSON in a versioned schema (`richTextSchemaVersion`). Never stored as HTML.
 - **Marks:** bold, italic, underline, strike, code, link, subscript, superscript.
-- **Core blocks (MVP):** paragraph, heading (2–6), list (bulleted, numbered, checklist), quote, image, gallery, video embed (allowlisted providers), code block, table, callout, button, divider, details/summary, footnote.
+- **Core blocks (MVP):** paragraph, heading (2–6), list (bulleted, numbered, checklist), quote, image, gallery, video embed (allowlisted providers), code block, table, callout, button, banner, row of features, divider, details/summary, footnote.
 - **Theme and plugin blocks:** registered with a field schema (see [05-themes.md](05-themes.md#blocks)). Stored as a node with typed attributes, validated on save.
 - **Legacy HTML block:** holds HTML that couldn't be converted during import. Sanitized on render, flagged in the admin for review, and requires the `content:rawHtml` capability to create manually.
 - **Links** to internal documents are stored as references (`{ type: "doc", id }`), so URLs update automatically when slugs change and broken links are detectable.

@@ -1,6 +1,7 @@
 import { type AnyExtension, mergeAttributes, Node } from "@tiptap/core";
 import { Table, TableCell, TableHeader, TableRow } from "@tiptap/extension-table";
 import StarterKit from "@tiptap/starter-kit";
+import { sectionNodes } from "./sections.ts";
 
 // The editor's schema must match how rich text is stored (packages/core/src/content/markdown.ts):
 // same node names, same attributes. Anything it can't represent exactly falls back to Markdown
@@ -115,4 +116,5 @@ export const extensions: AnyExtension[] = [
   Footnotes,
   Footnote,
   LegacyHtml,
+  ...sectionNodes,
 ];

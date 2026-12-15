@@ -31,6 +31,8 @@
   --cf-font-heading: "Source Serif 4", Georgia, "Times New Roman", serif;
   --cf-font-article: "Source Serif 4", Georgia, "Times New Roman", serif;
   --cf-font-ui: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --warn: #8a4b08;
+  --dark-warn: #f0b866;
   --dark-accent: #8db7ff;
   --dark-heading: #f1f3f7;
   --dark-text: #d4d9e1;
@@ -52,6 +54,7 @@
     --cf-color-surface: var(--dark-surface);
     --cf-color-quote: var(--dark-quote);
     --cf-color-on-accent: var(--dark-on-accent);
+    --warn: var(--dark-warn);
   }
 }
 
@@ -603,6 +606,60 @@ main {
   border-radius: 8px;
   background: var(--cf-color-surface);
   font-size: 15px;
+}
+/* Blocks people add while writing: callouts, banners, buttons and rows of features. */
+.callout,
+.banner,
+.features {
+  margin: 2rem 0;
+}
+.callout {
+  padding: 1.1rem 1.4rem;
+  border-left: 3px solid var(--edge);
+  background: var(--cf-color-surface);
+}
+.callout-tip {
+  border-left-color: var(--cf-color-accent);
+}
+.callout-warning {
+  border-left-color: var(--warn);
+}
+.callout-label {
+  margin: 0 0 0.3rem;
+  color: var(--cf-color-accent);
+  font: 600 15px/1.5 var(--cf-font-ui);
+}
+.callout-warning .callout-label {
+  color: var(--warn);
+}
+.banner {
+  padding: clamp(1.75rem, 5vw, 3rem);
+  background: var(--cf-color-surface);
+  text-align: center;
+}
+:is(.callout, .banner, .feature) > :first-child,
+.callout-label + * {
+  margin-top: 0;
+}
+:is(.callout, .banner, .feature) > :last-child {
+  margin-bottom: 0;
+}
+.rich-text .button {
+  font: 600 16px/1.4 var(--cf-font-ui);
+}
+.features {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 1.5rem 2rem;
+}
+.feature {
+  padding-top: 0.9rem;
+  border-top: 2px solid var(--cf-color-heading);
+  font: 17px/1.6 var(--cf-font-ui);
+}
+.rich-text .feature :is(h2, h3, h4) {
+  margin: 0 0 0.4rem;
+  font-size: 21px;
 }
 .article-foot {
   padding-bottom: 2.5rem;
