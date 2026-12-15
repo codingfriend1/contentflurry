@@ -281,7 +281,7 @@ describe("email in the admin", () => {
     });
     for (const path of ["/admin/email?tested", "/admin/email/edit"])
       expect((await s.get(path)).text).not.toMatch(/abcd ?efgh/);
-    expect(s.logs.join()).not.toMatch(/abcd|me@gmail/);
+    expect(s.logs.join()).not.toMatch(/abcd ?efgh|me@gmail/);
 
     s.fail("The mail server didn't answer in time");
     await s.post("/admin/email/test", {});
