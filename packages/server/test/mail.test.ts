@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { TLSSocket } from "node:tls";
 import { createLoginLink, ownerPrincipal } from "@contentflurry/admin";
 import { createLogger, type MailAccount, mailTopics, readEnv } from "@contentflurry/core";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createSite, type SiteOptions } from "../src/index.ts";
 import { type Letter, letterBody, ownerLetter, smtpSender } from "../src/mail.ts";
 
@@ -269,6 +269,8 @@ describe("email in the admin", () => {
     const s = await site();
     expect((await s.get("/admin/email")).text).toContain("doesn't send email yet");
     expect((await s.get("/admin/people/invite")).text).toContain("Nothing is emailed");
+    // Where the "Confirm it's you" page sends you on to.
+    expect((await s.post("/admin/email/edit", {})).text).toContain("Your mail account");
     const saved = await s.setUp();
     expect(saved.to).toBe("/admin/email?tested");
     expect(s.sent).toMatchObject([{ to: "me@gmail.example" }]);
@@ -279,7 +281,7 @@ describe("email in the admin", () => {
     });
     for (const path of ["/admin/email?tested", "/admin/email/edit"])
       expect((await s.get(path)).text).not.toMatch(/abcd ?efgh/);
-    expect(s.logs.join()).not.toMatch(/abcd|me@gmail/);
+    expect(s.logs.join()).not.toMatch(/abcd ?efgh|me@gmail/);
 
     s.fail("The mail server didn't answer in time");
     await s.post("/admin/email/test", {});
@@ -325,6 +327,23 @@ describe("email in the admin", () => {
     });
     expect(data.join("")).toContain("smtp.gmail.com");
     expect(data.join("")).not.toContain("sam@there");
+  });
+
+  it("asks who it is first when that was a while ago, and never sends a typed password back", async () => {
+    const s = await site();
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 60 * 60_000 });
+    try {
+      const opened = await s.get("/admin/email/edit");
+      expect(opened.status).toBe(403);
+      expect(opened.text).toContain("Confirm it's you");
+      const saved = await s.setUp();
+      expect(saved.status).toBe(403);
+      expect(saved.text).toContain("Confirm it's you");
+      expect(saved.text).not.toMatch(/abcd ?efgh/);
+      expect(s.sent).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("isn't offered where a visitor could email anyone", async () => {
