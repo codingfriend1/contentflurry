@@ -1,4 +1,4 @@
-import { headings, type LayoutProps, RichText } from "@contentflurry/theme-sdk";
+import { headings, type LayoutProps, RichText, Slot } from "@contentflurry/theme-sdk";
 import { CardGrid, Meta } from "../components/Card.tsx";
 import { categoriesOf, categoryCounts, latestPosts, mainCategory } from "../components/data.ts";
 import { NotFound } from "./Page.tsx";
@@ -70,14 +70,17 @@ export function Article({ ctx, doc }: LayoutProps) {
           ))}
         </footer>
       ) : null}
-      {related.length ? (
-        <section class="section section-tint">
-          <div class="wrap">
-            <h2 class="section-title">More in {String(category?.data.name)}</h2>
-            <CardGrid ctx={ctx} posts={related} counts={counts} />
-          </div>
-        </section>
-      ) : null}
+      {/* A plugin can choose better ones; this is what shows without it. */}
+      <Slot name="article.related">
+        {related.length ? (
+          <section class="section section-tint">
+            <div class="wrap">
+              <h2 class="section-title">More in {String(category?.data.name)}</h2>
+              <CardGrid ctx={ctx} posts={related} counts={counts} />
+            </div>
+          </section>
+        ) : null}
+      </Slot>
     </article>
   );
 }

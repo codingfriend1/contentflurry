@@ -12,6 +12,7 @@ Open **Plugins**. Under **Add a plugin** are the ones that come with ContentFlur
 
 | Plugin | What it does |
 |---|---|
+| Related posts | Shows a few posts about the same things under each post. See [below](#show-related-posts) |
 | Contact form | Adds a form to your contact page. You get each message without showing your own address |
 | Newsletter signup | Adds a form at the bottom of every page and keeps the list of addresses. You send the newsletter yourself, with the email service you like |
 | MailerLite | Adds people who sign up to your list in MailerLite, a service that sends newsletters. See [below](#send-sign-ups-to-mailerlite) |
@@ -20,7 +21,7 @@ Choose **Add** to see what the plugin may do, then **Add and turn on**. ContentF
 
 The contact form shows on the page with the address `/contact` or `/contact-us`. If you don't have one, the Plugins page says so and links to a new page.
 
-Both forms show where your theme has a place for them. The built-in themes do. A theme made for your site needs `<Slot name="footer" />`; you can ask Claude to add it.
+Plugins show where your theme has a place for them. The built-in themes do. A theme made for your site needs `<Slot name="footer" />` for the two forms and `<Slot name="article.related" />` for related posts; you can ask Claude to add them.
 
 ## Add one from npm
 
@@ -50,6 +51,14 @@ Some plugins work with another company's service, such as one that sends newslet
 If the service needs a key, choose **Add it** and paste the key. ContentFlurry stores it encrypted and adds it to each request itself. The plugin never gets it, and it's only sent to the address you added it for. Removing the plugin deletes the key.
 
 Choose **Settings** to see its latest requests: when, to which address, and whether it worked. What was sent isn't kept, since it could be about someone. If it's about your visitors, mention the service in your privacy notice. **Privacy** lists these plugins for you.
+
+## Show related posts
+
+The Related posts plugin picks posts that share a tag or category with the one someone is reading. Sharing a rare tag counts for more than one that most posts have, and between equals the newest wins. It looks at your 200 newest posts.
+
+Nothing in common means nothing to show, so give your posts tags or categories. In the Editorial theme, which already lists more from the same category, that list comes back when the plugin finds nothing.
+
+Under **Settings** you can change the heading, how many posts show, and whether they have pictures and summaries. A page only members can open is never listed.
 
 ## Send sign-ups to MailerLite
 

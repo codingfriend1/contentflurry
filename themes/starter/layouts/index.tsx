@@ -4,6 +4,7 @@ import {
   type LayoutProps,
   type RenderContext,
   RichText,
+  Slot,
 } from "@contentflurry/theme-sdk";
 import { PostCard } from "../components/PostCard.tsx";
 
@@ -50,6 +51,7 @@ export function Article({ ctx, doc }: LayoutProps) {
             ))}
         </p>
       ) : null}
+      <Slot name="article.related" />
     </article>
   );
 }

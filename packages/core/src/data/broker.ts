@@ -1222,6 +1222,8 @@ export class Broker {
         this.audit(p, "media.open", id, changes.open ? `Let anyone with the address open ${m.filename}` : `Kept ${m.filename} private until a live page uses it`);
       }
     });
+    // Covers show the image's own alt text.
+    this.emitTags([`media:${id}`]);
     return this.mediaById(id);
   }
 

@@ -122,6 +122,13 @@ const builtInPlugins = [
       "Adds people who sign up with the Newsletter signup plugin to your list in MailerLite, a service that sends newsletters. You need an account there.",
   },
   {
+    id: "related-posts",
+    pkg: "@contentflurry/plugin-related-posts",
+    label: "Related posts",
+    blurb:
+      "Shows a few posts about the same things under each post, going by the tags and categories they share.",
+  },
+  {
     id: "contact",
     pkg: "@contentflurry/plugin-contact",
     label: "Contact form",
@@ -310,7 +317,7 @@ export async function createSite(
     broker,
     theme: themes.live(),
     log,
-    slots: (slot, path) => plugins.renderSlot(slot, path),
+    slots: (slot, path, page) => plugins.renderSlot(slot, path, page),
     staticSite: options.staticSite ?? false,
   });
   themes.attach(renderer);

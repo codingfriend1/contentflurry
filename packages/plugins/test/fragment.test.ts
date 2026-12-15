@@ -40,4 +40,19 @@ describe("fragmentToHtml", () => {
       fragmentToHtml({ tag: "a", attrs: { href: "https://x.example" }, children: ["x"] }, "demo"),
     ).toBe('<a href="https://x.example" rel="noopener noreferrer">x</a>');
   });
+
+  it("shows only the site's own pictures, by id", () => {
+    const picture = (id: string) =>
+      id === "m1"
+        ? { url: "/media/a.webp", alt: 'A "b"', width: 4, height: 3, srcset: null }
+        : null;
+    const img = (attrs: Record<string, string>) =>
+      fragmentToHtml({ tag: "p", children: [{ tag: "img", attrs }] }, "demo", 0, picture);
+    expect(img({ media: "m1", src: "https://evil.example/x.png", onerror: "x()" })).toBe(
+      '<p><img src="/media/a.webp" alt="A &quot;b&quot;" width="4" height="3" loading="lazy"></p>',
+    );
+    expect(img({ media: "m1", alt: "", class: "c" })).toContain('alt=""');
+    expect(img({ media: "m2" })).toBe("<p></p>");
+    expect(img({ src: "https://evil.example/x.png" })).toBe("<p></p>");
+  });
 });

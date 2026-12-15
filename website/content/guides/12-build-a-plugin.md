@@ -69,7 +69,7 @@ A plugin's name is its own: it decides whose data and events are whose. If two p
 
 - **`types`**: content the plugin owns. Names start with the plugin's name. They show up in the admin, and they're private: only people who manage the site can read them, and Claude or another plugin can't unless you grant that type by name.
 - **`settings`**: what the owner can change in the admin, such as a heading. See [below](#let-the-owner-change-things).
-- **`fragments`**: pieces of page for a theme slot, like `footer`. Build them with `el(...)`; the site turns them into safe HTML. Themes place slots with `<Slot name="footer" />`. The handler gets the page's address as `path`, so it can show on some pages only.
+- **`fragments`**: pieces of page for a theme slot, like `footer`. Build them with `el(...)`; the site turns them into safe HTML. Themes place slots with `<Slot name="footer" />`. The handler gets the page's address as `path`, so it can show on some pages only, and `page` with the `id` and `type` of the post or page it is. See [below](#show-something-from-the-site).
 - **`routes`**: form handlers, served at `POST /_p/<plugin>/<route>`. The site checks that the form came from itself and limits how often it's sent.
 - **`before`**: what it checks before something is published, to warn about it. See [below](#check-before-publishing).
 - **`suggests`**: rules for publishing the owner can turn on. See [below](#suggest-rules-for-publishing).
@@ -78,6 +78,42 @@ A plugin's name is its own: it decides whose data and events are whose. If two p
 - **`schedules`**: handlers that run by themselves, such as every morning. See [below](#run-on-a-schedule).
 - **`services`**: other companies' services it contacts. See [below](#contact-an-outside-service).
 - **`permissions`**: anything beyond its own types, like `content:read:post`. The full list is in [the design document](https://github.com/codingfriend1/contentflurry/blob/main/docs/design/06-plugins.md#permission-vocabulary), which marks what works today.
+
+## Show something from the site
+
+A piece of a page can use what's published. This lists the three newest posts, with their cover pictures:
+
+```ts
+import { definePlugin, el } from "@contentflurry/plugin-sdk";
+
+export default definePlugin({
+  name: "newest",
+  version: "1.0.0",
+  description: "Lists the newest posts at the bottom of every page.",
+  permissions: ["content:read:post"],
+  fragments: { footer: "list" },
+  handlers: {
+    list: (_, ctx) =>
+      el("ul", null,
+        ...ctx
+          .query("post", { orderBy: ["publishedAt", "desc"], limit: 3, fields: ["title", "cover"] })
+          .map(({ url, data }) =>
+            el("li", null,
+              el("img", { media: String(data.cover ?? ""), alt: "" }),
+              el("a", { href: String(url) }, String(data.title)),
+            ),
+          ),
+      ),
+  },
+});
+```
+
+- **Pictures** are the site's own. Give `img` the id from an image field as `media`, and ContentFlurry adds the address, size and alt text. Without a picture, nothing shows. A picture from another site never loads.
+- **`fields`** keeps it fast: you get only those fields, not the whole text of each post.
+- **Pages are saved** and drawn again when something published that you read changes. Drafts don't do that, so show only what's published.
+- **Looks** are the theme's job. Give your piece a class, such as `cf-newest`, and say in your plugin's description how to style it.
+
+A theme can put its own version inside a slot: `<Slot name="article.related">…</Slot>`. That shows when no plugin has anything for it. The [Related posts](https://github.com/codingfriend1/contentflurry/tree/main/plugins/related-posts) plugin is a complete example.
 
 ## Let the owner change things
 

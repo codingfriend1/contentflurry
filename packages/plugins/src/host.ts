@@ -21,7 +21,7 @@ import {
   ruleConditionSchema,
   weekdays,
 } from "@contentflurry/core";
-import type { PluginDoc } from "@contentflurry/plugin-sdk";
+import type { FragmentRequest, PluginDoc } from "@contentflurry/plugin-sdk";
 import {
   compileModule,
   runInSandbox,
@@ -375,6 +375,7 @@ const systemPrincipal: Principal = {
   id: "system:plugin-host",
   kind: "system",
   name: "Plugin host",
+  grants: ["media:read"],
 };
 
 /**
@@ -635,12 +636,12 @@ export class PluginHost {
     }
   }
 
-  /** Run a handler. `still`: a page is waiting for it, so it can't contact other services. */
+  /** Run a handler. `still`: a page is waiting for it, so it can't contact other services. `tags` gets what it read. */
   async call(
     name: string,
     handler: string,
     payload: unknown,
-    { job, still = false }: { job?: PluginJob; still?: boolean } = {},
+    { job, still = false, tags }: { job?: PluginJob; still?: boolean; tags?: Set<string> } = {},
   ): Promise<unknown> {
     const { plugin, state, unapproved } = this.status(name);
     if (state.status === "disabled") {
@@ -668,6 +669,7 @@ export class PluginHost {
       const out = await runInSandbox({
         ...this.setup(plugin, handler, payload, (principal, fn, args) => {
           stillOn();
+          if (tags) for (const tag of readTags(fn, args)) tags.add(tag);
           return this.broker.causedBy(name, job?.depth ?? 0, () => {
             if (fn !== "send") return this.hostCall(principal, fn, args);
             if (++sent > maxSends)
@@ -726,30 +728,46 @@ export class PluginHost {
    * HTML for a theme slot from every active plugin that fills it, by name so the order never depends
    * on when each was added. `path` is the page's address, null on an error page. A failing plugin adds nothing, so
    * the page still renders (invariant 8). Tagged `plugin:<name>`, so approving or turning a plugin off
-   * refreshes cached pages.
+   * refreshes cached pages, and with everything the plugin read, so a change to that does too.
    */
   async renderSlot(
     slot: string,
     path: string | null = null,
+    page: { id: string; type: string } | null = null,
   ): Promise<{ html: string; tags: string[] }> {
     // Pages drawn before a plugin is added carry no tag of its own, so adding one refreshes this.
-    const tags: string[] = ["plugins"];
+    const tags = new Set(["plugins"]);
     let html = "";
     for (const [name, plugin] of [...this.plugins].sort(([a], [b]) => (a < b ? -1 : 1))) {
       const handler = plugin.info.fragments[slot];
       if (!handler) continue;
-      tags.push(`plugin:${name}`);
+      tags.add(`plugin:${name}`);
       if (!this.isActive(name)) continue;
       try {
-        html += fragmentToHtml(
-          await this.call(name, handler, { slot, path }, { still: true }),
-          name,
-        );
+        html += await this.fragment(name, handler, { slot, path, page }, tags);
       } catch {
         // Already logged and counted by `call`.
       }
     }
-    return { html, tags };
+    return { html, tags: [...tags] };
+  }
+
+  /** What a plugin draws for a slot, as HTML. `tags` gets everything it depends on. */
+  async fragment(
+    name: string,
+    handler: string,
+    request: FragmentRequest,
+    tags: Set<string>,
+  ): Promise<string> {
+    const drawn = await this.call(name, handler, request, { still: true, tags });
+    return fragmentToHtml(drawn, name, 0, (id) => {
+      tags.add(`media:${id}`);
+      try {
+        return this.broker.media(systemPrincipal, id);
+      } catch {
+        return null;
+      }
+    });
   }
 
   /** The handler for `POST /_p/<plugin>/<route>`, or null when there's none. */
@@ -795,10 +813,15 @@ export class PluginHost {
             limit: Math.min(Number(options.limit) || 20, 200),
             drafts: options.drafts === true,
           })
-          .map((d) => this.toPluginDoc(d));
+          .map((d) => this.toPluginDoc(d, options.fields));
       }
       case "get":
-        return this.toPluginDoc(this.broker.get(p, str(a.id)));
+        try {
+          return this.toPluginDoc(this.broker.get(p, str(a.id)));
+        } catch (err) {
+          if (isContentFlurryError(err) && err.code === "CF-DOC001") return null;
+          throw err;
+        }
       case "bySlug": {
         const doc = this.broker.bySlug(p, str(a.type), str(a.slug));
         return doc ? this.toPluginDoc(doc) : null;
@@ -844,7 +867,7 @@ export class PluginHost {
     }
   }
 
-  private toPluginDoc(d: Doc): PluginDoc {
+  private toPluginDoc(d: Doc, fields?: unknown): PluginDoc {
     const route = this.broker.types[d.type]?.route;
     return {
       id: d.id,
@@ -852,9 +875,18 @@ export class PluginHost {
       slug: d.slug,
       url: route && d.slug ? route.replace(":slug", d.slug) : null,
       status: d.status,
-      data: d.data,
+      data: Array.isArray(fields)
+        ? Object.fromEntries(Object.entries(d.data).filter(([key]) => fields.includes(key)))
+        : d.data,
     };
   }
+}
+
+/** The cache tags of what a plugin reads, so a page it's on is drawn again when that changes. */
+function readTags(fn: string, args: unknown): string[] {
+  const { type, id } = isRecord(args) ? args : {};
+  if (fn === "query" || fn === "bySlug") return [`type:${type}`];
+  return fn === "get" ? [`doc:${id}`] : [];
 }
 
 /** Why a plugin says no. Anything but words (or nothing) is a mistake in the plugin. */

@@ -13,6 +13,7 @@
     "@contentflurry/plugin-contact": "workspace:*",
     "@contentflurry/plugin-mailerlite": "workspace:*",
     "@contentflurry/plugin-newsletter": "workspace:*",
+    "@contentflurry/plugin-related-posts": "workspace:*",
     "@contentflurry/plugins": "workspace:*",
     "@contentflurry/render": "workspace:*",
     "@contentflurry/theme-editorial": "workspace:*",

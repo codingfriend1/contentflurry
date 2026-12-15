@@ -135,6 +135,39 @@ describe("Renderer with the starter theme", () => {
     expect(html).toContain(
       `<img class="cover" src="${m.url}" alt="Sunrise" width="800" height="600"/>`,
     );
+    withMedia.updateMedia(owner, m.id, { alt: "Dawn" });
+    expect((await r.render("/blog/pic")).html).toContain('alt="Dawn"');
+  });
+
+  it("shows what a theme put inside a slot when no plugin has anything for it", async () => {
+    const own = {
+      ...theme,
+      modules: Object.fromEntries(
+        Object.entries(theme.modules).map(([name, code]) => [
+          name,
+          code.replace('name: "article.related"', `$&, children: "The theme's own $$& list"`),
+        ]),
+      ),
+    };
+    publish("post", { title: "A", slug: "a" });
+    const about: unknown[] = [];
+    let filled = "";
+    const page = async (staticSite = false) => {
+      const slots = async (name: string, path: string | null, on: unknown) => {
+        if (name === "article.related") about.push([path, on]);
+        return { html: name === "article.related" ? filled : "", tags: [] };
+      };
+      const r = new Renderer({ broker, theme: own, clock, slots, staticSite });
+      return (await r.render("/blog/a")).html ?? "";
+    };
+    expect(await page()).toContain("own $&amp; list");
+    expect(await page(true)).toContain("own $&amp; list");
+    filled = "<p>From a plugin</p>";
+    const html = await page();
+    expect(html).toContain("<p>From a plugin</p>");
+    expect(html).not.toContain("own $");
+    expect(html).not.toContain("cf-slot");
+    expect(about[0]).toEqual(["/blog/a", { id: expect.any(String), type: "post" }]);
   });
 
   it("sends a trailing slash to the address without one", async () => {
