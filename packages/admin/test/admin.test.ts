@@ -865,6 +865,17 @@ describe("roles page", () => {
   });
 });
 
+describe("admin stylesheet", () => {
+  it("has its version in the address and is never kept without checking", async () => {
+    const href = /href="(\/admin\/admin\.css\?v=[a-f0-9]{10})"/.exec(
+      (await get("/admin")).text,
+    )?.[1];
+    const css = await app.request(href ?? "");
+    expect(css.status).toBe(200);
+    expect(css.headers.get("cache-control")).toBe("no-cache");
+  });
+});
+
 describe("autosave on an imported post", () => {
   it("changing it and changing it back shows it as live again, keeping the date's seconds", async () => {
     const at = "2020-03-04T05:06:07.000Z";
