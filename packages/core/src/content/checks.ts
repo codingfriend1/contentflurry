@@ -3,7 +3,8 @@ import type { Broker, Doc } from "../data/broker.ts";
 import type { Principal } from "../data/permissions.ts";
 import { textOf } from "./search.ts";
 
-// What's worth a look before publishing. Only advice: nothing here ever stops anyone, and nothing
+// What's worth a look before publishing. It's advice, unless the owner made a rule of it (see
+// publish-rules.ts). Nothing
 // outside the site is asked, so a link to another site is never opened to see if it works.
 
 /** One thing to look at. `what` says which kind, so the words for it live with whoever shows it. */
@@ -49,6 +50,9 @@ export function checkContent(
   const def = broker.types[doc.type];
   if (!def) return [];
   const found: ContentCheck[] = [];
+  // A link to a place on this same page opens as soon as it's published.
+  const own =
+    def.route && textOf(doc.data.slug) ? def.route.replace(":slug", textOf(doc.data.slug)) : null;
   for (const [field, f] of Object.entries(def.fields)) {
     const value = doc.data[field];
     if (f.kind === "richText") {
@@ -80,7 +84,7 @@ export function checkContent(
       for (const src of pictures) found.push({ what: "picture", field, src });
       for (const [href, text] of links) {
         const path = ownPath(href, siteUrl);
-        if (path === null) continue;
+        if (path === null || path.replace(/\/+$/, "") === own) continue;
         const leads = states.get(path) ?? whereTo(broker, p, path);
         states.set(path, leads);
         if (leads !== "opens") found.push({ what: "link", field, href, text: text.trim(), leads });
@@ -97,13 +101,17 @@ export function checkContent(
   const title = textOf(data[def.title ?? "title"]).trim();
   if (has("searchTitle") && blank(data.searchTitle) && title.length > longTitle)
     found.push({ what: "long-title", length: title.length });
-  const summaries = ["searchDescription", "excerpt", "description"].filter(has);
+  const summaries = summaryFields(def);
   if (summaries.length && summaries.every((name) => blank(data[name])))
     found.push({ what: "no-summary" });
   if (def.fields.cover?.kind === "media" && !data.cover)
     found.push({ what: "no-cover", field: "cover" });
   return found;
 }
+
+/** Any one of these will do as a summary. */
+export const summaryFields = (def: TypeDef): string[] =>
+  ["searchDescription", "excerpt", "description"].filter((name) => def.fields[name]);
 
 function mediaOf(broker: Broker, p: Principal, id: string) {
   try {

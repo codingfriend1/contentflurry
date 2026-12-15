@@ -516,4 +516,6 @@ export const migrations: readonly string[] = [
     PRIMARY KEY (plugin, name)
   );
   `,
+  // What has to be right before something is published (D-112).
+  "CREATE TABLE publish_rules (type TEXT NOT NULL, rule TEXT NOT NULL, PRIMARY KEY (type, rule));",
 ];

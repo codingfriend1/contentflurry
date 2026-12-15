@@ -1,4 +1,5 @@
 import { fromZoned, toZoned } from "../content/time-zones.ts";
+import type { UnmetRule } from "../content/publish-rules.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 
 /**
@@ -56,13 +57,17 @@ export interface PublishVerdict {
   failed?: string;
 }
 
-/** A plugin said no. The draft is kept. */
+/** A rule of the site isn't met, or a plugin said no. The draft is kept. */
 export class PublishStopped extends ContentFlurryError {
   readonly id: string;
   readonly title: string;
   readonly stops: readonly PublishVerdict[];
-  constructor(id: string, title: string, stops: readonly PublishVerdict[]) {
-    super("CF-PLG014", { title, reasons: saidBy(stops) });
+  /** What the site's own rules ask for. Nobody can publish past these, only turn the rule off. */
+  readonly unmet: readonly UnmetRule[];
+  constructor(id: string, title: string, stops: readonly PublishVerdict[], unmet: readonly UnmetRule[] = []) {
+    const reasons = [...unmet.map((u) => u.fix), ...(stops.length ? [saidBy(stops)] : [])].join(" ");
+    super(unmet.length ? "CF-DOC012" : "CF-PLG014", { title, reasons });
+    this.unmet = unmet;
     this.id = id;
     this.title = title;
     this.stops = stops;

@@ -111,6 +111,8 @@ Only what the owner changed is stored. If a new version of your plugin has a bet
 
 ## Check before publishing
 
+The site has [rules of its own](/guides/writing-and-publishing#make-it-a-rule), such as "every post has a cover". Write a check only for what those can't do.
+
 A plugin can ask for something to be put right before it goes live. Return what's wrong, as text or a list, or nothing when it's fine:
 
 ```ts

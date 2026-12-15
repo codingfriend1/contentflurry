@@ -301,6 +301,38 @@ describe("a plugin that stops publishing", () => {
   });
 });
 
+describe("rules before publishing", () => {
+  it("are chosen in Settings, shown beside the draft, and can't be skipped", async () => {
+    await fill(s);
+    const page = await (await s.signedIn()).newPage();
+    await page.goto("/admin/rules");
+    const pages = page.locator("section.card", {
+      has: page.getByRole("heading", { name: "Pages" }),
+    });
+    await pages.getByLabel("Excerpt").check();
+    await shot(page, "rules");
+    await page.getByRole("button", { name: "Save rules" }).click();
+    await page.getByText("Saved. These count").waitFor();
+    expect(await pages.getByLabel("Excerpt").isChecked()).toBe(true);
+
+    const { broker } = s.site;
+    const { id } = broker.createDraft(s.owner, "page", { title: "Bare", slug: "bare" });
+    await page.goto(`/admin/edit/${id}`);
+    await section(page, "Publish");
+    await page.getByText("Fill in “Excerpt”.").waitFor();
+    await shot(page, "rules-draft");
+    await page.getByRole("button", { name: "Save and publish now" }).click();
+    await page.getByRole("heading", { name: "“Bare” isn't published yet" }).waitFor();
+    await shot(page, "rules-stop");
+    expect(await page.getByRole("button", { name: "Publish anyway" }).count()).toBe(0);
+    await page.getByRole("link", { name: "Change what's asked for" }).click();
+    await pages.getByLabel("Excerpt").uncheck();
+    await page.getByRole("button", { name: "Save rules" }).click();
+    await page.getByText("Saved. These count").waitFor();
+    broker.publish(s.owner, id);
+  });
+});
+
 describe("replacing and deleting a picture", () => {
   it("swaps it on a live page, removes it everywhere, and brings it back from the trash", async () => {
     await fill(s);
