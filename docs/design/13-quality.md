@@ -1,6 +1,6 @@
 # 13 — Quality: testing, budgets and definition of done
 
-> **Where this stands (2026-12-15).** Every change runs lint, types, the Vitest suite (including cache on equals cache off, sandbox and permission tests), the extension build, and an install from the npm packages, on Linux for pull requests and also macOS after a merge. Still to come: Playwright, automated axe checks, fast-check, visual and performance suites. Decisions: [decisions.md](../decisions.md).
+> **Where this stands (2026-12-15).** Every change runs lint, types, the Vitest suite (including cache on equals cache off, sandbox and permission tests), the extension build, and an install from the npm packages, on Linux for pull requests and also macOS after a merge. A second job opens a real site in Chrome (D-100): it does everyday tasks, one with only a keyboard and one on a phone, and checks every admin page and both themes with axe, in light and dark and at two sizes. Still to come: browser tests for scheduling, design settings, plugins, reviewing Claude's drafts and importing, other browsers, fast-check, visual and performance suites. Decisions: [decisions.md](../decisions.md).
 
 ## Test layers
 

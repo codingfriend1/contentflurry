@@ -1,6 +1,6 @@
 // Served as a file so the admin's CSP can forbid inline styles and scripts.
 export const adminCss = `
-:root { color-scheme:light dark; --bg:#f5f3ef; --card:#fff; --side:#efece6; --text:#1f1d1a; --muted:#6b665e; --line:#e8e3db; --line-strong:#d9d2c7; --soft:#f8f6f2; --accent:#2b6b59; --accent-2:#3f8f77; --accent-soft:#e2eee8; --accent-text:#fff; --danger:#b3261e; --danger-soft:#fbe9e7; --ok:#2f7a4b; --ok-soft:#e3f1e8; --warn:#9a6212; --warn-soft:#f8eedd; --radius:16px; --radius-sm:10px; --shadow-sm:0 1px 2px rgb(31 29 26 / .05); --shadow:0 1px 2px rgb(31 29 26 / .04), 0 4px 16px rgb(31 29 26 / .05); --shadow-lg:0 2px 6px rgb(31 29 26 / .06), 0 18px 48px rgb(31 29 26 / .16); --ring:0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent); --ease:cubic-bezier(.2,.8,.2,1); }
+:root { color-scheme:light dark; --bg:#f5f3ef; --card:#fff; --side:#efece6; --text:#1f1d1a; --muted:#6b665e; --line:#e8e3db; --line-strong:#d9d2c7; --soft:#f8f6f2; --accent:#2b6b59; --accent-2:#3f8f77; --accent-soft:#e2eee8; --accent-text:#fff; --danger:#b3261e; --danger-soft:#fbe9e7; --ok:#2a7044; --ok-soft:#e3f1e8; --warn:#8a570e; --warn-soft:#f8eedd; --radius:16px; --radius-sm:10px; --shadow-sm:0 1px 2px rgb(31 29 26 / .05); --shadow:0 1px 2px rgb(31 29 26 / .04), 0 4px 16px rgb(31 29 26 / .05); --shadow-lg:0 2px 6px rgb(31 29 26 / .06), 0 18px 48px rgb(31 29 26 / .16); --ring:0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent); --ease:cubic-bezier(.2,.8,.2,1); }
 @media (prefers-color-scheme: dark) { :root { --bg:#141412; --card:#1c1b19; --side:#191816; --text:#edebe6; --muted:#a29d94; --line:#2b2926; --line-strong:#3a3733; --soft:#22211e; --accent:#7cc4a8; --accent-2:#5fae90; --accent-soft:#1f3229; --accent-text:#0e211a; --danger:#f2b8b5; --danger-soft:#3a1d1b; --ok:#86d19e; --ok-soft:#1c3124; --warn:#f0c27a; --warn-soft:#3a2e1a; --shadow-sm:0 1px 2px rgb(0 0 0 / .3); --shadow:0 1px 2px rgb(0 0 0 / .3), 0 6px 20px rgb(0 0 0 / .25); --shadow-lg:0 4px 10px rgb(0 0 0 / .35), 0 24px 60px rgb(0 0 0 / .5); } }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust:100%; }
@@ -14,7 +14,7 @@ body:has(> .bar) { padding-left:15rem; }
 .bar nav a { display:flex; align-items:center; gap:.65rem; padding:.5rem .65rem; border-radius:var(--radius-sm); color:var(--text); text-decoration:none; font-weight:550; opacity:.85; }
 .bar nav a:hover { background:var(--soft); opacity:1; }
 .bar nav a[aria-current] { background:var(--accent-soft); color:var(--accent); opacity:1; }
-.bar nav .viewsite { margin-top:.6rem; padding-top:.85rem; border-top:1px solid var(--line); border-radius:0 0 var(--radius-sm) var(--radius-sm); color:var(--muted); }
+.bar nav .viewsite { margin-top:.6rem; padding-top:.85rem; border-top:1px solid var(--line); border-radius:0 0 var(--radius-sm) var(--radius-sm); color:var(--muted); opacity:1; }
 .icon { width:18px; height:18px; flex:none; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
 /* The current area's pages, nested under it in the sidebar. */
 .subnav { display:flex; flex-direction:column; gap:.05rem; margin:.1rem 0 .4rem 1.55rem; padding-left:.6rem; border-left:1px solid var(--line-strong); }
@@ -512,7 +512,7 @@ h1 { font-weight:720; letter-spacing:-.025em; }
 .palette-open[hidden] { display:none; }
 .palette-open:hover { color:var(--text); border-color:var(--muted); }
 .palette-open span { flex:1; text-align:left; }
-@media (max-width: 50rem) { .palette-open { width:auto; margin:0; padding:.5rem; border-color:transparent; box-shadow:none; background:transparent; } .palette-open span, .palette-open kbd { display:none; } }
+@media (max-width: 50rem) { .palette-open { width:auto; margin:0; padding:.5rem; border-color:transparent; box-shadow:none; background:transparent; } .palette-open kbd { display:none; } .palette-open span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); } }
 kbd { font:600 .72rem/1 ui-monospace,"SF Mono",Menlo,monospace; padding:.2rem .38rem; border:1px solid var(--line-strong); border-bottom-width:2px; border-radius:6px; background:var(--soft); color:var(--muted); }
 /* Controls */
 button, .button { min-height:2.35rem; border-radius:var(--radius-sm); box-shadow:var(--shadow-sm); transition:background .15s, border-color .15s, box-shadow .15s, transform .08s, filter .15s; }

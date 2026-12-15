@@ -1,0 +1,157 @@
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { createLoginLink, ownerPrincipal } from "@contentflurry/admin";
+import { createLogger, markdownToDoc, type Principal, readEnv } from "@contentflurry/core";
+import { createSite, type Site, type SiteOptions } from "@contentflurry/server";
+import { serve } from "@hono/node-server";
+import { type Browser, type BrowserContext, chromium, type Page } from "playwright-core";
+
+const repo = fileURLToPath(new URL("../../..", import.meta.url));
+
+export interface BrowserSite {
+  site: Site;
+  owner: Principal;
+  url: string;
+  browser: Browser;
+  /** A new window with no cookies. Anything that goes wrong in its pages ends up in `problems`. */
+  visitor(options?: Parameters<Browser["newContext"]>[0]): Promise<BrowserContext>;
+  /** A new window, signed in as the owner. */
+  signedIn(options?: Parameters<Browser["newContext"]>[0]): Promise<BrowserContext>;
+  /** Scripts that failed and things the page's security rules blocked, with the page they were on. */
+  problems: string[];
+  close(): Promise<void>;
+}
+
+/** The Chrome that's installed, on this computer or on GitHub's, so no browser is downloaded. */
+const chrome = () => chromium.launch({ channel: "chrome" });
+
+/** A site of its own, served on this computer, and a browser to open it with. */
+export async function browserSite(
+  options: { theme?: string; site?: SiteOptions } = {},
+): Promise<BrowserSite> {
+  const dir = mkdtempSync(join(tmpdir(), "cf-e2e-"));
+  const config = {
+    theme: options.theme ?? "@contentflurry/theme-editorial",
+    plugins: [join(repo, "examples/plugins/newsletter")],
+  };
+  writeFileSync(
+    join(dir, "contentflurry.config.ts"),
+    `export default ${JSON.stringify(config)};\n`,
+  );
+  const site = await createSite(
+    dir,
+    readEnv({ CONTENTFLURRY_DATA_DIR: join(dir, "data") }),
+    createLogger({ sink: () => {} }),
+    // Nothing here may reach another server: no email goes out, and npm isn't asked.
+    {
+      version: "0.0.1",
+      askNpm: async () => Response.json({ name: "contentflurry", version: "0.0.1" }),
+      sendMail: async () => null,
+      ...options.site,
+    },
+  );
+  const server = serve({ fetch: site.app.fetch, port: 0, hostname: "127.0.0.1" });
+  await new Promise((ready) => server.once("listening", ready));
+  const url = `http://localhost:${(server.address() as AddressInfo).port}`;
+  const browser = await chrome();
+  const problems: string[] = [];
+
+  const visitor: BrowserSite["visitor"] = async (context = {}) => {
+    const made = await browser.newContext({
+      baseURL: url,
+      // So nothing is looked at halfway through fading in.
+      reducedMotion: "reduce",
+      ...context,
+    });
+    made.on("page", (page) => {
+      const note = (what: string) => problems.push(`${new URL(page.url()).pathname}: ${what}`);
+      page.on("pageerror", (err) => note(err.message));
+      page.on("console", (m) => {
+        // A refused page is a result to check for, not a broken script.
+        if (m.type() === "error" && !m.text().startsWith("Failed to load resource")) note(m.text());
+      });
+    });
+    return made;
+  };
+  return {
+    site,
+    owner: site.broker.principal(ownerPrincipal),
+    url,
+    browser,
+    problems,
+    visitor,
+    async signedIn(context) {
+      const made = await visitor(context);
+      const page = await made.newPage();
+      await page.goto(createLoginLink(site.secret, url));
+      await page.close();
+      return made;
+    },
+    async close() {
+      await browser.close();
+      await new Promise((done) => {
+        server.close(done);
+        if ("closeAllConnections" in server) server.closeAllConnections();
+      });
+      site.close();
+      rmSync(dir, { recursive: true, force: true });
+    },
+  };
+}
+
+/** A site with something on every admin page. */
+export async function fill({ site, owner }: BrowserSite): Promise<void> {
+  const { broker } = site;
+  const publish = (type: string, data: Record<string, unknown>) =>
+    broker.publish(owner, broker.createDraft(owner, type, data).id);
+  publish("site", { title: "Fieldnotes", tagline: "Notes from the garden", timezone: "UTC" });
+  const image = broker.addMedia(owner, {
+    bytes: new Uint8Array(readFileSync(join(repo, "examples/demo/images/garden-rows.webp"))),
+    filename: "garden-rows.webp",
+    alt: "Green hills in rows",
+    width: 1600,
+    height: 1000,
+  });
+  const category = publish("category", { name: "Garden", slug: "garden" });
+  publish("page", { title: "About", slug: "about", body: markdownToDoc("A page about **us**.") });
+  const post = publish("post", {
+    title: "Planting garlic",
+    slug: "planting-garlic",
+    excerpt: "Cloves go in before the ground freezes.",
+    cover: image.id,
+    categories: [category.id],
+    body: markdownToDoc(
+      "Garlic is easy.\n\n## When to plant\n\nIn the fall.\n\n- One\n- Two\n\n> Be patient.\n\nRead [about us](/about) too.",
+    ),
+  });
+  broker.updateDraft(
+    owner,
+    post.id,
+    { title: "Planting garlic in the fall" },
+    { baseVersionId: post.versionId },
+  );
+  broker.createDraft(owner, "post", { title: "Not ready yet", slug: "not-ready" });
+  broker.trash(owner, broker.createDraft(owner, "post", { title: "Old idea", slug: "old" }).id);
+  broker.backup(owner);
+
+  const editor = broker.acceptInvite(
+    broker.createInvite(owner, { name: "Sam Reed", role: "editor" }),
+  );
+  broker.createInvite(owner, { name: "Alex Kim", role: "author" });
+  broker.saveGroup(owner, { name: "News", roles: ["author"], members: [editor.principal.id] });
+  broker.createApiKey(owner, { name: "Form", roles: ["editor"], days: 30 });
+  broker.saveMail(owner, site.secret, {
+    host: "smtp.example.com",
+    port: 465,
+    password: "not-a-real-password",
+    fromAddress: "site@example.com",
+    topics: ["access"],
+  });
+  broker.members.saveSettings(owner, { join: "anyone", helpAddress: "", waitDays: 3 });
+  broker.members.add(owner, "reader@example.com");
+}
+
+export type { Page };

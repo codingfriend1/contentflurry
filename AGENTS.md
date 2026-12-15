@@ -52,6 +52,7 @@ TypeScript runs directly on Node 24 (native type stripping), so there is no buil
 ```bash
 pnpm i                 # install
 pnpm test              # unit + integration (Vitest)
+pnpm test:e2e          # use the site and check accessibility in a real Chrome (needs Chrome installed)
 pnpm typecheck         # tsc, no emit
 pnpm lint              # Biome; `pnpm format` fixes formatting
 pnpm build             # the same as typecheck
@@ -64,7 +65,7 @@ pnpm website:build     # build contentflurry.com into website/dist
 pnpm contentflurry import <wordpress-url> [site-folder] [--drafts]   # copy a WordPress site in
 ```
 
-Planned: `pnpm test:e2e`, `pnpm test:security`, `pnpm bench`.
+Planned: `pnpm test:security`, `pnpm bench`.
 
 ## How to do a task
 
@@ -72,7 +73,7 @@ Planned: `pnpm test:e2e`, `pnpm test:security`, `pnpm bench`.
 2. If the docs are ambiguous or wrong, propose a doc change first (small PR or a note in the PR description), then implement.
 3. Write a failing test that captures the acceptance criterion.
 4. Make the smallest change that passes it. Prefer boring code.
-5. Run `pnpm typecheck && pnpm lint && pnpm test`.
+5. Run `pnpm typecheck && pnpm lint && pnpm test`, and `pnpm test:e2e` if you changed the admin, the editor or a theme.
 6. Update the docs if behavior or public APIs changed: the user guide in `website/content/guides`, and the note at the top of the design doc. Record any design decision in `docs/decisions.md`.
 7. Keep pull requests small (aim for under 400 changed lines, excluding generated files and fixtures), with a description of what, why, and how it was verified.
 

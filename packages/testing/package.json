@@ -5,7 +5,10 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "@contentflurry/admin": "workspace:*",
+    "@contentflurry/core": "workspace:*",
     "@contentflurry/schema": "workspace:*",
-    "@contentflurry/core": "workspace:*"
+    "@contentflurry/server": "workspace:*",
+    "@hono/node-server": "2.1.11"
   }
 }

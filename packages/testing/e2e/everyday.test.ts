@@ -1,0 +1,178 @@
+import { fileURLToPath } from "node:url";
+import { createLoginLink } from "@contentflurry/admin";
+import type { Page } from "playwright-core";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { type BrowserSite, browserSite, fill } from "./browser-site.ts";
+
+// What people do every day, done the way they do it: in Chrome, by what they can see and press.
+let s: BrowserSite;
+beforeEach(async () => {
+  s = await browserSite();
+});
+afterEach(async () => {
+  const { problems } = s;
+  await s.close();
+  expect(problems.join("\n")).toBe("");
+});
+
+const section = (page: Page, name: string) =>
+  page.getByRole("navigation", { name: "Edit sections" }).getByText(name).click();
+/** What a visitor who isn't signed in gets at an address. */
+const visit = async (path: string) => {
+  const res = await fetch(s.url + path);
+  return { status: res.status, text: await res.text() };
+};
+
+describe("the first visit", () => {
+  it("adds a passkey, names the site, and gets back in with the passkey", async () => {
+    const context = await s.visitor();
+    const page = await context.newPage();
+    // Chrome's own pretend fingerprint reader, so the whole passkey exchange is real.
+    const device = await context.newCDPSession(page);
+    await device.send("WebAuthn.enable");
+    await device.send("WebAuthn.addVirtualAuthenticator", {
+      options: {
+        protocol: "ctap2",
+        transport: "internal",
+        hasResidentKey: true,
+        hasUserVerification: true,
+        isUserVerified: true,
+        automaticPresenceSimulation: true,
+      },
+    });
+    await page.goto(`${createLoginLink(s.site.secret, s.url)}&next=/admin/welcome`);
+    await page.getByRole("button", { name: "Add a passkey" }).click();
+    await page.getByRole("link", { name: "No, start with an empty site" }).click();
+    await page.getByLabel("Site name").fill("Fieldnotes");
+    await page.getByRole("button", { name: "Finish" }).click();
+    await page.getByRole("heading", { name: "You're set up" }).waitFor();
+    expect((await visit("/")).text).toContain("Fieldnotes");
+
+    await page.goto("/admin/account");
+    await page.getByRole("button", { name: "Sign out", exact: true }).click();
+    await page.goto("/admin");
+    await page.getByRole("button", { name: "Sign in with a passkey" }).click();
+    await page.getByRole("heading", { name: "Your site" }).waitFor();
+  });
+});
+
+describe("writing", () => {
+  it("keeps a draft private, publishes it, and keeps later changes back until they're published", async () => {
+    const page = await (await s.signedIn()).newPage();
+    await page.goto("/admin/new/post");
+    await page.getByLabel("Title", { exact: true }).fill("First frost");
+    await page.getByRole("textbox", { name: "Body" }).click();
+    await page.keyboard.type("The garden is ");
+    await page.getByRole("button", { name: "B", exact: true }).click();
+    // The text gets the focus back a moment later: sooner than any hand, but not than a test.
+    await page.locator(".ProseMirror-focused").waitFor();
+    await page.keyboard.type("white");
+    await page.getByRole("button", { name: "Save draft" }).click();
+    await page.waitForURL(/\/admin\/edit\//);
+    expect((await visit("/blog/first-frost")).status).toBe(404);
+
+    await section(page, "Publish");
+    await page.getByRole("button", { name: /^(Save and )?publish/i }).click();
+    await expect.poll(async () => (await visit("/blog/first-frost")).status).toBe(200);
+    expect((await visit("/blog/first-frost")).text).toContain("<strong>white</strong>");
+
+    await section(page, "Write");
+    await page.getByLabel("Title", { exact: true }).fill("Second frost");
+    await page.getByRole("button", { name: "Save draft" }).click();
+    await page.getByText("Live, with changes").waitFor();
+    expect((await visit("/blog/first-frost")).text).not.toContain("Second frost");
+    await page.getByRole("link", { name: "Preview" }).click();
+    await page.waitForURL(/preview/);
+    await page.goBack();
+    await section(page, "Publish");
+    await page.getByRole("button", { name: "Save and update the live page" }).click();
+    await expect
+      .poll(async () => (await visit("/blog/first-frost")).text)
+      .toContain("Second frost");
+  });
+
+  it("works with only a keyboard: find a post and change its title", async () => {
+    await fill(s);
+    const page = await (await s.signedIn()).newPage();
+    await page.goto("/admin");
+    await page.keyboard.press("ControlOrMeta+k");
+    await page.keyboard.type("garlic");
+    await page.getByRole("option", { name: /garlic/, selected: true }).waitFor();
+    await page.keyboard.press("Enter");
+    await page.waitForURL(/\/admin\/edit\//);
+    /** Press Tab until `label` has the focus, as someone without a mouse would. */
+    const tabTo = async (label: string) => {
+      for (let i = 0; i < 80; i++) {
+        await page.keyboard.press("Tab");
+        const at = await page.evaluate(() => {
+          const el = document.activeElement as HTMLInputElement | null;
+          return (el?.labels?.[0]?.textContent ?? el?.textContent ?? "").trim();
+        });
+        if (at.startsWith(label)) return;
+      }
+      throw new Error(`Tab never reached ${label}`);
+    };
+    await tabTo("Title");
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.type("All about garlic");
+    // Saving has a shortcut, so nobody has to go back through the page.
+    await page.keyboard.press("ControlOrMeta+s");
+    await expect
+      .poll(() => s.site.broker.query(s.owner, "post", { drafts: true }).map((p) => p.data.title))
+      .toContain("All about garlic");
+  });
+});
+
+describe("looking after the site", () => {
+  it("brings a post back from the trash, adds an image, and restores a backup", async () => {
+    await fill(s);
+    const page = await (await s.signedIn()).newPage();
+    await page.goto("/admin/trash");
+    await page.getByRole("button", { name: "Restore Old idea" }).click();
+    await page.goto("/admin/content/post");
+    await page.getByRole("link", { name: "Old idea" }).first().waitFor();
+
+    await page.goto("/admin/media");
+    await page
+      .locator('input[type="file"]')
+      .setInputFiles(
+        fileURLToPath(new URL("../../../examples/demo/images/bread-dawn.webp", import.meta.url)),
+      );
+    await page.getByRole("button", { name: "Upload" }).click();
+    await page.getByText("bread-dawn.webp").first().waitFor();
+
+    await page.goto("/admin/backups");
+    await page.getByRole("button", { name: "Back up now" }).click();
+    await page.getByRole("listitem").filter({ hasText: "Made by you" }).nth(1).waitFor();
+    const { id } = s.site.broker.query(s.owner, "post")[0] ?? { id: "" };
+    s.site.broker.trash(s.owner, id);
+    expect((await visit("/blog/planting-garlic")).status).toBe(404);
+    await page
+      .getByRole("listitem")
+      .filter({ hasText: "Made by you" })
+      .first()
+      .getByRole("button", { name: "Restore" })
+      .click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: /Restore|Replace/ })
+      .click();
+    await page.waitForURL(/\/admin\/backups\/restored/);
+    expect((await visit("/blog/planting-garlic")).status).toBe(200);
+  });
+});
+
+describe("on a phone", () => {
+  it("writes and publishes a post", async () => {
+    const page = await (
+      await s.signedIn({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true })
+    ).newPage();
+    await page.goto("/admin/new/post");
+    await page.getByLabel("Title", { exact: true }).fill("From the bus");
+    await page.getByRole("button", { name: "Save draft" }).tap();
+    await page.waitForURL(/\/admin\/edit\//);
+    await section(page, "Publish");
+    await page.getByRole("button", { name: /^(Save and )?publish/i }).tap();
+    await expect.poll(async () => (await visit("/blog/from-the-bus")).status).toBe(200);
+  });
+});

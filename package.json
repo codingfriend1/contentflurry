@@ -10,6 +10,7 @@
   "scripts": {
     "dev": "node packages/cli/src/bin.ts dev packages/testing/fixtures/basic-site",
     "test": "vitest run",
+    "test:e2e": "vitest run --config packages/testing/e2e/vitest.config.ts",
     "typecheck": "tsc -p tsconfig.json",
     "lint": "biome check .",
     "format": "biome check --write .",
@@ -25,6 +26,8 @@
     "@anthropic-ai/mcpb": "2.1.2",
     "@biomejs/biome": "2.6.11",
     "@types/node": "24.19.5",
+    "axe-core": "4.14.1",
+    "playwright-core": "1.66.0",
     "rolldown": "1.5.0",
     "sucrase": "3.35.1",
     "typescript": "7.0.2",
