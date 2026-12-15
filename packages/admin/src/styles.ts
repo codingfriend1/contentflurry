@@ -549,7 +549,7 @@ body.is-dragging, body.is-dragging * { cursor:grabbing !important; user-select:n
 .rt-toolbar { box-shadow:var(--shadow-sm); }
 .rt-toolbar button { box-shadow:none; min-height:2rem; border-color:transparent; background:transparent; }
 .rt-toolbar button:hover { background:var(--soft); border-color:var(--line); }
-/* Colors and fonts: the settings on the left, the preview beside them and in view while you scroll. */
+/* Style: the choices on the left, the preview beside them and in view while you scroll. */
 main:has(.design-grid) { max-width:none; }
 .design-grid { grid-template-columns:minmax(20rem, 26rem) minmax(0, 1fr); grid-template-areas:"form preview" "status preview"; }
 .design-grid > form { grid-area:form; }
@@ -575,5 +575,17 @@ main:has(.design-grid) { max-width:none; }
 .theme-info p { margin:0 0 .4rem; }
 .theme-info .actions { margin-top:auto; }
 .grow { flex:1; min-width:0; }
+/* Style kits: each card drawn in its own colors; the picked one is ringed. */
+.kits { border:0; padding:0; margin:0 0 1rem; min-width:0; }
+.kits legend { font-weight:600; padding:0; margin-bottom:.25rem; }
+.kit-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(7rem, 1fr)); gap:.7rem; margin-top:.75rem; }
+.kit { position:relative; display:flex; flex-direction:column; gap:.45rem; padding:.5rem; border:1px solid var(--line); border-radius:var(--radius-sm); background:var(--card); cursor:pointer; transition:border-color .15s, box-shadow .15s, transform .15s var(--ease); }
+.kit:hover { transform:translateY(-1px); box-shadow:var(--shadow-sm); }
+.kit input { position:absolute; opacity:0; inset:0; margin:0; cursor:pointer; }
+.kit svg { display:block; width:100%; height:auto; border-radius:6px; border:1px solid var(--line); }
+.kit-name { font-weight:600; font-size:.92rem; padding:0 .15rem .1rem; display:flex; align-items:center; justify-content:space-between; }
+.kit:has(input:checked) { border-color:var(--accent); box-shadow:0 0 0 2px var(--accent); }
+.kit:has(input:checked) .kit-name::after { content:"✓"; color:var(--accent); }
+.kit:has(input:focus-visible) { box-shadow:var(--ring); }
 .notice { border:1px solid color-mix(in srgb, var(--accent) 25%, transparent); }
 `;

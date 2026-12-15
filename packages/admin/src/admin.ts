@@ -6,23 +6,21 @@ import {
   ContentFlurryError,
   can,
   checkToken,
-  contrastRatio,
   type Data,
   type Doc,
-  designColors,
   designCss,
   docToMarkdown,
   isContentFlurryError,
   type Media,
   makeMediaSizes,
   markdownToDoc,
-  normalizeHex,
   type Principal,
   type Role,
+  type StyleKit,
   sessionDays,
   sign,
   signedToken,
-  themeColorDefaults,
+  themeKits,
 } from "@contentflurry/core";
 import { type ImportReport, importWordPress } from "@contentflurry/import-wordpress";
 import type { PluginHost } from "@contentflurry/plugins";
@@ -244,7 +242,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       blurb: "How your site looks and how visitors find their way around.",
       pages: [
         {
-          label: "Colors and fonts",
+          label: "Style",
           href: "/admin/singleton/design",
           blurb: "Your site's colors and typefaces.",
         },
@@ -1526,7 +1524,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     });
   });
   app.get("/admin/design/tokens.css", (c) =>
-    c.body(designCss(designFrom(c.req.query())), 200, {
+    c.body(designCss(designFrom(c.req.query()), themeKits(options.site?.css() ?? "")), 200, {
       "Content-Type": "text/css; charset=utf-8",
       "Cache-Control": "no-store",
     }),
@@ -2174,12 +2172,16 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       : null;
     // Writing fields stay in the main column; settings such as the address, dates, categories and
     // the cover go in a Details panel beside it. Design and menus keep their own single column.
-    const fields = Object.entries(def.fields);
+    const kits = type === "design" ? themeKits(options.site?.css() ?? "") : [];
+    const fields =
+      type === "design"
+        ? Object.entries(def.fields).filter(([n]) => n === "style")
+        : Object.entries(def.fields);
     const render = ([name, field]: [string, FieldDef]) =>
-      type === "navigation" && name === "items"
-        ? menuInput(doc?.data[name])
-        : type === "design" && name in designColors
-          ? colorInput(name, field, doc?.data[name])
+      type === "design" && name === "style"
+        ? kitPicker(kits, doc?.data.style)
+        : type === "navigation" && name === "items"
+          ? menuInput(doc?.data[name])
           : fieldInput(name, field, doc?.data[name], visual, split);
     // The Write / Details / Publish tabs are for things you write: a type with a body to fill in.
     // Settings, menus and the design form stay one plain form.
@@ -2228,7 +2230,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
                 }`
               : fields.map(render)
           }
-          <div class="actions ${split ? "card form-actions" : ""}">
+          <div class="actions ${split ? "card form-actions" : ""}" ${type === "design" && !kits.length ? "hidden" : ""}>
             ${type === "design" && options.site ? html`<button formaction="/admin/design/preview" formmethod="get" formtarget="design-preview" formnovalidate class="apply">Preview changes</button>` : ""}
             <button name="_then" value="save">Save draft</button>
             <button name="_then" value="publish" class="primary">Save and publish</button>
@@ -2447,70 +2449,48 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   }
 
   // The theme's own colors, which apply wherever a design setting is left empty.
-  const themeDefaults = () => themeColorDefaults(options.site?.css() ?? "");
-
-  // A color setting: a picker, starting at the theme's color when the setting is empty. "Theme's
-  // color" puts it back to empty, so the site follows the theme again; picking a new color wins over
-  // the tick, since the page has no script to untick it.
-  function colorInput(name: string, field: FieldDef, value: unknown): Html {
-    const set = typeof value === "string" && /^#[0-9a-f]{3,6}$/i.test(value.trim());
-    const shown = set ? normalizeHex(String(value)) : (themeDefaults()[name] ?? "#000000");
-    const id = `f_${name}`;
-    return html`<div class="field color">
-      <label for="${id}">${field.label ?? label(name)}</label>
-      <span class="swatch-row">
-        <input id="${id}" type="color" name="${name}" value="${shown}" />
-        <input type="hidden" name="${name}__shown" value="${shown}" />
-        <label class="inline"><input type="checkbox" name="${name}__theme" value="1" ${set ? "" : "checked"} /> Theme's color</label>
-      </span>
-      ${field.help ? html`<small class="muted">${field.help.replace(/,? ?e\.g\. #[0-9a-f]+/i, "") || ""}</small>` : ""}
-    </div>`;
+  // The theme's style kits as cards, each drawn with its own colors. A kit is a whole look the
+  // theme designed and checked, so there's no single color to get wrong.
+  function kitPicker(kits: StyleKit[], current: unknown): Html {
+    if (!kits.length)
+      return html`<p class="notice">This theme doesn't offer styles to choose from. Ask Claude to add some, or try another theme on the Theme page.</p>`;
+    const chosen = kits.some((k) => k.id === current) ? current : kits[0]?.id;
+    const pick = (k: StyleKit, ...names: string[]) =>
+      names.map((n) => k.vars[`--cf-color-${n}`]).find(Boolean) ?? "#888888";
+    return html`<fieldset class="kits">
+      <legend>Style</legend>
+      <p class="muted">Each style is a set of colors and fonts made for this theme and checked for readability.</p>
+      <div class="kit-grid">
+        ${kits.map(
+          (k) => html`<label class="kit">
+            <input type="radio" name="style" value="${k.id}" ${k.id === chosen ? "checked" : ""} />
+            <svg viewBox="0 0 120 72" aria-hidden="true" focusable="false">
+              <rect width="120" height="72" fill="${pick(k, "background")}" />
+              <rect x="10" y="40" width="100" height="24" rx="4" fill="${pick(k, "surface", "border", "background")}" />
+              <text x="10" y="30" font-size="22" font-weight="700" font-family="Georgia, serif" fill="${pick(k, "heading", "text")}">Aa</text>
+              <rect x="52" y="14" width="56" height="5" rx="2.5" fill="${pick(k, "text")}" opacity=".55" />
+              <rect x="52" y="24" width="40" height="5" rx="2.5" fill="${pick(k, "text")}" opacity=".35" />
+              <rect x="18" y="47" width="34" height="10" rx="5" fill="${pick(k, "accent")}" />
+              <circle cx="100" cy="52" r="5" fill="${pick(k, "quote", "accent")}" />
+            </svg>
+            <span class="kit-name">${k.name}</span>
+          </label>`,
+        )}
+      </div>
+    </fieldset>`;
   }
 
-  // Contrast between the colors as they'd be after saving, and a preview of the home page with them.
+  // The home page with the style that's picked, beside the choices.
   function designPanel(doc: Doc | null): Html {
-    const d = { ...themeDefaults() } as Record<string, string>;
-    for (const k of Object.keys(designColors)) {
-      const v = doc?.data[k];
-      if (typeof v === "string" && /^#[0-9a-f]{3,6}$/i.test(v.trim())) d[k] = normalizeHex(v);
-    }
-    const pairs: [string, string, string][] = [
-      ["Text on background", "textColor", "backgroundColor"],
-      ["Headings on background", "headingColor", "backgroundColor"],
-      ["Links on background", "accentColor", "backgroundColor"],
-      ["Text on panels", "textColor", "surfaceColor"],
-    ];
-    const checks = pairs
-      .filter(([, a, b]) => d[a] && d[b])
-      .map(([name, a, b]) => ({
-        name,
-        a,
-        b,
-        ratio: contrastRatio(d[a] as string, d[b] as string),
-      }));
     const query = new URLSearchParams(
-      Object.entries({ ...(doc?.data ?? {}) }).filter(([, v]) => typeof v === "string") as [
-        string,
-        string,
-      ][],
+      typeof doc?.data.style === "string" ? { style: doc.data.style } : {},
     );
-    return html`<section class="card design-preview">
-      <h2>Readability</h2>
-      <ul class="contrast">
-        ${checks.map(
-          (
-            ch,
-          ) => html`<li class="${ch.ratio >= 4.5 ? "ok" : "low"}" data-pair="${ch.a},${ch.b}">${ch.name}: <strong>${ch.ratio.toFixed(1)} to 1</strong>
-            <span>${ch.ratio >= 4.5 ? "Easy to read." : "Too faint for many readers. Aim for at least 4.5 to 1."}</span></li>`,
-        )}
-      </ul>
-      <p class="muted js-hide">Checked on the saved draft. Preview changes shows unsaved ones below.</p>
-      ${
-        options.site
-          ? html`<iframe name="design-preview" title="Preview of the home page" src="/admin/design/preview?${query.toString()}"></iframe>`
-          : ""
-      }
-    </section>`;
+    return options.site
+      ? html`<section class="card design-preview">
+          <h2>Preview</h2>
+          <iframe name="design-preview" title="Preview of the home page" src="/admin/design/preview?${query.toString()}"></iframe>
+        </section>`
+      : html``;
   }
 
   // The menu as rows people can read: label, address (with the site's pages offered), position and

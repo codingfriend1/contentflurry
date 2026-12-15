@@ -1,5 +1,6 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { contrastRatio, designCss, themeColorDefaults } from "../src/index.ts";
+import { contrastRatio, designCss, themeColorDefaults, themeKits } from "../src/index.ts";
 
 describe("designCss", () => {
   it("is empty without settings", () => {
@@ -38,5 +39,66 @@ describe("design colors", () => {
         textColor: "#aabbcc",
       },
     );
+  });
+});
+
+describe("style kits", () => {
+  const css = `:root{--cf-color-accent:#111}
+    [data-cf-kit="day"] { --cf-kit-name: "Day"; --cf-color-accent: #2459A6; --cf-font-ui: Georgia, serif; }
+    [data-cf-kit="bad"] { --cf-kit-name: "Bad"; --cf-color-accent: red; --cf-font-ui: url(x); --other: #fff; }`;
+
+  it("reads a theme's kits, keeping only plain colors and font names", () => {
+    expect(themeKits(css)).toEqual([
+      {
+        id: "day",
+        name: "Day",
+        vars: { "--cf-color-accent": "#2459a6", "--cf-font-ui": "Georgia, serif" },
+      },
+      { id: "bad", name: "Bad", vars: {} },
+    ]);
+  });
+
+  it("writes the chosen kit, which wins over older single colors", () => {
+    const out = designCss({ style: "day", accentColor: "#ff0000" }, themeKits(css));
+    expect(out).toBe(
+      ":root {\n  --cf-color-accent: #2459a6;\n  --cf-font-ui: Georgia, serif;\n}\n",
+    );
+    expect(designCss({ style: "missing" }, themeKits(css))).toBe("");
+  });
+
+  it("every built-in theme offers three kits that are easy to read", () => {
+    for (const theme of ["editorial", "starter"]) {
+      const kits = themeKits(
+        readFileSync(new URL(`../../../themes/${theme}/styles.css`, import.meta.url), "utf8"),
+      );
+      expect(kits).toHaveLength(3);
+      for (const k of kits) {
+        const v = (n: string) => k.vars[`--cf-color-${n}`] as string;
+        const bg = v("background");
+        expect(contrastRatio(v("text"), bg), `${theme}/${k.id} text`).toBeGreaterThanOrEqual(4.5);
+        expect(contrastRatio(v("accent"), bg), `${theme}/${k.id} links`).toBeGreaterThanOrEqual(
+          4.5,
+        );
+        if (k.vars["--cf-color-heading"])
+          expect(
+            contrastRatio(v("heading"), bg),
+            `${theme}/${k.id} headings`,
+          ).toBeGreaterThanOrEqual(4.5);
+        if (k.vars["--cf-color-muted"])
+          expect(contrastRatio(v("muted"), bg), `${theme}/${k.id} muted`).toBeGreaterThanOrEqual(
+            4.5,
+          );
+        if (k.vars["--cf-color-surface"])
+          expect(
+            contrastRatio(v("text"), v("surface")),
+            `${theme}/${k.id} panels`,
+          ).toBeGreaterThanOrEqual(4.5);
+        if (k.vars["--cf-color-on-accent"])
+          expect(
+            contrastRatio(v("on-accent"), v("accent")),
+            `${theme}/${k.id} buttons`,
+          ).toBeGreaterThanOrEqual(4.5);
+      }
+    }
   });
 });

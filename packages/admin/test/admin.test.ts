@@ -1,4 +1,4 @@
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Broker, openDatabase, type Principal } from "@contentflurry/core";
@@ -58,7 +58,7 @@ beforeEach(async () => {
         html: '<link rel="stylesheet" href="/_theme/tokens.css" /><h1>Home</h1>',
       }),
       css: () =>
-        ":root { --cf-color-accent: #2459a6; --cf-color-background: #fff; --cf-color-text: #27313d; }",
+        readFileSync(new URL("../../../themes/editorial/styles.css", import.meta.url), "utf8"),
     },
   });
   await signIn();
@@ -294,34 +294,26 @@ describe("admin", () => {
     );
   });
 
-  it("edits design colors with pickers, checks contrast and previews unsaved changes", async () => {
+  it("offers the theme's style kits instead of single colors, and previews the one picked", async () => {
     const page = (await get("/admin/new/design")).text;
-    expect(page).toContain('type="color" name="accentColor" value="#2459a6"');
-    expect(page).toContain('name="accentColor__theme" value="1" checked');
-    expect(page).toContain("Text on background: <strong>13.2 to 1</strong>");
+    expect(page).not.toContain('type="color"');
+    expect(page).toContain('name="style" value="classic" checked');
+    expect(page).toContain('value="meadow"');
+    expect(page).toContain('value="night"');
+    expect(page).toMatch(/<span class="kit-name">Night<\/span>/);
 
-    // A picked color is saved; "Theme's color" saves nothing so the theme's own applies.
-    // A picked color is saved even with "Theme's color" still ticked; an untouched one isn't.
-    await post("/admin/save/design", {
-      accentColor: "#bbbbbb",
-      accentColor__shown: "#2459a6",
-      accentColor__theme: "1",
-      textColor: "#27313d",
-      textColor__shown: "#27313d",
-      textColor__theme: "1",
-    });
+    await post("/admin/save/design", { style: "night" });
     const saved = broker.query(ownerPrincipal, "design", { drafts: true, limit: 1 })[0];
-    expect(saved?.data.accentColor).toBe("#bbbbbb");
-    expect(saved?.data.textColor ?? null).toBeNull();
-    expect((await get(`/admin/edit/${saved?.id}`)).text).toContain("Too faint");
+    expect(saved?.data.style).toBe("night");
+    expect((await get(`/admin/edit/${saved?.id}`)).text).toContain('value="night" checked');
 
-    // The preview gets unsaved settings as CSS, and only valid colors make it into that CSS.
-    const preview = (await get("/admin/design/preview?accentColor=%23ff0000&_csrf=x")).text;
-    expect(preview).toContain('href="/admin/design/tokens.css?accentColor=%23ff0000"');
-    const css = (await get("/admin/design/tokens.css?accentColor=%23ff0000&textColor=red;}body{x"))
-      .text;
-    expect(css).toContain("--cf-color-accent: #ff0000;");
-    expect(css).not.toContain("body");
+    // The preview gets the picked kit as CSS; an unknown kit gives nothing.
+    const preview = (await get("/admin/design/preview?style=meadow&_csrf=x")).text;
+    expect(preview).toContain('href="/admin/design/tokens.css?style=meadow"');
+    expect((await get("/admin/design/tokens.css?style=meadow")).text).toContain(
+      "--cf-color-background: #fbfaf5;",
+    );
+    expect((await get("/admin/design/tokens.css?style=nope")).text).toBe("");
   });
 
   it("edits the menu as rows and stores the same shape themes read", async () => {

@@ -11,6 +11,7 @@ export function Shell({ ctx, title, description, children }: DocumentProps) {
         <title>{title}</title>
         {description ? <meta name="description" content={description} /> : null}
         <link rel="stylesheet" href="/_theme/styles.css" />
+        <link rel="stylesheet" href="/_theme/tokens.css" />
       </head>
       <body>
         <a class="skip" href="#main">

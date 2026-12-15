@@ -15,6 +15,7 @@ import {
   loadConfig,
   openDatabase,
   type Principal,
+  themeKits,
 } from "@contentflurry/core";
 import { type LoadedPlugin, loadPlugin, PluginHost, pluginTypes } from "@contentflurry/plugins";
 import { originMarker, Renderer, rssFeed, sitemap } from "@contentflurry/render";
@@ -279,7 +280,7 @@ export async function createSite(
   // The owner's design settings, as CSS variables that override the theme's defaults.
   app.get("/_theme/tokens.css", (c) => {
     const design = broker.query(designPrincipal, "design", { limit: 1 })[0];
-    return c.body(designCss(design?.data), 200, {
+    return c.body(designCss(design?.data, themeKits(renderer.css)), 200, {
       "Content-Type": "text/css; charset=utf-8",
       "Cache-Control": "no-cache",
     });

@@ -29,8 +29,53 @@ const fonts: Record<string, string> = {
 const isColor = (v: unknown): v is string =>
   typeof v === "string" && /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(v.trim());
 
-/** CSS for a site's design settings; empty when nothing is set. Invalid values are skipped. */
-export function designCss(design: Data | undefined): string {
+/**
+ * A style kit: a whole set of colors (and fonts) a theme offers as one choice, so the owner picks a
+ * look that was designed and checked rather than mixing single colors. A theme declares kits in its
+ * styles.css as `[data-cf-kit="id"] { --cf-kit-name: "Name"; --cf-color-…: #hex; … }`; the first is
+ * the theme's default and should match its `:root` values.
+ */
+export interface StyleKit {
+  id: string;
+  name: string;
+  /** CSS variable to value, only `--cf-color-*` hex colors and `--cf-font-*` font stacks. */
+  vars: Record<string, string>;
+}
+
+const isFontStack = (v: string) => /^[\w\s",'.-]+$/.test(v) && v.length <= 200;
+
+/** The style kits a theme declares in its CSS, in order. Values that aren't plain colors or font names are dropped. */
+export function themeKits(css: string): StyleKit[] {
+  const kits: StyleKit[] = [];
+  for (const m of css.matchAll(/\[data-cf-kit="([a-z0-9-]{1,40})"\]\s*\{([^}]*)\}/g)) {
+    const [, id, body] = m as unknown as [string, string, string];
+    let name = id;
+    const vars: Record<string, string> = {};
+    for (const d of body.split(";")) {
+      const i = d.indexOf(":");
+      if (i < 0) continue;
+      const prop = d.slice(0, i).trim();
+      const value = d.slice(i + 1).trim();
+      if (prop === "--cf-kit-name") name = value.replace(/^["']|["']$/g, "").slice(0, 40) || id;
+      else if (/^--cf-color-[a-z-]+$/.test(prop) && isColor(value))
+        vars[prop] = normalizeHex(value);
+      else if (/^--cf-font-[a-z-]+$/.test(prop) && isFontStack(value)) vars[prop] = value;
+    }
+    if (!kits.some((k) => k.id === id)) kits.push({ id, name, vars });
+  }
+  return kits;
+}
+
+/**
+ * CSS for a site's design settings; empty when nothing is set. A chosen style kit from the theme
+ * wins; colors saved before kits existed still apply until a kit is chosen. Invalid values are skipped.
+ */
+export function designCss(design: Data | undefined, kits: StyleKit[] = []): string {
+  const kit = kits.find((k) => k.id === design?.style);
+  if (kit) {
+    const lines = Object.entries(kit.vars).map(([k, v]) => `  ${k}: ${v};`);
+    return lines.length ? `:root {\n${lines.join("\n")}\n}\n` : "";
+  }
   const lines: string[] = [];
   for (const [field, variable] of Object.entries(designColors)) {
     const value = design?.[field];
