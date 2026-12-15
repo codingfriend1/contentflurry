@@ -6,7 +6,7 @@ summary: Styles, menus and switching themes, with no code.
 ---
 ## Style
 
-**Design → Style** shows the styles your theme offers, usually three. Each is a whole set of colors and fonts made for the theme and checked for readability, so you pick a look rather than single colors. The preview beside them shows your home page in the style you pick. Fonts are hosted with your site, so visitors' browsers never contact another company.
+**Design → Style** shows the styles your theme offers, usually three. Each is a whole set of colors and fonts made for the theme and checked for readability, so you pick a look rather than single colors. Below the styles, **Layout** has the choices your theme offers, such as a centered header, showing topics on the home page or the article width. The preview beside them shows your home page with what you pick. Fonts are hosted with your site, so visitors' browsers never contact another company.
 
 ## Menus
 

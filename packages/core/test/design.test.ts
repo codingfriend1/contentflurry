@@ -1,6 +1,13 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { contrastRatio, designCss, themeColorDefaults, themeKits } from "../src/index.ts";
+import {
+  contrastRatio,
+  designCss,
+  parseThemeOptions,
+  resolveThemeOptions,
+  themeColorDefaults,
+  themeKits,
+} from "../src/index.ts";
 
 describe("designCss", () => {
   it("is empty without settings", () => {
@@ -100,5 +107,42 @@ describe("style kits", () => {
           ).toBeGreaterThanOrEqual(4.5);
       }
     }
+  });
+});
+
+describe("theme options", () => {
+  const declared = parseThemeOptions(
+    JSON.stringify({
+      options: {
+        header: {
+          type: "choice",
+          label: "Header",
+          choices: { left: "Left", center: "Centered" },
+          default: "center",
+        },
+        dates: { type: "boolean", label: "Show dates", default: true },
+        "bad key": { type: "boolean", label: "x" },
+        lonely: { type: "choice", label: "One choice", choices: { a: "A" } },
+        nolabel: { type: "boolean" },
+      },
+    }),
+  );
+
+  it("keeps well-formed options and drops the rest", () => {
+    expect(Object.keys(declared)).toEqual(["header", "dates"]);
+    expect(parseThemeOptions("{not json")).toEqual({});
+    expect(parseThemeOptions(undefined)).toEqual({});
+  });
+
+  it("uses saved values only when they fit, otherwise the theme's defaults", () => {
+    expect(resolveThemeOptions(declared, undefined)).toEqual({ header: "center", dates: true });
+    expect(resolveThemeOptions(declared, { header: "left", dates: false, extra: 1 })).toEqual({
+      header: "left",
+      dates: false,
+    });
+    expect(resolveThemeOptions(declared, { header: "<script>", dates: "no" })).toEqual({
+      header: "center",
+      dates: true,
+    });
   });
 });

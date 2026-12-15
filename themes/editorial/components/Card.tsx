@@ -13,8 +13,10 @@ export function Meta({ post }: { post: DocData }) {
       {post.data.publishedAt ? (
         <time datetime={String(post.data.publishedAt)}>{formatDate(post.data.publishedAt)}</time>
       ) : null}
-      {post.data.publishedAt ? " · " : null}
-      {readingTime(post.data.body)} min read
+      <span class="reading-time">
+        {post.data.publishedAt ? " · " : null}
+        {readingTime(post.data.body)} min read
+      </span>
     </p>
   );
 }

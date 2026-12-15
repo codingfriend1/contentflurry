@@ -117,3 +117,72 @@ export function contrastRatio(a: string, b: string): number {
   const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p) as [number, number];
   return (x + 0.05) / (y + 0.05);
 }
+
+/**
+ * A setting a theme offers the owner, declared in the theme's `theme.json` under `options`: a switch
+ * or a choice between a few named layouts. Layouts read the chosen values as `ctx.options`.
+ */
+export type ThemeOption = { label: string; help?: string } & (
+  | { type: "boolean"; default: boolean }
+  | { type: "choice"; choices: Record<string, string>; default: string }
+);
+
+const optionKey = /^[a-zA-Z][a-zA-Z0-9]{0,39}$/;
+const shortText = (v: unknown, max: number) =>
+  typeof v === "string" && v.trim() && v.length <= max ? v.trim() : undefined;
+
+/** The options a theme's `theme.json` declares. Anything malformed is left out, never thrown. */
+export function parseThemeOptions(json: string | undefined): Record<string, ThemeOption> {
+  if (!json) return {};
+  let raw: unknown;
+  try {
+    raw = JSON.parse(json);
+  } catch {
+    return {};
+  }
+  const declared = (raw as { options?: unknown })?.options;
+  if (!declared || typeof declared !== "object") return {};
+  const out: Record<string, ThemeOption> = {};
+  for (const [key, value] of Object.entries(declared).slice(0, 20)) {
+    const o = value as Record<string, unknown>;
+    const label = shortText(o?.label, 80);
+    if (!optionKey.test(key) || !label) continue;
+    const help = shortText(o.help, 200);
+    if (o.type === "boolean") {
+      out[key] = { type: "boolean", label, default: o.default === true, ...(help ? { help } : {}) };
+    } else if (o.type === "choice" && o.choices && typeof o.choices === "object") {
+      const choices: Record<string, string> = {};
+      for (const [id, name] of Object.entries(o.choices as Record<string, unknown>).slice(0, 8)) {
+        const n = shortText(name, 40);
+        if (optionKey.test(id) && n) choices[id] = n;
+      }
+      const ids = Object.keys(choices);
+      if (ids.length < 2) continue;
+      const def =
+        typeof o.default === "string" && ids.includes(o.default) ? o.default : (ids[0] as string);
+      out[key] = { type: "choice", label, choices, default: def, ...(help ? { help } : {}) };
+    }
+  }
+  return out;
+}
+
+/** The value of each declared option: the owner's saved one when it's valid, else the theme's default. */
+export function resolveThemeOptions(
+  declared: Record<string, ThemeOption>,
+  saved: unknown,
+): Record<string, string | boolean> {
+  const values = saved && typeof saved === "object" ? (saved as Record<string, unknown>) : {};
+  const out: Record<string, string | boolean> = {};
+  for (const [key, o] of Object.entries(declared)) {
+    const v = values[key];
+    out[key] =
+      o.type === "boolean"
+        ? typeof v === "boolean"
+          ? v
+          : o.default
+        : typeof v === "string" && Object.hasOwn(o.choices, v)
+          ? v
+          : o.default;
+  }
+  return out;
+}

@@ -10,7 +10,7 @@ export function PostCard({ post }: { post: DocData }) {
       {post.data.publishedAt ? (
         <time datetime={String(post.data.publishedAt)}>{formatDate(post.data.publishedAt)}</time>
       ) : null}
-      {excerpt ? <p>{excerpt}</p> : null}
+      {excerpt ? <p class="summary">{excerpt}</p> : null}
     </article>
   );
 }

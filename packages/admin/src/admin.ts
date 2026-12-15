@@ -16,10 +16,12 @@ import {
   markdownToDoc,
   type Principal,
   type Role,
+  resolveThemeOptions,
   type StyleKit,
   sessionDays,
   sign,
   signedToken,
+  type ThemeOption,
   themeKits,
 } from "@contentflurry/core";
 import { type ImportReport, importWordPress } from "@contentflurry/import-wordpress";
@@ -65,7 +67,13 @@ export interface AdminOptions {
   /** Renders theme versions that aren't live, for the Theme page's previews. */
   themes?: ThemePreviews;
   /** The live site, so the Design page can preview colors and fonts before they're saved. */
-  site?: { render(path: string): Promise<{ status: number; html?: string }>; css(): string };
+  site?: {
+    render(path: string): Promise<{ status: number; html?: string }>;
+    css(): string;
+    /** The options the live theme declares, and a render with unsaved design settings. */
+    options?(): Record<string, ThemeOption>;
+    renderWithDesign?(path: string, data: Data): Promise<{ status: number; html?: string }>;
+  };
   clock?: () => number;
   /**
    * The site's public address, such as https://example.com. Behind a host's proxy the request
@@ -1123,6 +1131,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     if (!def) return c.notFound();
     try {
       const data = readFields(def, body);
+      if (type === "design") data.options = themeOptionsFrom(body);
       const id = typeof body._id === "string" && body._id ? body._id : undefined;
       const doc = id
         ? broker.updateDraft(me(), id, data, {
@@ -1510,7 +1519,12 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     const q = c.req.query();
     const path = q._path?.startsWith("/") ? q._path : "/";
     const tokens = new URLSearchParams(designFrom(q) as Record<string, string>);
-    const result = await options.site.render(path);
+    const result = options.site.renderWithDesign
+      ? await options.site.renderWithDesign(path, {
+          style: q.style ?? null,
+          options: themeOptionsFrom(q),
+        })
+      : await options.site.render(path);
     const body = (result.html ?? "").replaceAll(
       'href="/_theme/tokens.css"',
       `href="/admin/design/tokens.css?${tokens.toString().replaceAll("&", "&amp;")}"`,
@@ -2179,7 +2193,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         : Object.entries(def.fields);
     const render = ([name, field]: [string, FieldDef]) =>
       type === "design" && name === "style"
-        ? kitPicker(kits, doc?.data.style)
+        ? html`${kitPicker(kits, doc?.data.style)}${optionsPicker(doc?.data.options)}`
         : type === "navigation" && name === "items"
           ? menuInput(doc?.data[name])
           : fieldInput(name, field, doc?.data[name], visual, split);
@@ -2478,6 +2492,43 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         )}
       </div>
     </fieldset>`;
+  }
+
+  // The options the theme declares: a switch for each yes-or-no one, a segmented choice for the rest.
+  function optionsPicker(saved: unknown): Html {
+    const declared = options.site?.options?.() ?? {};
+    if (!Object.keys(declared).length) return html``;
+    const values = resolveThemeOptions(declared, saved);
+    return html`<fieldset class="theme-options">
+      <legend>Layout</legend>
+      ${Object.entries(declared).map(([key, o]) =>
+        o.type === "boolean"
+          ? html`<div class="field"><input type="hidden" name="opt_${key}" value="0" />
+              <label class="toggle"><input type="checkbox" name="opt_${key}" value="1" ${values[key] ? "checked" : ""} /> ${o.label}</label>
+              ${o.help ? html`<small class="muted">${o.help}</small>` : ""}</div>`
+          : html`<div class="field"><span class="label">${o.label}</span>
+              <div class="segmented" role="radiogroup" aria-label="${o.label}">
+                ${Object.entries(o.choices).map(
+                  ([id, name]) =>
+                    html`<label><input type="radio" name="opt_${key}" value="${id}" ${values[key] === id ? "checked" : ""} /><span>${name}</span></label>`,
+                )}
+              </div>
+              ${o.help ? html`<small class="muted">${o.help}</small>` : ""}</div>`,
+      )}
+    </fieldset>`;
+  }
+
+  // The values from `opt_<name>` form fields, kept only for options the theme declares.
+  function themeOptionsFrom(body: Record<string, unknown>): Record<string, string | boolean> {
+    const declared = options.site?.options?.() ?? {};
+    const raw: Record<string, unknown> = {};
+    for (const [key, o] of Object.entries(declared)) {
+      const v = body[`opt_${key}`];
+      const last = Array.isArray(v) ? v[v.length - 1] : v;
+      if (o.type === "boolean" && typeof last === "string") raw[key] = last === "1";
+      else if (typeof last === "string") raw[key] = last;
+    }
+    return resolveThemeOptions(declared, raw);
   }
 
   // The home page with the style that's picked, beside the choices.

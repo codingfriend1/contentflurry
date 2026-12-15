@@ -13,7 +13,17 @@ export function Shell({ ctx, title, description, children }: DocumentProps) {
         <link rel="stylesheet" href="/_theme/styles.css" />
         <link rel="stylesheet" href="/_theme/tokens.css" />
       </head>
-      <body>
+      {/* The owner's options (theme.json) become classes, so styles.css can follow them. */}
+      <body
+        class={
+          [
+            ctx.options.showSummaries === false ? "opt-no-summaries" : "",
+            ctx.options.showDates === false ? "opt-no-dates" : "",
+          ]
+            .filter(Boolean)
+            .join(" ") || undefined
+        }
+      >
         <a class="skip" href="#main">
           Skip to content
         </a>

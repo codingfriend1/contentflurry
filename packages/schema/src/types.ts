@@ -97,6 +97,8 @@ export const builtInTypes: Record<string, TypeDef> = {
       // One of the style kits the theme offers (see `themeKits` in core). The color and font fields
       // below are from before kits; they still apply until a kit is chosen.
       style: f.text({ label: "Style" }),
+      // Values for the options the theme declares in theme.json, by option name.
+      options: f.json({ label: "Theme options" }),
       accentColor: f.text({ label: "Accent color", help: "Links and buttons, e.g. #2459a6" }),
       headingColor: f.text({ label: "Heading color", help: "e.g. #1b2a41" }),
       textColor: f.text({ label: "Text color", help: "e.g. #27313d" }),

@@ -8,7 +8,10 @@ export {
   designColors,
   designCss,
   normalizeHex,
+  parseThemeOptions,
+  resolveThemeOptions,
   type StyleKit,
+  type ThemeOption,
   themeColorDefaults,
   themeKits,
 } from "./content/design.ts";

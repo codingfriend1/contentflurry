@@ -62,7 +62,7 @@ export function Home({ ctx }: LayoutProps) {
           </div>
         </div>
       </section>
-      {topics.length ? (
+      {topics.length && ctx.options.showTopics !== false ? (
         <section class="section">
           <div class="wrap">
             <h2 class="section-title">Topics</h2>

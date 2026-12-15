@@ -59,7 +59,22 @@ The SDK also has `RichText`, `headings` (for a table of contents), `readingTime`
 
 ## Styles and fonts
 
-`theme/styles.css` is served at `/_theme/styles.css`. Use `--cf-color-*` and `--cf-font-*` CSS variables for colors and fonts, and offer three style kits the owner picks from under **Design → Style**: blocks like `[data-cf-kit="night"] { --cf-kit-name: "Night"; --cf-color-background: #14171c; … }`. The first kit should match your `:root` values. Keep text and links at a contrast of at least 4.5 to 1 in every kit. Fonts go in `theme/fonts/` as `.woff2` files.
+`theme/styles.css` is served at `/_theme/styles.css`. Use `--cf-color-*` and `--cf-font-*` CSS variables for colors and fonts, and offer three style kits the owner picks from under **Design → Style**: blocks like `[data-cf-kit="night"] { --cf-kit-name: "Night"; --cf-color-background: #14171c; … }`. The first kit should match your `:root` values. Keep text and links at a contrast of at least 4.5 to 1 in every kit.
+
+## Options
+
+A theme can offer a few layout choices in `theme/theme.json`. Each is a switch or a choice between named layouts, and the owner sets them under **Design → Style**:
+
+```json
+{
+  "options": {
+    "header": { "type": "choice", "label": "Header", "choices": { "split": "Name left, menu right", "centered": "Centered" }, "default": "split" },
+    "showReadingTime": { "type": "boolean", "label": "Show reading time", "default": true }
+  }
+}
+```
+
+Layouts read the values as `ctx.options.header` and `ctx.options.showReadingTime`. A value is always one the theme declared, or its default. Turning options into classes on `<body>` keeps most of them to a line of CSS. Fonts go in `theme/fonts/` as `.woff2` files.
 
 ## The sandbox
 
