@@ -771,6 +771,18 @@ button.quiet:hover { color:var(--danger); border-color:transparent; background:v
 .hook-form label:not(.check) + p { margin-top:.35rem; }
 .hook-form h3 { margin:1rem 0 .25rem; font-size:.85rem; color:var(--muted); }
 .hook-form + .card { margin-top:1.5rem; }
+/* Only what the chosen provider needs is shown. */
+.mail-form .mail-other, .mail-form .mail-hint { display:none; margin:.9rem 0; }
+.mail-form:has(option[value="other"]:checked) .mail-other { display:block; }
+${["gmail", "icloud", "fastmail", "hostinger"].map((id) => `.mail-form:has(option[value="${id}"]:checked) .mail-hint[data-for="${id}"]`).join(", ")} { display:block; }
+.mail-hint { padding:.7rem .9rem; border-radius:8px; background:var(--accent-soft, rgb(47 111 94 / .1)); }
+.mail-other label + label, .mail-other p + label, .mail-form .card > * + label { display:block; margin-top:.9rem; }
+label.spaced { display:block; margin-top:.9rem; }
+.mail-link { display:flex; gap:.5rem; align-items:end; flex-wrap:wrap; margin-top:1rem; }
+.mail-link label { flex:1; min-width:14rem; }
+.mail-facts dd { overflow-wrap:anywhere; }
+.mail-facts ul { margin:0; padding-left:1.1rem; }
+@media (max-width:540px) { .mail-facts { grid-template-columns:1fr; gap:.1rem; } .mail-facts dd { margin-bottom:.6rem; } }
 .tools-head { display:flex; justify-content:space-between; align-items:center; gap:1rem; margin:1.75rem 0 .75rem; }
 .tools-head h2 { margin:0; }
 .key-rows li { display:flex; gap:.5rem 1rem; align-items:center; flex-wrap:wrap; padding:.8rem .75rem; }

@@ -447,6 +447,9 @@ importers:
       hono:
         specifier: 5.0.2
         version: 5.0.2
+      nodemailer:
+        specifier: 10.6.7
+        version: 10.6.7
 
   packages/testing:
     dependencies:
@@ -1749,6 +1752,10 @@ packages:
   node-forge@1.4.4:
     resolution: {integrity: sha512-T6VRRpF3+czIGcXW/LOeoD7Ej28d8CF1UMEAbJyJRUtYMvyXAgxUPW2kbUibumvV9LiUQAznJOFyeYclzSJMMg==}
     engines: {node: '>= 6.13.0'}
+
+  nodemailer@10.6.7:
+    resolution: {integrity: sha512-oM3qCUHeOdWD7Y88IymeI/zl33dbg585hKl49e1inGhb5Z9fSOGSdrXXTCkbw6389t6Dhwf369nyF1z2tGnvLQ==}
+    engines: {node: '>=20.0.0'}
 
   object-assign@4.1.1:
     resolution: {integrity: sha512-rJgTQnkUnH1sFw8yT6VSU3zD3sWmu6sZhIseY8VX+GRu3P6F7Fu+JNDoXfklElbLJSnc3FUQHVe4cU5hj+BcUg==}
@@ -3336,6 +3343,8 @@ snapshots:
       content-type: 2.1.0
 
   node-forge@1.4.4: {}
+
+  nodemailer@10.6.7: {}
 
   object-assign@4.1.1: {}
 

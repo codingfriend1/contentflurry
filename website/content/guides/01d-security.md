@@ -43,9 +43,11 @@ One permission system covers people, Claude, plugins and the keys you give other
 
 ## Outbound requests
 
-Your site contacts other addresses only when you ask it to: the WordPress importer, and any [webhooks](/guides/webhooks) you add. Both reach public addresses only. The importer checks the address, and every redirect, against private and local network ranges before each request. Webhooks check it as the connection is made, and don't follow redirects.
+Your site contacts other addresses only when you ask it to: the WordPress importer, any [webhooks](/guides/webhooks) you add, and your mail server once you [set up email](/guides/email). All of them reach public addresses only. The importer checks the address, and every redirect, against private and local network ranges before each request. Webhooks and email check it as the connection is made, and webhooks don't follow redirects.
 
 Webhook messages are signed, go only over https, and say what happened and to which item, never what you wrote or who did it.
+
+Email always goes over an encrypted connection, or not at all. The mail password is locked with your site's secret, so a copy of the database or a backup doesn't reveal it, and it's never sent to a server other than the one it was typed for.
 
 ## Logs and audits
 
@@ -74,7 +76,7 @@ The secret part of an invite link is hidden, and people appear by id rather than
 
 ## Privacy
 
-No telemetry, no third-party requests unless you set up a webhook, no cookies for visitors, and plugin data that holds personal details (like a subscriber list) is hidden from AI unless you grant it by name.
+No telemetry, no third-party requests unless you set up a webhook or email, no cookies for visitors, and plugin data that holds personal details (like a subscriber list) is hidden from AI unless you grant it by name.
 
 **Site health → Privacy** in the admin lists everything the site keeps about people, why, and for how long. The list is checked against the database on every change to ContentFlurry, so nothing personal can be added without being listed. Ended sign-ins, used links and old activity are deleted automatically. The same page can start a privacy notice for your visitors: a draft that matches your site, with the parts only you know left in square brackets.
 

@@ -33,6 +33,7 @@ import { getCookie } from "hono/cookie";
 import { logActivity, logRequests } from "./access-log.ts";
 import { apiProblem, siteApi } from "./api.ts";
 import { developerPage, handleErrors, mayShowDetails, sendProblem } from "./errors.ts";
+import { type Mailer, type SendMail, startMail } from "./mail.ts";
 import { SitePlugins } from "./plugin-versions.ts";
 import { SiteThemes } from "./themes.ts";
 import { startWebhooks } from "./webhooks.ts";
@@ -118,6 +119,10 @@ export interface SiteOptions {
   noConfirm?: boolean;
   /** Send no webhooks (for demo sandboxes, where a visitor could point them at anyone). */
   noWebhooks?: boolean;
+  /** Send no email, and don't offer to set it up (for demo sandboxes, where a visitor could email anyone). */
+  noMail?: boolean;
+  /** How mail goes out, for tests. */
+  sendMail?: SendMail;
   /**
    * Show the full error in the browser, to someone on this computer (see `mayShowDetails`). Only
    * `contentflurry dev` turns it on.
@@ -222,6 +227,18 @@ export async function createSite(
     options.staticSite || options.noWebhooks
       ? undefined
       : startWebhooks({ broker, secret, siteUrl: publicUrl, log });
+  const siteUrl = () => (publicUrl ?? `http://localhost:${env.port}`).replace(/\/+$/, "");
+  const mail: Mailer | undefined =
+    options.staticSite || options.noMail
+      ? undefined
+      : startMail({
+          broker,
+          secret,
+          siteUrl,
+          siteName: () => renderer.siteInfo().title || new URL(siteUrl()).host,
+          log,
+          ...(options.sendMail ? { sender: options.sendMail } : {}),
+        });
   const app = new Hono();
   logRequests(app, log);
   const showErrors = Boolean(options.showErrors) && !env.publicUrl?.startsWith("https:");
@@ -277,6 +294,7 @@ export async function createSite(
     broker,
     secret,
     sendWebhook: (id) => webhooks?.send(id) ?? Promise.resolve(),
+    ...(mail ? { sendMail: (letter) => mail.send(letter) } : {}),
     agentId: desktopAgentId,
     plugins,
     pluginErrors,
@@ -491,6 +509,9 @@ export async function createSite(
       if (signIns) log.info("Removed ended sign-ins and used links", { count: signIns });
       const messages = broker.pruneDeliveries();
       if (messages) log.info("Removed old webhook messages", { count: messages });
+      const unsent = broker.pruneMail();
+      if (unsent)
+        log.warn("Gave up on messages to the owner that couldn't be sent", { count: unsent });
     } catch (err) {
       log.error("Couldn't remove old activity and sign-ins", {
         ...errorFields(err),
@@ -530,6 +551,7 @@ export async function createSite(
 
   const close = () => {
     webhooks?.stop();
+    mail?.stop();
     clearInterval(publishTimer);
     stopWatching?.();
     errors?.flush();
