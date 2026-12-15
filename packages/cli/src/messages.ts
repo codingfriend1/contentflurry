@@ -9,6 +9,7 @@ Commands:
   start    Run the site in production (listens on CONTENTFLURRY_HOST and PORT, no sign-in link printed)
   import   Copy a WordPress site in: contentflurry import <address> [site-folder] [--drafts]
   export   Write the site as plain files for a static host: contentflurry export <public-address> [site-folder] [--out dist]
+  deploy   Answer a few questions and get the settings and steps to put your site online
   secret   Print a new random value for CONTENTFLURRY_SECRET
   setup-link  Print a one-time link to sign in as the owner and add a passkey (also for a lost passkey)
   help     Show this help`,

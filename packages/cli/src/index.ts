@@ -11,6 +11,7 @@ import {
 import { importWordPress } from "@contentflurry/import-wordpress";
 import { createSite } from "@contentflurry/server";
 import { serve } from "@hono/node-server";
+import { type Ask, runDeploy } from "./deploy.ts";
 import { runDoctor } from "./doctor.ts";
 import { exportSite } from "./export.ts";
 import { t } from "./messages.ts";
@@ -25,12 +26,41 @@ export async function main(
   env: Record<string, string | undefined>,
   nodeVersion: string,
   out: (line: string) => void = (l) => stdout.write(`${l}\n`),
+  ask?: Ask,
 ): Promise<number> {
   const [command = "help"] = argv;
   // Flags such as --production can come anywhere; the site folder is the first plain argument.
   const siteDir = argv.slice(1).find((a) => !a.startsWith("--")) ?? ".";
   try {
     switch (command) {
+      case "deploy": {
+        if (ask) return await runDeploy(siteDir, ask, out);
+        // Answers are read line by line as they arrive, so typed and piped answers both work.
+        const { createInterface } = await import("node:readline");
+        const rl = createInterface({ input: process.stdin });
+        const lines: string[] = [];
+        const waiting: ((line: string | null) => void)[] = [];
+        let ended = false;
+        rl.on("line", (l) => (waiting.shift() ?? ((x) => lines.push(x as string)))(l));
+        rl.on("close", () => {
+          ended = true;
+          for (const w of waiting.splice(0)) w(null);
+        });
+        const read: Ask = async (q) => {
+          stdout.write(q);
+          const line =
+            lines.shift() ??
+            (ended ? null : await new Promise<string | null>((r) => waiting.push(r)));
+          if (line === null) throw new ContentFlurryError("CF-CLI003");
+          if (!process.stdin.isTTY) stdout.write(`${line}\n`);
+          return line;
+        };
+        try {
+          return await runDeploy(siteDir, read, out);
+        } finally {
+          rl.close();
+        }
+      }
       case "secret":
         // 32 random bytes: what CONTENTFLURRY_SECRET should hold. Printed only to the person's own terminal.
         out(randomBytes(32).toString("base64url"));

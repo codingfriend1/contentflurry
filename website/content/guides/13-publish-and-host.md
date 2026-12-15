@@ -26,7 +26,7 @@ Unlike `dev`, it listens where the host tells it, stops cleanly when the host re
 | `CONTENTFLURRY_DATA_DIR` | Where the database, images and backups live. Put it **outside** the folder you deploy, so a redeploy never replaces it. |
 | `CONTENTFLURRY_SECRET` | A long random value for signing links. Keep it the same across restarts, or everyone is signed out. |
 
-Make a secret with `pnpm contentflurry secret`. Before going live, `pnpm contentflurry doctor --production ~/my-site` checks all of this. `start` runs the same checks and won't start if the secret is missing or guessable or the address isn't `https`, listing each problem with how to fix it. It also warns about a data folder a redeploy could wipe, and about misspelled setting names.
+The quickest way to get all of these right is `pnpm contentflurry deploy ~/my-site`: it asks where the site will run, its address and where to keep its data, makes the secret, and prints the settings to paste and the steps for your host. To make just a secret, run `pnpm contentflurry secret`. Before going live, `pnpm contentflurry doctor --production ~/my-site` checks all of this. `start` runs the same checks and won't start if the secret is missing or guessable or the address isn't `https`, listing each problem with how to fix it. It also warns about a data folder a redeploy could wipe, and about misspelled setting names.
 
 To sign in the first time (or after losing every passkey), open a terminal on the server and run:
 
