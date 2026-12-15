@@ -18,7 +18,7 @@ Work went in slices through the milestones (D-016), so most are partly done. Eac
 | M1 Content core | Mostly | Types, broker, permissions, versions, scheduling, search, activity log, web API | Schema migrations, OpenAPI |
 | M2 Rendering | Partly | Theme sandbox, cache tags, previews, sitemap, feed, head tags | Holes, segments, islands, CDN, `llms.txt` |
 | M3 Admin and lists | Mostly | Seven areas, filters, bulk changes, command palette, people, groups, roles, members, pages only members can open | Saved views, inline edits |
-| M4 Editor and media | Mostly | Visual editor, autosave, compare, scheduling, image library, resized images, checks before publishing | Focal point, folders |
+| M4 Editor and media | Mostly | Visual editor, autosave, compare, scheduling, image library, resized images, checks before publishing | Replacing and deleting images, focal point, folders |
 | M5 Plugins | Partly | Sandbox, approval, own types, fragments, form routes, two built-in plugins with updates | Events, outbound requests, jobs |
 | M6 Themes and design | Mostly | Two themes, theme settings with live preview, menus | Blocks, overrides, theme checks |
 | M7 AI and integrations | Mostly | Claude's tools, proposals, limits, review list, keys, webhooks, email | `/mcp` address, media tools |
@@ -122,6 +122,15 @@ The site keeps as little personal data as it can while keeping the safeguards ab
 
 **Accept when:** an exported file contains everything the database holds about that person and nothing about anyone else; after an erase, a search of the database and backups made afterwards finds neither the email nor the name, nor (when deletion was chosen) any of their documents; the Privacy page's list matches the database schema (a test fails if a new personal field appears without a stated purpose and lifetime).
 
+## Themes worth choosing, plugins worth copying
+
+What people meet first, and what developers copy. It comes once plugins have events and scheduled jobs, since the plugins below show those.
+
+1. **A flagship theme.** A design good enough to sell, ready to use out of the box, for a blog, a small business or a portfolio. It shows what a theme can do: layouts, settings with live preview, light and dark, members' pages, and plugin parts in place. Its code is the example other theme makers copy: short, commented where a choice isn't obvious, fast, and fully accessible. Editorial and Starter are then redesigned to the same standard, or retired.
+2. **A core set of plugins, one for each kind.** Each is useful by itself and shows one way to build: adding something to every page, its own content with a form, reacting to events, work on a schedule, calling another service, and settings. Contact form and Newsletter are the first two. The plugin guide points to the one that matches what you're making.
+
+**Accept when:** someone new can pick the theme and have a site they'd show a customer within ten minutes, without code; both pass the accessibility and speed checks; and every kind of plugin in the guide has a finished one to copy, with tests.
+
 ## Once most features are in: tests, then a cleanup
 
 In this order, so the tests catch anything the cleanup breaks.
@@ -132,6 +141,12 @@ In this order, so the tests catch anything the cleanup breaks.
 **Accept when:** the full suite passes before and after the refactor, with no test loosened to get there.
 
 **An idea, not decided:** Vue for themes and plugins, beside today's TSX themes and plain TypeScript plugins.
+
+## Later: a real site, moved over in full
+
+Port the whole theme of an established WordPress site, as the test of whether ContentFlurry can replace WordPress for a real one. It needs comments, books and the site's other content types first. The theme belongs to that site, so it stays on its owner's computer: nothing of it goes into this repository, and whatever every site would need goes into core.
+
+**Accept when:** the owner compares the two side by side and would switch.
 
 ## Phase 2 (after MVP)
 
