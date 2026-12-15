@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import {
   type AccessCheck,
@@ -591,14 +591,47 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
 
   // Asks for a passkey, then sends the same form again, so nothing has to be filled in twice.
   // `action` sends a different form instead, when part of the work is already saved.
-  const confirmFirst = (c: Context, err: ContentFlurryError, action?: string) => {
+  // `hold` is for forms with a key or password in them: what was typed waits in memory here, so it
+  // isn't sent back to the browser. It's for this session and this form, works once, and is forgotten
+  // after a while.
+  const held = new Map<string, { session: string; path: string; body: unknown }>();
+  const heldMinutes = 15;
+  const holdForm = (c: Context) => {
+    const session = broker.sessionName(getCookie(c, sessionCookie) ?? "");
+    for (const [id, h] of held) if (h.session === session) held.delete(id);
+    const id = randomBytes(32).toString("base64url");
+    held.set(id, { session, path: c.req.path, body: formData(c) });
+    setTimeout(() => held.delete(id), heldMinutes * 60_000).unref();
+    return id;
+  };
+  const takeHeld = (c: Context, id: string) => {
+    const found = held.get(id);
+    if (
+      !found ||
+      found.path !== c.req.path ||
+      found.session !== broker.sessionName(getCookie(c, sessionCookie) ?? "")
+    )
+      return null;
+    held.delete(id);
+    return found.body;
+  };
+  const confirmFirst = (
+    c: Context,
+    err: ContentFlurryError,
+    { action, hold = false }: { action?: string; hold?: boolean } = {},
+  ) => {
     const url = new URL(action ?? c.req.url, c.req.url);
+    const canConfirm = broker.passkeys(me()).length > 0;
     const fields = action
       ? []
-      : // A page that was only opened has no form to send again.
-        Object.entries(formData(c) ?? {}).flatMap(([name, value]) =>
-          name === "_csrf" ? [] : [value].flat().map((v) => [name, v] as const),
-        );
+      : hold
+        ? canConfirm
+          ? [["_held", holdForm(c)] as const]
+          : []
+        : // A page that was only opened has no form to send again.
+          Object.entries(formData(c) ?? {}).flatMap(([name, value]) =>
+            name === "_csrf" ? [] : [value].flat().map((v) => [name, v] as const),
+          );
     return page(
       c,
       "Confirm it's you",
@@ -606,13 +639,13 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         <h1>Confirm it's you</h1>
         <p>${err.message} This keeps your site safe if someone gets hold of a browser you're signed in on.</p>
         ${
-          broker.passkeys(me()).length
+          canConfirm
             ? html`<form method="post" action="${url.pathname}${url.search}" id="confirm-first">
                 ${hidden(c)}
                 ${fields.map(([name, value]) => (typeof value === "string" ? html`<input type="hidden" name="${name}" value="${value}" />` : ""))}
               </form>
               <p><button class="primary" data-passkey-signin="confirm" data-csrf="${csrf(c)}" data-then="confirm-first" hidden>Confirm with a passkey</button></p>
-              <p class="muted">You won't be asked again for ${confirmMinutes} minutes.</p>`
+              <p class="muted">${hold ? `What you filled in is kept for ${heldMinutes} minutes, and saved once you confirm. ` : ""}You won't be asked again for ${confirmMinutes} minutes.</p>`
             : html`<p>You have no passkey yet. Sign in again with a new sign-in link, then come back within ${confirmMinutes} minutes. Add a passkey on <a href="/admin/account">Your account</a> so this takes one touch next time.</p>
               <p class="muted">Site owner: run <code>contentflurry setup-link</code> where your site runs, or ask Claude to “open the ContentFlurry admin”.</p>`
         }
@@ -911,7 +944,19 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           403,
         );
       }
-      c.set("body" as never, body as never);
+      const kept = typeof body._held === "string" ? takeHeld(c, body._held) : body;
+      if (!kept)
+        return page(
+          c,
+          "Fill this in again",
+          html`<section class="card error" role="alert">
+            <h1>Please fill this in again</h1>
+            <p>What you typed was kept for ${heldMinutes} minutes, and that has passed, or your site was restarted. Nothing was changed.</p>
+            <div class="actions"><a class="button primary" href="${c.req.path.split("/").slice(0, 3).join("/")}">Start again</a></div>
+          </section>`,
+          410,
+        );
+      c.set("body" as never, kept as never);
     }
     const zone = broker.query(principal, "site", { limit: 1 })[0]?.data.timezone;
     await siteZone.run(isTimeZone(zone) ? zone : undefined, () => signedIn.run(principal, next));
@@ -1750,7 +1795,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         } catch (err) {
           // The draft is saved, so only publishing is left to do.
           if (isContentFlurryError(err) && err.code === "CF-AUTH008")
-            return confirmFirst(c, err, `/admin/publish/${doc.id}`);
+            return confirmFirst(c, err, { action: `/admin/publish/${doc.id}` });
           throw err;
         }
       }
@@ -2320,7 +2365,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     }
   });
 
-  // Confirming comes before the form, so a password that's been typed is never sent back to the browser.
+  // Confirming comes before the form. If it runs out while someone fills it in, `hold` keeps it.
   const editMail = (c: Context) => {
     if (!options.sendMail) return c.notFound();
     try {
@@ -2360,7 +2405,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       return c.redirect("/admin/email?tested", 303);
     } catch (err) {
       if (isContentFlurryError(err) && err.code === "CF-AUTH008")
-        return confirmFirst(c, err, "/admin/email/edit");
+        return confirmFirst(c, err, { hold: true });
       return fail(c, err);
     }
   });
@@ -3540,7 +3585,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         ${button(c, "/admin/backups/away-off", "Stop sending", "danger", "Stop sending backups off this server? What's already in your storage stays there, and you still need your recovery key to open it.")}</div></section>`;
   };
 
-  // Confirming comes before the forms, so a key that's been typed is never sent back to the browser.
+  // Confirming comes before the forms. If it runs out while someone fills one in, `hold` keeps it.
   const storageForm = (c: Context) => {
     if (!options.offsite) return c.notFound();
     try {
@@ -3600,7 +3645,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       return c.redirect("/admin/backups", 303);
     } catch (err) {
       if (isContentFlurryError(err) && err.code === "CF-AUTH008")
-        return confirmFirst(c, err, "/admin/backups/storage");
+        return confirmFirst(c, err, { hold: true });
       // It's saved, and the page says what's wrong with it.
       if (isContentFlurryError(err) && err.code === "CF-BAK003")
         return c.redirect("/admin/backups", 303);
@@ -3646,7 +3691,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       return c.redirect("/admin/backups", 303);
     } catch (err) {
       if (isContentFlurryError(err) && err.code === "CF-AUTH008")
-        return confirmFirst(c, err, "/admin/backups");
+        return confirmFirst(c, err, { hold: true });
       if (!isContentFlurryError(err) || err.code !== "CF-BAK001") return fail(c, err);
       return page(
         c,
@@ -3719,7 +3764,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       return c.redirect("/admin/activity", 303);
     } catch (err) {
       if (isContentFlurryError(err) && err.code === "CF-AUTH008")
-        return confirmFirst(c, err, "/admin/backups/stored");
+        return confirmFirst(c, err, { hold: true });
       return fail(c, err);
     }
   });
