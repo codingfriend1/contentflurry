@@ -1,7 +1,18 @@
 {
   "name": "@contentflurry/cli",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "releases": [
+    {
+      "version": "0.4.0",
+      "changes": [
+        "Hear about new versions, see what's in them and install them from the admin, with a backup first and an automatic way back.",
+        "Update a built-in theme from the admin and keep the changes Claude made to it.",
+        "Send locked backups to storage of your own, such as Cloudflare R2, Backblaze B2 or Amazon S3.",
+        "Bring a whole site back from that storage with your recovery key.",
+        "A Trash page: deleted items can be brought back for 30 days.",
+        "Restoring a backup now shows clearly what it does, and a mistake no longer loses what you typed."
+      ]
+    },
     {
       "version": "0.3.0",
       "changes": [
