@@ -1,4 +1,5 @@
 import {
+  cleanHtml,
   linkifyInline,
   normalizeInline,
   type PMMark,
@@ -8,14 +9,17 @@ import {
 import { type ChildNode, type Element, isTag, isText } from "domhandler";
 import { parseDocument } from "htmlparser2";
 
-// Turns WordPress post HTML into structured rich text (invariant 7). Anything we don't
-// understand keeps its text and loses its markup; scripts, styles and forms are dropped.
+// Turns WordPress post HTML into structured rich text (invariant 7). What structured text has no
+// form for, such as a sound player or a table with merged cells, is kept as an HTML block. Anything
+// else we don't understand keeps its text and loses its markup; scripts, styles and forms are dropped.
 
 export interface ConvertContext {
   /** Rewrite a link, e.g. an old-site address to its new path. */
   link(href: string): string;
   /** The local image for a source URL, or null to drop the image. */
   image(src: string): { src: string; mediaId?: string } | null;
+  /** Whether the importer may keep HTML blocks. Without it, their text is kept. */
+  html: boolean;
   /** Something the owner should know about, e.g. content that was dropped. */
   warn(message: string): void;
 }
@@ -52,16 +56,10 @@ const markOf: Record<string, PMMark> = {
   kbd: { type: "code" },
 };
 
-const classes = (el: Element) => (el.attribs.class ?? "").split(/\s+/);
+/** Blocks that can sit inside a paragraph in HTML, and become blocks of their own here. */
+const lifted = new Set(["image", "embed", "legacyHtml"]);
 
-/** Text of an HTML fragment with entities decoded, e.g. a WordPress title. */
-export function htmlToText(html: string): string {
-  const walk = (nodes: ChildNode[]): string =>
-    nodes
-      .map((n) => (isText(n) ? n.data : isTag(n) && !dropped.has(n.name) ? walk(n.children) : ""))
-      .join("");
-  return walk(parseDocument(html).children).replace(/\s+/g, " ").trim();
-}
+const classes = (el: Element) => (el.attribs.class ?? "").split(/\s+/);
 
 /** Every image URL in the HTML, so they can be downloaded before converting. */
 export function imageSources(html: string): string[] {
@@ -155,9 +153,7 @@ class Converter {
     if (tag === "p") return this.paragraphs(this.inline(el.children, []));
     const heading = /^h([1-6])$/.exec(tag);
     if (heading) {
-      const content = this.trim(
-        this.inline(el.children, []).filter((c) => c.type !== "image" && c.type !== "embed"),
-      );
+      const content = this.trim(this.inline(el.children, []).filter((c) => !lifted.has(c.type)));
       return content.length
         ? [{ type: "heading", attrs: { level: Math.max(2, Number(heading[1])) }, content }]
         : [];
@@ -191,7 +187,8 @@ class Converter {
       ];
     }
     if (tag === "hr") return [{ type: "horizontalRule" }];
-    if (tag === "table") return this.table(el);
+    if (tag === "table") return this.needsHtml(el) ? this.keep(el) : this.table(el);
+    if (this.ctx.html && (tag === "details" || tag === "dl")) return this.keep(el);
     if (tag === "figure") return this.figure(el);
     if (tag === "img" || tag === "iframe") return this.paragraphs(this.inline([el], []));
     if (tag === "br") return [];
@@ -220,6 +217,30 @@ class Converter {
       return this.blocks(el.children);
     }
     return undefined;
+  }
+
+  /** Merged cells, and anything but a line of text in a cell, don't fit a structured table. */
+  private needsHtml(table: Element): boolean {
+    if (!this.ctx.html) return false;
+    const look = (nodes: ChildNode[]): boolean =>
+      nodes.some(
+        (n) =>
+          isTag(n) &&
+          (Number(n.attribs.colspan) > 1 ||
+            Number(n.attribs.rowspan) > 1 ||
+            ["img", "ul", "ol", "table", "audio", "video", "iframe"].includes(n.name) ||
+            look(n.children)),
+      );
+    return look(table.children);
+  }
+
+  /** The element as an HTML block, with its links and images pointing at the new site. */
+  private keep(el: Element): PMNode[] {
+    const html = cleanHtml([el], {
+      link: (href) => this.ctx.link(href),
+      image: (src) => this.ctx.image(src)?.src ?? null,
+    });
+    return html ? [{ type: "legacyHtml", attrs: { html } }] : [];
   }
 
   private collectNotes(nodes: ChildNode[]): void {
@@ -311,6 +332,10 @@ class Converter {
         }
         continue;
       }
+      if (this.ctx.html && (tag === "audio" || tag === "video")) {
+        out.push(...this.keep(n));
+        continue;
+      }
       if (tag === "iframe") {
         const src = n.attribs.src ?? "";
         if (/^https:\/\//.test(src)) {
@@ -371,7 +396,7 @@ class Converter {
       run = [];
     };
     for (const n of inline) {
-      if (n.type === "image" || n.type === "embed") {
+      if (lifted.has(n.type)) {
         flush();
         out.push(n);
       } else {
@@ -385,9 +410,7 @@ class Converter {
   /** Images and embeds can't sit in a table cell; keep their place as plain text. */
   private flat(nodes: PMNode[]): PMNode[] {
     return nodes.flatMap((n) =>
-      n.type === "image" || n.type === "embed" || n.type === "hardBreak"
-        ? [{ type: "text", text: " " }]
-        : [n],
+      lifted.has(n.type) || n.type === "hardBreak" ? [{ type: "text", text: " " }] : [n],
     );
   }
 

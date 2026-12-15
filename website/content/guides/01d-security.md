@@ -15,7 +15,7 @@ Most WordPress sites that get hacked are hacked through a plugin, because every 
 | An AI agent misled by text on a page | Drafts by default, its own limited permissions, content marked untrusted, activity log, rollback |
 | A visitor attacking forms | Same-site checks, rate limits, validation, plugin forms only on the site's own address |
 | Someone stealing a sign-in | Passkeys only (nothing to phish), hashed session tokens, `httpOnly` `SameSite=Strict` cookies |
-| An author injecting scripts | Structured rich text, escaping by default, and raw HTML is never drawn |
+| An author injecting scripts | Structured rich text, escaping by default, and old HTML is cleaned down to a short list of safe elements each time it's drawn |
 
 ## Sign-in
 

@@ -22,6 +22,7 @@ export {
   themeSettingsFor,
   themesWithSettings,
 } from "./content/design.ts";
+export { blockHtml, cleanHtml, htmlToText } from "./content/html-blocks.ts";
 export type { PMMark, PMNode } from "./content/markdown.ts";
 export {
   docToMarkdown,

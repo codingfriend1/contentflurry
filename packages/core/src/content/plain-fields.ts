@@ -13,7 +13,7 @@ export function toPlainFields(def: TypeDef | undefined, data: Fields): Fields {
   );
 }
 
-/** The same fields on the way in. Markdown can't carry raw HTML blocks, so this can't add any. */
+/** The same fields on the way in. An HTML block in the Markdown still needs permission, which the broker checks. */
 export function fromPlainFields(def: TypeDef | undefined, fields: Fields): Fields {
   return Object.fromEntries(
     Object.entries(fields).map(([name, value]) => [

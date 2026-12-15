@@ -22,6 +22,7 @@ npx contentflurry import https://example.com --drafts
 - Posts, pages, categories and tags, with their dates and addresses.
 - Images, in every size WordPress made, stored in your site.
 - Formatting, turned into structured content: headings, lists, quotes, tables, video embeds and footnotes.
+- Sound and video players, question-and-answer boxes, definition lists, and tables with merged cells or pictures. These are kept as **HTML blocks**. Files they play still load from the old site, so copy those before you switch it off.
 - Old addresses: each one redirects to the new address, including image addresses and links with a trailing slash. WordPress's feed and search addresses keep working too.
 
 Scripts, forms and hidden elements are left out, and the import report lists anything it couldn't bring across. You can run the import again: items already imported are updated, not copied twice.
@@ -29,6 +30,10 @@ Scripts, forms and hidden elements are left out, and the import report lists any
 ## Check the result
 
 **Settings → Compare with old site** shows an old page and its new version side by side, so you can check them quickly.
+
+## HTML blocks
+
+An HTML block is cleaned every time it's shown: scripts, forms, styles and anything else that could harm a visitor are left out, and a frame from another site becomes a link. To change one, choose **Edit as Markdown instead** and edit the part marked `html-block`. Owners, admins and editors can add or change HTML blocks; other people, and Claude, can work on the rest of the page around them.
 
 ## Your menu
 

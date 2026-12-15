@@ -6,8 +6,6 @@ This file is for AI coding agents (and humans) working in this repository. Read 
 
 Slices 1 to 4 and milestones M9 and M10 are built, and ContentFlurry is on npm. [The roadmap](docs/design/14-roadmap.md#where-things-stand-2026-12-15) shows what's done and what's next in each milestone. The design documents in `docs/design/` describe the whole intent, so each opens with what's built so far and what changed. The user guides live in `website/content/guides`.
 
-One gap to know about: the sanitizer for legacy HTML blocks (invariant 7) doesn't exist yet, so those blocks aren't drawn at all.
-
 ## Read in this order
 
 1. [docs/design/00-vision.md](docs/design/00-vision.md): values (binding) and scope

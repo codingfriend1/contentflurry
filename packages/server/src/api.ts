@@ -139,7 +139,7 @@ export function siteApi(options: { broker: Broker; publicUrl: string | undefined
       typeof v === "object" && v !== null && !Array.isArray(v);
     if (!isObject(body) || !isObject(body.fields))
       throw new ContentFlurryError("CF-API006", { reason: "it has no `fields` object" });
-    // Markdown can't hold raw HTML, which takes a permission keys don't get, so it's the only form.
+    // Markdown is the only form. An HTML block in it takes a permission keys don't get.
     for (const [name, value] of Object.entries(body.fields))
       if (
         broker.types[type]?.fields[name]?.kind === "richText" &&

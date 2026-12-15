@@ -26,7 +26,7 @@ Work went in slices through the milestones (D-016), so most are partly done. Eac
 | M9 Trust and control | Done | D-053 to D-061 | — |
 | M10 Privacy by default | Done | D-062 to D-066 | — |
 
-Next: not chosen yet. Version 0.2.0 on npm has everything built so far.
+Next: making it safe for a real site. Old HTML blocks are done (D-089); then backups kept off the server, updates from the admin, and automatic browser and accessibility tests. Version 0.2.0 on npm has everything built so far.
 
 ## Milestones
 
