@@ -206,6 +206,28 @@ describe("admin", () => {
     ).toBeNull();
   });
 
+  it("says what's worth a look before publishing, and puts a typed description on its picture", async () => {
+    const image = (src: string) => ({ type: "image", attrs: { src, alt: "" } });
+    const body = { type: "doc", content: [image("/media/1/a.webp"), image("/media/2/b.webp")] };
+    const fields = { title: "Garlic", slug: "garlic", body__json: JSON.stringify(body) };
+    expect((await get("/admin/new/post")).text).toContain("Save once");
+    const saved = await post("/admin/autosave/post", fields);
+    const { id, versionId, checks } = (await saved.json()) as Record<string, string>;
+    expect(checks?.match(/This picture has no description/g)).toHaveLength(2);
+
+    const typed = { "_alt:body:/media/1/a.webp": " Rows of <garlic> " };
+    const again = { ...fields, ...typed, _id: id ?? "", _version: versionId ?? "" };
+    await post("/admin/save/post", { ...again, _then: "publish" });
+    const doc = broker.get(broker.principal(ownerPrincipal), id ?? "");
+    expect(doc.publishedVersionId).toBeTruthy();
+    expect(doc.data.body).toMatchObject({
+      content: [{ attrs: { alt: "Rows of <garlic>" } }, { attrs: { alt: "" } }],
+    });
+    const page = (await get(`/admin/edit/${id}`)).text;
+    expect(page.match(/This picture has no description/g)).toHaveLength(1);
+    expect(page).toContain('name="_alt:body:/media/2/b.webp"');
+  });
+
   it("autosaves drafts into one version per writing session", async () => {
     const page = (await get("/admin/new/post")).text;
     expect(page).toContain('data-autosave="/admin/autosave/post"');
