@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createLoginLink } from "@contentflurry/admin";
 import type { Page } from "playwright-core";
@@ -21,6 +22,11 @@ const section = (page: Page, name: string) =>
 const visit = async (path: string) => {
   const res = await fetch(s.url + path);
   return { status: res.status, text: await res.text() };
+};
+
+/** A screenshot to look at, when asked for with CF_SHOTS=<folder>. */
+const shot = async (page: Page, name: string) => {
+  if (process.env.CF_SHOTS) await page.screenshot({ path: `${process.env.CF_SHOTS}/${name}.png` });
 };
 
 describe("the first visit", () => {
@@ -123,6 +129,103 @@ describe("writing", () => {
   });
 });
 
+const demoImage = (name: string) =>
+  fileURLToPath(new URL(`../../../examples/demo/images/${name}.webp`, import.meta.url));
+
+const asFile = (name: string) => ({
+  name: `${name}.webp`,
+  mimeType: "image/webp",
+  buffer: readFileSync(demoImage(name)),
+});
+
+describe("pictures", () => {
+  it("adds several at once, describes them beside the wall, and keeps the ones it can", async () => {
+    await fill(s);
+    const page = await (await s.signedIn()).newPage();
+    await page.goto("/admin/media");
+    await page
+      .getByLabel("Add images")
+      .setInputFiles([
+        asFile("autumn-valley"),
+        asFile("garden-rows"),
+        asFile("rainy-forest"),
+        { name: "notes.png", mimeType: "image/png", buffer: Buffer.from("not a picture") },
+      ]);
+    // The one that isn't a picture says why, and the others still arrive.
+    await page.getByRole("listitem").filter({ hasText: "notes.png" }).getByText(/PNG/).waitFor();
+    const details = page.getByRole("complementary", { name: "Image details" });
+    await details.getByLabel("Description").waitFor();
+    await shot(page, "library-after-upload");
+    await page.getByRole("button", { name: "Dismiss notes.png" }).click();
+
+    // Typing, then the next picture, without leaving the page.
+    const first = await details.getByRole("heading").first().textContent();
+    await details.getByLabel("Description").fill("Hills in the morning");
+    await page.keyboard.press("Tab");
+    const saveNext = details.getByRole("button", { name: "Save and next" });
+    if (await saveNext.isVisible()) await saveNext.click();
+    else {
+      await details.getByRole("button", { name: "Save", exact: true }).click();
+      await details.getByRole("button", { name: "Previous image" }).click();
+    }
+    await expect.poll(() => details.getByRole("heading").first().textContent()).not.toBe(first);
+    expect(
+      s.site.broker.listMedia(s.owner, { search: "Hills in the morning" }).items[0]?.filename,
+    ).toBe(first);
+
+    // Words you haven't saved are never dropped without asking.
+    await details.getByLabel("Description").fill("Half a thought");
+    await details.getByRole("button", { name: "Close details" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Save", exact: true }).click();
+    await details.waitFor({ state: "hidden" });
+    expect(s.site.broker.listMedia(s.owner, { search: "Half a thought" }).total).toBe(1);
+
+    // With the keyboard: open one, arrow to the next, and Escape back to the wall.
+    await page.locator("a.tile").first().focus();
+    await page.keyboard.press("Enter");
+    await details.getByRole("button", { name: "Previous image" }).waitFor();
+    const one = await details.getByRole("heading").first().textContent();
+    await page.keyboard.press("ArrowRight");
+    await expect.poll(() => details.getByRole("heading").first().textContent()).not.toBe(one);
+    await shot(page, "library-details");
+    await page.keyboard.press("Escape");
+    await details.waitFor({ state: "hidden" });
+    await shot(page, "library-wall");
+  });
+
+  it("picks a cover and adds a picture to the text from the same library", async () => {
+    await fill(s);
+    const page = await (await s.signedIn()).newPage();
+    await page.goto("/admin/new/post");
+    await page.getByLabel("Title").first().fill("A walk");
+    await page.locator(".rt-content").first().click();
+    await page.getByRole("button", { name: "Image", exact: true }).click();
+    const chooser = page.getByRole("dialog", { name: "Choose an image" });
+    // Uploaded from here, it goes straight in.
+    await chooser.getByLabel("Add images").setInputFiles(demoImage("winter-hills"));
+    await page.locator(".rt-content img").waitFor();
+
+    await section(page, "Details");
+    await page.getByRole("button", { name: "Choose image" }).first().click();
+    await chooser.locator("a.tile").first().waitFor();
+    await shot(page, "chooser");
+    await chooser.getByLabel("Search images").fill("winter");
+    await chooser.locator("a.tile").first().click();
+    await page.locator(".media-current").getByText("winter-hills.webp").waitFor();
+    await expect
+      .poll(
+        () => {
+          const post = s.site.broker
+            .query(s.owner, "post", { drafts: true })
+            .find((p) => p.data.title === "A walk");
+          return Boolean(post?.data.cover) && JSON.stringify(post?.data).includes("/media/");
+        },
+        { timeout: 10_000 },
+      )
+      .toBe(true);
+  });
+});
+
 describe("looking after the site", () => {
   it("brings a post back from the trash, adds an image, and restores a backup", async () => {
     await fill(s);
@@ -133,12 +236,12 @@ describe("looking after the site", () => {
     await page.getByRole("link", { name: "Old idea" }).first().waitFor();
 
     await page.goto("/admin/media");
+    // Choosing a file uploads it straight away, with no second button.
     await page
-      .locator('input[type="file"]')
+      .getByLabel("Add images")
       .setInputFiles(
         fileURLToPath(new URL("../../../examples/demo/images/bread-dawn.webp", import.meta.url)),
       );
-    await page.getByRole("button", { name: "Upload" }).click();
     await page.getByText("bread-dawn.webp").first().waitFor();
 
     await page.goto("/admin/backups");

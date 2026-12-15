@@ -4513,11 +4513,35 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     );
   });
 
+  // The image library. Works as plain links and forms; the page script (client/library.ts) turns
+  // it into a photo wall with details beside it, uploads by dropping, and a chooser for the editor.
+  const mayAddImages = () => can(me(), "media:write");
+  const imageTypes = "image/png,image/jpeg,image/gif,image/webp,image/avif";
+
+  /** A picture on the wall. The browser picks a small copy, and its size keeps the place free. */
+  const tile = (m: Media, i: number) =>
+    html`<li id="m${i + 1}"><a class="tile" href="/admin/media/${m.id}" data-image="${JSON.stringify(imageJson(m))}">
+      <img src="${m.url}" ${m.srcset ? html`srcset="${m.srcset}" sizes="18rem"` : ""} ${m.width && m.height ? html`width="${m.width}" height="${m.height}"` : ""} alt="" loading="lazy" decoding="async" />
+      <span class="tile-name">${m.alt.trim() || m.filename}</span>
+      ${m.alt.trim() ? "" : html`<span class="tile-flag">No description</span>`}
+    </a></li>`;
+
+  /** What the page script needs to put a picture in a post. */
+  const imageJson = (m: Media) => ({
+    id: m.id,
+    url: m.url,
+    alt: m.alt,
+    caption: m.caption,
+    filename: m.filename,
+    mime: m.mime,
+  });
+
   app.get("/admin/media", (c) => {
     const q = c.req.query("q") ?? "";
     const missing = c.req.query("missing") === "alt";
+    const step = 60;
     const shown = Math.min(
-      Math.max(Number.parseInt(c.req.query("shown") ?? "", 10) || 60, 60),
+      Math.max(Number.parseInt(c.req.query("shown") ?? "", 10) || step, step),
       1000,
     );
     const { items, total } = broker.listMedia(me(), {
@@ -4525,73 +4549,120 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       missingAlt: missing,
       limit: shown,
     });
+    const all = broker.listMedia(me(), { limit: 1 }).total;
     const noAlt = broker.listMedia(me(), { missingAlt: true, limit: 1 }).total;
-    const more = new URLSearchParams({
-      ...(q ? { q } : {}),
-      ...(missing ? { missing: "alt" } : {}),
-      shown: String(shown + 60),
-    });
+    const address = (with_: Record<string, string>) => {
+      const query = new URLSearchParams({
+        ...(q ? { q } : {}),
+        ...(missing ? { missing: "alt" } : {}),
+        ...with_,
+      }).toString();
+      return `/admin/media${query ? `?${query}` : ""}`;
+    };
+    // Newest first, under the month they were added.
+    const zone = clockZone();
+    const monthOf = (m: Media) =>
+      new Date(m.createdAt).toLocaleDateString("en", {
+        month: "long",
+        year: "numeric",
+        timeZone: zone,
+      });
+    const months: { name: string; items: { m: Media; i: number }[] }[] = [];
+    for (const [i, m] of items.entries()) {
+      const name = monthOf(m);
+      if (months.at(-1)?.name !== name) months.push({ name, items: [] });
+      months.at(-1)?.items.push({ m, i });
+    }
     return page(
       c,
       "Images",
-      html`<h1>Images</h1>
-        <form method="post" action="/admin/media/upload" enctype="multipart/form-data" class="card upload">
-          ${hidden(c)}
-          <label>Add images <input type="file" name="files" accept="image/png,image/jpeg,image/gif,image/webp,image/avif" multiple required /></label>
-          <p class="muted">Choose files or drag them onto the box above. Up to 25 MB each.</p>
-          <button class="primary">Upload</button>
-        </form>
-        ${noAlt ? html`<p class="notice">${noAlt === 1 ? "1 image has" : `${noAlt} images have`} no description for readers who can't see it. <a href="/admin/media?missing=alt">Show them</a></p>` : ""}
-        <form method="get" action="/admin/media" class="toolbar" role="search" data-instant aria-label="Find images">
-          <label class="search"><svg viewBox="0 0 24 24" class="icon" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="visually-hidden">Search</span><input type="search" name="q" value="${q}" placeholder="Search by name, description or caption" /></label>
-          <label class="toggle"><input type="checkbox" name="missing" value="alt" ${missing ? "checked" : ""} /> Only without a description</label>
+      html`<div class="library" data-library>
+        <div class="page-head"><h1>Images</h1>
+          ${
+            mayAddImages()
+              ? html`<form method="post" action="/admin/media/upload" enctype="multipart/form-data" class="upload" data-upload>
+                  ${hidden(c)}
+                  <label class="button primary upload-pick">${icon("Add")}<span>Add images</span><input type="file" name="files" accept="${imageTypes}" multiple required /></label>
+                  <button class="upload-send">Upload</button>
+                </form>`
+              : ""
+          }
+        </div>
+        <div class="library-bar"><form method="get" action="/admin/media" class="toolbar" role="search" data-instant aria-label="Find images">
+          <label class="search">${icon("Search")}<span class="visually-hidden">Search</span><input type="search" name="q" value="${q}" placeholder="Search by name, description or caption" /></label>
+          <label class="toggle"><input type="checkbox" name="missing" value="alt" ${missing ? "checked" : ""} /> No description${noAlt ? html` <span class="muted">${noAlt}</span>` : ""}</label>
           <button class="apply">Apply</button>
           ${q || missing ? html`<a class="clear" href="/admin/media">Clear</a>` : ""}
         </form>
-        <div data-results>
-        <p class="muted" role="status">${total === 1 ? "1 image" : `${total} images`}${items.length < total ? `, showing ${items.length}` : ""}</p>
-        <ul class="media-grid">
-          ${items.map(
-            (m, i) => html`<li id="m${i + 1}"><a href="/admin/media/${m.id}">
-              <img src="${m.url}" alt="${m.alt}" loading="lazy" />
-              <span>${m.filename}</span>
-              ${m.alt.trim() ? "" : html`<span class="badge low">No description</span>`}
-            </a></li>`,
-          )}
-        </ul>
-        ${items.length < total ? html`<p class="pager"><a class="button" data-swap href="/admin/media?${more.toString()}#m${items.length + 1}">Load ${Math.min(60, total - items.length)} more</a></p>` : ""}
-        </div>`,
+          <fieldset class="segmented tile-size" data-tile-size hidden><legend class="visually-hidden">Size of the pictures</legend>
+            ${[
+              ["small", "Small"],
+              ["medium", "Medium"],
+              ["large", "Large"],
+            ].map(
+              ([v, l]) =>
+                html`<label><input type="radio" name="_size" value="${v}" ${v === "medium" ? "checked" : ""} /><span>${l}</span></label>`,
+            )}
+          </fieldset>
+        </div>
+        <ul class="uploads" data-uploads hidden></ul>
+        <div class="library-main">
+          <div data-results>
+            ${
+              items.length
+                ? html`<p class="muted" role="status">${total === 1 ? "1 image" : `${total} images`}${items.length < total ? `, showing ${items.length}` : ""}</p>
+                  ${months.map((g) => html`<section class="month"><h2>${g.name}</h2><ul class="wall">${g.items.map(({ m, i }) => tile(m, i))}</ul></section>`)}
+                  ${items.length < total ? html`<p class="pager"><a class="button" data-swap href="${address({ shown: String(shown + step) })}#m${items.length + 1}">Load ${Math.min(step, total - items.length)} more</a></p>` : ""}`
+                : html`<div class="library-empty">${
+                    all
+                      ? missing && !q
+                        ? html`<h2>Every image has a description</h2><p>That helps people who can't see them.</p>`
+                        : html`<h2>No images match</h2><p>Try fewer words, or <a href="/admin/media">see all ${all}</a>.</p>`
+                      : html`<h2>Your pictures go here</h2><p>${mayAddImages() ? "Drop some anywhere on this page, or choose Add images. Up to 25 MB each." : "Nobody has added any yet."}</p>`
+                  }</div>`
+            }
+          </div>
+          <aside class="library-details" data-panel tabindex="-1" aria-label="Image details" hidden></aside>
+        </div>
+      </div>`,
     );
   });
 
   app.post("/admin/media/upload", (c) => {
     const files = [formData(c).files ?? []].flat().filter((f): f is File => typeof f !== "string");
+    const asJson = c.req.header("accept") === "application/json";
     return (async () => {
-      const added: string[] = [];
-      const failed: string[] = [];
+      const added: (ReturnType<typeof imageJson> & { already: boolean })[] = [];
+      const failed: { name: string; why: string }[] = [];
+      const before = new Set<string>();
       for (const file of files) {
         try {
+          const started = new Date().toISOString();
           const m = broker.addMedia(me(), {
             bytes: new Uint8Array(await file.arrayBuffer()),
             filename: file.name,
           });
-          added.push(m.id);
+          // The same picture twice is one image in the library, so say it was there.
+          added.push({ ...imageJson(m), already: m.createdAt < started || before.has(m.id) });
+          before.add(m.id);
           // Smaller copies for phones; an image that can't be resized still uploads.
           if (!m.widths.length) await makeMediaSizes(broker, m);
         } catch (err) {
-          failed.push(
-            `${file.name}: ${isContentFlurryError(err) ? err.message : "couldn't be added"}`,
-          );
+          failed.push({
+            name: file.name,
+            why: isContentFlurryError(err) ? `${err.message} ${err.fix}` : "It couldn't be added.",
+          });
         }
       }
+      if (asJson) return json(c, { added, failed });
       if (!failed.length && added.length === 1)
-        return c.redirect(`/admin/media/${added[0]}?added=1`, 303);
+        return c.redirect(`/admin/media/${added[0]?.id}?added=1`, 303);
       if (!failed.length) return c.redirect("/admin/media", 303);
       return page(
         c,
         "Some images weren't added",
         html`<h1>Some images weren't added</h1>
-          <section class="card"><ul>${failed.map((f) => html`<li>${f}</li>`)}</ul>
+          <section class="card"><ul>${failed.map((f) => html`<li>${f.name}: ${f.why}</li>`)}</ul>
           <p>${added.length ? `${added.length} other ${added.length === 1 ? "image was" : "images were"} added. ` : ""}<a href="/admin/media">Back to images</a></p></section>`,
         400,
       );
@@ -4602,45 +4673,58 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     try {
       const m = broker.media(me(), c.req.param("id"));
       const used = broker.mediaUsage(me(), m.id);
+      const isPublic = broker.mediaIsPublic(m.id);
+      const access = isPublic
+        ? m.open
+          ? "Public. Anyone with its address can open it."
+          : "Public. A live page uses it."
+        : broker.mediaIsForMembers(m.id)
+          ? "For members. A page only they can open uses it."
+          : "Private. Only people who work on the site can open it.";
+      const size =
+        m.size < 1024 * 1024
+          ? `${Math.max(1, Math.round(m.size / 1024))} KB`
+          : `${(m.size / 1024 / 1024).toFixed(1)} MB`;
+      const edits = mayAddImages();
       return page(
         c,
         m.filename,
-        html`<h1>${m.filename}</h1>
+        html`<p><a href="/admin/media">← Images</a></p>
           ${c.req.query("added") ? html`<p class="notice">Added. Describe it below so readers who can't see it know what it shows.</p>` : ""}
-          <div class="grid">
-            <form method="post" action="/admin/media/${m.id}" class="card">
-              ${hidden(c)}
-              <img class="media-large" src="${m.url}" alt="${m.alt}" />
-              <div class="field"><label for="alt">Description (alt text)</label>
-                <input id="alt" name="alt" value="${m.alt}" maxlength="500" />
-                <small class="muted">What the image shows, in a sentence, for people using screen readers. Leave it empty only if it's purely decorative.</small></div>
-              <div class="field"><label for="caption">Caption</label>
-                <input id="caption" name="caption" value="${m.caption}" maxlength="1000" />
-                <small class="muted">Shown under the image when it's added to a post.</small></div>
-              ${
-                can(me(), "content:publish:*")
-                  ? html`<div class="field"><label for="open">Who can open it</label>
-                <select id="open" name="open">
-                  <option value="0" ${m.open ? "" : "selected"}>Your team, until a live page uses it</option>
-                  <option value="1" ${m.open ? "selected" : ""}>Anyone with its address</option>
-                </select>
-                <small class="muted">Choose “Anyone” to link to it from an email, another site or a theme.</small></div>`
-                  : ""
-              }
-              <div class="actions"><button class="primary">Save</button></div>
-            </form>
-            <aside class="card">
-              <h2>Details</h2>
-              <p>${broker.mediaIsPublic(m.id) ? (m.open ? "Public: anyone with its address can open it." : "Public: a live page uses it.") : broker.mediaIsForMembers(m.id) ? "Members: a page that only members can open uses it." : "Private: only people who work on the site can open it."}</p>
-              <p class="muted">${m.mime} · ${(m.size / 1024).toFixed(0)} KB${m.width && m.height ? ` · ${m.width} × ${m.height}` : ""}</p>
-              <p><label>Address <input readonly value="${m.url}" /></label></p>
+          <div class="image-page" data-details>
+            <a class="image-stage" href="${m.url}" target="_blank" rel="noopener" aria-label="Open ${m.filename} in full size"><img src="${m.url}" ${m.srcset ? html`srcset="${m.srcset}" sizes="(min-width: 62rem) 44rem, 100vw"` : ""} ${m.width && m.height ? html`width="${m.width}" height="${m.height}"` : ""} alt="${m.alt}" /></a>
+            <div class="image-info">
+              <h1>${m.filename}</h1>
+              <p class="muted">${[m.width && m.height ? `${m.width} × ${m.height}` : "", size, (m.mime.split("/")[1] ?? "").toUpperCase(), `added ${shortDate(m.createdAt).replace(/^Today/, "today")}`].filter(Boolean).join(" · ")}</p>
+              <form method="post" action="/admin/media/${m.id}">
+                ${hidden(c)}
+                <div class="field"><label for="alt">Description</label>
+                  <textarea id="alt" name="alt" rows="3" maxlength="500" ${edits ? "" : "readonly"}>${m.alt}</textarea>
+                  <small class="muted">What it shows, in a sentence, for people who can't see it. Leave it empty only if it's decoration.</small></div>
+                <div class="field"><label for="caption">Caption</label>
+                  <input id="caption" name="caption" value="${m.caption}" maxlength="1000" ${edits ? "" : "readonly"} />
+                  <small class="muted">Shown under it when it's added to a post. Posts that already have it keep their own words.</small></div>
+                ${
+                  can(me(), "content:publish:*")
+                    ? html`<div class="field"><label for="open">Who can open it</label>
+                  <select id="open" name="open">
+                    <option value="0" ${m.open ? "" : "selected"}>Your team, until a live page uses it</option>
+                    <option value="1" ${m.open ? "selected" : ""}>Anyone with its address</option>
+                  </select>
+                  <small class="muted">Now: ${access} Choose “Anyone” to link to it from an email or another site.</small></div>`
+                    : html`<p class="muted">${access}</p>`
+                }
+                ${edits ? html`<div class="actions"><button class="primary">Save</button><button class="save-next" name="_next" value="1" data-save-next hidden>Save and next</button></div>` : ""}
+              </form>
               <h2>Used in</h2>
               ${
                 used.length
                   ? html`<ul>${used.map((u) => html`<li><a href="/admin/edit/${u.id}">${u.title}</a> <span class="muted">${singular(u.type).toLowerCase()}${u.live ? ", live" : ", draft"}</span></li>`)}</ul>`
-                  : html`<p class="muted">Not used yet. Add it to a post with the Image button in the editor.</p>`
+                  : html`<p class="muted">Nothing yet. In the editor, choose Image to add it to a post.</p>`
               }
-            </aside>
+              <h2>Address</h2>
+              <div class="copy-row"><input readonly value="${m.url}" aria-label="Address of the image" /><button type="button" data-copy hidden>Copy</button></div>
+            </div>
           </div>`,
       );
     } catch (err) {
@@ -4651,13 +4735,16 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   app.post("/admin/media/:id", (c) => {
     const body = formData(c);
     try {
-      broker.updateMedia(me(), c.req.param("id"), {
-        alt: typeof body.alt === "string" ? body.alt : "",
-        caption: typeof body.caption === "string" ? body.caption : "",
+      const m = broker.updateMedia(me(), c.req.param("id"), {
+        ...(typeof body.alt === "string" ? { alt: body.alt } : {}),
+        ...(typeof body.caption === "string" ? { caption: body.caption } : {}),
         ...(typeof body.open === "string" ? { open: body.open === "1" } : {}),
       });
-      return c.redirect(`/admin/media/${c.req.param("id")}`, 303);
+      if (c.req.header("accept") === "application/json") return json(c, imageJson(m));
+      return c.redirect(`/admin/media/${m.id}?done=updated`, 303);
     } catch (err) {
+      if (c.req.header("accept") === "application/json" && isContentFlurryError(err))
+        return problem(c, toProblem(err));
       return fail(c, err);
     }
   });
@@ -7006,7 +7093,7 @@ ${accessPreview("What they'll be able to do", start)}
             ${type === "design" ? html`<button name="_reset" value="1" formnovalidate class="quiet" data-confirm="Go back to this theme's default settings? You can still restore the old ones from the history." data-confirm-action="Reset to defaults">Reset to defaults</button>` : ""}
           </div>
         </form>
-        ${visual && Object.values(def.fields).some((f) => f.kind === "richText") ? mediaPicker() : ""}
+        
         ${type === "design" ? designPanel(doc) : ""}
         ${
           doc
@@ -7221,7 +7308,7 @@ ${accessPreview("What they'll be able to do", start)}
         }
       </div>
     </form>
-    ${visual && fields.some(([, f]) => f.kind === "richText") ? mediaPicker() : ""}`;
+    `;
   }
 
   // Advice before publishing. It never stops anyone. A picture can be described right here: the box
@@ -7355,26 +7442,6 @@ ${accessPreview("What they'll be able to do", start)}
       )}</select>
       <input type="hidden" name="_share_was" value="${shared.map((p) => p.id).join(",")}" />
       <small class="muted">They can open this as soon as it's saved. What they can do comes from their role.</small></div>`;
-  }
-
-  // The library, for the visual editor's Image button. Plain buttons; the editor script opens it.
-  function mediaPicker(): Html {
-    const { items } = broker.listMedia(me(), { limit: 200 });
-    return html`<dialog class="media-picker" aria-label="Add an image">
-      <form method="dialog"><p><strong>Add an image</strong> <button>Close</button></p></form>
-      ${
-        items.length
-          ? html`<ul>${items.map(
-              (
-                m,
-              ) => html`<li><button type="button" class="pick" data-src="${m.url}" data-alt="${m.alt}" data-caption="${m.caption}" data-media-id="${m.id}">
-                <img src="${m.url}" alt="" loading="lazy" /><span>${m.alt || m.filename}</span>
-              </button></li>`,
-            )}</ul>`
-          : html`<p>No images yet. <a href="/admin/media" target="_blank">Upload some</a>, then reload this page.</p>`
-      }
-      <p class="muted"><a href="/admin/media" target="_blank">Open the image library</a></p>
-    </dialog>`;
   }
 
   // The theme's own colors, which apply wherever a design setting is left empty.
@@ -7603,12 +7670,12 @@ ${accessPreview("What they'll be able to do", start)}
     const options =
       chosen && !recent.some((m) => m.id === chosen.id) ? [chosen, ...recent] : recent;
     const nameOf = field.label ?? label(name);
-    return html`<fieldset class="field media-field" id="${id}">
+    return html`<fieldset class="field media-field" id="${id}" data-name="${name}" data-accept="${(field.accept ?? []).join(",")}" ${field.required ? "data-required" : ""}>
       <legend>${nameOf}${field.required ? " *" : ""}</legend>
       <div class="media-current">
         ${
           chosen
-            ? html`<img src="${chosen.url}" alt="" /><div><strong>${chosen.filename}</strong><span class="muted">${chosen.alt ? `Alt text: ${chosen.alt}` : "No alt text yet"}</span><a href="/admin/media/${chosen.id}">Edit image details</a></div>`
+            ? html`<img src="${chosen.url}" alt="" /><div><strong>${chosen.filename}</strong><span class="muted">${chosen.alt ? `Description: ${chosen.alt}` : "No description yet"}</span><a href="/admin/media/${chosen.id}">Edit image details</a></div>`
             : current
               ? html`<p class="muted">The chosen image is missing. Choose another.</p>`
               : html`<p class="muted">No image chosen.</p>`

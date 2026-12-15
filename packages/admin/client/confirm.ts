@@ -1,6 +1,6 @@
 // Styled confirm dialogs. A button or form with data-confirm="…" asks first; the text names what
 // happens. Without the script, the server's own checks (like the backup checkbox) still apply.
-const ask = (message: string, action: string, danger: boolean) =>
+export const ask = (message: string, action: string, danger: boolean) =>
   new Promise<boolean>((resolve) => {
     const dialog = document.createElement("dialog");
     dialog.className = "confirm";

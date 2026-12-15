@@ -4,10 +4,12 @@
 // drag and drop for menus.
 import { setupAccess } from "./access.ts";
 import { guessZone, setupBusy } from "./busy.ts";
+import { setupChooser } from "./chooser.ts";
 import { setupConfirm } from "./confirm.ts";
 import { setupDesign } from "./design.ts";
 import { setupInstant } from "./instant.ts";
 import { setupLengths } from "./lengths.ts";
+import { setupLibrary } from "./library.ts";
 import { setupMenus } from "./menu.ts";
 import { setupPalette } from "./palette.ts";
 import { setupPickers } from "./picker.ts";
@@ -29,6 +31,8 @@ const ready = () => {
   setupSelect();
   setupAccess();
   setupLengths();
+  setupLibrary();
+  setupChooser();
   showDone();
 };
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", ready);
