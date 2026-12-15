@@ -682,6 +682,43 @@ h4 {
 .cf-newsletter small {
   opacity: 0.8;
 }
+.cf-contact {
+  padding: 0 0 3.5rem;
+  font-family: var(--cf-font-ui);
+}
+.cf-contact-inner {
+  max-width: 740px;
+  margin: 0 auto;
+  padding: 0 1.25rem;
+}
+.cf-contact form {
+  display: grid;
+  gap: 0.4rem;
+}
+.cf-contact label {
+  font-weight: 600;
+}
+.cf-contact :is(input, textarea) {
+  width: 100%;
+  margin-bottom: 0.8rem;
+  padding: 0.7rem 0.9rem;
+  border: 1px solid color-mix(in srgb, var(--cf-color-text) 55%, var(--cf-color-background));
+  border-radius: 8px;
+  background: var(--cf-color-background);
+  color: var(--cf-color-text);
+  font: inherit;
+}
+.cf-contact button {
+  justify-self: start;
+  padding: 0.7rem 1.4rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--cf-color-accent);
+  color: var(--cf-color-on-accent);
+  font: 600 15px var(--cf-font-ui);
+  cursor: pointer;
+}
+.cf-contact input.cf-hp,
 .cf-hp,
 .cf-visually-hidden {
   position: absolute;

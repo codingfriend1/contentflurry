@@ -39,9 +39,9 @@ writeFileSync(
   `${JSON.stringify({ name: "contentflurry-desktop", private: true, type: "module" }, null, 2)}\n`,
 );
 for (const pkg of readdirSync(join(server, "node_modules/@contentflurry"))) {
-  // Themes are source the sandbox compiles itself, .ts files included: compiling them here would
+  // Themes and plugins are source the sandbox compiles itself, .ts files included: compiling them here would
   // break their imports (a theme's `./data.ts` would become data.js).
-  if (pkg.startsWith("theme-") && pkg !== "theme-sdk") continue;
+  if (/^(theme|plugin)-/.test(pkg) && !pkg.endsWith("-sdk")) continue;
   transpileDir(join(server, "node_modules/@contentflurry", pkg));
 }
 

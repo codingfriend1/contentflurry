@@ -92,3 +92,64 @@ blockquote { border-left: 3px solid var(--cf-color-border); margin-left: 0; padd
 .html-block summary {
   cursor: pointer;
 }
+
+/* Forms from plugins. */
+.cf-newsletter,
+.cf-contact {
+  border-top: 1px solid var(--cf-color-border);
+  padding: 2rem 0;
+  font-family: var(--cf-font-ui);
+}
+.cf-newsletter-inner,
+.cf-contact-inner {
+  max-width: var(--measure);
+  margin: 0 auto;
+  padding: 0 1.25rem;
+}
+.cf-newsletter h2,
+.cf-contact h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.4rem;
+}
+.cf-newsletter form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+.cf-contact form {
+  display: grid;
+  gap: 0.4rem;
+  max-width: 32rem;
+}
+:is(.cf-newsletter, .cf-contact) :is(input, textarea) {
+  flex: 1 1 14rem;
+  min-width: 0;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--cf-color-muted);
+  border-radius: 6px;
+  background: var(--cf-color-background);
+  color: var(--cf-color-text);
+  font: inherit;
+}
+.cf-contact :is(input, textarea) {
+  margin-bottom: 0.6rem;
+}
+:is(.cf-newsletter, .cf-contact) button {
+  justify-self: start;
+  padding: 0.6rem 1.2rem;
+  border: 0;
+  border-radius: 6px;
+  background: var(--cf-color-text);
+  color: var(--cf-color-background);
+  font: inherit;
+  cursor: pointer;
+}
+.cf-contact input.cf-hp,
+.cf-hp,
+.cf-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}

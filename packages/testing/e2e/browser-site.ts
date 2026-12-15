@@ -35,7 +35,7 @@ export async function browserSite(
   const dir = mkdtempSync(join(tmpdir(), "cf-e2e-"));
   const config = {
     theme: options.theme ?? "@contentflurry/theme-editorial",
-    plugins: [join(repo, "examples/plugins/newsletter")],
+    plugins: [],
   };
   writeFileSync(
     join(dir, "contentflurry.config.ts"),
@@ -116,6 +116,24 @@ export async function fill({ site, owner }: BrowserSite): Promise<void> {
     height: 1000,
   });
   const category = publish("category", { name: "Garden", slug: "garden" });
+  publish("page", { title: "Contact", slug: "contact", body: markdownToDoc("Say hello.") });
+  // As an older ContentFlurry brought it, so there's an update to look at.
+  const form = readFileSync(join(repo, "plugins/contact/plugin.ts"), "utf8")
+    .replace(/version: "[\d.]+"/, 'version: "0.9.0"')
+    .replace('permissions: ["email:send"]', "permissions: []");
+  const { id } = broker.proposePlugin(
+    owner,
+    "contact",
+    { "plugin.ts": form },
+    "Added Contact form",
+    { base: { theme: "contact", files: { "plugin.ts": form } } },
+  );
+  await broker.usePluginVersion(owner, "contact", id);
+  broker.approvePlugin(owner, "contact", []);
+  broker.createDraft(site.plugins.principalOf("contact"), "contact_message", {
+    email: "someone.with.a.rather.long.address@example.com",
+    message: "Do you sell seeds?",
+  });
   publish("page", { title: "About", slug: "about", body: markdownToDoc("A page about **us**.") });
   const post = publish("post", {
     title: "Planting garlic",

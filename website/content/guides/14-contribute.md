@@ -1,7 +1,7 @@
 ---
 title: Contribute
 section: Help build it
-order: 22
+order: 23
 summary: How the code is organized, how to run the tests, and where to start.
 ---
 ContentFlurry is open source and early, so there's a lot to shape. Issues and pull requests are welcome on GitHub.
@@ -31,7 +31,7 @@ pnpm dev
 | `packages/mcp`, `packages/desktop` | Claude's tools and the desktop extension |
 | `packages/import-wordpress` | The WordPress importer |
 | `packages/cli`, `packages/create-contentflurry` | The `contentflurry` command and the installer |
-| `themes/`, `examples/plugins/` | Built-in themes and example plugins |
+| `themes/`, `plugins/` | Built-in themes and plugins |
 | `website/` | contentflurry.com, including these guides |
 | `examples/demo` | demo.contentflurry.com |
 | `docs/` | The design, build plans and decision log |

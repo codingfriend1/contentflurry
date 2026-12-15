@@ -1,7 +1,7 @@
 ---
 title: Build a plugin
 section: Build
-order: 18
+order: 19
 summary: Add forms, your own data and page pieces, with permissions the owner approves.
 ---
 A plugin adds features: a signup form, a contact form, a new kind of data. Plugins are TypeScript files that run in the same WebAssembly sandbox as themes. They can only do what the site owner approved.
@@ -46,8 +46,8 @@ Add it to your settings file with `plugins: ["./plugins/guestbook"]` and restart
 
 ## The parts
 
-- **`types`**: content the plugin owns. Names start with the plugin's name. They show up in the admin, and they're private: Claude can't read them unless you grant that type by name.
-- **`fragments`**: pieces of page for a theme slot, like `footer`. Build them with `el(...)`; the site turns them into safe HTML. Themes place slots with `<Slot name="footer" />`.
+- **`types`**: content the plugin owns. Names start with the plugin's name. They show up in the admin, and they're private: only people who manage the site can read them, and Claude or another plugin can't unless you grant that type by name.
+- **`fragments`**: pieces of page for a theme slot, like `footer`. Build them with `el(...)`; the site turns them into safe HTML. Themes place slots with `<Slot name="footer" />`. The handler gets the page's address as `path`, so it can show on some pages only.
 - **`routes`**: form handlers, served at `POST /_p/<plugin>/<route>`. The site checks that the form came from itself and limits how often it's sent.
 - **`permissions`**: anything beyond its own types, like `content:read:post`. The full list is in [the design document](https://github.com/codingfriend1/contentflurry/blob/main/docs/design/06-plugins.md#permission-vocabulary), which marks what works today.
 
@@ -59,4 +59,4 @@ A new plugin waits under **Plugins** until the owner approves it. The page lists
 
 Each call gets a fresh sandbox, one second and 32 MB by default, and no network or file access. A slow or broken plugin can never stop the site from saving, publishing or serving pages.
 
-The [newsletter example](https://github.com/codingfriend1/contentflurry/tree/main/examples/plugins/newsletter) is a complete one: a signup form and a private subscriber list. It also asks to email you about each signup, which works once you've [set up email](/guides/email).
+The [newsletter](https://github.com/codingfriend1/contentflurry/tree/main/plugins/newsletter) and [contact form](https://github.com/codingfriend1/contentflurry/tree/main/plugins/contact) that [come with ContentFlurry](/guides/plugins) are complete ones to learn from.

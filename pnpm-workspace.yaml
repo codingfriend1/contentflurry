@@ -1,6 +1,6 @@
 packages:
   - packages/*
   - themes/*
-  - examples/plugins/*
+  - plugins/*
   - examples/demo
   - website

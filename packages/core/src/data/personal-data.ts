@@ -280,6 +280,8 @@ export const notPersonal: readonly string[] = [
   "plugin_versions.name",
   "plugin_versions.files",
   "plugin_versions.note",
+  "plugin_versions.base",
+  "plugin_versions.replaces",
   "plugin_versions.status",
   "plugin_versions.created_at",
   "refs.*",

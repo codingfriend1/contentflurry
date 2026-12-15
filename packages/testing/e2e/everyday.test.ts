@@ -162,6 +162,54 @@ describe("looking after the site", () => {
   });
 });
 
+describe("plugins", () => {
+  it("updates the contact form, adds and removes the newsletter, and gets a message", async () => {
+    await fill(s);
+    const page = await (await s.signedIn()).newPage();
+    const shot = async (name: string) => {
+      if (process.env.CF_SHOTS)
+        await page.screenshot({ path: `${process.env.CF_SHOTS}/${name}.png`, fullPage: true });
+    };
+    await page.goto("/admin/plugins");
+    await shot("plugins");
+    await page.getByRole("link", { name: "See the update" }).click();
+    await page.getByText("Send email to you, the site owner").waitFor();
+    await shot("update");
+    await page.getByRole("button", { name: "Allow and update" }).click();
+    await page.getByRole("heading", { name: "Contact form is updated" }).waitFor();
+    await shot("updated");
+
+    await page.getByRole("link", { name: "Add Newsletter signup" }).click();
+    await shot("add");
+    await page.getByRole("button", { name: "Add and turn on" }).click();
+    await page.getByRole("heading", { name: "Newsletter signup is on" }).waitFor();
+    expect((await visit("/")).text).toContain("cf-newsletter");
+
+    const visitor = await (await s.visitor()).newPage();
+    await visitor.goto("/contact");
+    if (process.env.CF_SHOTS)
+      await visitor.screenshot({ path: `${process.env.CF_SHOTS}/form.png`, fullPage: true });
+    await visitor.getByLabel("Your email address").fill("ann@example.com");
+    await visitor.getByLabel("Your message").fill("Do you sell garlic?");
+    await visitor.getByRole("button", { name: "Send message" }).click();
+    await visitor.getByText("Your message is on its way").waitFor();
+    await page.goto("/admin/content/contact_message");
+    await shot("messages");
+    await page.getByText("Do you sell garlic?").waitFor();
+    await page.getByRole("checkbox", { name: /ann@example.com/ }).check();
+    await page.getByRole("button", { name: "Move selected to trash" }).click();
+    await page.getByRole("listitem").filter({ hasText: "ann@example.com" }).waitFor();
+    await page.getByRole("button", { name: /trash|confirm|yes|move/i }).click();
+    await page.getByText("ann@example.com").waitFor({ state: "detached" });
+
+    await page.goto("/admin/plugins");
+    await page.getByRole("button", { name: "Remove Newsletter signup" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
+    await page.getByRole("heading", { name: "Newsletter signup is removed" }).waitFor();
+    expect((await visit("/")).text).not.toContain("cf-newsletter");
+  });
+});
+
 describe("on a phone", () => {
   it("writes and publishes a post", async () => {
     const page = await (

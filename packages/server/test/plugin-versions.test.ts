@@ -7,7 +7,7 @@ import { createLogger, readEnv } from "@contentflurry/core";
 import { describe, expect, it } from "vitest";
 import { createSite } from "../src/index.ts";
 
-const newsletter = fileURLToPath(new URL("../../../examples/plugins/newsletter", import.meta.url));
+const newsletter = fileURLToPath(new URL("../../../plugins/newsletter", import.meta.url));
 const owner = { id: "user:owner", kind: "user", name: "Owner", role: "owner" } as const;
 const agent = { id: "agent:claude", kind: "agent", name: "Claude" } as const;
 

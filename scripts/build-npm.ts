@@ -38,9 +38,9 @@ const copyTracked = (from: string, to: string) => {
 
 const folderOf = (name: string) => {
   const short = name.replace("@contentflurry/", "");
-  return short.startsWith("theme-") && short !== "theme-sdk"
-    ? `themes/${short.slice("theme-".length)}`
-    : `packages/${short}`;
+  if (short.endsWith("-sdk")) return `packages/${short}`;
+  const [, kind, id] = /^(theme|plugin)-(.+)$/.exec(short) ?? [];
+  return kind ? `${kind}s/${id}` : `packages/${short}`;
 };
 
 // Our own packages, followed from the CLI, and the outside packages they need between them.
@@ -65,8 +65,8 @@ transpileDir(join(out, "src"));
 for (const [name, folder] of inner) {
   const to = join(out, "node_modules", name);
   copyTracked(folder, to);
-  // A theme is source the sandbox compiles itself; compiling it here would break its imports.
-  if (!folder.startsWith("themes/")) transpileDir(to);
+  // Themes and plugins are source the sandbox compiles itself; compiling them here would break that.
+  if (folder.startsWith("packages/")) transpileDir(to);
   const pkg = json(join(to, "package.json"));
   delete pkg.dependencies;
   delete pkg.devDependencies;

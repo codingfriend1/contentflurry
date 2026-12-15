@@ -279,6 +279,11 @@ export class PluginHost {
     this.plugins.set(plugin.info.name, plugin);
   }
 
+  /** Take a plugin off the site. What it stored stays. */
+  remove(name: string): void {
+    this.plugins.delete(name);
+  }
+
   has(name: string): boolean {
     return this.plugins.has(name);
   }
@@ -353,20 +358,25 @@ export class PluginHost {
   }
 
   /**
-   * HTML for a theme slot from every active plugin that fills it. A failing plugin adds nothing, so
+   * HTML for a theme slot from every active plugin that fills it, by name so the order never depends
+   * on when each was added. `path` is the page's address, null on an error page. A failing plugin adds nothing, so
    * the page still renders (invariant 8). Tagged `plugin:<name>`, so approving or turning a plugin off
    * refreshes cached pages.
    */
-  async renderSlot(slot: string): Promise<{ html: string; tags: string[] }> {
-    const tags: string[] = [];
+  async renderSlot(
+    slot: string,
+    path: string | null = null,
+  ): Promise<{ html: string; tags: string[] }> {
+    // Pages drawn before a plugin is added carry no tag of its own, so adding one refreshes this.
+    const tags: string[] = ["plugins"];
     let html = "";
-    for (const [name, plugin] of this.plugins) {
+    for (const [name, plugin] of [...this.plugins].sort(([a], [b]) => (a < b ? -1 : 1))) {
       const handler = plugin.info.fragments[slot];
       if (!handler) continue;
       tags.push(`plugin:${name}`);
       if (!this.isActive(name)) continue;
       try {
-        html += fragmentToHtml(await this.call(name, handler, { slot }), name);
+        html += fragmentToHtml(await this.call(name, handler, { slot, path }), name);
       } catch {
         // Already logged and counted by `call`.
       }
