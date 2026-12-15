@@ -38,6 +38,8 @@ if (status && form) {
         id?: string;
         versionId?: string;
         edit?: string;
+        status?: string;
+        statusLabel?: string;
         code?: string;
         detail?: string;
       };
@@ -59,6 +61,11 @@ if (status && form) {
         if (body.edit) history.replaceState(null, "", body.edit);
       }
       if (versionField) versionField.value = body.versionId;
+      const badge = document.querySelector<HTMLElement>("[data-doc-status]");
+      if (badge && body.status) {
+        badge.className = `badge ${body.status}`;
+        badge.textContent = body.statusLabel ?? body.status;
+      }
       savedAt = Date.now();
       ago();
     } catch {

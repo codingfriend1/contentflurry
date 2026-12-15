@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { sizedName } from "../media/sizes.ts";
 import { stripLocation } from "../media/strip-location.ts";
 import { shortIp } from "../security/short-ip.ts";
-import { builtInTypes, routeParams, type TypeDef, typeToZod } from "@contentflurry/schema";
+import { builtInTypes, routeParams, type FieldDef, type TypeDef, typeToZod } from "@contentflurry/schema";
 import type { z } from "zod";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import type { DatabaseSync } from "./database.ts";
@@ -235,20 +235,36 @@ export function uuidv7(now = Date.now()): string {
 /** The message on versions the admin saves on its own while someone writes. */
 export const autosaveMessage = "Autosaved";
 
-/** Same content, whatever order the fields were written in. */
-function sameData(a: unknown, b: unknown): boolean {
-  const canon = (v: unknown): unknown =>
-    Array.isArray(v)
-      ? v.map(canon)
-      : v && typeof v === "object"
-        ? Object.fromEntries(
-            Object.entries(v as Record<string, unknown>)
-              .filter(([, x]) => x !== undefined)
-              .sort(([x], [y]) => (x < y ? -1 : 1))
-              .map(([k, x]) => [k, canon(x)]),
-          )
-        : v;
-  return JSON.stringify(canon(a)) === JSON.stringify(canon(b));
+/**
+ * Whether two versions say the same thing, whatever order or form they were written in. Imports
+ * and agents leave unset fields out, while the edit page sends every field, so "not there", null
+ * and an unticked box are the same, and so are an empty rich text box and one empty paragraph.
+ */
+function sameData(a: Data, b: Data, fields: Record<string, FieldDef>): boolean {
+  const canon = (v: unknown): unknown => {
+    if (Array.isArray(v)) return v.map(canon);
+    if (!v || typeof v !== "object") return v;
+    const entries = Object.entries(v)
+      .filter(([k, x]) => x !== undefined && x !== null && !(k === "content" && Array.isArray(x) && !x.length))
+      .sort(([x], [y]) => (x < y ? -1 : 1))
+      .map(([k, x]) => [k, canon(x)] as const);
+    return Object.fromEntries(entries);
+  };
+  const emptyText = new Set(['{"type":"doc"}', '{"content":[{"type":"paragraph"}],"type":"doc"}']);
+  const of = (data: Data) =>
+    JSON.stringify(
+      canon(
+        Object.fromEntries(
+          Object.entries(data).filter(([name, v]) => {
+            const kind = fields[name]?.kind;
+            if (kind === "boolean") return v !== false;
+            if (kind === "richText") return !emptyText.has(JSON.stringify(canon(v)));
+            return !(Array.isArray(v) && !v.length && (kind === "reference" || kind === "media"));
+          }),
+        ),
+      ),
+    );
+  return of(a) === of(b);
 }
 
 export class Broker {
@@ -376,16 +392,13 @@ export class Broker {
     );
     const clean = this.validate(row.type, { ...current, ...patch }, "draft");
     const now = this.now();
-    // Nothing changed: keep the document as it is, so an autosave of the same text doesn't make a
-    // published page look edited.
-    if (head && sameData(clean, this.versionData(head))) return this.load(id, "head");
     // Edited back to exactly what's live: drop the draft, so the page shows as published again.
     // (The earlier draft stays in the version history.)
     if (
       row.published_version_id &&
       head !== row.published_version_id &&
       !this.db.prepare("SELECT 1 FROM schedules WHERE document_id = ?").get(id) &&
-      sameData(clean, this.versionData(row.published_version_id))
+      sameData(clean, this.versionData(row.published_version_id), fields)
     ) {
       this.tx(() => {
         this.db
@@ -395,6 +408,9 @@ export class Broker {
       });
       return this.load(id, "head");
     }
+    // Nothing changed: keep the document as it is, so an autosave of the same text doesn't make a
+    // published page look edited.
+    if (head && sameData(clean, this.versionData(head), fields)) return this.load(id, "head");
     if (options.autosave && head && head === row.draft_version_id && head !== row.published_version_id) {
       const prev = this.db
         .prepare("SELECT created_by, created_at, message FROM versions WHERE id = ?")
