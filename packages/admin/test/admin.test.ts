@@ -865,6 +865,14 @@ describe("roles page", () => {
   });
 });
 
+describe("privacy page", () => {
+  it("shows what is kept with the site's own lifetimes filled in", async () => {
+    const { text } = await get("/admin/privacy");
+    expect(text).toContain(`Kept: ${broker.keepActivityDays} days`);
+    expect(text).not.toContain("Days}");
+  });
+});
+
 describe("a person's data", () => {
   it("downloads it, and erases someone who was removed with a choice about their work", async () => {
     const token = broker.createInvite(ownerPrincipal, { name: "Wren", role: "editor" });

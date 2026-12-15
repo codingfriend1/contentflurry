@@ -1276,6 +1276,14 @@ export class Broker {
     return Number(this.db.prepare("DELETE FROM audit_log WHERE at < ?").run(cutoff).changes);
   }
 
+  /** Delete sign-ins that have ended and links that were used or ran out. Returns how many went. */
+  pruneSignIns(): number {
+    const now = this.now();
+    const sessions = this.db.prepare("DELETE FROM sessions WHERE expires_at <= ?").run(now).changes;
+    const invites = this.db.prepare("DELETE FROM invites WHERE used_at IS NOT NULL OR expires_at <= ?").run(now).changes;
+    return Number(sessions) + Number(invites);
+  }
+
   /** Sign out this one browser. */
   endSession(token: string, ip?: string): void {
     const hash = hashToken(token);

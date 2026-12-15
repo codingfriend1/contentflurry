@@ -56,6 +56,8 @@ Secrets, sign-in tokens, cookies and email addresses are hidden before a line is
 
 No telemetry, no third-party requests, no cookies for visitors, and plugin data that holds personal details (like a subscriber list) is hidden from AI unless you grant it by name.
 
+**Site health → Privacy** in the admin lists everything the site keeps about people, why, and for how long. The list is checked against the database on every change to ContentFlurry, so nothing personal can be added without being listed. Ended sign-ins, used links and old activity are deleted automatically.
+
 ## Still being built
 
 We'd rather say what's missing than imply it's done:
@@ -63,7 +65,6 @@ We'd rather say what's missing than imply it's done:
 - A published security policy and private reporting channel
 - Encrypted backups and off-site backup storage
 - A tamper-evident (hash-chained) activity log
-- Stripping location data from uploaded photos
 - A sandbox-escape test suite run on every change, and a packaged, hardened production server
 
 Until those land, ContentFlurry is for trying out, not for sites where a breach would hurt.

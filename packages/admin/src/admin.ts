@@ -18,6 +18,7 @@ import {
   markdownToDoc,
   type Principal,
   type Problem,
+  personalData,
   problemFor,
   type Role,
   resolveThemeOptions,
@@ -350,6 +351,11 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           label: "Backups",
           href: "/admin/backups",
           blurb: "Daily copies of your site, and restoring one.",
+        },
+        {
+          label: "Privacy",
+          href: "/admin/privacy",
+          blurb: "What this site keeps about people, why, and for how long.",
         },
       ],
     },
@@ -1902,7 +1908,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       c,
       "Activity",
       html`<div class="page-head"><div><h1>Activity</h1>
-          <p class="lede">Every change, sign-in and refused request, kept for ${broker.keepActivityDays} days. Addresses are shortened, so they aren't personal data.</p></div>
+          <p class="lede">Every change, sign-in and refused request, kept for ${broker.keepActivityDays} days. Addresses are shortened. <a href="/admin/privacy">What this site keeps about people</a></p></div>
           <a class="button" href="/admin/activity.csv?${params({})}" download>Download CSV</a></div>
         ${failed ? html`<p class="notice">${failed} failed sign-in${failed === 1 ? "" : "s"} or refused request${failed === 1 ? "" : "s"} in the last 24 hours. <a href="/admin/activity?kind=security">Show them</a></p>` : ""}
         <form method="get" class="toolbar filters" aria-label="Filter activity">
@@ -1948,6 +1954,45 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   });
 
   // The same entries as a spreadsheet, for keeping or for investigating a problem elsewhere.
+  app.get("/admin/privacy", (c) => {
+    const kept = (text: string) =>
+      text
+        .replace("{sessionDays}", String(sessionDays))
+        .replace("{activityDays}", String(broker.keepActivityDays));
+    return page(
+      c,
+      "Privacy",
+      html`<div class="page-head"><div><h1>Privacy</h1>
+          <p class="lede">Everything this site keeps about people, why, and for how long.</p></div></div>
+        <section class="card">
+          <h2>People who sign in</h2>
+          <ul class="list">${personalData.map(
+            (d) =>
+              html`<li><div><strong>${d.what}</strong><div>${d.why}</div><div class="muted">Kept: ${kept(d.kept)}</div></div></li>`,
+          )}</ul>
+          <p class="muted">There are no passwords. ${can(me(), "principals:manage") ? html`Download or erase someone's data in <a href="/admin/people">People</a>.` : html`Download your own data on <a href="/admin/account">your account page</a>.`}</p>
+        </section>
+        <section class="card">
+          <h2>Visitors</h2>
+          <p>ContentFlurry sets no cookies for visitors, has no tracking, and loads nothing from other companies by itself. Plugins, and videos or other embeds you add to a page, can change that.</p>
+        </section>
+        <section class="card">
+          <h2>Cookies in the admin</h2>
+          <ul class="list">
+            <li><div><strong>Sign-in</strong><div>Keeps you signed in.</div><div class="muted">Kept: ${sessionDays} days, or until you sign out</div></div></li>
+            <li><div><strong>Passkey check</strong><div>Links a passkey request to its answer.</div><div class="muted">Kept: 5 minutes</div></div></li>
+          </ul>
+        </section>
+        <section class="card">
+          <h2>Copies outside the database</h2>
+          <ul class="list">
+            <li><div><strong>Backups</strong><div>Hold everything above, as it was that day.</div><div class="muted">Kept: daily ones for a week, then one a week for four weeks. Ones you make by hand stay until you delete them.</div></div></li>
+            <li><div><strong>Server logs</strong><div>Each request, with a shortened address and the id of who was signed in.</div><div class="muted">Kept: as long as your hosting company keeps them</div></div></li>
+          </ul>
+        </section>`,
+    );
+  });
+
   app.get("/admin/activity.csv", (c) => {
     const { filter } = activityFilter(c);
     const { entries } = broker.activity(me(), { ...filter, limit: 10_000 });

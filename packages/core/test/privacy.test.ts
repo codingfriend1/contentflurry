@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
-import { Broker, openDatabase, type Principal } from "../src/index.ts";
+import { Broker, notPersonal, openDatabase, type Principal, personalData } from "../src/index.ts";
 
 const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", role: "owner" };
 const agent: Principal = { id: "agent:claude", kind: "agent", name: "Claude", grants: ["*"] };
@@ -15,6 +15,7 @@ let dir: string;
 let broker: Broker;
 let person: Principal;
 let post: string;
+let time: Date;
 
 const holds = (file: string, text: string) =>
   existsSync(file) && readFileSync(file).includes(Buffer.from(text));
@@ -22,12 +23,13 @@ const live = (text: string) =>
   holds(join(dir, "site.db"), text) || holds(join(dir, "site.db-wal"), text);
 
 beforeEach(() => {
+  time = new Date("2026-12-14T12:00:00Z");
   dir = mkdtempSync(join(tmpdir(), "cf-privacy-"));
   broker = new Broker({
     db: openDatabase(join(dir, "site.db")),
     backupDir: join(dir, "backups"),
     mediaDir: join(dir, "media"),
-    clock: () => new Date("2026-12-14T12:00:00Z"),
+    clock: () => time,
   });
   broker.principal(owner);
   const token = broker.createInvite(owner, { name, role: "editor" });
@@ -38,6 +40,34 @@ beforeEach(() => {
   }).principal;
   post = broker.createDraft(person, "post", { title: secretTitle, slug: "quokka" }).id;
   broker.publish(person, post);
+});
+
+describe("what is kept", () => {
+  it("lists every column of the database, as personal with a purpose and lifetime, or not", () => {
+    const db = openDatabase(":memory:");
+    const tables = db
+      .prepare(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'search%'",
+      )
+      .all() as { name: string }[];
+    const actual = tables.flatMap((t) =>
+      (db.prepare(`PRAGMA table_info("${t.name}")`).all() as { name: string }[]).map(
+        (c) => `${t.name}.${c.name}`,
+      ),
+    );
+    const listed = [...personalData.flatMap((d) => d.columns), ...notPersonal];
+    const covered = (c: string) => listed.includes(c) || listed.includes(`${c.split(".")[0]}.*`);
+    expect(actual.filter((c) => !covered(c))).toEqual([]);
+    expect(listed.filter((c) => !c.endsWith(".*") && !actual.includes(c))).toEqual([]);
+    for (const d of personalData) expect(d.why && d.kept).toBeTruthy();
+  });
+
+  it("deletes ended sign-ins and used or expired links", () => {
+    broker.createInvite(owner, { name: "Someone", role: "viewer" });
+    expect(broker.pruneSignIns()).toBe(1); // the link used in beforeEach; the new one still works
+    time = new Date("2027-02-01T12:00:00Z");
+    expect(broker.pruneSignIns()).toBe(2); // the unused link and the sign-in, both run out
+  });
 });
 
 describe("a person's data", () => {
