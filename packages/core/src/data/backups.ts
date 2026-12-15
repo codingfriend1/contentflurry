@@ -105,10 +105,15 @@ export function restoreBackup(
     const tables = (
       db
         .prepare(
-          "SELECT name FROM main.sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name != 'search' AND name NOT LIKE 'search_%' AND name NOT IN ('principals', 'sessions', 'invites', 'passkeys', 'api_keys', 'webhooks', 'webhook_deliveries', 'mail_settings', 'mail_waiting', 'roles', 'erasures', 'shares', 'type_access', 'sensitive_actions', 'groups', 'group_members', 'role_holders')",
+          "SELECT name FROM main.sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name != 'search' AND name NOT LIKE 'search_%' AND name NOT IN ('principals', 'sessions', 'invites', 'passkeys', 'api_keys', 'webhooks', 'webhook_deliveries', 'mail_settings', 'mail_waiting', 'member_settings', 'members', 'member_passkeys', 'member_sessions', 'member_codes', 'member_help', 'member_mail', 'roles', 'erasures', 'shares', 'type_access', 'sensitive_actions', 'groups', 'group_members', 'role_holders')",
         )
         .all() as { name: string }[]
     ).map((t) => t.name);
+    // Members stay as they are now too: a restore can't bring back someone who deleted their account,
+    // lift a ban or undo a change to how someone signs in. Only a site that never had any, such as a
+    // new server, gets them from the backup. Sign-ins, codes and waiting emails never come back.
+    const unused = db.prepare("SELECT NOT EXISTS (SELECT 1 FROM main.members) AND NOT EXISTS (SELECT 1 FROM main.member_settings) AS yes").get() as { yes: number };
+    if (unused.yes) tables.push("member_settings", "members", "member_passkeys", "member_help");
     db.exec("BEGIN IMMEDIATE");
     try {
       db.exec("PRAGMA defer_foreign_keys = ON");

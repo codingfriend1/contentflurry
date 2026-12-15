@@ -8,6 +8,7 @@ import {
   isPublicAddress,
   type Logger,
   type MailAccount,
+  type MemberMail,
   type OwnerMail,
   oneLine,
 } from "@contentflurry/core";
@@ -19,6 +20,8 @@ const limitMs = 20_000;
 /** A message in plain parts. The same words make the text and the HTML version. */
 export interface Letter {
   to: string;
+  /** Where an answer goes, if not to the address it's sent from. */
+  replyTo?: string;
   subject: string;
   paragraphs: string[];
   /** A button, with its address also written out for mail apps that show plain text. */
@@ -98,6 +101,7 @@ export function smtpSender(
       await transport.sendMail({
         from: { name: account.fromName, address: account.fromAddress },
         to: { name: "", address: letter.to },
+        ...(letter.replyTo ? { replyTo: { name: "", address: letter.replyTo } } : {}),
         subject: oneLine(letter.subject, 250),
         ...letterBody(letter),
         xMailer: false,
@@ -177,6 +181,8 @@ export function startMail(options: {
   siteName: () => string;
   log: Logger;
   sender?: SendMail;
+  /** Writes a notice to a member. */
+  memberLetter: (mail: MemberMail) => Letter;
 }): Mailer {
   const { broker, log } = options;
   const post = options.sender ?? smtpSender({ log });
@@ -191,6 +197,16 @@ export function startMail(options: {
     if (!stopped && (!problem || !("password" in account) || letter.to === account.notifyTo))
       broker.recordMail(problem);
     return problem;
+  };
+  // Notices to members go one at a time, each to one person.
+  const tellMembers = async () => {
+    if (!broker.mailAccount(options.secret)) return;
+    for (const mail of broker.members.takeMail()) {
+      const problem = await send(options.memberLetter(mail));
+      if (stopped) return;
+      if (!problem) broker.members.sentMail(mail.id);
+      else log.warn("Couldn't email a member; it's tried again later", { why: problem });
+    }
   };
   const flushNow = async () => {
     const waiting = broker.takeOwnerMail();
@@ -215,7 +231,9 @@ export function startMail(options: {
     if (problem) log.warn("Couldn't email the owner; it's tried again later", { why: problem });
   };
   const flush = () => {
-    busy ??= flushNow()
+    busy ??= tellMembers()
+      .catch((err: unknown) => log.error("Emailing members failed", errorFields(err)))
+      .then(() => (stopped ? undefined : flushNow()))
       .catch((err: unknown) => log.error("Sending email failed", errorFields(err)))
       .finally(() => {
         busy = undefined;

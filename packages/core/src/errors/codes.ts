@@ -109,7 +109,7 @@ export const errorCodes = {
     fix: "Check its address, then save it yourself to start it again.",
   },
   "CF-MAIL001": {
-    message: "Email can't be set up: {reason}.",
+    message: "Email can't be changed: {reason}.",
     fix: "Correct it and try again.",
   },
   "CF-MAIL002": {
@@ -169,6 +169,42 @@ export const errorCodes = {
   "CF-QRY001": {
     message: "The field `{field}` on {type} can't be filtered or sorted because it isn't indexed.",
     fix: "Add `indexed: true` to the field in contentflurry.config.ts.",
+  },
+  "CF-MEM001": {
+    message: "That code isn't right.",
+    fix: "Check the latest email we sent you, and type the code again.",
+  },
+  "CF-MEM002": {
+    message: "That code has stopped working.",
+    fix: "Ask for a new one. Each code works once, for a few minutes, in the browser that asked for it.",
+  },
+  "CF-MEM003": {
+    message: "Too many codes were asked for.",
+    fix: "Please wait {wait}, then try again. The last code we sent may still work.",
+  },
+  "CF-MEM004": {
+    message: "This account can't be used to sign in.",
+    fix: "Write to the site if you think that's a mistake.",
+  },
+  "CF-MEM005": {
+    message: "This request for help is no longer open.",
+    fix: "Go to the sign-in page and ask for a code to see where things stand.",
+  },
+  "CF-MEM006": {
+    message: "This site doesn't have member accounts.",
+    fix: "Someone who manages the site can turn them on under People → Members.",
+  },
+  "CF-MEM007": {
+    message: "You're not signed in.",
+    fix: "Sign in, then try again.",
+  },
+  "CF-MEM008": {
+    message: "Please confirm it's you first.",
+    fix: "Use your passkey or a new code, then try again.",
+  },
+  "CF-MEM009": {
+    message: "That can't be done: {reason}.",
+    fix: "Nothing was changed.",
   },
   "CF-MED001": {
     message: "{filename} is not a supported image.",

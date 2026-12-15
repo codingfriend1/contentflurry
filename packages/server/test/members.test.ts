@@ -1,0 +1,528 @@
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createLoginLink, ownerPrincipal } from "@contentflurry/admin";
+import { createLogger, type MemberMailKind, readEnv } from "@contentflurry/core";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { SoftAuthenticator } from "../../admin/test/soft-authenticator.ts";
+import { createSite } from "../src/index.ts";
+import { type Letter, letterBody } from "../src/mail.ts";
+import { memberLetter } from "../src/member-letters.ts";
+import { safeReturn } from "../src/member-pages.ts";
+import { memberCss } from "../src/member-styles.ts";
+
+const origin = "http://localhost";
+const sam = "sam@example.com";
+let site: Awaited<ReturnType<typeof createSite>>;
+let letters: Letter[];
+let failing: string | null;
+const owner = ownerPrincipal;
+
+beforeEach(async () => {
+  // Before the site starts, so everything in it follows the same clock.
+  vi.useFakeTimers({ toFake: ["Date"] });
+  letters = [];
+  failing = null;
+  const dir = mkdtempSync(join(tmpdir(), "cf-member-pages-"));
+  writeFileSync(join(dir, "contentflurry.config.ts"), "export default {};\n");
+  site = await createSite(
+    dir,
+    readEnv({ CONTENTFLURRY_DATA_DIR: join(dir, "data") }),
+    createLogger({ sink: () => {} }),
+    {
+      noBackups: true,
+      sendMail: async (_account, letter) => {
+        if (!failing) letters.push(letter);
+        return failing;
+      },
+    },
+  );
+  site.broker.principal(owner);
+  site.broker.saveMail(owner, site.secret, {
+    host: "smtp.example.com",
+    port: 465,
+    password: "pw",
+    fromAddress: "site@example.com",
+    topics: ["access"],
+  });
+  site.broker.members.saveSettings(owner, {
+    join: "anyone",
+    helpAddress: "help@example.com",
+    waitDays: 3,
+  });
+});
+afterEach(() => {
+  vi.useRealTimers();
+  site.close();
+});
+
+/** A browser: keeps its cookies, sends where its forms come from, and follows redirects when asked. */
+class Visitor {
+  cookies = new Map<string, string>();
+  async send(path: string, init: RequestInit = {}) {
+    const res = await site.app.request(path, {
+      ...init,
+      headers: {
+        host: "localhost",
+        cookie: [...this.cookies].map(([k, v]) => `${k}=${v}`).join("; "),
+        ...(init.headers ?? {}),
+      },
+    });
+    for (const set of res.headers.getSetCookie()) {
+      const [, name, value] = /^([^=]+)=([^;]*)/.exec(set) ?? [];
+      if (/max-age=0/i.test(set)) this.cookies.delete(name ?? "");
+      else this.cookies.set(name ?? "", value ?? "");
+    }
+    return res;
+  }
+  get = (path: string) => this.send(path);
+  text = async (path: string) => (await this.get(path)).text();
+  async post(path: string, fields: Record<string, string> = {}, from: string | null = origin) {
+    return this.send(path, {
+      method: "POST",
+      body: new URLSearchParams(fields),
+      headers: from === null ? {} : { origin: from },
+    });
+  }
+  /** Fill in the form on `page` that posts to `action`. */
+  async submit(page: string, action: string, fields: Record<string, string> = {}) {
+    const text = await this.text(page);
+    const form = [...text.matchAll(/<form[^>]*action="([^"]+)"[^>]*>([\s\S]*?)<\/form>/g)].find(
+      (m) => m[1] === action,
+    );
+    if (!form) throw new Error(`No form for ${action} on ${page}: ${text.slice(-1500)}`);
+    const filled = Object.fromEntries(
+      [...(form[2] ?? "").matchAll(/type="hidden" name="([^"]+)" value="([^"]*)"/g)].map((m) => [
+        m[1],
+        m[2]?.replaceAll("&amp;", "&") ?? "",
+      ]),
+    );
+    return this.post(action, { ...filled, ...fields });
+  }
+  async signIn(email = sam, next = "/account") {
+    const asked = await this.post("/account/code", { email, next });
+    expect(asked.headers.get("location")).toBe("/account/code");
+    return this.post("/account/code/check", { code: lastCode() });
+  }
+  csrf = async (page = "/account") =>
+    /name="_csrf" value="([^"]+)"/.exec(await this.text(page))?.[1] ?? "";
+  async addPasskey(key: SoftAuthenticator) {
+    const _csrf = await this.csrf();
+    const { options } = await (
+      await this.post("/account/passkey/register/options", { _csrf })
+    ).json();
+    return this.post("/account/passkey/register", {
+      _csrf,
+      name: "My phone",
+      credential: JSON.stringify(key.create(options)),
+    });
+  }
+  async usePasskey(key: SoftAuthenticator, purpose = "signin", next = "/account") {
+    const { options } = await (await this.post(`/account/passkey/${purpose}/options`)).json();
+    return this.post(`/account/passkey/${purpose}`, {
+      next,
+      credential: JSON.stringify(key.get(options)),
+    });
+  }
+}
+const lastCode = () =>
+  /code is (\d{8})/.exec(letters.at(-1)?.paragraphs.join(" ") ?? "")?.[1] ?? "";
+const settle = (subject: RegExp) =>
+  vi.waitFor(() => expect(letters.map((l) => l.subject).join()).toMatch(subject));
+const later = (minutes: number) => vi.setSystemTime(Date.now() + minutes * 60_000);
+
+describe("signing in", () => {
+  it("offers a code and a passkey to everyone, and says the same to everyone", async () => {
+    const page = await new Visitor().text("/account/sign-in");
+    expect(page).toContain("Email me a code");
+    expect(page).toContain("Use a passkey");
+    const known = new Visitor();
+    await known.signIn();
+    later(2);
+    const answers = [];
+    for (const email of [sam, "nobody@example.com"]) {
+      const v = new Visitor();
+      const res = await v.post("/account/code", { email });
+      answers.push([res.status, (await v.text("/account/code")).replaceAll(email, "X")]);
+    }
+    expect(answers[0]).toEqual(answers[1]);
+  });
+
+  it("signs in with the code from the email, offers a passkey once, and goes where they were going", async () => {
+    const v = new Visitor();
+    const res = await v.signIn(sam, "/news?page=2");
+    expect(res.headers.get("location")).toBe("/account/passkey?welcome&next=%2Fnews%3Fpage%3D2");
+    expect(await v.text("/account/passkey?welcome&next=%2Fnews%3Fpage%3D2")).toMatch(
+      /href="\/news\?page=2">Skip for now/,
+    );
+    expect(letters[0]).toMatchObject({ to: sam, replyTo: "help@example.com" });
+    expect(await v.text("/account")).toContain(sam);
+    expect(v.cookies.has("cf_member_code")).toBe(false);
+  });
+
+  it("only works in the browser that asked, and never over a form from another site", async () => {
+    const v = new Visitor();
+    await v.post("/account/code", { email: sam });
+    const thief = new Visitor();
+    expect(
+      (await thief.post("/account/code/check", { code: lastCode() })).headers.get("location"),
+    ).toBe("/account/sign-in");
+    for (const from of ["https://evil.example", "null", null])
+      expect((await v.post("/account/code/check", { code: lastCode() }, from)).status).toBe(403);
+    const wrong = await v.post("/account/code/check", { code: "1" });
+    expect(wrong.status).toBe(422);
+    expect(await wrong.text()).toContain('aria-invalid="true"');
+  });
+
+  it("says when the email couldn't be sent", async () => {
+    failing = "refused";
+    const res = await new Visitor().post("/account/code", { email: sam });
+    expect(res.status).toBe(422);
+    expect(await res.text()).toContain("The email couldn");
+  });
+
+  it("goes only to pages on this site", () => {
+    for (const bad of [
+      "//evil.example",
+      "https://evil.example",
+      "/\\evil",
+      "x",
+      "/account/sign-out",
+      "/a b",
+      undefined,
+    ])
+      expect(safeReturn(bad)).toBe("/account");
+    expect(safeReturn("/private?x=1")).toBe("/private?x=1");
+  });
+
+  it("isn't there at all while members are off", async () => {
+    site.broker.members.turnOff(owner);
+    for (const path of ["/account", "/account/sign-in", "/account/style.css"])
+      expect((await new Visitor().get(path)).status).toBe(404);
+    expect((await new Visitor().post("/account/code", { email: sam })).status).toBe(404);
+  });
+
+  it("never opens the admin, and can't be framed, stored or reached by scripts", async () => {
+    const v = new Visitor();
+    const res = await v.signIn();
+    const cookie = res.headers.getSetCookie().find((s) => s.startsWith("cf_member=")) ?? "";
+    expect(cookie).toMatch(/HttpOnly/);
+    expect(cookie).toMatch(/SameSite=Lax/);
+    v.cookies.set("cf_session", v.cookies.get("cf_member") ?? "");
+    expect((await v.get("/admin")).status).not.toBe(200);
+    const { headers } = await v.get("/account");
+    expect(headers.get("cache-control")).toBe("no-store");
+    expect(headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
+    expect(headers.get("content-security-policy")).not.toContain("unsafe");
+  });
+});
+
+describe("their account", () => {
+  it("adds a passkey, signs in with it, and turns codes off and on", async () => {
+    const v = new Visitor();
+    await v.signIn();
+    const key = new SoftAuthenticator();
+    expect(await (await v.addPasskey(key)).json()).toEqual({ next: "/account?done=passkey" });
+    expect((await v.submit("/account/codes", "/account/codes")).headers.get("location")).toBe(
+      "/account?done=codes-off",
+    );
+    const other = new Visitor();
+    expect(await (await other.usePasskey(key, "signin", "/news")).json()).toEqual({
+      next: "/news",
+    });
+    expect(await other.text("/account")).toContain('Codes by email <span class="state">Off');
+    // The last passkey stays while codes are off.
+    const id = encodeURIComponent(
+      site.broker.members.passkeys({
+        id: site.broker.members.list(owner).members[0]?.id ?? "",
+      })[0]?.id ?? "",
+    );
+    const removed = await other.submit(
+      `/account/passkey/remove?id=${id}`,
+      "/account/passkey/remove",
+    );
+    expect(removed.status).toBe(422);
+    await other.submit("/account/codes", "/account/codes");
+    expect(
+      (await other.submit(`/account/passkey/remove?id=${id}`, "/account/passkey/remove")).status,
+    ).toBe(303);
+    const stranger = await new Visitor().usePasskey(new SoftAuthenticator());
+    expect(stranger.status).toBe(401);
+  });
+
+  it("asks them to confirm before a change, then brings them back to it", async () => {
+    const v = new Visitor();
+    await v.signIn();
+    later(11);
+    for (const path of [
+      "/account/email",
+      "/account/codes",
+      "/account/delete",
+      "/account/data",
+      "/account/passkey",
+    ])
+      expect((await v.get(path)).headers.get("location")).toBe(
+        `/account/confirm?next=${encodeURIComponent(path)}`,
+      );
+    const _csrf = await v.csrf();
+    expect((await v.post("/account/delete", { _csrf })).headers.get("location")).toContain(
+      "/account/confirm",
+    );
+    await v.submit("/account/confirm?next=%2Faccount%2Femail", "/account/confirm");
+    const ok = await v.post("/account/code/check", { code: lastCode() });
+    expect(ok.headers.get("location")).toBe("/account/email");
+    expect((await v.get("/account/email")).status).toBe(200);
+  });
+
+  it("confirms with a passkey too", async () => {
+    const v = new Visitor();
+    await v.signIn();
+    const key = new SoftAuthenticator();
+    await v.addPasskey(key);
+    later(11);
+    expect(await (await v.usePasskey(key, "confirm", "/account/delete")).json()).toEqual({
+      next: "/account/delete",
+    });
+    expect((await v.get("/account/delete")).status).toBe(200);
+  });
+
+  it("moves to a new address with a code sent there, and tells the old one", async () => {
+    const v = new Visitor();
+    await v.signIn();
+    await v.submit("/account/email", "/account/email", { email: "new@example.com" });
+    expect(letters.at(-1)?.to).toBe("new@example.com");
+    const res = await v.post("/account/code/check", { code: lastCode() });
+    expect(res.headers.get("location")).toBe("/account?done=address");
+    await settle(/new email address/);
+    expect(letters.at(-1)?.to).toBe(sam);
+    expect(await v.text("/account")).toContain("new@example.com");
+  });
+
+  it("refuses a form without its token", async () => {
+    const v = new Visitor();
+    await v.signIn();
+    for (const path of ["/account/delete", "/account/codes", "/account/sign-out", "/account/data"])
+      expect((await v.post(path, { _csrf: "nope" })).status).toBe(403);
+    expect((await v.get("/account")).status).toBe(200);
+  });
+
+  it("downloads their data, signs out, and deletes the account", async () => {
+    const v = new Visitor();
+    await v.signIn();
+    const file = await v.submit("/account/data", "/account/data");
+    expect(file.headers.get("content-disposition")).toContain("my-account.json");
+    expect((await file.json()).account.email).toBe(sam);
+    expect((await v.submit("/account", "/account/sign-out")).headers.get("location")).toBe("/");
+    expect((await v.get("/account")).headers.get("location")).toBe(
+      "/account/sign-in?next=%2Faccount",
+    );
+    later(2);
+    await v.signIn();
+    const gone = await v.submit("/account/delete", "/account/delete");
+    expect(await gone.text()).toContain("Your account is deleted");
+    expect(v.cookies.has("cf_member")).toBe(false);
+    expect(site.broker.members.list(owner).total).toBe(0);
+  });
+});
+
+describe("a lost passkey", () => {
+  it("looks the same on screen, and the email's button asks for help", async () => {
+    const v = new Visitor();
+    await v.signIn();
+    await v.addPasskey(new SoftAuthenticator());
+    await v.submit("/account/codes", "/account/codes");
+    await settle(/codes are off/);
+    later(2);
+    const lost = new Visitor();
+    await lost.post("/account/code", { email: sam });
+    expect(await lost.text("/account/code")).toContain("Type in the code from it");
+    const letter = letters.findLast((l) => l.link?.label === "I lost my passkey");
+    expect(letter?.paragraphs.join(" ")).not.toMatch(/\d{8}/);
+    const link = new URL(letter?.link?.url ?? "");
+    const path = link.pathname + link.search;
+    const id = link.searchParams.get("m") ?? "";
+    const help = () => site.broker.members.member(owner, id).help;
+    expect(await lost.text(path)).toContain("we wait 3 days");
+    expect(help()).toBeNull();
+    expect((await lost.get(path.replace(/t=./, "t=x"))).status).toBe(410);
+    expect(await (await lost.submit(path, "/account/help")).text()).toContain(
+      "We got your request",
+    );
+    expect(help()).not.toBeNull();
+    // The real owner, still signed in somewhere, sees it and stops it.
+    expect(await v.text("/account")).toContain("Someone asked for help getting in");
+    await v.submit("/account", "/account/help/stop");
+    expect(help()).toBeNull();
+    later(25 * 60);
+    expect((await lost.get(path)).status).toBe(410);
+  });
+});
+
+describe("emails and looks", () => {
+  it("has words for every kind of email", () => {
+    const kinds: MemberMailKind[] = [
+      "code",
+      "confirm",
+      "newAddress",
+      "addressTaken",
+      "noAccount",
+      "banned",
+      "help",
+      "added",
+      "passkeyAdded",
+      "passkeyRemoved",
+      "passkeysRemovedByStaff",
+      "addressChanged",
+      "codesOff",
+      "codesOn",
+      "helpAsked",
+      "helpCancelled",
+      "helpAccepted",
+      "helpRefused",
+      "signedOutByStaff",
+      "bannedNow",
+      "unbanned",
+      "deleted",
+      "deletedByStaff",
+    ];
+    for (const kind of kinds) {
+      const letter = memberLetter(
+        {
+          id: 1,
+          attempts: 0,
+          to: sam,
+          kind,
+          data: {
+            code: "12345678",
+            memberId: "m",
+            newAddress: "n@example.com",
+            readyAt: "2026-01-04T00:00:00.000Z",
+          },
+        } as never,
+        {
+          name: "Garden",
+          url: origin,
+          waitDays: 3,
+          helpUrl: (id) => `${origin}/account/help?m=${id}`,
+        },
+      );
+      const body = JSON.stringify(letterBody(letter));
+      expect(`${letter.subject} ${body}`).toContain("Garden");
+      expect(body).not.toMatch(/undefined|Invalid Date/);
+    }
+  });
+
+  it("takes only colors and fonts from the theme", () => {
+    const css = memberCss(
+      ":root { --cf-color-text: #111; --measure: 4rem; --cf-font-ui: Arial; } input { display: none }",
+      ":root{--cf-color-accent:#00f}\n",
+    );
+    expect(css).toMatch(/^:root\{--cf-color-text: #111;--cf-font-ui: Arial;\}/);
+    expect(css).toContain("--cf-color-accent:#00f");
+    expect(css).not.toContain("display: none");
+    expect(css).not.toContain("--measure");
+  });
+});
+
+describe("managing members in the admin", () => {
+  /** Someone signed in to the admin: the owner, or a person with only the roles given. */
+  const staff = async (roles?: Parameters<typeof site.broker.createInvite>[1]["roles"]) => {
+    const v = new Visitor();
+    if (roles) {
+      const token = site.broker.createInvite(owner, { name: "Ana", roles, groups: [] });
+      const res = await v.post(`/admin/invite/${token}`, { name: "Ana" });
+      expect(res.headers.get("location")).toBe("/admin/account?welcome=1");
+    } else {
+      const link = new URL(createLoginLink(site.secret, origin));
+      await v.get(link.pathname + link.search);
+    }
+    return v;
+  };
+  /** Emails waiting for the next round of sending. */
+  const told = () => site.broker.members.takeMail().map((m) => m.kind);
+  const memberId = () => site.broker.members.list(owner).members[0]?.id ?? "";
+
+  it("turns members on and changes how they work", async () => {
+    site.broker.members.turnOff(owner);
+    const v = await staff();
+    expect(await v.text("/admin/members")).toContain("Turn on members");
+    const bad = await v.submit("/admin/members", "/admin/members/settings", {
+      join: "added",
+      wait: "7",
+      help: "nope",
+    });
+    expect(bad.status).toBe(422);
+    expect(await bad.text()).toContain("isn't an email address".replaceAll("'", "&#39;"));
+    await v.submit("/admin/members", "/admin/members/settings", {
+      join: "added",
+      wait: "7",
+      help: "",
+    });
+    expect(site.broker.members.settings()).toEqual({ join: "added", waitDays: 7, helpAddress: "" });
+    expect(await v.text("/admin/members")).toContain("No members yet");
+  });
+
+  it("adds, finds, bans and deletes a member", async () => {
+    const v = await staff();
+    await v.submit("/admin/members/add", "/admin/members/add", { email: "Kim@example.com" });
+    expect(told()).toEqual(["added"]);
+    const twice = await v.submit("/admin/members/add", "/admin/members/add", {
+      email: "kim@example.com",
+    });
+    expect(await twice.text()).toContain("already a member");
+    expect(await v.text("/admin/members?q=kim")).toContain("kim@example.com");
+    expect(await v.text("/admin/members?q=zoe")).toContain("Nobody matches");
+    const at = `/admin/members/${memberId()}`;
+    await v.submit(at, `${at}/ban`);
+    expect(await v.text("/admin/members?show=banned")).toContain("kim@example.com");
+    await v.submit(at, `${at}/unban`);
+    expect((await (await v.submit(at, `${at}/data`)).json()).account.email).toBe("kim@example.com");
+    await v.submit(at, `${at}/delete`);
+    expect(site.broker.members.list(owner).total).toBe(0);
+    expect((await v.get(at)).status).toBe(404);
+  });
+
+  it("shows a request for help, and lets them back in only after the wait", async () => {
+    const sams = new Visitor();
+    await sams.signIn();
+    await sams.addPasskey(new SoftAuthenticator());
+    await sams.submit("/account/codes", "/account/codes");
+    const id = memberId();
+    site.broker.members.askForHelp(id);
+    const at = `/admin/members/${id}`;
+    const v = await staff();
+    expect(await v.text("/admin")).toContain("A member needs");
+    const waiting = await v.text(at);
+    expect(waiting).toContain("Waiting to be let back in");
+    expect(waiting).not.toContain(`${at}/accept`);
+    later(3 * 1440 + 1);
+    const again = await staff();
+    await again.submit(at, `${at}/accept`);
+    expect(site.broker.members.member(owner, id)).toMatchObject({ codes: true, help: null });
+    expect(told()).toContain("helpAccepted");
+  });
+
+  it("can be someone's whole job, and stays closed to everyone else", async () => {
+    await new Visitor().signIn();
+    const at = `/admin/members/${memberId()}`;
+    const editor = await staff(["editor"]);
+    expect(await editor.text("/admin")).not.toContain("/admin/members");
+    for (const path of ["/admin/members", "/admin/members/add", at])
+      expect((await editor.get(path)).status).toBe(403);
+
+    const role = site.broker.saveRole(owner, {
+      name: "Account manager",
+      permissions: ["members:manage"],
+    } as never);
+    const manager = await staff([role as never]);
+    const home = await manager.text("/admin");
+    expect(home).toContain('href="/admin/members"');
+    expect(home).not.toContain('href="/admin/people"');
+    expect(await manager.text("/admin/members")).not.toContain("/admin/members/settings");
+    expect((await manager.get("/admin/people")).status).toBe(403);
+    await manager.submit(at, `${at}/signout`);
+    expect(told()).toEqual(["signedOutByStaff"]);
+    const csrf = await manager.csrf("/admin/members/add");
+    expect((await manager.post("/admin/members/off", { _csrf: csrf })).status).toBe(403);
+  });
+});

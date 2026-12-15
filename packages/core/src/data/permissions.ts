@@ -42,12 +42,13 @@ export interface Principal {
 
 /**
  * What a custom role may contain: per content type, reading drafts, writing, publishing and
- * deleting (their own, also those shared with them, or everyone's) of each named type, plus images, redirects and raw HTML. Managing people,
- * plugins, themes, Claude, settings, backups and the activity log stay with the owner and admins,
- * so a custom role can never grant its way to more power.
+ * deleting (their own, also those shared with them, or everyone's) of each named type, plus images,
+ * redirects, raw HTML and looking after members (accounts on the public site, which can't open the
+ * admin). Managing people, plugins, themes, Claude, settings, backups and the activity log stay with
+ * the owner and admins, so a custom role can never grant its way to more power.
  */
 export function isCustomRolePermission(perm: Permission, types: readonly string[]): boolean {
-  if (["media:read", "media:write", "redirects:write", "content:rawHtml"].includes(perm)) return true;
+  if (["media:read", "media:write", "redirects:write", "content:rawHtml", "members:manage"].includes(perm)) return true;
   const [area, verb, target, ...rest] = perm.split(":");
   if (area !== "content" || rest.length || !verb || !target) return false;
   if (!["read", "readDrafts", "write", "publish", "delete"].includes(verb)) return false;

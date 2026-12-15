@@ -174,7 +174,7 @@ h2 { font-size:1.02rem; margin:0 0 .75rem; }
 .badge { display:inline-flex; align-items:center; gap:.35rem; font-size:.78rem; font-weight:600; padding:.1rem .6rem; border-radius:999px; background:var(--soft); color:var(--muted); }
 .badge::before { content:""; width:6px; height:6px; border-radius:50%; background:currentColor; }
 .badge.published { background:var(--ok-soft); color:var(--ok); }
-.badge.published_with_changes { background:var(--warn-soft); color:var(--warn); }
+.badge.published_with_changes, .badge.waiting { background:var(--warn-soft); color:var(--warn); }
 .badge.draft, .badge.archived { background:var(--soft); color:var(--muted); }
 .grid { display:grid; grid-template-columns: minmax(0,1fr) 20rem; gap:1rem; align-items:start; }
 @media (max-width: 60rem) { .grid { grid-template-columns: 1fr; } }
@@ -800,6 +800,7 @@ label.spaced { display:block; margin-top:.9rem; }
 .nowrap { white-space:nowrap; }
 .card-head { display:flex; flex-wrap:wrap; gap:.6rem 1rem; align-items:center; justify-content:space-between; margin-bottom:.9rem; }
 .card-head h2 { margin:0; }
+@media (max-width:640px) { .member-rows .seen { display:none; } }
 .person-head { align-items:center; justify-content:flex-start; }
 .person-head .lede { display:flex; flex-wrap:wrap; gap:.3rem .5rem; align-items:center; margin-top:.35rem; }
 .person-head .badge { background:var(--card); }

@@ -22,6 +22,13 @@ const messages: Record<string, string> = {
   "errors-cleared": "Errors cleared",
   theme: "Theme switched",
   "person-erased": "Their data was erased",
+  memberadded: "Added. We're emailing them",
+  memberdeleted: "Account deleted",
+  banned: "Banned, and signed out everywhere",
+  unbanned: "They can sign in again",
+  helpstarted: "Started. We're emailing them",
+  helpaccepted: "They can sign in with codes again",
+  helprefused: "Refused. We're emailing them",
   erased: "Theme settings erased",
   reset: "Back to the theme's defaults. Publish to use them on your site.",
 };

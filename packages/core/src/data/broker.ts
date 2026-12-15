@@ -50,6 +50,7 @@ import {
   type OwnerMail,
   sealPassword,
 } from "./mail.ts";
+import { type MemberHost, Members } from "./members.ts";
 import { type ApiKey, endedKeyDays, keyIdPrefix, keyPrefix, maxKeyDays, type NewApiKey } from "./api-keys.ts";
 import { forgiven, ftsQuery, matchEnd, matchStart, slips, textOf, wordsOf } from "../content/search.ts";
 import { agentSwitches, confirmMinutes,
@@ -493,6 +494,27 @@ export class Broker {
         for (const type of this.roleTypes()) add.run(type, this.now());
       });
     }
+  }
+
+  /** Visitors with an account on the public site. */
+  readonly members = new Members(this.memberHost());
+
+  // Functions, because the database isn't set yet when this runs.
+  private memberHost(): MemberHost {
+    const db = () => this.db;
+    return {
+      get db() {
+        return db();
+      },
+      now: () => this.now(),
+      tx: (fn) => this.tx(fn),
+      require: (p, permission, action) => this.require(p, permission, action),
+      confirmed: (p, action) => this.confirmed(p, action),
+      audit: (p, action, target, summary) => this.audit(p, action, target, summary),
+      record: (event) => this.recordSecurity(event),
+      tellOwner: (message) => void this.tellOwner("access", message),
+      mailIsOn: () => this.readMail() !== null,
+    };
   }
 
   /** Called after a change to live content commits, with the cache tags it invalidates. */
@@ -1505,6 +1527,7 @@ export class Broker {
   /** Turn email off: the account and everything waiting are deleted. */
   removeMail(p: Principal): void {
     this.peopleManaging(p, "turn email off");
+    if (this.members.settings()) throw new ContentFlurryError("CF-MAIL001", { reason: "members sign in with codes sent by email. Turn members off first" });
     this.tx(() => {
       this.db.exec("DELETE FROM mail_settings; DELETE FROM mail_waiting");
       this.audit(p, "mail.remove", "mail", "Turned email off");
@@ -2534,7 +2557,7 @@ export class Broker {
     const old = new Date(Date.parse(now) - endedKeyDays * 86_400_000).toISOString();
     const keys = this.db.prepare("SELECT principal_id FROM api_keys WHERE expires_at <= ?").all(old) as { principal_id: string }[];
     this.tx(() => endKeys(this.db, keys.map((k) => k.principal_id), now));
-    return Number(sessions) + Number(invites) + keys.length;
+    return Number(sessions) + Number(invites) + keys.length + this.members.prune();
   }
 
   /** Sign out this one browser. */
@@ -3595,7 +3618,7 @@ export class Broker {
         delete: reach("delete", type),
         rules: this.typeRules(them, type),
       })),
-      also: ["media:write", "redirects:write", "content:rawHtml"].filter((perm) => can(them, perm)),
+      also: ["media:write", "redirects:write", "content:rawHtml", "members:manage"].filter((perm) => can(them, perm)),
     };
   }
 

@@ -373,4 +373,67 @@ export const migrations: readonly string[] = [
   );
   CREATE VIRTUAL TABLE search_words USING fts5vocab(search, row);
   `,
+  // Members: visitors with an account on the public site, apart from the people who run it. Codes
+  // and sign-ins are stored as hashes. `member_mail` holds notices until they've been sent.
+  `
+  CREATE TABLE member_settings (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    join_by TEXT NOT NULL,
+    help_address TEXT NOT NULL,
+    wait_days INTEGER NOT NULL
+  );
+  CREATE TABLE members (
+    id TEXT PRIMARY KEY,
+    email TEXT NOT NULL UNIQUE,
+    codes INTEGER NOT NULL DEFAULT 1,
+    added_at TEXT NOT NULL,
+    joined_at TEXT,
+    banned_at TEXT
+  );
+  CREATE TABLE member_passkeys (
+    id TEXT PRIMARY KEY,
+    member_id TEXT NOT NULL,
+    public_key TEXT NOT NULL,
+    counter INTEGER NOT NULL,
+    transports TEXT NOT NULL,
+    name TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    last_used_at TEXT
+  );
+  CREATE INDEX member_passkeys_of ON member_passkeys (member_id);
+  CREATE TABLE member_sessions (
+    id TEXT PRIMARY KEY,
+    member_id TEXT NOT NULL,
+    device TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    last_seen_at TEXT NOT NULL,
+    verified_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL
+  );
+  CREATE INDEX member_sessions_of ON member_sessions (member_id);
+  CREATE TABLE member_codes (
+    id TEXT PRIMARY KEY,
+    purpose TEXT NOT NULL,
+    email TEXT NOT NULL,
+    member_id TEXT,
+    code TEXT NOT NULL,
+    tries INTEGER NOT NULL,
+    expires_at TEXT NOT NULL
+  );
+  CREATE TABLE member_help (
+    member_id TEXT PRIMARY KEY,
+    asked_at TEXT NOT NULL,
+    ready_at TEXT NOT NULL,
+    by_member INTEGER NOT NULL
+  );
+  CREATE TABLE member_mail (
+    id TEXT PRIMARY KEY,
+    email TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    data TEXT NOT NULL,
+    at TEXT NOT NULL,
+    attempts INTEGER NOT NULL,
+    next_at TEXT NOT NULL
+  );
+  `,
 ];

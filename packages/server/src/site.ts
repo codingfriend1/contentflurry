@@ -19,6 +19,7 @@ import {
   keepErrors,
   type Logger,
   loadConfig,
+  type MemberMail,
   openDatabase,
   type Principal,
   problemFor,
@@ -34,6 +35,9 @@ import { logActivity, logRequests } from "./access-log.ts";
 import { apiProblem, siteApi } from "./api.ts";
 import { developerPage, handleErrors, mayShowDetails, sendProblem } from "./errors.ts";
 import { type Mailer, type SendMail, startMail } from "./mail.ts";
+import { memberLetter } from "./member-letters.ts";
+import { helpLink, memberPages } from "./member-pages.ts";
+import { memberCss } from "./member-styles.ts";
 import { SitePlugins } from "./plugin-versions.ts";
 import { SiteThemes } from "./themes.ts";
 import { startWebhooks } from "./webhooks.ts";
@@ -228,6 +232,17 @@ export async function createSite(
       ? undefined
       : startWebhooks({ broker, secret, siteUrl: publicUrl, log });
   const siteUrl = () => (publicUrl ?? `http://localhost:${env.port}`).replace(/\/+$/, "");
+  const siteName = () => renderer.siteInfo().title || new URL(siteUrl()).host;
+  const letterTo = (notice: MemberMail) => {
+    const settings = broker.members.settings();
+    return memberLetter(notice, {
+      name: siteName(),
+      url: siteUrl(),
+      replyTo: settings?.helpAddress ?? "",
+      waitDays: settings?.waitDays ?? 0,
+      helpUrl: (id) => helpLink(secret, siteUrl(), id),
+    });
+  };
   const mail: Mailer | undefined =
     options.staticSite || options.noMail
       ? undefined
@@ -235,10 +250,18 @@ export async function createSite(
           broker,
           secret,
           siteUrl,
-          siteName: () => renderer.siteInfo().title || new URL(siteUrl()).host,
+          siteName,
+          memberLetter: letterTo,
           log,
           ...(options.sendMail ? { sender: options.sendMail } : {}),
         });
+  const chosenDesign = () => {
+    const design = broker.query(designPrincipal, "design", { limit: 1 })[0];
+    return designCss(
+      { ...design?.data, options: themeSettingsFor(design?.data, renderer.themeId) },
+      renderer.options,
+    );
+  };
   const app = new Hono();
   logRequests(app, log);
   const showErrors = Boolean(options.showErrors) && !env.publicUrl?.startsWith("https:");
@@ -310,6 +333,17 @@ export async function createSite(
     },
     publicUrl,
   });
+  if (mail)
+    memberPages(app, {
+      broker,
+      secret,
+      publicUrl,
+      siteName,
+      css: () => memberCss(renderer.css, chosenDesign()),
+      send: (letter) => mail.send(letter),
+      letter: letterTo,
+      flush: () => void mail.flush(),
+    });
   app.route("/api/v1", siteApi({ broker, publicUrl }));
   // Plugin routes: forms on the site post here. Only same-site posts, small bodies and a few a minute
   // per visitor; the plugin gets the form fields and nothing about the visitor.
@@ -365,20 +399,12 @@ export async function createSite(
     }),
   );
   // The owner's design settings, as CSS variables that override the theme's defaults.
-  app.get("/_theme/tokens.css", (c) => {
-    const design = broker.query(designPrincipal, "design", { limit: 1 })[0];
-    return c.body(
-      designCss(
-        { ...design?.data, options: themeSettingsFor(design?.data, renderer.themeId) },
-        renderer.options,
-      ),
-      200,
-      {
-        "Content-Type": "text/css; charset=utf-8",
-        "Cache-Control": "no-cache",
-      },
-    );
-  });
+  app.get("/_theme/tokens.css", (c) =>
+    c.body(chosenDesign(), 200, {
+      "Content-Type": "text/css; charset=utf-8",
+      "Cache-Control": "no-cache",
+    }),
+  );
   app.get("/_theme/fonts/:name", (c) => {
     const font = renderer.font(c.req.param("name"));
     if (!font) return c.notFound();

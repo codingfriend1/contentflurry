@@ -86,6 +86,24 @@ export {
   type OwnerMail,
   oneLine,
 } from "./data/mail.ts";
+export {
+  codeLength,
+  codeMinutes,
+  helpWaitChoices,
+  type Member,
+  type MemberDevice,
+  type MemberExport,
+  type MemberMail,
+  type MemberMailKind,
+  type MemberSession,
+  type MemberSettings,
+  Members,
+  memberConfirmMinutes,
+  memberPrefix,
+  memberSessionDays,
+  unjoinedDays,
+  type WaitingMemberMail,
+} from "./data/members.ts";
 export type { BuiltInRole, Decision, Permission, Principal, Role } from "./data/permissions.ts";
 export {
   agentDefaults,
