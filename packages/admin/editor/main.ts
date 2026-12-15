@@ -4,7 +4,6 @@ import { fitsEditor } from "./fits.ts";
 import { normalizeDoc } from "./normalize.ts";
 import { attachSlashMenu, slashItems } from "./slash.ts";
 import "./autosave.ts";
-import "./menu.ts";
 
 // Turns each rich text box on the edit page into a visual editor. Without this script (or for a
 // document the editor can't hold exactly), the Markdown box keeps working as before.

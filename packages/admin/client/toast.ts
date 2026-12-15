@@ -1,0 +1,46 @@
+// A short confirmation that fades, instead of a page that silently reloads. The server adds
+// ?done=<what> to the address it sends you back to; this shows it once and tidies the address.
+const messages: Record<string, string> = {
+  saved: "Draft saved",
+  published: "Published",
+  unpublished: "Unpublished",
+  scheduled: "Scheduled",
+  unscheduled: "Schedule cancelled",
+  discarded: "Changes discarded",
+  restored: "Version restored",
+  trashed: "Moved to trash",
+  updated: "Saved",
+  invited: "Invite link created",
+  role: "Role changed",
+  removed: "Removed",
+  backup: "Backup made",
+};
+
+export const toast = (text: string, kind: "ok" | "error" = "ok") => {
+  let stack = document.querySelector<HTMLElement>(".toasts");
+  if (!stack) {
+    stack = Object.assign(document.createElement("div"), { className: "toasts" });
+    stack.setAttribute("role", "status");
+    stack.setAttribute("aria-live", "polite");
+    document.body.append(stack);
+  }
+  const item = Object.assign(document.createElement("div"), {
+    className: `toast ${kind}`,
+    textContent: text,
+  });
+  stack.append(item);
+  setTimeout(() => {
+    item.classList.add("leaving");
+    item.addEventListener("animationend", () => item.remove(), { once: true });
+  }, 2600);
+};
+
+export const showDone = () => {
+  const url = new URL(location.href);
+  const done = url.searchParams.get("done");
+  if (!done) return;
+  url.searchParams.delete("done");
+  history.replaceState(history.state, "", url);
+  const text = messages[done];
+  if (text) toast(text);
+};

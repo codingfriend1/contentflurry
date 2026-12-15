@@ -37,6 +37,7 @@ import { adminCss } from "./styles.ts";
 
 // Built by scripts/build-editor.ts and committed, so the admin needs no build step to run.
 const editorJs = readFileSync(new URL("../assets/editor.js", import.meta.url), "utf8");
+const adminJs = readFileSync(new URL("../assets/admin.js", import.meta.url), "utf8");
 const passkeyJs = readFileSync(new URL("../assets/passkey.js", import.meta.url), "utf8");
 
 // shortcut: a small server-rendered admin with plain forms, English only. The React admin (D-009)
@@ -153,6 +154,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>${title} · ContentFlurry</title>
     <link rel="stylesheet" href="/admin/admin.css" />
+    ${chrome ? html`<script src="/admin/admin.js" defer></script>` : ""}
     ${script ? html`<script src="/admin/${script === "passkey" ? "passkey" : "editor"}.js" defer></script>` : ""}
   </head>
   <body>
@@ -164,6 +166,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       <input type="checkbox" id="nav-toggle" class="nav-toggle" aria-label="Menu" />
       <label for="nav-toggle" class="hamburger" aria-hidden="true"><span class="burger"></span></label>
       <label for="nav-toggle" class="nav-backdrop" aria-hidden="true"></label>
+      <button type="button" class="palette-open" data-palette hidden aria-label="Search (Command K)"><svg viewBox="0 0 24 24" class="icon" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>Search</span><kbd>⌘K</kbd></button>
       <nav aria-label="Admin">
         ${areas().map(
           (a) =>
@@ -190,7 +193,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
 </html>`,
       status as 200,
       {
-        "Content-Security-Policy": `default-src 'none'; style-src 'self'; img-src 'self' https: data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'${frames ? "; frame-src 'self' https:" : ""}${script ? "; script-src 'self'; connect-src 'self'" : ""}`,
+        "Content-Security-Policy": `default-src 'none'; style-src 'self'; img-src 'self' https: data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'${frames ? "; frame-src 'self' https:" : ""}${script || chrome ? "; script-src 'self'; connect-src 'self'" : ""}`,
         "Cache-Control": "no-store",
         "Referrer-Policy": "same-origin",
         "X-Content-Type-Options": "nosniff",
@@ -362,8 +365,8 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   };
 
   const hidden = (c: Context) => html`<input type="hidden" name="_csrf" value="${csrf(c)}" />`;
-  const button = (c: Context, action: string, text: string, kind = "") =>
-    html`<form method="post" action="${action}" class="inline">${hidden(c)}<button class="${kind}">${text}</button></form>`;
+  const button = (c: Context, action: string, text: string, kind = "", confirm = "") =>
+    html`<form method="post" action="${action}" class="inline">${hidden(c)}<button class="${kind}" ${confirm ? html`data-confirm="${confirm}"` : ""}>${text}</button></form>`;
 
   const fail = (c: Context, err: unknown) => {
     if (!isContentFlurryError(err)) throw err;
@@ -385,6 +388,14 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   );
   app.get("/admin/editor.js", (c) =>
     c.body(editorJs, 200, {
+      "Content-Type": "text/javascript; charset=utf-8",
+      "Cache-Control": "no-cache",
+      "X-Content-Type-Options": "nosniff",
+    }),
+  );
+
+  app.get("/admin/admin.js", (c) =>
+    c.body(adminJs, 200, {
       "Content-Type": "text/javascript; charset=utf-8",
       "Cache-Control": "no-cache",
       "X-Content-Type-Options": "nosniff",
@@ -810,19 +821,20 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
             <p class="lede">${counts[""] === 1 ? `1 ${singular(type).toLowerCase()}` : `${counts[""]} ${plural(type).toLowerCase()}`}${counts.draft ? ` · ${counts.draft} draft${counts.draft === 1 ? "" : "s"}` : ""}${counts.scheduled ? ` · ${counts.scheduled} scheduled` : ""}</p></div>
             <a class="button primary" href="/admin/new/${type}">${icon("Add")}New ${singular(type).toLowerCase()}</a>
           </div>
-          <form method="get" class="toolbar" role="search" aria-label="Find ${plural(type).toLowerCase()}">
+          <form method="get" class="toolbar" role="search" data-instant aria-label="Find ${plural(type).toLowerCase()}">
             <label class="search">${icon("Search")}<span class="visually-hidden">Search</span><input type="search" name="q" value="${q}" placeholder="Search ${plural(type).toLowerCase()}" /></label>
             <input type="hidden" name="status" value="${status}" />
             <label class="sort"><span class="visually-hidden">Sort</span><select name="sort">${sorts.map(([v, l]) => html`<option value="${v}" ${v === sort ? "selected" : ""}>${l}</option>`)}</select></label>
-            <button>Apply</button>
+            <button class="apply">Apply</button>
             ${filtered || sort !== "updated" ? html`<a class="clear" href="/admin/content/${type}">Clear</a>` : ""}
           </form>
+          <div data-results>
           <nav class="chips" aria-label="Show">
             ${statuses
               .filter(([v]) => !v || counts[v] || v === status)
               .map(
                 ([v, l]) =>
-                  html`<a href="${link({ status: v, shown: step })}" ${v === status ? html`aria-current="true"` : ""}>${l} <b>${counts[v]}</b></a>`,
+                  html`<a data-swap href="${link({ status: v, shown: step })}" ${v === status ? html`aria-current="true"` : ""}>${l} <b>${counts[v]}</b></a>`,
               )}
           </nav>
           ${
@@ -834,12 +846,13 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
                     <tbody>${docs.map((d, i) => row(d, scheduled.has(d.id), i + 1))}</tbody>
                   </table>
                   <div class="bulk">
+                    <span class="bulk-count" aria-hidden="true"></span>
                     <label>With selected <select name="action">
                       <option value="publish">Publish</option>
                       <option value="unpublish">Unpublish</option>
                       <option value="trash">Move to trash</option>
                     </select></label>
-                    <button>Continue…</button>
+                    <button class="primary" data-confirm="Apply this to the selected items?" data-bulk>Apply</button>
                     <span class="muted" role="status">${total === 1 ? "1 item" : `${total} items`}${docs.length < total ? `, showing ${docs.length}` : ""}</span>
                   </div>
                 </form>`
@@ -847,9 +860,10 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           }
           ${
             docs.length < total && shown < 1000
-              ? html`<p class="pager"><a class="button" href="${link({ shown: shown + step })}#n${docs.length + 1}">Load ${Math.min(step, total - docs.length)} more</a></p>`
+              ? html`<p class="pager"><a class="button" data-swap href="${link({ shown: shown + step })}#n${docs.length + 1}">Load ${Math.min(step, total - docs.length)} more</a></p>`
               : ""
-          }`,
+          }
+          </div>`,
       );
     } catch (err) {
       return fail(c, err);
@@ -1064,6 +1078,38 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     }
   });
 
+  // The command palette's search: actions you can take and documents whose title matches.
+  app.get("/admin/find.json", (c) => {
+    const q = (c.req.query("q") ?? "").trim().slice(0, 100);
+    const actions = contentTypes()
+      .filter(([t]) => can(me(), `content:write:${t}`))
+      .map(([t]) => ({
+        label: `New ${singular(t)}`,
+        url: `/admin/new/${t}`,
+        group: "Create",
+      }));
+    const docs: { label: string; hint: string; url: string; group: string }[] = [];
+    if (q)
+      for (const [t, d] of contentTypes()) {
+        if (!can(me(), `content:read:${t}`)) continue;
+        try {
+          for (const doc of broker.browse(me(), t, { search: q, pageSize: 5 }).docs) {
+            const title = String(doc.data[d.title ?? "title"] ?? doc.slug ?? label(t));
+            docs.push({
+              label: title || "Untitled",
+              hint: label(t),
+              url: `/admin/edit/${doc.id}`,
+              group: "Content",
+            });
+          }
+        } catch {
+          // A type this person can't browse is left out.
+        }
+        if (docs.length >= 12) break;
+      }
+    return json(c, { actions, docs });
+  });
+
   const formData = (c: Context) =>
     c.get("body" as never) as Record<string, string | string[] | File>;
 
@@ -1082,7 +1128,9 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           })
         : broker.createDraft(me(), type, data, { message: "Created in the admin" });
       if (body._then === "publish") broker.publish(me(), doc.id);
-      return c.redirect(`/admin/edit/${doc.id}`);
+      return c.redirect(
+        `/admin/edit/${doc.id}?done=${body._then === "publish" ? "published" : "saved"}`,
+      );
     } catch (err) {
       return fail(c, err);
     }
@@ -1112,34 +1160,34 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     }
   });
 
-  const action = (path: string, run: (id: string, c: Context) => unknown) =>
+  const action = (path: string, done: string, run: (id: string, c: Context) => unknown) =>
     app.post(path, (c) => {
       const id = c.req.param("id") as string;
       try {
         run(id, c);
-        return c.redirect(`/admin/edit/${id}`);
+        return c.redirect(`/admin/edit/${id}?done=${done}`);
       } catch (err) {
         return fail(c, err);
       }
     });
-  action("/admin/publish/:id", (id) => broker.publish(me(), id));
-  action("/admin/unpublish/:id", (id) => broker.unpublish(me(), id));
+  action("/admin/publish/:id", "published", (id) => broker.publish(me(), id));
+  action("/admin/unpublish/:id", "unpublished", (id) => broker.unpublish(me(), id));
   // The time comes from a datetime-local field, which has no time zone: it's the owner's local
   // time, and the site runs on the owner's computer.
-  action("/admin/schedule/:id", (id, c) => {
+  action("/admin/schedule/:id", "scheduled", (id, c) => {
     const at = formData(c).publish_at;
     broker.schedulePublish(me(), id, new Date(typeof at === "string" ? at : ""));
   });
-  action("/admin/unschedule/:id", (id) => broker.cancelSchedule(me(), id));
-  action("/admin/discard/:id", (id) => broker.discardDraft(me(), id));
-  action("/admin/restore/:id/:version", (id, c) =>
+  action("/admin/unschedule/:id", "unscheduled", (id) => broker.cancelSchedule(me(), id));
+  action("/admin/discard/:id", "discarded", (id) => broker.discardDraft(me(), id));
+  action("/admin/restore/:id/:version", "restored", (id, c) =>
     broker.restoreVersion(me(), id, c.req.param("version") as string),
   );
   app.post("/admin/trash/:id", (c) => {
     try {
       const doc = broker.get(me(), c.req.param("id"), { draft: true });
       broker.trash(me(), doc.id);
-      return c.redirect(`/admin/content/${doc.type}`);
+      return c.redirect(`/admin/content/${doc.type}?done=trashed`);
     } catch (err) {
       return fail(c, err);
     }
@@ -1566,12 +1614,13 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           <button class="primary">Upload</button>
         </form>
         ${noAlt ? html`<p class="notice">${noAlt === 1 ? "1 image has" : `${noAlt} images have`} no description for readers who can't see it. <a href="/admin/media?missing=alt">Show them</a></p>` : ""}
-        <form method="get" class="filters card" role="search" aria-label="Find images">
-          <label>Search <input type="search" name="q" value="${q}" placeholder="File name, description or caption" /></label>
-          <label class="inline"><input type="checkbox" name="missing" value="alt" ${missing ? "checked" : ""} /> Only without a description</label>
-          <button>Apply</button>
-          ${q || missing ? html`<a href="/admin/media">Clear</a>` : ""}
+        <form method="get" action="/admin/media" class="toolbar" role="search" data-instant aria-label="Find images">
+          <label class="search"><svg viewBox="0 0 24 24" class="icon" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="visually-hidden">Search</span><input type="search" name="q" value="${q}" placeholder="Search by name, description or caption" /></label>
+          <label class="toggle"><input type="checkbox" name="missing" value="alt" ${missing ? "checked" : ""} /> Only without a description</label>
+          <button class="apply">Apply</button>
+          ${q || missing ? html`<a class="clear" href="/admin/media">Clear</a>` : ""}
         </form>
+        <div data-results>
         <p class="muted" role="status">${total === 1 ? "1 image" : `${total} images`}${items.length < total ? `, showing ${items.length}` : ""}</p>
         <ul class="media-grid">
           ${items.map(
@@ -1582,7 +1631,8 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
             </a></li>`,
           )}
         </ul>
-        ${items.length < total ? html`<p class="pager"><a class="button" href="/admin/media?${more.toString()}#m${items.length + 1}">Load ${Math.min(60, total - items.length)} more</a></p>` : ""}`,
+        ${items.length < total ? html`<p class="pager"><a class="button" data-swap href="/admin/media?${more.toString()}#m${items.length + 1}">Load ${Math.min(60, total - items.length)} more</a></p>` : ""}
+        </div>`,
     );
   });
 
@@ -1697,9 +1747,9 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
                 ${list.map(
                   (b) => html`<li>
                     <span><strong>${when(b.createdAt)}</strong> · ${reasons[b.reason]}<br /><span class="muted">${b.documents} documents, ${b.mediaFiles} files, ${(b.bytes / 1_048_576).toFixed(1)} MB</span></span>
-                    <form method="post" action="/admin/backups/restore" class="inline">${hidden(c)}
+                    <form method="post" action="/admin/backups/restore" class="inline" data-confirm="Replace your whole site with the backup from ${when(b.createdAt)}? Your site as it is now is backed up first, so you can undo this." data-confirm-action="Restore this backup" data-danger>${hidden(c)}
                       <input type="hidden" name="name" value="${b.name}" />
-                      <label><input type="checkbox" name="confirm" value="yes" required /> Replace my site with this backup</label>
+                      <label><input type="checkbox" name="confirm" value="yes" required data-confirm-box /> Replace my site with this backup</label>
                       <button>Restore</button>
                     </form>
                   </li>`,
@@ -1884,8 +1934,8 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       const roles = (["admin", "editor", "author", "contributor", "viewer"] as Role[]).filter(
         (r) => r !== "admin" || isOwner,
       );
-      const roleSelect = (name: string, current?: Role) =>
-        html`<select name="${name}">${roles.map((r) => html`<option value="${r}" ${r === current ? "selected" : ""}>${label(r)}</option>`)}</select>`;
+      const roleSelect = (name: string, current?: Role, auto = false) =>
+        html`<select name="${name}" ${auto ? "data-autosubmit" : ""}>${roles.map((r) => html`<option value="${r}" ${r === current ? "selected" : ""}>${label(r)}</option>`)}</select>`;
       return page(
         c,
         "People",
@@ -1938,10 +1988,10 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
                     locked
                       ? ""
                       : html`<div class="row-actions">
-                        ${self || p.role === "owner" ? "" : html`<form method="post" action="/admin/people/${p.id}/role">${hidden(c)}${roleSelect("role", p.role)} <button>Change role</button></form>`}
+                        ${self || p.role === "owner" ? "" : html`<form method="post" action="/admin/people/${p.id}/role">${hidden(c)}${roleSelect("role", p.role, true)} <button data-autosubmit-button>Change role</button></form>`}
                         ${self ? "" : button(c, `/admin/people/${p.id}/link`, "New sign-in link")}
                         ${p.sessions.length ? button(c, `/admin/people/${p.id}/signout`, "Sign out everywhere") : ""}
-                        ${self || p.role === "owner" ? "" : button(c, `/admin/people/${p.id}/remove`, "Remove", "danger")}
+                        ${self || p.role === "owner" ? "" : button(c, `/admin/people/${p.id}/remove`, "Remove", "danger", "Remove this person? They're signed out and can't sign in again. What they wrote stays.")}
                       </div>`
                   }
                 </li>`;
@@ -1991,7 +2041,8 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         default:
           return c.notFound();
       }
-      return c.redirect("/admin/people", 303);
+      const done = { role: "role", remove: "removed" }[c.req.param("action")];
+      return c.redirect(`/admin/people${done ? `?done=${done}` : ""}`, 303);
     } catch (err) {
       return fail(c, err);
     }
@@ -2125,9 +2176,9 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
                         </form>`
                       : ""
                 }
-                ${doc.draftVersionId && doc.publishedVersionId ? button(c, `/admin/discard/${doc.id}`, "Discard changes") : ""}
+                ${doc.draftVersionId && doc.publishedVersionId ? button(c, `/admin/discard/${doc.id}`, "Discard changes", "", "Throw away the changes you haven't published? The live page stays as it is.") : ""}
                 ${doc.publishedVersionId ? button(c, `/admin/unpublish/${doc.id}`, "Unpublish") : ""}
-                ${button(c, `/admin/trash/${doc.id}`, "Move to trash", "danger")}
+                ${button(c, `/admin/trash/${doc.id}`, "Move to trash", "danger", "Move this to the trash? It comes off the site, and you can restore it from the trash.")}
               </div>
               <details class="history-group"><summary>History (${history.length})</summary>
               <ol class="history">
@@ -2181,8 +2232,8 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     const field = ([n, f]: [string, FieldDef]) => fieldInput(n, f, value(n), visual, true);
     const slug = typeof value("slug") === "string" ? String(value("slug")) : "";
     const path = def.route && slug ? def.route.replace(":slug", slug) : null;
-    const act = (action: string, text: string, kind = "") =>
-      html`<button formaction="${action}" formnovalidate class="${kind}">${text}</button>`;
+    const act = (action: string, text: string, kind = "", confirm = "") =>
+      html`<button formaction="${action}" formnovalidate class="${kind}" ${confirm ? html`data-confirm="${confirm}"` : ""}>${text}</button>`;
     const section = (heading: string, body: unknown) =>
       html`<section class="settings-section"><h3>${heading}</h3>${body}</section>`;
     const titleField = titleName ? def.fields[titleName] : undefined;
@@ -2272,9 +2323,9 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
               ${section(
                 "More",
                 html`<div class="stack">
-                  ${doc.draftVersionId && doc.publishedVersionId ? act(`/admin/discard/${doc.id}`, "Discard unpublished changes") : ""}
+                  ${doc.draftVersionId && doc.publishedVersionId ? act(`/admin/discard/${doc.id}`, "Discard unpublished changes", "", "Throw away the changes you haven't published? The live page stays as it is.") : ""}
                   ${doc.publishedVersionId ? act(`/admin/unpublish/${doc.id}`, "Unpublish") : ""}
-                  ${act(`/admin/trash/${doc.id}`, "Move to trash", "danger")}
+                  ${act(`/admin/trash/${doc.id}`, "Move to trash", "danger", "Move this to the trash? It comes off the site, and you can restore it from the trash.")}
                 </div>`,
               )}
               ${section(
@@ -2636,7 +2687,7 @@ const statusLabel = (s: string) =>
   ({
     draft: "Draft",
     published: "Live",
-    published_with_changes: "Live, with unpublished changes",
+    published_with_changes: "Live, with changes",
     archived: "Unpublished",
   })[s] ?? s;
 const who = (id: string) =>

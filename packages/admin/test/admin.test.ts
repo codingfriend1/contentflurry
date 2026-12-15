@@ -581,6 +581,24 @@ describe("admin", () => {
     );
   });
 
+  it("finds screens' content for the command palette, only when signed in", async () => {
+    broker.createDraft(ownerPrincipal, "post", {
+      title: "Palette findable",
+      slug: "palette-findable",
+    });
+    const res = await app.request("/admin/find.json?q=findable", { headers: { cookie } });
+    expect(res.status).toBe(200);
+    const data = (await res.json()) as {
+      actions: { label: string }[];
+      docs: { label: string; url: string }[];
+    };
+    expect(data.actions.map((a) => a.label)).toContain("New post");
+    expect(data.docs[0]).toMatchObject({ label: "Palette findable" });
+    expect(data.docs[0]?.url).toMatch(/^\/admin\/edit\//);
+    const anon = await app.request("/admin/find.json?q=findable");
+    expect(anon.status).not.toBe(200);
+  });
+
   it("offers the visual editor, accepts its document, and keeps Markdown as an option", async () => {
     const d = broker.createDraft(ownerPrincipal, "post", { title: "Visual", slug: "visual" });
     const res = await app.request(`/admin/edit/${d.id}`, { headers: { cookie } });
@@ -592,7 +610,7 @@ describe("admin", () => {
     expect(js.headers.get("content-type")).toContain("javascript");
 
     const markdown = await app.request(`/admin/edit/${d.id}?markdown`, { headers: { cookie } });
-    expect(markdown.headers.get("content-security-policy")).not.toContain("script-src");
+    expect(await markdown.clone().text()).not.toContain("/admin/editor.js");
     expect(await markdown.text()).not.toContain("data-rich-json");
 
     const body = {
@@ -643,7 +661,8 @@ describe("admin", () => {
       slug: "hello",
       body: "Some **bold** text",
     });
-    const id = created.headers.get("location")?.split("/").pop() ?? "";
+    const id = created.headers.get("location")?.split("?")[0]?.split("/").pop() ?? "";
+    expect(created.headers.get("location")).toContain("?done=saved");
     const doc = broker.get(ownerPrincipal, id, { draft: true });
     expect(doc.data.body).toMatchObject({ type: "doc" });
     const edit = await get(`/admin/edit/${id}`);
