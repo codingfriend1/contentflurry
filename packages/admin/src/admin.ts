@@ -461,6 +461,15 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           href: "/admin/singleton/site",
           blurb: "Name, description and other site-wide details.",
         },
+        ...(can(me(), "redirects:write") && can(me(), "content:publish:site")
+          ? [
+              {
+                label: "Addresses",
+                href: "/admin/addresses",
+                blurb: "Where posts, categories and tags live, like /blog or /articles.",
+              },
+            ]
+          : []),
         ...(options.sendMail
           ? [
               {
@@ -2750,6 +2759,62 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     }
   });
 
+  // Where each kind of page lives. One box per kind, with a real address under it.
+  const addressesPage = (c: Context, sent: Record<string, unknown> = {}, problem?: unknown) => {
+    const moved = c.req.query("moved");
+    const rows = broker.addresses(me()).map(({ type, prefix }) => {
+      const value = typeof sent[type] === "string" ? String(sent[type]) : prefix;
+      const example =
+        broker.query(me(), type, { limit: 1 })[0]?.slug ??
+        `my-${singular(type).replace(/ /g, "-")}`;
+      return html`<div class="field">
+        <label for="at-${type}">${plural(type)}</label>
+        <input id="at-${type}" name="${type}" value="${value}" maxlength="60" autocapitalize="none" autocomplete="off" spellcheck="false" aria-describedby="now-${type}" />
+        <small id="now-${type}" class="muted">Now: <code>/${prefix ? `${prefix}/` : ""}${example}</code></small>
+      </div>`;
+    });
+    return page(
+      c,
+      "Addresses",
+      html`<div class="page-head"><div><h1>Addresses</h1>
+        <p class="lede">Choose the word that comes first in each kind of address. Pages are always at the top, like <code>/about</code>.</p></div></div>
+        ${moved !== undefined ? html`<p class="notice" role="status">Saved. ${Number(moved) ? `${countOf(Number(moved), "page")} moved, and the old addresses redirect.` : ""}</p>` : ""}
+        ${problem ? html`<section class="card error" role="alert">${isContentFlurryError(problem) ? html`<h2>${problem.message}</h2><p>${problem.fix}</p>` : "That didn't work. Try again."}</section>` : ""}
+        <section class="card"><form method="post" action="/admin/addresses">
+          ${hidden(c)}
+          ${rows}
+          <p class="muted">Leave one empty to put it at the top too. Everything moves as soon as you save, and old addresses redirect, so links and search results keep working.</p>
+          <button class="primary">Save addresses</button>
+        </form></section>`,
+      problem ? 400 : 200,
+    );
+  };
+  app.get("/admin/addresses", (c) => {
+    try {
+      return addressesPage(c);
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+  app.post("/admin/addresses", (c) => {
+    const body = formData(c);
+    const wanted = Object.fromEntries(
+      broker
+        .addresses(me())
+        .flatMap(({ type }) =>
+          typeof body[type] === "string" ? [[type, String(body[type])]] : [],
+        ),
+    );
+    try {
+      const { moved } = broker.setAddresses(me(), wanted);
+      return c.redirect(`/admin/addresses?moved=${moved}`, 303);
+    } catch (err) {
+      if (isContentFlurryError(err) && err.code.startsWith("CF-RED"))
+        return addressesPage(c, body, err);
+      return fail(c, err);
+    }
+  });
+
   const importForm = (c: Context, url = "") => html`<section class="card">
       <form method="post" action="/admin/import">
         ${hidden(c)}
@@ -2757,7 +2822,8 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         <input id="url" name="url" type="url" required placeholder="https://example.com" value="${url}" />
         <label class="check"><input type="checkbox" name="publish" value="1" checked /> Publish what's published on the old site</label>
         <p class="muted">Copies posts, pages, categories, tags, images and the site title through WordPress's public API.
-          Old addresses keep working: they redirect to the new ones. Running it again only adds what's new.
+          A new site keeps your old addresses, like /articles/my-post. Any that change redirect to the new ones.
+          Running it again only adds what's new.
           It can take a minute for a large site.</p>
         <button class="primary">Import</button>
       </form>
@@ -3526,14 +3592,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       .roleTypes()
       .map((t) => [t, broker.types[t]] as const)
       .filter((e): e is readonly [string, NonNullable<(typeof e)[1]>] => Boolean(e[1]))
-      .map(
-        ([t]) =>
-          [
-            t,
-            ({ navigation: "Menus", person: "Author profiles" } as Record<string, string>)[t] ??
-              plural(t),
-          ] as const,
-      );
+      .map(([t]) => [t, t === "navigation" ? "Menus" : plural(t)] as const);
   const levelOf = (perms: readonly string[], verb: string, type: string) =>
     perms.includes(`content:${verb}:*`) || perms.includes(`content:${verb}:${type}`)
       ? "all"
@@ -5033,7 +5092,7 @@ ${accessPreview("What they'll be able to do", start)}
                 : html`<p class="muted">They haven't written anything here.</p>`
             }
             ${work.images ? html`<p class="muted">They uploaded ${work.images} image${work.images === 1 ? "" : "s"}. With the first choice, the ones nothing else uses are deleted too.</p>` : ""}
-            <p class="muted"><strong>Not covered:</strong> their name where someone typed it into a page, such as a byline or author profile, and backups made before today. Edit those pages yourself. Old automatic backups are removed over about five weeks; delete ones you made by hand. Restoring an older backup erases them again.</p>
+            <p class="muted"><strong>Not covered:</strong> their name where someone typed it into a page, such as a byline or an author's page under Content, and backups made before today. Edit those pages yourself. Old automatic backups are removed over about five weeks; delete ones you made by hand. Restoring an older backup erases them again.</p>
             <label class="check"><input type="checkbox" name="confirm" value="yes" required /> I understand this can't be undone</label>
             <p><button class="danger">Erase for good</button></p>
           </form>`,
@@ -5898,9 +5957,11 @@ ${accessPreview("What they'll be able to do", start)}
           .map(({ o }) => o);
         // An empty list is a dead end, so say where its choices come from instead.
         if (!options.length) {
-          const what = (
-            { person: ["author profiles", "an author profile"] } as Record<string, [string, string]>
-          )[field.to] ?? [plural(field.to).toLowerCase(), `a ${singular(field.to)}`];
+          const one = singular(field.to);
+          const what = [
+            plural(field.to).toLowerCase(),
+            `${/^[aeiou]/.test(one) ? "an" : "a"} ${one}`,
+          ];
           return html`<div class="field"><span class="label">${field.label ?? label(name)}${field.required ? " *" : ""}</span>${
             field.many ? "" : html`<input type="hidden" name="${name}" value="" />`
           }<small class="muted">No ${what[0]} to pick from yet. ${
@@ -6021,10 +6082,10 @@ function slugify(text: string): string {
 }
 
 const plural = (s: string) => {
-  const one = label(s);
+  const one = label(s === "person" ? "author" : s);
   if (/[^aeiou]y$/.test(one)) return `${one.slice(0, -1)}ies`;
   if (/(s|x|ch|sh)$/.test(one)) return `${one}es`;
-  return one === "Person" ? "People" : `${one}s`;
+  return `${one}s`;
 };
 
 const label = (s: string) =>
@@ -6032,7 +6093,8 @@ const label = (s: string) =>
     .replace(/[_-]/g, " ")
     .replace(/^\w/, (m) => m.toUpperCase())
     .replace(/([a-z])([A-Z])/g, "$1 $2");
-const singular = (s: string) => label(s).toLowerCase();
+// "People" in the admin means who works on the site, so the built-in `person` type reads as an author.
+const singular = (s: string) => label(s === "person" ? "author" : s).toLowerCase();
 const statusLabel = (s: string) =>
   ({
     draft: "Draft",

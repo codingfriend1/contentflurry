@@ -439,4 +439,6 @@ export const migrations: readonly string[] = [
   // Who can open a page: everyone, or only members. Not part of a version, so restoring an old one
   // can't open a private page.
   "ALTER TABLE documents ADD COLUMN audience TEXT NOT NULL DEFAULT 'everyone';",
+  // Where the owner chose each kind of page to live, such as posts under `articles`.
+  "CREATE TABLE addresses (type TEXT PRIMARY KEY, prefix TEXT NOT NULL);",
 ];

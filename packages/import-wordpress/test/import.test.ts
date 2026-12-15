@@ -164,7 +164,7 @@ describe("WordPress import", () => {
     // Links and images in content point at the new site.
     const body = JSON.stringify(post?.data.body);
     expect(body).toContain('"href":"/about"');
-    expect(body).toContain('"href":"/blog/on-peace#top"');
+    expect(body).toContain('"href":"/articles/on-peace#top"');
     expect(body).toContain(`"src":"${cover.url}"`);
     expect(body).toMatch(/"src":"\/media\/[0-9a-f-]{36}\/extra\.png"/);
 
@@ -180,7 +180,7 @@ describe("WordPress import", () => {
     const cover = broker.media(owner, String(broker.bySlug(owner, "post", "on-grace")?.data.cover));
     expect(broker.resolvePath(owner, "/articles/on-grace/")).toEqual({
       kind: "redirect",
-      to: "/blog/on-grace",
+      to: "/articles/on-grace",
       status: 301,
     });
     expect(broker.resolvePath(owner, "/about/")).toEqual({
@@ -190,7 +190,7 @@ describe("WordPress import", () => {
     });
     expect(broker.resolvePath(owner, "/articles/category/faith/")).toEqual({
       kind: "redirect",
-      to: "/category/faith",
+      to: "/articles/category/faith",
       status: 301,
     });
     expect(broker.resolvePath(owner, "/wp-content/uploads/2024/01/coin-300x200.jpg")).toEqual({
@@ -210,6 +210,29 @@ describe("WordPress import", () => {
     // Images imported before aren't downloaded again.
     expect(requests.some((r) => r.endsWith("coin.jpg"))).toBe(false);
     expect(broker.query(owner, "post", { limit: 10 })).toHaveLength(3);
+  });
+
+  it("keeps the old site's addresses on a new site", async () => {
+    const report = await importWordPress(broker, owner, site, {
+      fetcher: fakeWordPress().fetcher,
+      publish: true,
+    });
+    expect(broker.resolvePath(owner, "/articles/on-grace").kind).toBe("document");
+    expect(broker.resolvePath(owner, "/articles/category/faith").kind).toBe("document");
+    expect(broker.resolvePath(owner, "/tag/hope").kind).toBe("document");
+    expect(report.notes.join()).toContain("Posts keep their addresses from the old site");
+  });
+
+  it("leaves the addresses alone on a site that has posts, or whose owner chose", async () => {
+    broker.createDraft(owner, "post", { title: "Mine", slug: "mine" });
+    broker.setAddresses(owner, { category: "subjects" });
+    await importWordPress(broker, owner, site, { fetcher: fakeWordPress().fetcher, publish: true });
+    expect(broker.resolvePath(owner, "/articles/on-grace/")).toMatchObject({
+      to: "/blog/on-grace",
+    });
+    expect(broker.resolvePath(owner, "/articles/category/faith/")).toMatchObject({
+      to: "/subjects/faith",
+    });
   });
 
   it("doesn't touch the owner's own page when an imported one wants its address", async () => {
@@ -274,7 +297,7 @@ describe("WordPress import", () => {
       {
         label: "Articles",
         children: [
-          { label: "On grace", url: "/blog/on-grace" },
+          { label: "On grace", url: "/articles/on-grace" },
           { label: "Gone", url: "/articles/missing/" },
         ],
       },

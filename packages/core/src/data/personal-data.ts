@@ -205,6 +205,8 @@ export const notPersonal: readonly string[] = [
   "mail_waiting.topic",
   "mail_waiting.path",
   "mail_waiting.at",
+  "addresses.type",
+  "addresses.prefix",
   "type_access.type",
   "type_access.choice",
   "type_access.agents",

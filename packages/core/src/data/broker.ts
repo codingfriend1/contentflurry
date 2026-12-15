@@ -436,6 +436,9 @@ export class Broker {
   private readonly keepVersions: number;
   /** How many days of activity are kept. */
   readonly keepActivityDays: number;
+  /** Where each kind of page lives unless the owner chose otherwise (see `addresses`). */
+  private readonly usualPrefixes = new Map<string, string>();
+  private prefixes: { version: number; chosen: Map<string, string> } | null = null;
   private readonly onActivity: ((entry: ActivityEntry) => void) | undefined;
   private readonly backupDir: string | undefined;
   private readonly errorLog: ErrorLog | undefined;
@@ -485,6 +488,16 @@ export class Broker {
     this.db = options.db;
     this.mediaDir = options.mediaDir;
     this.types = { ...builtInTypes, ...options.types };
+    for (const [type, def] of Object.entries(this.types)) {
+      const usual = def.kind === "collection" && type !== "page" ? prefixOf(def.route) : null;
+      if (usual === null) continue;
+      this.usualPrefixes.set(type, usual);
+      // Read through, so every part of the site follows the owner's choice as soon as it's made.
+      this.types[type] = Object.defineProperty({ ...def }, "route", {
+        enumerable: true,
+        get: () => routeUnder(this.chosenPrefixes().get(type) ?? usual),
+      });
+    }
     this.defaultLocale = options.defaultLocale ?? "en";
     this.clock = options.clock ?? (() => new Date());
     // Lists ask the same question as a single item, so they can't disagree about a condition.
@@ -1220,6 +1233,97 @@ export class Broker {
       )
       .run(JSON.stringify(widths), input.width || null, input.height || null, id);
     return this.mediaById(id);
+  }
+
+  // ---------- addresses ----------
+
+  /** Where each kind of page lives, e.g. posts under `blog`. Pages themselves are always at the top. */
+  addresses(p: Principal): { type: string; prefix: string; chosen: boolean }[] {
+    this.require(p, "redirects:write", "see where each kind of page lives");
+    const chosen = this.chosenPrefixes();
+    return [...this.usualPrefixes].map(([type, usual]) => ({
+      type,
+      prefix: chosen.get(type) ?? usual,
+      chosen: chosen.has(type),
+    }));
+  }
+
+  /**
+   * Change where kinds of pages live, e.g. posts from `blog` to `articles`. Live pages move at once
+   * and their old addresses redirect. An empty prefix puts them at the top, like pages.
+   */
+  setAddresses(p: Principal, prefixes: Record<string, string>): { moved: number } {
+    this.require(p, "redirects:write", "change where pages live");
+    this.require(p, "content:publish:site", "change the site's settings");
+    const changes: { type: string; prefix: string }[] = [];
+    for (const { type, prefix: now } of this.addresses(p)) {
+      if (prefixes[type] === undefined) continue;
+      const prefix = prefixes[type].trim().replace(/^\/+|\/+$/g, "").toLowerCase();
+      const reason = prefixProblem(prefix);
+      if (reason) throw new ContentFlurryError("CF-RED002", { prefix, reason });
+      if (prefix !== now) changes.push({ type, prefix });
+    }
+    const unknown = Object.keys(prefixes).find((type) => !this.usualPrefixes.has(type));
+    if (unknown) throw new ContentFlurryError("CF-DOC005", { type: unknown, known: [...this.usualPrefixes.keys()].join(", ") });
+    if (!changes.length) return { moved: 0 };
+    for (const { type } of changes) this.require(p, `content:publish:${type}`, `move every ${type}`);
+
+    const moves: { id: string; locale: string; from: string; to: string }[] = [];
+    this.tx(() => {
+      for (const { type, prefix } of changes) {
+        const live = this.db
+          .prepare("SELECT r.path, r.locale, r.document_id AS id FROM routes r JOIN documents d ON d.id = r.document_id WHERE d.type = ?")
+          .all(type) as { path: string; locale: string; id: string }[];
+        // The last part stays as it is: it's the published slug, whatever a draft says.
+        for (const { id, locale, path } of live) {
+          const to = `/${[prefix, path.slice(path.lastIndexOf("/") + 1)].filter(Boolean).join("/")}`;
+          moves.push({ id, locale, from: path, to });
+        }
+        this.db
+          .prepare("INSERT INTO addresses (type, prefix) VALUES (?, ?) ON CONFLICT (type) DO UPDATE SET prefix = excluded.prefix")
+          .run(type, prefix);
+      }
+      // All leave before any arrives, so two kinds can swap places.
+      const leave = this.db.prepare("DELETE FROM routes WHERE document_id = ?");
+      for (const m of moves) leave.run(m.id);
+      const taken = this.db.prepare("SELECT 1 FROM routes WHERE path = ? AND locale = ?");
+      const arrive = this.db.prepare("INSERT INTO routes (path, locale, document_id) VALUES (?, ?, ?)");
+      for (const m of moves) {
+        if (taken.get(m.to, m.locale)) throw new ContentFlurryError("CF-RED003", { path: m.to });
+        arrive.run(m.to, m.locale, m.id);
+      }
+      // Redirects stay one hop long, and none leads away from a live page.
+      const key = (path: string, locale: string) => `${locale} ${path}`;
+      const moved = new Map(moves.map((m) => [key(m.from, m.locale), m.to]));
+      const point = this.db.prepare("UPDATE redirects SET to_path = ? WHERE from_path = ? AND locale = ?");
+      const existing = this.db.prepare("SELECT from_path, to_path, locale FROM redirects").all() as { from_path: string; to_path: string; locale: string }[];
+      for (const r of existing) {
+        const to = moved.get(key(r.to_path, r.locale));
+        if (to) point.run(to, r.from_path, r.locale);
+      }
+      const add = this.db.prepare(
+        `INSERT INTO redirects (from_path, locale, to_path, status, source) VALUES (?, ?, ?, 301, 'auto')
+         ON CONFLICT (from_path, locale) DO UPDATE SET to_path = excluded.to_path, status = excluded.status`,
+      );
+      for (const m of moves) add.run(m.from, m.locale, m.to);
+      this.db.exec("DELETE FROM redirects WHERE EXISTS (SELECT 1 FROM routes r WHERE r.path = redirects.from_path AND r.locale = redirects.locale)");
+      for (const { type, prefix } of changes)
+        this.audit(p, "addresses.set", `type:${type}`, `Moved every ${type} to /${prefix}${prefix ? "/" : ""}…`);
+    });
+    this.prefixes = null;
+    // Any page can link to one that moved.
+    this.emitTags(["routes", "search", ...changes.map((c) => `type:${c.type}`), ...moves.map((m) => `doc:${m.id}`)]);
+    return { moved: moves.length };
+  }
+
+  /** The owner's choices, read again when another process (such as an import in a terminal) changed the database. */
+  private chosenPrefixes(): Map<string, string> {
+    const { data_version: version } = this.db.prepare("PRAGMA data_version").get() as { data_version: number };
+    if (this.prefixes?.version !== version) {
+      const rows = this.db.prepare("SELECT type, prefix FROM addresses").all() as { type: string; prefix: string }[];
+      this.prefixes = { version, chosen: new Map(rows.map((r) => [r.type, r.prefix])) };
+    }
+    return this.prefixes.chosen;
   }
 
   // ---------- redirects and imports ----------
@@ -3243,6 +3347,7 @@ export class Broker {
     const safety = this.backup(p, "before-restore");
     const pluginsBefore = new Set(this.activePluginVersions().map((v) => v.name));
     restoreBackup(this.db, this.backupDirs(), name);
+    this.prefixes = null;
     this.repeatErasures();
     this.settleOldMedia();
     this.db.exec("DELETE FROM search");
@@ -4752,6 +4857,25 @@ function conditionFields(rules: readonly RoleRule[], def: TypeDef | undefined): 
 
 function slugOf(def: TypeDef, data: Data): string | null {
   return def.fields.slug && typeof data.slug === "string" ? data.slug : null;
+}
+
+/** What comes before the slug in a pattern like `/blog/:slug`, or null when it's another shape. */
+function prefixOf(route: string | undefined): string | null {
+  return route?.match(/^\/(?:([^:]+)\/)?:slug$/) ? route.slice(1, -":slug".length).replace(/\/$/, "") : null;
+}
+
+const routeUnder = (prefix: string) => (prefix ? `/${prefix}/:slug` : "/:slug");
+
+/** First parts of an address the server answers itself. */
+const reservedPrefixes = ["admin", "account", "api", "feed", "media", "rss", "search"];
+
+/** What's wrong with a prefix, in a few words, or null. */
+export function prefixProblem(prefix: string): string | null {
+  if (!prefix) return null;
+  if (prefix.length > 60 || !/^[a-z0-9][a-z0-9_-]*(\/[a-z0-9][a-z0-9_-]*){0,2}$/.test(prefix))
+    return "use small letters, numbers and dashes, with at most three parts";
+  if (reservedPrefixes.includes(prefix.split("/")[0] as string)) return "ContentFlurry uses that address itself";
+  return null;
 }
 
 function buildPath(pattern: string, data: Data): string {

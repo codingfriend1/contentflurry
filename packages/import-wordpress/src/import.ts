@@ -8,6 +8,7 @@ import {
   type Logger,
   maxMediaBytes,
   type Principal,
+  prefixProblem,
 } from "@contentflurry/core";
 import { routeParams } from "@contentflurry/schema";
 import { createFetcher, type Fetcher } from "./fetch.ts";
@@ -192,6 +193,33 @@ export async function importWordPress(
     );
     return `${wanted}-${n}`;
   };
+  // A new site takes on the old one's addresses, so pages stay where people expect them. One that
+  // already has posts (or categories, or tags) of its own keeps the addresses it has.
+  const keep = (type: string, items: WpItem[], name: string) => {
+    const prefix = sharedPrefix(items.map((item) => oldPath(item.link)));
+    const now = broker.addresses(p).find((a) => a.type === type);
+    if (prefix === null || !now || now.chosen || now.prefix === prefix || prefixProblem(prefix))
+      return;
+    if (broker.query(p, type, { drafts: true, limit: 1 }).length) return;
+    try {
+      broker.setAddresses(p, { [type]: prefix });
+      notes.add(
+        `${name} keep their addresses from the old site, like /${prefix ? `${prefix}/` : ""}${slugOf(items[0] as WpItem)}.`,
+      );
+    } catch (err) {
+      if (!isContentFlurryError(err)) throw err;
+      notes.add(`${name} have new addresses, and the old ones redirect: ${err.message}`);
+    }
+  };
+  keep("post", posts, "Posts");
+  // A category inside another one has its parent's name in its address too.
+  keep(
+    "category",
+    categories.filter((c) => !c.parent),
+    "Categories",
+  );
+  keep("tag", tags, "Tags");
+
   const paths = new Map<string, string>();
   const keyOf = (path: string) => path.replace(/\/+$/, "") || "/";
   const plan: { type: string; item: WpItem; key: string; slug: string }[] = [
@@ -492,6 +520,19 @@ export async function importWordPress(
     redirects: report.redirects,
   });
   return report;
+}
+
+/** What comes before the last part in every one of these addresses, or null when they differ. */
+function sharedPrefix(paths: (string | null)[]): string | null {
+  const found = new Set(
+    paths.map((path) => {
+      const parts = path?.split("/").filter(Boolean) ?? [];
+      return parts.length ? parts.slice(0, -1).join("/") : null;
+    }),
+  );
+  const [prefix] = found;
+  // A site with one post, or a day's worth, can look as if its date were a prefix.
+  return found.size === 1 && prefix != null && !/^\d{4}(\/|$)/.test(prefix) ? prefix : null;
 }
 
 function slugOf(item: WpItem): string {

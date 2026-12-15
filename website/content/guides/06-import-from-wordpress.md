@@ -23,13 +23,19 @@ npx contentflurry import https://example.com --drafts
 - Images, in every size WordPress made, stored in your site.
 - Formatting, turned into structured content: headings, lists, quotes, tables, video embeds and footnotes.
 - Sound and video players, question-and-answer boxes, definition lists, and tables with merged cells or pictures. These are kept as **HTML blocks**. Files they play still load from the old site, so copy those before you switch it off.
-- Old addresses: each one redirects to the new address, including image addresses and links with a trailing slash. WordPress's feed and search addresses keep working too.
+- Old addresses. A new site takes on your old pattern, so posts at `/articles/my-post` stay at `/articles/my-post`. Anything that does move redirects, including image addresses and links with a trailing slash. WordPress's feed and search addresses keep working too.
 
-Scripts, forms and hidden elements are left out, and the import report lists anything it couldn't bring across. You can run the import again: items already imported are updated, not copied twice.
+Scripts, forms and hidden elements are left out, and the import report lists anything it couldn't bring across. You can run the import again: only what's new is added, and what's already here stays as it is.
 
 ## Check the result
 
 **Settings → Compare with old site** shows an old page and its new version side by side, so you can check them quickly.
+
+## Addresses
+
+The importer keeps your old pattern when your site has no posts of its own yet and all your old posts share one. If your old addresses had dates in them, posts go to `/blog/…` and the dated addresses redirect.
+
+To change it yourself, go to **Settings → Addresses** and type what comes first for posts, categories or tags, such as `articles`. Live pages move at once and their old addresses redirect.
 
 ## HTML blocks
 

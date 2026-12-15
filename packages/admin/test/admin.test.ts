@@ -533,7 +533,7 @@ describe("admin", () => {
 
   it("says where an empty list's choices come from", async () => {
     const empty = (await get("/admin/new/post")).text;
-    expect(empty).toContain("No author profiles to pick from yet.");
+    expect(empty).toContain("No authors to pick from yet.");
     expect(empty).toContain('href="/admin/new/person"');
     expect(empty).not.toContain('id="f-author"');
     broker.createDraft(ownerPrincipal, "person", { name: "Robin" });
@@ -1030,6 +1030,19 @@ describe("admin", () => {
     });
     expect(res.status).toBe(422);
     expect(await res.text()).toContain("Correct the fields listed above");
+  });
+  it("changes where posts live, and explains an address it can't use", async () => {
+    const hi = broker.createDraft(ownerPrincipal, "post", { title: "Hi", slug: "hi" });
+    broker.publish(ownerPrincipal, hi.id);
+    const page = await get("/admin/addresses");
+    expect(page.text).toContain("/blog/hi</code>");
+    expect(page.text).toContain('<label for="at-category">Categories</label>');
+    const send = (value: string) => post("/admin/addresses", { post: value });
+    const refused = await send("admin");
+    expect(refused.status).toBe(400);
+    expect(await refused.text()).toContain("ContentFlurry uses that address itself");
+    expect((await send("articles")).headers.get("location")).toBe("/admin/addresses?moved=1");
+    expect((await get("/admin/addresses")).text).toContain("/articles/hi</code>");
   });
   it("compares a page with the imported site's old address side by side", async () => {
     const empty = await get("/admin/compare");
