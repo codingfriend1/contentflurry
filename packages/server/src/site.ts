@@ -28,7 +28,13 @@ import {
   signedToken,
   themeSettingsFor,
 } from "@contentflurry/core";
-import { type LoadedPlugin, loadPlugin, PluginHost, pluginTypes } from "@contentflurry/plugins";
+import {
+  type LoadedPlugin,
+  loadPlugin,
+  type OutsideRequest,
+  PluginHost,
+  pluginTypes,
+} from "@contentflurry/plugins";
 import { originMarker, Renderer, type RenderResult, rssFeed, sitemap } from "@contentflurry/render";
 import { type Context, Hono } from "hono";
 import { getCookie } from "hono/cookie";
@@ -40,6 +46,7 @@ import { memberLetter } from "./member-letters.ts";
 import { helpLink, memberCookie, memberPages } from "./member-pages.ts";
 import { memberCss } from "./member-styles.ts";
 import { type Offsite, startOffsite } from "./offsite.ts";
+import { sendOutside } from "./outbound.ts";
 import { type PluginJobs, startPluginJobs } from "./plugin-jobs.ts";
 import { SitePlugins } from "./plugin-versions.ts";
 import { type PluginChange, watchPlugins } from "./plugin-watch.ts";
@@ -158,6 +165,10 @@ export interface SiteOptions {
   noConfirm?: boolean;
   /** Send no webhooks (for demo sandboxes, where a visitor could point them at anyone). */
   noWebhooks?: boolean;
+  /** Let plugins contact no other services (for demo sandboxes, where a visitor could call anyone). */
+  noPluginRequests?: boolean;
+  /** How plugins' requests go out, for tests. */
+  requestOutside?: OutsideRequest;
   /** Send no email, and don't offer to set it up (for demo sandboxes, where a visitor could email anyone). */
   noMail?: boolean;
   /** How backup storage is reached, for tests. */
@@ -261,11 +272,16 @@ export async function createSite(
   }
   // Plugin data (e.g. newsletter subscribers) stays away from AI agents unless the owner allows it.
   broker.setPluginTypes(pluginTypes(loaded));
+  const secret = ensureSecret(dataDir, env.secret);
   const plugins = new PluginHost({
     broker,
     plugins: loaded,
     log,
     keepOn: Boolean(options.onPluginChange),
+    outside:
+      options.staticSite || options.noPluginRequests
+        ? undefined
+        : { secret, request: options.requestOutside ?? sendOutside },
   });
   const pluginVersions = new SitePlugins({
     broker,
@@ -342,7 +358,6 @@ export async function createSite(
           `${m}<div class="cf-preview-bar" role="status">You're previewing a draft. Links keep you in preview. <a href="${escapeAttr(path ?? "/")}">Leave preview</a></div>`,
       );
 
-  const secret = ensureSecret(dataDir, env.secret);
   const pluginJobs = options.staticSite ? undefined : startPluginJobs({ broker, plugins, log });
   const webhooks =
     options.staticSite || options.noWebhooks
@@ -736,6 +751,8 @@ export async function createSite(
       if (messages) log.info("Removed old webhook messages", { count: messages });
       const jobs = broker.prunePluginJobs();
       if (jobs) log.info("Forgot what plugins couldn't finish a month ago", { count: jobs });
+      const calls = broker.prunePluginCalls();
+      if (calls) log.info("Removed the week-old list of plugins' requests", { count: calls });
       const unsent = broker.pruneMail();
       if (unsent)
         log.warn("Gave up on messages to the owner that couldn't be sent", { count: unsent });
@@ -779,6 +796,7 @@ export async function createSite(
   const close = () => {
     webhooks?.stop();
     pluginJobs?.stop();
+    plugins.stop();
     mail?.stop();
     offsite?.stop();
     updates?.stop();

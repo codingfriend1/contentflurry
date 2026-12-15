@@ -62,6 +62,7 @@ async function adminPages(context: BrowserContext): Promise<string[]> {
     "/admin/welcome?step=2",
     "/admin/welcome?step=3",
     `/admin/plugins/npm/look?package=${npmPlugin}`,
+    "/admin/plugins/digest/settings",
   ])
     found.set(path, path);
   const queue = [...found.values()];

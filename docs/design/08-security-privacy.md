@@ -57,15 +57,16 @@
 
 ## Outbound requests (SSRF)
 
-- Only plugins with `net:<host>` and core features (webhooks, embeds, update checks if enabled, and looking up a plugin on npm when someone who manages the site asks) make outbound requests.
+- Only plugins with an approved service (D-117) and core features (webhooks, embeds, update checks if enabled, and looking up a plugin on npm when someone who manages the site asks) make outbound requests.
 - Requests resolve DNS, then refuse private, loopback, link-local and metadata addresses (IPv4 and IPv6), and re-check after redirects. HTTPS only by default.
 - Webhook destinations are entered by someone who manages the site and checked as the connection is made. Redirects aren't followed (D-084).
 - The mail server is checked the same way, and must use TLS (D-085).
+- Plugins name a service and a path, never an address, and only the host the owner approved or filled in is contacted. Never while a page is drawn, and never on the demo.
 
 ## Secrets
 
 - `CONTENTFLURRY_SECRET` from the environment derives signing and encryption keys (HKDF with purpose labels).
-- Plugin secrets (API keys entered by the owner) are encrypted at rest and only readable by plugins with `secrets:<name>`.
+- Plugin secrets (API keys entered by the owner) are encrypted at rest and never given to a plugin. Core adds one to requests for the host it was typed in for (D-117).
 - Secrets never appear in logs, exports (unless explicitly included and encrypted), or API responses.
 
 ## Audit log

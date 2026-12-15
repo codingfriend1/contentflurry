@@ -4,7 +4,7 @@ section: Use your site
 order: 15
 summary: Add a contact form or newsletter signup, update them, and see what people sent.
 ---
-A plugin adds something to your site, such as a form. It can only do what you allow, and it runs in a sandbox with no access to your files, passwords or other sites.
+A plugin adds something to your site, such as a form. It can only do what you allow, and it runs in a sandbox with no access to your files or passwords. It can only contact the outside services you approve.
 
 ## Add one
 
@@ -38,6 +38,17 @@ When you look one up, npm sees your server's address, and nothing about you or y
 Choose **Settings** on a plugin to change things like its heading, the text on its button and the message people see afterwards. For the contact form, you can also stop asking for a name. Changes show on your site as soon as you save.
 
 **Use the original settings** puts everything back. If you remove a plugin and add it again later, your settings are still there.
+
+## Plugins that contact other services
+
+Some plugins work with another company's service, such as one that sends newsletters. Before you approve one, the Plugins page says:
+
+- **Which address it contacts**, and why. It can't contact any other.
+- **What it could send there.** That's everything the plugin can read. ContentFlurry can't tell what a plugin really sends, so approve it only if you'd trust that company with all of it.
+
+If the service needs a key, choose **Add it** and paste the key. ContentFlurry stores it encrypted and adds it to each request itself. The plugin never gets it, and it's only sent to the address you added it for. Removing the plugin deletes the key.
+
+Choose **Settings** to see its latest requests: when, to which address, and whether it worked. What was sent isn't kept, since it could be about someone. If it's about your visitors, mention the service in your privacy notice. **Privacy** lists these plugins for you.
 
 ## See what people sent
 

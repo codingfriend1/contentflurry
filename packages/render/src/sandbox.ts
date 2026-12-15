@@ -1,8 +1,8 @@
 import { isContentFlurryError } from "@contentflurry/core";
 import {
   newQuickJSWASMModuleFromVariant,
+  type QuickJSDeferredPromise,
   type QuickJSWASMModule,
-  shouldInterruptAfterDeadline,
 } from "quickjs-emscripten-core";
 import { vendorModules } from "./vendor.ts";
 
@@ -91,6 +91,8 @@ export interface SandboxRun {
   entry: string;
   modules: Record<string, string>;
   host: HostCall;
+  /** Calls the code inside can wait for. Time spent waiting doesn't count towards its limit. */
+  later?: (name: string, args: unknown) => Promise<unknown>;
   input: unknown;
   limits?: Partial<SandboxLimits>;
   /** Default "theme". Plugins get no vendor packages (no preact), only the modules they're given. */
@@ -103,11 +105,23 @@ export interface SandboxRun {
  */
 export async function runInSandbox(options: SandboxRun): Promise<string> {
   await loadEngine();
-  return runInSandboxNow(options);
+  const run = steps(options);
+  for (;;) {
+    const step = run.next();
+    if (step.done) return step.value;
+    await step.value;
+  }
 }
 
 /** `runInSandbox` without waiting, once anything has run in a sandbox before. */
-export function runInSandboxNow(options: SandboxRun): string {
+export function runInSandboxNow(options: Omit<SandboxRun, "later">): string {
+  const step = steps(options).next();
+  if (!step.done) throw new Error("Nothing in here can wait.");
+  return step.value;
+}
+
+/** Runs until it's done, giving back a promise each time there's something to wait for. */
+function* steps(options: SandboxRun): Generator<Promise<void>, string> {
   const engine = loaded;
   if (!engine) throw new Error("The sandbox hasn't been loaded yet.");
   const kind = options.kind ?? "theme";
@@ -126,8 +140,8 @@ export function runInSandboxNow(options: SandboxRun): string {
   const runtime = engine.newRuntime();
   runtime.setMemoryLimit(limits.memoryBytes);
   runtime.setMaxStackSize(1024 * 1024);
-  const deadline = Date.now() + limits.timeoutMs;
-  runtime.setInterruptHandler(shouldInterruptAfterDeadline(deadline));
+  let deadline = Date.now() + limits.timeoutMs;
+  runtime.setInterruptHandler(() => Date.now() > deadline);
   runtime.setModuleLoader(
     (name) => {
       const reason = denied.get(name);
@@ -149,6 +163,18 @@ export function runInSandboxNow(options: SandboxRun): string {
   const vm = runtime.newContext();
   // An unexpected server error during a call, kept for the log.
   let hostError: unknown;
+  // The code inside isn't trusted: it gets errors written for it, never the server's own.
+  const refusal = (err: unknown) => {
+    const meant = isContentFlurryError(err) || err instanceof SandboxError;
+    if (!meant) hostError = err;
+    return JSON.stringify({
+      error: meant ? err.message : "The site couldn't do that because of a server error.",
+    });
+  };
+  const open = new Set<QuickJSDeferredPromise>();
+  // Answers wait here until it's this run's turn: by then the sandbox may be gone.
+  const answers: [QuickJSDeferredPromise, string][] = [];
+  let wake = () => {};
   try {
     const call = vm.newFunction("__cf_call", (nameH, argsH) => {
       const name = vm.getString(nameH);
@@ -156,17 +182,29 @@ export function runInSandboxNow(options: SandboxRun): string {
       try {
         return vm.newString(JSON.stringify({ value: options.host(name, args) ?? null }));
       } catch (err) {
-        // The code inside isn't trusted: it gets errors written for it, never the server's own.
-        const meant = isContentFlurryError(err) || err instanceof SandboxError;
-        if (!meant) hostError = err;
-        const message = meant
-          ? err.message
-          : "The site couldn't do that because of a server error.";
-        return vm.newString(JSON.stringify({ error: message }));
+        return vm.newString(refusal(err));
       }
     });
     vm.setProp(vm.global, "__cf_call", call);
     call.dispose();
+    const { later } = options;
+    if (later) {
+      const ask = vm.newFunction("__cf_ask", (nameH, argsH) => {
+        const name = vm.getString(nameH);
+        const args = JSON.parse(vm.getString(argsH)) as unknown;
+        const promise = vm.newPromise();
+        open.add(promise);
+        void later(name, args)
+          .then((value) => JSON.stringify({ value: value ?? null }), refusal)
+          .then((answer) => {
+            answers.push([promise, answer]);
+            wake();
+          });
+        return promise.handle;
+      });
+      vm.setProp(vm.global, "__cf_ask", ask);
+      ask.dispose();
+    }
     const input = vm.newString(JSON.stringify(options.input));
     vm.setProp(vm.global, "__cf_input", input);
     input.dispose();
@@ -198,6 +236,22 @@ export function runInSandboxNow(options: SandboxRun): string {
         promise.dispose();
         throw toSandboxError(err, deadline, kind);
       }
+      if (jobs.value === 0 && open.size && vm.getPromiseState(promise).type === "pending") {
+        const from = Date.now();
+        if (!answers.length)
+          yield new Promise<void>((resolve) => {
+            wake = resolve;
+          });
+        deadline += Date.now() - from;
+        for (const [asked, answer] of answers.splice(0)) {
+          const text = vm.newString(answer);
+          asked.resolve(text);
+          text.dispose();
+          asked.dispose();
+          open.delete(asked);
+        }
+        continue;
+      }
       if (jobs.value === 0 && vm.getPromiseState(promise).type === "pending") {
         promise.dispose();
         throw new SandboxError("error", `The ${kind} is waiting on something that never finishes.`);
@@ -213,6 +267,7 @@ export function runInSandboxNow(options: SandboxRun): string {
     if (hostError !== undefined && err instanceof SandboxError) err.cause = hostError;
     throw err;
   } finally {
+    for (const asked of open) asked.dispose();
     vm.dispose();
     runtime.dispose();
   }

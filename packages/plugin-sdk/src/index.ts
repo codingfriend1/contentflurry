@@ -40,7 +40,55 @@ export interface PluginContext<S = Record<string, SettingValue>> {
    * `sends`. Nobody has to be listening, and you don't find out who is.
    */
   send(event: string, data?: Record<string, unknown>): void;
+  /**
+   * Contact an outside service from your `services`, such as `await ctx.fetch("mailer", "/v1/people",
+   * { method: "POST", body: { email } })`. The owner's key is added for you. It works in routes, events
+   * and schedules, never while a page is drawn. It throws when there's no answer.
+   */
+  fetch(service: string, path: string, options?: FetchOptions): Promise<ServiceAnswer>;
   log(message: string): void;
+}
+
+export interface FetchOptions {
+  /** Default `GET`. */
+  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+  headers?: Record<string, string>;
+  /** Text, or anything else to send as JSON. */
+  body?: unknown;
+  /** Send these as form fields instead, as some services want. */
+  form?: Record<string, string | number | boolean>;
+}
+
+export interface ServiceAnswer {
+  status: number;
+  /** Whether the status is 200 to 299. Redirects aren't followed. */
+  ok: boolean;
+  /** Names are in lowercase. */
+  headers: Record<string, string>;
+  text(): string;
+  // biome-ignore lint/suspicious/noExplicitAny: the plugin knows what its service answers
+  json(): any;
+}
+
+/** An outside service the plugin contacts. The owner approves the address. */
+export interface Service {
+  /** The exact address, such as `api.example.com`. Leave it out for the owner to fill in. */
+  host?: string;
+  /** Finishes "This is to …", e.g. `add people who sign up to your mailing list`. */
+  why: string;
+  /** For the owner, e.g. where to find the address. */
+  help?: string;
+  /** The service needs a key. The owner types it in, and your plugin never sees it. */
+  key?: {
+    /** What the service calls it. Default `API key`. */
+    label?: string;
+    /** The page where the owner finds it. */
+    url?: string;
+    /** Default `Authorization`. */
+    header?: string;
+    /** What goes before the key. Default `Bearer ` in `Authorization`, and nothing in others. */
+    prefix?: string;
+  };
 }
 
 export type Handler<S = Record<string, SettingValue>> = (
@@ -130,6 +178,8 @@ export interface PluginManifest<S extends Settings = Settings> {
    * The owner reads `when` and the words for each piece of data, and approves them.
    */
   sends?: Record<string, SentEvent>;
+  /** Outside services → what `ctx.fetch` can reach, e.g. `{ mailer: { host: "api.example.com", why: "…", key: {} } }`. */
+  services?: Record<string, Service>;
   /** Handlers that run by themselves, e.g. `{ digest: { every: "day", at: "08:00", run: "sendDigest" } }`. They get `ScheduledRun`. */
   schedules?: Record<string, Schedule>;
   /**

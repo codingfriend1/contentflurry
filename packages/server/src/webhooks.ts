@@ -1,17 +1,13 @@
 import { createHmac } from "node:crypto";
-import { lookup as dnsLookup } from "node:dns";
-import { request as httpRequest } from "node:http";
-import { request as httpsRequest } from "node:https";
-import type { LookupFunction } from "node:net";
 import {
   type Broker,
   errorFields,
-  isPublicAddress,
   type Logger,
   type OutgoingMessage,
   type SendResult,
   webhookSecret,
 } from "@contentflurry/core";
+import { type OutboundOptions, sendOutside } from "./outbound.ts";
 
 const timeoutMs = 15_000;
 const everyMs = 5_000;
@@ -47,77 +43,20 @@ export function signedMessage(
   };
 }
 
-class PrivateAddress extends Error {}
-
-/**
- * Post a message. The address is checked where the connection is made, so a name that leads somewhere
- * else by then can't reach this computer or its network. Redirects aren't followed, and the answer's
- * text isn't read.
- */
-export function postWebhook(
+/** Post a message. The answer's text isn't read. */
+export async function postWebhook(
   url: string,
   message: { headers: Record<string, string>; body: string },
-  options: {
-    signal?: AbortSignal;
-    timeoutMs?: number;
-    allowed?: (ip: string) => boolean;
-    resolve?: typeof dnsLookup;
-  } = {},
+  options: Omit<OutboundOptions, "maxBytes"> = {},
 ): Promise<SendResult> {
-  const allowed = options.allowed ?? isPublicAddress;
-  const resolve = options.resolve ?? dnsLookup;
-  const limit = options.timeoutMs ?? timeoutMs;
-  const timeout = AbortSignal.timeout(limit);
-  const lookup: LookupFunction = (host, how, done) =>
-    resolve(host, { ...how, all: true }, (err, found) => {
-      if (err) return done(err, "", 0);
-      const first = found[0];
-      if (!first || !found.every((a) => allowed(a.address)))
-        return done(new PrivateAddress(), "", 0);
-      if (how.all) done(null, found);
-      else done(null, first.address, first.family);
-    });
-  return new Promise((settle) => {
-    const target = new URL(url);
-    // A plain IP address is never looked up, so it's checked here.
-    const ip = target.hostname.replace(/^\[|\]$/g, "");
-    if (/^[\d.]+$|:/.test(ip) && !allowed(ip))
-      return settle({ problem: describe(new PrivateAddress()) });
-    const request = (target.protocol === "https:" ? httpsRequest : httpRequest)(
-      target,
-      {
-        method: "POST",
-        headers: { ...message.headers, "Content-Length": Buffer.byteLength(message.body) },
-        lookup,
-        // A new connection every time, so an earlier one can't skip the check above.
-        agent: false,
-        signal: options.signal ? AbortSignal.any([timeout, options.signal]) : timeout,
-      },
-      (response) => {
-        const wait = Number(response.headers["retry-after"]);
-        settle({ status: response.statusCode ?? 0, ...(wait > 0 ? { retryAfter: wait } : {}) });
-        response.destroy();
-      },
-    );
-    request.on("error", (err: NodeJS.ErrnoException) =>
-      settle({
-        problem: timeout.aborted
-          ? `It didn't answer within ${Math.round(limit / 1000)} seconds`
-          : describe(err),
-      }),
-    );
-    request.end(message.body);
-  });
-}
-
-function describe(err: NodeJS.ErrnoException): string {
-  if (err instanceof PrivateAddress)
-    return "The address leads to this computer or a private network";
-  const code = err.code ?? "";
-  if (code === "ENOTFOUND" || code === "EAI_AGAIN") return "The address couldn't be found";
-  if (code === "ECONNREFUSED") return "Nothing is listening at the address";
-  if (/CERT|SIGNATURE|ALTNAME/.test(code)) return "The address's security certificate isn't valid";
-  return "The connection failed";
+  const result = await sendOutside(
+    url,
+    { method: "POST", ...message },
+    { timeoutMs: options.timeoutMs ?? timeoutMs, ...options },
+  );
+  if ("problem" in result) return result;
+  const wait = Number(result.headers["retry-after"]);
+  return { status: result.status, ...(wait > 0 ? { retryAfter: wait } : {}) };
 }
 
 export interface Webhooks {

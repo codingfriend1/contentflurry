@@ -177,9 +177,12 @@ export {
 export { notPersonal, type PersonalData, personalData } from "./data/personal-data.ts";
 export {
   jobRetries,
+  keepCallDays,
   keepJobDays,
   maxChain,
+  maxPluginCalls,
   nextRun,
+  type PluginCall,
   type PluginEventName,
   type PluginJob,
   type PluginProblem,
@@ -223,6 +226,7 @@ export {
   type NewWebhook,
   type OutgoingMessage,
   type SendResult,
+  serviceHost,
   type Webhook,
   type WebhookEvent,
   webhookEvents,

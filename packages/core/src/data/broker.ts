@@ -12,7 +12,7 @@ import { ContentFlurryError, isContentFlurryError } from "../errors/content-flur
 import type { DatabaseSync } from "./database.ts";
 import { endKeys, keysMadeBy, purgeDocuments, scrubPerson } from "./erase.ts";
 import { isTimeZone } from "../content/time-zones.ts";
-import { jobRetries, keepJobDays, maxChain, nextRun, type PluginJob, type PluginProblem, type PluginSchedule, type PublishItem, PublishStopped, type PublishVerdict, pluginEvents, saidBy } from "./plugin-jobs.ts";
+import { jobRetries, keepCallDays, keepJobDays, maxChain, maxPluginCalls, nextRun, type PluginCall, type PluginJob, type PluginProblem, type PluginSchedule, type PublishItem, PublishStopped, type PublishVerdict, pluginEvents, saidBy } from "./plugin-jobs.ts";
 import {
   type BackupInfo,
   type BackupReason,
@@ -47,6 +47,7 @@ import {
   type Webhook,
   type WebhookEvent,
   webhookEvents,
+  serviceHost,
   webhookUrlProblem,
 } from "./webhooks.ts";
 import {
@@ -3718,6 +3719,8 @@ export class Broker {
       this.db.prepare("DELETE FROM plugins WHERE name = ?").run(name);
       this.db.prepare("DELETE FROM plugin_jobs WHERE plugin = ?").run(name);
       this.db.prepare("DELETE FROM plugin_schedules WHERE plugin = ?").run(name);
+      this.db.prepare("DELETE FROM plugin_services WHERE plugin = ?").run(name);
+      this.db.prepare("DELETE FROM plugin_calls WHERE plugin = ?").run(name);
       this.audit(p, "plugin.remove", `plugin:${name}`, `Removed plugin ${name}. What it stored is kept`);
     });
     for (const listener of this.pluginListeners) await listener(name, null);
@@ -4549,6 +4552,62 @@ export class Broker {
       this.audit(p, "plugin.settings", `plugin:${name}`, `Changed settings of plugin ${name}: ${changed.join(", ")}`);
     });
     this.emitTags([`plugin:${name}`]);
+  }
+
+  // ---------- outside services plugins contact (D-117) ----------
+
+  /** Which addresses the owner filled in, and whether there's a key. Never the key itself. */
+  pluginServices(p: Principal, plugin: string): { service: string; host: string; hasKey: boolean }[] {
+    this.require(p, "principals:manage", "see plugins");
+    const rows = this.db.prepare("SELECT service, host, secret_key FROM plugin_services WHERE plugin = ?").all(plugin) as { service: string; host: string; secret_key: string | null }[];
+    return rows.map((r) => ({ service: r.service, host: r.host, hasKey: r.secret_key !== null }));
+  }
+
+  /** Save where a service is and its key. Without a key, the one for the same address stays. */
+  savePluginService(p: Principal, siteSecret: string, plugin: string, service: string, input: { host: string; key?: string }): void {
+    this.requireConfirmed(p, "principals:manage", "change which services a plugin contacts");
+    this.peopleManaging(p, "change which services a plugin contacts");
+    if (serviceHost(input.host) !== input.host) throw new Error("The address wasn't checked first.");
+    const before = this.db.prepare("SELECT host, secret_key FROM plugin_services WHERE plugin = ? AND service = ?").get(plugin, service) as { host: string; secret_key: string | null } | undefined;
+    const same = before?.host === input.host;
+    if (same && !input.key) return;
+    // A key never follows to another address, or changing the address would give it away.
+    const sealed = input.key ? sealPassword(siteSecret, input.key, "plugin-key") : null;
+    this.tx(() => {
+      this.db.prepare("INSERT OR REPLACE INTO plugin_services (plugin, service, host, secret_key) VALUES (?, ?, ?, ?)").run(plugin, service, input.host, sealed);
+      this.audit(p, "plugin.service", `plugin:${plugin}`, `Set ${input.host}${input.key ? " and its key" : ""} for plugin ${plugin}`);
+    });
+  }
+
+  /** For the plugin host, which adds the key to a request. The key is null when there's none it can open. */
+  pluginServiceAccount(siteSecret: string, plugin: string, service: string): { host: string; key: string | null } | null {
+    const row = this.db.prepare("SELECT host, secret_key FROM plugin_services WHERE plugin = ? AND service = ?").get(plugin, service) as { host: string; secret_key: string | null } | undefined;
+    return row ? { host: row.host, key: row.secret_key && openPassword(siteSecret, row.secret_key, "plugin-key") } : null;
+  }
+
+  /** Note a request before it goes out. Null when the plugin has made all it may this hour. */
+  startPluginCall(call: { plugin: string; service: string; host: string; method: string }): string | null {
+    const hourAgo = new Date(Date.parse(this.now()) - 3_600_000).toISOString();
+    const { n } = this.db.prepare("SELECT count(*) AS n FROM plugin_calls WHERE plugin = ? AND at > ?").get(call.plugin, hourAgo) as { n: number };
+    if (n >= maxPluginCalls) return null;
+    const id = uuidv7();
+    this.db.prepare("INSERT INTO plugin_calls (id, plugin, service, host, method, at) VALUES (?, ?, ?, ?, ?, ?)").run(id, call.plugin, call.service, call.host, call.method, this.now());
+    return id;
+  }
+
+  finishPluginCall(id: string, result: { took: number; status?: number; problem?: string }): void {
+    this.db.prepare("UPDATE plugin_calls SET status = ?, problem = ?, took = ? WHERE id = ?").run(result.status ?? null, result.problem ?? null, result.took, id);
+  }
+
+  /** The latest requests a plugin made, newest first. */
+  pluginCalls(p: Principal, plugin: string, limit = 50): PluginCall[] {
+    this.require(p, "principals:manage", "see plugins");
+    return this.db.prepare("SELECT service, host, method, at, status, problem, took FROM plugin_calls WHERE plugin = ? ORDER BY at DESC, rowid DESC LIMIT ?").all(plugin, limit) as unknown as PluginCall[];
+  }
+
+  prunePluginCalls(): number {
+    const cutoff = new Date(Date.parse(this.now()) - keepCallDays * 86_400_000).toISOString();
+    return Number(this.db.prepare("DELETE FROM plugin_calls WHERE at < ?").run(cutoff).changes);
   }
 
   disablePlugin(p: Principal, name: string, reason: string | null = null): void {

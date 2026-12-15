@@ -14,6 +14,15 @@ export interface TestPluginOptions {
   settings?: Record<string, string | number | boolean | string[]>;
   /** The time the plugin sees as `ctx.now`. Default: the real time. */
   now?: string;
+  /** What outside services answer. Default: 200 and `{}`. Throw to act as one that's down. */
+  answer?: (request: SentRequest) => { status?: number; body?: unknown };
+}
+
+export interface SentRequest {
+  service: string;
+  method: string;
+  path: string;
+  body: string | undefined;
 }
 
 export interface TestPlugin {
@@ -34,6 +43,8 @@ export interface TestPlugin {
   check(type: string, data: Record<string, unknown>, live?: boolean): string[];
   /** What the plugin told other plugins, oldest first. */
   sent(): { event: string; data: Record<string, unknown> }[];
+  /** What the plugin asked outside services, oldest first. Nothing really leaves this computer. */
+  requests(): SentRequest[];
   /** Run one of its schedules now. */
   run(schedule: string): Promise<void>;
   /** The fields of everything of a type, drafts too: what the plugin stored. */
@@ -56,17 +67,49 @@ export async function testPlugin(
   const broker = new Broker({ db: openDatabase(":memory:"), types: options.types ?? {}, ...clock });
   broker.setPluginTypes(pluginTypes([plugin]));
   // A test may fail a handler on purpose, more often than a site would put up with.
-  const host = new PluginHost({ broker, plugins: [plugin], keepOn: true, ...clock });
+  const requests: SentRequest[] = [];
+  const host = new PluginHost({
+    broker,
+    plugins: [plugin],
+    keepOn: true,
+    ...clock,
+    outside: {
+      secret: "test",
+      async request(address, { method, body }) {
+        const url = new URL(address);
+        const service = url.hostname.endsWith(".filled-in.example")
+          ? (url.hostname.split(".")[0] ?? "")
+          : (Object.entries(plugin.info.services).find(([, s]) => s.host === url.host)?.[0] ?? "");
+        const request = { service, method, path: url.pathname + url.search, body };
+        requests.push(request);
+        try {
+          const { status = 200, body = {} } = options.answer?.(request) ?? {};
+          return {
+            status,
+            headers: {},
+            body: typeof body === "string" ? body : JSON.stringify(body),
+          };
+        } catch (err) {
+          return { problem: (err as Error).message };
+        }
+      },
+    },
+  });
   broker.approvePlugin(owner, name, options.approved ?? permissions);
+  for (const service of Object.keys(plugin.info.services))
+    host.saveService(owner, name, service, {
+      host: `${service}.filled-in.example`,
+      key: "test-key",
+    });
   const listed = (what: string, all: Record<string, unknown>) =>
     `${name} has no ${what}. It has: ${Object.keys(all).join(", ") || "none"}.`;
   const problems = options.settings ? host.saveSettings(owner, name, options.settings) : [];
   if (problems.length) throw new Error(problems.join(" "));
   const unknown = Object.keys(options.settings ?? {}).find((k) => !(k in plugin.info.settings));
   if (unknown) throw new Error(listed(`setting called "${unknown}"`, plugin.info.settings));
-  const call = async (handler: string, input: unknown = null) => {
+  const call = async (handler: string, input: unknown = null, still = false) => {
     try {
-      return await host.call(name, handler, input);
+      return await host.call(name, handler, input, { still });
     } catch (cause) {
       // What the site keeps about it says where in the plugin it happened.
       throw new Error(broker.pluginState(name).lastError ?? String(cause), { cause });
@@ -77,11 +120,11 @@ export async function testPlugin(
   const at = () => options.now ?? new Date().toISOString();
   let added = 0;
   return {
-    call,
+    call: (handler, input) => call(handler, input),
     async slot(slot, path = "/") {
       const handler = fragments[slot];
       if (!handler) throw new Error(listed(`fragment for the slot "${slot}"`, fragments));
-      return fragmentToHtml(await call(handler, { slot, path }), name);
+      return fragmentToHtml(await call(handler, { slot, path }, true), name);
     },
     async post(route, form = {}) {
       const handler = routes[route];
@@ -115,6 +158,7 @@ export async function testPlugin(
       return found.reasons;
     },
     sent: () => [...sent],
+    requests: () => [...requests],
     async run(schedule) {
       const found = schedules[schedule];
       if (!found) throw new Error(listed(`schedule called "${schedule}"`, schedules));
