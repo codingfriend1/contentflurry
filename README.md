@@ -4,14 +4,28 @@ An open-source publishing platform that keeps what made WordPress win (you own i
 
 - **Structured content** stored as typed data, not HTML blobs
 - **Sandboxed plugins and themes** with permissions you can read before installing
-- **Static-site speed for dynamic sites** through cache tags, segments and per-user holes
+- **Static-site speed** through cached pages that clear exactly when their content changes
 - **A calm admin** where nothing goes live by accident and previews match the real site
 - **AI agents as accountable users** that propose changes for human approval through MCP
 - **Runs on one small server** with SQLite; a CDN is optional
 
+**[Website and guides](https://contentflurry.com)** · **[Try the demo](https://demo.contentflurry.com)** · **[npm](https://www.npmjs.com/package/contentflurry)**
+
 ## Status
 
-Early build. Content storage, the theme sandbox, the local site and the Claude desktop extension work; the admin, WordPress import and plugins are next. See the [build plan](docs/build-plan-slice-1.md).
+An early build: ready to try and contribute to, but not yet for sites where a breach would hurt.
+
+**Working today**
+
+- Writing: a visual editor with autosave, drafts of live pages, previews, scheduling, history and compare
+- Design: two themes with settings and a live preview, menus, and themes of your own
+- Plugins: sandboxed, with permissions the owner approves
+- People: passkeys, roles down to single fields, groups, access that ends, and an activity log
+- Claude: its own account that proposes changes, and never goes beyond the person it works for
+- Other tools: a web API with keys, and signed webhooks (webhooks arrive on npm with the release after 0.1.0)
+- Moving and keeping: WordPress import, daily backups, and export to plain files
+
+**Not yet:** sending email, members and private pages, plugin events and outbound requests, and per-user parts of cached pages. The [roadmap](docs/design/14-roadmap.md#where-things-stand-2026-12-15) has the full list.
 
 ## Start a site
 
@@ -25,14 +39,18 @@ It installs ContentFlurry in a new folder, starts the site on your computer and 
 
 ## Try it in the Claude desktop app
 
+Build the extension from a copy of this repository (you need git and pnpm):
+
 ```bash
+git clone https://github.com/codingfriend1/contentflurry.git
+cd contentflurry
 pnpm i
 pnpm build:extension
 ```
 
 Then double-click `dist/contentflurry.mcpb` (or drag it into Claude's window) and choose a site folder. Ask Claude something like "What can you do with my ContentFlurry site?" or "Draft a blog post about our opening hours". Claude replies with a private preview link; nothing goes live until it's published.
 
-Have a WordPress site? Ask Claude to "import my WordPress site". It opens the admin's Import page, which copies in your posts, pages, categories, tags and images through WordPress's public API. Old addresses keep working: they redirect to the new ones. From a terminal, run `pnpm contentflurry import https://example.com path/to/site`.
+Have a WordPress site? Ask Claude to "import my WordPress site". It opens the admin's Import page, which copies in your posts, pages, categories, tags and images through WordPress's public API. Old addresses keep working: they redirect to the new ones. From a terminal, run `npx contentflurry import https://example.com` in your site's folder.
 
 ## Develop
 
@@ -42,6 +60,8 @@ pnpm test
 ```
 
 ## Design documents
+
+These describe the whole plan. Each one opens with what's built so far.
 
 | Doc | What it covers |
 |---|---|

@@ -1,5 +1,7 @@
 # 03 — Content model
 
+> **Where this stands (2026-12-15).** Built: types and fields in code, versions, drafts, scheduling, trash, references, redirects, search and per-language storage. Field kinds so far are `text`, `richText`, `slug`, `number`, `int`, `boolean`, `datetime`, `enum`, `url`, `media`, `reference` and `json`. Still to come: `date`, `email`, `color`, `group` and `list` fields, snapshot-based schema migrations, custom blocks, and a sanitizer, so legacy HTML blocks aren't drawn at all. The table list below is the original sketch; the real one is `packages/core/src/data/migrations.ts`. Decisions: [decisions.md](../decisions.md).
+
 Content is typed data. Everything a site shows, including settings and navigation, is a document of some type, stored as validated JSON with real indexes.
 
 ## Concepts

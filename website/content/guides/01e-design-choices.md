@@ -16,7 +16,7 @@ Every significant decision is recorded in the project's decision log with the re
 
 ## Structured content, not HTML
 
-**Chose:** typed fields and rich text as structured data. **Over:** storing HTML. **Why:** structured content can be validated, searched, translated, shown anywhere, and safely edited by AI without breaking markup. HTML from imports is converted, and anything that can't be is kept in a sanitized legacy block.
+**Chose:** typed fields and rich text as structured data. **Over:** storing HTML. **Why:** structured content can be validated, searched, translated, shown anywhere, and safely edited by AI without breaking markup. HTML from imports is converted. Anything that can't be keeps its text and loses its markup, and the import tells you what was dropped.
 
 ## AI proposes, people approve
 
@@ -25,6 +25,14 @@ Every significant decision is recorded in the project's decision log with the re
 ## Passkeys and links, no passwords or email
 
 **Chose:** passkeys, with one-time links for invites and lost keys. **Over:** passwords, email codes, or an auth framework. **Why:** nothing to phish or reset, no email setup, and no personal data required. Email-based recovery can come later for sites that offer public sign-up.
+
+## Roles that only add
+
+**Chose:** permissions that only ever add up, with a refusal when nothing allows something. **Over:** rules that take access away. **Why:** with several roles and groups, "what can this person do?" always has one answer, whatever order you look at them in.
+
+## Webhooks that say little
+
+**Chose:** signed messages that name an item, with a key to read the rest. **Over:** sending the content itself. **Why:** an address that leaks gives little away, and what a tool can read is decided in one place.
 
 ## Theme and plugin changes as versions
 

@@ -10,13 +10,13 @@ While your site is running, it makes a backup once a day. It keeps the last 7 da
 
 ## Manual backups
 
-**Site health → Backups → Back up now** makes one right away. Manual backups are kept until you delete them, so make one before a big change.
+**Site health → Backups → Back up now** makes one right away. Manual backups are never removed for you, so make one before a big change. To remove an old one, delete its folder from `data/backups/`.
 
 ## Restoring
 
 Choose **Restore** next to a backup. Your content, settings and images go back to that moment. Before restoring, the site makes a "before restore" backup, so a restore can be undone too.
 
-People, their passkeys and sessions are left as they are, so a restore can't bring back someone you removed.
+Who can get in stays as it is now: people, passkeys, sessions, roles, groups, keys and webhooks. So a restore can't bring back someone you removed.
 
 ## Off your computer
 

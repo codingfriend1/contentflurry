@@ -46,11 +46,15 @@ Built as D-084.
 
 ## Email
 
+> Not built yet. Invites are links you copy and send yourself, and people sign in with passkeys, so there are no password resets (D-041, D-062).
+
 - Adapter interface; MVP ships SMTP (`CONTENTFLURRY_SMTP_URL`). Provider adapters (Postmark, SES, Resend) come through plugins with `net:` permissions.
-- Core emails: invites, password reset, magic links, sign-in alerts, scheduled publish failures, backup failures. Templates are themeable and translatable.
+- Core emails: invites, sign-in alerts, scheduled publish failures, backup failures. Templates are themeable and translatable.
 - Without email configured, invites produce copyable links and the admin says clearly that email is off.
 
 ## SEO (built in, not a plugin)
+
+> Built so far: titles, descriptions, canonical, social and JSON-LD tags, one sitemap, one feed, `robots.txt`, and automatic redirects. Still to come: `llms.txt`, per-category feeds, publish checks and the SEO report.
 
 - **Per document:** SEO title, meta description, canonical override, noindex toggle, share image, with a live preview of search result and social cards.
 - **Defaults:** title template (`%title% · %site%`), default share image, per-type rules.
@@ -64,6 +68,8 @@ Built as D-084.
 
 ## Search
 
+> Built: the first point, and a `/search` page (D-034).
+
 - SQLite FTS5 index of extracted plain text from published documents (title boosted), with locale-aware tokenization where available.
 - `/search` route in the theme and `GET /api/v1/search`.
 - Plugins can add searchable text via `search.document` and later provide alternative backends (Meilisearch, Typesense) through an adapter.
@@ -71,10 +77,12 @@ Built as D-084.
 
 ## Forms
 
-- MVP: forms are provided by the `contact-form` example plugin to prove the plugin model.
+- MVP: forms come from plugins. The newsletter example shows how.
 - Phase 2: a core form builder (fields from the same schema DSL, submissions as a non-publishable type, spam protection without third-party CAPTCHAs: honeypot, timing, rate limits, optional proof-of-work).
 
 ## Import and export
+
+> Built so far: `contentflurry export` writes the public site as plain files for a static host (D-042), and `contentflurry import` copies a WordPress site in. The full archive below isn't built; copying the site's folder moves everything.
 
 - `contentflurry export`: one archive with the database snapshot, media files, `contentflurry.config.ts`, theme and plugin references, and a JSON export of all content (one file per document, readable without ContentFlurry).
 - `contentflurry import`: restore an export into an empty site.

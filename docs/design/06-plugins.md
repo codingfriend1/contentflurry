@@ -1,5 +1,7 @@
 # 06 — Plugins
 
+> **Where this stands (2026-12-15).** Built: one-file plugins with their own content types, page fragments, form routes, and reading or writing content with approved permissions, in the QuickJS sandbox (D-030), not Extism. They use `definePlugin`. A plugin that fails three times in a row is turned off, and Claude can propose versions (D-033). Permissions plugins can ask for today: `content:*`, `media:*` and `email:send`. `email:send` only writes a line in the server log until email sending exists. Still to come: events and filters, outbound requests, jobs, a key-value store, plugin settings, secrets, and the plugin commands. To build one today, follow the [plugin guide](https://contentflurry.com/guides/build-a-plugin). Decisions: [decisions.md](../decisions.md).
+
 A plugin adds content types, fields, behavior, routes, scheduled jobs, page fragments and settings. It runs in a WebAssembly sandbox and can do only what its manifest declares and the site owner grants.
 
 ## Principles

@@ -4,13 +4,13 @@ section: Build
 order: 15
 summary: Layouts in JSX, data from the site, and a sandbox that keeps visitors safe.
 ---
-A theme decides how your site looks. It's a folder of TSX files (JSX with TypeScript), written like React components, plus a stylesheet. Start from a copy of a built-in theme:
+A theme decides how your site looks. It's a folder of TSX files (JSX with TypeScript), written like React components, plus a stylesheet. Start from a copy of a built-in theme. In your site's folder:
 
 ```bash
-cp -r themes/starter ~/my-site/theme
+cp -r node_modules/contentflurry/node_modules/@contentflurry/theme-starter theme
 ```
 
-and set `theme: "./theme"` in your site's settings file.
+Then set `theme: "./theme"` in your site's settings file. To start from the magazine theme instead, copy `theme-editorial`. In a clone of the repository, both are in `themes/`.
 
 ## The entry file
 

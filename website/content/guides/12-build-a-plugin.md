@@ -49,7 +49,7 @@ Add it to your settings file with `plugins: ["./plugins/guestbook"]` and restart
 - **`types`**: content the plugin owns. Names start with the plugin's name. They show up in the admin, and they're private: Claude can't read them unless you grant that type by name.
 - **`fragments`**: pieces of page for a theme slot, like `footer`. Build them with `el(...)`; the site turns them into safe HTML. Themes place slots with `<Slot name="footer" />`.
 - **`routes`**: form handlers, served at `POST /_p/<plugin>/<route>`. The site checks that the form came from itself and limits how often it's sent.
-- **`permissions`**: anything beyond its own types, like `content:read:post` or `email:send`.
+- **`permissions`**: anything beyond its own types, like `content:read:post`. The full list is in [the design document](https://github.com/codingfriend1/contentflurry/blob/main/docs/design/06-plugins.md#permission-vocabulary), which marks what works today.
 
 ## Approving a plugin
 
@@ -59,4 +59,4 @@ A new plugin waits under **Plugins** until the owner approves it. The page lists
 
 Each call gets a fresh sandbox, one second and 32 MB by default, and no network or file access. A slow or broken plugin can never stop the site from saving, publishing or serving pages.
 
-The repository's `examples/plugins/newsletter` is a complete example: a signup form, a private subscriber list, and an email to the owner for each signup.
+The [newsletter example](https://github.com/codingfriend1/contentflurry/tree/main/examples/plugins/newsletter) is a complete one: a signup form and a private subscriber list. It also asks to email you about each signup, but ContentFlurry can't send email yet, so for now that only shows as a line in the server log.

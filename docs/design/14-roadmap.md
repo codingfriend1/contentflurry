@@ -8,6 +8,26 @@ A single-node publishing platform on SQLite that a small publication or business
 
 Real-time collaboration, change sets, comments, the form builder (a plugin covers contact forms), translation UI (storage is locale-ready), Postgres, multiple app nodes, edge-side holes, the plugin registry, visual schema editor, visual theme builder, custom plugin admin UI, commerce, memberships, newsletters, multisite, single binary, built-in AI assistance.
 
+## Where things stand (2026-12-15)
+
+Work went in slices through the milestones (D-016), so most are partly done. Each design doc opens with what's built in its area.
+
+| Milestone | State | Built | Still to come |
+|---|---|---|---|
+| M0 Foundations | Done | Monorepo, CI, errors, logging, `doctor` | — |
+| M1 Content core | Mostly | Types, broker, permissions, versions, scheduling, search, activity log, web API | Schema migrations, OpenAPI |
+| M2 Rendering | Partly | Theme sandbox, cache tags, previews, sitemap, feed, head tags | Holes, segments, islands, CDN, `llms.txt` |
+| M3 Admin and lists | Mostly | Seven areas, filters, bulk changes, command palette, people, groups, roles | Saved views, inline edits |
+| M4 Editor and media | Mostly | Visual editor, autosave, compare, scheduling, image library, resized images | Publish checks, focal point, folders |
+| M5 Plugins | Partly | Sandbox, approval, own types, fragments, form routes | Events, outbound requests, jobs, settings |
+| M6 Themes and design | Mostly | Two themes, theme settings with live preview, menus | Blocks, overrides, theme checks |
+| M7 AI and integrations | Mostly | Claude's tools, proposals, limits, review list, keys, webhooks | Email, `/mcp` address, media tools |
+| M8 Migration and launch | Partly | WordPress import, backups, static export, installer, npm packages, guides | Docker, updates from the admin, WXR |
+| M9 Trust and control | Done | D-053 to D-061 | — |
+| M10 Privacy by default | Done | D-062 to D-066 | — |
+
+Next, as proposed: sending email, then members and private pages.
+
 ## Milestones
 
 Each milestone ends with a working, demoable system. Acceptance criteria are written so an agent can verify them.
