@@ -160,6 +160,46 @@ describe("writing", () => {
     ).toEqual(["About Tours.", "About Cake.", "About Seeds."]);
   });
 
+  it("puts a signup form in the text, and says when its plugin is off", async () => {
+    const { site, owner } = s;
+    await site.pluginVersions.add(owner, "newsletter", []);
+    const { permissions } = site.plugins.status("newsletter").plugin.info;
+    site.broker.approvePlugin(owner, "newsletter", permissions);
+    const page = await (await s.signedIn()).newPage();
+    const keys = page.keyboard;
+    await page.goto("/admin/new/post");
+    await page.getByLabel("Title", { exact: true }).fill("Letters");
+    await page.getByRole("textbox", { name: "Body" }).click();
+    await keys.type("Want more?");
+    await keys.press("Enter");
+    await keys.type("/newsletter");
+    await page.getByRole("option", { name: /^Newsletter/ }).waitFor();
+    await keys.press("Enter");
+    await keys.type("The end.");
+    await keys.press("Enter");
+    // It shows once on a page, so it isn't offered again.
+    await keys.type("/newsletter");
+    expect(await page.getByRole("option").count()).toBe(0);
+    for (let i = 0; i < 12; i++) await keys.press("Backspace");
+    await page.locator(".cf-plugin").click();
+    await page.getByRole("group", { name: /^Newsletter/ }).waitFor();
+    await shot(page, "plugin-in-text");
+    await section(page, "Publish");
+    await page.getByRole("button", { name: "Publish now" }).click();
+    await expect
+      .poll(async () => (await visit("/blog/letters")).text)
+      .toMatch(/Want more\?<\/p><div class="cf-piece">.*<\/section><\/div><p>The end\./s);
+
+    site.broker.disablePlugin(owner, "newsletter");
+    expect((await visit("/blog/letters")).text).not.toContain("cf-piece");
+    const post = site.broker.bySlug(owner, "post", "letters");
+    await page.goto(`/admin/edit/${post?.id}`);
+    await page.getByText("Visitors see nothing here, because this plugin isn't on.").waitFor();
+    await page.locator(".cf-plugin").click();
+    await page.getByRole("button", { name: "Remove it" }).click();
+    await page.locator(".cf-plugin").waitFor({ state: "detached" });
+  });
+
   it("works with only a keyboard: find a post and change its title", async () => {
     await fill(s);
     const page = await (await s.signedIn()).newPage();

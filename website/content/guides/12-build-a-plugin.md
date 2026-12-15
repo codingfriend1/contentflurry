@@ -121,12 +121,12 @@ Themes share four places: `top` and `footer` on every page, and `article.start` 
 
 ```ts
 fragments: {
-  "article.end": { run: "related", places: ["article.start", "article.end"], instead: true },
+  "article.end": { run: "related", places: ["article.start", "article.end", "content"], instead: true },
 },
 ```
 
 - **`run`**: the handler that draws it.
-- **`places`**: the only places it makes sense in. Leave it out if it can go anywhere.
+- **`places`**: the only places it makes sense in. Leave it out if it can go anywhere. `content` is the text of a page, where someone puts the piece while writing. If you list places, add it when your piece works there too.
 - **`instead`**: show it in place of what the theme puts there itself, such as the theme's own list of posts. Without it, yours comes after.
 - **`label`**: what the owner calls it, for a plugin with more than one piece.
 

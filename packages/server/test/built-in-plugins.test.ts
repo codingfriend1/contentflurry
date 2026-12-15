@@ -391,6 +391,57 @@ describe("where plugins show", () => {
     expect(await s.look("/admin/theme")).not.toContain("aren't showing");
   });
 
+  it("shows in the text where someone put it, instead of its usual place", async () => {
+    const s = await filled();
+    const { broker, owner } = s;
+    const write = (type: string, slug: string, markdown: string) => {
+      const doc = broker.bySlug(owner, type, slug);
+      const { id, versionId } = broker.get(owner, doc?.id ?? "");
+      broker.updateDraft(
+        owner,
+        id,
+        { body: markdownToDoc(markdown) },
+        { baseVersionId: versionId },
+      );
+      return broker.publish(owner, id);
+    };
+    const count = (html: string, what: string) => html.split(`class="cf-${what}"`).length - 1;
+
+    write("post", "soup", "One\n\n::plugin newsletter\n\nTwo\n\n::plugin newsletter/footer");
+    const soup = await s.publicPage("/blog/soup");
+    expect(soup).toMatch(/<p>One<\/p><div class="cf-piece"><section class="cf-newsletter"/);
+    expect(count(soup, "newsletter")).toBe(1);
+    expect(soup).not.toContain("<cf-");
+    // Other pages keep it where it was.
+    expect(await s.order("/blog/planting")).toContain("newsletter");
+
+    // The owner hid it everywhere else, and it still shows here.
+    await s.move("newsletter", "footer", "move", "");
+    expect(count(await s.publicPage("/blog/soup"), "newsletter")).toBe(1);
+    expect(await s.order("/blog/planting")).not.toContain("newsletter");
+
+    // The contact form comes by itself only on the contact page, but can be put on any.
+    write("post", "soup", "::plugin contact");
+    expect(count(await s.publicPage("/blog/soup"), "contact")).toBe(1);
+    const contact = write("page", "contact", "::plugin contact");
+    expect(count(await s.publicPage("/contact"), "contact")).toBe(1);
+
+    // Turned off, it leaves nothing behind, whoever edits the page is told, and it comes back.
+    broker.disablePlugin(owner, "contact", null);
+    expect(await s.publicPage("/contact")).not.toMatch(/cf-contact|cf-piece/);
+    const edit = await s.look(`/admin/edit/${contact.id}`);
+    expect(edit).toMatch(/Contact form isn(?:'|&#39;)t on/);
+    expect(edit).toContain("::plugin contact");
+    expect(await s.look("/admin/fixes")).toMatch(/that plugin isn(?:'|&#39;)t on/);
+    await s.press("/admin/plugins", "/admin/plugins/contact/remove");
+    expect(await s.publicPage("/contact")).not.toContain("cf-contact");
+    await s.press("/admin/plugins/add/contact", "/admin/plugins/add/contact");
+    expect(count(await s.publicPage("/contact"), "contact")).toBe(1);
+    expect(s.pluginVersions.list().find((p) => p.name === "contact")?.inText).toEqual([
+      "::plugin contact",
+    ]);
+  });
+
   it("refuses places it doesn't fit or that aren't there, and people who can't manage the site", async () => {
     const s = await filled();
     const page = await s.look("/admin/places");

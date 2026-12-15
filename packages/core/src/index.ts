@@ -54,6 +54,7 @@ export {
   type SavedRule,
 } from "./content/own-rules.ts";
 export {
+  inTheText,
   placeId,
   placeLabel,
   sharedPlaces,

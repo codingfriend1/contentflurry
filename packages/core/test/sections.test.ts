@@ -113,6 +113,29 @@ It is too.
   });
 });
 
+it("puts what a plugin shows on a line of its own", () => {
+  const piece = (attrs: Record<string, string>): PMNode => ({ type: "plugin", attrs });
+  same({
+    type: "doc",
+    content: [
+      para("Before"),
+      piece({ plugin: "newsletter" }),
+      piece({ plugin: "shop", piece: "article.end" }),
+      { type: "blockquote", content: [piece({ plugin: "newsletter" })] },
+      para("::plugin newsletter"),
+    ],
+  });
+  expect(types("Words\n::plugin newsletter\nMore")).toEqual(["paragraph", "plugin", "paragraph"]);
+  for (const not of [
+    "::plugin",
+    "::plugin Shop",
+    "::plugin a b",
+    '::plugin a"><b>',
+    "a ::plugin b",
+  ])
+    expect(types(not)).toEqual(["paragraph"]);
+});
+
 it("points out a button that goes nowhere", () => {
   const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", role: "owner" };
   const broker = new Broker({ db: openDatabase(":memory:") });

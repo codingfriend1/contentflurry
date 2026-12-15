@@ -152,7 +152,8 @@ export interface PluginPiece {
   run: string;
   /** What the owner calls it, for a plugin with more than one, e.g. `Signup form`. */
   label?: string;
-  /** The only places it makes sense in, e.g. `["article.start", "article.end"]`. Leave it out for any. */
+  /** The only places it makes sense in, e.g. `["article.start", "article.end"]`. Leave it out for any.
+   * `content` is in the text of a page, where whoever writes it puts the piece. */
   places?: string[];
   /** Show it in place of what the theme puts there itself, such as the theme's own list of posts. */
   instead?: boolean;
@@ -308,6 +309,7 @@ export interface ScheduledRun {
 
 /** What a fragment handler receives. */
 export interface FragmentRequest {
+  /** The place it's drawn for. `content` is in the text, where someone put it on purpose. */
   slot: string;
   /** The address of the page it's for, such as `/contact`. Null on an error page. */
   path: string | null;

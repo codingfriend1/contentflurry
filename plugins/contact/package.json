@@ -6,6 +6,12 @@
   "type": "module",
   "releases": [
     {
+      "version": "1.3.0",
+      "changes": [
+        "Put the form in the text of any page: press + Block while you write, then Contact form."
+      ]
+    },
+    {
       "version": "1.2.0",
       "changes": [
         "Choose whether it shows at the top or bottom of your contact page, under Design, Plugin places."

@@ -16,6 +16,7 @@ export {
   PluginHost,
   pluginTypes,
   readPluginSources,
+  textPieceName,
 } from "./host.ts";
 export { describePermission, isSupportedPermission, ownTypePermissions } from "./permissions.ts";
 export type { OutsideRequest, PluginService, ServiceStatus } from "./services.ts";

@@ -8,7 +8,8 @@ import {
   type,
 } from "@contentflurry/plugin-sdk";
 
-// A contact form on the page whose address ends in /contact or /contact-us. Messages are stored on
+// A contact form on the page whose address ends in /contact or /contact-us, or wherever someone
+// puts it in the text of a page. Messages are stored on
 // the site (contact_message), never sent anywhere else, and the owner is told about each one.
 
 const looksLikeEmail = (s: string) => /^[^\s@]{1,64}@[^\s@]{1,253}\.[^\s@]{2,}$/.test(s);
@@ -17,7 +18,7 @@ const maxMessage = 2000;
 
 export default definePlugin({
   name: "contact",
-  version: "1.2.0",
+  version: "1.3.0",
   description:
     "Adds a contact form to your contact page, keeps the messages on your site and tells you about each one.",
   permissions: ["email:send"],
@@ -58,12 +59,13 @@ export default definePlugin({
       required: true,
     }),
   },
-  // Only the contact page has it, and that's a page, so the places in articles would never show it.
-  fragments: { footer: { run: "form", places: ["top", "footer"] } },
+  // By itself it's only on the contact page, so the places in articles would never show it. In the
+  // text of any page, it's there because someone put it there.
+  fragments: { footer: { run: "form", places: ["top", "footer", "content"] } },
   routes: { send: "send" },
   handlers: {
-    form: ({ path }: FragmentRequest, { settings }) => {
-      if (!isContactPage(path)) return "";
+    form: ({ path, slot }: FragmentRequest, { settings }) => {
+      if (slot !== "content" && !isContactPage(path)) return "";
       return el(
         "section",
         { class: "cf-contact", "aria-label": "Contact form" },

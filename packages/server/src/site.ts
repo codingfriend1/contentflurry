@@ -320,7 +320,8 @@ export async function createSite(
     broker,
     theme: themes.live(),
     log,
-    slots: (slot, path, page) => plugins.renderSlot(slot, path, page),
+    slots: (slot, path, page, inText) => plugins.renderSlot(slot, path, page, inText),
+    pieces: (plugin, slot, path, page) => plugins.renderInText(plugin, slot, path, page),
     staticSite: options.staticSite ?? false,
   });
   themes.attach(renderer);
