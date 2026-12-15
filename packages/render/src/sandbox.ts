@@ -1,3 +1,4 @@
+import { isContentFlurryError } from "@contentflurry/core";
 import {
   newQuickJSWASMModuleFromVariant,
   type QuickJSWASMModule,
@@ -131,6 +132,8 @@ export async function runInSandbox(options: {
     },
   );
   const vm = runtime.newContext();
+  // An unexpected server error during a call, kept for the log.
+  let hostError: unknown;
   try {
     const call = vm.newFunction("__cf_call", (nameH, argsH) => {
       const name = vm.getString(nameH);
@@ -138,7 +141,12 @@ export async function runInSandbox(options: {
       try {
         return vm.newString(JSON.stringify({ value: options.host(name, args) ?? null }));
       } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
+        // The code inside isn't trusted: it gets errors written for it, never the server's own.
+        const meant = isContentFlurryError(err) || err instanceof SandboxError;
+        if (!meant) hostError = err;
+        const message = meant
+          ? err.message
+          : "The site couldn't do that because of a server error.";
         return vm.newString(JSON.stringify({ error: message }));
       }
     });
@@ -186,6 +194,9 @@ export async function runInSandbox(options: {
     out.dispose();
     if (html === undefined) throw new SandboxError("error", `The ${kind} did not return a result.`);
     return html;
+  } catch (err) {
+    if (hostError !== undefined && err instanceof SandboxError) err.cause = hostError;
+    throw err;
   } finally {
     vm.dispose();
     runtime.dispose();
@@ -203,5 +214,10 @@ function toSandboxError(dumped: unknown, deadline: number, kind: SandboxKind): S
   if (/interrupted/i.test(message) || Date.now() >= deadline) {
     return new SandboxError("timeout", `The ${kind} took too long.`);
   }
-  return new SandboxError("error", message);
+  const err = new SandboxError("error", message);
+  // Where it happened in the theme or plugin's own files, which is what its author needs.
+  const where =
+    typeof dumped === "object" && dumped !== null && (dumped as { stack?: unknown }).stack;
+  if (typeof where === "string" && where) err.stack = `${err.name}: ${message}\n${where.trimEnd()}`;
+  return err;
 }

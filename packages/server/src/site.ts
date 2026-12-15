@@ -9,20 +9,23 @@ import {
   designCss,
   type Env,
   ensureSecret,
+  errorFields,
   fillMediaSizes,
   imageWorker,
+  isContentFlurryError,
   type Logger,
   loadConfig,
   openDatabase,
   type Principal,
   problemFor,
+  publicMessage,
   themeSettingsFor,
 } from "@contentflurry/core";
 import { type LoadedPlugin, loadPlugin, PluginHost, pluginTypes } from "@contentflurry/plugins";
-import { originMarker, Renderer, rssFeed, sitemap } from "@contentflurry/render";
+import { originMarker, Renderer, type RenderResult, rssFeed, sitemap } from "@contentflurry/render";
 import { type Context, Hono } from "hono";
 import { logActivity, logRequests } from "./access-log.ts";
-import { handleErrors, sendProblem } from "./errors.ts";
+import { developerPage, handleErrors, mayShowDetails, sendProblem } from "./errors.ts";
 import { SitePlugins } from "./plugin-versions.ts";
 import { SiteThemes } from "./themes.ts";
 
@@ -101,6 +104,11 @@ export interface SiteOptions {
   staticSite?: boolean;
   /** Skip the automatic daily backup (for short-lived sites such as demo sandboxes). */
   noBackups?: boolean;
+  /**
+   * Show the full error in the browser, to someone on this computer (see `mayShowDetails`). Only
+   * `contentflurry dev` turns it on.
+   */
+  showErrors?: boolean;
 }
 
 export async function createSite(
@@ -119,9 +127,9 @@ export async function createSite(
     try {
       loaded.push(await loadPlugin(resolve(siteDir, entry)));
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      pluginErrors.push(message);
-      log.error("Plugin not loaded", { plugin: entry, error: message });
+      pluginErrors.push(publicMessage(err, log, "Plugin not loaded"));
+      if (isContentFlurryError(err))
+        log.error("Plugin not loaded", { plugin: entry, ...errorFields(err) });
     }
   }
   const db = openDatabase(join(dataDir, "site.db"));
@@ -184,7 +192,13 @@ export async function createSite(
   const secret = ensureSecret(dataDir, env.secret);
   const app = new Hono();
   logRequests(app, log);
-  handleErrors(app, log);
+  const showErrors = Boolean(options.showErrors) && !env.publicUrl?.startsWith("https:");
+  handleErrors(app, log, showErrors);
+  // A page the theme failed to draw, for whoever is building the theme.
+  const failure = (c: Context, result: RenderResult) =>
+    result.failure !== undefined && mayShowDetails(c, showErrors)
+      ? developerPage(c, result.failure)
+      : undefined;
   // Preview mode: a draft shown in place of its published version. Links inside the page keep
   // you in preview, so a draft menu or site setting can be tried on any page of the site.
   app.get("/_cf/preview.css", (c) =>
@@ -205,6 +219,8 @@ export async function createSite(
     const asked = c.req.query("path");
     const path = asked?.startsWith("/") && !asked.startsWith("//") ? asked : undefined;
     const result = await renderer.renderPreview(id, path);
+    const failed = failure(c, result);
+    if (failed) return failed;
     if (result.location?.startsWith("/") && !result.location.startsWith("//")) {
       return c.redirect(previewHref(id, token, result.location));
     }
@@ -360,6 +376,8 @@ export async function createSite(
   }
   app.get("/search", async (c) => {
     const result = await renderer.renderSearch(c.req.query("q") ?? "");
+    const failed = failure(c, result);
+    if (failed) return failed;
     return c.body(withOrigin(result.html ?? "", c), result.status as 200, {
       ...publicHeaders,
       "Content-Type": "text/html; charset=utf-8",
@@ -373,6 +391,8 @@ export async function createSite(
     const wpSearch = url.pathname === "/" ? url.searchParams.get("s") : null;
     if (wpSearch !== null) return c.redirect(`/search?q=${encodeURIComponent(wpSearch)}`, 301);
     const result = await renderer.render(url.pathname);
+    const failed = failure(c, result);
+    if (failed) return failed;
     if (result.location) return c.redirect(result.location, result.status as 301);
     return c.body(withOrigin(result.html ?? "", c), result.status as 200, {
       ...publicHeaders,
@@ -384,11 +404,13 @@ export async function createSite(
     try {
       for (const r of broker.publishDue()) {
         if (r.published) log.info("Published on schedule", { id: r.id });
+        else if (r.error)
+          log.error("Didn't publish on schedule", { id: r.id, ...errorFields(r.error) });
         else log.warn("Didn't publish on schedule", { id: r.id, reason: r.reason });
       }
     } catch (err) {
       log.error("Scheduled publishing failed", {
-        error: err instanceof Error ? err.message : String(err),
+        ...errorFields(err),
       });
     }
   };
@@ -403,7 +425,7 @@ export async function createSite(
       if (b) log.info("Backed up the site", { backup: b.name });
     } catch (err) {
       log.error("Automatic backup failed", {
-        error: err instanceof Error ? err.message : String(err),
+        ...errorFields(err),
       });
     }
   };
@@ -417,7 +439,7 @@ export async function createSite(
       if (signIns) log.info("Removed ended sign-ins and used links", { count: signIns });
     } catch (err) {
       log.error("Couldn't remove old activity and sign-ins", {
-        error: err instanceof Error ? err.message : String(err),
+        ...errorFields(err),
       });
     }
   };
@@ -435,7 +457,7 @@ export async function createSite(
     if (stripped) log.info("Removed location data from images", { count: stripped });
   } catch (err) {
     log.error("Couldn't remove location data from images", {
-      error: err instanceof Error ? err.message : String(err),
+      ...errorFields(err),
     });
   }
 
@@ -447,7 +469,7 @@ export async function createSite(
       })
       .catch((err: unknown) =>
         log.error("Couldn't make smaller copies of images", {
-          error: err instanceof Error ? err.message : String(err),
+          ...errorFields(err),
         }),
       );
   }

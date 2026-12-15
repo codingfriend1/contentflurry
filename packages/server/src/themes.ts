@@ -1,6 +1,7 @@
 import {
   type Broker,
   ContentFlurryError,
+  errorFields,
   type Logger,
   type Principal,
   parseThemeId,
@@ -148,7 +149,7 @@ export class SiteThemes {
       } catch (err) {
         this.log.error("Theme version could not be used; serving the original theme", {
           version: version.id,
-          error: err instanceof Error ? err.message : String(err),
+          ...errorFields(err),
         });
       }
     }
