@@ -80,6 +80,10 @@ Under **Settings → Before publishing**, tick what has to be right before somet
 - **What's live now stays live.** A rule counts from the next time something is published, also when you update an old page.
 - **You can always turn a rule off**, if you manage the site. The activity log shows who did.
 
+For anything else, make **your own rule**: choose the kind of content, what must be right, and when it counts. You read it back in plain words before you save it, such as "Posts: when “Categories” is Reviews, “Cover” must be filled in". It works with [your own content types](/guides/content-types) and all of their fields.
+
+If a field a rule needs is gone, the rule stops counting and says so on that page. It never holds up your whole site.
+
 To find the same problems on pages that are already live, open **Content → Worth fixing**. That's handy after an import from another site.
 
 ## Publish or schedule

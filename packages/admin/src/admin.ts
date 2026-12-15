@@ -48,6 +48,7 @@ import {
   memberPrefix,
   memberSessionDays,
   type NewOffsiteSettings,
+  type OwnRule,
   olderVersion,
   type Principal,
   type Problem,
@@ -58,10 +59,13 @@ import {
   problemFor,
   type Role,
   type RoleRule,
+  type RuleCondition,
   resolveThemeOptions,
   rolePermissions,
   ruleAllows,
   ruleOf,
+  ruleOps,
+  ruleSentence,
   rulesFor,
   type StorageProviderId,
   type StorageTrouble,
@@ -3925,14 +3929,146 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       c,
       "Before publishing",
       html`<div class="page-head"><div><h1>Before publishing</h1>
-        <p class="lede">Tick what has to be right before something goes live. Until it is, nobody can publish it: not you, not Claude, and not on a schedule.</p></div></div>
+        <p class="lede">Choose what has to be right before something goes live. Until it is, nobody can publish it: not you, not Claude, and not on a schedule.</p></div></div>
         ${c.req.query("done") ? html`<p class="notice" role="status">Saved. These count from the next time something is published.</p>` : ""}
+        ${ownRulesCard(c)}
+        <h2>Ready-made</h2>
         <form method="post" action="/admin/rules">${hidden(c)}
           ${cards}
           <p class="muted">What's on your site now stays as it is. What you don't tick is still suggested while someone writes.</p>
           <button class="primary">Save rules</button>
         </form>`,
     );
+  });
+  // Rules put together by hand: "when this, that must be so".
+  const ruleTypes = () =>
+    roleTypes().filter(([t]) =>
+      Object.values(broker.types[t]?.fields ?? {}).some((f) => ruleOps(f).length),
+    );
+  const sayOwnRule = (r: OwnRule): string => {
+    const def = broker.types[r.type];
+    if (!def)
+      return `A rule about ${label(r.type).toLowerCase()}, which your site doesn't have any more.`;
+    const said = ruleSentence(r, def, (type, id) =>
+      broker.types[type] ? broker.choices(me(), type, [id])[0]?.name : undefined,
+    );
+    return `${typeName(r.type)}: ${said.startsWith("When") ? `w${said.slice(1)}` : said}`;
+  };
+  const ownRulesCard = (c: Context) => {
+    const rules = broker.ownRules(me());
+    return html`<section class="card"><h2>Your own rules</h2>
+      <p class="muted">Such as “when a post is in Reviews, the cover must be filled in”.</p>
+      ${
+        rules.length
+          ? html`<ul class="checks own-rules">${rules.map((r) => {
+              const said = sayOwnRule(r);
+              const act = (to: string, text: string, kind = "", confirm = "") =>
+                html`<form method="post" action="/admin/rules/own/${r.id}/${to}" class="inline">${hidden(c)}<button class="small ${kind}" aria-label="${text}: ${said}" ${confirm ? html`data-confirm="${confirm}"` : ""}>${text}</button></form>`;
+              return html`<li><div class="grow"><strong>${said}</strong>
+                ${r.broken ? html`<span class="warning">It doesn't count any more: ${r.broken}.</span>` : r.on ? "" : html`<span class="muted">Off</span>`}</div>
+                <div class="actions">${broker.types[r.type] ? html`<a class="button small" href="/admin/rules/own?id=${r.id}" aria-label="Change: ${said}">Change</a>` : ""}
+                ${r.on ? act("off", "Turn off") : r.broken ? "" : act("on", "Turn on")}
+                ${r.on ? "" : act("deleted", "Delete", "danger", "Delete this rule?")}</div></li>`;
+            })}</ul>`
+          : ""
+      }
+      <form method="get" action="/admin/rules/own" class="filters"><label>Make a rule for
+        <select name="type">${ruleTypes().map(([t, name]) => html`<option value="${t}" ${t === "post" ? "selected" : ""}>${name}</option>`)}</select></label>
+        <button>Choose what it asks for</button></form>
+    </section>`;
+  };
+  const ownRuleFrom = (body: ReturnType<typeof formData>): OwnRule => {
+    const type = String(body.type ?? "");
+    const read = (pre: string) => [
+      ...Object.entries(broker.types[type]?.fields ?? {}).flatMap(([n, f]) =>
+        ruleOps(f).length ? readCondition(n, f, body, pre) : [],
+      ),
+      ...[body[`${pre}more`] ?? []].flat().map((w) => JSON.parse(String(w)) as RuleCondition),
+    ];
+    return { type, when: read("when_"), must: read("must_") };
+  };
+  const ownRulePage = (c: Context, rule: OwnRule, id = "", problem = "") => {
+    const name = typeName(rule.type);
+    const lower = name.toLowerCase();
+    const fields = Object.entries(broker.types[rule.type]?.fields ?? {}).filter(
+      ([, f]) => ruleOps(f).length,
+    );
+    const part = (pre: "when_" | "must_", list: RuleCondition[], none: string) => {
+      const first = new Map<string, RuleCondition>();
+      const more = list.filter((w) => first.has(w.field) || !first.set(w.field, w));
+      return html`${fields.map(([n, f]) => conditionInput(rule.type, n, f, first.get(n), { pre, none, ops: ruleOps(f) }))}
+        ${more.map((w) => html`<label class="inline"><input type="checkbox" name="${pre}more" value="${JSON.stringify(w)}" checked /> ${sayOwnRule({ type: rule.type, when: [], must: [w] })}</label>`)}`;
+    };
+    return page(
+      c,
+      `A rule for ${lower}`,
+      html`<p class="crumb"><a href="/admin/rules">← Before publishing</a></p>
+        <div class="page-head"><div><h1>A rule for ${lower}</h1>
+          <p class="lede">Choose what has to be right, and when it counts.</p></div></div>
+        ${problem ? html`<section class="card error" role="alert"><h2>This rule isn't saved yet</h2><p>${problem}</p></section>` : ""}
+        <form method="post" action="/admin/rules/own" class="some-form with-preview" data-rule-form="/admin/rules/own/preview">
+          ${hidden(c)}<input type="hidden" name="type" value="${rule.type}" />${id ? html`<input type="hidden" name="id" value="${id}" />` : ""}
+          <div class="some-parts">
+            <section class="card"><h2>What must be right</h2>
+              <div class="conditions" data-conditions="Add something it must have ">${part("must_", rule.must, "Not asked for")}</div></section>
+            <section class="card"><h2>When it counts</h2>
+              <p class="muted">Leave this empty to ask it of all ${lower}. With more than one, all must be true.</p>
+              <div class="conditions" data-conditions>${part("when_", rule.when, "Anything")}</div></section>
+          </div>
+          <aside class="card can-preview"><h2>In plain words</h2><div data-access-preview aria-live="polite"><p>${sayOwnRule(rule)}</p></div>
+            <p class="muted">Nobody can publish past it, you included. You can turn it off at any time.</p></aside>
+          <div class="actions"><button class="primary">Save and turn on</button><a class="button quiet" href="/admin/rules">Cancel</a></div>
+        </form>`,
+      problem ? 422 : 200,
+    );
+  };
+  app.get("/admin/rules/own", (c) => {
+    try {
+      const id = c.req.query("id");
+      const saved = broker.ownRules(me()).find((r) => r.id === id);
+      const type = saved?.type ?? c.req.query("type") ?? "";
+      if ((id && !saved) || !ruleTypes().some(([t]) => t === type)) return c.notFound();
+      return ownRulePage(c, saved ?? { type, when: [], must: [] }, saved?.id);
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+  app.post("/admin/rules/own/preview", (c) => {
+    try {
+      broker.ownRules(me());
+      const rule = ownRuleFrom(formData(c));
+      return c.html(html`<div data-access-preview><p>${sayOwnRule(rule)}</p></div>`, 200, {
+        "Cache-Control": "no-store",
+      });
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+  app.post("/admin/rules/own", (c) => {
+    const body = formData(c);
+    const id = typeof body.id === "string" ? body.id : undefined;
+    try {
+      const rule = ownRuleFrom(body);
+      try {
+        broker.saveOwnRule(me(), rule, id);
+      } catch (err) {
+        // Stay on the page, with everything as it was chosen.
+        if (isContentFlurryError(err) && err.code === "CF-DOC013" && broker.types[rule.type])
+          return ownRulePage(c, rule, id, `${err.message} ${err.fix}`);
+        throw err;
+      }
+      return c.redirect("/admin/rules?done=1", 303);
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+  app.post("/admin/rules/own/:id/:to{on|off|deleted}", (c) => {
+    try {
+      broker.setOwnRule(me(), c.req.param("id"), c.req.param("to") as "on" | "off" | "deleted");
+      return c.redirect("/admin/rules?done=1", 303);
+    } catch (err) {
+      return fail(c, err);
+    }
   });
   app.post("/admin/rules", (c) => {
     const body = formData(c);
@@ -5640,7 +5776,10 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           : "";
   const fieldName = (type: string, name: string) =>
     broker.types[type]?.fields[name]?.label ?? label(name);
-  const opWords: Record<Condition["op"], string> = {
+  const opWords: Record<RuleCondition["op"], string> = {
+    filled: "is filled in",
+    shorter: "is shorter than",
+    longer: "is longer than",
     is: "is",
     oneOf: "is one of",
     more: "is more than",
@@ -6057,7 +6196,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           <div class="page-head"><div><h1>What ${role.name} can do with ${lower}</h1>
             <p class="lede">Choose which ${lower} this covers, and which fields people with this role can see or change.</p></div></div>
           ${broad ? html`<p class="notice">${role.name} can already ${broad} with every field. This only adds to that. To limit it, set ${name} to “Only some items or fields” on the <a href="/admin/roles?edit=${encodeURIComponent(role.id)}">role's page</a>.</p>` : ""}
-          <form method="post" action="/admin/roles/some" class="some-form with-preview" data-rule-form>
+          <form method="post" action="/admin/roles/some" class="some-form with-preview" data-rule-form="/admin/roles/some/preview">
             ${hidden(c)}
             <input type="hidden" name="role" value="${role.id}" /><input type="hidden" name="type" value="${type}" /><input type="hidden" name="next" value="${c.req.query("next") ?? ""}" />
             ${rule ? html`<input type="hidden" name="n" value="${index}" /><input type="hidden" name="was" value="${ruleMark(rule)}" />` : ""}
@@ -6137,10 +6276,13 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     type: string,
     name: string,
     f: FieldDef,
-    now: Condition | undefined,
+    now: RuleCondition | undefined,
+    // Rules before publishing ask twice on one page, and can compare more.
+    as: { pre?: string; ops?: readonly RuleCondition["op"][]; none?: string } = {},
   ): Html {
+    const { pre = "", none = "Anything" } = as;
     const pick = f.kind === "reference" || f.kind === "enum";
-    const ops = (conditionOps[f.kind] ?? []).filter((op) => !(pick && op === "is"));
+    const ops = (as.ops ?? conditionOps[f.kind] ?? []).filter((op) => !(pick && op === "is"));
     const values = (now && "value" in now ? [now.value].flat() : []) as unknown[];
     const op = pick && now?.op === "is" ? "oneOf" : now?.op;
     const title = fieldName(type, name);
@@ -6159,12 +6301,12 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     return html`<div class="condition"><span class="label">${title}</span>
       ${
         f.kind === "boolean"
-          ? html`<select name="op_${name}" aria-label="${title}"><option value="">Anything</option><option value="yes" ${now && values[0] === true ? "selected" : ""}>is yes</option><option value="no" ${now && values[0] === false ? "selected" : ""}>is no</option></select>`
-          : html`<select name="op_${name}" aria-label="${title}"><option value="">Anything</option>${ops.map((o) => html`<option value="${o}" ${o === op ? "selected" : ""}>${opWords[o]}</option>`)}</select>
+          ? html`<select name="${pre}op_${name}" aria-label="${title}"><option value="">${none}</option><option value="yes" ${now && values[0] === true ? "selected" : ""}>is yes</option><option value="no" ${now && values[0] === false ? "selected" : ""}>is no</option></select>`
+          : html`<select name="${pre}op_${name}" aria-label="${title}"><option value="">${none}</option>${ops.map((o) => html`<option value="${o}" ${o === op ? "selected" : ""}>${opWords[o]}</option>`)}</select>
             <span class="values">${
               pick
-                ? html`<select name="v_${name}" data-picker multiple aria-label="${title}: choices">${options.map((o) => html`<option value="${o.id}" ${values.includes(o.id) ? "selected" : ""}>${o.name}</option>`)}${gone.map((v) => html`<option value="${String(v)}" selected>Something deleted</option>`)}</select>`
-                : html`${box(`v_${name}`, now?.op === "oneOf" ? values.join(", ") : values[0], `${title}: value`)}<span class="to"> and ${box(`to_${name}`, now?.op === "between" ? values[1] : undefined, `${title}: up to`)}</span>${ops.includes("oneOf") ? html`<small class="muted one-of">Separate them with commas</small>` : ""}`
+                ? html`<select name="${pre}v_${name}" data-picker multiple aria-label="${title}: choices">${options.map((o) => html`<option value="${o.id}" ${values.includes(o.id) ? "selected" : ""}>${o.name}</option>`)}${gone.map((v) => html`<option value="${String(v)}" selected>Something deleted</option>`)}</select>`
+                : html`${box(`${pre}v_${name}`, now?.op === "oneOf" ? values.join(", ") : values[0], `${title}: value`)}<span class="to"> and ${box(`${pre}to_${name}`, now?.op === "between" ? values[1] : undefined, `${title}: up to`)}</span>${ops.includes("oneOf") ? html`<small class="muted one-of">Separate them with commas</small>` : ""}`
             }</span>`
       }</div>`;
   }
@@ -6173,21 +6315,24 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     name: string,
     f: FieldDef,
     body: ReturnType<typeof formData>,
-  ): Condition[] {
-    const op = String(body[`op_${name}`] ?? "");
+    pre = "",
+  ): RuleCondition[] {
+    const op = String(body[`${pre}op_${name}`] ?? "");
     if (!op) return [];
     if (f.kind === "boolean") return [{ field: name, op: "is", value: op === "yes" }];
-    if (op === "empty") return [{ field: name, op }];
+    if (op === "empty" || op === "filled") return [{ field: name, op }];
+    if (op === "shorter" || op === "longer")
+      return [{ field: name, op, value: Number(body[`${pre}v_${name}`] || Number.NaN) }];
     const convert = (raw: unknown) => {
       const text = String(raw ?? "").trim();
       if (f.kind === "number") return text ? Number(text) : "";
       return f.kind === "datetime" && text ? `${text}:00.000Z` : text;
     };
-    const raw = body[`v_${name}`];
+    const raw = body[`${pre}v_${name}`];
     // The broker refuses a comparison or a value that doesn't fit, so nothing is dropped here.
     const value =
       op === "between"
-        ? [convert(raw), convert(body[`to_${name}`])]
+        ? [convert(raw), convert(body[`${pre}to_${name}`])]
         : op === "oneOf"
           ? (Array.isArray(raw)
               ? raw
@@ -6208,7 +6353,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       reach: (typeof body.reach === "string" ? body.reach : "own") as RoleRule["reach"],
       where: [
         ...Object.entries(def.fields).flatMap(([n, f]) =>
-          conditionOps[f.kind] ? readCondition(n, f, body) : [],
+          conditionOps[f.kind] ? (readCondition(n, f, body) as Condition[]) : [],
         ),
         ...[body.more ?? []].flat().map((w) => JSON.parse(String(w)) as Condition),
       ],

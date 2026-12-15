@@ -41,6 +41,14 @@ export {
   normalizeInline,
   videoEmbed,
 } from "./content/markdown.ts";
+export {
+  type OwnRule,
+  ownRuleProblem,
+  type RuleCondition,
+  ruleOps,
+  ruleSentence,
+  type SavedRule,
+} from "./content/own-rules.ts";
 export { fromPlainFields, toPlainFields } from "./content/plain-fields.ts";
 export {
   fieldLabel,

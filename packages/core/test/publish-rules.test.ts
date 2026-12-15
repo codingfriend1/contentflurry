@@ -1,5 +1,13 @@
+import { f, type TypeDef, type } from "@contentflurry/schema";
 import { describe, expect, it } from "vitest";
-import { Broker, markdownToDoc, openDatabase, type Principal, toProblem } from "../src/index.ts";
+import {
+  Broker,
+  markdownToDoc,
+  type OwnRule,
+  openDatabase,
+  type Principal,
+  toProblem,
+} from "../src/index.ts";
 
 const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", role: "owner" };
 const editor: Principal = { id: "user:e", kind: "user", name: "E", role: "editor" };
@@ -91,5 +99,94 @@ describe("rules before publishing", () => {
       expect(() => broker.setPublishRules(p, { post: ["links"] })).toThrow(/manage the site/);
     broker.setPublishRules(owner, { post: ["filled:title", "filled:nope", "x"], site: ["links"] });
     expect(broker.publishRules()).toEqual({});
+  });
+});
+
+describe("rules the owner puts together", () => {
+  const product = type.collection({
+    route: "/shop/:slug",
+    fields: {
+      title: f.text({ required: true }),
+      slug: f.slug({ required: true, unique: true }),
+      kind: f.enum(["book", "pen"]),
+      price: f.number(),
+      onSale: f.boolean(),
+      body: f.richText(),
+    },
+  });
+  const shop = (types: Record<string, TypeDef> = { product }, db = openDatabase(":memory:")) =>
+    new Broker({ db, types, confirmChanges: false });
+  const rule: OwnRule = {
+    type: "product",
+    when: [{ field: "kind", op: "oneOf", value: ["book"] }],
+    must: [
+      { field: "price", op: "between", value: [1, 50] },
+      { field: "title", op: "shorter", value: 10 },
+      { field: "body", op: "filled" },
+    ],
+  };
+
+  it("work with the site's own types, and say what to put right", () => {
+    const broker = shop();
+    const id = broker.saveOwnRule(owner, rule);
+    const add = (data: Record<string, unknown>) =>
+      broker.createDraft(owner, "product", { title: "Seeds", slug: "seeds", ...data }).id;
+    const bad = add({ kind: "book", price: 60, title: "A long title" });
+    expect(() => broker.publish(claude, bad)).toThrow(
+      "“A long title” can't be published yet. “Price” must be between 1 and 50, because “Kind” is “book”. " +
+        "“Title” must be shorter than 10 letters, because “Kind” is “book”. “Body” must be filled in, because “Kind” is “book”.",
+    );
+    // It only counts when the condition is met.
+    broker.publish(owner, add({ kind: "pen", slug: "pen" }));
+    const good = { kind: "book", price: 5, body: markdownToDoc("Hi"), slug: "good" };
+    broker.publish(owner, add(good));
+    broker.setOwnRule(owner, id, "off");
+    broker.publish(owner, bad);
+    broker.setOwnRule(owner, id, "deleted");
+    expect(broker.ownRules(owner)).toEqual([]);
+  });
+
+  it("count for nothing once their field is gone, instead of stopping everything", () => {
+    const db = openDatabase(":memory:");
+    shop({ product }, db).saveOwnRule(owner, { ...rule, when: [] });
+    const { price: _, ...fields } = product.fields;
+    const broker = shop({ product: { ...product, fields } }, db);
+    expect(broker.ownRules(owner)[0]?.broken).toBe("product has no field called price");
+    broker.publish(owner, broker.createDraft(owner, "product", { title: "A", slug: "a" }).id);
+  });
+
+  it("never name something that isn't live", () => {
+    const { broker, draft } = site();
+    const secret = broker.createDraft(owner, "category", { name: "Secret", slug: "secret" });
+    broker.saveOwnRule(owner, {
+      type: "post",
+      when: [],
+      must: [{ field: "categories", op: "oneOf", value: [secret.id] }],
+    });
+    const { id } = draft({});
+    expect(broker.unmetRules(owner, id)[0]?.fix).toBe(
+      "“Categories” must be something that isn't live.",
+    );
+    broker.publish(owner, secret.id);
+    expect(broker.unmetRules(owner, id)[0]?.fix).toBe("“Categories” must be Secret.");
+  });
+
+  it.each([
+    ["nothing to ask for", { must: [] }, /choose what has to be right/],
+    ["a field it doesn't have", { must: [{ field: "x", op: "filled" }] }, /no field called x/],
+    ["the wrong comparison", { must: [{ field: "onSale", op: "filled" }] }, /can't be compared/],
+    ["no value", { must: [{ field: "price", op: "more", value: "" }] }, /needs a value/],
+    ["a choice that's not there", { when: [{ field: "kind", op: "is", value: "car" }] }, /fits/],
+    ["half a letter", { must: [{ field: "title", op: "shorter", value: 1.5 }] }, /letters/],
+    ["a type that isn't content", { type: "site" }, /no content called site/],
+  ])("can't have %s", (_, change, why) => {
+    expect(() => shop().saveOwnRule(owner, { ...rule, ...change } as OwnRule)).toThrow(why);
+  });
+
+  it("are only for people who manage the site", () => {
+    for (const p of [editor, claude]) {
+      expect(() => shop().saveOwnRule(p, rule)).toThrow(/manage the site/);
+      expect(() => shop().ownRules(p)).toThrow(/manage the site/);
+    }
   });
 });

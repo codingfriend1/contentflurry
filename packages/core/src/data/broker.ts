@@ -68,6 +68,7 @@ import {
 import { type MemberHost, Members } from "./members.ts";
 import { type ApiKey, endedKeyDays, keyIdPrefix, keyPrefix, maxKeyDays, type NewApiKey } from "./api-keys.ts";
 import { htmlBlocksIn } from "../content/html-blocks.ts";
+import { cleanRule, type NameOf, type OwnRule, ownRuleFixes, ownRuleProblem, type SavedRule } from "../content/own-rules.ts";
 import { type PublishRule, rulesFor, type UnmetRule, unmetRules } from "../content/publish-rules.ts";
 import { forgiven, ftsQuery, matchEnd, matchStart, slips, textOf, wordsOf } from "../content/search.ts";
 import { agentSwitches, confirmMinutes,
@@ -4097,9 +4098,13 @@ export class Broker {
     return p.kind === "user" && this.holds(p, "principals:manage");
   }
 
+  private requireRules(p: Principal): void {
+    if (!this.maySetPublishRules(p)) this.refuse(p, "site", "choose what has to be right before publishing", "only people who manage the site can");
+  }
+
   /** Choose the rules for the types named. They count from the next time something is published. */
   setPublishRules(p: Principal, wanted: Record<string, readonly string[]>): void {
-    if (!this.maySetPublishRules(p)) this.refuse(p, "site", "choose what has to be right before publishing", "only people who manage the site can");
+    this.requireRules(p);
     const before = this.publishRules();
     this.tx(() => {
       for (const [type, rules] of Object.entries(wanted)) {
@@ -4124,7 +4129,68 @@ export class Broker {
   }
 
   private unmetIn(type: string, data: Data): UnmetRule[] {
-    return unmetRules(this, { type, data }, this.publishRules()[type] ?? [], this.siteUrl);
+    const def = this.typeDef(type);
+    const own = this.savedRules()
+      .filter((r) => r.type === type && r.on && !r.broken)
+      .flatMap((r) => ownRuleFixes(r, data, def, this.liveName))
+      .map((fix) => ({ rule: "own" as const, fix }));
+    return [...unmetRules(this, { type, data }, this.publishRules()[type] ?? [], this.siteUrl), ...own];
+  }
+
+  /**
+   * What everyone may know an item as. These words reach whoever publishes, Claude included, so
+   * something that isn't live, or is only for members, isn't named.
+   */
+  private readonly liveName: NameOf = (type, id) => {
+    const row = this.db
+      .prepare("SELECT v.data FROM documents d JOIN versions v ON v.id = d.published_version_id WHERE d.id = ? AND d.type = ? AND d.audience = 'everyone' AND d.deleted_at IS NULL")
+      .get(id, type) as { data: string } | undefined;
+    return row && oneLine(textOf((JSON.parse(row.data) as Data)[this.titleOf(type)]), 80);
+  };
+
+  private savedRules(): SavedRule[] {
+    const rows = this.db.prepare("SELECT id, rule, is_on FROM own_rules ORDER BY id").all() as { id: string; rule: string; is_on: number }[];
+    return rows.map((row) => {
+      const rule = JSON.parse(row.rule) as OwnRule;
+      // A rule about something that's gone could never be met, so it counts for nothing and says so.
+      return { ...rule, id: row.id, on: row.is_on === 1, broken: ownRuleProblem(rule, this.types, this.roleTypes()) };
+    });
+  }
+
+  /** The rules people on this site put together (D-114). */
+  ownRules(p: Principal): SavedRule[] {
+    this.requireRules(p);
+    return this.savedRules();
+  }
+
+  /** Save a rule, new or changed, and turn it on. */
+  saveOwnRule(p: Principal, rule: OwnRule, id?: string): string {
+    this.requireRules(p);
+    const now = this.savedRules();
+    if (id && !now.some((r) => r.id === id)) throw new ContentFlurryError("CF-DOC001", { what: "rule", id });
+    const reason = ownRuleProblem(rule, this.types, this.roleTypes()) ?? (!id && now.length >= 100 ? "a site can have 100 of these" : null);
+    if (reason) throw new ContentFlurryError("CF-DOC013", { reason });
+    const key = id ?? uuidv7();
+    this.tx(() => {
+      this.db
+        .prepare("INSERT INTO own_rules (id, rule, is_on) VALUES (?, ?, 1) ON CONFLICT (id) DO UPDATE SET rule = excluded.rule, is_on = 1")
+        .run(key, JSON.stringify(cleanRule(rule)));
+      this.audit(p, "own-rule.save", `type:${rule.type}`, `${id ? "Changed" : "Made"} a rule for publishing every ${rule.type}`);
+    });
+    return key;
+  }
+
+  /** Turn a rule on or off, or delete it. */
+  setOwnRule(p: Principal, id: string, to: "on" | "off" | "deleted"): void {
+    this.requireRules(p);
+    const rule = this.savedRules().find((r) => r.id === id);
+    if (!rule) throw new ContentFlurryError("CF-DOC001", { what: "rule", id });
+    if (to === "on" && rule.broken) throw new ContentFlurryError("CF-DOC013", { reason: rule.broken });
+    this.tx(() => {
+      if (to === "deleted") this.db.prepare("DELETE FROM own_rules WHERE id = ?").run(id);
+      else this.db.prepare("UPDATE own_rules SET is_on = ? WHERE id = ?").run(to === "on" ? 1 : 0, id);
+      this.audit(p, "own-rule.set", `type:${rule.type}`, `${to === "deleted" ? "Deleted" : `Turned ${to}`} a rule for publishing every ${rule.type}`);
+    });
   }
 
   // ---------- plugins that check before publishing (D-111, D-113) ----------

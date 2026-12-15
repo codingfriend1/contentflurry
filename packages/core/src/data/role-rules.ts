@@ -71,6 +71,22 @@ export function ruleAllows(rule: RoleRule, verb: string): boolean {
   return (verb === "publish" && rule.publish) || (verb === "delete" && rule.delete);
 }
 
+/** Why a condition's value doesn't fit its field, or null. */
+export function conditionProblem(c: Condition, field: FieldDef): string | null {
+  if (c.op === "empty") return null;
+  const list: unknown[] = c.op === "oneOf" || c.op === "between" ? (Array.isArray(c.value) ? c.value : []) : [c.value];
+  if (!list.length || (c.op === "between" && list.length !== 2)) return "needs a value";
+  const fits = (v: unknown) =>
+    field.kind === "number"
+      ? typeof v === "number" && Number.isFinite(v)
+      : field.kind === "boolean"
+        ? typeof v === "boolean"
+        : field.kind === "datetime"
+          ? typeof v === "string" && !Number.isNaN(Date.parse(v))
+          : typeof v === "string" && v !== "" && (field.kind !== "enum" || field.values.includes(v));
+  return list.every(fits) ? null : "needs a value that fits the field";
+}
+
 const ruleKeys = ["delete", "edit", "publish", "reach", "read", "type", "where"];
 
 /** Why a rule can't be saved, or null. */
@@ -91,18 +107,8 @@ export function ruleProblem(rule: RoleRule, types: Record<string, TypeDef>, allo
     const field = Object.hasOwn(def.fields, c.field) ? def.fields[c.field] : undefined;
     if (!field) return `${rule.type} has no field called ${c.field}`;
     if (!conditionOps[field.kind]?.includes(c.op)) return `${c.field} can't be compared that way`;
-    if (c.op === "empty") continue;
-    const list: unknown[] = c.op === "oneOf" || c.op === "between" ? (Array.isArray(c.value) ? c.value : []) : [c.value];
-    if (!list.length || (c.op === "between" && list.length !== 2)) return `the condition on ${c.field} needs a value`;
-    const fits = (v: unknown) =>
-      field.kind === "number"
-        ? typeof v === "number" && Number.isFinite(v)
-        : field.kind === "boolean"
-          ? typeof v === "boolean"
-          : field.kind === "datetime"
-            ? typeof v === "string" && !Number.isNaN(Date.parse(v))
-            : typeof v === "string" && v !== "" && (field.kind !== "enum" || field.values.includes(v));
-    if (!list.every(fits)) return `the condition on ${c.field} needs a value that fits the field`;
+    const problem = conditionProblem(c, field);
+    if (problem) return `the condition on ${c.field} ${problem}`;
   }
   return null;
 }

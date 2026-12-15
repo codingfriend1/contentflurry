@@ -284,7 +284,7 @@ pre { overflow:auto; max-height:70vh; padding:.75rem; background:var(--line); bo
 .some-form details > summary { cursor:pointer; font-weight:600; }
 .condition { display:grid; grid-template-columns:10rem 11rem 1fr; gap:.4rem .75rem; align-items:center; padding:.5rem 0; border-top:1px solid var(--line); }
 .condition .values { display:flex; flex-wrap:wrap; gap:.4rem; align-items:center; }
-.condition:has([name^=op_] option:is([value=""],[value=empty]):checked) .values,
+.condition:has([name*=op_] option:is([value=""],[value=empty],[value=filled]):checked) .values,
 .condition:not(:has(option[value=between]:checked)) .to,
 .condition:not(:has(option[value=oneOf]:checked)) .one-of { display:none; }
 .some-form details { margin-top:1rem; }
@@ -935,6 +935,7 @@ button.small { padding:.3rem .7rem; font-size:.85rem; }
 .some-parts { display:grid; gap:1rem; min-width:0; }
 .some-parts > .card { margin:0; }
 .field-grid .every { border:0; padding:0; margin:0 0 .75rem; }
+.own-rules { margin-bottom:1rem; }
 .conditions h3 { margin:1.25rem 0 .2rem; font-size:1rem; }
 .conditions .add-condition { max-width:18rem; margin-top:.75rem; }
 .conditions .condition[hidden] { display:none; }
