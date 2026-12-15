@@ -33,6 +33,7 @@ export {
 export { ftsQuery, matchEnd, matchStart, textOf } from "./content/search.ts";
 export type { BackupInfo, BackupReason } from "./data/backups.ts";
 export type {
+  AccessCheck,
   ActivityEntry,
   CustomRole,
   Data,
@@ -63,11 +64,12 @@ export {
   uuidv7,
 } from "./data/broker.ts";
 export { openDatabase } from "./data/database.ts";
-export type { BuiltInRole, Permission, Principal, Role } from "./data/permissions.ts";
+export type { BuiltInRole, Decision, Permission, Principal, Role } from "./data/permissions.ts";
 export {
   agentDefaults,
   builtInRoles,
   can,
+  decide,
   isBuiltInRole,
   isCustomRolePermission,
   permissionsOf,

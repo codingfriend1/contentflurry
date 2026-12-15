@@ -91,31 +91,56 @@ export function permissionsOf(p: Principal): Permission[] {
   return p.kind === "agent" ? all.filter((perm) => !agentForbidden.test(perm)) : all;
 }
 
-function matches(held: Permission, wanted: Permission): boolean {
-  if (held === "*" || held === wanted) return true;
-  const h = held.split(":");
-  const w = wanted.split(":");
-  if (h.length !== w.length) return false;
-  return h.every((part, i) => part === w[i] || (i === h.length - 1 && part === "*"));
+/**
+ * A permission, read as one sentence: do `action` on `on` (a content type, or `*` for any), as far
+ * as `reach`. Rules only ever add: there's no way to write one that takes access away.
+ */
+interface Rule {
+  action: string;
+  on: string;
+  reach: "all" | "shared" | "own";
+}
+
+function readRule(perm: Permission): Rule {
+  if (perm === "*") return { action: "*", on: "*", reach: "all" };
+  const cut = perm.lastIndexOf(":");
+  const action = perm.slice(0, cut);
+  const target = perm.slice(cut + 1);
+  // `content:write:own` covers any type; `content:write:post.own`, from a custom role, only posts.
+  if (target === "own" || target === "shared") return { action, on: "*", reach: target };
+  const limited = /^(.+)\.(own|shared)$/.exec(target);
+  return limited
+    ? { action, on: limited[1] as string, reach: limited[2] as "own" | "shared" }
+    : { action, on: target, reach: "all" };
+}
+
+/** A yes or no, with how far the principal's permissions reach for it. */
+export interface Decision {
+  allowed: boolean;
+  /** Every item, their own and those shared with them, only their own, or nothing. */
+  reach: "all" | "shared" | "own" | "none";
 }
 
 /**
- * Can `principal` do `area:action:target`? When the target is a content type and the
- * principal only holds the `:own` form, `isOwner` decides. The `:shared` form covers their own items
- * and those someone shared with them, which `isShared` says.
+ * Can `principal` do `area:action:target`, and why? When they only hold it for their own items
+ * (`own`) or also for those shared with them (`shared`), `isOwner` and `isShared` settle it.
  */
+export function decide(principal: Principal, wanted: Permission, isOwner = false, isShared = false): Decision {
+  if (principal.kind === "agent" && agentForbidden.test(wanted)) return { allowed: false, reach: "none" };
+  const { action, on } = readRule(wanted);
+  const reaches = new Set(
+    permissionsOf(principal)
+      .map(readRule)
+      .filter((r) => r.action === "*" || (r.action === action && (r.on === "*" || r.on === on)))
+      .map((r) => r.reach),
+  );
+  if (reaches.has("all")) return { allowed: true, reach: "all" };
+  if (reaches.has("shared")) return { allowed: isOwner || isShared, reach: "shared" };
+  if (reaches.has("own")) return { allowed: isOwner, reach: "own" };
+  return { allowed: false, reach: "none" };
+}
+
+/** The same as `decide`, as a yes or no. */
 export function can(principal: Principal, wanted: Permission, isOwner = false, isShared = false): boolean {
-  if (principal.kind === "agent" && agentForbidden.test(wanted)) return false;
-  const held = permissionsOf(principal);
-  if (held.some((h) => matches(h, wanted))) return true;
-  // `content:write:shared` covers any type; `content:write:post.shared`, from a custom role, only posts.
-  const shared = wanted.replace(/:[^:]+$/, ":shared");
-  if (isOwner || isShared) {
-    if ((shared !== wanted && held.includes(shared)) || held.includes(`${wanted}.shared`)) return true;
-  }
-  if (!isOwner) return false;
-  const own = wanted.replace(/:[^:]+$/, ":own");
-  // `content:write:own` covers their own documents of any type; `content:write:post.own`, from a
-  // custom role, only their own posts.
-  return (own !== wanted && held.includes(own)) || held.includes(`${wanted}.own`);
+  return decide(principal, wanted, isOwner, isShared).allowed;
 }
