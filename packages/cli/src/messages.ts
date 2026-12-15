@@ -10,9 +10,24 @@ Commands:
   import   Copy a WordPress site in: contentflurry import <address> [site-folder] [--drafts]
   export   Write the site as plain files for a static host: contentflurry export <public-address> [site-folder] [--out dist]
   deploy   Answer a few questions and get the settings and steps to put your site online
+  recover  Put a lost site back from your backup storage, with your recovery key
   secret   Print a new random value for CONTENTFLURRY_SECRET
   setup-link  Print a one-time link to sign in as the owner and add a passkey (also for a lost passkey)
   help     Show this help`,
+  recoverIntro:
+    "This puts a lost site back from your backup storage. Run it in a new site folder, with the site stopped.\nYour own theme and plugin folders and contentflurry.config.ts aren't in a backup: copy those in yourself.\n",
+  recoverEndpoint: "Address of the storage: ",
+  recoverBucket: "Bucket: ",
+  recoverRegion: "Region (press Enter to work it out from the address): ",
+  recoverKeyId: "Key ID: ",
+  recoverSecret: "Secret key (hidden as you type): ",
+  recoverNone: "There are no ContentFlurry backups in this bucket.",
+  recoverItem: "  {n}. {at} UTC  {site}",
+  recoverPick: "Which one? Press Enter for the newest (1): ",
+  recoverKey: "Recovery key (hidden as you type): ",
+  recoverFetching: "Bringing the backup back and opening it. This can take a few minutes.",
+  recoverDone:
+    "Your site is back. Start it, then run `contentflurry setup-link` to sign in.\nSet these up again in the admin: backups off the server, your email password, and keys for outside tools.",
   checkPassed: "ok",
   checkWarned: "warning",
   checkFailed: "problem",

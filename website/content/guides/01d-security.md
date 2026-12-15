@@ -43,11 +43,13 @@ One permission system covers people, Claude, plugins and the keys you give other
 
 ## Outbound requests
 
-Your site contacts other addresses only when you ask it to: the WordPress importer, any [webhooks](/guides/webhooks) you add, and your mail server once you [set up email](/guides/email). All of them reach public addresses only. The importer checks the address, and every redirect, against private and local network ranges before each request. Webhooks and email check it as the connection is made, and webhooks don't follow redirects.
+Your site contacts other addresses only when you ask it to: the WordPress importer, any [webhooks](/guides/webhooks) you add, your mail server once you [set up email](/guides/email), and your own storage once you [send backups off the server](/guides/backups). All of them reach public addresses only. The importer checks the address, and every redirect, against private and local network ranges before each request. Webhooks, email and backup storage check it as the connection is made. Webhooks and backup storage don't follow redirects.
 
 Webhook messages are signed, go only over https, and say what happened and to which item, never what you wrote or who did it.
 
 Email always goes over an encrypted connection, or not at all. The mail password is locked with your site's secret, so a copy of the database or a backup doesn't reveal it, and it's never sent to a server other than the one it was typed for.
+
+Backups sent off the server are locked first, with a key that can only lock. The recovery key that opens them is never kept on the server. Your storage can see how many files there are, their sizes and when they arrived, but not names, pages or images.
 
 ## Logs and audits
 
@@ -85,7 +87,6 @@ No telemetry, no third-party requests unless you set up a webhook or email, no c
 We'd rather say what's missing than imply it's done:
 
 - A published security policy and private reporting channel
-- Encrypted backups and off-site backup storage
 - A tamper-evident (hash-chained) activity log
 - A wider set of sandbox-escape tests. The ones we have run on every change
 

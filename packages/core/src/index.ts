@@ -48,7 +48,13 @@ export {
   maxKeyDays,
   type NewApiKey,
 } from "./data/api-keys.ts";
-export type { BackupInfo, BackupReason } from "./data/backups.ts";
+export {
+  type BackupInfo,
+  type BackupReason,
+  oldBackups,
+  readBackupName,
+  recoverSite,
+} from "./data/backups.ts";
 export type {
   AccessCheck,
   AccessSummary,
@@ -115,6 +121,14 @@ export {
   unjoinedDays,
   type WaitingMemberMail,
 } from "./data/members.ts";
+export {
+  checkOffsite,
+  type NewOffsiteSettings,
+  type OffsiteAccount,
+  type OffsiteFile,
+  type OffsiteSettings,
+  regionOf,
+} from "./data/offsite.ts";
 export type { BuiltInRole, Decision, Permission, Principal, Role } from "./data/permissions.ts";
 export {
   agentDefaults,
@@ -174,6 +188,7 @@ export { createLogger, formatPretty, logFormatFor, redact, redactText } from "./
 export { fillMediaSizes, imageWorker, makeMediaSizes } from "./media/fill.ts";
 export { canResize, imageWidths, makeSizes, sizedName } from "./media/sizes.ts";
 export { isPublicAddress } from "./net/public-address.ts";
+export { AgeError, ageDecrypt, ageEncrypt, recipientOf } from "./security/age.ts";
 export { shortIp } from "./security/short-ip.ts";
 export {
   checkToken,

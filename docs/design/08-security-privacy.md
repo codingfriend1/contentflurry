@@ -1,6 +1,6 @@
 # 08 — Security and privacy
 
-> **Where this stands (2026-12-15).** Built: the one permission system, checked in the broker; passkeys; custom roles; confirming it's you; the activity log; safe errors; redacted logs; photo location removal; downloading or erasing a person's data; and accounts for visitors, kept apart from the people who run the site (D-087), with pages only they can open (D-088); and a cleaner for old HTML, which keeps only listed elements and attributes (D-089). Still to come: a hash-chained log, encrypted and off-site backups, a security policy with private reporting, and SVG and other file types. The [security guide](https://contentflurry.com/guides/security) says what protects a site today. Decisions: [decisions.md](../decisions.md).
+> **Where this stands (2026-12-15).** Built: the one permission system, checked in the broker; passkeys; custom roles; confirming it's you; the activity log; safe errors; redacted logs; photo location removal; downloading or erasing a person's data; and accounts for visitors, kept apart from the people who run the site (D-087), with pages only they can open (D-088); and a cleaner for old HTML, which keeps only listed elements and attributes (D-089); and locked backups off the server (D-093). Still to come: a hash-chained log, a security policy with private reporting, and SVG and other file types. The [security guide](https://contentflurry.com/guides/security) says what protects a site today. Decisions: [decisions.md](../decisions.md).
 
 ## Threat model
 
@@ -13,7 +13,7 @@
 | Compromised dependency (supply chain) | Run code in core | Minimal dependencies, lockfile, provenance checks, automated scanning, pinned versions |
 | AI agent misled by prompt injection | Publish or change content, leak data | Scoped tokens, propose-not-publish default, untrusted content marking, server-side checks, audit |
 | Attacker with network position | Steal sessions | HTTPS required in production, secure cookies, HSTS |
-| Lost or stolen backups | Read data | Optional encryption of backups with a key from env |
+| Lost or stolen backups | Read data | Backups sent off the server are locked with a key whose other half only the owner has (D-093) |
 
 ## Authentication
 
@@ -94,7 +94,7 @@
 ## Backups
 
 - Daily automatic backups (the database plus the media files), kept 7 daily and 4 weekly (D-038).
-- Planned: optional encryption with a key from the environment, and optional upload to S3-compatible storage.
+- Optionally each is sent to the owner's S3-compatible storage, locked with a key whose other half only the owner has (D-093). Copies on the server itself aren't encrypted.
 - Restore is tested in CI: back up a fixture site, restore into an empty directory, run the full content check.
 
 ## Vulnerability handling

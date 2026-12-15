@@ -12,10 +12,12 @@ import {
 import { importWordPress } from "@contentflurry/import-wordpress";
 import { createSite, findPort, openInBrowser } from "@contentflurry/server";
 import { serve } from "@hono/node-server";
+import { withAnswers } from "./ask.ts";
 import { type Ask, runDeploy } from "./deploy.ts";
 import { runDoctor } from "./doctor.ts";
 import { exportSite } from "./export.ts";
 import { t } from "./messages.ts";
+import { runRecover } from "./recover.ts";
 
 export { compareVersions, runDoctor } from "./doctor.ts";
 export { type ExportReport, exportSite } from "./export.ts";
@@ -35,33 +37,10 @@ export async function main(
   try {
     switch (command) {
       case "deploy": {
-        if (ask) return await runDeploy(siteDir, ask, out);
-        // Answers are read line by line as they arrive, so typed and piped answers both work.
-        const { createInterface } = await import("node:readline");
-        const rl = createInterface({ input: process.stdin });
-        const lines: string[] = [];
-        const waiting: ((line: string | null) => void)[] = [];
-        let ended = false;
-        rl.on("line", (l) => (waiting.shift() ?? ((x) => lines.push(x as string)))(l));
-        rl.on("close", () => {
-          ended = true;
-          for (const w of waiting.splice(0)) w(null);
-        });
-        const read: Ask = async (q) => {
-          stdout.write(q);
-          const line =
-            lines.shift() ??
-            (ended ? null : await new Promise<string | null>((r) => waiting.push(r)));
-          if (line === null) throw new ContentFlurryError("CF-CLI003");
-          if (!process.stdin.isTTY) stdout.write(`${line}\n`);
-          return line;
-        };
-        try {
-          return await runDeploy(siteDir, read, out);
-        } finally {
-          rl.close();
-        }
+        return await withAnswers(ask, (read) => runDeploy(siteDir, read, out));
       }
+      case "recover":
+        return await withAnswers(ask, (read) => runRecover(siteDir, env, read, out));
       case "secret":
         // 32 random bytes: what CONTENTFLURRY_SECRET should hold. Printed only to the person's own terminal.
         out(randomBytes(32).toString("base64url"));

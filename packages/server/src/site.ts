@@ -38,7 +38,9 @@ import { type Mailer, type SendMail, startMail } from "./mail.ts";
 import { memberLetter } from "./member-letters.ts";
 import { helpLink, memberCookie, memberPages } from "./member-pages.ts";
 import { memberCss } from "./member-styles.ts";
+import { type Offsite, startOffsite } from "./offsite.ts";
 import { SitePlugins } from "./plugin-versions.ts";
+import type { S3Options } from "./s3.ts";
 import { SiteThemes } from "./themes.ts";
 import { startWebhooks } from "./webhooks.ts";
 
@@ -125,6 +127,8 @@ export interface SiteOptions {
   noWebhooks?: boolean;
   /** Send no email, and don't offer to set it up (for demo sandboxes, where a visitor could email anyone). */
   noMail?: boolean;
+  /** How backup storage is reached, for tests. */
+  backupStorage?: S3Options;
   /** How mail goes out, for tests. */
   sendMail?: SendMail;
   /**
@@ -231,6 +235,15 @@ export async function createSite(
     options.staticSite || options.noWebhooks
       ? undefined
       : startWebhooks({ broker, secret, siteUrl: publicUrl, log });
+  const offsite: Offsite | undefined =
+    options.staticSite || options.noBackups
+      ? undefined
+      : startOffsite({
+          broker,
+          secret,
+          log,
+          ...(options.backupStorage ? { s3: options.backupStorage } : {}),
+        });
   const siteUrl = () => (publicUrl ?? `http://localhost:${env.port}`).replace(/\/+$/, "");
   const siteName = () => renderer.siteInfo().title || new URL(siteUrl()).host;
   const letterTo = (notice: MemberMail) => {
@@ -348,6 +361,7 @@ export async function createSite(
   mountAdmin(app, {
     broker,
     secret,
+    ...(offsite ? { offsite } : {}),
     sendWebhook: (id) => webhooks?.send(id) ?? Promise.resolve(),
     ...(mail ? { sendMail: (letter) => mail.send(letter) } : {}),
     agentId: desktopAgentId,
@@ -567,6 +581,9 @@ export async function createSite(
     try {
       const b = broker.backupIfDue();
       if (b) log.info("Backed up the site", { backup: b.name });
+      // Also when none was due: the last one may not have arrived yet. A little later, so a command
+      // that only opens the site for a moment doesn't send anything.
+      setTimeout(() => void offsite?.send(), 10_000).unref();
     } catch (err) {
       log.error("Automatic backup failed", {
         ...errorFields(err),
@@ -626,6 +643,7 @@ export async function createSite(
   const close = () => {
     webhooks?.stop();
     mail?.stop();
+    offsite?.stop();
     clearInterval(publishTimer);
     stopWatching?.();
     errors?.flush();

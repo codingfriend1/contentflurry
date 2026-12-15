@@ -782,6 +782,7 @@ button.quiet:hover { color:var(--danger); border-color:transparent; background:v
 .hook-form label:not(.check) + p { margin-top:.35rem; }
 .hook-form h3 { margin:1rem 0 .25rem; font-size:.85rem; color:var(--muted); }
 .hook-form + .card { margin-top:1.5rem; }
+.card > .hook-form .actions { margin-top:1rem; }
 /* Only what the chosen provider needs is shown. */
 .mail-form .mail-other, .mail-form .mail-hint { display:none; margin:.9rem 0; }
 .mail-form:has(option[value="other"]:checked) .mail-other { display:block; }

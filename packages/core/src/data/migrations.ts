@@ -441,4 +441,29 @@ export const migrations: readonly string[] = [
   "ALTER TABLE documents ADD COLUMN audience TEXT NOT NULL DEFAULT 'everyone';",
   // Where the owner chose each kind of page to live, such as posts under `articles`.
   "CREATE TABLE addresses (type TEXT PRIMARY KEY, prefix TEXT NOT NULL);",
+  // Backups kept off the server: where they go, the key that locks them (never the one that opens
+  // them), and the images already there with the newest backup each is in.
+  `
+  CREATE TABLE offsite_settings (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    endpoint TEXT NOT NULL,
+    region TEXT NOT NULL,
+    bucket TEXT NOT NULL,
+    access_key TEXT NOT NULL,
+    secret_key TEXT NOT NULL,
+    folder TEXT NOT NULL,
+    recipient TEXT,
+    pending_recipient TEXT,
+    sent_name TEXT,
+    sent_at TEXT,
+    problem TEXT
+  );
+  CREATE TABLE offsite_files (
+    path TEXT PRIMARY KEY,
+    object TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    sha256 TEXT NOT NULL,
+    last_in TEXT NOT NULL
+  );
+  `,
 ];
