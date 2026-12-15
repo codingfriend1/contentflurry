@@ -14,6 +14,13 @@ const currentRequest = new AsyncLocalStorage<string>();
 export const requestIdOf = (c: Context) => c.get("requestId" as never) as string | undefined;
 
 /**
+ * The path for a log line: never the query, and never the secret part of an invite link, which
+ * would let anyone who reads the log use it.
+ */
+export const loggedPath = (c: Context) =>
+  new URL(c.req.url).pathname.replace(/^(\/admin\/invite\/)[^/]+/i, "$1[hidden]");
+
+/**
  * One line per request: method, path (never the query, which can hold tokens), status, time taken,
  * the shortened address, who was signed in and a request id. Refusals log as warnings and failures
  * as errors, so they stand out.
@@ -26,7 +33,7 @@ export function logRequests(app: Hono, log: Logger): void {
     await currentRequest.run(requestId, next);
     c.header("X-Request-Id", requestId);
     const status = c.res.status;
-    const path = new URL(c.req.url).pathname;
+    const path = loggedPath(c);
     const level =
       status >= 500
         ? "error"

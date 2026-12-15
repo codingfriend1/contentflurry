@@ -52,6 +52,8 @@ Every line has the time in UTC to the millisecond, a level and a message. A requ
 
 Secrets, sign-in tokens, cookies and email addresses are hidden before a line is written, and unexpected errors show only a reference number to the visitor while the details go to the log under that number.
 
+The secret part of an invite link is hidden, and people appear by id rather than by name, because logs often end up with your host or in other tools, where erasing someone can't reach. Your host or a proxy in front of the site may keep its own access log, which can include full addresses and queries; ask them what it holds and for how long.
+
 ## Privacy
 
 No telemetry, no third-party requests, no cookies for visitors, and plugin data that holds personal details (like a subscriber list) is hidden from AI unless you grant it by name.

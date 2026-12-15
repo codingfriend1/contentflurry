@@ -444,7 +444,7 @@ export class Broker {
           this.db.prepare("UPDATE schedules SET version_id = ? WHERE document_id = ?").run(versionId, id);
         } else {
           this.db.prepare("DELETE FROM schedules WHERE document_id = ?").run(id);
-          this.audit(p, "content.unschedule", id, `Scheduled publish cancelled: ${p.name} changed the draft`);
+          this.audit(p, "content.unschedule", id, `Scheduled publish cancelled: ${p.name} changed the draft`, "Scheduled publish cancelled: the draft was changed");
         }
       }
     });
@@ -1070,6 +1070,7 @@ export class Broker {
         // The invited name isn't logged: it belongs to someone who hasn't joined yet.
         input.principalId ?? "",
         input.principalId ? `Made a sign-in link for ${name || "someone"}` : `Invited someone as ${input.role}`,
+        input.principalId ? "Made a sign-in link for someone" : `Invited someone as ${input.role}`,
       );
     });
     return token;
@@ -1101,8 +1102,7 @@ export class Broker {
         this.db
           .prepare("INSERT INTO principals (id, kind, name, role, grants, created_at) VALUES (?, 'user', ?, ?, '[]', ?)")
           .run(id, name, row.role, this.now());
-        this.db.prepare("INSERT INTO audit_log (id, at, principal_id, action, target, summary) VALUES (?, ?, ?, ?, ?, ?)")
-          .run(uuidv7(), this.now(), id, "person.join", id, `${name} accepted an invite as ${row.role}`);
+        this.audit({ id, kind: "user", name }, "person.join", id, `${name} accepted an invite as ${row.role}`, `Accepted an invite as ${row.role}`);
       }
       session = this.insertSession(id, input.device ?? "");
       this.recordSecurity({
@@ -1188,7 +1188,7 @@ export class Broker {
           "INSERT INTO passkeys (id, principal_id, public_key, counter, transports, name, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
         )
         .run(key.id, p.id, key.publicKey, key.counter, JSON.stringify(key.transports ?? []), key.name.slice(0, 100) || "Passkey", this.now());
-      this.audit(p, "passkey.add", p.id, `Added a passkey (${key.name || "Passkey"})`);
+      this.audit(p, "passkey.add", p.id, `Added a passkey (${key.name || "Passkey"})`, "Added a passkey");
     });
   }
 
@@ -1204,7 +1204,7 @@ export class Broker {
     }
     this.tx(() => {
       this.db.prepare("DELETE FROM passkeys WHERE id = ?").run(id);
-      this.audit(p, "passkey.remove", row.principal_id, `Removed a passkey (${row.name})`);
+      this.audit(p, "passkey.remove", row.principal_id, `Removed a passkey (${row.name})`, "Removed a passkey");
     });
   }
 
@@ -1318,7 +1318,7 @@ export class Broker {
       const roleName = role.startsWith("custom:")
         ? ((this.db.prepare("SELECT name FROM roles WHERE id = ?").get(role) as { name: string } | undefined)?.name ?? role)
         : role;
-      this.audit(p, "person.role", principalId, `Gave ${target.name} the role ${roleName}`);
+      this.audit(p, "person.role", principalId, `Gave ${target.name} the role ${roleName}`, `Gave someone the role ${roleName}`);
     });
   }
 
@@ -1333,7 +1333,7 @@ export class Broker {
       this.db.prepare("DELETE FROM sessions WHERE principal_id = ?").run(principalId);
       this.db.prepare("DELETE FROM passkeys WHERE principal_id = ?").run(principalId);
       this.db.prepare("UPDATE invites SET used_at = ? WHERE principal_id = ? AND used_at IS NULL").run(this.now(), principalId);
-      this.audit(p, "person.remove", principalId, `Removed ${target.name}`);
+      this.audit(p, "person.remove", principalId, `Removed ${target.name}`, "Removed a person");
     });
   }
 
@@ -2311,12 +2311,16 @@ export class Broker {
     return before - (this.db.prepare("SELECT count(*) AS n FROM versions").get() as { n: number }).n;
   }
 
-  private audit(p: Principal, action: string, target: string, summary: string): void {
+  /**
+   * `logged` is what the server log says when the summary names a person: that log leaves the site
+   * (to the host, or an auditor's tools), where erasing someone can't reach. The ids are there too.
+   */
+  private audit(p: Principal, action: string, target: string, summary: string, logged = summary): void {
     const at = this.now();
     this.db
       .prepare("INSERT INTO audit_log (id, at, principal_id, action, target, summary) VALUES (?, ?, ?, ?, ?, ?)")
       .run(uuidv7(), at, p.id, action, target, summary);
-    this.announce({ at, principalId: p.id, action, target, summary, ip: null });
+    this.announce({ at, principalId: p.id, action, target, summary: logged, ip: null });
   }
 
   // Entries written inside a transaction are announced only once it commits, so the log never
