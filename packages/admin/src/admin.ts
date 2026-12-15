@@ -542,7 +542,8 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     const url = new URL(action ?? c.req.url, c.req.url);
     const fields = action
       ? []
-      : Object.entries(formData(c)).flatMap(([name, value]) =>
+      : // A page that was only opened has no form to send again.
+        Object.entries(formData(c) ?? {}).flatMap(([name, value]) =>
           name === "_csrf" ? [] : [value].flat().map((v) => [name, v] as const),
         );
     return page(
