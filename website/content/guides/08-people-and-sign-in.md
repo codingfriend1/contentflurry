@@ -66,7 +66,7 @@ When several people do the same work, make a group under **People → Groups**. 
 
 ### Your own roles
 
-When someone needs something in between, go to **People → Roles** and choose **Make a role**. Start from nothing, or from a role that's close. Then make two choices for each kind of content (pages, posts, menus, and any types your site adds): how far they go, from seeing drafts to writing, publishing and deleting, and whose items it covers. Each step includes the ones before it. If that doesn't fit, choose **Set each one myself**. You can also let them upload images, manage redirects or use raw HTML blocks.
+When someone needs something in between, go to **People → Roles** and choose **Make a role**. Start from nothing, or from a role that's close. Then make two choices for each kind of content (pages, posts, menus, and any types your site adds): how far they go, from seeing drafts to writing, publishing and deleting, and whose items it covers. Each step includes the ones before it. These choices cover every field, with no conditions. To open less than that, choose **Only some items or fields** in the same menu. If neither fits, choose **Set each one myself**. You can also let them upload images, manage redirects or use raw HTML blocks.
 
 **Shared with them** lets people work on an item together without opening up everyone's. Every kind of content has a **Shared with** field, under **Details** for posts and pages. Pick one or more people, and it's saved with the item. You can pick authors, contributors, and anyone whose own role has that choice for that kind of content, and the list says what it lets them do. Only the person who made the item, or someone who can write everyone's, can share it.
 
@@ -74,15 +74,17 @@ Everyone with a role can read the published site. Managing people, plugins, them
 
 ### Only some items or fields
 
-A role you've made can also open just part of a kind of content, such as the categories and tags of posts but nothing else. Make the role, choose **Edit**, then add one under **Some items or fields**:
+A role you've made can also open just part of a kind of content, such as the categories and tags of posts but nothing else. On the role's page, set that kind of content to **Only some items or fields** and choose **Choose items and fields**. The page says in words what you've opened as you go.
 
-- **Which ones.** Anyone's, their own and shared, or only their own. Under **Only when**, you can narrow it by what's in a field: it is something, is one of several, is more or less than, before, after or between, or is empty. All the conditions must be true, both before and after a change. For "or", add another.
-- **Each field.** Hidden, Read or Edit. Everything starts hidden, and a field added to your site later stays hidden until you open it. Titles and addresses can always be read, so people can tell items apart.
+- **Which ones.** Anyone's, their own and shared, or only their own. Under **Only when**, you can narrow it by what's in a field: it is something, is one of several, is more or less than, before, after or between, or is empty. All the conditions must be true, both before and after a change. For "or", save it, then choose **Add another**.
+- **Each field.** Hidden, See or Change. Everything starts hidden, and a field added to your site later stays hidden until you open it. Titles and addresses can always be read, so people can tell items apart.
 - **Publishing and deleting.** Off unless you tick them. Someone who can edit only some fields can't publish changes another person has waiting in the others.
 
 Hidden fields also stay out of lists, filters, search, history and previews. They aren't hidden from your website: anything your theme shows on a published page can be seen by everyone.
 
-To let someone pick categories or tags that aren't published yet, set **See drafts** to **All** for those too.
+To let someone pick categories or tags that aren't published yet, set those kinds to **See drafts** and **Everyone's** too.
+
+To give a broad choice as well, such as writing their own posts and also changing the tags on everyone's, open **Combine a choice above with something selective**. Access only adds up. Someone who can already write all posts isn't limited by a selective choice.
 
 ### New kinds of content
 

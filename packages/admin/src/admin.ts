@@ -34,6 +34,7 @@ import {
   type RoleRule,
   resolveThemeOptions,
   rolePermissions,
+  ruleAllows,
   sessionDays,
   sign,
   signedToken,
@@ -2959,6 +2960,8 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       field?.kind === "reference"
         ? new Map(broker.choices(me(), field.to, values.map(String)).map((o) => [o.id, o.name]))
         : null;
+    // A value still being chosen shows as a gap.
+    if (!values.filter((v) => v !== "").length) return `${start} …`;
     const words = values.map((v) =>
       names
         ? (names.get(String(v)) ?? "something deleted")
@@ -2979,8 +2982,8 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       list === "all" ? "every field" : andList(list.map((n) => fieldName(r.type, n)));
     const readOnly = r.read === "all" ? r.read : r.read.filter((n) => !covers(r.edit, n));
     const can = [
-      r.edit.length ? `edit ${named(r.edit)}` : "",
-      r.edit !== "all" && readOnly.length ? `read ${named(readOnly)}` : "",
+      r.edit.length ? `change ${named(r.edit)}` : "",
+      r.edit !== "all" && readOnly.length ? `see ${named(readOnly)}` : "",
       r.publish ? "publish" : "",
       r.delete ? "move to trash" : "",
     ].filter(Boolean);
@@ -3022,11 +3025,12 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   // ---------- showing what someone can do ----------
   // One table, the same everywhere: kinds of content down the side, the four steps across.
 
-  type Reach = AccessSummary["types"][number]["write"];
+  type Reach = AccessSummary["types"][number]["write"] | "some";
   const reachText: Record<Reach, string> = {
     all: "Everyone’s",
     shared: "Own and shared",
     own: "Own only",
+    some: "Only some",
     none: "No",
   };
   const reachCell = (heading: string, reach: Reach) =>
@@ -3034,9 +3038,11 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       reach === "none"
         ? html`<path d="M5 8h6" />`
         : html`<circle cx="8" cy="8" r="6" />${
-            reach === "all"
-              ? html`<circle class="fill" cx="8" cy="8" r="6" />`
-              : html`<path class="fill" d="M8 2a6 6 0 0 0 0 12z" />`
+            reach === "some"
+              ? html`<circle class="fill" cx="8" cy="8" r="2.2" />`
+              : reach === "all"
+                ? html`<circle class="fill" cx="8" cy="8" r="6" />`
+                : html`<path class="fill" d="M8 2a6 6 0 0 0 0 12z" />`
           }`
     }</svg>${reachText[reach]}</span></td>`;
   const extraWords: Record<string, string> = {
@@ -3051,7 +3057,12 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       return html`<p class="can-all"><strong>Everything.</strong> All content, and also people, plugins, design, settings and backups.</p>`;
     if (!s.roles.length)
       return html`<p class="can-all"><strong>Nothing yet.</strong> They need a role first.</p>`;
-    const rows = [...Map.groupBy(s.types, (t) => verbs.map(([v]) => t[v]).join()).values()];
+    // Where only a "some" rule opens a step, the table says so rather than "No".
+    const reachOf = (t: (typeof s.types)[number], verb: (typeof verbs)[number][0]): Reach =>
+      t[verb] === "none" && t.rules.some((r) => ruleAllows(r, verb)) ? "some" : t[verb];
+    const rows = [
+      ...Map.groupBy(s.types, (t) => verbs.map(([v]) => reachOf(t, v)).join()).values(),
+    ];
     const names = (types: typeof s.types) =>
       rows.length === 1
         ? "All content"
@@ -3061,10 +3072,10 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         <thead><tr><th scope="col">Content</th>${verbs.map(([, l]) => html`<th scope="col">${l}</th>`)}</tr></thead>
         <tbody>${rows.map(
           (types) =>
-            html`<tr><th scope="row">${names(types)}</th>${verbs.map(([v, l]) => reachCell(l, types[0]?.[v] ?? "none"))}</tr>`,
+            html`<tr><th scope="row">${names(types)}</th>${verbs.map(([v, l]) => reachCell(l, types[0] ? reachOf(types[0], v) : "none"))}</tr>`,
         )}</tbody>
       </table>
-      ${rules.length ? html`<p class="can-also"><strong>And some items:</strong></p><ul class="can-rules">${rules.map((r) => html`<li>${describeRule(r)}</li>`)}</ul>` : ""}
+      ${rules.length ? html`<p class="can-also"><strong>Only some items or fields:</strong></p><ul class="can-rules">${rules.map((r) => html`<li>${describeRule(r)}</li>`)}</ul>` : ""}
       <p class="can-also">${s.also.length ? `Can also ${andList(s.also.map((x) => extraWords[x] ?? x))}. ` : ""}Can’t manage people, plugins or settings.</p>`;
   };
 
@@ -3203,6 +3214,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     const builtIn = starts.find((r) => r === from);
     const perms =
       editing?.permissions ?? copied?.permissions ?? (builtIn ? rolePermissions[builtIn] : []);
+    const rulesOf = (t: string) => (editing?.rules ?? []).filter((r) => r.type === t);
     const holders = editing ? broker.people(me()).filter((p) => p.roles.includes(editing.id)) : [];
     const groups = editing ? broker.groups(me()).filter((g) => g.roles.includes(editing.id)) : [];
     return page(
@@ -3221,6 +3233,8 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
                 ${broker.customRoles(me()).map((r) => html`<a href="/admin/roles?new&from=${encodeURIComponent(r.id)}" ${from === r.id ? html`aria-current="true"` : ""}>${r.name}</a>`)}</nav>`
         }
         <form method="post" action="/admin/roles/save" class="card role-form" id="role-form">
+          ${/* Pressing Enter uses a form's first button, which should save, not open a kind of content. */ ""}
+          <button class="sr-only" tabindex="-1" aria-hidden="true">Save</button>
           ${hidden(c)}
           ${editing ? html`<input type="hidden" name="id" value="${editing.id}" />` : ""}
           <div class="filters">
@@ -3228,23 +3242,42 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
             <label class="grow">What it's for <input name="description" maxlength="200" value="${editing?.description ?? ""}" placeholder="Writes and publishes books" /></label>
           </div>
           <h2>What they can do</h2>
+          <p class="muted steps-help">Most choices cover <strong>every field, with no conditions</strong>. To be selective, such as changing a post's categories but not its body, pick <strong>Only some items or fields</strong>.</p>
           <div class="steps">${types.map(([t, name]) => {
-            const now = stepOf(perms, t);
+            const base = stepOf(perms, t);
+            const rules = rulesOf(t);
+            const step = base.step === "none" && rules.length ? "some" : base.step;
+            const option = ([v, text]: readonly [string, string]) =>
+              html`<option value="${v}" ${v === step ? "selected" : ""}>${text}</option>`;
             return html`<fieldset class="step"><legend>${name}</legend>
-              <select name="step_${t}" aria-label="${name}: what they can do">${steps.map(([v, text]) => html`<option value="${v}" ${v === now.step ? "selected" : ""}>${text}</option>`)}<option value="custom" ${now.step === "custom" ? "selected" : ""}>Set each one myself</option></select>
+              <select name="step_${t}" aria-label="${name}: what they can do">
+                ${option(steps[0])}
+                <optgroup label="Selective">${option(["some", "Only some items or fields…"])}</optgroup>
+                <optgroup label="Every field, no conditions">${steps.slice(1).map(option)}${option(["custom", "Set each one myself"])}</optgroup></select>
               <select name="reach_${t}" class="whose" aria-label="${name}: whose">
-                <option value="own" ${now.reach === "own" ? "selected" : ""}>Only their own</option>
-                <option value="shared" ${now.reach === "shared" ? "selected" : ""}>Their own, and shared with them</option>
-                <option value="all" ${now.reach === "all" ? "selected" : ""}>Everyone’s</option></select>
+                <option value="own" ${base.reach === "own" ? "selected" : ""}>Only their own, every field</option>
+                <option value="shared" ${base.reach === "shared" ? "selected" : ""}>Own and shared, every field</option>
+                <option value="all" ${base.reach === "all" ? "selected" : ""}>Everyone’s, every field</option></select>
               <div class="each">${verbs.map(
                 ([v, l]) =>
                   html`<label>${l} <select name="p_${v}_${t}">${levels.map(
                     ([value, text]) =>
                       html`<option value="${value}" ${levelOf(perms, v, t) === value ? "selected" : ""}>${text}</option>`,
                   )}</select></label>`,
-              )}</div></fieldset>`;
+              )}</div>
+              <div class="selective ${rules.length ? "has-rules" : ""}">
+                ${rules.length ? html`<input type="hidden" name="had_${t}" value="1" /><p class="muted plus">Plus, only some items or fields:</p>` : html`<p class="muted">Next, choose which ${name.toLowerCase()} and which fields. Everything else stays closed.</p>`}
+                ${rules.map((r) => html`<div class="one-rule"><span>${describeRule(r)}</span><button name="then" value="${t} ${ruleMark(r)}" class="small" aria-label="Save and edit: ${describeRule(r)}">Edit</button></div>`)}
+                <button name="then" value="${t}" class="small">${rules.length ? "Add another" : "Choose items and fields"}</button>
+              </div>
+              ${rules.length ? html`<p class="dropped muted">Saving this removes what's open on only some ${name.toLowerCase()}.</p>` : ""}</fieldset>`;
           })}</div>
-          <p class="muted">“Shared with them” means items where someone put them in the <strong>Shared with</strong> field. They can't delete those, only their own.</p>
+          <p class="muted">“Shared” means items where someone put them in the <strong>Shared with</strong> field. They can't delete those, only their own.</p>
+          <details class="combine"><summary>Combine a choice above with something selective</summary>
+            <p class="muted">Such as writing their own posts, and also changing the tags on everyone's. Access adds up, so this opens more and never takes away.</p>
+            <div class="filters"><label>Kind of content <select name="combine">${types.map(([t, name]) => html`<option value="${t}" ${t === "post" ? "selected" : ""}>${name}</option>`)}</select></label>
+              <button name="then" value="combine">Choose items and fields</button></div>
+          </details>
           <fieldset class="checks"><legend>Also</legend>
             ${extras.map(([perm, text]) => html`<label class="inline"><input type="checkbox" name="extra" value="${perm}" ${perms.includes(perm) ? "checked" : ""} /> ${text}</label>`)}
           </fieldset>
@@ -3253,29 +3286,10 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
             <button class="primary">${editing ? "Save changes" : "Make role"}</button>
             <a class="button quiet" href="/admin/roles">Cancel</a>
           </div>
-          ${editing ? "" : html`<p class="muted">To open only some items or some fields, make the role first.</p>`}
         </form>
         ${
           editing
-            ? html`<section class="card" id="some">
-                <h2>Only some items or fields</h2>
-                <p class="muted">For anything the choices above can't say, such as editing the categories and tags of posts but nothing else. Each one adds to what ${editing.name} can do, and fields you don't open stay hidden.</p>
-                ${
-                  editing.rules.length
-                    ? html`<ul class="list">${editing.rules.map(
-                        (r, i) => html`<li><div class="grow">${describeRule(r)}</div>
-                          <a class="button" href="/admin/roles/some?role=${encodeURIComponent(editing.id)}&n=${i}">Edit</a>
-                          ${button(c, `/admin/roles/some/remove?role=${encodeURIComponent(editing.id)}&n=${i}&was=${ruleMark(r)}`, "Remove", "danger", "Remove this? People with the role lose it straight away.")}</li>`,
-                      )}</ul>`
-                    : ""
-                }
-                <form method="get" action="/admin/roles/some" class="filters">
-                  <input type="hidden" name="role" value="${editing.id}" />
-                  <label>Kind of content <select name="type">${types.map(([t, name]) => html`<option value="${t}" ${t === "post" ? "selected" : ""}>${name}</option>`)}</select></label>
-                  <button>Add</button>
-                </form>
-              </section>
-              <section class="card">
+            ? html`<section class="card">
                 <h2>Who has it</h2>
                 ${
                   holders.length || groups.length
@@ -3293,6 +3307,9 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   // Tells one saved rule from another, so a page left open can't change a different one.
   const ruleMark = (r: RoleRule) =>
     createHash("sha256").update(JSON.stringify(r)).digest("hex").slice(0, 16);
+  // Choosing items and fields for one kind of content, and which kinds are still to be chosen after it.
+  const somePage = (role: string, which: Record<string, string>, next: string[] = []) =>
+    `/admin/roles/some?${new URLSearchParams({ role, ...which, ...(next.length ? { next: next.join() } : {}) })}`;
   const roleAndRule = (roleId: string, n: string | undefined, type: string | undefined) => {
     const role = broker.customRoles(me()).find((r) => r.id === roleId);
     if (!role) throw new ContentFlurryError("CF-DOC001", { what: "role", id: roleId });
@@ -3325,63 +3342,88 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         if (first.has(w.field)) more.push(w);
         else first.set(w.field, w);
       const comparable = fields.filter(([, f]) => conditionOps[f.kind]);
+      // A wider choice already made for this kind, which a narrower one here wouldn't limit.
+      const broad = andList(
+        verbs.flatMap(([v, l]) =>
+          v !== "readDrafts" && levelOf(role.permissions, v, type) ? [l.toLowerCase()] : [],
+        ),
+      );
       return page(
         c,
-        `Some ${lower}`,
-        html`<p><a href="/admin/roles?edit=${encodeURIComponent(role.id)}#some">← ${role.name}</a></p>
-          <h1>Some ${lower}</h1>
-          <form method="post" action="/admin/roles/some" class="some-form">
+        `What ${role.name} can do with ${lower}`,
+        html`<p class="crumb"><a href="/admin/roles?edit=${encodeURIComponent(role.id)}">← ${role.name}</a></p>
+          <div class="page-head"><div><h1>What ${role.name} can do with ${lower}</h1>
+            <p class="lede">Choose which ${lower} this covers, and which fields people with this role can see or change.</p></div></div>
+          ${broad ? html`<p class="notice">${role.name} can already ${broad} with every field. This only adds to that. To limit it, set ${name} to “Only some items or fields” on the <a href="/admin/roles?edit=${encodeURIComponent(role.id)}">role's page</a>.</p>` : ""}
+          <form method="post" action="/admin/roles/some" class="some-form with-preview" data-rule-form>
             ${hidden(c)}
-            <input type="hidden" name="role" value="${role.id}" /><input type="hidden" name="type" value="${type}" />
+            <input type="hidden" name="role" value="${role.id}" /><input type="hidden" name="type" value="${type}" /><input type="hidden" name="next" value="${c.req.query("next") ?? ""}" />
             ${rule ? html`<input type="hidden" name="n" value="${index}" /><input type="hidden" name="was" value="${ruleMark(rule)}" />` : ""}
+            <div class="some-parts">
             <section class="card">
               <h2>Which ${lower}</h2>
               <label class="field">Made by <select name="reach">
                 <option value="all" ${(rule?.reach ?? "all") === "all" ? "selected" : ""}>Anyone</option>
                 <option value="shared" ${rule?.reach === "shared" ? "selected" : ""}>Them, or shared with them</option>
-                <option value="own" ${rule?.reach === "own" ? "selected" : ""}>Them</option>
+                <option value="own" ${rule?.reach === "own" ? "selected" : ""}>Only them</option>
               </select></label>
-              <details ${rule?.where.length ? "open" : ""}><summary>Only when</summary>
-                <p class="muted">All of these must be true, before and after a change. For “or”, add another rule.</p>
+              <div class="conditions" data-conditions>
+                <h3>Only when</h3>
+                <p class="muted">Leave this empty to cover all of them. With more than one, all must be true, before and after a change.</p>
                 ${comparable.map(([n, f]) => conditionInput(type, n, f, first.get(n)))}
                 ${more.map((w) => html`<label class="inline"><input type="checkbox" name="more" value="${JSON.stringify(w)}" checked /> ${describeCondition(type, w)}</label>`)}
-              </details>
+              </div>
             </section>
             <section class="card field-grid">
-              <h2>What they can do with each field</h2>
-              <label class="field">Every field <select name="every">
-                <option value="">Choose for each one</option>
-                <option value="read" ${every === "read" ? "selected" : ""}>Read all of them</option>
-                <option value="edit" ${every === "edit" ? "selected" : ""}>Edit all of them</option>
-              </select><small class="muted">“All of them” includes fields added later. With Read, you can still choose Edit for some below.</small></label>
-              ${fields.map(([n]) => {
+              <h2>Which fields</h2>
+              <fieldset class="checks choices every"><legend class="sr-only">Which fields</legend>
+                ${(
+                  [
+                    ["", "Only the ones I choose", "The rest stay hidden in the admin."],
+                    [
+                      "read",
+                      "See all of them, change the ones I choose",
+                      "Covers fields added later, for reading.",
+                    ],
+                    ["edit", "Change all of them", "Covers fields added later too."],
+                  ] as const
+                ).map(
+                  ([v, text, help]) =>
+                    html`<label class="check"><input type="radio" name="every" value="${v}" ${every === v ? "checked" : ""} /> <span><strong>${text}</strong><span class="muted">${help}</span></span></label>`,
+                )}
+              </fieldset>
+              <div class="levels">${fields.map(([n]) => {
                 const now =
                   edit !== "all" && edit.includes(n)
                     ? "edit"
-                    : always.has(n) || (read !== "all" && read.includes(n))
+                    : always.has(n) || read === "all" || read.includes(n)
                       ? "read"
                       : "";
-                return html`<fieldset class="level"><legend>${fieldName(type, n)}</legend>${(
+                return html`<fieldset class="level"><legend>${fieldName(type, n)}</legend><div class="theme-options"><div class="segmented">${(
                   [
                     ["", "Hidden"],
-                    ["read", "Read"],
-                    ["edit", "Edit"],
+                    ["read", "See"],
+                    ["edit", "Change"],
                   ] as const
                 ).map(([v, text]) =>
                   v || !always.has(n)
-                    ? html`<label><input type="radio" name="f_${n}" value="${v}" ${v === now ? "checked" : ""} /> ${text}</label>`
-                    : html`<span></span>`,
-                )}</fieldset>`;
-              })}
+                    ? html`<label class="${v ? "" : "hide-it"}"><input type="radio" name="f_${n}" value="${v}" ${v === now ? "checked" : ""} /><span>${text}</span></label>`
+                    : "",
+                )}</div></div></fieldset>`;
+              })}</div>
             </section>
             <section class="card">
               <h2>They can also</h2>
-              <label class="inline"><input type="checkbox" name="publish" value="1" ${rule?.publish ? "checked" : ""} /> Publish and unpublish them</label>
+              <label class="check"><input type="checkbox" name="publish" value="1" ${rule?.publish ? "checked" : ""} /> Publish and unpublish them</label>
               <p class="muted">If someone else's changes to other fields are waiting, they can't publish those.</p>
-              <label class="inline"><input type="checkbox" name="delete" value="1" ${rule?.delete ? "checked" : ""} /> Move them to the trash</label>
+              <label class="check"><input type="checkbox" name="delete" value="1" ${rule?.delete ? "checked" : ""} /> Move them to the trash</label>
             </section>
-            <div class="actions"><button class="primary">Save</button><a class="button quiet" href="/admin/roles?edit=${encodeURIComponent(role.id)}#some">Cancel</a></div>
-          </form>`,
+            </div>
+            <aside class="card can-preview"><h2>In plain words</h2><div data-access-preview aria-live="polite"><p>${describeRule(rule ?? { type, reach: "all", where: [], read: [...always].filter((n) => def.fields[n]), edit: [], publish: false, delete: false })}</p></div>
+              <p class="muted">The published site is the same for everyone. This is about the admin.</p></aside>
+            <div class="actions"><button class="primary">Save</button><a class="button quiet" href="/admin/roles?edit=${encodeURIComponent(role.id)}">Cancel</a></div>
+          </form>
+          ${rule ? html`<div class="remove-rule">${button(c, `/admin/roles/some/remove?role=${encodeURIComponent(role.id)}&n=${index}&was=${ruleMark(rule)}`, "Remove this", "danger", "Remove this? People with the role lose it straight away.")}</div>` : ""}`,
       );
     } catch (err) {
       return fail(c, err);
@@ -3457,6 +3499,41 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     return [{ field: name, op, value } as Condition];
   }
 
+  const ruleFrom = (type: string, def: TypeDef, body: ReturnType<typeof formData>): RoleRule => {
+    const level = (want: string) => Object.keys(def.fields).filter((n) => body[`f_${n}`] === want);
+    return {
+      type,
+      reach: (typeof body.reach === "string" ? body.reach : "own") as RoleRule["reach"],
+      where: [
+        ...Object.entries(def.fields).flatMap(([n, f]) =>
+          conditionOps[f.kind] ? readCondition(n, f, body) : [],
+        ),
+        ...[body.more ?? []].flat().map((w) => JSON.parse(String(w)) as Condition),
+      ],
+      read: body.every === "read" ? "all" : level("read"),
+      edit: body.every === "edit" ? "all" : level("edit"),
+      publish: body.publish === "1",
+      delete: body.delete === "1",
+    };
+  };
+
+  // What the choices on the page would open, in words, before they're saved.
+  app.post("/admin/roles/some/preview", (c) => {
+    const body = formData(c);
+    try {
+      broker.customRoles(me());
+      const type = String(body.type ?? "");
+      const def = broker.types[type];
+      if (!def || !broker.roleTypes().includes(type)) return c.notFound();
+      const rule = ruleFrom(type, def, body);
+      return c.html(html`<div data-access-preview><p>${describeRule(rule)}</p></div>`, 200, {
+        "Cache-Control": "no-store",
+      });
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+
   app.post("/admin/roles/some", (c) => {
     const body = formData(c);
     const text = (key: string) =>
@@ -3467,27 +3544,14 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       if (!def) return c.notFound();
       if (text("n") !== undefined && (!rule || ruleMark(rule) !== text("was")))
         throw staleRule(role.name);
-      const level = (want: string) =>
-        Object.keys(def.fields).filter((n) => body[`f_${n}`] === want);
-      const next: RoleRule = {
-        type,
-        reach: (text("reach") ?? "own") as RoleRule["reach"],
-        where: [
-          ...Object.entries(def.fields).flatMap(([n, f]) =>
-            conditionOps[f.kind] ? readCondition(n, f, body) : [],
-          ),
-          ...[body.more ?? []].flat().map((w) => JSON.parse(String(w)) as Condition),
-        ],
-        read: body.every === "read" ? "all" : level("read"),
-        edit: body.every === "edit" ? "all" : level("edit"),
-        publish: body.publish === "1",
-        delete: body.delete === "1",
-      };
+      const next = ruleFrom(type, def, body);
       const rules = rule
         ? role.rules.map((r, i) => (i === index ? next : r))
         : [...role.rules, next];
       broker.saveRole(me(), { ...role, rules });
-      return c.redirect(`/admin/roles?edit=${encodeURIComponent(role.id)}&done=updated#some`);
+      const [following, ...rest] = (text("next") ?? "").split(",").filter((t) => broker.types[t]);
+      if (following) return c.redirect(somePage(role.id, { type: following }, rest));
+      return c.redirect(`/admin/roles?edit=${encodeURIComponent(role.id)}&done=updated`);
     } catch (err) {
       return fail(c, err);
     }
@@ -3508,7 +3572,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       );
       if (!rule || ruleMark(rule) !== c.req.query("was")) throw staleRule(role.name);
       broker.saveRole(me(), { ...role, rules: role.rules.filter((_, i) => i !== index) });
-      return c.redirect(`/admin/roles?edit=${encodeURIComponent(role.id)}&done=updated#some`);
+      return c.redirect(`/admin/roles?edit=${encodeURIComponent(role.id)}&done=updated`);
     } catch (err) {
       return fail(c, err);
     }
@@ -3646,13 +3710,36 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     for (const extra of [body.extra ?? []].flat()) permissions.push(String(extra));
     try {
       const id = typeof body.id === "string" && body.id ? body.id : undefined;
-      broker.saveRole(me(), {
+      // "No access" means none, so what was open on only some items goes too. Only for kinds whose
+      // rules were on the page, so one added elsewhere meanwhile isn't removed unseen.
+      const rules = broker
+        .customRoles(me())
+        .find((r) => r.id === id)
+        ?.rules.filter((r) => !(body[`had_${r.type}`] && body[`step_${r.type}`] === "none"));
+      const saved = broker.saveRole(me(), {
         ...(id ? { id } : {}),
+        ...(rules ? { rules } : {}),
         name: String(body.name ?? ""),
         description: String(body.description ?? ""),
         permissions,
       });
-      return c.redirect("/admin/roles?done=updated");
+      // "Choose items and fields" saves first, so nothing on the page is lost on the way there.
+      const now = broker.customRoles(me()).find((r) => r.id === saved)?.rules ?? [];
+      const open = roleTypes()
+        .map(([t]) => t)
+        .filter((t) => body[`step_${t}`] === "some" && !now.some((r) => r.type === t));
+      const [asked, mark] = String(body.then ?? "").split(" ");
+      const type = asked === "combine" ? String(body.combine ?? "") : asked;
+      const go = type || open[0];
+      if (!go) return c.redirect("/admin/roles?done=updated");
+      const n = mark ? now.findIndex((r) => r.type === go && ruleMark(r) === mark) : -1;
+      return c.redirect(
+        somePage(
+          saved,
+          n >= 0 ? { n: String(n) } : { type: go },
+          open.filter((t) => t !== go),
+        ),
+      );
     } catch (err) {
       return fail(c, err);
     }

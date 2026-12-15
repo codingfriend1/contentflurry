@@ -1109,6 +1109,71 @@ describe("seeing what someone can do", () => {
     );
   });
 
+  it("offers selective access where each kind is chosen, and never hides it behind No access", async () => {
+    const find = () => broker.customRoles(ownerPrincipal).find((r) => r.name === "Sorter");
+    const start = (await get("/admin/roles?new")).text;
+    expect(start).toContain("Every field, no conditions");
+    expect(start.match(/Only some items or fields…/g)?.length).toBe(broker.roleTypes().length);
+
+    // Choosing it saves the role and goes to the items and fields, one kind after another.
+    const made = await post("/admin/roles/save", {
+      name: "Sorter",
+      step_post: "some",
+      step_page: "some",
+    });
+    const to = new URL(made.headers.get("location") ?? "", "http://localhost");
+    expect(to.pathname).toBe("/admin/roles/some");
+    const first = to.searchParams.get("type") as string;
+    const second = to.searchParams.get("next") as string;
+    expect([first, second].sort()).toEqual(["page", "post"]);
+    expect((await get(to.pathname + to.search)).text).toContain("What Sorter can do with");
+    const role = find()?.id as string;
+    const on = await post("/admin/roles/some", {
+      role,
+      type: first,
+      next: second,
+      reach: "all",
+      f_title: "edit",
+    });
+    expect(on.headers.get("location")).toContain(`type=${second}`);
+    await post("/admin/roles/some", { role, type: "post", reach: "all", f_tags: "edit" });
+
+    const page = (await get(`/admin/roles?edit=${role}`)).text;
+    const row = /name="step_post"(?:(?!<\/fieldset>)[\s\S])*/.exec(page)?.[0] ?? "";
+    expect(row).toMatch(/value="some" selected/);
+    expect(row).toContain("can change Tags");
+    expect(
+      (await (await post("/admin/people/preview", { role })).text()).match(/Only some</g),
+    ).not.toBeNull();
+
+    // Saving the page as it is keeps the rules; "No access" removes that kind's only.
+    const as = { id: role, name: "Sorter", had_post: "1", had_page: "1" };
+    await post("/admin/roles/save", { ...as, step_post: "some", step_page: "some" });
+    const types = () =>
+      find()
+        ?.rules.map((r) => r.type)
+        .sort();
+    expect(types()).toEqual(["page", "post"]);
+    await post("/admin/roles/save", { ...as, step_post: "none", step_page: "some" });
+    expect(types()).toEqual(["page"]);
+    // A page that didn't show a rule can't remove it.
+    await post("/admin/roles/save", { id: role, name: "Sorter", step_page: "none" });
+    expect(types()).toEqual(["page"]);
+  });
+
+  it("says a selective choice in words before it's saved", async () => {
+    const said = async (fields: Record<string, string>) =>
+      (await post("/admin/roles/some/preview", { type: "post", reach: "all", ...fields })).text();
+    expect(await said({ f_tags: "edit", f_title: "read" })).toContain(
+      "All posts: can change Tags and see Title.",
+    );
+    expect(await said({ every: "read", f_tags: "edit", op_featured: "yes" })).toMatch(
+      /only when .* is yes: can change Tags and see every field/,
+    );
+    // Half filled in, it shows a gap.
+    expect(await said({ op_tags: "oneOf" })).toContain("Tags is one of …");
+  });
+
   it("shows what the ticked roles add up to, only to people who manage people", async () => {
     const all = await (await post("/admin/people/preview", { role: "editor" })).text();
     expect(all).toContain("All content");
@@ -1441,7 +1506,7 @@ describe("a role that opens some fields", () => {
       },
     ]);
     const page = (await get(`/admin/roles?edit=${encodeURIComponent(role)}`)).text;
-    expect(page).toContain("can edit Tags and read Title, Slug and Excerpt.");
+    expect(page).toContain("can change Tags and see Title, Slug and Excerpt.");
     expect((await get(`${some}&n=0`)).text).toContain('value="2026-12-31T00:00"');
     // A page that was left open can't change a rule that has changed since.
     const stale = await post("/admin/roles/some", { ...fields, n: "0", was: "old" });
