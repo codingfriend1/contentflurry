@@ -13,6 +13,49 @@ export interface Logger {
   child(fields: Record<string, unknown>): Logger;
 }
 
+// Fields whose values are never written, whatever they hold.
+const secretKey =
+  /pass(word|phrase)?|secret|token|cookie|authori[sz]ation|api[-_]?key|session|credential|private[-_]?key|signature|^sig$|otp|recovery/i;
+// Secrets and personal data that can turn up inside ordinary text, such as an error message.
+const patterns: [RegExp, string][] = [
+  [/\b[\w.+-]+@[\w-]+(\.[\w-]+)+\b/g, "[email]"],
+  [/\bBearer\s+[\w.~+/=-]+/gi, "Bearer [hidden]"],
+  [/\beyJ[\w-]+\.[\w-]+\.[\w-]+/g, "[hidden]"],
+  [/([?&;](?:token|n|sig|signature|key|secret|code|password)=)[^&\s"']+/gi, "$1[hidden]"],
+  [/\b(?:sk|pk|rk|ghp|gho|github_pat|xox[abp])[-_][\w-]{16,}/g, "[hidden]"],
+  [/\b[a-f0-9]{40,}\b/gi, "[hidden]"],
+];
+
+/** Text with any secrets or email addresses in it replaced. */
+export function redactText(text: string): string {
+  return patterns.reduce((t, [re, to]) => t.replace(re, to), text);
+}
+
+/**
+ * A copy of a log field with secrets removed: values under secret-sounding names are hidden, and
+ * text is scrubbed of tokens and email addresses, so a careless log call can't leak them.
+ */
+export function redact(value: unknown, depth = 0): unknown {
+  if (typeof value === "string") return redactText(value);
+  if (value instanceof Error) {
+    return {
+      name: value.name,
+      message: redactText(value.message),
+      stack: redactText(value.stack ?? ""),
+    };
+  }
+  if (!value || typeof value !== "object" || depth > 6) return value;
+  if (Array.isArray(value)) return value.map((v) => redact(v, depth + 1));
+  return Object.fromEntries(
+    Object.entries(value).map(([k, v]) => [
+      k,
+      secretKey.test(k) && v !== undefined && v !== null && v !== ""
+        ? "[hidden]"
+        : redact(v, depth + 1),
+    ]),
+  );
+}
+
 // Structured JSON lines on stderr, so stdout stays free for CLI output and the MCP stdio transport.
 export function createLogger(
   options: { level?: LogLevel; sink?: LogSink; base?: Record<string, unknown> } = {},
@@ -22,7 +65,10 @@ export function createLogger(
   const base = options.base ?? {};
   const write = (lvl: LogLevel, msg: string, fields?: Record<string, unknown>) => {
     if (order[lvl] < order[level]) return;
-    sink(JSON.stringify({ time: new Date().toISOString(), level: lvl, msg, ...base, ...fields }));
+    const safe = redact({ ...base, ...fields }) as Record<string, unknown>;
+    sink(
+      JSON.stringify({ time: new Date().toISOString(), level: lvl, msg: redactText(msg), ...safe }),
+    );
   };
   return {
     debug: (m, f) => write("debug", m, f),
