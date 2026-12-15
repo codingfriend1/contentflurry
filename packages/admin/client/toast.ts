@@ -25,6 +25,7 @@ const messages: Record<string, string> = {
   backup: "Backup made",
   "errors-cleared": "Errors cleared",
   theme: "Theme switched",
+  "theme-updated": "Your theme is updated",
   "person-erased": "Their data was erased",
   memberadded: "Added. We're emailing them",
   memberdeleted: "Account deleted",

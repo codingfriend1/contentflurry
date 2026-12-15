@@ -1,6 +1,7 @@
 import {
   type Broker,
   ContentFlurryError,
+  can,
   type Data,
   type Doc,
   fromPlainFields,
@@ -50,7 +51,11 @@ export interface McpContext {
       p: Principal,
       changes: Record<string, string | null>,
       note: string,
+      update?: boolean,
     ): Promise<{ id: string }>;
+    /** A newer version of the theme in use, if there is one, and its source as it comes. */
+    update?(p: Principal): { name: string; clashes: string[] } | null;
+    newSources?(p: Principal): Record<string, string>;
   };
   clock?: () => number;
   /** Where unexpected errors go in full; Claude gets only a reference. */
@@ -305,15 +310,22 @@ export function createMcpServer(ctx: McpContext): McpServer {
       "Read the site's theme: without `path`, the list of its files; with `path`, that file's source. " +
         "Themes are Preact TSX using @contentflurry/theme-sdk, plus one styles.css and an optional theme.json. theme.json " +
         "declares `options` the owner sets in the admin (boolean, choice, color, font, palette, text, number, select, multiselect, image); colors and fonts set CSS " +
-        "variables, and layouts read every value as ctx.options. Keep text and links at 4.5 to 1 contrast in any palette.",
-      { path: z.string().optional() },
-      ({ path }) => {
-        const files = themes.sources();
+        "variables, and layouts read every value as ctx.options. Keep text and links at 4.5 to 1 contrast in any palette. " +
+        "If the list ends with `update`, there's a newer version of this theme: `clashes` names the files where it and the " +
+        "changes made here touch the same places. Read those with `version` set to `new` as well, then use theme_propose with `update`.",
+      { path: z.string().optional(), version: z.enum(["current", "new"]).optional() },
+      ({ path, version }) => {
+        const files =
+          version === "new" && themes.newSources ? themes.newSources(agent()) : themes.sources();
         if (path === undefined) {
-          return Object.entries(files).map(([p, text]) => ({
-            path: p,
-            bytes: Buffer.byteLength(text),
-          }));
+          const update = can(agent(), "theme:propose") ? themes.update?.(agent()) : null;
+          return [
+            ...Object.entries(files).map(([p, text]) => ({
+              path: p,
+              bytes: Buffer.byteLength(text),
+            })),
+            ...(update ? [{ update: { theme: update.name, clashes: update.clashes } }] : []),
+          ];
         }
         if (!Object.hasOwn(files, path))
           throw new ContentFlurryError("CF-DOC001", { what: "theme file", id: path });
@@ -327,13 +339,15 @@ export function createMcpServer(ctx: McpContext): McpServer {
       "Propose a change to the theme's code. Give only the files you change (full new text; null deletes a file) and a " +
         "short note the owner will read. It's checked to compile and render the home page, then saved as a version: " +
         "nothing changes on the site until the owner previews it and switches to it on the admin's Theme page. " +
-        "Themes run in a sandbox with no network, files or secrets.",
+        "Themes run in a sandbox with no network, files or secrets. With `update`, your files go on top of the newer version " +
+        "of the theme, which already has every change made here that fits; give the full combined text of each clashing file.",
       {
         files: z.record(z.string(), z.string().nullable()),
         note: z.string().min(3).max(200),
+        update: z.boolean().optional(),
       },
-      async ({ files, note }) => {
-        const { id } = await themes.propose(agent(), files, note);
+      async ({ files, note, update }) => {
+        const { id } = await themes.propose(agent(), files, note, update);
         return {
           id,
           status:

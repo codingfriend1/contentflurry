@@ -294,6 +294,15 @@ export const errorCodes = {
     message: "There's no theme called “{theme}” to switch to.",
     fix: "Pick one of the themes listed on the Theme page.",
   },
+  "CF-THM005": {
+    message:
+      "The new version of the theme and the changes made to it here touch the same places: {files}.",
+    fix: "Combine them by hand: give the full new text of each of those files, with the new version's work and the changes made here. Or use the new version without the changes.",
+  },
+  "CF-THM006": {
+    message: "There's no newer version of the theme to update to.",
+    fix: "Open the Theme page to see what your site uses now.",
+  },
 } as const satisfies Record<string, { message: string; fix: string }>;
 
 export type ErrorCode = keyof typeof errorCodes;

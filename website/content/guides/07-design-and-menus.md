@@ -23,4 +23,12 @@ ContentFlurry comes with two themes:
 - **Editorial**: a magazine-style home page with a lead story, topics and cards, and long articles with a table of contents.
 - **Starter**: a simple blog, and a good starting point for your own theme.
 
+### Updating your theme
+
+New versions of these themes arrive when you update ContentFlurry. If your site uses an older copy, **Home** and **Design** say so. Choose **See the update** to read what's new and preview your site with it. Visitors see nothing until you choose **Update theme**. Your content, menus and theme settings stay as they are, and **Go back** on the Design page returns to the version before.
+
+If Claude changed your theme, those changes come along. When Claude and the new version changed the same lines, ContentFlurry doesn't guess which to keep. You can ask Claude to combine them, with words to copy on the page, or use the new version without Claude's changes.
+
+If your site has used the same theme since the start and Claude hasn't changed it, there's nothing to do: it always uses the newest version.
+
 To build your own, see [Build a theme](/guides/build-a-theme).

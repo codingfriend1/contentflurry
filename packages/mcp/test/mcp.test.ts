@@ -152,8 +152,11 @@ describe("MCP tools for Claude", () => {
 describe("theme tools", () => {
   it("read theme files and propose changes as the agent, without going live", async () => {
     const proposals: { who: string; changes: Record<string, string | null>; note: string }[] = [];
+    let newer: { name: string; clashes: string[] } | null = null;
     const themes = {
       sources: () => ({ "index.tsx": "export default {}", "styles.css": "body{}" }),
+      update: () => newer,
+      newSources: () => ({ "styles.css": "b{}" }),
       propose: async (p: Principal, changes: Record<string, string | null>, note: string) => {
         proposals.push({ who: p.id, changes, note });
         return { id: "v1" };
@@ -175,6 +178,9 @@ describe("theme tools", () => {
       { path: "styles.css", bytes: 6 },
     ]);
     expect((await call("theme_files", { path: "styles.css" })).text).toBe("body{}");
+    newer = { name: "Editorial", clashes: ["styles.css"] };
+    expect((await call("theme_files")).text).toContain('"clashes"');
+    expect((await call("theme_files", { path: "styles.css", version: "new" })).text).toBe("b{}");
     expect((await call("theme_files", { path: "nope.tsx" })).isError).toBe(true);
     const r = await call("theme_propose", {
       files: { "styles.css": "body{color:red}" },

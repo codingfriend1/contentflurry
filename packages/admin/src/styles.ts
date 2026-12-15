@@ -858,6 +858,15 @@ label.spaced { display:block; margin-top:.9rem; }
 .must-tick:has(:checked) { border-color:var(--accent); background:var(--accent-soft); }
 .tick-first { align-self:center; color:var(--warn); font-weight:600; }
 .restore-form:has(#away-sure:checked) .tick-first { display:none; }
+.theme-update { display:flex; flex-wrap:wrap; align-items:center; gap:1rem; border:2px solid var(--accent); }
+.theme-update .grow { flex:1 1 18rem; }
+.theme-update :is(h2, p) { margin:0; }
+.theme-update p { margin-top:.35rem; }
+.theme-updated { border:2px solid var(--ok); background:var(--ok-soft); }
+.theme-updated :is(h2, p) { margin:0; }
+.theme-updated p { margin-top:.35rem; }
+.theme-info .theme-undo { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.5rem; margin:.75rem 0 0; padding-top:.75rem; border-top:1px solid var(--line); }
+.must-choose { border:2px solid var(--warn); }
 .restored { padding:2rem; border:2px solid var(--ok); background:var(--ok-soft); text-align:center; }
 .restored-mark { display:grid; place-items:center; width:3.5rem; height:3.5rem; margin:0 auto 1rem; border-radius:50%; background:var(--ok); color:var(--card); font-size:1.9rem; font-weight:700; }
 .restored .actions { justify-content:center; margin-top:1.25rem; }

@@ -56,6 +56,8 @@ Everything needed to move a site is the project directory plus `data/` (or a `co
 
 ## Updates
 
+> Built so far: updating the theme from the admin, with a preview and an undo (D-097). Updating ContentFlurry or a plugin still happens on the server.
+
 - Core, theme and plugin versions are pinned in the lockfile.
 - **Admin-driven updates** (for non-developers on hosts that support it): the admin shows available updates; applying one takes a backup, installs, migrates and restarts, then runs a smoke check (home page, a post, the admin). On failure it rolls back automatically and reports why.
 - **Developer-driven updates:** update the lockfile, deploy.
