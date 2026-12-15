@@ -19,7 +19,8 @@ const skip = /^\/(admin|_preview|_p|_cf|search)(\/|$|\?)/;
  * Write a site as plain files any static host can serve (Cloudflare Pages, Netlify, GitHub Pages,
  * a plain web server). Pages are found from the sitemap and by following links from the home
  * page; theme files, fonts and images are copied as pages use them. Redirects (old addresses)
- * go to `_redirects` and security headers to `_headers`, which many static hosts read.
+ * go to `_redirects` and security headers to `_headers`, which many static hosts read, and both
+ * to `.htaccess` for Apache and LiteSpeed hosts.
  */
 export async function exportSite(
   siteDir: string,
@@ -115,6 +116,28 @@ export async function exportSite(
     `/*\n${Object.entries(publicHeaders)
       .map(([k, v]) => `  ${k}: ${v}`)
       .join("\n")}\n`,
+  );
+  // The same rules for Apache and LiteSpeed hosts (Hostinger, most shared hosting), which read
+  // .htaccess instead of _redirects and _headers.
+  const quote = (v: string) => `"${v.replace(/["\\]/g, "")}"`;
+  writeFileSync(
+    join(out, ".htaccess"),
+    [
+      "Options -Indexes",
+      "ErrorDocument 404 /404.html",
+      "RewriteEngine On",
+      "RewriteCond %{HTTPS} off",
+      "RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]",
+      ...[...redirects].map(([from, to]) => `Redirect 301 ${quote(encodeURI(from))} ${quote(to)}`),
+      "# Pages are saved as name.html but linked without the extension.",
+      "RewriteCond %{REQUEST_FILENAME} !-f",
+      "RewriteCond %{REQUEST_FILENAME}.html -f",
+      "RewriteRule ^(.+?)/?$ $1.html [L]",
+      "<IfModule mod_headers.c>",
+      ...Object.entries(publicHeaders).map(([k, v]) => `  Header always set ${k} ${quote(v)}`),
+      "</IfModule>",
+      "",
+    ].join("\n"),
   );
   return { pages, files, redirects: redirects.size, outDir: out };
 }

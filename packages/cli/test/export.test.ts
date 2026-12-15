@@ -38,6 +38,10 @@ describe("contentflurry export", () => {
     expect(existsSync(join(out, "404.html"))).toBe(true);
     expect(readFileSync(join(out, "_headers"), "utf8")).toContain("Content-Security-Policy");
     expect(existsSync(join(out, "_redirects"))).toBe(true);
+    const htaccess = readFileSync(join(out, ".htaccess"), "utf8");
+    expect(htaccess).toContain("ErrorDocument 404 /404.html");
+    expect(htaccess).toContain('Header always set Content-Security-Policy "');
+    expect(htaccess).toContain("RewriteRule ^(.+?)/?$ $1.html [L]");
     // Drafts and server-only pages stay out.
     expect(existsSync(join(out, "blog", "draft"))).toBe(false);
     expect(existsSync(join(out, "admin"))).toBe(false);
