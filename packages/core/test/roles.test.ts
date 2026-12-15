@@ -2,7 +2,13 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
-import { Broker, isCustomRolePermission, openDatabase, type Principal } from "../src/index.ts";
+import {
+  Broker,
+  isCustomRolePermission,
+  openDatabase,
+  type Principal,
+  type Role,
+} from "../src/index.ts";
 
 const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", role: "owner" };
 let broker: Broker;
@@ -234,5 +240,120 @@ describe("custom roles", () => {
     expect(() => broker.saveRole(owner, { name: "Editor", permissions: [] })).toThrow(
       expect.objectContaining({ code: "CF-AUTH004" }),
     );
+  });
+});
+
+describe("checking access", () => {
+  const answers = (who: { id: string } | { role: Role }, item: string) =>
+    Object.fromEntries(
+      broker
+        .checkAccess(owner, who, item)
+        .can.map((c) => [c.verb, `${c.allowed ? "yes" : "no"} ${c.reach}`]),
+    );
+
+  it("says what each person can do with an item, and how far their role reaches", () => {
+    const sam = person("author");
+    const theirs = broker.createDraft(owner, "post", { title: "Theirs", slug: "theirs" });
+    const mine = broker.createDraft(sam, "post", { title: "Mine", slug: "mine" });
+    expect(answers({ id: sam.id }, theirs.id)).toMatchObject({
+      read: "yes all",
+      readDrafts: "no shared",
+      write: "no shared",
+      delete: "no own",
+      share: "no shared",
+    });
+    expect(answers({ id: sam.id }, mine.id)).toMatchObject({
+      publish: "yes shared",
+      delete: "yes own",
+      share: "yes shared",
+    });
+    broker.share(owner, theirs.id, [sam.id]);
+    expect(broker.checkAccess(owner, { id: sam.id }, theirs.id)).toMatchObject({
+      mine: false,
+      shared: true,
+    });
+    expect(answers({ id: sam.id }, theirs.id)).toMatchObject({
+      write: "yes shared",
+      delete: "no own",
+      share: "no shared",
+    });
+  });
+
+  it("gives the same answer as really trying it", () => {
+    const custom = broker.saveRole(owner, {
+      name: "Helper",
+      permissions: ["content:write:post", "content:readDrafts:post", "content:publish:post.own"],
+    });
+    let n = 0;
+    for (const role of ["admin", "editor", "author", "contributor", "viewer", custom]) {
+      const sam = person(role, `Sam ${role}`);
+      for (const maker of [owner, broker.principal(sam)])
+        for (const shared of [false, true]) {
+          if (maker !== owner && (role === "viewer" || shared)) continue;
+          const doc = broker.createDraft(maker, "post", {
+            title: "Try",
+            slug: `try-${++n}`,
+          });
+          // Viewers can't be shared with, so the choice is left out.
+          if (shared) broker.share(owner, doc.id, [sam.id]);
+          const said = Object.fromEntries(
+            broker.checkAccess(owner, { id: sam.id }, doc.id).can.map((c) => [c.verb, c.allowed]),
+          );
+          const works = (act: () => unknown) => {
+            try {
+              act();
+              return true;
+            } catch (err) {
+              expect(err).toMatchObject({ code: "CF-AUTH001" });
+              return false;
+            }
+          };
+          const them = broker.principal(sam);
+          expect(works(() => broker.get(them, doc.id, { draft: true }))).toBe(said.readDrafts);
+          expect(broker.sharing(them, { id: doc.id }) !== null).toBe(said.share);
+          expect(
+            works(() =>
+              broker.updateDraft(
+                them,
+                doc.id,
+                { title: "Tried" },
+                { baseVersionId: doc.versionId },
+              ),
+            ),
+          ).toBe(said.write);
+          expect(works(() => broker.publish(them, doc.id))).toBe(said.publish);
+          expect(works(() => broker.trash(them, doc.id))).toBe(said.delete);
+        }
+    }
+  });
+
+  it("checks a role as someone who didn't make the item, and changes nothing", () => {
+    const doc = broker.createDraft(owner, "post", { title: "Theirs", slug: "theirs" });
+    const before = broker.activity(owner, { limit: 100 }).total;
+    expect(answers({ role: "editor" }, doc.id).write).toBe("yes all");
+    expect(answers({ role: "author" }, doc.id).write).toBe("no shared");
+    expect(answers({ role: "viewer" }, doc.id).write).toBe("no none");
+    expect(broker.activity(owner, { limit: 100 }).total).toBe(before);
+    expect(() => broker.checkAccess(owner, { role: "custom:gone" }, doc.id)).toThrow(
+      expect.objectContaining({ code: "CF-DOC001" }),
+    );
+  });
+
+  it("is only for people who manage people", () => {
+    const doc = broker.createDraft(owner, "post", { title: "Theirs", slug: "theirs" });
+    const denied = expect.objectContaining({ code: "CF-AUTH001" });
+    for (const role of ["editor", "viewer"]) {
+      const sam = person(role, role);
+      expect(() => broker.accessSubjects(sam)).toThrow(denied);
+      expect(() => broker.checkAccess(sam, { role: "editor" }, doc.id)).toThrow(denied);
+    }
+    const claude = broker.principal({ id: "agent:claude", kind: "agent", name: "Claude" });
+    expect(() => broker.checkAccess(claude, { role: "editor" }, doc.id)).toThrow(denied);
+    expect(answers({ id: claude.id }, doc.id)).toMatchObject({
+      write: "yes all",
+      publish: "no none",
+      delete: "no none",
+      share: "no all",
+    });
   });
 });

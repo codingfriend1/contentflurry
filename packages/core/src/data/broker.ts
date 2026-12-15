@@ -22,6 +22,9 @@ import { ftsQuery, matchEnd, matchStart, textOf } from "../content/search.ts";
 import {
   builtInRoles,
   can,
+  type Decision,
+  decide,
+  isBuiltInRole,
   isCustomRolePermission,
   type Permission,
   type Principal,
@@ -71,6 +74,16 @@ export interface CustomRole {
   permissions: Permission[];
   /** How many people hold it. */
   people: number;
+}
+
+/** What one person, agent or role can do with one item, and how far their permissions reach. */
+export interface AccessCheck {
+  who: { name: string; kind: "user" | "agent"; role?: Role };
+  item: { id: string; type: string; name: string; live: boolean; madeBy: string };
+  /** Whether they made the item, and whether it's shared with them. Never, for a role. */
+  mine: boolean;
+  shared: boolean;
+  can: (Decision & { verb: "read" | "readDrafts" | "write" | "publish" | "delete" | "share" })[];
 }
 
 export interface Doc {
@@ -2063,6 +2076,64 @@ export class Broker {
   may(p: Principal, verb: "publish" | "delete", item: { id: string } | { type: string }): boolean {
     const row = "id" in item ? this.row(item.id) : { type: item.type, created_by: p.id };
     return this.holds(p, `content:${verb}:${row.type}`, row);
+  }
+
+  /** The people and agents whose access can be checked. */
+  accessSubjects(p: Principal): { id: string; name: string; kind: "user" | "agent"; role?: Role }[] {
+    this.require(p, "principals:manage", "check what people can do");
+    const rows = this.db
+      .prepare("SELECT id, name, kind, role FROM principals WHERE kind IN ('user', 'agent') AND removed_at IS NULL ORDER BY kind DESC, name")
+      .all() as { id: string; name: string; kind: "user" | "agent"; role: Role | null }[];
+    return rows.map(({ role, ...r }) => ({ ...r, ...(role ? { role } : {}) }));
+  }
+
+  /**
+   * What someone, or anyone with a role, can do with an item. It asks the same question as the
+   * action itself, so it can't disagree with what really happens, and it changes nothing.
+   */
+  checkAccess(p: Principal, who: { id: string } | { role: Role }, itemId: string): AccessCheck {
+    this.require(p, "principals:manage", "check what people can do");
+    const subject = "id" in who ? this.accessSubjects(p).find((s) => s.id === who.id) : undefined;
+    if ("id" in who && !subject) throw new ContentFlurryError("CF-DOC001", { what: "person", id: who.id });
+    if ("role" in who && !isBuiltInRole(who.role) && !this.customRoles(p).some((r) => r.id === who.role))
+      throw new ContentFlurryError("CF-DOC001", { what: "role", id: who.role });
+    // A role is checked as someone who holds it and hasn't made or been given this item.
+    const them: Principal =
+      "id" in who
+        ? this.principal({ id: who.id, kind: "user", name: "" })
+        : {
+            id: "",
+            kind: "user",
+            name: "",
+            role: who.role,
+            ...(isBuiltInRole(who.role) ? {} : { rolePermissions: this.customRolePermissions(who.role) }),
+          };
+    const row = this.row(itemId);
+    const doc = this.load(itemId, "head");
+    const mine = row.created_by === them.id;
+    const shared = !mine && this.isShared(row.id, them.id);
+    const privateForAgent = them.kind === "agent" && this.privateTypes.has(row.type);
+    const checks = (["read", "readDrafts", "write", "publish", "delete"] as const).map((verb) => {
+      const permission = `content:${verb}:${row.type}`;
+      const allowed = this.holds(them, permission, row);
+      return { verb, allowed, reach: privateForAgent ? (allowed ? "all" : "none") : decide(them, permission, mine, shared).reach };
+    });
+    const write = checks[2] as Decision;
+    return {
+      who: subject
+        ? { name: subject.name, kind: subject.kind, ...(subject.role ? { role: subject.role } : {}) }
+        : { name: "", kind: "user", ...(them.role ? { role: them.role } : {}) },
+      item: {
+        id: row.id,
+        type: row.type,
+        name: String(doc.data[this.types[row.type]?.title ?? "title"] ?? doc.data.name ?? row.slug ?? row.id),
+        live: row.published_version_id !== null,
+        madeBy: row.created_by,
+      },
+      mine,
+      shared,
+      can: [...checks, { verb: "share" as const, allowed: this.mayShare(them, row), reach: write.reach }],
+    };
   }
 
   /** Sharing is for people, and for whoever the item belongs to: a share can't be passed on. */

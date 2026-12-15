@@ -1225,3 +1225,35 @@ describe("theme suggestions", () => {
     expect(broker.types.book).toBeUndefined();
   });
 });
+
+describe("check access", () => {
+  it("shows what a person or role can do with an item, and why", async () => {
+    const token = broker.createInvite(ownerPrincipal, { name: "Robin", role: "author" });
+    const { principal: robin, session } = broker.acceptInvite(token, { name: "Robin" });
+    const doc = broker.createDraft(ownerPrincipal, "post", {
+      title: "Winter <soup>",
+      slug: "winter-soup",
+    });
+    const start = await get("/admin/access?q=winter");
+    expect(start.text).toContain("Winter &lt;soup&gt;");
+    expect(start.text).toContain(`item=${doc.id}`);
+
+    const url = (who: string) => `/admin/access?who=${encodeURIComponent(who)}&item=${doc.id}`;
+    const no = await get(url(`person:${robin.id}`));
+    expect(no.text).toContain("Robin and “Winter &lt;soup&gt;”");
+    expect(no.text).toMatch(/>No<\/span><strong>Edit<\/strong>/);
+    expect(no.text).toContain("Only for ones they made, or that are shared with them.");
+    expect(no.text).toContain("live yet, so only people who can see drafts");
+    broker.share(ownerPrincipal, doc.id, [robin.id]);
+    const yes = await get(url(`person:${robin.id}`));
+    expect(yes.text).toMatch(/>Yes<\/span><strong>Edit<\/strong>/);
+    expect((await get(url("role:viewer"))).text).toContain("Someone with the role Viewer");
+    expect((await get(`/admin/edit/${doc.id}`)).text).toContain(`/admin/access?item=${doc.id}`);
+
+    // Only for people who manage people.
+    const res = await app.request(url("role:viewer"), {
+      headers: { cookie: `cf_session=${session}` },
+    });
+    expect(res.status).toBe(403);
+  });
+});

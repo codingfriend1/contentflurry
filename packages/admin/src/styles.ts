@@ -270,6 +270,16 @@ pre { overflow:auto; max-height:70vh; padding:.75rem; background:var(--line); bo
 .visually-hidden { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
 .page-head { display:flex; align-items:flex-end; justify-content:space-between; gap:1rem; margin-bottom:1.25rem; }
 .page-head h1 { margin:0; }
+.access-pick { display:grid; gap:1rem; }
+.access-pick form { display:flex; flex-wrap:wrap; gap:.6rem; align-items:flex-end; }
+.access-pick label { flex:1 1 16rem; max-width:26rem; }
+.access-pick p { margin:.2rem 0; }
+.access-item > p { display:flex; flex-wrap:wrap; gap:.5rem; align-items:center; }
+.access-found { margin:0; padding:0; list-style:none; display:grid; gap:.3rem; }
+.access-list { margin:0; padding:0; list-style:none; }
+.access-list li { display:grid; grid-template-columns:4rem 13rem 1fr; gap:.75rem; align-items:center; padding:.6rem 0; border-top:1px solid var(--line); }
+.access-list .badge { justify-self:start; }
+@media (max-width: 50rem) { .access-list li { grid-template-columns:4rem 1fr; row-gap:.1rem; } .access-list li .muted { grid-column:2; } }
 .lede { margin:.2rem 0 0; color:var(--muted); }
 .toolbar { display:flex; flex-wrap:wrap; gap:.6rem; align-items:center; margin-bottom:.75rem; }
 .toolbar .search { display:flex; align-items:center; gap:.5rem; flex:1 1 16rem; max-width:24rem; padding:0 .7rem; border:1px solid var(--line-strong); border-radius:var(--radius-sm); background:var(--card); color:var(--muted); }

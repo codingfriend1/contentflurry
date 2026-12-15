@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import {
+  type AccessCheck,
   autosaveMessage,
   type Broker,
   ContentFlurryError,
@@ -317,6 +318,11 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           blurb: "Invite people, set their roles and sign them out.",
         },
         { label: "Roles", href: "/admin/roles", blurb: "Make roles that fit how your team works." },
+        {
+          label: "Check access",
+          href: "/admin/access",
+          blurb: "See what a person or role can do with an item, and why.",
+        },
         { label: "Claude", href: "/admin/claude", blurb: "What Claude may do without asking you." },
       ],
     },
@@ -722,8 +728,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
             (p) =>
               html`<li class="card"><a href="${p.href}"><strong>${p.label}</strong></a>${p.blurb ? html`<p class="muted">${p.blurb}</p>` : ""}</li>`,
           )}
-        </ul>
-        ${area.label === "People" ? html`<p class="muted">Inviting other people, with roles such as editor or author, is coming next.</p>` : ""}`,
+        </ul>`,
     );
   });
 
@@ -2736,6 +2741,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
               ? html`<ul class="list">${roles.map(
                   (r) => html`<li>
                     <div class="grow"><strong>${r.name}</strong> <span class="muted">· ${r.people} ${r.people === 1 ? "person" : "people"}</span><br /><span class="muted">${r.description || describeRole(r.permissions)}</span></div>
+                    <a class="button" href="/admin/access?who=${encodeURIComponent(`role:${r.id}`)}">Check access</a>
                     <a class="button" href="/admin/roles?edit=${encodeURIComponent(r.id)}#role-form">Edit</a>
                     ${r.people ? "" : button(c, `/admin/roles/delete?id=${encodeURIComponent(r.id)}`, "Delete", "danger", `Delete the role ${r.name}?`)}
                   </li>`,
@@ -2806,6 +2812,128 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     try {
       broker.deleteRole(me(), c.req.query("id") ?? "");
       return c.redirect("/admin/roles?done=removed");
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+
+  // ---------- checking access ----------
+
+  const accessWords: Record<AccessCheck["can"][number]["verb"], string> = {
+    read: "See the live version",
+    readDrafts: "See drafts and history",
+    write: "Edit",
+    publish: "Publish and unpublish",
+    delete: "Move to trash",
+    share: "Share with other people",
+  };
+  const accessReason = (a: AccessCheck, check: AccessCheck["can"][number]): string => {
+    const items = plural(a.item.type).toLowerCase();
+    const agent = a.who.kind === "agent";
+    if (agent) {
+      if (check.allowed) return `Claude can do this with all ${items}.`;
+      if (check.verb === "delete") return "Claude can never delete anything.";
+      if (check.verb === "share") return "Only people can share.";
+      return `Claude can't do this with ${items} unless you allow it on the Claude page.`;
+    }
+    if (check.reach === "all") return `Their role allows it for all ${items}.`;
+    if (check.allowed) return a.mine ? "They made this." : "It's shared with them.";
+    if (check.reach === "none") return `Their role doesn't allow it for ${items}.`;
+    if (check.verb === "share") return "Only for ones they made.";
+    return check.reach === "own"
+      ? "Only for ones they made."
+      : "Only for ones they made, or that are shared with them.";
+  };
+
+  app.get("/admin/access", (c) => {
+    try {
+      const people = broker.accessSubjects(me());
+      const who = c.req.query("who") ?? "";
+      const itemId = c.req.query("item") ?? "";
+      const q = (c.req.query("q") ?? "").trim().slice(0, 100);
+      const roles = [
+        ...(["admin", "editor", "author", "contributor", "viewer"] as Role[]),
+        ...broker.customRoles(me()).map((r) => r.id),
+      ];
+      const item = itemId ? broker.get(me(), itemId, { draft: true }) : null;
+      const nameOf = (doc: { type: string; slug: string | null; data: Record<string, unknown> }) =>
+        String(
+          doc.data[broker.types[doc.type]?.title ?? "title"] ?? doc.data.name ?? doc.slug ?? "",
+        ) || "Untitled";
+      const found = item
+        ? []
+        : contentTypes()
+            .flatMap(
+              ([t]) => broker.browse(me(), t, { ...(q ? { search: q } : {}), pageSize: 8 }).docs,
+            )
+            .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+            .slice(0, 8);
+      const [kind, ...rest] = who.split(":");
+      const id = rest.join(":");
+      const result =
+        item && id && (kind === "person" || kind === "role")
+          ? broker.checkAccess(me(), kind === "person" ? { id } : { role: id as Role }, item.id)
+          : null;
+      const address = (query: Record<string, string>) =>
+        `/admin/access?${new URLSearchParams(Object.entries(query).filter(([, v]) => v))}`;
+      const checks = result?.can.filter((x) => x.verb !== "read" || result.item.live) ?? [];
+      const name = !result
+        ? ""
+        : result.who.name || `Someone with the role ${roleName(result.who.role ?? "viewer")}`;
+      return page(
+        c,
+        "Check access",
+        html`<div class="page-head"><div><h1>Check access</h1>
+            <p class="lede">Pick a person or a role, and an item, to see what they can do with it and why. Checking changes nothing.</p></div></div>
+          <section class="card access-pick">
+            <form method="get" action="/admin/access">
+              <input type="hidden" name="item" value="${itemId}" /><input type="hidden" name="q" value="${q}" />
+              <label>Who <select name="who" data-autosubmit>
+                <option value="">Choose a person or role</option>
+                <optgroup label="People">${people.map((p) => html`<option value="person:${p.id}" ${who === `person:${p.id}` ? "selected" : ""}>${p.kind === "agent" ? "Claude" : p.name}${p.role ? ` (${roleName(p.role)})` : ""}</option>`)}</optgroup>
+                <optgroup label="Anyone with the role">${roles.map((r) => html`<option value="role:${r}" ${who === `role:${r}` ? "selected" : ""}>${roleName(r)}</option>`)}</optgroup>
+              </select></label>
+              <button data-autosubmit-button>Check</button>
+            </form>
+            ${
+              item
+                ? html`<div class="access-item"><span class="label">Item</span>
+                    <p><a href="/admin/edit/${item.id}">${nameOf(item)}</a> <span class="muted">${label(item.type)}</span> <a class="button small" href="${address({ who })}">Choose another</a></p></div>`
+                : html`<form method="get" action="/admin/access">
+                    <input type="hidden" name="who" value="${who}" />
+                    <label>Item <input type="search" name="q" value="${q}" placeholder="Search by title" /></label>
+                    <button>Search</button>
+                  </form>
+                  <div><p class="muted">${q ? (found.length ? "Choose one:" : `Nothing matches “${q}”.`) : "Changed lately:"}</p>
+                    <ul class="access-found">${found.map((d) => html`<li><a href="${address({ who, item: d.id })}">${nameOf(d)}</a> <span class="muted">${label(d.type)}</span></li>`)}</ul></div>`
+            }
+          </section>
+          ${
+            result
+              ? html`<section class="card">
+                  <h2>${name} and “${result.item.name}”</h2>
+                  <p class="muted">${
+                    result.mine
+                      ? "They made this item."
+                      : result.who.kind === "agent"
+                        ? ""
+                        : result.shared
+                          ? "This item is shared with them."
+                          : result.who.name
+                            ? "Someone else made this item, and it isn't shared with them."
+                            : "This is for an item they didn't make and that isn't shared with them."
+                  }</p>
+                  <ul class="access-list">${checks.map(
+                    (x) =>
+                      html`<li><span class="badge ${x.allowed ? "published" : "low"}">${x.allowed ? "Yes" : "No"}</span><strong>${accessWords[x.verb]}</strong><span class="muted">${accessReason(result, x)}</span></li>`,
+                  )}</ul>
+                  <p class="muted">${result.item.live ? "" : "It isn't live yet, so only people who can see drafts can open it. "}Seeing and editing cover every field.</p>
+                </section>`
+              : item || who
+                ? html`<p class="muted">Now choose ${item ? "a person or role" : "an item"}.</p>`
+                : ""
+          }`,
+      );
     } catch (err) {
       return fail(c, err);
     }
@@ -2884,6 +3012,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
                       ? ""
                       : html`<div class="row-actions">
                         ${self || p.role === "owner" ? "" : html`<form method="post" action="/admin/people/${p.id}/role">${hidden(c)}${roleSelect("role", p.role, true)} <button data-autosubmit-button>Change role</button></form>`}
+                        ${self ? "" : html`<a class="button" href="/admin/access?who=${encodeURIComponent(`person:${p.id}`)}">Check access</a>`}
                         ${self ? "" : button(c, `/admin/people/${p.id}/link`, "New sign-in link")}
                         ${p.sessions.length ? button(c, `/admin/people/${p.id}/signout`, "Sign out everywhere") : ""}
                         ${button(c, `/admin/people/${p.id}/data`, self ? "Download your data" : "Download their data")}
@@ -3192,6 +3321,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
                 ${doc.publishedVersionId && broker.may(me(), "publish", doc) ? button(c, `/admin/unpublish/${doc.id}`, "Unpublish") : ""}
                 ${broker.may(me(), "delete", doc) ? button(c, `/admin/trash/${doc.id}`, "Move to trash", "danger", "Move this to the trash? It comes off the site, and you can restore it from the trash.") : ""}
               </div>
+              ${manages() ? html`<p><a href="/admin/access?item=${doc.id}">Check who can work on this</a></p>` : ""}
               <details class="history-group"><summary>History (${history.length})</summary>
               <ol class="history">
                 ${history.map(
@@ -3342,6 +3472,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
               ${section(
                 "More",
                 html`<div class="stack">
+                  ${manages() ? html`<a class="button" href="/admin/access?item=${doc.id}">Check who can work on this</a>` : ""}
                   ${doc.draftVersionId && doc.publishedVersionId ? act(`/admin/discard/${doc.id}`, "Discard unpublished changes", "", "Throw away the changes you haven't published? The live page stays as it is.") : ""}
                   ${doc.publishedVersionId && mayPublish ? act(`/admin/unpublish/${doc.id}`, "Unpublish") : ""}
                   ${broker.may(me(), "delete", { id: doc.id }) ? act(`/admin/trash/${doc.id}`, "Move to trash", "danger", "Move this to the trash? It comes off the site, and you can restore it from the trash.") : ""}
