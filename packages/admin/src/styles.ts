@@ -270,7 +270,7 @@ pre { overflow:auto; max-height:70vh; padding:.75rem; background:var(--line); bo
 .toolbar .search { display:flex; align-items:center; gap:.5rem; flex:1 1 16rem; max-width:24rem; padding:0 .7rem; border:1px solid var(--line-strong); border-radius:var(--radius-sm); background:var(--card); color:var(--muted); }
 .toolbar .search input { border:0 !important; padding:.5rem 0 !important; background:transparent !important; outline:none; }
 .toolbar .search:focus-within { outline:3px solid var(--accent); outline-offset:1px; }
-.toolbar .sort select { width:auto; }
+.toolbar .sort select { width:auto; max-width:14rem; }
 .toolbar .clear { font-size:.9rem; }
 .chips { display:flex; flex-wrap:wrap; gap:.3rem; margin-bottom:1rem; }
 .chips a { padding:.3rem .75rem; border-radius:999px; text-decoration:none; color:var(--muted); font-weight:550; font-size:.9rem; border:1px solid transparent; }

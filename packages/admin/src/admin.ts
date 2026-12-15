@@ -878,9 +878,40 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       Math.max(Number.parseInt(c.req.query("shown") ?? "", 10) || step, step),
       1000,
     );
+    // One filter for each field that links to several things: categories and tags on posts, and
+    // the same for types a site adds. In the address as in_<field>, so it can't clash.
+    const filters = Object.entries(broker.types[type]?.fields ?? {}).flatMap(([field, f]) => {
+      if (f.kind !== "reference" || !f.many) return [];
+      try {
+        const options = broker
+          .query(me(), f.to, { drafts: true, limit: 1000 })
+          .map((d) => ({ id: d.id, name: String(d.data.name ?? d.data.title ?? d.id) }))
+          .sort((a, b) => a.name.localeCompare(b.name));
+        const asked = c.req.query(`in_${field}`) ?? "";
+        const value = asked === "none" || options.some((o) => o.id === asked) ? asked : "";
+        return options.length ? [{ field, options, value }] : [];
+      } catch {
+        return []; // A role that can't see them doesn't get the filter.
+      }
+    });
+    const linked = Object.fromEntries(
+      filters.filter((f) => f.value).map((f) => [f.field, f.value]),
+    );
+    // Shown for types that have an author, and wherever more than one person has made something.
+    const authors = (() => {
+      try {
+        const all = broker.authors(me(), type).map((a) => ({ id: a.id, name: who(a.id) }));
+        return all.length > 1 || (all.length && broker.types[type]?.fields.author) ? all : [];
+      } catch {
+        return []; // The list itself says what's wrong.
+      }
+    })();
+    const author = authors.find((a) => a.id === c.req.query("author"))?.id ?? "";
     const link = (changes: Record<string, string | number>) => {
       const params = new URLSearchParams({
         q,
+        author,
+        ...Object.fromEntries(Object.entries(linked).map(([k, v]) => [`in_${k}`, v])),
         status,
         sort,
         shown: String(shown),
@@ -896,6 +927,8 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       const { docs, total, scheduled } = broker.browse(me(), type, {
         search: q,
         ...(status ? { status } : {}),
+        linked,
+        author,
         sort,
         pageSize: shown,
       });
@@ -903,10 +936,16 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       const counts = Object.fromEntries(
         statuses.map(([v]) => [
           v,
-          broker.browse(me(), type, { search: q, ...(v ? { status: v } : {}), pageSize: 1 }).total,
+          broker.browse(me(), type, {
+            search: q,
+            linked,
+            author,
+            ...(v ? { status: v } : {}),
+            pageSize: 1,
+          }).total,
         ]),
       );
-      const filtered = Boolean(q || status);
+      const filtered = Boolean(q || status || author || Object.keys(linked).length);
       return page(
         c,
         plural(type),
@@ -918,6 +957,23 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           <form method="get" class="toolbar" role="search" data-instant aria-label="Find ${plural(type).toLowerCase()}">
             <label class="search">${icon("Search")}<span class="visually-hidden">Search</span><input type="search" name="q" value="${q}" placeholder="Search ${plural(type).toLowerCase()}" /></label>
             <input type="hidden" name="status" value="${status}" />
+            ${filters.map(
+              (
+                f,
+              ) => html`<label class="sort"><span class="visually-hidden">${label(f.field)}</span><select name="in_${f.field}">
+                <option value="">All ${label(f.field).toLowerCase()}</option>
+                ${f.options.map((o) => html`<option value="${o.id}" ${o.id === f.value ? "selected" : ""}>${o.name}</option>`)}
+                <option value="none" ${f.value === "none" ? "selected" : ""}>No ${label(f.field).toLowerCase()}</option>
+              </select></label>`,
+            )}
+            ${
+              authors.length
+                ? html`<label class="sort"><span class="visually-hidden">Author</span><select name="author">
+                    <option value="">All authors</option>
+                    ${authors.map((a) => html`<option value="${a.id}" ${a.id === author ? "selected" : ""}>${a.name}</option>`)}
+                  </select></label>`
+                : ""
+            }
             <label class="sort"><span class="visually-hidden">Sort</span><select name="sort">${sorts.map(([v, l]) => html`<option value="${v}" ${v === sort ? "selected" : ""}>${l}</option>`)}</select></label>
             <button class="apply">Apply</button>
             ${filtered || sort !== "updated" ? html`<a class="clear" href="/admin/content/${type}">Clear</a>` : ""}
@@ -974,7 +1030,8 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     // Back to the same search, filter and length of list. Only known settings are passed on.
     const view = new URLSearchParams(typeof body.view === "string" ? body.view : "");
     for (const key of [...view.keys()])
-      if (!["q", "status", "sort", "shown"].includes(key)) view.delete(key);
+      if (!["q", "author", "status", "sort", "shown"].includes(key) && !/^in_\w+$/.test(key))
+        view.delete(key);
     const list = (done = "") => {
       const params = new URLSearchParams(view);
       if (done) params.set("done", done);
@@ -2806,9 +2863,24 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     return c.redirect("/admin");
   });
 
+  // The name to show for whoever did something: "You" is whoever is looking, not always the owner.
+  function who(id: string): string {
+    if (id === me().id) return "You";
+    if (id.startsWith("agent:")) return "Claude";
+    if (id.startsWith("system:")) return "ContentFlurry";
+    return broker.authorName(me(), id);
+  }
+
+  // The author chosen on an item, or else whoever made it (the same rule as broker.authors).
+  function authorOf(d: Doc): string {
+    const f = broker.types[d.type]?.fields.author;
+    const chosen = f?.kind === "reference" && !f.many ? d.data.author : null;
+    return typeof chosen === "string" ? chosen : d.createdBy;
+  }
+
   function row(d: Doc, scheduled?: boolean, n?: number): Html {
     const title = String(d.data.title ?? d.data.name ?? "(untitled)");
-    const by = who(d.createdBy);
+    const by = who(authorOf(d));
     return html`<tr ${n ? html`id="n${n}"` : ""}>
       <td class="pick"><input type="checkbox" name="ids" value="${d.id}" aria-label="Select ${title}" /></td>
       <td class="title"><a href="/admin/edit/${d.id}">${title}</a>${d.slug ? html`<span class="muted">${d.slug}</span>` : ""}</td>
@@ -3555,14 +3627,6 @@ const statusLabel = (s: string) =>
     published_with_changes: "Live, with changes",
     archived: "Unpublished",
   })[s] ?? s;
-const who = (id: string) =>
-  id.startsWith("agent:")
-    ? "Claude"
-    : id === "user:owner"
-      ? "You"
-      : id.startsWith("system:")
-        ? "ContentFlurry"
-        : id;
 // Line icons for the sidebar, drawn inline (no icon font or third-party request).
 const iconPaths: Record<string, string> = {
   Home: '<path d="M3 10.5 12 3l9 7.5V21H3z"/>',

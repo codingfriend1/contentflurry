@@ -5,6 +5,55 @@ const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", role: 
 const reader: Principal = { id: "user:r", kind: "user", name: "Reader" };
 
 describe("browse", () => {
+  it("filters by author: the one chosen on the item, or else whoever made it", () => {
+    const broker = new Broker({ db: openDatabase(":memory:") });
+    broker.principal(owner);
+    const sam = broker.acceptInvite(broker.createInvite(owner, { name: "Sam", role: "author" }), {
+      name: "Sam",
+    }).principal;
+    const jane = broker.createDraft(owner, "person", { name: "Jane", slug: "jane" }).id;
+    broker.createDraft(owner, "post", { title: "Mine", slug: "mine" });
+    broker.createDraft(owner, "post", { title: "Hers", slug: "hers", author: jane });
+    broker.createDraft(sam, "post", { title: "His", slug: "his", author: null });
+    expect(broker.authors(owner, "post")).toEqual([
+      { id: jane, name: "Jane" },
+      { id: owner.id, name: "Owner" },
+      { id: sam.id, name: "Sam" },
+    ]);
+    const by = (author: string) =>
+      broker.browse(owner, "post", { author }).docs.map((d) => d.data.title);
+    expect(by(owner.id)).toEqual(["Mine"]);
+    expect(by(jane)).toEqual(["Hers"]);
+    expect(by(sam.id)).toEqual(["His"]);
+    expect(() => broker.authors(reader, "post")).toThrow();
+  });
+
+  it("filters by category and tag together, and finds items with none", () => {
+    const broker = new Broker({ db: openDatabase(":memory:") });
+    const named = (type: string, name: string) =>
+      broker.createDraft(owner, type, { name, slug: name.toLowerCase() }).id;
+    const [faith, hope] = [named("category", "Faith"), named("category", "Hope")];
+    const tag = named("tag", "Short");
+    const make = (title: string, data: object) =>
+      broker.createDraft(owner, "post", { title, slug: title.toLowerCase(), ...data });
+    make("A", { categories: [faith, hope], tags: [tag] });
+    make("B", { categories: [faith] });
+    make("C", { categories: [] });
+    make("D", {});
+    const titles = (linked: Record<string, string>) =>
+      broker
+        .browse(owner, "post", { linked, sort: "title" })
+        .docs.map((d) => d.data.title)
+        .join("");
+    expect(titles({ categories: faith })).toBe("AB");
+    expect(titles({ categories: hope })).toBe("A");
+    expect(titles({ categories: faith, tags: tag })).toBe("A");
+    expect(titles({ categories: "none" })).toBe("CD");
+    expect(titles({ tags: "none" })).toBe("BCD");
+    // Only reference fields can be filtered on; anything else is ignored.
+    expect(titles({ title: "A", nothing: "x" })).toBe("ABCD");
+  });
+
   it("searches drafts by title or address, filters by status, sorts and pages", () => {
     let t = 0;
     const broker = new Broker({

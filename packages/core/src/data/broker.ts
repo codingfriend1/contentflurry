@@ -1911,6 +1911,44 @@ export class Broker {
     return rows.map((r) => this.load(r.id, options.drafts ? "head" : "published"));
   }
 
+  /** Whose an item is: the author chosen on it, or else whoever made it. For a query with `d` and `v`. */
+  private authorSql(type: string): string {
+    const f = this.types[type]?.fields.author;
+    return f?.kind === "reference" && !f.many ? "COALESCE(json_extract(v.data, '$.author'), d.created_by)" : "d.created_by";
+  }
+
+  /** Everyone who is the author of something of this type, drafts included, by name. */
+  authors(p: Principal, type: string): { id: string; name: string }[] {
+    this.typeDef(type);
+    this.require(p, `content:readDrafts:${type}`, `see ${type} drafts`);
+    const rows = this.db
+      .prepare(
+        `SELECT DISTINCT ${this.authorSql(type)} AS id FROM documents d
+         JOIN versions v ON v.id = COALESCE(d.draft_version_id, d.published_version_id)
+         WHERE d.type = ? AND d.deleted_at IS NULL`,
+      )
+      .all(type) as { id: string }[];
+    return rows.map(({ id }) => ({ id, name: this.authorName(p, id) })).sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  /**
+   * The name to show for whoever wrote something. Anyone signed in can see the names of the people
+   * they work with; agents get the id. Someone erased shows as their placeholder.
+   */
+  authorName(p: Principal, id: string): string {
+    if (p.kind !== "user") return id;
+    const person = this.db.prepare("SELECT name FROM principals WHERE id = ?").get(id) as { name: string } | undefined;
+    if (person) return person.name;
+    const row = this.db
+      .prepare(
+        `SELECT d.type, v.data FROM documents d JOIN versions v ON v.id = COALESCE(d.draft_version_id, d.published_version_id)
+         WHERE d.id = ?`,
+      )
+      .get(id) as { type: string; data: string } | undefined;
+    if (!row || !this.allowed(p, `content:readDrafts:${row.type}`)) return "Unknown";
+    return String((JSON.parse(row.data) as Data)[this.types[row.type]?.title ?? "title"] ?? "Unknown");
+  }
+
   /**
    * A page of documents for the admin's lists: drafts included, searched by title or slug,
    * filtered by where they stand, newest change first unless sorted otherwise.
@@ -1921,6 +1959,10 @@ export class Broker {
     options: {
       search?: string;
       status?: "draft" | "live" | "changes" | "scheduled" | "unpublished";
+      /** Only items linked to this id through the named field (such as `categories`), or to nothing ("none"). */
+      linked?: Record<string, string>;
+      /** Only items by this author: an id from `authors`. */
+      author?: string;
       sort?: "updated" | "created" | "title";
       page?: number;
       pageSize?: number;
@@ -1938,6 +1980,23 @@ export class Broker {
       const like = `%${search.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
       clauses.push(`(json_extract(v.data, ?) LIKE ? ESCAPE '\\' OR d.slug LIKE ? ESCAPE '\\')`);
       params.push(`$.${titleField}`, like, like);
+    }
+    for (const [field, id] of Object.entries(options.linked ?? {})) {
+      const f = Object.hasOwn(def.fields, field) ? def.fields[field] : undefined;
+      if (f?.kind !== "reference") continue;
+      // One link is stored as an id and several as a list; json_each reads both.
+      const links = "SELECT 1 FROM json_each(v.data, ?) WHERE value";
+      if (id === "none") {
+        clauses.push(`NOT EXISTS (${links} IS NOT NULL)`);
+        params.push(`$."${field}"`);
+      } else {
+        clauses.push(`EXISTS (${links} = ?)`);
+        params.push(`$."${field}"`, id);
+      }
+    }
+    if (options.author) {
+      clauses.push(`${this.authorSql(type)} = ?`);
+      params.push(options.author);
     }
     const scheduledIds = "SELECT document_id FROM schedules";
     switch (options.status) {
