@@ -28,6 +28,7 @@ import {
   type EraseChoice,
   endedKeyDays,
   explainTrouble,
+  fieldLabel,
   fromZoned,
   gettingInTheWay,
   type ImageSwap,
@@ -50,6 +51,7 @@ import {
   olderVersion,
   type Principal,
   type Problem,
+  type PublishRule,
   PublishStopped,
   personalData,
   previewPath,
@@ -59,6 +61,8 @@ import {
   resolveThemeOptions,
   rolePermissions,
   ruleAllows,
+  ruleOf,
+  rulesFor,
   type StorageProviderId,
   type StorageTrouble,
   sessionDays,
@@ -651,6 +655,15 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
               },
             ]
           : []),
+        ...(broker.maySetPublishRules(me())
+          ? [
+              {
+                label: "Before publishing",
+                href: "/admin/rules",
+                blurb: "What has to be right before anything goes live, like a cover picture.",
+              },
+            ]
+          : []),
         ...(options.sendMail
           ? [
               {
@@ -829,21 +842,32 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     );
   };
 
-  /** A plugin said no to publishing. What was written is safe in the draft. */
-  const stopped = (c: Context, err: PublishStopped) =>
-    page(
+  /** A rule isn't met, or a plugin said no to publishing. What was written is safe in the draft. */
+  const stopped = (c: Context, err: PublishStopped) => {
+    const anyway = !err.unmet.length && broker.mayPublishAnyway(me());
+    return page(
       c,
       "Not published yet",
       html`<section class="card narrow" role="alert">
         <h1>“${err.title}” isn't published yet</h1>
+        ${err.unmet.length ? html`<p>Your site asks for this before anything goes live:</p><ul>${err.unmet.map((u) => html`<li>${u.fix}</li>`)}</ul>` : ""}
         ${err.stops.map((s) => html`<p>The <strong>${s.plugin}</strong> plugin says:</p><ul>${s.reasons.map((r) => html`<li>${r}</li>`)}</ul>`)}
         <p class="muted">It's saved as a draft. Nothing on your site changed.</p>
         <div class="actions"><a class="button primary" href="/admin/edit/${err.id}">Fix it</a>
-        ${broker.mayPublishAnyway(me()) ? html`<form method="post" action="/admin/publish/${err.id}" class="inline">${hidden(c)}<button name="anyway" value="1">Publish anyway</button></form>` : ""}</div>
-        ${broker.mayPublishAnyway(me()) ? "" : html`<p class="muted">Is the plugin wrong? Someone who manages the site can publish it anyway.</p>`}
+        ${anyway ? html`<form method="post" action="/admin/publish/${err.id}" class="inline">${hidden(c)}<button name="anyway" value="1">Publish anyway</button></form>` : ""}</div>
+        ${
+          err.unmet.length
+            ? broker.maySetPublishRules(me())
+              ? html`<p class="muted">Is a rule too strict? <a href="/admin/rules">Change what's asked for</a></p>`
+              : html`<p class="muted">Is a rule too strict? Someone who manages the site can change it.</p>`
+            : anyway
+              ? ""
+              : html`<p class="muted">Is the plugin wrong? Someone who manages the site can publish it anyway.</p>`
+        }
       </section>`,
       409,
     );
+  };
   const fail = (c: Context, err: unknown) => {
     if (!isContentFlurryError(err)) throw err;
     if (err.code === "CF-AUTH008") return confirmFirst(c, err);
@@ -3851,6 +3875,78 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     } catch (err) {
       if (isContentFlurryError(err) && err.code.startsWith("CF-RED"))
         return addressesPage(c, body, err);
+      return fail(c, err);
+    }
+  });
+
+  // What has to be right before something goes live. One card per kind of page, one box per rule.
+  const ruleWords: Partial<Record<PublishRule, readonly [title: string, hint: string]>> = {
+    pictures: [
+      "Every picture has a description",
+      "For people who can't see it, and for search engines.",
+    ],
+    links: [
+      "Links to your own site work",
+      "Two new pages that link to each other can't both go first, so add one of those links later.",
+    ],
+    headings: [
+      "Headings don't skip a level",
+      "People who use screen readers find their way by them.",
+    ],
+    title: [
+      "The title isn't too long",
+      "Search engines show about 60 letters. A shorter title for search results is fine too.",
+    ],
+    summary: ["There's a summary", "Lists and search results show it."],
+  };
+  app.get("/admin/rules", (c) => {
+    if (!broker.maySetPublishRules(me()))
+      return fail(
+        c,
+        new ContentFlurryError("CF-AUTH007", {
+          principal: me().name,
+          action: "choose what has to be right before publishing",
+          reason: "only people who manage the site can",
+        }),
+      );
+    const on = broker.publishRules();
+    const box = (type: string, rule: PublishRule, title: string, hint = "") =>
+      html`<label class="check"><input type="checkbox" name="${type}" value="${rule}" ${on[type]?.includes(rule) ? "checked" : ""} /><span>${title}${hint ? html` <small class="muted">${hint}</small>` : ""}</span></label>`;
+    const cards = Object.entries(broker.types).flatMap(([type, def]) => {
+      const rules = rulesFor(def);
+      if (!rules.length) return [];
+      const fields = rules.filter((r) => r.startsWith("filled:"));
+      return [
+        html`<section class="card"><h2>${plural(type)}</h2>
+          <input type="hidden" name="_types" value="${type}" />
+          ${rules.filter((r) => !r.startsWith("filled:")).map((r) => box(type, r, ruleWords[r]?.[0] ?? r, ruleWords[r]?.[1]))}
+          ${fields.length ? html`<fieldset><legend>Always filled in</legend>${fields.map((r) => box(type, r, fieldLabel(def, r.slice(7))))}</fieldset>` : ""}
+        </section>`,
+      ];
+    });
+    return page(
+      c,
+      "Before publishing",
+      html`<div class="page-head"><div><h1>Before publishing</h1>
+        <p class="lede">Tick what has to be right before something goes live. Until it is, nobody can publish it: not you, not Claude, and not on a schedule.</p></div></div>
+        ${c.req.query("done") ? html`<p class="notice" role="status">Saved. These count from the next time something is published.</p>` : ""}
+        <form method="post" action="/admin/rules">${hidden(c)}
+          ${cards}
+          <p class="muted">What's on your site now stays as it is. What you don't tick is still suggested while someone writes.</p>
+          <button class="primary">Save rules</button>
+        </form>`,
+    );
+  });
+  app.post("/admin/rules", (c) => {
+    const body = formData(c);
+    const list = (v: unknown) => [v ?? []].flat().map(String);
+    try {
+      broker.setPublishRules(
+        me(),
+        Object.fromEntries(list(body._types).map((type) => [type, list(body[type])])),
+      );
+      return c.redirect("/admin/rules?done=1", 303);
+    } catch (err) {
       return fail(c, err);
     }
   });
@@ -7546,20 +7642,26 @@ ${accessPreview("What they'll be able to do", start)}
     const stops = broker.may(me(), "publish", { id: doc.id })
       ? broker.publishStops(me(), doc.id)
       : [];
-    const first = checks.filter(gettingInTheWay);
-    const others = checks.filter((k) => !gettingInTheWay(k));
+    const unmet = broker.unmetRules(me(), doc.id);
+    const must = checks.filter((k) => unmet.some((u) => u.rule === ruleOf(k)));
+    // The same thing isn't said twice when there's already a place to fix it here.
+    const alsoMust = unmet.filter((u) => !must.some((k) => ruleOf(k) === u.rule));
+    const rest = checks.filter((k) => !must.includes(k));
+    const first = rest.filter(gettingInTheWay);
+    const others = rest.filter((k) => !gettingInTheWay(k));
+    const stuck = must.length + alsoMust.length + stops.length > 0;
     return html`${
-      stops.length
-        ? html`<p><strong>Fix before publishing</strong></p><ul class="checks">${stops.flatMap((s) => s.reasons.map((r) => item(r, `The ${s.plugin} plugin asks for this.`)))}</ul>`
+      stuck
+        ? html`<p><strong>Fix before publishing</strong></p><ul class="checks">${must.map(show)}${alsoMust.map((u) => item(u.fix, "Your site asks for this before publishing."))}${stops.flatMap((s) => s.reasons.map((r) => item(r, `The ${s.plugin} plugin asks for this.`)))}</ul>`
         : ""
     }${
       first.length
         ? html`<ul class="checks">${first.map(show)}</ul>`
-        : stops.length
+        : stuck
           ? ""
           : html`<p class="checks-fine">${icon("Check")} Nothing gets in your readers' way.</p>`
     }${others.length ? html`<details class="checks-more"><summary>${others.length === 1 ? "One more idea" : `${others.length} more ideas`}</summary><ul class="checks">${others.map(show)}</ul></details>` : ""}
-    ${first.length || others.length || !stops.length ? html`<p class="muted">${stops.length ? "The rest are suggestions." : "These are suggestions. You can publish either way."}</p>` : ""}`;
+    ${first.length || others.length || !stuck ? html`<p class="muted">${stuck ? "The rest are suggestions." : "These are suggestions. You can publish either way."}</p>` : ""}`;
   }
 
   // Everyone or only members. Shown once the site has members, and for any page that's already private.

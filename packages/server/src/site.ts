@@ -228,6 +228,7 @@ export async function createSite(
     db,
     types: config.types,
     defaultLocale: config.site.defaultLocale,
+    siteUrl: env.publicUrl ?? config.site.url,
     mediaDir: join(dataDir, "media"),
     backupDir: join(dataDir, "backups"),
     keepVersions: config.site.keepVersions,

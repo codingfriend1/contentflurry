@@ -42,6 +42,13 @@ export {
   videoEmbed,
 } from "./content/markdown.ts";
 export { fromPlainFields, toPlainFields } from "./content/plain-fields.ts";
+export {
+  fieldLabel,
+  type PublishRule,
+  ruleOf,
+  rulesFor,
+  type UnmetRule,
+} from "./content/publish-rules.ts";
 export { ftsQuery, matchEnd, matchStart, textOf } from "./content/search.ts";
 export {
   fromZoned,

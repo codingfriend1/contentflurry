@@ -139,7 +139,11 @@ export function createMcpServer(ctx: McpContext): McpServer {
   /** Left out when there's nothing to say. */
   const worthFixing = (d: Doc) => {
     const found = checkContent(broker, agent(), d, ctx.siteUrl).map(advice);
-    return found.length ? { worthFixing: found } : {};
+    const must = d.draftVersionId ? broker.unmetRules(agent(), d.id).map((u) => u.fix) : [];
+    return {
+      ...(must.length ? { mustFixBeforePublishing: must } : {}),
+      ...(found.length ? { worthFixing: found } : {}),
+    };
   };
 
   const server = new McpServer(
@@ -194,6 +198,10 @@ export function createMcpServer(ctx: McpContext): McpServer {
               ),
             },
           ]),
+      ),
+      // What the owner decided has to be right before something of this type is published.
+      beforePublishing: Object.fromEntries(
+        Object.entries(broker.publishRules()).filter(([name]) => broker.agentMaySee(agent(), name)),
       ),
       yourPermissions: agent().grants?.length ? agent().grants : "drafts only (default)",
       yourLimits: {

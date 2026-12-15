@@ -202,6 +202,10 @@ export const errorCodes = {
     message: "The site already has a {type}, and it can have only one.",
     fix: "Move the one it has now to the trash first, then bring this one back.",
   },
+  "CF-DOC012": {
+    message: "“{title}” can't be published yet. {reasons}",
+    fix: "Fix that and publish it again. It's kept as a draft. Someone who manages the site chooses these rules, under Settings, then Before publishing.",
+  },
   "CF-QRY001": {
     message: "The field `{field}` on {type} can't be filtered or sorted because it isn't indexed.",
     fix: "Add `indexed: true` to the field in contentflurry.config.ts.",

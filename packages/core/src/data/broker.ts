@@ -68,6 +68,7 @@ import {
 import { type MemberHost, Members } from "./members.ts";
 import { type ApiKey, endedKeyDays, keyIdPrefix, keyPrefix, maxKeyDays, type NewApiKey } from "./api-keys.ts";
 import { htmlBlocksIn } from "../content/html-blocks.ts";
+import { type PublishRule, rulesFor, type UnmetRule, unmetRules } from "../content/publish-rules.ts";
 import { forgiven, ftsQuery, matchEnd, matchStart, slips, textOf, wordsOf } from "../content/search.ts";
 import { agentSwitches, confirmMinutes,
   builtInRoles,
@@ -518,7 +519,10 @@ export class Broker {
     /** False: don't ask people to confirm it's them first (a demo sandbox has no passkeys). */
     confirmChanges?: boolean;
     clock?: () => Date;
+    /** The site's own address, so a full link to it counts as one to the site itself. */
+    siteUrl?: string | undefined;
   }) {
+    this.siteUrl = options.siteUrl;
     this.confirmChanges = options.confirmChanges ?? true;
     this.backupDir = options.backupDir;
     this.errorLog = options.errorLog;
@@ -761,7 +765,8 @@ export class Broker {
     const said = this.askPlugins(row, data, path);
     const stops = said.filter((s) => s.reasons.length);
     const title = oneLine(String(data[this.titleOf(row.type)] ?? ""), 80) || "Untitled";
-    if (stops.length && !options.anyway) throw new PublishStopped(id, title, stops);
+    const unmet = this.unmetIn(row.type, data);
+    if (unmet.length || (stops.length && !options.anyway)) throw new PublishStopped(id, title, stops, unmet);
     if (stops.length && !this.mayPublishAnyway(p)) this.refuse(p, row.type, "publish this anyway", "only people who manage the site can overrule a plugin");
     const now = this.now();
     this.tx(() => {
@@ -896,7 +901,7 @@ export class Broker {
         if (err instanceof PublishStopped)
           this.tellOwner("problem", {
             subject: `“${err.title}” didn't go live on schedule`,
-            text: `${saidBy(err.stops)} It's kept as a draft.`,
+            text: `${err.message} It's kept as a draft.`,
             path: `/admin/edit/${err.id}`,
           });
         results.push({ id: s.document_id, published: false, reason: why, ...(known ? {} : { error: err }) });
@@ -4066,6 +4071,57 @@ export class Broker {
   private backupDirs(): { backupDir: string; mediaDir: string | undefined } {
     if (!this.backupDir) throw new Error("This site has no backup folder configured.");
     return { backupDir: this.backupDir, mediaDir: this.mediaDir };
+  }
+
+  // ---------- what has to be right before publishing (D-112) ----------
+
+  private readonly siteUrl: string | undefined;
+
+  /** The rules that are on, by type. Anyone who writes may know them; they're shown beside a draft. */
+  publishRules(): Record<string, PublishRule[]> {
+    const rows = this.db.prepare("SELECT type, rule FROM publish_rules").all() as { type: string; rule: PublishRule }[];
+    const on: Record<string, PublishRule[]> = {};
+    for (const [type, def] of Object.entries(this.types)) {
+      // In the order they're shown. A rule about a field that's gone counts for nothing.
+      const rules = rulesFor(def).filter((rule) => rows.some((r) => r.type === type && r.rule === rule));
+      if (rules.length) on[type] = rules;
+    }
+    return on;
+  }
+
+  /** Whether this person may choose the rules. Only people can, never an agent, a key or a plugin. */
+  maySetPublishRules(p: Principal): boolean {
+    return p.kind === "user" && this.holds(p, "principals:manage");
+  }
+
+  /** Choose the rules for the types named. They count from the next time something is published. */
+  setPublishRules(p: Principal, wanted: Record<string, readonly string[]>): void {
+    if (!this.maySetPublishRules(p)) this.refuse(p, "site", "choose what has to be right before publishing", "only people who manage the site can");
+    const before = this.publishRules();
+    this.tx(() => {
+      for (const [type, rules] of Object.entries(wanted)) {
+        const next = rulesFor(this.typeDef(type)).filter((rule) => rules.includes(rule));
+        const now = before[type] ?? [];
+        const added = next.filter((rule) => !now.includes(rule));
+        const dropped = now.filter((rule) => !next.includes(rule));
+        if (!added.length && !dropped.length) continue;
+        this.db.prepare("DELETE FROM publish_rules WHERE type = ?").run(type);
+        for (const rule of next) this.db.prepare("INSERT INTO publish_rules (type, rule) VALUES (?, ?)").run(type, rule);
+        const said = [added.length ? `now has to have: ${added.join(", ")}` : "", dropped.length ? `no longer has to have: ${dropped.join(", ")}` : ""];
+        this.audit(p, "publish-rules.set", `type:${type}`, `Before publishing, every ${type} ${said.filter(Boolean).join("; ")}`);
+      }
+    });
+  }
+
+  /** What this draft still needs before it can be published. */
+  unmetRules(p: Principal, id: string): UnmetRule[] {
+    const row = this.row(id);
+    this.require(p, `content:readDrafts:${row.type}`, `see drafts of this ${row.type}`, row);
+    return row.draft_version_id ? this.unmetIn(row.type, this.versionData(row.draft_version_id)) : [];
+  }
+
+  private unmetIn(type: string, data: Data): UnmetRule[] {
+    return unmetRules(this, { type, data }, this.publishRules()[type] ?? [], this.siteUrl);
   }
 
   // ---------- plugins that may stop publishing (D-111) ----------

@@ -69,7 +69,16 @@ Everyone who works on your site can see every image in the library, including on
 
 Below those are ideas that help a page do better: a missing summary or cover picture, or a title too long for search results.
 
-It's all advice. You can publish either way.
+It's all advice, unless you make a rule of it.
+
+### Make it a rule
+
+Under **Settings → Before publishing**, tick what has to be right before something goes live, for each kind of page. You can ask for described pictures, working links, a summary and more, or for any field to be filled in, such as the cover.
+
+- **A rule counts for everyone**: you, people who work on your site, Claude, and scheduled posts. There's no way to skip it.
+- **A post that's stopped stays a draft**, with a list of what to fix.
+- **What's live now stays live.** A rule counts from the next time something is published, also when you update an old page.
+- **You can always turn a rule off**, if you manage the site. The activity log shows who did.
 
 To find the same problems on pages that are already live, open **Content → Worth fixing**. That's handy after an import from another site.
 
