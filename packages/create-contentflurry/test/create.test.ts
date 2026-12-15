@@ -37,6 +37,9 @@ describe("create-contentflurry", () => {
     );
     // People's data must never be committed with the site.
     expect(readFileSync(join(dir, ".gitignore"), "utf8")).toContain("data/");
+    // Vitest reads tsconfig.json, which extends one in the package that wasn't really installed here.
+    mkdirSync(join(dir, "node_modules/contentflurry"), { recursive: true });
+    writeFileSync(join(dir, "node_modules/contentflurry/tsconfig.json"), "{}");
     const config = await import(join(dir, "contentflurry.config.ts"));
     expect(parseConfig(config.default).theme).toBe("@contentflurry/theme-editorial");
   });

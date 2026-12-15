@@ -3,7 +3,7 @@
 // this computer hands out our two packages and sends every other request on to npm.
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -94,6 +94,20 @@ try {
     must("node", ["node_modules/contentflurry/src/bin.js", ...args], site);
   await contentflurry("new", "plugin", "guestbook");
   await contentflurry("plugin", "test");
+
+  // What a code editor sees: no mistakes in the starter or in a theme, and one where there is one.
+  cpSync(new URL("../themes/starter", import.meta.url), join(site, "theme"), { recursive: true });
+  const tsc = new URL("../node_modules/.bin/tsc", import.meta.url).pathname;
+  const look = () => spawnSync(tsc, ["--project", "."], { cwd: site, encoding: "utf8" });
+  const clean = look();
+  if (clean.status !== 0) throw new Error(`Code editors would mark mistakes:\n${clean.stdout}`);
+  const plugin = join(site, "plugins/guestbook/plugin.ts");
+  const text = readFileSync(plugin, "utf8");
+  writeFileSync(plugin, text.replace("ctx.settings.label", "ctx.settings.lable"));
+  if (!/lable.*Did you mean 'label'/.test(look().stdout))
+    throw new Error(`Code editors wouldn't mark a misspelled setting:\n${look().stdout}`);
+  writeFileSync(plugin, text);
+  say("Code editors know plugins, themes and tests.");
 
   const port = 4600 + Math.floor(Math.random() * 300);
   const app = spawn(process.execPath, ["node_modules/contentflurry/src/bin.js", "dev"], {

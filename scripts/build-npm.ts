@@ -74,6 +74,17 @@ for (const [name, folder] of inner) {
   writeFileSync(join(to, "package.json"), `${JSON.stringify(pkg, null, 2)}\n`);
 }
 
+// Types for code editors, for the packages a site's plugins, themes and tests import.
+execFileSync(
+  join(root, "node_modules/.bin/tsc"),
+  ["--project", "scripts/tsconfig.types.json", "--outDir", join(build, "types")],
+  { cwd: root, stdio: "inherit" },
+);
+const types = ["cli/src/testing", "plugins/src/testing", "plugin-sdk", "theme-sdk", "schema"];
+for (const path of types.map((t) => (t.includes("/") ? `${t}.d.ts` : t)))
+  cpSync(join(build, "types", path), join(out, "types", path), { recursive: true });
+cpSync(join(root, "packages/cli/tsconfig.site.json"), join(out, "tsconfig.json"));
+
 const sorted = (o: Record<string, string>) =>
   Object.fromEntries(Object.entries(o).sort(([a], [b]) => a.localeCompare(b)));
 writeFileSync(
@@ -90,10 +101,11 @@ writeFileSync(
       bin: { contentflurry: "src/bin.js" },
       exports: {
         ".": "./src/index.js",
-        "./testing": "./src/testing.js",
+        "./testing": { types: "./types/cli/src/testing.d.ts", default: "./src/testing.js" },
+        "./tsconfig.json": "./tsconfig.json",
         "./package.json": "./package.json",
       },
-      files: ["src"],
+      files: ["src", "types", "tsconfig.json"],
       engines: { node: ">=24.11" },
       homepage: "https://contentflurry.com",
       repository: installer.repository.url
