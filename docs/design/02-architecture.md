@@ -15,7 +15,7 @@ flowchart LR
     R["Render workers<br/>themes + blocks<br/>no fs / net / child processes"]
     P["Plugin host<br/>Extism WebAssembly instances<br/>host functions = permissions"]
     I["Media worker<br/>sharp"]
-    DB[("SQLite (libSQL)<br/>WAL mode")]
+    DB[("SQLite (node:sqlite)<br/>WAL mode")]
     FS[("data/media<br/>data/backups")]
   end
   CDN["CDN (optional)<br/>cache tags + purge"]
@@ -80,7 +80,7 @@ flowchart LR
 contentflurry/
 ├─ packages/
 │  ├─ core/               # main process: http, data broker, cache, auth, jobs, events
-│  ├─ schema/             # content schema DSL → TS types, JSON Schema, Drizzle tables, migrations
+│  ├─ schema/             # content schema DSL → TS types, JSON Schema
 │  ├─ render/             # render worker, JSX runtime, islands, asset manifest
 │  ├─ plugin-host/        # Extism host, permission → host function mapping, limits
 │  ├─ plugin-sdk/         # what plugin authors import; also the Node dev shim

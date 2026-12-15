@@ -1,0 +1,26 @@
+import type { TypeDef } from "@contentflurry/schema";
+import { docToMarkdown, markdownToDoc } from "./markdown.ts";
+
+type Fields = Record<string, unknown>;
+
+/** Fields as Claude and outside tools get them: formatted text as Markdown, the rest as it is. */
+export function toPlainFields(def: TypeDef | undefined, data: Fields): Fields {
+  return Object.fromEntries(
+    Object.entries(data).map(([name, value]) => [
+      name,
+      def?.fields[name]?.kind === "richText" ? docToMarkdown(value) : value,
+    ]),
+  );
+}
+
+/** The same fields on the way in. Markdown can't carry raw HTML blocks, so this can't add any. */
+export function fromPlainFields(def: TypeDef | undefined, fields: Fields): Fields {
+  return Object.fromEntries(
+    Object.entries(fields).map(([name, value]) => [
+      name,
+      def?.fields[name]?.kind === "richText" && typeof value === "string"
+        ? markdownToDoc(value)
+        : value,
+    ]),
+  );
+}

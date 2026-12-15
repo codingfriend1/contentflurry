@@ -49,6 +49,20 @@ export const personalData: readonly PersonalData[] = [
     ],
   },
   {
+    what: "Keys for outside tools: who made each one, its name, and when it was last used",
+    why: "So a tool can never do more than the person who connected it, and a forgotten key is easy to spot.",
+    kept: "Until the key is ended or the person is removed, and at most {endedKeyDays} days after its last day",
+    columns: [
+      "api_keys.id",
+      "api_keys.principal_id",
+      "api_keys.hint",
+      "api_keys.made_by",
+      "api_keys.created_at",
+      "api_keys.expires_at",
+      "api_keys.last_used_at",
+    ],
+  },
+  {
     what: "Invites and sign-in links: who they're for",
     why: "So a link works once, for the right person.",
     kept: "7 days, then deleted within a day",

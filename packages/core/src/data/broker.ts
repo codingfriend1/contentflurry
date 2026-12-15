@@ -9,7 +9,7 @@ import { builtInTypes, routeParams, type FieldDef, type TypeDef, typeToZod } fro
 import type { z } from "zod";
 import { ContentFlurryError, isContentFlurryError } from "../errors/content-flurry-error.ts";
 import type { DatabaseSync } from "./database.ts";
-import { purgeDocuments, scrubPerson } from "./erase.ts";
+import { endKeys, keysMadeBy, purgeDocuments, scrubPerson } from "./erase.ts";
 import {
   type BackupInfo,
   type BackupReason,
@@ -18,6 +18,7 @@ import {
   pruneBackups,
   restoreBackup,
 } from "./backups.ts";
+import { type ApiKey, endedKeyDays, keyIdPrefix, keyPrefix, maxKeyDays, type NewApiKey } from "./api-keys.ts";
 import { ftsQuery, matchEnd, matchStart, textOf } from "../content/search.ts";
 import { agentSwitches, confirmMinutes,
   builtInRoles,
@@ -61,6 +62,8 @@ export interface PersonExport {
   exportedAt: string;
   account: { id: string; name: string; roles: string[]; groups: string[]; createdAt: string; removedAt: string | null; endsAt: string | null; pausedAt: string | null };
   passkeys: { name: string; createdAt: string; lastUsedAt: string | null }[];
+  /** Keys they made for outside tools. */
+  keys: { name: string; createdAt: string; expiresAt: string; lastUsedAt: string | null }[];
   sessions: { device: string; createdAt: string; lastSeenAt: string; expiresAt: string }[];
   activity: { at: string; action: string; summary: string; address: string | null }[];
   documents: { id: string; type: string; status: string; createdAt: string; updatedAt: string; data: Data }[];
@@ -85,7 +88,7 @@ export interface CustomRole {
 
 /** What one person, agent or role can do with one item, and how far their permissions reach. */
 export interface AccessCheck {
-  who: { name: string; kind: "user" | "agent"; roles: Role[]; group?: string; stopped?: "paused" | "ended" };
+  who: { name: string; kind: "user" | "agent"; /** A key for an outside tool. */ key?: true; roles: Role[]; group?: string; stopped?: "paused" | "ended" };
   item: { id: string; type: string; name: string; live: boolean; madeBy: string };
   /** Whether they made the item, and whether it's shared with them. Never, for a role. */
   mine: boolean;
@@ -151,6 +154,8 @@ export interface VersionInfo {
 
 export interface QueryOptions {
   where?: Record<string, string | number | boolean>;
+  /** Go through everything in steps, newest first: the last id of the step before, or "" to start. */
+  after?: string;
   orderBy?: [field: string, direction: "asc" | "desc"];
   limit?: number;
   locale?: string;
@@ -261,6 +266,8 @@ const byStrength = (roles: readonly Role[]): Role[] => {
 /** How long a sign-in lasts without being used again. */
 export const sessionDays = 30;
 
+// Keys are 256 random bits, so a plain hash is enough: there's nothing to guess, unlike a password.
+const hashKey = (token: string) => createHash("sha256").update(`cf-key:${token}`).digest("hex");
 const hashToken = (token: string) => createHash("sha256").update(`cf-session:${token}`).digest("hex");
 
 export interface NewMedia {
@@ -1183,17 +1190,23 @@ export class Broker {
     if (row.removed_at) return { id: defaults.id, kind: row.kind, name: row.name, grants: [], ...(row.kind === "agent" ? { paused: true, limits: [] } : {}) };
     if (row.kind === "agent") {
       const base = { id: defaults.id, name: row.name };
+      // A key always works for whoever made it. That's looked up here, whatever the caller says, so
+      // nothing can use one without its maker's limits.
+      const isKey = defaults.id.startsWith(keyIdPrefix);
+      const key = isKey ? this.keyRow(defaults.id) : undefined;
+      const worksFor = isKey ? key?.made_by : defaults.for?.id;
+      const over = isKey && (!key || key.expires_at <= this.now());
       return {
         ...base,
         kind: "agent",
         grants: JSON.parse(row.grants) as Permission[],
         switchedOff: JSON.parse(row.switched_off) as Permission[],
-        paused: row.paused_at !== null,
-        ...(defaults.for ? { for: { id: defaults.for.id } } : {}),
+        paused: row.paused_at !== null || over,
+        ...(worksFor ? { for: { id: worksFor } } : {}),
         limits: [
           // Checked as a person holding those roles, so a role means the same for Claude as for anyone.
           ...(row.reach === "roles" ? [{ ...base, kind: "user" as const, ...this.withRoles(this.rolesHeldBy(defaults.id)) }] : []),
-          ...(defaults.for ? [this.knownPerson(defaults.for.id)] : []),
+          ...(worksFor ? [this.knownPerson(worksFor)] : []),
         ],
       };
     }
@@ -1225,6 +1238,113 @@ export class Broker {
   private knownPerson(id: string): Principal {
     const known = this.db.prepare("SELECT 1 FROM principals WHERE id = ? AND kind = 'user'").get(id);
     return known ? this.principal({ id, kind: "user", name: "" }) : { id, kind: "user", name: "", roles: [], grants: [] };
+  }
+
+  // ---------- keys for outside tools ----------
+
+  private keyRow(id: string): { made_by: string; expires_at: string } | undefined {
+    return this.db.prepare("SELECT made_by, expires_at FROM api_keys WHERE principal_id = ?").get(id) as
+      | { made_by: string; expires_at: string }
+      | undefined;
+  }
+
+  /** Who a key acts as, or null if it's unknown, ended, or its maker can't get in any more. */
+  keyPrincipal(token: string): Principal | null {
+    if (!token.startsWith(keyPrefix)) return null;
+    const row = this.db
+      .prepare(
+        `SELECT k.principal_id, k.last_used_at FROM api_keys k
+         JOIN principals p ON p.id = k.principal_id JOIN principals m ON m.id = k.made_by
+         WHERE k.id = ?1 AND k.expires_at > ?2 AND p.removed_at IS NULL AND p.paused_at IS NULL
+           AND m.removed_at IS NULL AND m.paused_at IS NULL AND (m.ends_at IS NULL OR m.ends_at > ?2)`,
+      )
+      .get(hashKey(token), this.now()) as { principal_id: string; last_used_at: string | null } | undefined;
+    if (!row) return null;
+    // Like sessions, noted every few minutes at most, so reading doesn't write on every request.
+    if (!row.last_used_at || Date.parse(this.now()) - Date.parse(row.last_used_at) > 5 * 60_000)
+      this.db.prepare("UPDATE api_keys SET last_used_at = ? WHERE principal_id = ?").run(this.now(), row.principal_id);
+    return this.principal({ id: row.principal_id, kind: "agent", name: "" });
+  }
+
+  /** Every key, newest first. Only its hash is kept, so a key can't be shown again. */
+  apiKeys(p: Principal): ApiKey[] {
+    this.require(p, "principals:manage", "see the keys of outside tools");
+    const rows = this.db
+      .prepare(
+        `SELECT k.principal_id, k.hint, k.made_by, k.created_at, k.expires_at, k.last_used_at, p.name, p.grants, m.name AS maker, m.removed_at
+         FROM api_keys k JOIN principals p ON p.id = k.principal_id JOIN principals m ON m.id = k.made_by
+         ORDER BY k.created_at DESC, k.rowid DESC`,
+      )
+      .all() as { principal_id: string; hint: string; made_by: string; created_at: string; expires_at: string; last_used_at: string | null; name: string; grants: string; maker: string; removed_at: string | null }[];
+    return rows.map((r) => ({
+      id: r.principal_id,
+      name: r.name,
+      roles: this.rolesHeldBy(r.principal_id),
+      publish: (JSON.parse(r.grants) as Permission[]).length > 0,
+      madeBy: { id: r.made_by, name: r.maker },
+      createdAt: r.created_at,
+      expiresAt: r.expires_at,
+      lastUsedAt: r.last_used_at,
+      hint: r.hint,
+      stopped: r.expires_at <= this.now() ? "ended" : r.removed_at || this.stoppedPerson(r.made_by) ? "maker" : null,
+    }));
+  }
+
+  /**
+   * Make a key for an outside tool. It works for whoever makes it, so it's only for people, and it
+   * asks for their passkey, as giving a person access does. Returns the key, which is shown once.
+   */
+  createApiKey(p: Principal, input: NewApiKey): string {
+    this.requireConfirmed(p, "principals:manage", "make a key for an outside tool");
+    const name = input.name.trim().slice(0, 60);
+    const stop = (reason: string) => new ContentFlurryError("CF-API001", { name: name || "(unnamed)", reason });
+    if (p.kind !== "user") throw stop("only a person can make one");
+    if (!name) throw stop("it needs a name, such as the tool's");
+    if (!Number.isInteger(input.days) || input.days < 1 || input.days > maxKeyDays)
+      throw stop(`it has to end within ${maxKeyDays} days`);
+    const id = `${keyIdPrefix}${uuidv7()}`;
+    const token = `${keyPrefix}${randomBytes(32).toString("base64url")}`;
+    const grants = input.publish ? this.roleTypes().map((t) => `content:publish:${t}`) : [];
+    this.tx(() => {
+      this.db
+        .prepare("INSERT INTO principals (id, kind, name, grants, created_at, reach, switched_off) VALUES (?, 'agent', ?, ?, ?, 'roles', ?)")
+        .run(id, name, JSON.stringify(grants), this.now(), JSON.stringify(agentSwitches));
+      this.checkLimits(id, { roles: input.roles, off: [] });
+      this.holdRoles(id, input.roles);
+      this.db
+        .prepare("INSERT INTO api_keys (id, principal_id, hint, made_by, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)")
+        .run(hashKey(token), id, token.slice(-4), p.id, this.now(), new Date(Date.parse(this.now()) + input.days * 86_400_000).toISOString());
+      this.audit(p, "key.create", id, `Made the key ${name} for an outside tool, as ${this.describeAccess(input.roles, [])}${grants.length ? ", and it can publish" : ""}, for ${input.days} days`);
+    });
+    return token;
+  }
+
+  /** End a key at once. Like other ways to stop trouble, it doesn't ask for a passkey. */
+  endApiKey(p: Principal, id: string): void {
+    this.require(p, "principals:manage", "end an outside tool's key");
+    const key = this.apiKeys(p).find((k) => k.id === id);
+    if (!key) throw new ContentFlurryError("CF-DOC001", { what: "key", id });
+    this.tx(() => {
+      endKeys(this.db, [id], this.now());
+      this.audit(p, "key.end", id, `Ended the key ${key.name}`);
+    });
+  }
+
+  /** What a key with these choices could do, to look at before it's made. */
+  apiKeySummary(p: Principal, choice: { roles: readonly Role[]; publish?: boolean }): AccessSummary {
+    const summary = this.accessSummary(p, { roles: choice.roles });
+    const publishes = (type: string) => Boolean(choice.publish) && !this.isSensitive(`content:publish:${type}`);
+    return {
+      ...summary,
+      everything: false,
+      also: [],
+      types: summary.types.map((t) => ({
+        ...t,
+        publish: publishes(t.type) ? t.publish : "none",
+        delete: "none",
+        rules: t.rules.map((r) => ({ ...r, publish: r.publish && publishes(t.type), delete: false })),
+      })),
+    };
   }
 
   // ---------- custom roles ----------
@@ -1415,10 +1535,16 @@ export class Broker {
     this.requireConfirmed(p, "roles:manage", "delete roles");
     const role = this.customRoles(p).find((r) => r.id === id);
     if (!role) throw new ContentFlurryError("CF-DOC001", { what: "role", id });
-    if (
-      this.db.prepare("SELECT 1 FROM role_holders WHERE role = ? AND holder IN (SELECT id FROM principals WHERE kind = 'agent')").get(id)
-    )
-      throw new ContentFlurryError("CF-AUTH004", { name: role.name, reason: "Claude is limited to it; change that on the Claude page first" });
+    const agent = this.db
+      .prepare("SELECT p.id, p.name FROM role_holders h JOIN principals p ON p.id = h.holder WHERE h.role = ? AND p.kind = 'agent'")
+      .get(id) as { id: string; name: string } | undefined;
+    if (agent)
+      throw new ContentFlurryError("CF-AUTH004", {
+        name: role.name,
+        reason: agent.id.startsWith(keyIdPrefix)
+          ? `the key “${agent.name}” uses it; end that key on the Outside tools page first`
+          : "Claude is limited to it; change that on the Claude page first",
+      });
     if (role.groups)
       throw new ContentFlurryError("CF-AUTH004", {
         name: role.name,
@@ -1918,7 +2044,10 @@ export class Broker {
     const now = this.now();
     const sessions = this.db.prepare("DELETE FROM sessions WHERE expires_at <= ?").run(now).changes;
     const invites = this.db.prepare("DELETE FROM invites WHERE used_at IS NOT NULL OR expires_at <= ?").run(now).changes;
-    return Number(sessions) + Number(invites);
+    const old = new Date(Date.parse(now) - endedKeyDays * 86_400_000).toISOString();
+    const keys = this.db.prepare("SELECT principal_id FROM api_keys WHERE expires_at <= ?").all(old) as { principal_id: string }[];
+    this.tx(() => endKeys(this.db, keys.map((k) => k.principal_id), now));
+    return Number(sessions) + Number(invites) + keys.length;
   }
 
   /** Sign out this one browser. */
@@ -2016,6 +2145,7 @@ export class Broker {
       this.db.prepare("UPDATE principals SET removed_at = ? WHERE id = ?").run(this.now(), principalId);
       this.db.prepare("DELETE FROM sessions WHERE principal_id = ?").run(principalId);
       this.db.prepare("DELETE FROM passkeys WHERE principal_id = ?").run(principalId);
+      endKeys(this.db, keysMadeBy(this.db, principalId), this.now());
       this.db.prepare("DELETE FROM shares WHERE principal_id = ?").run(principalId);
       this.db.prepare("DELETE FROM role_holders WHERE holder = ?").run(principalId);
       this.db.prepare("DELETE FROM group_members WHERE principal_id = ?").run(principalId);
@@ -2066,6 +2196,10 @@ export class Broker {
         "SELECT name, created_at, last_used_at FROM passkeys WHERE principal_id = ? ORDER BY created_at",
         id,
       ).map((k) => ({ name: k.name, createdAt: k.created_at, lastUsedAt: k.last_used_at })),
+      keys: all<{ name: string; created_at: string; expires_at: string; last_used_at: string | null }>(
+        "SELECT p.name, k.created_at, k.expires_at, k.last_used_at FROM api_keys k JOIN principals p ON p.id = k.principal_id WHERE k.made_by = ? ORDER BY k.created_at",
+        id,
+      ).map((k) => ({ name: k.name, createdAt: k.created_at, expiresAt: k.expires_at, lastUsedAt: k.last_used_at })),
       sessions: all<{ device: string; created_at: string; last_seen_at: string; expires_at: string }>(
         "SELECT device, created_at, last_seen_at, expires_at FROM sessions WHERE principal_id = ? ORDER BY created_at",
         id,
@@ -2344,7 +2478,7 @@ export class Broker {
       const known = isBuiltInRole(role)
         ? role !== "owner" && role !== "admin"
         : this.db.prepare("SELECT 1 FROM roles WHERE id = ?").get(role);
-      if (!known) throw stop("that isn't a role Claude can be limited to");
+      if (!known) throw stop("that isn't a role it can be limited to");
     }
     if (limits.off.some((o) => !agentSwitches.includes(o))) throw stop("that can't be switched off here");
     if (limits.off.includes("admin:open") && !this.ownerHasPasskey())
@@ -2670,6 +2804,15 @@ export class Broker {
       const [field, dir] = options.orderBy;
       order = `${this.indexedColumn(def, type, field)} ${dir === "asc" ? "ASC" : "DESC"}, d.id`;
     }
+    if (options.after !== undefined) {
+      // Ids are in the order they were made, to the millisecond, and never change, so nothing is skipped or repeated
+      // when items are added or edited between two steps.
+      order = "d.id DESC";
+      if (options.after) {
+        clauses.push("d.id < ?");
+        params.push(options.after);
+      }
+    }
     const limit = Math.min(Math.max(options.limit ?? 50, 1), 500);
     const rows = this.db
       .prepare(
@@ -2898,7 +3041,7 @@ export class Broker {
     const edits = write.allowed ? access.edit : [];
     return {
       who: subject
-        ? { name: subject.name, kind: subject.kind, roles: subject.roles, ...(stopped ? { stopped } : {}) }
+        ? { name: subject.name, kind: subject.kind, ...(subject.id.startsWith(keyIdPrefix) ? { key: true as const } : {}), roles: subject.roles, ...(stopped ? { stopped } : {}) }
         : { name: "", kind: "user", roles: [...(them.roles ?? [])], ...(group ? { group: group.name } : {}) },
       item: {
         id: row.id,
@@ -3076,7 +3219,7 @@ export class Broker {
     return {
       docs: rows.map((r) => ({
         doc: this.view(p, this.load(r.id, "head")),
-        by: r.created_by.startsWith("agent:") ? "Claude" : r.created_by.startsWith("plugin:") ? `the ${r.created_by.slice(7)} plugin` : this.principal({ id: r.created_by, kind: "user", name: "" }).name,
+        by: r.created_by.startsWith("agent:") && !r.created_by.startsWith(keyIdPrefix) ? "Claude" : r.created_by.startsWith("plugin:") ? `the ${r.created_by.slice(7)} plugin` : this.authorName(p, r.created_by),
       })),
       total,
     };
@@ -3498,6 +3641,12 @@ export class Broker {
       this.recordSecurity({ action: "request.denied", principalId: p.id, forId: p.for?.id, target: permission, summary: `Not allowed to ${action}` });
       if (unattended) throw new ContentFlurryError("CF-AUTH009", { principal: p.name, action });
       const limit = this.limitOn(p, permission, doc);
+      if (p.id.startsWith(keyIdPrefix))
+        throw new ContentFlurryError("CF-API002", {
+          principal: p.name,
+          action,
+          reason: limit === "person" ? "the person who made it can't do that either" : limit === "paused" ? "it has ended" : "it isn't something this key allows",
+        });
       if (limit)
         throw new ContentFlurryError("CF-AUTH011", {
           principal: p.name,

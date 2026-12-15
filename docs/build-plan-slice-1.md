@@ -36,7 +36,7 @@ Each step ends with something the owner can run.
 | # | Step | Roadmap source | Done when |
 |---|---|---|---|
 | 1 | **Foundations.** pnpm monorepo, TypeScript strict, Biome, Vitest, error codes, `contentflurry` CLI with `dev` and `doctor` | M0 | `pnpm i && pnpm test` pass; `contentflurry doctor` checks a fixture site |
-| 2 | **Content core.** SQLite via Drizzle, schema DSL for post, page, category, person, media, navigation; data broker with principals and permission checks; drafts, publish, version history, one-click restore; audit log | M1 (subset) | Integration tests cover draft → publish → edit → rollback; an unauthorized principal is refused in the broker |
+| 2 | **Content core.** SQLite (`node:sqlite`, D-019), schema DSL for post, page, category, person, media, navigation; data broker with principals and permission checks; drafts, publish, version history, one-click restore; audit log | M1 (subset) | Integration tests cover draft → publish → edit → rollback; an unauthorized principal is refused in the broker |
 | 3 | **Rendering.** Theme render worker started with Node's permission model (no fs, net or child processes); routes that keep the old permalinks; page cache with tags; starter blog theme | M2 (subset) | The sandbox escape spike passes on Node 24, or the fallback is recorded; the fixture site renders |
 | 4 | **Claude desktop extension and minimal admin.** `.mcpb` bundle that starts the site and its MCP server; first-run setup in chat (site name, data folder, owner login link); small admin: content list, editor, preview, publish, history with restore. `npx create-contentflurry` as the second path | M3, M4, M8 (subset) | A new user goes from installing the extension to a published post in under 5 minutes, without installing Node |
 | 5 | **Import the test site.** WordPress REST importer: posts, pages, categories, media, menus, authors, old URLs kept; import report | M8 (REST variant) | All 86 posts, 3 pages and media import; spot-checked pages match text and images of the original |
@@ -50,7 +50,7 @@ Passkeys, CDN adapter, full admin polish (saved views, bulk edit, command palett
 
 ## Runtime dependencies this slice adds
 
-Each is already named in the design docs: the MCPB CLI (build time only), Hono, Drizzle with libSQL, Better Auth, Tiptap, React 19 with React Aria Components, Preact with `preact-render-to-string`, Extism host SDK and JS PDK, sharp, the MCP TypeScript SDK, Zod. Approving this plan approves these. Anything else gets asked about first.
+Each is already named in the design docs: the MCPB CLI (build time only), Hono, Drizzle with libSQL (not used in the end, D-019), Better Auth, Tiptap, React 19 with React Aria Components, Preact with `preact-render-to-string`, Extism host SDK and JS PDK, sharp, the MCP TypeScript SDK, Zod. Approving this plan approves these. Anything else gets asked about first.
 
 ## Open questions for the owner
 

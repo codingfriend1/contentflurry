@@ -34,6 +34,8 @@ const blocked = [
   /^\/admin\/backups/,
   /^\/admin\/import/,
   /^\/admin\/claude/,
+  /^\/admin\/keys/,
+  /^\/api\//,
 ];
 
 export const barCss = `.cf-try-bar{position:sticky;top:0;z-index:2147483647;display:flex;gap:.75rem;justify-content:center;align-items:center;flex-wrap:wrap;padding:.45rem 1rem;background:#2f6f5e;color:#fff;font:14px/1.4 system-ui,sans-serif;text-align:center}.cf-try-bar a,.cf-try-bar button{color:#fff;font:inherit;font-weight:600;text-decoration:underline;background:none;border:0;padding:0;cursor:pointer}.cf-try-bar form{display:inline;margin:0}form[action="/admin/media/upload"],[data-upload]{display:none!important}`;
@@ -135,7 +137,7 @@ export class Sandboxes {
       return page(
         403,
         "Not in the demo",
-        "Uploads, people, passkeys, plugins, backups, imports and the Claude connection are turned off in the demo. Everything else works.",
+        "Uploads, people, passkeys, plugins, backups, imports, the Claude connection and keys for outside tools are turned off in the demo. Everything else works.",
         '<a href="/admin">Back to the admin</a>',
       );
     const length = Number(request.headers.get("content-length") ?? 0);

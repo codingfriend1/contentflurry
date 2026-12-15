@@ -25,6 +25,7 @@ const patterns: [RegExp, string][] = [
   [/([?&;](?:token|n|sig|signature|key|secret|code|password)=)[^&\s"']+/gi, "$1[hidden]"],
   [/\b((?:token|secret|password|passphrase|api[-_]?key)=)[^&\s"']+/gi, "$1[hidden]"],
   [/\b(?:sk|pk|rk|ghp|gho|github_pat|xox[abp])[-_][\w-]{16,}/g, "[hidden]"],
+  [/\bcfk_[\w-]{16,}/g, "[hidden]"],
   [/\b[a-f0-9]{40,}\b/gi, "[hidden]"],
 ];
 

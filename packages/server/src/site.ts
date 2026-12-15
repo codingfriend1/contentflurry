@@ -31,6 +31,7 @@ import { originMarker, Renderer, type RenderResult, rssFeed, sitemap } from "@co
 import { type Context, Hono } from "hono";
 import { getCookie } from "hono/cookie";
 import { logActivity, logRequests } from "./access-log.ts";
+import { apiProblem, siteApi } from "./api.ts";
 import { developerPage, handleErrors, mayShowDetails, sendProblem } from "./errors.ts";
 import { SitePlugins } from "./plugin-versions.ts";
 import { SiteThemes } from "./themes.ts";
@@ -217,7 +218,8 @@ export async function createSite(
   const app = new Hono();
   logRequests(app, log);
   const showErrors = Boolean(options.showErrors) && !env.publicUrl?.startsWith("https:");
-  handleErrors(app, log, showErrors);
+  const isApi = (c: Context) => new URL(c.req.url).pathname.startsWith("/api/v1/");
+  handleErrors(app, log, showErrors, (c, err) => (isApi(c) ? apiProblem(err) : undefined));
   // A page the theme failed to draw, for whoever is building the theme.
   const failure = (c: Context, result: RenderResult) =>
     result.failure !== undefined && mayShowDetails(c, showErrors)
@@ -282,6 +284,7 @@ export async function createSite(
     },
     publicUrl,
   });
+  app.route("/api/v1", siteApi({ broker, publicUrl }));
   // Plugin routes: forms on the site post here. Only same-site posts, small bodies and a few a minute
   // per visitor; the plugin gets the form fields and nothing about the visitor.
   const recent = new Map<string, number[]>();
@@ -398,7 +401,7 @@ export async function createSite(
   });
   app.get("/robots.txt", (c) =>
     c.text(
-      `User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /_preview/\nDisallow: /_p/\n\nSitemap: ${origin(c)}/sitemap.xml\n`,
+      `User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /_preview/\nDisallow: /_p/\nDisallow: /api/\n\nSitemap: ${origin(c)}/sitemap.xml\n`,
     ),
   );
   app.get("/sitemap.xml", (c) =>

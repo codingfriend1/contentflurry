@@ -148,7 +148,7 @@ See [09-ai.md](09-ai.md).
 
 **Problem:** Every query, migration and test runs twice. For an MVP aimed at small sites, Postgres isn't needed yet.
 
-**Revision:** MVP is **SQLite only** (via libSQL), with SQL kept portable through Drizzle and no SQLite-only features outside the data layer. A Postgres adapter is Phase 2, with the full test suite run against both.
+**Revision:** MVP is **SQLite only** (via libSQL), with SQL kept portable through Drizzle and no SQLite-only features outside the data layer. A Postgres adapter is Phase 2, with the full test suite run against both. (Since changed: D-019 uses Node's built-in `node:sqlite` with hand-written SQL, kept inside the broker.)
 
 ## C16. Cedar was premature
 

@@ -10,7 +10,7 @@ An open-source publishing platform that keeps what made WordPress win (you own i
 
 1. **WordPress's moat is weakening.** Its advantage is a twenty-year ecosystem of plugins and themes. AI can now write and port plugins quickly, so a newcomer with a better foundation can catch up on breadth far faster than before.
 2. **The plugin trust model is breaking.** Every WordPress plugin runs with full access. That was tolerable when humans wrote plugins slowly. It's not tolerable when agents produce them by the thousand.
-3. **The pieces now exist.** WebAssembly sandboxes (Extism), structured editors (ProseMirror), CRDTs (Yjs), typed SQL (Drizzle), embedded databases (SQLite/libSQL), accessible UI primitives (React Aria) and agent protocols (MCP) are all production-ready.
+3. **The pieces now exist.** WebAssembly sandboxes (Extism), structured editors (ProseMirror), CRDTs (Yjs), embedded databases (SQLite), accessible UI primitives (React Aria) and agent protocols (MCP) are all production-ready.
 
 ## Values
 

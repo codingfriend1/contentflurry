@@ -2,6 +2,8 @@
 
 ## REST API
 
+> **Built so far (D-082):** keys for outside tools, `/me`, `/types`, and listing, reading, creating, updating and publishing content. Only a key gets in: the admin doesn't use this API, so cookies are ignored. Deleting and unpublishing aren't offered to keys. Still to come: the OpenAPI document, media, versions, singletons, search and public read access.
+
 - Base path `/api/v1`. JSON only. An OpenAPI 3.1 document is generated per site from the schema at `/api/v1/openapi.json`, so clients and agents get exact types.
 - **Authentication:** session cookie + CSRF token (admin SPA), or `Authorization: Bearer <token>` (API tokens and agent tokens).
 - **Public read access:** published content of types marked `api: { public: true }` can be read without a token (off by default). CORS origins configurable.
@@ -27,7 +29,7 @@
 
 ### Conventions
 
-- Errors: `{ "error": { "code": "CF-C004", "message": "…", "fix": "…", "field": "slug", "docs": "…" } }` with correct HTTP status codes.
+- Errors: Problem Details (RFC 9457) with `code` and `fix`, and correct HTTP status codes. A failed `If-Match` is 412 and a missing one is 428.
 - `ETag` on every resource; `If-None-Match` for cheap revalidation.
 - Rate limits per token, with `RateLimit-*` headers.
 - Dates in ISO 8601 UTC.

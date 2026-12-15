@@ -1,0 +1,84 @@
+---
+title: The web API
+section: Build
+order: 17
+summary: Let another app or script read content and write drafts, with a key that has its own limits.
+---
+Other apps and scripts can work with your content over the web: a form that files new posts, a script that reads your latest articles, or an automation service. Each one gets its own key.
+
+## Make a key
+
+In the admin, go to **People → Outside tools** and choose **Make a key**. Say which tool it's for, choose roles, and choose when it ends. The page shows what the key will be able to do before you make it. Making one asks for your passkey, because it gives access.
+
+You see the key once. Paste it into the tool straight away. ContentFlurry keeps only a fingerprint of it, so if you lose it, end it and make another.
+
+A key's limits:
+
+- **It stays inside the roles you chose.** To open only some items or fields, such as the tags of posts, [make a role](/guides/people-and-sign-in) for it.
+- **It writes drafts.** It can publish only if you tick **Let it publish without asking**, and only what its roles allow.
+- **It can never delete anything** or reach people, plugins, design, settings or backups.
+- **It can never do more than the person who made it.** If their access shrinks, so does the key's. If they're paused or removed, it stops.
+- **It ends**, after a year at most.
+
+To stop a key, choose **End key**. It stops working on its next request. What it made stays.
+
+## Use it
+
+Send the key in the `Authorization` header of each request:
+
+```bash
+curl -H "Authorization: Bearer YOUR_KEY" https://example.com/api/v1/me
+```
+
+That answers with the key's name and what it can do with each kind of content. Keys work only over https, or on your own computer. Don't put one in an address, in the code of a web page, or anywhere public.
+
+| Request | What it does |
+|---|---|
+| `GET /api/v1/me` | What this key can do |
+| `GET /api/v1/types` | Each kind of content and its fields |
+| `GET /api/v1/content/post` | A list of posts, newest first |
+| `GET /api/v1/content/post/ID` | One post |
+| `POST /api/v1/content/post` | Make a draft |
+| `PATCH /api/v1/content/post/ID` | Change some fields of a draft |
+| `POST /api/v1/content/post/ID/publish` | Publish the draft |
+
+Use `page`, or any other kind from `/api/v1/types`, in place of `post`.
+
+### Read
+
+You get what's live. Add `?version=draft` for the latest drafts, if the key's roles can see them.
+
+A list holds up to 50 items, or as many as you ask for with `limit`, up to 100. When there are more, `next` holds an id. Send it back as `?after=ID` for the next ones, until `next` is `null`. Nothing is skipped or repeated if content changes in between.
+
+Narrow a list with `?filter[slug]=hello`. It works on the fields that `/api/v1/types` marks with `filter`.
+
+### Write
+
+Send the fields as JSON. Formatted text, such as a post's body, is Markdown both ways.
+
+```bash
+curl https://example.com/api/v1/content/post \
+  -H "Authorization: Bearer YOUR_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"fields": {"title": "Hello", "slug": "hello", "body": "Some **bold** text"}}'
+```
+
+To change or publish something, say which version you last saw, in quotes, in an `If-Match` header. It's the `version` in the last answer, and also its `ETag`. If someone has changed it since, you get a 412 and nothing is overwritten: read it again, then repeat your change.
+
+```bash
+curl -X PATCH https://example.com/api/v1/content/post/ID \
+  -H "Authorization: Bearer YOUR_KEY" \
+  -H "Content-Type: application/json" \
+  -H 'If-Match: "VERSION"' \
+  -d '{"fields": {"excerpt": "A short summary"}}'
+```
+
+### When something goes wrong
+
+Errors are JSON with a `code`, what happened in `detail`, and how to fix it in `fix`. See [Error codes](/guides/error-codes).
+
+- **401:** the key is missing, unknown or has ended.
+- **403:** the key works but can't do this.
+- **412:** someone changed the item first.
+- **428:** the `If-Match` header is missing.
+- **429:** more than 300 requests in a minute. Wait for the time in `Retry-After`.

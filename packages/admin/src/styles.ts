@@ -767,11 +767,16 @@ button.quiet:hover { color:var(--danger); border-color:transparent; background:v
 /* Rows that open something: the whole row is the link. */
 .rows { list-style:none; margin:0 -.75rem; padding:0; }
 .rows li + li { border-top:1px solid var(--line); }
+.key-rows li { display:flex; gap:.5rem 1rem; align-items:center; flex-wrap:wrap; padding:.8rem .75rem; }
+.key-rows .grow { flex:1 1 16rem; min-width:0; }
+.key-rows p { margin:.2rem 0 0; }
 .rows a { display:flex; gap:.85rem; align-items:center; min-height:3.25rem; padding:.65rem .75rem; border-radius:var(--radius-sm); color:var(--text); text-decoration:none; transition:background .15s; }
 .rows a:hover { background:var(--soft); }
 .rows a:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
 .rows a::after { content:""; flex:none; width:.5rem; height:.5rem; border:solid var(--muted); border-width:1.5px 1.5px 0 0; transform:rotate(45deg); }
 .rows .grow { display:flex; flex-direction:column; gap:.1rem; overflow-wrap:anywhere; }
+.key-rows .grow { display:block; }
+.key-rows .badge { margin-inline-start:.35rem; }
 .rows .avatar { width:2.25rem; height:2.25rem; }
 .people-rows .grow { flex-direction:row; flex-wrap:wrap; gap:.25rem .6rem; align-items:center; }
 .nowrap { white-space:nowrap; }

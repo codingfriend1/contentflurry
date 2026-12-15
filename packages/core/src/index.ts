@@ -30,7 +30,15 @@ export {
   normalizeInline,
   videoEmbed,
 } from "./content/markdown.ts";
+export { fromPlainFields, toPlainFields } from "./content/plain-fields.ts";
 export { ftsQuery, matchEnd, matchStart, textOf } from "./content/search.ts";
+export {
+  type ApiKey,
+  endedKeyDays,
+  keyIdPrefix,
+  maxKeyDays,
+  type NewApiKey,
+} from "./data/api-keys.ts";
 export type { BackupInfo, BackupReason } from "./data/backups.ts";
 export type {
   AccessCheck,

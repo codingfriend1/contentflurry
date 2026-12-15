@@ -6,6 +6,22 @@ import type { DatabaseSync } from "./database.ts";
  * name, so an erasure can be repeated after an older backup is restored without keeping the name.
  */
 
+/** The keys for outside tools someone made. */
+export function keysMadeBy(db: DatabaseSync, id: string): string[] {
+  const rows = db.prepare("SELECT principal_id FROM api_keys WHERE made_by = ?").all(id) as { principal_id: string }[];
+  return rows.map((r) => r.principal_id);
+}
+
+/** End keys for good. Their names stay, so the activity log still says what did what. */
+export function endKeys(db: DatabaseSync, ids: readonly string[], now: string): void {
+  for (const id of ids) {
+    db.prepare("DELETE FROM api_keys WHERE principal_id = ?").run(id);
+    db.prepare("DELETE FROM role_holders WHERE holder = ?").run(id);
+    db.prepare("DELETE FROM schedules WHERE created_by = ?").run(id);
+    db.prepare("UPDATE principals SET grants = '[]', removed_at = ? WHERE id = ?").run(now, id);
+  }
+}
+
 /** Remove everything that says who someone was, leaving `placeholder` where their name stood. */
 export function scrubPerson(db: DatabaseSync, id: string, placeholder: string, now: string): void {
   db.prepare("UPDATE principals SET name = ?, grants = '[]', removed_at = COALESCE(removed_at, ?) WHERE id = ?").run(
@@ -15,6 +31,7 @@ export function scrubPerson(db: DatabaseSync, id: string, placeholder: string, n
   );
   db.prepare("DELETE FROM sessions WHERE principal_id = ?").run(id);
   db.prepare("DELETE FROM passkeys WHERE principal_id = ?").run(id);
+  endKeys(db, keysMadeBy(db, id), now);
   db.prepare("DELETE FROM shares WHERE principal_id = ?").run(id);
   db.prepare("DELETE FROM role_holders WHERE holder = ?").run(id);
   db.prepare("DELETE FROM group_members WHERE principal_id = ?").run(id);

@@ -16,7 +16,7 @@ Content is typed data. Everything a site shows, including settings and navigatio
 
 ## Schema DSL
 
-The schema DSL (`@contentflurry/schema`) is the single source of truth. From it we generate TypeScript types, JSON Schema (for the API, MCP tools and admin forms), Drizzle table definitions and indexes, and migrations.
+The schema DSL (`@contentflurry/schema`) is the single source of truth. From it we generate TypeScript types, and JSON Schema (for the API, MCP tools and admin forms). Field data is stored as JSON with each version, so a new type needs no tables or migration (D-019).
 
 ### Field types (MVP)
 

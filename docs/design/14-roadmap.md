@@ -20,7 +20,7 @@ Each milestone ends with a working, demoable system. Acceptance criteria are wri
 **Accept when:** `pnpm i && pnpm test && pnpm build` pass in CI on Linux and macOS; `contentflurry doctor` reports a valid fixture config; an invalid config produces an error with a code and a fix.
 
 ### M1 — Content core
-- Schema DSL → types, JSON Schema, Drizzle tables, indexes; snapshot-based migrations (additive automatic, destructive blocked without a migration file).
+- Schema DSL → types, JSON Schema, indexes; snapshot-based migrations (additive automatic, destructive blocked without a migration file).
 - Data broker with the query API, principals and permissions; documents, versions, drafts, publish, unpublish, trash, restore; references and "where used"; routes and auto-redirects; FTS5 search; job queue with scheduled publishing.
 - Better Auth: Owner setup, passwords, passkeys, sessions; default roles.
 - REST API for content, singletons, schema, me; OpenAPI generation.
