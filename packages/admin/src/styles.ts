@@ -300,12 +300,12 @@ pre { overflow:auto; max-height:70vh; padding:.75rem; background:var(--line); bo
 .condition .values input { width:auto; flex:0 1 15rem; }
 .condition .to { display:flex; gap:.4rem; align-items:center; }
 .condition .values > select { min-width:15rem; }
-.field-grid .level { display:grid; grid-template-columns:1fr 5rem 4rem 4rem; gap:.25rem 1.1rem; align-items:center; margin:0; padding:.55rem 0; border:0; border-top:1px solid var(--line); }
-.field-grid .level legend { float:left; padding:0; font-weight:600; }
-.field-grid .level label { display:inline-flex; gap:.35rem; align-items:center; min-height:1.75rem; cursor:pointer; }
-.field-grid:has([name=every] option[value=edit]:checked) .level { display:none; }
+.field-grid .level { display:flex; flex-wrap:wrap; gap:.35rem 1rem; align-items:center; justify-content:space-between; margin:0; padding:.5rem 0; border:0; border-top:1px solid var(--line); }
+.field-grid .level legend { float:left; flex:1; padding:0; font-weight:600; }
+.field-grid .level .theme-options { margin:0; }
+.field-grid:has([name=every][value=edit]:checked) .levels, .field-grid:has([name=every][value=read]:checked) .hide-it { display:none; }
 .read-only > div { white-space:pre-wrap; overflow-wrap:anywhere; }
-@media (max-width: 50rem) { .condition { grid-template-columns:1fr; } .field-grid .level { grid-template-columns:repeat(3, 5.5rem); border-top:0; } .field-grid .level legend { float:none; grid-column:1 / -1; } }
+@media (max-width: 50rem) { .condition { grid-template-columns:1fr; } }
 .access-list { margin:0; padding:0; list-style:none; }
 .access-list li { display:grid; grid-template-columns:4rem 13rem 1fr; gap:.75rem; align-items:center; padding:.6rem 0; border-top:1px solid var(--line); }
 .access-list .badge { justify-self:start; }
@@ -812,6 +812,25 @@ button.quiet:hover { color:var(--danger); border-color:transparent; background:v
 .step { display:grid; grid-template-columns:9rem minmax(0, 1fr) minmax(0, 1fr); gap:.5rem .75rem; align-items:center; margin:0; padding:.6rem 0; border:0; border-top:1px solid var(--line); min-width:0; }
 .step legend { float:left; padding:0; font-weight:600; }
 .step:has([name^=step_] option:is([value=none], [value=custom]):checked) .whose { visibility:hidden; }
+.step:has([name^=step_] option[value=some]:checked) .whose { visibility:hidden; }
+.steps-help { max-width:46rem; }
+.step .selective, .step .dropped { display:none; grid-column:2 / -1; }
+.step:has([name^=step_] option[value=some]:checked) .selective, .step .selective.has-rules { display:block; }
+.step:has([name^=step_] option[value=some]:checked) .plus, .step:has([name^=step_] option[value=none]:checked) .selective { display:none; }
+.step:has([name^=step_] option[value=none]:checked) .dropped { display:block; }
+.step .selective p, .step .dropped { margin:0 0 .5rem; font-size:.92rem; }
+.one-rule { display:flex; gap:.75rem; align-items:center; justify-content:space-between; margin-bottom:.5rem; padding:.55rem .75rem; border-radius:var(--radius-sm); background:var(--soft); font-size:.92rem; }
+button.small { padding:.3rem .7rem; font-size:.85rem; }
+.combine { margin:.5rem 0 1rem; }
+.combine > summary { cursor:pointer; padding:.3rem 0; }
+.some-parts { display:grid; gap:1rem; min-width:0; }
+.some-parts > .card { margin:0; }
+.field-grid .every { border:0; padding:0; margin:0 0 .75rem; }
+.conditions h3 { margin:1.25rem 0 .2rem; font-size:1rem; }
+.conditions .add-condition { max-width:18rem; margin-top:.75rem; }
+.conditions .condition[hidden] { display:none; }
+.remove-rule { margin-top:1rem; }
+.sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
 .step .each { display:none; grid-column:2 / -1; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:.6rem; }
 .step:has([name^=step_] option[value=custom]:checked) .each { display:grid; }
 .step .each label { font-size:.85rem; color:var(--muted); }
@@ -824,6 +843,8 @@ button.quiet:hover { color:var(--danger); border-color:transparent; background:v
   .step { grid-template-columns:minmax(0, 1fr); border-top:0; padding:.5rem 0 .7rem; }
   .step legend { float:none; margin-bottom:.35rem; }
   .step .each { grid-column:1; grid-template-columns:1fr 1fr; }
+  .step .selective, .step .dropped { grid-column:1; }
+  .step:has([name^=step_] option[value=some]:checked) .whose { display:none; }
   .step:has([name^=step_] option:is([value=none], [value=custom]):checked) .whose { display:none; }
   .choices-list li { flex-wrap:wrap; }
   .page-head:has(> .button) { flex-wrap:wrap; }
