@@ -1,6 +1,6 @@
 # 04 — Rendering and caching
 
-> **Where this stands (2026-12-15).** Built: shared pages with cache tags, tested for cache on equals cache off; previews with signed links; a sitemap, a feed and `robots.txt`; and drafts checked at phone, tablet and full width. Pages carry no theme JavaScript. Still to come: holes, segments, islands, CDN adapters, `llms.txt` and `security.txt`. Themes map layouts by content type in `index.tsx`, not in a `routes.ts`. Decisions: [decisions.md](../decisions.md).
+> **Where this stands (2026-12-15).** Built: shared pages with cache tags, tested for cache on equals cache off; previews with signed links; a sitemap, a feed and `robots.txt`; and drafts checked at phone, tablet and full width. Pages carry no theme JavaScript. Guests and signed-in members get separately cached pages, the first segment (D-088). Still to come: holes, segments a site declares, islands, CDN adapters, `llms.txt` and `security.txt`. Themes map layouts by content type in `index.tsx`, not in a `routes.ts`. Decisions: [decisions.md](../decisions.md).
 
 Goal: static-site speed for every page, while still supporting logged-in users, per-segment content and live data. Correctness beats cleverness: a stale page is a worse bug than a slow one.
 

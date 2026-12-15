@@ -124,6 +124,11 @@ export function Shell({ ctx, title, description, children }: DocumentProps) {
                 {items.map((i) => (
                   <NavEntry key={`${i.label}${i.url}`} item={i} path={ctx.path} />
                 ))}
+                {ctx.member ? (
+                  <li>
+                    <a href="/account">{ctx.member === "member" ? "Your account" : "Sign in"}</a>
+                  </li>
+                ) : null}
               </ul>
               {/* An exported site has no server to search with. */}
               {ctx.static ? null : (

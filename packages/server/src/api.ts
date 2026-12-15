@@ -105,6 +105,8 @@ export function siteApi(options: { broker: Broker; publicUrl: string | undefined
     locale: d.locale,
     // Someone reading what's live isn't told that a draft is waiting.
     status: drafts ? d.status : "published",
+    // Keys read a live page for members only when they may also see drafts.
+    audience: d.audience,
     version: d.versionId,
     createdAt: d.createdAt,
     updatedAt: d.updatedAt,

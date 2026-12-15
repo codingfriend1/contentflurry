@@ -131,6 +131,8 @@ export interface MemberHost {
   record(event: { action: string; summary: string; principalId?: string; target?: string; ip?: string }): void;
   tellOwner(message: { subject: string; text: string; path: string }): void;
   mailIsOn(): boolean;
+  /** Members were turned on or off, so pages that offer signing in have to be drawn again. */
+  changed(): void;
 }
 
 const hash = (text: string) => createHash("sha256").update(text).digest("hex");
@@ -241,6 +243,7 @@ export class Members {
         `${before ? "Changed how members work" : "Turned members on"}: ${input.join === "anyone" ? "anyone can join" : "only people who are added"}, lost passkeys wait ${input.waitDays} ${input.waitDays === 1 ? "day" : "days"}`,
       );
     });
+    if (!before) this.host.changed();
   }
 
   /** Nobody can sign in while members are off. Accounts stay, so turning it on again brings them back. */
@@ -251,6 +254,7 @@ export class Members {
       this.db.exec("DELETE FROM member_settings; DELETE FROM member_sessions; DELETE FROM member_codes");
       this.host.audit(p, "member.settings", "members", "Turned members off");
     });
+    this.host.changed();
   }
 
   // ---------- signing in ----------

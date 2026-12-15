@@ -25,6 +25,8 @@ export interface Principal {
   rolePermissions?: readonly Permission[];
   /** The "Some" rules of all their custom roles, filled in by the broker. */
   roleRules?: readonly RoleRule[];
+  /** Stands for a signed-in member on the public site, so it also sees pages that only members can open. */
+  members?: true;
   /** For an agent: the person it's working for. It can never do more than they can. */
   for?: { id: string };
   /**

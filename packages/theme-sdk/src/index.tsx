@@ -54,6 +54,11 @@ export interface RenderContext {
    * leave out the search box and forms.
    */
   static: boolean;
+  /**
+   * Whether the visitor is signed in as a member, never who they are. Null when the site has no
+   * members, so there's nothing to sign in to. `/account` is the place to link to either way.
+   */
+  member: "member" | "guest" | null;
 }
 
 export interface SearchResult extends DocData {

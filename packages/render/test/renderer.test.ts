@@ -85,6 +85,25 @@ describe("Renderer with the starter theme", () => {
     expect(html).toContain('src="https://www.youtube-nocookie.com/embed/kJ6QruGbbwc"');
   });
 
+  it("keeps pages for members apart, and never keeps one made private while it was being drawn", async () => {
+    const id = publish("post", { title: "Plans", slug: "plans" }).id;
+    const drawing = renderer.render("/blog/plans");
+    broker.setAudience(owner, id, "members");
+    await drawing;
+    const guest = await renderer.render("/blog/plans");
+    expect(guest).toMatchObject({ status: 404, private: true });
+    const member = await renderer.render("/blog/plans", undefined, true);
+    expect(member).toMatchObject({ status: 200 });
+    // With the cache off, both get the same.
+    const fresh = new Renderer({ broker, theme, clock, cache: false });
+    expect((await fresh.render("/blog/plans")).html).toBe(guest.html);
+    expect((await fresh.render("/blog/plans", undefined, true)).html).toBe(member.html);
+    expect((await renderer.render("/", undefined, true)).html).toContain("Plans");
+    expect((await renderer.render("/")).html).not.toContain("Plans");
+    expect(renderer.sitemapEntries().map((e) => e.url)).not.toContain("/blog/plans");
+    expect(renderer.feedItems()).toEqual([]);
+  });
+
   it("lets themes look up images from media fields", async () => {
     const withMedia = new Broker({
       db: openDatabase(":memory:"),

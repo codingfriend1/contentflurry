@@ -1,0 +1,180 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { beforeEach, describe, expect, it } from "vitest";
+import { Broker, openDatabase, type Principal } from "../src/index.ts";
+
+const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", role: "owner" };
+const site: Principal = {
+  id: "system:render",
+  kind: "system",
+  name: "Site",
+  grants: ["content:read:*", "media:read"],
+};
+const member: Principal = { ...site, id: "system:render-member", members: true };
+const plugin: Principal = {
+  id: "plugin:x",
+  kind: "plugin",
+  name: "X",
+  grants: ["content:read:*"],
+};
+const missing = expect.objectContaining({ code: "CF-DOC001" });
+const refused = expect.objectContaining({ code: "CF-MEM009" });
+const notAllowed = expect.objectContaining({ code: "CF-AUTH001" });
+
+let dir: string;
+let broker: Broker;
+const open = () =>
+  new Broker({
+    db: openDatabase(join(dir, "site.db")),
+    mediaDir: join(dir, "media"),
+    backupDir: join(dir, "backups"),
+  });
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), "cf-audience-"));
+  broker = open();
+  broker.principal(owner);
+});
+
+const post = (slug: string, more: Record<string, unknown> = {}) =>
+  broker.createDraft(owner, "post", { title: slug, slug, ...more }).id;
+const live = (slug: string, more: Record<string, unknown> = {}, members = false) => {
+  const id = post(slug, more);
+  if (members) broker.setAudience(owner, id, "members");
+  broker.publish(owner, id);
+  return id;
+};
+const slugs = (p: Principal) => broker.query(p, "post").map((d) => d.slug);
+const finds = (p: Principal, words: string) => broker.search(p, words).map((r) => r.doc.slug);
+const pathOf = (id: string) => `/blog/${broker.get(owner, id).slug}`;
+
+describe("a page only members can open", () => {
+  it("is left out of every way to read live content, except for members and who works here", () => {
+    live("open");
+    const id = live("hidden", { excerpt: "zanzibar" }, true);
+    const key = broker.keyPrincipal(
+      broker.createApiKey(owner, { name: "K", roles: ["contributor"], publish: false, days: 30 }),
+    ) as Principal;
+    const claude = broker.principal({ id: "agent:claude", kind: "agent", name: "Claude" });
+    for (const p of [site, plugin, key]) {
+      expect(() => broker.get(p, id)).toThrow(missing);
+      expect(slugs(p)).toEqual(["open"]);
+      expect(broker.query(p, "post", { where: { slug: "hidden" } })).toEqual([]);
+      expect(broker.bySlug(p, "post", "hidden")).toBeNull();
+      expect(broker.resolvePath(p, pathOf(id))).toEqual({ kind: "private" });
+      expect(finds(p, "zanzibar")).toEqual([]);
+      expect(broker.choices(p, "post").map((c) => c.name)).toEqual(["open"]);
+    }
+    for (const p of [member, owner, claude]) {
+      expect(broker.get(p, id).audience).toBe("members");
+      expect(slugs(p)).toEqual(["hidden", "open"]);
+      expect(broker.resolvePath(p, pathOf(id)).kind).toBe("document");
+      expect(finds(p, "zanzibar")).toEqual(["hidden"]);
+    }
+  });
+
+  it("can be read by a key that may see drafts anyway", () => {
+    const id = live("hidden", {}, true);
+    const key = broker.keyPrincipal(
+      broker.createApiKey(owner, { name: "K", roles: ["viewer"], publish: false, days: 30 }),
+    ) as Principal;
+    expect(broker.get(key, id).slug).toBe("hidden");
+    expect(slugs(key)).toEqual(["hidden"]);
+  });
+
+  it("doesn't give itself away through search, by its name on other pages or how typos are fixed", () => {
+    const category = broker.createDraft(owner, "category", { name: "Zanzibar", slug: "zanzibar" });
+    broker.publish(owner, category.id);
+    const article = live("article", { categories: [category.id] });
+    expect(broker.get(owner, article).data.categories).toEqual([category.id]);
+    expect(finds(site, "zanzibar")).toContain("article");
+    broker.setAudience(owner, category.id, "members");
+    expect(finds(site, "zanzibar")).toEqual([]);
+    broker.setAudience(owner, category.id, "everyone");
+    expect(finds(site, "zanzibar")).toContain("article");
+
+    // "gardens" is only on the private page, so to a guest it's a typo like any other.
+    live("garden-post", { excerpt: "wardens everywhere" });
+    live("secret", { excerpt: "gardenz everywhere" }, true);
+    expect(finds(site, "gardenz")).toEqual(finds(site, "gardenx"));
+    expect(finds(member, "gardenz")).toEqual(["secret"]);
+  });
+
+  it("is settled apart from versions, at once, by people who may publish", () => {
+    const id = live("page");
+    const before = broker.history(owner, id)[0]?.id as string;
+    const tags: string[] = [];
+    broker.onPublicChange((t) => tags.push(...t));
+    broker.setAudience(owner, id, "members");
+    expect(tags).toEqual(expect.arrayContaining([`doc:${id}`, "type:post", "routes", "search"]));
+    broker.updateDraft(owner, id, { title: "New" }, { baseVersionId: before });
+    broker.publish(owner, id);
+    broker.restoreVersion(owner, id, before);
+    broker.publish(owner, id);
+    broker.unpublish(owner, id);
+    broker.publish(owner, id);
+    expect(broker.get(owner, id).audience).toBe("members");
+    expect(broker.auditLog(owner).some((e) => e.action === "content.audience")).toBe(true);
+
+    const writer = broker.acceptInvite(
+      broker.createInvite(owner, { name: "Wren", roles: ["contributor"] }),
+    ).principal;
+    broker.share(owner, id, [writer.id]);
+    expect(() => broker.setAudience(writer, id, "everyone")).toThrow(notAllowed);
+  });
+
+  it("is never opened by an agent, whatever it's allowed, nor set on something without a page", () => {
+    const id = live("page", {}, true);
+    const claude = broker.principal({ id: "agent:claude", kind: "agent", name: "Claude" });
+    const strong = { ...claude, grants: ["content:publish:*", "content:write:*"] };
+    expect(() => broker.setAudience(strong, id, "everyone")).toThrow(refused);
+    const menu = broker.createDraft(owner, "navigation", { name: "main", slug: "main", items: [] });
+    expect(() => broker.setAudience(owner, menu.id, "members")).toThrow(refused);
+  });
+
+  it("keeps its images to members, unless an open page shows them too", () => {
+    const cover = broker.addMedia(owner, {
+      bytes: Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 1]),
+      filename: "a.jpg",
+    }).id;
+    const id = live("page", { cover }, true);
+    const seen = () => [broker.mediaIsPublic(cover), broker.mediaIsForMembers(cover)];
+    expect(seen()).toEqual([false, true]);
+    const other = live("other", { cover });
+    expect(seen()).toEqual([true, true]);
+    broker.unpublish(owner, other);
+    broker.setAudience(owner, id, "everyone");
+    expect(seen()).toEqual([true, false]);
+  });
+
+  it("isn't on the site as far as webhooks know", () => {
+    const hook = broker.saveWebhook(owner, {
+      name: "Chat",
+      url: "https://tool.example/in",
+      events: ["content.published", "content.updated", "content.unpublished", "content.trashed"],
+    });
+    const told = () =>
+      broker
+        .webhookDeliveries(owner, hook)
+        .map((d) => d.event)
+        .reverse();
+    const id = live("page", {}, true);
+    expect(told()).toEqual([]);
+    broker.setAudience(owner, id, "everyone");
+    broker.setAudience(owner, id, "members");
+    broker.trash(owner, id);
+    expect(told()).toEqual(["content.published", "content.unpublished"]);
+  });
+
+  it("stays private when a backup from before that is restored", async () => {
+    const id = live("page");
+    const kept = live("kept", {}, true);
+    const backup = broker.backup(owner);
+    broker.setAudience(owner, id, "members");
+    broker.setAudience(owner, kept, "everyone");
+    await broker.restore(owner, backup.name);
+    expect(slugs(site)).toEqual([]);
+    expect(broker.get(owner, id).audience).toBe("members");
+    expect(finds(site, "page")).toEqual([]);
+  });
+});

@@ -24,7 +24,7 @@ Only people who manage the site can set one up, and it asks for your passkey. If
 | --- | --- |
 | `content.published` | Something goes live |
 | `content.updated` | Changes to something live are published |
-| `content.unpublished` | Something is taken off the site |
+| `content.unpublished` | Something is taken off the site, or only members can open it now |
 | `content.scheduled` | Something gets a time to go live. The time can change or be cancelled, so wait for `content.published` before acting on it |
 | `content.trashed` | Something moves to the trash |
 | `review.waiting` | A draft is waiting for someone to look at it |

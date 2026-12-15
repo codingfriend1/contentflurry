@@ -36,7 +36,7 @@ import { apiProblem, siteApi } from "./api.ts";
 import { developerPage, handleErrors, mayShowDetails, sendProblem } from "./errors.ts";
 import { type Mailer, type SendMail, startMail } from "./mail.ts";
 import { memberLetter } from "./member-letters.ts";
-import { helpLink, memberPages } from "./member-pages.ts";
+import { helpLink, memberCookie, memberPages } from "./member-pages.ts";
 import { memberCss } from "./member-styles.ts";
 import { SitePlugins } from "./plugin-versions.ts";
 import { SiteThemes } from "./themes.ts";
@@ -265,6 +265,31 @@ export async function createSite(
   const app = new Hono();
   logRequests(app, log);
   const showErrors = Boolean(options.showErrors) && !env.publicUrl?.startsWith("https:");
+  // Members sign in only where the site can send them codes (see memberPages).
+  const hasMembers = () => Boolean(mail && broker.members.settings());
+  const isMember = (c: Context) =>
+    Boolean(mail && broker.members.session(getCookie(c, memberCookie) ?? ""));
+  const mayLook = (person: Principal, path: string) => {
+    try {
+      const match = broker.resolvePath(person, path);
+      return (
+        match.kind === "document" && broker.fieldAccess(person, { id: match.doc.id }).read === "all"
+      );
+    } catch {
+      return false; // Their role doesn't let them read this kind of content.
+    }
+  };
+  // What a signed-in member gets is never kept, and the same address can show something else after
+  // signing in or out, so nothing on the way may keep a guest's copy for someone else either.
+  const pageHeaders = (forMember: boolean): Record<string, string> => ({
+    ...publicHeaders,
+    "Content-Type": "text/html; charset=utf-8",
+    ...(forMember
+      ? { "Cache-Control": "private, no-store", Vary: "Cookie" }
+      : hasMembers()
+        ? { "Cache-Control": "private, no-cache", Vary: "Cookie" }
+        : {}),
+  });
   const isApi = (c: Context) => new URL(c.req.url).pathname.startsWith("/api/v1/");
   handleErrors(app, log, showErrors, (c, err) => (isApi(c) ? apiProblem(err) : undefined));
   // A page the theme failed to draw, for whoever is building the theme.
@@ -417,7 +442,7 @@ export async function createSite(
   app.get("/media/:id/:name", async (c) => {
     const id = c.req.param("id");
     const open = broker.mediaIsPublic(id);
-    if (!open) {
+    if (!open && !(broker.mediaIsForMembers(id) && isMember(c))) {
       const person = broker.sessionPrincipal(getCookie(c, sessionCookie) ?? "");
       const allowed =
         (person && can(person, "media:read")) ||
@@ -471,15 +496,17 @@ export async function createSite(
     app.get(old, (c) => c.redirect("/feed.xml", 301));
   }
   app.get("/search", async (c) => {
+    const member = isMember(c);
     const result = await renderer.renderSearch(
       c.req.query("q") ?? "",
       Number(c.req.query("show")) || undefined,
+      undefined,
+      member,
     );
     const failed = failure(c, result);
     if (failed) return failed;
     return c.body(withOrigin(result.html ?? "", c), result.status as 200, {
-      ...publicHeaders,
-      "Content-Type": "text/html; charset=utf-8",
+      ...pageHeaders(member),
       // Result pages are endless and thin; search engines should index the articles instead.
       "X-Robots-Tag": "noindex",
     });
@@ -489,14 +516,25 @@ export async function createSite(
     // WordPress searched at /?s=words; send old links and bookmarks to the search page.
     const wpSearch = url.pathname === "/" ? url.searchParams.get("s") : null;
     if (wpSearch !== null) return c.redirect(`/search?q=${encodeURIComponent(wpSearch)}`, 301);
-    const result = await renderer.render(url.pathname);
+    let forMember = isMember(c);
+    let result = await renderer.render(url.pathname, undefined, forMember);
+    if (result.private) {
+      // People who work on the site can look at these pages without being members.
+      const person = broker.sessionPrincipal(getCookie(c, sessionCookie) ?? "");
+      if (person && mayLook(person, url.pathname)) {
+        forMember = true;
+        result = await renderer.render(url.pathname, undefined, true);
+      } else if (hasMembers()) {
+        c.header("Cache-Control", "private, no-store");
+        c.header("X-Robots-Tag", "noindex");
+        const next = encodeURIComponent(url.pathname + url.search);
+        return c.redirect(`/account/sign-in?next=${next}`, 303);
+      }
+    }
     const failed = failure(c, result);
     if (failed) return failed;
     if (result.location) return c.redirect(result.location, result.status as 301);
-    return c.body(withOrigin(result.html ?? "", c), result.status as 200, {
-      ...publicHeaders,
-      "Content-Type": "text/html; charset=utf-8",
-    });
+    return c.body(withOrigin(result.html ?? "", c), result.status as 200, pageHeaders(forMember));
   });
   // Scheduled publishing: check every 30 seconds, and once now for anything due while the site was off.
   const publishDue = () => {

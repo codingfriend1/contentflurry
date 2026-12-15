@@ -17,7 +17,7 @@ Work went in slices through the milestones (D-016), so most are partly done. Eac
 | M0 Foundations | Done | Monorepo, CI, errors, logging, `doctor` | — |
 | M1 Content core | Mostly | Types, broker, permissions, versions, scheduling, search, activity log, web API | Schema migrations, OpenAPI |
 | M2 Rendering | Partly | Theme sandbox, cache tags, previews, sitemap, feed, head tags | Holes, segments, islands, CDN, `llms.txt` |
-| M3 Admin and lists | Mostly | Seven areas, filters, bulk changes, command palette, people, groups, roles, members | Saved views, inline edits |
+| M3 Admin and lists | Mostly | Seven areas, filters, bulk changes, command palette, people, groups, roles, members, pages only members can open | Saved views, inline edits |
 | M4 Editor and media | Mostly | Visual editor, autosave, compare, scheduling, image library, resized images | Publish checks, focal point, folders |
 | M5 Plugins | Partly | Sandbox, approval, own types, fragments, form routes | Events, outbound requests, jobs, settings |
 | M6 Themes and design | Mostly | Two themes, theme settings with live preview, menus | Blocks, overrides, theme checks |
@@ -26,7 +26,7 @@ Work went in slices through the milestones (D-016), so most are partly done. Eac
 | M9 Trust and control | Done | D-053 to D-061 | — |
 | M10 Privacy by default | Done | D-062 to D-066 | — |
 
-Next: private pages, which only members can open.
+Next: an npm release with webhooks, email, members and private pages.
 
 ## Milestones
 

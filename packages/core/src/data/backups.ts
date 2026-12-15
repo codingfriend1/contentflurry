@@ -114,6 +114,7 @@ export function restoreBackup(
     // new server, gets them from the backup. Sign-ins, codes and waiting emails never come back.
     const unused = db.prepare("SELECT NOT EXISTS (SELECT 1 FROM main.members) AND NOT EXISTS (SELECT 1 FROM main.member_settings) AS yes").get() as { yes: number };
     if (unused.yes) tables.push("member_settings", "members", "member_passkeys", "member_help");
+    const membersOnly = db.prepare("SELECT id FROM main.documents WHERE audience = 'members'").all() as { id: string }[];
     db.exec("BEGIN IMMEDIATE");
     try {
       db.exec("PRAGMA defer_foreign_keys = ON");
@@ -126,6 +127,10 @@ export function restoreBackup(
       }
       // Who can open what stays as it is now, so a restore can't bring back access someone lost.
       db.exec("DELETE FROM main.shares WHERE document_id NOT IN (SELECT id FROM main.documents)");
+      // For the same reason, a page that only members can open now isn't opened to everyone by a backup
+      // from before that. One the backup kept for members stays that way too.
+      const keep = db.prepare("UPDATE main.documents SET audience = 'members' WHERE id = ?");
+      for (const { id } of membersOnly) keep.run(id);
       db.exec("COMMIT");
     } catch (err) {
       db.exec("ROLLBACK");
