@@ -1126,7 +1126,7 @@ describe("seeing what someone can do", () => {
     const first = to.searchParams.get("type") as string;
     const second = to.searchParams.get("next") as string;
     expect([first, second].sort()).toEqual(["page", "post"]);
-    expect((await get(to.pathname + to.search)).text).toContain("Open only some");
+    expect((await get(to.pathname + to.search)).text).toContain("What Sorter can do with");
     const role = find()?.id as string;
     const on = await post("/admin/roles/some", {
       role,

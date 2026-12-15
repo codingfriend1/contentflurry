@@ -3350,10 +3350,10 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       );
       return page(
         c,
-        `Some ${lower}`,
+        `What ${role.name} can do with ${lower}`,
         html`<p class="crumb"><a href="/admin/roles?edit=${encodeURIComponent(role.id)}">← ${role.name}</a></p>
-          <div class="page-head"><div><h1>Open only some ${lower}</h1>
-            <p class="lede">Choose which ${lower}, then what people with the role ${role.name} can do with each field. Anything you don't open stays closed.</p></div></div>
+          <div class="page-head"><div><h1>What ${role.name} can do with ${lower}</h1>
+            <p class="lede">Choose which ${lower} this covers, and which fields people with this role can see or change.</p></div></div>
           ${broad ? html`<p class="notice">${role.name} can already ${broad} with every field. This only adds to that. To limit it, set ${name} to “Only some items or fields” on the <a href="/admin/roles?edit=${encodeURIComponent(role.id)}">role's page</a>.</p>` : ""}
           <form method="post" action="/admin/roles/some" class="some-form with-preview" data-rule-form>
             ${hidden(c)}
