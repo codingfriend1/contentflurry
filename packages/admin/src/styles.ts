@@ -294,6 +294,9 @@ pre { overflow:auto; max-height:70vh; padding:.75rem; background:var(--line); bo
 .card.flush .bulk label { flex-direction:row; align-items:center; gap:.5rem; }
 .card.flush .bulk select { width:auto; }
 .card.flush .bulk [role=status] { margin-left:auto; }
+.table .filed { font-size:.88rem; max-width:14rem; overflow-wrap:anywhere; }
+.table .filed a { color:var(--text); text-decoration:none; }
+.table .filed a:hover { color:var(--accent); text-decoration:underline; }
 .empty { text-align:center; padding:2.5rem 1rem; }
 .empty p { margin:.2rem 0; }
 .empty .button { margin-top:.75rem; }
@@ -514,6 +517,25 @@ label.toggle:has(input:checked) { color:var(--text); }
   .table.selectable thead th.pick { width:100%; padding:.65rem .75rem; font-size:.88rem; border:0; }
   .bulk-count { display:inline !important; }
   .table.selectable tbody tr:has(input:checked) { background:var(--accent-soft); }
+}
+/* Lists with categories and tags need more room, so they stack like a phone's list sooner. */
+@media (max-width: 70rem) {
+  .table.has-filed thead th:not(.pick) { display:none; }
+  .table.has-filed thead tr { padding:0; }
+  .table.has-filed thead { display:none; }
+  .js .table.has-filed thead { display:block; }
+  .table.has-filed thead th.pick { width:100%; padding:.65rem .75rem; font-size:.88rem; border:0; }
+  .table.has-filed th.pick label span { position:static; width:auto; height:auto; clip-path:none; }
+  .table.has-filed tr { display:flex; flex-wrap:wrap; align-items:center; padding:.5rem .4rem; border-bottom:1px solid var(--line); }
+  .table.has-filed td { border:0; padding:.15rem .35rem; font-size:.88rem; }
+  .table.has-filed td.pick { width:2.2rem; }
+  .table.has-filed td.title { flex:1 1 calc(100% - 2.6rem); font-size:inherit; }
+  .table.has-filed td.title + td { margin-left:2.2rem; }
+  .table.has-filed tbody tr:hover, .table.has-filed tbody tr:hover td { background:var(--soft); }
+  .table.has-filed tbody tr:has(input:checked), .table.has-filed tbody tr:has(input:checked) td { background:var(--accent-soft); }
+  .table.has-filed td.filed { order:1; flex:1 0 100%; max-width:none; padding-left:2.55rem; }
+  .table.has-filed td.filed::before { content:attr(data-label) ": "; color:var(--muted); }
+  .table.has-filed td.filed.none { display:none; }
 }
 /* The bulk bar floats up from the bottom once something is ticked. */
 .card.flush .bulk { position:fixed; left:50%; bottom:1.25rem; z-index:30; transform:translate(-50%, 160%); opacity:0; pointer-events:none; width:auto; max-width:calc(100vw - 2rem); padding:.55rem .6rem .55rem 1rem; border:1px solid var(--line-strong); border-radius:999px; background:var(--card); box-shadow:var(--shadow-lg); transition:transform .25s var(--ease), opacity .2s; }
