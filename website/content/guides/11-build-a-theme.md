@@ -120,6 +120,31 @@ Editorial shows one way to offer them. Each color set in its `theme.json` also h
 
 Put older articles in a `<details>` with "Show more articles" as its `<summary>`, as Editorial's `components/Card.tsx` does. It needs no script, works in an exported site, and pictures with `loading="lazy"` wait until it's opened.
 
+### Places for plugins
+
+Put a `<Slot>` wherever plugins may show. The owner chooses what goes in each under **Design → Plugin places**.
+
+```tsx
+import { Slot } from "@contentflurry/theme-sdk";
+
+<Slot name="footer" />
+```
+
+Themes share four names. Use them where they fit, so an owner's choices still work when they switch to your theme:
+
+| Name | Where it goes |
+|---|---|
+| `top` | Under the header, on every page |
+| `article.start` | Between an article's title and its words |
+| `article.end` | After an article |
+| `footer` | Above the footer, on every page |
+
+- Write the name out in the tag. The admin finds your places by reading your files.
+- For a place of your own, name it in `theme.json`: `"places": { "sidebar": "Beside every article" }`.
+- An empty place leaves nothing behind, so don't wrap it in a box with a border or padding.
+- What you put inside a slot shows before the plugins. A plugin made to replace it, like Related posts, takes its place.
+- An owner can put any plugin in any place, so style pieces such as `.cf-newsletter` to look right in all of them.
+
 ### Suggesting content types and plugins
 
 A theme can't add content types or install plugins. If it works best with them, say so under `recommends`, and the Theme page lists each one, marks what the site already has, and explains how to add the rest:

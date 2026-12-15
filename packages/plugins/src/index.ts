@@ -1,6 +1,13 @@
 export type { FragmentNode } from "./fragment.ts";
 export { fragmentToHtml } from "./fragment.ts";
-export type { LoadedPlugin, OwnerMessage, PluginInfo, PluginStatus } from "./host.ts";
+export type {
+  LoadedPlugin,
+  OwnerMessage,
+  PlacedPiece,
+  PluginInfo,
+  PluginPiece,
+  PluginStatus,
+} from "./host.ts";
 export {
   isPluginSource,
   loadPlugin,

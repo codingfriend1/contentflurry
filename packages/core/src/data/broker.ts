@@ -4650,6 +4650,25 @@ export class Broker {
     this.emitTags([`plugin:${name}`]);
   }
 
+  /** Where the owner put plugins' pieces. One that isn't here is where its plugin puts it. */
+  pluginPlaces(): PluginPlace[] {
+    return this.db.prepare("SELECT plugin, slot, place, position FROM plugin_places ORDER BY position, plugin, slot").all() as unknown as PluginPlace[];
+  }
+
+  /** Put pieces somewhere, checked by the plugin host. It shows on the site straight away. */
+  setPluginPlaces(p: Principal, pieces: readonly PluginPlace[], summary: string): void {
+    this.require(p, "principals:manage", "choose where plugins show");
+    this.confirmBefore(p, ["content:publish:site"], "choose where plugins show");
+    this.tx(() => {
+      const put = this.db.prepare(
+        "INSERT INTO plugin_places (plugin, slot, place, position) VALUES (?, ?, ?, ?) ON CONFLICT (plugin, slot) DO UPDATE SET place = excluded.place, position = excluded.position",
+      );
+      for (const x of pieces) put.run(x.plugin, x.slot, x.place, x.position);
+      this.audit(p, "plugin.places", "plugin-places", summary);
+    });
+    this.emitTags(["plugins"]);
+  }
+
   // ---------- outside services plugins contact (D-117) ----------
 
   /** Which addresses the owner filled in, and whether there's a key. Never the key itself. */
@@ -6318,6 +6337,14 @@ function toThemeVersion(r: ThemeRow): ThemeVersion {
     replaces: r.replaces ?? null,
     source: r.source ? (JSON.parse(r.source) as PluginSource) : null,
   };
+}
+
+/** Where a piece of a plugin shows: `slot` says which piece, `place` is where, empty when hidden. */
+export interface PluginPlace {
+  plugin: string;
+  slot: string;
+  place: string;
+  position: number;
 }
 
 /** `base` is the built-in plugin it was made from, by name; null for one Claude wrote. */

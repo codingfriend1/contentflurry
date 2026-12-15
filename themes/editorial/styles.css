@@ -718,6 +718,12 @@ main {
   background: var(--cf-color-surface);
   padding: clamp(2.5rem, 5vw, 3.5rem) 0;
 }
+/* Between an article's title and its words, a box as wide as the words. */
+.article > .cf-newsletter:has(~ .article-body) {
+  width: min(700px, 100% - 2.5rem);
+  margin: 1.75rem auto;
+  padding: 1.75rem 0;
+}
 .cf-newsletter h2 {
   margin: 0 0 0.5rem;
   font-size: clamp(1.8rem, 3.5vw, 2.4rem);

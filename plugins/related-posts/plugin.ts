@@ -15,7 +15,7 @@ const topics = ({ data }: PluginDoc): string[] =>
 
 export default definePlugin({
   name: "related-posts",
-  version: "1.0.0",
+  version: "1.1.0",
   description: "Shows a few posts about the same things under each post.",
   permissions: ["content:read:post"],
   settings: {
@@ -24,7 +24,10 @@ export default definePlugin({
     pictures: setting.boolean({ label: "Show their cover pictures", default: true }),
     summaries: setting.boolean({ label: "Show their summaries", default: true }),
   },
-  fragments: { "article.related": "related" },
+  // It needs a post to compare with, and takes the place of the theme's own list, if it has one.
+  fragments: {
+    "article.end": { run: "related", places: ["article.start", "article.end"], instead: true },
+  },
   handlers: {
     related: ({ page }: FragmentRequest, { get, query, settings }) => {
       const here = page?.type === "post" ? get(page.id) : null;

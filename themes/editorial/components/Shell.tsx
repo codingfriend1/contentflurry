@@ -151,6 +151,7 @@ export function Shell({ ctx, title, description, children }: DocumentProps) {
             </nav>
           </div>
         </header>
+        <Slot name="top" />
         <main id="main">{children}</main>
         <Slot name="footer" />
         <footer class="site-footer">

@@ -17,8 +17,11 @@ import {
   type Principal,
   type PublishItem,
   type PublishVerdict,
+  placeId,
+  placeLabel,
   type RuleCondition,
   ruleConditionSchema,
+  type ThemePlace,
   weekdays,
 } from "@contentflurry/core";
 import type { FragmentRequest, PluginDoc } from "@contentflurry/plugin-sdk";
@@ -62,6 +65,28 @@ const maxSends = 20;
 /** A check that only shows advice gets less time than one that decides. */
 const aheadMs = 250;
 
+/** Something a plugin shows on pages. */
+export interface PluginPiece {
+  /** The handler that draws it. */
+  run: string;
+  /** What the owner calls it, for a plugin with more than one. */
+  label?: string | undefined;
+  /** The only places it makes sense in, when it can't go just anywhere. */
+  places?: string[] | undefined;
+  /** It's shown in place of what the theme puts there itself. */
+  instead: boolean;
+}
+
+/** A piece and where it shows now. */
+export interface PlacedPiece {
+  plugin: string;
+  /** The place it starts in, which says which of the plugin's pieces it is. */
+  slot: string;
+  piece: PluginPiece;
+  /** Null when the owner hid it. */
+  place: string | null;
+}
+
 export interface PluginInfo {
   name: string;
   version: string;
@@ -70,7 +95,8 @@ export interface PluginInfo {
   permissions: Permission[];
   types: Record<string, TypeDef>;
   settings: Record<string, PluginSetting>;
-  fragments: Record<string, string>;
+  /** What it shows on pages, by the place each piece starts in. */
+  fragments: Record<string, PluginPiece>;
   routes: Record<string, string>;
   /** What it checks before it happens, such as `publish:post` → handler. */
   before: Record<string, string>;
@@ -97,6 +123,9 @@ export interface LoadedPlugin {
 }
 
 const name = z.string().regex(/^[a-z][a-z0-9-]{0,39}$/, "use lowercase letters, digits and dashes");
+const place = z
+  .string()
+  .regex(placeId, 'use the name of a place in a theme, like "footer" or "article.end"');
 const clockTime = z
   .string()
   .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "use a 24-hour time like 08:00 or 17:30");
@@ -119,8 +148,21 @@ const manifestSchema = z.strictObject({
     .default({}),
   /** What the owner can change in the admin; handlers read it as `ctx.settings`. */
   settings: settingsSchema.default({}),
-  /** Theme slot → handler that returns a fragment, e.g. `{ footer: "signupForm" }`. */
-  fragments: z.record(z.string().regex(/^[a-z][a-z0-9.-]*$/), z.string()).default({}),
+  /** Place → handler that returns a fragment, e.g. `{ footer: "signupForm" }`, or more about it. */
+  fragments: z
+    .record(
+      place,
+      z.union([
+        z.string().transform((run) => ({ run, instead: false })),
+        z.strictObject({
+          run: z.string(),
+          label: z.string().min(1).max(60).optional(),
+          places: z.array(place).max(20).optional(),
+          instead: z.boolean().default(false),
+        }),
+      ]),
+    )
+    .default({}),
   /** Route name → handler, served at `POST /_p/<plugin>/<route>`. */
   routes: z.record(z.string().regex(/^[a-z][a-z0-9-]*$/), z.string()).default({}),
   /** What it may stop → handler, e.g. `{ "publish:post": "needsCover" }`. */
@@ -316,7 +358,7 @@ export async function loadPluginFiles(
   const badEvent = Object.keys(info.on).map(eventProblem).find(Boolean);
   if (badEvent) fail(dir, `on: ${badEvent}`);
   const missing = [
-    ...Object.values(info.fragments),
+    ...Object.values(info.fragments).map((f) => f.run),
     ...Object.values(info.routes),
     ...Object.values(info.before),
     ...Object.values(info.on),
@@ -734,22 +776,89 @@ export class PluginHost {
     slot: string,
     path: string | null = null,
     page: { id: string; type: string } | null = null,
-  ): Promise<{ html: string; tags: string[] }> {
-    // Pages drawn before a plugin is added carry no tag of its own, so adding one refreshes this.
+  ): Promise<{ html: string; tags: string[]; instead: boolean }> {
+    // Pages drawn before a plugin is added or moved here carry no tag of its own, so that refreshes this.
     const tags = new Set(["plugins"]);
     let html = "";
-    for (const [name, plugin] of [...this.plugins].sort(([a], [b]) => (a < b ? -1 : 1))) {
-      const handler = plugin.info.fragments[slot];
-      if (!handler) continue;
+    let instead = false;
+    for (const { plugin: name, piece, place } of this.pieces()) {
+      if (place !== slot) continue;
       tags.add(`plugin:${name}`);
       if (!this.isActive(name)) continue;
       try {
-        html += await this.fragment(name, handler, { slot, path, page }, tags);
+        const drawn = await this.fragment(name, piece.run, { slot, path, page }, tags);
+        html += drawn;
+        if (drawn && piece.instead) instead = true;
       } catch {
         // Already logged and counted by `call`.
       }
     }
-    return { html, tags: [...tags] };
+    return { html, tags: [...tags], instead };
+  }
+
+  /** Every piece the plugins here show, in the order they show, with where the owner wants each. */
+  pieces(): PlacedPiece[] {
+    const chosen = this.broker.pluginPlaces();
+    return [...this.plugins]
+      .sort(([a], [b]) => (a < b ? -1 : 1))
+      .flatMap(([plugin, { info }]) =>
+        Object.entries(info.fragments).map(([slot, piece]) => {
+          const at = chosen.findIndex((c) => c.plugin === plugin && c.slot === slot);
+          const place = chosen[at]?.place ?? slot;
+          // A new version may no longer fit where the owner put the old one.
+          const fits = !place || place === slot || (piece.places?.includes(place) ?? true);
+          return { plugin, slot, piece, place: fits ? place || null : slot, at };
+        }),
+      )
+      .sort((a, b) => (a.at < 0 ? chosen.length : a.at) - (b.at < 0 ? chosen.length : b.at))
+      .map(({ at: _, ...piece }) => piece);
+  }
+
+  /**
+   * Move a piece to another place, hide it (null), or move it one step within the place it's in.
+   * Steps go past only the pieces that are on, which are the ones the owner sees.
+   */
+  movePiece(
+    p: Principal,
+    which: { plugin: string; slot: string },
+    to: { place: string | null } | "up" | "down",
+    places: readonly ThemePlace[],
+  ): void {
+    const all = this.pieces();
+    const it = all.find((x) => x.plugin === which.plugin && x.slot === which.slot);
+    if (!it)
+      throw new ContentFlurryError("CF-PLG002", {
+        name: which.plugin,
+        reason: "it isn't installed",
+      });
+    const place = typeof to === "string" ? it.place : to.place;
+    const fits = place === null || place === it.slot || (it.piece.places?.includes(place) ?? true);
+    if (!fits || (place && typeof to !== "string" && !places.some((x) => x.id === place)))
+      throw new ContentFlurryError("CF-PLG016", {
+        name: it.plugin,
+        place: placeLabel(place ?? "", places),
+      });
+    const here = all.filter((x) => x.place === place && x !== it);
+    let at = here.length;
+    if (typeof to === "string") {
+      const before = all.filter((x) => x.place === place).indexOf(it);
+      const step = to === "up" ? -1 : 1;
+      at = before;
+      while (at + step >= 0 && at + step <= here.length) {
+        const passed = here[step < 0 ? at - 1 : at];
+        at += step;
+        if (passed && this.isActive(passed.plugin)) break;
+      }
+      if (at === before) return;
+    } else if (place === it.place) return;
+    here.splice(at, 0, it);
+    this.broker.setPluginPlaces(
+      p,
+      here.map(({ plugin, slot }, position) => ({ plugin, slot, place: place ?? "", position })),
+      place === null
+        ? `Hid ${it.plugin} from pages`
+        : `${typeof to === "string" ? `Moved ${it.plugin} ${to} in` : `Moved ${it.plugin} to`} “${placeLabel(place, places)}”`,
+    );
   }
 
   /** What a plugin draws for a slot, as HTML. `tags` gets everything it depends on. */

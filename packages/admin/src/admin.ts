@@ -56,6 +56,7 @@ import {
   type PublishRule,
   PublishStopped,
   personalData,
+  placeLabel,
   previewPath,
   problemFor,
   type Role,
@@ -79,6 +80,7 @@ import {
   storageProviders,
   type ThemeOption,
   type ThemeOptionValue,
+  type ThemePlace,
   type ThemeRecommendations,
   type ThemeRelease,
   themeSettingsFor,
@@ -229,6 +231,8 @@ export interface AdminOptions {
     themeId?(): string;
     /** Content types and plugins the live theme suggests. */
     recommends?(): ThemeRecommendations;
+    /** Where plugins can show in the live theme. */
+    places?(): readonly ThemePlace[];
     renderWithDesign?(path: string, data: Data): Promise<{ status: number; html?: string }>;
   };
   clock?: () => number;
@@ -546,6 +550,11 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     href: "/admin/members",
     blurb: "People with an account on your public site.",
   };
+  const placesPage = {
+    label: "Plugin places",
+    href: "/admin/places",
+    blurb: "Choose where on your pages each plugin shows.",
+  };
   const trashPage = {
     label: "Trash",
     href: "/admin/trash",
@@ -606,6 +615,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           href: "/admin/theme",
           blurb: "Customize your theme, or switch to another.",
         },
+        ...(manages() && options.plugins && options.site?.places ? [placesPage] : []),
       ],
     },
     {
@@ -1332,6 +1342,11 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       else if (options.updates && broker.updateCheck(p).wanted === null)
         todo.push(
           html`<li><div><strong>Want to hear about new versions?</strong> <span class="muted">They bring security fixes. Once a day your site would ask npm for the newest version number, and send nothing about you or your visitors.</span></div><form method="post" action="/admin/updates/check" class="inline actions">${hidden(c)}<input type="hidden" name="from" value="home" /><button class="primary" name="on" value="1">Yes, tell me</button><button name="on" value="0">No</button></form></li>`,
+        );
+      const lost = homeless();
+      if (lost.length)
+        todo.push(
+          html`<li><div><strong>${andList(lost.map((x) => x.label))} ${lost.length === 1 ? "isn't" : "aren't"} showing.</strong> <span class="muted">${missingPlaces(lost)}</span></div><a class="button" href="/admin/places">Choose a place</a></li>`,
         );
       const newer = options.themes?.update?.(p);
       if (newer)
@@ -3007,8 +3022,135 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       const path = route.replace(":slug", found.slug);
       return html`<p>It shows on <a href="${path}" target="_blank" rel="noopener">${path}</a>.</p>`;
     }
-    return html`<p class="warning"><strong>It needs a page to show on.</strong> Publish a page with the address <code>${where.slugs[0]}</code>, and the form appears at the end of it. <a href="/admin/new/page">New page</a></p>`;
+    return html`<p class="warning"><strong>It needs a page to show on.</strong> Publish a page with the address <code>${where.slugs[0]}</code>, and the form appears on it. <a href="/admin/new/page">New page</a></p>`;
   };
+
+  const themePlaces = () => options.site?.places?.() ?? [];
+  /** The pieces of plugins that are on, each with its name and whether visitors can see it. */
+  const placed = () => {
+    const places = themePlaces();
+    return (options.plugins?.pieces() ?? [])
+      .filter((x) => options.plugins?.isActive(x.plugin))
+      .map((x) => ({
+        ...x,
+        label: [pluginLabel(x.plugin), x.piece.label].filter(Boolean).join(": "),
+        shows: places.some((p) => p.id === x.place),
+      }));
+  };
+  /** Pieces the owner didn't hide, that the theme has no place for. */
+  const homeless = () => placed().filter((x) => x.place !== null && !x.shows);
+  const missingPlaces = (pieces: ReturnType<typeof placed>) => {
+    const names = [...new Set(pieces.map((x) => `“${placeLabel(x.place ?? "")}”`))];
+    return `Your theme has no place called ${andList(names)}.`;
+  };
+  /** Where a plugin shows, in a sentence, with a link to change it. */
+  const whereItShows = (name: string) => {
+    const mine = placed().filter((x) => x.plugin === name);
+    if (!mine.length) return "";
+    const at = mine.filter((x) => x.shows).map((x) => placeLabel(x.place ?? "", themePlaces()));
+    const lost = mine.find((x) => x.place !== null && !x.shows);
+    return html`<p${lost ? html` class="warning"` : ""}>${
+      at.length
+        ? html`Its place is <strong>${andList(at)}</strong>.`
+        : lost
+          ? html`<strong>It isn't showing.</strong> ${missingPlaces([lost])}`
+          : "You've hidden it from your pages."
+    } <a href="/admin/places" aria-label="Change where ${pluginLabel(name)} shows">Change</a></p>`;
+  };
+
+  // Where plugins show (D-122): the theme says where the places are, the owner says what goes in each.
+  app.get("/admin/places", (c) => {
+    if (!manages() || !options.plugins || !options.site?.places) return c.notFound();
+    const places = themePlaces();
+    const pieces = placed();
+    const moved = pieces.find((x) => `${x.plugin}/${x.slot}` === c.req.query("moved"));
+    const row = (x: (typeof pieces)[number], i: number, all: typeof pieces) => {
+      const choices = places.filter(
+        (p) => p.id !== x.place && (!x.piece.places || [...x.piece.places, x.slot].includes(p.id)),
+      );
+      const id = `to-${x.plugin}-${x.slot.replaceAll(".", "-")}`;
+      const only = options.pluginShelf?.entry(x.plugin)?.page;
+      return html`<li${x === moved ? html` class="just-moved"` : ""}>
+        <div class="grow"><strong>${x.label}</strong>
+          ${x.place !== null && !x.shows ? html`<br /><span class="warning">Your theme has no “${placeLabel(x.place)}”. Pick another place, or hide it. It comes back by itself if you switch to a theme that has one.</span>` : ""}
+          ${only ? html`<br /><span class="muted">Only on your ${only.title.toLowerCase()} page</span>` : ""}
+        </div>
+        <form method="post" action="/admin/places" class="inline actions">${hidden(c)}<input type="hidden" name="plugin" value="${x.plugin}" /><input type="hidden" name="slot" value="${x.slot}" />
+          ${
+            x.shows && all.length > 1
+              ? html`<button name="go" value="up" class="quiet" aria-label="Move ${x.label} up" title="Move up" ${i === 0 ? "disabled" : ""}>↑</button><button name="go" value="down" class="quiet" aria-label="Move ${x.label} down" title="Move down" ${i === all.length - 1 ? "disabled" : ""}>↓</button>`
+              : ""
+          }
+          <label class="visually-hidden" for="${id}">Where ${x.label} shows</label>
+          <select id="${id}" name="place">${choices.map((p) => html`<option value="${p.id}">${p.label}</option>`)}${x.place !== null ? html`<option value="">Nowhere (hide it)</option>` : ""}</select>
+          <button name="go" value="move" aria-label="Move ${x.label} there">Move</button>
+        </form>
+      </li>`;
+    };
+    const group = (heading: string, list: typeof pieces, empty: string) =>
+      html`<section class="card place"><h2>${heading}</h2>${list.length ? html`<ul class="list">${list.map(row)}</ul>` : html`<p class="muted">${empty}</p>`}</section>`;
+    const design = broker.query(me(), "design", { drafts: true, limit: 1 })[0] ?? null;
+    // One that everyone can open, since the preview shows what a visitor gets.
+    const newest = broker
+      .query(me(), "post", { orderBy: ["publishedAt", "desc"], limit: 20 })
+      .find((d) => d.audience === "everyone");
+    const article =
+      (newest?.slug && broker.types.post?.route?.replace(":slug", newest.slug)) || null;
+    const see = c.req.query("see") === "home" || !article ? "home" : "article";
+    const at = see === "home" ? "/" : (article ?? "/");
+    return page(
+      c,
+      "Plugin places",
+      html`<div class="page-head"><div><h1>Plugin places</h1>
+          <p class="lede">${places.length ? `Your theme has ${places.length === 1 ? "one place" : `${places.length} places`} where plugins can show. Choose what goes in each. Changes are live straight away.` : "Your theme has no places for plugins yet. Ask Claude to add some, or switch to a theme that has them."}</p></div></div>
+        ${moved ? html`<section class="card theme-updated" role="status"><h2>${moved.place === null ? `${moved.label} is hidden` : `${moved.label} is moved`}</h2><p>${moved.place === null ? "It's off your pages, and nothing it collected is lost. Move it to a place to show it again." : html`Its place is now <strong>${placeLabel(moved.place, places)}</strong>.`}</p></section>` : ""}
+        ${
+          pieces.length
+            ? html`<div class="places-grid"><div>
+              ${places.map((p) =>
+                group(
+                  p.label,
+                  pieces.filter((x) => x.place === p.id),
+                  "Nothing here, and visitors see no gap.",
+                ),
+              )}
+              ${group(
+                "Not showing",
+                pieces.filter((x) => !x.shows),
+                "Every plugin that has something to show is in a place above.",
+              )}
+            </div>
+            <section class="card places-preview"><h2>${see === "home" ? "Your home page" : "Your newest article"}</h2>
+              <iframe title="${see === "home" ? "Your home page" : "Your newest article"}" src="${designPreviewSrc(design)}&amp;_path=${encodeURIComponent(at)}"></iframe>
+              <div class="actions">${article ? html`<a class="button" href="/admin/places?see=${see === "home" ? "article" : "home"}">${see === "home" ? "Show an article" : "Show the home page"}</a>` : ""}<a class="button" href="${at}" target="_blank" rel="noopener">Open it</a></div>
+            </section></div>`
+            : html`<section class="card"><h2>No plugin shows on your pages yet</h2><p>When you add one that does, such as a newsletter signup, you choose its place here.</p><div class="actions"><a class="button primary" href="/admin/plugins">See the plugins</a></div></section>`
+        }`,
+      200,
+      true,
+    );
+  });
+
+  app.post("/admin/places", (c) => {
+    if (!options.plugins || !options.site?.places) return c.notFound();
+    const body = formData(c);
+    const which = { plugin: String(body.plugin ?? ""), slot: String(body.slot ?? "") };
+    const go = body.go === "up" || body.go === "down" ? body.go : null;
+    try {
+      options.plugins.movePiece(
+        me(),
+        which,
+        go ?? { place: String(body.place ?? "") || null },
+        themePlaces(),
+      );
+    } catch (err) {
+      return fail(c, err);
+    }
+    return c.redirect(
+      `/admin/places?moved=${encodeURIComponent(`${which.plugin}/${which.slot}`)}`,
+      303,
+    );
+  });
 
   app.get("/admin/plugins", async (c) => {
     const shelf = options.pluginShelf;
@@ -3039,9 +3181,8 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
             text: missingServices(name).length
               ? `It still needs ${missingServices(name)[0]}. Choose Add it below.`
               : pluginPlace(name) ||
-                (Object.keys(options.plugins?.status(name).plugin.info.fragments ?? {}).length
-                  ? "It shows on your site now."
-                  : "It works in the background. There's nothing new to see on your pages."),
+                whereItShows(name) ||
+                "It works in the background. There's nothing new to see on your pages.",
           }
         : done === "updated" && installed.has(name)
           ? {
@@ -3095,7 +3236,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
             <h2>${label} <span class="muted">${version}</span> <span class="badge">${status}</span></h2>
             <p>${description}</p>
             ${source ? html`<p class="muted">From npm: ${npmLink(source.package)}</p>` : ""}
-            ${status === "On" && !(done === "added" && c.req.query("plugin") === name) ? pluginPlace(name) : ""}
+            ${status === "On" && !(done === "added" && c.req.query("plugin") === name) ? html`${pluginPlace(name)}${whereItShows(name)}` : ""}
             ${
               ready
                 ? html`<div class="plugin-ready"><div class="grow"><strong>${ready.to ? `Version ${ready.to}` : "A new version"} is ready.</strong> ${ready.releases[0]?.changes[0] ?? ""}</div><a class="button primary" href="/admin/plugins/update/${name}">See the update</a></div>`
@@ -3661,6 +3802,11 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
             ${live?.replaces ? html`<div class="theme-undo muted"><span>Updated ${when(live.createdAt)}</span> ${button(c, `/admin/theme/${live.replaces}`, "Go back", "", "Go back to the theme as it was before the update? You can update again at any time.")}</div>` : ""}
           </div>
         </section>
+        ${
+          manages() && homeless().length
+            ? html`<section class="card must-choose"><h2>${andList(homeless().map((x) => x.label))} ${homeless().length === 1 ? "isn't" : "aren't"} showing</h2><p>${missingPlaces(homeless())} Nothing is lost.</p><div class="actions"><a class="button primary" href="/admin/places">Choose a place</a></div></section>`
+            : ""
+        }
         ${themeSuggestions()}
         ${
           others.length

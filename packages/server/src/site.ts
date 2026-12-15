@@ -542,6 +542,7 @@ export async function createSite(
       options: () => renderer.options,
       themeId: () => renderer.themeId,
       recommends: () => renderer.recommends,
+      places: () => renderer.places,
       renderWithDesign: (path, data) => renderer.renderWithDesign(path, data),
     },
     publicUrl,

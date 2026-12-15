@@ -19,7 +19,9 @@ import {
   type QueryOptions,
   resolveThemeOptions,
   type ThemeOption,
+  type ThemePlace,
   type ThemeRecommendations,
+  themePlaces,
   themeSettingsFor,
   zoneChanges,
 } from "@contentflurry/core";
@@ -61,7 +63,12 @@ export type SlotFiller = (
   path: string | null,
   /** The item whose page it is, if it's one. */
   page: { id: string; type: string } | null,
-) => Promise<{ html: string; tags: string[] }>;
+) => Promise<{
+  html: string;
+  tags: string[];
+  /** A plugin shows this in place of what the theme put there itself. */
+  instead?: boolean;
+}>;
 
 export interface LoadedTheme {
   modules: Record<string, string>;
@@ -72,6 +79,8 @@ export interface LoadedTheme {
   id: string;
   /** Content types and plugins the theme suggests to the owner (theme.json `recommends`). */
   recommends: ThemeRecommendations;
+  /** Where plugins can show in it. */
+  places: ThemePlace[];
   /** Web fonts the theme ships in its `fonts/` folder, by file name. */
   fonts: Record<string, Buffer>;
 }
@@ -161,7 +170,7 @@ export function compileTheme(
     "src/index.tsx",
   );
   modules["@contentflurry/theme-sdk"] = compileModule(readFileSync(sdkFile, "utf8"), "index.tsx");
-  return { modules, css, fonts, options, id, recommends };
+  return { modules, css, fonts, options, id, recommends, places: themePlaces(sources) };
 }
 
 /** Read and compile a theme folder. */
@@ -298,6 +307,11 @@ export class Renderer {
     return this.theme.options;
   }
 
+  /** Where plugins can show in the live theme. */
+  get places(): ThemePlace[] {
+    return this.theme.places;
+  }
+
   /** What the live theme suggests the owner add. */
   get recommends(): ThemeRecommendations {
     return this.theme.recommends;
@@ -423,7 +437,10 @@ export class Renderer {
     };
   }
 
-  /** Swap each `<cf-slot name="…">` for what fills it, or else for what the theme put inside it. */
+  /**
+   * Swap each `<cf-slot name="…">` for what plugins show there. What the theme put inside stays, and
+   * comes first, unless a plugin is made to take its place.
+   */
   private async fillSlots(
     html: string,
     tags: Set<string>,
@@ -434,13 +451,16 @@ export class Renderer {
     const names = new Set([...html.matchAll(marker)].map((m) => m[1] as string));
     if (!names.size) return html;
     if (this.staticSite) return html.replace(marker, (_, _name, own: string) => own);
-    const filled = new Map<string, string>();
+    const filled = new Map<string, { html: string; instead?: boolean }>();
     for (const name of names) {
       const result = this.slots ? await this.slots(name, path, page) : { html: "", tags: [] };
       for (const t of result.tags) tags.add(t);
-      filled.set(name, result.html);
+      filled.set(name, result);
     }
-    return html.replace(marker, (_, name: string, own: string) => filled.get(name) || own);
+    return html.replace(marker, (_, name: string, own: string) => {
+      const { html, instead } = filled.get(name) ?? { html: "" };
+      return instead ? html : own + html;
+    });
   }
 
   purge(tags: readonly string[]): void {

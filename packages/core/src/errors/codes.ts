@@ -354,6 +354,10 @@ export const errorCodes = {
     message: "The plugin in {dir} can't be used: {other} is already called “{name}”.",
     fix: "Two plugins can't share a name, because the name decides whose data and events are whose. Change `name` in this one's plugin.ts, or remove one of them.",
   },
+  "CF-PLG016": {
+    message: "“{name}” can't show at “{place}”.",
+    fix: "Open Design → Plugin places and pick one of the places in its list. Nothing on your site changed.",
+  },
   "CF-THM001": {
     message: "“{path}” can't be part of a theme.",
     fix: "Use .tsx, .ts, .jsx or .js files in the theme folder or its subfolders, plus one styles.css and one theme.json.",

@@ -561,4 +561,15 @@ export const migrations: readonly string[] = [
     PRIMARY KEY (package, version)
   );
   `,
+  // Where the owner wants each plugin's pieces (D-122). `slot` is where the plugin puts a piece by
+  // itself, which says which one it is; `place` is empty for one that's hidden.
+  `
+  CREATE TABLE plugin_places (
+    plugin TEXT NOT NULL,
+    slot TEXT NOT NULL,
+    place TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    PRIMARY KEY (plugin, slot)
+  );
+  `,
 ];

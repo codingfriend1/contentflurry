@@ -21,7 +21,7 @@ Choose **Add** to see what the plugin may do, then **Add and turn on**. ContentF
 
 The contact form shows on the page with the address `/contact` or `/contact-us`. If you don't have one, the Plugins page says so and links to a new page.
 
-Plugins show where your theme has a place for them. The built-in themes do. A theme made for your site needs `<Slot name="footer" />` for the two forms and `<Slot name="article.related" />` for related posts; you can ask Claude to add them.
+You choose where each plugin shows under [**Design → Plugin places**](/guides/design-and-menus#plugin-places). The built-in themes have four places. A theme made for your site needs its own: `<Slot name="footer" />` is where the two forms start, and `<Slot name="article.end" />` is where related posts starts. You can ask Claude to add them.
 
 ## Add one from npm
 

@@ -69,7 +69,7 @@ A plugin's name is its own: it decides whose data and events are whose. If two p
 
 - **`types`**: content the plugin owns. Names start with the plugin's name. They show up in the admin, and they're private: only people who manage the site can read them, and Claude or another plugin can't unless you grant that type by name.
 - **`settings`**: what the owner can change in the admin, such as a heading. See [below](#let-the-owner-change-things).
-- **`fragments`**: pieces of page for a theme slot, like `footer`. Build them with `el(...)`; the site turns them into safe HTML. Themes place slots with `<Slot name="footer" />`. The handler gets the page's address as `path`, so it can show on some pages only, and `page` with the `id` and `type` of the post or page it is. See [below](#show-something-from-the-site).
+- **`fragments`**: pieces of page, by the place in the theme each starts in, like `footer`. The owner can move or hide them. See [below](#choose-where-it-starts). Build them with `el(...)`; the site turns them into safe HTML. The handler gets the page's address as `path`, so it can show on some pages only, and `page` with the `id` and `type` of the post or page it is. See [below](#show-something-from-the-site).
 - **`routes`**: form handlers, served at `POST /_p/<plugin>/<route>`. The site checks that the form came from itself and limits how often it's sent.
 - **`before`**: what it checks before something is published, to warn about it. See [below](#check-before-publishing).
 - **`suggests`**: rules for publishing the owner can turn on. See [below](#suggest-rules-for-publishing).
@@ -113,7 +113,24 @@ export default definePlugin({
 - **Pages are saved** and drawn again when something published that you read changes. Drafts don't do that, so show only what's published.
 - **Looks** are the theme's job. Give your piece a class, such as `cf-newest`, and say in your plugin's description how to style it.
 
-A theme can put its own version inside a slot: `<Slot name="article.related">…</Slot>`. That shows when no plugin has anything for it. The [Related posts](https://github.com/codingfriend1/contentflurry/tree/main/plugins/related-posts) plugin is a complete example.
+The [Related posts](https://github.com/codingfriend1/contentflurry/tree/main/plugins/related-posts) plugin is a complete example.
+
+## Choose where it starts
+
+Themes share four places: `top` and `footer` on every page, and `article.start` and `article.end` on articles. A piece starts in the one you name, and the owner can move it under **Design → Plugin places**. So make it look right anywhere, or say more about it:
+
+```ts
+fragments: {
+  "article.end": { run: "related", places: ["article.start", "article.end"], instead: true },
+},
+```
+
+- **`run`**: the handler that draws it.
+- **`places`**: the only places it makes sense in. Leave it out if it can go anywhere.
+- **`instead`**: show it in place of what the theme puts there itself, such as the theme's own list of posts. Without it, yours comes after.
+- **`label`**: what the owner calls it, for a plugin with more than one piece.
+
+The place you name also tells the pieces of your plugin apart. If a new version changes it, the owner's choice for that piece is forgotten.
 
 ## Let the owner change things
 
@@ -366,7 +383,7 @@ test("keeps a message", async () => {
 });
 ```
 
-- **`slot(name, path)`**: the HTML the plugin adds to a theme slot, on the page at `path`.
+- **`slot(name, path)`**: the HTML of the piece that starts in that place, on the page at `path`.
 - **`post(route, form)`**: sends a form to one of its routes and returns the answer.
 - **`call(handler, input)`**: calls any handler.
 - **`add(type, data)`**: puts a published item on the site, such as a post, for the plugin to find.
