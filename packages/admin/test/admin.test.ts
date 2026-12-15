@@ -412,6 +412,28 @@ describe("admin", () => {
     expect(claude().limits).toEqual([]);
   });
 
+  it("sets a last day, pauses someone, and shows both in the access review", async () => {
+    const { principal: sam } = broker.acceptInvite(
+      broker.createInvite(ownerPrincipal, { name: "Sam", role: "editor" }),
+    );
+    const page = `/admin/people/${sam.id}`;
+    const year = new Date().getFullYear() + 1;
+    await post(`${page}/role`, { role: "editor", ends: `${year}-03-31` });
+    const ends = () => broker.people(ownerPrincipal).find((p) => p.id === sam.id)?.endsAt;
+    // They can work to the end of that day, where the site is.
+    expect(ends()).toBe(new Date(`${year}-03-31T23:59:59.999`).toISOString());
+    expect((await get(`${page}/access`)).text).toContain(`value="${year}-03-31"`);
+    expect((await get("/admin/people")).text).toContain(`Until Mar 31, ${year}`);
+    await post(`${page}/pause`, {});
+    expect((await get("/admin/people")).text).toContain("Paused");
+    expect((await get("/admin/review")).text).toMatch(/Can.{1,6}t get in now/);
+    await post(`${page}/unpause`, {});
+    await post(`${page}/role`, { role: "editor", ends: "" });
+    expect(ends()).toBeNull();
+    await post("/admin/review", {});
+    expect((await get("/admin/review")).text).toContain("Last reviewed");
+  });
+
   it("filters lists and confirms bulk actions before running them", async () => {
     const a = broker.createDraft(ownerPrincipal, "post", { title: "Alpha", slug: "alpha" });
     const b = broker.createDraft(ownerPrincipal, "post", { title: "Beta", slug: "beta" });

@@ -57,7 +57,7 @@ export function logRequests(app: Hono, log: Logger): void {
 }
 
 const security =
-  /^(signin|signout|request\.|person\.signOut|passkey\.|person\.(role|remove)|roles?\.|group\.|principal\.)/;
+  /^(signin|signout|request\.|person\.signOut|passkey\.|person\.(role|remove|pause)|roles?\.|group\.|principal\.)/;
 const refused = /^(signin\.failed|request\.)/;
 
 /** Every activity entry in the server log too, so auditors can keep the trail with their other logs. */

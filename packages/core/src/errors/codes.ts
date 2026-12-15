@@ -62,6 +62,10 @@ export const errorCodes = {
     message: "{principal} can't {action}: {reason}.",
     fix: "Tell the person you're working for, and don't look for another way to do it. The owner or an admin can change Claude's limits in the admin, under People and then Claude.",
   },
+  "CF-AUTH012": {
+    message: "{name} can't sign in: {reason}.",
+    fix: "Ask the site owner or an admin to open the account again on the People page.",
+  },
   "CF-AUTH008": {
     message: "To {action}, first confirm it's you.",
     fix: "Use your passkey, or sign in again with a new link, then try again within five minutes.",

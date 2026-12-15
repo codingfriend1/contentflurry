@@ -12,11 +12,25 @@ People sign in with a passkey: Face ID, Touch ID, Windows Hello, a phone or a se
 
 Go to **People**, choose **Invite**, type something that identifies them (a name, username or email; nothing is checked or sent) and pick a role. Copy the one-time link and send it to them however you like. It works once, for 7 days. When they open it, they add a passkey and they're in.
 
+### Access that ends
+
+When someone is only here for a while, such as a freelancer, set their **Last day of access** when you invite them or later under **Change access**. They can work until the end of that day where your site runs. After it they can't sign in, and their preview links and anything Claude was doing for them stop too. Nothing has to run at midnight: the date is checked each time they do something. To let them back in, choose a later date. Their roles and work are still there.
+
+### Pausing someone
+
+**Pause** stops someone straight away and signs them out everywhere. Use it when a device is lost, when something looks wrong, or when someone is on leave. It never asks for your passkey, so you can act fast. **Let them back in** does ask, because that gives access. They get the same roles back and sign in again.
+
+While someone is paused, nothing they scheduled is published. If it comes due, it stays a draft. Invites and sign-in links they made stop working as well, so someone who got into an admin's account can't leave a way back in.
+
+### Checking who still needs access
+
+**People → Access review** lists everyone who can get in and when the site last saw them. It points out anyone who hasn't been active for 90 days, has no role, or whose access ends within 30 days. Go through it every few months, then choose **I've checked everyone** to note the date. It uses the sign-ins and activity your site keeps anyway, so it collects nothing new.
+
 ### When you're asked to confirm it's you
 
 Giving someone access is the change an attacker would want most, so ContentFlurry asks for your passkey before it, unless you used it in the last five minutes. What you were doing then finishes by itself. It also asks before changing or removing people and roles, downloading or erasing someone's data, changing what Claude may do, approving a plugin and restoring a backup.
 
-Signing someone out and turning a plugin off never ask, so you can stop trouble quickly. If you have no passkey yet, sign in again with a new link instead.
+Pausing someone, signing them out and turning a plugin off never ask, so you can stop trouble quickly. If you have no passkey yet, sign in again with a new link instead.
 
 You can add more. Under **People → Roles → Choose actions**, tick what else should ask: publishing or deleting any kind of content, changing the design or site settings, or switching the theme. Publishing includes unpublishing and scheduling.
 

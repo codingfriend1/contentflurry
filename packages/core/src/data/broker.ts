@@ -59,7 +59,7 @@ export interface PersonWork {
 /** Everything the site holds about one person, for them to keep. */
 export interface PersonExport {
   exportedAt: string;
-  account: { id: string; name: string; roles: string[]; groups: string[]; createdAt: string; removedAt: string | null };
+  account: { id: string; name: string; roles: string[]; groups: string[]; createdAt: string; removedAt: string | null; endsAt: string | null; pausedAt: string | null };
   passkeys: { name: string; createdAt: string; lastUsedAt: string | null }[];
   sessions: { device: string; createdAt: string; lastSeenAt: string; expiresAt: string }[];
   activity: { at: string; action: string; summary: string; address: string | null }[];
@@ -85,7 +85,7 @@ export interface CustomRole {
 
 /** What one person, agent or role can do with one item, and how far their permissions reach. */
 export interface AccessCheck {
-  who: { name: string; kind: "user" | "agent"; roles: Role[]; group?: string };
+  who: { name: string; kind: "user" | "agent"; roles: Role[]; group?: string; stopped?: "paused" | "ended" };
   item: { id: string; type: string; name: string; live: boolean; madeBy: string };
   /** Whether they made the item, and whether it's shared with them. Never, for a role. */
   mine: boolean;
@@ -217,7 +217,19 @@ export interface Person {
   roles: Role[];
   groups: { id: string; name: string }[];
   createdAt: string;
+  /** When their access ends, or ended. Null for no end. */
+  endsAt: string | null;
+  /** Why they can't do anything for now, if so. Their roles are kept for when it's over. */
+  stopped: "paused" | "ended" | null;
   sessions: { startedAt: string; lastSeenAt: string; device: string }[];
+}
+
+/** Someone with access, for the regular check of who still needs it. */
+export interface ReviewedPerson extends Person {
+  /** The last sign of them in what the site still keeps, which is all a review needs. */
+  lastActiveAt: string | null;
+  /** Nothing from them for `quietDays`, and they joined longer ago than that. */
+  quiet: boolean;
 }
 
 /** People who hold the same roles. A group can't be inside another, so it's always clear who's in it. */
@@ -694,7 +706,11 @@ export class Broker {
         ? "it was deleted"
         : row.draft_version_id !== s.version_id
           ? "the draft changed after it was scheduled"
-          : null;
+          : // Pausing is how trouble is stopped, so what they set up waits for a person. Access that
+            // simply ended was fine when they scheduled it.
+            this.stoppedPerson(s.created_by) === "paused"
+            ? "the access of whoever scheduled it is paused"
+            : null;
       if (reason) {
         this.audit(scheduler, "content.schedule.skip", s.document_id, `Didn't publish on schedule: ${reason}`);
         results.push({ id: s.document_id, published: false, reason });
@@ -1132,7 +1148,7 @@ export class Broker {
   /** Load a stored principal (agents and their grants), creating it on first use. */
   principal(defaults: Principal): Principal {
     const row = this.db
-      .prepare("SELECT kind, name, grants, removed_at, reach, switched_off, paused_at FROM principals WHERE id = ?")
+      .prepare("SELECT kind, name, grants, removed_at, reach, switched_off, paused_at, ends_at FROM principals WHERE id = ?")
       .get(defaults.id) as
       | {
           kind: Principal["kind"];
@@ -1142,6 +1158,7 @@ export class Broker {
           reach: string;
           switched_off: string;
           paused_at: string | null;
+          ends_at: string | null;
         }
       | undefined;
     if (!row) {
@@ -1169,6 +1186,8 @@ export class Broker {
         ],
       };
     }
+    // Looked up each time, so it takes effect at once and nothing has to run when an end date comes.
+    if (row.kind === "user" && this.stopped(row)) return { id: defaults.id, kind: row.kind, name: row.name, grants: [] };
     return {
       id: defaults.id,
       kind: row.kind,
@@ -1176,6 +1195,19 @@ export class Broker {
       ...(row.kind === "user" ? this.withRoles(this.rolesOf(defaults.id)) : {}),
       grants: JSON.parse(row.grants) as Permission[],
     };
+  }
+
+  /** Whether someone's access is paused or has ended. Their roles stay, for when it's opened again. */
+  private stopped(row: { paused_at: string | null; ends_at: string | null }): "paused" | "ended" | null {
+    if (row.paused_at) return "paused";
+    return row.ends_at && row.ends_at <= this.now() ? "ended" : null;
+  }
+
+  private stoppedPerson(id: string): "paused" | "ended" | null {
+    const row = this.db.prepare("SELECT paused_at, ends_at FROM principals WHERE id = ? AND kind = 'user'").get(id) as
+      | { paused_at: string | null; ends_at: string | null }
+      | undefined;
+    return row ? this.stopped(row) : null;
   }
 
   /** Someone who already has an account. Anyone else can do nothing, and isn't added by being asked about. */
@@ -1400,8 +1432,8 @@ export class Broker {
   people(p: Principal): Person[] {
     this.require(p, "principals:manage", "see who can sign in");
     const rows = this.db
-      .prepare("SELECT id, name, created_at FROM principals WHERE kind = 'user' AND removed_at IS NULL ORDER BY created_at")
-      .all() as { id: string; name: string; created_at: string }[];
+      .prepare("SELECT id, name, created_at, paused_at, ends_at FROM principals WHERE kind = 'user' AND removed_at IS NULL ORDER BY created_at")
+      .all() as { id: string; name: string; created_at: string; paused_at: string | null; ends_at: string | null }[];
     const sessions = this.db
       .prepare("SELECT principal_id, created_at, last_seen_at, device FROM sessions WHERE expires_at > ? ORDER BY last_seen_at DESC")
       .all(this.now()) as { principal_id: string; created_at: string; last_seen_at: string; device: string }[];
@@ -1412,10 +1444,46 @@ export class Broker {
       roles: this.rolesHeldBy(r.id),
       groups: this.groupsOf(r.id),
       createdAt: r.created_at,
+      endsAt: r.ends_at,
+      stopped: this.stopped(r),
       sessions: sessions
         .filter((s) => s.principal_id === r.id)
         .map((s) => ({ startedAt: s.created_at, lastSeenAt: s.last_seen_at, device: s.device })),
     }));
+  }
+
+  /**
+   * Everyone with access, and when the site last saw them, for checking who still needs it. It reads
+   * what's kept anyway (sign-ins, passkeys and the activity log), so nothing new is stored.
+   */
+  accessReview(p: Principal): { people: ReviewedPerson[]; quietDays: number; last: { at: string; by: string } | null } {
+    const people = this.people(p);
+    const seen = this.db.prepare(
+      `SELECT max(at) AS at FROM (
+         SELECT max(last_seen_at) AS at FROM sessions WHERE principal_id = ?1
+         UNION ALL SELECT max(last_used_at) FROM passkeys WHERE principal_id = ?1
+         UNION ALL SELECT max(at) FROM audit_log WHERE principal_id = ?1)`,
+    );
+    // No longer than the activity log goes back, or someone could look quiet only because it was cleared.
+    const quietDays = Math.min(90, this.keepActivityDays);
+    const since = new Date(Date.parse(this.now()) - quietDays * 86_400_000).toISOString();
+    const last = this.db
+      .prepare("SELECT at, principal_id FROM audit_log WHERE action = 'access.review' ORDER BY at DESC LIMIT 1")
+      .get() as { at: string; principal_id: string } | undefined;
+    return {
+      people: people.map((person) => {
+        const { at } = seen.get(person.id) as { at: string | null };
+        return { ...person, lastActiveAt: at, quiet: person.createdAt < since && (at === null || at < since) };
+      }),
+      quietDays,
+      last: last ? { at: last.at, by: last.principal_id } : null,
+    };
+  }
+
+  /** Note in the activity log that someone went through who has access. */
+  recordAccessReview(p: Principal): void {
+    this.require(p, "principals:manage", "review who has access");
+    this.audit(p, "access.review", "", "Reviewed who has access");
   }
 
   // ---------- groups ----------
@@ -1551,7 +1619,7 @@ export class Broker {
    * A one-time link token: a new person with these roles and groups (an invite), or `principalId` signing in again.
    * Valid for 7 days. Only the hash is kept, so it's shown once.
    */
-  createInvite(p: Principal, input: { name: string; role?: Role; roles?: readonly Role[]; groups?: readonly string[]; principalId?: string }): string {
+  createInvite(p: Principal, input: { name: string; role?: Role; roles?: readonly Role[]; groups?: readonly string[]; principalId?: string; endsAt?: Date | null }): string {
     this.requireConfirmed(p, "principals:manage", "invite people");
     const name = input.name.trim().slice(0, 100);
     const roles = [...new Set(input.roles ?? (input.role ? [input.role] : []))];
@@ -1562,15 +1630,16 @@ export class Broker {
     } else {
       this.checkAccessChoice(p, roles, groups, name || "Someone");
     }
+    const ends = input.principalId ? null : this.endDate(input.endsAt, name || "Someone");
     const as = this.describeAccess(roles, groups);
     const token = randomBytes(32).toString("base64url");
     const expires = new Date(Date.parse(this.now()) + 7 * 86_400_000).toISOString();
     this.tx(() => {
       this.db
         .prepare(
-          "INSERT INTO invites (id, principal_id, name, roles, group_ids, created_by, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+          "INSERT INTO invites (id, principal_id, name, roles, group_ids, created_by, created_at, expires_at, access_ends_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
-        .run(hashToken(token), input.principalId ?? null, name || "New person", JSON.stringify(input.principalId ? [] : roles), JSON.stringify(input.principalId ? [] : groups), p.id, this.now(), expires);
+        .run(hashToken(token), input.principalId ?? null, name || "New person", JSON.stringify(input.principalId ? [] : roles), JSON.stringify(input.principalId ? [] : groups), p.id, this.now(), expires, ends);
       this.audit(
         p,
         input.principalId ? "person.signInLink" : "person.invite",
@@ -1586,7 +1655,7 @@ export class Broker {
   /** What an unused, unexpired link is for, without using it. */
   inviteInfo(
     token: string,
-  ): { name: string; roles: { id: Role; name?: string; description?: string }[]; groups: string[]; existing: boolean } | null {
+  ): { name: string; roles: { id: Role; name?: string; description?: string }[]; groups: string[]; existing: boolean; endsAt: string | null } | null {
     const row = this.inviteRow(token);
     if (!row) return null;
     const given = this.invitedTo(row);
@@ -1600,6 +1669,7 @@ export class Broker {
       })),
       groups: given.groups.map((g) => this.groupName(g)),
       existing: Boolean(row.principal_id),
+      endsAt: row.access_ends_at,
     };
   }
 
@@ -1621,8 +1691,8 @@ export class Broker {
         id = `user:${uuidv7()}`;
         const name = (input.name ?? "").trim().slice(0, 100) || row.name;
         this.db
-          .prepare("INSERT INTO principals (id, kind, name, grants, created_at) VALUES (?, 'user', ?, '[]', ?)")
-          .run(id, name, this.now());
+          .prepare("INSERT INTO principals (id, kind, name, grants, created_at, ends_at) VALUES (?, 'user', ?, '[]', ?, ?)")
+          .run(id, name, this.now(), row.access_ends_at);
         const given = this.invitedTo(row);
         this.holdRoles(id, given.roles);
         for (const g of given.groups) this.joinGroup(g, id);
@@ -1660,16 +1730,17 @@ export class Broker {
     return session;
   }
 
-  /** Who a session cookie belongs to, or null if it's unknown, expired or the person was removed. */
+  /** Who a session cookie belongs to, or null if it's unknown, expired, or the person was removed, paused or their access ended. */
   sessionPrincipal(token: string): Principal | null {
     if (!token) return null;
     const row = this.db
       .prepare(
         `SELECT s.id, s.principal_id, s.last_seen_at, p.kind, p.name FROM sessions s
          JOIN principals p ON p.id = s.principal_id
-         WHERE s.id = ? AND s.expires_at > ? AND p.removed_at IS NULL`,
+         WHERE s.id = ? AND s.expires_at > ? AND p.removed_at IS NULL AND p.paused_at IS NULL
+           AND (p.ends_at IS NULL OR p.ends_at > ?)`,
       )
-      .get(hashToken(token), this.now()) as
+      .get(hashToken(token), this.now(), this.now()) as
       | { id: string; principal_id: string; last_seen_at: string; kind: string; name: string }
       | undefined;
     if (!row || row.kind !== "user") return null;
@@ -1866,7 +1937,7 @@ export class Broker {
    * Give someone exactly these roles and, if `groups` is there, put them in exactly these groups.
    * What they can do is everything any of their roles allows, from either source.
    */
-  setAccess(p: Principal, principalId: string, access: { roles: readonly Role[]; groups?: readonly string[] }): void {
+  setAccess(p: Principal, principalId: string, access: { roles: readonly Role[]; groups?: readonly string[]; endsAt?: Date | null }): void {
     this.requireConfirmed(p, "principals:manage", "change people's roles and groups");
     const target = this.userRow(principalId);
     this.guardOwner(p, target, target.name);
@@ -1876,12 +1947,51 @@ export class Broker {
     const roles = [...new Set(access.roles)];
     const groups = [...new Set(access.groups ?? now)];
     this.checkAccessChoice(p, roles, groups, target.name);
+    const before = (this.db.prepare("SELECT ends_at FROM principals WHERE id = ?").get(principalId) as { ends_at: string | null }).ends_at;
+    // A date that isn't changing may be in the past, so an ended account's roles can still be edited.
+    const same = access.endsAt === undefined || (access.endsAt?.getTime() ?? null) === (before ? Date.parse(before) : null);
+    const ends = same ? before : this.endDate(access.endsAt, target.name);
     this.tx(() => {
+      this.db.prepare("UPDATE principals SET ends_at = ? WHERE id = ?").run(ends, principalId);
       this.holdRoles(principalId, roles);
       for (const g of now) if (!groups.includes(g)) this.leaveGroup(g, principalId);
       for (const g of groups) if (!now.includes(g)) this.joinGroup(g, principalId);
-      const as = this.describeAccess(roles, groups);
+      const as = `${this.describeAccess(roles, groups)}${ends ? `, until ${ends.slice(0, 10)}` : ""}`;
       this.audit(p, "person.role", principalId, `Gave ${target.name} this access: ${as}`, `Gave someone this access: ${as}`);
+    });
+  }
+
+  private endDate(date: Date | null | undefined, name: string): string | null {
+    if (!date) return null;
+    if (!(date.getTime() > this.clock().getTime()))
+      throw new ContentFlurryError("CF-AUTH003", { name, reason: "the end date has to be today or later" });
+    return date.toISOString();
+  }
+
+  /**
+   * Stop someone for now, or open their account again with the roles they had. Pausing signs them
+   * out, so a stolen sign-in doesn't come back with them. Like other ways to stop trouble, pausing
+   * doesn't ask for a passkey; opening again gives access, so it does.
+   */
+  pausePerson(p: Principal, principalId: string, paused: boolean): void {
+    const action = paused ? "pause someone's access" : "open someone's access again";
+    if (paused) this.require(p, "principals:manage", action);
+    else this.requireConfirmed(p, "principals:manage", action);
+    const target = this.userRow(principalId);
+    this.guardOwner(p, target, target.name);
+    const stop = (reason: string) => new ContentFlurryError("CF-AUTH003", { name: target.name, reason });
+    if (principalId === p.id) throw stop("you can't pause yourself");
+    if (target.role === "owner") throw stop("a site always needs its owner");
+    this.tx(() => {
+      this.db.prepare("UPDATE principals SET paused_at = ? WHERE id = ?").run(paused ? this.now() : null, principalId);
+      if (paused) this.db.prepare("DELETE FROM sessions WHERE principal_id = ?").run(principalId);
+      this.audit(
+        p,
+        "person.pause",
+        principalId,
+        paused ? `Paused ${target.name}'s access` : `Opened ${target.name}'s access again`,
+        paused ? "Paused someone's access" : "Opened someone's access again",
+      );
     });
   }
 
@@ -1912,11 +2022,11 @@ export class Broker {
       throw new ContentFlurryError("CF-AUTH001", { principal: p.name, action, permission: "a person's account" });
     const row = this.db
       .prepare(
-        `SELECT id, name, created_at, removed_at FROM principals WHERE id = ? AND kind = 'user'
+        `SELECT id, name, created_at, removed_at, ends_at, paused_at FROM principals WHERE id = ? AND kind = 'user'
          AND id NOT IN (SELECT principal_id FROM erasures)`,
       )
       .get(id) as
-      | { id: string; name: string; created_at: string; removed_at: string | null }
+      | { id: string; name: string; created_at: string; removed_at: string | null; ends_at: string | null; paused_at: string | null }
       | undefined;
     if (!row) throw new ContentFlurryError("CF-DOC001", { what: "person", id });
     return { ...row, role: this.rolesOf(id)[0] ?? null };
@@ -1940,7 +2050,7 @@ export class Broker {
     );
     const data: PersonExport = {
       exportedAt: this.now(),
-      account: { id: row.id, name: row.name, roles: this.rolesHeldBy(id).map((r) => this.roleLabel(r)), groups: this.groupsOf(id).map((g) => g.name), createdAt: row.created_at, removedAt: row.removed_at },
+      account: { id: row.id, name: row.name, roles: this.rolesHeldBy(id).map((r) => this.roleLabel(r)), groups: this.groupsOf(id).map((g) => g.name), createdAt: row.created_at, removedAt: row.removed_at, endsAt: row.ends_at, pausedAt: row.paused_at },
       passkeys: all<{ name: string; created_at: string; last_used_at: string | null }>(
         "SELECT name, created_at, last_used_at FROM passkeys WHERE principal_id = ? ORDER BY created_at",
         id,
@@ -2120,6 +2230,12 @@ export class Broker {
   }
 
   private insertSession(principalId: string, device: string): string {
+    const stopped = this.stoppedPerson(principalId);
+    if (stopped)
+      throw new ContentFlurryError("CF-AUTH012", {
+        name: this.principal({ id: principalId, kind: "user", name: "" }).name,
+        reason: stopped === "paused" ? "their access is paused" : "their access has ended",
+      });
     const token = randomBytes(32).toString("base64url");
     const now = this.now();
     const expires = new Date(Date.parse(now) + sessionDays * 86_400_000).toISOString();
@@ -2133,11 +2249,14 @@ export class Broker {
 
   private inviteRow(token: string) {
     if (!token) return undefined;
-    return this.db
-      .prepare("SELECT id, principal_id, name, roles, group_ids, created_by FROM invites WHERE id = ? AND used_at IS NULL AND expires_at > ?")
+    const row = this.db
+      .prepare("SELECT id, principal_id, name, roles, group_ids, created_by, access_ends_at FROM invites WHERE id = ? AND used_at IS NULL AND expires_at > ?")
       .get(hashToken(token), this.now()) as
-      | { id: string; principal_id: string | null; name: string; roles: string; group_ids: string; created_by: string }
+      | { id: string; principal_id: string | null; name: string; roles: string; group_ids: string; created_by: string; access_ends_at: string | null }
       | undefined;
+    // A link gives what its maker could give, so it ends with their access. Otherwise someone who got
+    // into an admin's account could leave links behind that still work after it's closed.
+    return row && this.holds(this.knownPerson(row.created_by), "principals:manage") ? row : undefined;
   }
 
   private userRow(id: string): { id: string; name: string; role: string | null } {
@@ -2740,6 +2859,7 @@ export class Broker {
             name: "",
             ...this.withRoles("role" in who ? [who.role] : (group?.roles ?? [])),
           };
+    const stopped = subject?.kind === "user" ? this.stoppedPerson(subject.id) : null;
     const row = this.row(itemId);
     const doc = this.load(itemId, "head");
     const mine = owns(them, row);
@@ -2767,7 +2887,7 @@ export class Broker {
     const edits = write.allowed ? access.edit : [];
     return {
       who: subject
-        ? { name: subject.name, kind: subject.kind, roles: subject.roles }
+        ? { name: subject.name, kind: subject.kind, roles: subject.roles, ...(stopped ? { stopped } : {}) }
         : { name: "", kind: "user", roles: [...(them.roles ?? [])], ...(group ? { group: group.name } : {}) },
       item: {
         id: row.id,
@@ -2900,7 +3020,8 @@ export class Broker {
     if (!types.length) return { docs: [], total: 0 };
     const people = this.db.prepare("SELECT id FROM principals WHERE kind = 'user' AND removed_at IS NULL").all() as { id: string }[];
     const cannot = people.flatMap(({ id }) => {
-      const them = this.principal({ id, kind: "user", name: "" });
+      // Their roles, even while they're paused: what they left waiting still needs a look.
+      const them: Principal = { id, kind: "user", name: "", ...this.withRoles(this.rolesOf(id)) };
       const own = { created_by: id };
       return types
         .filter((t) => this.holds(them, `content:write:${t}`, own) && !this.holds(them, `content:publish:${t}`, own))
