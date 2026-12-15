@@ -66,6 +66,7 @@ import {
   timeZones,
   toProblem,
   toZoned,
+  trashDays,
   unjoinedDays,
   type Webhook,
   type WebhookEvent,
@@ -370,6 +371,15 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     href: "/admin/members",
     blurb: "People with an account on your public site.",
   };
+  const trashPage = {
+    label: "Trash",
+    href: "/admin/trash",
+    blurb: `Bring back what was deleted in the last ${trashDays} days.`,
+  };
+  const deletes = () => {
+    const p = signedIn.getStore();
+    return !p || Object.keys(broker.types).some((type) => broker.may(p, "delete", { type }));
+  };
   const areas = (): Area[] =>
     manages()
       ? allAreas()
@@ -402,6 +412,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           href: "/admin/content/navigation",
           blurb: "The links in your site's header and footer.",
         },
+        ...(deletes() ? [trashPage] : []),
       ],
     },
     {
@@ -1483,7 +1494,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         html`<h1>${ask}?</h1>
           <section class="card stack">
             <ul>${docs.map((d) => html`<li>${String(d.data.title ?? d.data.name ?? "(untitled)")}</li>`)}</ul>
-            ${action === "trash" ? html`<p class="muted">Items in the trash can be brought back.</p>` : ""}
+            ${action === "trash" ? html`<p class="muted">You can bring them back from the trash for ${trashDays} days.</p>` : ""}
             ${target ? html`<p class="muted">${organizeNote}</p>` : ""}
             <form method="post" action="/admin/bulk/${type}" class="inline">
               ${hidden(c)}<input type="hidden" name="action" value="${chosen}" />${target ? html`<input type="hidden" name="to_${field}" value="${target.id}" />` : ""}<input type="hidden" name="confirm" value="yes" /><input type="hidden" name="view" value="${view.toString()}" />
@@ -1875,6 +1886,127 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   action("/admin/restore/:id/:version", "restored", (id, c) =>
     broker.restoreVersion(me(), id, c.req.param("version") as string),
   );
+  app.get("/admin/trash", (c) => {
+    try {
+      const all = broker.trashed(me());
+      const types = [...new Set(all.map((item) => item.type))].sort((a, b) =>
+        plural(a).localeCompare(plural(b)),
+      );
+      const type = types.find((t) => t === c.req.query("type")) ?? "";
+      const found = type ? all.filter((item) => item.type === type) : all;
+      const step = 50;
+      const shown = Math.max(Number.parseInt(c.req.query("shown") ?? "", 10) || step, step);
+      const items = found.slice(0, shown);
+      const left = (iso: string) => {
+        const days = Math.ceil((Date.parse(iso) - Date.now()) / 86_400_000);
+        return days > 1 ? `${days} days left` : "Goes today";
+      };
+      return page(
+        c,
+        "Trash",
+        html`<div class="page-head"><div><h1>Trash</h1>
+            <p class="lede">What you delete stays here for ${trashDays} days, then it's deleted forever. Bringing something back makes it a draft, so you choose when it goes live again.</p></div></div>
+          ${
+            types.length > 1
+              ? html`<nav class="chips" aria-label="Show"><a href="/admin/trash" ${type ? "" : html`aria-current="true"`}>All <b>${all.length}</b></a>${types.map(
+                  (t) =>
+                    html`<a href="/admin/trash?type=${t}" ${t === type ? html`aria-current="true"` : ""}>${plural(t)} <b>${all.filter((item) => item.type === t).length}</b></a>`,
+                )}</nav>`
+              : ""
+          }
+          ${
+            items.length
+              ? html`<form method="post" action="/admin/trash" class="card flush">${hidden(c)}
+                  <table class="table selectable trash-table">
+                    <thead><tr><th class="pick"><label><input type="checkbox" data-select-all /> <span>Select all ${items.length} shown</span></label></th><th>Title</th><th>Kind</th><th>Deleted</th><th>Time left</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
+                    <tbody>${items.map(
+                      (item, i) => html`<tr id="n${i + 1}">
+                        <td class="pick"><input type="checkbox" name="ids" value="${item.id}" aria-label="Select ${item.title || "(untitled)"}" /></td>
+                        <td class="title"><strong>${item.title || "(untitled)"}</strong>${item.wasLive ? html` <span class="muted">Was live</span>` : ""}</td>
+                        <td class="kind">${singular(item.type)}</td><td>${localTime(item.deletedAt)}</td><td>${left(item.goesAt)}</td>
+                        <td class="trash-do"><button name="restore" value="${item.id}" aria-label="Restore ${item.title || "(untitled)"}">Restore</button>
+                          <button class="danger" name="forever" value="${item.id}" aria-label="Delete ${item.title || "(untitled)"} forever">Delete forever</button></td></tr>`,
+                    )}</tbody>
+                  </table>
+                  <div class="bulk"><span>With selected</span>
+                    <button name="restore" value="selected">Restore</button>
+                    <button class="danger" name="forever" value="selected">Delete forever</button>
+                    <span class="muted" role="status">${found.length === 1 ? "1 item" : `${found.length} items`}${items.length < found.length ? `, showing ${items.length}` : ""}</span></div></form>`
+              : html`<section class="card empty"><p><strong>The trash is empty.</strong></p><p class="muted">When you delete a page, post or anything else, you can bring it back from here.</p></section>`
+          }
+          ${
+            items.length < found.length
+              ? html`<p class="pager"><a class="button" href="/admin/trash?${new URLSearchParams({ ...(type ? { type } : {}), shown: String(shown + step) }).toString()}#n${items.length + 1}">Load ${Math.min(step, found.length - items.length)} more</a></p>`
+              : ""
+          }`,
+      );
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+  app.post("/admin/trash", (c) => {
+    const body = formData(c);
+    const verb = body.restore ? "restore" : "forever";
+    const one = String(body[verb] ?? "");
+    const wanted = new Set(one === "selected" ? [body.ids ?? []].flat().map(String) : [one]);
+    try {
+      const items = broker.trashed(me()).filter((item) => wanted.has(item.id));
+      const [first] = items;
+      if (!first) return c.redirect("/admin/trash", 303);
+      const back = html`<p class="crumb"><a href="/admin/trash">← Trash</a></p>`;
+      if (verb === "restore") {
+        const notes: string[] = [];
+        let done = 0;
+        for (const item of items) {
+          const name = item.title || "(untitled)";
+          try {
+            const { slug, moved } = broker.untrash(me(), item.id);
+            done++;
+            if (moved)
+              notes.push(
+                `${name}: its old address is in use, so it now has “${slug}”. You can change it.`,
+              );
+          } catch (err) {
+            if (!isContentFlurryError(err)) throw err;
+            notes.push(`${name} wasn't brought back. ${err.message} ${err.fix}`);
+          }
+        }
+        if (!notes.length)
+          return c.redirect(
+            items.length === 1 && broker.may(me(), "write", { id: first.id })
+              ? `/admin/edit/${first.id}?done=untrashed`
+              : "/admin/trash?done=untrashed",
+            303,
+          );
+        return page(
+          c,
+          "Trash",
+          html`${back}<h1>${done === 1 ? "1 item is back as a draft" : `${done} items are back as drafts`}</h1>
+            <section class="card"><p>Good to know:</p><ul>${notes.map((n) => html`<li>${n}</li>`)}</ul></section>`,
+        );
+      }
+      if (body.confirm !== "yes") {
+        const what = items.length === 1 ? "this" : `these ${items.length} items`;
+        return page(
+          c,
+          "Delete forever",
+          html`${back}<h1>Delete ${what} forever?</h1>
+            <section class="card"><ul>${items.map((item) => html`<li>${item.title || "(untitled)"} <span class="muted">${singular(item.type)}</span></li>`)}</ul>
+              <p>Every version goes too, and this can't be undone. Images stay in your library. Backups made before now still have ${items.length === 1 ? "it" : "them"} until they're cleared out.</p>
+              <form method="post" action="/admin/trash">${hidden(c)}<input type="hidden" name="confirm" value="yes" /><input type="hidden" name="forever" value="selected" />
+                ${items.map((item) => html`<input type="hidden" name="ids" value="${item.id}" />`)}
+                <div class="actions"><button class="danger">Delete forever</button><a class="button quiet" href="/admin/trash">Cancel</a></div></form></section>`,
+        );
+      }
+      broker.purge(
+        me(),
+        items.map((item) => item.id),
+      );
+      return c.redirect("/admin/trash?done=purged", 303);
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
   app.post("/admin/trash/:id", (c) => {
     try {
       const doc = broker.get(me(), c.req.param("id"), { draft: true });
@@ -5807,7 +5939,7 @@ ${accessPreview("What they'll be able to do", start)}
                 }
                 ${doc.draftVersionId && doc.publishedVersionId ? button(c, `/admin/discard/${doc.id}`, "Discard changes", "", "Throw away the changes you haven't published? The live page stays as it is.") : ""}
                 ${doc.publishedVersionId && broker.may(me(), "publish", doc) ? button(c, `/admin/unpublish/${doc.id}`, "Unpublish") : ""}
-                ${broker.may(me(), "delete", doc) ? button(c, `/admin/trash/${doc.id}`, "Move to trash", "danger", "Move this to the trash? It comes off the site, and you can restore it from the trash.") : ""}
+                ${broker.may(me(), "delete", doc) ? button(c, `/admin/trash/${doc.id}`, "Move to trash", "danger", "Move this to the trash? It comes off the site. You can bring it back from Content, Trash for 30 days.") : ""}
               </div>
               ${manages() ? html`<p><a href="/admin/access?item=${doc.id}">Check who can work on this</a></p>` : ""}
               <details class="history-group"><summary>History (${history.length})</summary>
@@ -5979,7 +6111,7 @@ ${accessPreview("What they'll be able to do", start)}
                   ${manages() ? html`<a class="button" href="/admin/access?item=${doc.id}">Check who can work on this</a>` : ""}
                   ${doc.draftVersionId && doc.publishedVersionId ? act(`/admin/discard/${doc.id}`, "Discard unpublished changes", "", "Throw away the changes you haven't published? The live page stays as it is.") : ""}
                   ${doc.publishedVersionId && mayPublish ? act(`/admin/unpublish/${doc.id}`, "Unpublish") : ""}
-                  ${broker.may(me(), "delete", { id: doc.id }) ? act(`/admin/trash/${doc.id}`, "Move to trash", "danger", "Move this to the trash? It comes off the site, and you can restore it from the trash.") : ""}
+                  ${broker.may(me(), "delete", { id: doc.id }) ? act(`/admin/trash/${doc.id}`, "Move to trash", "danger", "Move this to the trash? It comes off the site. You can bring it back from Content, Trash for 30 days.") : ""}
                 </div>`,
               )}
               ${section(

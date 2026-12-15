@@ -80,6 +80,7 @@ export type {
   ReviewedPerson,
   Schedule,
   ThemeVersion,
+  TrashedItem,
   VersionInfo,
 } from "./data/broker.ts";
 export {
@@ -89,6 +90,7 @@ export {
   prefixProblem,
   sessionDays,
   sniffImage,
+  trashDays,
   uuidv7,
 } from "./data/broker.ts";
 export { openDatabase } from "./data/database.ts";
