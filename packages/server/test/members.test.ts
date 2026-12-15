@@ -160,6 +160,22 @@ describe("signing in", () => {
     expect(v.cookies.has("cf_member_code")).toBe(false);
   });
 
+  it("sends redirects that nothing on the way may keep, or a guest's would loop a member", async () => {
+    const guest = await new Visitor().get("/account");
+    expect(guest.headers.get("location")).toBe("/account/sign-in?next=%2Faccount");
+    const v = new Visitor();
+    await v.signIn();
+    const member = await v.get("/account/sign-in?next=%2Faccount");
+    expect(member.headers.get("location")).toBe("/account");
+    const link = new URL(createLoginLink(site.secret, origin));
+    const admin = await new Visitor().get(link.pathname + link.search);
+    for (const res of [guest, member, admin]) {
+      expect(res.status).toBeLessThan(400);
+      expect(res.status).toBeGreaterThanOrEqual(300);
+      expect(res.headers.get("cache-control")).toBe("no-store");
+    }
+  });
+
   it("only works in the browser that asked, and never over a form from another site", async () => {
     const v = new Visitor();
     await v.post("/account/code", { email: sam });
