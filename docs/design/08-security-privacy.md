@@ -33,7 +33,7 @@
 | Owner | Everything, including transferring ownership and deleting the site |
 | Admin | Everything except ownership transfer |
 | Editor | Write, publish and delete any content; manage media, navigation, categories |
-| Author | Write and publish own content; upload media |
+| Author | Write and publish own content, and what is shared with them; delete own content; upload media |
 | Contributor | Write own drafts; can't publish |
 | Viewer | Read drafts and previews (for clients and reviewers) |
 

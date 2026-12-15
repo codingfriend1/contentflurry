@@ -2051,6 +2051,15 @@ export class Broker {
     });
   }
 
+  /**
+   * Whether `p` may do this to an item, so a page can leave out what would be refused. Give a type
+   * for an item that isn't saved yet. The action itself checks again.
+   */
+  may(p: Principal, verb: "publish" | "delete", item: { id: string } | { type: string }): boolean {
+    const row = "id" in item ? this.row(item.id) : { type: item.type, created_by: p.id };
+    return this.holds(p, `content:${verb}:${row.type}`, row);
+  }
+
   /** Sharing is for people, and for whoever the item belongs to: a share can't be passed on. */
   private mayShare(p: Principal, row: { type: string; created_by: string }): boolean {
     return (

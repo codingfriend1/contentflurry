@@ -2603,7 +2603,8 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       ? "all"
       : perms.includes(`content:${verb}:own`) || perms.includes(`content:${verb}:${type}.own`)
         ? "own"
-        : perms.includes(`content:${verb}:${type}.shared`)
+        : perms.includes(`content:${verb}:shared`) ||
+            perms.includes(`content:${verb}:${type}.shared`)
           ? "shared"
           : "";
   const describeRole = (perms: readonly string[]) => {
@@ -3063,7 +3064,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           <div class="actions ${split ? "card form-actions" : ""}" ${type === "design" && !Object.keys(settings).length ? "hidden" : ""}>
             ${type === "design" && options.site ? html`<button formaction="/admin/design/preview" formmethod="get" formtarget="design-preview" formnovalidate class="apply">Preview changes</button>` : ""}
             <button name="_then" value="save">Save draft</button>
-            <button name="_then" value="publish" class="primary">Save and publish</button>
+            ${broker.may(me(), "publish", doc ? { id: doc.id } : { type }) ? html`<button name="_then" value="publish" class="primary">Save and publish</button>` : ""}
             ${type === "design" ? html`<button name="_reset" value="1" formnovalidate class="quiet" data-confirm="Go back to this theme's default settings? You can still restore the old ones from the history." data-confirm-action="Reset to defaults">Reset to defaults</button>` : ""}
           </div>
         </form>
@@ -3074,12 +3075,12 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
             ? html`<aside class="card status-panel">
               <h2>Publishing</h2>
               <div class="stack">
-                ${doc.draftVersionId ? button(c, `/admin/publish/${doc.id}`, "Publish draft", "primary") : ""}
+                ${doc.draftVersionId && broker.may(me(), "publish", doc) ? button(c, `/admin/publish/${doc.id}`, "Publish draft", "primary") : ""}
                 ${
                   schedule
                     ? html`<p>Publishes on its own at <strong>${localTime(schedule.publishAt)}</strong>, including your save from <strong>${localTime(history.find((v) => v.id === schedule.versionId)?.createdAt ?? schedule.publishAt)}</strong>. Saving again updates what goes live. If Claude changes it, the schedule is cancelled.</p>
-                      ${button(c, `/admin/unschedule/${doc.id}`, "Cancel scheduled publish")}`
-                    : doc.draftVersionId
+                      ${broker.may(me(), "publish", doc) ? button(c, `/admin/unschedule/${doc.id}`, "Cancel scheduled publish") : ""}`
+                    : doc.draftVersionId && broker.may(me(), "publish", doc)
                       ? html`<form method="post" action="/admin/schedule/${doc.id}" class="schedule">
                           ${hidden(c)}
                           <label>Publish later <input type="datetime-local" name="publish_at" required /></label>
@@ -3088,8 +3089,8 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
                       : ""
                 }
                 ${doc.draftVersionId && doc.publishedVersionId ? button(c, `/admin/discard/${doc.id}`, "Discard changes", "", "Throw away the changes you haven't published? The live page stays as it is.") : ""}
-                ${doc.publishedVersionId ? button(c, `/admin/unpublish/${doc.id}`, "Unpublish") : ""}
-                ${button(c, `/admin/trash/${doc.id}`, "Move to trash", "danger", "Move this to the trash? It comes off the site, and you can restore it from the trash.")}
+                ${doc.publishedVersionId && broker.may(me(), "publish", doc) ? button(c, `/admin/unpublish/${doc.id}`, "Unpublish") : ""}
+                ${broker.may(me(), "delete", doc) ? button(c, `/admin/trash/${doc.id}`, "Move to trash", "danger", "Move this to the trash? It comes off the site, and you can restore it from the trash.") : ""}
               </div>
               <details class="history-group"><summary>History (${history.length})</summary>
               <ol class="history">
@@ -3127,6 +3128,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   ): Html {
     const { history, schedule, live, previewUrl, back } = ctx;
     const sharing = shareField(type, doc);
+    const mayPublish = broker.may(me(), "publish", doc ? { id: doc.id } : { type });
     const fields = Object.entries(def.fields);
     const value = (n: string) => doc?.data[n];
     const titleName = def.title ?? (def.fields.title ? "title" : def.fields.name ? "name" : null);
@@ -3220,25 +3222,29 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
                     : "Live. Everything saved is on the site."
                   : "Draft. Not on the site yet."
           }${doc ? html` <span class="muted">Last saved ${when(doc.updatedAt)} by ${who(history.find((v) => v.current)?.createdBy ?? doc.createdBy)}.</span>` : ""}</p>
-          <button name="_then" value="publish" class="primary big">${doc?.publishedVersionId ? "Save and update the live page" : "Save and publish now"}</button>`,
+          ${mayPublish ? html`<button name="_then" value="publish" class="primary big">${doc?.publishedVersionId ? "Save and update the live page" : "Save and publish now"}</button>` : html`<p class="muted">Your role can't publish this. Save your draft, and someone who can publish will take it from there.</p>`}`,
         )}
         ${dateFields.length ? section("Publish date", dateFields.map(field)) : ""}
         ${
           doc
-            ? html`${section(
-                "Publish later",
-                schedule
-                  ? act(`/admin/unschedule/${doc.id}`, "Cancel scheduled publish")
-                  : doc.draftVersionId
-                    ? html`<div class="schedule-row"><label>Date and time <input type="datetime-local" name="publish_at" /></label>${act(`/admin/schedule/${doc.id}`, "Schedule")}</div>`
-                    : html`<p class="muted">Save a change first, then you can schedule it.</p>`,
-              )}
+            ? html`${
+                mayPublish
+                  ? section(
+                      "Publish later",
+                      schedule
+                        ? act(`/admin/unschedule/${doc.id}`, "Cancel scheduled publish")
+                        : doc.draftVersionId
+                          ? html`<div class="schedule-row"><label>Date and time <input type="datetime-local" name="publish_at" /></label>${act(`/admin/schedule/${doc.id}`, "Schedule")}</div>`
+                          : html`<p class="muted">Save a change first, then you can schedule it.</p>`,
+                    )
+                  : ""
+              }
               ${section(
                 "More",
                 html`<div class="stack">
                   ${doc.draftVersionId && doc.publishedVersionId ? act(`/admin/discard/${doc.id}`, "Discard unpublished changes", "", "Throw away the changes you haven't published? The live page stays as it is.") : ""}
-                  ${doc.publishedVersionId ? act(`/admin/unpublish/${doc.id}`, "Unpublish") : ""}
-                  ${act(`/admin/trash/${doc.id}`, "Move to trash", "danger", "Move this to the trash? It comes off the site, and you can restore it from the trash.")}
+                  ${doc.publishedVersionId && mayPublish ? act(`/admin/unpublish/${doc.id}`, "Unpublish") : ""}
+                  ${broker.may(me(), "delete", { id: doc.id }) ? act(`/admin/trash/${doc.id}`, "Move to trash", "danger", "Move this to the trash? It comes off the site, and you can restore it from the trash.") : ""}
                 </div>`,
               )}
               ${section(
@@ -3266,7 +3272,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     const people = broker.sharing(me(), doc ? { id: doc.id } : { type });
     if (!people) return "";
     if (!people.length)
-      return html`<div class="field"><span class="label">Shared with</span><small class="muted">Nobody to share with yet: no one's role lets them open items shared with them. ${manages() ? html`Choose <strong>Shared with them</strong> in <a href="/admin/roles">Roles</a> to change that.` : "The site owner can change that."}</small></div>`;
+      return html`<div class="field"><span class="label">Shared with</span><small class="muted">Nobody to share with yet. Authors, contributors, and people whose role says <strong>Shared with them</strong> will show up here. ${manages() ? html`<a href="/admin/people">Invite someone</a>` : ""}</small></div>`;
     const words: Record<string, string> = {
       readDrafts: "see",
       write: "edit",
@@ -3823,8 +3829,10 @@ function readMenu(body: Record<string, string | string[] | File>): MenuItem[] {
 const roleHelp: Record<string, string> = {
   admin: "Everything, including people, plugins, Claude's permissions, settings and backups.",
   editor: "Write, publish and delete anything, and manage images and redirects.",
-  author: "Write, publish and delete their own posts and pages, and add images.",
-  contributor: "Write drafts of their own for someone else to publish.",
+  author:
+    "Write, publish and delete their own posts and pages, edit and publish ones shared with them, and add images.",
+  contributor:
+    "Write drafts of their own, and edit ones shared with them, for someone else to publish.",
   viewer: "Read everything, drafts included, without changing anything.",
 };
 
