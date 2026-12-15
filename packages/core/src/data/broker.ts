@@ -342,6 +342,14 @@ export class Broker {
     this.clock = options.clock ?? (() => new Date());
     const indexed = this.db.prepare("SELECT count(*) AS n FROM search").get() as { n: number };
     if (indexed.n === 0) this.indexAll();
+    // The types a site starts with work the usual way; only ones added later need a choice.
+    const chosen = this.db.prepare("SELECT count(*) AS n FROM type_access").get() as { n: number };
+    if (chosen.n === 0) {
+      const add = this.db.prepare("INSERT OR IGNORE INTO type_access (type, choice, decided_at) VALUES (?, 'usual', ?)");
+      this.tx(() => {
+        for (const type of this.roleTypes()) add.run(type, this.now());
+      });
+    }
   }
 
   /** Called after a change to live content commits, with the cache tags it invalidates. */
@@ -786,13 +794,19 @@ export class Broker {
       )
       .all(m.id) as { id: string; type: string; pub: string | null; vid: string; data: string }[];
     const seen = new Map<string, { id: string; type: string; title: string; live: boolean }>();
+    const open = new Map<string, boolean>();
+    // Still counted when it's a kind of content they don't work with, so "not used" stays true.
+    const visible = (type: string) => {
+      if (!open.has(type)) open.set(type, this.holds(p, `content:readDrafts:${type}`));
+      return open.get(type);
+    };
     for (const r of rows) {
       const data = JSON.parse(r.data) as Data;
       const prev = seen.get(r.id);
       seen.set(r.id, {
         id: r.id,
         type: r.type,
-        title: String(data.title ?? data.name ?? r.id),
+        title: visible(r.type) ? String(data.title ?? data.name ?? r.id) : `A ${r.type} you can't open`,
         live: (prev?.live ?? false) || r.pub === r.vid,
       });
     }
@@ -988,6 +1002,61 @@ export class Broker {
     return Object.entries(this.types)
       .filter(([t, def]) => def.kind === "collection" && !this.privateTypes.has(t))
       .map(([t]) => t);
+  }
+
+  /** Who works with each kind of content. `new` ones are closed to everyone but the owner and admins. */
+  typeAccess(p: Principal): { type: string; choice: "usual" | "chosen" | "new"; agents: boolean }[] {
+    this.require(p, "principals:manage", "see who can work with each kind of content");
+    return this.roleTypes().map((type) => {
+      const row = this.typeChoice(type);
+      return { type, choice: row?.choice ?? "new", agents: Boolean(row?.agents) };
+    });
+  }
+
+  /**
+   * Choose who works with a kind of content: everyone whose role covers it (`usual`), or only the
+   * owner, admins and roles that name it (`chosen`), with or without AI agents.
+   */
+  setTypeAccess(p: Principal, type: string, choice: "usual" | "chosen", agents = true): void {
+    this.require(p, "roles:manage", "choose who can work with each kind of content");
+    if (!this.roleTypes().includes(type))
+      throw new ContentFlurryError("CF-DOC005", { type, known: this.roleTypes().join(", ") });
+    const claude = choice === "usual" || agents;
+    this.tx(() => {
+      this.db
+        .prepare(
+          `INSERT INTO type_access (type, choice, agents, decided_at) VALUES (?, ?, ?, ?)
+           ON CONFLICT (type) DO UPDATE SET choice = excluded.choice, agents = excluded.agents, decided_at = excluded.decided_at`,
+        )
+        .run(type, choice, claude ? 1 : 0, this.now());
+      this.audit(
+        p,
+        "type.access",
+        type,
+        choice === "usual"
+          ? `The usual roles can work with ${type}`
+          : `Only chosen roles can work with ${type}${claude ? ", and Claude can draft" : ""}`,
+      );
+    });
+  }
+
+  private typeChoice(type: string): { choice: "usual" | "chosen"; agents: number } | undefined {
+    return this.db.prepare("SELECT choice, agents FROM type_access WHERE type = ?").get(type) as
+      | { choice: "usual" | "chosen"; agents: number }
+      | undefined;
+  }
+
+  /** Whether only permissions that name this type reach it, for `p`. What's live stays readable. */
+  private namedOnly(p: Principal, permission: Permission): boolean {
+    const [area, verb, type] = permission.split(":");
+    // The site itself renders previews and publishes on schedule.
+    if (p.kind === "system" || area !== "content" || verb === "read" || !type || !this.roleTypes().includes(type)) return false;
+    const row = this.typeChoice(type);
+    return !row || (row.choice === "chosen" && !(p.kind === "agent" && row.agents));
+  }
+
+  private decide(p: Principal, permission: Permission, isOwner = false, isShared = false): Decision {
+    return decide(p, permission, isOwner, isShared, this.namedOnly(p, permission));
   }
 
   /** The roles the owner made, with how many people hold each. */
@@ -2028,7 +2097,7 @@ export class Broker {
         const them = this.principal({ id: person.id, kind: "user", name: person.name });
         const verbs = ["readDrafts", "write", "publish", "delete"].filter((verb) => {
           const wanted = `content:${verb}:${row.type}`;
-          return !can(them, wanted) && can(them, wanted, false, true);
+          return !this.decide(them, wanted).allowed && this.decide(them, wanted, false, true).allowed;
         });
         return { ...person, shared: shared.has(person.id), can: verbs };
       })
@@ -2073,7 +2142,7 @@ export class Broker {
    * Whether `p` may do this to an item, so a page can leave out what would be refused. Give a type
    * for an item that isn't saved yet. The action itself checks again.
    */
-  may(p: Principal, verb: "publish" | "delete", item: { id: string } | { type: string }): boolean {
+  may(p: Principal, verb: "readDrafts" | "write" | "publish" | "delete", item: { id: string } | { type: string }): boolean {
     const row = "id" in item ? this.row(item.id) : { type: item.type, created_by: p.id };
     return this.holds(p, `content:${verb}:${row.type}`, row);
   }
@@ -2116,7 +2185,7 @@ export class Broker {
     const checks = (["read", "readDrafts", "write", "publish", "delete"] as const).map((verb) => {
       const permission = `content:${verb}:${row.type}`;
       const allowed = this.holds(them, permission, row);
-      return { verb, allowed, reach: privateForAgent ? (allowed ? "all" : "none") : decide(them, permission, mine, shared).reach };
+      return { verb, allowed, reach: privateForAgent ? (allowed ? "all" : "none") : this.decide(them, permission, mine, shared).reach };
     });
     const write = checks[2] as Decision;
     return {
@@ -2432,9 +2501,9 @@ export class Broker {
       p.kind === "agent" && area === "content" && target !== undefined && this.privateTypes.has(target);
     if (privateForAgent) return (p.grants ?? []).includes(`content:${verb}:${target}`);
     const own = doc?.created_by === p.id;
-    if (can(p, permission, own)) return true;
+    if (this.decide(p, permission, own).allowed) return true;
     // Only look for a share when it could matter.
-    return Boolean(doc?.id && can(p, permission, false, true) && this.isShared(doc.id, p.id));
+    return Boolean(doc?.id && this.decide(p, permission, false, true).allowed && this.isShared(doc.id, p.id));
   }
 
   private isShared(documentId: string, principalId: string): boolean {
@@ -2450,7 +2519,7 @@ export class Broker {
     const permission = `content:readDrafts:${type}`;
     if (this.holds(p, permission)) return { sql: "1 = 1", params: [] };
     if (this.types[type]?.kind === "singleton" || !this.holds(p, permission, { created_by: p.id })) return null;
-    return can(p, permission, false, true)
+    return this.decide(p, permission, false, true).allowed
       ? { sql: "(d.created_by = ? OR d.id IN (SELECT document_id FROM shares WHERE principal_id = ?))", params: [p.id, p.id] }
       : { sql: "d.created_by = ?", params: [p.id] };
   }
@@ -2465,6 +2534,9 @@ export class Broker {
   private require(p: Principal, permission: Permission, action: string, doc?: { id?: string; created_by: string }): void {
     if (!this.holds(p, permission, doc)) {
       this.recordSecurity({ action: "request.denied", principalId: p.id, target: permission, summary: `Not allowed to ${action}` });
+      const [area, , type] = permission.split(":");
+      if (area === "content" && type && this.roleTypes().includes(type) && !this.typeChoice(type))
+        throw new ContentFlurryError("CF-AUTH006", { principal: p.name, action, type });
       throw new ContentFlurryError("CF-AUTH001", { principal: p.name, action, permission });
     }
   }

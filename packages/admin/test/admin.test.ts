@@ -1257,3 +1257,35 @@ describe("check access", () => {
     expect(res.status).toBe(403);
   });
 });
+
+describe("a new kind of content", () => {
+  it("asks who can work with it, and applies the answer", async () => {
+    broker.types.recipe = {
+      kind: "collection",
+      title: "title",
+      fields: { title: { kind: "text", required: true } },
+    };
+    const token = broker.createInvite(ownerPrincipal, { name: "Ash", role: "editor" });
+    const { session } = broker.acceptInvite(token, { name: "Ash" });
+    const asAsh = async (path: string) => {
+      const res = await app.request(path, { headers: { cookie: `cf_session=${session}` } });
+      return { status: res.status, text: await res.text() };
+    };
+    expect((await get("/admin")).text).toContain("Recipes are a new kind of content.");
+    expect((await asAsh("/admin")).text).not.toContain("a new kind of content");
+    expect((await asAsh("/admin/area/content")).text).not.toContain("/admin/content/recipe");
+    expect((await asAsh("/admin/roles/type/recipe")).status).toBe(403);
+
+    expect((await get("/admin/roles/type/recipe")).text).toContain("Who can work with recipes?");
+    await post("/admin/roles/type/recipe", { choice: "usual" });
+    expect((await get("/admin")).text).not.toContain("a new kind of content");
+    expect((await asAsh("/admin/area/content")).text).toContain("/admin/content/recipe");
+
+    await post("/admin/roles/type/recipe", { choice: "chosen" });
+    expect((await get("/admin/roles")).text).toMatch(
+      /Recipes<\/strong>[^·]*· Only roles that name it</,
+    );
+    expect((await asAsh("/admin/content/recipe")).status).toBe(403);
+    delete broker.types.recipe;
+  });
+});

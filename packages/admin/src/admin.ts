@@ -249,6 +249,11 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     Object.entries(broker.types).filter(
       ([t, d]) => d.kind === "collection" && t !== "navigation" && !broker.isPrivateType(t),
     );
+  // The ones this person works with: a kind of content kept to chosen roles stays out of sight.
+  const workTypes = () => {
+    const p = signedIn.getStore();
+    return contentTypes().filter(([t]) => !p || broker.may(p, "readDrafts", { type: t }));
+  };
   // People who can't manage the site see only the areas they can use; the broker refuses the rest anyway.
   const adminOnly = new Set(["Plugins", "People", "Settings", "Site health"]);
   const areas = (): Area[] => allAreas().filter((a) => manages() || !adminOnly.has(a.label));
@@ -259,7 +264,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       href: "/admin/area/content",
       blurb: "Everything on your site, by kind.",
       pages: [
-        ...contentTypes().map(([t]) => ({
+        ...workTypes().map(([t]) => ({
           label: plural(t),
           href: `/admin/content/${t}`,
           blurb: "",
@@ -752,6 +757,10 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         html`<li><div><strong>You have no passkey yet.</strong> <span class="muted">Without one you need a new sign-in link each time.</span></div><a class="button" href="/admin/account">Add a passkey</a></li>`,
       );
     if (manages()) {
+      for (const { type } of broker.typeAccess(p).filter((t) => t.choice === "new"))
+        todo.push(
+          html`<li><div><strong>${plural(type)} are a new kind of content.</strong> <span class="muted">Only you and admins can work with them, until you choose who else can.</span></div><a class="button" href="/admin/roles/type/${type}">Choose</a></li>`,
+        );
       for (const err of options.pluginErrors ?? [])
         todo.push(
           html`<li><div><strong>A plugin couldn't load.</strong> <span class="muted">${err}</span></div><a class="button" href="/admin/plugins">Open plugins</a></li>`,
@@ -1080,7 +1089,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
 
   // The fields that group items, such as categories and tags, with what can be picked for each.
   const organizers = (type: string) => {
-    if (!can(me(), `content:write:${type}`, true, true)) return [];
+    if (!broker.may(me(), "write", { type })) return [];
     return Object.entries(broker.types[type]?.fields ?? {}).flatMap(([field, f]) => {
       if (f.kind !== "reference" || !f.many) return [];
       const options = broker.choices(me(), f.to).sort((a, b) => a.name.localeCompare(b.name));
@@ -1102,7 +1111,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       { baseVersionId: d.versionId, message: "Organized in bulk" },
     );
     if (!d.publishedVersionId) return false;
-    const mayPublish = can(me(), `content:publish:${d.type}`, d.createdBy === me().id, true);
+    const mayPublish = broker.may(me(), "publish", { id: d.id });
     if (d.draftVersionId || !mayPublish) return true;
     broker.publish(me(), d.id);
     return false;
@@ -1347,7 +1356,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   app.get("/admin/find.json", (c) => {
     const q = (c.req.query("q") ?? "").trim().slice(0, 100);
     const actions = contentTypes()
-      .filter(([t]) => can(me(), `content:write:${t}`, true))
+      .filter(([t]) => broker.may(me(), "write", { type: t }))
       .map(([t]) => ({
         label: `New ${singular(t)}`,
         url: `/admin/new/${t}`,
@@ -1374,7 +1383,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     const docs: { label: string; hint: string; url: string; group: string }[] = [];
     if (q)
       for (const [t, d] of contentTypes()) {
-        if (!can(me(), `content:read:${t}`)) continue;
+        if (!broker.may(me(), "readDrafts", { type: t })) continue;
         try {
           for (const doc of broker.browse(me(), t, { search: q, pageSize: 5 }).docs) {
             const title = String(doc.data[d.title ?? "title"] ?? doc.slug ?? label(t));
@@ -1521,7 +1530,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       "Claude",
       html`<h1>What Claude can do</h1>
         <section class="card">
-          <p>Claude can always read your content and write drafts. Drafts never change your live site. Claude can never delete anything.</p>
+          <p>Claude can read your content and write drafts, except for kinds of content you've kept from it in <a href="/admin/roles">Roles</a>. Drafts never change your live site. Claude can never delete anything.</p>
           <form method="post" action="/admin/claude">
             ${hidden(c)}
             <fieldset>
@@ -2749,6 +2758,21 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
               : html`<p class="muted">None yet.</p>`
           }
         </section>
+        <section class="card">
+          <h2>Who can work with each kind of content</h2>
+          <ul class="list">${broker.typeAccess(me()).map(
+            (t) => html`<li>
+              <div class="grow"><strong>${typeName(t.type)}</strong> <span class="muted">· ${
+                t.choice === "usual"
+                  ? "The usual roles"
+                  : t.choice === "new"
+                    ? "New: only you and admins, until you choose"
+                    : `Only roles that name it${t.agents ? ", and Claude can draft" : ""}`
+              }</span></div>
+              <a class="button" href="/admin/roles/type/${t.type}">${t.choice === "new" ? "Choose" : "Change"}</a>
+            </li>`,
+          )}</ul>
+        </section>
         <form method="post" action="/admin/roles/save" class="card role-form" id="role-form">
           ${hidden(c)}
           <h2>${editing ? `Change ${editing.name}` : "Make a role"}</h2>
@@ -2782,6 +2806,54 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           ${editing?.people ? html`<p class="muted">${editing.people} ${editing.people === 1 ? "person has" : "people have"} this role; changes apply to them straight away.</p>` : ""}
         </form>`,
     );
+  });
+
+  const typeName = (t: string) => roleTypes().find(([type]) => type === t)?.[1] ?? plural(t);
+
+  // Who can work with one kind of content. New ones stay closed until this is answered.
+  app.get("/admin/roles/type/:type", (c) => {
+    try {
+      const now = broker.typeAccess(me()).find((t) => t.type === c.req.param("type"));
+      if (!now) return c.notFound();
+      const name = typeName(now.type);
+      const lower = name.toLowerCase();
+      const naming = broker
+        .customRoles(me())
+        .filter((r) => verbs.some(([v]) => levelOf(r.permissions, v, now.type)));
+      return page(
+        c,
+        `Who can work with ${lower}?`,
+        html`<h1>Who can work with ${lower}?</h1>
+        <form method="post" action="/admin/roles/type/${now.type}" class="card type-access">
+          ${hidden(c)}
+          <label class="choice"><input type="radio" name="choice" value="usual" ${now.choice === "chosen" ? "" : "checked"} />
+            <span><strong>The usual roles</strong><span class="muted">Editors work with all ${lower}. Authors write and publish their own. Contributors draft their own, and viewers read drafts. Claude can draft.</span></span></label>
+          <label class="choice"><input type="radio" name="choice" value="chosen" ${now.choice === "chosen" ? "checked" : ""} />
+            <span><strong>Only roles I choose</strong><span class="muted">You and admins, plus the roles you've made that include ${lower}${naming.length ? `: ${naming.map((r) => r.name).join(", ")}` : ". None do yet"}.</span></span></label>
+          <label class="choice extra"><input type="checkbox" name="agents" value="1" ${now.choice === "chosen" && !now.agents ? "" : "checked"} />
+            <span><strong>Claude can draft ${lower}</strong><span class="muted">Drafts wait for someone to publish them.</span></span></label>
+          <p class="muted">This is about working with ${lower}. Anything published can still be seen by everyone who can see your site.</p>
+          <div class="actions"><button class="primary">Save</button><a class="button quiet" href="/admin/roles">Cancel</a></div>
+        </form>`,
+      );
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+
+  app.post("/admin/roles/type/:type", (c) => {
+    const body = formData(c);
+    try {
+      broker.setTypeAccess(
+        me(),
+        c.req.param("type"),
+        body.choice === "chosen" ? "chosen" : "usual",
+        body.agents === "1",
+      );
+      return c.redirect("/admin/roles?done=updated");
+    } catch (err) {
+      return fail(c, err);
+    }
   });
 
   app.post("/admin/roles/save", (c) => {
@@ -3845,7 +3917,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           return html`<div class="field"><span class="label">${field.label ?? label(name)}${field.required ? " *" : ""}</span>${
             field.many ? "" : html`<input type="hidden" name="${name}" value="" />`
           }<small class="muted">No ${what[0]} to pick from yet. ${
-            can(me(), `content:write:${field.to}`, true, true)
+            broker.may(me(), "write", { type: field.to })
               ? html`<a href="/admin/new/${field.to}">Add ${what[1]}</a>, then choose it here.`
               : "Someone who manages the site can add one."
           }</small></div>`;

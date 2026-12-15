@@ -45,6 +45,11 @@ export const errorCodes = {
     message: "{principal} is not allowed to {action}.",
     fix: "Ask the site owner for the `{permission}` permission, or use an account that has it.",
   },
+  "CF-AUTH006": {
+    message:
+      "{principal} can't {action} yet: “{type}” is a new kind of content, and nobody has chosen who can work with it.",
+    fix: "The owner or an admin chooses in the admin, on the Home page or under People → Roles. Then try again.",
+  },
   "CF-AUTH002": {
     message: "This link has expired or was already used.",
     fix: "Ask the site owner for a new link.",

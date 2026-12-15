@@ -223,4 +223,14 @@ export const migrations: readonly string[] = [
   ) WITHOUT ROWID;
   CREATE INDEX shares_principal ON shares (principal_id);
   `,
+  // Who works with each kind of content: people whose role covers any type ('usual'), or only the
+  // owner, admins and roles that name it ('chosen'). A type with no row is new and stays closed.
+  `
+  CREATE TABLE type_access (
+    type TEXT PRIMARY KEY,
+    choice TEXT NOT NULL,
+    agents INTEGER NOT NULL DEFAULT 1,
+    decided_at TEXT NOT NULL
+  ) WITHOUT ROWID;
+  `,
 ];
