@@ -34,6 +34,8 @@ export interface Site {
   pluginVersions: SitePlugins;
   /** The public address from CONTENTFLURRY_PUBLIC_URL or the config, if either is set. */
   publicUrl: string | undefined;
+  /** Stops the site's timers and closes its database, for hosts that start and stop sites. */
+  close(): void;
 }
 
 const previewCss = `.cf-preview-bar{position:sticky;top:0;z-index:2147483647;display:flex;gap:.75rem;justify-content:center;align-items:center;flex-wrap:wrap;padding:.5rem 1rem;background:#2f6f5e;color:#fff;font:14px/1.4 system-ui,sans-serif;text-align:center}.cf-preview-bar a{color:#fff;font-weight:600;text-decoration:underline}`;
@@ -76,6 +78,8 @@ export const desktopAgentId = "agent:claude-desktop";
 export interface SiteOptions {
   /** Render for `contentflurry export`: no search box, forms or plugin slots (see Renderer). */
   staticSite?: boolean;
+  /** Skip the automatic daily backup (for short-lived sites such as demo sandboxes). */
+  noBackups?: boolean;
 }
 
 export async function createSite(
@@ -99,8 +103,9 @@ export async function createSite(
       log.error("Plugin not loaded", { plugin: entry, error: message });
     }
   }
+  const db = openDatabase(join(dataDir, "site.db"));
   const broker = new Broker({
-    db: openDatabase(join(dataDir, "site.db")),
+    db,
     types: config.types,
     defaultLocale: config.site.defaultLocale,
     mediaDir: join(dataDir, "media"),
@@ -342,7 +347,7 @@ export async function createSite(
   };
   publishDue();
   // unref: the timer alone never keeps the process (or a test) running.
-  setInterval(publishDue, 30_000).unref();
+  const publishTimer = setInterval(publishDue, 30_000).unref();
 
   // A daily backup: checked hourly, and at start for a site that was off when one was due.
   const backupIfDue = () => {
@@ -355,8 +360,11 @@ export async function createSite(
       });
     }
   };
-  backupIfDue();
-  setInterval(backupIfDue, 3_600_000).unref();
+  let backupTimer: ReturnType<typeof setInterval> | undefined;
+  if (!options.noBackups) {
+    backupIfDue();
+    backupTimer = setInterval(backupIfDue, 3_600_000).unref();
+  }
 
   // Smaller copies of images that don't have them yet (older uploads and imports), in the background.
   if (!options.staticSite) {
@@ -371,7 +379,23 @@ export async function createSite(
       );
   }
 
-  return { app, broker, renderer, secret, dataDir, plugins, themes, pluginVersions, publicUrl };
+  const close = () => {
+    clearInterval(publishTimer);
+    if (backupTimer) clearInterval(backupTimer);
+    db.close();
+  };
+  return {
+    app,
+    broker,
+    renderer,
+    secret,
+    dataDir,
+    plugins,
+    themes,
+    pluginVersions,
+    publicUrl,
+    close,
+  };
 }
 
 const escapeHtml = (s: string) =>
