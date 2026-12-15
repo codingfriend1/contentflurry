@@ -6,10 +6,12 @@ import {
   type Doc,
   type Logger,
   type Principal,
+  parseThemeId,
   parseThemeOptions,
   type QueryOptions,
   resolveThemeOptions,
   type ThemeOption,
+  themeSettingsFor,
 } from "@contentflurry/core";
 import { routeParams } from "@contentflurry/schema";
 import { compileModule } from "./compile.ts";
@@ -39,6 +41,8 @@ export interface LoadedTheme {
   css: string;
   /** Settings the theme offers the owner, from its theme.json. */
   options: Record<string, ThemeOption>;
+  /** The theme's own name for keeping its settings apart (theme.json `id`, else "site"). */
+  id: string;
   /** Web fonts the theme ships in its `fonts/` folder, by file name. */
   fonts: Record<string, Buffer>;
 }
@@ -109,6 +113,7 @@ export function compileTheme(
   const modules: Record<string, string> = {};
   let css = "";
   const options = parseThemeOptions(sources["theme.json"]);
+  const id = parseThemeId(sources["theme.json"]);
   for (const [rel, text] of Object.entries(sources)) {
     if (!isThemeSource(rel)) continue;
     if (rel === "theme.json") continue;
@@ -121,7 +126,7 @@ export function compileTheme(
     "src/index.tsx",
   );
   modules["@contentflurry/theme-sdk"] = compileModule(readFileSync(sdkFile, "utf8"), "index.tsx");
-  return { modules, css, fonts, options };
+  return { modules, css, fonts, options, id };
 }
 
 /** Read and compile a theme folder. */
@@ -227,6 +232,11 @@ export class Renderer {
 
   get css(): string {
     return this.theme.css;
+  }
+
+  /** Which theme is live, for keeping its settings apart from other themes'. */
+  get themeId(): string {
+    return this.theme.id;
   }
 
   /** The settings the live theme offers the owner. */
@@ -441,7 +451,7 @@ export class Renderer {
       preview?.type === "design"
         ? preview
         : this.broker.query(renderPrincipal, "design", { limit: 1 })[0];
-    const options = resolveThemeOptions(theme.options, design?.data.options);
+    const options = resolveThemeOptions(theme.options, themeSettingsFor(design?.data, theme.id));
     const host = (name: string, args: unknown): unknown => {
       const a = (args ?? {}) as {
         type?: string;

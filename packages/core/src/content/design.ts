@@ -322,3 +322,37 @@ export function themeOptionVars(
   }
   return vars;
 }
+
+/**
+ * Which theme a theme.json belongs to, for keeping each theme's settings apart: its `id`, or
+ * "site" for a theme that doesn't name itself (such as a site's own theme).
+ */
+export function parseThemeId(json: string | undefined): string {
+  try {
+    const id = (JSON.parse(json ?? "") as { id?: unknown })?.id;
+    return typeof id === "string" && optionKey.test(id) ? id : "site";
+  } catch {
+    return "site";
+  }
+}
+
+/**
+ * The settings saved for one theme. Each theme keeps its own under `themeSettings`, so switching
+ * away and back restores them. Settings saved before that (one shared `options`) still apply until
+ * the owner saves this theme's settings.
+ */
+export function themeSettingsFor(design: Data | undefined, themeId: string): unknown {
+  const all = design?.themeSettings;
+  if (all && typeof all === "object" && !Array.isArray(all)) {
+    const mine = (all as Record<string, unknown>)[themeId];
+    if (mine && typeof mine === "object") return mine;
+    return {};
+  }
+  return design?.options;
+}
+
+/** The theme ids that have settings saved. */
+export function themesWithSettings(design: Data | undefined): string[] {
+  const all = design?.themeSettings;
+  return all && typeof all === "object" && !Array.isArray(all) ? Object.keys(all) : [];
+}

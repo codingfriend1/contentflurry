@@ -1,4 +1,10 @@
-import { type Broker, ContentFlurryError, type Logger, type Principal } from "@contentflurry/core";
+import {
+  type Broker,
+  ContentFlurryError,
+  type Logger,
+  type Principal,
+  parseThemeId,
+} from "@contentflurry/core";
 import {
   compileTheme,
   isThemeSource,
@@ -69,7 +75,7 @@ export class SiteThemes {
    * The themes the owner can switch to: the site's original first, then the built-in ones. The one
    * in use is marked; when the site runs a version Claude changed, none is.
    */
-  gallery(p: Principal): (Omit<GalleryEntry, "folder"> & { inUse: boolean })[] {
+  gallery(p: Principal): (Omit<GalleryEntry, "folder"> & { inUse: boolean; settingsId: string })[] {
     this.broker.themeVersions(p);
     const active = this.broker.activeTheme();
     const same = (folder: string) =>
@@ -77,13 +83,21 @@ export class SiteThemes {
         ? JSON.stringify(sortKeys(active.files)) ===
           JSON.stringify(sortKeys(readThemeSources(folder)))
         : false;
+    // A theme switched to from the gallery stays "in use" after ContentFlurry updates that theme.
+    const switched = (name: string) => active?.note === `Switched to ${name}`;
     return [
-      { id: "original", ...this.original, inUse: !active },
+      {
+        id: "original",
+        ...this.original,
+        inUse: !active,
+        settingsId: parseThemeId(readThemeSources(this.folder)["theme.json"]),
+      },
       ...this.entries.map(({ id, name, blurb, folder }) => ({
         id,
         name,
         blurb,
-        inUse: same(folder),
+        inUse: same(folder) || switched(name),
+        settingsId: parseThemeId(readThemeSources(folder)["theme.json"]),
       })),
     ];
   }
@@ -130,7 +144,7 @@ export class SiteThemes {
     const version = this.broker.activeTheme();
     if (version) {
       try {
-        return compileTheme(version.files, this.fonts);
+        return compileTheme(this.named(version), this.fonts);
       } catch (err) {
         this.log.error("Theme version could not be used; serving the original theme", {
           version: version.id,
@@ -139,6 +153,23 @@ export class SiteThemes {
       }
     }
     return compileTheme(readThemeSources(this.folder), this.fonts);
+  }
+
+  /**
+   * A version's files, with its theme.json naming the gallery theme it came from when it doesn't
+   * name itself (versions saved before themes had ids), so its settings stay its own.
+   */
+  private named(version: { files: Record<string, string>; note: string }): Record<string, string> {
+    const json = version.files["theme.json"];
+    if (!json || parseThemeId(json) !== "site") return version.files;
+    const from = this.entries.find((e) => version.note === `Switched to ${e.name}`);
+    if (!from) return version.files;
+    try {
+      const parsed = JSON.parse(json) as Record<string, unknown>;
+      return { ...version.files, "theme.json": JSON.stringify({ id: from.id, ...parsed }) };
+    } catch {
+      return version.files;
+    }
   }
 
   /** The source of the theme in use, by path. */

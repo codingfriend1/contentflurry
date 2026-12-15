@@ -96,6 +96,9 @@ export const builtInTypes: Record<string, TypeDef> = {
     fields: {
       // Values for the settings the theme declares in theme.json, by name (see `parseThemeOptions`
       // in core). The color and font fields below are from before themes declared their own.
+      // Each theme's settings, by theme id: { editorial: { header: "centered" }, ... }.
+      themeSettings: f.json({ label: "Theme settings" }),
+      // Settings saved before each theme kept its own; read until the owner saves again.
       options: f.json({ label: "Theme options" }),
       accentColor: f.text({ label: "Accent color", help: "Links and buttons, e.g. #2459a6" }),
       headingColor: f.text({ label: "Heading color", help: "e.g. #1b2a41" }),

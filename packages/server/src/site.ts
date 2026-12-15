@@ -15,6 +15,7 @@ import {
   loadConfig,
   openDatabase,
   type Principal,
+  themeSettingsFor,
 } from "@contentflurry/core";
 import { type LoadedPlugin, loadPlugin, PluginHost, pluginTypes } from "@contentflurry/plugins";
 import { originMarker, Renderer, rssFeed, sitemap } from "@contentflurry/render";
@@ -224,6 +225,7 @@ export async function createSite(
       render: (path) => renderer.render(path),
       css: () => renderer.css,
       options: () => renderer.options,
+      themeId: () => renderer.themeId,
       renderWithDesign: (path, data) => renderer.renderWithDesign(path, data),
     },
     publicUrl,
@@ -284,10 +286,17 @@ export async function createSite(
   // The owner's design settings, as CSS variables that override the theme's defaults.
   app.get("/_theme/tokens.css", (c) => {
     const design = broker.query(designPrincipal, "design", { limit: 1 })[0];
-    return c.body(designCss(design?.data, renderer.options), 200, {
-      "Content-Type": "text/css; charset=utf-8",
-      "Cache-Control": "no-cache",
-    });
+    return c.body(
+      designCss(
+        { ...design?.data, options: themeSettingsFor(design?.data, renderer.themeId) },
+        renderer.options,
+      ),
+      200,
+      {
+        "Content-Type": "text/css; charset=utf-8",
+        "Cache-Control": "no-cache",
+      },
+    );
   });
   app.get("/_theme/fonts/:name", (c) => {
     const font = renderer.font(c.req.param("name"));

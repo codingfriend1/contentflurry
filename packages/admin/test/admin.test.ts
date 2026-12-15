@@ -313,12 +313,16 @@ describe("admin", () => {
       opt_bogus: "1",
     });
     const saved = broker.query(ownerPrincipal, "design", { drafts: true, limit: 1 })[0];
-    expect(saved?.data.options).toMatchObject({
+    expect(
+      (saved?.data.themeSettings as Record<string, Record<string, unknown>>)?.site,
+    ).toMatchObject({
       colors: "night",
       header: "centered",
       showTopics: false,
     });
-    expect(saved?.data.options).not.toHaveProperty("bogus");
+    expect(
+      (saved?.data.themeSettings as Record<string, Record<string, unknown>>)?.site,
+    ).not.toHaveProperty("bogus");
     expect((await get(`/admin/edit/${saved?.id}`)).text).toContain('value="night" checked');
 
     // The preview carries only the theme's settings, and its CSS has the picked palette.
@@ -441,10 +445,8 @@ describe("admin", () => {
     expect((await get("/admin/plugins")).text).toContain("Newsletter subscribers");
     expect((await get("/admin/claude")).text).not.toContain('value="newsletter_subscriber"');
     expect(content).toContain('href="/admin/content/navigation"');
-    const design = (await get("/admin/area/design")).text;
-    expect(design).toContain("Themes");
-    expect(design).toContain("Theme options");
-    expect(design).not.toContain("Menus");
+    // Design is one Theme page; its settings open from there, not from a menu item of their own.
+    expect(postsPage).not.toContain("Theme options");
     expect((await get("/admin/content/navigation")).text).toContain(
       'href="/admin/area/content" aria-current="page"',
     );
@@ -617,7 +619,9 @@ describe("admin", () => {
       opt_fallbackImage: "",
     });
     const saved = broker.query(ownerPrincipal, "design", { drafts: true, limit: 1 })[0];
-    expect(saved?.data.options).toMatchObject({
+    expect(
+      (saved?.data.themeSettings as Record<string, Record<string, unknown>>)?.site,
+    ).toMatchObject({
       latestTitle: "Recent writing",
       latestCount: 12,
       topicsOrder: "name",
