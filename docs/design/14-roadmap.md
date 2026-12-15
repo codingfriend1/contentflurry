@@ -78,6 +78,18 @@ Each milestone ends with a working, demoable system. Acceptance criteria are wri
 
 **Accept when:** golden import fixtures meet fidelity targets; 1,000-post import under 10 minutes on the benchmark machine; backup → restore round trip passes; a person new to the project goes from `npx create-contentflurry` to a published post in under 5 minutes in a usability test.
 
+### M9 — Trust and control
+- **One error format everywhere.** Every error response, expected or not, uses Problem Details (RFC 9457, `application/problem+json`): `type`, `title`, `status`, `detail`, plus our `code`, `fix` and a `reference` id. HTML pages show the same fields. Unexpected errors show only a safe message and the reference id; the full details go to the server log under that id.
+- **Friendly pages for common statuses.** 400, 401, 403, 404, 405, 409, 413, 415, 422, 429, 500 and 503 each get a plain message and a next step, on the public site (in the theme's look, with a safe fallback) and in the admin.
+- **Logs that can't leak.** The logger hides secrets, tokens, cookies, passwords and email addresses by key and by pattern, and unexpected errors are logged through it with their reference id.
+- **A complete audit trail.** The audit log adds sign-ins, sign-outs, failed sign-ins, invite use and refused requests (permission denied, rate limited), with the IP address shortened. Entries are kept for a set time (default 90 days). An Audit page filters by person, action and date, and exports to CSV.
+- **Custom roles.** The owner builds roles from the existing permissions, as a grid of content types against read, write, publish and delete, plus site settings. The five built-in roles stay as starting points. Permission checks stay in the broker.
+- **Themes can recommend.** A theme can list content types and plugins it works best with; the admin offers to add them and never adds anything without the owner's OK.
+- **Safe configuration.** At start-up and in `contentflurry doctor`, every environment variable is checked for presence and shape: a production secret at least 32 random bytes, a public address with `https://`, a writable data folder, a valid port. Each problem names the variable, what's wrong and how to fix it, and in production the site refuses to start with a missing secret instead of making one up.
+- **A guided deploy.** `contentflurry deploy` asks where the site will run (this computer, Node hosting such as Hostinger, a VPS, or a static export), generates the secret, asks for the public address, writes the environment settings to paste into the host (never committing them), runs the checks, and prints the remaining steps.
+
+**Accept when:** no response from any route can expose a stack trace or internal path (test sweeps every route with forced failures); every error body validates against RFC 9457; a log sweep with seeded secrets finds none in output; a failed sign-in appears on the Audit page within one second; a custom role can't do anything its grid doesn't allow (broker tests); a person new to the project can deploy with `contentflurry deploy` without reading the docs, and a deploy missing its secret stops with a clear message.
+
 ## Phase 2 (after MVP)
 
 Real-time collaboration (Yjs) and suggestion mode; change sets; comments; form builder; translation UI; Postgres adapter and multi-node; edge holes and segment variation at the CDN; plugin registry with signing, provenance and permission display; custom plugin admin UI in sandboxed iframes; visual schema editor and managed schema mode; built-in AI assistance (bring your own provider); board and calendar views; client mode and white-labeling; single binary; semantic search; privacy-respecting analytics; WordPress REST import and agent-assisted plugin porting.
