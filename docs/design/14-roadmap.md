@@ -92,7 +92,7 @@ Each milestone ends with a working, demoable system. Acceptance criteria are wri
 
 **Status (2026-12-15):** all eight items are built (D-053 to D-061). Passkeys also require user verification, so a passkey sign-in is two factors (D-060).
 
-### M10 — Privacy by default
+### M10 — Privacy by default (built)
 The site keeps as little personal data as it can while keeping the safeguards above: an email to sign in, an optional name, shortened IP addresses in the activity log, one sign-in cookie, no passwords and no tracking.
 - **See and take your data.** Anyone with an account can download what the site holds about them (account, passkeys by name, sessions, activity entries) as JSON from their account page; the owner can do the same for anyone.
 - **Erase a person.** When someone is removed, the owner can erase them: email and name are deleted, their activity entries and authorship keep a stable placeholder ("Former member 3"), and their sessions, passkeys and invites are gone. What happens to their work is a choice made at erase time: if they ask for it to be deleted and it's theirs to remove, the owner deletes it (published pages included, with their redirects and media); if they agree it can stay, or the site holds the rights to it (for example work made for the site), it stays under the placeholder name. The choice and its reason are recorded in the activity log.
