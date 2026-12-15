@@ -8,7 +8,7 @@ import type { DatabaseSync } from "./database.ts";
 
 /** Remove everything that says who someone was, leaving `placeholder` where their name stood. */
 export function scrubPerson(db: DatabaseSync, id: string, placeholder: string, now: string): void {
-  db.prepare("UPDATE principals SET name = ?, role = NULL, grants = '[]', removed_at = COALESCE(removed_at, ?) WHERE id = ?").run(
+  db.prepare("UPDATE principals SET name = ?, grants = '[]', removed_at = COALESCE(removed_at, ?) WHERE id = ?").run(
     placeholder,
     now,
     id,
@@ -16,6 +16,8 @@ export function scrubPerson(db: DatabaseSync, id: string, placeholder: string, n
   db.prepare("DELETE FROM sessions WHERE principal_id = ?").run(id);
   db.prepare("DELETE FROM passkeys WHERE principal_id = ?").run(id);
   db.prepare("DELETE FROM shares WHERE principal_id = ?").run(id);
+  db.prepare("DELETE FROM role_holders WHERE holder = ?").run(id);
+  db.prepare("DELETE FROM group_members WHERE principal_id = ?").run(id);
   // Used and expired invites hold the name they were made for and have no further purpose.
   db.prepare("DELETE FROM invites WHERE principal_id = ? OR used_at IS NOT NULL OR expires_at < ?").run(id, now);
 

@@ -57,7 +57,7 @@ export interface PersonWork {
 /** Everything the site holds about one person, for them to keep. */
 export interface PersonExport {
   exportedAt: string;
-  account: { id: string; name: string; role: string | null; createdAt: string; removedAt: string | null };
+  account: { id: string; name: string; roles: string[]; groups: string[]; createdAt: string; removedAt: string | null };
   passkeys: { name: string; createdAt: string; lastUsedAt: string | null }[];
   sessions: { device: string; createdAt: string; lastSeenAt: string; expiresAt: string }[];
   activity: { at: string; action: string; summary: string; address: string | null }[];
@@ -75,13 +75,15 @@ export interface CustomRole {
   permissions: Permission[];
   /** Its "Some" rules: which items and fields of a type, added to `permissions`. */
   rules: RoleRule[];
-  /** How many people hold it. */
+  /** How many people hold it, directly or through a group. */
   people: number;
+  /** How many groups hold it. */
+  groups: number;
 }
 
 /** What one person, agent or role can do with one item, and how far their permissions reach. */
 export interface AccessCheck {
-  who: { name: string; kind: "user" | "agent"; role?: Role };
+  who: { name: string; kind: "user" | "agent"; roles: Role[]; group?: string };
   item: { id: string; type: string; name: string; live: boolean; madeBy: string };
   /** Whether they made the item, and whether it's shared with them. Never, for a role. */
   mine: boolean;
@@ -94,6 +96,8 @@ export interface AccessCheck {
     othersWaiting?: boolean;
     /** It asks for a passkey first, so Claude can't do it. */
     asks?: boolean;
+    /** Which of their roles allow it, for someone with more than one. */
+    from?: Role[];
   })[];
   /** Each field of the item, and what they can do with it. */
   fields: { name: string; access: "hidden" | "read" | "edit" }[];
@@ -203,10 +207,29 @@ export interface NewPasskey {
 export interface Person {
   id: string;
   name: string;
-  role: Role;
+  /** Their strongest role, from any source. Null for someone whose last role was taken away. */
+  role: Role | null;
+  /** The roles given to them, not counting the ones their groups have. */
+  roles: Role[];
+  groups: { id: string; name: string }[];
   createdAt: string;
   sessions: { startedAt: string; lastSeenAt: string; device: string }[];
 }
+
+/** People who hold the same roles. A group can't be inside another, so it's always clear who's in it. */
+export interface Group {
+  id: string;
+  name: string;
+  description: string;
+  roles: Role[];
+  members: { id: string; name: string }[];
+}
+
+/** Owner, admin, editor and so on, then the site's own roles. */
+const byStrength = (roles: readonly Role[]): Role[] => {
+  const rank = (r: Role) => (isBuiltInRole(r) ? builtInRoles.indexOf(r) : builtInRoles.length);
+  return [...roles].sort((a, b) => rank(a) - rank(b));
+};
 
 /** How long a sign-in lasts without being used again. */
 export const sessionDays = 30;
@@ -1083,14 +1106,15 @@ export class Broker {
   /** Load a stored principal (agents and their grants), creating it on first use. */
   principal(defaults: Principal): Principal {
     const row = this.db
-      .prepare("SELECT kind, name, role, grants, removed_at FROM principals WHERE id = ?")
+      .prepare("SELECT kind, name, grants, removed_at FROM principals WHERE id = ?")
       .get(defaults.id) as
-      | { kind: Principal["kind"]; name: string; role: string | null; grants: string; removed_at: string | null }
+      | { kind: Principal["kind"]; name: string; grants: string; removed_at: string | null }
       | undefined;
     if (!row) {
       this.db
-        .prepare("INSERT INTO principals (id, kind, name, role, grants, created_at) VALUES (?, ?, ?, ?, ?, ?)")
-        .run(defaults.id, defaults.kind, defaults.name, defaults.role ?? null, JSON.stringify(defaults.grants ?? []), this.now());
+        .prepare("INSERT INTO principals (id, kind, name, grants, created_at) VALUES (?, ?, ?, ?, ?)")
+        .run(defaults.id, defaults.kind, defaults.name, JSON.stringify(defaults.grants ?? []), this.now());
+      if (defaults.role) this.holdRoles(defaults.id, [defaults.role]);
       return { ...defaults, grants: defaults.grants ?? [] };
     }
     // Someone who was removed keeps their name (for the activity log) and nothing else.
@@ -1099,13 +1123,45 @@ export class Broker {
       id: defaults.id,
       kind: row.kind,
       name: row.name,
-      ...(row.role ? { role: row.role as NonNullable<Principal["role"]> } : {}),
-      ...(row.role?.startsWith("custom:") ? { ...this.customRole(row.role) } : {}),
+      ...(row.kind === "user" ? this.withRoles(this.rolesOf(defaults.id)) : {}),
       grants: JSON.parse(row.grants) as Permission[],
     };
   }
 
   // ---------- custom roles ----------
+
+  /** Every role someone holds, directly or through a group, strongest first. */
+  private rolesOf(id: string): Role[] {
+    const rows = this.db
+      .prepare(
+        `SELECT DISTINCT role FROM role_holders
+         WHERE holder = ?1 OR holder IN (SELECT group_id FROM group_members WHERE principal_id = ?1)`,
+      )
+      .all(id) as { role: Role }[];
+    return byStrength(rows.map((r) => r.role));
+  }
+
+  /** The roles given to one person or group itself. */
+  private rolesHeldBy(holder: string): Role[] {
+    const rows = this.db.prepare("SELECT role FROM role_holders WHERE holder = ?").all(holder) as { role: Role }[];
+    return byStrength(rows.map((r) => r.role));
+  }
+
+  private holdRoles(holder: string, roles: readonly Role[]): void {
+    this.db.prepare("DELETE FROM role_holders WHERE holder = ?").run(holder);
+    for (const role of new Set(roles)) this.db.prepare("INSERT INTO role_holders (holder, role) VALUES (?, ?)").run(holder, role);
+  }
+
+  /** What holding these roles adds up to. */
+  private withRoles(roles: readonly Role[]): Pick<Principal, "role" | "roles" | "rolePermissions" | "roleRules"> {
+    const custom = roles.filter((r) => !isBuiltInRole(r)).map((r) => this.customRole(r));
+    return {
+      ...(roles[0] ? { role: roles[0] } : {}),
+      roles,
+      rolePermissions: custom.flatMap((r) => r.rolePermissions),
+      roleRules: custom.flatMap((r) => r.roleRules),
+    };
+  }
 
   private customRole(role: string): { rolePermissions: Permission[]; roleRules: RoleRule[] } {
     const row = this.db.prepare("SELECT permissions, rules FROM roles WHERE id = ?").get(role) as
@@ -1188,10 +1244,13 @@ export class Broker {
     const rows = this.db
       .prepare(
         `SELECT r.id, r.name, r.description, r.permissions, r.rules,
-          (SELECT count(*) FROM principals WHERE role = r.id AND removed_at IS NULL) AS people
+          (SELECT count(DISTINCT COALESCE(m.principal_id, h.holder)) FROM role_holders h
+             LEFT JOIN group_members m ON m.group_id = h.holder
+             WHERE h.role = r.id AND (m.principal_id IS NOT NULL OR h.holder NOT LIKE 'group:%')) AS people,
+          (SELECT count(*) FROM role_holders WHERE role = r.id AND holder LIKE 'group:%') AS groups
          FROM roles r ORDER BY r.name`,
       )
-      .all() as { id: string; name: string; description: string; permissions: string; rules: string; people: number }[];
+      .all() as { id: string; name: string; description: string; permissions: string; rules: string; people: number; groups: number }[];
     return rows.map((r) => ({
       id: r.id as Role,
       name: r.name,
@@ -1199,6 +1258,7 @@ export class Broker {
       permissions: JSON.parse(r.permissions) as Permission[],
       rules: readRules(r.rules),
       people: r.people,
+      groups: r.groups,
     }));
   }
 
@@ -1255,6 +1315,11 @@ export class Broker {
     this.requireConfirmed(p, "roles:manage", "delete roles");
     const role = this.customRoles(p).find((r) => r.id === id);
     if (!role) throw new ContentFlurryError("CF-DOC001", { what: "role", id });
+    if (role.groups)
+      throw new ContentFlurryError("CF-AUTH004", {
+        name: role.name,
+        reason: `${role.groups} ${role.groups === 1 ? "group has" : "groups have"} it; take it out of ${role.groups === 1 ? "that group" : "those groups"} first`,
+      });
     if (role.people)
       throw new ContentFlurryError("CF-AUTH004", {
         name: role.name,
@@ -1274,15 +1339,17 @@ export class Broker {
   people(p: Principal): Person[] {
     this.require(p, "principals:manage", "see who can sign in");
     const rows = this.db
-      .prepare("SELECT id, name, role, created_at FROM principals WHERE kind = 'user' AND removed_at IS NULL ORDER BY created_at")
-      .all() as { id: string; name: string; role: string | null; created_at: string }[];
+      .prepare("SELECT id, name, created_at FROM principals WHERE kind = 'user' AND removed_at IS NULL ORDER BY created_at")
+      .all() as { id: string; name: string; created_at: string }[];
     const sessions = this.db
       .prepare("SELECT principal_id, created_at, last_seen_at, device FROM sessions WHERE expires_at > ? ORDER BY last_seen_at DESC")
       .all(this.now()) as { principal_id: string; created_at: string; last_seen_at: string; device: string }[];
     return rows.map((r) => ({
       id: r.id,
       name: r.name,
-      role: (r.role ?? "viewer") as Role,
+      role: this.rolesOf(r.id)[0] ?? null,
+      roles: this.rolesHeldBy(r.id),
+      groups: this.groupsOf(r.id),
       createdAt: r.created_at,
       sessions: sessions
         .filter((s) => s.principal_id === r.id)
@@ -1290,34 +1357,166 @@ export class Broker {
     }));
   }
 
+  // ---------- groups ----------
+
+  private groupsOf(principalId: string): { id: string; name: string }[] {
+    return this.db
+      .prepare("SELECT g.id, g.name FROM groups g JOIN group_members m ON m.group_id = g.id WHERE m.principal_id = ? ORDER BY g.name")
+      .all(principalId) as { id: string; name: string }[];
+  }
+
+  private groupName(id: string): string {
+    return (this.db.prepare("SELECT name FROM groups WHERE id = ?").get(id) as { name: string } | undefined)?.name ?? "";
+  }
+
+  private joinGroup(group: string, principalId: string): void {
+    this.db.prepare("INSERT OR IGNORE INTO group_members (group_id, principal_id, added_at) VALUES (?, ?, ?)").run(group, principalId, this.now());
+  }
+
+  private leaveGroup(group: string, principalId: string): void {
+    this.db.prepare("DELETE FROM group_members WHERE group_id = ? AND principal_id = ?").run(group, principalId);
+  }
+
+  private roleLabel(role: Role): string {
+    if (isBuiltInRole(role)) return role;
+    return (this.db.prepare("SELECT name FROM roles WHERE id = ?").get(role) as { name: string } | undefined)?.name ?? "a deleted role";
+  }
+
+  private describeAccess(roles: readonly Role[], groups: readonly string[]): string {
+    return (
+      [...byStrength(roles).map((r) => this.roleLabel(r)), ...groups.map((g) => `the group ${this.groupName(g)}`)].join(", ") || "no role"
+    );
+  }
+
   /**
-   * A one-time link token: a new person with `role` (an invite), or `principalId` signing in again.
+   * What an invite still gives. A group may have been deleted since, or become a group of admins,
+   * which only the owner can invite someone to.
+   */
+  private invitedTo(invite: { roles: string; group_ids: string; created_by: string }): { roles: Role[]; groups: string[] } {
+    const byOwner = this.rolesOf(invite.created_by)[0] === "owner";
+    return {
+      roles: JSON.parse(invite.roles) as Role[],
+      groups: (JSON.parse(invite.group_ids) as string[]).filter(
+        (g) => this.groupName(g) && (byOwner || !this.rolesHeldBy(g).includes("admin")),
+      ),
+    };
+  }
+
+  /** The site's groups, with their roles and who's in them. */
+  groups(p: Principal): Group[] {
+    this.require(p, "principals:manage", "see the site's groups");
+    const rows = this.db.prepare("SELECT id, name, description FROM groups ORDER BY name").all() as {
+      id: string;
+      name: string;
+      description: string;
+    }[];
+    return rows.map((g) => ({
+      ...g,
+      roles: this.rolesHeldBy(g.id),
+      members: this.db
+        .prepare("SELECT p.id, p.name FROM group_members m JOIN principals p ON p.id = m.principal_id WHERE m.group_id = ? ORDER BY p.name")
+        .all(g.id) as { id: string; name: string }[],
+    }));
+  }
+
+  /** Only the owner decides who is an admin, so a group that has that role is the owner's to change. */
+  private guardGroup(p: Principal, roles: readonly Role[], name: string): void {
+    if (roles.includes("admin") && p.role !== "owner")
+      throw new ContentFlurryError("CF-AUTH010", { name, reason: "only the owner can change a group of admins" });
+  }
+
+  /** Make or change a group. Its members get its roles, on top of their own, at their next request. */
+  saveGroup(
+    p: Principal,
+    input: { id?: string; name: string; description?: string; roles: readonly Role[]; members: readonly string[] },
+  ): string {
+    this.requireConfirmed(p, "principals:manage", "make or change groups");
+    const name = input.name.trim().slice(0, 60);
+    const stop = (reason: string) => new ContentFlurryError("CF-AUTH010", { name: name || "(unnamed)", reason });
+    if (!name) throw stop("it needs a name");
+    const before = input.id ? this.groups(p).find((g) => g.id === input.id) : undefined;
+    if (input.id && !before) throw new ContentFlurryError("CF-DOC001", { what: "group", id: input.id });
+    const id = input.id ?? `group:${uuidv7()}`;
+    if (this.db.prepare("SELECT 1 FROM groups WHERE lower(name) = lower(?) AND id != ?").get(name, id))
+      throw stop("another group already has that name");
+    const roles = [...new Set(input.roles)];
+    if (!roles.length) throw stop("it needs at least one role");
+    this.guardGroup(p, [...roles, ...(before?.roles ?? [])], name);
+    for (const role of roles) this.checkRole(p, role, name);
+    const had = new Set(before?.members.map((m) => m.id));
+    const members = new Set(input.members);
+    const joining = [...members].filter((m) => !had.has(m)).map((m) => this.userRow(m));
+    const leaving = [...had].filter((m) => !members.has(m)).map((m) => this.userRow(m));
+    for (const person of [...joining, ...leaving]) this.guardOwner(p, person, person.name);
+    const owner = joining.find((m) => m.role === "owner");
+    if (owner) throw stop(`${owner.name} owns the site and can already do everything`);
+    this.tx(() => {
+      this.db
+        .prepare(
+          `INSERT INTO groups (id, name, description, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?4)
+           ON CONFLICT (id) DO UPDATE SET name = excluded.name, description = excluded.description, updated_at = excluded.updated_at`,
+        )
+        .run(id, name, (input.description ?? "").trim().slice(0, 200), this.now());
+      this.holdRoles(id, roles);
+      this.audit(p, before ? "group.update" : "group.create", id, `${before ? "Changed" : "Made"} the group ${name}, with ${this.describeAccess(roles, [])}`);
+      // Logged on each person, so it shows in their history and goes when they're erased.
+      for (const person of joining) {
+        this.joinGroup(id, person.id);
+        this.audit(p, "person.role", person.id, `Added ${person.name} to the group ${name}`, `Added someone to the group ${name}`);
+      }
+      for (const person of leaving) {
+        this.leaveGroup(id, person.id);
+        this.audit(p, "person.role", person.id, `Took ${person.name} out of the group ${name}`, `Took someone out of the group ${name}`);
+      }
+    });
+    return id;
+  }
+
+  /** Delete a group. Its members lose the roles it gave them, and keep their own. */
+  deleteGroup(p: Principal, id: string): void {
+    this.requireConfirmed(p, "principals:manage", "delete groups");
+    const group = this.groups(p).find((g) => g.id === id);
+    if (!group) throw new ContentFlurryError("CF-DOC001", { what: "group", id });
+    this.guardGroup(p, group.roles, group.name);
+    this.tx(() => {
+      this.holdRoles(id, []);
+      this.db.prepare("DELETE FROM group_members WHERE group_id = ?").run(id);
+      this.db.prepare("DELETE FROM groups WHERE id = ?").run(id);
+      this.audit(p, "group.delete", id, `Deleted the group ${group.name}`);
+    });
+  }
+
+  /**
+   * A one-time link token: a new person with these roles and groups (an invite), or `principalId` signing in again.
    * Valid for 7 days. Only the hash is kept, so it's shown once.
    */
-  createInvite(p: Principal, input: { name: string; role?: Role; principalId?: string }): string {
+  createInvite(p: Principal, input: { name: string; role?: Role; roles?: readonly Role[]; groups?: readonly string[]; principalId?: string }): string {
     this.requireConfirmed(p, "principals:manage", "invite people");
     const name = input.name.trim().slice(0, 100);
+    const roles = [...new Set(input.roles ?? (input.role ? [input.role] : []))];
+    const groups = [...new Set(input.groups ?? [])];
     if (input.principalId) {
       const target = this.userRow(input.principalId);
       this.guardOwner(p, target, name || target.name);
     } else {
-      this.checkRole(p, input.role, name || "Someone");
+      this.checkAccessChoice(p, roles, groups, name || "Someone");
     }
+    const as = this.describeAccess(roles, groups);
     const token = randomBytes(32).toString("base64url");
     const expires = new Date(Date.parse(this.now()) + 7 * 86_400_000).toISOString();
     this.tx(() => {
       this.db
         .prepare(
-          "INSERT INTO invites (id, principal_id, name, role, created_by, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+          "INSERT INTO invites (id, principal_id, name, roles, group_ids, created_by, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
         )
-        .run(hashToken(token), input.principalId ?? null, name || "New person", input.principalId ? null : (input.role ?? null), p.id, this.now(), expires);
+        .run(hashToken(token), input.principalId ?? null, name || "New person", JSON.stringify(input.principalId ? [] : roles), JSON.stringify(input.principalId ? [] : groups), p.id, this.now(), expires);
       this.audit(
         p,
         input.principalId ? "person.signInLink" : "person.invite",
         // The invited name isn't logged: it belongs to someone who hasn't joined yet.
         input.principalId ?? "",
-        input.principalId ? `Made a sign-in link for ${name || "someone"}` : `Invited someone as ${input.role}`,
-        input.principalId ? "Made a sign-in link for someone" : `Invited someone as ${input.role}`,
+        input.principalId ? `Made a sign-in link for ${name || "someone"}` : `Invited someone as ${as}`,
+        input.principalId ? "Made a sign-in link for someone" : `Invited someone as ${as}`,
       );
     });
     return token;
@@ -1326,17 +1525,19 @@ export class Broker {
   /** What an unused, unexpired link is for, without using it. */
   inviteInfo(
     token: string,
-  ): { name: string; role: Role | null; custom?: { name: string; description: string }; existing: boolean } | null {
+  ): { name: string; roles: { id: Role; name?: string; description?: string }[]; groups: string[]; existing: boolean } | null {
     const row = this.inviteRow(token);
     if (!row) return null;
-    // Whoever opens it isn't signed in yet, so they can't look the role up themselves.
-    const custom = this.db.prepare("SELECT name, description FROM roles WHERE id = ?").get(row.role ?? "") as
-      | { name: string; description: string }
-      | undefined;
+    const given = this.invitedTo(row);
+    const held = byStrength([...new Set([...given.roles, ...given.groups.flatMap((g) => this.rolesHeldBy(g))])]);
     return {
       name: row.name,
-      role: (row.role as Role | null) ?? null,
-      ...(custom ? { custom: { name: custom.name, description: custom.description } } : {}),
+      // Whoever opens it isn't signed in yet, so they can't look the roles up themselves.
+      roles: held.map((id) => ({
+        id,
+        ...(this.db.prepare("SELECT name, description FROM roles WHERE id = ?").get(id) as { name: string; description: string } | undefined),
+      })),
+      groups: given.groups.map((g) => this.groupName(g)),
       existing: Boolean(row.principal_id),
     };
   }
@@ -1359,9 +1560,13 @@ export class Broker {
         id = `user:${uuidv7()}`;
         const name = (input.name ?? "").trim().slice(0, 100) || row.name;
         this.db
-          .prepare("INSERT INTO principals (id, kind, name, role, grants, created_at) VALUES (?, 'user', ?, ?, '[]', ?)")
-          .run(id, name, row.role, this.now());
-        this.audit({ id, kind: "user", name }, "person.join", id, `${name} accepted an invite as ${row.role}`, `Accepted an invite as ${row.role}`);
+          .prepare("INSERT INTO principals (id, kind, name, grants, created_at) VALUES (?, 'user', ?, '[]', ?)")
+          .run(id, name, this.now());
+        const given = this.invitedTo(row);
+        this.holdRoles(id, given.roles);
+        for (const g of given.groups) this.joinGroup(g, id);
+        const as = this.describeAccess(given.roles, given.groups);
+        this.audit({ id, kind: "user", name }, "person.join", id, `${name} accepted an invite as ${as}`, `Accepted an invite as ${as}`);
       }
       session = this.insertSession(id, input.device ?? "");
       this.recordSecurity({
@@ -1398,12 +1603,12 @@ export class Broker {
     if (!token) return null;
     const row = this.db
       .prepare(
-        `SELECT s.id, s.principal_id, s.last_seen_at, p.kind, p.name, p.role FROM sessions s
+        `SELECT s.id, s.principal_id, s.last_seen_at, p.kind, p.name FROM sessions s
          JOIN principals p ON p.id = s.principal_id
          WHERE s.id = ? AND s.expires_at > ? AND p.removed_at IS NULL`,
       )
       .get(hashToken(token), this.now()) as
-      | { id: string; principal_id: string; last_seen_at: string; kind: string; name: string; role: string | null }
+      | { id: string; principal_id: string; last_seen_at: string; kind: string; name: string }
       | undefined;
     if (!row || row.kind !== "user") return null;
     // Note activity at most every few minutes, so browsing doesn't write on every request.
@@ -1594,18 +1799,26 @@ export class Broker {
     });
   }
 
-  /** Change someone's role. Nobody can be made owner here, and only the owner changes an admin. */
-  setRole(p: Principal, principalId: string, role: Role): void {
-    this.requireConfirmed(p, "principals:manage", "change people's roles");
+  /**
+   * Give someone exactly these roles and, if `groups` is there, put them in exactly these groups.
+   * What they can do is everything any of their roles allows, from either source.
+   */
+  setAccess(p: Principal, principalId: string, access: { roles: readonly Role[]; groups?: readonly string[] }): void {
+    this.requireConfirmed(p, "principals:manage", "change people's roles and groups");
     const target = this.userRow(principalId);
     this.guardOwner(p, target, target.name);
-    this.checkRole(p, role, target.name);
+    if (target.role === "owner")
+      throw new ContentFlurryError("CF-AUTH003", { name: target.name, reason: "the owner can already do everything, and a site always needs one" });
+    const now = this.groupsOf(principalId).map((g) => g.id);
+    const roles = [...new Set(access.roles)];
+    const groups = [...new Set(access.groups ?? now)];
+    this.checkAccessChoice(p, roles, groups, target.name);
     this.tx(() => {
-      this.db.prepare("UPDATE principals SET role = ? WHERE id = ?").run(role, principalId);
-      const roleName = role.startsWith("custom:")
-        ? ((this.db.prepare("SELECT name FROM roles WHERE id = ?").get(role) as { name: string } | undefined)?.name ?? role)
-        : role;
-      this.audit(p, "person.role", principalId, `Gave ${target.name} the role ${roleName}`, `Gave someone the role ${roleName}`);
+      this.holdRoles(principalId, roles);
+      for (const g of now) if (!groups.includes(g)) this.leaveGroup(g, principalId);
+      for (const g of groups) if (!now.includes(g)) this.joinGroup(g, principalId);
+      const as = this.describeAccess(roles, groups);
+      this.audit(p, "person.role", principalId, `Gave ${target.name} this access: ${as}`, `Gave someone this access: ${as}`);
     });
   }
 
@@ -1620,6 +1833,8 @@ export class Broker {
       this.db.prepare("DELETE FROM sessions WHERE principal_id = ?").run(principalId);
       this.db.prepare("DELETE FROM passkeys WHERE principal_id = ?").run(principalId);
       this.db.prepare("DELETE FROM shares WHERE principal_id = ?").run(principalId);
+      this.db.prepare("DELETE FROM role_holders WHERE holder = ?").run(principalId);
+      this.db.prepare("DELETE FROM group_members WHERE principal_id = ?").run(principalId);
       this.db.prepare("UPDATE invites SET used_at = ? WHERE principal_id = ? AND used_at IS NULL").run(this.now(), principalId);
       this.audit(p, "person.remove", principalId, `Removed ${target.name}`, "Removed a person");
     });
@@ -1634,14 +1849,14 @@ export class Broker {
       throw new ContentFlurryError("CF-AUTH001", { principal: p.name, action, permission: "a person's account" });
     const row = this.db
       .prepare(
-        `SELECT id, name, role, created_at, removed_at FROM principals WHERE id = ? AND kind = 'user'
+        `SELECT id, name, created_at, removed_at FROM principals WHERE id = ? AND kind = 'user'
          AND id NOT IN (SELECT principal_id FROM erasures)`,
       )
       .get(id) as
-      | { id: string; name: string; role: string | null; created_at: string; removed_at: string | null }
+      | { id: string; name: string; created_at: string; removed_at: string | null }
       | undefined;
     if (!row) throw new ContentFlurryError("CF-DOC001", { what: "person", id });
-    return row;
+    return { ...row, role: this.rolesOf(id)[0] ?? null };
   }
 
   /** Everything the site holds about a person, and nothing about anyone else. */
@@ -1661,7 +1876,7 @@ export class Broker {
     );
     const data: PersonExport = {
       exportedAt: this.now(),
-      account: { id: row.id, name: row.name, role: row.role, createdAt: row.created_at, removedAt: row.removed_at },
+      account: { id: row.id, name: row.name, roles: this.rolesHeldBy(id).map((r) => this.roleLabel(r)), groups: this.groupsOf(id).map((g) => g.name), createdAt: row.created_at, removedAt: row.removed_at },
       passkeys: all<{ name: string; created_at: string; last_used_at: string | null }>(
         "SELECT name, created_at, last_used_at FROM passkeys WHERE principal_id = ? ORDER BY created_at",
         id,
@@ -1855,18 +2070,18 @@ export class Broker {
   private inviteRow(token: string) {
     if (!token) return undefined;
     return this.db
-      .prepare("SELECT id, principal_id, name, role FROM invites WHERE id = ? AND used_at IS NULL AND expires_at > ?")
+      .prepare("SELECT id, principal_id, name, roles, group_ids, created_by FROM invites WHERE id = ? AND used_at IS NULL AND expires_at > ?")
       .get(hashToken(token), this.now()) as
-      | { id: string; principal_id: string | null; name: string; role: string | null }
+      | { id: string; principal_id: string | null; name: string; roles: string; group_ids: string; created_by: string }
       | undefined;
   }
 
   private userRow(id: string): { id: string; name: string; role: string | null } {
     const row = this.db
-      .prepare("SELECT id, name, role FROM principals WHERE id = ? AND kind = 'user' AND removed_at IS NULL")
-      .get(id) as { id: string; name: string; role: string | null } | undefined;
+      .prepare("SELECT id, name FROM principals WHERE id = ? AND kind = 'user' AND removed_at IS NULL")
+      .get(id) as { id: string; name: string } | undefined;
     if (!row) throw new ContentFlurryError("CF-DOC001", { what: "person", id });
-    return row;
+    return { ...row, role: this.rolesOf(id)[0] ?? null };
   }
 
   /** The owner is only changed by the owner, and admins only by the owner. */
@@ -1874,6 +2089,17 @@ export class Broker {
     if (target.id === p.id) return;
     if (target.role === "owner" || (target.role === "admin" && p.role !== "owner"))
       throw new ContentFlurryError("CF-AUTH003", { name, reason: `only the owner can change ${target.role === "owner" ? "the owner" : "an admin"}` });
+  }
+
+  /** Someone's new roles and groups: real ones, at least one, and nothing only the owner can give. */
+  private checkAccessChoice(p: Principal, roles: readonly Role[], groups: readonly string[], name: string): void {
+    if (!roles.length && !groups.length)
+      throw new ContentFlurryError("CF-AUTH003", { name, reason: "they need at least one role or group" });
+    for (const role of roles) this.checkRole(p, role, name);
+    for (const g of groups) {
+      if (!this.db.prepare("SELECT 1 FROM groups WHERE id = ?").get(g)) throw new ContentFlurryError("CF-DOC001", { what: "group", id: g });
+      for (const role of this.rolesHeldBy(g)) if (role === "admin") this.checkRole(p, role, name);
+    }
   }
 
   private checkRole(p: Principal, role: Role | undefined, name: string): void {
@@ -2351,25 +2577,27 @@ export class Broker {
   }
 
   /** The people and agents whose access can be checked. */
-  accessSubjects(p: Principal): { id: string; name: string; kind: "user" | "agent"; role?: Role }[] {
+  accessSubjects(p: Principal): { id: string; name: string; kind: "user" | "agent"; roles: Role[] }[] {
     this.require(p, "principals:manage", "check what people can do");
     const rows = this.db
-      .prepare("SELECT id, name, kind, role FROM principals WHERE kind IN ('user', 'agent') AND removed_at IS NULL ORDER BY kind DESC, name")
-      .all() as { id: string; name: string; kind: "user" | "agent"; role: Role | null }[];
-    return rows.map(({ role, ...r }) => ({ ...r, ...(role ? { role } : {}) }));
+      .prepare("SELECT id, name, kind FROM principals WHERE kind IN ('user', 'agent') AND removed_at IS NULL ORDER BY kind DESC, name")
+      .all() as { id: string; name: string; kind: "user" | "agent" }[];
+    return rows.map((r) => ({ ...r, roles: r.kind === "user" ? this.rolesOf(r.id) : [] }));
   }
 
   /**
-   * What someone, or anyone with a role, can do with an item. It asks the same question as the
+   * What someone, or anyone with a role or in a group, can do with an item. It asks the same question as the
    * action itself, so it can't disagree with what really happens, and it changes nothing.
    */
-  checkAccess(p: Principal, who: { id: string } | { role: Role }, itemId: string): AccessCheck {
+  checkAccess(p: Principal, who: { id: string } | { role: Role } | { group: string }, itemId: string): AccessCheck {
     this.require(p, "principals:manage", "check what people can do");
     const subject = "id" in who ? this.accessSubjects(p).find((s) => s.id === who.id) : undefined;
     if ("id" in who && !subject) throw new ContentFlurryError("CF-DOC001", { what: "person", id: who.id });
     if ("role" in who && !isBuiltInRole(who.role) && !this.customRoles(p).some((r) => r.id === who.role))
       throw new ContentFlurryError("CF-DOC001", { what: "role", id: who.role });
-    // A role is checked as someone who holds it and hasn't made or been given this item.
+    const group = "group" in who ? this.groups(p).find((g) => g.id === who.group) : undefined;
+    if ("group" in who && !group) throw new ContentFlurryError("CF-DOC001", { what: "group", id: who.group });
+    // A role or group is checked as someone who holds it and hasn't made or been given this item.
     const them: Principal =
       "id" in who
         ? this.principal({ id: who.id, kind: "user", name: "" })
@@ -2377,8 +2605,7 @@ export class Broker {
             id: "",
             kind: "user",
             name: "",
-            role: who.role,
-            ...(isBuiltInRole(who.role) ? {} : this.customRole(who.role)),
+            ...this.withRoles("role" in who ? [who.role] : (group?.roles ?? [])),
           };
     const row = this.row(itemId);
     const doc = this.load(itemId, "head");
@@ -2393,7 +2620,12 @@ export class Broker {
       const rules = this.typeRules(them, row.type)
         .filter((r) => verb !== "read" && ruleAllows(r, verb))
         .map((rule) => ({ rule, applies: applying.has(rule) }));
-      return { verb, allowed, rules, ...(waiting ? { othersWaiting: true } : {}), ...(this.isSensitive(permission) ? { asks: true } : {}), reach: privateForAgent ? (allowed ? "all" : "none") : this.decide(them, permission, mine, shared).reach };
+      const roles = them.roles ?? [];
+      const from =
+        allowed && roles.length > 1
+          ? roles.filter((r) => this.holds({ id: them.id, kind: them.kind, name: them.name, ...this.withRoles([r]) }, permission, row))
+          : [];
+      return { verb, allowed, rules, ...(from.length ? { from } : {}), ...(waiting ? { othersWaiting: true } : {}), ...(this.isSensitive(permission) ? { asks: true } : {}), reach: privateForAgent ? (allowed ? "all" : "none") : this.decide(them, permission, mine, shared).reach };
     });
     const write = checks[2] as Decision;
     const opens = checks.some((check) => check.allowed && (check.verb === "readDrafts" || (check.verb === "read" && row.published_version_id)));
@@ -2401,8 +2633,8 @@ export class Broker {
     const edits = write.allowed ? access.edit : [];
     return {
       who: subject
-        ? { name: subject.name, kind: subject.kind, ...(subject.role ? { role: subject.role } : {}) }
-        : { name: "", kind: "user", ...(them.role ? { role: them.role } : {}) },
+        ? { name: subject.name, kind: subject.kind, roles: subject.roles }
+        : { name: "", kind: "user", roles: [...(them.roles ?? [])], ...(group ? { group: group.name } : {}) },
       item: {
         id: row.id,
         type: row.type,
@@ -2522,8 +2754,8 @@ export class Broker {
   }
 
   /**
-   * Drafts someone has to look at before they go live: written by Claude, a plugin, or a
-   * contributor (who can't publish), and not already scheduled. Newest first, only types `p` can
+   * Drafts someone has to look at before they go live: written by Claude, a plugin, or a person
+   * who can't publish what they wrote, and not already scheduled. Newest first, only types `p` can
    * see drafts of, and never agents' private types.
    */
   needsReview(p: Principal, limit = 20): { docs: { doc: Doc; by: string }[]; total: number } {
@@ -2532,12 +2764,20 @@ export class Broker {
       (t) => !this.privateTypes.has(t) && this.allowed(p, `content:readDrafts:${t}`),
     );
     if (!types.length) return { docs: [], total: 0 };
+    const people = this.db.prepare("SELECT id FROM principals WHERE kind = 'user' AND removed_at IS NULL").all() as { id: string }[];
+    const cannot = people.flatMap(({ id }) => {
+      const them = this.principal({ id, kind: "user", name: "" });
+      const own = { created_by: id };
+      return types
+        .filter((t) => this.holds(them, `content:write:${t}`, own) && !this.holds(them, `content:publish:${t}`, own))
+        .map((t) => `${id} ${t}`);
+    });
     const from = `FROM documents d JOIN versions v ON v.id = d.draft_version_id
-      LEFT JOIN principals a ON a.id = v.created_by
       WHERE d.deleted_at IS NULL AND d.type IN (SELECT value FROM json_each(?))
         AND d.id NOT IN (SELECT document_id FROM schedules)
-        AND (v.created_by LIKE 'agent:%' OR v.created_by LIKE 'plugin:%' OR a.role = 'contributor')`;
-    const args = [JSON.stringify(types)];
+        AND (v.created_by LIKE 'agent:%' OR v.created_by LIKE 'plugin:%' OR
+          v.created_by || ' ' || d.type IN (SELECT value FROM json_each(?)))`;
+    const args = [JSON.stringify(types), JSON.stringify(cannot)];
     const total = (this.db.prepare(`SELECT count(*) AS n ${from}`).get(...args) as { n: number }).n;
     const rows = this.db
       .prepare(`SELECT d.id, v.created_by ${from} ORDER BY v.created_at DESC LIMIT ${Math.min(Math.max(limit, 1), 100)}`)

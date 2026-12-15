@@ -54,6 +54,10 @@ export const errorCodes = {
     message: "{principal} can't {action}: {reason}.",
     fix: "Undo that part and try again, or ask the site owner to change your role.",
   },
+  "CF-AUTH010": {
+    message: "The group “{name}” can't be saved: {reason}.",
+    fix: "Change that part of the group and save it again.",
+  },
   "CF-AUTH008": {
     message: "To {action}, first confirm it's you.",
     fix: "Use your passkey, or sign in again with a new link, then try again within five minutes.",
@@ -68,8 +72,8 @@ export const errorCodes = {
     fix: "Ask the site owner for a new link.",
   },
   "CF-AUTH003": {
-    message: "{name} can't be given that role: {reason}.",
-    fix: "Choose admin, editor, author, contributor or viewer. The owner's role can't be changed here.",
+    message: "{name}'s access can't be changed: {reason}.",
+    fix: "Choose from the roles and groups on the People page. The owner's role can't be changed here.",
   },
   "CF-DOC001": {
     message: "No {what} with id {id} was found.",
