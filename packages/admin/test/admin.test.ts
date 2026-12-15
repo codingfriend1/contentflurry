@@ -597,6 +597,13 @@ describe("admin", () => {
     );
   });
 
+  it("marks list fields such as categories for the searchable picker, keeping a plain select", async () => {
+    const cat = broker.createDraft(ownerPrincipal, "category", { name: "Garden", slug: "garden" });
+    const page = (await get("/admin/new/post")).text;
+    expect(page).toMatch(/<select id="f-categories" name="categories" data-picker multiple>/);
+    expect(page).toContain(`<option value="${cat.id}" >Garden</option>`);
+  });
+
   it("lists menus in the command palette", async () => {
     const menu = broker.createDraft(ownerPrincipal, "navigation", {
       name: "Footer links",

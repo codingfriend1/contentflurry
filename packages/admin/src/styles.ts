@@ -183,6 +183,19 @@ h2 { font-size:1.02rem; margin:0 0 .75rem; }
 input:not([type=checkbox]):not([type=radio]):not([type=color]), textarea, select { width:100%; font:inherit; padding:.5rem .65rem; border:1px solid var(--line-strong); border-radius:var(--radius-sm); background:var(--card); color:inherit; }
 input[type=checkbox], input[type=radio] { accent-color:var(--accent); }
 select[multiple] { min-height:8rem; }
+.picker { position:relative; display:flex; flex-wrap:wrap; align-items:center; gap:.35rem; min-height:2.6rem; padding:.3rem .4rem; border:1px solid var(--line-strong); border-radius:var(--radius-sm); background:var(--card); cursor:text; transition:border-color .15s var(--ease), box-shadow .15s var(--ease); }
+.picker:focus-within { border-color:var(--accent); box-shadow:var(--ring); }
+.picker-chips { display:contents; list-style:none; margin:0; padding:0; }
+.picker-chip { display:inline-flex; align-items:center; gap:.15rem; padding:.15rem .2rem .15rem .6rem; border-radius:999px; background:var(--accent-soft); color:var(--accent); font-size:.88rem; font-weight:600; line-height:1.4; animation:chip-in .16s var(--ease); }
+.picker-chip button { display:grid; place-items:center; width:1.35rem; height:1.35rem; padding:0; border:0; border-radius:999px; background:transparent; color:inherit; font:inherit; font-size:1rem; line-height:1; cursor:pointer; opacity:.7; }
+.picker-chip button:hover, .picker-chip button:focus-visible { opacity:1; background:color-mix(in srgb, var(--accent) 16%, transparent); outline:none; }
+.picker input.picker-input:not([type=checkbox]):not([type=radio]):not([type=color]) { flex:1 1 8rem; min-width:6rem; width:auto; border:0; padding:.3rem .25rem; background:transparent; box-shadow:none; outline:none; }
+.picker-list { position:absolute; z-index:20; top:calc(100% + .35rem); left:0; right:0; max-height:15rem; overflow-y:auto; margin:0; padding:.3rem; list-style:none; background:var(--card); border:1px solid var(--line); border-radius:var(--radius-sm); box-shadow:var(--shadow-lg); animation:chip-in .14s var(--ease); }
+.picker-list li { padding:.45rem .6rem; border-radius:8px; cursor:pointer; }
+.picker-list li[aria-selected="true"] { background:var(--accent-soft); color:var(--accent); }
+.picker-list .picker-empty { color:var(--muted); cursor:default; }
+@keyframes chip-in { from { opacity:0; transform:translateY(-2px) scale(.97); } }
+@media (prefers-reduced-motion: reduce) { .picker-chip, .picker-list { animation:none; } }
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size:.95rem; }
 .check { display:flex; gap:.5rem; align-items:center; margin:.25rem 0; }
 button, .button { font:inherit; font-weight:550; font-size:.92rem; padding:.45rem .9rem; border-radius:var(--radius-sm); border:1px solid var(--line-strong); background:var(--card); color:var(--text); cursor:pointer; text-decoration:none; display:inline-flex; align-items:center; gap:.4rem; white-space:nowrap; }
