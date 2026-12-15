@@ -6,6 +6,12 @@
   "type": "module",
   "releases": [
     {
+      "version": "1.1.0",
+      "changes": [
+        "Change the form's words in the admin, under Settings."
+      ]
+    },
+    {
       "version": "1.0.0",
       "changes": [
         "A signup form at the bottom of your pages, and a private list of subscribers."

@@ -10,6 +10,8 @@ export interface TestPluginOptions {
   approved?: string[];
   /** Content types of the site, beside posts, pages and the others every site has. */
   types?: Record<string, TypeDef>;
+  /** What the owner chose in the plugin's settings. Default: the plugin's own defaults. */
+  settings?: Record<string, string | number | boolean | string[]>;
   /** The time the plugin sees as `ctx.now`. Default: the real time. */
   now?: string;
 }
@@ -45,6 +47,12 @@ export async function testPlugin(
   // A test may fail a handler on purpose, more often than a site would put up with.
   const host = new PluginHost({ broker, plugins: [plugin], keepOn: true, ...clock });
   broker.approvePlugin(owner, name, options.approved ?? permissions);
+  const listed = (what: string, all: Record<string, unknown>) =>
+    `${name} has no ${what}. It has: ${Object.keys(all).join(", ") || "none"}.`;
+  const problems = options.settings ? host.saveSettings(owner, name, options.settings) : [];
+  if (problems.length) throw new Error(problems.join(" "));
+  const unknown = Object.keys(options.settings ?? {}).find((k) => !(k in plugin.info.settings));
+  if (unknown) throw new Error(listed(`setting called "${unknown}"`, plugin.info.settings));
   const call = async (handler: string, input: unknown = null) => {
     try {
       return await host.call(name, handler, input);
@@ -53,8 +61,6 @@ export async function testPlugin(
       throw new Error(broker.pluginState(name).lastError ?? String(cause), { cause });
     }
   };
-  const listed = (what: string, all: Record<string, string>) =>
-    `${name} has no ${what}. It has: ${Object.keys(all).join(", ") || "none"}.`;
   let added = 0;
   return {
     call,

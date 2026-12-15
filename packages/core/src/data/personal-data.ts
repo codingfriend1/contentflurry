@@ -289,6 +289,7 @@ export const notPersonal: readonly string[] = [
   "redirects.*",
   "imports.*",
   "plugins.*",
+  "plugin_settings.*",
   "roles.*",
   "groups.*",
 ];

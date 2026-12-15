@@ -21,6 +21,12 @@ The contact form shows on the page with the address `/contact` or `/contact-us`.
 
 Both forms show where your theme has a place for them. The built-in themes do. A theme made for your site needs `<Slot name="footer" />`; you can ask Claude to add it.
 
+## Change its words
+
+Choose **Settings** on a plugin to change things like its heading, the text on its button and the message people see afterwards. For the contact form, you can also stop asking for a name. Changes show on your site as soon as you save.
+
+**Use the original settings** puts everything back. If you remove a plugin and add it again later, your settings are still there.
+
 ## See what people sent
 
 Messages and subscribers are listed under **Plugins** in the menu, newest first. Choose an address to write back, or **Download CSV** to take the list to another service. Only people who manage the site can see them. Claude can't, unless you allow it by name.

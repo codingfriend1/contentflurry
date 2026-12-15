@@ -2936,6 +2936,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
                     : html`<button class="primary" name="action" value="approve" aria-label="Approve and turn on ${label}">Approve and turn on</button>`
                 }
               </form>
+              ${hasSettings(name) ? html`<a class="button" href="/admin/plugins/${name}/settings" aria-label="${label} settings">Settings</a>` : ""}
               ${live?.replaces ? html`<form method="post" action="/admin/plugins/${name}/use" class="inline" data-confirm="Go back to ${label} as it was before the update? You can update again at any time." data-confirm-action="Go back">${hidden(c)}<button name="version" value="${live.replaces}" aria-label="Go back to ${label} before the update">Go back</button></form>` : ""}
               ${folder || !shelf ? "" : html`<form method="post" action="/admin/plugins/${name}/remove" class="inline" data-confirm="Remove ${label} from your site? What it collected is kept, and you can add it again at any time." data-confirm-action="Remove">${hidden(c)}<button class="quiet" aria-label="Remove ${label}">Remove</button></form>`}
             </div>
@@ -3062,6 +3063,69 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       return fail(c, err);
     }
     return c.redirect(`/admin/plugins?done=removed&plugin=${encodeURIComponent(name)}`, 303);
+  });
+
+  // What the owner can change about a plugin without touching its code (D-103).
+  const pluginSettingsPage = (
+    c: Context,
+    name: string,
+    { sent, problems = [] }: { sent?: Record<string, unknown>; problems?: string[] } = {},
+  ) => {
+    // Asks the broker first: only people who manage plugins see this.
+    broker.pluginVersions(me());
+    const { plugin } = (options.plugins as PluginHost).status(name);
+    const declared = plugin.info.settings;
+    const saved = broker.pluginSettings(name);
+    const label = pluginLabel(name);
+    const done = problems.length ? undefined : c.req.query("done");
+    const action = `/admin/plugins/${name}/settings`;
+    return page(
+      c,
+      `${label} settings`,
+      html`<p><a href="/admin/plugins">← Plugins</a></p>
+        <div class="page-head"><div><h1>${label} settings</h1><p class="lede">Changes show on your site as soon as you save.</p></div></div>
+        ${done ? html`<section class="card theme-updated" role="status"><h2>${done === "original" ? "Back to the original settings" : "Settings saved"}</h2>${pluginPlace(name) || html`<p>Your site uses them now.</p>`}</section>` : ""}
+        ${problems.length ? html`<section class="card error" role="alert"><h2>Nothing is saved yet</h2><ul>${problems.map((x) => html`<li>${x}</li>`)}</ul></section>` : ""}
+        <section class="card"><form method="post" action="${action}">${hidden(c)}
+          ${settingsPicker(declared, sent ?? saved)}
+          <div class="actions"><button class="primary">Save settings</button><a class="button" href="/admin/plugins">Cancel</a></div></form></section>
+        ${
+          Object.keys(saved).length
+            ? html`<form method="post" action="${action}" data-confirm="Put every setting of ${label} back to how it came? What you typed here is lost." data-confirm-action="Use the original settings">${hidden(c)}<input type="hidden" name="reset" value="1" /><button class="quiet">Use the original settings</button></form>`
+            : ""
+        }`,
+      problems.length ? 400 : 200,
+    );
+  };
+  const hasSettings = (name: string) =>
+    Boolean(options.plugins?.has(name)) &&
+    Object.keys(options.plugins?.status(name).plugin.info.settings ?? {}).length > 0;
+  app.get("/admin/plugins/:name/settings", (c) => {
+    const name = c.req.param("name");
+    if (!hasSettings(name)) return c.notFound();
+    try {
+      return pluginSettingsPage(c, name);
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+  app.post("/admin/plugins/:name/settings", (c) => {
+    const name = c.req.param("name");
+    if (!options.plugins || !hasSettings(name)) return c.notFound();
+    const body = formData(c);
+    const reset = body.reset === "1";
+    try {
+      const declared = options.plugins.status(name).plugin.info.settings;
+      const sent = reset ? {} : sentOptions(declared, body);
+      const problems = options.plugins.saveSettings(me(), name, sent);
+      if (problems.length) return pluginSettingsPage(c, name, { sent, problems });
+    } catch (err) {
+      return fail(c, err);
+    }
+    return c.redirect(
+      `/admin/plugins/${name}/settings?done=${reset ? "original" : "settings"}`,
+      303,
+    );
   });
 
   app.post("/admin/plugins/:name", (c) => {
@@ -7127,6 +7191,14 @@ ${accessPreview("What they'll be able to do", start)}
   // The values from `opt_<name>` form fields, kept only for options the theme declares.
   function themeOptionsFrom(body: Record<string, unknown>): Record<string, ThemeOptionValue> {
     const declared = declaredOptions();
+    return resolveThemeOptions(declared, sentOptions(declared, body));
+  }
+
+  // The same before they're checked: what was typed or picked for each setting.
+  function sentOptions(
+    declared: Record<string, ThemeOption>,
+    body: Record<string, unknown>,
+  ): Record<string, unknown> {
     const raw: Record<string, unknown> = {};
     for (const [key, o] of Object.entries(declared)) {
       const v = body[`opt_${key}`];
@@ -7138,7 +7210,7 @@ ${accessPreview("What they'll be able to do", start)}
       } else if (o.type === "boolean" && last !== undefined) raw[key] = last === "1";
       else if (last !== undefined) raw[key] = last;
     }
-    return resolveThemeOptions(declared, raw);
+    return raw;
   }
 
   // The home page with the style that's picked, beside the choices.

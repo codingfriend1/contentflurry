@@ -24,6 +24,7 @@ import type { TypeDef } from "@contentflurry/schema";
 import { z } from "zod";
 import { fragmentToHtml } from "./fragment.ts";
 import { describePermission, isSupportedPermission, ownTypePermissions } from "./permissions.ts";
+import { checkSettings, type PluginSetting, settingsSchema, settingValues } from "./settings.ts";
 import { explain, explainSyntax } from "./where.ts";
 
 const require = createRequire(import.meta.url);
@@ -37,6 +38,7 @@ export interface PluginInfo {
   description: string;
   permissions: Permission[];
   types: Record<string, TypeDef>;
+  settings: Record<string, PluginSetting>;
   fragments: Record<string, string>;
   routes: Record<string, string>;
   handlers: string[];
@@ -69,6 +71,8 @@ const manifestSchema = z.strictObject({
       }),
     )
     .default({}),
+  /** What the owner can change in the admin; handlers read it as `ctx.settings`. */
+  settings: settingsSchema.default({}),
   /** Theme slot → handler that returns a fragment, e.g. `{ footer: "signupForm" }`. */
   fragments: z.record(z.string().regex(/^[a-z][a-z0-9.-]*$/), z.string()).default({}),
   /** Route name → handler, served at `POST /_p/<plugin>/<route>`. */
@@ -92,6 +96,7 @@ const call = (name, args) => {
 };
 const ctx = Object.freeze({
   now: input.now,
+  settings: Object.freeze(input.settings),
   query: (type, options) => call("query", { type, options }),
   get: (id) => call("get", { id }),
   bySlug: (type, slug) => call("bySlug", { type, slug }),
@@ -319,6 +324,18 @@ export class PluginHost {
     };
   }
 
+  /** A plugin's settings as it sees them: the owner's choices, and its defaults for the rest. */
+  settings(name: string): ReturnType<typeof settingValues> {
+    return settingValues(this.status(name).plugin.info.settings, this.broker.pluginSettings(name));
+  }
+
+  /** Save what the owner sent. Returns what's wrong instead, and saves nothing, when something is. */
+  saveSettings(p: Principal, name: string, sent: Record<string, unknown>): string[] {
+    const { changed, problems } = checkSettings(this.status(name).plugin.info.settings, sent);
+    if (!problems.length) this.broker.setPluginSettings(p, name, changed);
+    return problems;
+  }
+
   async call(name: string, handler: string, payload: unknown): Promise<unknown> {
     const { plugin, state, unapproved } = this.status(name);
     if (state.status === "disabled") {
@@ -345,7 +362,12 @@ export class PluginHost {
             throw withPermission(err, fn, args);
           }
         },
-        input: { handler, payload, now: this.clock().toISOString() },
+        input: {
+          handler,
+          payload,
+          now: this.clock().toISOString(),
+          settings: this.settings(name),
+        },
         limits: this.limits,
         kind: "plugin",
       });

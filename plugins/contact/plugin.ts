@@ -3,8 +3,8 @@ import {
   el,
   type FragmentRequest,
   f,
-  type PluginContext,
   type RouteRequest,
+  setting,
   type,
 } from "@contentflurry/plugin-sdk";
 
@@ -17,7 +17,7 @@ const maxMessage = 2000;
 
 export default definePlugin({
   name: "contact",
-  version: "1.0.0",
+  version: "1.1.0",
   description:
     "Adds a contact form to your contact page, keeps the messages on your site and tells you about each one.",
   permissions: ["email:send"],
@@ -31,29 +31,58 @@ export default definePlugin({
       },
     }),
   },
+  settings: {
+    heading: setting.text({ label: "Heading", default: "Send a message" }),
+    intro: setting.text({
+      label: "Text under the heading",
+      help: "For example, when people can expect an answer.",
+      maxLength: 500,
+      multiline: true,
+    }),
+    askName: setting.boolean({ label: "Ask for a name", default: true }),
+    button: setting.text({
+      label: "Button",
+      default: "Send message",
+      maxLength: 40,
+      required: true,
+    }),
+    note: setting.text({
+      label: "Small text under the form",
+      default: "Your address is only used to answer you.",
+      maxLength: 500,
+      multiline: true,
+    }),
+    thanks: setting.text({
+      label: "Message after someone writes",
+      default: "Thanks! Your message is on its way. We'll answer by email.",
+      required: true,
+    }),
+  },
   fragments: { footer: "form" },
   routes: { send: "send" },
   handlers: {
-    form: (input: unknown) => {
-      if (!isContactPage((input as FragmentRequest).path)) return "";
+    form: ({ path }: FragmentRequest, { settings }) => {
+      if (!isContactPage(path)) return "";
       return el(
         "section",
         { class: "cf-contact", "aria-label": "Contact form" },
         el(
           "div",
           { class: "cf-contact-inner" },
-          el("h2", null, "Send a message"),
+          settings.heading && el("h2", null, settings.heading),
+          settings.intro && el("p", null, settings.intro),
           el(
             "form",
             { action: "/_p/contact/send", method: "post" },
-            el("label", { for: "cf-contact-name" }, "Your name (optional)"),
-            el("input", {
-              id: "cf-contact-name",
-              type: "text",
-              name: "name",
-              autocomplete: "name",
-              maxlength: 100,
-            }),
+            settings.askName && el("label", { for: "cf-contact-name" }, "Your name (optional)"),
+            settings.askName &&
+              el("input", {
+                id: "cf-contact-name",
+                type: "text",
+                name: "name",
+                autocomplete: "name",
+                maxlength: 100,
+              }),
             el("label", { for: "cf-contact-email" }, "Your email address"),
             el("input", {
               id: "cf-contact-email",
@@ -80,15 +109,14 @@ export default definePlugin({
               autocomplete: "off",
               "aria-hidden": "true",
             }),
-            el("button", { type: "submit" }, "Send message"),
+            el("button", { type: "submit" }, settings.button),
           ),
-          el("p", null, el("small", null, "Your address is only used to answer you.")),
+          settings.note && el("p", null, el("small", null, settings.note)),
         ),
       );
     },
-    send: (input: unknown, ctx: PluginContext) => {
-      const { form } = input as RouteRequest;
-      const thanks = { message: "Thanks! Your message is on its way. We'll answer by email." };
+    send: ({ form }: RouteRequest, ctx) => {
+      const thanks = { message: ctx.settings.thanks };
       if (form.website) return thanks;
       const email = String(form.email ?? "").trim();
       const name = String(form.name ?? "")

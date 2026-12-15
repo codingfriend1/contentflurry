@@ -29,7 +29,7 @@ A site that's online doesn't watch its files. Restart it after you change a plug
 `~/my-site/plugins/guestbook/plugin.ts`:
 
 ```ts
-import { definePlugin, el, f, type PluginContext, type RouteRequest, type } from "@contentflurry/plugin-sdk";
+import { definePlugin, el, f, type RouteRequest, type } from "@contentflurry/plugin-sdk";
 
 export default definePlugin({
   name: "guestbook",
@@ -50,8 +50,7 @@ export default definePlugin({
         el("textarea", { id: "gb", name: "message", required: true }),
         el("button", { type: "submit" }, "Sign"),
       ),
-    sign: (input: unknown, ctx: PluginContext) => {
-      const { form } = input as RouteRequest;
+    sign: ({ form }: RouteRequest, ctx) => {
       const message = String(form.message ?? "").trim().slice(0, 1000);
       if (message) ctx.create("guestbook_entry", { message });
       return { message: "Thanks for signing!" };
@@ -65,9 +64,42 @@ export default definePlugin({
 ## The parts
 
 - **`types`**: content the plugin owns. Names start with the plugin's name. They show up in the admin, and they're private: only people who manage the site can read them, and Claude or another plugin can't unless you grant that type by name.
+- **`settings`**: what the owner can change in the admin, such as a heading. See [below](#let-the-owner-change-things).
 - **`fragments`**: pieces of page for a theme slot, like `footer`. Build them with `el(...)`; the site turns them into safe HTML. Themes place slots with `<Slot name="footer" />`. The handler gets the page's address as `path`, so it can show on some pages only.
 - **`routes`**: form handlers, served at `POST /_p/<plugin>/<route>`. The site checks that the form came from itself and limits how often it's sent.
 - **`permissions`**: anything beyond its own types, like `content:read:post`. The full list is in [the design document](https://github.com/codingfriend1/contentflurry/blob/main/docs/design/06-plugins.md#permission-vocabulary), which marks what works today.
+
+## Let the owner change things
+
+Give each setting a label and a default. ContentFlurry draws the form under **Plugins**, checks what's typed and hands your plugin the result as `ctx.settings`:
+
+```ts
+import { definePlugin, el, setting } from "@contentflurry/plugin-sdk";
+
+export default definePlugin({
+  name: "hello",
+  version: "1.0.0",
+  description: "Says hello at the bottom of every page.",
+  settings: {
+    greeting: setting.text({ label: "Greeting", default: "Hello!", required: true }),
+    big: setting.boolean({ label: "Show it large", default: false }),
+  },
+  fragments: { footer: "show" },
+  handlers: {
+    show: (_, { settings }) => el(settings.big ? "h2" : "p", null, settings.greeting),
+  },
+});
+```
+
+| Setting | What the owner gets |
+|---|---|
+| `setting.text` | A line of text. `multiline` makes the box larger, `maxLength` limits it, and `required` means it can't be empty |
+| `setting.number` | A number, with `min`, `max` and `step` |
+| `setting.boolean` | A switch |
+| `setting.choice` | One of a few `choices`, such as `{ left: "Left", right: "Right" }` |
+| `setting.choices` | Any number of them |
+
+Only what the owner changed is stored. If a new version of your plugin has a better default, everyone who kept the old one gets it. Don't use a setting for a password or key: everyone who manages the site can read it.
 
 ## Test it
 
@@ -98,7 +130,7 @@ test("keeps a message", async () => {
 - **`stored(type)`**: what the plugin stored.
 - **`emails()`**: what it sent the owner.
 
-`testPlugin` takes options too: `approved` for the permissions the owner approved (all of them if you leave it out), `types` for content types of the site, and `now` for the time the plugin sees.
+`testPlugin` takes options too: `approved` for the permissions the owner approved (all of them if you leave it out), `settings` for what the owner chose, `types` for content types of the site, and `now` for the time the plugin sees.
 
 ## Approving a plugin
 
