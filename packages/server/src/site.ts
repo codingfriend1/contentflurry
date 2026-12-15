@@ -131,6 +131,7 @@ export async function createSite(
     mediaDir: join(dataDir, "media"),
     backupDir: join(dataDir, "backups"),
     keepVersions: config.site.keepVersions,
+    keepActivityDays: config.site.keepActivityDays,
   });
   const pruned = broker.pruneAllVersions();
   if (pruned) log.info("Removed old versions", { count: pruned, keep: config.site.keepVersions });
@@ -396,6 +397,8 @@ export async function createSite(
     try {
       const b = broker.backupIfDue();
       if (b) log.info("Backed up the site", { backup: b.name });
+      const pruned = broker.pruneActivity();
+      if (pruned) log.info("Removed old activity", { count: pruned });
     } catch (err) {
       log.error("Automatic backup failed", {
         error: err instanceof Error ? err.message : String(err),

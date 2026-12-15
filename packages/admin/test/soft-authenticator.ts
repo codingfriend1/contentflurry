@@ -34,6 +34,8 @@ export class SoftAuthenticator {
   private readonly key: KeyObject;
   private readonly publicJwk: { x: string; y: string };
   private counter = 0;
+  /** Off for a security key with no PIN or fingerprint: it only proves someone touched it. */
+  verifiesUser = true;
   private readonly origin: string;
   private readonly rpID: string;
 
@@ -89,7 +91,11 @@ export class SoftAuthenticator {
     this.counter += 1;
     const count = Buffer.alloc(4);
     count.writeUInt32BE(this.counter);
-    const authData = Buffer.concat([sha(this.rpID), Buffer.from([0x05]), count]);
+    const authData = Buffer.concat([
+      sha(this.rpID),
+      Buffer.from([this.verifiesUser ? 0x05 : 0x01]),
+      count,
+    ]);
     const clientDataJSON = this.clientData("webauthn.get", options.challenge, origin);
     const signature = sign("sha256", Buffer.concat([authData, sha(clientDataJSON)]), this.key);
     return {

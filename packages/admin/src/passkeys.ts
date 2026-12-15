@@ -52,7 +52,7 @@ export class Passkeys {
 
   failed(from: string, reason: string): void {
     this.failures.set(from, [...(this.failures.get(from) ?? []), this.now()]);
-    this.broker.recordFailedSignIn(reason);
+    this.broker.recordFailedSignIn(reason, from);
   }
 
   private remember(p: Omit<Pending, "expires">): string {
@@ -74,7 +74,7 @@ export class Passkeys {
     const mine = principal ? this.broker.passkeys(principal) : [];
     const options = await generateAuthenticationOptions({
       rpID: rp.rpID,
-      userVerification: "preferred",
+      userVerification: "required",
       ...(purpose === "confirm" ? { allowCredentials: mine.map((k) => ({ id: k.id })) } : {}),
     });
     const handle = this.remember({
@@ -112,7 +112,7 @@ export class Passkeys {
           counter: key.counter,
           transports: key.transports as AuthenticatorTransport[],
         },
-        requireUserVerification: false,
+        requireUserVerification: true,
       });
       if (!result.verified) return null;
       return {
@@ -134,7 +134,7 @@ export class Passkeys {
       userID: new TextEncoder().encode(principal.id),
       attestationType: "none",
       excludeCredentials: this.broker.passkeys(principal).map((k) => ({ id: k.id })),
-      authenticatorSelection: { residentKey: "required", userVerification: "preferred" },
+      authenticatorSelection: { residentKey: "required", userVerification: "required" },
     });
     const handle = this.remember({
       challenge: options.challenge,
@@ -160,7 +160,7 @@ export class Passkeys {
         expectedChallenge: pending.challenge,
         expectedOrigin: rp.origin,
         expectedRPID: rp.rpID,
-        requireUserVerification: false,
+        requireUserVerification: true,
       });
       if (!result.verified) return false;
       const { credential } = result.registrationInfo;

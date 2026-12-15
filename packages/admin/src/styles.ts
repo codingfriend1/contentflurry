@@ -628,6 +628,9 @@ button.quiet:hover { color:var(--danger); border-color:transparent; background:v
 .theme-options .segmented input:checked + span { background:var(--card); color:var(--text); box-shadow:var(--shadow-sm); font-weight:600; }
 .theme-options .segmented input:focus-visible + span { box-shadow:var(--ring); }
 .notice { border:1px solid color-mix(in srgb, var(--accent) 25%, transparent); }
+.table-wrap { overflow-x:auto; }
+.activity td { vertical-align:top; }
+.activity .nowrap { white-space:nowrap; }
 .role-grid select { width:100%; min-width:7rem; }
 .role-form .filters .grow { flex:1 1 16rem; }
 @media (max-width: 50rem) {

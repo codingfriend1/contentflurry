@@ -15,8 +15,10 @@ export const configSchema = z.strictObject({
         .optional(),
       /** How many versions of each post or page to keep. The live version and the draft are always kept. */
       keepVersions: z.int().min(2).max(10_000).default(30),
+      /** How many days to keep the activity log (sign-ins, refused requests, every change). */
+      keepActivityDays: z.int().min(7).max(3650).default(90),
     })
-    .default({ defaultLocale: "en", locales: ["en"], keepVersions: 30 })
+    .default({ defaultLocale: "en", locales: ["en"], keepVersions: 30, keepActivityDays: 90 })
     .refine((s) => s.locales.includes(s.defaultLocale), {
       message: "defaultLocale must be one of locales",
       path: ["defaultLocale"],

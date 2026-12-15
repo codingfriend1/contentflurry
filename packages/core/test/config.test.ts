@@ -35,7 +35,7 @@ describe("loadConfig", () => {
 
   it("fills defaults for an empty config", () => {
     expect(parseConfig({})).toEqual({
-      site: { defaultLocale: "en", locales: ["en"], keepVersions: 30 },
+      site: { defaultLocale: "en", locales: ["en"], keepVersions: 30, keepActivityDays: 90 },
       theme: "@contentflurry/theme-starter",
       plugins: [],
       types: {},

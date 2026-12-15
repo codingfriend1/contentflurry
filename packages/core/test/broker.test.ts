@@ -227,8 +227,11 @@ describe("permissions (checked in the broker)", () => {
       expect.objectContaining({ code: "CF-AUTH001" }),
     );
     broker.publish(owner, d.id);
+    // The refusals are kept too, so an investigation can see what an agent tried.
     expect(broker.auditLog(owner).map((e) => e.action)).toEqual([
       "content.publish",
+      "request.denied",
+      "request.denied",
       "content.create",
     ]);
   });
