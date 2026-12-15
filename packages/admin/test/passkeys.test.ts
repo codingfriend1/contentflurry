@@ -116,6 +116,10 @@ describe("passkeys", () => {
 
     // Signed for a different site.
     expect((await ceremony("signin", (o) => auth.get(o, "http://evil.test"))).status).toBe(401);
+    // A key that didn't check a face, fingerprint or PIN is only one factor.
+    auth.verifiesUser = false;
+    expect((await ceremony("signin", (o) => auth.get(o))).status).toBe(401);
+    auth.verifiesUser = true;
     // A key this site has never seen.
     expect((await ceremony("signin", (o) => new SoftAuthenticator().get(o))).status).toBe(401);
     // Garbage.
