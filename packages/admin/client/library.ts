@@ -59,7 +59,16 @@ export const setupLibrary = () => {
     );
 
   /** Save what's in the panel. Says why, and keeps the words, when it can't. */
-  const save = async (f: HTMLFormElement) => {
+  const save = (f: HTMLFormElement) => {
+    saving = send(f);
+    return saving;
+  };
+  let saving: Promise<boolean> | undefined;
+  const send = async (f: HTMLFormElement) => {
+    // What's being sent, since more can be typed before the answer arrives.
+    const sent = new Map(
+      [...f.elements].map((e) => [e, (e as HTMLInputElement | HTMLSelectElement).value]),
+    );
     try {
       const res = await fetch(f.action, {
         method: "POST",
@@ -70,9 +79,9 @@ export const setupLibrary = () => {
       if (!res.ok) throw new Error(answer.detail ?? answer.title);
       for (const e of f.elements) {
         if (e instanceof HTMLInputElement || e instanceof HTMLTextAreaElement)
-          e.defaultValue = e.value;
+          e.defaultValue = sent.get(e) ?? e.value;
         if (e instanceof HTMLSelectElement)
-          for (const o of e.options) o.defaultSelected = o.selected;
+          for (const o of e.options) o.defaultSelected = o.value === sent.get(e);
       }
       const tile = tiles().find((t) => t.pathname === new URL(f.action).pathname);
       const name = tile?.querySelector(".tile-name");
@@ -92,6 +101,8 @@ export const setupLibrary = () => {
   };
   /** Changes are never dropped without asking. */
   const leave = async () => {
+    // A save that's on its way isn't something to ask about.
+    await saving;
     const f = form();
     if (!f || !changed(f)) return true;
     return (await ask("Save your changes to this image first?", "Save", false)) ? save(f) : false;
@@ -253,10 +264,11 @@ export const setupLibrary = () => {
         .filter(Boolean)
         .join(". "),
     );
-    // New ones have no description yet, so start on the first, unless you're in the middle of another.
-    const first = added[0];
+    // New ones have no description yet, so start on the first one on the wall, and "Save and next"
+    // goes through the rest. Not when you're in the middle of another.
+    const ids = new Set((fresh.length ? fresh : added).map((a) => `/admin/media/${a.id}`));
     const f = form();
-    const tile = tiles().find((t) => t.getAttribute("href") === `/admin/media/${first?.id}`);
+    const tile = tiles().find((t) => ids.has(t.getAttribute("href") ?? ""));
     if (tile && roomy.matches && !(f && changed(f))) void show(tile, true);
   };
   upload.classList.add("instant");

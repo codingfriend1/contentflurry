@@ -28,6 +28,7 @@ const choose = ({ accept, done }: ChooseImage) => {
   const file = get<HTMLInputElement>('input[type="file"]');
   const list = get<HTMLElement>(".uploads");
   let token = "";
+  let loaded: Promise<void> | undefined;
   let controller: AbortController | undefined;
 
   const load = async (address: string) => {
@@ -65,7 +66,18 @@ const choose = ({ accept, done }: ChooseImage) => {
     done(image);
   };
   const take = async (files: File[]) => {
-    if (!token) return;
+    // A file dropped the moment the window opens waits for it to load.
+    await loaded;
+    if (!token) {
+      // Said in the window, since a toast would be behind it.
+      const why = document.createElement("li");
+      why.className = "uploading failed";
+      why.setAttribute("role", "alert");
+      why.textContent = "It wasn't added. Your role can't add images, or your images didn't load.";
+      list.replaceChildren(why);
+      list.hidden = false;
+      return;
+    }
     const added = (await uploadAll(files, token, list)).filter((a) => fits(a.mime, accept));
     const [only] = added;
     if (!dialog.open || !only) return;
@@ -107,7 +119,7 @@ const choose = ({ accept, done }: ChooseImage) => {
   document.body.append(dialog);
   dialog.showModal();
   search.focus();
-  void found();
+  loaded = found();
 };
 
 /** An image field: a button that opens the chooser, in place of the list of recent pictures. */

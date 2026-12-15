@@ -162,16 +162,25 @@ describe("pictures", () => {
     const first = await details.getByRole("heading").first().textContent();
     await details.getByLabel("Description").fill("Hills in the morning");
     await page.keyboard.press("Tab");
-    const saveNext = details.getByRole("button", { name: "Save and next" });
-    if (await saveNext.isVisible()) await saveNext.click();
-    else {
-      await details.getByRole("button", { name: "Save", exact: true }).click();
-      await details.getByRole("button", { name: "Previous image" }).click();
-    }
+    await details.getByRole("button", { name: "Save and next" }).click();
     await expect.poll(() => details.getByRole("heading").first().textContent()).not.toBe(first);
     expect(
       s.site.broker.listMedia(s.owner, { search: "Hills in the morning" }).items[0]?.filename,
     ).toBe(first);
+
+    // Moving on while a save is still on its way waits for it, and doesn't ask.
+    await page.route("**/admin/media/*", async (route) => {
+      if (route.request().method() === "POST") await new Promise((r) => setTimeout(r, 300));
+      await route.continue();
+    });
+    const second = await details.getByRole("heading").first().textContent();
+    await details.getByLabel("Description").fill("A field in rows");
+    await details.getByRole("button", { name: "Save", exact: true }).click();
+    await details.getByRole("button", { name: "Previous image" }).click();
+    await expect
+      .poll(() => details.getByRole("heading").first().textContent(), { timeout: 5000 })
+      .not.toBe(second);
+    expect(await page.getByRole("dialog").count()).toBe(0);
 
     // Words you haven't saved are never dropped without asking.
     await details.getByLabel("Description").fill("Half a thought");
