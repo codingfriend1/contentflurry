@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createLoginLink, ownerPrincipal } from "@contentflurry/admin";
 import { createLogger, type Principal, parseThemeReleases, readEnv } from "@contentflurry/core";
-import { loadPlugin, readPluginSources } from "@contentflurry/plugins";
+import { loadPlugin, readPluginSources, testPlugin } from "@contentflurry/plugins";
 import { describe, expect, it } from "vitest";
 import { createSite, type SiteOptions } from "../src/index.ts";
 
@@ -31,7 +31,13 @@ async function open(dir: string, options: SiteOptions = {}) {
     for (const [, name, value] of form
       .slice(0, form.indexOf("</form>"))
       .matchAll(/<input type="hidden" name="([^"]+)" value="([^"]*)"/g))
-      body.append(name as string, value as string);
+      body.append(
+        name as string,
+        (value as string)
+          .replaceAll("&quot;", '"')
+          .replaceAll("&#39;", "'")
+          .replaceAll("&amp;", "&"),
+      );
     return s.app.request(action, {
       method: "POST",
       body,
@@ -67,7 +73,7 @@ function newDir() {
   return dir;
 }
 
-const newest = (await loadPlugin(folder("newsletter"))).info.version;
+const { version: newest, permissions: asks } = (await loadPlugin(folder("newsletter"))).info;
 
 /** The newsletter as an older ContentFlurry might have brought it, asking for nothing. */
 const older = () => {
@@ -77,6 +83,7 @@ const older = () => {
     "plugin.ts": text
       .replace(`version: "${newest}"`, 'version: "0.9.0"')
       .replace('permissions: ["email:send"]', "permissions: []")
+      .replace(/\n {2}sends: \{.*?\n {2}\},/s, "")
       .replace("Get new articles by email", "Old heading"),
   };
 };
@@ -95,11 +102,14 @@ async function withOlder(s: Awaited<ReturnType<typeof open>>, change = (t: strin
 }
 
 describe("plugins that come with ContentFlurry", () => {
-  it.each(["newsletter", "contact"])("%s says what's new in the version it has", async (name) => {
-    const { info } = await loadPlugin(folder(name));
-    const json = readFileSync(join(folder(name), "package.json"), "utf8");
-    expect(parseThemeReleases(json).releases[0]?.version).toBe(info.version);
-  });
+  it.each(["newsletter", "contact", "mailerlite"])(
+    "%s says what's new in the version it has",
+    async (name) => {
+      const { info } = await loadPlugin(folder(name));
+      const json = readFileSync(join(folder(name), "package.json"), "utf8");
+      expect(parseThemeReleases(json).releases[0]?.version).toBe(info.version);
+    },
+  );
 
   it("are added from the admin, with what they ask for, and removed with their data kept", async () => {
     const dir = newDir();
@@ -172,7 +182,7 @@ describe("plugins that come with ContentFlurry", () => {
 
     await s.press("/admin/plugins/update/newsletter", "/admin/plugins/update/newsletter");
     expect(await s.publicPage("/")).toContain("Get new articles by email");
-    expect(s.broker.pluginState("newsletter").approved).toEqual(["email:send"]);
+    expect(s.broker.pluginState("newsletter").approved).toEqual(asks);
     expect(s.pluginVersions.update(s.owner, "newsletter")).toBeNull();
 
     const old = s.broker.pluginVersions(s.owner).find((v) => v.status === "active")?.replaces;
@@ -185,7 +195,7 @@ describe("plugins that come with ContentFlurry", () => {
     const s = await open(newDir());
     await withOlder(s);
     s.broker.disablePlugin(s.owner, "newsletter");
-    await s.pluginVersions.applyUpdate(s.owner, "newsletter", false, ["email:send"]);
+    await s.pluginVersions.applyUpdate(s.owner, "newsletter", false, asks);
     expect(s.plugins.isActive("newsletter")).toBe(false);
     expect(s.broker.pluginState("newsletter").status).toBe("disabled");
   });
@@ -197,7 +207,7 @@ describe("plugins that come with ContentFlurry", () => {
       changed: true,
       clash: false,
     });
-    await s.pluginVersions.applyUpdate(s.owner, "newsletter", false, ["email:send"]);
+    await s.pluginVersions.applyUpdate(s.owner, "newsletter", false, asks);
     const home = await s.publicPage("/");
     expect(home).toContain("Get new articles by email");
     expect(home).toContain(">Join<");
@@ -210,7 +220,7 @@ describe("plugins that come with ContentFlurry", () => {
     await expect(
       t.pluginVersions.applyUpdate(t.owner, "newsletter", false, []),
     ).rejects.toMatchObject({ code: "CF-PLG008" });
-    await t.pluginVersions.applyUpdate(t.owner, "newsletter", true, ["email:send"]);
+    await t.pluginVersions.applyUpdate(t.owner, "newsletter", true, asks);
     expect(await t.publicPage("/")).toContain("Get new articles by email");
   });
 
@@ -225,6 +235,70 @@ describe("plugins that come with ContentFlurry", () => {
       "Friendlier",
     );
     expect(s.broker.pluginVersion(s.owner, id).base?.theme).toBe("contact");
+  });
+});
+
+describe("the MailerLite plugin", () => {
+  it("gets new newsletter subscribers once it has a token, and nobody else does", async () => {
+    const asked: { url: string; headers: Record<string, string>; body?: string | undefined }[] = [];
+    const s = await open(newDir(), {
+      requestOutside: async (url, message) => {
+        asked.push({ url, ...message });
+        return { status: 201, headers: {}, body: "{}" };
+      },
+    });
+    await s.press("/admin/plugins/add/newsletter", "/admin/plugins/add/newsletter");
+    const offer = await s.look("/admin/plugins/add/mailerlite");
+    expect(offer).toContain("Contact connect.mailerlite.com.");
+    expect(offer).toContain("It could send there what other plugins tell it");
+    expect(offer).toContain(
+      "Hear from the newsletter plugin when someone signs up for your newsletter, with their email address",
+    );
+    await s.press("/admin/plugins/add/mailerlite", "/admin/plugins/add/mailerlite");
+    expect(await s.look("/admin/plugins?done=added&plugin=mailerlite")).toContain(
+      "It still needs a key for connect.mailerlite.com",
+    );
+    const path = "/admin/plugins/mailerlite";
+    await s.press(`${path}/settings`, `${path}/services/mailerlite`, { key: "test-token" });
+    await s.send("/_p/newsletter/subscribe", { email: "Ann@example.com" });
+    await s.send("/_p/newsletter/subscribe", { email: "ann@example.com" });
+    expect(asked).toEqual([]);
+    await s.pluginJobs?.run();
+    expect(asked).toMatchObject([
+      {
+        url: "https://connect.mailerlite.com/api/subscribers",
+        headers: { Authorization: "Bearer test-token" },
+        body: '{"email":"ann@example.com"}',
+      },
+    ]);
+    expect(await s.look("/admin/privacy")).toContain("<strong>MailerLite</strong>");
+    await s.press("/admin/privacy", "/admin/privacy/notice");
+    const [notice] = s.broker.query(s.owner, "page", { drafts: true });
+    expect(JSON.stringify(notice?.data.body)).toContain(
+      "It can send things to connect.mailerlite.com",
+    );
+    s.close();
+  });
+
+  const hear = async (status: number, body: unknown, settings = {}) => {
+    const plugin = await testPlugin(folder("mailerlite"), {
+      settings,
+      answer: () => ({ status, body }),
+    });
+    await plugin.happen("newsletter:subscribed", { email: "ann@example.com" });
+    return plugin.requests().map((r) => r.body);
+  };
+  it("puts them in a group, and says what's wrong when it can be fixed", async () => {
+    expect(await hear(200, {}, { group: " 42 " })).toEqual([
+      '{"email":"ann@example.com","groups":["42"]}',
+    ]);
+    await expect(hear(401, {})).rejects.toThrow(/refused the API token/);
+    await expect(hear(429, {})).rejects.toThrow(/answered 429/);
+    await expect(hear(422, { errors: { "groups.0": ["No"] } }, { group: "7" })).rejects.toThrow(
+      /no group 7/,
+    );
+    // Someone who unsubscribed there isn't signed up again, and it isn't tried again.
+    expect(await hear(422, { errors: { status: ["Unsubscribed"] } })).toHaveLength(1);
   });
 });
 

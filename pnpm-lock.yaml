@@ -441,6 +441,9 @@ importers:
       '@contentflurry/plugin-contact':
         specifier: workspace:*
         version: link:../../plugins/contact
+      '@contentflurry/plugin-mailerlite':
+        specifier: workspace:*
+        version: link:../../plugins/mailerlite
       '@contentflurry/plugin-newsletter':
         specifier: workspace:*
         version: link:../../plugins/newsletter
@@ -491,6 +494,12 @@ importers:
         version: 11.3.0(preact-render-to-string@6.8.4)
 
   plugins/contact:
+    devDependencies:
+      '@contentflurry/plugin-sdk':
+        specifier: workspace:*
+        version: link:../../packages/plugin-sdk
+
+  plugins/mailerlite:
     devDependencies:
       '@contentflurry/plugin-sdk':
         specifier: workspace:*

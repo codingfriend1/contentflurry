@@ -41,7 +41,11 @@ describe("plugin versions", () => {
   it("an agent changes a plugin; the owner switches, it survives a restart, and switching back works", async () => {
     const dir = siteDir();
     const site = await start(dir);
-    site.broker.approvePlugin(owner, "newsletter", ["email:send"]);
+    site.broker.approvePlugin(
+      owner,
+      "newsletter",
+      site.plugins.status("newsletter").plugin.info.permissions,
+    );
     expect(await (await site.app.request("/")).text()).toContain("Get new articles by email");
 
     const plugin = site.pluginVersions.sources("newsletter")["plugin.ts"] ?? "";

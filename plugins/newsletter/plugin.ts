@@ -1,13 +1,14 @@
 import { definePlugin, el, f, type RouteRequest, setting, type } from "@contentflurry/plugin-sdk";
 
 // Collects email signups from a form at the bottom of every page. Subscribers are stored on the
-// site (newsletter_subscriber), never sent anywhere else, and the owner is told about each one.
+// site (newsletter_subscriber), and the owner is told about each one. Other plugins the owner adds can
+// hear about new ones too, such as one that adds them to an email service.
 
 const looksLikeEmail = (s: string) => /^[^\s@]{1,64}@[^\s@]{1,253}\.[^\s@]{2,}$/.test(s);
 
 export default definePlugin({
   name: "newsletter",
-  version: "1.1.0",
+  version: "1.2.0",
   description:
     "Adds an email signup form to your pages, keeps the list on your site and tells you about each new subscriber.",
   permissions: ["email:send"],
@@ -33,7 +34,7 @@ export default definePlugin({
       label: "Small text under the form",
       help: "A good place to say what you do with people's addresses.",
       default:
-        "Your address is never shared, and you can ask to be taken off the list at any time.",
+        "We only use your address to write to you, and you can ask to be taken off the list at any time.",
       maxLength: 500,
       multiline: true,
     }),
@@ -45,6 +46,12 @@ export default definePlugin({
   },
   fragments: { footer: "signupForm" },
   routes: { subscribe: "subscribe" },
+  sends: {
+    subscribed: {
+      when: "someone signs up for your newsletter",
+      data: { email: "their email address" },
+    },
+  },
   handlers: {
     signupForm: (_, { settings }) =>
       el(
@@ -104,6 +111,7 @@ export default definePlugin({
       if (known.length === 0) {
         ctx.create("newsletter_subscriber", { email, page: String(form.page ?? "") });
         ctx.emailOwner("New newsletter subscriber", `${email} subscribed.`);
+        ctx.send("subscribed", { email });
       }
       return thanks;
     },

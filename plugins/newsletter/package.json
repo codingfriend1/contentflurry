@@ -6,6 +6,13 @@
   "type": "module",
   "releases": [
     {
+      "version": "1.2.0",
+      "changes": [
+        "Connect an email service: add the MailerLite plugin, and new subscribers go to your list there.",
+        "The small text under the form no longer says addresses are never shared, since an email service may get them. If you wrote your own, it stays."
+      ]
+    },
+    {
       "version": "1.1.0",
       "changes": [
         "Change the form's words in the admin, under Settings."

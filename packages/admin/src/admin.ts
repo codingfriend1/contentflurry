@@ -3012,7 +3012,10 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
             title: `${label} is on`,
             text: missingServices(name).length
               ? `It still needs ${missingServices(name)[0]}. Choose Add it below.`
-              : pluginPlace(name) || "It shows on your site now.",
+              : pluginPlace(name) ||
+                (Object.keys(options.plugins?.status(name).plugin.info.fragments ?? {}).length
+                  ? "It shows on your site now."
+                  : "It works in the background. There's nothing new to see on your pages."),
           }
         : done === "updated" && installed.has(name)
           ? {
@@ -4649,7 +4652,10 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
                 ? broker
                     .plugins(me())
                     .filter((p) => p.status === "active")
-                    .map((p) => p.name)
+                    .map(({ name }) => ({
+                      name,
+                      hosts: contacts().find((x) => x.plugin === pluginLabel(name))?.hosts ?? [],
+                    }))
                 : [],
             }),
           ),
