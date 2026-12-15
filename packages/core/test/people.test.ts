@@ -124,11 +124,18 @@ describe("people", () => {
   });
 
   it("a session is fresh for ten minutes after sign-in or confirming", () => {
-    const { session } = join_("editor");
+    const { principal, session: first } = join_("editor");
+    broker.addPasskey(principal, { id: "k", publicKey: "pk", counter: 0, name: "k" });
+    const other = join_("admin", "Ada");
+    let session = first;
     expect(broker.sessionIsFresh(session)).toBe(true);
     time = new Date(time.getTime() + 11 * 60_000);
     expect(broker.sessionIsFresh(session)).toBe(false);
-    broker.markSessionVerified(session);
+    // Someone else's passkey can't confirm it, and confirming replaces the token.
+    broker.addPasskey(other.principal, { id: "ada", publicKey: "pk", counter: 0, name: "ada" });
+    expect(() => broker.confirmSession(first, "ada", 1)).toThrow();
+    session = broker.confirmSession(first, "k", 1);
+    expect(broker.sessionPrincipal(first)).toBeNull();
     expect(broker.sessionIsFresh(session)).toBe(true);
   });
 

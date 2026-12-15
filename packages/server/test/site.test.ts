@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createLoginLink } from "@contentflurry/admin";
-import { createLogger, imageWorker, readEnv, signedToken } from "@contentflurry/core";
+import { createLogger, imageWorker, previewPath, readEnv } from "@contentflurry/core";
 import { describe, expect, it } from "vitest";
 import { createSite } from "../src/index.ts";
 
@@ -18,6 +18,7 @@ describe("site server", () => {
       createLogger({ sink: () => {} }),
     );
     const owner = { id: "o", kind: "user", name: "Owner", role: "owner" } as const;
+    broker.principal(owner);
     const s = broker.createDraft(owner, "sermon", { title: "Grace", slug: "grace" });
     broker.publish(owner, s.id);
 
@@ -31,8 +32,7 @@ describe("site server", () => {
     expect(await sermon.text()).toContain("<h1>Grace</h1>");
     expect((await app.request("/missing")).status).toBe(404);
     const draft = broker.createDraft(owner, "post", { title: "Unpublished", slug: "u" });
-    const token = signedToken(secret, "preview", draft.id, Date.now() + 60_000);
-    const preview = await app.request(`/_preview/${draft.id}?token=${token}`);
+    const preview = await app.request(previewPath(secret, draft.id, owner.id, Date.now() + 60_000));
     expect(preview.headers.get("content-security-policy")).toContain("frame-ancestors 'self'");
     expect(preview.status).toBe(200);
     expect(preview.headers.get("x-robots-tag")).toBe("noindex");
@@ -48,19 +48,17 @@ describe("site server", () => {
       { title: "New page name" },
       { baseVersionId: page.versionId },
     );
-    const pageToken = signedToken(secret, "preview", renamed.id, Date.now() + 60_000);
-    const elsewhere = await (
-      await app.request(`/_preview/${renamed.id}?token=${pageToken}&path=/sermons/grace`)
-    ).text();
+    const pagePreview = previewPath(secret, renamed.id, owner.id, Date.now() + 60_000);
+    const elsewhere = await (await app.request(`${pagePreview}&path=/sermons/grace`)).text();
     expect(elsewhere).toContain("<h1>Grace</h1>");
     expect(elsewhere).toContain("New page name");
     expect(elsewhere).toContain("You're previewing a draft");
-    expect(elsewhere).toContain(`/_preview/${renamed.id}?token=`);
+    expect(elsewhere).toContain(`/_preview/${renamed.id}?by=o&amp;token=`);
     expect(elsewhere).toContain('href="/_theme/styles.css"');
     expect(await (await app.request("/sermons/grace")).text()).not.toContain("New page name");
     expect((await app.request(`/_preview/${draft.id}?token=1.bad`)).status).toBe(403);
-    const expired = signedToken(secret, "preview", draft.id, Date.now() - 1);
-    expect((await app.request(`/_preview/${draft.id}?token=${expired}`)).status).toBe(403);
+    const expired = previewPath(secret, draft.id, owner.id, Date.now() - 1);
+    expect((await app.request(expired)).status).toBe(403);
     const css = await app.request("/_theme/styles.css");
     expect(css.headers.get("content-type")).toContain("text/css");
   });
@@ -203,12 +201,102 @@ export default definePlugin({
     expect(await (await app.request("/")).text()).not.toContain("cf-newsletter");
   });
 
+  it("ends a preview link when the person who made it loses access", async () => {
+    const env = readEnv({ CONTENTFLURRY_DATA_DIR: mkdtempSync(join(tmpdir(), "cf-site-")) });
+    const { app, broker, secret } = await createSite(
+      fixture,
+      env,
+      createLogger({ sink: () => {} }),
+    );
+    const owner = { id: "o", kind: "user", name: "Owner", role: "owner" } as const;
+    broker.principal(owner);
+    const join_ = (role: "editor" | "contributor") =>
+      broker.acceptInvite(broker.createInvite(owner, { name: role, role })).principal;
+    const eve = join_("editor");
+    const draft = broker.createDraft(owner, "post", { title: "Embargoed", slug: "e" });
+    const status = async (path: string) => (await app.request(path)).status;
+    const link = previewPath(secret, draft.id, eve.id, Date.now() + 60_000);
+    expect(await status(link)).toBe(200);
+    // Nobody can claim someone else made it.
+    expect(await status(link.replace(encodeURIComponent(eve.id), owner.id))).toBe(403);
+    broker.setRole(owner, eve.id, "contributor");
+    expect(await status(link)).toBe(403);
+    broker.setRole(owner, eve.id, "editor");
+    expect(await status(link)).toBe(200);
+    broker.removePerson(owner, eve.id);
+    expect(await status(link)).toBe(403);
+    expect(await status(previewPath(secret, draft.id, "user:nobody", Date.now() + 60_000))).toBe(
+      403,
+    );
+  });
+
+  it("keeps an image private until a live page uses it", async () => {
+    const env = readEnv({ CONTENTFLURRY_DATA_DIR: mkdtempSync(join(tmpdir(), "cf-site-")) });
+    const { app, broker, secret } = await createSite(
+      fixture,
+      env,
+      createLogger({ sink: () => {} }),
+    );
+    const owner = { id: "o", kind: "user", name: "Owner", role: "owner" } as const;
+    broker.principal(owner);
+    const m = broker.addMedia(owner, {
+      bytes: Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 9, 9]),
+      filename: "secret.jpg",
+    });
+    const visit = (path: string, cookie = "") => app.request(path, { headers: { cookie } });
+    const post = broker.createDraft(owner, "post", {
+      title: "Soon",
+      slug: "soon",
+      body: { type: "doc", content: [{ type: "image", attrs: { src: m.url, mediaId: m.id } }] },
+    });
+    expect((await visit(m.url)).status).toBe(404);
+    expect((await visit(m.url, "cf_session=made-up")).status).toBe(404);
+
+    // Someone signed in sees it, and nothing between them and the site may keep a copy.
+    const { session } = broker.acceptInvite(
+      broker.createInvite(owner, { name: "Eve", role: "editor" }),
+    );
+    const signedIn = await visit(m.url, `cf_session=${session}`);
+    expect(signedIn.status).toBe(200);
+    expect(signedIn.headers.get("cache-control")).toBe("private, no-store");
+
+    // A preview carries a pass for its own images, and for nothing else.
+    const html = await (
+      await visit(previewPath(secret, post.id, owner.id, Date.now() + 60_000))
+    ).text();
+    const pass = /\/media\/[^"\s]+\?pass=[^"\s]+/.exec(html)?.[0] ?? "";
+    expect((await visit(pass)).status).toBe(200);
+    const other = broker.addMedia(owner, {
+      bytes: Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 8, 8]),
+      filename: "other.jpg",
+    });
+    expect((await visit(`${other.url}${pass.slice(pass.indexOf("?"))}`)).status).toBe(404);
+
+    broker.publish(owner, post.id);
+    const live = await visit(m.url);
+    expect(live.status).toBe(200);
+    expect(live.headers.get("cache-control")).toContain("public");
+    expect(await (await visit("/blog/soon")).text()).not.toContain("?pass=");
+    broker.unpublish(owner, post.id);
+    expect((await visit(m.url)).status).toBe(404);
+
+    // Opening it to everyone is publishing it, so it takes someone who can publish everything.
+    const ann = broker.acceptInvite(
+      broker.createInvite(owner, { name: "Ann", role: "author" }),
+    ).principal;
+    expect(() => broker.updateMedia(ann, m.id, { open: true })).toThrow();
+    expect((await visit(m.url)).status).toBe(404);
+    broker.updateMedia(owner, m.id, { open: true });
+    expect((await visit(m.url)).status).toBe(200);
+  });
+
   it("serves images safely and redirects old addresses to them", async () => {
     const env = readEnv({ CONTENTFLURRY_DATA_DIR: mkdtempSync(join(tmpdir(), "cf-site-")) });
     const { app, broker } = await createSite(fixture, env, createLogger({ sink: () => {} }));
     const owner = { id: "o", kind: "user", name: "Owner", role: "owner" } as const;
     const bytes = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
     const m = broker.addMedia(owner, { bytes, filename: "coin.jpg" });
+    broker.updateMedia(owner, m.id, { open: true });
     const res = await app.request(m.url);
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toBe("image/jpeg");

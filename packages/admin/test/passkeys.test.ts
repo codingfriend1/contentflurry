@@ -10,6 +10,7 @@ import { SoftAuthenticator } from "./soft-authenticator.ts";
 let broker: Broker;
 let app: Hono;
 let session: string;
+let time: number;
 
 const cookieOf = (res: Response, name: string) =>
   res.headers
@@ -64,7 +65,9 @@ async function ceremony(
 }
 
 beforeEach(() => {
+  time = Date.now();
   broker = new Broker({
+    clock: () => new Date(time),
     db: openDatabase(":memory:"),
     mediaDir: mkdtempSync(join(tmpdir(), "cf-passkey-media-")),
   });
@@ -166,5 +169,71 @@ describe("passkeys", () => {
     session = ownerSession;
     expect((await ceremony("confirm", (o) => samKey.get(o), await csrf())).status).toBe(401);
     expect((await ceremony("confirm", (o) => mine.get(o), await csrf())).status).toBe(200);
+  });
+
+  it("asks for a passkey before giving someone access, then finishes what was started", async () => {
+    await signInWithLink();
+    const mine = new SoftAuthenticator();
+    await ceremony("register", (o) => mine.create(o), await csrf());
+    const owner = broker.principal(ownerPrincipal);
+    time += 11 * 60_000;
+
+    const token = await csrf();
+    const invite = { _csrf: token, name: "Sam <b>", role: "admin" };
+    const asked = await send("/admin/people/invite", invite);
+    expect(asked.status).toBe(403);
+    const html = await asked.text();
+    expect(html).toContain("Confirm it&#39;s you");
+    // The same form waits behind the passkey, with what was typed kept as plain text.
+    expect(html).toContain('action="/admin/people/invite"');
+    expect(html).toContain("Sam &lt;b&gt;");
+    expect(html).not.toContain("Sam <b>");
+
+    const stolen = session;
+    const done = await ceremony("confirm", (o) => mine.get(o), token);
+    expect(done.status).toBe(200);
+    session = cookieOf(done, "cf_session");
+    // A copy of the session taken earlier stops working instead of becoming confirmed.
+    expect((await app.request("/admin", { headers: { cookie: stolen } })).status).toBe(401);
+    // The page that was open still works.
+    const sent = await send("/admin/people/invite", invite);
+    expect(sent.status).toBe(200);
+    expect(await sent.text()).toContain("/admin/invite/");
+    expect(broker.people(owner)).toHaveLength(1);
+  });
+
+  it("asks before every change to access, code or the whole site, but not before everyday work", async () => {
+    await signInWithLink();
+    const owner = broker.principal(ownerPrincipal);
+    const { principal: sam } = broker.acceptInvite(
+      broker.createInvite(owner, { name: "Sam", role: "editor" }),
+    );
+    const post = broker.createDraft(owner, "post", { title: "A", slug: "a" });
+    time += 11 * 60_000;
+    const _csrf = await csrf();
+    const id = encodeURIComponent(sam.id);
+    for (const [path, fields] of [
+      [`/admin/people/${id}/role`, { role: "admin" }],
+      [`/admin/people/${id}/link`, {}],
+      [`/admin/people/${id}/remove`, {}],
+      [`/admin/people/${id}/data`, {}],
+      ["/admin/roles/save", { name: "Helper", p_write_post: "all" }],
+      ["/admin/roles/type/post", { choice: "chosen" }],
+      ["/admin/claude", { publish: "post" }],
+      ["/admin/backups/restore", { confirm: "yes", name: "x" }],
+    ] as [string, Record<string, string>][]) {
+      const res = await send(path, { ...fields, _csrf });
+      expect([path, res.status]).toEqual([path, 403]);
+      // Without a passkey, the page says how to go on instead of leaving someone stuck.
+      expect(await res.text()).toContain("new sign-in link");
+    }
+    expect(broker.people(owner).find((p) => p.id === sam.id)?.role).toBe("editor");
+    expect((await send(`/admin/publish/${post.id}`, { _csrf })).status).toBe(302);
+    expect((await send(`/admin/people/${id}/signout`, { _csrf })).status).toBe(303);
+    // A new sign-in link is enough.
+    await signInWithLink();
+    expect(
+      (await send(`/admin/people/${id}/role`, { role: "admin", _csrf: await csrf() })).status,
+    ).toBe(303);
   });
 });

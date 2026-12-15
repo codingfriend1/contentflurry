@@ -22,6 +22,8 @@ export interface Principal {
   rolePermissions?: readonly Permission[];
   /** For a custom role: its "Some" rules, filled in by the broker. */
   roleRules?: readonly RoleRule[];
+  /** False when signed in through a session that hasn't proved who it is in the last ten minutes. */
+  confirmed?: boolean;
 }
 
 /**

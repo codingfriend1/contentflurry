@@ -20,6 +20,16 @@ Prefer Markdown? Choose **Edit as Markdown instead** under the body.
 
 Saving never changes the live site. Each save makes a new draft version. **Preview draft** opens the real site with your draft in place, and you can click around it: every page shows the draft until you choose **Leave preview**. That also works for things that aren't a page of their own, like a menu.
 
+A preview link works for a day for anyone you send it to, as long as you can still open the draft yourself. If you lose access, so does the link. You can't cancel one link early yet.
+
+### Who can open an image
+
+A new image is private. People who work on your site can see it, and it opens to everyone when a live page uses it. If no live page uses it anymore, it's private again, though a copy someone already loaded can stay in their browser and in shared caches for up to an hour.
+
+To link to an image from an email, another site or your theme's code, open it under **Images** and set **Who can open it** to **Anyone with its address**. Owners, admins and editors can do that.
+
+Everyone who works on your site can see every image in the library, including ones used only in drafts they can't open. Images from before this worked this way stay open if nothing uses them, because something outside your site may link to them.
+
 ## Publish or schedule
 
 **Publish** makes the draft live. **Schedule** picks a date and time to publish it, in your own time zone. If you edit a scheduled item before then, your changes go live with it. If someone without publishing rights (like Claude, by default) edits it, the schedule is cancelled, so nothing goes live unreviewed.

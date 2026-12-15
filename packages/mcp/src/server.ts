@@ -10,8 +10,8 @@ import {
   matchEnd,
   matchStart,
   type Principal,
+  previewPath,
   publicMessage,
-  signedToken,
 } from "@contentflurry/core";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
@@ -108,7 +108,7 @@ export function createMcpServer(ctx: McpContext): McpServer {
   const now = ctx.clock ?? Date.now;
   const agent = () => broker.principal(ctx.agent);
   const previewLink = (id: string) =>
-    `${ctx.siteUrl}/_preview/${id}?token=${signedToken(ctx.secret, "preview", id, now() + previewTtlMs)}`;
+    `${ctx.siteUrl}${previewPath(ctx.secret, id, ctx.agent.id, now() + previewTtlMs)}`;
   const summary = (d: Doc) => ({
     id: d.id,
     type: d.type,

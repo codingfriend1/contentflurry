@@ -80,7 +80,14 @@ describe("MCP tools for Claude", () => {
     const id = String(created.value.id);
     const preview = new URL(String(created.value.preview));
     expect(preview.pathname).toBe(`/_preview/${id}`);
-    expect(checkToken("s", "preview", id, preview.searchParams.get("token") ?? "")).toBe(true);
+    expect(
+      checkToken(
+        "s",
+        "preview",
+        `${id}:${preview.searchParams.get("by")}`,
+        preview.searchParams.get("token") ?? "",
+      ),
+    ).toBe(true);
     expect(broker.get(owner, id, { draft: true }).data.body).toMatchObject({ type: "doc" });
 
     const got = await call("content_get", { id });

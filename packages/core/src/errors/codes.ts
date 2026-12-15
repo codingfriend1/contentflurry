@@ -54,6 +54,10 @@ export const errorCodes = {
     message: "{principal} can't {action}: {reason}.",
     fix: "Undo that part and try again, or ask the site owner to change your role.",
   },
+  "CF-AUTH008": {
+    message: "To {action}, first confirm it's you.",
+    fix: "Use your passkey, or sign in again with a new link, then try again within ten minutes.",
+  },
   "CF-AUTH002": {
     message: "This link has expired or was already used.",
     fix: "Ask the site owner for a new link.",

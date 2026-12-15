@@ -2,9 +2,10 @@ import { mkdirSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
-import { mountAdmin } from "@contentflurry/admin";
+import { mountAdmin, sessionCookie } from "@contentflurry/admin";
 import {
   Broker,
+  can,
   checkToken,
   designCss,
   type Env,
@@ -22,11 +23,13 @@ import {
   type Principal,
   problemFor,
   publicMessage,
+  signedToken,
   themeSettingsFor,
 } from "@contentflurry/core";
 import { type LoadedPlugin, loadPlugin, PluginHost, pluginTypes } from "@contentflurry/plugins";
 import { originMarker, Renderer, type RenderResult, rssFeed, sitemap } from "@contentflurry/render";
 import { type Context, Hono } from "hono";
+import { getCookie } from "hono/cookie";
 import { logActivity, logRequests } from "./access-log.ts";
 import { developerPage, handleErrors, mayShowDetails, sendProblem } from "./errors.ts";
 import { SitePlugins } from "./plugin-versions.ts";
@@ -109,6 +112,8 @@ export interface SiteOptions {
   noBackups?: boolean;
   /** Keep no list of errors for the owner (for demo sandboxes, where anyone is the owner). */
   noErrorLog?: boolean;
+  /** Don't ask people to confirm it's them before sensitive changes (for demo sandboxes, which have no passkeys). */
+  noConfirm?: boolean;
   /**
    * Show the full error in the browser, to someone on this computer (see `mayShowDetails`). Only
    * `contentflurry dev` turns it on.
@@ -152,6 +157,7 @@ export async function createSite(
     keepActivityDays: config.site.keepActivityDays,
     onActivity: logActivity(log),
     ...(errors ? { errorLog: errors } : {}),
+    confirmChanges: !options.noConfirm,
   });
   const pruned = broker.pruneAllVersions();
   if (pruned) log.info("Removed old versions", { count: pruned, keep: config.site.keepVersions });
@@ -180,15 +186,23 @@ export async function createSite(
   const origin = (c: Context) => publicUrl ?? new URL(c.req.url).origin;
   const withOrigin = (text: string, c: Context) => text.replaceAll(originMarker, origin(c));
 
-  const previewHref = (id: string, token: string, path: string) =>
-    `/_preview/${encodeURIComponent(id)}?token=${encodeURIComponent(token)}&path=${encodeURIComponent(path)}`;
+  type Preview = { id: string; by: string; token: string };
+  const previewHref = ({ id, by, token }: Preview, path: string) =>
+    `/_preview/${encodeURIComponent(id)}?${new URLSearchParams({ by, token, path })}`;
+  // A draft's images aren't public yet, so each one's address gets an hour's pass of its own.
+  const withMediaPasses = (html: string) =>
+    html.replace(/\/media\/([0-9a-f-]{36})\/[\w.%-]+/g, (url, media: string) =>
+      broker.mediaIsPublic(media)
+        ? url
+        : `${url}?pass=${signedToken(secret, "media", media, Date.now() + 3_600_000)}`,
+    );
   // Same-site page links stay in preview; assets (/_theme, /_media …), admin and other sites don't.
-  const withPreviewBar = (html: string, id: string, token: string, path?: string) =>
+  const withPreviewBar = (html: string, preview: Preview, path?: string) =>
     html
       .replace(
         /(<a\b[^>]*?\shref=")(\/(?!\/|_|admin\b)[^"]*)"/g,
         (_, start: string, href: string) => {
-          const link = previewHref(id, token, href.replaceAll("&amp;", "&"));
+          const link = previewHref(preview, href.replaceAll("&amp;", "&"));
           return `${start}${link.replaceAll("&", "&amp;")}"`;
         },
       )
@@ -220,7 +234,8 @@ export async function createSite(
   app.get("/_preview/:id", async (c) => {
     const id = c.req.param("id");
     const token = c.req.query("token") ?? "";
-    if (!checkToken(secret, "preview", id, token)) {
+    const by = c.req.query("by") ?? "";
+    if (!checkToken(secret, "preview", `${id}:${by}`, token) || !broker.mayPreview(by, id)) {
       return sendProblem(
         c,
         problemFor(403, "This preview link has expired or is not valid. Ask for a new one."),
@@ -232,10 +247,10 @@ export async function createSite(
     const failed = failure(c, result);
     if (failed) return failed;
     if (result.location?.startsWith("/") && !result.location.startsWith("//")) {
-      return c.redirect(previewHref(id, token, result.location));
+      return c.redirect(previewHref({ id, by, token }, result.location));
     }
     return c.body(
-      withPreviewBar(withOrigin(result.html ?? "", c), id, token, path),
+      withPreviewBar(withMediaPasses(withOrigin(result.html ?? "", c)), { id, by, token }, path),
       result.status as 200,
       {
         ...publicHeaders,
@@ -345,6 +360,19 @@ export async function createSite(
     });
   });
   app.get("/media/:id/:name", async (c) => {
+    const id = c.req.param("id");
+    const open = broker.mediaIsPublic(id);
+    if (!open) {
+      const person = broker.sessionPrincipal(getCookie(c, sessionCookie) ?? "");
+      const allowed =
+        (person && can(person, "media:read")) ||
+        checkToken(secret, "media", id, c.req.query("pass") ?? "");
+      // The same answer as an image that doesn't exist, so an address can't be tested.
+      if (!allowed) {
+        c.header("Cache-Control", "no-store");
+        return c.notFound();
+      }
+    }
     let file: { path: string; mime: string; filename: string };
     try {
       file = broker.mediaFile(mediaPrincipal, c.req.param("id"));
@@ -359,8 +387,11 @@ export async function createSite(
     if (file.filename !== name && !sizedPath) return c.notFound();
     return c.body(await readFile(sizedPath ?? file.path), 200, {
       "Content-Type": sizedPath ? "image/webp" : file.mime,
-      // A media id always names the same bytes, so browsers may keep it forever.
-      "Cache-Control": "public, max-age=31536000, immutable",
+      // A media id always names the same bytes, so browsers may keep it forever. Shared caches ask
+      // again after an hour, so one taken off the site doesn't stay there.
+      "Cache-Control": open
+        ? "public, max-age=31536000, s-maxage=3600, immutable"
+        : "private, no-store",
       "X-Content-Type-Options": "nosniff",
       "Content-Security-Policy": "default-src 'none'; sandbox",
     });
