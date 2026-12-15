@@ -730,8 +730,15 @@ describe("admin", () => {
 
     await post("/admin/backups/restore", { name: backup?.name ?? "" });
     expect(broker.get(ownerPrincipal, d.id, { draft: true }).data.title).toBe("After");
-    await post("/admin/backups/restore", { name: backup?.name ?? "", confirm: "yes" });
+    const done = await post("/admin/backups/restore", { name: backup?.name ?? "", confirm: "yes" });
     expect(broker.get(ownerPrincipal, d.id, { draft: true }).data.title).toBe("Before");
+    const said = (await get(done.headers.get("location") ?? "")).text;
+    expect(said).toContain("Your site is restored");
+    // Undoing it from there brings back what was there before.
+    const undo = /name="name" value="([^"]+)"/.exec(said)?.[1] ?? "";
+    await post("/admin/backups/restore", { name: undo, confirm: "yes" });
+    expect(broker.get(ownerPrincipal, d.id, { draft: true }).data.title).toBe("After");
+    expect((await get("/admin/backups/restored?name=<b>x")).status).toBe(302);
     expect((await post("/admin/backups/restore", { name: "../x", confirm: "yes" })).status).toBe(
       404,
     );
