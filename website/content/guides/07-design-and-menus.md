@@ -23,9 +23,23 @@ ContentFlurry comes with two themes:
 - **Editorial**: a magazine-style home page with a lead story, topics and your latest articles, with older ones behind **Show more articles**. Articles have large pictures, and long ones get a table of contents.
 - **Starter**: a simple blog, and a good starting point for your own theme.
 
+### Get a theme from npm
+
+npm is a public library of code where anyone can publish a theme.
+
+1. Open the [ContentFlurry themes on npm](https://www.npmjs.com/search?q=keywords:contentflurry-theme) and copy the name of the one you want.
+2. Open **Design**, paste it under **Get a theme from npm** and choose **Look it up**. Nothing changes on your site yet.
+3. Look at your own site in it, and read who made it and what it can do. If you trust them, choose **Use this theme**. ContentFlurry asks for your passkey first, unless you used it in the last five minutes.
+
+You need to be someone who manages the site. ContentFlurry doesn't check these themes. They can't see drafts, files, passwords or who your visitors are. But a theme decides everything visitors see, and it can show pictures from other sites, which then see your visitors' addresses. So use only ones from people you trust.
+
+The theme stays on the Design page when you switch to another one. **Remove** takes it off the list, and keeps your settings for it in case you add it again.
+
 ### Updating your theme
 
 New versions of these themes arrive when you update ContentFlurry. If your site uses an older copy, **Home** and **Design** say so. Choose **See the update** to read what's new and preview your site with it. Visitors see nothing until you choose **Update theme**. Your content, menus and theme settings stay as they are, and **Go back** on the Design page returns to the version before.
+
+For a theme from npm, choose **Check for a new version**. If **Check for new versions** is on under **Site health → Updates**, your site also looks once a day. Nothing changes until you say so.
 
 If Claude changed your theme, those changes come along. When Claude and the new version changed the same lines, ContentFlurry doesn't guess which to keep. You can ask Claude to combine them, with words to copy on the page, or use the new version without Claude's changes.
 

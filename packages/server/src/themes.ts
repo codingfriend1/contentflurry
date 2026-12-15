@@ -2,9 +2,13 @@ import {
   type Broker,
   ContentFlurryError,
   errorFields,
+  isContentFlurryError,
   type Logger,
+  type NpmTheme,
   olderVersion,
+  type PluginSource,
   type Principal,
+  parseThemeAbout,
   parseThemeId,
   parseThemeReleases,
   type ThemeBase,
@@ -23,6 +27,21 @@ import {
   themeSourceLimits,
 } from "@contentflurry/render";
 import { mergeText } from "./merge.ts";
+import { packageFrom, themePackage } from "./npm.ts";
+import { fetchTheme } from "./npm-themes.ts";
+
+/** A theme on npm as the site last saw it, for the owner to look at before using it. */
+export interface NpmThemeOffer {
+  package: string;
+  version: string;
+  name: string;
+  description: string;
+  about: NpmTheme["about"];
+  /** It's the theme the site uses now, in this version or another. */
+  inUse: boolean;
+  /** Why this site can't use it, if it can't. */
+  problem: string | null;
+}
 
 /**
  * Theme versions: an agent proposes changed theme files, the site checks they compile and render,
@@ -53,6 +72,7 @@ export interface ThemeUpdate {
 
 interface Update extends ThemeUpdate {
   active: ThemeVersion;
+  source: PluginSource | undefined;
   /** The new version as it comes. */
   base: ThemeBase;
   /** The new version with the changes made here; files in `clashes` are left out. */
@@ -61,13 +81,34 @@ interface Update extends ThemeUpdate {
 
 type Files = Record<string, string>;
 
+/** A theme on offer, whether it comes from a folder or from npm. */
+interface Offered {
+  id: string;
+  name: string;
+  blurb: string;
+  files: () => Files;
+  source?: PluginSource;
+}
+
+const nameOf = (t: { package: string; files: Files }) =>
+  parseThemeAbout(t.files["theme.json"]).name ?? t.package;
+
+const fromNpm = (t: NpmTheme): Offered => ({
+  id: parseThemeId(t.files["theme.json"]),
+  name: nameOf(t),
+  blurb: parseThemeAbout(t.files["theme.json"]).description ?? t.about.description ?? "",
+  files: () => t.files,
+  source: { package: t.package, version: t.version },
+});
+
 export class SiteThemes {
   private readonly broker: Broker;
   private renderer: Renderer | undefined;
   private readonly folder: string;
   private readonly fonts: Record<string, Buffer>;
   private readonly log: Logger;
-  private readonly entries: GalleryEntry[];
+  private readonly builtIn: Offered[];
+  private readonly npm: typeof fetch | null;
   private readonly original: { id: string; name: string; blurb: string };
 
   constructor(options: {
@@ -75,11 +116,18 @@ export class SiteThemes {
     folder: string;
     log: Logger;
     gallery?: GalleryEntry[];
+    /** How to reach npm. Without it, looking for themes there isn't offered. */
+    npm?: typeof fetch;
   }) {
     this.broker = options.broker;
     this.folder = options.folder;
     const gallery = options.gallery ?? [];
-    this.entries = gallery.filter((e) => e.folder !== options.folder);
+    this.npm = options.npm ?? null;
+    const others = gallery.filter((e) => e.folder !== options.folder);
+    this.builtIn = others.map(({ folder, ...e }) => ({
+      ...e,
+      files: () => readThemeSources(folder),
+    }));
     const same = gallery.find((e) => e.folder === options.folder);
     this.original = same
       ? { id: same.id, name: same.name, blurb: same.blurb }
@@ -88,16 +136,30 @@ export class SiteThemes {
           name: "Your site's own theme",
           blurb: "The theme in your site folder, made for this site.",
         };
-    // Fonts come from folders, not versions, so every theme on offer brings its own.
+    // These fonts come from folders, not versions, so every built-in theme brings its own.
     this.fonts = Object.assign(
       {},
-      ...this.entries.map((e) => readThemeFonts(e.folder)),
+      ...others.map((e) => readThemeFonts(e.folder)),
       readThemeFonts(options.folder),
     );
     this.log = options.log;
   }
 
-  private entry(id: string): GalleryEntry {
+  /** The themes that come with ContentFlurry, then the ones this site has from npm. */
+  private get entries(): Offered[] {
+    return [...this.builtIn, ...this.broker.npmThemes().map(fromNpm)];
+  }
+
+  /** A theme's own fonts: the package's for one from npm, else the folders'. */
+  private fontsOf(source: PluginSource | null | undefined): Record<string, Buffer> {
+    if (!source) return this.fonts;
+    const fonts = this.broker.npmTheme(source.package, source.version)?.fonts ?? {};
+    return Object.fromEntries(
+      Object.entries(fonts).map(([name, text]) => [name, Buffer.from(text, "base64")]),
+    );
+  }
+
+  private entry(id: string): Offered {
     const found = this.entries.find((e) => e.id === id);
     if (!found) throw new ContentFlurryError("CF-THM004", { theme: id });
     return found;
@@ -107,7 +169,11 @@ export class SiteThemes {
    * The themes the owner can switch to: the site's original first, then the built-in ones. The one
    * in use is marked; when the site runs a version Claude changed, none is.
    */
-  gallery(p: Principal): (Omit<GalleryEntry, "folder"> & { inUse: boolean; settingsId: string })[] {
+  gallery(p: Principal): (Omit<GalleryEntry, "folder"> & {
+    inUse: boolean;
+    settingsId: string;
+    npm?: PluginSource;
+  })[] {
     this.broker.themeVersions(p);
     const active = this.broker.activeTheme();
     // A theme nobody changed stays "in use" when ContentFlurry brings a newer version of it.
@@ -122,14 +188,13 @@ export class SiteThemes {
         inUse: !active || unchanged(this.original.id, this.original.name),
         settingsId: parseThemeId(readThemeSources(this.folder)["theme.json"]),
       },
-      ...this.entries.map(({ id, name, blurb, folder }) => ({
+      ...this.entries.map(({ id, name, blurb, files, source }) => ({
         id,
         name,
         blurb,
-        inUse:
-          unchanged(id, name) ||
-          (active !== null && sameFiles(active.files, readThemeSources(folder))),
-        settingsId: parseThemeId(readThemeSources(folder)["theme.json"]),
+        inUse: unchanged(id, name) || (active !== null && sameFiles(active.files, files())),
+        settingsId: parseThemeId(files()["theme.json"]),
+        ...(source ? { npm: source } : {}),
       })),
     ];
   }
@@ -141,12 +206,155 @@ export class SiteThemes {
       return;
     }
     const e = this.entry(id);
+    await this.use(p, e);
+  }
+
+  private async use(p: Principal, e: Offered): Promise<void> {
     this.broker.confirmBefore(p, ["theme:activate"], "switch the site's theme");
-    const files = readThemeSources(e.folder);
+    if (e.source) this.broker.mayUseNpmTheme(p, e.source);
+    const files = e.files();
     const version = await this.store(p, files, `Switched to ${e.name}`, {
       base: { theme: e.id, files },
+      source: e.source,
     });
     this.broker.useTheme(p, version.id);
+  }
+
+  /** Whether this site can look for themes on npm. */
+  get offersNpm(): boolean {
+    return this.npm !== null;
+  }
+
+  /** Ask npm for a theme by its package's name, and keep the answer. */
+  async look(p: Principal, typed: string): Promise<PluginSource> {
+    this.broker.mayLookForThemes(p);
+    return this.fetch(packageFrom(typed, themePackage));
+  }
+
+  private async fetch(name: string): Promise<PluginSource> {
+    if (!this.npm) throw new ContentFlurryError("CF-THM004", { theme: name });
+    const found = await fetchTheme(name, this.npm);
+    await this.check(found);
+    this.broker.keepNpmTheme(found);
+    return { package: found.package, version: found.version };
+  }
+
+  /** Refuse a theme that couldn't be used, in words for someone who didn't write it. */
+  private async check(found: NpmTheme): Promise<void> {
+    const cant = (reason: string) =>
+      new ContentFlurryError("CF-THM009", { name: found.package, reason });
+    const json = found.files["theme.json"];
+    const id = parseThemeId(json);
+    if (id === "site") throw cant("its theme.json doesn't give it an id of its own");
+    // Its settings are kept under its id, so a new one would lose what the owner chose.
+    const had = this.broker.npmThemes().find((t) => t.package === found.package);
+    const hadId = had && parseThemeId(had.files["theme.json"]);
+    if (hadId && hadId !== id)
+      throw cant(
+        `its id changed from “${hadId}” to “${id}”, so your settings for it would be lost`,
+      );
+    const { version } = parseThemeReleases(json);
+    if (version !== found.version)
+      throw cant(
+        `npm calls it version ${found.version}, but the theme ${version ? `says it's ${version}` : "doesn't say which version it is"}`,
+      );
+    if (tooLarge(found.files)) throw cant("it's too large for a theme");
+    let problem: string | undefined;
+    try {
+      const result = await this.attached.renderWithTheme(compileTheme(found.files), "/");
+      if (result.status >= 500) problem = result.error ?? "the home page failed to render";
+    } catch (err) {
+      problem = isContentFlurryError(err) || err instanceof Error ? err.message : String(err);
+    }
+    if (problem) throw cant(`it can't show your home page. ${problem.replace(/\.$/, "")}`);
+  }
+
+  private fromNpm(name: string, version: string): NpmTheme {
+    const found = this.broker.npmTheme(name, version);
+    if (!found) throw new ContentFlurryError("CF-THM010", { name });
+    return found;
+  }
+
+  /** A theme someone looked up. Null when nobody did, or a while ago. */
+  npmOffer(p: Principal, name: string, version: string): NpmThemeOffer | null {
+    this.broker.mayLookForThemes(p);
+    const found = this.broker.npmTheme(name, version);
+    if (!found) return null;
+    const { id, name: called, blurb } = fromNpm(found);
+    const taken =
+      id === "original" || id === parseThemeId(readThemeSources(this.folder)["theme.json"])
+        ? this.original.name
+        : this.entries.find((e) => e.id === id && e.source?.package !== name)?.name;
+    return {
+      package: found.package,
+      version: found.version,
+      name: called,
+      description: blurb,
+      about: found.about,
+      inUse: this.broker.activeTheme()?.source?.package === name,
+      problem: taken ? `it has the same id, “${id}”, as ${taken}, which your site has` : null,
+    };
+  }
+
+  /** Switch to the theme that was shown. It stays on the Theme page afterwards. */
+  async useFromNpm(p: Principal, name: string, version: string): Promise<void> {
+    const offer = this.npmOffer(p, name, version);
+    if (!offer) throw new ContentFlurryError("CF-THM010", { name });
+    if (offer.problem)
+      throw new ContentFlurryError("CF-THM009", { name: offer.name, reason: offer.problem });
+    await this.use(p, fromNpm(this.fromNpm(name, version)));
+  }
+
+  async previewNpm(
+    p: Principal,
+    name: string,
+    version: string,
+    path: string,
+  ): Promise<RenderResult> {
+    this.broker.mayLookForThemes(p);
+    const { files } = this.fromNpm(name, version);
+    return this.draw(files, path, { package: name, version });
+  }
+
+  npmCss(p: Principal, name: string, version: string): string {
+    this.broker.mayLookForThemes(p);
+    const { files } = this.fromNpm(name, version);
+    return previewFonts(files["styles.css"] ?? "", { package: name, version });
+  }
+
+  removeNpm(p: Principal, name: string): void {
+    this.broker.removeNpmTheme(p, name);
+  }
+
+  /** Ask npm for a newer version of the theme in use now. */
+  async checkNpm(p: Principal): Promise<void> {
+    this.broker.mayLookForThemes(p);
+    const source = this.broker.activeTheme()?.source;
+    if (source) await this.fetch(source.package);
+  }
+
+  /** The same, for the daily look the owner turned on (D-098). */
+  async checkNpmDaily(): Promise<void> {
+    const source = this.broker.activeTheme()?.source;
+    if (!this.npm || !source) return;
+    try {
+      await this.fetch(source.package);
+    } catch (err) {
+      this.log.warn("Couldn't check the theme for a new version", {
+        package: source.package,
+        ...errorFields(err),
+      });
+    }
+  }
+
+  /** A font for a preview: the theme on show may not be the one whose fonts visitors get. */
+  previewFont(p: Principal, from: string, name: string): Buffer | undefined {
+    this.broker.themeVersions(p);
+    const at = from.lastIndexOf("@");
+    const fonts = this.fontsOf(
+      at > 0 ? { package: from.slice(0, at), version: from.slice(at + 1) } : null,
+    );
+    return Object.hasOwn(fonts, name) ? fonts[name] : undefined;
   }
 
   /** The name and current files of a theme that came from a folder, by the id versions keep. */
@@ -154,7 +362,7 @@ export class SiteThemes {
     if (theme === this.original.id)
       return { name: this.original.name, files: readThemeSources(this.folder) };
     const e = this.entries.find((x) => x.id === theme);
-    return e ? { name: e.name, files: readThemeSources(e.folder) } : null;
+    return e ? { name: e.name, files: e.files() } : null;
   }
 
   /**
@@ -194,7 +402,13 @@ export class SiteThemes {
       [this.original.id, ...this.entries.map((e) => e.id)].find(
         (t) => parseThemeId(this.source(t)?.files["theme.json"]) === id,
       );
-    const now = theme ? this.source(theme) : null;
+    // One from npm is compared with what npm had when someone last looked.
+    const latest = active.source ? this.broker.npmTheme(active.source.package) : null;
+    const now = active.source
+      ? latest && { name: nameOf(latest), files: latest.files }
+      : theme
+        ? this.source(theme)
+        : null;
     if (!theme || !now || sameFiles(active.files, now.files)) return null;
     const before = parseThemeReleases((old?.files ?? active.files)["theme.json"]).version;
     const { version: to, releases } = parseThemeReleases(now.files["theme.json"]);
@@ -210,6 +424,7 @@ export class SiteThemes {
       changed: !old || !sameFiles(active.files, old.files),
       clashes,
       active,
+      source: latest ? { package: latest.package, version: latest.version } : undefined,
       base: { theme, files: now.files },
       merged,
     };
@@ -231,24 +446,29 @@ export class SiteThemes {
   }
 
   async previewUpdate(p: Principal, plain: boolean, path: string): Promise<RenderResult> {
-    const { files } = this.updated(p, plain);
-    return this.draw(files, path);
+    const { files, update } = this.updated(p, plain);
+    return this.draw(files, path, update.source);
   }
 
   updateCss(p: Principal, plain: boolean): string {
-    return this.updated(p, plain).files["styles.css"] ?? "";
+    const { files, update } = this.updated(p, plain);
+    return previewFonts(files["styles.css"] ?? "", update.source);
   }
 
   /** Put the newer version live. The version in use until now is kept, so this can be undone. */
-  async applyUpdate(p: Principal, plain: boolean): Promise<void> {
+  async applyUpdate(p: Principal, plain: boolean, shown?: string): Promise<void> {
     const { update, files } = this.updated(p, plain);
+    // npm may have had a newer one since the page was opened.
+    if (shown !== undefined && shown !== (update.to ?? ""))
+      throw new ContentFlurryError("CF-THM010", { name: update.name });
     this.broker.confirmBefore(p, ["theme:activate"], "update the site's theme");
+    if (update.source) this.broker.mayUseNpmTheme(p, update.source);
     const kept = update.changed ? `, ${plain ? "without" : "with"} Claude's changes` : "";
     const version = await this.store(
       p,
       files,
       `Updated ${update.name}${update.to ? ` to ${update.to}` : ""}${kept}`,
-      { base: update.base, replaces: update.active.id },
+      { base: update.base, replaces: update.active.id, source: update.source },
     );
     this.broker.useTheme(p, version.id);
   }
@@ -261,20 +481,27 @@ export class SiteThemes {
   /** A page rendered with a gallery theme, before switching to it. */
   async previewEntry(p: Principal, id: string, path: string): Promise<RenderResult> {
     this.broker.themeVersions(p);
-    const files =
-      id === "original" ? readThemeSources(this.folder) : readThemeSources(this.entry(id).folder);
-    return this.draw(files, path);
+    if (id === "original") return this.draw(readThemeSources(this.folder), path, null);
+    const e = this.entry(id);
+    return this.draw(e.files(), path, e.source);
   }
 
-  private async draw(files: Files, path: string): Promise<RenderResult> {
-    const result = await this.attached.renderWithTheme(this.compile(files), path);
-    return result.html ? { ...result, html: result.html.replaceAll(originMarker, "") } : result;
+  private async draw(
+    files: Files,
+    path: string,
+    source: PluginSource | null | undefined,
+  ): Promise<RenderResult> {
+    const result = await this.attached.renderWithTheme(this.compile(files, source), path);
+    return result.html
+      ? { ...result, html: previewFonts(result.html.replaceAll(originMarker, ""), source) }
+      : result;
   }
 
   entryCss(p: Principal, id: string): string {
     this.broker.themeVersions(p);
-    const folder = id === "original" ? this.folder : this.entry(id).folder;
-    return readThemeSources(folder)["styles.css"] ?? "";
+    const e = id === "original" ? null : this.entry(id);
+    const files = e ? e.files() : readThemeSources(this.folder);
+    return previewFonts(files["styles.css"] ?? "", e?.source);
   }
 
   /** Connect the site's renderer, made with `live()`, so switching versions reaches it. */
@@ -293,7 +520,7 @@ export class SiteThemes {
     const version = this.broker.activeTheme();
     if (version) {
       try {
-        return compileTheme(this.named(version), this.fonts);
+        return compileTheme(this.named(version), this.fontsOf(version.source));
       } catch (err) {
         this.log.error("Theme version could not be used; serving the original theme", {
           version: version.id,
@@ -311,7 +538,7 @@ export class SiteThemes {
   private named(version: { files: Record<string, string>; note: string }): Record<string, string> {
     const json = version.files["theme.json"];
     if (!json || parseThemeId(json) !== "site") return version.files;
-    const from = this.entries.find((e) => version.note === `Switched to ${e.name}`);
+    const from = this.builtIn.find((e) => version.note === `Switched to ${e.name}`);
     if (!from) return version.files;
     try {
       const parsed = JSON.parse(json) as Record<string, unknown>;
@@ -356,12 +583,13 @@ export class SiteThemes {
     return this.store(p, files, note, {
       base: base ?? undefined,
       replaces: next?.active.id,
+      source: next ? next.source : (active?.source ?? undefined),
     });
   }
 
-  private compile(files: Files): LoadedTheme {
+  private compile(files: Files, source: PluginSource | null | undefined): LoadedTheme {
     try {
-      return compileTheme(files, this.fonts);
+      return compileTheme(files, this.fontsOf(source));
     } catch (err) {
       throw new ContentFlurryError("CF-THM003", {
         reason: err instanceof Error ? err.message : String(err),
@@ -373,17 +601,19 @@ export class SiteThemes {
     p: Principal,
     files: Record<string, string>,
     note: string,
-    from: { base?: ThemeBase | undefined; replaces?: string | undefined } = {},
+    from: {
+      base?: ThemeBase | undefined;
+      replaces?: string | undefined;
+      source?: PluginSource | undefined;
+    } = {},
   ): Promise<{ id: string }> {
-    const bytes = Object.values(files).reduce((n, t) => n + Buffer.byteLength(t), 0);
-    const count = Object.keys(files).length;
-    if (count > themeSourceLimits.files || bytes > themeSourceLimits.bytes) {
+    if (tooLarge(files)) {
       throw new ContentFlurryError("CF-THM002", {
-        detail: `${count} files, ${bytes} bytes`,
+        detail: `${Object.keys(files).length} files, ${sizeOf(files)} bytes`,
         ...themeSourceLimits,
       });
     }
-    const theme = this.compile(files);
+    const theme = this.compile(files, from.source);
     const check = await this.attached.renderWithTheme(theme, "/");
     if (check.status >= 500) {
       throw new ContentFlurryError("CF-THM003", {
@@ -395,13 +625,28 @@ export class SiteThemes {
 
   /** A page rendered with a version that may not be live, for the owner to look at before switching. */
   async preview(p: Principal, id: string, path: string): Promise<RenderResult> {
-    return this.draw(this.broker.themeVersion(p, id).files, path);
+    const { files, source } = this.broker.themeVersion(p, id);
+    return this.draw(files, path, source);
   }
 
   css(p: Principal, id: string): string {
-    return this.broker.themeVersion(p, id).files["styles.css"] ?? "";
+    const { files, source } = this.broker.themeVersion(p, id);
+    return previewFonts(files["styles.css"] ?? "", source);
   }
 }
+
+const sizeOf = (files: Files) =>
+  Object.values(files).reduce((n, text) => n + Buffer.byteLength(text), 0);
+
+const tooLarge = (files: Files) =>
+  Object.keys(files).length > themeSourceLimits.files || sizeOf(files) > themeSourceLimits.bytes;
+
+/** Points a preview at the fonts of the theme it shows, which may not be the one visitors get. */
+const previewFonts = (text: string, source: PluginSource | null | undefined) =>
+  text.replaceAll(
+    "/_theme/fonts/",
+    `/admin/theme/fonts/${source ? encodeURIComponent(`${source.package}@${source.version}`) : "site"}/`,
+  );
 
 export const sameFiles = (a: Files, b: Files) =>
   JSON.stringify(sortKeys(a)) === JSON.stringify(sortKeys(b));

@@ -283,6 +283,13 @@ export interface AdminOptions {
 
 type Html = ReturnType<typeof html>;
 
+/** A theme on npm, as the site last saw it. */
+export interface NpmThemeOffer extends Pick<NpmOffer, "package" | "version" | "name" | "about"> {
+  description: string;
+  inUse: boolean;
+  problem: string | null;
+}
+
 export interface ThemePreviews {
   preview(p: Principal, id: string, path: string): Promise<{ status: number; html?: string }>;
   css(p: Principal, id: string): string;
@@ -294,7 +301,26 @@ export interface ThemePreviews {
     inUse: boolean;
     /** The id its settings are kept under (theme.json `id`). */
     settingsId?: string;
+    /** The package it came from, for one from npm. */
+    npm?: { package: string; version: string };
   }[];
+  /** Whether this site can look for themes on npm. */
+  offersNpm?: boolean;
+  /** Asks npm for a theme, by whatever was typed. */
+  look?(p: Principal, typed: string): Promise<{ package: string; version: string }>;
+  npmOffer?(p: Principal, name: string, version: string): NpmThemeOffer | null;
+  useFromNpm?(p: Principal, name: string, version: string): Promise<void>;
+  previewNpm?(
+    p: Principal,
+    name: string,
+    version: string,
+    path: string,
+  ): Promise<{ status: number; html?: string }>;
+  npmCss?(p: Principal, name: string, version: string): string;
+  checkNpm?(p: Principal): Promise<void>;
+  removeNpm?(p: Principal, name: string): void;
+  /** A font of the theme a preview shows. */
+  previewFont?(p: Principal, from: string, name: string): Buffer | undefined;
   switchTo?(p: Principal, id: string): Promise<void>;
   /** A newer version of the theme in use, when there is one. */
   update?(p: Principal): {
@@ -314,14 +340,14 @@ export interface ThemePreviews {
     path: string,
   ): Promise<{ status: number; html?: string }>;
   updateCss?(p: Principal, plain: boolean): string;
-  applyUpdate?(p: Principal, plain: boolean): Promise<void>;
+  applyUpdate?(p: Principal, plain: boolean, version?: string): Promise<void>;
   previewEntry?(p: Principal, id: string, path: string): Promise<{ status: number; html?: string }>;
   entryCss?(p: Principal, id: string): string;
 }
 
 // Theme output shown in the admin: same limits as the public site, and it can't submit forms.
 const previewCsp =
-  "default-src 'self'; img-src 'self' https: data:; media-src 'self' https:; frame-src https:; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'self'";
+  "default-src 'self'; script-src 'none'; img-src 'self' https: data:; media-src 'self' https:; frame-src https:; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'self'";
 
 /** A one-time sign-in link. `next` is an admin path to land on, such as `/admin/import`. */
 export function createLoginLink(
@@ -3126,6 +3152,19 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
 
   const npmLink = (name: string) =>
     html`<a href="https://www.npmjs.com/package/${name}" target="_blank" rel="noopener noreferrer">${name}</a>`;
+  const whoMadeIt = (
+    offer: { package: string; version: string; about: NpmOffer["about"] },
+    what: string,
+  ) => html`${offer.about.deprecated ? html`<section class="card must-choose"><h2>Its maker says not to use it any more</h2><p>${offer.about.deprecated}</p></section>` : ""}
+        <section class="card"><h2>Who made it</h2>
+          <ul>
+            <li>${npmLink(offer.package)}, version ${offer.version}</li>
+            ${offer.about.publisher ? html`<li>Published by <strong>${offer.about.publisher}</strong> on npm</li>` : ""}
+            ${offer.about.license ? html`<li>License: ${offer.about.license}</li>` : ""}
+            <li>${offer.about.repository ? html`<a href="${offer.about.repository}" target="_blank" rel="noopener noreferrer">Its source code</a>` : "It doesn't say where its source code is"}</li>
+          </ul>
+          <p class="warning"><strong>ContentFlurry didn't check this ${what}.</strong> Add it only if you trust the people who made it.</p>
+        </section>`;
   const npmForm = (c: Context, typed = "") =>
     html`<form method="post" action="/admin/plugins/npm/look" data-busy="Asking npm…">${hidden(c)}
       <label for="npm-package">Name on npm</label>
@@ -3161,7 +3200,6 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       return fail(c, err);
     }
     if (!offer) return c.redirect("/admin/plugins");
-    const { about } = offer;
     const keeps = offer.types.map((t) => t.replaceAll("_", " "));
     return page(
       c,
@@ -3169,16 +3207,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       html`<p><a href="/admin/plugins">← Plugins</a></p>
         <div class="page-head"><div><h1>Add ${offer.name}</h1><p class="lede">${offer.description}</p></div></div>
         ${offer.problem ? html`<section class="card error" role="alert"><h2>It can't be added to your site</h2><p>It can't be added because ${offer.problem}. Nothing on your site changed.</p></section>` : ""}
-        ${about.deprecated ? html`<section class="card must-choose"><h2>Its maker says not to use it any more</h2><p>${about.deprecated}</p></section>` : ""}
-        <section class="card"><h2>Who made it</h2>
-          <ul>
-            <li>${npmLink(offer.package)}, version ${offer.version}</li>
-            ${about.publisher ? html`<li>Published by <strong>${about.publisher}</strong> on npm</li>` : ""}
-            ${about.license ? html`<li>License: ${about.license}</li>` : ""}
-            <li>${about.repository ? html`<a href="${about.repository}" target="_blank" rel="noopener noreferrer">Its source code</a>` : "It doesn't say where its source code is"}</li>
-          </ul>
-          <p class="warning"><strong>ContentFlurry didn't check this plugin.</strong> Add it only if you trust the people who made it.</p>
-        </section>
+        ${whoMadeIt(offer, "plugin")}
         <section class="card"><h2>What it may do</h2>
           <ul>${offer.asks.map((a) => html`<li>${a}</li>`)}
             ${keeps.length ? html`<li>Keep its own list of ${andList(keeps)} on your site. You find it under Plugins. Claude can't see it unless you allow that.</li>` : ""}
@@ -3574,6 +3603,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     const gallery = options.themes?.gallery?.(me()) ?? [];
     const current = gallery.find((t) => t.inUse);
     const custom = Boolean(live) && !current;
+    const fromNpm = Boolean(broker.activeTheme()?.source);
     const newer = options.themes?.update?.(me()) ?? null;
     // Versions with nothing of Claude's in them are the theme as it comes, which is in the gallery.
     const asItComes = (v: (typeof versions)[number]) =>
@@ -3601,6 +3631,13 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
             : ""
         }
         ${
+          fromNpm && c.req.query("done") === "theme-checked" && !newer
+            ? html`<section class="card theme-updated" role="status"><h2>${current?.name ?? "Your theme"} is up to date</h2><p>npm has no newer version.</p></section>`
+            : c.req.query("done") === "theme-removed"
+              ? html`<section class="card theme-updated" role="status"><h2>The theme is removed</h2><p>Your settings for it are kept. To use it again, look it up below.</p></section>`
+              : ""
+        }
+        ${
           newer
             ? html`<section class="card theme-update">
                 <div class="grow"><h2>${newer.name}${newer.to ? ` ${newer.to}` : ""} is ready</h2>
@@ -3615,9 +3652,11 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
             <p class="eyebrow">Current theme</p>
             <h2>${current?.name ?? "Your theme, changed by Claude"}</h2>
             <p class="muted">${current?.blurb ?? live?.note ?? ""}</p>
+            ${current?.npm ? html`<p class="muted">From npm: ${npmLink(current.npm.package)}, version ${current.npm.version}</p>` : ""}
             <div class="actions">
               ${offersSettings ? html`<a class="button primary" href="/admin/singleton/design">Customize</a>` : html`<span class="muted">This theme has no settings to change.</span>`}
               <a class="button" href="/" target="_blank" rel="noopener">View site</a>
+              ${options.themes?.offersNpm && fromNpm && !newer ? html`<form method="post" action="/admin/theme/npm/check" class="inline" data-busy="Asking npm…">${hidden(c)}<button>Check for a new version</button></form>` : ""}
             </div>
             ${live?.replaces ? html`<div class="theme-undo muted"><span>Updated ${when(live.createdAt)}</span> ${button(c, `/admin/theme/${live.replaces}`, "Go back", "", "Go back to the theme as it was before the update? You can update again at any time.")}</div>` : ""}
           </div>
@@ -3634,16 +3673,25 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
                   <div class="theme-info">
                     <h3>${t.name}</h3>
                     <p class="muted">${t.blurb}</p>
+                    ${t.npm ? html`<p class="muted">From npm: ${npmLink(t.npm.package)}</p>` : ""}
                     ${has ? html`<p class="saved-note"><span class="badge draft">Your settings are saved</span> They come back if you switch to it.</p>` : ""}
                     <div class="actions">
                       <a class="button" href="/admin/theme/gallery/${t.id}/preview" target="_blank" rel="noopener">Preview</a>
                       <form method="post" action="/admin/theme/gallery/${t.id}" class="inline" data-confirm="Switch your site to ${t.name}? Your posts, pages and menus stay as they are${has ? ", and your saved settings for it come back" : ""}. You can switch back at any time." data-confirm-action="Use ${t.name}">${hidden(c)}<button class="primary">Use this theme</button></form>
                       ${has ? html`<form method="post" action="/admin/theme/settings/${t.settingsId}/erase" class="inline" data-confirm="Erase your settings for ${t.name}? It will use its defaults if you switch to it. You can still restore them from the design's history." data-confirm-action="Erase settings">${hidden(c)}<button class="quiet">Erase settings</button></form>` : ""}
+                      ${t.npm ? html`<form method="post" action="/admin/theme/npm/remove" class="inline" data-confirm="Remove ${t.name} from your themes? Your settings for it are kept, and you can add it again by its name." data-confirm-action="Remove ${t.name}">${hidden(c)}<button class="quiet" name="package" value="${t.npm.package}" aria-label="Remove ${t.name}">Remove</button></form>` : ""}
                     </div>
                   </div>
                 </li>`;
               })}
             </ul>`
+            : ""
+        }
+        ${
+          options.themes?.offersNpm
+            ? html`<section class="card"><h2>Get a theme from npm</h2>
+              <p>Anyone can publish a theme on npm, a public library of code. <a href="https://www.npmjs.com/search?q=keywords:contentflurry-theme" target="_blank" rel="noopener noreferrer">Browse ContentFlurry themes on npm</a>, then copy the name of the one you want.</p>
+              ${npmThemeForm(c)}</section>`
             : ""
         }
         ${custom ? html`<p class="notice">Your site is using a version of its theme that Claude changed: ${live?.note}.</p>` : ""}
@@ -3666,6 +3714,179 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       200,
       true,
     );
+  });
+
+  const npmThemeForm = (c: Context, typed = "") =>
+    html`<form method="post" action="/admin/theme/npm/look" data-busy="Asking npm…">${hidden(c)}
+      <label for="npm-theme">Name on npm</label>
+      <div class="copy-row"><input id="npm-theme" name="package" value="${typed}" required maxlength="300" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="contentflurry-theme-harbor" /><button class="primary">Look it up</button></div>
+      <p class="muted">You see your own site in it before anything changes for visitors. npm sees your server's address, and nothing about you or your visitors.</p></form>`;
+
+  // A theme from npm: look it up, see the site in it, then use exactly that version (D-121).
+  app.post("/admin/theme/npm/look", async (c) => {
+    const themes = options.themes;
+    if (!themes?.offersNpm || !themes.look) return c.notFound();
+    const typed = String(formData(c).package ?? "");
+    try {
+      const found = await themes.look(me(), typed);
+      return c.redirect(`/admin/theme/npm/look?${new URLSearchParams({ ...found })}`, 303);
+    } catch (err) {
+      if (!isContentFlurryError(err) || !err.code.startsWith("CF-THM")) return fail(c, err);
+      return page(
+        c,
+        "Get a theme from npm",
+        html`<p><a href="/admin/theme">← Theme</a></p><h1>Get a theme from npm</h1>
+          <section class="card error" role="alert"><h2>${err.message}</h2><p>${err.fix}</p><p class="muted">Code ${err.code}</p></section>
+          <section class="card">${npmThemeForm(c, typed)}</section>`,
+        400,
+      );
+    }
+  });
+
+  app.get("/admin/theme/npm/look", (c) => {
+    let offer: NpmThemeOffer | null;
+    try {
+      offer =
+        options.themes?.npmOffer?.(
+          me(),
+          c.req.query("package") ?? "",
+          c.req.query("version") ?? "",
+        ) ?? null;
+    } catch (err) {
+      return fail(c, err);
+    }
+    if (!offer) return c.redirect("/admin/theme");
+    const { name, package: pkg, version } = offer;
+    const preview = `/admin/theme/npm/preview?${new URLSearchParams({ package: pkg, version })}`;
+    const usable = !offer.problem && !offer.inUse;
+    return page(
+      c,
+      `Use ${name}`,
+      html`<p><a href="/admin/theme">← Theme</a></p>
+        <div class="page-head"><div><h1>${name}</h1><p class="lede">${offer.description}</p></div></div>
+        ${offer.problem ? html`<section class="card error" role="alert"><h2>Your site can't use it</h2><p>It can't be used because ${offer.problem}. Nothing on your site changed.</p></section>` : ""}
+        ${offer.inUse ? html`<section class="card"><h2>Your site uses this theme already</h2><p>When there's a newer version, the <a href="/admin/theme">Theme</a> page offers it as an update.</p></section>` : ""}
+        <section class="card current-theme">
+          <a class="theme-shot" href="${preview}" target="_blank" rel="noopener" aria-label="Preview ${name} on your site">
+            <iframe src="${preview}" title="${name} on your home page" loading="lazy" tabindex="-1" aria-hidden="true"></iframe>
+          </a>
+          <div class="theme-info">
+            <p class="eyebrow">Preview</p>
+            <h2>Your site in ${name}</h2>
+            ${offer.inUse ? "" : html`<p class="muted">Visitors still see your site as it is now.</p>`}
+            <div class="actions"><a class="button" href="${preview}" target="_blank" rel="noopener">Open preview</a></div>
+          </div>
+        </section>
+        ${whoMadeIt(offer, "theme")}
+        <section class="card"><h2>What it can do</h2>
+          <ul>
+            <li>Decide everything visitors see on your pages, words and links included</li>
+            <li>Read everything you publish, pages for members too</li>
+            <li>Show pictures and players from other sites, which then see your visitors' addresses</li>
+          </ul>
+          <p class="muted">It can't see drafts, your files, passwords, or who your visitors and members are. It runs in a sandbox, and can't change your content.</p>
+          ${
+            usable
+              ? html`<form method="post" action="/admin/theme/npm/use">${hidden(c)}<input type="hidden" name="package" value="${pkg}" /><input type="hidden" name="version" value="${version}" />
+            <div class="actions"><button class="primary">Use this theme</button><a class="button" href="/admin/theme">Cancel</a></div></form>
+            <p class="muted">Your posts, pages and menus stay as they are, and you can switch back at any time.</p>`
+              : html`<div class="actions"><a class="button" href="/admin/theme">Back to Theme</a></div>`
+          }
+        </section>`,
+      200,
+      true,
+    );
+  });
+
+  app.post("/admin/theme/npm/use", async (c) => {
+    const themes = options.themes;
+    if (!themes?.offersNpm || !themes.useFromNpm) return c.notFound();
+    const body = formData(c);
+    try {
+      await themes.useFromNpm(me(), String(body.package ?? ""), String(body.version ?? ""));
+    } catch (err) {
+      return fail(c, err);
+    }
+    return c.redirect("/admin/theme?done=theme", 303);
+  });
+
+  app.post("/admin/theme/npm/check", async (c) => {
+    const themes = options.themes;
+    if (!themes?.offersNpm || !themes.checkNpm) return c.notFound();
+    try {
+      await themes.checkNpm(me());
+    } catch (err) {
+      return fail(c, err);
+    }
+    return c.redirect("/admin/theme?done=theme-checked", 303);
+  });
+
+  app.post("/admin/theme/npm/remove", (c) => {
+    if (!options.themes?.removeNpm) return c.notFound();
+    try {
+      options.themes.removeNpm(me(), String(formData(c).package ?? ""));
+    } catch (err) {
+      return fail(c, err);
+    }
+    return c.redirect("/admin/theme?done=theme-removed", 303);
+  });
+
+  app.get("/admin/theme/npm/preview", async (c) => {
+    if (!options.themes?.previewNpm) return c.notFound();
+    const at = { package: c.req.query("package") ?? "", version: c.req.query("version") ?? "" };
+    const path = c.req.query("path") ?? "/";
+    let result: { status: number; html?: string };
+    try {
+      result = await options.themes.previewNpm(
+        me(),
+        at.package,
+        at.version,
+        path.startsWith("/") ? path : "/",
+      );
+    } catch (err) {
+      return fail(c, err);
+    }
+    const body = (result.html ?? "").replaceAll(
+      'href="/_theme/styles.css"',
+      `href="/admin/theme/npm/styles.css?${new URLSearchParams(at).toString().replaceAll("&", "&amp;")}"`,
+    );
+    return c.html(body, result.status as 200, {
+      "Content-Security-Policy": previewCsp,
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+    });
+  });
+
+  app.get("/admin/theme/npm/styles.css", (c) => {
+    if (!options.themes?.npmCss) return c.notFound();
+    try {
+      const css = options.themes.npmCss(
+        me(),
+        c.req.query("package") ?? "",
+        c.req.query("version") ?? "",
+      );
+      return c.body(css, 200, {
+        "Content-Type": "text/css; charset=utf-8",
+        "Cache-Control": "no-store",
+      });
+    } catch {
+      return c.notFound();
+    }
+  });
+
+  app.get("/admin/theme/fonts/:from/:name", (c) => {
+    let font: Buffer | undefined;
+    try {
+      font = options.themes?.previewFont?.(me(), c.req.param("from"), c.req.param("name"));
+    } catch {
+      return c.notFound();
+    }
+    if (!font) return c.notFound();
+    return c.body(new Uint8Array(font), 200, {
+      "Content-Type": "font/woff2",
+      "Cache-Control": "private, max-age=3600",
+      "X-Content-Type-Options": "nosniff",
+    });
   });
 
   app.post("/admin/theme/gallery/:id", async (c) => {
@@ -3727,7 +3948,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     const stuck = clashes.length > 0;
     const preview = `/admin/theme/update/preview${stuck ? "?plain=1" : ""}`;
     const form = (label: string, kind: string, plain: boolean, ask = "") =>
-      html`<form method="post" action="/admin/theme/update" class="inline" data-busy="Updating your theme…" ${ask ? html`data-confirm="${ask}" data-confirm-action="${label}"` : ""}>${hidden(c)}${plain ? html`<input type="hidden" name="plain" value="1" />` : ""}<button class="${kind}">${label}</button></form>`;
+      html`<form method="post" action="/admin/theme/update" class="inline" data-busy="Updating your theme…" ${ask ? html`data-confirm="${ask}" data-confirm-action="${label}"` : ""}>${hidden(c)}<input type="hidden" name="version" value="${to ?? ""}" />${plain ? html`<input type="hidden" name="plain" value="1" />` : ""}<button class="${kind}">${label}</button></form>`;
     const without = form(
       "Update without Claude's changes",
       "",
@@ -3791,7 +4012,11 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     if (!options.themes?.applyUpdate) return c.notFound();
     const body = await c.req.parseBody();
     try {
-      await options.themes.applyUpdate(me(), body.plain === "1");
+      await options.themes.applyUpdate(
+        me(),
+        body.plain === "1",
+        typeof body.version === "string" ? body.version : undefined,
+      );
     } catch (err) {
       return fail(c, err);
     }

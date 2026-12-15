@@ -26,7 +26,14 @@ export interface NpmPlugin {
   };
 }
 
-/** The npm package a plugin version came from. */
+/** A version of a theme on npm, as the site saw it when someone looked. */
+export interface NpmTheme extends NpmPlugin {
+  /** Its web fonts as base64, by file name. */
+  fonts: Record<string, string>;
+  about: NpmPlugin["about"] & { description: string | null };
+}
+
+/** The npm package a plugin or theme version came from. */
 export interface PluginSource {
   package: string;
   version: string;

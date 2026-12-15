@@ -16,6 +16,7 @@ export {
   designCss,
   normalizeHex,
   olderVersion,
+  parseThemeAbout,
   parseThemeId,
   parseThemeOptions,
   parseThemeRecommends,
@@ -215,6 +216,7 @@ export {
 export {
   type NewRelease,
   type NpmPlugin,
+  type NpmTheme,
   type PluginSource,
   readNewRelease,
   type UpdateCheck,

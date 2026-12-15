@@ -544,4 +544,21 @@ export const migrations: readonly string[] = [
   );
   CREATE INDEX plugin_calls_at ON plugin_calls (plugin, at);
   `,
+  // Themes from npm (D-121), as for plugins. Versions of a theme point here for their fonts, so a row
+  // stays while one does. `approved`: someone chose to run this version. `listed`: the version the
+  // Theme page offers; removing a theme clears it.
+  `
+  ALTER TABLE theme_versions ADD COLUMN source TEXT;
+  CREATE TABLE npm_themes (
+    package TEXT NOT NULL,
+    version TEXT NOT NULL,
+    files TEXT NOT NULL,
+    fonts TEXT NOT NULL,
+    about TEXT NOT NULL,
+    looked_at TEXT NOT NULL,
+    approved INTEGER NOT NULL DEFAULT 0,
+    listed INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (package, version)
+  );
+  `,
 ];

@@ -4,6 +4,7 @@ export {
   compileTheme,
   isThemeSource,
   loadTheme,
+  maxFontBytes,
   previewPrincipal,
   Renderer,
   readThemeFonts,

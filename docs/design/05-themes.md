@@ -1,6 +1,6 @@
 # 05 — Themes
 
-> **Where this stands (2026-12-15).** Built: layouts and components in TSX, plugin slots, two themes (Starter and Editorial), and owner settings declared in `theme.json` (D-049, D-051, D-052), which replaced `tokens.json` and the manifest below. Themes can suggest types and plugins (D-061), and Claude can propose versions (D-032). A theme can be updated from the admin, keeping what Claude changed (D-097). A slot can hold what shows when no plugin fills it (D-119). Editorial is the flagship and the one to copy from (D-120). Still to come: theme blocks, islands, overrides, `theme check` and `theme snapshot`. To build one today, follow the [theme guide](https://contentflurry.com/guides/build-a-theme). Decisions: [decisions.md](../decisions.md).
+> **Where this stands (2026-12-15).** Built: layouts and components in TSX, plugin slots, two themes (Starter and Editorial), and owner settings declared in `theme.json` (D-049, D-051, D-052), which replaced `tokens.json` and the manifest below. Themes can suggest types and plugins (D-061), and Claude can propose versions (D-032). A theme can be updated from the admin, keeping what Claude changed (D-097). A slot can hold what shows when no plugin fills it (D-119). Editorial is the flagship and the one to copy from (D-120). Any theme on npm can be looked up, previewed and used from the admin (D-121). Still to come: theme blocks, islands, overrides, `theme check` and `theme snapshot`. To build one today, follow the [theme guide](https://contentflurry.com/guides/build-a-theme). Decisions: [decisions.md](../decisions.md).
 
 A theme is a package of components, layouts, block renderers, design tokens and assets. It is code that runs in a sandboxed render worker (see [02-architecture.md](02-architecture.md#render-workers-packagesrender)). It has no network or filesystem access at runtime.
 
@@ -152,6 +152,8 @@ Requirements: meets every budget in [04-rendering.md](04-rendering.md#performanc
 ## Distribution
 
 MVP: themes install from a local path or an npm-compatible package reference, pinned in the lockfile. The theme bundle is built at install or deploy time, not at request time. Registry distribution with signing comes in Phase 2.
+
+*As built:* themes from npm are added in the admin by name, not installed as packages (D-121).
 
 ## Phase 2: visual theme builder
 

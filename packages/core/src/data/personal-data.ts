@@ -281,6 +281,7 @@ export const notPersonal: readonly string[] = [
   "theme_versions.note",
   "theme_versions.base",
   "theme_versions.replaces",
+  "theme_versions.source",
   "theme_versions.status",
   "theme_versions.created_at",
   "plugin_versions.id",
@@ -314,6 +315,7 @@ export const notPersonal: readonly string[] = [
   "own_rules.*",
   // What anyone can read on npm, the publisher's name there included.
   "npm_plugins.*",
+  "npm_themes.*",
   "roles.*",
   "groups.*",
 ];

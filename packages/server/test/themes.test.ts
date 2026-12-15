@@ -232,7 +232,10 @@ describe("updating a theme", () => {
     expect(page).toContain("Old HTML brought in from another site");
     expect(page).not.toContain("Claude's changes");
     expect(await look("/admin/theme/update/preview")).toContain("/admin/theme/update/styles.css");
-    expect(await look("/admin/theme/update/styles.css")).toBe(css);
+    // The same styles, with the fonts of the theme on show.
+    expect(await look("/admin/theme/update/styles.css")).toBe(
+      css.replaceAll("/_theme/fonts/", "/admin/theme/fonts/site/"),
+    );
     // Looking changes nothing.
     expect(await (await app.request("/_theme/styles.css")).text()).not.toContain(".html-block");
 

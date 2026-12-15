@@ -32,7 +32,7 @@ import {
   type OffsiteSettings,
 } from "./offsite.ts";
 import { olderVersion } from "../content/design.ts";
-import type { NpmPlugin, PluginSource, NewRelease, UpdateCheck } from "./updates.ts";
+import type { NpmPlugin, NpmTheme, PluginSource, NewRelease, UpdateCheck } from "./updates.ts";
 import {
   type Delivery,
   type DeliveryEvent,
@@ -3551,22 +3551,41 @@ export class Broker {
     p: Principal,
     files: Record<string, string>,
     note: string,
-    from: { base?: ThemeBase | undefined; replaces?: string | undefined } = {},
+    from: { base?: ThemeBase | undefined; replaces?: string | undefined; source?: PluginSource | undefined } = {},
   ): ThemeVersion {
     this.require(p, "theme:propose", "propose theme changes");
     const id = uuidv7();
     const at = this.now();
     this.tx(() => {
       this.db
-        .prepare("INSERT INTO theme_versions (id, files, note, status, created_by, created_at, base, replaces) VALUES (?, ?, ?, 'proposed', ?, ?, ?, ?)")
-        .run(id, JSON.stringify(files), note, p.id, at, from.base ? JSON.stringify(from.base) : null, from.replaces ?? null);
+        .prepare("INSERT INTO theme_versions (id, files, note, status, created_by, created_at, base, replaces, source) VALUES (?, ?, ?, 'proposed', ?, ?, ?, ?, ?)")
+        .run(
+          id,
+          JSON.stringify(files),
+          note,
+          p.id,
+          at,
+          from.base ? JSON.stringify(from.base) : null,
+          from.replaces ?? null,
+          from.source ? JSON.stringify(from.source) : null,
+        );
       this.audit(p, "theme.propose", `theme:${id}`, `Proposed a theme change: ${note}`);
     });
-    return { id, note, status: "proposed", createdBy: p.id, createdAt: at, files, base: from.base ?? null, replaces: from.replaces ?? null };
+    return {
+      id,
+      note,
+      status: "proposed",
+      createdBy: p.id,
+      createdAt: at,
+      files,
+      base: from.base ?? null,
+      replaces: from.replaces ?? null,
+      source: from.source ?? null,
+    };
   }
 
   /** Theme versions, newest first, without their files. */
-  themeVersions(p: Principal): Omit<ThemeVersion, "files" | "base">[] {
+  themeVersions(p: Principal): Omit<ThemeVersion, "files" | "base" | "source">[] {
     this.require(p, "theme:propose", "see theme versions");
     const rows = this.db
       .prepare("SELECT id, note, status, created_by, created_at, replaces FROM theme_versions ORDER BY id DESC LIMIT 100")
@@ -3590,11 +3609,17 @@ export class Broker {
   /**
    * Switch the live site to a theme version, or back to the theme folder with `null`. Only the owner
    * can: agents propose, people decide (invariant 9). Earlier versions stay, so this is also the rollback.
+   * The first time a version from npm is used, it's someone who manages the site, with their passkey.
    */
   useTheme(p: Principal, id: string | null): void {
     this.require(p, "theme:activate", "switch the site's theme");
-    if (id) this.themeVersion(p, id);
+    const source = id ? this.themeVersion(p, id).source : null;
+    if (source) this.mayUseNpmTheme(p, source);
     this.tx(() => {
+      if (source) {
+        this.db.prepare("UPDATE npm_themes SET listed = 0 WHERE package = ?").run(source.package);
+        this.db.prepare("UPDATE npm_themes SET approved = 1, listed = 1 WHERE package = ? AND version = ?").run(source.package, source.version);
+      }
       this.db.prepare("UPDATE theme_versions SET status = 'retired' WHERE status = 'active'").run();
       if (id) this.db.prepare("UPDATE theme_versions SET status = 'active' WHERE id = ?").run(id);
       this.audit(p, "theme.use", `theme:${id ?? "original"}`, id ? `Switched the site to theme version ${id}` : "Switched the site back to its original theme");
@@ -3607,6 +3632,75 @@ export class Broker {
   onThemeChange(listener: (version: ThemeVersion | null) => void): () => void {
     this.themeListeners.add(listener);
     return () => this.themeListeners.delete(listener);
+  }
+
+  /** Refuse now if `p` may not look for themes on npm. Asking npm is for people, never for Claude. */
+  mayLookForThemes(p: Principal): void {
+    this.peopleManaging(p, "look for themes on npm");
+    this.require(p, "theme:propose", "look for themes on npm");
+  }
+
+  /**
+   * Refuse now, before anything is stored, if `p` may not put this version from npm in use. The first
+   * time, it's code from outside that nobody here agreed to yet, so it always asks for a passkey.
+   */
+  mayUseNpmTheme(p: Principal, source: PluginSource): void {
+    this.require(p, "theme:activate", "switch the site's theme");
+    const row = this.db.prepare("SELECT approved FROM npm_themes WHERE package = ? AND version = ?").get(source.package, source.version) as
+      | { approved: number }
+      | undefined;
+    if (row?.approved) return;
+    this.peopleManaging(p, "use a theme from npm");
+    this.confirmed(p, "use a theme from npm");
+  }
+
+  /** Remember a version of a theme npm has, so what's used later is what was shown. */
+  keepNpmTheme(found: NpmTheme): void {
+    this.tx(() => {
+      this.db
+        .prepare(
+          `INSERT INTO npm_themes (package, version, files, fonts, about, looked_at) VALUES (?, ?, ?, ?, ?, ?)
+           ON CONFLICT (package, version) DO UPDATE SET about = excluded.about, looked_at = excluded.looked_at`,
+        )
+        .run(found.package, found.version, JSON.stringify(found.files), JSON.stringify(found.fonts), JSON.stringify(found.about), this.now());
+      // Ones that were only looked at are forgotten after a day, except the newest of a theme the site has.
+      const dayAgo = new Date(this.clock().getTime() - 86_400_000).toISOString();
+      this.db
+        .prepare(
+          `DELETE FROM npm_themes AS t WHERE looked_at < ? AND listed = 0
+           AND NOT EXISTS (SELECT 1 FROM theme_versions v WHERE v.source IS NOT NULL
+             AND json_extract(v.source, '$.package') = t.package AND json_extract(v.source, '$.version') = t.version)
+           AND NOT (EXISTS (SELECT 1 FROM npm_themes l WHERE l.package = t.package AND l.listed = 1)
+             AND t.looked_at = (SELECT max(looked_at) FROM npm_themes n WHERE n.package = t.package))`,
+        )
+        .run(dayAgo);
+    });
+  }
+
+  /** A theme from npm: one version of it, or the one npm had when someone last looked. */
+  npmTheme(name: string, version?: string): NpmTheme | null {
+    const row = (
+      version === undefined
+        ? this.db.prepare("SELECT * FROM npm_themes WHERE package = ? ORDER BY looked_at DESC, rowid DESC LIMIT 1").get(name)
+        : this.db.prepare("SELECT * FROM npm_themes WHERE package = ? AND version = ?").get(name, version)
+    ) as NpmThemeRow | undefined;
+    return row ? toNpmTheme(row) : null;
+  }
+
+  /** The themes from npm this site has, each in the version it last used. */
+  npmThemes(): NpmTheme[] {
+    return (this.db.prepare("SELECT * FROM npm_themes WHERE listed = 1 ORDER BY package").all() as unknown as NpmThemeRow[]).map(toNpmTheme);
+  }
+
+  /** Take a theme from npm off the Theme page. Its versions and settings stay, so it can come back. */
+  removeNpmTheme(p: Principal, name: string): void {
+    this.peopleManaging(p, "remove a theme");
+    this.require(p, "theme:activate", "remove a theme");
+    if (this.activeTheme()?.source?.package === name) throw new ContentFlurryError("CF-THM011", { name });
+    this.tx(() => {
+      const { changes } = this.db.prepare("UPDATE npm_themes SET listed = 0 WHERE package = ? AND listed = 1").run(name);
+      if (changes) this.audit(p, "theme.remove", `theme:${name}`, `Removed the theme ${name}`);
+    });
   }
 
   /** Refuse now, before anything is stored, if `p` may not change plugins or hasn't just confirmed it's them. */
@@ -6180,11 +6274,30 @@ export interface ThemeVersion {
   base: ThemeBase | null;
   /** The version this one updated, to go back to. */
   replaces: string | null;
+  /** The npm package it came from, also when Claude changed it since. */
+  source: PluginSource | null;
 }
+
+interface NpmThemeRow {
+  package: string;
+  version: string;
+  files: string;
+  fonts: string;
+  about: string;
+}
+
+const toNpmTheme = (r: NpmThemeRow): NpmTheme => ({
+  package: r.package,
+  version: r.version,
+  files: JSON.parse(r.files) as NpmTheme["files"],
+  fonts: JSON.parse(r.fonts) as NpmTheme["fonts"],
+  about: JSON.parse(r.about) as NpmTheme["about"],
+});
 
 interface ThemeRow {
   base: string | null;
   replaces: string | null;
+  source: string | null;
   id: string;
   files: string;
   note: string;
@@ -6203,6 +6316,7 @@ function toThemeVersion(r: ThemeRow): ThemeVersion {
     files: JSON.parse(r.files) as Record<string, string>,
     base: r.base ? (JSON.parse(r.base) as ThemeBase) : null,
     replaces: r.replaces ?? null,
+    source: r.source ? (JSON.parse(r.source) as PluginSource) : null,
   };
 }
 
@@ -6210,17 +6324,14 @@ function toThemeVersion(r: ThemeRow): ThemeVersion {
 export interface PluginVersion extends ThemeVersion {
   /** The plugin's name, from its manifest. */
   name: string;
-  /** The npm package it came from, also when Claude changed it since. */
-  source: PluginSource | null;
 }
 
 interface PluginVersionRow extends ThemeRow {
   name: string;
-  source: string | null;
 }
 
 function toPluginVersion(r: PluginVersionRow): PluginVersion {
-  return { ...toThemeVersion(r), name: r.name, source: r.source ? (JSON.parse(r.source) as PluginSource) : null };
+  return { ...toThemeVersion(r), name: r.name };
 }
 
 export interface PluginState {

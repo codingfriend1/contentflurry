@@ -76,7 +76,8 @@ export interface LoadedTheme {
   fonts: Record<string, Buffer>;
 }
 
-const maxFontBytes = 512 * 1024;
+/** The largest web font a theme can bring. */
+export const maxFontBytes = 512 * 1024;
 
 export interface RenderResult {
   status: number;
