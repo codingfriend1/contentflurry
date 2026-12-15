@@ -90,6 +90,10 @@ try {
   say(`\nInstalled in ${Math.round((Date.now() - began) / 1000)} seconds.`);
   const site = join(home, "my site");
   await must(pm, ["run", "doctor"], site);
+  const contentflurry = (...args: string[]) =>
+    must("node", ["node_modules/contentflurry/src/bin.js", ...args], site);
+  await contentflurry("new", "plugin", "guestbook");
+  await contentflurry("plugin", "test");
 
   const port = 4600 + Math.floor(Math.random() * 300);
   const app = spawn(process.execPath, ["node_modules/contentflurry/src/bin.js", "dev"], {

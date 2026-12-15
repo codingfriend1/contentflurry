@@ -1,0 +1,139 @@
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createLogger, readEnv } from "@contentflurry/core";
+import { createSite, type PluginChange } from "@contentflurry/server";
+import { describe, expect, it, vi } from "vitest";
+import { main } from "../src/index.ts";
+import { withPlugin } from "../src/plugin.ts";
+
+const owner = { id: "user:owner", kind: "user", name: "Owner", role: "owner" } as const;
+
+function siteDir(): string {
+  const dir = mkdtempSync(join(tmpdir(), "cf-new-plugin-"));
+  writeFileSync(join(dir, "package.json"), '{ "type": "module" }');
+  writeFileSync(
+    join(dir, "contentflurry.config.ts"),
+    `export default {
+  site: { defaultLocale: "en", locales: ["en"] },
+  theme: "@contentflurry/theme-starter",
+  plugins: [],
+  types: {},
+};
+`,
+  );
+  return dir;
+}
+
+async function run(...argv: string[]) {
+  const lines: string[] = [];
+  const code = await main(argv, {}, "v24.23.0", (l) => lines.push(l));
+  return { code, output: lines.join("\n") };
+}
+
+describe("contentflurry new plugin", () => {
+  it("makes a plugin whose own test passes, and adds it to the site", async () => {
+    const dir = siteDir();
+    const made = await run("new", "plugin", "guest-book", dir);
+    expect(made.code).toBe(0);
+    expect(made.output).toContain("It's in your contentflurry.config.ts too.");
+    expect(readFileSync(join(dir, "contentflurry.config.ts"), "utf8")).toContain(
+      'plugins: ["./plugins/guest-book"],',
+    );
+    const tested = await run("plugin", "test", "", dir);
+    expect(tested.output).toContain("guest-book 1.0.0 loads");
+    expect(tested.output).toContain("keeps a note and says thank you");
+    expect(tested.code).toBe(0);
+
+    const again = await run("new", "plugin", "guest-book", dir);
+    expect(again).toMatchObject({ code: 1, output: expect.stringContaining("already exists") });
+  });
+
+  it("refuses a name that can't work, before making anything", async () => {
+    const dir = siteDir();
+    for (const name of ["../up", "Guest", "1st"]) {
+      const { code, output } = await run("new", "plugin", name, dir);
+      expect(code).toBe(1);
+      expect(output).toContain("CF-CLI004");
+    }
+    expect(existsSync(join(dir, "plugins"))).toBe(false);
+  });
+
+  it("only changes a plugin list it understands", () => {
+    expect(withPlugin('  plugins: ["./a"],\n', "./b")).toBe('  plugins: ["./a", "./b"],\n');
+    expect(withPlugin('  plugins: [\n    "./a",\n  ],\n', "./b")).toBe(
+      '  plugins: ["./a", "./b"],\n',
+    );
+    expect(withPlugin('  plugins: [\n    "./a", // mine\n  ],\n', "./b")).toBeNull();
+    expect(withPlugin("  // plugins: []\n", "./b")).toBeNull();
+    expect(withPlugin("  plugins: list,\n", "./b")).toBeNull();
+  });
+});
+
+describe("contentflurry plugin test", () => {
+  it("fails when a test fails or a plugin doesn't load, and says why", async () => {
+    const dir = siteDir();
+    await run("new", "plugin", "notes", dir);
+    const file = join(dir, "plugins/notes/plugin.ts");
+    const good = readFileSync(file, "utf8");
+    writeFileSync(file, good.replace('ctx.create("notes_note", { message });', ""));
+    const failing = await run("plugin", "test", "notes", dir);
+    expect(failing.code).toBe(1);
+    expect(failing.output).toContain("keeps a note and says thank you");
+    writeFileSync(file, good.replace('send: "send"', 'send: "sned"'));
+    const broken = await run("plugin", "test", "notes", dir);
+    expect(broken.code).toBe(1);
+    expect(broken.output).toContain('there is no handler called "sned"');
+    expect((await run("plugin", "test", "nothing", dir)).output).toContain("CF-CLI006");
+  });
+});
+
+describe("contentflurry dev", () => {
+  it("uses a plugin's changes as they're saved, and keeps the last one that works", async () => {
+    const dir = siteDir();
+    await run("new", "plugin", "notes", dir);
+    const changes: PluginChange[] = [];
+    const log = createLogger({ level: "error", sink: () => {} });
+    const site = await createSite(
+      dir,
+      readEnv({ CONTENTFLURRY_DATA_DIR: join(dir, "data") }),
+      log,
+      {
+        noConfirm: true,
+        onPluginChange: (change) => changes.push(change),
+      },
+    );
+    try {
+      site.broker.approvePlugin(site.broker.principal(owner), "notes", []);
+      const home = async () => (await site.app.request("/")).text();
+      expect(await home()).toContain("Leave a note");
+      const file = join(dir, "plugins/notes/plugin.ts");
+      const text = readFileSync(file, "utf8");
+
+      writeFileSync(file, text.replace('"Leave a note"', '"Say hello"'));
+      await vi.waitFor(
+        () => expect(changes).toContainEqual({ kind: "used", name: "notes" }),
+        10_000,
+      );
+      expect(await home()).toContain("Say hello");
+
+      writeFileSync(file, text.replace("handlers: {", "handlers: {{"));
+      await vi.waitFor(() => expect(changes.at(-1)?.kind).toBe("problem"), 10_000);
+      expect(changes.at(-1)).toMatchObject({ message: expect.stringContaining("plugin.ts, line") });
+      expect(await home()).toContain("Say hello");
+
+      // It asks for more than was approved, so it stops until the owner agrees.
+      writeFileSync(
+        file,
+        text.replace(
+          'version: "1.0.0",',
+          'version: "1.0.0",\n  permissions: ["content:read:post"],',
+        ),
+      );
+      await vi.waitFor(() => expect(changes.at(-1)?.kind).toBe("waiting"), 10_000);
+      expect(await home()).not.toContain("Leave a note");
+    } finally {
+      site.close();
+    }
+  });
+});

@@ -1,0 +1,174 @@
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { basename, join, resolve } from "node:path";
+import { ContentFlurryError, isContentFlurryError, loadConfig } from "@contentflurry/core";
+import { describePermission, loadPlugin } from "@contentflurry/plugins";
+import { t } from "./messages.ts";
+
+type Out = (line: string) => void;
+
+const configName = "contentflurry.config.ts";
+
+/** A small plugin that works as it is: a form, a place to keep what's sent, and a thank-you. */
+const starter = (name: string) => {
+  const type = `${name.replaceAll("-", "_")}_note`;
+  return {
+    "plugin.ts": `import { definePlugin, el, f, type PluginContext, type RouteRequest, type } from "@contentflurry/plugin-sdk";
+
+// Guide: https://contentflurry.com/guides/build-a-plugin
+export default definePlugin({
+  name: "${name}",
+  version: "1.0.0",
+  // The owner reads this before approving the plugin. Say what it does in one plain sentence.
+  description: "Adds a small form to the bottom of every page and keeps the notes people send.",
+
+  // What it keeps. Only people who manage the site can read it, under Plugins in the admin.
+  types: {
+    ${type}: type.collection({
+      title: "message",
+      fields: { message: f.text({ required: true, multiline: true }) },
+    }),
+  },
+
+  // Where it shows on a page, and where its form is sent. Each names a handler below.
+  fragments: { footer: "form" },
+  routes: { send: "send" },
+
+  handlers: {
+    form: () =>
+      el(
+        "form",
+        { action: "/_p/${name}/send", method: "post" },
+        el("label", { for: "${name}-message" }, "Leave a note"),
+        el("textarea", { id: "${name}-message", name: "message", required: true }),
+        el("button", { type: "submit" }, "Send"),
+      ),
+
+    send: (input: unknown, ctx: PluginContext) => {
+      const { form } = input as RouteRequest;
+      const message = (form.message ?? "").trim().slice(0, 1000);
+      if (!message) return { message: "Please write something first." };
+      ctx.create("${type}", { message });
+      return { message: "Thank you! Your note was sent." };
+    },
+  },
+});
+`,
+    "plugin.test.ts": `import assert from "node:assert/strict";
+import { test } from "node:test";
+import { testPlugin } from "contentflurry/testing";
+
+// Run with: npx contentflurry plugin test ${name}
+
+test("shows the form", async () => {
+  const plugin = await testPlugin(import.meta.dirname);
+  assert.match(await plugin.slot("footer"), /Leave a note/);
+});
+
+test("keeps a note and says thank you", async () => {
+  const plugin = await testPlugin(import.meta.dirname);
+  const answer = await plugin.post("send", { message: "Hello" });
+  assert.deepEqual(answer, { message: "Thank you! Your note was sent." });
+  assert.deepEqual(plugin.stored("${type}"), [{ message: "Hello" }]);
+});
+
+test("doesn't keep an empty note", async () => {
+  const plugin = await testPlugin(import.meta.dirname);
+  await plugin.post("send", { message: " " });
+  assert.deepEqual(plugin.stored("${type}"), []);
+});
+`,
+  };
+};
+
+/** The config with the plugin in its list, or null when it isn't written in the usual way. */
+export function withPlugin(config: string, entry: string): string | null {
+  const lists = [...config.matchAll(/^([^\S\n]*plugins:\s*\[)([^\][]*)\]/gm)];
+  const [list] = lists;
+  // A comment inside the list could swallow what's added.
+  if (lists.length !== 1 || !list || /\/[/*]/.test(list[2] ?? "")) return null;
+  const [all, start = "", inside = ""] = list;
+  const items = inside.trim().replace(/,$/, "");
+  const text = items
+    ? `${start}${items}, ${JSON.stringify(entry)}]`
+    : `${start}${JSON.stringify(entry)}]`;
+  return config.slice(0, list.index) + text + config.slice(list.index + all.length);
+}
+
+export function newPlugin(siteDir: string, name: string, out: Out): void {
+  if (!/^[a-z][a-z0-9-]{0,39}$/.test(name)) throw new ContentFlurryError("CF-CLI004", { name });
+  const config = join(resolve(siteDir), configName);
+  if (!existsSync(config)) throw new ContentFlurryError("CF-CFG001", { dir: resolve(siteDir) });
+  const entry = `./plugins/${name}`;
+  const dir = resolve(siteDir, entry);
+  if (existsSync(dir)) throw new ContentFlurryError("CF-CLI005", { dir: entry });
+  mkdirSync(dir, { recursive: true });
+  for (const [file, text] of Object.entries(starter(name))) writeFileSync(join(dir, file), text);
+  const changed = withPlugin(readFileSync(config, "utf8"), entry);
+  if (changed) writeFileSync(config, changed);
+  out(
+    t("pluginMade", {
+      folder: `plugins/${name}`,
+      name,
+      added: changed ? t("pluginAdded") : t("pluginAddYourself", { entry }),
+    }),
+  );
+}
+
+/** Test files of a plugin, by full path. */
+function testFiles(dir: string): string[] {
+  return readdirSync(dir, { recursive: true, encoding: "utf8" })
+    .filter((f) => /\.test\.(ts|js|mjs)$/.test(f) && !/(^|[\\/])node_modules[\\/]/.test(f))
+    .map((f) => join(dir, f));
+}
+
+/** Load each plugin as the site would, then run its tests. Returns the command's exit code. */
+export async function testPlugins(siteDir: string, name: string, out: Out): Promise<number> {
+  const site = resolve(siteDir);
+  const entries = name
+    ? [`./plugins/${name}`]
+    : (await loadConfig(site)).plugins.filter((p) => p.startsWith("."));
+  if (name && !existsSync(join(site, "plugins", name)))
+    throw new ContentFlurryError("CF-CLI006", { dir: `plugins/${name}`, name });
+  if (!entries.length) {
+    out(t("pluginNone"));
+    return 0;
+  }
+  let ok = true;
+  const tests: string[] = [];
+  for (const entry of entries) {
+    const dir = resolve(site, entry);
+    try {
+      const { info } = await loadPlugin(dir);
+      const asks = info.permissions.map(describePermission).join("; ");
+      out(
+        `[${t("checkPassed")}] ${t("pluginLoads", { name: info.name, version: info.version, asks: asks || t("pluginAsksNothing") })}`,
+      );
+    } catch (err) {
+      if (!isContentFlurryError(err)) throw err;
+      out(`[${t("checkFailed")}] ${err.code}: ${err.message}\n    ${t("fixLabel")}: ${err.fix}`);
+      ok = false;
+      continue;
+    }
+    const files = testFiles(dir);
+    if (!files.length) out(t("pluginNoTests", { folder: `plugins/${basename(dir)}` }));
+    tests.push(...files);
+  }
+  if (tests.length) {
+    const hook = new URL(
+      `./testing-hook${import.meta.url.endsWith(".js") ? ".js" : ".ts"}`,
+      import.meta.url,
+    ).href;
+    // Started from inside a test of ours, this would make Node.js report to that one instead.
+    const { NODE_TEST_CONTEXT: _, ...env } = process.env;
+    const run = spawnSync(
+      process.execPath,
+      ["--import", hook, "--test", "--test-reporter=spec", ...tests],
+      { cwd: site, env, encoding: "utf8" },
+    );
+    out(`\n${`${run.stdout}${run.stderr}`.trimEnd()}\n`);
+    if (run.status !== 0) ok = false;
+  }
+  out(t(ok ? "pluginTestsPassed" : "pluginTestsFailed"));
+  return ok ? 0 : 1;
+}

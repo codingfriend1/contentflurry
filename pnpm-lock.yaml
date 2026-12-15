@@ -276,6 +276,9 @@ importers:
       '@contentflurry/import-wordpress':
         specifier: workspace:*
         version: link:../import-wordpress
+      '@contentflurry/plugins':
+        specifier: workspace:*
+        version: link:../plugins
       '@contentflurry/server':
         specifier: workspace:*
         version: link:../server

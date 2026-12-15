@@ -162,7 +162,7 @@ export interface AdminOptions {
   /** The site's plugins; the owner approves and turns them off on the Plugins page. */
   plugins?: PluginHost;
   /** Plugins that couldn't be loaded, with the reason. */
-  pluginErrors?: readonly string[];
+  pluginErrors?: () => readonly string[];
   /** Whether a plugin has a folder to go back to (plugins Claude wrote from scratch don't). */
   pluginHasFolder?: (name: string) => boolean;
   /** The plugins that come with ContentFlurry: adding, updating and removing them. */
@@ -1171,7 +1171,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         todo.push(
           html`<li><div><strong>${plural(type)} are a new kind of content.</strong> <span class="muted">Only you and admins can work with them, until you choose who else can.</span></div><a class="button" href="/admin/roles/type/${type}">Choose</a></li>`,
         );
-      for (const err of options.pluginErrors ?? [])
+      for (const err of options.pluginErrors?.() ?? [])
         todo.push(
           html`<li><div><strong>A plugin couldn't load.</strong> <span class="muted">${err}</span></div><a class="button" href="/admin/plugins">Open plugins</a></li>`,
         );
@@ -2850,7 +2850,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   app.get("/admin/plugins", async (c) => {
     const shelf = options.pluginShelf;
     const list = options.plugins?.list() ?? [];
-    const errors = options.pluginErrors ?? [];
+    const errors = options.pluginErrors?.() ?? [];
     let versions: ReturnType<typeof broker.pluginVersions>;
     let offers: Awaited<ReturnType<PluginShelf["offers"]>>;
     try {

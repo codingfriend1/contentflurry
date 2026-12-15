@@ -11,3 +11,5 @@ export {
   readPluginSources,
 } from "./host.ts";
 export { describePermission, isSupportedPermission, ownTypePermissions } from "./permissions.ts";
+export type { TestPlugin, TestPluginOptions } from "./testing.ts";
+export { testPlugin } from "./testing.ts";

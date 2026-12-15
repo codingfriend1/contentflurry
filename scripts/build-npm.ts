@@ -88,7 +88,11 @@ writeFileSync(
       license: cli.license,
       type: "module",
       bin: { contentflurry: "src/bin.js" },
-      exports: { ".": "./src/index.js", "./package.json": "./package.json" },
+      exports: {
+        ".": "./src/index.js",
+        "./testing": "./src/testing.js",
+        "./package.json": "./package.json",
+      },
       files: ["src"],
       engines: { node: ">=24.11" },
       homepage: "https://contentflurry.com",

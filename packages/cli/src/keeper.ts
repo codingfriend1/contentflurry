@@ -33,7 +33,7 @@ export interface OpenSite {
   close(): void;
 }
 
-export type OpenOptions = Pick<SiteOptions, "showErrors" | "updater" | "askNpm">;
+export type OpenOptions = Pick<SiteOptions, "showErrors" | "onPluginChange" | "updater" | "askNpm">;
 
 const openedBy = (site: Site): OpenSite => ({
   fetch: (request, env) => site.app.fetch(request, env as object),
@@ -53,6 +53,7 @@ export interface KeeperOptions {
   log: Logger;
   version: string;
   showErrors?: boolean;
+  onPluginChange?: SiteOptions["onPluginChange"];
   /** Replaced in tests. */
   install?: (dir: string, version: string) => Promise<void>;
   open?: (dir: string) => Promise<ReturnType<typeof openWith>>;
@@ -96,6 +97,7 @@ export async function keepSite(options: KeeperOptions): Promise<{ site: Site; fe
   const siteOptions: OpenOptions = {
     updater,
     ...(options.showErrors ? { showErrors: true } : {}),
+    ...(options.onPluginChange ? { onPluginChange: options.onPluginChange } : {}),
     ...(options.askNpm ? { askNpm: options.askNpm } : {}),
   };
   const site = await createSite(siteDir, env, log, { ...siteOptions, version: options.version });
