@@ -114,6 +114,30 @@ describe("document lifecycle", () => {
     );
   });
 
+  it("still edits a document saved with a field its type no longer has", () => {
+    const db = openDatabase(":memory:");
+    broker = new Broker({ db, clock: () => new Date(Date.UTC(2026, 11, 14, 0, 0, tick++)) });
+    const d = broker.createDraft(owner, "design", { options: { header: "split" } });
+    // As saved by an older version, when the design type still had a "style" field.
+    db.prepare("UPDATE versions SET data = ? WHERE id = ?").run(
+      JSON.stringify({ style: "night", options: { header: "split" } }),
+      d.versionId,
+    );
+    const v = broker.updateDraft(
+      owner,
+      d.id,
+      { options: { header: "centered" } },
+      {
+        baseVersionId: d.versionId,
+      },
+    );
+    expect(v.data).toEqual({ options: { header: "centered" } });
+    // Unknown fields sent now are still refused.
+    expect(() =>
+      broker.updateDraft(owner, d.id, { style: "night" }, { baseVersionId: v.versionId }),
+    ).toThrow(expect.objectContaining({ code: "CF-DOC002" }));
+  });
+
   it("rejects unknown types", () => {
     expect(() => broker.createDraft(owner, "widget", {})).toThrow(
       expect.objectContaining({ code: "CF-DOC005" }),
