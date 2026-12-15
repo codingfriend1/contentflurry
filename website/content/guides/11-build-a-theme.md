@@ -70,6 +70,10 @@ A theme decides what the owner can change, in `theme/theme.json`. Each entry und
 - `color`: one color that sets a CSS variable. Add `contrastWith` (another color setting) to show a readability check.
 - `font`: one of a few font stacks for a CSS variable.
 - `palette`: a whole set of CSS variables picked as one, such as three tested color sets.
+- `text`: a line of text, or a few paragraphs with `"multiline": true`, up to `maxLength` characters.
+- `number`: a number between `min` and `max`, in steps of `step`.
+- `select`: one of many named values, as a dropdown. `multiselect`: any number of them, as checkboxes.
+- `image`: an image from the media library. Layouts get its id; call `ctx.media(id)` for its address and alt text.
 
 ```json
 {

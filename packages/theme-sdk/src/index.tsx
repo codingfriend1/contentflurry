@@ -34,7 +34,7 @@ export interface RenderContext {
   now: string;
   site: Record<string, unknown>;
   /** The owner's choices for the options this theme declares in theme.json, or their defaults. */
-  options: Record<string, string | boolean>;
+  options: Record<string, string | number | boolean | string[]>;
   query(type: string, options?: QueryOptions): DocData[];
   get(id: string): DocData | null;
   bySlug(type: string, slug: string): DocData | null;

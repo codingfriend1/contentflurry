@@ -85,6 +85,51 @@
         "wide": "Wide"
       },
       "default": "narrow"
+    },
+    "fallbackImage": {
+      "type": "image",
+      "label": "Image for a lead story without one",
+      "help": "Shown on the home page when the newest post has no picture or video."
+    },
+    "latestTitle": {
+      "type": "text",
+      "label": "Heading above the latest articles",
+      "default": "Latest articles",
+      "maxLength": 60
+    },
+    "latestCount": {
+      "type": "number",
+      "label": "How many latest articles to show",
+      "default": 9,
+      "min": 3,
+      "max": 24,
+      "step": 3
+    },
+    "topicsOrder": {
+      "type": "select",
+      "label": "Order of topics",
+      "choices": {
+        "count": "Most articles first",
+        "name": "A to Z"
+      },
+      "default": "count"
+    },
+    "footerShows": {
+      "type": "multiselect",
+      "label": "In the footer",
+      "choices": {
+        "tagline": "Tagline",
+        "menu": "Menu links",
+        "copyright": "Copyright line"
+      },
+      "default": ["tagline", "menu", "copyright"]
+    },
+    "footerNote": {
+      "type": "text",
+      "label": "Note at the bottom of every page",
+      "multiline": true,
+      "maxLength": 300,
+      "placeholder": "For example, how to reach you"
     }
   }
 }

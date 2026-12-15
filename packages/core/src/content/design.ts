@@ -92,6 +92,10 @@ export function contrastRatio(a: string, b: string): number {
  * - `boolean`: a switch. `choice`: one of a few named values. Layouts read both as `ctx.options`.
  * - `color`: a single color, and `font`: one of the theme's font stacks. Each sets a CSS variable.
  * - `palette`: a whole set of CSS variables picked as one, such as a theme's color sets.
+ * - `text`: a line (or, with `multiline`, a few paragraphs) of plain text, such as a footer note.
+ * - `number`: a whole or decimal number between `min` and `max`, such as how many posts to list.
+ * - `select`: one of many named values, as a dropdown. `multiselect`: any number of them.
+ * - `image`: an image from the media library; layouts get its id and call `ctx.media(id)`.
  */
 export type ThemeOption = { label: string; help?: string } & (
   | { type: "boolean"; default: boolean }
@@ -103,7 +107,17 @@ export type ThemeOption = { label: string; help?: string } & (
       choices: Record<string, { name: string; vars: Record<string, string> }>;
       default: string;
     }
+  | { type: "text"; default: string; maxLength: number; multiline?: boolean; placeholder?: string }
+  | { type: "number"; default: number; min?: number; max?: number; step?: number }
+  | { type: "select"; choices: Record<string, string>; default: string }
+  | { type: "multiselect"; choices: Record<string, string>; default: string[] }
+  | { type: "image"; default: "" }
 );
+
+/** A setting's value as layouts see it in `ctx.options`. */
+export type ThemeOptionValue = string | number | boolean | string[];
+
+const mediaId = /^[A-Za-z0-9_-]{1,80}$/;
 
 const optionKey = /^[a-zA-Z][a-zA-Z0-9]{0,39}$/;
 const cssVarName = /^--[a-z][a-z0-9-]{0,40}$/;
@@ -136,6 +150,14 @@ export function parseThemeOptions(json: string | undefined): Record<string, Them
     };
     const pickDefault = (ids: string[]) =>
       typeof o.default === "string" && ids.includes(o.default) ? o.default : (ids[0] as string);
+    const namedChoices = (max: number) => {
+      const choices: Record<string, string> = {};
+      for (const [id, name] of entries(o.choices, max)) {
+        const n = shortText(name, 60);
+        if (optionKey.test(id) && n) choices[id] = n;
+      }
+      return choices;
+    };
     if (o.type === "boolean") {
       out[key] = { ...base, type: "boolean", default: o.default === true };
     } else if (o.type === "choice") {
@@ -169,6 +191,50 @@ export function parseThemeOptions(json: string | undefined): Record<string, Them
       const ids = Object.keys(choices);
       if (ids.length >= 2)
         out[key] = { ...base, type: "font", cssVar: o.cssVar, choices, default: pickDefault(ids) };
+    } else if (o.type === "text") {
+      const maxLength =
+        typeof o.maxLength === "number" && o.maxLength >= 1
+          ? Math.min(Math.floor(o.maxLength), 2000)
+          : 200;
+      const placeholder = shortText(o.placeholder, 80);
+      out[key] = {
+        ...base,
+        type: "text",
+        default: typeof o.default === "string" ? o.default.slice(0, maxLength) : "",
+        maxLength,
+        ...(o.multiline === true ? { multiline: true } : {}),
+        ...(placeholder ? { placeholder } : {}),
+      };
+    } else if (o.type === "number") {
+      const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
+      const [min, max, step] = [num(o.min), num(o.max), num(o.step)];
+      if (min !== undefined && max !== undefined && min > max) continue;
+      const option = {
+        ...base,
+        type: "number" as const,
+        default: 0,
+        ...(min !== undefined ? { min } : {}),
+        ...(max !== undefined ? { max } : {}),
+        ...(step !== undefined && step > 0 ? { step } : {}),
+      };
+      option.default = clampNumber(option, num(o.default) ?? min ?? 0);
+      out[key] = option;
+    } else if (o.type === "select") {
+      const choices = namedChoices(50);
+      const ids = Object.keys(choices);
+      if (ids.length >= 2)
+        out[key] = { ...base, type: "select", choices, default: pickDefault(ids) };
+    } else if (o.type === "multiselect") {
+      const choices = namedChoices(50);
+      if (!Object.keys(choices).length) continue;
+      out[key] = {
+        ...base,
+        type: "multiselect",
+        choices,
+        default: pickMany(choices, o.default),
+      };
+    } else if (o.type === "image") {
+      out[key] = { ...base, type: "image", default: "" };
     } else if (o.type === "palette") {
       const choices: Record<string, { name: string; vars: Record<string, string> }> = {};
       for (const [id, choice] of entries(o.choices, 8)) {
@@ -194,16 +260,51 @@ export function parseThemeOptions(json: string | undefined): Record<string, Them
 export function resolveThemeOptions(
   declared: Record<string, ThemeOption>,
   saved: unknown,
-): Record<string, string | boolean> {
+): Record<string, ThemeOptionValue> {
   const values = saved && typeof saved === "object" ? (saved as Record<string, unknown>) : {};
-  const out: Record<string, string | boolean> = {};
+  const out: Record<string, ThemeOptionValue> = {};
   for (const [key, o] of Object.entries(declared)) {
     const v = values[key];
-    if (o.type === "boolean") out[key] = typeof v === "boolean" ? v : o.default;
-    else if (o.type === "color") out[key] = isColor(v) ? normalizeHex(v) : o.default;
-    else out[key] = typeof v === "string" && Object.hasOwn(o.choices, v) ? v : o.default;
+    switch (o.type) {
+      case "boolean":
+        out[key] = typeof v === "boolean" ? v : o.default;
+        break;
+      case "color":
+        out[key] = isColor(v) ? normalizeHex(v) : o.default;
+        break;
+      case "text":
+        out[key] = typeof v === "string" ? v.slice(0, o.maxLength) : o.default;
+        break;
+      case "number": {
+        const n = typeof v === "number" ? v : typeof v === "string" && v.trim() ? Number(v) : NaN;
+        out[key] = Number.isFinite(n) ? clampNumber(o, n) : o.default;
+        break;
+      }
+      case "multiselect":
+        out[key] = Array.isArray(v) ? pickMany(o.choices, v) : o.default;
+        break;
+      case "image":
+        out[key] = typeof v === "string" && (v === "" || mediaId.test(v)) ? v : o.default;
+        break;
+      default:
+        out[key] = typeof v === "string" && Object.hasOwn(o.choices, v) ? v : o.default;
+    }
   }
   return out;
+}
+
+function clampNumber(o: { min?: number; max?: number; step?: number }, n: number): number {
+  let v = n;
+  if (o.step) v = (o.min ?? 0) + Math.round((v - (o.min ?? 0)) / o.step) * o.step;
+  if (o.min !== undefined) v = Math.max(o.min, v);
+  if (o.max !== undefined) v = Math.min(o.max, v);
+  return Number(v.toFixed(6));
+}
+
+/** The declared choices among `v`, each once, in the theme's order. */
+function pickMany(choices: Record<string, string>, v: unknown): string[] {
+  const wanted = new Set(Array.isArray(v) ? v.filter((x) => typeof x === "string") : []);
+  return Object.keys(choices).filter((id) => wanted.has(id));
 }
 
 /** The CSS variables the options set: the chosen palette first, then single colors and fonts. */

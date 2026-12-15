@@ -169,3 +169,51 @@ describe("theme settings that set CSS", () => {
     }
   });
 });
+
+describe("text, number, list and image settings", () => {
+  const declared = parseThemeOptions(
+    JSON.stringify({
+      options: {
+        note: { type: "text", label: "Note", maxLength: 5, default: "hello world" },
+        count: { type: "number", label: "Count", min: 3, max: 24, step: 3, default: 9 },
+        badRange: { type: "number", label: "Bad", min: 5, max: 1 },
+        order: { type: "select", label: "Order", choices: { a: "A", b: "B" }, default: "b" },
+        shows: {
+          type: "multiselect",
+          label: "Shows",
+          choices: { x: "X", y: "Y", z: "Z" },
+          default: ["z", "x", "nope"],
+        },
+        hero: { type: "image", label: "Hero" },
+      },
+    }),
+  );
+
+  it("reads each kind and fixes defaults to fit", () => {
+    expect(Object.keys(declared)).toEqual(["note", "count", "order", "shows", "hero"]);
+    expect(resolveThemeOptions(declared, {})).toEqual({
+      note: "hello",
+      count: 9,
+      order: "b",
+      shows: ["x", "z"],
+      hero: "",
+    });
+  });
+
+  it("keeps saved values only when they fit what the theme declared", () => {
+    expect(
+      resolveThemeOptions(declared, {
+        note: "a long note",
+        count: "100",
+        order: "c",
+        shows: ["y", "y", "q"],
+        hero: "abc-123",
+      }),
+    ).toEqual({ note: "a lon", count: 24, order: "b", shows: ["y"], hero: "abc-123" });
+    expect(resolveThemeOptions(declared, { count: 7, shows: [], hero: "../x" })).toMatchObject({
+      count: 6,
+      shows: [],
+      hero: "",
+    });
+  });
+});
