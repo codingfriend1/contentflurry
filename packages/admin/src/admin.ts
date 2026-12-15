@@ -1098,6 +1098,22 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         url: `/admin/new/${t}`,
         group: "Create",
       }));
+    // Menus are few, so they're always listed and matched as you type, like screens.
+    if (can(me(), "content:read:navigation")) {
+      actions.push({ label: "Menus", url: "/admin/content/navigation", group: "Menus" });
+      try {
+        for (const menu of broker.browse(me(), "navigation", { pageSize: 20 }).docs)
+          actions.push({
+            label: String(menu.data.name ?? menu.slug ?? "Menu"),
+            url: `/admin/edit/${menu.id}`,
+            group: "Menus",
+          });
+      } catch {
+        // Left out if this person can't browse menus.
+      }
+      if (can(me(), "content:write:navigation"))
+        actions.push({ label: "New menu", url: "/admin/new/navigation", group: "Menus" });
+    }
     const docs: { label: string; hint: string; url: string; group: string }[] = [];
     if (q)
       for (const [t, d] of contentTypes()) {
