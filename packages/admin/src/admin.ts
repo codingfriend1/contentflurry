@@ -120,7 +120,38 @@ interface ShelfPlugin {
   page?: { title: string; slugs: string[] };
 }
 
+/** A plugin on npm, as the site last saw it, with what it would do here. */
+export interface NpmOffer {
+  package: string;
+  version: string;
+  name: string;
+  description: string;
+  permissions: string[];
+  asks: string[];
+  types: string[];
+  problem: string | null;
+  about: {
+    publisher: string | null;
+    license: string | null;
+    repository: string | null;
+    deprecated: string | null;
+  };
+}
+
 export interface PluginShelf {
+  /** Whether this site can get plugins from npm. */
+  offersNpm: boolean;
+  /** Asks npm for a package, by whatever was typed, and returns its name. */
+  look(p: Principal, typed: string): Promise<string>;
+  npmOffer(p: Principal, name: string): Promise<NpmOffer | null>;
+  addFromNpm(
+    p: Principal,
+    name: string,
+    version: string,
+    permissions: readonly string[],
+  ): Promise<string>;
+  npmSource(name: string): { package: string; version: string } | null;
+  checkNpm(p: Principal, name: string): Promise<void>;
   entry(name: string): ShelfPlugin | null;
   /** Those the site doesn't have yet. */
   offers(
@@ -151,6 +182,7 @@ export interface PluginShelf {
     name: string,
     plain: boolean,
     permissions: readonly string[],
+    version?: string,
   ): Promise<void>;
 }
 
@@ -2877,12 +2909,16 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
               title: `${label} is updated`,
               text: "Your site uses the new version now. If something looks wrong, choose Go back below.",
             }
-          : done === "removed" && !installed.has(name)
-            ? {
-                title: `${label} is removed`,
-                text: "It's off your site. What it collected is kept, and is still listed under Plugins.",
-              }
-            : null;
+          : done === "checked" && installed.has(name)
+            ? shelf?.update(me(), name)
+              ? { title: `There's a new version of ${label}`, text: "See the update below." }
+              : { title: `${label} is up to date`, text: "npm has no newer version." }
+            : done === "removed" && !installed.has(name)
+              ? {
+                  title: `${label} is removed`,
+                  text: "It's off your site. What it collected is kept, and is still listed under Plugins.",
+                }
+              : null;
     return page(
       c,
       "Plugins",
@@ -2907,6 +2943,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           const live = mine.find((v) => v.status === "active");
           const ready = shelf?.update(me(), name);
           const folder = options.pluginHasFolder?.(name) ?? false;
+          const source = shelf?.npmSource(name);
           const status =
             state.status === "disabled"
               ? "Off"
@@ -2916,6 +2953,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           return html`<section class="card" id="plugin-${name}">
             <h2>${label} <span class="muted">${version}</span> <span class="badge">${status}</span></h2>
             <p>${description}</p>
+            ${source ? html`<p class="muted">From npm: ${npmLink(source.package)}</p>` : ""}
             ${status === "On" && !(done === "added" && c.req.query("plugin") === name) ? pluginPlace(name) : ""}
             ${
               ready
@@ -2938,6 +2976,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
               </form>
               ${hasSettings(name) ? html`<a class="button" href="/admin/plugins/${name}/settings" aria-label="${label} settings">Settings</a>` : ""}
               ${live?.replaces ? html`<form method="post" action="/admin/plugins/${name}/use" class="inline" data-confirm="Go back to ${label} as it was before the update? You can update again at any time." data-confirm-action="Go back">${hidden(c)}<button name="version" value="${live.replaces}" aria-label="Go back to ${label} before the update">Go back</button></form>` : ""}
+              ${source && shelf?.offersNpm && !ready ? html`<form method="post" action="/admin/plugins/npm/check" class="inline" data-busy="Asking npm…">${hidden(c)}<button name="plugin" value="${name}" aria-label="Check for a new version of ${label}">Check for a new version</button></form>` : ""}
               ${folder || !shelf ? "" : html`<form method="post" action="/admin/plugins/${name}/remove" class="inline" data-confirm="Remove ${label} from your site? What it collected is kept, and you can add it again at any time." data-confirm-action="Remove">${hidden(c)}<button class="quiet" aria-label="Remove ${label}">Remove</button></form>`}
             </div>
           </section>`;
@@ -2951,8 +2990,114 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
                   html`<li class="card plugin-offer"><h3>${o.label}</h3><p class="muted">${o.blurb}</p><div class="actions"><a class="button" href="/admin/plugins/add/${o.id}" aria-label="Add ${o.label}">Add</a></div></li>`,
               )}</ul>`
             : ""
+        }
+        ${
+          shelf?.offersNpm
+            ? html`<section class="card"><h2>Add a plugin from npm</h2>
+              <p>Anyone can publish a plugin on npm, a public library of code. <a href="https://www.npmjs.com/search?q=keywords:contentflurry-plugin" target="_blank" rel="noopener noreferrer">Browse ContentFlurry plugins on npm</a>, then copy the name of the one you want.</p>
+              ${npmForm(c)}</section>`
+            : ""
         }`,
     );
+  });
+
+  const npmLink = (name: string) =>
+    html`<a href="https://www.npmjs.com/package/${name}" target="_blank" rel="noopener noreferrer">${name}</a>`;
+  const npmForm = (c: Context, typed = "") =>
+    html`<form method="post" action="/admin/plugins/npm/look" data-busy="Asking npm…">${hidden(c)}
+      <label for="npm-package">Name on npm</label>
+      <div class="copy-row"><input id="npm-package" name="package" value="${typed}" required maxlength="300" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="contentflurry-plugin-guestbook" /><button class="primary">Look it up</button></div>
+      <p class="muted">You see what it does and may do before anything is added. npm sees your server's address, and nothing about you or your visitors.</p></form>`;
+
+  // A plugin from npm: look it up, see what it does, then add exactly that version (D-105).
+  app.post("/admin/plugins/npm/look", async (c) => {
+    const shelf = options.pluginShelf;
+    if (!shelf?.offersNpm) return c.notFound();
+    const typed = String(formData(c).package ?? "");
+    try {
+      const name = await shelf.look(me(), typed);
+      return c.redirect(`/admin/plugins/npm/look?package=${encodeURIComponent(name)}`, 303);
+    } catch (err) {
+      if (!isContentFlurryError(err) || !err.code.startsWith("CF-PLG")) return fail(c, err);
+      return page(
+        c,
+        "Add a plugin from npm",
+        html`<p><a href="/admin/plugins">← Plugins</a></p><h1>Add a plugin from npm</h1>
+          <section class="card error" role="alert"><h2>${err.message}</h2><p>${err.fix}</p><p class="muted">Code ${err.code}</p></section>
+          <section class="card">${npmForm(c, typed)}</section>`,
+        400,
+      );
+    }
+  });
+
+  app.get("/admin/plugins/npm/look", async (c) => {
+    let offer: NpmOffer | null;
+    try {
+      offer = (await options.pluginShelf?.npmOffer(me(), c.req.query("package") ?? "")) ?? null;
+    } catch (err) {
+      return fail(c, err);
+    }
+    if (!offer) return c.redirect("/admin/plugins");
+    const { about } = offer;
+    const keeps = offer.types.map((t) => t.replaceAll("_", " "));
+    return page(
+      c,
+      `Add ${offer.name}`,
+      html`<p><a href="/admin/plugins">← Plugins</a></p>
+        <div class="page-head"><div><h1>Add ${offer.name}</h1><p class="lede">${offer.description}</p></div></div>
+        ${offer.problem ? html`<section class="card error" role="alert"><h2>It can't be added to your site</h2><p>It can't be added because ${offer.problem}. Nothing on your site changed.</p></section>` : ""}
+        ${about.deprecated ? html`<section class="card must-choose"><h2>Its maker says not to use it any more</h2><p>${about.deprecated}</p></section>` : ""}
+        <section class="card"><h2>Who made it</h2>
+          <ul>
+            <li>${npmLink(offer.package)}, version ${offer.version}</li>
+            ${about.publisher ? html`<li>Published by <strong>${about.publisher}</strong> on npm</li>` : ""}
+            ${about.license ? html`<li>License: ${about.license}</li>` : ""}
+            <li>${about.repository ? html`<a href="${about.repository}" target="_blank" rel="noopener noreferrer">Its source code</a>` : "It doesn't say where its source code is"}</li>
+          </ul>
+          <p class="warning"><strong>ContentFlurry didn't check this plugin.</strong> Add it only if you trust the people who made it.</p>
+        </section>
+        <section class="card"><h2>What it may do</h2>
+          <ul>${offer.asks.map((a) => html`<li>${a}</li>`)}
+            ${keeps.length ? html`<li>Keep its own list of ${andList(keeps)} on your site. You find it under Plugins. Claude can't see it unless you allow that.</li>` : ""}
+            <li>Show things on your pages, where your theme has a place for them, and receive forms that visitors send</li></ul>
+          <p class="muted">It can't do anything else. It runs in a sandbox, with no access to your files, passwords or other sites.</p>
+          ${
+            offer.problem
+              ? html`<div class="actions"><a class="button" href="/admin/plugins">Back to Plugins</a></div>`
+              : html`<form method="post" action="/admin/plugins/npm/add">${hidden(c)}${permissionFields(offer.permissions)}<input type="hidden" name="package" value="${offer.package}" /><input type="hidden" name="version" value="${offer.version}" />
+            <div class="actions"><button class="primary">Add and turn on</button><a class="button" href="/admin/plugins">Cancel</a></div></form>`
+          }
+        </section>`,
+    );
+  });
+
+  app.post("/admin/plugins/npm/add", async (c) => {
+    const shelf = options.pluginShelf;
+    if (!shelf?.offersNpm) return c.notFound();
+    const body = formData(c);
+    try {
+      const name = await shelf.addFromNpm(
+        me(),
+        String(body.package ?? ""),
+        String(body.version ?? ""),
+        shown(c),
+      );
+      return c.redirect(`/admin/plugins?done=added&plugin=${encodeURIComponent(name)}`, 303);
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+
+  app.post("/admin/plugins/npm/check", async (c) => {
+    const shelf = options.pluginShelf;
+    if (!shelf?.offersNpm) return c.notFound();
+    const name = String(formData(c).plugin ?? "");
+    try {
+      await shelf.checkNpm(me(), name);
+    } catch (err) {
+      return fail(c, err);
+    }
+    return c.redirect(`/admin/plugins?done=checked&plugin=${encodeURIComponent(name)}`, 303);
   });
 
   // What a plugin does and may do, before anything happens.
@@ -3006,7 +3151,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       return fail(c, err);
     }
     const form = (text: string, kind: string, plain: boolean, ask = "") =>
-      html`<form method="post" action="/admin/plugins/update/${name}" class="inline" ${ask ? html`data-confirm="${ask}" data-confirm-action="${text}"` : ""}>${hidden(c)}${permissionFields(asks.map((a) => a.permission))}${plain ? html`<input type="hidden" name="plain" value="1" />` : ""}<button class="${kind}">${text}</button></form>`;
+      html`<form method="post" action="/admin/plugins/update/${name}" class="inline" ${ask ? html`data-confirm="${ask}" data-confirm-action="${text}"` : ""}>${hidden(c)}${permissionFields(asks.map((a) => a.permission))}<input type="hidden" name="version" value="${u.to ?? ""}" />${plain ? html`<input type="hidden" name="plain" value="1" />` : ""}<button class="${kind}">${text}</button></form>`;
     const without = form(
       "Update without Claude's changes",
       "",
@@ -3046,8 +3191,10 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   app.post("/admin/plugins/update/:name", async (c) => {
     const name = c.req.param("name");
     if (!options.pluginShelf) return c.notFound();
+    const body = formData(c);
+    const version = typeof body.version === "string" ? body.version : undefined;
     try {
-      await options.pluginShelf.applyUpdate(me(), name, formData(c).plain === "1", shown(c));
+      await options.pluginShelf.applyUpdate(me(), name, body.plain === "1", shown(c), version);
     } catch (err) {
       return fail(c, err);
     }

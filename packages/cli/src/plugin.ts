@@ -65,6 +65,20 @@ export default definePlugin({
   },
 });
 `,
+    // For sharing it on npm. Nothing is published until its author runs `npm publish`.
+    "package.json": `${JSON.stringify(
+      {
+        name: `contentflurry-plugin-${name}`,
+        version: "1.0.0",
+        description:
+          "Adds a small form to the bottom of every page and keeps the notes people send.",
+        keywords: ["contentflurry-plugin"],
+        type: "module",
+        releases: [{ version: "1.0.0", changes: ["The first version."] }],
+      },
+      null,
+      2,
+    )}\n`,
     "plugin.test.ts": `import { assert, test, testPlugin } from "contentflurry/testing";
 
 // Run with: npx contentflurry plugin test ${name}
@@ -132,6 +146,19 @@ export function newPlugin(siteDir: string, name: string, out: Out): void {
   );
 }
 
+/** The version npm would publish a plugin as, when it has a package.json that gives one. */
+function packageVersion(dir: string): string | null {
+  try {
+    const json = JSON.parse(readFileSync(join(dir, "package.json"), "utf8")) as {
+      version?: unknown;
+      private?: unknown;
+    };
+    return typeof json.version === "string" && json.private !== true ? json.version : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Test files of a plugin, by full path. */
 function testFiles(dir: string): string[] {
   return readdirSync(dir, { recursive: true, encoding: "utf8" })
@@ -155,8 +182,10 @@ export async function testPlugins(siteDir: string, name: string, out: Out): Prom
   const tests: string[] = [];
   for (const entry of entries) {
     const dir = resolve(site, entry);
+    let version = "";
     try {
       const { info } = await loadPlugin(dir);
+      version = info.version;
       const asks = info.permissions.map(describePermission).join("; ");
       out(
         `[${t("checkPassed")}] ${t("pluginLoads", { name: info.name, version: info.version, asks: asks || t("pluginAsksNothing") })}`,
@@ -166,6 +195,13 @@ export async function testPlugins(siteDir: string, name: string, out: Out): Prom
       out(`[${t("checkFailed")}] ${err.code}: ${err.message}\n    ${t("fixLabel")}: ${err.fix}`);
       ok = false;
       continue;
+    }
+    const published = packageVersion(dir);
+    if (published && published !== version) {
+      out(
+        `[${t("checkFailed")}] ${t("pluginVersionsDiffer", { folder: `plugins/${basename(dir)}`, published, version })}`,
+      );
+      ok = false;
     }
     const files = testFiles(dir);
     if (!files.length) out(t("pluginNoTests", { folder: `plugins/${basename(dir)}` }));

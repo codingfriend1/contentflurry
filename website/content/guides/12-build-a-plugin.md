@@ -136,6 +136,23 @@ test("keeps a message", async () => {
 
 A new plugin waits under **Plugins** until the owner approves it. The page lists its permissions in plain words. If a new version asks for more, it waits for approval again. A plugin that fails three times in a row is turned off, and that's in the activity log. With `npx contentflurry dev` it stays on, so you can keep trying.
 
+## Share it on npm
+
+Once your plugin is on npm, anyone can add it to their site by its name.
+
+1. Open `package.json` in your plugin's folder. `contentflurry new plugin` makes one. Check these:
+   - **`name`**: what people type to add it. Starting it with `contentflurry-plugin-` makes it easy to recognize.
+   - **`version`**: the same as `version` in `plugin.ts`, such as `1.0.0`. `npx contentflurry plugin test` tells you when they differ.
+   - **`keywords`**: keep `contentflurry-plugin`, so people find it.
+   - **`license`** and **`repository`**: people see these before they add it.
+   - **`releases`**: what changed in each version, newest first. Owners read it before they update.
+2. [Make an npm account](https://www.npmjs.com/signup) if you don't have one, and run `npm login`.
+3. In your plugin's folder, run `npm publish`. Everything in the folder becomes public, so check that nothing private is in it. `npm publish --dry-run` lists the files without publishing.
+
+For a new version, raise both version numbers, add to `releases` and publish again. Sites don't update by themselves. Each owner sees what's new and decides.
+
+A site takes only the `.ts` and `.js` files in your package, with `plugin.ts` at the top. It never installs other packages yours depends on, so a plugin can import its own files and the plugin SDK only. It can have 50 of those files at most, and 256 KB in all.
+
 ## Limits
 
 Each call gets a fresh sandbox, one second and 32 MB by default, and no network or file access. A slow or broken plugin can never stop the site from saving, publishing or serving pages.

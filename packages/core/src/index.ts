@@ -14,6 +14,7 @@ export {
   parseThemeOptions,
   parseThemeRecommends,
   parseThemeReleases,
+  releasesIn,
   resolveThemeOptions,
   type ThemeOption,
   type ThemeOptionValue,
@@ -168,7 +169,13 @@ export {
   storageProviderOf,
   storageProviders,
 } from "./data/storage-providers.ts";
-export { type NewRelease, readNewRelease, type UpdateCheck } from "./data/updates.ts";
+export {
+  type NewRelease,
+  type NpmPlugin,
+  type PluginSource,
+  readNewRelease,
+  type UpdateCheck,
+} from "./data/updates.ts";
 export {
   type Delivery,
   type DeliveryEvent,

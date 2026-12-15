@@ -102,6 +102,8 @@ export async function browserSite(
   };
 }
 
+export const npmPlugin = "contentflurry-plugin-opening-hours";
+
 /** A site with something on every admin page. */
 export async function fill({ site, owner }: BrowserSite): Promise<void> {
   const { broker } = site;
@@ -130,6 +132,31 @@ export async function fill({ site, owner }: BrowserSite): Promise<void> {
   );
   await broker.usePluginVersion(owner, "contact", id);
   broker.approvePlugin(owner, "contact", []);
+  // As if someone had looked it up, because nothing here asks npm.
+  broker.keepNpmPlugin({
+    package: npmPlugin,
+    version: "1.2.0",
+    files: {
+      "plugin.ts": `import { definePlugin, el, f, type } from "@contentflurry/plugin-sdk";
+export default definePlugin({
+  name: "opening-hours",
+  version: "1.2.0",
+  description: "Shows when you're open at the bottom of every page.",
+  permissions: ["email:send"],
+  types: { opening_hours_day: type.collection({ title: "day", fields: { day: f.text() } }) },
+  fragments: { footer: "show" },
+  handlers: { show: () => el("p", null, "Open every day from 9 to 5") },
+});
+`,
+    },
+    about: {
+      publisher: "ada",
+      license: "MIT",
+      repository: "https://github.com/ada/opening-hours",
+      deprecated: null,
+      releases: [],
+    },
+  });
   broker.createDraft(site.plugins.principalOf("contact"), "contact_message", {
     email: "someone.with.a.rather.long.address@example.com",
     message: "Do you sell seeds?",

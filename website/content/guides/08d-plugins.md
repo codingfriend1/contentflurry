@@ -21,6 +21,18 @@ The contact form shows on the page with the address `/contact` or `/contact-us`.
 
 Both forms show where your theme has a place for them. The built-in themes do. A theme made for your site needs `<Slot name="footer" />`; you can ask Claude to add it.
 
+## Add one from npm
+
+npm is a public library of code where anyone can publish a plugin.
+
+1. Open the [ContentFlurry plugins on npm](https://www.npmjs.com/search?q=keywords:contentflurry-plugin) and copy the name of the one you want.
+2. Open **Plugins**, paste it under **Add a plugin from npm** and choose **Look it up**. Nothing is added yet.
+3. Read who made it and what it may do. If you trust them, choose **Add and turn on**.
+
+ContentFlurry doesn't check these plugins. They run in the same sandbox as every other plugin and can only do what you allow. But a plugin can show anything on your pages and receives what visitors type in its forms, so add only ones from people you trust.
+
+When you look one up, npm sees your server's address, and nothing about you or your visitors.
+
 ## Change its words
 
 Choose **Settings** on a plugin to change things like its heading, the text on its button and the message people see afterwards. For the contact form, you can also stop asking for a name. Changes show on your site as soon as you save.
@@ -35,7 +47,7 @@ To hear about each one by email, [set up email](/guides/email).
 
 ## Update one
 
-New versions come with new versions of ContentFlurry. Nothing changes by itself: Home and the Plugins page tell you when one is ready. **See the update** shows what's new and anything more it asks to do, and you decide.
+New versions of the built-in plugins come with new versions of ContentFlurry. For one from npm, choose **Check for a new version**. If **Check for new versions** is on under **Site health → Updates**, your site also looks once a day. Nothing changes by itself: Home and the Plugins page tell you when one is ready. **See the update** shows what's new and anything more it asks to do, and you decide.
 
 If something looks wrong afterwards, choose **Go back** on the Plugins page.
 

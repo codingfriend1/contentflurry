@@ -2,7 +2,7 @@ import { createRequire } from "node:module";
 import type { AxeResults } from "axe-core";
 import type { BrowserContext, Page } from "playwright-core";
 import { afterAll, describe, expect, it } from "vitest";
-import { type BrowserSite, browserSite, fill } from "./browser-site.ts";
+import { type BrowserSite, browserSite, fill, npmPlugin } from "./browser-site.ts";
 
 // Opens every page a person can reach, at a desktop and a phone size, and checks each with axe
 // against WCAG 2.2 level AA. Admin pages are found by following links, so a new one is checked
@@ -57,7 +57,12 @@ async function adminPages(context: BrowserContext): Promise<string[]> {
   const page = await context.newPage();
   const found = new Map<string, string>([["/admin", "/admin"]]);
   // Reached by a form or only at the start, so no link leads to them.
-  for (const path of ["/admin/welcome?step=1", "/admin/welcome?step=2", "/admin/welcome?step=3"])
+  for (const path of [
+    "/admin/welcome?step=1",
+    "/admin/welcome?step=2",
+    "/admin/welcome?step=3",
+    `/admin/plugins/npm/look?package=${npmPlugin}`,
+  ])
     found.set(path, path);
   const queue = [...found.values()];
   for (let path = queue.shift(); path; path = queue.shift()) {

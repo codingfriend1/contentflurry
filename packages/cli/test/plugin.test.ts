@@ -50,6 +50,15 @@ describe("contentflurry new plugin", () => {
     expect(tested.output).toContain("keeps a note and says thank you");
     expect(tested.code).toBe(0);
 
+    // npm and the plugin have to agree on its version.
+    const json = join(dir, "plugins/guest-book/package.json");
+    const text = readFileSync(json, "utf8");
+    writeFileSync(json, text.replace('"version": "1.0.0"', '"version": "1.1.0"'));
+    const differs = await run("plugin", "test", "", dir);
+    expect(differs.code).toBe(1);
+    expect(differs.output).toContain("says version 1.1.0, but plugin.ts says 1.0.0");
+    writeFileSync(json, text);
+
     expect(readFileSync(join(dir, "tsconfig.json"), "utf8")).toBe(
       siteFiles("any")["tsconfig.json"],
     );

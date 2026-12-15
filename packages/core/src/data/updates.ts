@@ -9,6 +9,29 @@ export interface NewRelease {
   node: string | null;
 }
 
+/** The newest version of a plugin on npm, as the site last saw it. */
+export interface NpmPlugin {
+  package: string;
+  version: string;
+  /** Its source, by path. Nothing else in the package is kept. */
+  files: Record<string, string>;
+  /** What its publisher says about it. */
+  about: {
+    publisher: string | null;
+    license: string | null;
+    repository: string | null;
+    /** Why people shouldn't use it any more, when its publisher says so. */
+    deprecated: string | null;
+    releases: NewRelease["releases"];
+  };
+}
+
+/** The npm package a plugin version came from. */
+export interface PluginSource {
+  package: string;
+  version: string;
+}
+
 /** What the site knows about newer versions. */
 export interface UpdateCheck {
   /** Whether to look once a day. Null until someone has chosen. */
