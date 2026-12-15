@@ -14,10 +14,10 @@ export interface PersonalData {
 
 export const personalData: readonly PersonalData[] = [
   {
-    what: "Name, roles and groups of each person who can sign in",
+    what: "Name, roles and groups of each person who can sign in, and whether their access ends or is paused",
     why: "To show who did what, and decide what they can do. The name can be a nickname or an email address.",
     kept: "Until you erase the person",
-    columns: ["principals.id", "principals.name", "principals.grants", "principals.created_at", "principals.removed_at", "role_holders.holder", "role_holders.role", "group_members.group_id", "group_members.principal_id", "group_members.added_at"],
+    columns: ["principals.id", "principals.name", "principals.grants", "principals.created_at", "principals.removed_at", "principals.ends_at", "principals.paused_at", "role_holders.holder", "role_holders.role", "group_members.group_id", "group_members.principal_id", "group_members.added_at"],
   },
   {
     what: "Passkeys: a public key, a name such as “My phone”, and when it was last used",
@@ -62,6 +62,7 @@ export const personalData: readonly PersonalData[] = [
       "invites.created_at",
       "invites.expires_at",
       "invites.used_at",
+      "invites.access_ends_at",
     ],
   },
   {
@@ -122,7 +123,6 @@ export const notPersonal: readonly string[] = [
   "principals.kind",
   "principals.reach",
   "principals.switched_off",
-  "principals.paused_at",
   "audit_log.id",
   "documents.id",
   "documents.type",

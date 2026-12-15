@@ -289,4 +289,10 @@ export const migrations: readonly string[] = [
   ALTER TABLE documents ADD COLUMN agent_id TEXT;
   ALTER TABLE audit_log ADD COLUMN for_id TEXT;
   `,
+  // When someone's access ends, and the same for a person who hasn't joined yet. Pausing a person
+  // uses the paused_at column agents already have.
+  `
+  ALTER TABLE principals ADD COLUMN ends_at TEXT;
+  ALTER TABLE invites ADD COLUMN access_ends_at TEXT;
+  `,
 ];

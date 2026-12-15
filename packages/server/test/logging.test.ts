@@ -67,6 +67,7 @@ describe("server logs", () => {
   it("never logs an invite's secret or anyone's name", async () => {
     const { app, broker, lines } = await site();
     const owner = { id: "user:owner", kind: "user", name: "Owner", role: "owner" } as const;
+    broker.principal(owner);
     const token = broker.createInvite(owner, { name: "Zebedee", role: "editor" });
     expect((await app.request(`/admin/invite/${token}`)).status).toBe(200);
     const { principal } = broker.acceptInvite(token, { name: "Zebedee" });

@@ -346,6 +346,11 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           blurb: "See what a person, group or role can do with an item, and why.",
         },
         {
+          label: "Access review",
+          href: "/admin/review",
+          blurb: "Check who still needs to get in, and who hasn't been here for a while.",
+        },
+        {
           label: "Claude",
           href: "/admin/claude",
           blurb: "What Claude can work with, and stopping it.",
@@ -608,12 +613,18 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         401,
       );
     }
-    setCookie(
-      c,
-      sessionCookie,
-      broker.signInWithPasskey(ok.credentialId, ok.counter, device(c), from(c)),
-      cookieOpts,
-    );
+    let session: string;
+    try {
+      session = broker.signInWithPasskey(ok.credentialId, ok.counter, device(c), from(c));
+    } catch (err) {
+      if (!isContentFlurryError(err) || err.code !== "CF-AUTH012") throw err;
+      broker.recordFailedSignIn(
+        "Someone whose access is paused or has ended tried to sign in",
+        from(c),
+      );
+      return json(c, { message: stoppedHelp }, 403);
+    }
+    setCookie(c, sessionCookie, session, cookieOpts);
     return json(c, { next: "/admin" });
   });
 
@@ -668,7 +679,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           info.existing
             ? ""
             : html`<p>You'll be able to work on this site${info.groups.length ? ` in the ${info.groups.length === 1 ? "group" : "groups"} ${info.groups.join(", ")}` : ""}, with:</p>
-              <dl class="roles">${info.roles.map((r) => html`<dt>${r.name ?? label(r.id)}</dt><dd>${r.name ? r.description : (roleHelp[r.id] ?? "")}</dd>`)}</dl>`
+              <dl class="roles">${info.roles.map((r) => html`<dt>${r.name ?? label(r.id)}</dt><dd>${r.name ? r.description : (roleHelp[r.id] ?? "")}</dd>`)}</dl>${info.endsAt ? html`<p>Your access ends after ${shortDate(info.endsAt)}.</p>` : ""}`
         }
         <form method="post">
           <button class="primary">${info.existing ? "Sign in" : "Join"}</button>
@@ -692,12 +703,25 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       });
       setCookie(c, sessionCookie, session, cookieOpts);
       return c.redirect("/admin/account?welcome=1", 303);
-    } catch {
+    } catch (err) {
+      if (isContentFlurryError(err) && err.code === "CF-AUTH012") {
+        broker.recordFailedSignIn(
+          "Someone whose access is paused or has ended tried to sign in",
+          from(c),
+        );
+        return page(
+          c,
+          "Sign in",
+          html`<section class="card narrow"><h1>You can't sign in right now</h1><p>${stoppedHelp}</p></section>`,
+          403,
+        );
+      }
       broker.recordFailedSignIn("An expired or used invite link was sent", from(c));
       return expiredLink(c);
     }
   });
 
+  const stoppedHelp = "Your access is paused or has ended. Ask the site owner or an admin.";
   const expiredLink = (c: Context) =>
     page(
       c,
@@ -3481,6 +3505,8 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     const [their, allows, covers, doesnt] = several
       ? ["Their roles", "allow", "cover", "don't"]
       : ["Their role", "allows", "covers", "doesn't"];
+    if (a.who.stopped)
+      return a.who.stopped === "paused" ? "Their access is paused." : "Their access has ended.";
     if (!a.who.roles.length) return "They don't have a role.";
     if (check.othersWaiting)
       return `${their} ${allows} it, but changes to fields ${several ? "they don't" : "it doesn't"} open are waiting too.`;
@@ -3639,7 +3665,14 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   const accessFrom = (body: Record<string, unknown>) => ({
     roles: listOf(body.role) as Role[],
     groups: listOf(body.group),
+    // The last day they can work, so it runs to the end of that day where the site is.
+    ...(typeof body.ends === "string"
+      ? { endsAt: body.ends ? new Date(`${body.ends}T23:59:59.999`) : null }
+      : {}),
   });
+  const endField = (ends: string | null) =>
+    html`<label>Last day of access <input type="date" name="ends" value="${ends ? localDay(ends) : ""}" /></label>
+      <p class="muted">For someone who's here for a while, such as a freelancer. Leave it empty for no end.</p>`;
 
   app.get("/admin/people/:id/access", (c) => {
     try {
@@ -3647,12 +3680,13 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       if (!person) return c.notFound();
       return page(
         c,
-        "Change roles",
+        "Change access",
         html`<p class="crumb"><a href="/admin/people">← People</a></p>
         <h1>What can ${person.name} do?</h1>
         <form method="post" action="/admin/people/${person.id}/role" class="card access-form">
           ${hidden(c)}
           ${accessFields({ roles: person.roles, groups: person.groups.map((g) => g.id) })}
+          ${endField(person.endsAt)}
           <div class="actions"><button class="primary">Save</button><a class="button quiet" href="/admin/people">Cancel</a></div>
         </form>`,
       );
@@ -3748,6 +3782,71 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     }
   });
 
+  const accessState = (p: { endsAt: string | null; stopped: "paused" | "ended" | null }) =>
+    p.stopped === "paused"
+      ? html`<span class="badge low">Paused</span>`
+      : p.stopped === "ended"
+        ? html`<span class="badge low">Access ended ${shortDate(p.endsAt ?? "")}</span>`
+        : p.endsAt
+          ? html`<span class="badge">Until ${shortDate(p.endsAt)}</span>`
+          : "";
+
+  app.get("/admin/review", (c) => {
+    try {
+      const { people, quietDays, last } = broker.accessReview(me());
+      const soon = new Date(now() + 30 * 86_400_000).toISOString();
+      const closed = people.filter((p) => p.stopped);
+      const open = people.filter((p) => !p.stopped);
+      const look = open.filter((p) => p.quiet || (p.endsAt && p.endsAt < soon) || !p.role);
+      const rest = open.filter((p) => !look.includes(p));
+      const claude = broker.principal({
+        id: options.agentId,
+        kind: "agent",
+        name: "Claude (desktop app)",
+      });
+      const publishes = (claude.grants ?? [])
+        .filter((g) => g.startsWith("content:publish:"))
+        .map((g) => plural(g.slice("content:publish:".length)).toLowerCase());
+      const line = (p: (typeof people)[number]) => html`<li>
+        <div><strong>${p.name}</strong>${p.id === me().id ? " (you)" : ""} ${p.roles.map((r) => html`<span class="badge">${roleName(r)}</span> `)}${p.groups.map((g) => html`<span class="badge">In ${g.name}</span> `)}${p.role ? "" : html`<span class="badge low">No role</span> `}${accessState(p)}
+          <div class="muted">${p.lastActiveAt ? `Last active ${shortDate(p.lastActiveAt).replace("Today", "today")}` : `No sign of them in the last ${broker.keepActivityDays} days`}${p.quiet ? ". Do they still need this?" : ""}</div></div>
+        ${
+          p.id === me().id || p.role === "owner" || (p.role === "admin" && me().role !== "owner")
+            ? ""
+            : html`<div class="row-actions"><a class="button" href="/admin/people/${p.id}/access">Change access</a></div>`
+        }
+      </li>`;
+      const list = (title: string, help: string, who: typeof people) =>
+        who.length
+          ? html`<section class="card"><h2>${title}</h2><p class="muted">${help}</p><ul class="list people">${who.map(line)}</ul></section>`
+          : "";
+      return page(
+        c,
+        "Access review",
+        html`<div class="page-head"><div><h1>Who still needs access?</h1>
+            <p class="lede">Go through this every few months. People change jobs, and an account nobody uses is one nobody notices being misused.</p></div></div>
+          <p>${last ? html`Last reviewed <strong>${shortDate(last.at)}</strong> by ${who(last.by)}.` : `Not reviewed in the last ${broker.keepActivityDays} days.`}</p>
+          ${list("Worth a look", `Not active for ${quietDays} days, ending within 30 days, or without a role.`, look)}
+          ${list("Everyone else with access", "Is each role still the right one?", rest)}
+          ${list("Can't get in now", "Paused, or past their last day. Remove anyone who isn't coming back on the People page.", closed)}
+          <section class="card"><h2>Claude</h2>
+            <p>${claude.paused ? "Paused." : `${claude.limits?.length ? "Limited to the roles you chose" : "Can read your content and write drafts"}. ${publishes.length ? `Can publish ${publishes.join(", ")} without asking.` : "Can't publish."}`} <a href="/admin/claude">Change what Claude can do</a></p></section>
+          <form method="post" action="/admin/review">${hidden(c)}<button class="primary">I've checked everyone</button>
+            <p class="muted">This notes today's date in the activity log.</p></form>`,
+      );
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+  app.post("/admin/review", (c) => {
+    try {
+      broker.recordAccessReview(me());
+    } catch (err) {
+      return fail(c, err);
+    }
+    return c.redirect("/admin/review", 303);
+  });
+
   app.get("/admin/people", (c) => peoplePage(c));
   // A new link is shown in the response to the form, never in an address, so it isn't kept in the
   // browser's history.
@@ -3773,6 +3872,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
               ${hidden(c)}
               <label>Who is it for? <input name="name" required maxlength="100" placeholder="A username, name or email" /></label>
               ${accessFields({ roles: ["editor"], groups: [] })}
+              ${endField(null)}
               <button class="primary">Make invite link</button>
             </form>
           </section>
@@ -3783,7 +3883,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
                 const self = p.id === me().id;
                 const locked = !self && (p.role === "owner" || (p.role === "admin" && !isOwner));
                 return html`<li>
-                  <div><strong>${p.name}</strong>${self ? " (you)" : ""} ${p.roles.map((r) => html`<span class="badge">${roleName(r)}</span> `)}${p.groups.map((g) => html`<span class="badge">In ${g.name}</span> `)}${p.role ? "" : html`<span class="badge low">No role, so they can't do anything</span>`}
+                  <div><strong>${p.name}</strong>${self ? " (you)" : ""} ${p.roles.map((r) => html`<span class="badge">${roleName(r)}</span> `)}${p.groups.map((g) => html`<span class="badge">In ${g.name}</span> `)}${p.role ? "" : html`<span class="badge low">No role, so they can't do anything</span>`}${accessState(p)}
                     <div class="muted">${
                       // Group sign-ins by device, so a browser signed in many times shows once.
                       p.sessions.length
@@ -3807,7 +3907,8 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
                     locked
                       ? ""
                       : html`<div class="row-actions">
-                        ${self || p.role === "owner" ? "" : html`<a class="button" href="/admin/people/${p.id}/access">Change roles</a>`}
+                        ${self || p.role === "owner" ? "" : html`<a class="button" href="/admin/people/${p.id}/access">Change access</a>`}
+                        ${self || p.role === "owner" ? "" : p.stopped === "paused" ? button(c, `/admin/people/${p.id}/unpause`, "Let them back in") : button(c, `/admin/people/${p.id}/pause`, "Pause", "", "Pause this person? They're signed out now and can't sign in until you let them back in. Their roles and work stay.")}
                         ${self ? "" : html`<a class="button" href="/admin/access?who=${encodeURIComponent(`person:${p.id}`)}">Check access</a>`}
                         ${self ? "" : button(c, `/admin/people/${p.id}/link`, "New sign-in link")}
                         ${p.sessions.length ? button(c, `/admin/people/${p.id}/signout`, "Sign out everywhere") : ""}
@@ -3943,6 +4044,10 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         case "signout":
           broker.signOutEverywhere(me(), id);
           if (id === me().id) deleteCookie(c, sessionCookie, { path: "/" });
+          break;
+        case "pause":
+        case "unpause":
+          broker.pausePerson(me(), id, c.req.param("action") === "pause");
           break;
         case "remove":
           broker.removePerson(me(), id);
@@ -4329,7 +4434,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     return html`<div class="field"><label for="f-_share">Shared with</label>
       <select id="f-_share" name="_share" data-picker multiple>${people.map(
         (p) =>
-          html`<option value="${p.id}" ${p.shared ? "selected" : ""}>${p.name} (${p.can.length ? `can ${p.can.map((v) => words[v]).join(", ")}` : "their role no longer opens shared items"})</option>`,
+          html`<option value="${p.id}" ${p.shared ? "selected" : ""}>${p.name} (${p.can.length ? `can ${p.can.map((v) => words[v]).join(", ")}` : "can't open it now"})</option>`,
       )}</select>
       <input type="hidden" name="_share_was" value="${shared.map((p) => p.id).join(",")}" />
       <small class="muted">They can open this as soon as it's saved. What they can do comes from their role.</small></div>`;
@@ -4880,6 +4985,11 @@ const shortDate = (iso: string, today = new Date()) => {
     day: "numeric",
     ...(d.getFullYear() === today.getFullYear() ? {} : { year: "numeric" }),
   });
+};
+// The day where the site is, as a date field wants it.
+const localDay = (iso: string) => {
+  const d = new Date(iso);
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
 };
 const localTime = (iso: string) =>
   new Date(iso).toLocaleString("en", { dateStyle: "medium", timeStyle: "short" });

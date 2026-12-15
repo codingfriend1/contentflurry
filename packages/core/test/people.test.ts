@@ -34,6 +34,7 @@ describe("people", () => {
       roles: [{ id: "editor" }],
       groups: [],
       existing: false,
+      endsAt: null,
     });
     const { principal, session } = broker.acceptInvite(token, { name: "Sam Lee" });
     expect(principal).toMatchObject({ kind: "user", name: "Sam Lee", role: "editor" });

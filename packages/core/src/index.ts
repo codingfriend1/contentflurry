@@ -52,6 +52,7 @@ export type {
   PluginState,
   PluginVersion,
   QueryOptions,
+  ReviewedPerson,
   Schedule,
   ThemeVersion,
   VersionInfo,
