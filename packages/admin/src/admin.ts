@@ -883,10 +883,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     const filters = Object.entries(broker.types[type]?.fields ?? {}).flatMap(([field, f]) => {
       if (f.kind !== "reference" || !f.many) return [];
       try {
-        const options = broker
-          .query(me(), f.to, { drafts: true, limit: 1000 })
-          .map((d) => ({ id: d.id, name: String(d.data.name ?? d.data.title ?? d.id) }))
-          .sort((a, b) => a.name.localeCompare(b.name));
+        const options = broker.choices(me(), f.to).sort((a, b) => a.name.localeCompare(b.name));
         const asked = c.req.query(`in_${field}`) ?? "";
         const value = asked === "none" || options.some((o) => o.id === asked) ? asked : "";
         return options.length ? [{ field, options, value }] : [];
@@ -1242,7 +1239,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   app.get("/admin/find.json", (c) => {
     const q = (c.req.query("q") ?? "").trim().slice(0, 100);
     const actions = contentTypes()
-      .filter(([t]) => can(me(), `content:write:${t}`))
+      .filter(([t]) => can(me(), `content:write:${t}`, true))
       .map(([t]) => ({
         label: `New ${singular(t)}`,
         url: `/admin/new/${t}`,
@@ -1291,6 +1288,19 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   const formData = (c: Context) =>
     c.get("body" as never) as Record<string, string | string[] | File>;
 
+  // The "Shared with" field. It isn't part of the content, so it never goes into versions, where
+  // restoring an old one would bring back access. Only what changed on this page is applied, so a
+  // page left open can't share again with someone who was taken off elsewhere.
+  const saveSharing = (id: string, body: Record<string, unknown>) => {
+    if (typeof body._share_was !== "string") return;
+    const was = new Set(body._share_was.split(",").filter(Boolean));
+    const now = new Set([body._share ?? []].flat().map(String).filter(Boolean));
+    if (was.size === now.size && [...was].every((p) => now.has(p))) return;
+    const current = (broker.sharing(me(), { id }) ?? []).filter((p) => p.shared).map((p) => p.id);
+    const kept = current.filter((p) => now.has(p) || !was.has(p));
+    broker.share(me(), id, [...kept, ...[...now].filter((p) => !was.has(p))]);
+  };
+
   app.post("/admin/save/:type", (c) => {
     const type = c.req.param("type");
     const body = formData(c);
@@ -1314,6 +1324,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
             message: "Edited in the admin",
           })
         : broker.createDraft(me(), type, data, { message: "Created in the admin" });
+      saveSharing(doc.id, body);
       if (body._then === "publish") broker.publish(me(), doc.id);
       return c.redirect(
         `/admin/edit/${doc.id}?done=${body._then === "publish" ? "published" : body._reset === "1" ? "reset" : "saved"}`,
@@ -1340,6 +1351,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
             autosave: true,
           })
         : broker.createDraft(me(), type, data, { message: autosaveMessage });
+      saveSharing(doc.id, body);
       return json(c, {
         id: doc.id,
         versionId: doc.versionId,
@@ -2499,6 +2511,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   const levels = [
     ["", "No"],
     ["own", "Their own"],
+    ["shared", "Shared with them"],
     ["all", "All"],
   ] as const;
   const verbs = [
@@ -2531,7 +2544,9 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       ? "all"
       : perms.includes(`content:${verb}:own`) || perms.includes(`content:${verb}:${type}.own`)
         ? "own"
-        : "";
+        : perms.includes(`content:${verb}:${type}.shared`)
+          ? "shared"
+          : "";
   const describeRole = (perms: readonly string[]) => {
     const can = verbs
       .map(([v, l]) => {
@@ -2578,6 +2593,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
             <label class="grow">What it's for <input name="description" maxlength="200" value="${editing?.description ?? ""}" placeholder="Writes and publishes books" /></label>
           </div>
           <p class="muted">Everyone with a role can read the published site and see images. Managing people, plugins, themes, settings, backups and Claude stays with you and admins.</p>
+          <p class="muted"><strong>Shared with them</strong> covers their own items, and any that someone shares with them in the <strong>Shared with</strong> field on the item's page.</p>
           <div class="table-wrap"><table class="table role-grid">
             <thead><tr><th>Content</th>${verbs.map(([, l]) => html`<th>${l}</th>`)}</tr></thead>
             <tbody>${types.map(
@@ -2610,7 +2626,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       for (const [v] of verbs) {
         const level = body[`p_${v}_${t}`];
         if (level === "all") permissions.push(`content:${v}:${t}`);
-        if (level === "own") permissions.push(`content:${v}:${t}.own`);
+        if (level === "own" || level === "shared") permissions.push(`content:${v}:${t}.${level}`);
       }
     for (const extra of [body.extra ?? []].flat()) permissions.push(String(extra));
     try {
@@ -2983,7 +2999,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
                       })}</div>`
                     : ""
                 }`
-              : fields.map(render)
+              : html`${fields.map(render)}${shareField(type, doc)}`
           }
           <div class="actions ${split ? "card form-actions" : ""}" ${type === "design" && !Object.keys(settings).length ? "hidden" : ""}>
             ${type === "design" && options.site ? html`<button formaction="/admin/design/preview" formmethod="get" formtarget="design-preview" formnovalidate class="apply">Preview changes</button>` : ""}
@@ -3051,6 +3067,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     },
   ): Html {
     const { history, schedule, live, previewUrl, back } = ctx;
+    const sharing = shareField(type, doc);
     const fields = Object.entries(def.fields);
     const value = (n: string) => doc?.data[n];
     const titleName = def.title ?? (def.fields.title ? "title" : def.fields.name ? "name" : null);
@@ -3128,6 +3145,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
             : ""
         }
         ${otherFields.length ? section("Organize", otherFields.map(field)) : ""}
+        ${sharing ? section("People", sharing) : ""}
       </div>
       <div class="pane pane-publish">
         ${section(
@@ -3182,6 +3200,28 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       </div>
     </form>
     ${visual && fields.some(([, f]) => f.kind === "richText") ? mediaPicker() : ""}`;
+  }
+
+  // "Shared with": one or more people, on every content type. Left out for someone who can't share it.
+  function shareField(type: string, doc: Doc | null): Html | "" {
+    const people = broker.sharing(me(), doc ? { id: doc.id } : { type });
+    if (!people) return "";
+    if (!people.length)
+      return html`<div class="field"><span class="label">Shared with</span><small class="muted">Nobody to share with yet: no one's role lets them open items shared with them. ${manages() ? html`Choose <strong>Shared with them</strong> in <a href="/admin/roles">Roles</a> to change that.` : "The site owner can change that."}</small></div>`;
+    const words: Record<string, string> = {
+      readDrafts: "see",
+      write: "edit",
+      publish: "publish",
+      delete: "delete",
+    };
+    const shared = people.filter((p) => p.shared);
+    return html`<div class="field"><label for="f-_share">Shared with</label>
+      <select id="f-_share" name="_share" data-picker multiple>${people.map(
+        (p) =>
+          html`<option value="${p.id}" ${p.shared ? "selected" : ""}>${p.name} (${p.can.length ? `can ${p.can.map((v) => words[v]).join(", ")}` : "their role no longer opens shared items"})</option>`,
+      )}</select>
+      <input type="hidden" name="_share_was" value="${shared.map((p) => p.id).join(",")}" />
+      <small class="muted">They can open this as soon as it's saved. What they can do comes from their role.</small></div>`;
   }
 
   // The library, for the visual editor's Image button. Plain buttons; the editor script opens it.
@@ -3491,14 +3531,19 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         const chosen = new Set(picked);
         // The chosen ones come first, in their saved order, so the list keeps that order.
         const rank = (id: string) => (chosen.has(id) ? picked.indexOf(id) : picked.length);
-        const options = broker
-          .query(me(), field.to, { drafts: true, limit: 500 })
+        const offered = broker.choices(me(), field.to);
+        // Something picked by someone who can see more stays picked when this form is saved.
+        const known = new Set(offered.map((o) => o.id));
+        const hiddenPicks = picked
+          .filter((x): x is string => typeof x === "string" && !known.has(x))
+          .map((x) => ({ id: x, name: `A ${singular(field.to)} you can't see` }));
+        const options = [...hiddenPicks, ...offered]
           .map((o, i) => ({ o, i }))
           .sort((a, b) => rank(a.o.id) - rank(b.o.id) || a.i - b.i)
           .map(({ o }) => o);
         return html`<div class="field">${lbl}<select id="${id}" name="${name}" data-picker ${field.many ? "multiple" : ""}>
           ${field.many ? "" : html`<option value=""></option>`}
-          ${options.map((o) => html`<option value="${o.id}" ${chosen.has(o.id) ? "selected" : ""}>${String(o.data.title ?? o.data.name ?? o.id)}</option>`)}
+          ${options.map((o) => html`<option value="${o.id}" ${chosen.has(o.id) ? "selected" : ""}>${o.name}</option>`)}
           </select>${help}</div>`;
       }
       case "datetime":

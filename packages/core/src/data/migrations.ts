@@ -212,4 +212,15 @@ export const migrations: readonly string[] = [
     media TEXT NOT NULL DEFAULT '[]'
   );
   `,
+  // Who an item is shared with. What they may do with it comes from their role's "Shared with them".
+  `
+  CREATE TABLE shares (
+    document_id TEXT NOT NULL,
+    principal_id TEXT NOT NULL,
+    created_by TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (document_id, principal_id)
+  ) WITHOUT ROWID;
+  CREATE INDEX shares_principal ON shares (principal_id);
+  `,
 ];

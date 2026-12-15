@@ -83,6 +83,12 @@ export const personalData: readonly PersonalData[] = [
     ],
   },
   {
+    what: "Sharing: which items are shared with someone, and who shared them",
+    why: "So people can work on an item together without opening up everyone's.",
+    kept: "Until it's no longer shared, or the item or person is removed",
+    columns: ["shares.document_id", "shares.principal_id", "shares.created_by", "shares.created_at"],
+  },
+  {
     what: "Anything personal that people write into pages or image descriptions",
     why: "It's your site's content. Location details are removed from photos when they're uploaded.",
     kept: "Until you delete it. Earlier versions of a page are kept up to the site's limit",

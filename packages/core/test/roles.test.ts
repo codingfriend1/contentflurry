@@ -48,6 +48,111 @@ describe("custom roles", () => {
     ).toThrow(expect.objectContaining({ code: "CF-AUTH001" }));
   });
 
+  const sharedRole = (name: string, verbs: string[]) =>
+    broker.saveRole(owner, { name, permissions: verbs.map((v) => `content:${v}:post.shared`) });
+  const titles = (p: Principal) =>
+    broker
+      .browse(p, "post", { sort: "title" })
+      .docs.map((d) => d.data.title)
+      .join();
+  const denied = expect.objectContaining({ code: "CF-AUTH001" });
+
+  it("opens an item to the people it's shared with, as far as their role allows", () => {
+    const sam = person(sharedRole("Helper", ["readDrafts", "write"]));
+    const mine = broker.createDraft(owner, "post", { title: "Owner's", slug: "owners" });
+    broker.createDraft(owner, "post", { title: "Private", slug: "private" });
+    broker.createDraft(sam, "post", { title: "Sam's", slug: "sams" });
+    expect(titles(sam)).toBe("Sam's");
+    expect(() => broker.get(sam, mine.id, { draft: true })).toThrow(denied);
+
+    expect(broker.sharing(owner, { id: mine.id })).toEqual([
+      { id: sam.id, name: "Sam", shared: false, can: ["readDrafts", "write"] },
+    ]);
+    broker.share(owner, mine.id, [sam.id]);
+    expect(titles(sam)).toBe("Owner's,Sam's");
+    expect(broker.authors(sam, "post").map((a) => a.name)).toEqual(["Owner", "Sam"]);
+    const edited = broker.updateDraft(
+      sam,
+      mine.id,
+      { title: "Owner's, edited" },
+      { baseVersionId: mine.versionId },
+    );
+    expect(broker.history(sam, mine.id)).toHaveLength(2);
+    // Their role says nothing about publishing or deleting, and a share can't be passed on.
+    expect(() => broker.publish(sam, mine.id)).toThrow(denied);
+    expect(() => broker.trash(sam, mine.id)).toThrow(denied);
+    expect(() => broker.share(sam, mine.id, [])).toThrow(denied);
+
+    expect(broker.sharing(sam, { id: mine.id })).toBeNull();
+    expect(broker.sharing(owner, { type: "page" })).toEqual([]);
+    expect(broker.sharing(owner, { type: "site" })).toBeNull();
+    broker.share(owner, mine.id, []);
+    expect(titles(sam)).toBe("Sam's");
+    expect(() =>
+      broker.updateDraft(sam, mine.id, { title: "No" }, { baseVersionId: edited.versionId }),
+    ).toThrow(denied);
+    const log = broker.auditLog(owner).filter((e) => e.action === "content.share");
+    expect(log.map((e) => e.summary)).toEqual([
+      "Stopped sharing this post",
+      "Shared this post with 1 person",
+    ]);
+  });
+
+  it("offers only people whose role opens shared items, and ignores anyone else", () => {
+    const ed = person("author", "Ann");
+    const post = broker.createDraft(owner, "post", { title: "A", slug: "a" });
+    expect(broker.sharing(owner, { id: post.id })).toEqual([]);
+    broker.share(owner, post.id, [ed.id]);
+    expect(() => broker.get(ed, post.id, { draft: true })).toThrow(denied);
+    const claude: Principal = { id: "agent:claude", kind: "agent", name: "Claude" };
+    expect(() => broker.share(claude, post.id, [])).toThrow(denied);
+  });
+
+  it("gives an author their own list, live things to pick from, and no one else's drafts", () => {
+    const ann = person("author", "Ann");
+    broker.createDraft(owner, "post", { title: "Secret", slug: "secret" });
+    broker.createDraft(ann, "post", { title: "Ann's", slug: "anns" });
+    expect(titles(ann)).toBe("Ann's");
+    expect(broker.query(ann, "post", { drafts: true })).toHaveLength(1);
+    const live = broker.createDraft(owner, "category", { name: "Live", slug: "live" });
+    broker.publish(owner, live.id);
+    broker.updateDraft(
+      owner,
+      live.id,
+      { name: "Not yet announced" },
+      { baseVersionId: broker.get(owner, live.id).versionId },
+    );
+    broker.createDraft(owner, "category", { name: "Hidden", slug: "hidden" });
+    expect(broker.choices(ann, "category")).toEqual([{ id: live.id, name: "Live" }]);
+    // The site's settings aren't anyone's own.
+    expect(() => broker.query(ann, "site", { drafts: true })).toThrow(denied);
+    const viewer = person(broker.saveRole(owner, { name: "Reader", permissions: [] }), "Ray");
+    expect(() => broker.browse(viewer, "post")).toThrow(denied);
+  });
+
+  it("ends a share when the person is removed, and a restore doesn't bring one back", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "cf-share-"));
+    broker = new Broker({
+      db: openDatabase(join(dir, "site.db")),
+      mediaDir: join(dir, "media"),
+      backupDir: join(dir, "backups"),
+    });
+    broker.principal(owner);
+    const sam = person(sharedRole("Helper", ["readDrafts"]));
+    const post = broker.createDraft(owner, "post", { title: "A", slug: "a" });
+    broker.share(owner, post.id, [sam.id]);
+    expect(broker.exportPerson(owner, sam.id).sharedWithThem).toMatchObject([
+      { documentId: post.id },
+    ]);
+    const backup = broker.backup(owner);
+    broker.share(owner, post.id, []);
+    await broker.restore(owner, backup.name);
+    expect(() => broker.get(sam, post.id, { draft: true })).toThrow(denied);
+    broker.share(owner, post.id, [sam.id]);
+    broker.removePerson(owner, sam.id);
+    expect(broker.sharing(owner, { id: post.id })).toEqual([]);
+  });
+
   it("never holds people, plugins, settings, backups or the activity log", () => {
     for (const perm of [
       "*",

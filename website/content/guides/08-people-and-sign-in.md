@@ -25,7 +25,9 @@ Go to **People**, choose **Invite**, type something that identifies them (a name
 
 ### Your own roles
 
-When someone needs something in between, go to **People → Roles** and make a role. For each kind of content (pages, posts, menus, and any types your site adds) choose whether they can see drafts, write, publish and delete: not at all, only their own, or everyone's. You can also let them upload images, manage redirects or use raw HTML blocks.
+When someone needs something in between, go to **People → Roles** and make a role. For each kind of content (pages, posts, menus, and any types your site adds) choose whether they can see drafts, write, publish and delete: not at all, only their own, also those shared with them, or everyone's. You can also let them upload images, manage redirects or use raw HTML blocks.
+
+**Shared with them** lets people work on an item together without opening up everyone's. Every kind of content has a **Shared with** field, under **Details** for posts and pages. Pick one or more people, and it's saved with the item. You can pick anyone whose role has that choice for that kind of content, and the list says what it lets them do. Only the person who made the item, or someone who can write everyone's, can share it.
 
 Everyone with a role can read the published site. Managing people, plugins, themes, design, site settings, backups and Claude always stays with the owner and admins, so a role can't grant its way to more power. Changes to a role apply to everyone who has it straight away, and a role can only be deleted once nobody has it.
 

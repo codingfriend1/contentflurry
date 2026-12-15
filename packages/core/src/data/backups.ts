@@ -105,7 +105,7 @@ export function restoreBackup(
     const tables = (
       db
         .prepare(
-          "SELECT name FROM main.sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name != 'search' AND name NOT LIKE 'search_%' AND name NOT IN ('principals', 'sessions', 'invites', 'passkeys', 'roles', 'erasures')",
+          "SELECT name FROM main.sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name != 'search' AND name NOT LIKE 'search_%' AND name NOT IN ('principals', 'sessions', 'invites', 'passkeys', 'roles', 'erasures', 'shares')",
         )
         .all() as { name: string }[]
     ).map((t) => t.name);
@@ -119,6 +119,8 @@ export function restoreBackup(
         db.exec(`DELETE FROM main."${table}"`);
         if (shared) db.exec(`INSERT INTO main."${table}" (${shared}) SELECT ${shared} FROM backup."${table}"`);
       }
+      // Who can open what stays as it is now, so a restore can't bring back access someone lost.
+      db.exec("DELETE FROM main.shares WHERE document_id NOT IN (SELECT id FROM main.documents)");
       db.exec("COMMIT");
     } catch (err) {
       db.exec("ROLLBACK");

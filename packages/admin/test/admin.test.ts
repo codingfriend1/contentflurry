@@ -980,6 +980,64 @@ describe("privacy page", () => {
   });
 });
 
+describe("sharing", () => {
+  it("lets a role open shared items, and the owner share one from its page", async () => {
+    await post("/admin/roles/save", {
+      name: "Helper",
+      p_readDrafts_post: "shared",
+      p_write_post: "shared",
+    });
+    const role = broker.customRoles(ownerPrincipal).find((r) => r.name === "Helper");
+    expect(role?.permissions).toContain("content:write:post.shared");
+    const roles = (await get(`/admin/roles?edit=${role?.id}`)).text;
+    expect(roles).toContain('<option value="shared" selected>Shared with them</option>');
+
+    const invite = broker.createInvite(ownerPrincipal, { name: "Finn", role: role?.id as never });
+    const finn = broker.acceptInvite(invite, { name: "Finn" });
+    const asFinn = async (path: string) => {
+      const res = await app.request(path, { headers: { cookie: `cf_session=${finn.session}` } });
+      return { status: res.status, text: await res.text() };
+    };
+    const doc = broker.createDraft(ownerPrincipal, "post", { title: "Together", slug: "together" });
+    expect((await asFinn("/admin/content/post")).text).not.toContain("Together");
+    expect((await asFinn("/admin/new/post")).status).toBe(200);
+
+    expect((await get(`/admin/edit/${doc.id}`)).text).toContain("Finn (can see, edit)");
+    // The field is on every content type, before the first save too.
+    for (const type of ["page", "category", "tag", "person", "navigation"])
+      expect((await get(`/admin/new/${type}`)).text, type).toContain("Shared with");
+    const save = (fields: Record<string, string | string[]>) =>
+      post("/admin/save/post", {
+        _id: doc.id,
+        _version: broker.get(ownerPrincipal, doc.id, { draft: true }).versionId,
+        title: "Together",
+        slug: "together",
+        ...fields,
+      });
+    const id = finn.principal.id;
+    await save({ _share: id, _share_was: "" });
+    expect((await asFinn("/admin/content/post")).text).toContain("Together");
+    const page = await asFinn(`/admin/edit/${doc.id}`);
+    expect(page.status).toBe(200);
+    expect(page.text).not.toContain("Shared with");
+
+    // Saving without touching the field changes nothing; a page opened earlier can't undo a removal.
+    await save({});
+    expect(broker.sharing(ownerPrincipal, { id: doc.id })?.[0]?.shared).toBe(true);
+    await save({ _share: [], _share_was: id });
+    expect(broker.sharing(ownerPrincipal, { id: doc.id })?.[0]?.shared).toBe(false);
+    await save({ _share: id, _share_was: id });
+    expect(broker.sharing(ownerPrincipal, { id: doc.id })?.[0]?.shared).toBe(false);
+
+    // A new item can be shared as it's made, and content versions never hold who it's shared with.
+    await post("/admin/save/page", { title: "Fresh", slug: "fresh", _share: id, _share_was: "" });
+    const fresh = broker.bySlug(ownerPrincipal, "page", "fresh");
+    expect(fresh).toBeNull();
+    const page2 = broker.browse(ownerPrincipal, "page", { search: "Fresh" }).docs[0];
+    expect(JSON.stringify(page2?.data)).not.toContain(id);
+  });
+});
+
 describe("a person's data", () => {
   it("downloads it, and erases someone who was removed with a choice about their work", async () => {
     const token = broker.createInvite(ownerPrincipal, { name: "Wren", role: "editor" });
