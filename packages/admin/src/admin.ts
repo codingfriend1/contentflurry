@@ -6,6 +6,7 @@ import {
   ContentFlurryError,
   can,
   checkToken,
+  contrastRatio,
   type Data,
   type Doc,
   designCss,
@@ -17,12 +18,10 @@ import {
   type Principal,
   type Role,
   resolveThemeOptions,
-  type StyleKit,
   sessionDays,
   sign,
   signedToken,
   type ThemeOption,
-  themeKits,
 } from "@contentflurry/core";
 import { type ImportReport, importWordPress } from "@contentflurry/import-wordpress";
 import type { PluginHost } from "@contentflurry/plugins";
@@ -242,27 +241,27 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           href: "/admin/media",
           blurb: "Upload images and describe them for readers who can't see them.",
         },
-      ],
-    },
-    {
-      label: "Design",
-      href: "/admin/area/design",
-      blurb: "How your site looks and how visitors find their way around.",
-      pages: [
-        {
-          label: "Style",
-          href: "/admin/singleton/design",
-          blurb: "Your site's colors and typefaces.",
-        },
         {
           label: "Menus",
           href: "/admin/content/navigation",
           blurb: "The links in your site's header and footer.",
         },
+      ],
+    },
+    {
+      label: "Design",
+      href: "/admin/area/design",
+      blurb: "Your site's theme, and the settings it offers.",
+      pages: [
         {
-          label: "Theme",
+          label: "Themes",
           href: "/admin/theme",
-          blurb: "The layout of your pages, and versions Claude proposed.",
+          blurb: "Switch themes, and see versions Claude proposed.",
+        },
+        {
+          label: "Theme options",
+          href: "/admin/singleton/design",
+          blurb: "The colors, fonts and layout choices your theme offers.",
         },
       ],
     },
@@ -1507,27 +1506,25 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
 
   // The home page (or another path) with design settings that aren't saved yet. The settings come
   // in the address and only reach the page through designCss, which keeps known colors and fonts.
-  const designFrom = (q: Record<string, string | undefined>): Data => {
-    const data: Data = {};
-    for (const [k, v] of Object.entries(q))
-      if (!k.startsWith("_") && !k.includes("__") && !(q[`${k}__theme`] && v === q[`${k}__shown`]))
-        data[k] = v;
-    return data;
-  };
+  const declaredOptions = () => options.site?.options?.() ?? {};
+  // Only the theme's own settings (`opt_<name>`) travel in the preview's address.
+  const optionQuery = (q: Record<string, string | undefined>) =>
+    new URLSearchParams(
+      Object.entries(q).filter(([k, v]) => k.startsWith("opt_") && typeof v === "string") as [
+        string,
+        string,
+      ][],
+    );
   app.get("/admin/design/preview", async (c) => {
     if (!options.site) return c.notFound();
     const q = c.req.query();
     const path = q._path?.startsWith("/") ? q._path : "/";
-    const tokens = new URLSearchParams(designFrom(q) as Record<string, string>);
     const result = options.site.renderWithDesign
-      ? await options.site.renderWithDesign(path, {
-          style: q.style ?? null,
-          options: themeOptionsFrom(q),
-        })
+      ? await options.site.renderWithDesign(path, { options: themeOptionsFrom(q) })
       : await options.site.render(path);
     const body = (result.html ?? "").replaceAll(
       'href="/_theme/tokens.css"',
-      `href="/admin/design/tokens.css?${tokens.toString().replaceAll("&", "&amp;")}"`,
+      `href="/admin/design/tokens.css?${optionQuery(q).toString().replaceAll("&", "&amp;")}"`,
     );
     return c.html(body, result.status as 200, {
       "Content-Security-Policy": previewCsp,
@@ -1538,7 +1535,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     });
   });
   app.get("/admin/design/tokens.css", (c) =>
-    c.body(designCss(designFrom(c.req.query()), themeKits(options.site?.css() ?? "")), 200, {
+    c.body(designCss({ options: themeOptionsFrom(c.req.query()) }, declaredOptions()), 200, {
       "Content-Type": "text/css; charset=utf-8",
       "Cache-Control": "no-store",
     }),
@@ -2186,14 +2183,14 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       : null;
     // Writing fields stay in the main column; settings such as the address, dates, categories and
     // the cover go in a Details panel beside it. Design and menus keep their own single column.
-    const kits = type === "design" ? themeKits(options.site?.css() ?? "") : [];
+    const settings = type === "design" ? declaredOptions() : {};
     const fields =
       type === "design"
-        ? Object.entries(def.fields).filter(([n]) => n === "style")
+        ? Object.entries(def.fields).filter(([n]) => n === "options")
         : Object.entries(def.fields);
     const render = ([name, field]: [string, FieldDef]) =>
-      type === "design" && name === "style"
-        ? html`${kitPicker(kits, doc?.data.style)}${optionsPicker(doc?.data.options)}`
+      type === "design" && name === "options"
+        ? settingsPicker(settings, doc?.data.options)
         : type === "navigation" && name === "items"
           ? menuInput(doc?.data[name])
           : fieldInput(name, field, doc?.data[name], visual, split);
@@ -2244,7 +2241,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
                 }`
               : fields.map(render)
           }
-          <div class="actions ${split ? "card form-actions" : ""}" ${type === "design" && !kits.length ? "hidden" : ""}>
+          <div class="actions ${split ? "card form-actions" : ""}" ${type === "design" && !Object.keys(settings).length ? "hidden" : ""}>
             ${type === "design" && options.site ? html`<button formaction="/admin/design/preview" formmethod="get" formtarget="design-preview" formnovalidate class="apply">Preview changes</button>` : ""}
             <button name="_then" value="save">Save draft</button>
             <button name="_then" value="publish" class="primary">Save and publish</button>
@@ -2463,64 +2460,84 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   }
 
   // The theme's own colors, which apply wherever a design setting is left empty.
-  // The theme's style kits as cards, each drawn with its own colors. A kit is a whole look the
-  // theme designed and checked, so there's no single color to get wrong.
-  function kitPicker(kits: StyleKit[], current: unknown): Html {
-    if (!kits.length)
-      return html`<p class="notice">This theme doesn't offer styles to choose from. Ask Claude to add some, or try another theme on the Theme page.</p>`;
-    const chosen = kits.some((k) => k.id === current) ? current : kits[0]?.id;
-    const pick = (k: StyleKit, ...names: string[]) =>
-      names.map((n) => k.vars[`--cf-color-${n}`]).find(Boolean) ?? "#888888";
-    return html`<fieldset class="kits">
-      <legend>Style</legend>
-      <p class="muted">Each style is a set of colors and fonts made for this theme and checked for readability.</p>
-      <div class="kit-grid">
-        ${kits.map(
-          (k) => html`<label class="kit">
-            <input type="radio" name="style" value="${k.id}" ${k.id === chosen ? "checked" : ""} />
-            <svg viewBox="0 0 120 72" aria-hidden="true" focusable="false">
-              <rect width="120" height="72" fill="${pick(k, "background")}" />
-              <rect x="10" y="40" width="100" height="24" rx="4" fill="${pick(k, "surface", "border", "background")}" />
-              <text x="10" y="30" font-size="22" font-weight="700" font-family="Georgia, serif" fill="${pick(k, "heading", "text")}">Aa</text>
-              <rect x="52" y="14" width="56" height="5" rx="2.5" fill="${pick(k, "text")}" opacity=".55" />
-              <rect x="52" y="24" width="40" height="5" rx="2.5" fill="${pick(k, "text")}" opacity=".35" />
-              <rect x="18" y="47" width="34" height="10" rx="5" fill="${pick(k, "accent")}" />
-              <circle cx="100" cy="52" r="5" fill="${pick(k, "quote", "accent")}" />
-            </svg>
-            <span class="kit-name">${k.name}</span>
-          </label>`,
-        )}
-      </div>
-    </fieldset>`;
-  }
-
-  // The options the theme declares: a switch for each yes-or-no one, a segmented choice for the rest.
-  function optionsPicker(saved: unknown): Html {
-    const declared = options.site?.options?.() ?? {};
-    if (!Object.keys(declared).length) return html``;
+  // A control for each setting the theme declares in theme.json: palettes as cards drawn in their
+  // own colors, single colors as pickers (with a readability check when the theme names a pair),
+  // fonts and choices as segmented buttons, yes-or-no settings as switches.
+  function settingsPicker(declared: Record<string, ThemeOption>, saved: unknown): Html {
+    if (!Object.keys(declared).length)
+      return html`<p class="notice">This theme doesn't offer any settings. Ask Claude to add some, or try another theme on the Theme page.</p>`;
     const values = resolveThemeOptions(declared, saved);
-    return html`<fieldset class="theme-options">
-      <legend>Layout</legend>
-      ${Object.entries(declared).map(([key, o]) =>
-        o.type === "boolean"
-          ? html`<div class="field"><input type="hidden" name="opt_${key}" value="0" />
-              <label class="toggle"><input type="checkbox" name="opt_${key}" value="1" ${values[key] ? "checked" : ""} /> ${o.label}</label>
-              ${o.help ? html`<small class="muted">${o.help}</small>` : ""}</div>`
-          : html`<div class="field"><span class="label">${o.label}</span>
-              <div class="segmented" role="radiogroup" aria-label="${o.label}">
-                ${Object.entries(o.choices).map(
-                  ([id, name]) =>
-                    html`<label><input type="radio" name="opt_${key}" value="${id}" ${values[key] === id ? "checked" : ""} /><span>${name}</span></label>`,
-                )}
-              </div>
-              ${o.help ? html`<small class="muted">${o.help}</small>` : ""}</div>`,
-      )}
-    </fieldset>`;
+    const help = (o: ThemeOption) => (o.help ? html`<small class="muted">${o.help}</small>` : "");
+    const segmented = (key: string, label: string, choices: [string, string][]) =>
+      html`<div class="segmented" role="radiogroup" aria-label="${label}">
+        ${choices.map(
+          ([id, name]) =>
+            html`<label><input type="radio" name="opt_${key}" value="${id}" ${values[key] === id ? "checked" : ""} /><span>${name}</span></label>`,
+        )}
+      </div>`;
+    const control = ([key, o]: [string, ThemeOption]): Html => {
+      switch (o.type) {
+        case "palette":
+          return html`<fieldset class="kits">
+            <legend>${o.label}</legend>${help(o)}
+            <div class="kit-grid">
+              ${Object.entries(o.choices).map(([id, c]) => {
+                const v = (...names: string[]) =>
+                  names.map((n) => c.vars[`--cf-color-${n}`]).find(Boolean) ??
+                  Object.values(c.vars).find((x) => x.startsWith("#")) ??
+                  "#888888";
+                return html`<label class="kit">
+                  <input type="radio" name="opt_${key}" value="${id}" ${values[key] === id ? "checked" : ""} />
+                  <svg viewBox="0 0 120 72" aria-hidden="true" focusable="false">
+                    <rect width="120" height="72" fill="${v("background")}" />
+                    <rect x="10" y="40" width="100" height="24" rx="4" fill="${v("surface", "border", "background")}" />
+                    <text x="10" y="30" font-size="22" font-weight="700" font-family="Georgia, serif" fill="${v("heading", "text")}">Aa</text>
+                    <rect x="52" y="14" width="56" height="5" rx="2.5" fill="${v("text")}" opacity=".55" />
+                    <rect x="52" y="24" width="40" height="5" rx="2.5" fill="${v("text")}" opacity=".35" />
+                    <rect x="18" y="47" width="34" height="10" rx="5" fill="${v("accent")}" />
+                    <circle cx="100" cy="52" r="5" fill="${v("quote", "accent")}" />
+                  </svg>
+                  <span class="kit-name">${c.name}</span>
+                </label>`;
+              })}
+            </div>
+          </fieldset>`;
+        case "color": {
+          const other = o.contrastWith ? declared[o.contrastWith] : undefined;
+          const ratio =
+            other?.type === "color"
+              ? contrastRatio(String(values[key]), String(values[o.contrastWith as string]))
+              : null;
+          return html`<div class="field color-setting">
+            <label for="opt_${key}">${o.label}</label>
+            <span class="swatch-row"><input id="opt_${key}" type="color" name="opt_${key}" value="${String(values[key])}" /></span>
+            ${
+              ratio === null || !other
+                ? ""
+                : html`<small class="contrast-note ${ratio >= 4.5 ? "ok" : "low"}" data-contrast="${key},${o.contrastWith}">Against ${other.label.toLowerCase()}: <strong>${ratio.toFixed(1)} to 1</strong> <span>${ratio >= 4.5 ? "Easy to read." : "Too faint for many readers. Aim for at least 4.5 to 1."}</span></small>`
+            }
+            ${help(o)}
+          </div>`;
+        }
+        case "font":
+          return html`<div class="field"><span class="label">${o.label}</span>${segmented(
+            key,
+            o.label,
+            Object.keys(o.choices).map((n) => [n, n]),
+          )}${help(o)}</div>`;
+        case "choice":
+          return html`<div class="field"><span class="label">${o.label}</span>${segmented(key, o.label, Object.entries(o.choices))}${help(o)}</div>`;
+        case "boolean":
+          return html`<div class="field"><input type="hidden" name="opt_${key}" value="0" />
+            <label class="toggle"><input type="checkbox" name="opt_${key}" value="1" ${values[key] ? "checked" : ""} /> ${o.label}</label>${help(o)}</div>`;
+      }
+    };
+    return html`<div class="theme-options">${Object.entries(declared).map(control)}</div>`;
   }
 
   // The values from `opt_<name>` form fields, kept only for options the theme declares.
   function themeOptionsFrom(body: Record<string, unknown>): Record<string, string | boolean> {
-    const declared = options.site?.options?.() ?? {};
+    const declared = declaredOptions();
     const raw: Record<string, unknown> = {};
     for (const [key, o] of Object.entries(declared)) {
       const v = body[`opt_${key}`];
@@ -2534,7 +2551,10 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   // The home page with the style that's picked, beside the choices.
   function designPanel(doc: Doc | null): Html {
     const query = new URLSearchParams(
-      typeof doc?.data.style === "string" ? { style: doc.data.style } : {},
+      Object.entries(resolveThemeOptions(declaredOptions(), doc?.data.options)).map(([k, v]) => [
+        `opt_${k}`,
+        typeof v === "boolean" ? (v ? "1" : "0") : v,
+      ]),
     );
     return options.site
       ? html`<section class="card design-preview">

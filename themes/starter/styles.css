@@ -1,21 +1,13 @@
 :root {
   --cf-color-text: #1d1d1f;
-  --cf-color-muted: #5f6368;
+  --cf-color-muted: color-mix(in srgb, var(--cf-color-text) 72%, var(--cf-color-background));
   --cf-color-background: #ffffff;
   --cf-color-accent: #1f5fbf;
-  --cf-color-border: #e3e3e6;
+  --cf-color-border: color-mix(in srgb, var(--cf-color-text) 14%, var(--cf-color-background));
   --cf-font-article: Georgia, "Times New Roman", serif;
   --cf-font-ui: system-ui, -apple-system, "Segoe UI", sans-serif;
   --measure: 42rem;
 }
-@media (prefers-color-scheme: dark) {
-  :root { --cf-color-text: #ececef; --cf-color-muted: #a5a7ad; --cf-color-background: #151517; --cf-color-accent: #8ab4f8; --cf-color-border: #2c2c30; }
-}
-/* Styles the owner picks from in the admin. Each is a whole set, checked for readability. Choosing
-   one replaces the automatic light and dark above. */
-[data-cf-kit="paper"] { --cf-kit-name: "Paper"; --cf-color-text: #1d1d1f; --cf-color-muted: #5f6368; --cf-color-background: #ffffff; --cf-color-accent: #1f5fbf; --cf-color-border: #e3e3e6; --cf-font-article: Georgia, "Times New Roman", serif; --cf-font-ui: system-ui, -apple-system, "Segoe UI", sans-serif; }
-[data-cf-kit="sepia"] { --cf-kit-name: "Sepia"; --cf-color-text: #3b2f24; --cf-color-muted: #6e5d4c; --cf-color-background: #f7f0e3; --cf-color-accent: #8a3b12; --cf-color-border: #e4d7c1; --cf-font-article: Georgia, "Times New Roman", serif; --cf-font-ui: Georgia, "Times New Roman", serif; }
-[data-cf-kit="night"] { --cf-kit-name: "Night"; --cf-color-text: #ececef; --cf-color-muted: #a5a7ad; --cf-color-background: #151517; --cf-color-accent: #8ab4f8; --cf-color-border: #2c2c30; --cf-font-article: system-ui, -apple-system, "Segoe UI", sans-serif; --cf-font-ui: system-ui, -apple-system, "Segoe UI", sans-serif; }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--cf-color-background); color: var(--cf-color-text); font: 1.125rem/1.7 var(--cf-font-article); }
 a { color: var(--cf-color-accent); }

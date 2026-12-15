@@ -32,4 +32,4 @@ Scripts, forms and hidden elements are left out, and the import report lists any
 
 ## Your menu
 
-If your WordPress theme built the menu into its own code, WordPress doesn't expose it, so it isn't imported. Set it up under **Design → Menus** instead.
+If your WordPress theme built the menu into its own code, WordPress doesn't expose it, so it isn't imported. Set it up under **Content → Menus** instead.

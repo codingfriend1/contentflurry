@@ -1,5 +1,5 @@
-/* Editorial theme. Colors and fonts are CSS variables; the style the owner picks (Design, Style)
-   overrides them through /_theme/tokens.css. */
+/* Editorial theme. Colors and fonts are CSS variables; the color set the owner picks under
+   Design, Theme options (declared in theme.json) overrides them. */
 
 @font-face {
   font-family: "Source Serif 4";
@@ -35,48 +35,6 @@
   --line: color-mix(in srgb, var(--cf-color-text) 13%, var(--cf-color-background));
   --radius: 12px;
   --shadow: 0 1px 2px rgb(16 24 40 / 6%), 0 4px 12px rgb(16 24 40 / 6%);
-}
-
-/* Styles the owner picks from in the admin (Design, Style). Each is a whole set,
-   checked for readability (4.5 to 1 or better for text and links). The first matches :root above. */
-[data-cf-kit="classic"] {
-  --cf-kit-name: "Classic";
-  --cf-color-accent: #2459a6;
-  --cf-color-heading: #1b2a41;
-  --cf-color-text: #27313d;
-  --cf-color-background: #ffffff;
-  --cf-color-surface: #f3f6fb;
-  --cf-color-quote: #2459a6;
-  --cf-color-on-accent: #ffffff;
-  --cf-font-heading: "Source Serif 4", Georgia, "Times New Roman", serif;
-  --cf-font-article: "Source Serif 4", Georgia, "Times New Roman", serif;
-  --cf-font-ui: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-}
-[data-cf-kit="meadow"] {
-  --cf-kit-name: "Meadow";
-  --cf-color-accent: #2f6a4a;
-  --cf-color-heading: #1f2b24;
-  --cf-color-text: #2b332e;
-  --cf-color-background: #fbfaf5;
-  --cf-color-surface: #eef2ea;
-  --cf-color-quote: #b4883a;
-  --cf-color-on-accent: #ffffff;
-  --cf-font-heading: "Source Serif 4", Georgia, "Times New Roman", serif;
-  --cf-font-article: Georgia, "Times New Roman", serif;
-  --cf-font-ui: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-}
-[data-cf-kit="night"] {
-  --cf-kit-name: "Night";
-  --cf-color-accent: #8db7ff;
-  --cf-color-heading: #f1f3f7;
-  --cf-color-text: #d4d9e1;
-  --cf-color-background: #14171c;
-  --cf-color-surface: #1e232b;
-  --cf-color-quote: #8db7ff;
-  --cf-color-on-accent: #10151d;
-  --cf-font-heading: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --cf-font-article: "Source Serif 4", Georgia, "Times New Roman", serif;
-  --cf-font-ui: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 
 *,

@@ -1,9 +1,65 @@
 {
   "options": {
+    "colors": {
+      "type": "palette",
+      "label": "Colors",
+      "help": "Each set of colors and fonts is made for this theme and checked for readability.",
+      "choices": {
+        "classic": {
+          "name": "Classic",
+          "vars": {
+            "--cf-color-accent": "#2459a6",
+            "--cf-color-heading": "#1b2a41",
+            "--cf-color-text": "#27313d",
+            "--cf-color-background": "#ffffff",
+            "--cf-color-surface": "#f3f6fb",
+            "--cf-color-quote": "#2459a6",
+            "--cf-color-on-accent": "#ffffff",
+            "--cf-font-heading": "\"Source Serif 4\", Georgia, \"Times New Roman\", serif",
+            "--cf-font-article": "\"Source Serif 4\", Georgia, \"Times New Roman\", serif",
+            "--cf-font-ui": "system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif"
+          }
+        },
+        "meadow": {
+          "name": "Meadow",
+          "vars": {
+            "--cf-color-accent": "#2f6a4a",
+            "--cf-color-heading": "#1f2b24",
+            "--cf-color-text": "#2b332e",
+            "--cf-color-background": "#fbfaf5",
+            "--cf-color-surface": "#eef2ea",
+            "--cf-color-quote": "#b4883a",
+            "--cf-color-on-accent": "#ffffff",
+            "--cf-font-heading": "\"Source Serif 4\", Georgia, \"Times New Roman\", serif",
+            "--cf-font-article": "Georgia, \"Times New Roman\", serif",
+            "--cf-font-ui": "system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif"
+          }
+        },
+        "night": {
+          "name": "Night",
+          "vars": {
+            "--cf-color-accent": "#8db7ff",
+            "--cf-color-heading": "#f1f3f7",
+            "--cf-color-text": "#d4d9e1",
+            "--cf-color-background": "#14171c",
+            "--cf-color-surface": "#1e232b",
+            "--cf-color-quote": "#8db7ff",
+            "--cf-color-on-accent": "#10151d",
+            "--cf-font-heading": "system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif",
+            "--cf-font-article": "\"Source Serif 4\", Georgia, \"Times New Roman\", serif",
+            "--cf-font-ui": "system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif"
+          }
+        }
+      },
+      "default": "classic"
+    },
     "header": {
       "type": "choice",
       "label": "Header",
-      "choices": { "split": "Name left, menu right", "centered": "Centered" },
+      "choices": {
+        "split": "Name left, menu right",
+        "centered": "Centered"
+      },
       "default": "split"
     },
     "stickyHeader": {
@@ -24,7 +80,10 @@
     "articleWidth": {
       "type": "choice",
       "label": "Article width",
-      "choices": { "narrow": "Narrow", "wide": "Wide" },
+      "choices": {
+        "narrow": "Narrow",
+        "wide": "Wide"
+      },
       "default": "narrow"
     }
   }

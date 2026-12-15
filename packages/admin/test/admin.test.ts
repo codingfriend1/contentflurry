@@ -298,41 +298,38 @@ describe("admin", () => {
     );
   });
 
-  it("offers the theme's style kits instead of single colors, and previews the one picked", async () => {
+  it("draws a control for each setting the theme declares, and saves only declared values", async () => {
     const page = (await get("/admin/new/design")).text;
     expect(page).not.toContain('type="color"');
-    expect(page).toContain('name="style" value="classic" checked');
-    expect(page).toContain('value="meadow"');
-    expect(page).toContain('value="night"');
+    expect(page).toContain('name="opt_colors" value="classic" checked');
     expect(page).toMatch(/<span class="kit-name">Night<\/span>/);
-
-    await post("/admin/save/design", { style: "night" });
-    const saved = broker.query(ownerPrincipal, "design", { drafts: true, limit: 1 })[0];
-    expect(saved?.data.style).toBe("night");
-    expect((await get(`/admin/edit/${saved?.id}`)).text).toContain('value="night" checked');
-
-    // The preview gets the picked kit as CSS; an unknown kit gives nothing.
-    const preview = (await get("/admin/design/preview?style=meadow&_csrf=x")).text;
-    expect(preview).toContain('href="/admin/design/tokens.css?style=meadow"');
-    expect((await get("/admin/design/tokens.css?style=meadow")).text).toContain(
-      "--cf-color-background: #fbfaf5;",
-    );
-    expect((await get("/admin/design/tokens.css?style=nope")).text).toBe("");
-  });
-
-  it("shows the theme's layout options and saves only declared values", async () => {
-    const page = (await get("/admin/new/design")).text;
     expect(page).toContain('name="opt_header" value="split" checked');
     expect(page).toContain('name="opt_showTopics" value="1" checked');
+
     await post("/admin/save/design", {
-      style: "classic",
+      opt_colors: "night",
       opt_header: "centered",
       opt_showTopics: "0",
       opt_bogus: "1",
     });
     const saved = broker.query(ownerPrincipal, "design", { drafts: true, limit: 1 })[0];
-    expect(saved?.data.options).toMatchObject({ header: "centered", showTopics: false });
+    expect(saved?.data.options).toMatchObject({
+      colors: "night",
+      header: "centered",
+      showTopics: false,
+    });
     expect(saved?.data.options).not.toHaveProperty("bogus");
+    expect((await get(`/admin/edit/${saved?.id}`)).text).toContain('value="night" checked');
+
+    // The preview carries only the theme's settings, and its CSS has the picked palette.
+    const preview = (await get("/admin/design/preview?opt_colors=meadow&other=x")).text;
+    expect(preview).toContain('href="/admin/design/tokens.css?opt_colors=meadow"');
+    expect((await get("/admin/design/tokens.css?opt_colors=meadow")).text).toContain(
+      "--cf-color-background: #fbfaf5;",
+    );
+    expect((await get("/admin/design/tokens.css?opt_colors=nope")).text).toContain(
+      "--cf-color-background: #ffffff;",
+    );
   });
 
   it("edits the menu as rows and stores the same shape themes read", async () => {
@@ -443,6 +440,14 @@ describe("admin", () => {
     expect(postsPage).toContain('<div class="subnav" role="group" aria-label="Content">');
     expect((await get("/admin/plugins")).text).toContain("Newsletter subscribers");
     expect((await get("/admin/claude")).text).not.toContain('value="newsletter_subscriber"');
+    expect(content).toContain('href="/admin/content/navigation"');
+    const design = (await get("/admin/area/design")).text;
+    expect(design).toContain("Themes");
+    expect(design).toContain("Theme options");
+    expect(design).not.toContain("Menus");
+    expect((await get("/admin/content/navigation")).text).toContain(
+      'href="/admin/area/content" aria-current="page"',
+    );
     expect((await get("/admin/area/nope")).status).toBe(404);
   });
 
