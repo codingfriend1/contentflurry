@@ -14,14 +14,18 @@ import {
   type PluginSchedule,
   type PluginState,
   type Principal,
+  type PublishItem,
+  type PublishVerdict,
   weekdays,
 } from "@contentflurry/core";
 import type { PluginDoc } from "@contentflurry/plugin-sdk";
 import {
   compileModule,
   runInSandbox,
+  runInSandboxNow,
   SandboxError,
   type SandboxLimits,
+  type SandboxRun,
 } from "@contentflurry/render";
 import type { TypeDef } from "@contentflurry/schema";
 import { z } from "zod";
@@ -44,6 +48,8 @@ const require = createRequire(import.meta.url);
 export const maxFailures = 3;
 /** Events a handler can send other plugins in one call. */
 const maxSends = 20;
+/** A check that only shows advice gets less time than one that decides. */
+const aheadMs = 250;
 
 export interface PluginInfo {
   name: string;
@@ -55,6 +61,8 @@ export interface PluginInfo {
   settings: Record<string, PluginSetting>;
   fragments: Record<string, string>;
   routes: Record<string, string>;
+  /** What it checks before it happens, such as `publish:post` → handler. */
+  before: Record<string, string>;
   /** Event → handler. */
   on: Record<string, string>;
   schedules: Record<string, PluginSchedule & { run: string }>;
@@ -99,6 +107,18 @@ const manifestSchema = z.strictObject({
   fragments: z.record(z.string().regex(/^[a-z][a-z0-9.-]*$/), z.string()).default({}),
   /** Route name → handler, served at `POST /_p/<plugin>/<route>`. */
   routes: z.record(z.string().regex(/^[a-z][a-z0-9-]*$/), z.string()).default({}),
+  /** What it may stop → handler, e.g. `{ "publish:post": "needsCover" }`. */
+  before: z
+    .record(
+      z
+        .string()
+        .regex(
+          /^publish:([a-z][a-z0-9_]*|\*)$/,
+          'use "publish:post", or "publish:*" for all of it',
+        ),
+      z.string(),
+    )
+    .default({}),
   /** Event → handler, e.g. `{ "content.published:post": "announce" }`. */
   on: z.record(z.string(), z.string()).default({}),
   /** Event for other plugins → when it's sent and what's in it. */
@@ -243,7 +263,9 @@ export async function loadPluginFiles(
   const parsed = manifestSchema.safeParse(raw);
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
-    fail(dir, `${issue?.path.join(".") || "manifest"}: ${issue?.message ?? "is not valid"}`);
+    // For a name that can't be used, what's wrong with it is one level down.
+    const why = (issue?.code === "invalid_key" && issue.issues[0]?.message) || issue?.message;
+    fail(dir, `${issue?.path.join(".") || "manifest"}: ${why ?? "is not valid"}`);
   }
   const info = parsed.data;
   const unsupported = info.permissions.find((p) => !isSupportedPermission(p));
@@ -257,6 +279,7 @@ export async function loadPluginFiles(
   const missing = [
     ...Object.values(info.fragments),
     ...Object.values(info.routes),
+    ...Object.values(info.before),
     ...Object.values(info.on),
     ...Object.values(info.schedules).map((s) => s.run),
   ].find((h) => !info.handlers.includes(h));
@@ -346,6 +369,7 @@ export class PluginHost {
     this.limits = { timeoutMs: 1000, memoryBytes: 32 * 1024 * 1024, ...options.limits };
     this.clock = options.clock ?? (() => new Date());
     this.keepOn = options.keepOn ?? false;
+    this.broker.setPublishCheck((item, ahead) => this.checkPublish(item, ahead));
     this.broker.setPluginsHearing((event, type) =>
       [...this.plugins.values()]
         .filter(({ info }) => handlerFor(info, event, type) && this.isActive(info.name))
@@ -415,6 +439,75 @@ export class PluginHost {
     return problems;
   }
 
+  /**
+   * Ask every plugin that may stop this from being published. It runs inside the broker's publish, so
+   * nothing gets around it. While it checks, a plugin can read what it may read and nothing more.
+   * Only clear reasons stop it: one that fails or takes too long doesn't (invariant 8). `ahead` is
+   * for showing the reasons while someone is still writing.
+   */
+  checkPublish(item: PublishItem, ahead: boolean): PublishVerdict[] {
+    return this.active().flatMap((plugin) => {
+      const { name, before } = plugin.info;
+      const handler = before[`publish:${item.type}`] ?? before["publish:*"];
+      if (!handler) return [];
+      try {
+        const out = runInSandboxNow({
+          ...this.setup(plugin, handler, item, (p, fn, args) => {
+            if (!["query", "get", "bySlug", "log"].includes(fn))
+              throw new SandboxError(
+                "error",
+                `A check before publishing can only read, so ctx.${fn} doesn't work here.`,
+              );
+            return this.hostCall(p, fn, args);
+          }),
+          ...(ahead ? { limits: { ...this.limits, timeoutMs: aheadMs } } : {}),
+        });
+        return [
+          { plugin: name, reasons: reasonsIn((JSON.parse(out) as { value: unknown }).value) },
+        ];
+      } catch (err) {
+        const failed = explain(err, plugin.sources);
+        if (!ahead)
+          this.log?.warn("A plugin's check before publishing failed", {
+            plugin: name,
+            handler,
+            ...errorFields(err),
+            problem: failed,
+          });
+        return [{ plugin: name, reasons: [], failed }];
+      }
+    });
+  }
+
+  /** What every call to a plugin runs with. */
+  private setup(
+    plugin: LoadedPlugin,
+    handler: string,
+    payload: unknown,
+    host: (p: Principal, fn: string, args: unknown) => unknown,
+  ): SandboxRun {
+    const principal = this.principalOf(plugin.info.name);
+    return {
+      entry: callEntry,
+      modules: plugin.modules,
+      host: (fn, args) => {
+        try {
+          return host(principal, fn, args);
+        } catch (err) {
+          throw withPermission(err, fn, args);
+        }
+      },
+      input: {
+        handler,
+        payload,
+        now: this.clock().toISOString(),
+        settings: this.settings(plugin.info.name),
+      },
+      limits: this.limits,
+      kind: "plugin",
+    };
+  }
+
   /** The plugins that would run now. */
   active(): LoadedPlugin[] {
     return [...this.plugins.values()].filter(({ info }) => this.isActive(info.name));
@@ -462,33 +555,18 @@ export class PluginHost {
     if (!plugin.info.handlers.includes(handler)) {
       throw new ContentFlurryError("CF-PLG002", { name, reason: `it has no handler "${handler}"` });
     }
-    const principal = this.principalOf(name);
     let sent = 0;
     try {
-      const out = await runInSandbox({
-        entry: callEntry,
-        modules: plugin.modules,
-        host: (fn, args) => {
-          try {
-            return this.broker.causedBy(name, job?.depth ?? 0, () => {
-              if (fn !== "send") return this.hostCall(principal, fn, args);
-              if (++sent > maxSends)
-                throw new SandboxError("error", `A handler can send ${maxSends} events at most.`);
-              return this.send(principal, plugin.info, args);
-            });
-          } catch (err) {
-            throw withPermission(err, fn, args);
-          }
-        },
-        input: {
-          handler,
-          payload,
-          now: this.clock().toISOString(),
-          settings: this.settings(name),
-        },
-        limits: this.limits,
-        kind: "plugin",
-      });
+      const out = await runInSandbox(
+        this.setup(plugin, handler, payload, (principal, fn, args) =>
+          this.broker.causedBy(name, job?.depth ?? 0, () => {
+            if (fn !== "send") return this.hostCall(principal, fn, args);
+            if (++sent > maxSends)
+              throw new SandboxError("error", `A handler can send ${maxSends} events at most.`);
+            return this.send(principal, plugin.info, args);
+          }),
+        ),
+      );
       if (!job) this.broker.recordPluginSuccess(name);
       return (JSON.parse(out) as { value: unknown }).value;
     } catch (err) {
@@ -649,6 +727,21 @@ export class PluginHost {
       data: d.data,
     };
   }
+}
+
+/** Why a plugin says no. Anything but words (or nothing) is a mistake in the plugin. */
+function reasonsIn(value: unknown): string[] {
+  if (value === null || value === true) return [];
+  const all = (Array.isArray(value) ? value : [value]).filter((v) => v !== null);
+  if (!all.every((v) => typeof v === "string"))
+    throw new SandboxError(
+      "error",
+      "A check has to return its reasons as text, or nothing when all is well.",
+    );
+  return all
+    .map((v: string) => v.trim().slice(0, 300))
+    .filter(Boolean)
+    .slice(0, 5);
 }
 
 /** The handler for an event. One for that type goes before one for everything. */

@@ -12,7 +12,7 @@ import { ContentFlurryError, isContentFlurryError } from "../errors/content-flur
 import type { DatabaseSync } from "./database.ts";
 import { endKeys, keysMadeBy, purgeDocuments, scrubPerson } from "./erase.ts";
 import { isTimeZone } from "../content/time-zones.ts";
-import { jobRetries, keepJobDays, maxChain, nextRun, type PluginJob, type PluginProblem, type PluginSchedule, pluginEvents } from "./plugin-jobs.ts";
+import { jobRetries, keepJobDays, maxChain, nextRun, type PluginJob, type PluginProblem, type PluginSchedule, type PublishItem, PublishStopped, type PublishVerdict, pluginEvents, saidBy } from "./plugin-jobs.ts";
 import {
   type BackupInfo,
   type BackupReason,
@@ -747,7 +747,8 @@ export class Broker {
     return this.view(p, this.load(id, "head"));
   }
 
-  publish(p: Principal, id: string): Doc {
+  /** With `anyway`, someone who manages the site overrules a plugin that says no. */
+  publish(p: Principal, id: string, options: { anyway?: boolean } = {}): Doc {
     const row = this.row(id);
     this.require(p, `content:publish:${row.type}`, `publish this ${row.type}`, row);
     this.checkWaiting(p, row);
@@ -757,8 +758,15 @@ export class Broker {
     const def = this.typeDef(row.type);
     const data = this.validate(row.type, this.versionData(row.draft_version_id), "full");
     const path = def.route ? buildPath(def.route, data) : null;
+    const said = this.askPlugins(row, data, path);
+    const stops = said.filter((s) => s.reasons.length);
+    const title = oneLine(String(data[this.titleOf(row.type)] ?? ""), 80) || "Untitled";
+    if (stops.length && !options.anyway) throw new PublishStopped(id, title, stops);
+    if (stops.length && !this.mayPublishAnyway(p)) this.refuse(p, row.type, "publish this anyway", "only people who manage the site can overrule a plugin");
     const now = this.now();
     this.tx(() => {
+      for (const { plugin, failed } of said)
+        if (failed) this.checkFailed(plugin, `Its check of “${title}” didn't work, so that was published without it: ${failed}`);
       if (path) {
         const taken = this.db
           .prepare("SELECT document_id FROM routes WHERE path = ? AND locale = ?")
@@ -790,7 +798,7 @@ export class Broker {
            status = 'published', updated_at = ? WHERE id = ?`,
         )
         .run(now, id);
-      this.audit(p, "content.publish", id, `Published ${row.type}${path ? ` at ${path}` : ""}`);
+      this.audit(p, "content.publish", id, `Published ${row.type}${path ? ` at ${path}` : ""}${stops.length ? ` anyway. ${saidBy(stops)}` : ""}`);
       this.notifyContent(row.published_version_id ? "content.updated" : "content.published", row, path);
     });
     this.emit(row.type, id);
@@ -885,6 +893,12 @@ export class Broker {
         const known = isContentFlurryError(err);
         const why = known ? err.message : "something went wrong on the server (see its log)";
         this.audit(scheduler, "content.schedule.skip", s.document_id, `Didn't publish on schedule: ${why}`);
+        if (err instanceof PublishStopped)
+          this.tellOwner("problem", {
+            subject: `“${err.title}” didn't go live on schedule`,
+            text: `${saidBy(err.stops)} It's kept as a draft.`,
+            path: `/admin/edit/${err.id}`,
+          });
         results.push({ id: s.document_id, published: false, reason: why, ...(known ? {} : { error: err }) });
       }
     }
@@ -4054,6 +4068,64 @@ export class Broker {
     return { backupDir: this.backupDir, mediaDir: this.mediaDir };
   }
 
+  // ---------- plugins that may stop publishing (D-111) ----------
+
+  private publishCheck: (item: PublishItem, ahead: boolean) => PublishVerdict[] = () => [];
+
+  /** The plugin host runs the checks of plugins that are on and approved to do so. */
+  setPublishCheck(check: (item: PublishItem, ahead: boolean) => PublishVerdict[]): void {
+    this.publishCheck = check;
+  }
+
+  /** Only what has a page of its own, so no plugin can get in the way of the site's settings or design. */
+  private askPlugins(row: DocRow, data: Data, path: string | null, ahead = false): PublishVerdict[] {
+    if (!this.typeDef(row.type).route || this.privateTypes.has(row.type)) return [];
+    return this.publishCheck({ id: row.id, type: row.type, path, live: Boolean(row.published_version_id), data }, ahead);
+  }
+
+  /** What plugins would say if this draft were published now. */
+  publishStops(p: Principal, id: string): PublishVerdict[] {
+    const row = this.row(id);
+    this.require(p, `content:readDrafts:${row.type}`, `see drafts of this ${row.type}`, row);
+    if (!row.draft_version_id) return [];
+    return this.askPlugins(row, this.versionData(row.draft_version_id), null, true).filter((s) => s.reasons.length);
+  }
+
+  mayPublishAnyway(p: Principal): boolean {
+    return p.kind === "user" && this.holds(p, "principals:manage");
+  }
+
+  private checkFailed(plugin: string, problem: string): void {
+    const first = !this.db.prepare("SELECT 1 FROM plugin_jobs WHERE plugin = ? AND next_at IS NULL").get(plugin);
+    this.queueJob({ plugin, kind: "check", name: "publish", data: {}, depth: 0 }, problem.slice(0, 500));
+    if (first)
+      this.tellOwner("problem", {
+        subject: `The ${oneLine(plugin, 60)} plugin couldn't check something before it was published`,
+        text: "It was published without that check. Open Plugins to see what went wrong.",
+        path: "/admin/plugins",
+      });
+  }
+
+  /** Drafts that didn't go live at their time, and haven't been changed or published since. */
+  missedSchedules(p: Principal): { id: string; type: string; title: string; why: string }[] {
+    const since = new Date(Date.parse(this.now()) - 30 * 86_400_000).toISOString();
+    const rows = this.db
+      .prepare(
+        `SELECT d.id, a.summary FROM audit_log a JOIN documents d ON d.id = a.target
+         WHERE a.action = 'content.schedule.skip' AND a.at > ? AND a.at >= d.updated_at
+           AND d.draft_version_id IS NOT NULL AND d.deleted_at IS NULL
+           AND NOT EXISTS (SELECT 1 FROM schedules s WHERE s.document_id = d.id)
+         GROUP BY d.id HAVING a.rowid = max(a.rowid) ORDER BY a.rowid DESC LIMIT 20`,
+      )
+      .all(since) as { id: string; summary: string }[];
+    return rows.flatMap(({ id, summary }) => {
+      const row = this.row(id);
+      if (!this.holds(p, `content:readDrafts:${row.type}`, row)) return [];
+      const data = this.versionData(row.draft_version_id as string);
+      return [{ id, type: row.type, title: textOf(data[this.titleOf(row.type)]) || "(untitled)", why: summary.replace(/^[^:]*: /, "") }];
+    });
+  }
+
   // ---------- what plugins do by themselves (D-109) ----------
 
   private pluginsHearing: (event: string, type: string | null) => string[] = () => [];
@@ -4200,6 +4272,8 @@ export class Broker {
   settlePluginProblems(p: Principal, plugin: string, again: boolean): void {
     this.require(p, "principals:manage", "manage plugins");
     this.tx(() => {
+      // A check belongs to the moment something was published, so there's nothing to try again.
+      if (again) this.db.prepare("DELETE FROM plugin_jobs WHERE plugin = ? AND kind = 'check'").run(plugin);
       const { changes } = again
         ? this.db.prepare("UPDATE plugin_jobs SET next_at = ?, attempts = 0, depth = 0 WHERE plugin = ? AND next_at IS NULL").run(this.now(), plugin)
         : this.db.prepare("DELETE FROM plugin_jobs WHERE plugin = ? AND next_at IS NULL").run(plugin);

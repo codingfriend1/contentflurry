@@ -22,9 +22,15 @@ export type HostCall = (name: string, args: unknown) => unknown;
 
 let wasm: Promise<QuickJSWASMModule> | undefined;
 export function loadEngine(): Promise<QuickJSWASMModule> {
-  wasm ??= newQuickJSWASMModuleFromVariant(import("@jitl/quickjs-wasmfile-release-sync"));
+  wasm ??= newQuickJSWASMModuleFromVariant(import("@jitl/quickjs-wasmfile-release-sync")).then(
+    (engine) => {
+      loaded = engine;
+      return engine;
+    },
+  );
   return wasm;
 }
+let loaded: QuickJSWASMModule | undefined;
 
 export class SandboxError extends Error {
   readonly kind: "timeout" | "memory" | "error";
@@ -81,11 +87,7 @@ export function resolveModule(
   );
 }
 
-/**
- * Evaluate `entry` (an ES module source) with the given modules available, and return the string
- * the entry assigns to `globalThis.__cf_result`. A fresh runtime per call: no state survives between renders.
- */
-export async function runInSandbox(options: {
+export interface SandboxRun {
   entry: string;
   modules: Record<string, string>;
   host: HostCall;
@@ -93,9 +95,22 @@ export async function runInSandbox(options: {
   limits?: Partial<SandboxLimits>;
   /** Default "theme". Plugins get no vendor packages (no preact), only the modules they're given. */
   kind?: SandboxKind;
-}): Promise<string> {
+}
+
+/**
+ * Evaluate `entry` (an ES module source) with the given modules available, and return the string
+ * the entry assigns to `globalThis.__cf_result`. A fresh runtime per call: no state survives between renders.
+ */
+export async function runInSandbox(options: SandboxRun): Promise<string> {
+  await loadEngine();
+  return runInSandboxNow(options);
+}
+
+/** `runInSandbox` without waiting, once anything has run in a sandbox before. */
+export function runInSandboxNow(options: SandboxRun): string {
+  const engine = loaded;
+  if (!engine) throw new Error("The sandbox hasn't been loaded yet.");
   const kind = options.kind ?? "theme";
-  const engine = await loadEngine();
   const limits: SandboxLimits = {
     timeoutMs: 2000,
     memoryBytes: 64 * 1024 * 1024,
