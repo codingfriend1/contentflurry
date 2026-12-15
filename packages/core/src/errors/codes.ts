@@ -278,6 +278,26 @@ export const errorCodes = {
     message: "The plugin is too large: {detail}.",
     fix: "Keep a plugin under {files} files and {bytes} bytes of source.",
   },
+  "CF-PLG005": {
+    message: "There's no plugin called “{name}” to add.",
+    fix: "Open Plugins and pick one of those listed under “Add a plugin”.",
+  },
+  "CF-PLG006": {
+    message: "“{name}” can't be added: {reason}.",
+    fix: "Open Plugins to see what your site has. A content type with the same name has to be renamed in contentflurry.config.ts first.",
+  },
+  "CF-PLG007": {
+    message: "There's no newer version of “{name}” to update to.",
+    fix: "Open Plugins to see the version your site uses now.",
+  },
+  "CF-PLG008": {
+    message: "The new version of “{name}” and the changes Claude made to it touch the same places.",
+    fix: "Update without Claude's changes, then ask Claude to make them again. The version you have now is kept.",
+  },
+  "CF-PLG009": {
+    message: "“{name}” can't be removed here, because it's in your site's own folder.",
+    fix: "Turn it off, or take it out of `plugins` in contentflurry.config.ts and restart the site.",
+  },
   "CF-THM001": {
     message: "“{path}” can't be part of a theme.",
     fix: "Use .tsx, .ts, .jsx or .js files in the theme folder or its subfolders, plus one styles.css and one theme.json.",

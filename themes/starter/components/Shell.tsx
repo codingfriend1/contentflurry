@@ -1,4 +1,4 @@
-import type { DocumentProps } from "@contentflurry/theme-sdk";
+import { type DocumentProps, Slot } from "@contentflurry/theme-sdk";
 
 export function Shell({ ctx, title, description, children }: DocumentProps) {
   const siteTitle = String(ctx.site.title ?? "My site");
@@ -49,6 +49,7 @@ export function Shell({ ctx, title, description, children }: DocumentProps) {
         <main id="main" class="wrap">
           {children}
         </main>
+        <Slot name="footer" />
         <footer class="site-footer">
           <div class="wrap">
             © {ctx.now.slice(0, 4)} {siteTitle}

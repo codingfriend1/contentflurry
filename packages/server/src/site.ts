@@ -93,6 +93,24 @@ const builtInThemes = [
   },
 ];
 
+// Plugins that ship with ContentFlurry, offered on the admin's Plugins page.
+const builtInPlugins = [
+  {
+    id: "newsletter",
+    pkg: "@contentflurry/plugin-newsletter",
+    label: "Newsletter signup",
+    blurb:
+      "A form at the bottom of every page that collects email addresses. You send the newsletter yourself, with the email service you like.",
+  },
+  {
+    id: "contact",
+    pkg: "@contentflurry/plugin-contact",
+    label: "Contact form",
+    blurb: "A form on your contact page, so people can write to you without seeing your address.",
+    page: { title: "Contact", slugs: ["contact", "contact-us"] },
+  },
+];
+
 export function themeDir(siteDir: string, theme: string): string {
   if (theme.startsWith(".") || theme.startsWith("/")) return resolve(siteDir, theme);
   return dirname(require.resolve(`${theme}/package.json`));
@@ -197,7 +215,13 @@ export async function createSite(
   // Plugin data (e.g. newsletter subscribers) stays away from AI agents unless the owner allows it.
   broker.setPluginTypes(pluginTypes(loaded));
   const plugins = new PluginHost({ broker, plugins: loaded, log });
-  const pluginVersions = new SitePlugins({ broker, host: plugins, folders: loaded, log });
+  const pluginVersions = new SitePlugins({
+    broker,
+    host: plugins,
+    folders: loaded,
+    log,
+    shelf: builtInPlugins.map((b) => ({ ...b, folder: themeDir(siteDir, b.pkg) })),
+  });
   await pluginVersions.start();
   const themes = new SiteThemes({
     broker,
@@ -209,7 +233,7 @@ export async function createSite(
     broker,
     theme: themes.live(),
     log,
-    slots: (slot) => plugins.renderSlot(slot),
+    slots: (slot, path) => plugins.renderSlot(slot, path),
     staticSite: options.staticSite ?? false,
   });
   themes.attach(renderer);
@@ -401,6 +425,7 @@ export async function createSite(
     plugins,
     pluginErrors,
     pluginHasFolder: (name) => pluginVersions.hasFolder(name),
+    pluginShelf: pluginVersions,
     themes,
     site: {
       render: (path) => renderer.render(path),
@@ -439,7 +464,7 @@ export async function createSite(
     } catch {}
     if (!sameSite)
       return sendProblem(c, problemFor(403, "This form must be sent from the site itself."));
-    if (Number(c.req.header("content-length") ?? 0) > 10_000)
+    if (Number(c.req.header("content-length") ?? 0) > 30_000)
       return sendProblem(c, problemFor(413));
     const visitor = `${name}:${c.req.header("x-forwarded-for") ?? "local"}`;
     const now = Date.now();
@@ -449,7 +474,7 @@ export async function createSite(
     const body = await c.req.parseBody();
     const form: Record<string, string> = {};
     for (const [k, v] of Object.entries(body))
-      if (typeof v === "string") form[k] = v.slice(0, 2000);
+      if (typeof v === "string") form[k] = v.slice(0, 5000);
     let result: unknown;
     try {
       result = await plugins.call(name, handler, { route, form });
@@ -719,5 +744,5 @@ function sameSitePath(url: string): string {
 
 // A plain page for a plugin's reply, written by core so the plugin can't add markup to it.
 function messagePage(message: string, back: string): string {
-  return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(message.slice(0, 80))}</title><link rel="stylesheet" href="/_theme/styles.css"><body><main class="wrap narrow" style="padding:4rem 1.25rem"><p>${escapeHtml(message.slice(0, 500))}</p><p><a href="${escapeHtml(back)}">Go back</a></p></main></body></html>`;
+  return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(message.slice(0, 80))}</title><link rel="stylesheet" href="/_theme/styles.css"><body><main class="wrap narrow empty"><p>${escapeHtml(message.slice(0, 500))}</p><p><a href="${escapeHtml(back)}">Go back</a></p></main></body></html>`;
 }

@@ -129,6 +129,7 @@ describe.each(["editorial", "starter"])("the %s theme", (theme) => {
   it("has no accessibility problems, in light and dark, at desktop and phone size", async () => {
     s = await browserSite({ theme: `@contentflurry/theme-${theme}` });
     await fill(s);
+    await s.site.pluginVersions.add(s.owner, "newsletter", ["email:send"]);
     const problems: string[] = [];
     // Everything in the sitemap, and the pages that aren't in one.
     const map = await (await fetch(`${s.url}/sitemap.xml`)).text();

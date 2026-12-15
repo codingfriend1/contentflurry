@@ -38,11 +38,7 @@ export default definePlugin({
           "div",
           { class: "cf-newsletter-inner" },
           el("h2", null, "Get new articles by email"),
-          el(
-            "p",
-            null,
-            "When a new article is published, you'll get one short email with the link. That's all.",
-          ),
+          el("p", null, "Leave your address, and we'll write when there's something new to read."),
           el(
             "form",
             { action: "/_p/newsletter/subscribe", method: "post" },
@@ -71,7 +67,15 @@ export default definePlugin({
             }),
             el("button", { type: "submit" }, "Subscribe"),
           ),
-          el("p", null, el("small", null, "Unsubscribe anytime. Your address is never shared.")),
+          el(
+            "p",
+            null,
+            el(
+              "small",
+              null,
+              "Your address is never shared, and you can ask to be taken off the list at any time.",
+            ),
+          ),
         ),
       ),
     subscribe: (input: unknown, ctx: PluginContext) => {
@@ -93,7 +97,7 @@ export default definePlugin({
         ctx.create("newsletter_subscriber", { email, page: String(form.page ?? "") });
         ctx.emailOwner("New newsletter subscriber", `${email} subscribed.`);
       }
-      return { message: "Thanks! You're subscribed. Watch your inbox for the next article." };
+      return { message: "Thanks! You're subscribed." };
     },
   },
 });

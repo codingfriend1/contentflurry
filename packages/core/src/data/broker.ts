@@ -3382,27 +3382,38 @@ export class Broker {
     return () => this.themeListeners.delete(listener);
   }
 
+  /** Refuse now, before anything is stored, if `p` may not change plugins or hasn't just confirmed it's them. */
+  mayChangePlugins(p: Principal, action: string): void {
+    this.requireConfirmed(p, "principals:manage", action);
+  }
+
   /** Store a plugin's complete source as a new version. It changes nothing until the owner switches to it. */
-  proposePlugin(p: Principal, name: string, files: Record<string, string>, note: string): PluginVersion {
+  proposePlugin(
+    p: Principal,
+    name: string,
+    files: Record<string, string>,
+    note: string,
+    from: { base?: ThemeBase | undefined; replaces?: string | undefined } = {},
+  ): PluginVersion {
     this.require(p, "plugin:propose", "propose plugin changes");
     const id = uuidv7();
     const at = this.now();
     this.tx(() => {
       this.db
-        .prepare("INSERT INTO plugin_versions (id, name, files, note, status, created_by, created_at) VALUES (?, ?, ?, ?, 'proposed', ?, ?)")
-        .run(id, name, JSON.stringify(files), note, p.id, at);
+        .prepare("INSERT INTO plugin_versions (id, name, files, note, status, created_by, created_at, base, replaces) VALUES (?, ?, ?, ?, 'proposed', ?, ?, ?, ?)")
+        .run(id, name, JSON.stringify(files), note, p.id, at, from.base ? JSON.stringify(from.base) : null, from.replaces ?? null);
       this.audit(p, "plugin.propose", `plugin:${name}`, `Proposed a change to plugin ${name}: ${note}`);
     });
-    return { id, name, note, status: "proposed", createdBy: p.id, createdAt: at, files };
+    return { id, name, note, status: "proposed", createdBy: p.id, createdAt: at, files, base: from.base ?? null, replaces: from.replaces ?? null };
   }
 
   /** Plugin versions, newest first, without their files. */
-  pluginVersions(p: Principal): Omit<PluginVersion, "files">[] {
+  pluginVersions(p: Principal): Omit<PluginVersion, "files" | "base">[] {
     this.require(p, "plugin:propose", "see plugin versions");
     const rows = this.db
-      .prepare("SELECT id, name, note, status, created_by, created_at FROM plugin_versions ORDER BY id DESC LIMIT 200")
+      .prepare("SELECT id, name, note, status, created_by, created_at, replaces FROM plugin_versions ORDER BY id DESC LIMIT 200")
       .all() as unknown as PluginVersionRow[];
-    return rows.map((r) => ({ id: r.id, name: r.name, note: r.note, status: r.status, createdBy: r.created_by, createdAt: r.created_at }));
+    return rows.map((r) => ({ id: r.id, name: r.name, note: r.note, status: r.status, createdBy: r.created_by, createdAt: r.created_at, replaces: r.replaces }));
   }
 
   pluginVersion(p: Principal, id: string): PluginVersion {
@@ -3416,6 +3427,37 @@ export class Broker {
   activePluginVersions(): PluginVersion[] {
     const rows = this.db.prepare("SELECT * FROM plugin_versions WHERE status = 'active'").all() as unknown as PluginVersionRow[];
     return rows.map(toPluginVersion);
+  }
+
+  /**
+   * The last version used of each plugin that isn't on a version now: ones that were removed, and
+   * ones back on their folder. For the site itself, which still needs a removed plugin's types to
+   * keep what it stored readable for the owner and away from AI agents.
+   */
+  removedPluginVersions(): PluginVersion[] {
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM plugin_versions WHERE id IN (
+           SELECT max(id) FROM plugin_versions WHERE status = 'retired'
+             AND name NOT IN (SELECT name FROM plugin_versions WHERE status = 'active') GROUP BY name)`,
+      )
+      .all() as unknown as PluginVersionRow[];
+    return rows.map(toPluginVersion);
+  }
+
+  /**
+   * Take a plugin off the site. Its versions and what it stored stay; what the owner allowed it is
+   * forgotten, so adding it again asks again. Never asks for a passkey, like turning one off.
+   */
+  async removePlugin(p: Principal, name: string): Promise<void> {
+    this.require(p, "principals:manage", "remove plugins");
+    this.tx(() => {
+      this.db.prepare("UPDATE plugin_versions SET status = 'retired' WHERE status = 'active' AND name = ?").run(name);
+      this.db.prepare("DELETE FROM plugins WHERE name = ?").run(name);
+      this.audit(p, "plugin.remove", `plugin:${name}`, `Removed plugin ${name}. What it stored is kept`);
+    });
+    for (const listener of this.pluginListeners) await listener(name, null);
+    this.emitTags([`plugin:${name}`, "plugins"]);
   }
 
   /**
@@ -3435,7 +3477,7 @@ export class Broker {
     const version = id ? this.pluginVersion(p, id) : null;
     for (const listener of this.pluginListeners) await listener(name, version);
     // After the swap, so no page is cached with the old version's output.
-    this.emitTags([`plugin:${name}`]);
+    this.emitTags([`plugin:${name}`, "plugins"]);
   }
 
   /** Back up the database and media now. Automatic backups run as the system principal. */
@@ -4295,6 +4337,19 @@ export class Broker {
     return { docs: rows.map((r) => this.view(p, this.load(r.id, "head"))), total, scheduled };
   }
 
+  /** Everything a plugin collected in one of its types, to take somewhere else. Kept in the activity log. */
+  exportCollected(p: Principal, type: string): Doc[] {
+    if (!this.privateTypes.has(type)) throw new ContentFlurryError("CF-DOC005", { type, known: [...this.privateTypes].join(", ") });
+    const docs: Doc[] = [];
+    for (let page = 1; ; page++) {
+      const found = this.browse(p, type, { sort: "created", page, pageSize: 1000 });
+      docs.push(...found.docs);
+      if (!found.docs.length || docs.length >= found.total) break;
+    }
+    this.audit(p, "content.export", `type:${type}`, `Downloaded ${docs.length} of ${type}`);
+    return docs;
+  }
+
   /**
    * Drafts someone has to look at before they go live: written by Claude, a plugin, or a person
    * who can't publish what they wrote, and not already scheduled. Newest first, only types `p` can
@@ -4694,9 +4749,13 @@ export class Broker {
 
   private plainAlone(p: Principal, permission: Permission, doc?: Origin): boolean {
     const [area, verb, target] = permission.split(":");
-    const privateForAgent =
-      p.kind === "agent" && area === "content" && target !== undefined && this.privateTypes.has(target);
-    if (privateForAgent) return !p.paused && (p.grants ?? []).includes(`content:${verb}:${target}`);
+    // What a plugin keeps about people isn't part of "all content": a role, agent or other plugin
+    // needs it by name. People who manage the site have it, since they chose the plugin.
+    if (area === "content" && target !== undefined && this.privateTypes.has(target)) {
+      const named = (p.grants ?? []).includes(`content:${verb}:${target}`);
+      if (p.kind === "agent" || p.kind === "plugin") return !p.paused && named;
+      if (p.kind === "user" && !named && !this.decide(p, "principals:manage", false).allowed) return false;
+    }
     const own = doc !== undefined && owns(p, doc);
     if (this.decide(p, permission, own).allowed) return true;
     // Only look for a share when it could matter.
@@ -5376,7 +5435,8 @@ function toThemeVersion(r: ThemeRow): ThemeVersion {
   };
 }
 
-export interface PluginVersion extends Omit<ThemeVersion, "base" | "replaces"> {
+/** `base` is the built-in plugin it was made from, by name; null for one Claude wrote. */
+export interface PluginVersion extends ThemeVersion {
   /** The plugin's name, from its manifest. */
   name: string;
 }

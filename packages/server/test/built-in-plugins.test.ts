@@ -1,0 +1,281 @@
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { createLoginLink, ownerPrincipal } from "@contentflurry/admin";
+import { createLogger, type Principal, parseThemeReleases, readEnv } from "@contentflurry/core";
+import { loadPlugin, readPluginSources } from "@contentflurry/plugins";
+import { describe, expect, it } from "vitest";
+import { createSite, type SiteOptions } from "../src/index.ts";
+
+const folder = (name: string) =>
+  fileURLToPath(new URL(`../../../plugins/${name}`, import.meta.url));
+const agent = { id: "agent:claude", kind: "agent", name: "Claude" } as const;
+
+async function open(dir: string, options: SiteOptions = {}) {
+  const s = await createSite(
+    dir,
+    readEnv({ CONTENTFLURRY_DATA_DIR: join(dir, "data") }),
+    createLogger({ sink: () => {} }),
+    options,
+  );
+  const link = new URL(createLoginLink(s.secret, "http://localhost"));
+  const login = await s.app.request(link.pathname + link.search);
+  const cookie = login.headers.get("set-cookie")?.split(";")[0] ?? "";
+  const look = async (path: string) => (await s.app.request(path, { headers: { cookie } })).text();
+  /** Open a page and send the form on it that goes to `action`, as a browser would. */
+  const press = async (page: string, action: string, extra: Record<string, string> = {}) => {
+    const form = (await look(page)).split("<form").find((f) => f.includes(`action="${action}"`));
+    if (!form) throw new Error(`No form to ${action} on ${page}`);
+    const body = new URLSearchParams(extra);
+    for (const [, name, value] of form
+      .slice(0, form.indexOf("</form>"))
+      .matchAll(/<input type="hidden" name="([^"]+)" value="([^"]*)"/g))
+      body.append(name as string, value as string);
+    return s.app.request(action, {
+      method: "POST",
+      body,
+      headers: {
+        cookie,
+        "content-type": "application/x-www-form-urlencoded",
+        origin: "http://localhost",
+        host: "localhost",
+      },
+    });
+  };
+  const send = (action: string, fields: Record<string, string>) =>
+    s.app.request(action, {
+      method: "POST",
+      body: new URLSearchParams(fields),
+      headers: {
+        "content-type": "application/x-www-form-urlencoded",
+        origin: "http://localhost",
+        host: "localhost",
+      },
+    });
+  const owner = s.broker.principal(ownerPrincipal);
+  const publicPage = async (path: string) => (await s.app.request(path)).text();
+  return { ...s, owner, look, press, send, publicPage };
+}
+
+function newDir() {
+  const dir = mkdtempSync(join(tmpdir(), "cf-shelf-"));
+  writeFileSync(
+    join(dir, "contentflurry.config.ts"),
+    `export default { theme: "@contentflurry/theme-starter", plugins: [] };\n`,
+  );
+  return dir;
+}
+
+/** The newsletter as an older ContentFlurry might have brought it, asking for nothing. */
+const older = () => {
+  const files = readPluginSources(folder("newsletter"));
+  const text = files["plugin.ts"] ?? "";
+  return {
+    "plugin.ts": text
+      .replace('version: "1.0.0"', 'version: "0.9.0"')
+      .replace('permissions: ["email:send"]', "permissions: []")
+      .replace("Get new articles by email", "Old heading"),
+  };
+};
+async function withOlder(s: Awaited<ReturnType<typeof open>>, change = (t: string) => t) {
+  const files = older();
+  const { id } = s.broker.proposePlugin(
+    s.owner,
+    "newsletter",
+    { "plugin.ts": change(files["plugin.ts"]) },
+    "Added Newsletter signup",
+    { base: { theme: "newsletter", files } },
+  );
+  await s.broker.usePluginVersion(s.owner, "newsletter", id);
+  s.broker.approvePlugin(s.owner, "newsletter", []);
+  return id;
+}
+
+describe("plugins that come with ContentFlurry", () => {
+  it.each(["newsletter", "contact"])("%s says what's new in the version it has", async (name) => {
+    const { info } = await loadPlugin(folder(name));
+    const json = readFileSync(join(folder(name), "package.json"), "utf8");
+    expect(parseThemeReleases(json).releases[0]?.version).toBe(info.version);
+  });
+
+  it("are added from the admin, with what they ask for, and removed with their data kept", async () => {
+    const dir = newDir();
+    const s = await open(dir);
+    expect(await s.look("/admin/plugins")).toContain("Newsletter signup");
+    const before = await s.look("/admin/plugins/add/newsletter");
+    expect(before).toContain("Send email to you, the site owner");
+    expect(before).toContain("newsletter subscribers");
+    expect(await s.publicPage("/")).not.toContain("cf-newsletter");
+
+    const added = await s.press("/admin/plugins/add/newsletter", "/admin/plugins/add/newsletter");
+    expect(added.headers.get("location")).toBe("/admin/plugins?done=added&plugin=newsletter");
+    expect(await s.look("/admin/plugins?done=added&plugin=newsletter")).toContain(
+      "Newsletter signup is on",
+    );
+    expect(await s.publicPage("/")).toContain("cf-newsletter");
+    await s.send("/_p/newsletter/subscribe", { email: "ann@example.com" });
+    // Once is enough.
+    await expect(s.pluginVersions.add(s.owner, "newsletter", [])).rejects.toThrow(/already has it/);
+
+    await s.press("/admin/plugins", "/admin/plugins/newsletter/remove");
+    expect(await s.publicPage("/")).not.toContain("cf-newsletter");
+    const listed = (site: typeof s) =>
+      site.broker.query(site.owner, "newsletter_subscriber", { drafts: true });
+    expect(listed(s)).toHaveLength(1);
+    s.close();
+
+    const again = await open(dir);
+    expect(again.plugins.has("newsletter")).toBe(false);
+    expect(listed(again)).toHaveLength(1);
+    expect(await again.look("/admin/plugins")).toContain("/admin/content/newsletter_subscriber");
+    expect(() =>
+      again.broker.query({ ...agent, grants: ["content:readDrafts:*"] }, "newsletter_subscriber", {
+        drafts: true,
+      }),
+    ).toThrow();
+    // Adding it again asks again, and finds its list.
+    await again.press("/admin/plugins/add/newsletter", "/admin/plugins/add/newsletter");
+    expect(again.plugins.isActive("newsletter")).toBe(true);
+    expect(listed(again)).toHaveLength(1);
+  });
+
+  it("can't be added by Claude, or without confirming it's you", async () => {
+    const s = await open(newDir());
+    await expect(s.pluginVersions.add(agent, "contact", ["email:send"])).rejects.toThrow();
+    await expect(
+      s.pluginVersions.add({ ...s.owner, confirmed: false }, "contact", ["email:send"]),
+    ).rejects.toMatchObject({ code: "CF-AUTH008" });
+    expect(s.plugins.has("contact")).toBe(false);
+    expect(s.broker.pluginVersions(s.owner)).toHaveLength(0);
+    await expect(s.pluginVersions.add(s.owner, "nope", [])).rejects.toMatchObject({
+      code: "CF-PLG005",
+    });
+  });
+
+  it("wait for approval when they ask for something that wasn't shown", async () => {
+    const s = await open(newDir());
+    await s.pluginVersions.add(s.owner, "newsletter", []);
+    expect(s.plugins.isActive("newsletter")).toBe(false);
+  });
+
+  it("offer a newer version with its new permissions, and go back", async () => {
+    const s = await open(newDir());
+    await withOlder(s);
+    expect(await s.publicPage("/")).toContain("Old heading");
+    expect(await s.look("/admin")).toContain("Newsletter signup 1.0.0 is ready");
+    const page = await s.look("/admin/plugins/update/newsletter");
+    expect(page).toContain("From version 0.9.0 to 1.0.0");
+    expect(page).toContain("Send email to you, the site owner");
+
+    await s.press("/admin/plugins/update/newsletter", "/admin/plugins/update/newsletter");
+    expect(await s.publicPage("/")).toContain("Get new articles by email");
+    expect(s.broker.pluginState("newsletter").approved).toEqual(["email:send"]);
+    expect(s.pluginVersions.update(s.owner, "newsletter")).toBeNull();
+
+    const old = s.broker.pluginVersions(s.owner).find((v) => v.status === "active")?.replaces;
+    await s.press("/admin/plugins", "/admin/plugins/newsletter/use", { version: old ?? "" });
+    expect(await s.publicPage("/")).toContain("Old heading");
+    expect(s.pluginVersions.update(s.owner, "newsletter")?.to).toBe("1.0.0");
+  });
+
+  it("stay off when they're updated while off", async () => {
+    const s = await open(newDir());
+    await withOlder(s);
+    s.broker.disablePlugin(s.owner, "newsletter");
+    await s.pluginVersions.applyUpdate(s.owner, "newsletter", false, ["email:send"]);
+    expect(s.plugins.isActive("newsletter")).toBe(false);
+    expect(s.broker.pluginState("newsletter").status).toBe("disabled");
+  });
+
+  it("keep Claude's changes when they're somewhere else, and say so when they aren't", async () => {
+    const s = await open(newDir());
+    await withOlder(s, (t) => t.replace('"Subscribe"', '"Join"'));
+    expect(s.pluginVersions.update(s.owner, "newsletter")).toMatchObject({
+      changed: true,
+      clash: false,
+    });
+    await s.pluginVersions.applyUpdate(s.owner, "newsletter", false, ["email:send"]);
+    const home = await s.publicPage("/");
+    expect(home).toContain("Get new articles by email");
+    expect(home).toContain(">Join<");
+
+    const t = await open(newDir());
+    await withOlder(t, (x) => x.replace("Old heading", "My heading"));
+    expect(await t.look("/admin/plugins/update/newsletter")).toContain(
+      "Claude's changes don't fit",
+    );
+    await expect(
+      t.pluginVersions.applyUpdate(t.owner, "newsletter", false, []),
+    ).rejects.toMatchObject({ code: "CF-PLG008" });
+    await t.pluginVersions.applyUpdate(t.owner, "newsletter", true, ["email:send"]);
+    expect(await t.publicPage("/")).toContain("Get new articles by email");
+  });
+
+  it("remember what Claude's version was made from", async () => {
+    const s = await open(newDir());
+    await s.pluginVersions.add(s.owner, "contact", ["email:send"]);
+    const text = s.pluginVersions.sources("contact")["plugin.ts"] ?? "";
+    const { id } = await s.pluginVersions.propose(
+      agent,
+      "contact",
+      { "plugin.ts": text.replace("Send a message", "Write to us") },
+      "Friendlier",
+    );
+    expect(s.broker.pluginVersion(s.owner, id).base?.theme).toBe("contact");
+  });
+});
+
+describe("the contact form", () => {
+  it.each(["editor", "author"] as const)(
+    "keeps messages from someone with the %s role",
+    async (role) => {
+      const s = await open(newDir());
+      await s.pluginVersions.add(s.owner, "contact", ["email:send"]);
+      await s.send("/_p/contact/send", { email: "ann@example.com", message: "Hi" });
+      const { principal } = s.broker.acceptInvite(
+        s.broker.createInvite(s.owner, { name: "Sam", role }),
+      );
+      expect(() => s.broker.browse(principal, "contact_message")).toThrow();
+      expect(() => s.broker.exportCollected(principal, "contact_message")).toThrow();
+      // Nor does another plugin get them along with "all your content".
+      const other = { id: "plugin:x", kind: "plugin", name: "x", grants: ["content:readDrafts:*"] };
+      expect(() => s.broker.browse(other as Principal, "contact_message")).toThrow();
+    },
+  );
+
+  it("shows on the contact page only, keeps messages and tells the owner", async () => {
+    const s = await open(newDir());
+    await s.press("/admin/plugins/add/contact", "/admin/plugins/add/contact");
+    expect(await s.look("/admin/plugins")).toContain("It needs a page to show on");
+    expect(await s.publicPage("/contact")).not.toContain("cf-contact");
+    s.broker.publish(
+      s.owner,
+      s.broker.createDraft(s.owner, "page", { title: "Contact", slug: "contact" }).id,
+    );
+    expect(await s.look("/admin/plugins")).toContain('It shows on <a href="/contact"');
+    const page = await s.publicPage("/contact");
+    expect(page).toContain("<textarea");
+    expect(page).toContain("Send a message");
+    expect(await s.publicPage("/")).not.toContain("cf-contact");
+
+    const text = "Hello!\r\n\r\nこんにちは ".repeat(100).slice(0, 2000);
+    const ok = await s.send("/_p/contact/send", { email: "ann@example.com", message: text });
+    expect(await ok.text()).toContain("on its way");
+    const bad = await s.send("/_p/contact/send", { email: "ann", message: "Hi" });
+    expect(await bad.text()).toContain("wasn't sent");
+    await s.send("/_p/contact/send", { email: "bot@example.com", message: "x", website: "spam" });
+    const kept = s.broker.query(s.owner, "contact_message", { drafts: true });
+    expect(kept.map((d) => d.data)).toMatchObject([
+      { email: "ann@example.com", message: text.trim() },
+    ]);
+    expect(s.plugins.outbox).toHaveLength(1);
+    const list = await s.look("/admin/content/contact_message");
+    expect(list).toContain('href="mailto:ann@example.com"');
+    expect(list).toContain("こんにちは");
+    const csv = await s.look("/admin/collected/contact_message.csv");
+    expect(csv.split("\r\n")[0]).toBe('"received","Email","Name","Message"');
+    expect(csv).toContain('"ann@example.com"');
+    expect(await s.look("/admin/activity")).toContain("Downloaded 1 of contact_message");
+  });
+});

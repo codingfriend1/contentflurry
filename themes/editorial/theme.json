@@ -1,7 +1,11 @@
 {
   "id": "editorial",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "releases": [
+    {
+      "version": "1.2.0",
+      "changes": ["The contact form that comes with ContentFlurry fits the page."]
+    },
     {
       "version": "1.1.0",
       "changes": [

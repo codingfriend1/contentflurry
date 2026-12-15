@@ -403,11 +403,11 @@ export class SiteThemes {
   }
 }
 
-const sameFiles = (a: Files, b: Files) =>
+export const sameFiles = (a: Files, b: Files) =>
   JSON.stringify(sortKeys(a)) === JSON.stringify(sortKeys(b));
 
 /** The new files with the changes made here. Without `old`, any file that differs is a clash. */
-function combine(
+export function combine(
   old: Files | null,
   mine: Files,
   theirs: Files,

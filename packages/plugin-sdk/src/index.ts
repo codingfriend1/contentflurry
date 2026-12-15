@@ -48,11 +48,18 @@ export interface PluginManifest {
   permissions?: string[];
   /** Content types the plugin owns. Names must start with the plugin's name, e.g. `newsletter_subscriber`. */
   types?: Record<string, TypeDef>;
-  /** Theme slot → handler returning a fragment (`el(...)` nodes), e.g. `{ footer: "signupForm" }`. */
+  /** Theme slot → handler returning a fragment (`el(...)` nodes), e.g. `{ footer: "signupForm" }`. Handlers get `FragmentRequest`. */
   fragments?: Record<string, string>;
   /** Route name → handler, served at `POST /_p/<plugin>/<route>`. Handlers get `RouteRequest`. */
   routes?: Record<string, string>;
   handlers: Record<string, Handler>;
+}
+
+/** What a fragment handler receives. */
+export interface FragmentRequest {
+  slot: string;
+  /** The address of the page it's for, such as `/contact`. Null on an error page. */
+  path: string | null;
 }
 
 /** What a route handler receives. Core checks the request came from this site and limits its rate. */

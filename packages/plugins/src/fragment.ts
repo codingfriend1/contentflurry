@@ -36,6 +36,7 @@ const allowed: Record<string, readonly string[]> = {
     "tabindex",
     "maxlength",
   ],
+  textarea: [...common, "name", "placeholder", "required", "autocomplete", "maxlength", "rows"],
   button: [...common, "type"],
 };
 const voidTags = new Set(["br", "input"]);

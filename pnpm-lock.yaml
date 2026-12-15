@@ -231,12 +231,6 @@ importers:
         specifier: 2.1.11
         version: 2.1.11(hono@5.0.2)
 
-  examples/plugins/newsletter:
-    devDependencies:
-      '@contentflurry/plugin-sdk':
-        specifier: workspace:*
-        version: link:../../../packages/plugin-sdk
-
   packages/admin:
     dependencies:
       '@contentflurry/core':
@@ -441,6 +435,12 @@ importers:
       '@contentflurry/core':
         specifier: workspace:*
         version: link:../core
+      '@contentflurry/plugin-contact':
+        specifier: workspace:*
+        version: link:../../plugins/contact
+      '@contentflurry/plugin-newsletter':
+        specifier: workspace:*
+        version: link:../../plugins/newsletter
       '@contentflurry/plugins':
         specifier: workspace:*
         version: link:../plugins
@@ -486,6 +486,18 @@ importers:
       preact:
         specifier: 11.3.0
         version: 11.3.0(preact-render-to-string@6.8.4)
+
+  plugins/contact:
+    devDependencies:
+      '@contentflurry/plugin-sdk':
+        specifier: workspace:*
+        version: link:../../packages/plugin-sdk
+
+  plugins/newsletter:
+    devDependencies:
+      '@contentflurry/plugin-sdk':
+        specifier: workspace:*
+        version: link:../../packages/plugin-sdk
 
   themes/editorial:
     dependencies:

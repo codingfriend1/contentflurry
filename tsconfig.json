@@ -23,6 +23,7 @@
     "packages/testing/fixtures",
     "packages/testing/e2e",
     "themes",
+    "plugins",
     "examples",
     "scripts"
   ]

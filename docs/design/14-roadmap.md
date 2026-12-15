@@ -19,14 +19,14 @@ Work went in slices through the milestones (D-016), so most are partly done. Eac
 | M2 Rendering | Partly | Theme sandbox, cache tags, previews, sitemap, feed, head tags | Holes, segments, islands, CDN, `llms.txt` |
 | M3 Admin and lists | Mostly | Seven areas, filters, bulk changes, command palette, people, groups, roles, members, pages only members can open | Saved views, inline edits |
 | M4 Editor and media | Mostly | Visual editor, autosave, compare, scheduling, image library, resized images | Publish checks, focal point, folders |
-| M5 Plugins | Partly | Sandbox, approval, own types, fragments, form routes | Events, outbound requests, jobs, settings |
+| M5 Plugins | Partly | Sandbox, approval, own types, fragments, form routes, two built-in plugins with updates | Events, outbound requests, jobs, settings |
 | M6 Themes and design | Mostly | Two themes, theme settings with live preview, menus | Blocks, overrides, theme checks |
 | M7 AI and integrations | Mostly | Claude's tools, proposals, limits, review list, keys, webhooks, email | `/mcp` address, media tools |
-| M8 Migration and launch | Partly | WordPress import, backups, static export, installer, npm packages, guides | Docker, updating plugins from the admin, WXR |
+| M8 Migration and launch | Partly | WordPress import, backups, static export, installer, npm packages, guides | Docker, WXR |
 | M9 Trust and control | Done | D-053 to D-061 | — |
 | M10 Privacy by default | Done | D-062 to D-066 | — |
 
-Next: making it safe for a real site. Old HTML blocks are done (D-089); so are locked backups kept off the server (D-093); so is updating a theme from the admin (D-097); so are hearing about new versions of ContentFlurry (D-098) and installing them from the admin (D-099). Browser and accessibility tests run on every pull request (D-100). Next: plugin updates from the admin. Version 0.4.1 has everything built so far.
+Next: making it safe for a real site. Old HTML blocks are done (D-089); so are locked backups kept off the server (D-093); so is updating a theme from the admin (D-097); so are hearing about new versions of ContentFlurry (D-098) and installing them from the admin (D-099). Browser and accessibility tests run on every pull request (D-100). Plugins that come with ContentFlurry are added and updated in the admin (D-101). Next: a better experience for people who build plugins, and then adding any plugin published on npm. Version 0.4.1 has everything up to D-100.
 
 ## Milestones
 

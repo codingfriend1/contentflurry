@@ -62,6 +62,7 @@ import {
   type ThemeOption,
   type ThemeOptionValue,
   type ThemeRecommendations,
+  type ThemeRelease,
   themeSettingsFor,
   themesWithSettings,
   timeZones,
@@ -110,6 +111,49 @@ export const ownerPrincipal: Principal = {
 export const sessionCookie = "cf_session";
 const loginMinutes = 10;
 
+/** A built-in plugin, as the admin shows it. */
+interface ShelfPlugin {
+  id: string;
+  label: string;
+  blurb: string;
+  /** The page it shows on, when it isn't every page. */
+  page?: { title: string; slugs: string[] };
+}
+
+export interface PluginShelf {
+  entry(name: string): ShelfPlugin | null;
+  /** Those the site doesn't have yet. */
+  offers(
+    p: Principal,
+  ): Promise<
+    (ShelfPlugin & { version: string; permissions: string[]; asks: string[]; types: string[] })[]
+  >;
+  add(p: Principal, name: string, permissions: readonly string[]): Promise<void>;
+  remove(p: Principal, name: string): Promise<void>;
+  update(
+    p: Principal,
+    name: string,
+  ): {
+    label: string;
+    from: string | null;
+    to: string | null;
+    releases: ThemeRelease[];
+    changed: boolean;
+    clash: boolean;
+  } | null;
+  newPermissions(
+    p: Principal,
+    name: string,
+    plain: boolean,
+  ): Promise<{ permission: string; asks: string }[]>;
+  applyUpdate(
+    p: Principal,
+    name: string,
+    plain: boolean,
+    permissions: readonly string[],
+  ): Promise<void>;
+}
+
 export interface AdminOptions {
   broker: Broker;
   secret: string;
@@ -121,6 +165,8 @@ export interface AdminOptions {
   pluginErrors?: readonly string[];
   /** Whether a plugin has a folder to go back to (plugins Claude wrote from scratch don't). */
   pluginHasFolder?: (name: string) => boolean;
+  /** The plugins that come with ContentFlurry: adding, updating and removing them. */
+  pluginShelf?: PluginShelf;
   /** Renders theme versions that aren't live, for the Theme page's previews. */
   themes?: ThemePreviews;
   /** The live site, so the Design page can preview colors and fonts before they're saved. */
@@ -402,6 +448,16 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     const p = signedIn.getStore();
     return contentTypes().filter(([t]) => !p || broker.may(p, "readDrafts", { type: t }));
   };
+  /** A removed plugin's data stays listed while there is some, so it can still be read and deleted. */
+  const pluginDataShown = (type: string) => {
+    const list = options.plugins?.list();
+    if (!list || list.some(({ plugin }) => Object.hasOwn(plugin.info.types ?? {}, type)))
+      return true;
+    const p = signedIn.getStore();
+    return Boolean(
+      p && broker.may(p, "readDrafts", { type }) && broker.browse(p, type, { pageSize: 1 }).total,
+    );
+  };
   // People who can't manage the site see only the areas they can use; the broker refuses the rest anyway.
   const adminOnly = new Set(["Plugins", "People", "Settings", "Site health"]);
   // Members need email, which some sites (such as the demo's private copies) can't have.
@@ -481,7 +537,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           blurb: "What each plugin may do, and its versions.",
         },
         ...Object.keys(broker.types)
-          .filter((t) => broker.isPrivateType(t))
+          .filter((t) => broker.isPrivateType(t) && pluginDataShown(t))
           .map((t) => ({
             label: plural(t),
             href: `/admin/content/${t}`,
@@ -1120,6 +1176,11 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           html`<li><div><strong>A plugin couldn't load.</strong> <span class="muted">${err}</span></div><a class="button" href="/admin/plugins">Open plugins</a></li>`,
         );
       for (const s of options.plugins?.list() ?? []) {
+        const ready = options.pluginShelf?.update(p, s.plugin.info.name);
+        if (ready)
+          todo.push(
+            html`<li><div><strong>${ready.label}${ready.to ? ` ${ready.to}` : ""} is ready.</strong> <span class="muted">There's a newer version of this plugin.</span></div><a class="button" href="/admin/plugins/update/${s.plugin.info.name}">See the update</a></li>`,
+          );
         if (s.state.status === "disabled" && s.state.lastError)
           todo.push(
             html`<li><div><strong>${s.plugin.info.name} turned itself off</strong> after failing several times. <span class="muted">${s.state.lastError}</span></div><a class="button" href="/admin/plugins">Check and turn it back on</a></li>`,
@@ -1287,8 +1348,91 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     ["title", "Title A–Z"],
   ] as const;
 
+  // What people sent through a plugin's form, such as messages. It's read and cleared out here, never
+  // edited or published, so it's a list of its own with everything in view.
+  const collectedFields = (type: string) => {
+    const def = broker.types[type];
+    const title = def?.title ?? "title";
+    const fields = Object.keys(def?.fields ?? {}).filter((f) => broker.sees(me(), type, f));
+    return {
+      title,
+      rest: fields.filter((f) => f !== title),
+      name: (f: string) => def?.fields[f]?.label ?? label(f),
+    };
+  };
+  const textOf = (v: unknown) =>
+    v === null || v === undefined ? "" : typeof v === "object" ? JSON.stringify(v) : String(v);
+
+  app.get("/admin/collected/:type", (c) => {
+    const type = c.req.param("type").replace(/\.csv$/, "");
+    if (!broker.isPrivateType(type)) return c.notFound();
+    try {
+      const { title, rest, name } = collectedFields(type);
+      const fields = [title, ...rest];
+      return csv(c, type.replaceAll("_", "-"), [
+        ["received", ...fields.map(name)],
+        ...broker
+          .exportCollected(me(), type)
+          .map((d) => [d.createdAt, ...fields.map((f) => textOf(d.data[f]))]),
+      ]);
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+
+  const collected = (c: Context, type: string) => {
+    const q = c.req.query("q") ?? "";
+    const step = 50;
+    const shown = Math.min(
+      Math.max(Number.parseInt(c.req.query("shown") ?? "", 10) || step, step),
+      1000,
+    );
+    try {
+      const { docs, total } = broker.browse(me(), type, {
+        search: q,
+        sort: "created",
+        pageSize: shown,
+      });
+      const { title, rest, name } = collectedFields(type);
+      const many = plural(type).toLowerCase();
+      const view = new URLSearchParams(q ? { q } : {}).toString();
+      return page(
+        c,
+        plural(type),
+        html`<div class="page-head"><div><h1>${plural(type)}</h1>
+            <p class="lede">${total === 1 ? `1 ${singular(type)}` : `${total} ${many}`}${q ? ` for “${q}”` : ""}. Only people who manage the site can see ${total === 1 ? "it" : "them"}.</p></div>
+            ${total ? html`<a class="button" href="/admin/collected/${type}.csv" download>Download CSV</a>` : ""}</div>
+          ${
+            total || q
+              ? html`<form method="get" class="toolbar" role="search" aria-label="Find ${many}">
+                  <label class="search">${icon("Search")}<span class="visually-hidden">Search by ${name(title).toLowerCase()}</span><input type="search" name="q" value="${q}" placeholder="Search by ${name(title).toLowerCase()}" /></label>
+                  <button>Search</button>${q ? html`<a class="clear" href="/admin/content/${type}">Clear</a>` : ""}</form>`
+              : ""
+          }
+          ${
+            docs.length
+              ? html`<form method="post" action="/admin/bulk/${type}" class="card flush">${hidden(c)}<input type="hidden" name="view" value="${view}" />
+                  <ul class="collected">${docs.map((d) => {
+                    const head = textOf(d.data[title]) || "(empty)";
+                    const extra = rest.filter((f) => textOf(d.data[f]));
+                    return html`<li><label class="pick"><input type="checkbox" name="ids" value="${d.id}" aria-label="Select ${head}, ${when(d.createdAt)}" /></label>
+                      <div class="grow"><p class="collected-head"><strong>${/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(head) ? html`<a href="mailto:${encodeURIComponent(head).replace("%40", "@")}">${head}</a>` : head}</strong> <span class="muted">${when(d.createdAt)}</span></p>
+                      ${extra.length ? html`<dl>${extra.map((f) => html`<dt>${name(f)}</dt><dd>${textOf(d.data[f])}</dd>`)}</dl>` : ""}</div></li>`;
+                  })}</ul>
+                  <div class="collected-foot"><button name="action" value="trash">Move selected to trash</button></div>
+                </form>
+                ${docs.length < total ? html`<p><a class="button" href="/admin/content/${type}?${new URLSearchParams({ ...(q ? { q } : {}), shown: String(shown + step) }).toString()}">Load more</a></p>` : ""}`
+              : html`<section class="card empty"><p><strong>${q ? "Nothing matches." : `No ${many} yet.`}</strong></p><p class="muted">${q ? "Try another search, or clear it to see all." : "They show up here as soon as someone fills in the form on your site."}</p></section>`
+          }`,
+      );
+    } catch (err) {
+      return fail(c, err);
+    }
+  };
+
   app.get("/admin/content/:type", (c) => {
     const type = c.req.param("type");
+    if (broker.isPrivateType(type)) return collected(c, type);
     const q = c.req.query("q") ?? "";
     const status = statuses.find(([v]) => v === c.req.query("status"))?.[0] ?? "";
     const sort = sorts.find(([v]) => v === c.req.query("sort"))?.[0] ?? "updated";
@@ -1559,7 +1703,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         "Confirm",
         html`<h1>${ask}?</h1>
           <section class="card stack">
-            <ul>${docs.map((d) => html`<li>${String(d.data.title ?? d.data.name ?? "(untitled)")}</li>`)}</ul>
+            <ul>${docs.map((d) => html`<li>${String(d.data[broker.types[type]?.title ?? "title"] ?? d.data.name ?? "(untitled)")}</li>`)}</ul>
             ${action === "trash" ? html`<p class="muted">You can bring them back from the trash for ${trashDays} days.</p>` : ""}
             ${target ? html`<p class="muted">${organizeNote}</p>` : ""}
             <form method="post" action="/admin/bulk/${type}" class="inline">
@@ -2641,8 +2785,8 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     canGoBack: boolean,
   ) =>
     list.length || canGoBack
-      ? html`<details${list.some((v) => v.status === "proposed") ? html` open` : ""}>
-          <summary>Versions from Claude (${list.length})</summary>
+      ? html`<details class="plugin-versions"${list.some((v) => v.status === "proposed") ? html` open` : ""}>
+          <summary>Versions (${list.length})</summary>
           <ul class="plain">${list.map(
             (v) => html`<li>
               <strong>${v.note}</strong> ${v.status === "active" ? html`<span class="badge">In use</span>` : v.status === "proposed" ? html`<span class="badge">New</span>` : ""}
@@ -2685,63 +2829,239 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     return c.redirect("/admin/plugins");
   });
 
-  app.get("/admin/plugins", (c) => {
+  const pluginLabel = (name: string) => options.pluginShelf?.entry(name)?.label ?? name;
+  const shown = (c: Context) => [formData(c).permission ?? []].flat().map(String);
+  const permissionFields = (list: readonly string[]) =>
+    list.map((x) => html`<input type="hidden" name="permission" value="${x}" />`);
+
+  /** Where a plugin that shows on one page can be seen, or what's missing. */
+  const pluginPlace = (name: string) => {
+    const where = options.pluginShelf?.entry(name)?.page;
+    if (!where) return "";
+    const found = where.slugs.map((slug) => broker.bySlug(me(), "page", slug)).find(Boolean);
+    const route = broker.types.page?.route;
+    if (found?.slug && route) {
+      const path = route.replace(":slug", found.slug);
+      return html`<p>It shows on <a href="${path}" target="_blank" rel="noopener">${path}</a>.</p>`;
+    }
+    return html`<p class="warning"><strong>It needs a page to show on.</strong> Publish a page with the address <code>${where.slugs[0]}</code>, and the form appears at the end of it. <a href="/admin/new/page">New page</a></p>`;
+  };
+
+  app.get("/admin/plugins", async (c) => {
+    const shelf = options.pluginShelf;
     const list = options.plugins?.list() ?? [];
     const errors = options.pluginErrors ?? [];
-    const versions = broker.pluginVersions(me());
+    let versions: ReturnType<typeof broker.pluginVersions>;
+    let offers: Awaited<ReturnType<PluginShelf["offers"]>>;
+    try {
+      versions = broker.pluginVersions(me());
+      offers = (await shelf?.offers(me())) ?? [];
+    } catch (err) {
+      return fail(c, err);
+    }
     const installed = new Set(list.map((p) => p.plugin.info.name));
-    const newPlugins = [...new Set(versions.map((v) => v.name))].filter((n) => !installed.has(n));
+    // A built-in plugin that was removed is offered again below instead.
+    const newPlugins = [...new Set(versions.map((v) => v.name))].filter(
+      (n) =>
+        !installed.has(n) &&
+        (!shelf?.entry(n) || versions.some((v) => v.name === n && v.status === "proposed")),
+    );
+    const name = c.req.query("plugin") ?? "";
+    const label = pluginLabel(name);
+    const done = c.req.query("done");
+    const said =
+      done === "added" && installed.has(name)
+        ? { title: `${label} is on`, text: pluginPlace(name) || "It shows on your site now." }
+        : done === "updated" && installed.has(name)
+          ? {
+              title: `${label} is updated`,
+              text: "Your site uses the new version now. If something looks wrong, choose Go back below.",
+            }
+          : done === "removed" && !installed.has(name)
+            ? {
+                title: `${label} is removed`,
+                text: "It's off your site. What it collected is kept, and is still listed under Plugins.",
+              }
+            : null;
     return page(
       c,
       "Plugins",
       html`<h1>Plugins</h1>
         <p class="muted">Plugins run in a sandbox: they can only do what you approve here, and one that keeps failing is turned off on its own.</p>
+        ${said ? html`<section class="card theme-updated" role="status"><h2>${said.title}</h2>${typeof said.text === "string" ? html`<p>${said.text}</p>` : said.text}</section>` : ""}
         ${errors.map((e) => html`<section class="card error"><p>${e}</p></section>`)}
-        ${newPlugins.map(
-          (n) => html`<section class="card">
-            <h2>${n} <span class="badge">New from Claude</span></h2>
-            <p class="muted">Claude wrote this plugin. Use a version to install it; it then asks for your approval before it runs.</p>
-            ${versionList(
-              c,
-              n,
-              versions.filter((v) => v.name === n),
-              false,
-            )}
-          </section>`,
-        )}
-        ${list.length || errors.length || newPlugins.length ? "" : html`<section class="card"><p>No plugins yet. Add a plugin folder to <code>plugins</code> in contentflurry.config.ts, or ask Claude to write one.</p></section>`}
+        ${newPlugins.map((n) => {
+          const mine = versions.filter((v) => v.name === n);
+          const fresh = mine.some((v) => v.status === "proposed");
+          return html`<section class="card">
+            <h2>${n} <span class="badge">${fresh ? "New from Claude" : "Removed"}</span></h2>
+            <p class="muted">${fresh ? "Claude wrote this plugin. Use a version to install it; it then asks for your approval before it runs." : "This plugin is off your site. Use a version to add it again."}</p>
+            ${versionList(c, n, mine, false)}
+          </section>`;
+        })}
+        ${list.length || errors.length || newPlugins.length || offers.length ? "" : html`<section class="card"><p>No plugins yet. Add a plugin folder to <code>plugins</code> in contentflurry.config.ts, or ask Claude to write one.</p></section>`}
         ${list.map(({ plugin, state, unapproved, asks }) => {
           const { name, version, description, permissions } = plugin.info;
-          const label =
+          const label = pluginLabel(name);
+          const mine = versions.filter((v) => v.name === name);
+          const live = mine.find((v) => v.status === "active");
+          const ready = shelf?.update(me(), name);
+          const folder = options.pluginHasFolder?.(name) ?? false;
+          const status =
             state.status === "disabled"
               ? "Off"
               : state.status === "pending" || unapproved.length
                 ? "Waiting for your approval"
                 : "On";
-          return html`<section class="card">
-            <h2>${name} <span class="muted">${version}</span> <span class="badge">${label}</span></h2>
+          return html`<section class="card" id="plugin-${name}">
+            <h2>${label} <span class="muted">${version}</span> <span class="badge">${status}</span></h2>
             <p>${description}</p>
+            ${status === "On" && !(done === "added" && c.req.query("plugin") === name) ? pluginPlace(name) : ""}
+            ${
+              ready
+                ? html`<div class="plugin-ready"><div class="grow"><strong>${ready.to ? `Version ${ready.to}` : "A new version"} is ready.</strong> ${ready.releases[0]?.changes[0] ?? ""}</div><a class="button primary" href="/admin/plugins/update/${name}">See the update</a></div>`
+                : ""
+            }
             <p><strong>It asks to:</strong></p>
             <ul>${asks.length ? asks.map((a, i) => html`<li>${a}${unapproved.includes(permissions[i] ?? "") && state.status !== "pending" ? html` <em>(new)</em>` : ""}</li>`) : html`<li>Nothing beyond its own data</li>`}</ul>
             ${state.lastError ? html`<p class="muted">Last problem: ${state.lastError}</p>` : ""}
-            ${plugin.version ? html`<p class="muted">Running a version Claude wrote.</p>` : ""}
-            ${versionList(
-              c,
-              name,
-              versions.filter((v) => v.name === name),
-              Boolean(plugin.version) && (options.pluginHasFolder?.(name) ?? false),
-            )}
-            <form method="post" action="/admin/plugins/${name}" class="inline">
-              ${hidden(c)}
-              ${
-                state.status === "active" && !unapproved.length
-                  ? html`<button name="action" value="off">Turn off</button>`
-                  : html`<button class="primary" name="action" value="approve">Approve and turn on</button>`
-              }
-            </form>
+            ${live && live.createdBy !== me().id && live.createdBy.startsWith("agent:") ? html`<p class="muted">Running a version Claude wrote.</p>` : ""}
+            ${versionList(c, name, mine, Boolean(plugin.version) && folder)}
+            <div class="actions">
+              <form method="post" action="/admin/plugins/${name}" class="inline">
+                ${hidden(c)}
+                ${
+                  state.status === "active" && !unapproved.length
+                    ? html`<button name="action" value="off" aria-label="Turn off ${label}">Turn off</button>`
+                    : html`<button class="primary" name="action" value="approve" aria-label="Approve and turn on ${label}">Approve and turn on</button>`
+                }
+              </form>
+              ${live?.replaces ? html`<form method="post" action="/admin/plugins/${name}/use" class="inline" data-confirm="Go back to ${label} as it was before the update? You can update again at any time." data-confirm-action="Go back">${hidden(c)}<button name="version" value="${live.replaces}" aria-label="Go back to ${label} before the update">Go back</button></form>` : ""}
+              ${folder || !shelf ? "" : html`<form method="post" action="/admin/plugins/${name}/remove" class="inline" data-confirm="Remove ${label} from your site? What it collected is kept, and you can add it again at any time." data-confirm-action="Remove">${hidden(c)}<button class="quiet" aria-label="Remove ${label}">Remove</button></form>`}
+            </div>
           </section>`;
-        })}`,
+        })}
+        ${
+          offers.length
+            ? html`<h2 class="section-head">Add a plugin</h2>
+              <p class="muted">These come with ContentFlurry. Need something else? Ask Claude to write it.</p>
+              <ul class="theme-gallery">${offers.map(
+                (o) =>
+                  html`<li class="card plugin-offer"><h3>${o.label}</h3><p class="muted">${o.blurb}</p><div class="actions"><a class="button" href="/admin/plugins/add/${o.id}" aria-label="Add ${o.label}">Add</a></div></li>`,
+              )}</ul>`
+            : ""
+        }`,
     );
+  });
+
+  // What a plugin does and may do, before anything happens.
+  app.get("/admin/plugins/add/:name", async (c) => {
+    let offer: Awaited<ReturnType<PluginShelf["offers"]>>[number] | undefined;
+    try {
+      offer = (await options.pluginShelf?.offers(me()))?.find((o) => o.id === c.req.param("name"));
+    } catch (err) {
+      return fail(c, err);
+    }
+    if (!offer) return c.redirect("/admin/plugins");
+    const keeps = offer.types.map((t) => plural(t).toLowerCase());
+    return page(
+      c,
+      `Add ${offer.label}`,
+      html`<p><a href="/admin/plugins">← Plugins</a></p>
+        <div class="page-head"><div><h1>Add ${offer.label}</h1><p class="lede">${offer.blurb}</p></div></div>
+        <section class="card"><h2>What it may do</h2>
+          <ul>${offer.asks.map((a) => html`<li>${a}</li>`)}
+            ${keeps.length ? html`<li>Keep its own list of ${andList(keeps)} on your site. You find it under Plugins. Claude can't see it unless you allow that.</li>` : ""}</ul>
+          <p class="muted">It can't do anything else. It runs in a sandbox, with no access to your files, passwords or other sites.</p>
+          ${broker.mailSettings(me()) || !offer.permissions.includes("email:send") || !options.sendMail ? "" : html`<p class="warning">Your site can't send email yet, so you'll find new messages under Plugins only. <a href="/admin/email">Set up email</a></p>`}
+          ${pluginPlace(offer.id)}
+          <form method="post" action="/admin/plugins/add/${offer.id}">${hidden(c)}${permissionFields(offer.permissions)}
+            <div class="actions"><button class="primary">Add and turn on</button><a class="button" href="/admin/plugins">Cancel</a></div></form>
+        </section>`,
+    );
+  });
+
+  app.post("/admin/plugins/add/:name", async (c) => {
+    const name = c.req.param("name");
+    if (!options.pluginShelf) return c.notFound();
+    try {
+      await options.pluginShelf.add(me(), name, shown(c));
+    } catch (err) {
+      return fail(c, err);
+    }
+    return c.redirect(`/admin/plugins?done=added&plugin=${encodeURIComponent(name)}`, 303);
+  });
+
+  app.get("/admin/plugins/update/:name", async (c) => {
+    const name = c.req.param("name");
+    const shelf = options.pluginShelf;
+    let u: ReturnType<PluginShelf["update"]>;
+    let asks: { permission: string; asks: string }[];
+    try {
+      u = shelf?.update(me(), name) ?? null;
+      if (!shelf || !u) return c.redirect("/admin/plugins");
+      asks = await shelf.newPermissions(me(), name, u.clash);
+    } catch (err) {
+      return fail(c, err);
+    }
+    const form = (text: string, kind: string, plain: boolean, ask = "") =>
+      html`<form method="post" action="/admin/plugins/update/${name}" class="inline" ${ask ? html`data-confirm="${ask}" data-confirm-action="${text}"` : ""}>${hidden(c)}${permissionFields(asks.map((a) => a.permission))}${plain ? html`<input type="hidden" name="plain" value="1" />` : ""}<button class="${kind}">${text}</button></form>`;
+    const without = form(
+      "Update without Claude's changes",
+      "",
+      true,
+      "Use the new version without Claude's changes? The plugin as it is now is kept, so you can go back.",
+    );
+    return page(
+      c,
+      `Update ${u.label}`,
+      html`<p><a href="/admin/plugins">← Plugins</a></p>
+        <div class="page-head"><div><h1>Update ${u.label}</h1>
+          <p class="lede">${u.to ? `${u.from ? `From version ${u.from} to ${u.to}` : `The new version is ${u.to}`}. ` : ""}What it collected stays, and you can go back at any time.</p></div></div>
+        <section class="card"><h2>What's new</h2>
+          ${
+            u.releases.length
+              ? u.releases.map(
+                  (r) =>
+                    html`${u.releases.length > 1 ? html`<h3>${r.version}</h3>` : ""}<ul>${r.changes.map((x) => html`<li>${x}</li>`)}</ul>`,
+                )
+              : html`<p>The plugin doesn't say what changed.</p>`
+          }
+        </section>
+        <section class="card ${asks.length ? "must-choose" : ""}"><h2>What it may do</h2>
+          ${asks.length ? html`<p>The new version also asks to:</p><ul>${asks.map((a) => html`<li><strong>${a.asks}</strong></li>`)}</ul><p class="muted">Updating allows this too.</p>` : html`<p>The same as now. It asks for nothing new.</p>`}
+        </section>
+        ${
+          u.clash
+            ? html`<section class="card must-choose"><h2>Claude's changes don't fit the new version</h2><p>Claude changed this plugin for you, in the same places as the new version. You can update without those changes, then ask Claude to make them again. The plugin as it is now is kept, so you can go back to it.</p></section>`
+            : u.changed
+              ? html`<section class="card"><h2>Claude's changes come along</h2><p>Claude changed this plugin for you. Those changes and what's new are in different places, so you keep both.</p></section>`
+              : ""
+        }
+        <div class="actions">${u.clash ? without : html`${form(asks.length ? "Allow and update" : "Update", "primary", false)}${u.changed ? without : ""}`}<a class="button" href="/admin/plugins">Not now</a></div>`,
+    );
+  });
+
+  app.post("/admin/plugins/update/:name", async (c) => {
+    const name = c.req.param("name");
+    if (!options.pluginShelf) return c.notFound();
+    try {
+      await options.pluginShelf.applyUpdate(me(), name, formData(c).plain === "1", shown(c));
+    } catch (err) {
+      return fail(c, err);
+    }
+    return c.redirect(`/admin/plugins?done=updated&plugin=${encodeURIComponent(name)}`, 303);
+  });
+
+  app.post("/admin/plugins/:name/remove", async (c) => {
+    const name = c.req.param("name");
+    if (!options.pluginShelf) return c.notFound();
+    try {
+      await options.pluginShelf.remove(me(), name);
+    } catch (err) {
+      return fail(c, err);
+    }
+    return c.redirect(`/admin/plugins?done=removed&plugin=${encodeURIComponent(name)}`, 303);
   });
 
   app.post("/admin/plugins/:name", (c) => {
@@ -2812,7 +3132,9 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
             ? "Installed and running"
             : found
               ? html`Installed but not running. <a href="/admin/plugins">Review it in Plugins</a>`
-              : html`Not installed. Ask Claude to propose it; you approve what it may do in <a href="/admin/plugins">Plugins</a>.`,
+              : options.pluginShelf?.entry(p.id)
+                ? html`Comes with ContentFlurry. <a href="/admin/plugins/add/${p.id}">See what it does and add it</a>`
+                : html`Not installed. Ask Claude to propose it; you approve what it may do in <a href="/admin/plugins">Plugins</a>.`,
         };
       }),
     ];
@@ -3871,12 +4193,20 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     );
   });
 
+  const csv = (c: Context, name: string, rows: string[][]) => {
+    // Quote every cell, and defuse cells a spreadsheet would run as a formula.
+    const cell = (v: string) => `"${(/^[=+\-@\t\r]/.test(v) ? `'${v}` : v).replaceAll('"', '""')}"`;
+    return c.body(rows.map((r) => r.map(cell).join(",")).join("\r\n"), 200, {
+      "Content-Type": "text/csv; charset=utf-8",
+      "Content-Disposition": `attachment; filename="${name}-${new Date(now()).toISOString().slice(0, 10)}.csv"`,
+      "Cache-Control": "no-store",
+    });
+  };
+
   app.get("/admin/activity.csv", (c) => {
     const { filter } = activityFilter(c);
     const { entries } = broker.activity(me(), { ...filter, limit: 10_000 });
     const people = can(me(), "principals:manage") ? broker.people(me()) : [];
-    // Quote every cell, and defuse cells a spreadsheet would run as a formula.
-    const cell = (v: string) => `"${(/^[=+\-@\t\r]/.test(v) ? `'${v}` : v).replaceAll('"', '""')}"`;
     const rows = [
       ["time", "person", "for", "action", "summary", "target", "address"],
       ...entries.map((e) => [
@@ -3889,11 +4219,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         e.ip ?? "",
       ]),
     ];
-    return c.body(rows.map((r) => r.map(cell).join(",")).join("\r\n"), 200, {
-      "Content-Type": "text/csv; charset=utf-8",
-      "Content-Disposition": `attachment; filename="activity-${new Date(now()).toISOString().slice(0, 10)}.csv"`,
-      "Cache-Control": "no-store",
-    });
+    return csv(c, "activity", rows);
   });
 
   // ---------- images ----------

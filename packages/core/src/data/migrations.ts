@@ -474,4 +474,6 @@ export const migrations: readonly string[] = [
   "ALTER TABLE theme_versions ADD COLUMN base TEXT; ALTER TABLE theme_versions ADD COLUMN replaces TEXT;",
   // Looking for new versions of ContentFlurry (D-098). `wanted` is null until someone has chosen.
   "CREATE TABLE update_check (id INTEGER PRIMARY KEY CHECK (id = 1), wanted INTEGER, checked_at TEXT, latest TEXT, problem TEXT);",
+  // The built-in plugin a version was made from, as for themes (D-101).
+  "ALTER TABLE plugin_versions ADD COLUMN base TEXT; ALTER TABLE plugin_versions ADD COLUMN replaces TEXT;",
 ];

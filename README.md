@@ -92,4 +92,4 @@ Start with [AGENTS.md](AGENTS.md).
 
 The core is licensed under the [GNU Affero General Public License v3.0](LICENSE) (`AGPL-3.0-only`): you can use, change and self-host it freely, and if you run a changed version for others over a network, you share your changes.
 
-The pieces you build on are licensed under [Apache-2.0](packages/plugin-sdk/LICENSE), so your own plugins and themes can use any license: the plugin SDK (`packages/plugin-sdk`), the theme SDK (`packages/theme-sdk`), the built-in themes (`themes/`) and the example plugins (`examples/plugins/`). Each of these folders has its own `LICENSE` file.
+The pieces you build on are licensed under [Apache-2.0](packages/plugin-sdk/LICENSE), so your own plugins and themes can use any license: the plugin SDK (`packages/plugin-sdk`), the theme SDK (`packages/theme-sdk`), the built-in themes (`themes/`) and the built-in plugins (`plugins/`). Each of these folders has its own `LICENSE` file.

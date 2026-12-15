@@ -10,6 +10,8 @@
   "dependencies": {
     "@contentflurry/admin": "workspace:*",
     "@contentflurry/core": "workspace:*",
+    "@contentflurry/plugin-contact": "workspace:*",
+    "@contentflurry/plugin-newsletter": "workspace:*",
     "@contentflurry/plugins": "workspace:*",
     "@contentflurry/render": "workspace:*",
     "@contentflurry/theme-editorial": "workspace:*",

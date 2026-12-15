@@ -56,7 +56,10 @@ export const previewPrincipal: Principal = {
   grants: ["content:read:*", "content:readDrafts:*", "media:read"],
 };
 
-export type SlotFiller = (slot: string) => Promise<{ html: string; tags: string[] }>;
+export type SlotFiller = (
+  slot: string,
+  path: string | null,
+) => Promise<{ html: string; tags: string[] }>;
 
 export interface LoadedTheme {
   modules: Record<string, string>;
@@ -418,14 +421,14 @@ export class Renderer {
   }
 
   /** Swap each `<cf-slot name="…"></cf-slot>` for what fills it; unfilled slots disappear. */
-  private async fillSlots(html: string, tags: Set<string>): Promise<string> {
+  private async fillSlots(html: string, tags: Set<string>, path: string | null): Promise<string> {
     const marker = /<cf-slot name="([a-z][a-z0-9.-]*)"><\/cf-slot>/g;
     const names = new Set([...html.matchAll(marker)].map((m) => m[1] as string));
     if (!names.size) return html;
     if (this.staticSite) return html.replace(marker, "");
     const filled = new Map<string, string>();
     for (const name of names) {
-      const result = this.slots ? await this.slots(name) : { html: "", tags: [] };
+      const result = this.slots ? await this.slots(name, path) : { html: "", tags: [] };
       for (const t of result.tags) tags.add(t);
       filled.set(name, result.html);
     }
@@ -645,7 +648,11 @@ export class Renderer {
     });
     const parsed = JSON.parse(out) as { found: boolean; html: string };
     const found = parsed.found;
-    let html = await this.fillSlots(parsed.html, tags);
+    let html = await this.fillSlots(
+      parsed.html,
+      tags,
+      found && status === 200 ? path.replace(/\?.*$/, "") : null,
+    );
     if (found && status === 200) {
       const meta = this.pageMeta(source, path, site, tags);
       html = ownerHead(injectHead(html, headTags(meta)), meta);
