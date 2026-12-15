@@ -96,6 +96,8 @@ const enhance = (select: HTMLSelectElement) => {
   };
   const pick = (o: HTMLOptionElement) => {
     if (!many) for (const other of options()) other.selected = false;
+    // Moving it to the end keeps the chips, and the saved list, in the order you picked them.
+    select.append(o);
     o.selected = true;
     input.value = "";
     drawChips();

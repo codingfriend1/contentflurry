@@ -602,6 +602,21 @@ describe("admin", () => {
     const page = (await get("/admin/new/post")).text;
     expect(page).toMatch(/<select id="f-categories" name="categories" data-picker multiple>/);
     expect(page).toContain(`<option value="${cat.id}" >Garden</option>`);
+
+    // Chosen categories come first, in the order they were saved.
+    const other = broker.createDraft(ownerPrincipal, "category", {
+      name: "Kitchen",
+      slug: "kitchen",
+    });
+    const post = broker.createDraft(ownerPrincipal, "post", {
+      title: "Ordered",
+      slug: "ordered",
+      categories: [other.id, cat.id],
+    });
+    const edit = (await get(`/admin/edit/${post.id}`)).text;
+    expect(edit.indexOf(`value="${other.id}" selected`)).toBeLessThan(
+      edit.indexOf(`value="${cat.id}" selected`),
+    );
   });
 
   it("lists menus in the command palette", async () => {
