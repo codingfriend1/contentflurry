@@ -69,7 +69,18 @@ The SDK also has `RichText`, `headings` (for a table of contents), `readingTime`
 
 ## Settings
 
-A theme decides what the owner can change, in `theme/theme.json`. Each entry under `options` becomes a control on the theme's **Customize** page under **Design**. Give the theme an `id` too, such as `"id": "my-theme"`: each theme's settings are kept under its id, so they survive switching away and back:
+A theme decides what the owner can change, in `theme/theme.json`. Each entry under `options` becomes a control on the theme's **Customize** page under **Design**. Give the theme an `id` too, such as `"id": "my-theme"`: each theme's settings are kept under its id, so they survive switching away and back.
+
+When Claude has changed your theme and you later change the files in your theme folder, the admin offers your new files as an update. Add a `version` and say what changed, newest first, and the owner sees it there:
+
+```json
+{
+  "version": "1.1.0",
+  "releases": [{ "version": "1.1.0", "changes": ["Wider pictures in articles."] }]
+}
+```
+
+These are the kinds of settings:
 
 - `boolean`: a switch, such as "Show reading time".
 - `choice`: a few named layouts, such as a centered header.

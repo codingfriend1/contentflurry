@@ -3,10 +3,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createLoginLink, ownerPrincipal } from "@contentflurry/admin";
-import { createLogger, readEnv } from "@contentflurry/core";
+import { createLogger, parseThemeReleases, readEnv } from "@contentflurry/core";
 import { readThemeSources } from "@contentflurry/render";
 import { describe, expect, it } from "vitest";
 import { createSite } from "../src/index.ts";
+import { mergeText } from "../src/merge.ts";
 
 const fixture = fileURLToPath(new URL("../../testing/fixtures/basic-site", import.meta.url));
 const agent = { id: "agent:claude", kind: "agent", name: "Claude" } as const;
@@ -181,5 +182,147 @@ describe("theme versions", () => {
     expect(themes.live().id).toBe("editorial");
     const page = await (await app.request("/admin/theme", { headers: { cookie } })).text();
     expect(page).toMatch(/<h2>Editorial<\/h2>/);
+  });
+});
+
+describe("updating a theme", () => {
+  const now = readThemeSources(
+    fileURLToPath(new URL("../../../themes/editorial", import.meta.url)),
+  );
+  const css = now["styles.css"] as string;
+  /** Editorial as it was before: no version, and without the newest styles. */
+  const old = () => {
+    const { version: _v, releases: _r, ...json } = JSON.parse(now["theme.json"] as string);
+    return {
+      ...now,
+      "theme.json": JSON.stringify(json, null, 2),
+      "styles.css": css.slice(0, css.indexOf("/* Old HTML kept")),
+    };
+  };
+
+  it("every theme that ships says what its newest version changed", () => {
+    for (const theme of ["editorial", "starter"]) {
+      const files = readThemeSources(
+        fileURLToPath(new URL(`../../../themes/${theme}`, import.meta.url)),
+      );
+      const { version, releases } = parseThemeReleases(files["theme.json"]);
+      expect(releases[0]?.version).toBe(version);
+    }
+  });
+
+  it("says when there's a newer version, updates from the admin, and goes back", async () => {
+    const { app, broker, themes, cookie, post } = await site();
+    const look = async (path: string) => (await app.request(path, { headers: { cookie } })).text();
+    expect(themes.update(ownerPrincipal)).toBeNull();
+    // Switched to by a version of ContentFlurry that didn't keep what a theme was made from.
+    const before = broker.proposeTheme(ownerPrincipal, old(), "Switched to Editorial");
+    broker.useTheme(ownerPrincipal, before.id);
+
+    expect(themes.update(ownerPrincipal)).toMatchObject({
+      name: "Editorial",
+      from: null,
+      to: "1.1.0",
+      changed: false,
+      clashes: [],
+    });
+    expect(await look("/admin")).toContain("Editorial 1.1.0 is ready");
+    expect(await look("/admin/theme")).toContain('href="/admin/theme/update"');
+    const page = await look("/admin/theme/update");
+    expect(page).toContain("Old HTML brought in from another site");
+    expect(page).not.toContain("Claude's changes");
+    expect(await look("/admin/theme/update/preview")).toContain("/admin/theme/update/styles.css");
+    expect(await look("/admin/theme/update/styles.css")).toBe(css);
+    // Looking changes nothing.
+    expect(await (await app.request("/_theme/styles.css")).text()).not.toContain(".html-block");
+
+    await expect(themes.applyUpdate(agent, false)).rejects.toThrow(/not allowed/);
+    const res = await post("/admin/theme/update");
+    expect(res.headers.get("location")).toBe("/admin/theme?done=theme-updated");
+    expect(await (await app.request("/_theme/styles.css")).text()).toContain(".html-block");
+    expect(themes.update(ownerPrincipal)).toBeNull();
+    const after = await look("/admin/theme?done=theme-updated");
+    expect(after).toContain("Your theme is updated");
+    expect(after).toMatch(/<h2>Editorial<\/h2>/);
+    expect(after).toContain(`action="/admin/theme/${before.id}"`);
+    expect((await app.request("/admin/theme/update", { headers: { cookie } })).status).toBe(302);
+
+    await post(`/admin/theme/${before.id}`);
+    expect(await (await app.request("/_theme/styles.css")).text()).not.toContain(".html-block");
+    expect(themes.update(ownerPrincipal)?.to).toBe("1.1.0");
+  });
+
+  it("keeps Claude's changes when they're somewhere else", async () => {
+    const { app, broker, themes, cookie, post } = await site();
+    const start = broker.proposeTheme(ownerPrincipal, old(), "Switched to Editorial");
+    broker.useTheme(ownerPrincipal, start.id);
+    const { id } = await themes.propose(
+      agent,
+      { "styles.css": `.claude { color: red; }\n${old()["styles.css"]}` },
+      "Red",
+    );
+    broker.useTheme(ownerPrincipal, id);
+    expect(themes.update(ownerPrincipal)).toMatchObject({ changed: true, clashes: [] });
+    await post("/admin/theme/update");
+    const live = await (await app.request("/_theme/styles.css")).text();
+    expect(live).toBe(`.claude { color: red; }\n${css}`);
+    const page = await (await app.request("/admin/theme", { headers: { cookie } })).text();
+    expect(page).toContain("Updated Editorial to 1.1.0, with Claude&#39;s changes");
+    expect(themes.update(ownerPrincipal)).toBeNull();
+  });
+
+  it("doesn't guess when both changed the same place: Claude combines them, or they're left out", async () => {
+    const { app, broker, themes, cookie, post } = await site();
+    const start = broker.proposeTheme(ownerPrincipal, old(), "Switched to Editorial");
+    broker.useTheme(ownerPrincipal, start.id);
+    const { id } = await themes.propose(
+      agent,
+      { "styles.css": `${old()["styles.css"]}.claude { color: red; }\n` },
+      "Red at the end",
+    );
+    broker.useTheme(ownerPrincipal, id);
+    expect(themes.update(ownerPrincipal)?.clashes).toEqual(["styles.css"]);
+    const page = await (await app.request("/admin/theme/update", { headers: { cookie } })).text();
+    expect(page).toContain("Claude's changes need a hand");
+    expect((await post("/admin/theme/update")).status).toBe(409);
+    expect(broker.activeTheme()?.id).toBe(id);
+
+    await expect(themes.propose(agent, {}, "Update", true)).rejects.toThrow(/styles\.css/);
+    const combined = `${themes.newSources(agent)["styles.css"]}.claude { color: red; }\n`;
+    const made = await themes.propose(agent, { "styles.css": combined }, "Update", true);
+    // Still the owner's choice.
+    expect(broker.activeTheme()?.id).toBe(id);
+    broker.useTheme(ownerPrincipal, made.id);
+    expect(themes.update(ownerPrincipal)).toBeNull();
+    expect(themes.sources()["theme.json"]).toBe(now["theme.json"]);
+
+    broker.useTheme(ownerPrincipal, id);
+    await post("/admin/theme/update", { plain: "1" });
+    expect(await (await app.request("/_theme/styles.css")).text()).toBe(css);
+  });
+
+  it("offers an update when it can't tell what Claude changed, and lists what differs", async () => {
+    const { broker, themes } = await site();
+    const v = broker.proposeTheme(
+      agent,
+      { ...old(), "layouts/Page.tsx": `${now["layouts/Page.tsx"]}\n// changed` },
+      "From before",
+    );
+    broker.useTheme(ownerPrincipal, v.id);
+    expect(themes.update(ownerPrincipal)).toMatchObject({
+      name: "Editorial",
+      changed: true,
+      clashes: ["layouts/Page.tsx", "styles.css", "theme.json"],
+    });
+  });
+
+  it("combines text only where the two sides changed different lines", () => {
+    const base = "a\nb\nc\nd\ne\n";
+    expect(mergeText(base, "A\nb\nc\nd\ne\n", "a\nb\nc\nd\nE\n")).toBe("A\nb\nc\nd\nE\n");
+    expect(mergeText(base, "a\nc\nd\ne\n", "a\nb\nc\nd\ne\nf\n")).toBe("a\nc\nd\ne\nf\n");
+    expect(mergeText(base, "x\na\nb\nc\nd\ne\n", "a\nb\nc\ne\n")).toBe("x\na\nb\nc\ne\n");
+    expect(mergeText(base, "a\nB\nc\nd\ne\n", "a\nB\nc\nd\ne\n")).toBe("a\nB\nc\nd\ne\n");
+    expect(mergeText(base, "a\nB\nc\nd\ne\n", "a\nX\nc\nd\ne\n")).toBeNull();
+    expect(mergeText(base, "a\nb\nc\nd\ne\nmine", "a\nb\nc\nd\ne\ntheirs")).toBeNull();
+    expect(mergeText("", "mine", "theirs")).toBeNull();
   });
 });

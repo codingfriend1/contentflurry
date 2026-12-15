@@ -271,6 +271,8 @@ export const notPersonal: readonly string[] = [
   "theme_versions.id",
   "theme_versions.files",
   "theme_versions.note",
+  "theme_versions.base",
+  "theme_versions.replaces",
   "theme_versions.status",
   "theme_versions.created_at",
   "plugin_versions.id",

@@ -176,6 +176,25 @@ export interface ThemePreviews {
     settingsId?: string;
   }[];
   switchTo?(p: Principal, id: string): Promise<void>;
+  /** A newer version of the theme in use, when there is one. */
+  update?(p: Principal): {
+    name: string;
+    from: string | null;
+    to: string | null;
+    releases: { version: string; changes: string[] }[];
+    /** Claude changed the theme in use. */
+    changed: boolean;
+    /** Files where those changes and the new version can't be combined without someone deciding. */
+    clashes: string[];
+  } | null;
+  /** `plain` is the new version as it comes, without Claude's changes. */
+  previewUpdate?(
+    p: Principal,
+    plain: boolean,
+    path: string,
+  ): Promise<{ status: number; html?: string }>;
+  updateCss?(p: Principal, plain: boolean): string;
+  applyUpdate?(p: Principal, plain: boolean): Promise<void>;
   previewEntry?(p: Principal, id: string, path: string): Promise<{ status: number; html?: string }>;
   entryCss?(p: Principal, id: string): string;
 }
@@ -1077,6 +1096,11 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
             html`<li><div><strong>${s.plugin.info.name} is waiting for your approval.</strong> <span class="muted">It does nothing until you approve what it asks for.</span></div><a class="button" href="/admin/plugins">Review</a></li>`,
           );
       }
+      const newer = options.themes?.update?.(p);
+      if (newer)
+        todo.push(
+          html`<li><div><strong>${newer.name}${newer.to ? ` ${newer.to}` : ""} is ready.</strong> <span class="muted">There's a newer version of your theme. Look at it before you use it.</span></div><a class="button" href="/admin/theme/update">See the update</a></li>`,
+        );
       for (const w of broker.webhooks(p))
         if (w.stopped && w.stopped !== "paused")
           todo.push(
@@ -2768,7 +2792,14 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     const gallery = options.themes?.gallery?.(me()) ?? [];
     const current = gallery.find((t) => t.inUse);
     const custom = Boolean(live) && !current;
-    const edits = versions.filter((v) => !v.note.startsWith("Switched to "));
+    const newer = options.themes?.update?.(me()) ?? null;
+    // Versions with nothing of Claude's in them are the theme as it comes, which is in the gallery.
+    const asItComes = (v: (typeof versions)[number]) =>
+      v.note.startsWith("Switched to ") ||
+      (v.replaces &&
+        !v.createdBy.startsWith("agent:") &&
+        !v.note.endsWith(", with Claude's changes"));
+    const edits = versions.filter((v) => !asItComes(v));
     const design = broker.query(me(), "design", { drafts: true, limit: 1 })[0];
     const saved = new Set(themesWithSettings(design?.data));
     const offersSettings = Object.keys(declaredOptions()).length > 0;
@@ -2782,6 +2813,20 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       "Theme",
       html`<div class="page-head"><div><h1>Theme</h1>
           <p class="lede">How your whole site looks. Each theme keeps its own settings, and switching keeps all your content.</p></div></div>
+        ${
+          c.req.query("done") === "theme-updated" && live?.replaces
+            ? html`<section class="card theme-updated" role="status"><h2>Your theme is updated</h2><p>${live.note}. Visitors see it now. If something looks wrong, choose <strong>Go back</strong> below.</p></section>`
+            : ""
+        }
+        ${
+          newer
+            ? html`<section class="card theme-update">
+                <div class="grow"><h2>${newer.name}${newer.to ? ` ${newer.to}` : ""} is ready</h2>
+                <p>${newer.releases[0]?.changes[0] ?? "There's a newer version of the theme your site uses."}</p></div>
+                <a class="button primary" href="/admin/theme/update">See the update</a>
+              </section>`
+            : ""
+        }
         <section class="card current-theme">
           ${shot(options.site ? designPreviewSrc(design ?? null) : "/", current?.name ?? "Your theme", "/")}
           <div class="theme-info">
@@ -2792,6 +2837,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
               ${offersSettings ? html`<a class="button primary" href="/admin/singleton/design">Customize</a>` : html`<span class="muted">This theme has no settings to change.</span>`}
               <a class="button" href="/" target="_blank" rel="noopener">View site</a>
             </div>
+            ${live?.replaces ? html`<div class="theme-undo muted"><span>Updated ${when(live.createdAt)}</span> ${button(c, `/admin/theme/${live.replaces}`, "Go back", "", "Go back to the theme as it was before the update? You can update again at any time.")}</div>` : ""}
           </div>
         </section>
         ${themeSuggestions()}
@@ -2883,6 +2929,126 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     }
   });
 
+  // Updating the theme in use: what's new, how it looks on this site, and what happens to changes
+  // Claude made. Nothing changes for visitors until the button is pressed.
+  const askClaude =
+    "My site's theme has a newer version. Please update it and keep the changes you made, then tell me how to look at it.";
+  app.get("/admin/theme/update", (c) => {
+    let u: ReturnType<NonNullable<ThemePreviews["update"]>>;
+    try {
+      u = options.themes?.update?.(me()) ?? null;
+    } catch (err) {
+      return fail(c, err);
+    }
+    if (!u) return c.redirect("/admin/theme");
+    const { name, from, to, releases, changed, clashes } = u;
+    const stuck = clashes.length > 0;
+    const preview = `/admin/theme/update/preview${stuck ? "?plain=1" : ""}`;
+    const form = (label: string, kind: string, plain: boolean, ask = "") =>
+      html`<form method="post" action="/admin/theme/update" class="inline" data-busy="Updating your theme…" ${ask ? html`data-confirm="${ask}" data-confirm-action="${label}"` : ""}>${hidden(c)}${plain ? html`<input type="hidden" name="plain" value="1" />` : ""}<button class="${kind}">${label}</button></form>`;
+    const without = form(
+      "Update without Claude's changes",
+      "",
+      true,
+      "Use the new version without Claude's changes? Your theme as it is now is kept, so you can go back.",
+    );
+    return page(
+      c,
+      `Update ${name}`,
+      html`<p><a href="/admin/theme">← Theme</a></p>
+        <div class="page-head"><div><h1>Update ${name}</h1>
+          <p class="lede">${to ? `${from ? `From version ${from} to ${to}` : `The new version is ${to}`}. ` : ""}Your posts, pages, menus and theme settings stay as they are, and you can go back at any time.</p></div></div>
+        <section class="card"><h2>What's new</h2>
+          ${
+            releases.length
+              ? releases.map(
+                  (r) =>
+                    html`${releases.length > 1 ? html`<h3>${r.version}</h3>` : ""}<ul>${r.changes.map((x) => html`<li>${x}</li>`)}</ul>`,
+                )
+              : html`<p>The theme doesn't say what changed. Look at the preview to compare it with your site.</p>`
+          }
+        </section>
+        ${
+          changed && !stuck
+            ? html`<section class="card"><h2>Claude's changes come along</h2><p>Claude changed this theme for you. Those changes and what's new are in different places, so you keep both. The preview shows them together.</p><div class="actions"><span class="muted">Something not right in the preview?</span> ${without}</div></section>`
+            : ""
+        }
+        ${
+          stuck
+            ? html`<section class="card must-choose"><h2>Claude's changes need a hand</h2>
+              <p>Claude changed this theme for you, and those changes can't be combined with the new version automatically. This is about ${clashes.length === 1 ? "one file" : `${clashes.length} files`}: ${clashes.map((f, i) => html`${i ? ", " : ""}<code>${f}</code>`)}.</p>
+              <h3>To keep Claude's changes</h3>
+              <p>Ask Claude to combine them. Copy this into Claude:</p>
+              <p class="copy-row"><input readonly value="${askClaude}" aria-label="What to ask Claude" /><button type="button" class="primary" data-copy hidden>Copy</button></p>
+              <p class="muted">The result shows up on the <a href="/admin/theme">Theme</a> page under “Changes from Claude”, where you can preview it and choose <strong>Use this version</strong>.</p>
+              <h3>To go on without them</h3>
+              <p>Use the new version as it comes, shown below. Your theme with Claude's changes is kept, so you can go back to it.</p>
+            </section>`
+            : ""
+        }
+        <section class="card current-theme">
+          <a class="theme-shot" href="${preview}" target="_blank" rel="noopener" aria-label="Preview the new version on your site">
+            <iframe src="${preview}" title="The new version on your home page" loading="lazy" tabindex="-1" aria-hidden="true"></iframe>
+          </a>
+          <div class="theme-info">
+            <p class="eyebrow">Preview</p>
+            <h2>Your site with ${name}${to ? ` ${to}` : ""}</h2>
+            <p class="muted">${stuck ? "Without Claude's changes. " : ""}Visitors still see your site as it is now.</p>
+            <div class="actions">
+              ${stuck ? without : form("Update theme", "primary", false)}
+              <a class="button" href="${preview}" target="_blank" rel="noopener">Open preview</a>
+            </div>
+          </div>
+        </section>`,
+      200,
+      true,
+    );
+  });
+
+  app.post("/admin/theme/update", async (c) => {
+    if (!options.themes?.applyUpdate) return c.notFound();
+    const body = await c.req.parseBody();
+    try {
+      await options.themes.applyUpdate(me(), body.plain === "1");
+    } catch (err) {
+      return fail(c, err);
+    }
+    return c.redirect("/admin/theme?done=theme-updated");
+  });
+
+  app.get("/admin/theme/update/preview", async (c) => {
+    if (!options.themes?.previewUpdate) return c.notFound();
+    const plain = c.req.query("plain") === "1";
+    const path = c.req.query("path") ?? "/";
+    let result: { status: number; html?: string };
+    try {
+      result = await options.themes.previewUpdate(me(), plain, path.startsWith("/") ? path : "/");
+    } catch (err) {
+      return fail(c, err);
+    }
+    const body = (result.html ?? "").replaceAll(
+      'href="/_theme/styles.css"',
+      `href="/admin/theme/update/styles.css${plain ? "?plain=1" : ""}"`,
+    );
+    return c.html(body, result.status as 200, {
+      "Content-Security-Policy": previewCsp,
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+    });
+  });
+
+  app.get("/admin/theme/update/styles.css", (c) => {
+    if (!options.themes?.updateCss) return c.notFound();
+    try {
+      return c.body(options.themes.updateCss(me(), c.req.query("plain") === "1"), 200, {
+        "Content-Type": "text/css; charset=utf-8",
+        "Cache-Control": "no-store",
+      });
+    } catch {
+      return c.notFound();
+    }
+  });
+
   app.post("/admin/theme/original", (c) => {
     try {
       broker.useTheme(me(), null);
@@ -2898,7 +3064,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     } catch (err) {
       return fail(c, err);
     }
-    return c.redirect("/admin/theme");
+    return c.redirect("/admin/theme?done=theme");
   });
 
   app.get("/admin/theme/:id/preview", async (c) => {

@@ -362,6 +362,48 @@ export function parseThemeRecommends(json: string | undefined): ThemeRecommendat
   return { types: list(r?.types), plugins: list(r?.plugins) };
 }
 
+/** One release of a theme, in words its owner understands. */
+export interface ThemeRelease {
+  version: string;
+  changes: string[];
+}
+
+const themeVersionName = /^\d{1,4}(\.\d{1,4}){0,2}$/;
+
+/** A theme's `version` and what changed in each, newest first, from its theme.json. */
+export function parseThemeReleases(json: string | undefined): {
+  version: string | null;
+  releases: ThemeRelease[];
+} {
+  let raw: { version?: unknown; releases?: unknown } | null;
+  try {
+    raw = JSON.parse(json ?? "") as typeof raw;
+  } catch {
+    return { version: null, releases: [] };
+  }
+  const name = (v: unknown) => (typeof v === "string" && themeVersionName.test(v) ? v : null);
+  const releases = (Array.isArray(raw?.releases) ? raw.releases : []).slice(0, 50).flatMap((r) => {
+    const version = name((r as ThemeRelease | null)?.version);
+    const list = (r as ThemeRelease | null)?.changes;
+    const changes = (Array.isArray(list) ? list : [])
+      .slice(0, 20)
+      .flatMap((x) => shortText(x, 300) ?? []);
+    return version && changes.length ? [{ version, changes }] : [];
+  });
+  return { version: name(raw?.version), releases };
+}
+
+/** Whether version `a` came before `b`; a theme without a version came before any with one. */
+export function olderThemeVersion(a: string | null, b: string | null): boolean {
+  if (!a || !b) return !a && Boolean(b);
+  const [x, y] = [a.split(".").map(Number), b.split(".").map(Number)];
+  for (let i = 0; i < 3; i++) {
+    const d = (x[i] ?? 0) - (y[i] ?? 0);
+    if (d) return d < 0;
+  }
+  return false;
+}
+
 export function parseThemeId(json: string | undefined): string {
   try {
     const id = (JSON.parse(json ?? "") as { id?: unknown })?.id;

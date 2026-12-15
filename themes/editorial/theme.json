@@ -1,5 +1,14 @@
 {
   "id": "editorial",
+  "version": "1.1.0",
+  "releases": [
+    {
+      "version": "1.1.0",
+      "changes": [
+        "Old HTML brought in from another site, such as tables, players and question lists, now fits the page and has the theme's spacing and lines."
+      ]
+    }
+  ],
   "options": {
     "colors": {
       "type": "palette",

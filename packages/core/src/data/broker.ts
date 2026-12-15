@@ -3318,26 +3318,31 @@ export class Broker {
   }
 
   /** Store a complete set of theme files as a new version. It changes nothing until the owner switches to it. */
-  proposeTheme(p: Principal, files: Record<string, string>, note: string): ThemeVersion {
+  proposeTheme(
+    p: Principal,
+    files: Record<string, string>,
+    note: string,
+    from: { base?: ThemeBase | undefined; replaces?: string | undefined } = {},
+  ): ThemeVersion {
     this.require(p, "theme:propose", "propose theme changes");
     const id = uuidv7();
     const at = this.now();
     this.tx(() => {
       this.db
-        .prepare("INSERT INTO theme_versions (id, files, note, status, created_by, created_at) VALUES (?, ?, ?, 'proposed', ?, ?)")
-        .run(id, JSON.stringify(files), note, p.id, at);
+        .prepare("INSERT INTO theme_versions (id, files, note, status, created_by, created_at, base, replaces) VALUES (?, ?, ?, 'proposed', ?, ?, ?, ?)")
+        .run(id, JSON.stringify(files), note, p.id, at, from.base ? JSON.stringify(from.base) : null, from.replaces ?? null);
       this.audit(p, "theme.propose", `theme:${id}`, `Proposed a theme change: ${note}`);
     });
-    return { id, note, status: "proposed", createdBy: p.id, createdAt: at, files };
+    return { id, note, status: "proposed", createdBy: p.id, createdAt: at, files, base: from.base ?? null, replaces: from.replaces ?? null };
   }
 
   /** Theme versions, newest first, without their files. */
-  themeVersions(p: Principal): Omit<ThemeVersion, "files">[] {
+  themeVersions(p: Principal): Omit<ThemeVersion, "files" | "base">[] {
     this.require(p, "theme:propose", "see theme versions");
     const rows = this.db
-      .prepare("SELECT id, note, status, created_by, created_at FROM theme_versions ORDER BY id DESC LIMIT 100")
+      .prepare("SELECT id, note, status, created_by, created_at, replaces FROM theme_versions ORDER BY id DESC LIMIT 100")
       .all() as unknown as ThemeRow[];
-    return rows.map((r) => ({ id: r.id, note: r.note, status: r.status, createdBy: r.created_by, createdAt: r.created_at }));
+    return rows.map((r) => ({ id: r.id, note: r.note, status: r.status, createdBy: r.created_by, createdAt: r.created_at, replaces: r.replaces }));
   }
 
   themeVersion(p: Principal, id: string): ThemeVersion {
@@ -5265,6 +5270,12 @@ function withExtension(name: string, mime: string): string {
   return `${dot > 0 ? name.slice(0, dot) : name}.${allowed[0]}`;
 }
 
+/** The theme a version was made from: which one, and its files at that moment. */
+export interface ThemeBase {
+  theme: string;
+  files: Record<string, string>;
+}
+
 export interface ThemeVersion {
   id: string;
   /** What changed and why, in the proposer's words. */
@@ -5275,9 +5286,15 @@ export interface ThemeVersion {
   createdAt: string;
   /** Every source file of the theme, by path. */
   files: Record<string, string>;
+  /** Null for versions made before this was kept. */
+  base: ThemeBase | null;
+  /** The version this one updated, to go back to. */
+  replaces: string | null;
 }
 
 interface ThemeRow {
+  base: string | null;
+  replaces: string | null;
   id: string;
   files: string;
   note: string;
@@ -5294,10 +5311,12 @@ function toThemeVersion(r: ThemeRow): ThemeVersion {
     createdBy: r.created_by,
     createdAt: r.created_at,
     files: JSON.parse(r.files) as Record<string, string>,
+    base: r.base ? (JSON.parse(r.base) as ThemeBase) : null,
+    replaces: r.replaces ?? null,
   };
 }
 
-export interface PluginVersion extends ThemeVersion {
+export interface PluginVersion extends Omit<ThemeVersion, "base" | "replaces"> {
   /** The plugin's name, from its manifest. */
   name: string;
 }

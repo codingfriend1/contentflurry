@@ -22,11 +22,11 @@ Work went in slices through the milestones (D-016), so most are partly done. Eac
 | M5 Plugins | Partly | Sandbox, approval, own types, fragments, form routes | Events, outbound requests, jobs, settings |
 | M6 Themes and design | Mostly | Two themes, theme settings with live preview, menus | Blocks, overrides, theme checks |
 | M7 AI and integrations | Mostly | Claude's tools, proposals, limits, review list, keys, webhooks, email | `/mcp` address, media tools |
-| M8 Migration and launch | Partly | WordPress import, backups, static export, installer, npm packages, guides | Docker, updates from the admin, WXR |
+| M8 Migration and launch | Partly | WordPress import, backups, static export, installer, npm packages, guides | Docker, updating ContentFlurry and plugins from the admin, WXR |
 | M9 Trust and control | Done | D-053 to D-061 | — |
 | M10 Privacy by default | Done | D-062 to D-066 | — |
 
-Next: making it safe for a real site. Old HTML blocks are done (D-089); so are locked backups kept off the server (D-093); then updates from the admin, and automatic browser and accessibility tests. Version 0.3.0 on npm has everything built so far.
+Next: making it safe for a real site. Old HTML blocks are done (D-089); so are locked backups kept off the server (D-093); so is updating a theme from the admin (D-097); then updating ContentFlurry itself from the admin, and automatic browser and accessibility tests. Version 0.3.0 on npm has everything built so far.
 
 ## Milestones
 

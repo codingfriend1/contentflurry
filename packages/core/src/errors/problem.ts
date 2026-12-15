@@ -104,6 +104,8 @@ const statusByCode: Partial<Record<ErrorCode, number>> = {
   "CF-PLG004": 413,
   "CF-THM002": 413,
   "CF-THM004": 404,
+  "CF-THM005": 409,
+  "CF-THM006": 409,
 };
 
 export function statusOf(err: ContentFlurryError): number {

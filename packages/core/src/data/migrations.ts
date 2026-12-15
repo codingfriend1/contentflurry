@@ -469,4 +469,7 @@ export const migrations: readonly string[] = [
   // Until now nothing left the trash, and there was no page that showed it. What's in it gets its
   // full time from today.
   "UPDATE documents SET deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE deleted_at IS NOT NULL;",
+  // The theme a version was made from, as it was then, so a newer one can be told apart from the
+  // changes Claude made. `replaces` is the version an update took the place of.
+  "ALTER TABLE theme_versions ADD COLUMN base TEXT; ALTER TABLE theme_versions ADD COLUMN replaces TEXT;",
 ];
