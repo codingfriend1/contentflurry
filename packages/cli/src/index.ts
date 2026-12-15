@@ -21,6 +21,7 @@ import { runDoctor } from "./doctor.ts";
 import { exportSite } from "./export.ts";
 import { keepSite, openWith } from "./keeper.ts";
 import { t } from "./messages.ts";
+import { newPlugin, testPlugins } from "./plugin.ts";
 import { runRecover } from "./recover.ts";
 import { newerInstalled, settleVersions } from "./versions.ts";
 
@@ -38,13 +39,20 @@ export const openSite = openWith(version);
 
 /** The site folder each command works on, as it was typed. */
 function siteFolder(argv: string[]): string {
+  if (argv[0] === "new" || argv[0] === "plugin") return pluginArgs(argv).siteDir;
   const outAt = argv.indexOf("--out");
   const plain = argv.slice(1).filter((a, i) => !a.startsWith("--") && (outAt < 0 || i !== outAt));
   return (["import", "export"].includes(argv[0] ?? "") ? plain[1] : plain[0]) ?? ".";
 }
 
+/** `new plugin <name> [site-folder]` and `plugin test [name] [site-folder]`. */
+function pluginArgs(argv: string[]) {
+  const [, action = "", name = "", siteDir = "."] = argv.filter((a) => !a.startsWith("--"));
+  return { action, name, siteDir };
+}
+
 /** Commands that open the site's data, so they have to run as the version that data belongs to. */
-const withData = new Set(["dev", "start", "doctor", "setup-link", "export", "import"]);
+const withData = new Set(["dev", "start", "doctor", "setup-link", "export", "import", "plugin"]);
 
 const label = { pass: "checkPassed", warn: "checkWarned", fail: "checkFailed" } as const;
 
@@ -86,6 +94,19 @@ export async function main(
       case "-h":
         out(t("help"));
         return 0;
+      case "new": {
+        const { action, name, siteDir: folder } = pluginArgs(argv);
+        if (action !== "plugin")
+          throw new ContentFlurryError("CF-CLI001", { command: `new ${action}`.trim() });
+        newPlugin(folder, name, out);
+        return 0;
+      }
+      case "plugin": {
+        const { action, name, siteDir: folder } = pluginArgs(argv);
+        if (action !== "test")
+          throw new ContentFlurryError("CF-CLI001", { command: `plugin ${action}`.trim() });
+        return await testPlugins(folder, name, out);
+      }
       case "doctor": {
         const { checks } = await runDoctor(siteDir, env, nodeVersion, {
           production: argv.includes("--production"),
@@ -110,6 +131,13 @@ export async function main(
           log,
           version,
           showErrors: true,
+          onPluginChange: (change) => {
+            if (change.kind === "used") out(t("pluginUsed", { name: change.name }));
+            else if (change.kind === "waiting") out(t("pluginWaiting", { name: change.name }));
+            else if (change.kind === "version") out(t("pluginVersion", { name: change.name }));
+            else
+              out(`${change.message}\n    ${t("fixLabel")}: ${change.fix}\n    ${t("pluginKept")}`);
+          },
         });
         // Another site may already be running here. A port someone asked for is used as it is.
         const asked = env.CONTENTFLURRY_PORT || env.PORT;

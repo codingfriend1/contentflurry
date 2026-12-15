@@ -7,6 +7,7 @@ import {
   can,
   type Doc,
   errorFields,
+  isContentFlurryError,
   type Logger,
   type Permission,
   type PluginState,
@@ -23,6 +24,7 @@ import type { TypeDef } from "@contentflurry/schema";
 import { z } from "zod";
 import { fragmentToHtml } from "./fragment.ts";
 import { describePermission, isSupportedPermission, ownTypePermissions } from "./permissions.ts";
+import { explain, explainSyntax } from "./where.ts";
 
 const require = createRequire(import.meta.url);
 
@@ -106,7 +108,6 @@ function fail(dir: string, reason: string): never {
   throw new ContentFlurryError("CF-PLG001", { dir: basename(dir), reason });
 }
 
-/** Read, compile and describe a plugin folder. Runs the plugin once, in the sandbox, to read its manifest. */
 /** Whether a path may be part of a plugin's source: .ts or .js files, no tests, nothing outside it. */
 export function isPluginSource(path: string): boolean {
   return (
@@ -134,6 +135,7 @@ export function readPluginSources(dir: string): Record<string, string> {
   return sources;
 }
 
+/** Read, compile and describe a plugin folder. Runs the plugin once, in the sandbox, to read its manifest. */
 export async function loadPlugin(dir: string): Promise<LoadedPlugin> {
   let sources: Record<string, string> = {};
   try {
@@ -155,12 +157,13 @@ export async function loadPluginFiles(
 ): Promise<LoadedPlugin> {
   const dir = label;
   const modules: Record<string, string> = {};
-  try {
-    for (const [rel, text] of Object.entries(sources)) {
-      if (isPluginSource(rel)) modules[`plugin:${rel}`] = compileModule(text, rel);
+  for (const [rel, text] of Object.entries(sources)) {
+    if (!isPluginSource(rel)) continue;
+    try {
+      modules[`plugin:${rel}`] = compileModule(text, rel);
+    } catch (err) {
+      fail(dir, explainSyntax(err, rel, sources));
     }
-  } catch (err) {
-    fail(dir, (err as Error).message);
   }
   if (!modules["plugin:plugin.ts"]) fail(dir, "there is no plugin.ts");
   modules["@contentflurry/plugin-sdk"] = sdkModule();
@@ -177,7 +180,7 @@ export async function loadPluginFiles(
       }),
     );
   } catch (err) {
-    fail(dir, (err as Error).message);
+    fail(dir, explain(err, sources));
   }
   const parsed = manifestSchema.safeParse(raw);
   if (!parsed.success) {
@@ -186,11 +189,19 @@ export async function loadPluginFiles(
   }
   const info = parsed.data;
   const unsupported = info.permissions.find((p) => !isSupportedPermission(p));
-  if (unsupported) fail(dir, `the permission "${unsupported}" isn't available to plugins yet`);
+  if (unsupported)
+    fail(
+      dir,
+      `the permission "${unsupported}" isn't available to plugins. Use one like "content:read:post", "content:write:post", "media:read" or "email:send"`,
+    );
   const missing = [...Object.values(info.fragments), ...Object.values(info.routes)].find(
     (h) => !info.handlers.includes(h),
   );
-  if (missing) fail(dir, `there is no handler called "${missing}"`);
+  if (missing)
+    fail(
+      dir,
+      `there is no handler called "${missing}"${info.handlers.length ? `. Its handlers are ${info.handlers.map((h) => `"${h}"`).join(", ")}` : ""}`,
+    );
   const prefix = `${info.name.replaceAll("-", "_")}_`;
   const badType = Object.keys(info.types).find((t) => !t.startsWith(prefix));
   if (badType) fail(dir, `the type "${badType}" must start with "${prefix}"`);
@@ -247,6 +258,7 @@ export class PluginHost {
   private readonly log: Logger | undefined;
   private readonly limits: Partial<SandboxLimits>;
   private readonly clock: () => Date;
+  private readonly keepOn: boolean;
 
   constructor(options: {
     broker: Broker;
@@ -254,12 +266,15 @@ export class PluginHost {
     log?: Logger;
     limits?: Partial<SandboxLimits>;
     clock?: () => Date;
+    /** Don't turn a failing plugin off: its author is working on it. */
+    keepOn?: boolean;
   }) {
     this.broker = options.broker;
     this.plugins = new Map(options.plugins.map((p) => [p.info.name, p]));
     this.log = options.log;
     this.limits = { timeoutMs: 1000, memoryBytes: 32 * 1024 * 1024, ...options.limits };
     this.clock = options.clock ?? (() => new Date());
+    this.keepOn = options.keepOn ?? false;
   }
 
   status(name: string): PluginStatus {
@@ -323,7 +338,13 @@ export class PluginHost {
       const out = await runInSandbox({
         entry: callEntry,
         modules: plugin.modules,
-        host: (fn, args) => this.hostCall(principal, fn, args),
+        host: (fn, args) => {
+          try {
+            return this.hostCall(principal, fn, args);
+          } catch (err) {
+            throw withPermission(err, fn, args);
+          }
+        },
         input: { handler, payload, now: this.clock().toISOString() },
         limits: this.limits,
         kind: "plugin",
@@ -331,15 +352,16 @@ export class PluginHost {
       this.broker.recordPluginSuccess(name);
       return (JSON.parse(out) as { value: unknown }).value;
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
+      const message = explain(err, plugin.sources);
       const failures = this.broker.recordPluginFailure(name, message);
       this.log?.warn("Plugin call failed", {
         plugin: name,
         handler,
         failures,
         ...errorFields(err),
+        problem: message,
       });
-      if (failures >= maxFailures) {
+      if (failures >= maxFailures && !this.keepOn) {
         this.broker.disablePlugin(
           systemPrincipal,
           name,
@@ -467,6 +489,29 @@ export class PluginHost {
       data: d.data,
     };
   }
+}
+
+const permissionFor: Record<string, string> = {
+  query: "read",
+  bySlug: "read",
+  create: "write",
+};
+
+/** A refusal tells the plugin's author which permission to ask for. */
+function withPermission(err: unknown, fn: string, args: unknown): unknown {
+  const action = permissionFor[fn];
+  const type = isRecord(args) ? args.type : undefined;
+  if (
+    !action ||
+    typeof type !== "string" ||
+    !isContentFlurryError(err) ||
+    err.code !== "CF-AUTH001"
+  )
+    return err;
+  return new SandboxError(
+    "error",
+    `${err.message} It needs "content:${action}:${type}" in its permissions, and the owner's approval.`,
+  );
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>

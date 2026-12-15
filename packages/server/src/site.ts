@@ -40,6 +40,7 @@ import { helpLink, memberCookie, memberPages } from "./member-pages.ts";
 import { memberCss } from "./member-styles.ts";
 import { type Offsite, startOffsite } from "./offsite.ts";
 import { SitePlugins } from "./plugin-versions.ts";
+import { type PluginChange, watchPlugins } from "./plugin-watch.ts";
 import type { S3Options } from "./s3.ts";
 import { SiteThemes } from "./themes.ts";
 import { startUpdates, type Updater } from "./updates.ts";
@@ -170,6 +171,11 @@ export interface SiteOptions {
    * `contentflurry dev` turns it on.
    */
   showErrors?: boolean;
+  /**
+   * Use changes to plugin folders as they're saved, and hear about each. Only `contentflurry dev`
+   * turns it on. A failing plugin also stays on then, so its author can keep trying.
+   */
+  onPluginChange?: (change: PluginChange) => void;
 }
 
 export async function createSite(
@@ -187,12 +193,15 @@ export async function createSite(
   const stopWatching = errors && keepCrashes(errors);
   // A plugin that won't load is reported and skipped; the site still starts (invariant 8).
   const loaded: LoadedPlugin[] = [];
-  const pluginErrors: string[] = [];
+  const pluginProblems = new Map<string, string>();
+  const folderNames = new Map<string, string>();
   for (const entry of config.plugins) {
     try {
-      loaded.push(await loadPlugin(resolve(siteDir, entry)));
+      const plugin = await loadPlugin(resolve(siteDir, entry));
+      loaded.push(plugin);
+      folderNames.set(entry, plugin.info.name);
     } catch (err) {
-      pluginErrors.push(publicMessage(err, log, "Plugin not loaded"));
+      pluginProblems.set(entry, publicMessage(err, log, "Plugin not loaded"));
       if (isContentFlurryError(err))
         log.error("Plugin not loaded", { plugin: entry, ...errorFields(err) });
     }
@@ -214,7 +223,12 @@ export async function createSite(
   if (pruned) log.info("Removed old versions", { count: pruned, keep: config.site.keepVersions });
   // Plugin data (e.g. newsletter subscribers) stays away from AI agents unless the owner allows it.
   broker.setPluginTypes(pluginTypes(loaded));
-  const plugins = new PluginHost({ broker, plugins: loaded, log });
+  const plugins = new PluginHost({
+    broker,
+    plugins: loaded,
+    log,
+    keepOn: Boolean(options.onPluginChange),
+  });
   const pluginVersions = new SitePlugins({
     broker,
     host: plugins,
@@ -237,6 +251,23 @@ export async function createSite(
     staticSite: options.staticSite ?? false,
   });
   themes.attach(renderer);
+  const stopPlugins = options.onPluginChange
+    ? watchPlugins(
+        config.plugins.map((entry) => ({ entry, dir: resolve(siteDir, entry) })),
+        {
+          loaded: (entry, plugin) => {
+            const kind = pluginVersions.reload(plugin, folderNames.get(entry));
+            folderNames.set(entry, plugin.info.name);
+            pluginProblems.delete(entry);
+            renderer.purge(["*"]);
+            return kind;
+          },
+          failed: (entry, problem) => pluginProblems.set(entry, problem),
+          tell: options.onPluginChange,
+          log,
+        },
+      )
+    : undefined;
 
   // The site's own address, for absolute links in feeds and head tags: the configured one, else this request's.
   const publicUrl = env.publicUrl ?? config.site.url;
@@ -423,7 +454,7 @@ export async function createSite(
     ...(mail ? { sendMail: (letter) => mail.send(letter) } : {}),
     agentId: desktopAgentId,
     plugins,
-    pluginErrors,
+    pluginErrors: () => [...pluginProblems.values()],
     pluginHasFolder: (name) => pluginVersions.hasFolder(name),
     pluginShelf: pluginVersions,
     themes,
@@ -707,6 +738,7 @@ export async function createSite(
     updates?.stop();
     clearInterval(publishTimer);
     stopWatching?.();
+    stopPlugins?.();
     errors?.flush();
     clearInterval(tidyTimer);
     if (backupTimer) clearInterval(backupTimer);

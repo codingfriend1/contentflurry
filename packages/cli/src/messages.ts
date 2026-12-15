@@ -12,6 +12,8 @@ Commands:
   deploy   Answer a few questions and get the settings and steps to put your site online
   recover  Put a lost site back from your backup storage, with your recovery key
   secret   Print a new random value for CONTENTFLURRY_SECRET
+  new plugin   Start a plugin of your own, with a working example and a test: contentflurry new plugin <name> [site-folder]
+  plugin test  Check your plugins and run their tests: contentflurry plugin test [name] [site-folder]
   setup-link  Print a one-time link to sign in as the owner and add a passkey (also for a lost passkey)
   help     Show this help`,
   recoverIntro:
@@ -28,6 +30,33 @@ Commands:
   recoverFetching: "Bringing the backup back and opening it. This can take a few minutes.",
   recoverDone:
     "Your site is back. Start it, then run `contentflurry setup-link` to sign in.\nSet these up again in the admin: backups off the server, your email password, and keys for outside tools.",
+  pluginMade: `Made {folder} with a working example:
+  plugin.ts       the plugin
+  plugin.test.ts  a test for it
+{added}
+
+Next:
+  1. Start your site, or restart it if it's running: npx contentflurry dev
+  2. Open Plugins in the admin, look at what it may do and approve it.
+  3. Change plugin.ts. Each time you save, reload the page to see it.
+  4. Run its test: npx contentflurry plugin test {name}
+
+Guide: https://contentflurry.com/guides/build-a-plugin`,
+  pluginAdded: "It's in your contentflurry.config.ts too.",
+  pluginAddYourself:
+    'Add it to contentflurry.config.ts yourself, on the line that starts with plugins: "{entry}"',
+  pluginUsed: "{name} changed: reload the page to see it.",
+  pluginWaiting:
+    "{name} changed. It's off or waiting for your approval: open Plugins in the admin to let it run.",
+  pluginVersion:
+    "{name} changed, but your site uses a version chosen in the admin. Open Plugins and go back to the original to use the folder.",
+  pluginKept: "Until then, your site keeps using the plugin as it was.",
+  pluginLoads: "{name} {version} loads. It asks to: {asks}",
+  pluginAsksNothing: "nothing beyond its own data",
+  pluginNoTests: "  It has no test. Put one in {folder}/plugin.test.ts",
+  pluginNone: "Your site has no plugin folders. Make one with: contentflurry new plugin <name>",
+  pluginTestsFailed: "Something above needs fixing.",
+  pluginTestsPassed: "Every plugin loads and its tests pass.",
   checkPassed: "ok",
   checkWarned: "warning",
   checkFailed: "problem",

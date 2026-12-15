@@ -33,6 +33,18 @@ export const errorCodes = {
     message: "The questions ended before they were all answered.",
     fix: "Run `contentflurry deploy` in a terminal and answer each question, or pipe one answer per line.",
   },
+  "CF-CLI004": {
+    message: "“{name}” can't be a plugin's name.",
+    fix: "Start with a letter and use up to 40 lowercase letters, digits and dashes, such as `contentflurry new plugin guestbook`.",
+  },
+  "CF-CLI005": {
+    message: "{dir} already exists, so nothing was changed.",
+    fix: "Pick another name, or change the plugin that's there.",
+  },
+  "CF-CLI006": {
+    message: "There's no plugin in {dir}.",
+    fix: "Check the name, or make it with `contentflurry new plugin {name}`.",
+  },
   "CF-AUTH005": {
     message: "{name}'s data can't be erased yet: {reason}.",
     fix: "Sort that out, then erase again. Nothing was deleted.",
@@ -264,7 +276,7 @@ export const errorCodes = {
   },
   "CF-PLG001": {
     message: "The plugin in {dir} can't be loaded: {reason}",
-    fix: "Fix the plugin's manifest (its `definePlugin({...})` call), or remove it from `plugins` in contentflurry.config.ts.",
+    fix: "Fix that in the plugin's folder, or remove it from `plugins` in contentflurry.config.ts. `contentflurry plugin test` checks it again.",
   },
   "CF-PLG002": {
     message: "Plugin “{name}” isn't running: {reason}",

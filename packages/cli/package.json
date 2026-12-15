@@ -35,12 +35,14 @@
     "contentflurry": "./src/bin.ts"
   },
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./testing": "./src/testing.ts"
   },
   "dependencies": {
     "@contentflurry/admin": "workspace:*",
     "@contentflurry/core": "workspace:*",
     "@contentflurry/import-wordpress": "workspace:*",
+    "@contentflurry/plugins": "workspace:*",
     "@contentflurry/server": "workspace:*",
     "@hono/node-server": "2.1.11"
   }

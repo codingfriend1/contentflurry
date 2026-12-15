@@ -78,7 +78,7 @@ interface FoundUpdate extends PluginUpdate {
 export class SitePlugins {
   private readonly broker: Broker;
   private readonly host: PluginHost;
-  private readonly folders: ReadonlyMap<string, LoadedPlugin>;
+  private readonly folders: Map<string, LoadedPlugin>;
   private readonly log: Logger;
   private readonly shelf: readonly ShelfEntry[];
 
@@ -277,6 +277,28 @@ export class SitePlugins {
       version: info.version,
       description: info.description,
     }));
+  }
+
+  /**
+   * Use a plugin folder as it is now, after its author changed it. `was` is the name it had before.
+   * `version`: the owner chose one in the admin, which stays in use over the folder. `waiting`: it
+   * needs the owner's approval, or is turned off.
+   */
+  reload(plugin: LoadedPlugin, was?: string): "used" | "version" | "waiting" {
+    const { name } = plugin.info;
+    this.broker.setPluginTypes(pluginTypes([plugin]));
+    if (was && was !== name) {
+      this.folders.delete(was);
+      if (!this.hasVersion(was)) this.host.remove(was);
+    }
+    this.folders.set(name, plugin);
+    if (this.hasVersion(name)) return "version";
+    this.host.replace(plugin);
+    return this.host.isActive(name) ? "used" : "waiting";
+  }
+
+  private hasVersion(name: string): boolean {
+    return this.broker.activePluginVersions().some((v) => v.name === name);
   }
 
   hasFolder(name: string): boolean {
