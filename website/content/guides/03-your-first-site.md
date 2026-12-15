@@ -16,6 +16,25 @@ npm run dev
 
 Your site is at http://localhost:4321, and its admin opens in your browser already signed in. If another site is using that address, it picks the next free one and tells you. To choose one yourself, set `CONTENTFLURRY_PORT=8080`.
 
+## Set it up
+
+The first time, the admin walks you through three short steps. You can leave any of them for later, and **Home** reminds you.
+
+1. **Your passkey**, so you can sign in again with your fingerprint, face or device PIN.
+2. **Your content**: copy a WordPress site in, or start with an empty one.
+3. **Your site**: its name, what it's about, and its time zone.
+
+## Site settings
+
+**Settings → Site** has the rest:
+
+- **Site name**, **tagline**, **logo** and **browser icon**.
+- **Time zone** and **how dates look**. The time zone decides the day shown on a post, and the times you see in the admin.
+- **Show this page first** puts a page of yours at your site's address instead of the theme's home page. Your posts are then listed where their addresses start, such as `/blog`.
+- **Search engines**: a title, description and picture for your home page in search results and shared links, and a switch that asks search engines not to list your site while you build it.
+
+These are saved like any other content, so you can try them as a draft, publish, and go back. Where posts, categories and tags live is under **Settings → Addresses**.
+
 ## Settings
 
 `contentflurry.config.ts` holds the site's settings:

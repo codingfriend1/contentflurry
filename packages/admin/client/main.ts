@@ -3,6 +3,7 @@
 // save confirmations, styled confirm dialogs, a command palette, keyboard shortcuts and smooth
 // drag and drop for menus.
 import { setupAccess } from "./access.ts";
+import { guessZone, setupBusy } from "./busy.ts";
 import { setupConfirm } from "./confirm.ts";
 import { setupDesign } from "./design.ts";
 import { setupInstant } from "./instant.ts";
@@ -21,7 +22,9 @@ const ready = () => {
   setupShortcuts();
   setupMenus(document);
   setupDesign();
+  guessZone();
   setupPickers();
+  setupBusy();
   setupSelect();
   setupAccess();
   showDone();

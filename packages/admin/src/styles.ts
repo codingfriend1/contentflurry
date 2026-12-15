@@ -682,6 +682,16 @@ main:has(.design-grid) { max-width:none; }
 .current-theme .theme-info { padding:1.5rem 1.6rem; justify-content:center; }
 .current-theme h2 { font-size:1.5rem; letter-spacing:-.01em; }
 .current-theme .actions { margin-top:.6rem; }
+.welcome { max-width:34rem; margin:1rem auto 0; }
+.welcome-mark { display:flex; align-items:center; gap:.5rem; margin:0 0 1.5rem; font-weight:650; }
+.welcome-steps { display:flex; gap:.5rem; list-style:none; margin:0 0 1.25rem; padding:0; }
+.welcome-steps li { flex:1; padding-top:.5rem; border-top:3px solid var(--line-strong); font-size:.85rem; color:var(--muted); }
+.welcome-steps li.done { border-color:var(--accent); }
+.welcome-steps li[aria-current] { border-color:var(--accent); color:var(--text); font-weight:600; }
+.welcome h1 { font-size:1.45rem; text-wrap:balance; }
+.welcome .check { margin:.9rem 0 1.1rem; }
+.welcome-skip { margin:1rem 0 0; }
+.busy { margin:.9rem 0 0; color:var(--muted); }
 .eyebrow { margin:0; font-size:.75rem; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--accent); }
 .section-head { margin:0 0 .85rem; font-size:1.1rem; }
 .saved-note { display:flex; flex-wrap:wrap; align-items:center; gap:.4rem; font-size:.88rem; color:var(--muted); }

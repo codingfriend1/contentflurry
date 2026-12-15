@@ -52,8 +52,9 @@ async function ceremony(
   kind: "register" | "signin" | "confirm",
   answer: (o: { challenge: string }) => unknown,
   token = "",
+  more: Record<string, string> = {},
 ) {
-  const fields: Record<string, string> = token ? { _csrf: token } : {};
+  const fields: Record<string, string> = token ? { _csrf: token, ...more } : more;
   const first = await send(`/admin/passkey/${kind}/options`, fields);
   const { options } = (await first.json()) as { options: { challenge: string } };
   const handle = cookieOf(first, "cf_passkey");
@@ -328,5 +329,70 @@ describe("passkeys", () => {
     ]);
     expect(asked.status).toBe(403);
     expect(broker.people(owner).find((p) => p.name === "Sam")?.roles).toEqual(["viewer"]);
+  });
+
+  it("walks a new owner from a passkey to their content and their site's name", async () => {
+    await signInWithLink();
+    const get = (path: string) => app.request(path, { headers: { cookie: session } });
+    const first = await (await get("/admin/welcome")).text();
+    expect(first).toContain("Add a passkey");
+    expect(first).toContain('name="next" value="/admin/welcome"');
+    expect(await (await get("/admin")).text()).toContain("Finish setting up your site");
+
+    const second = await (await get("/admin/welcome?step=2")).text();
+    expect(second).toContain("Are you moving from WordPress?");
+    // A wrong address is explained in place, with what was typed still there.
+    const wrong = await send("/admin/import", {
+      _csrf: await csrf(),
+      url: "http://127.0.0.1/",
+      welcome: "1",
+    });
+    expect(wrong.status).toBe(400);
+    const again = await wrong.text();
+    expect(again).toContain("Are you moving from WordPress?");
+    expect(again).toContain('value="http://127.0.0.1/"');
+
+    expect(await (await get("/admin/welcome?step=3")).text()).toContain("data-guess-zone");
+    const named = await send("/admin/welcome", {
+      _csrf: await csrf(),
+      title: "Bread & Co",
+      timezone: "Europe/Paris",
+    });
+    expect(named.headers.get("location")).toBe("/admin/welcome?step=4");
+    const site = broker.query(ownerPrincipal, "site", { limit: 1 })[0];
+    expect(site?.data).toMatchObject({ title: "Bread & Co", timezone: "Europe/Paris" });
+    expect(await (await get("/admin/welcome?step=4")).text()).toContain("Write your first post");
+    expect(await (await get("/admin")).text()).not.toContain("Finish setting up your site");
+    // Back with a new link on a site that's set up: only the passkey is offered.
+    expect((await get("/admin/welcome")).headers.get("location")).toBe("/admin/account?welcome=1");
+  });
+
+  it("keeps what's already set when the welcome step saves the site again", async () => {
+    await signInWithLink();
+    const site = broker.createDraft(ownerPrincipal, "site", {
+      title: "Old",
+      homeTitle: "Kept",
+      dateStyle: "31 Dec 2026",
+    });
+    broker.publish(ownerPrincipal, site.id);
+    await send("/admin/welcome", { _csrf: await csrf(), title: "New" });
+    expect(broker.query(ownerPrincipal, "site", { limit: 1 })[0]?.data).toMatchObject({
+      title: "New",
+      homeTitle: "Kept",
+      dateStyle: "31 Dec 2026",
+    });
+  });
+
+  it("only goes on to pages of this admin after adding a passkey", async () => {
+    await signInWithLink();
+    const add = async (next: string) => {
+      const auth = new SoftAuthenticator();
+      const res = await ceremony("register", (o) => auth.create(o), await csrf(), { next });
+      return ((await res.json()) as { next: string }).next;
+    };
+    expect(await add("https://evil.example/")).toBe("/admin");
+    expect(await add("/admin/welcome")).toBe("/admin/welcome");
+    const on = await app.request("/admin/welcome", { headers: { cookie: session } });
+    expect(await on.text()).toContain("Are you moving from WordPress?");
   });
 });
