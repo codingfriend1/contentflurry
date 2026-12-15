@@ -2,4 +2,5 @@ packages:
   - packages/*
   - themes/*
   - examples/plugins/*
+  - examples/demo
   - website
