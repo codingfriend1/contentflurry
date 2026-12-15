@@ -331,3 +331,38 @@ describe("stored principals", () => {
     expect(broker.auditLog(owner).some((e) => e.action === "principal.grants")).toBe(true);
   });
 });
+
+describe("saving without changes", () => {
+  it("an autosave with nothing changed leaves a published page as it was", () => {
+    const d = broker.createDraft(owner, "post", { title: "Same", slug: "same", body: doc("v1") });
+    const live = broker.publish(owner, d.id);
+    const after = broker.updateDraft(
+      owner,
+      d.id,
+      { body: doc("v1") },
+      { baseVersionId: live.versionId, autosave: true },
+    );
+    expect(after.status).toBe("published");
+    expect(after.versionId).toBe(live.versionId);
+  });
+
+  it("editing back to exactly what's live shows the page as published again", () => {
+    const d = broker.createDraft(owner, "post", { title: "Back", slug: "back", body: doc("v1") });
+    const live = broker.publish(owner, d.id);
+    const edited = broker.updateDraft(
+      owner,
+      d.id,
+      { body: doc("v2") },
+      { baseVersionId: live.versionId, autosave: true },
+    );
+    expect(edited.status).toBe("published_with_changes");
+    const reverted = broker.updateDraft(
+      owner,
+      d.id,
+      { body: doc("v1") },
+      { baseVersionId: edited.versionId, autosave: true },
+    );
+    expect(reverted.status).toBe("published");
+    expect(reverted.versionId).toBe(live.versionId);
+  });
+});
