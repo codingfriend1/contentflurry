@@ -6,8 +6,6 @@ summary: Have your site tell another tool when something happens, such as a post
 ---
 A webhook is a short message your site sends to another tool when something happens. Use one to post to your team's chat through an automation service, rebuild another site, or start anything else that should follow from publishing.
 
-> Webhooks are newer than version 0.1.0 on npm. If **People → Outside tools** has no **Add a webhook** button, they'll arrive with the next release.
-
 ## Add a webhook
 
 1. In the other tool, look for **webhook** or **incoming webhook** in its settings and copy the address it gives you. It has to start with `https://`.
