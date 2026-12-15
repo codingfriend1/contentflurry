@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import {
   type ContentFlurryConfig,
   ContentFlurryError,
+  checkEnv,
   isContentFlurryError,
   loadConfig,
   readEnv,
@@ -39,6 +40,7 @@ export async function runDoctor(
   siteDir: string,
   env: Record<string, string | undefined>,
   nodeVersion: string,
+  { production = false }: { production?: boolean } = {},
 ): Promise<{ checks: Check[]; config?: ContentFlurryConfig }> {
   const checks: Check[] = [];
 
@@ -69,7 +71,15 @@ export async function runDoctor(
   try {
     const parsed = readEnv(env);
     checks.push({ name: "Environment", status: "pass", detail: `port ${parsed.port}` });
-    if (!parsed.secret) {
+    for (const p of checkEnv(env, { production })) {
+      checks.push({
+        name: p.name,
+        status: p.level === "error" ? "fail" : "warn",
+        detail: `${p.name} ${p.problem}`,
+        fix: p.fix,
+      });
+    }
+    if (!parsed.secret && !production) {
       checks.push({
         name: "Secret",
         status: "warn",

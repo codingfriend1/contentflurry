@@ -39,6 +39,51 @@ describe("contentflurry doctor", () => {
   });
 });
 
+describe("checks before going live", () => {
+  const good = {
+    CONTENTFLURRY_SECRET: "Qx7-v2Lr9pZk3mWb8tYc1nHs6dFj0aEu",
+    CONTENTFLURRY_PUBLIC_URL: "https://example.com",
+  };
+
+  it("refuses to start a live site with no secret or address, and says how to fix it", async () => {
+    const { code, output } = await run(["start", fixture("basic-site")]);
+    expect(code).toBe(1);
+    expect(output).toContain("[error] CONTENTFLURRY_SECRET isn't set");
+    expect(output).toContain("[error] CONTENTFLURRY_PUBLIC_URL isn't set");
+    expect(output).toContain("contentflurry secret");
+    expect(output).toContain("ContentFlurry didn't start");
+  });
+
+  it("refuses a guessable secret and an address without HTTPS, and never prints the secret", async () => {
+    const { code, output } = await run(["start", fixture("basic-site")], {
+      CONTENTFLURRY_SECRET: "changeme",
+      CONTENTFLURRY_PUBLIC_URL: "http://example.com",
+    });
+    expect(code).toBe(1);
+    expect(output).toContain("too short or easy to guess");
+    expect(output).toContain("doesn't use HTTPS");
+    expect(output).toContain("https://example.com");
+    expect(output).not.toContain("changeme");
+  });
+
+  it("points out misspelled settings and relative data folders", async () => {
+    const { output } = await run(["doctor", "--production", fixture("basic-site")], {
+      ...good,
+      CONTENTFLURY_SECRET: "x",
+      CONTENTFLURRY_DATA_DIR: "data",
+    });
+    expect(output).toContain("CONTENTFLURY_SECRET isn't a setting ContentFlurry knows");
+    expect(output).toContain("Did you mean CONTENTFLURRY_SECRET?");
+    expect(output).toContain("CONTENTFLURRY_DATA_DIR is a relative path");
+  });
+
+  it("prints a strong random secret", async () => {
+    const { code, output } = await run(["secret"]);
+    expect(code).toBe(0);
+    expect(output).toMatch(/^[\w-]{43}$/);
+  });
+});
+
 describe("contentflurry CLI", () => {
   it("rejects unknown commands with CF-CLI001", async () => {
     const { code, output } = await run(["launch"]);

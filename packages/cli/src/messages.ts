@@ -4,11 +4,12 @@ export const messages = {
   help: `Usage: contentflurry <command> [site-folder]
 
 Commands:
-  doctor   Check Node.js, your config, environment and data folder
+  doctor   Check Node.js, your config, environment and data folder (add --production to check as a live site)
   dev      Start the development server
   start    Run the site in production (listens on CONTENTFLURRY_HOST and PORT, no sign-in link printed)
   import   Copy a WordPress site in: contentflurry import <address> [site-folder] [--drafts]
   export   Write the site as plain files for a static host: contentflurry export <public-address> [site-folder] [--out dist]
+  secret   Print a new random value for CONTENTFLURRY_SECRET
   setup-link  Print a one-time link to sign in as the owner and add a passkey (also for a lost passkey)
   help     Show this help`,
   checkPassed: "ok",
@@ -27,6 +28,9 @@ Commands:
   setupLink:
     "Open this to sign in as the owner and add a passkey (works once, for 10 minutes): {link}",
   fixLabel: "How to fix",
+  envProblem: "[{level}] {name} {problem}",
+  envStop:
+    "ContentFlurry didn't start, so nothing unsafe went live. Fix the settings above in your host's environment settings, then start again. `contentflurry doctor --production` runs the same checks.",
   importNeedsUrl:
     "Give the address of the WordPress site, e.g. `contentflurry import https://example.com`.",
   importDone:
