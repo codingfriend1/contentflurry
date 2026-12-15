@@ -1,6 +1,8 @@
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { stdout } from "node:process";
+import { pathToFileURL } from "node:url";
 import { createLoginLink, ownerPrincipal } from "@contentflurry/admin";
 import {
   ContentFlurryError,
@@ -17,16 +19,32 @@ import { withAnswers } from "./ask.ts";
 import { type Ask, runDeploy } from "./deploy.ts";
 import { runDoctor } from "./doctor.ts";
 import { exportSite } from "./export.ts";
+import { keepSite, openWith } from "./keeper.ts";
 import { t } from "./messages.ts";
 import { runRecover } from "./recover.ts";
+import { newerInstalled, settleVersions } from "./versions.ts";
 
 export { compareVersions, runDoctor } from "./doctor.ts";
 export { type ExportReport, exportSite } from "./export.ts";
+export type { OpenSite } from "./keeper.ts";
 
 // The installed package's own version. It's the same file in this repository and on npm.
 const { version } = JSON.parse(
   readFileSync(new URL("../package.json", import.meta.url), "utf8"),
 ) as { version: string };
+
+/** How an older version that installed this one opens the site with it (D-099). */
+export const openSite = openWith(version);
+
+/** The site folder each command works on, as it was typed. */
+function siteFolder(argv: string[]): string {
+  const outAt = argv.indexOf("--out");
+  const plain = argv.slice(1).filter((a, i) => !a.startsWith("--") && (outAt < 0 || i !== outAt));
+  return (["import", "export"].includes(argv[0] ?? "") ? plain[1] : plain[0]) ?? ".";
+}
+
+/** Commands that open the site's data, so they have to run as the version that data belongs to. */
+const withData = new Set(["dev", "start", "doctor", "setup-link", "export", "import"]);
 
 const label = { pass: "checkPassed", warn: "checkWarned", fail: "checkFailed" } as const;
 
@@ -36,11 +54,23 @@ export async function main(
   nodeVersion: string,
   out: (line: string) => void = (l) => stdout.write(`${l}\n`),
   ask?: Ask,
+  /** Set when an older version, the one in the site's folder, passes a command on to this one. */
+  passedOn = false,
 ): Promise<number> {
   const [command = "help"] = argv;
   // Flags such as --production can come anywhere; the site folder is the first plain argument.
   const siteDir = argv.slice(1).find((a) => !a.startsWith("--")) ?? ".";
   try {
+    if (withData.has(command) && !passedOn) {
+      const folder = siteFolder(argv);
+      const dataDir = resolve(folder, env.CONTENTFLURRY_DATA_DIR ?? "./data");
+      if (command === "start" || command === "dev") settleVersions(dataDir, version);
+      const newer = newerInstalled(dataDir, version);
+      if (newer) {
+        const next = (await import(pathToFileURL(newer).href)) as { main: typeof main };
+        return await next.main(argv, env, nodeVersion, out, ask, true);
+      }
+    }
     switch (command) {
       case "deploy": {
         return await withAnswers(ask, (read) => runDeploy(siteDir, read, out));
@@ -74,12 +104,18 @@ export async function main(
           level: parsed.logLevel,
           ...logFormatFor(env, process.stderr.isTTY === true),
         });
-        const site = await createSite(siteDir, parsed, log, { showErrors: true, version });
+        const { site, fetch } = await keepSite({
+          siteDir,
+          env: parsed,
+          log,
+          version,
+          showErrors: true,
+        });
         // Another site may already be running here. A port someone asked for is used as it is.
         const asked = env.CONTENTFLURRY_PORT || env.PORT;
         const port = asked ? parsed.port : await findPort(parsed.port);
         await new Promise<void>((ready) => {
-          serve({ fetch: site.app.fetch, port, hostname: "127.0.0.1" }, () => ready());
+          serve({ fetch, port, hostname: "127.0.0.1" }, () => ready());
         });
         const url = `http://localhost:${port}`;
         out(t("devRunning", { url }));
@@ -113,11 +149,9 @@ export async function main(
           level: parsed.logLevel,
           ...logFormatFor(env, process.stderr.isTTY === true),
         });
-        const site = await createSite(siteDir, parsed, log, { version });
+        const { site, fetch } = await keepSite({ siteDir, env: parsed, log, version });
         const server = await new Promise<ReturnType<typeof serve>>((ready) => {
-          const s = serve({ fetch: site.app.fetch, port: parsed.port, hostname: parsed.host }, () =>
-            ready(s),
-          );
+          const s = serve({ fetch, port: parsed.port, hostname: parsed.host }, () => ready(s));
         });
         out(
           t("startRunning", {
