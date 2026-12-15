@@ -102,7 +102,7 @@ async function withOlder(s: Awaited<ReturnType<typeof open>>, change = (t: strin
 }
 
 describe("plugins that come with ContentFlurry", () => {
-  it.each(["newsletter", "contact", "mailerlite"])(
+  it.each(["newsletter", "contact", "mailerlite", "related-posts"])(
     "%s says what's new in the version it has",
     async (name) => {
       const { info } = await loadPlugin(folder(name));
@@ -235,6 +235,64 @@ describe("plugins that come with ContentFlurry", () => {
       "Friendlier",
     );
     expect(s.broker.pluginVersion(s.owner, id).base?.theme).toBe("contact");
+  });
+});
+
+describe("the related posts plugin", () => {
+  const list = (html: string) => [...html.matchAll(/<h3><a [^>]*>([^<]+)/g)].map((m) => m[1]);
+  it("puts the closest first, and nothing that has nothing in common", async () => {
+    const p = await testPlugin(folder("related-posts"), { settings: { count: 2 } });
+    const tag = (name: string) => p.add("tag", { name }).id;
+    const [garden, garlic, cars] = [tag("Garden"), tag("Garlic"), tag("Cars")];
+    const post = (title: string, tags: string[]) => p.add("post", { title, tags });
+    const here = post("Planting garlic", [garden, garlic]);
+    post("Roses", [garden]);
+    post("Garlic <soup>", [garlic]);
+    post("Weeds", [garden]);
+    const old = post("Old cars", [cars]);
+    const html = await p.slot("article.related", here);
+    expect(list(html)).toHaveLength(2);
+    expect(list(html)[0]).toBe("Garlic &lt;soup&gt;");
+    expect(await p.slot("article.related", old)).toBe("");
+    expect(await p.slot("article.related", "/")).toBe("");
+  });
+
+  it("shows under a post instead of the theme's own, and is never out of date", async () => {
+    const s = await open(newDir());
+    const { broker, owner } = s;
+    const add = (type: string, data: Record<string, unknown>) =>
+      broker.publish(owner, broker.createDraft(owner, type, data).id);
+    const tag = add("tag", { name: "Garlic", slug: "garlic" });
+    const post = (title: string, slug: string) => add("post", { title, slug, tags: [tag.id] });
+    post("Planting", "planting");
+    await s.press("/admin/plugins/add/related-posts", "/admin/plugins/add/related-posts");
+    const shown = async () => list(await s.publicPage("/blog/planting"));
+    expect(await shown()).toEqual([]);
+    const soup = post("Soup", "soup");
+    expect(await shown()).toEqual(["Soup"]);
+    const draft = broker.updateDraft(
+      owner,
+      soup.id,
+      { title: "Better soup" },
+      { baseVersionId: soup.versionId },
+    );
+    expect(await shown()).toEqual(["Soup"]);
+    broker.publish(owner, draft.id);
+    expect(await shown()).toEqual(["Better soup"]);
+    broker.setAddresses(owner, { post: "stories" });
+    expect(await s.publicPage("/stories/planting")).toContain('href="/stories/soup"');
+    broker.setAudience(owner, soup.id, "members");
+    expect(list(await s.publicPage("/stories/planting"))).toEqual([]);
+    // What it read is noted, so a saved page never outlives a change to it.
+    const { tags } = await s.plugins.renderSlot("article.related", "/stories/planting", {
+      id: soup.id,
+      type: "post",
+    });
+    expect(tags).toContain(`doc:${soup.id}`);
+    // A page only members can open isn't an error that turns the plugin off.
+    for (let i = 0; i < 4; i++)
+      await s.plugins.renderSlot("article.related", "/stories/soup", { id: soup.id, type: "post" });
+    expect(s.plugins.isActive("related-posts")).toBe(true);
   });
 });
 

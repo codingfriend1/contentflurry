@@ -147,6 +147,18 @@ describe.each(["editorial", "starter"])("the %s theme", (theme) => {
     s = await browserSite({ theme: `@contentflurry/theme-${theme}` });
     await fill(s);
     await s.site.pluginVersions.add(s.owner, "newsletter", ["email:send"]);
+    await s.site.pluginVersions.add(s.owner, "related-posts", ["content:read:post"]);
+    const garlic = s.site.broker.bySlug(s.owner, "post", "planting-garlic");
+    for (const [title, slug] of [
+      ["Saving seeds", "saving-seeds"],
+      ["A raised bed in an afternoon", "raised-bed"],
+    ] as const) {
+      const { categories, cover } = garlic?.data ?? {};
+      const data = { title, slug, categories, cover, excerpt: "What to do, and when to do it." };
+      s.site.broker.publish(s.owner, s.site.broker.createDraft(s.owner, "post", data).id);
+    }
+    const article = await (await fetch(`${s.url}/blog/planting-garlic`)).text();
+    expect(article).toMatch(/cf-related.*<img[^>]*src="\/media\/.*Saving seeds/s);
     const problems: string[] = [];
     // Everything in the sitemap, and the pages that aren't in one.
     const map = await (await fetch(`${s.url}/sitemap.xml`)).text();
@@ -164,6 +176,11 @@ describe.each(["editorial", "starter"])("the %s theme", (theme) => {
         for (const [path, status] of paths) {
           expect((await page.goto(path))?.status(), path).toBe(status);
           problems.push(...(await check(page, `${path} (${size}, ${colorScheme})`)));
+          if (process.env.CF_SHOTS && path === "/blog/planting-garlic")
+            await page.screenshot({
+              path: `${process.env.CF_SHOTS}/related-${theme}-${size}-${colorScheme}.png`,
+              fullPage: true,
+            });
         }
         await context.close();
       }

@@ -418,10 +418,6 @@ export function formatDate(iso: unknown): string {
   }
 }
 
-/**
- * A place plugins can fill, e.g. `<Slot name="footer" />` for a newsletter signup. Core replaces it
- * after rendering with safe HTML from approved plugins; with none, it renders nothing.
- */
 /** A search snippet with its matching words in <mark>. Everything else stays plain, escaped text. */
 export function Highlight({ text }: { text: string }): VNode {
   const parts = text.split(/(\uE000[^\uE001]*\uE001)/);
@@ -436,6 +432,17 @@ export function Highlight({ text }: { text: string }): VNode {
   );
 }
 
-export function Slot({ name }: { name: string }): VNode<{ name: string }> {
-  return h("cf-slot", { name });
+/**
+ * A place plugins can fill, e.g. `<Slot name="footer" />` for a newsletter signup. Core replaces it
+ * after rendering with safe HTML from approved plugins. What you put inside shows when no plugin has
+ * anything for it; that can't hold another slot.
+ */
+export function Slot({
+  name,
+  children,
+}: {
+  name: string;
+  children?: ComponentChildren;
+}): VNode<{ name: string }> {
+  return h("cf-slot", { name }, children);
 }

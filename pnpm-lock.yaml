@@ -447,6 +447,9 @@ importers:
       '@contentflurry/plugin-newsletter':
         specifier: workspace:*
         version: link:../../plugins/newsletter
+      '@contentflurry/plugin-related-posts':
+        specifier: workspace:*
+        version: link:../../plugins/related-posts
       '@contentflurry/plugins':
         specifier: workspace:*
         version: link:../plugins
@@ -506,6 +509,12 @@ importers:
         version: link:../../packages/plugin-sdk
 
   plugins/newsletter:
+    devDependencies:
+      '@contentflurry/plugin-sdk':
+        specifier: workspace:*
+        version: link:../../packages/plugin-sdk
+
+  plugins/related-posts:
     devDependencies:
       '@contentflurry/plugin-sdk':
         specifier: workspace:*

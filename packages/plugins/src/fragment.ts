@@ -6,7 +6,7 @@ export type FragmentNode =
   | string
   | { tag: string; attrs?: Record<string, string | number | boolean>; children?: FragmentNode[] };
 
-const common = ["class", "id", "aria-label", "aria-hidden", "role"];
+const common = ["class", "id", "aria-label", "aria-labelledby", "aria-hidden", "role"];
 const allowed: Record<string, readonly string[]> = {
   div: common,
   section: common,
@@ -23,6 +23,7 @@ const allowed: Record<string, readonly string[]> = {
   li: common,
   br: [],
   a: [...common, "href", "rel"],
+  img: ["class"],
   form: [...common, "action", "method"],
   label: [...common, "for"],
   input: [
@@ -39,7 +40,7 @@ const allowed: Record<string, readonly string[]> = {
   textarea: [...common, "name", "placeholder", "required", "autocomplete", "maxlength", "rows"],
   button: [...common, "type"],
 };
-const voidTags = new Set(["br", "input"]);
+const voidTags = new Set(["br", "input", "img"]);
 const inputTypes = new Set(["text", "email", "hidden", "checkbox", "url"]);
 
 const escapeHtml = (s: string) =>
@@ -49,22 +50,54 @@ const escapeHtml = (s: string) =>
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
 
+/** One of the site's own pictures, by the id it has in an image field. Null when there's none. */
+export type FindPicture = (id: string) => {
+  url: string;
+  alt: string;
+  width: number | null;
+  height: number | null;
+  srcset: string | null;
+} | null;
+
 /**
  * HTML for a plugin's fragment. Links may go to site paths or http(s) addresses; forms may only post
- * to the plugin's own routes (`/_p/<plugin>/…`). Anything else is dropped.
+ * to the plugin's own routes (`/_p/<plugin>/…`). Pictures are the site's own, named by id, so a page
+ * never loads one from somewhere else. Anything else is dropped.
  */
-export function fragmentToHtml(node: unknown, plugin: string, depth = 0): string {
+export function fragmentToHtml(
+  node: unknown,
+  plugin: string,
+  depth = 0,
+  picture: FindPicture = () => null,
+): string {
   if (depth > 30) return "";
   if (typeof node === "string" || typeof node === "number") return escapeHtml(String(node));
-  if (Array.isArray(node)) return node.map((n) => fragmentToHtml(n, plugin, depth)).join("");
+  if (Array.isArray(node))
+    return node.map((n) => fragmentToHtml(n, plugin, depth, picture)).join("");
   if (typeof node !== "object" || node === null) return "";
   const { tag, attrs, children } = node as { tag?: unknown; attrs?: unknown; children?: unknown };
   if (typeof tag !== "string" || !Object.hasOwn(allowed, tag)) {
     // Unknown elements are dropped, but their text is kept.
-    return Array.isArray(children) ? fragmentToHtml(children, plugin, depth + 1) : "";
+    return Array.isArray(children) ? fragmentToHtml(children, plugin, depth + 1, picture) : "";
   }
   const names = allowed[tag] ?? [];
   let out = `<${tag}`;
+  if (tag === "img") {
+    const { media, alt } = (attrs ?? {}) as { media?: unknown; alt?: unknown };
+    const found = typeof media === "string" ? picture(media) : null;
+    if (!found) return "";
+    const shown = {
+      src: found.url,
+      alt: typeof alt === "string" ? alt : found.alt,
+      width: found.width,
+      height: found.height,
+      srcset: found.srcset || null,
+      sizes: found.srcset ? "(max-width: 40rem) 100vw, 24rem" : null,
+      loading: "lazy",
+    };
+    for (const [key, value] of Object.entries(shown))
+      if (value !== null) out += ` ${key}="${escapeHtml(String(value))}"`;
+  }
   for (const [key, raw] of Object.entries(
     typeof attrs === "object" && attrs !== null ? attrs : {},
   )) {
@@ -85,6 +118,6 @@ export function fragmentToHtml(node: unknown, plugin: string, depth = 0): string
   }
   out += ">";
   if (voidTags.has(tag)) return out;
-  if (Array.isArray(children)) out += fragmentToHtml(children, plugin, depth + 1);
+  if (Array.isArray(children)) out += fragmentToHtml(children, plugin, depth + 1, picture);
   return `${out}</${tag}>`;
 }

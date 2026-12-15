@@ -1,6 +1,5 @@
 import { Broker, type Principal as CorePrincipal, openDatabase } from "@contentflurry/core";
 import type { EventName, RouteResponse, SiteEvent, TypeDef } from "@contentflurry/plugin-sdk";
-import { fragmentToHtml } from "./fragment.ts";
 import { loadPlugin, PluginHost, pluginTypes } from "./host.ts";
 
 const owner: CorePrincipal = { id: "user:owner", kind: "user", name: "Owner", role: "owner" };
@@ -26,8 +25,8 @@ export interface SentRequest {
 }
 
 export interface TestPlugin {
-  /** The HTML the plugin adds to a theme slot, on the page at `path`. */
-  slot(name: string, path?: string): Promise<string>;
+  /** The HTML the plugin adds to a theme slot, on the page at a path or of something you `add`ed. */
+  slot(name: string, page?: string | SiteEvent["data"]): Promise<string>;
   /** Send a form to one of the plugin's routes; returns what the handler answered. */
   post(route: string, form?: Record<string, string>): Promise<RouteResponse>;
   /** Call any handler directly. */
@@ -107,24 +106,30 @@ export async function testPlugin(
   if (problems.length) throw new Error(problems.join(" "));
   const unknown = Object.keys(options.settings ?? {}).find((k) => !(k in plugin.info.settings));
   if (unknown) throw new Error(listed(`setting called "${unknown}"`, plugin.info.settings));
-  const call = async (handler: string, input: unknown = null, still = false) => {
+  const explained = async <T>(run: () => Promise<T>): Promise<T> => {
     try {
-      return await host.call(name, handler, input, { still });
+      return await run();
     } catch (cause) {
       // What the site keeps about it says where in the plugin it happened.
       throw new Error(broker.pluginState(name).lastError ?? String(cause), { cause });
     }
   };
+  const call = (handler: string, input: unknown = null) =>
+    explained(() => host.call(name, handler, input));
   const sent: { event: string; data: Record<string, unknown> }[] = [];
   host.onSend = (event, data) => void sent.push({ event, data });
   const at = () => options.now ?? new Date().toISOString();
   let added = 0;
   return {
     call: (handler, input) => call(handler, input),
-    async slot(slot, path = "/") {
+    async slot(slot, at = "/") {
       const handler = fragments[slot];
       if (!handler) throw new Error(listed(`fragment for the slot "${slot}"`, fragments));
-      return fragmentToHtml(await call(handler, { slot, path }, true), name);
+      const on =
+        typeof at === "string"
+          ? { path: at, page: null }
+          : { path: at.path ?? null, page: { id: at.id, type: at.type ?? "" } };
+      return explained(() => host.fragment(name, handler, { slot, ...on }, new Set()));
     },
     async post(route, form = {}) {
       const handler = routes[route];

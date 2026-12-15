@@ -638,6 +638,60 @@ h4 {
 }
 
 /* Plugin fragments */
+.cf-related {
+  padding: 3.5rem 0;
+  background: var(--cf-color-surface);
+}
+.cf-related-inner {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 0 1.25rem;
+}
+.cf-related h2 {
+  margin: 0 0 1.5rem;
+  font-size: 2rem;
+}
+.cf-related ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 1.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cf-related li {
+  overflow: hidden;
+  padding: 1.1rem 1.2rem 1.2rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--cf-color-background);
+  box-shadow: var(--shadow);
+}
+.cf-related img {
+  display: block;
+  width: calc(100% + 2.4rem);
+  max-width: none;
+  height: auto;
+  margin: -1.1rem -1.2rem 1.1rem;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+}
+.cf-related h3 {
+  margin: 0;
+  font-size: 1.35rem;
+}
+.cf-related h3 a {
+  color: inherit;
+  text-decoration: none;
+}
+.cf-related h3 a:hover {
+  color: var(--cf-color-accent);
+}
+.cf-related p {
+  margin: 0.5rem 0 0;
+  font-size: 15px;
+  line-height: 1.55;
+}
 .cf-newsletter {
   background: color-mix(in srgb, var(--cf-color-accent) 85%, black);
   color: #fff;

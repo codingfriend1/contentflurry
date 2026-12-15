@@ -93,7 +93,42 @@ blockquote { border-left: 3px solid var(--cf-color-border); margin-left: 0; padd
   cursor: pointer;
 }
 
-/* Forms from plugins. */
+/* From plugins. */
+.cf-related {
+  margin-block: 2.5rem;
+  border-top: 1px solid var(--cf-color-border);
+}
+.cf-related h2 {
+  margin: 1.5rem 0 1rem;
+  font-size: 1.4rem;
+}
+.cf-related ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  gap: 1.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cf-related img {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-bottom: 0.6rem;
+  border-radius: 6px;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+}
+.cf-related h3 {
+  margin: 0;
+  font-size: 1.1rem;
+  line-height: 1.3;
+}
+.cf-related p {
+  margin: 0.4rem 0 0;
+  color: var(--cf-color-muted);
+  font: 0.9rem/1.5 var(--cf-font-ui);
+}
 .cf-newsletter,
 .cf-contact {
   border-top: 1px solid var(--cf-color-border);

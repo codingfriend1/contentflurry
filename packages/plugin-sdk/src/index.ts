@@ -19,6 +19,8 @@ export interface QueryOptions {
   orderBy?: [string, "asc" | "desc"];
   limit?: number;
   drafts?: boolean;
+  /** Only these fields in `data`. Faster when you read many items and need just a title. */
+  fields?: string[];
 }
 
 /** What a handler can do. Every call is checked against the permissions the owner approved. */
@@ -28,6 +30,7 @@ export interface PluginContext<S = Record<string, SettingValue>> {
   /** What the owner chose in the plugin's settings, or your defaults. */
   settings: Readonly<S>;
   query(type: string, options?: QueryOptions): PluginDoc[];
+  /** Null when there's no such item, or none your plugin may see. */
   get(id: string): PluginDoc | null;
   bySlug(type: string, slug: string): PluginDoc | null;
   /** Create a draft; returns it. Your plugin's own types need no permission. */
@@ -291,6 +294,8 @@ export interface FragmentRequest {
   slot: string;
   /** The address of the page it's for, such as `/contact`. Null on an error page. */
   path: string | null;
+  /** The item whose page it is, such as a post. `ctx.get(page.id)` has the rest. */
+  page: { id: string; type: string } | null;
 }
 
 /** What a route handler receives. Core checks the request came from this site and limits its rate. */

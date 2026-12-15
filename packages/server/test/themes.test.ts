@@ -190,6 +190,7 @@ describe("updating a theme", () => {
     fileURLToPath(new URL("../../../themes/editorial", import.meta.url)),
   );
   const css = now["styles.css"] as string;
+  const { version: newest } = JSON.parse(now["theme.json"] as string);
   /** Editorial as it was before: no version, and without the newest styles. */
   const old = () => {
     const { version: _v, releases: _r, ...json } = JSON.parse(now["theme.json"] as string);
@@ -221,11 +222,11 @@ describe("updating a theme", () => {
     expect(themes.update(ownerPrincipal)).toMatchObject({
       name: "Editorial",
       from: null,
-      to: "1.2.0",
+      to: newest,
       changed: false,
       clashes: [],
     });
-    expect(await look("/admin")).toContain("Editorial 1.2.0 is ready");
+    expect(await look("/admin")).toContain(`Editorial ${newest} is ready`);
     expect(await look("/admin/theme")).toContain('href="/admin/theme/update"');
     const page = await look("/admin/theme/update");
     expect(page).toContain("Old HTML brought in from another site");
@@ -248,7 +249,7 @@ describe("updating a theme", () => {
 
     await post(`/admin/theme/${before.id}`);
     expect(await (await app.request("/_theme/styles.css")).text()).not.toContain(".html-block");
-    expect(themes.update(ownerPrincipal)?.to).toBe("1.2.0");
+    expect(themes.update(ownerPrincipal)?.to).toBe(newest);
   });
 
   it("keeps Claude's changes when they're somewhere else", async () => {
@@ -266,7 +267,7 @@ describe("updating a theme", () => {
     const live = await (await app.request("/_theme/styles.css")).text();
     expect(live).toBe(`.claude { color: red; }\n${css}`);
     const page = await (await app.request("/admin/theme", { headers: { cookie } })).text();
-    expect(page).toContain("Updated Editorial to 1.2.0, with Claude&#39;s changes");
+    expect(page).toContain(`Updated Editorial to ${newest}, with Claude&#39;s changes`);
     expect(themes.update(ownerPrincipal)).toBeNull();
   });
 
