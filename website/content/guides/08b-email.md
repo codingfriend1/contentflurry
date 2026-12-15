@@ -1,6 +1,6 @@
 ---
 title: Email
-section: Use
+section: Use your site
 order: 13
 summary: Connect a mail account so your site can send invites and tell you when something needs you.
 ---
