@@ -34,6 +34,22 @@ import {
   webhookEvents,
   webhookUrlProblem,
 } from "./webhooks.ts";
+import {
+  isMailAddress,
+  keepMailDays,
+  type MailAccount,
+  type MailSettings,
+  type MailTopic,
+  mailEverySeconds,
+  mailsAtOnce,
+  mailTopics,
+  maxWaitingMail,
+  type NewMailSettings,
+  oneLine,
+  openPassword,
+  type OwnerMail,
+  sealPassword,
+} from "./mail.ts";
 import { type ApiKey, endedKeyDays, keyIdPrefix, keyPrefix, maxKeyDays, type NewApiKey } from "./api-keys.ts";
 import { ftsQuery, matchEnd, matchStart, textOf } from "../content/search.ts";
 import { agentSwitches, confirmMinutes,
@@ -513,7 +529,10 @@ export class Broker {
       this.audit(p, "content.create", id, `Created ${type} draft`);
       if (this.privateTypes.has(type)) {
         if (p.kind === "plugin") this.notify("form.received", { id, type });
-      } else if (this.leavesForReview(p, type, origin)) this.notify("review.waiting", { id, type });
+      } else if (this.leavesForReview(p, type, origin)) {
+        this.notify("review.waiting", { id, type });
+        this.tellOfReview(id, type, clean);
+      }
     });
     return this.view(p, this.load(id, "head"));
   }
@@ -633,8 +652,10 @@ export class Broker {
         this.leavesForReview(p, row.type, row) &&
         !this.db.prepare("SELECT 1 FROM schedules WHERE document_id = ?").get(id) &&
         (scheduled || !row.draft_version_id || !this.wroteForReview(row.draft_version_id, row))
-      )
+      ) {
         this.notify("review.waiting", { id, type: row.type });
+        this.tellOfReview(id, row.type, clean);
+      }
     });
     return this.view(p, this.load(id, "head"));
   }
@@ -1387,10 +1408,194 @@ export class Broker {
     };
   }
 
+  // ---------- email ----------
+
+  private mailRow() {
+    return this.db.prepare("SELECT * FROM mail_settings WHERE id = 1").get() as
+      | {
+          host: string;
+          port: number;
+          username: string;
+          password: string;
+          from_address: string;
+          from_name: string;
+          notify_to: string;
+          topics: string;
+          problem: string | null;
+          sent_at: string | null;
+          attempts: number;
+          next_at: string | null;
+        }
+      | undefined;
+  }
+
+  /** People who manage the site, and only once they've confirmed it's them. */
+  mayChangeMail(p: Principal): void {
+    this.peopleManaging(p, "set up email");
+    this.confirmed(p, "set up email");
+  }
+
+  /** How email is set up, without the password, or null while it's off. */
+  mailSettings(p: Principal): MailSettings | null {
+    this.peopleManaging(p, "see how email is set up");
+    return this.readMail();
+  }
+
+  private readMail(): MailSettings | null {
+    const row = this.mailRow();
+    return row
+      ? {
+          host: row.host,
+          port: row.port,
+          username: row.username,
+          fromAddress: row.from_address,
+          fromName: row.from_name,
+          notifyTo: row.notify_to,
+          topics: (JSON.parse(row.topics) as string[]).filter((t): t is MailTopic => Object.hasOwn(mailTopics, t)),
+          problem: row.problem,
+          sentAt: row.sent_at,
+        }
+      : null;
+  }
+
+  /**
+   * Set up email, or change it. A saved password only ever goes to the server and user name it was
+   * typed for: otherwise an admin could point the site at a server of their own and collect it.
+   */
+  saveMail(p: Principal, siteSecret: string, input: NewMailSettings): void {
+    this.mayChangeMail(p);
+    const before = this.mailRow();
+    const stop = (reason: string) => new ContentFlurryError("CF-MAIL001", { reason });
+    const host = input.host.trim().toLowerCase();
+    if (!/^(?=.{1,253}$)[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/.test(host) || !host.includes("."))
+      throw stop("the mail server has to be a name like smtp.example.com");
+    if (!Number.isInteger(input.port) || input.port < 1 || input.port > 65535) throw stop("the port has to be a number, usually 465 or 587");
+    const fromAddress = input.fromAddress.trim();
+    if (!isMailAddress(fromAddress)) throw stop("the address to send from isn't an email address");
+    const notifyTo = (input.notifyTo ?? "").trim() || fromAddress;
+    if (!isMailAddress(notifyTo)) throw stop("the address for your own messages isn't one email address");
+    const username = oneLine(input.username ?? "", 254) || fromAddress;
+    const same = before && before.host === host && before.port === input.port && before.username === username;
+    if (!input.password && !same)
+      throw stop(before ? "type the password again, because the server or user name changed" : "it needs the password for your mail account");
+    if ((input.password?.length ?? 0) > 1000) throw stop("the password is too long");
+    const topics = Object.keys(mailTopics).filter((t) => input.topics.includes(t));
+    this.tx(() => {
+      this.db
+        .prepare(
+          `INSERT OR REPLACE INTO mail_settings (id, host, port, username, password, from_address, from_name, notify_to, topics, sent_at)
+           VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(
+          host,
+          input.port,
+          username,
+          input.password ? sealPassword(siteSecret, input.password) : (before?.password ?? ""),
+          fromAddress,
+          oneLine(input.fromName ?? "", 100),
+          notifyTo,
+          JSON.stringify(topics),
+          before?.sent_at ?? null,
+        );
+      // Addresses aren't logged: the log is kept longer than they are.
+      this.audit(p, "mail.save", "mail", `${before ? "Changed how email is sent" : "Set up email"}, through ${host}`);
+    });
+  }
+
+  /** Turn email off: the account and everything waiting are deleted. */
+  removeMail(p: Principal): void {
+    this.peopleManaging(p, "turn email off");
+    this.tx(() => {
+      this.db.exec("DELETE FROM mail_settings; DELETE FROM mail_waiting");
+      this.audit(p, "mail.remove", "mail", "Turned email off");
+    });
+  }
+
+  /** The account to send through, with its password. For the sender only, never for a page. */
+  mailAccount(siteSecret: string): MailAccount | { problem: string } | null {
+    const row = this.mailRow();
+    const settings = this.readMail();
+    if (!row || !settings) return null;
+    const password = openPassword(siteSecret, row.password);
+    return password === null ? { problem: "The saved password can't be read, because the site's secret changed. Type it again" } : { ...settings, password };
+  }
+
+  /** A message from a plugin to the owner. It needs `email:send`, and goes nowhere while email is off. */
+  mailFromPlugin(p: Principal, subject: string, text: string): boolean {
+    this.require(p, "email:send", "email the owner");
+    return this.tellOwner("plugin", {
+      subject: `${oneLine(p.name, 60)}: ${oneLine(subject, 200) || "a message for you"}`,
+      text: text.slice(0, 10_000),
+      path: "/admin/plugins",
+    });
+  }
+
+  /** Leave a message for the owner, if email is on and they want this kind. Safe inside a transaction. */
+  private tellOwner(topic: MailTopic, message: { subject: string; text: string; path: string }): boolean {
+    const settings = this.readMail();
+    if (!settings?.topics.includes(topic)) return false;
+    const { n } = this.db.prepare("SELECT count(*) AS n FROM mail_waiting").get() as { n: number };
+    if (n >= maxWaitingMail) return false;
+    this.db
+      .prepare("INSERT INTO mail_waiting (id, topic, subject, text, path, at) VALUES (?, ?, ?, ?, ?, ?)")
+      .run(uuidv7(), topic, message.subject, message.text, message.path, this.now());
+    return true;
+  }
+
+  private tellOfReview(id: string, type: string, data: Data): void {
+    const title = oneLine(String(data[this.types[type]?.title ?? "title"] ?? ""), 120);
+    this.tellOwner("review", {
+      subject: `A draft is waiting for you${title ? `: ${title}` : ""}`,
+      text: `${title ? `“${title}”` : "A draft"} (${type.replaceAll("_", " ")}) is ready for you to look over. Nothing goes live until you publish it.`,
+      path: `/admin/edit/${id}`,
+    });
+  }
+
+  /**
+   * What's waiting for the owner, oldest first, if it's time to send. Taking it puts the next try two
+   * minutes ahead, so nothing is sent twice at once, and it's tried again if the site stops halfway.
+   */
+  takeOwnerMail(): OwnerMail[] {
+    const row = this.mailRow();
+    const now = this.now();
+    if (!row || (row.next_at && row.next_at > now)) return [];
+    const waiting = this.db.prepare("SELECT id, topic, subject, text, path, at FROM mail_waiting ORDER BY rowid LIMIT ?").all(mailsAtOnce) as unknown as OwnerMail[];
+    if (waiting.length)
+      this.db.prepare("UPDATE mail_settings SET next_at = ? WHERE id = 1").run(new Date(Date.parse(now) + 120_000).toISOString());
+    return waiting;
+  }
+
+  /** Note how sending to the owner went. `problem` is null when it was accepted. */
+  recordOwnerMail(ids: readonly string[], problem: string | null): void {
+    const row = this.mailRow();
+    if (!row) return;
+    const now = this.now();
+    const attempts = problem ? row.attempts + 1 : 0;
+    const next = problem
+      ? (nextTry(now, attempts) ?? new Date(Date.parse(now) + 10 * 3_600_000).toISOString())
+      : new Date(Date.parse(now) + mailEverySeconds * 1000).toISOString();
+    this.tx(() => {
+      if (!problem) for (const id of ids) this.db.prepare("DELETE FROM mail_waiting WHERE id = ?").run(id);
+      this.db.prepare("UPDATE mail_settings SET attempts = ?, next_at = ? WHERE id = 1").run(attempts, next);
+    });
+    this.recordMail(problem);
+  }
+
+  /** Remember whether the last message went out, for Home and the Email page. */
+  recordMail(problem: string | null): void {
+    this.db.prepare("UPDATE mail_settings SET problem = ?1, sent_at = CASE WHEN ?1 IS NULL THEN ?2 ELSE sent_at END WHERE id = 1").run(problem, this.now());
+  }
+
+  /** Drop messages that waited too long. Returns how many went. */
+  pruneMail(): number {
+    const cutoff = new Date(Date.parse(this.now()) - keepMailDays * 86_400_000).toISOString();
+    return Number(this.db.prepare("DELETE FROM mail_waiting WHERE at < ?").run(cutoff).changes);
+  }
+
   // ---------- webhooks ----------
 
-  /** People only, even for an agent someone gave everything: a webhook sends out news of the site. */
-  private managesWebhooks(p: Principal, action: string): void {
+  /** People only, even for an agent someone gave everything: webhooks and email send out news of the site. */
+  private peopleManaging(p: Principal, action: string): void {
     this.require(p, "principals:manage", action);
     if (p.kind !== "user") throw new ContentFlurryError("CF-AUTH001", { principal: p.name, action, permission: "a person's account" });
   }
@@ -1401,7 +1606,7 @@ export class Broker {
   }
 
   webhooks(p: Principal): Webhook[] {
-    this.managesWebhooks(p, "see webhooks");
+    this.peopleManaging(p, "see webhooks");
     const rows = this.db
       .prepare(
         `SELECT w.*, p.name AS maker,
@@ -1435,7 +1640,7 @@ export class Broker {
    * that address. Whoever saves it vouches for it, so saving one whose maker left starts it again.
    */
   saveWebhook(p: Principal, input: NewWebhook): string {
-    this.managesWebhooks(p, "set up a webhook");
+    this.peopleManaging(p, "set up a webhook");
     this.confirmed(p, "set up a webhook");
     const before = input.id ? this.webhook(p, input.id) : null;
     const name = input.name.trim().slice(0, 60);
@@ -1569,6 +1774,11 @@ export class Broker {
       stopped = true;
       dropWaiting(this.db, row.webhook_id, "The webhook stopped, because its tool didn't answer");
       this.audit(webhookJob, "webhook.stop", row.webhook_id, gone ? "Stopped a webhook: its tool said it's no longer wanted" : "Stopped a webhook: its tool didn't answer for a day");
+      this.tellOwner("problem", {
+        subject: "A webhook stopped",
+        text: "A tool your site tells about changes isn't answering, so your site stopped trying. Open the webhook to see what went wrong and start it again.",
+        path: `/admin/webhooks/${row.webhook_id}`,
+      });
     });
     return { status, stopped };
   }
@@ -2050,6 +2260,13 @@ export class Broker {
         input.principalId ? `Made a sign-in link for ${name || "someone"}` : `Invited someone as ${as}`,
         input.principalId ? "Made a sign-in link for someone" : `Invited someone as ${as}`,
       );
+      // No names: a waiting message would outlive someone who is erased.
+      if (input.principalId)
+        this.tellOwner("access", {
+          subject: "Someone was made a new sign-in link",
+          text: "A one-time link was made so someone can sign in again. If that wasn't expected, open Activity to see who made it, and pause them.",
+          path: "/admin/activity",
+        });
     });
     return token;
   }
@@ -2100,6 +2317,11 @@ export class Broker {
         for (const g of given.groups) this.joinGroup(g, id);
         const as = this.describeAccess(given.roles, given.groups);
         this.audit({ id, kind: "user", name }, "person.join", id, `${name} accepted an invite as ${as}`, `Accepted an invite as ${as}`);
+        this.tellOwner("access", {
+          subject: "Someone joined your site",
+          text: "An invite was accepted, so someone new can sign in. Open People to see who, and what they can do.",
+          path: "/admin/people",
+        });
       }
       session = this.insertSession(id, input.device ?? "");
       this.recordSecurity({
@@ -2931,7 +3153,14 @@ export class Broker {
       return info;
     } catch (err) {
       // It's tried again every hour, so only the first failure is worth a message.
-      if (!this.backupFailing) this.notify("site.backup_failed", {});
+      if (!this.backupFailing) {
+        this.notify("site.backup_failed", {});
+        this.tellOwner("problem", {
+          subject: "The daily backup didn't work",
+          text: "Your site couldn't make today's backup. It tries again every hour. Open Backups to make one yourself and see what's wrong.",
+          path: "/admin/backups",
+        });
+      }
       this.backupFailing = true;
       throw err;
     }
@@ -3006,6 +3235,12 @@ export class Broker {
         .prepare("UPDATE plugins SET status = 'disabled', last_error = COALESCE(?, last_error), updated_at = ? WHERE name = ?")
         .run(reason, this.now(), name);
       this.audit(p, "plugin.disable", `plugin:${name}`, reason ? `Turned off plugin ${name}: ${reason}` : `Turned off plugin ${name}`);
+      if (p.kind === "system")
+        this.tellOwner("problem", {
+          subject: `The ${oneLine(name, 60)} plugin turned itself off`,
+          text: "It failed several times in a row, so your site turned it off. The rest of your site is fine. Open Plugins to see why and turn it back on.",
+          path: "/admin/plugins",
+        });
     });
     this.emitTags([`plugin:${name}`]);
   }

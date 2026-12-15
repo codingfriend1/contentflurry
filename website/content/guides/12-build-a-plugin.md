@@ -1,7 +1,7 @@
 ---
 title: Build a plugin
 section: Build
-order: 16
+order: 17
 summary: Add forms, your own data and page pieces, with permissions the owner approves.
 ---
 A plugin adds features: a signup form, a contact form, a new kind of data. Plugins are TypeScript files that run in the same WebAssembly sandbox as themes. They can only do what the site owner approved.
@@ -59,4 +59,4 @@ A new plugin waits under **Plugins** until the owner approves it. The page lists
 
 Each call gets a fresh sandbox, one second and 32 MB by default, and no network or file access. A slow or broken plugin can never stop the site from saving, publishing or serving pages.
 
-The [newsletter example](https://github.com/codingfriend1/contentflurry/tree/main/examples/plugins/newsletter) is a complete one: a signup form and a private subscriber list. It also asks to email you about each signup, but ContentFlurry can't send email yet, so for now that only shows as a line in the server log.
+The [newsletter example](https://github.com/codingfriend1/contentflurry/tree/main/examples/plugins/newsletter) is a complete one: a signup form and a private subscriber list. It also asks to email you about each signup, which works once you've [set up email](/guides/email).

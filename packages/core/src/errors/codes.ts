@@ -108,6 +108,18 @@ export const errorCodes = {
       "The webhook “{name}” is stopped, because whoever set it up can't manage the site now.",
     fix: "Check its address, then save it yourself to start it again.",
   },
+  "CF-MAIL001": {
+    message: "Email can't be set up: {reason}.",
+    fix: "Correct it and try again.",
+  },
+  "CF-MAIL002": {
+    message: "Email isn't set up on this site.",
+    fix: "Set it up under Settings → Email.",
+  },
+  "CF-MAIL003": {
+    message: "That isn't one email address, so nothing was made or sent.",
+    fix: "Go back and correct it, or leave it empty to send the link yourself.",
+  },
   "CF-AUTH002": {
     message: "This link has expired or was already used.",
     fix: "Ask the site owner for a new link.",

@@ -22,10 +22,13 @@ An early build: ready to try and contribute to, but not yet for sites where a br
 - Plugins: sandboxed, with permissions the owner approves
 - People: passkeys, roles down to single fields, groups, access that ends, and an activity log
 - Claude: its own account that proposes changes, and never goes beyond the person it works for
-- Other tools: a web API with keys, and signed webhooks (webhooks arrive on npm with the release after 0.1.0)
+- Other tools: a web API with keys, and signed webhooks
+- Email, through a mail account you already have: invites, and a note when something needs you
 - Moving and keeping: WordPress import, daily backups, and export to plain files
 
-**Not yet:** sending email, members and private pages, plugin events and outbound requests, and per-user parts of cached pages. The [roadmap](docs/design/14-roadmap.md#where-things-stand-2026-12-15) has the full list.
+Webhooks and email arrive on npm with the release after 0.1.0.
+
+**Not yet:** members and private pages, plugin events and outbound requests, and per-user parts of cached pages. The [roadmap](docs/design/14-roadmap.md#where-things-stand-2026-12-15) has the full list.
 
 ## Start a site
 

@@ -336,4 +336,31 @@ export const migrations: readonly string[] = [
   CREATE INDEX webhook_deliveries_due ON webhook_deliveries (next_at) WHERE next_at IS NOT NULL;
   CREATE INDEX webhook_deliveries_of ON webhook_deliveries (webhook_id);
   `,
+  // The mail account the site sends through (one row, its password locked), and messages to the owner
+  // that haven't gone out yet. `next_at` is when the next try is allowed.
+  `
+  CREATE TABLE mail_settings (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    host TEXT NOT NULL,
+    port INTEGER NOT NULL,
+    username TEXT NOT NULL,
+    password TEXT NOT NULL,
+    from_address TEXT NOT NULL,
+    from_name TEXT NOT NULL,
+    notify_to TEXT NOT NULL,
+    topics TEXT NOT NULL,
+    problem TEXT,
+    sent_at TEXT,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    next_at TEXT
+  );
+  CREATE TABLE mail_waiting (
+    id TEXT PRIMARY KEY,
+    topic TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    text TEXT NOT NULL,
+    path TEXT NOT NULL,
+    at TEXT NOT NULL
+  );
+  `,
 ];

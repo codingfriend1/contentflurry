@@ -1,7 +1,7 @@
 ---
 title: Backups and restore
 section: Use your site
-order: 13
+order: 14
 summary: Daily backups, manual ones, and undoing a restore.
 ---
 ## Automatic backups

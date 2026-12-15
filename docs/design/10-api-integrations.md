@@ -46,6 +46,8 @@ Built as D-084.
 
 ## Email
 
+> **Built so far (D-085):** SMTP, set up under Settings → Email rather than with `CONTENTFLURRY_SMTP_URL`. Invites and sign-in links, and messages to the owner about drafts, plugins, access and problems. No provider adapters: every provider offers SMTP. Still to come: themeable and translated templates, and anything sent to readers.
+
 > Not built yet. Invites are links you copy and send yourself, and people sign in with passkeys, so there are no password resets (D-041, D-062).
 
 - Adapter interface; MVP ships SMTP (`CONTENTFLURRY_SMTP_URL`). Provider adapters (Postmark, SES, Resend) come through plugins with `net:` permissions.

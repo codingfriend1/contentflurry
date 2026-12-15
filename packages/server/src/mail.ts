@@ -1,0 +1,234 @@
+import { lookup } from "node:dns/promises";
+import { isIP } from "node:net";
+import {
+  type Broker,
+  ContentFlurryError,
+  errorFields,
+  isMailAddress,
+  isPublicAddress,
+  type Logger,
+  type MailAccount,
+  type OwnerMail,
+  oneLine,
+} from "@contentflurry/core";
+import nodemailer from "nodemailer";
+
+const everyMs = 10_000;
+const limitMs = 20_000;
+
+/** A message in plain parts. The same words make the text and the HTML version. */
+export interface Letter {
+  to: string;
+  subject: string;
+  paragraphs: string[];
+  /** A button, with its address also written out for mail apps that show plain text. */
+  link?: { label: string; url: string };
+}
+
+/** Sends one message. Returns why it didn't work, or null when the server accepted it. */
+export type SendMail = (account: MailAccount, letter: Letter) => Promise<string | null>;
+
+const escapeHtml = (text: string) =>
+  text.replace(
+    /[&"<>]/g,
+    (ch) => ({ "&": "&amp;", '"': "&quot;", "<": "&lt;", ">": "&gt;" })[ch] ?? ch,
+  );
+
+/** Both versions of a message. No images, tracking or outside styles: opening it tells nobody. */
+export function letterBody(letter: Letter): { text: string; html: string } {
+  const { paragraphs, link } = letter;
+  const text = [...paragraphs, ...(link ? [`${link.label}: ${link.url}`] : [])].join("\n\n");
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="color-scheme" content="light dark"><title>${escapeHtml(letter.subject)}</title></head><body style="font:16px/1.5 system-ui,-apple-system,'Segoe UI',sans-serif;max-width:34rem;margin:0 auto;padding:24px">${paragraphs
+    .map((p) => `<p>${escapeHtml(p).replaceAll("\n", "<br>")}</p>`)
+    .join("")}${
+    link
+      ? `<p><a href="${escapeHtml(link.url)}" style="display:inline-block;padding:10px 18px;border-radius:6px;background:#2f6f5e;color:#ffffff;text-decoration:none">${escapeHtml(link.label)}</a></p><p style="font-size:14px">Or copy this address: ${escapeHtml(link.url)}</p>`
+      : ""
+  }</body></html>`;
+  return { text, html };
+}
+
+/**
+ * Send through the owner's mail server. The connection is always encrypted: port 465 from the start,
+ * any other port by switching (STARTTLS) before the password is sent, or not at all. The server's
+ * address is looked up and checked here, then used as it is, so a name can't lead to this computer or
+ * its network.
+ */
+export function smtpSender(
+  options: {
+    log?: Logger;
+    /** For tests: which addresses are allowed, and a certificate to trust. */
+    allowed?: (ip: string) => boolean;
+    ca?: string;
+    timeoutMs?: number;
+  } = {},
+): SendMail {
+  const allowed = options.allowed ?? isPublicAddress;
+  const timeout = options.timeoutMs ?? limitMs;
+  return async (account, letter) => {
+    if (!isMailAddress(letter.to)) return "That isn't an email address";
+    let ip: string;
+    try {
+      const found = isIP(account.host)
+        ? [{ address: account.host, family: isIP(account.host) }]
+        : await lookup(account.host, { all: true });
+      if (!found.length || !found.every((a) => allowed(a.address)))
+        return "The mail server's address leads to this computer or a private network";
+      // IPv4 first: many small servers have no IPv6 route out.
+      ip = found.sort((a, b) => a.family - b.family)[0]?.address ?? "";
+    } catch {
+      return "The mail server couldn't be found. Check its name";
+    }
+    const transport = nodemailer.createTransport({
+      host: ip,
+      port: account.port,
+      secure: account.port === 465,
+      requireTLS: account.port !== 465,
+      tls: { servername: account.host, ...(options.ca ? { ca: options.ca } : {}) },
+      auth: { user: account.username, pass: account.password },
+      // Otherwise it introduces itself with this computer's own name.
+      name: account.fromAddress.split("@")[1] ?? "localhost",
+      connectionTimeout: timeout,
+      greetingTimeout: timeout,
+      socketTimeout: timeout,
+      disableFileAccess: true,
+      disableUrlAccess: true,
+    });
+    try {
+      await transport.sendMail({
+        from: { name: account.fromName, address: account.fromAddress },
+        to: { name: "", address: letter.to },
+        subject: oneLine(letter.subject, 250),
+        ...letterBody(letter),
+        xMailer: false,
+        // Tells holiday replies and mailing lists not to answer (RFC 3834).
+        headers: { "Auto-Submitted": "auto-generated" },
+      });
+      return null;
+    } catch (err) {
+      const { problem, code, status } = describe(err as SmtpError);
+      // The server's own words can repeat addresses, so only its codes are logged.
+      options.log?.info("An email wasn't accepted", { host: account.host, code, status });
+      return problem;
+    } finally {
+      transport.close();
+    }
+  };
+}
+
+type SmtpError = Error & { code?: string; responseCode?: number; command?: string };
+
+function describe(err: SmtpError): { problem: string; code: string; status: number } {
+  const code = err.code ?? "";
+  const status = err.responseCode ?? 0;
+  const said = () => {
+    if (code === "EAUTH")
+      return "The mail server didn't accept the user name and password. Many providers need an app password instead of your usual one";
+    if (/CERT|SIGNATURE|ALTNAME/.test(code) || /certificate/i.test(err.message))
+      return "The mail server's security certificate isn't valid";
+    if (code === "ETLS" || /STARTTLS/i.test(err.message))
+      return "The mail server doesn't offer an encrypted connection on this port. Try port 465";
+    if (code === "ETIMEDOUT") return "The mail server didn't answer in time. Check the port";
+    if (code === "EENVELOPE")
+      return status >= 400 && status < 500
+        ? "The mail server asked to try again later"
+        : "The mail server refused one of the addresses. Many only send from the address you signed up with";
+    if (status >= 500) return `The mail server refused the message (${status})`;
+    if (status >= 400) return `The mail server asked to try again later (${status})`;
+    return "The connection to the mail server failed. Check its name and port";
+  };
+  return { problem: said(), code, status };
+}
+
+export interface Mailer {
+  /** Send one message now. Returns why it didn't work, or null. */
+  send(letter: Letter): Promise<string | null>;
+  /** Send what's waiting for the owner, if it's time. */
+  flush(): Promise<void>;
+  stop(): void;
+}
+
+/** One message to the owner from everything waiting, so a busy hour is one email and not twenty. */
+export function ownerLetter(
+  to: string,
+  waiting: readonly OwnerMail[],
+  site: { name: string; url: string },
+): Letter {
+  const footer = `You get this because email is on for ${site.name}. Choose what it tells you under Settings → Email: ${site.url}/admin/email`;
+  const [only] = waiting;
+  if (only && waiting.length === 1)
+    return {
+      to,
+      subject: `${only.subject} (${site.name})`,
+      paragraphs: [only.text, footer],
+      link: { label: "Open it in your site", url: site.url + only.path },
+    };
+  return {
+    to,
+    subject: `${waiting.length} messages from ${site.name}`,
+    paragraphs: [...waiting.map((m) => `${m.subject}\n${m.text}\n${site.url}${m.path}`), footer],
+  };
+}
+
+export function startMail(options: {
+  broker: Broker;
+  secret: string;
+  siteUrl: () => string;
+  siteName: () => string;
+  log: Logger;
+  sender?: SendMail;
+}): Mailer {
+  const { broker, log } = options;
+  const post = options.sender ?? smtpSender({ log });
+  let stopped = false;
+  let busy: Promise<void> | undefined;
+
+  const send = async (letter: Letter) => {
+    const account = broker.mailAccount(options.secret);
+    if (!account) throw new ContentFlurryError("CF-MAIL002", {});
+    const problem = "password" in account ? await post(account, letter) : account.problem;
+    // A mistyped invite address isn't a fault with the site's email, and whoever sent it is told at once.
+    if (!stopped && (!problem || !("password" in account) || letter.to === account.notifyTo))
+      broker.recordMail(problem);
+    return problem;
+  };
+  const flushNow = async () => {
+    const waiting = broker.takeOwnerMail();
+    const account = waiting.length ? broker.mailAccount(options.secret) : null;
+    if (!account) return;
+    const problem =
+      "password" in account
+        ? await post(
+            account,
+            ownerLetter(account.notifyTo, waiting, {
+              name: oneLine(options.siteName(), 80),
+              url: options.siteUrl(),
+            }),
+          )
+        : account.problem;
+    // The database may be closed by now. They're taken again after the restart.
+    if (stopped) return;
+    broker.recordOwnerMail(
+      waiting.map((m) => m.id),
+      problem,
+    );
+    if (problem) log.warn("Couldn't email the owner; it's tried again later", { why: problem });
+  };
+  const flush = () => {
+    busy ??= flushNow()
+      .catch((err: unknown) => log.error("Sending email failed", errorFields(err)))
+      .finally(() => {
+        busy = undefined;
+      });
+    return busy;
+  };
+  const timer = setInterval(() => void flush(), everyMs).unref();
+  return {
+    send,
+    flush,
+    stop() {
+      stopped = true;
+      clearInterval(timer);
+    },
+  };
+}

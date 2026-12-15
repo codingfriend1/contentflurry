@@ -23,10 +23,13 @@ import {
   type EraseChoice,
   endedKeyDays,
   isContentFlurryError,
+  isMailAddress,
   keepDeliveryDays,
   keepErrorDays,
+  keepMailDays,
   keyIdPrefix,
   type Media,
+  mailTopics,
   makeMediaSizes,
   markdownToDoc,
   type Principal,
@@ -111,6 +114,13 @@ export interface AdminOptions {
     renderWithDesign?(path: string, data: Data): Promise<{ status: number; html?: string }>;
   };
   clock?: () => number;
+  /** Send an email now, through the account set up under Settings → Email. Without it, email isn't offered. */
+  sendMail?: (letter: {
+    to: string;
+    subject: string;
+    paragraphs: string[];
+    link?: { label: string; url: string };
+  }) => Promise<string | null>;
   /** Send what a webhook has waiting now, and wait for the answer (the test button). */
   sendWebhook?: (id: string) => Promise<void>;
   /**
@@ -156,6 +166,43 @@ export function createLoginLink(
   const link = `${siteUrl}/admin/login?n=${nonce}&t=${signedToken(secret, loginPurpose[by], nonce, now + loginMinutes * 60_000)}`;
   return next === "/admin" ? link : `${link}&next=${encodeURIComponent(next)}`;
 }
+
+// Where to send, checked against each provider's own help in December 2026. The hints follow the menu.
+const mailProviders = [
+  {
+    id: "gmail",
+    name: "Gmail or Google Workspace",
+    host: "smtp.gmail.com",
+    port: 587,
+    // Shown in groups of four, and pasted that way.
+    spaced: true,
+    hint: html`Google needs an <strong>app password</strong> here, not your usual one. Turn on 2-Step Verification, then <a href="https://myaccount.google.com/apppasswords" rel="noreferrer" target="_blank">make an app password</a> and paste it.`,
+  },
+  {
+    id: "icloud",
+    name: "iCloud Mail",
+    host: "smtp.mail.me.com",
+    port: 587,
+    spaced: false,
+    hint: html`Apple needs an <strong>app-specific password</strong> here, not your usual one. <a href="https://account.apple.com" rel="noreferrer" target="_blank">Make one on your Apple Account page</a>, under Sign-In and Security.`,
+  },
+  {
+    id: "fastmail",
+    name: "Fastmail",
+    host: "smtp.fastmail.com",
+    port: 465,
+    spaced: false,
+    hint: html`Fastmail needs an <strong>app password</strong> here, not your usual one. Make one in Fastmail's settings, under Privacy &amp; Security.`,
+  },
+  {
+    id: "hostinger",
+    name: "Hostinger Email",
+    host: "smtp.hostinger.com",
+    port: 465,
+    spaced: false,
+    hint: html`Use the mailbox's own password, not the one for your Hostinger account.`,
+  },
+];
 
 const loginPurpose = { owner: "login", agent: "login-agent" } as const;
 
@@ -389,6 +436,15 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           href: "/admin/singleton/site",
           blurb: "Name, description and other site-wide details.",
         },
+        ...(options.sendMail
+          ? [
+              {
+                label: "Email",
+                href: "/admin/email",
+                blurb: "Send invites, and hear when something needs you.",
+              },
+            ]
+          : []),
         {
           label: "Import from WordPress",
           href: "/admin/import",
@@ -903,6 +959,11 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           todo.push(
             html`<li><div><strong>The webhook ${w.name} has stopped.</strong> <span class="muted">${w.stopped === "maker" ? "Whoever set it up can't manage the site now." : "Its tool didn't answer."}</span></div><a class="button" href="/admin/webhooks/${w.id}">Check it</a></li>`,
           );
+      const mail = broker.mailSettings(p);
+      if (mail?.problem)
+        todo.push(
+          html`<li><div><strong>Email isn't going out.</strong> <span class="muted">${mail.problem}.</span></div><a class="button" href="/admin/email">Check it</a></li>`,
+        );
       const last = backupsOf(p)[0];
       const days = last
         ? (now() - Date.parse(last.createdAt)) / 86_400_000
@@ -2059,6 +2120,167 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     return c.redirect(`/admin/webhooks/${id}`);
   });
 
+  // ---- Email: the mail account the site sends through, and what it tells the owner.
+  const siteTitle = () => String(broker.query(me(), "site", { limit: 1 })[0]?.data.title ?? "");
+  const siteName = (c: Context) => siteTitle() || new URL(originOf(c)).host;
+  const mailOn = () => (options.sendMail && manages() ? broker.mailSettings(me()) : null);
+  const mailForm = (c: Context) => {
+    const m = broker.mailSettings(me());
+    const known = m && mailProviders.find((p) => p.host === m.host && p.port === m.port);
+    const chosen = m ? (known?.id ?? "other") : "";
+    const topics = m?.topics ?? (Object.keys(mailTopics) as string[]);
+    return html`<form method="post" action="/admin/email" class="access-form hook-form mail-form">${hidden(c)}
+      <div class="card"><h2>Your mail account</h2>
+        <p class="muted">Use an address you already have. Your site signs in to it to send, the way a mail app does.</p>
+        <label>Who is it with? <select name="provider" required>
+          <option value="" ${chosen ? "" : "selected"} disabled>Choose one</option>
+          ${mailProviders.map((p) => html`<option value="${p.id}" ${p.id === chosen ? "selected" : ""}>${p.name}</option>`)}
+          <option value="other" ${chosen === "other" ? "selected" : ""}>Another provider</option></select></label>
+        <div class="mail-other">
+          <p class="muted">Look for “SMTP” in your provider's help. Services made for sending, such as Postmark or Amazon SES, work too. Outlook.com and Hotmail don't let other apps sign in with a password, so they can't be used here.</p>
+          <label>Mail server <input name="host" maxlength="253" placeholder="smtp.example.com" autocomplete="off" spellcheck="false" value="${known ? "" : (m?.host ?? "")}" /></label>
+          <label>Port <input name="port" type="number" min="1" max="65535" value="${known ? 465 : (m?.port ?? 465)}" aria-describedby="mail-port" /></label>
+          <p class="muted" id="mail-port">465 or 587. The connection is always encrypted.</p>
+          <label>User name, if it isn't your address <input name="username" maxlength="254" autocomplete="off" spellcheck="false" value="${!known && m && m.username !== m.fromAddress ? m.username : ""}" /></label>
+        </div>
+        <label>Email address <input name="from" type="email" required maxlength="254" autocomplete="off" placeholder="you@example.com" value="${m?.fromAddress ?? ""}" /></label>
+        ${mailProviders.map((p) => html`<p class="mail-hint" data-for="${p.id}">${p.hint}</p>`)}
+        <label>Password <input name="password" type="password" ${m ? "" : "required"} maxlength="1000" autocomplete="new-password" aria-describedby="mail-password" /></label>
+        <p class="muted" id="mail-password">${m ? "Leave it empty to keep the one you saved. " : ""}It's stored locked, and never shown again.</p>
+        <label>Name people see <input name="name" maxlength="100" value="${m ? m.fromName : siteTitle()}" /></label>
+      </div>
+      <div class="card"><h2>Messages for you</h2>
+        <label>Where to send them <input name="to" type="email" maxlength="254" autocomplete="off" placeholder="The same address" value="${m && m.notifyTo !== m.fromAddress ? m.notifyTo : ""}" /></label>
+        <fieldset class="checks described"><legend>Tell me when</legend>
+          ${Object.entries(mailTopics).map(
+            ([id, t]) =>
+              html`<label class="check"><input type="checkbox" name="topic" value="${id}" ${topics.includes(id) ? "checked" : ""} /> <span><strong>${t.label}</strong> <span class="muted">${t.help}</span></span></label>`,
+          )}
+        </fieldset>
+        <p class="muted">If a lot happens at once, you get one email about all of it.</p>
+      </div>
+      <div class="actions"><button class="primary">Save and send a test</button><a class="button quiet" href="/admin/email">Cancel</a></div></form>`;
+  };
+
+  const testMail = (c: Context, to: string) =>
+    options.sendMail?.({
+      to,
+      subject: `Email works on ${siteName(c)}`,
+      paragraphs: [
+        `This is a test from ${siteName(c)}. Your site can now email invites, and tell you when something needs you.`,
+      ],
+      link: { label: "Open your site's admin", url: `${originOf(c)}/admin` },
+    });
+
+  app.get("/admin/email", (c) => {
+    if (!options.sendMail) return c.notFound();
+    try {
+      const m = broker.mailSettings(me());
+      if (!m)
+        return page(
+          c,
+          "Email",
+          html`<div class="page-head"><div><h1>Email</h1>
+            <p class="lede">Your site doesn't send email yet. Everything else works without it.</p></div></div>
+            <section class="card"><h2>What it adds</h2>
+              <ul><li>Invites and sign-in links can go straight to the person, instead of you copying the link.</li>
+              <li>You hear when a draft is waiting, a plugin has a message, someone gets access, or something stops working.</li></ul>
+              <p class="muted">It sends through a mail account you already have. ContentFlurry never sees your mail, and messages have no tracking. <a href="https://contentflurry.com/guides/email">Read the guide to email</a></p>
+              <div class="actions"><a class="button primary" href="/admin/email/edit">Set up email</a></div></section>`,
+        );
+      const tested = c.req.query("tested") !== undefined;
+      const topics = Object.entries(mailTopics).filter(([id]) => m.topics.some((t) => t === id));
+      return page(
+        c,
+        "Email",
+        html`<div class="page-head"><div><h1>Email ${m.problem ? html`<span class="badge low">Not working</span>` : ""}</h1>
+          <p class="lede">Your site sends as ${m.fromName ? `${m.fromName}, ` : ""}${m.fromAddress}.</p></div>
+          <form method="post" action="/admin/email/test">${hidden(c)}<button>Send a test</button></form></div>
+        ${
+          m.problem
+            ? html`<section class="card error" role="alert"><h2>The last message didn't go out</h2><p>${m.problem}.</p>
+                <p class="muted">What's waiting for you is tried again for ${keepMailDays} days.</p>
+                <div class="actions"><a class="button primary" href="/admin/email/edit">Change the settings</a></div></section>`
+            : tested
+              ? html`<section class="card" role="status"><h2>We sent a test to ${m.notifyTo}</h2><p>Check that it arrived. If it isn't there in a few minutes, look in your spam folder, and mark it as not spam.</p></section>`
+              : ""
+        }
+        <section class="card"><div class="card-head"><h2>How it's set up</h2><a class="button" href="/admin/email/edit">Change</a></div>
+          <dl class="facts mail-facts"><dt>Mail server</dt><dd>${m.host}</dd>
+            <dt>Last sent</dt><dd>${m.sentAt ? localTime(m.sentAt) : "Nothing yet"}</dd>
+            <dt>Messages for you go to</dt><dd>${m.notifyTo}</dd>
+            <dt>You hear when</dt><dd>${topics.length ? html`<ul>${topics.map(([, t]) => html`<li>${t.label}</li>`)}</ul>` : "Never. Nothing is ticked."}</dd></dl></section>
+        <section class="card"><h2>Turn it off</h2>
+          <p class="muted">Deletes the saved account and anything waiting to be sent. You can still copy invite links yourself.</p>
+          <div class="actions">${button(c, "/admin/email/off", "Turn email off", "danger", "Turn email off? The saved mail account is deleted from your site.")}</div></section>`,
+      );
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+
+  // Confirming comes before the form, so a password that's been typed is never sent back to the browser.
+  const editMail = (c: Context) => {
+    if (!options.sendMail) return c.notFound();
+    try {
+      broker.mayChangeMail(me());
+      const m = broker.mailSettings(me());
+      return page(
+        c,
+        "Set up email",
+        html`<p class="crumb"><a href="/admin/email">← Email</a></p>
+          <div class="page-head"><div><h1>${m ? "Change email" : "Set up email"}</h1></div></div>
+          ${mailForm(c)}`,
+      );
+    } catch (err) {
+      return fail(c, err);
+    }
+  };
+  app.get("/admin/email/edit", editMail);
+  app.post("/admin/email/edit", editMail);
+
+  app.post("/admin/email", async (c) => {
+    if (!options.sendMail) return c.notFound();
+    const body = formData(c);
+    const text = (name: string) => (typeof body[name] === "string" ? (body[name] as string) : "");
+    const known = mailProviders.find((p) => p.id === text("provider"));
+    try {
+      broker.saveMail(me(), secret, {
+        host: known?.host ?? text("host"),
+        port: known?.port ?? Number(text("port")),
+        username: known ? "" : text("username"),
+        password: known?.spaced ? text("password").replace(/\s+/g, "") : text("password"),
+        fromAddress: text("from"),
+        fromName: text("name"),
+        notifyTo: text("to"),
+        topics: listOf(body.topic),
+      });
+      await testMail(c, broker.mailSettings(me())?.notifyTo ?? "");
+      return c.redirect("/admin/email?tested", 303);
+    } catch (err) {
+      if (isContentFlurryError(err) && err.code === "CF-AUTH008")
+        return confirmFirst(c, err, "/admin/email/edit");
+      return fail(c, err);
+    }
+  });
+
+  app.post("/admin/email/:action", async (c) => {
+    if (!options.sendMail) return c.notFound();
+    try {
+      const m = broker.mailSettings(me());
+      if (!m) return c.redirect("/admin/email", 303);
+      if (c.req.param("action") === "off") {
+        broker.removeMail(me());
+        return c.redirect("/admin/email", 303);
+      }
+      if (c.req.param("action") !== "test") return c.notFound();
+      await testMail(c, m.notifyTo);
+      return c.redirect("/admin/email?tested", 303);
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+
   // ---- Plugins: the owner sees each permission in plain words and approves exactly that list.
   const versionList = (
     c: Context,
@@ -2772,6 +2994,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       text
         .replace("{sessionDays}", String(sessionDays))
         .replace("{endedKeyDays}", String(endedKeyDays))
+        .replace("{mailDays}", String(keepMailDays))
         .replace("{activityDays}", String(broker.keepActivityDays));
     return page(
       c,
@@ -4449,10 +4672,44 @@ ${accessPreview("What everyone in it can do", { roles: editing?.roles ?? [] })}
     return c.redirect("/admin/review", 303);
   });
 
+  // The address is used for this one message and not kept.
+  interface Mailed {
+    to: string;
+    problem: string | null;
+  }
+  const mailTo = (body: Record<string, unknown>) => {
+    const to = typeof body.email === "string" && mailOn() ? body.email.trim() : "";
+    if (to && !isMailAddress(to)) throw new ContentFlurryError("CF-MAIL003", {});
+    return to;
+  };
+  const mailLink = async (c: Context, to: string, token: string, existing: boolean) => {
+    if (!to || !options.sendMail) return undefined;
+    const site = siteName(c);
+    const problem = await options.sendMail({
+      to,
+      subject: existing ? `Sign in to ${site}` : `You're invited to work on ${site}`,
+      paragraphs: [
+        existing
+          ? `${me().name} made you a new link to sign in to ${site}. Once you're in, add a passkey so you won't need a link next time.`
+          : `${me().name} invited you to work on ${site}. The link shows what you'll be able to do before you join.`,
+        "It works once, within 7 days. Don't forward it: whoever opens it first gets in. If you weren't expecting this, you can ignore it.",
+      ],
+      link: {
+        label: existing ? "Sign in" : "See the invite",
+        url: `${originOf(c)}/admin/invite/${token}`,
+      },
+    });
+    return { to, problem };
+  };
   // A new link is shown in the response to the form, never in an address, so it isn't kept in the
   // browser's history.
-  const freshLink = (c: Context, token: string, name: string) =>
-    html`<section class="card fresh-link"><h2>Send this link to ${name}</h2>
+  const freshLink = (c: Context, token: string, name: string, mailed?: Mailed) =>
+    mailed && mailed.problem === null
+      ? html`<section class="card fresh-link" role="status"><h2>We emailed the link to ${mailed.to}</h2>
+      <p>If it doesn't arrive in a few minutes, ask them to look in their spam folder, or send it yourself:</p>
+      <p class="copy-row"><input readonly class="mono" value="${originOf(c)}/admin/invite/${token}" aria-label="Copy this link to send it yourself" /><button type="button" data-copy hidden>Copy link</button></p>
+      <p class="muted">The link isn't shown again. It works once, within 7 days. We didn't keep the address.</p></section>`
+      : html`<section class="card fresh-link">${mailed ? html`<p class="warning" role="alert"><strong>The email didn't go out.</strong> ${mailed.problem}. The link below still works.</p>` : ""}<h2>Send this link to ${name}</h2>
       <p class="copy-row"><input readonly class="mono" value="${originOf(c)}/admin/invite/${token}" aria-label="Copy this link and send it" /><button type="button" class="primary" data-copy hidden>Copy link</button></p>
       <p class="muted">Copy this link now: it isn't shown again. It works once, within 7 days. Send it by a private message, not in public.</p></section>`;
   const badgesOf = (p: ReturnType<typeof broker.people>[number]) =>
@@ -4523,15 +4780,20 @@ ${accessPreview("What everyone in it can do", { roles: editing?.roles ?? [] })}
         "Invite someone",
         html`<p class="crumb"><a href="/admin/people">← People</a></p>
         <div class="page-head"><div><h1>Invite someone</h1>
-          <p class="lede">You get a link to send them. Nothing is emailed.</p></div></div>
+          <p class="lede">${mailOn() ? "We can email them a link, or you can send it yourself." : "You get a link to send them. Nothing is emailed."}</p></div></div>
         <form method="post" action="/admin/people/invite" class="access-form with-preview" data-access-form><div class="card">
             ${hidden(c)}
             <label>Who is it for? <input name="name" required maxlength="100" placeholder="A username, name or email" /></label>
+            ${
+              mailOn()
+                ? html`<label class="spaced">Email the link to <input name="email" type="email" maxlength="254" autocomplete="off" placeholder="Leave empty to send it yourself" aria-describedby="invite-email" /></label><p class="muted" id="invite-email">Used for this one message and not kept.</p>`
+                : ""
+            }
             ${accessFields(start)}
             ${endField(null)}
 </div>
 ${accessPreview("What they'll be able to do", start)}
-<div class="actions"><button class="primary">Make invite link</button><a class="button quiet" href="/admin/people">Cancel</a></div>
+<div class="actions"><button class="primary">${mailOn() ? "Invite" : "Make invite link"}</button><a class="button quiet" href="/admin/people">Cancel</a></div>
 </form>`,
       );
     } catch (err) {
@@ -4541,7 +4803,7 @@ ${accessPreview("What they'll be able to do", start)}
 
   app.get("/admin/people/:id", (c) => personPage(c, c.req.param("id")));
   // Everything about one person: what they can do, how they sign in, and stopping them.
-  function personPage(c: Context, id: string, fresh?: string) {
+  function personPage(c: Context, id: string, fresh?: string, mailed?: Mailed) {
     try {
       const person = broker.accessReview(me()).people.find((p) => p.id === id);
       if (!person) return c.notFound();
@@ -4565,7 +4827,7 @@ ${accessPreview("What they'll be able to do", start)}
         c,
         person.name,
         html`<p class="crumb"><a href="/admin/people">← People</a></p>
-        ${fresh ? freshLink(c, fresh, person.name) : ""}
+        ${fresh ? freshLink(c, fresh, person.name, mailed) : ""}
         <div class="page-head person-head"><span class="avatar big" aria-hidden="true">${initials(person.name)}</span>
           <div class="grow"><h1>${person.name}${self ? " (you)" : ""}</h1>
             <p class="lede">${badgesOf(person)} ${lastSeen(person.lastActiveAt)}</p></div></div>
@@ -4599,7 +4861,12 @@ ${accessPreview("What they'll be able to do", start)}
               : html`<div class="row-actions">
                   ${self ? "" : button(c, `/admin/people/${id}/link`, "New sign-in link")}
                   ${person.sessions.length ? button(c, `/admin/people/${id}/signout`, "Sign out everywhere") : ""}</div>
-                ${self ? "" : html`<p class="muted">If they lost their passkey, make sure it's really them before you send a new link.</p>`}`
+                ${
+                  self || !mailOn()
+                    ? ""
+                    : html`<form method="post" action="/admin/people/${id}/link" class="mail-link">${hidden(c)}<label>Or email them a new link <input name="email" type="email" required maxlength="254" autocomplete="off" placeholder="Their email address" value="${isMailAddress(person.name) ? person.name : ""}" /></label><button>Email it</button></form>`
+                }
+                ${self ? "" : html`<p class="muted">If they lost their passkey, make sure it's really them before you send a new link${mailOn() ? ", and that the address is theirs. It isn't kept" : ""}.</p>`}`
           }
         </section>
         ${
@@ -4625,20 +4892,22 @@ ${accessPreview("What they'll be able to do", start)}
     }
   }
 
-  app.post("/admin/people/invite", (c) => {
+  app.post("/admin/people/invite", async (c) => {
     const body = formData(c);
     try {
+      const to = mailTo(body);
       const token = broker.createInvite(me(), {
         name: typeof body.name === "string" ? body.name : "",
         ...accessFrom(body),
       });
       const name = typeof body.name === "string" ? body.name.trim() : "them";
+      const mailed = await mailLink(c, to, token, false);
       return page(
         c,
         "Invite ready",
         html`<p class="crumb"><a href="/admin/people">← People</a></p>
-          <h1>Invite ready</h1>
-          ${freshLink(c, token, name)}
+          <h1>${mailed && !mailed.problem ? "Invite sent" : "Invite ready"}</h1>
+          ${freshLink(c, token, name, mailed)}
           <p class="muted">${name} appears under People once they open it.</p>
           <div class="row-actions"><a class="button" href="/admin/people/invite">Invite someone else</a><a class="button quiet" href="/admin/people">Done</a></div>`,
       );
@@ -4720,7 +4989,7 @@ ${accessPreview("What they'll be able to do", start)}
     }
   });
 
-  app.post("/admin/people/:id/:action", (c) => {
+  app.post("/admin/people/:id/:action", async (c) => {
     const id = c.req.param("id");
     const body = formData(c);
     try {
@@ -4730,8 +4999,9 @@ ${accessPreview("What they'll be able to do", start)}
           break;
         case "link": {
           const person = broker.people(me()).find((p) => p.id === id);
+          const to = mailTo(body);
           const token = broker.createInvite(me(), { name: person?.name ?? "", principalId: id });
-          return personPage(c, id, token);
+          return personPage(c, id, token, await mailLink(c, to, token, true));
         }
         case "signout":
           broker.signOutEverywhere(me(), id);

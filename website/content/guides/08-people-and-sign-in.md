@@ -10,7 +10,7 @@ People sign in with a passkey: Face ID, Touch ID, Windows Hello, a phone or a se
 
 ## Inviting someone
 
-Go to **People**, choose **Invite someone**, type something that identifies them (a name, username or email; nothing is checked or sent) and pick a role. As you pick, the page shows what they'll be able to do. Copy the one-time link and send it to them however you like. It works once, for 7 days. When they open it, they add a passkey and they're in.
+Go to **People**, choose **Invite someone**, type something that identifies them (a name, username or email; nothing is checked) and pick a role. As you pick, the page shows what they'll be able to do. Copy the one-time link and send it to them however you like, or have your site [email it](/guides/email). It works once, for 7 days. When they open it, they add a passkey and they're in.
 
 ### One page for each person
 
@@ -117,7 +117,7 @@ Two things are left to you: their name where someone typed it into a page, such 
 
 ## Lost passkey
 
-- **Someone else:** once you've checked it's really them, an owner or admin opens their entry in **People** and makes a new sign-in link. They add a new passkey and remove the lost one.
+- **Someone else:** once you've checked it's really them, an owner or admin opens their entry in **People** and makes a new sign-in link, or emails them one. They add a new passkey and remove the lost one.
 - **You, the owner:** run `npx contentflurry setup-link` in the site's folder, on the computer that runs it.
 
 There's no public sign-up page, so nobody can claim your site by finding it first.

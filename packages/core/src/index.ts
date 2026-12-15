@@ -75,6 +75,17 @@ export {
   uuidv7,
 } from "./data/broker.ts";
 export { openDatabase } from "./data/database.ts";
+export {
+  isMailAddress,
+  keepMailDays,
+  type MailAccount,
+  type MailSettings,
+  type MailTopic,
+  mailTopics,
+  type NewMailSettings,
+  type OwnerMail,
+  oneLine,
+} from "./data/mail.ts";
 export type { BuiltInRole, Decision, Permission, Principal, Role } from "./data/permissions.ts";
 export {
   agentDefaults,

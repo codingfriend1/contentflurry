@@ -428,7 +428,14 @@ export class PluginHost {
         };
         this.outbox.unshift(message);
         this.outbox.length = Math.min(this.outbox.length, 100);
-        this.log?.info("Plugin emailed the owner", { plugin: p.name, subject: message.subject });
+        const queued = this.broker.mailFromPlugin(p, message.subject, message.text);
+        // Not the subject: a plugin may put someone's details in it.
+        this.log?.info(
+          queued ? "A plugin has a message for the owner" : "A plugin's message wasn't emailed",
+          {
+            plugin: p.name,
+          },
+        );
         return null;
       }
       case "log":
