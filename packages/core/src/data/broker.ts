@@ -2682,6 +2682,8 @@ export class Broker {
     const action = `save this ${row.type}`;
     const { read } = this.fieldsOf(p, row);
     const rules = this.rulesFor(p, row);
+    // Two rules mean "or", so a change may leave one as long as another opens the same field.
+    const then = this.rulesFor(p, row, { data: after });
     const opening = (field: string) => rules.filter((r) => covers(r.edit, field));
     const label = (field: string) => `“${this.types[row.type]?.fields[field]?.label ?? field}”`;
     // Refused even when nothing changed, or sending guesses would reveal what a hidden field holds.
@@ -2691,7 +2693,7 @@ export class Broker {
       const open = opening(field);
       if (!open.length)
         this.refuse(p, row.type, action, covers(read, field) ? `your role can't change ${label(field)}` : "it changes a field your role doesn't open");
-      if (!open.some((r) => meets(r.where, after, this.types[row.type])))
+      if (!then.some((r) => covers(r.edit, field)))
         this.refuse(p, row.type, action, `changing ${label(field)} would take it outside what your role covers`);
     }
   }

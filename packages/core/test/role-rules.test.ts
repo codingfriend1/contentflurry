@@ -217,6 +217,17 @@ describe("only when", () => {
     expect(broker.get(p, book().id, { draft: true }).data).not.toHaveProperty("notes");
   });
 
+  it("reads two rules as or, so an item can move between them but not out of both", () => {
+    const when = (stage: string, edit: string[]) =>
+      rule({ where: [{ field: "stage", op: "is", value: stage }], edit });
+    const p = holder([when("idea", ["stage", "price"]), when("ready", ["stage"])]);
+    const moved = edit(p, book(), { stage: "ready" });
+    expect(moved.data.stage).toBe("ready");
+    expect(() => edit(p, moved, { stage: null })).toThrow(limited);
+    // The second rule doesn't open the price, so the two can't change together.
+    expect(() => edit(p, book(), { stage: "ready", price: 9 })).toThrow(limited);
+  });
+
   it("applies to new items", () => {
     const p = holder([{ ...ideas, reach: "own" }]);
     expect(() => broker.createDraft(p, "book", { title: "A", stage: "ready" })).toThrow(limited);
