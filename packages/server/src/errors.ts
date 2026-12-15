@@ -15,6 +15,7 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};
 
 /** Whether the caller wants data (a script or an API client) rather than a page. */
 export function wantsJson(c: Context): boolean {
+  if (/^\/api\//.test(new URL(c.req.url).pathname)) return true;
   const accept = c.req.header("accept") ?? "";
   return /json/.test(accept) && !/text\/html/.test(accept);
 }
@@ -131,9 +132,14 @@ export function developerPage(c: Context, err: unknown): Response {
  * is logged in full under a reference and answered with only that reference, never its message or
  * stack, so nothing about the server leaks.
  */
-export function handleErrors(app: Hono, log: Logger, showErrors = false): void {
+export function handleErrors(
+  app: Hono,
+  log: Logger,
+  showErrors = false,
+  problemOf?: (c: Context, err: unknown) => Problem | undefined,
+): void {
   app.onError((err, c) => {
-    if (isContentFlurryError(err)) return sendProblem(c, toProblem(err));
+    if (isContentFlurryError(err)) return sendProblem(c, problemOf?.(c, err) ?? toProblem(err));
     const reference = newReference();
     log.error("Unexpected error", {
       event: "http.error",

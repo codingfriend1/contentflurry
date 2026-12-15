@@ -86,6 +86,10 @@ To let someone pick categories or tags that aren't published yet, set those kind
 
 To give a broad choice as well, such as writing their own posts and also changing the tags on everyone's, open **Combine a choice above with something selective**. Access only adds up. Someone who can already write all posts isn't limited by a selective choice.
 
+### Outside tools
+
+Another app or script can read and write content with a key of its own. Make one under **People → Outside tools**. It stays inside the roles you choose, and can never do more than you can. See [the web API](/guides/web-api).
+
 ### New kinds of content
 
 When your site gets a new kind of content, such as books, only you and admins can work with it at first. Claude can't either. Your Home page asks you to choose: **the usual roles**, or **only roles I choose**, and whether Claude can draft them. Change your mind any time under **People → Roles**. This is about working with the content; anything published can be seen by everyone who can see your site.

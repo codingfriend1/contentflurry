@@ -78,6 +78,8 @@ const setupRule = (form: HTMLFormElement) => {
 export const setupAccess = () => {
   for (const form of document.querySelectorAll<HTMLFormElement>("form[data-access-form]"))
     previewOn(form, "/admin/people/preview", ["role", "group"]);
+  for (const form of document.querySelectorAll<HTMLFormElement>("form[data-key-form]"))
+    previewOn(form, "/admin/keys/preview", ["role", "publish"]);
   for (const form of document.querySelectorAll<HTMLFormElement>("form[data-rule-form]")) {
     previewOn(form, "/admin/roles/some/preview");
     setupRule(form);

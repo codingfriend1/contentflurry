@@ -20,8 +20,10 @@ import {
   designCss,
   docToMarkdown,
   type EraseChoice,
+  endedKeyDays,
   isContentFlurryError,
   keepErrorDays,
+  keyIdPrefix,
   type Media,
   makeMediaSizes,
   markdownToDoc,
@@ -351,6 +353,11 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           label: "Claude",
           href: "/admin/claude",
           blurb: "What Claude can work with, and stopping it.",
+        },
+        {
+          label: "Outside tools",
+          href: "/admin/keys",
+          blurb: "Keys that let other apps and scripts read and write content.",
         },
         {
           label: "Check access",
@@ -1745,6 +1752,129 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     return c.redirect("/admin/claude");
   });
 
+  // ---- Keys for outside tools. The same steps as inviting a person: name it, choose roles, see
+  // what that adds up to, and get something to hand over once.
+  const keyDays = [
+    ["30", "30 days"],
+    ["90", "90 days"],
+    ["365", "One year"],
+  ] as const;
+  const keyPreview = (choice: { roles: readonly Role[]; publish: boolean }) =>
+    html`<div data-access-preview aria-live="polite">${accessTable(broker.apiKeySummary(me(), choice), "this key")}</div>`;
+  const keyChoice = (body: Record<string, unknown>) => ({
+    roles: listOf(body.role) as Role[],
+    publish: body.publish === "yes",
+  });
+
+  const keysPage = (c: Context, made?: { token: string; name: string }) => {
+    const keys = broker.apiKeys(me());
+    return page(
+      c,
+      "Outside tools",
+      html`${
+        made
+          ? html`<section class="card fresh-link"><h2>Copy the key for ${made.name}</h2>
+            <p class="copy-row"><input readonly class="mono" value="${made.token}" aria-label="The key for ${made.name}" autocomplete="off" /><button type="button" class="primary" data-copy hidden>Copy key</button></p>
+            <p class="muted">This is the only time it's shown. Paste it into the tool now. Anyone who has it can do what the key allows, so treat it like a password.</p></section>`
+          : ""
+      }
+      <div class="page-head"><div><h1>Outside tools</h1>
+        <p class="lede">A key lets another app or script read and write content here, such as a form that files new posts. Each key has its own limits and an end date.</p></div>
+        <a class="button primary" href="/admin/keys/new">Make a key</a></div>
+      ${
+        keys.length
+          ? html`<section class="card"><ul class="rows key-rows">${keys.map(
+              (
+                k,
+              ) => html`<li><div class="grow"><strong>${k.name}</strong> ${k.roles.map((r) => html`<span class="badge">${roleName(r)}</span> `)}${k.publish ? html`<span class="badge">Can publish</span> ` : ""}${k.stopped ? html`<span class="badge low">${k.stopped === "ended" ? "Ended" : "Stopped"}</span>` : ""}
+                <p class="muted">${k.stopped === "maker" ? `${who(k.madeBy.id)} made it and can't sign in now, so it doesn't work.` : `${k.stopped ? "Ended" : "Ends"} ${shortDate(k.expiresAt).replace("Today", "today")}. ${k.lastUsedAt ? `Last used ${shortDate(k.lastUsedAt).replace("Today", "today")}.` : "Not used yet."} Made by ${k.madeBy.id === me().id ? "you" : k.madeBy.name}.`} The key ends in <span class="mono">${k.hint}</span>.</p></div>
+                <form method="post" action="/admin/keys/${k.id}/end" data-confirm="${`End the key for ${k.name}? The tool using it stops working straight away.`}">${hidden(c)}<button aria-label="End the key for ${k.name}">End key</button></form></li>`,
+            )}</ul></section>`
+          : html`<section class="card empty"><p><strong>No tools are connected.</strong> Only your team and Claude can change content.</p></section>`
+      }
+      <section class="card"><h2>Using a key</h2>
+        <p>The tool sends its key with every request. To check that one works:</p>
+        <pre><code>curl -H "Authorization: Bearer YOUR_KEY" ${originOf(c)}/api/v1/me</code></pre>
+        <p class="muted"><a href="https://contentflurry.com/guides/web-api">Read the guide to the web API</a></p></section>`,
+    );
+  };
+
+  app.get("/admin/keys", (c) => {
+    try {
+      return keysPage(c);
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+
+  app.get("/admin/keys/new", (c) => {
+    try {
+      const start = { roles: ["contributor"] as Role[], publish: false };
+      const roles = [
+        ...(["editor", "author", "contributor", "viewer"] as Role[]),
+        ...broker.customRoles(me()).map((r) => r.id),
+      ];
+      return page(
+        c,
+        "Make a key",
+        html`<p class="crumb"><a href="/admin/keys">← Outside tools</a></p>
+        <div class="page-head"><div><h1>Make a key</h1>
+          <p class="lede">Use one key for each tool, so you can end one without stopping the rest.</p></div></div>
+        <form method="post" action="/admin/keys" class="access-form with-preview" data-key-form><div class="card">
+            ${hidden(c)}
+            <label>Which tool is it for? <input name="name" required maxlength="60" placeholder="Sign-up form" /></label>
+            <fieldset class="checks described choices"><legend>What it can work with</legend>
+              ${roles.map((r) => html`<label class="check"><input type="checkbox" name="role" value="${r}" ${start.roles.includes(r) ? "checked" : ""} /> <span><strong>${roleName(r)}</strong> <span class="muted">${roleHelpOf(r)}</span></span></label>`)}
+              <p class="muted">Whatever its roles say, a key never deletes, and it publishes only if you allow that below. “Their own” means things this key made. To open only some items or fields, <a href="/admin/roles?new">make a role for it</a>.</p>
+            </fieldset>
+            <fieldset class="checks described"><legend>Publishing</legend>
+              <label class="check"><input type="checkbox" name="publish" value="yes" /> <span><strong>Let it publish without asking</strong> <span class="muted">Off, what it writes waits as a draft for someone to look at. On, it publishes where its roles allow.</span></span></label>
+            </fieldset>
+            <label>Ends after <select name="days">${keyDays.map(([v, l]) => html`<option value="${v}">${l}</option>`)}</select></label>
+            <p class="muted">Every key ends, so a forgotten one can't stay open. You can make a new one at any time.</p>
+</div>
+<aside class="card can-preview"><h2>What this key can do</h2>${keyPreview(start)}<p class="muted">It can never do more than you can, and it stops if you lose your access.</p></aside>
+<div class="actions"><button class="primary">Make key</button><a class="button quiet" href="/admin/keys">Cancel</a></div>
+</form>`,
+      );
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+
+  app.post("/admin/keys/preview", (c) => {
+    try {
+      return c.html(keyPreview(keyChoice(formData(c))), 200, { "Cache-Control": "no-store" });
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+
+  app.post("/admin/keys", (c) => {
+    const body = formData(c);
+    const name = String(body.name ?? "").trim();
+    try {
+      const token = broker.createApiKey(me(), {
+        name,
+        ...keyChoice(body),
+        days: Number(body.days),
+      });
+      c.header("Cache-Control", "no-store");
+      return keysPage(c, { token, name });
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+
+  app.post("/admin/keys/:id/end", (c) => {
+    try {
+      broker.endApiKey(me(), c.req.param("id"));
+    } catch (err) {
+      return fail(c, err);
+    }
+    return c.redirect("/admin/keys");
+  });
+
   // ---- Plugins: the owner sees each permission in plain words and approves exactly that list.
   const versionList = (
     c: Context,
@@ -2457,6 +2587,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     const kept = (text: string) =>
       text
         .replace("{sessionDays}", String(sessionDays))
+        .replace("{endedKeyDays}", String(endedKeyDays))
         .replace("{activityDays}", String(broker.keepActivityDays));
     return page(
       c,
@@ -3052,11 +3183,11 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   };
 
   // Kinds of content that work the same way share a row, so most people's access is one or two rows.
-  const accessTable = (s: AccessSummary): Html => {
+  const accessTable = (s: AccessSummary, who = "they"): Html => {
     if (s.everything)
       return html`<p class="can-all"><strong>Everything.</strong> All content, and also people, plugins, design, settings and backups.</p>`;
     if (!s.roles.length)
-      return html`<p class="can-all"><strong>Nothing yet.</strong> They need a role first.</p>`;
+      return html`<p class="can-all"><strong>Nothing yet.</strong> ${who === "they" ? "They need" : "It needs"} a role first.</p>`;
     // Where only a "some" rule opens a step, the table says so rather than "No".
     const reachOf = (t: (typeof s.types)[number], verb: (typeof verbs)[number][0]): Reach =>
       t[verb] === "none" && t.rules.some((r) => ruleAllows(r, verb)) ? "some" : t[verb];
@@ -3767,6 +3898,18 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   const accessReason = (a: AccessCheck, check: AccessCheck["can"][number]): string => {
     const items = plural(a.item.type).toLowerCase();
     const agent = a.who.kind === "agent";
+    if (a.who.key) {
+      if (check.allowed) return "This key's roles allow it, and so do its maker's.";
+      if (check.verb === "delete") return "Keys can never delete anything.";
+      if (check.verb === "share") return "Only people can share.";
+      if (check.limit === "paused") return "This key has ended.";
+      if (check.limit === "person") return "The person who made it can't do this either.";
+      if (check.limit) return "It's outside the roles chosen for this key.";
+      if (check.asks) return "This asks for a passkey, so only a person can do it.";
+      return check.verb === "publish"
+        ? "This key wasn't allowed to publish."
+        : `This key can't do this with ${items}.`;
+    }
     if (agent) {
       if (check.allowed) return "Nothing on the Claude page stops this.";
       if (check.verb === "delete") return "Claude can never delete anything.";
@@ -3852,7 +3995,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
               <input type="hidden" name="item" value="${itemId}" /><input type="hidden" name="q" value="${q}" />
               <label>Who <select name="who" data-autosubmit>
                 <option value="">Choose a person, group or role</option>
-                <optgroup label="People">${people.map((p) => html`<option value="person:${p.id}" ${who === `person:${p.id}` ? "selected" : ""}>${p.kind === "agent" ? "Claude" : p.name}${p.roles.length ? ` (${p.roles.map(roleName).join(", ")})` : ""}</option>`)}</optgroup>
+                <optgroup label="People">${people.map((p) => html`<option value="person:${p.id}" ${who === `person:${p.id}` ? "selected" : ""}>${p.kind === "agent" ? (p.id.startsWith(keyIdPrefix) ? `${p.name} (outside tool)` : "Claude") : p.name}${p.roles.length ? ` (${p.roles.map(roleName).join(", ")})` : ""}</option>`)}</optgroup>
                 ${groups.length ? html`<optgroup label="Anyone in the group">${groups.map((g) => html`<option value="group:${g.id}" ${who === `group:${g.id}` ? "selected" : ""}>${g.name}</option>`)}</optgroup>` : ""}
                 <optgroup label="Anyone with the role">${roles.map((r) => html`<option value="role:${r}" ${who === `role:${r}` ? "selected" : ""}>${roleName(r)}</option>`)}</optgroup>
               </select></label>
@@ -4440,7 +4583,7 @@ ${accessPreview("What they'll be able to do", start)}
   // The name to show for whoever did something: "You" is whoever is looking, not always the owner.
   function who(id: string): string {
     if (id === me().id) return "You";
-    if (id.startsWith("agent:")) return "Claude";
+    if (id.startsWith("agent:") && !id.startsWith(keyIdPrefix)) return "Claude";
     if (id.startsWith("system:")) return "ContentFlurry";
     return broker.authorName(me(), id);
   }

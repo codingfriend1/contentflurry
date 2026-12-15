@@ -1,0 +1,257 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { createLogger, type NewApiKey, type Principal, readEnv } from "@contentflurry/core";
+import { beforeEach, describe, expect, it } from "vitest";
+import { apiLimits } from "../src/api.ts";
+import { createSite, type Site } from "../src/index.ts";
+
+const fixture = fileURLToPath(new URL("../../testing/fixtures/basic-site", import.meta.url));
+const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", role: "owner" };
+
+let site: Site;
+let lines: string[];
+const open = async (env: Record<string, string> = {}) => {
+  lines = [];
+  site = await createSite(
+    fixture,
+    readEnv({ CONTENTFLURRY_DATA_DIR: mkdtempSync(join(tmpdir(), "cf-api-")), ...env }),
+    createLogger({ sink: (line) => lines.push(line) }),
+  );
+  site.broker.principal(owner);
+};
+beforeEach(() => open());
+
+const key = (input: Partial<NewApiKey> = {}) =>
+  site.broker.createApiKey(owner, { name: "Form", roles: ["editor"], days: 30, ...input });
+const call = (
+  token: string | null,
+  path: string,
+  init: { method?: string; body?: unknown; headers?: Record<string, string>; origin?: string } = {},
+) =>
+  site.app.request(`${init.origin ?? "http://localhost"}/api/v1${path}`, {
+    method: init.method ?? (init.body === undefined ? "GET" : "POST"),
+    headers: {
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(init.body === undefined ? {} : { "Content-Type": "application/json" }),
+      ...init.headers,
+    },
+    ...(init.body === undefined
+      ? {}
+      : { body: typeof init.body === "string" ? init.body : JSON.stringify(init.body) }),
+  });
+const post = (slug: string, publish = false) => {
+  const doc = site.broker.createDraft(owner, "post", { title: slug, slug });
+  return publish ? site.broker.publish(owner, doc.id) : doc;
+};
+
+describe("the way in", () => {
+  it("needs a key that works, and says so in a form tools can read", async () => {
+    for (const [token, problem] of [
+      [null, "Bearer"],
+      ["cfk_wrong", 'Bearer error="invalid_token"'],
+    ] as const) {
+      const res = await call(token, "/me");
+      expect(res.status).toBe(401);
+      expect(res.headers.get("www-authenticate")).toBe(problem);
+      expect(res.headers.get("content-type")).toBe("application/problem+json");
+      expect(await res.json()).toMatchObject({ code: "CF-API003" });
+    }
+    // Only a key that was sent and refused is worth a line.
+    const noted = site.broker.activity(owner).entries.filter((e) => e.action === "request.key");
+    expect(noted).toHaveLength(1);
+  });
+
+  it("ignores cookies, so a signed-in browser can't be used to reach it", async () => {
+    const session = site.broker.startSession(owner.id);
+    const res = await call(null, "/me", { headers: { cookie: `cf_session=${session}` } });
+    expect(res.status).toBe(401);
+  });
+
+  it("lets no other website read it, and is never kept by a cache", async () => {
+    const res = await call(key(), "/me", { headers: { origin: "https://evil.example" } });
+    expect(res.headers.get("access-control-allow-origin")).toBeNull();
+    expect(res.headers.get("cache-control")).toBe("no-store");
+  });
+
+  it("doesn't take a key in the address, and keeps it out of the log", async () => {
+    const token = key();
+    expect((await call(null, `/me?access_token=${token}`)).status).toBe(401);
+    expect((await call(token, "/me")).status).toBe(200);
+    expect(lines.join("\n")).not.toContain(token);
+  });
+
+  it("refuses a key sent without https, except on this computer", async () => {
+    const token = key();
+    const at = (origin: string, headers = {}) => call(token, "/me", { origin, headers });
+    expect((await at("http://site.example")).status).toBe(403);
+    expect((await at("https://site.example")).status).toBe(200);
+    expect((await at("http://site.example", { "x-forwarded-proto": "https" })).status).toBe(200);
+    expect((await at("https://site.example", { "x-forwarded-proto": "http" })).status).toBe(403);
+    await open({ CONTENTFLURRY_PUBLIC_URL: "https://site.example" });
+    expect((await call(key(), "/me", { origin: "http://site.example" })).status).toBe(200);
+  });
+
+  it("slows down someone trying keys, and a tool that asks too often", async () => {
+    const from = { headers: { "x-forwarded-for": "203.0.113.9", "x-forwarded-proto": "https" } };
+    for (let i = 0; i < apiLimits.wrongKeys; i++) await call(`cfk_${i}`, "/me", from);
+    const res = await call("cfk_more", "/me", from);
+    expect(res.status).toBe(429);
+    expect(res.headers.get("retry-after")).toBe("60");
+    const token = key();
+    for (let i = 0; i < apiLimits.perKey; i++) await call(token, "/me");
+    expect((await call(token, "/me")).status).toBe(429);
+    expect((await call(key(), "/me")).status).toBe(200);
+  });
+
+  it("stops as soon as the key is ended", async () => {
+    const token = key();
+    const [made] = site.broker.apiKeys(owner);
+    site.broker.endApiKey(owner, made?.id as string);
+    expect((await call(token, "/me")).status).toBe(401);
+  });
+});
+
+describe("reading", () => {
+  it("says what the key can do, and what content looks like", async () => {
+    const me = await (await call(key({ roles: ["contributor"] }), "/me")).json();
+    expect(me.name).toBe("Form");
+    expect(me.content.find((x: { type: string }) => x.type === "post")).toEqual({
+      type: "post",
+      drafts: true,
+      create: true,
+      write: true,
+      publish: false,
+    });
+    const { types } = await (await call(key(), "/types")).json();
+    const names = types.map((t: { type: string }) => t.type);
+    expect(names).toContain("post");
+    // The site's settings and design aren't content.
+    expect(names).not.toContain("site");
+    expect(names).not.toContain("design");
+    const body = types
+      .find((t: { type: string }) => t.type === "post")
+      .fields.find((f: { name: string }) => f.name === "body");
+    expect(body).toMatchObject({ kind: "richText", format: "markdown" });
+  });
+
+  it("gives what's live unless drafts are asked for, and doesn't mention waiting changes", async () => {
+    const live = post("live", true);
+    post("secret");
+    site.broker.updateDraft(owner, live.id, { title: "Next" }, { baseVersionId: live.versionId });
+    const viewer = key({ roles: ["author"] });
+    const list = await (await call(viewer, "/content/post")).json();
+    expect(list.items).toHaveLength(1);
+    expect(list.items[0]).toMatchObject({ status: "published", fields: { title: "live" } });
+    expect(list.items[0].createdBy).toBeUndefined();
+    // An author sees only drafts that are theirs, and this key made none.
+    expect((await (await call(viewer, "/content/post?version=draft")).json()).items).toEqual([]);
+    expect((await call(viewer, `/content/post/${live.id}?version=draft`)).status).toBe(403);
+    expect((await (await call(key(), "/content/post?version=draft")).json()).items).toHaveLength(2);
+  });
+
+  it("goes through a long list in steps, without skipping or repeating", async () => {
+    const all = Array.from({ length: 5 }, (_, i) => post(`p${i}`, true).id);
+    // Ids are in order to the millisecond, so let one pass before anything new is made.
+    const made = Date.now();
+    while (Date.now() === made);
+    const token = key();
+    const seen: string[] = [];
+    let after = "";
+    for (let step = 0; step < 3; step++) {
+      const res = await (await call(token, `/content/post?limit=2&after=${after}`)).json();
+      seen.push(...res.items.map((x: { id: string }) => x.id));
+      // Something new in between doesn't move the rest along.
+      post(`new${step}`, true);
+      after = res.next;
+    }
+    expect(after).toBeNull();
+    expect(seen).toEqual(all.sort().reverse());
+  });
+
+  it("filters by a field, and refuses what it doesn't understand", async () => {
+    post("one", true);
+    post("two", true);
+    const token = key();
+    const res = await (await call(token, "/content/post?filter[slug]=two")).json();
+    expect(res.items.map((x: { fields: { slug: string } }) => x.fields.slug)).toEqual(["two"]);
+    for (const bad of ["limit=0", "limit=x", "version=old", "filter[excerpt]=x", "filter[nope]=x"])
+      expect((await call(token, `/content/post?${bad}`)).status, bad).toBe(400);
+    for (const gone of ["/content/design", "/content/nope", "/nope", "/content/post/nope"])
+      expect((await call(token, gone)).status, gone).toBe(404);
+    const page = site.broker.createDraft(owner, "page", { title: "A", slug: "a" });
+    expect((await call(token, `/content/post/${page.id}?version=draft`)).status).toBe(404);
+  });
+});
+
+describe("writing", () => {
+  it("makes a draft from Markdown that waits for a person", async () => {
+    const token = key();
+    const res = await call(token, "/content/post", {
+      body: { fields: { title: "Hello", slug: "hello", body: "Some **bold** text" } },
+    });
+    expect(res.status).toBe(201);
+    const made = await res.json();
+    expect(res.headers.get("etag")).toBe(`"${made.version}"`);
+    expect(made).toMatchObject({ status: "draft", fields: { title: "Hello" } });
+    expect(made.fields.body).toContain("**bold**");
+    expect((await call(token, `/content/post/${made.id}`)).status).toBe(404);
+    const refused = await call(token, `/content/post/${made.id}/publish`, {
+      method: "POST",
+      headers: { "If-Match": `"${made.version}"` },
+    });
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).toMatchObject({ code: "CF-API002" });
+  });
+
+  it("changes only what's sent, and never over a newer version", async () => {
+    const token = key({ publish: true });
+    const doc = post("hello");
+    const change = (body: unknown, version?: string) =>
+      call(token, `/content/post/${doc.id}`, {
+        method: "PATCH",
+        body,
+        headers: version ? { "If-Match": `"${version}"` } : {},
+      });
+    expect((await change({ fields: { title: "A" } })).status).toBe(428);
+    const res = await change({ fields: { title: "A" } }, doc.versionId);
+    expect(res.status).toBe(200);
+    const next = await res.json();
+    expect(next.fields).toMatchObject({ title: "A", slug: "hello" });
+    expect((await change({ fields: { title: "B" } }, doc.versionId)).status).toBe(412);
+
+    const publish = (version: string) =>
+      call(token, `/content/post/${doc.id}/publish`, {
+        method: "POST",
+        headers: { "If-Match": `"${version}"` },
+      });
+    expect((await publish(doc.versionId)).status).toBe(412);
+    expect((await publish(next.version)).status).toBe(200);
+    expect((await call(token, `/content/post/${doc.id}`)).status).toBe(200);
+  });
+
+  it("refuses a body it can't use, and raw HTML in formatted text", async () => {
+    const token = key();
+    const html = {
+      type: "doc",
+      content: [{ type: "legacyHtml", attrs: { sanitizedHtml: "<b>x</b>" } }],
+    };
+    for (const body of ["{", "[]", { title: "x" }, { fields: [] }, { fields: { body: html } }])
+      expect((await call(token, "/content/post", { body })).status).toBe(400);
+    const form = { headers: { "Content-Type": "text/plain" } };
+    expect((await call(token, "/content/post", { body: "{}", ...form })).status).toBe(400);
+    expect(
+      (await call(token, "/content/post", { body: { fields: { title: 5, nope: 1 } } })).status,
+    ).toBe(422);
+    const big = { fields: { title: "x".repeat(apiLimits.bodyBytes) } };
+    expect((await call(token, "/content/post", { body: big })).status).toBe(413);
+  });
+
+  it("has no way to delete", async () => {
+    const doc = post("keep", true);
+    const res = await call(key({ publish: true }), `/content/post/${doc.id}`, { method: "DELETE" });
+    expect(res.status).toBe(404);
+    expect(site.broker.get(owner, doc.id).id).toBe(doc.id);
+  });
+});

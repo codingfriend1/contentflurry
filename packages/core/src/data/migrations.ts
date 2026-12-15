@@ -295,4 +295,18 @@ export const migrations: readonly string[] = [
   ALTER TABLE principals ADD COLUMN ends_at TEXT;
   ALTER TABLE invites ADD COLUMN access_ends_at TEXT;
   `,
+  // Keys for outside tools. Each is an agent with its own way in: only the key's hash is kept, with
+  // who made it, because it can never do more than they can.
+  `
+  CREATE TABLE api_keys (
+    id TEXT PRIMARY KEY,
+    principal_id TEXT NOT NULL UNIQUE,
+    hint TEXT NOT NULL,
+    made_by TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    last_used_at TEXT
+  );
+  CREATE INDEX api_keys_made_by ON api_keys (made_by);
+  `,
 ];

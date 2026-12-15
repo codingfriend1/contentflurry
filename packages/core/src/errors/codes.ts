@@ -75,6 +75,30 @@ export const errorCodes = {
       "{principal} can't {action}: this site asks for a passkey first, so a person has to do it.",
     fix: "Leave it as a draft and ask someone with the right role to finish it in the admin.",
   },
+  "CF-API001": {
+    message: "The key “{name}” can't be made: {reason}.",
+    fix: "Correct it and try again on the Outside tools page.",
+  },
+  "CF-API002": {
+    message: "The key “{principal}” can't {action}: {reason}.",
+    fix: "Someone who manages the site can make a key that allows more, in the admin under People and then Outside tools.",
+  },
+  "CF-API003": {
+    message: "This request needs a key that works. The one sent is missing, unknown or has ended.",
+    fix: "Send `Authorization: Bearer <key>`. The owner or an admin makes keys in the admin, under People and then Outside tools.",
+  },
+  "CF-API004": {
+    message: "Keys only work over a secure (https) address, so nobody on the way can copy them.",
+    fix: "Use the site's https address. If it already is, set CONTENTFLURRY_PUBLIC_URL to that address on the server.",
+  },
+  "CF-API005": {
+    message: "Say which version you're changing, in an `If-Match` header.",
+    fix: "Read the item with `?version=draft` and send back its `ETag`. That way you can't overwrite someone else's change.",
+  },
+  "CF-API006": {
+    message: "The request can't be read: {reason}.",
+    fix: 'Send `Content-Type: application/json` and a JSON object such as `{"fields": {"title": "Hello"}}`.',
+  },
   "CF-AUTH002": {
     message: "This link has expired or was already used.",
     fix: "Ask the site owner for a new link.",

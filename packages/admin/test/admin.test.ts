@@ -1174,6 +1174,45 @@ describe("seeing what someone can do", () => {
     expect(await said({ op_tags: "oneOf" })).toContain("Tags is one of …");
   });
 
+  it("makes a key for an outside tool, shows it once, and ends it", async () => {
+    expect((await get("/admin/keys")).text).toContain("No tools are connected");
+    const form = (await get("/admin/keys/new")).text;
+    for (const role of ["admin", "owner"])
+      expect(form).not.toContain(`name="role" value="${role}"`);
+
+    const preview = async (fields: Record<string, string>) =>
+      (await post("/admin/keys/preview", { role: "editor", ...fields })).text();
+    const no = /data-label="Publish"><span class="reach none"/;
+    expect(await preview({})).toMatch(no);
+    expect(await preview({ publish: "yes" })).not.toMatch(no);
+
+    const made = await post("/admin/keys", {
+      name: "Sign-up form",
+      role: "contributor",
+      days: "30",
+    });
+    expect(made.headers.get("cache-control")).toBe("no-store");
+    const token = /value="(cfk_[\w-]+)"/.exec(await made.text())?.[1] as string;
+    const key = broker.keyPrincipal(token) as Principal;
+    const list = (await get("/admin/keys")).text;
+    expect(list).toContain("Sign-up form");
+    expect(list).not.toContain(token);
+
+    // Its work shows under its own name, not as Claude's.
+    const doc = broker.createDraft(key, "post", { title: "From a form", slug: "from-a-form" });
+    expect((await get(`/admin/access?who=person:${key.id}&item=${doc.id}`)).text).toContain(
+      "Keys can never delete anything.",
+    );
+    expect((await get("/admin/activity")).text).toContain("Sign-up form");
+
+    expect((await post("/admin/keys", { name: "X", role: "admin", days: "30" })).status).not.toBe(
+      200,
+    );
+    await post(`/admin/keys/${key.id}/end`, {});
+    expect(broker.keyPrincipal(token)).toBeNull();
+    expect((await get("/admin/keys")).text).toContain("No tools are connected");
+  });
+
   it("shows what the ticked roles add up to, only to people who manage people", async () => {
     const all = await (await post("/admin/people/preview", { role: "editor" })).text();
     expect(all).toContain("All content");
