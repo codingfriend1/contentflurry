@@ -135,6 +135,10 @@ export const errorCodes = {
     message: "The proposed theme doesn't work: {reason}",
     fix: "Fix the problem and propose it again. Nothing was changed on the site.",
   },
+  "CF-THM004": {
+    message: "There's no theme called “{theme}” to switch to.",
+    fix: "Pick one of the themes listed on the Theme page.",
+  },
 } as const satisfies Record<string, { message: string; fix: string }>;
 
 export type ErrorCode = keyof typeof errorCodes;

@@ -81,6 +81,11 @@ type Html = ReturnType<typeof html>;
 export interface ThemePreviews {
   preview(p: Principal, id: string, path: string): Promise<{ status: number; html?: string }>;
   css(p: Principal, id: string): string;
+  /** Themes to switch to from the admin: the site's original and the ones ContentFlurry ships. */
+  gallery?(p: Principal): { id: string; name: string; blurb: string; inUse: boolean }[];
+  switchTo?(p: Principal, id: string): Promise<void>;
+  previewEntry?(p: Principal, id: string, path: string): Promise<{ status: number; html?: string }>;
+  entryCss?(p: Principal, id: string): string;
 }
 
 // Theme output shown in the admin: same limits as the public site, and it can't submit forms.
@@ -1363,30 +1368,103 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   app.get("/admin/theme", (c) => {
     const versions = broker.themeVersions(me());
     const live = versions.find((v) => v.status === "active");
+    const gallery = options.themes?.gallery?.(me()) ?? [];
+    const custom = Boolean(live) && !gallery.some((t) => t.inUse);
+    const edits = versions.filter((v) => !v.note.startsWith("Switched to "));
     return page(
       c,
       "Theme",
-      html`<h1>Theme</h1>
-        <p class="muted">When Claude changes your theme's code, each change is kept here as a version. Nothing changes on your site until you switch to it, and you can switch back at any time.</p>
+      html`<div class="page-head"><div><h1>Theme</h1>
+          <p class="lede">How your whole site looks. Switching keeps all your content, and you can switch back at any time.</p></div></div>
+        ${
+          gallery.length
+            ? html`<ul class="theme-gallery">
+              ${gallery.map(
+                (t) => html`<li class="card theme-card ${t.inUse ? "in-use" : ""}">
+                  <a class="theme-shot" href="/admin/theme/gallery/${t.id}/preview" target="_blank" rel="noopener" aria-label="Preview ${t.name} on your site">
+                    <iframe src="/admin/theme/gallery/${t.id}/preview" title="${t.name} on your home page" loading="lazy" tabindex="-1" aria-hidden="true"></iframe>
+                  </a>
+                  <div class="theme-info">
+                    <h2>${t.name} ${t.inUse ? html`<span class="badge published">In use</span>` : ""}</h2>
+                    <p class="muted">${t.blurb}</p>
+                    <div class="actions">
+                      <a class="button" href="/admin/theme/gallery/${t.id}/preview" target="_blank" rel="noopener">Preview</a>
+                      ${t.inUse ? "" : html`<form method="post" action="/admin/theme/gallery/${t.id}" class="inline" data-confirm="Switch your site to ${t.name}? Your posts, pages and settings stay as they are, and you can switch back at any time." data-confirm-action="Use ${t.name}">${hidden(c)}<button class="primary">Use this theme</button></form>`}
+                    </div>
+                  </div>
+                </li>`,
+              )}
+            </ul>`
+            : ""
+        }
+        ${custom ? html`<p class="notice">Your site is using a version of its theme that Claude changed: ${live?.note}.</p>` : ""}
         <section class="card">
-          <h2>In use: ${live ? live.note : "your original theme"}</h2>
-          ${live ? button(c, "/admin/theme/original", "Go back to the original theme") : html`<p class="muted">From the theme folder named in contentflurry.config.ts.</p>`}
-        </section>
-        ${versions.length ? "" : html`<section class="card"><p>No versions yet. Ask Claude to change something about how your site looks.</p></section>`}
-        ${versions.map(
-          (v) => html`<section class="card">
-            <h2>${v.note} ${v.status === "active" ? html`<span class="badge">In use</span>` : v.status === "proposed" ? html`<span class="badge">New</span>` : ""}</h2>
-            <p class="muted">${who(v.createdBy)} · ${when(v.createdAt)}</p>
-            <p><a href="/admin/theme/${v.id}/preview" target="_blank" rel="noopener">Preview the home page</a></p>
-            ${v.status === "active" ? "" : button(c, `/admin/theme/${v.id}`, "Use this version", "primary")}
-          </section>`,
-        )}`,
+          <h2>Changes from Claude</h2>
+          <p class="muted">When Claude changes your theme's code, each change is kept here as a version. Nothing changes on your site until you switch to it.</p>
+          ${
+            edits.length
+              ? html`<ul class="list">${edits.map(
+                  (v) => html`<li>
+                    <div class="grow"><strong>${v.note}</strong> ${v.status === "active" ? html`<span class="badge published">In use</span>` : v.status === "proposed" ? html`<span class="badge scheduled">New</span>` : ""}
+                    <br /><span class="muted">${who(v.createdBy)} · ${when(v.createdAt)}</span></div>
+                    <a class="button" href="/admin/theme/${v.id}/preview" target="_blank" rel="noopener">Preview</a>
+                    ${v.status === "active" ? "" : button(c, `/admin/theme/${v.id}`, "Use this version", "primary")}
+                  </li>`,
+                )}</ul>`
+              : html`<p>None yet. Ask Claude to change something about how your site looks.</p>`
+          }
+        </section>`,
+      200,
+      true,
     );
+  });
+
+  app.post("/admin/theme/gallery/:id", async (c) => {
+    if (!options.themes?.switchTo) return c.notFound();
+    try {
+      await options.themes.switchTo(me(), c.req.param("id"));
+    } catch (err) {
+      return fail(c, err);
+    }
+    return c.redirect("/admin/theme?done=theme");
+  });
+
+  app.get("/admin/theme/gallery/:id/preview", async (c) => {
+    if (!options.themes?.previewEntry) return c.notFound();
+    const id = c.req.param("id");
+    const path = c.req.query("path") ?? "/";
+    let result: { status: number; html?: string };
+    try {
+      result = await options.themes.previewEntry(me(), id, path.startsWith("/") ? path : "/");
+    } catch (err) {
+      return fail(c, err);
+    }
+    const body = (result.html ?? "").replaceAll(
+      'href="/_theme/styles.css"',
+      `href="/admin/theme/gallery/${encodeURIComponent(id)}/styles.css"`,
+    );
+    return c.html(body, result.status as 200, {
+      "Content-Security-Policy": previewCsp,
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+    });
+  });
+
+  app.get("/admin/theme/gallery/:id/styles.css", (c) => {
+    if (!options.themes?.entryCss) return c.notFound();
+    try {
+      return c.body(options.themes.entryCss(me(), c.req.param("id")), 200, {
+        "Content-Type": "text/css; charset=utf-8",
+        "Cache-Control": "no-store",
+      });
+    } catch {
+      return c.notFound();
+    }
   });
 
   app.post("/admin/theme/original", (c) => {
     broker.useTheme(me(), null);
-    return c.redirect("/admin/theme");
+    return c.redirect("/admin/theme?done=theme");
   });
 
   app.post("/admin/theme/:id", (c) => {

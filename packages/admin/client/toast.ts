@@ -14,6 +14,7 @@ const messages: Record<string, string> = {
   role: "Role changed",
   removed: "Removed",
   backup: "Backup made",
+  theme: "Theme switched",
 };
 
 export const toast = (text: string, kind: "ok" | "error" = "ok") => {

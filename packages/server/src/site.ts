@@ -53,6 +53,22 @@ export const publicHeaders: Record<string, string> = {
   "Referrer-Policy": "strict-origin-when-cross-origin",
 };
 
+// Themes that ship with ContentFlurry, offered on the admin's Theme page.
+const builtInThemes = [
+  {
+    id: "editorial",
+    pkg: "@contentflurry/theme-editorial",
+    name: "Editorial",
+    blurb: "A magazine-style front page with a featured story, serif headings and roomy articles.",
+  },
+  {
+    id: "starter",
+    pkg: "@contentflurry/theme-starter",
+    name: "Starter",
+    blurb: "A plain, fast layout: a list of posts and simple pages. A good base to build on.",
+  },
+];
+
 export function themeDir(siteDir: string, theme: string): string {
   if (theme.startsWith(".") || theme.startsWith("/")) return resolve(siteDir, theme);
   return dirname(require.resolve(`${theme}/package.json`));
@@ -119,7 +135,12 @@ export async function createSite(
   const plugins = new PluginHost({ broker, plugins: loaded, log });
   const pluginVersions = new SitePlugins({ broker, host: plugins, folders: loaded, log });
   await pluginVersions.start();
-  const themes = new SiteThemes({ broker, folder: themeDir(siteDir, config.theme), log });
+  const themes = new SiteThemes({
+    broker,
+    folder: themeDir(siteDir, config.theme),
+    log,
+    gallery: builtInThemes.map((t) => ({ ...t, folder: themeDir(siteDir, t.pkg) })),
+  });
   const renderer = new Renderer({
     broker,
     theme: themes.live(),

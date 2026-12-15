@@ -563,5 +563,17 @@ main:has(.design-grid) { max-width:none; }
   .design-grid > .design-preview { position:static; max-height:none; }
   .design-grid .design-preview iframe { height:70vh; }
 }
+/* Theme gallery: each theme drawn small, live, on your own home page. */
+.theme-gallery { list-style:none; margin:0 0 1.25rem; padding:0; display:grid; grid-template-columns:repeat(auto-fill, minmax(19rem, 1fr)); gap:1.1rem; }
+.theme-card { padding:0; margin:0; overflow:hidden; display:flex; flex-direction:column; transition:transform .18s var(--ease), box-shadow .18s; }
+.theme-card:hover { transform:translateY(-2px); box-shadow:var(--shadow-lg); }
+.theme-card.in-use { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent), var(--shadow); }
+.theme-shot { display:block; position:relative; aspect-ratio:16 / 10; overflow:hidden; background:var(--soft); border-bottom:1px solid var(--line); }
+.theme-shot iframe { position:absolute; top:0; left:0; width:400%; height:400%; border:0; transform:scale(.25); transform-origin:0 0; pointer-events:none; background:#fff; }
+.theme-info { padding:1rem 1.15rem 1.15rem; display:flex; flex-direction:column; gap:.4rem; flex:1; }
+.theme-info h2 { margin:0; display:flex; align-items:center; gap:.5rem; }
+.theme-info p { margin:0 0 .4rem; }
+.theme-info .actions { margin-top:auto; }
+.grow { flex:1; min-width:0; }
 .notice { border:1px solid color-mix(in srgb, var(--accent) 25%, transparent); }
 `;

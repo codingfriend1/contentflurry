@@ -2,7 +2,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createLoginLink } from "@contentflurry/admin";
+import { createLoginLink, ownerPrincipal } from "@contentflurry/admin";
 import { createLogger, readEnv } from "@contentflurry/core";
 import { describe, expect, it } from "vitest";
 import { createSite } from "../src/index.ts";
@@ -89,5 +89,34 @@ describe("theme versions", () => {
       /CF-THM001|can't be part/,
     );
     expect(broker.themeVersions(agent)).toEqual([]);
+  });
+
+  it("switches to a theme that ships with ContentFlurry from the admin, and back", async () => {
+    const { app, themes, cookie, post } = await site();
+    const gallery = themes.gallery(ownerPrincipal);
+    expect(gallery.map((t) => t.name)).toEqual(["Starter", "Editorial"]);
+    expect(gallery[0]?.inUse).toBe(true);
+
+    const page = await (await app.request("/admin/theme", { headers: { cookie } })).text();
+    expect(page).toContain("Use this theme");
+    expect(page).toContain('src="/admin/theme/gallery/editorial/preview"');
+    const preview = await app.request("/admin/theme/gallery/editorial/preview", {
+      headers: { cookie },
+    });
+    expect(preview.status).toBe(200);
+    expect(preview.headers.get("content-security-policy")).toContain("form-action 'none'");
+
+    // Claude can look but not switch.
+    await expect(themes.switchTo(agent, "editorial")).rejects.toThrow(/not allowed/);
+
+    const res = await post("/admin/theme/gallery/editorial");
+    expect(res.headers.get("location")).toBe("/admin/theme?done=theme");
+    const after = await (await app.request("/admin/theme", { headers: { cookie } })).text();
+    expect(after).toMatch(/Editorial <span class="badge published">In use/);
+
+    expect((await post("/admin/theme/gallery/nope")).status).toBe(400);
+    await post("/admin/theme/original");
+    const back = await (await app.request("/admin/theme", { headers: { cookie } })).text();
+    expect(back).toMatch(/Starter <span class="badge published">In use/);
   });
 });
