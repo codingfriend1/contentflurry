@@ -349,7 +349,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       <input type="checkbox" id="nav-toggle" class="nav-toggle" aria-label="Menu" />
       <label for="nav-toggle" class="hamburger" aria-hidden="true"><span class="burger"></span></label>
       <label for="nav-toggle" class="nav-backdrop" aria-hidden="true"></label>
-      <button type="button" class="palette-open" data-palette hidden aria-label="Search (Command K)"><svg viewBox="0 0 24 24" class="icon" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>Search</span><kbd>⌘K</kbd></button>
+      <button type="button" class="palette-open" data-palette hidden aria-keyshortcuts="Meta+K Control+K"><svg viewBox="0 0 24 24" class="icon" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>Search</span><kbd aria-hidden="true">⌘K</kbd></button>
       <nav aria-label="Admin">
         ${areas().map(
           (a) =>
@@ -1991,7 +1991,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
                         <td class="title"><strong>${item.title || "(untitled)"}</strong>${item.wasLive ? html` <span class="muted">Was live</span>` : ""}</td>
                         <td class="kind">${singular(item.type)}</td><td>${localTime(item.deletedAt)}</td><td>${left(item.goesAt)}</td>
                         <td class="trash-do"><button name="restore" value="${item.id}" aria-label="Restore ${item.title || "(untitled)"}">Restore</button>
-                          <button class="danger" name="forever" value="${item.id}" aria-label="Delete ${item.title || "(untitled)"} forever">Delete forever</button></td></tr>`,
+                          <button class="danger" name="forever" value="${item.id}" aria-label="Delete forever: ${item.title || "(untitled)"}">Delete forever</button></td></tr>`,
                     )}</tbody>
                   </table>
                   <div class="bulk"><span>With selected</span>
@@ -2218,7 +2218,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
                 k,
               ) => html`<li><div class="grow"><strong>${k.name}</strong> ${k.roles.map((r) => html`<span class="badge">${roleName(r)}</span> `)}${k.publish ? html`<span class="badge">Can publish</span> ` : ""}${k.stopped ? html`<span class="badge low">${k.stopped === "ended" ? "Ended" : "Stopped"}</span>` : ""}
                 <p class="muted">${k.stopped === "maker" ? `${who(k.madeBy.id)} made it and can't sign in now, so it doesn't work.` : `${k.stopped ? "Ended" : "Ends"} ${shortDate(k.expiresAt).replace("Today", "today")}. ${k.lastUsedAt ? `Last used ${shortDate(k.lastUsedAt).replace("Today", "today")}.` : "Not used yet."} Made by ${k.madeBy.id === me().id ? "you" : k.madeBy.name}.`} The key ends in <span class="mono">${k.hint}</span>.</p></div>
-                <form method="post" action="/admin/keys/${k.id}/end" data-confirm="${`End the key for ${k.name}? The tool using it stops working straight away.`}">${hidden(c)}<button aria-label="End the key for ${k.name}">End key</button></form></li>`,
+                <form method="post" action="/admin/keys/${k.id}/end" data-confirm="${`End the key for ${k.name}? The tool using it stops working straight away.`}">${hidden(c)}<button aria-label="End key: ${k.name}">End key</button></form></li>`,
             )}</ul></section>`
           : html`<section class="card empty"><p><strong>No keys.</strong> Only your team and Claude can change content.</p></section>`
       }
@@ -2236,7 +2236,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       }
       <section class="card"><h2>Using a key</h2>
         <p>The tool sends its key with every request. To check that one works:</p>
-        <pre><code>curl -H "Authorization: Bearer YOUR_KEY" ${originOf(c)}/api/v1/me</code></pre>
+        <pre tabindex="0"><code>curl -H "Authorization: Bearer YOUR_KEY" ${originOf(c)}/api/v1/me</code></pre>
         <p class="muted"><a href="https://contentflurry.com/guides/web-api">Read the guide to the web API</a></p></section>`,
     );
   };
@@ -2667,7 +2667,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       `Plugin ${version.name}`,
       html`<h1>${version.name}: ${version.note}</h1>
         <p class="muted">${who(version.createdBy)} · ${when(version.createdAt)} · <a href="/admin/plugins">Back to Plugins</a></p>
-        ${Object.entries(version.files).map(([path, text]) => html`<section class="card"><h2><code>${path}</code></h2><pre><code>${text}</code></pre></section>`)}`,
+        ${Object.entries(version.files).map(([path, text]) => html`<section class="card"><h2><code>${path}</code></h2><pre tabindex="0"><code>${text}</code></pre></section>`)}`,
     );
   });
 

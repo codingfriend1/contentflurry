@@ -42,7 +42,10 @@ pnpm dev
 pnpm typecheck
 pnpm lint
 pnpm test
+pnpm test:e2e
 ```
+
+The last one uses a real site in Chrome, which needs to be installed, and checks that every page is accessible.
 
 ## Before you start
 

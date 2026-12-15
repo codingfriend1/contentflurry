@@ -1,7 +1,14 @@
 {
   "name": "@contentflurry/cli",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "releases": [
+    {
+      "version": "0.4.1",
+      "changes": [
+        "Clearer status labels, and better support for screen readers, voice control and keyboards in the admin.",
+        "Long names and email addresses stay inside the page on a phone."
+      ]
+    },
     {
       "version": "0.4.0",
       "changes": [
