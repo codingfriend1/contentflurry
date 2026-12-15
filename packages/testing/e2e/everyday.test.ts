@@ -366,6 +366,29 @@ describe("a rule put together by hand", () => {
   });
 });
 
+describe("a richer rule", () => {
+  it("counts, looks at the author, and takes either", async () => {
+    await fill(s);
+    const page = await (await s.signedIn()).newPage();
+    await page.goto("/admin/rules/own?type=post");
+    const add = page.getByLabel("Add something it must have");
+    await add.selectOption("Tags");
+    await page.getByLabel("Tags", { exact: true }).first().selectOption("atLeast");
+    await page.getByLabel("Tags: how many").first().fill("2");
+    await add.selectOption("Author: Bio");
+    await page.getByLabel("One of these is enough").check();
+    const said = "Posts: “Tags” must have at least 2 or “Author”'s “Bio” must be filled in.";
+    await page.getByText(said).waitFor();
+    await shot(page, "richer-rule");
+    await page.getByRole("button", { name: "Save and turn on" }).click();
+    await page.getByRole("link", { name: `Change: ${said}` }).click();
+    expect(await page.getByLabel("Tags: how many").first().inputValue()).toBe("2");
+    expect(await page.getByLabel("One of these is enough").isChecked()).toBe(true);
+    const { broker } = s.site;
+    for (const r of broker.ownRules(s.owner)) if (r.on) broker.setOwnRule(s.owner, r.id, "deleted");
+  });
+});
+
 describe("rules a plugin suggests", () => {
   it("are offered, turned on, filled in or turned down", async () => {
     await fill(s);

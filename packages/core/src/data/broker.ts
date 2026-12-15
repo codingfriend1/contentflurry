@@ -4129,10 +4129,9 @@ export class Broker {
   }
 
   private unmetIn(type: string, data: Data): UnmetRule[] {
-    const def = this.typeDef(type);
     const own = this.savedRules()
       .filter((r) => r.type === type && r.on && !r.broken)
-      .flatMap((r) => ownRuleFixes(r, data, def, this.liveName))
+      .flatMap((r) => ownRuleFixes(r, data, { types: this.types, nameOf: this.liveName, live: this.liveData }))
       .map((fix) => ({ rule: "own" as const, fix }));
     return [...unmetRules(this, { type, data }, this.publishRules()[type] ?? [], this.siteUrl), ...own];
   }
@@ -4146,6 +4145,14 @@ export class Broker {
       .prepare("SELECT v.data FROM documents d JOIN versions v ON v.id = d.published_version_id WHERE d.id = ? AND d.type = ? AND d.audience = 'everyone' AND d.deleted_at IS NULL")
       .get(id, type) as { data: string } | undefined;
     return row && oneLine(textOf((JSON.parse(row.data) as Data)[this.titleOf(type)]), 80);
+  };
+
+  /** Only for checking a rule; what's in it is never shown. */
+  private readonly liveData = (type: string, id: string): Data | undefined => {
+    const row = this.db
+      .prepare("SELECT v.data FROM documents d JOIN versions v ON v.id = d.published_version_id WHERE d.id = ? AND d.type = ? AND d.deleted_at IS NULL")
+      .get(id, type) as { data: string } | undefined;
+    return row && (JSON.parse(row.data) as Data);
   };
 
   private ruleIdeas: () => { plugin: string; name: string; rule: OwnRule }[] = () => [];
@@ -4244,7 +4251,7 @@ export class Broker {
     if (reason) throw new ContentFlurryError("CF-DOC013", { reason });
     this.require(p, `content:write:${rule.type}`, `suggest a rule for every ${rule.type}`);
     const clean = cleanRule(rule);
-    const says = ruleSentence(clean, this.typeDef(rule.type), this.liveName);
+    const says = ruleSentence(clean, { types: this.types, nameOf: this.liveName });
     const now = this.savedRules();
     const same = now.find((r) => JSON.stringify(cleanRule(r)) === JSON.stringify(clean));
     if (same) return { id: same.id, says, state: same.waiting ? "waiting" : same.on ? "on" : "off" };

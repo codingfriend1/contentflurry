@@ -145,14 +145,22 @@ export interface SuggestedRule {
   type: string;
   when?: RuleCondition[];
   must: RuleCondition[];
+  /** One of `must` is enough. */
+  any?: boolean;
 }
 
-/** Leave out `value` for the owner to fill in. */
+/**
+ * Leave out `value` for the owner to fill in. `field` can be one of an item this one points to, such
+ * as `author.bio`. `than` is another field of the same item. In `looks`, `#` is a digit, `@` a letter
+ * and `*` anything.
+ */
 export type RuleCondition = { field: string } & (
   | { op: "filled" | "empty" }
   | { op: "is"; value?: string | number | boolean }
   | { op: "oneOf"; value?: (string | number)[] }
-  | { op: "more" | "less" | "shorter" | "longer"; value?: number }
+  | { op: "more" | "less" | "shorter" | "longer" | "atLeast" | "atMost"; value?: number }
+  | { op: "contains" | "lacks" | "starts" | "ends" | "looks"; value?: string }
+  | { op: "is" | "more" | "less" | "before" | "after"; than: string }
   | { op: "before" | "after"; value?: string }
   | { op: "between"; value?: [number, number] | [string, string] }
 );

@@ -464,12 +464,15 @@ export function createMcpServer(ctx: McpContext): McpServer {
     "Suggest a rule for what has to be right before something is published, when the person asks for one. " +
       "When everything in `when` is so (leave it empty for always), everything in `must` has to be. " +
       "Give every field and its type from site_info. Ops: filled, empty; is (text, number, yes/no, date); oneOf (a list: choices, or the ids of referenced items from content_list); " +
-      "more, less, between (numbers; between also dates); before, after (ISO dates); shorter, longer (letters in a text). " +
+      "more, less, between (numbers; between also dates); before, after (ISO dates); shorter, longer (letters in a text); contains, lacks, starts, ends (text); looks (a pattern: # a digit, @ a letter, * anything, like ABC-###); atLeast, atMost (how many are chosen, in a field that takes several). " +
+      "To compare with another field of the same item, give `than` (its name) instead of `value`, with is, more, less, before or after. " +
+      "A field of the one item a field points to is written author.bio. Set `any` when one of `must` is enough. " +
       "Leave out `value` if you don't know it. It counts for nothing until the owner turns it on. Tell them what `says` says, so they can check it's what they meant.",
     {
       type: z.string(),
       when: z.array(ruleConditionSchema).max(10).default([]),
       must: z.array(ruleConditionSchema).min(1).max(10),
+      any: z.boolean().optional(),
     },
     (rule) => {
       const { id, says, state } = broker.suggestOwnRule(agent(), rule as OwnRule);
