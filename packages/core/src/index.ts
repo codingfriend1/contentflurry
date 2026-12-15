@@ -166,6 +166,9 @@ export {
   type PluginJob,
   type PluginProblem,
   type PluginSchedule,
+  type PublishItem,
+  PublishStopped,
+  type PublishVerdict,
   pluginEvents,
   weekdays,
 } from "./data/plugin-jobs.ts";

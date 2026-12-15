@@ -282,6 +282,25 @@ describe("what plugins do by themselves", () => {
   });
 });
 
+describe("a plugin that stops publishing", () => {
+  it("says why beside the draft and when publishing, and the owner can publish anyway", async () => {
+    await fill(s);
+    const page = await (await s.signedIn()).newPage();
+    const { broker } = s.site;
+    const { id } = broker.createDraft(s.owner, "post", { title: "Unready", slug: "unready" });
+    await page.goto(`/admin/edit/${id}`);
+    expect(await page.getByText("Give it a better title.").count()).toBe(1);
+    await section(page, "Publish");
+    await shot(page, "plugin-check");
+    await page.getByRole("button", { name: "Save and publish now" }).click();
+    await page.getByRole("heading", { name: "“Unready” isn't published yet" }).waitFor();
+    await shot(page, "plugin-stop");
+    await page.getByRole("button", { name: "Publish anyway" }).click();
+    await page.waitForURL(/done=published/);
+    expect((await visit("/blog/unready")).status).toBe(200);
+  });
+});
+
 describe("replacing and deleting a picture", () => {
   it("swaps it on a live page, removes it everywhere, and brings it back from the trash", async () => {
     await fill(s);

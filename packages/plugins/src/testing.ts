@@ -30,6 +30,8 @@ export interface TestPlugin {
   add(type: string, data: Record<string, unknown>): SiteEvent["data"];
   /** Tell the plugin something happened, the way the site does: `happen("content.published:post", plugin.add("post", {...}))`. */
   happen(event: EventName, about: Record<string, unknown>): Promise<void>;
+  /** Ask the plugin about something before it's published. Returns its reasons to stop it, or none. */
+  check(type: string, data: Record<string, unknown>, live?: boolean): string[];
   /** What the plugin told other plugins, oldest first. */
   sent(): { event: string; data: Record<string, unknown> }[];
   /** Run one of its schedules now. */
@@ -104,6 +106,13 @@ export async function testPlugin(
       const handler = on[event] ?? (type && what === first ? on[`${what}:*`] : undefined);
       if (!handler) throw new Error(listed(`handler for "${event}"`, on));
       await call(handler, { id: "test", at: at(), event: what, data });
+    },
+    check(type, data, live = false) {
+      const item = { id: "test", type, path: `/${String(data.slug ?? "test")}`, live, data };
+      const found = host.checkPublish(item, false).find((x) => x.plugin === name);
+      if (!found) throw new Error(listed(`check before "publish:${type}"`, plugin.info.before));
+      if (found.failed) throw new Error(found.failed);
+      return found.reasons;
     },
     sent: () => [...sent],
     async run(schedule) {

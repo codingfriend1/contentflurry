@@ -338,6 +338,10 @@ export const errorCodes = {
     message: "“{name}” isn't the version you were looking at any more.",
     fix: "Open it again to see what the newest version does, then decide. Nothing on your site changed.",
   },
+  "CF-PLG014": {
+    message: "“{title}” can't be published yet. {reasons}",
+    fix: "Fix that and publish it again. It's kept as a draft. Someone who manages the site can publish it anyway.",
+  },
   "CF-THM001": {
     message: "“{path}” can't be part of a theme.",
     fix: "Use .tsx, .ts, .jsx or .js files in the theme folder or its subfolders, plus one styles.css and one theme.json.",

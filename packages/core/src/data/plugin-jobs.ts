@@ -1,4 +1,5 @@
 import { fromZoned, toZoned } from "../content/time-zones.ts";
+import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 
 /**
  * What plugins do by themselves: react to something that happened on the site, or run at a set time
@@ -28,7 +29,8 @@ export type PluginSchedule =
 export interface PluginJob {
   id: string;
   plugin: string;
-  kind: "event" | "schedule";
+  /** `check`: a check before publishing that didn't run. It's only listed, never run again. */
+  kind: "event" | "schedule" | "check";
   /** The event, or the plugin's name for the schedule. */
   name: string;
   at: string;
@@ -36,6 +38,39 @@ export interface PluginJob {
   /** How many plugins set each other off before this. */
   depth: number;
 }
+
+/** What a plugin checks before it's published (D-111). */
+export interface PublishItem {
+  id: string;
+  type: string;
+  path: string | null;
+  /** Whether an earlier version is on the site now. */
+  live: boolean;
+  data: Record<string, unknown>;
+}
+
+/** What one plugin said: reasons to stop, none when it's fine, or why its check didn't run. */
+export interface PublishVerdict {
+  plugin: string;
+  reasons: string[];
+  failed?: string;
+}
+
+/** A plugin said no. The draft is kept. */
+export class PublishStopped extends ContentFlurryError {
+  readonly id: string;
+  readonly title: string;
+  readonly stops: readonly PublishVerdict[];
+  constructor(id: string, title: string, stops: readonly PublishVerdict[]) {
+    super("CF-PLG014", { title, reasons: saidBy(stops) });
+    this.id = id;
+    this.title = title;
+    this.stops = stops;
+  }
+}
+
+export const saidBy = (stops: readonly PublishVerdict[]) =>
+  stops.map((s) => `The ${s.plugin} plugin says: ${s.reasons.join(" ")}`).join(" ");
 
 /** What a plugin gave up on. */
 export interface PluginProblem {

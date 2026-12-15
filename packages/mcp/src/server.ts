@@ -402,7 +402,7 @@ export function createMcpServer(ctx: McpContext): McpServer {
         'To react to something: on: { "content.published:post": "handler" } (also content.updated, content.unpublished, ' +
         "content.trashed and media.added); its input is { id, event, at, data: { id, type, path } }. To run by itself: " +
         'schedules: { digest: { every: "day", at: "08:00", run: "handler" } } (or "hour", or "week" with on: "monday"). ' +
-        'To tell other plugins something: sends: { "order-paid": { when: "an order is paid", data: { email: "the buyer\'s email" } } } ' +
+        'To check something before it goes live: before: { "publish:post": "handler" }; return what is wrong as text, or nothing. To tell other plugins something: sends: { "order-paid": { when: "an order is paid", data: { email: "the buyer\'s email" } } } ' +
         'and ctx.send("order-paid", { email }); they hear it with on: { "shop:order-paid": "handler" }.',
       { name: z.string().optional(), path: z.string().optional() },
       ({ name, path }) => {

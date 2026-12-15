@@ -149,15 +149,20 @@ export default definePlugin({
   version: "1.0.0",
   description: "Sends you a summary of what went live.",
   on: { "content.published:post": "note" },
+  before: { "publish:post": "check" },
   schedules: { morning: { every: "day", at: "08:00", run: "send" } },
-  handlers: { note: () => {}, send: () => {} },
+  handlers: { check: ({ data }) => data.title === "Unready" ? "Give it a better title." : null, note: () => {}, send: () => {} },
 });
 `,
     },
     "Added Digest",
   );
   await broker.usePluginVersion(owner, "digest", digest.id);
-  broker.approvePlugin(owner, "digest", ["event:content.published:post", "schedule:day"]);
+  broker.approvePlugin(owner, "digest", [
+    "stop:publish:post",
+    "event:content.published:post",
+    "schedule:day",
+  ]);
   broker.causedBy("contact", maxChain, () => publish("post", { title: "Loop", slug: "loop" }));
   await site.pluginJobs?.run();
   // As if someone had looked it up, because nothing here asks npm.

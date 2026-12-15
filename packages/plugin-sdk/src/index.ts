@@ -115,6 +115,12 @@ export interface PluginManifest<S extends Settings = Settings> {
   /** Route name → handler, served at `POST /_p/<plugin>/<route>`. Handlers get `RouteRequest`. */
   routes?: Record<string, string>;
   /**
+   * What the plugin checks before it's published → handler, e.g. `{ "publish:post": "needsCover" }`.
+   * Handlers get `PublishCheck` and return what's wrong, as text or a list, or nothing when it's fine.
+   * The site's owner can publish anyway. A check can read, but not change or send anything.
+   */
+  before?: Partial<Record<`publish:${string}`, string>>;
+  /**
    * What on the site the plugin reacts to → handler, e.g. `{ "content.published:post": "announce" }`.
    * Use `:*` for every kind of content. Handlers get `SiteEvent`. The owner approves each one.
    */
@@ -162,6 +168,18 @@ export type Schedule = { run: string } & (
       at: string;
     }
 );
+
+/** What a handler in `before` receives: something that's about to be published. */
+export interface PublishCheck<D = Record<string, unknown>> {
+  id: string;
+  type: string;
+  /** Where it will be, or null while it's still being written. */
+  path: string | null;
+  /** Whether an earlier version is on the site now. */
+  live: boolean;
+  /** Its fields, such as `title` and `cover`. */
+  data: D;
+}
 
 /** What a handler in `on` receives, soon after it happened. */
 export interface SiteEvent {

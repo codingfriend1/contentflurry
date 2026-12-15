@@ -50,6 +50,7 @@ import {
   olderVersion,
   type Principal,
   type Problem,
+  PublishStopped,
   personalData,
   previewPath,
   problemFor,
@@ -828,9 +829,25 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     );
   };
 
+  /** A plugin said no to publishing. What was written is safe in the draft. */
+  const stopped = (c: Context, err: PublishStopped) =>
+    page(
+      c,
+      "Not published yet",
+      html`<section class="card narrow" role="alert">
+        <h1>“${err.title}” isn't published yet</h1>
+        ${err.stops.map((s) => html`<p>The <strong>${s.plugin}</strong> plugin says:</p><ul>${s.reasons.map((r) => html`<li>${r}</li>`)}</ul>`)}
+        <p class="muted">It's saved as a draft. Nothing on your site changed.</p>
+        <div class="actions"><a class="button primary" href="/admin/edit/${err.id}">Fix it</a>
+        ${broker.mayPublishAnyway(me()) ? html`<form method="post" action="/admin/publish/${err.id}" class="inline">${hidden(c)}<button name="anyway" value="1">Publish anyway</button></form>` : ""}</div>
+        ${broker.mayPublishAnyway(me()) ? "" : html`<p class="muted">Is the plugin wrong? Someone who manages the site can publish it anyway.</p>`}
+      </section>`,
+      409,
+    );
   const fail = (c: Context, err: unknown) => {
     if (!isContentFlurryError(err)) throw err;
     if (err.code === "CF-AUTH008") return confirmFirst(c, err);
+    if (err instanceof PublishStopped) return stopped(c, err);
     const p = toProblem(err);
     return page(
       c,
@@ -1233,6 +1250,10 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
             html`<li><div><strong>${s.plugin.info.name} is waiting for your approval.</strong> <span class="muted">It does nothing until you approve what it asks for.</span></div><a class="button" href="/admin/plugins">Review</a></li>`,
           );
       }
+      for (const x of broker.missedSchedules(p))
+        todo.push(
+          html`<li><div><strong>“${x.title}” didn't go live on schedule.</strong> <span class="muted">${x.why}</span></div><a class="button" href="/admin/edit/${x.id}">Open it</a></li>`,
+        );
       for (const x of broker.pluginProblems(p))
         todo.push(
           html`<li><div><strong>The ${x.plugin} plugin couldn't finish ${x.count === 1 ? "something" : `${x.count} things`}.</strong> <span class="muted">${x.problem}</span></div><a class="button" href="/admin/plugins#plugin-${x.plugin}">Check it</a></li>`,
@@ -2126,7 +2147,9 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         return fail(c, err);
       }
     });
-  action("/admin/publish/:id", "published", (id) => broker.publish(me(), id));
+  action("/admin/publish/:id", "published", (id, c) =>
+    broker.publish(me(), id, { anyway: formData(c).anyway === "1" }),
+  );
   action("/admin/unpublish/:id", "unpublished", (id) => broker.unpublish(me(), id));
   action("/admin/audience/:id/members", "for-members", (id) =>
     broker.setAudience(me(), id, "members"),
@@ -7520,14 +7543,23 @@ ${accessPreview("What they'll be able to do", start)}
           );
       }
     };
+    const stops = broker.may(me(), "publish", { id: doc.id })
+      ? broker.publishStops(me(), doc.id)
+      : [];
     const first = checks.filter(gettingInTheWay);
     const others = checks.filter((k) => !gettingInTheWay(k));
     return html`${
+      stops.length
+        ? html`<p><strong>Fix before publishing</strong></p><ul class="checks">${stops.flatMap((s) => s.reasons.map((r) => item(r, `The ${s.plugin} plugin asks for this.`)))}</ul>`
+        : ""
+    }${
       first.length
         ? html`<ul class="checks">${first.map(show)}</ul>`
-        : html`<p class="checks-fine">${icon("Check")} Nothing gets in your readers' way.</p>`
+        : stops.length
+          ? ""
+          : html`<p class="checks-fine">${icon("Check")} Nothing gets in your readers' way.</p>`
     }${others.length ? html`<details class="checks-more"><summary>${others.length === 1 ? "One more idea" : `${others.length} more ideas`}</summary><ul class="checks">${others.map(show)}</ul></details>` : ""}
-    <p class="muted">These are suggestions. You can publish either way.</p>`;
+    ${first.length || others.length || !stops.length ? html`<p class="muted">${stops.length ? "The rest are suggestions." : "These are suggestions. You can publish either way."}</p>` : ""}`;
   }
 
   // Everyone or only members. Shown once the site has members, and for any page that's already private.

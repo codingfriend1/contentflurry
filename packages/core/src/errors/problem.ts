@@ -102,6 +102,7 @@ const statusByCode: Partial<Record<ErrorCode, number>> = {
   "CF-MED002": 413,
   "CF-PLG002": 503,
   "CF-PLG004": 413,
+  "CF-PLG014": 409,
   "CF-THM002": 413,
   "CF-THM004": 404,
   "CF-THM005": 409,
