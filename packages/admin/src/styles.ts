@@ -528,6 +528,9 @@ body:has(> .bar) .card.flush .bulk { left:calc(50% + 7.5rem); }
 .badge { white-space:nowrap; }
 .card.flush .bulk select { min-height:2.1rem; border-radius:999px; }
 .card.flush .bulk button { border-radius:999px; }
+.js .bulk-target:not(.on) { display:none; }
+.bulk-target select { max-width:14rem; }
+@media (max-width: 50rem) { .card.flush .bulk:has(.bulk-target.on) { flex-wrap:wrap; justify-content:center; border-radius:1.25rem; width:calc(100vw - 2rem); } .bulk-target select { max-width:11rem; } }
 @media (max-width: 50rem) { body:has(> .bar) .card.flush .bulk { left:50%; } .bulk-count { display:none; } }
 /* Images */
 .media-grid a { border-radius:12px; transition:transform .18s var(--ease), box-shadow .18s, border-color .18s; box-shadow:var(--shadow-sm); }
