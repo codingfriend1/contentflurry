@@ -221,6 +221,68 @@ describe("passkeys", () => {
     expect(broker.people(owner)).toHaveLength(1);
   });
 
+  it("keeps a typed key on the server while you confirm, then saves the form", async () => {
+    const tested: string[] = [];
+    app = new Hono();
+    mountAdmin(app, {
+      broker,
+      secret: "s",
+      agentId: "agent:claude-desktop",
+      offsite: {
+        sending: () => false,
+        send: async () => {},
+        test: async () => void tested.push("tested"),
+        list: async () => [],
+        fetch: async () => "",
+      },
+    });
+    await signInWithLink();
+    const mine = new SoftAuthenticator();
+    await ceremony("register", (o) => mine.create(o), await csrf());
+    const owner = broker.principal(ownerPrincipal);
+    const _csrf = await csrf();
+    // Fetching the keys from the storage company took longer than the confirming lasts.
+    time += 11 * 60_000;
+    const path = "/admin/backups/storage/save";
+    const typedSecret = "5ec7e7".repeat(11).slice(0, 64);
+    const form = {
+      _csrf,
+      endpoint: "https://abc.r2.cloudflarestorage.com",
+      bucket: "my-backups",
+      accessKey: "a".repeat(32),
+      secretKey: typedSecret,
+      region: "",
+    };
+    const ask = async () => {
+      const asked = await send(path, form);
+      expect(asked.status).toBe(403);
+      const html = await asked.text();
+      expect(html).toContain(`action="${path}"`);
+      expect(html).not.toContain(typedSecret);
+      return /name="_held" value="([^"]+)"/.exec(html)?.[1] ?? "";
+    };
+    const first = await ask();
+    const _held = await ask();
+    expect(broker.offsite(owner)).toBeNull();
+
+    const done = await ceremony("confirm", (o) => mine.get(o), _csrf);
+    session = cookieOf(done, "cf_session");
+    // Only the newest one waits, only for its own form, and only for the session that typed it.
+    expect((await send(path, { _csrf, _held: first })).status).toBe(410);
+    expect((await send("/admin/backups/key/confirm", { _csrf, _held })).status).toBe(410);
+    const yours = session;
+    await signInWithLink();
+    expect((await send(path, { _csrf: await csrf(), _held })).status).toBe(410);
+    session = yours;
+
+    const saved = await send(path, { _csrf, _held });
+    expect(saved.headers.get("location")).toBe("/admin/backups");
+    expect(tested).toEqual(["tested"]);
+    expect(broker.offsite(owner)).toMatchObject({ bucket: "my-backups", region: "auto" });
+    expect(broker.offsiteAccount("s")).toMatchObject({ secretKey: typedSecret });
+    expect((await send(path, { _csrf, _held })).status).toBe(410);
+  });
+
   it("asks before every change to access, code or the whole site, but not before everyday work", async () => {
     await signInWithLink();
     const owner = broker.principal(ownerPrincipal);

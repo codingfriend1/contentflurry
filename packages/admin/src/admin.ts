@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import {
   type AccessCheck,
@@ -591,14 +591,47 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
 
   // Asks for a passkey, then sends the same form again, so nothing has to be filled in twice.
   // `action` sends a different form instead, when part of the work is already saved.
-  const confirmFirst = (c: Context, err: ContentFlurryError, action?: string) => {
+  // `hold` is for forms with a key or password in them: what was typed waits in memory here, so it
+  // isn't sent back to the browser. It's for this session and this form, works once, and is forgotten
+  // after a while.
+  const held = new Map<string, { session: string; path: string; body: unknown }>();
+  const heldMinutes = 15;
+  const holdForm = (c: Context) => {
+    const session = broker.sessionName(getCookie(c, sessionCookie) ?? "");
+    for (const [id, h] of held) if (h.session === session) held.delete(id);
+    const id = randomBytes(32).toString("base64url");
+    held.set(id, { session, path: c.req.path, body: formData(c) });
+    setTimeout(() => held.delete(id), heldMinutes * 60_000).unref();
+    return id;
+  };
+  const takeHeld = (c: Context, id: string) => {
+    const found = held.get(id);
+    if (
+      !found ||
+      found.path !== c.req.path ||
+      found.session !== broker.sessionName(getCookie(c, sessionCookie) ?? "")
+    )
+      return null;
+    held.delete(id);
+    return found.body;
+  };
+  const confirmFirst = (
+    c: Context,
+    err: ContentFlurryError,
+    { action, hold = false }: { action?: string; hold?: boolean } = {},
+  ) => {
     const url = new URL(action ?? c.req.url, c.req.url);
+    const canConfirm = broker.passkeys(me()).length > 0;
     const fields = action
       ? []
-      : // A page that was only opened has no form to send again.
-        Object.entries(formData(c) ?? {}).flatMap(([name, value]) =>
-          name === "_csrf" ? [] : [value].flat().map((v) => [name, v] as const),
-        );
+      : hold
+        ? canConfirm
+          ? [["_held", holdForm(c)] as const]
+          : []
+        : // A page that was only opened has no form to send again.
+          Object.entries(formData(c) ?? {}).flatMap(([name, value]) =>
+            name === "_csrf" ? [] : [value].flat().map((v) => [name, v] as const),
+          );
     return page(
       c,
       "Confirm it's you",
@@ -606,13 +639,13 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         <h1>Confirm it's you</h1>
         <p>${err.message} This keeps your site safe if someone gets hold of a browser you're signed in on.</p>
         ${
-          broker.passkeys(me()).length
+          canConfirm
             ? html`<form method="post" action="${url.pathname}${url.search}" id="confirm-first">
                 ${hidden(c)}
                 ${fields.map(([name, value]) => (typeof value === "string" ? html`<input type="hidden" name="${name}" value="${value}" />` : ""))}
               </form>
               <p><button class="primary" data-passkey-signin="confirm" data-csrf="${csrf(c)}" data-then="confirm-first" hidden>Confirm with a passkey</button></p>
-              <p class="muted">You won't be asked again for ${confirmMinutes} minutes.</p>`
+              <p class="muted">${hold ? `What you filled in is kept for ${heldMinutes} minutes, and saved once you confirm. ` : ""}You won't be asked again for ${confirmMinutes} minutes.</p>`
             : html`<p>You have no passkey yet. Sign in again with a new sign-in link, then come back within ${confirmMinutes} minutes. Add a passkey on <a href="/admin/account">Your account</a> so this takes one touch next time.</p>
               <p class="muted">Site owner: run <code>contentflurry setup-link</code> where your site runs, or ask Claude to “open the ContentFlurry admin”.</p>`
         }
@@ -911,7 +944,19 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           403,
         );
       }
-      c.set("body" as never, body as never);
+      const kept = typeof body._held === "string" ? takeHeld(c, body._held) : body;
+      if (!kept)
+        return page(
+          c,
+          "Fill this in again",
+          html`<section class="card error" role="alert">
+            <h1>Please fill this in again</h1>
+            <p>What you typed was kept for ${heldMinutes} minutes, and that has passed, or your site was restarted. Nothing was changed.</p>
+            <div class="actions"><a class="button primary" href="${c.req.path.split("/").slice(0, 3).join("/")}">Start again</a></div>
+          </section>`,
+          410,
+        );
+      c.set("body" as never, kept as never);
     }
     const zone = broker.query(principal, "site", { limit: 1 })[0]?.data.timezone;
     await siteZone.run(isTimeZone(zone) ? zone : undefined, () => signedIn.run(principal, next));
@@ -1750,7 +1795,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         } catch (err) {
           // The draft is saved, so only publishing is left to do.
           if (isContentFlurryError(err) && err.code === "CF-AUTH008")
-            return confirmFirst(c, err, `/admin/publish/${doc.id}`);
+            return confirmFirst(c, err, { action: `/admin/publish/${doc.id}` });
           throw err;
         }
       }
@@ -2320,7 +2365,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     }
   });
 
-  // Confirming comes before the form, so a password that's been typed is never sent back to the browser.
+  // Confirming comes before the form. If it runs out while someone fills it in, `hold` keeps it.
   const editMail = (c: Context) => {
     if (!options.sendMail) return c.notFound();
     try {
@@ -2360,7 +2405,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       return c.redirect("/admin/email?tested", 303);
     } catch (err) {
       if (isContentFlurryError(err) && err.code === "CF-AUTH008")
-        return confirmFirst(c, err, "/admin/email/edit");
+        return confirmFirst(c, err, { hold: true });
       return fail(c, err);
     }
   });
@@ -3540,8 +3585,8 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         ${button(c, "/admin/backups/away-off", "Stop sending", "danger", "Stop sending backups off this server? What's already in your storage stays there, and you still need your recovery key to open it.")}</div></section>`;
   };
 
-  // Confirming comes before the forms, so a key that's been typed is never sent back to the browser.
-  const storageForm = (c: Context) => {
+  // Confirming comes before the forms. If it runs out while someone fills one in, `hold` keeps it.
+  const storageForm = (c: Context, wrong?: { why: string; typed: (name: string) => string }) => {
     if (!options.offsite) return c.notFound();
     try {
       broker.mayChangeOffsite(me());
@@ -3553,31 +3598,34 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         html`<p class="crumb"><a href="/admin/backups">← Backups</a></p>
           <div class="page-head"><div><h1>Where should backups go?</h1>
             <p class="lede">Any storage that works like Amazon S3. Make a bucket that isn't public, and a key that can only read and write in that bucket.</p></div></div>
+          ${wrong ? html`<p class="warning" role="alert"><strong>Nothing was saved.</strong> ${wrong.why} Type both keys again too.</p>` : ""}
           <form method="post" action="/admin/backups/storage/save" class="access-form hook-form">${hidden(c)}
             <div class="card">
-              <label>Address of the storage <input name="endpoint" required maxlength="300" placeholder="https://s3.example.com" autocomplete="off" spellcheck="false" value="${a?.endpoint ?? ""}" aria-describedby="away-endpoint" /></label>
+              <label>Address of the storage <input name="endpoint" required maxlength="300" placeholder="https://s3.example.com" autocomplete="off" spellcheck="false" value="${wrong?.typed("endpoint") ?? a?.endpoint ?? ""}" aria-describedby="away-endpoint" /></label>
               <p class="muted" id="away-endpoint">Often called the “S3 API” or “endpoint”. Leave the bucket's name out of it.</p>
-              <label>Bucket <input name="bucket" required maxlength="63" autocomplete="off" spellcheck="false" value="${a?.bucket ?? ""}" /></label>
-              <label>Key ID <input name="accessKey" required maxlength="200" autocomplete="off" spellcheck="false" value="${a?.accessKey ?? ""}" /></label>
+              <label>Bucket <input name="bucket" required maxlength="63" autocomplete="off" spellcheck="false" value="${wrong?.typed("bucket") ?? a?.bucket ?? ""}" /></label>
+              <label>Key ID <input name="accessKey" required maxlength="200" autocomplete="off" spellcheck="false" value="${wrong ? "" : (a?.accessKey ?? "")}" aria-describedby="away-id" /></label>
+              <p class="muted" id="away-id">Cloudflare and Amazon call this the Access Key ID.</p>
               <label>Secret key <input name="secretKey" type="password" ${a ? "" : "required"} maxlength="1000" autocomplete="new-password" aria-describedby="away-secret" /></label>
-              <p class="muted" id="away-secret">${a ? "Leave it empty to keep the one you saved. " : ""}It's stored locked, and never shown again.</p>
+              <p class="muted" id="away-secret">Cloudflare and Amazon call this the Secret Access Key. ${a ? "Leave it empty to keep the one you saved. " : ""}It's stored locked, and never shown again.</p>
               <details ${a && !known ? "open" : ""}><summary>Region (most people can skip this)</summary>
                 <p class="muted">Leave it empty for Cloudflare R2, Backblaze B2 and Amazon S3: it's worked out from the address. Fill it in only if another provider tells you to.</p>
                 <label>Region <input name="region" maxlength="40" autocomplete="off" spellcheck="false" placeholder="Worked out from the address" value="${a && !known ? a.region : ""}" /></label></details>
             </div>
             <div class="card"><h2>Where to find these</h2>
-              <dl class="roles"><dt>Cloudflare R2</dt><dd>Make a bucket; it's private unless you change that. Then, on the R2 Overview page, choose Manage next to API Tokens and make one with “Object Read &amp; Write” for that bucket. You're shown the Access Key ID, the Secret Access Key and the address, which ends in r2.cloudflarestorage.com.</dd>
+              <dl class="roles"><dt>Cloudflare R2</dt><dd>Make a bucket; it's private unless you change that. Then, on the R2 Overview page, choose Manage next to API Tokens and make one with “Object Read &amp; Write” for that bucket. You're shown the Access Key ID (32 characters), the Secret Access Key (64) and the address, which ends in r2.cloudflarestorage.com.</dd>
                 <dt>Backblaze B2</dt><dd>The address is the “Endpoint” shown with your bucket, such as s3.us-west-004.backblazeb2.com. Make an application key for that bucket.</dd>
                 <dt>Amazon S3</dt><dd>The address is s3. then your region, such as s3.eu-west-1.amazonaws.com.</dd></dl>
               <p class="muted"><a href="https://contentflurry.com/guides/backups">Read the guide to backups</a></p></div>
             <div class="actions"><button class="primary">Save and try it</button><a class="button quiet" href="/admin/backups">Cancel</a></div></form>`,
+        wrong ? 400 : 200,
       );
     } catch (err) {
       return fail(c, err);
     }
   };
-  app.get("/admin/backups/storage", storageForm);
-  app.post("/admin/backups/storage", storageForm);
+  app.get("/admin/backups/storage", (c) => storageForm(c));
+  app.post("/admin/backups/storage", (c) => storageForm(c));
   app.post("/admin/backups/storage/save", async (c) => {
     if (!options.offsite) return c.notFound();
     const body = formData(c);
@@ -3600,7 +3648,10 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       return c.redirect("/admin/backups", 303);
     } catch (err) {
       if (isContentFlurryError(err) && err.code === "CF-AUTH008")
-        return confirmFirst(c, err, "/admin/backups/storage");
+        return confirmFirst(c, err, { hold: true });
+      // The keys aren't filled in again: one of them may have been typed in the wrong box.
+      if (isContentFlurryError(err) && err.code === "CF-BAK001")
+        return storageForm(c, { why: err.message, typed: text });
       // It's saved, and the page says what's wrong with it.
       if (isContentFlurryError(err) && err.code === "CF-BAK003")
         return c.redirect("/admin/backups", 303);
@@ -3646,7 +3697,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       return c.redirect("/admin/backups", 303);
     } catch (err) {
       if (isContentFlurryError(err) && err.code === "CF-AUTH008")
-        return confirmFirst(c, err, "/admin/backups");
+        return confirmFirst(c, err, { hold: true });
       if (!isContentFlurryError(err) || err.code !== "CF-BAK001") return fail(c, err);
       return page(
         c,
@@ -3719,7 +3770,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       return c.redirect("/admin/activity", 303);
     } catch (err) {
       if (isContentFlurryError(err) && err.code === "CF-AUTH008")
-        return confirmFirst(c, err, "/admin/backups/stored");
+        return confirmFirst(c, err, { hold: true });
       return fail(c, err);
     }
   });

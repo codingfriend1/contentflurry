@@ -253,6 +253,34 @@ describe("backups off the server", () => {
     );
   });
 
+  it("says which of Cloudflare's values is in the wrong box, and never shows it again", async () => {
+    const s = await start();
+    const accountId = "ab12".repeat(8);
+    const save = (accessKey: string, secretKey: string) =>
+      s.post("/admin/backups/storage/save", {
+        endpoint: `https://${accountId}.eu.r2.cloudflarestorage.com`,
+        bucket: "my-backups",
+        accessKey,
+        secretKey,
+      });
+    const [id, secret, token] = ["c".repeat(32), "d".repeat(64), "e".repeat(40)];
+    for (const [key, hidden, why] of [
+      [secret, id, "the Key ID has 64 characters"],
+      [token, secret, "the Key ID has 40 characters"],
+      [accountId, secret, "the Key ID is your Cloudflare account"],
+      [id, token, "the secret key has 40 characters"],
+    ] as const) {
+      const said = await save(key, hidden);
+      expect(said.status).toBe(400);
+      expect(said.text).toContain(why);
+      expect(said.text).toContain('value="my-backups"');
+      expect(said.text).not.toContain(secret);
+      expect(said.text).not.toContain(token);
+    }
+    expect(s.broker.offsite(ownerPrincipal)).toBeNull();
+    expect((await save(id, secret)).to).toBe("/admin/backups");
+  });
+
   it("sends everything again to a new folder after a new recovery key", async () => {
     const s = await start();
     mkdirSync(join(s.dataDir, "media", "x"), { recursive: true });
