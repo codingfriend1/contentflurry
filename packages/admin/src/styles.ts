@@ -179,6 +179,7 @@ h2 { font-size:1.02rem; margin:0 0 .75rem; }
 .grid { display:grid; grid-template-columns: minmax(0,1fr) 20rem; gap:1rem; align-items:start; }
 @media (max-width: 60rem) { .grid { grid-template-columns: 1fr; } }
 .field { margin-bottom:1rem; }
+.field > .label { display:block; margin-bottom:.25rem; font-weight:600; }
 .field > label { display:block; font-weight:600; margin-bottom:.25rem; }
 input:not([type=checkbox]):not([type=radio]):not([type=color]), textarea, select { width:100%; font:inherit; padding:.5rem .65rem; border:1px solid var(--line-strong); border-radius:var(--radius-sm); background:var(--card); color:inherit; }
 input[type=checkbox], input[type=radio] { accent-color:var(--accent); }

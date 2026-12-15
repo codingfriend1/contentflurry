@@ -3600,6 +3600,19 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           .map((o, i) => ({ o, i }))
           .sort((a, b) => rank(a.o.id) - rank(b.o.id) || a.i - b.i)
           .map(({ o }) => o);
+        // An empty list is a dead end, so say where its choices come from instead.
+        if (!options.length) {
+          const what = (
+            { person: ["author profiles", "an author profile"] } as Record<string, [string, string]>
+          )[field.to] ?? [plural(field.to).toLowerCase(), `a ${singular(field.to)}`];
+          return html`<div class="field"><span class="label">${field.label ?? label(name)}${field.required ? " *" : ""}</span>${
+            field.many ? "" : html`<input type="hidden" name="${name}" value="" />`
+          }<small class="muted">No ${what[0]} to pick from yet. ${
+            can(me(), `content:write:${field.to}`, true, true)
+              ? html`<a href="/admin/new/${field.to}">Add ${what[1]}</a>, then choose it here.`
+              : "Someone who manages the site can add one."
+          }</small></div>`;
+        }
         return html`<div class="field">${lbl}<select id="${id}" name="${name}" data-picker ${field.many ? "multiple" : ""}>
           ${field.many ? "" : html`<option value=""></option>`}
           ${options.map((o) => html`<option value="${o.id}" ${chosen.has(o.id) ? "selected" : ""}>${o.name}</option>`)}

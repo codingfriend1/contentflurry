@@ -439,6 +439,17 @@ describe("admin", () => {
     expect(done.headers.get("location")).toContain(`?in_categories=${cat.id}&done=bulk`);
   });
 
+  it("says where an empty list's choices come from", async () => {
+    const empty = (await get("/admin/new/post")).text;
+    expect(empty).toContain("No author profiles to pick from yet.");
+    expect(empty).toContain('href="/admin/new/person"');
+    expect(empty).not.toContain('id="f-author"');
+    broker.createDraft(ownerPrincipal, "person", { name: "Robin" });
+    const full = (await get("/admin/new/post")).text;
+    expect(full).toContain('id="f-author"');
+    expect(full).toContain("Robin");
+  });
+
   it("adds and removes a category on many posts, without publishing anything else", async () => {
     const cat = broker.createDraft(ownerPrincipal, "category", { name: "Rivers", slug: "rivers" });
     const other = broker.createDraft(ownerPrincipal, "category", { name: "Hills", slug: "hills" });
