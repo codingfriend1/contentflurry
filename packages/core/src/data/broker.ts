@@ -68,7 +68,7 @@ import {
 import { type MemberHost, Members } from "./members.ts";
 import { type ApiKey, endedKeyDays, keyIdPrefix, keyPrefix, maxKeyDays, type NewApiKey } from "./api-keys.ts";
 import { htmlBlocksIn } from "../content/html-blocks.ts";
-import { cleanRule, type NameOf, type OwnRule, ownRuleFixes, ownRuleProblem, type SavedRule } from "../content/own-rules.ts";
+import { cleanRule, type NameOf, type OwnRule, ownRuleFixes, ownRuleProblem, ruleSentence, type SavedRule } from "../content/own-rules.ts";
 import { type PublishRule, rulesFor, type UnmetRule, unmetRules } from "../content/publish-rules.ts";
 import { forgiven, ftsQuery, matchEnd, matchStart, slips, textOf, wordsOf } from "../content/search.ts";
 import { agentSwitches, confirmMinutes,
@@ -4148,49 +4148,114 @@ export class Broker {
     return row && oneLine(textOf((JSON.parse(row.data) as Data)[this.titleOf(type)]), 80);
   };
 
-  private savedRules(): SavedRule[] {
-    const rows = this.db.prepare("SELECT id, rule, is_on FROM own_rules ORDER BY id").all() as { id: string; rule: string; is_on: number }[];
+  private ruleIdeas: () => { plugin: string; name: string; rule: OwnRule }[] = () => [];
+
+  /** The plugin host says which rules the plugins that are on would like. */
+  setRuleIdeas(ideas: () => { plugin: string; name: string; rule: OwnRule }[]): void {
+    this.ruleIdeas = ideas;
+  }
+
+  private savedRules(): (SavedRule & { origin: string | null })[] {
+    const rows = this.db.prepare("SELECT id, rule, is_on, origin, waiting FROM own_rules ORDER BY rowid").all() as
+      { id: string; rule: string; is_on: number; origin: string | null; waiting: number }[];
     return rows.map((row) => {
       const rule = JSON.parse(row.rule) as OwnRule;
-      // A rule about something that's gone could never be met, so it counts for nothing and says so.
-      return { ...rule, id: row.id, on: row.is_on === 1, broken: ownRuleProblem(rule, this.types, this.roleTypes()) };
+      return {
+        ...rule,
+        id: row.id,
+        on: row.is_on === 1,
+        waiting: row.waiting === 1,
+        origin: row.origin,
+        from: row.origin?.startsWith("plugin:") ? (row.origin.split(":")[1] ?? null) : row.origin,
+        // A rule about something that's gone could never be met, so it counts for nothing and says so.
+        broken: ownRuleProblem(rule, this.types, this.roleTypes()),
+      };
     });
   }
 
-  /** The rules people on this site put together (D-114). */
+  /**
+   * The rules people on this site put together, and what's suggested to them (D-114, D-115). What a
+   * plugin would like isn't stored until it's decided, so it goes when the plugin does.
+   */
   ownRules(p: Principal): SavedRule[] {
     this.requireRules(p);
-    return this.savedRules();
+    const saved = this.savedRules();
+    const allowed = this.roleTypes();
+    const ideas = this.ruleIdeas().flatMap(({ plugin, name, rule }): SavedRule[] => {
+      const id = `plugin:${plugin}:${name}`;
+      // One about content this site doesn't have is of no use here.
+      if (saved.some((r) => r.origin === id) || ownRuleProblem(rule, this.types, allowed, true)) return [];
+      return [{ ...cleanRule(rule), id, on: false, waiting: true, from: plugin, broken: ownRuleProblem(rule, this.types, allowed) }];
+    });
+    return [...saved.map(({ origin: _, ...r }) => r), ...ideas];
   }
 
-  /** Save a rule, new or changed, and turn it on. */
+  private ownRule(p: Principal, id: string): SavedRule {
+    const rule = this.ownRules(p).find((r) => r.id === id);
+    if (!rule) throw new ContentFlurryError("CF-DOC001", { what: "rule", id });
+    return rule;
+  }
+
+  private putRule(rule: OwnRule, id: string | undefined, state: { on: boolean; waiting?: boolean; origin?: string | null }): string {
+    const idea = id?.startsWith("plugin:") ? id : null;
+    const key = id && !idea ? id : uuidv7();
+    this.db
+      .prepare(
+        `INSERT INTO own_rules (id, rule, is_on, waiting, origin) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT (id) DO UPDATE SET rule = excluded.rule, is_on = excluded.is_on, waiting = excluded.waiting`,
+      )
+      .run(key, JSON.stringify(cleanRule(rule)), state.on ? 1 : 0, state.waiting ? 1 : 0, idea ?? state.origin ?? null);
+    return key;
+  }
+
+  /** Save a rule, new, changed or suggested, and turn it on. */
   saveOwnRule(p: Principal, rule: OwnRule, id?: string): string {
     this.requireRules(p);
-    const now = this.savedRules();
-    if (id && !now.some((r) => r.id === id)) throw new ContentFlurryError("CF-DOC001", { what: "rule", id });
-    const reason = ownRuleProblem(rule, this.types, this.roleTypes()) ?? (!id && now.length >= 100 ? "a site can have 100 of these" : null);
+    if (id) this.ownRule(p, id);
+    const reason =
+      ownRuleProblem(rule, this.types, this.roleTypes()) ??
+      (!id && this.savedRules().length >= 100 ? "a site can have 100 of these" : null);
     if (reason) throw new ContentFlurryError("CF-DOC013", { reason });
-    const key = id ?? uuidv7();
+    let key = "";
     this.tx(() => {
-      this.db
-        .prepare("INSERT INTO own_rules (id, rule, is_on) VALUES (?, ?, 1) ON CONFLICT (id) DO UPDATE SET rule = excluded.rule, is_on = 1")
-        .run(key, JSON.stringify(cleanRule(rule)));
+      key = this.putRule(rule, id, { on: true });
       this.audit(p, "own-rule.save", `type:${rule.type}`, `${id ? "Changed" : "Made"} a rule for publishing every ${rule.type}`);
     });
     return key;
   }
 
-  /** Turn a rule on or off, or delete it. */
+  /** Turn a rule on or off, or delete it. Turning a suggestion off turns it down. */
   setOwnRule(p: Principal, id: string, to: "on" | "off" | "deleted"): void {
-    this.requireRules(p);
-    const rule = this.savedRules().find((r) => r.id === id);
-    if (!rule) throw new ContentFlurryError("CF-DOC001", { what: "rule", id });
+    const rule = this.ownRule(p, id);
     if (to === "on" && rule.broken) throw new ContentFlurryError("CF-DOC013", { reason: rule.broken });
     this.tx(() => {
       if (to === "deleted") this.db.prepare("DELETE FROM own_rules WHERE id = ?").run(id);
-      else this.db.prepare("UPDATE own_rules SET is_on = ? WHERE id = ?").run(to === "on" ? 1 : 0, id);
+      else this.putRule(rule, id, { on: to === "on" });
       this.audit(p, "own-rule.set", `type:${rule.type}`, `${to === "deleted" ? "Deleted" : `Turned ${to}`} a rule for publishing every ${rule.type}`);
     });
+  }
+
+  /**
+   * An agent suggests a rule. It counts for nothing until someone who manages the site turns it on.
+   * The answer is the rule in our words, so the agent can check it says what was meant.
+   */
+  suggestOwnRule(p: Principal, rule: OwnRule): { id: string; says: string; state: "waiting" | "on" | "off" } {
+    const reason = ownRuleProblem(rule, this.types, this.roleTypes(), true);
+    if (reason) throw new ContentFlurryError("CF-DOC013", { reason });
+    this.require(p, `content:write:${rule.type}`, `suggest a rule for every ${rule.type}`);
+    const clean = cleanRule(rule);
+    const says = ruleSentence(clean, this.typeDef(rule.type), this.liveName);
+    const now = this.savedRules();
+    const same = now.find((r) => JSON.stringify(cleanRule(r)) === JSON.stringify(clean));
+    if (same) return { id: same.id, says, state: same.waiting ? "waiting" : same.on ? "on" : "off" };
+    if (now.filter((r) => r.waiting).length >= 20 || now.length >= 100)
+      throw new ContentFlurryError("CF-DOC013", { reason: "there are too many already. Ask the owner to decide about those first" });
+    let id = "";
+    this.tx(() => {
+      id = this.putRule(clean, undefined, { on: false, waiting: true, origin: "agent" });
+      this.audit(p, "own-rule.suggest", `type:${rule.type}`, `Suggested a rule for publishing every ${rule.type}`);
+    });
+    return { id, says, state: "waiting" };
   }
 
   // ---------- plugins that check before publishing (D-111, D-113) ----------

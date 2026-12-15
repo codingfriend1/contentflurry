@@ -82,6 +82,8 @@ Under **Settings → Before publishing**, tick what has to be right before somet
 
 For anything else, make **your own rule**: choose the kind of content, what must be right, and when it counts. You read it back in plain words before you save it, such as "Posts: when “Categories” is Reviews, “Cover” must be filled in". It works with [your own content types](/guides/content-types) and all of their fields.
 
+You don't have to build it yourself. Ask Claude for "a rule that every review needs a rating", and it suggests one. Plugins can suggest rules too. A suggestion counts for nothing until you turn it on under **Settings → Before publishing**, and you can change it first.
+
 If a field a rule needs is gone, the rule stops counting and says so on that page. It never holds up your whole site.
 
 To find the same problems on pages that are already live, open **Content → Worth fixing**. That's handy after an import from another site.

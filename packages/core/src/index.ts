@@ -45,6 +45,7 @@ export {
   type OwnRule,
   ownRuleProblem,
   type RuleCondition,
+  ruleConditionSchema,
   ruleOps,
   ruleSentence,
   type SavedRule,

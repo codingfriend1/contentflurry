@@ -1279,6 +1279,13 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         todo.push(
           html`<li><div><strong>“${x.title}” ${x.live ? "went live on schedule with a warning" : "didn't go live on schedule"}.</strong> <span class="muted">${x.why}</span></div><a class="button" href="/admin/edit/${x.id}">Open it</a></li>`,
         );
+      const ideas = broker.maySetPublishRules(p)
+        ? broker.ownRules(p).filter((r) => r.waiting).length
+        : 0;
+      if (ideas)
+        todo.push(
+          html`<li><div><strong>${ideas === 1 ? "A rule for publishing is" : `${ideas} rules for publishing are`} suggested.</strong> <span class="muted">Nothing changes until you turn ${ideas === 1 ? "it" : "them"} on.</span></div><a class="button" href="/admin/rules">Decide</a></li>`,
+        );
       for (const x of broker.pluginProblems(p))
         todo.push(
           html`<li><div><strong>The ${x.plugin} plugin couldn't finish ${x.count === 1 ? "something" : `${x.count} things`}.</strong> <span class="muted">${x.problem}</span></div><a class="button" href="/admin/plugins#plugin-${x.plugin}">Check it</a></li>`,
@@ -3955,20 +3962,43 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     return `${typeName(r.type)}: ${said.startsWith("When") ? `w${said.slice(1)}` : said}`;
   };
   const ownRulesCard = (c: Context) => {
-    const rules = broker.ownRules(me());
+    const all = broker.ownRules(me());
+    const ideas = all.filter((r) => r.waiting);
+    const rules = all.filter((r) => !r.waiting);
+    const whose = (from: string) => (from === "agent" ? "Claude" : `The ${from} plugin`);
+    const act = (
+      r: { id: string },
+      said: string,
+      to: string,
+      text: string,
+      kind = "",
+      confirm = "",
+    ) =>
+      html`<form method="post" action="/admin/rules/own/${encodeURIComponent(r.id)}/${to}" class="inline">${hidden(c)}<button class="small ${kind}" aria-label="${text}: ${said}" ${confirm ? html`data-confirm="${confirm}"` : ""}>${text}</button></form>`;
     return html`<section class="card"><h2>Your own rules</h2>
       <p class="muted">Such as “when a post is in Reviews, the cover must be filled in”.</p>
+      ${
+        ideas.length
+          ? html`<h3 class="rule-ideas">Suggested</h3><ul class="checks own-rules">${ideas.map(
+              (r) => {
+                const said = sayOwnRule(r);
+                const edit = `/admin/rules/own?id=${encodeURIComponent(r.id)}`;
+                return html`<li><div class="grow"><strong>${said}</strong><span class="muted">${whose(r.from ?? "agent")} suggests this. It doesn't count yet.</span></div>
+                <div class="actions">${r.broken ? html`<a class="button small primary" href="${edit}" aria-label="Fill in: ${said}">Fill in</a>` : html`${act(r, said, "on", "Turn on", "primary")}<a class="button small" href="${edit}" aria-label="Change: ${said}">Change</a>`}
+                ${act(r, said, "off", "No thanks")}</div></li>`;
+              },
+            )}</ul>`
+          : ""
+      }
       ${
         rules.length
           ? html`<ul class="checks own-rules">${rules.map((r) => {
               const said = sayOwnRule(r);
-              const act = (to: string, text: string, kind = "", confirm = "") =>
-                html`<form method="post" action="/admin/rules/own/${r.id}/${to}" class="inline">${hidden(c)}<button class="small ${kind}" aria-label="${text}: ${said}" ${confirm ? html`data-confirm="${confirm}"` : ""}>${text}</button></form>`;
               return html`<li><div class="grow"><strong>${said}</strong>
-                ${r.broken ? html`<span class="warning">It doesn't count any more: ${r.broken}.</span>` : r.on ? "" : html`<span class="muted">Off</span>`}</div>
+                ${r.broken ? html`<span class="warning">It doesn't count any more: ${r.broken}.</span>` : r.on ? "" : html`<span class="muted">Off</span>`}${r.from ? html`<span class="muted">${whose(r.from)} suggested it.</span>` : ""}</div>
                 <div class="actions">${broker.types[r.type] ? html`<a class="button small" href="/admin/rules/own?id=${r.id}" aria-label="Change: ${said}">Change</a>` : ""}
-                ${r.on ? act("off", "Turn off") : r.broken ? "" : act("on", "Turn on")}
-                ${r.on ? "" : act("deleted", "Delete", "danger", "Delete this rule?")}</div></li>`;
+                ${r.on ? act(r, said, "off", "Turn off") : r.broken ? "" : act(r, said, "on", "Turn on")}
+                ${r.on ? "" : act(r, said, "deleted", "Delete", "danger", "Delete this rule?")}</div></li>`;
             })}</ul>`
           : ""
       }

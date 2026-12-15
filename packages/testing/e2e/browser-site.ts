@@ -150,6 +150,10 @@ export default definePlugin({
   description: "Sends you a summary of what went live.",
   on: { "content.published:post": "note" },
   before: { "publish:post": "check" },
+  suggests: {
+    short: { type: "page", must: [{ field: "title", op: "shorter", value: 60 }] },
+    topic: { type: "post", must: [{ field: "categories", op: "oneOf" }] },
+  },
   schedules: { morning: { every: "day", at: "08:00", run: "send" } },
   handlers: { check: ({ data }) => data.title === "Unready" ? "Give it a better title." : null, note: () => {}, send: () => {} },
 });

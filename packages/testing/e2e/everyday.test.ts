@@ -366,6 +366,26 @@ describe("a rule put together by hand", () => {
   });
 });
 
+describe("rules a plugin suggests", () => {
+  it("are offered, turned on, filled in or turned down", async () => {
+    await fill(s);
+    const page = await (await s.signedIn()).newPage();
+    await page.goto("/admin");
+    await page.getByText("2 rules for publishing are suggested.").waitFor();
+    await page.goto("/admin/rules");
+    await shot(page, "rule-ideas");
+    await page.getByRole("button", { name: /^Turn on: Pages: “Title” must be shorter/ }).click();
+    await page.getByRole("button", { name: /^Turn off: Pages: “Title” must be shorter/ }).waitFor();
+    await page.getByRole("link", { name: /^Fill in: Posts: “Categories”/ }).click();
+    await page.getByRole("heading", { name: "A rule for posts" }).waitFor();
+    await page.goBack();
+    await page.getByRole("button", { name: /^No thanks: Posts: “Categories”/ }).click();
+    await page.getByRole("button", { name: /^Delete: Posts: “Categories”/ }).waitFor();
+    const { broker } = s.site;
+    for (const r of broker.ownRules(s.owner)) if (r.on) broker.setOwnRule(s.owner, r.id, "off");
+  });
+});
+
 describe("replacing and deleting a picture", () => {
   it("swaps it on a live page, removes it everywhere, and brings it back from the trash", async () => {
     await fill(s);
