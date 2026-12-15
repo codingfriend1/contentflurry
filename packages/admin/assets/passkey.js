@@ -1,6 +1,10 @@
-// Passkey sign-in and setup for the admin. Plain browser JavaScript, no build step. The server
-// sends WebAuthn options as JSON with base64url strings; the browser API wants bytes.
+// Passkey sign-in and setup, for the admin and for members' accounts. Plain browser JavaScript, no
+// build step. The server sends WebAuthn options as JSON with base64url strings; the browser API
+// wants bytes. `data-base` on the script tag says where to send them.
 (() => {
+  const base = document.currentScript?.dataset.base || "/admin/passkey";
+  // Where to go if the server doesn't say.
+  const home = base.replace(/\/passkey$/, "");
   const bytes = (s) => {
     const b = atob(s.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(s.length / 4) * 4, "="));
     return Uint8Array.from(b, (c) => c.charCodeAt(0));
@@ -30,19 +34,28 @@
   const cancelled = (err) => err && (err.name === "NotAllowedError" || err.name === "AbortError");
 
   // Sign in, or confirm it's you: prove you hold a passkey for this site.
-  async function assert(button) {
+  // `quiet` offers it inside the email field's own suggestions, and says nothing if it isn't used.
+  let waiting;
+  async function assert(button, quiet = false) {
+    waiting?.abort();
+    waiting = new AbortController();
+    const { signal } = waiting;
     const purpose = button.dataset.passkeySignin === "confirm" ? "confirm" : "signin";
     const csrf = button.dataset.csrf || "";
-    say(button, "Waiting for your passkey…");
+    let chosen = !quiet;
+    if (!quiet) say(button, "Waiting for your passkey…");
     try {
-      const { options, handle } = await post(`/admin/passkey/${purpose}/options`, { _csrf: csrf });
+      const { options, handle } = await post(`${base}/${purpose}/options`, { _csrf: csrf });
       const credential = await navigator.credentials.get({
+        signal,
+        ...(quiet ? { mediation: "conditional" } : {}),
         publicKey: {
           ...options,
           challenge: bytes(options.challenge),
           allowCredentials: (options.allowCredentials || []).map((c) => ({ ...c, id: bytes(c.id) })),
         },
       });
+      chosen = true;
       const r = credential.response;
       const response = {
         id: credential.id,
@@ -56,16 +69,17 @@
           ...(r.userHandle ? { userHandle: text(r.userHandle) } : {}),
         },
       };
-      const done = await post(`/admin/passkey/${purpose}`, {
+      const done = await post(`${base}/${purpose}`, {
         _csrf: csrf,
         handle,
+        next: button.dataset.next || "",
         credential: JSON.stringify(response),
       });
       const then = button.dataset.then && document.getElementById(button.dataset.then);
       if (then) then.submit();
-      else window.location.assign(done.next || "/admin");
+      else window.location.assign(done.next || home);
     } catch (err) {
-      say(button, cancelled(err) ? "Cancelled. Try again when you're ready." : err.message);
+      if (chosen) say(button, cancelled(err) ? "Cancelled. Try again when you're ready." : err.message);
     }
   }
 
@@ -75,7 +89,7 @@
     const csrf = String(data.get("_csrf") || "");
     say(form, "Follow your device's prompt…");
     try {
-      const { options, handle } = await post("/admin/passkey/register/options", { _csrf: csrf });
+      const { options, handle } = await post(`${base}/register/options`, { _csrf: csrf });
       const credential = await navigator.credentials.create({
         publicKey: {
           ...options,
@@ -96,13 +110,14 @@
           transports: typeof r.getTransports === "function" ? r.getTransports() : [],
         },
       };
-      const done = await post("/admin/passkey/register", {
+      const done = await post(`${base}/register`, {
         _csrf: csrf,
         handle,
         name: String(data.get("name") || ""),
+        next: String(data.get("next") || ""),
         credential: JSON.stringify(response),
       });
-      window.location.assign(done.next || "/admin/account");
+      window.location.assign(done.next || home);
     } catch (err) {
       say(form, cancelled(err) ? "Cancelled. Try again when you're ready." : err.message);
     }
@@ -115,8 +130,20 @@
   }
   for (const b of document.querySelectorAll("[data-passkey-signin]")) {
     b.hidden = false;
-    b.addEventListener("click", () => assert(b));
+    let used = false;
+    b.addEventListener("click", () => {
+      used = true;
+      assert(b);
+    });
+    if (b.hasAttribute("data-passkey-autofill"))
+      PublicKeyCredential.isConditionalMediationAvailable?.().then((can) => {
+        if (!can) return;
+        assert(b, true);
+        // What the server sent is good for five minutes, and the page may stay open for longer.
+        setInterval(() => used || assert(b, true), 4 * 60_000);
+      });
   }
+  for (const el of document.querySelectorAll("[data-passkey-only]")) el.hidden = false;
   for (const f of document.querySelectorAll("form[data-passkey-register]")) {
     f.hidden = false;
     f.addEventListener("submit", (e) => {

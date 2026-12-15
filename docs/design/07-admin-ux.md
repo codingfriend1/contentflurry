@@ -1,6 +1,6 @@
 # 07 — Admin UX
 
-> **Where this stands (2026-12-15).** Built as server-rendered pages with small scripts (D-025, D-047), in seven areas: Home, Content, Design, People, Plugins, Settings and Site health. Working: lists with search, filters and bulk changes; the visual editor with autosave, slash menu, history and compare; scheduling; the image library; theme settings with live preview; menus; people, groups, roles and access checks; outside tools and webhooks; the command palette; and Site health. Still to come: saved views, inline edits in lists, publish checks, folders, tags and focal points for images, a notifications center, translations, and admin-driven updates. There's no `packages/ui`. Decisions: [decisions.md](../decisions.md).
+> **Where this stands (2026-12-15).** Built as server-rendered pages with small scripts (D-025, D-047), in seven areas: Home, Content, Design, People, Plugins, Settings and Site health. Working: lists with search, filters and bulk changes; the visual editor with autosave, slash menu, history and compare; scheduling; the image library; theme settings with live preview; menus; people, groups, roles and access checks; members of the public site; outside tools and webhooks; the command palette; and Site health. Still to come: saved views, inline edits in lists, publish checks, folders, tags and focal points for images, a notifications center, translations, and admin-driven updates. There's no `packages/ui`. Decisions: [decisions.md](../decisions.md).
 
 ## Principles
 

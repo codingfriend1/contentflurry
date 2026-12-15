@@ -120,4 +120,4 @@ Two things are left to you: their name where someone typed it into a page, such 
 - **Someone else:** once you've checked it's really them, an owner or admin opens their entry in **People** and makes a new sign-in link, or emails them one. They add a new passkey and remove the lost one.
 - **You, the owner:** run `npx contentflurry setup-link` in the site's folder, on the computer that runs it.
 
-There's no public sign-up page, so nobody can claim your site by finding it first.
+There's no public sign-up page for the admin, so nobody can claim your site by finding it first. Visitors can have an account of their own on your public site, which never opens the admin: see [Members](/guides/members).

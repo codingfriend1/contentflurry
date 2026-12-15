@@ -20,7 +20,7 @@ Most WordPress sites that get hacked are hacked through a plugin, because every 
 ## Sign-in
 
 - **Passkeys, no passwords.** Phishing-resistant, nothing to reuse or leak.
-- **No public sign-up.** People join through a one-time invite link that works once, for 7 days. Only a hash of each link is stored.
+- **No public sign-up for the admin.** People who help run the site join through a one-time invite link that works once, for 7 days. Only a hash of each link is stored.
 - **Sessions** last 30 days and can be ended everywhere at once. Only a hash of the session token is stored.
 - **Adding or removing a passkey** needs a recent sign-in, so a stolen cookie alone can't add an attacker's key.
 - **Giving someone access, changing what code runs, or undoing the whole site** asks for your passkey again, unless you used it in the last five minutes. That covers invitations, sign-in links for others, roles, Claude's permissions, approving plugins, restoring a backup, and removing people or downloading and erasing their data. Confirming also replaces the session, so a stolen copy of it stops working.

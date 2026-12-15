@@ -11,6 +11,7 @@ import {
   ContentFlurryError,
   can,
   checkToken,
+  codeMinutes,
   conditionOps,
   confirmMinutes,
   contrastRatio,
@@ -32,6 +33,8 @@ import {
   mailTopics,
   makeMediaSizes,
   markdownToDoc,
+  memberPrefix,
+  memberSessionDays,
   type Principal,
   type Problem,
   personalData,
@@ -51,6 +54,7 @@ import {
   themeSettingsFor,
   themesWithSettings,
   toProblem,
+  unjoinedDays,
   type Webhook,
   type WebhookEvent,
   webhookEvents,
@@ -63,8 +67,10 @@ import type { Context, Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { html, raw } from "hono/html";
 import { normalizeDoc } from "../editor/normalize.ts";
+import { deviceOf as device } from "./device.ts";
 import { diffText } from "./diff.ts";
-import { Passkeys, type Relying } from "./passkeys.ts";
+import { memberRoutes } from "./members-page.ts";
+import { Passkeys, passkeyJs, type Relying } from "./passkeys.ts";
 import { privacyNotice } from "./privacy-notice.ts";
 import { adminCss } from "./styles.ts";
 
@@ -73,7 +79,6 @@ import { adminCss } from "./styles.ts";
 const adminCssVersion = createHash("sha256").update(adminCss).digest("hex").slice(0, 10);
 const editorJs = readFileSync(new URL("../assets/editor.js", import.meta.url), "utf8");
 const adminJs = readFileSync(new URL("../assets/admin.js", import.meta.url), "utf8");
-const passkeyJs = readFileSync(new URL("../assets/passkey.js", import.meta.url), "utf8");
 
 // shortcut: a small server-rendered admin with plain forms, English only. The React admin (D-009)
 // and i18n (invariant 12) replace it after the slice.
@@ -328,7 +333,26 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   };
   // People who can't manage the site see only the areas they can use; the broker refuses the rest anyway.
   const adminOnly = new Set(["Plugins", "People", "Settings", "Site health"]);
-  const areas = (): Area[] => allAreas().filter((a) => manages() || !adminOnly.has(a.label));
+  // Members need email, which some sites (such as the demo's private copies) can't have.
+  const seesMembers = () => {
+    const p = signedIn.getStore();
+    return Boolean(p && options.sendMail && can(p, "members:manage"));
+  };
+  const membersPage = {
+    label: "Members",
+    href: "/admin/members",
+    blurb: "People with an account on your public site.",
+  };
+  const areas = (): Area[] =>
+    manages()
+      ? allAreas()
+      : [
+          ...allAreas().filter((a) => !adminOnly.has(a.label)),
+          // Someone who only looks after members sees that and nothing else about people.
+          ...(seesMembers()
+            ? [{ label: "People", href: membersPage.href, pages: [membersPage] }]
+            : []),
+        ];
   const allAreas = (): Area[] => [
     { label: "Home", href: "/admin", pages: [] },
     {
@@ -394,6 +418,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           href: "/admin/people",
           blurb: "Invite people, and see and change what each one can do.",
         },
+        ...(seesMembers() ? [membersPage] : []),
         {
           label: "Groups",
           href: "/admin/groups",
@@ -974,6 +999,11 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           html`<li><div><strong>${last ? `The last backup is ${Math.floor(days)} days old.` : "There's no backup yet."}</strong> <span class="muted">Backups run daily while the site is running.</span></div>${button(c, "/admin/backups/now", "Back up now", "primary")}</li>`,
         );
     }
+    const helping = seesMembers() ? broker.members.waitingForHelp() : 0;
+    if (helping)
+      todo.push(
+        html`<li><div><strong>${helping === 1 ? "A member needs" : `${helping} members need`} help signing in.</strong> <span class="muted">They lost their passkey.</span></div><a class="button" href="/admin/members?show=help">See who</a></li>`,
+      );
     let noAlt = 0;
     try {
       noAlt = broker.listMedia(p, { missingAlt: true, limit: 1 }).total;
@@ -2987,6 +3017,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
               name: String(site?.title ?? ""),
               activityDays: broker.keepActivityDays,
               sessionDays,
+              memberSessionDays: broker.members.settings() ? memberSessionDays : null,
               plugins: can(me(), "principals:manage")
                 ? broker
                     .plugins(me())
@@ -3010,6 +3041,9 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         .replace("{sessionDays}", String(sessionDays))
         .replace("{endedKeyDays}", String(endedKeyDays))
         .replace("{mailDays}", String(keepMailDays))
+        .replace("{unjoinedDays}", String(unjoinedDays))
+        .replace("{memberSessionDays}", String(memberSessionDays))
+        .replace("{codeMinutes}", String(codeMinutes))
         .replace("{activityDays}", String(broker.keepActivityDays));
     return page(
       c,
@@ -3412,6 +3446,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       me(),
       response as never,
       String(body.name ?? ""),
+      (key) => broker.addPasskey(me(), key),
     );
     deleteCookie(c, handleCookie, { path: "/admin/passkey" });
     if (!ok)
@@ -3466,6 +3501,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     ["media:write", "Upload and edit images"],
     ["redirects:write", "Manage redirects"],
     ["content:rawHtml", "Use raw HTML blocks"],
+    ["members:manage", "Look after members of the public site"],
   ] as const;
   // Types a role can be given, in the order they appear in the admin; plugin data stays out.
   const roleTypes = () =>
@@ -3602,6 +3638,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     "media:write": "upload and edit images",
     "redirects:write": "manage redirects",
     "content:rawHtml": "use raw HTML blocks",
+    "members:manage": "look after members of the public site",
   };
 
   // Kinds of content that work the same way share a row, so most people's access is one or two rows.
@@ -5043,6 +5080,21 @@ ${accessPreview("What they'll be able to do", start)}
     }
   });
 
+  if (options.sendMail)
+    memberRoutes(app, {
+      broker,
+      me,
+      now,
+      page,
+      hidden,
+      button,
+      fail,
+      formData: (c) => formData(c) ?? {},
+      shortDate,
+      localTime,
+      originOf,
+    });
+
   app.post("/admin/logout", (c) => {
     broker.endSession(getCookie(c, sessionCookie) ?? "", from(c));
     deleteCookie(c, sessionCookie, { path: "/" });
@@ -5054,6 +5106,7 @@ ${accessPreview("What they'll be able to do", start)}
     if (id === me().id) return "You";
     if (id.startsWith("agent:") && !id.startsWith(keyIdPrefix)) return "Claude";
     if (id.startsWith("system:")) return "ContentFlurry";
+    if (id.startsWith(memberPrefix)) return "A member";
     return broker.authorName(me(), id);
   }
 
@@ -6030,29 +6083,3 @@ const roleHelp: Record<string, string> = {
     "Write drafts of their own, and edit ones shared with them, for someone else to publish.",
   viewer: "Read everything, drafts included, without changing anything.",
 };
-
-/** A short, readable name for the browser a session is in, e.g. "Safari on Mac". */
-function device(c: Context): string {
-  const ua = c.req.header("user-agent") ?? "";
-  const browser = /Edg\//.test(ua)
-    ? "Edge"
-    : /Firefox\//.test(ua)
-      ? "Firefox"
-      : /Chrome\//.test(ua)
-        ? "Chrome"
-        : /Safari\//.test(ua)
-          ? "Safari"
-          : "";
-  const os = /iPhone|iPad/.test(ua)
-    ? "iPhone or iPad"
-    : /Android/.test(ua)
-      ? "Android"
-      : /Mac OS X/.test(ua)
-        ? "Mac"
-        : /Windows/.test(ua)
-          ? "Windows"
-          : /Linux/.test(ua)
-            ? "Linux"
-            : "";
-  return browser && os ? `${browser} on ${os}` : browser || os;
-}
