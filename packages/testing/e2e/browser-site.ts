@@ -140,7 +140,7 @@ export async function fill({ site, owner }: BrowserSite): Promise<void> {
   const editor = broker.acceptInvite(
     broker.createInvite(owner, { name: "Sam Reed", role: "editor" }),
   );
-  broker.createInvite(owner, { name: "Alex Kim", role: "author" });
+  broker.createInvite(owner, { name: "Alexandria Montgomery-Featherstonehaugh", role: "author" });
   broker.saveGroup(owner, { name: "News", roles: ["author"], members: [editor.principal.id] });
   broker.createApiKey(owner, { name: "Form", roles: ["editor"], days: 30 });
   broker.saveMail(owner, site.secret, {
@@ -151,7 +151,7 @@ export async function fill({ site, owner }: BrowserSite): Promise<void> {
     topics: ["access"],
   });
   broker.members.saveSettings(owner, { join: "anyone", helpAddress: "", waitDays: 3 });
-  broker.members.add(owner, "reader@example.com");
+  broker.members.add(owner, "someone.with.a.rather.long.address@example.com");
 }
 
 export type { Page };

@@ -144,7 +144,7 @@ label.inline { display:inline-flex; align-items:center; gap:.35rem; font-weight:
 .tiles p { margin:.35rem 0 0; }
 main { max-width:76rem; padding:1.75rem 2.5rem 4rem; }
 body:not(:has(> .bar)) main { margin:0 auto; }
-h1 { font-size:1.75rem; letter-spacing:-.02em; margin:.25rem 0 1.25rem; }
+h1 { font-size:1.75rem; letter-spacing:-.02em; margin:.25rem 0 1.25rem; overflow-wrap:anywhere; }
 h2 { font-size:1.02rem; margin:0 0 .75rem; }
 .card { background:var(--card); border:1px solid var(--line); border-radius:var(--radius); padding:1.15rem 1.4rem; margin-bottom:1rem; box-shadow:0 1px 2px rgba(40,30,20,.04); }
 /* Phones: a slim top bar; ☰ slides the same sidebar in from the left, over the page. */
@@ -841,6 +841,7 @@ label.spaced { display:block; margin-top:.9rem; }
 .card-head h2 { margin:0; }
 @media (max-width:640px) { .member-rows .seen { display:none; } }
 .person-head { align-items:center; justify-content:flex-start; }
+.person-head .grow { min-width:0; }
 .person-head .lede { display:flex; flex-wrap:wrap; gap:.3rem .5rem; align-items:center; margin-top:.35rem; }
 .person-head .badge { background:var(--card); }
 .avatar.big { width:3.25rem; height:3.25rem; font-size:1.1rem; }
