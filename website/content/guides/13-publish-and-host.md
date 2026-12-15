@@ -57,6 +57,23 @@ Hostinger's Business and Cloud plans can run Node.js apps ([their guide](https:/
 
 Because the data folder is outside the website folder, your posts, images and backups stay put when you redeploy. We checked this on demo.contentflurry.com. Still, download a backup now and then.
 
+## Encrypting the disk
+
+ContentFlurry keeps its database, images and backups as ordinary files, and doesn't encrypt them itself. Disk encryption protects them if a disk is stolen, reused or thrown away. It doesn't protect them from someone who gets into the running server, so keep the server updated and its sign-in locked down too.
+
+What hosts do differs, and can change. When we checked in December 2026:
+
+| Host | Disks encrypted? |
+|---|---|
+| Hostinger VPS | Not by default, and neither are its backups or snapshots. You can [set it up yourself](https://www.hostinger.com/support/1583232-how-to-back-up-or-restore-a-vps-at-hostinger/). For its web hosting plans, ask support. |
+| DigitalOcean | [Volumes are](https://docs.digitalocean.com/products/volumes/details/features/). A Droplet's own disk [isn't](https://www.digitalocean.com/security/shared-responsibility-model-droplets), so put the data folder on a Volume. |
+| AWS (EBS) | When you [turn on encryption by default](https://docs.aws.amazon.com/ebs/latest/userguide/encryption-by-default.html) for your region. It applies to new disks, not existing ones. |
+| Your own computer | Turn on FileVault on a Mac, BitLocker on Windows, or LUKS on Linux. |
+
+For any other host, ask: "Is the disk my files are on encrypted at rest?" Backups you download need the same care.
+
+`doctor --production` reminds you about this until you answer. Set `CONTENTFLURRY_DISK_ENCRYPTED` to `yes` or `no`; it only records your answer and changes nothing else.
+
 ## Plain files on a static host
 
 If your site doesn't need forms or search on the live site, export it:
