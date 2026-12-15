@@ -149,7 +149,7 @@ describe("import map", () => {
       },
     });
     expect(broker.mediaUsage(owner, a.id)).toEqual([
-      { id: post.id, type: "post", title: "Dawn", live: false },
+      { id: post.id, type: "post", title: "Dawn", live: false, opens: true },
     ]);
     broker.publish(owner, post.id);
     expect(broker.mediaUsage(owner, a.id)[0]?.live).toBe(true);
@@ -160,6 +160,8 @@ describe("import map", () => {
       name: "Contributor",
       role: "contributor",
     };
-    expect(() => broker.mediaUsage(contributor, a.id)).toThrow();
+    // Counted, so "not used" stays true, but without what it's called.
+    const [hidden] = broker.mediaUsage(contributor, a.id);
+    expect(hidden).toMatchObject({ opens: false, title: "A post you can't open" });
   });
 });

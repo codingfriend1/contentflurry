@@ -490,4 +490,6 @@ export const migrations: readonly string[] = [
     looked_at TEXT NOT NULL
   );
   `,
+  // Images go through the trash too (D-108).
+  "ALTER TABLE media ADD COLUMN deleted_at TEXT;",
 ];

@@ -49,7 +49,7 @@ export const setupLibrary = () => {
     return { list, at };
   };
 
-  const form = () => panel.querySelector<HTMLFormElement>("form");
+  const form = () => panel.querySelector<HTMLFormElement>("[data-image-form]");
   const changed = (f: HTMLFormElement) =>
     [...f.elements].some((e) =>
       e instanceof HTMLSelectElement

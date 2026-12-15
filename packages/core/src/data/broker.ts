@@ -2,6 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { sizedName } from "../media/sizes.ts";
+import { namesImage, swapImage } from "../media/swap.ts";
 import { stripLocation } from "../media/strip-location.ts";
 import type { ErrorEntry, ErrorLog } from "../log/error-log.ts";
 import { shortIp } from "../security/short-ip.ts";
@@ -233,6 +234,17 @@ export interface Media {
   /** Anyone with the address can open it, even when no live page uses it. */
   open: boolean;
   createdAt: string;
+  /** When it was moved to the trash, or null. */
+  deletedAt: string | null;
+}
+
+/** What came of putting one image in another's place, or taking it out of every page. */
+export interface ImageSwap {
+  /** How many items changed, and how many of those changed on the live site. */
+  changed: number;
+  live: number;
+  /** Where it's still used, and why. `id` is null for something they can't open. */
+  left: { id: string | null; title: string; why: string }[];
 }
 
 export interface Schedule {
@@ -359,6 +371,7 @@ interface MediaRow {
   created_at: string;
   variants: string | null;
   open: number | null;
+  deleted_at: string | null;
 }
 
 export const maxMediaBytes = 25 * 1024 * 1024;
@@ -1058,7 +1071,13 @@ export class Broker {
     const cutoff = new Date(Date.parse(this.now()) - trashDays * 86_400_000).toISOString();
     const rows = this.db.prepare("SELECT * FROM documents WHERE deleted_at < ?").all(cutoff) as unknown as DocRow[];
     if (rows.length) this.purgeRows(trashJob, rows);
-    return rows.length;
+    const old = (this.db.prepare("SELECT id FROM media WHERE deleted_at < ?").all(cutoff) as { id: string }[]).map((r) => r.id);
+    // A page that came back from the trash, or an earlier version of one, can show it again.
+    const used = new Set(old.filter((id) => this.itemsShowing(id).length));
+    for (const id of used) this.takeOutOfTrash(trashJob, id);
+    const done = old.filter((id) => !used.has(id)).map((id) => this.mediaById(id));
+    if (done.length) this.purgeImages(trashJob, done);
+    return rows.length + done.length;
   }
 
   private purgeRows(p: Principal, rows: readonly DocRow[]): void {
@@ -1094,7 +1113,11 @@ export class Broker {
     const bytes = stripLocation(input.bytes, mime);
     const hash = createHash("sha256").update(bytes).digest("hex");
     const existing = this.db.prepare("SELECT id FROM media WHERE hash = ?").get(hash) as { id: string } | undefined;
-    if (existing) return this.mediaById(existing.id);
+    if (existing) {
+      // Adding a picture that's in the trash is a way of asking for it back.
+      if (this.mediaById(existing.id).deletedAt) this.takeOutOfTrash(p, existing.id);
+      return this.mediaById(existing.id);
+    }
     if (!this.mediaDir) throw new Error("This site has no media folder configured.");
     const id = uuidv7();
     const name = withExtension(filename, mime);
@@ -1136,7 +1159,7 @@ export class Broker {
     options: { search?: string; missingAlt?: boolean; limit?: number } = {},
   ): { items: Media[]; total: number } {
     this.require(p, "media:read", "see images");
-    const where: string[] = [];
+    const where: string[] = ["deleted_at IS NULL"];
     const args: string[] = [];
     const search = options.search?.trim();
     if (search) {
@@ -1176,36 +1199,25 @@ export class Broker {
     return this.mediaById(id);
   }
 
-  /** Documents whose draft or live version shows this image. */
-  mediaUsage(p: Principal, id: string): { id: string; type: string; title: string; live: boolean }[] {
+  /**
+   * Documents whose draft or live version shows this image. Ones `p` can't open are still counted,
+   * without their title, so "not used" stays true.
+   */
+  mediaUsage(p: Principal, id: string): { id: string; type: string; title: string; live: boolean; opens: boolean }[] {
     this.require(p, "media:read", "see images");
-    this.require(p, "content:readDrafts:*", "see where images are used");
     const m = this.mediaById(id);
-    const rows = this.db
-      .prepare(
-        `SELECT DISTINCT d.id, d.type, d.published_version_id AS pub, v.id AS vid, v.data FROM documents d
-         JOIN versions v ON v.id IN (d.draft_version_id, d.published_version_id)
-         WHERE d.deleted_at IS NULL AND instr(v.data, ?) > 0`,
-      )
-      .all(m.id) as { id: string; type: string; pub: string | null; vid: string; data: string }[];
-    const seen = new Map<string, { id: string; type: string; title: string; live: boolean }>();
-    const open = new Map<string, boolean>();
-    // Still counted when it's a kind of content they don't work with, so "not used" stays true.
-    const visible = (type: string) => {
-      if (!open.has(type)) open.set(type, this.holds(p, `content:readDrafts:${type}`));
-      return open.get(type);
-    };
-    for (const r of rows) {
-      const data = JSON.parse(r.data) as Data;
-      const prev = seen.get(r.id);
-      seen.set(r.id, {
-        id: r.id,
-        type: r.type,
-        title: visible(r.type) ? String(data.title ?? data.name ?? r.id) : `A ${r.type} you can't open`,
-        live: (prev?.live ?? false) || r.pub === r.vid,
-      });
-    }
-    return [...seen.values()];
+    return this.itemsShowing(m.id).map((item) => {
+      const row = this.row(item);
+      const opens = this.holds(p, `content:readDrafts:${row.type}`, row);
+      const data = this.versionData((row.draft_version_id ?? row.published_version_id) as string);
+      return {
+        id: row.id,
+        type: row.type,
+        title: opens ? textOf(data[this.titleOf(row.type)] ?? data.title ?? data.name) || "(untitled)" : `A ${row.type} you can't open`,
+        live: Boolean(row.published_version_id && namesImage(this.versionData(row.published_version_id), m.id)),
+        opens,
+      };
+    });
   }
 
   /**
@@ -1213,8 +1225,11 @@ export class Broker {
    * leads to it, or someone chose to open it. Anything else is only for people who can see images.
    */
   mediaIsPublic(id: string): boolean {
-    const row = this.db.prepare("SELECT open FROM media WHERE id = ?").get(id) as { open: number | null } | undefined;
-    return Boolean(row && (row.open !== 0 || this.liveMediaIds().everyone.has(id)));
+    const row = this.db.prepare("SELECT open, deleted_at FROM media WHERE id = ?").get(id) as
+      | { open: number | null; deleted_at: string | null }
+      | undefined;
+    // In the trash, its address stops working, unless a page that came back shows it.
+    return Boolean(row && ((row.open !== 0 && !row.deleted_at) || this.liveMediaIds().everyone.has(id)));
   }
 
   /** Whether a signed-in member may open an image because a page for members uses it. */
@@ -1244,9 +1259,11 @@ export class Broker {
       .prepare(`SELECT d.type, v.data FROM documents d JOIN versions v ON v.id = d.${version} WHERE d.deleted_at IS NULL${audience}`)
       .iterate() as Iterable<{ type: string; data: string }>;
     for (const row of rows) if (!this.privateTypes.has(row.type)) add(row.data);
-    if (which === "live")
+    if (which === "live") {
+      const trashed = this.db.prepare("SELECT 1 FROM media WHERE id = ? AND deleted_at IS NOT NULL");
       for (const { to_path } of this.db.prepare("SELECT to_path FROM redirects WHERE to_path LIKE '/media/%'").all() as { to_path: string }[])
-        add(to_path);
+        if (!trashed.get(to_path.split("/")[2] ?? "")) add(to_path);
+    }
     return ids;
   }
 
@@ -1282,6 +1299,187 @@ export class Broker {
   /** Who a preview link is made by. One an agent makes for someone stops working when either loses access. */
   previewMaker(p: Principal): string {
     return p.for ? `${p.id}+${p.for.id}` : p.id;
+  }
+
+  /** Whether `p` may delete an image: their own, or anyone's if they may delete all content. Never an agent. */
+  mayDeleteMedia(p: Principal, id: string): boolean {
+    const row = this.db.prepare("SELECT created_by FROM media WHERE id = ?").get(id) as { created_by: string } | undefined;
+    return Boolean(
+      row && p.kind === "user" && this.holds(p, "media:write") && (row.created_by === p.id || this.holds(p, "content:delete:*")),
+    );
+  }
+
+  private mediaToDelete(p: Principal, id: string, action: string, inTrash: boolean): Media {
+    this.require(p, "media:write", action);
+    const m = this.mediaById(id);
+    if (!this.mayDeleteMedia(p, id))
+      throw new ContentFlurryError("CF-AUTH001", { principal: p.name, action, permission: "to have added it, or to delete all content" });
+    if (Boolean(m.deletedAt) !== inTrash) throw new ContentFlurryError(inTrash ? "CF-DOC010" : "CF-DOC001", { what: "image", id });
+    return m;
+  }
+
+  /** Items whose draft or live version names an image, whoever may open them. */
+  private itemsShowing(id: string): string[] {
+    const rows = this.db
+      .prepare(
+        `SELECT DISTINCT d.id FROM documents d JOIN versions v ON v.id IN (d.draft_version_id, d.published_version_id)
+         WHERE d.deleted_at IS NULL AND instr(v.data, ?) > 0`,
+      )
+      .all(id) as { id: string }[];
+    return rows.map((r) => r.id);
+  }
+
+  /**
+   * Put another image in this one's place everywhere, or take it out everywhere (`to` null): in
+   * what's live and in drafts. A live page changes straight away, and changes someone hasn't
+   * published stay unpublished. Each item is changed with the person's own permissions, so ones
+   * they can't change are left and listed, and each keeps its earlier version in its history.
+   */
+  swapMedia(p: Principal, id: string, to: string | null): ImageSwap {
+    const action = to ? "replace an image everywhere" : "remove an image everywhere";
+    this.require(p, "media:write", action);
+    // Like deleting, this reaches many pages at once, so an agent proposes it to a person instead.
+    if (p.kind !== "user")
+      throw new ContentFlurryError("CF-AUTH001", { principal: p.name, action, permission: "a person's own sign-in" });
+    const from = this.mediaById(id);
+    const next = to ? this.mediaById(to) : null;
+    if (next && (next.id === from.id || next.deletedAt)) throw new ContentFlurryError("CF-MED004");
+    const items = this.itemsShowing(id).map((item) => this.row(item));
+    const live = items.filter((row) => row.published_version_id && namesImage(this.versionData(row.published_version_id), id));
+    const isScheduled = this.db.prepare("SELECT 1 FROM schedules WHERE document_id = ?");
+    const scheduled = items.filter((row) => isScheduled.get(row.id));
+    // Asked before the first one changes, so it never stops halfway for a passkey.
+    this.confirmBefore(p, [...live, ...scheduled].map((row) => `content:publish:${row.type}` as Permission), action);
+
+    const result: ImageSwap = { changed: 0, live: 0, left: [] };
+    const message = next ? `Replaced the image ${from.filename}` : `Removed the image ${from.filename}`;
+    for (const row of items) {
+      const seen = this.holds(p, `content:readDrafts:${row.type}`, row);
+      const head = this.versionData((row.draft_version_id ?? row.published_version_id) as string);
+      const leave = (why: string) =>
+        result.left.push({
+          id: seen ? row.id : null,
+          title: seen ? textOf(head[this.titleOf(row.type)] ?? head.title ?? head.name) || "(untitled)" : `A ${row.type} you can't open`,
+          why,
+        });
+      const isLive = live.includes(row);
+      if (!this.may(p, "write", { id: row.id })) leave("Your role can't change it.");
+      else if (isLive && !this.may(p, "publish", { id: row.id }))
+        leave("It's live, and you can't publish it, or someone's changes to it are waiting for review.");
+      // Their change would cancel the schedule.
+      else if (scheduled.includes(row) && !this.holds(p, `content:publish:${row.type}`, row))
+        leave("It's scheduled to publish, and you can't publish it.");
+      else {
+        try {
+          if (isLive) this.swapLive(p, row, head, from, next, message);
+          else this.rewrite(p, row.id, this.withoutImage(head, from, next), message);
+          result.changed++;
+          if (isLive) result.live++;
+        } catch (err) {
+          if (!(err instanceof ContentFlurryError)) throw err;
+          leave(`${err.message} ${err.fix}`);
+        }
+      }
+    }
+    // Old addresses that led to the picture, such as ones from WordPress, lead to the new one.
+    if (next && !result.left.length && this.holds(p, "redirects:write"))
+      this.db.prepare("UPDATE redirects SET to_path = ? WHERE to_path LIKE ?").run(next.url, `/media/${from.id}/%`);
+    this.tx(() =>
+      this.audit(p, next ? "media.replace" : "media.remove", id, `${message}${next ? ` with ${next.filename}` : ""} in ${result.changed} of ${items.length} places`),
+    );
+    this.liveMedia = null;
+    return result;
+  }
+
+  private withoutImage(data: Data, from: Media, to: Media | null): Data {
+    const next = swapImage(data, from, to);
+    if (namesImage(next, from.id)) throw new ContentFlurryError("CF-MED005");
+    return next;
+  }
+
+  /** Save `data` as the draft, sending only what differs, so a limited role is asked only about that. */
+  private rewrite(p: Principal, id: string, data: Data, message: string): void {
+    const row = this.row(id);
+    const head = (row.draft_version_id ?? row.published_version_id) as string;
+    const now = this.versionData(head);
+    const patch: Data = {};
+    for (const key of Object.keys(this.typeDef(row.type).fields))
+      if (JSON.stringify(now[key]) !== JSON.stringify(data[key])) patch[key] = data[key] ?? null;
+    this.updateDraft(p, id, patch, { baseVersionId: head, message });
+  }
+
+  /** Change what's live without publishing a draft that's waiting beside it. */
+  private swapLive(p: Principal, row: DocRow, draft: Data, from: Media, to: Media | null, message: string): void {
+    const waiting = Boolean(row.draft_version_id);
+    const live = this.withoutImage(this.versionData(row.published_version_id as string), from, to);
+    const later = waiting ? this.withoutImage(draft, from, to) : null;
+    // Found out before anything is saved, such as a kind of page that has to have a picture.
+    this.validate(row.type, live, "full");
+    this.rewrite(p, row.id, live, message);
+    try {
+      this.publish(p, row.id);
+    } catch (err) {
+      if (waiting) this.rewrite(p, row.id, draft, "Put back");
+      else this.discardDraft(p, row.id);
+      throw err;
+    }
+    if (later) this.rewrite(p, row.id, later, message);
+  }
+
+  /** Move an image nothing uses to the trash. Its address stops working, and it can be brought back. */
+  trashMedia(p: Principal, id: string): void {
+    const m = this.mediaToDelete(p, id, "delete this image", false);
+    const uses = this.itemsShowing(id).length;
+    if (uses) throw new ContentFlurryError("CF-MED003", { filename: m.filename, count: uses });
+    this.tx(() => {
+      this.db.prepare("UPDATE media SET deleted_at = ? WHERE id = ?").run(this.now(), id);
+      this.audit(p, "media.trash", id, `Moved the image ${m.filename} to the trash`);
+    });
+    this.liveMedia = null;
+  }
+
+  /** Images in the trash that `p` could have put there, last deleted first. */
+  trashedMedia(p: Principal): Media[] {
+    if (!this.holds(p, "media:write")) return [];
+    const rows = this.db.prepare("SELECT id FROM media WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC, id DESC").all() as { id: string }[];
+    return rows.filter((r) => this.mayDeleteMedia(p, r.id)).map((r) => this.mediaById(r.id));
+  }
+
+  untrashMedia(p: Principal, id: string): void {
+    this.mediaToDelete(p, id, "bring back this image", true);
+    this.takeOutOfTrash(p, id);
+  }
+
+  private takeOutOfTrash(p: Principal, id: string): void {
+    this.tx(() => {
+      this.db.prepare("UPDATE media SET deleted_at = NULL WHERE id = ?").run(id);
+      this.audit(p, "media.untrash", id, "Took an image out of the trash");
+    });
+    this.liveMedia = null;
+  }
+
+  /** Delete images in the trash for good. Like pages, only people can, and it asks for a passkey. */
+  purgeMedia(p: Principal, ids: readonly string[]): void {
+    const images = ids.map((id) => this.mediaToDelete(p, id, "delete this image forever", true));
+    if (!images.length) return;
+    this.confirmed(p, "delete this forever");
+    for (const m of images) {
+      const uses = this.itemsShowing(m.id).length;
+      if (uses) throw new ContentFlurryError("CF-MED003", { filename: m.filename, count: uses });
+    }
+    this.purgeImages(p, images);
+  }
+
+  private purgeImages(p: Principal, images: readonly Media[]): void {
+    this.tx(() => {
+      for (const m of images) {
+        this.db.prepare("DELETE FROM media WHERE id = ?").run(m.id);
+        // So a second import from the old site fetches it again instead of looking for this one.
+        this.db.prepare("DELETE FROM imports WHERE local_id = ?").run(m.id);
+        this.audit(p, "media.purge", m.id, "Deleted an image from the trash forever");
+      }
+    });
+    this.removeImageFiles(images.map((m) => m.id));
   }
 
   /** The stored file behind a media item, for serving it. */
@@ -5034,7 +5232,7 @@ export class Broker {
 
   private mediaById(id: string): Media {
     const row = this.db
-      .prepare("SELECT id, filename, mime, size, width, height, alt, caption, created_at, variants, open FROM media WHERE id = ?")
+      .prepare("SELECT id, filename, mime, size, width, height, alt, caption, created_at, variants, open, deleted_at FROM media WHERE id = ?")
       .get(id) as MediaRow | undefined;
     if (!row) throw new ContentFlurryError("CF-DOC001", { what: "image", id });
     const widths = row.variants ? (JSON.parse(row.variants) as number[]) : [];
@@ -5058,6 +5256,7 @@ export class Broker {
           : "",
       open: row.open !== 0,
       createdAt: row.created_at,
+      deletedAt: row.deleted_at,
     };
   }
 

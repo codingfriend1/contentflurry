@@ -263,6 +263,53 @@ describe("pictures", () => {
   });
 });
 
+describe("replacing and deleting a picture", () => {
+  it("swaps it on a live page, removes it everywhere, and brings it back from the trash", async () => {
+    await fill(s);
+    const page = await (await s.signedIn()).newPage();
+    const { broker } = s.site;
+    const [first] = broker.listMedia(s.owner).items;
+    const open = async (id = "") => {
+      await page.goto("/admin/media");
+      await page.locator(`a.tile[href="/admin/media/${id}"]`).click();
+      await page.getByRole("link", { name: "Replace or delete" }).click();
+    };
+    await open(first?.id);
+    await page.getByRole("button", { name: "Choose image" }).click();
+    await page
+      .getByRole("dialog")
+      .getByLabel("Add images")
+      .setInputFiles(demoImage("winter-hills"));
+    await page.locator(".media-current").getByText("winter-hills.webp").waitFor();
+    await shot(page, "image-change");
+    await page.getByRole("button", { name: "Replace everywhere" }).click();
+    await page.getByText("Replaced everywhere").waitFor();
+    const second = broker.listMedia(s.owner).items[0];
+    expect(second?.filename).toBe("winter-hills.webp");
+    const live = await visit("/blog/planting-garlic");
+    expect(live.text).toContain(second?.id);
+    expect(live.text).not.toContain(first?.id);
+    // The changes nobody has published yet still aren't.
+    expect(live.text).not.toContain("in the fall</h1>");
+    expect((await visit(first?.url ?? "")).status).toBe(404);
+
+    await open(second?.id);
+    await page.getByRole("button", { name: "Remove everywhere and delete" }).click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: /Remove/ })
+      .click();
+    await page.getByText("Your pictures go here").waitFor();
+    expect((await visit("/blog/planting-garlic")).text).not.toContain(second?.id);
+
+    await page.goto("/admin/trash");
+    await shot(page, "image-trash");
+    await page.getByRole("button", { name: "Restore winter-hills.webp" }).click();
+    await page.getByRole("heading", { name: "winter-hills.webp" }).waitFor();
+    expect(broker.listMedia(s.owner).total).toBe(1);
+  });
+});
+
 describe("looking after the site", () => {
   it("brings a post back from the trash, adds an image, and restores a backup", async () => {
     await fill(s);

@@ -10,7 +10,7 @@ Open **Content** in the admin to see your posts, pages, categories and any types
 
 What you move to the trash comes off the site at once and stays under **Content → Trash** for 30 days. Choose **Restore** there to bring it back as a draft, with its whole history. It isn't put on the site until you publish it. If its address was taken in the meantime, it gets a new one, such as `my-post-2`, and you're told.
 
-**Delete forever** removes it and all its versions before the 30 days are over, and can't be undone. Images stay in your library, and backups made earlier still have it until they're cleared out.
+**Delete forever** removes it and all its versions before the 30 days are over, and can't be undone. Its images stay in your library, and backups made earlier still have it until they're cleared out.
 
 You see only what you're allowed to delete. Claude and other tools can't delete anything forever.
 
@@ -37,6 +37,19 @@ A preview link works for a day for anyone you send it to, as long as you can sti
 Choose a picture to see its details beside the others: its description, caption, address, and the pages that use it. **Save and next** is the quick way through many pictures, and the left and right arrow keys move between them. On a phone, a picture opens on a page of its own.
 
 The editor's **Image** button and image fields such as the cover open the same pictures in a window, where you can search, or add a new one without leaving your post.
+
+### Replace or delete an image
+
+Open the picture and choose **Replace or delete**. It lists everywhere the picture is used.
+
+- **Replace everywhere** puts another picture in its place: one you have, or a new one. Live pages change straight away. Changes you haven't published yet stay unpublished. The new picture brings its own description.
+- **Remove everywhere and delete** takes it out of every page, then moves it to the trash.
+
+If it's on a page you can't change, that page is left alone and listed, and the picture stays. The same goes for a page that can't be without a picture.
+
+A deleted picture waits under **Content → Trash** for 30 days. Bringing it back puts it in your library, not back on the pages. For that, open a page's history and restore the version from before.
+
+You can delete pictures you added. Owners, admins and editors can delete any. Claude can't replace pictures everywhere or delete them.
 
 ### Who can open an image
 
