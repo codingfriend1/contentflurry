@@ -84,6 +84,60 @@ describe("checks before going live", () => {
   });
 });
 
+describe("contentflurry deploy", () => {
+  const answers = (...list: string[]) => {
+    const asked: string[] = [];
+    const ask = async (q: string) => {
+      asked.push(q);
+      return list.shift() ?? "";
+    };
+    return { asked, ask };
+  };
+  const deploy = async (...list: string[]) => {
+    const lines: string[] = [];
+    const a = answers(...list);
+    const code = await main(["deploy", "~/my-site"], {}, "v24.23.0", (l) => lines.push(l), a.ask);
+    return { code, output: lines.join("\n"), asked: a.asked };
+  };
+
+  it("walks through Node.js hosting and prints checked settings with a fresh secret", async () => {
+    const { code, output } = await deploy("2", "example.com", "", "/home/me/site-data");
+    expect(code).toBe(0);
+    expect(output).toContain("CONTENTFLURRY_PUBLIC_URL=https://example.com");
+    expect(output).toMatch(/CONTENTFLURRY_SECRET=[\w-]{43}\n/);
+    expect(output).toContain("in place of <your-user>");
+    expect(output).toContain("CONTENTFLURRY_DATA_DIR=/home/me/site-data");
+    expect(output).toContain("CONTENTFLURRY_HOST=0.0.0.0");
+    expect(output).toContain("setup-link ~/my-site");
+    expect(output).not.toContain("[error]");
+  });
+
+  it("asks again for a choice it doesn't understand, an http address or a relative folder", async () => {
+    const { code, output, asked } = await deploy(
+      "9",
+      "3",
+      "http://example.com",
+      "https://example.com/",
+      "data",
+      "/srv/site-data",
+    );
+    expect(code).toBe(0);
+    expect(output).toContain("Please type 1, 2, 3 or 4.");
+    expect(output).toContain("Live sites need https://");
+    expect(output).toContain("Use a full path that starts with /");
+    expect(output).toContain("CONTENTFLURRY_HOST=127.0.0.1");
+    expect(output).toContain("reverse_proxy 127.0.0.1:4321");
+    expect(asked).toHaveLength(6);
+  });
+
+  it("needs no secret for a static export", async () => {
+    const { code, output } = await deploy("4", "https://example.com");
+    expect(code).toBe(0);
+    expect(output).toContain("contentflurry export https://example.com ~/my-site");
+    expect(output).not.toContain("CONTENTFLURRY_SECRET=");
+  });
+});
+
 describe("contentflurry CLI", () => {
   it("rejects unknown commands with CF-CLI001", async () => {
     const { code, output } = await run(["launch"]);

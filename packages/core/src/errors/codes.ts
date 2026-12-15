@@ -29,6 +29,10 @@ export const errorCodes = {
     message: "`{url}` isn't a web address the site can be exported for.",
     fix: "Give a full http or https address, such as `https://example.com`.",
   },
+  "CF-CLI003": {
+    message: "The questions ended before they were all answered.",
+    fix: "Run `contentflurry deploy` in a terminal and answer each question, or pipe one answer per line.",
+  },
   "CF-AUTH001": {
     message: "{principal} is not allowed to {action}.",
     fix: "Ask the site owner for the `{permission}` permission, or use an account that has it.",
