@@ -56,6 +56,8 @@ describe("error details", () => {
         .map((p) => p.replace(/:type/g, "post").replace(/:[a-zA-Z]+(\{[^}]*\})?/g, post.id))
         .map((p) => p.replace(/\*/g, "")),
     );
+    // The one page meant to show them, to the owner only (see errors-page.test.ts).
+    paths.delete("GET /admin/errors");
     expect(paths.size).toBeGreaterThan(60);
     let failures = 0;
     for (const entry of paths) {

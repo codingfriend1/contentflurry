@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { join } from "node:path";
 import { sizedName } from "../media/sizes.ts";
 import { stripLocation } from "../media/strip-location.ts";
+import type { ErrorEntry, ErrorLog } from "../log/error-log.ts";
 import { shortIp } from "../security/short-ip.ts";
 import { builtInTypes, routeParams, type FieldDef, type TypeDef, typeToZod } from "@contentflurry/schema";
 import type { z } from "zod";
@@ -284,6 +285,7 @@ export class Broker {
   readonly keepActivityDays: number;
   private readonly onActivity: ((entry: ActivityEntry) => void) | undefined;
   private readonly backupDir: string | undefined;
+  private readonly errorLog: ErrorLog | undefined;
   private readonly clock: () => Date;
   private readonly validators = new Map<string, { full: z.ZodObject; draft: z.ZodObject }>();
   private readonly listeners = new Set<(tags: string[]) => void>();
@@ -310,9 +312,12 @@ export class Broker {
     onActivity?: (entry: ActivityEntry) => void;
     /** Where backups are kept. Without it, backups aren't available. */
     backupDir?: string;
+    /** Recent errors, for the owner. Without it, none are kept. */
+    errorLog?: ErrorLog;
     clock?: () => Date;
   }) {
     this.backupDir = options.backupDir;
+    this.errorLog = options.errorLog;
     this.keepVersions = Math.max(2, options.keepVersions ?? 30);
     this.keepActivityDays = Math.max(7, options.keepActivityDays ?? 90);
     this.onActivity = options.onActivity;
@@ -2228,6 +2233,32 @@ export class Broker {
 
   auditLog(p: Principal, limit = 100): ActivityEntry[] {
     return this.activity(p, { limit }).entries;
+  }
+
+  /**
+   * Recent errors with their stack traces, newest first: for the owner only, not admins or agents,
+   * because a trace shows how the server is laid out. `null` when this site doesn't keep them.
+   */
+  errors(p: Principal): ErrorEntry[] | null {
+    this.requireOwner(p, "see errors");
+    return this.errorLog?.list() ?? null;
+  }
+
+  clearErrors(p: Principal): void {
+    this.requireOwner(p, "clear errors");
+    this.errorLog?.clear();
+    this.audit(p, "errors.clear", "errors", "Cleared the list of errors");
+  }
+
+  /** Whether `p` has an Errors page to open. */
+  hasErrors(p: Principal): boolean {
+    return Boolean(this.errorLog) && p.kind === "user" && p.role === "owner";
+  }
+
+  private requireOwner(p: Principal, action: string): void {
+    if (p.kind === "user" && p.role === "owner") return;
+    this.recordSecurity({ action: "request.denied", principalId: p.id, target: "site:errors", summary: `Not allowed to ${action}` });
+    throw new ContentFlurryError("CF-AUTH001", { principal: p.name, action, permission: "site:errors" });
   }
 
   /**

@@ -58,10 +58,11 @@ Secrets, sign-in tokens, cookies and email addresses are hidden before a line is
 |---|---|
 | Visitors, signed-in people, scripts and Claude | A plain message, and a reference number for an unexpected error |
 | People who manage plugins and themes | Also the plugin's or theme's own error message |
+| You, the owner, in **Site health → Errors** | The same details as the log, for recent errors. Admins can't see them |
 | Anyone who can read the server log | Everything: the error, its stack trace and what caused it, under the same reference |
 | You, running `contentflurry dev` on your own computer | The stack trace in the browser too |
 
-To look into a report, search the log for its reference. Keep the log to people who run the site, because a stack trace shows how the server is laid out. Use `start`, never `dev`, for a live site.
+To look into a report, paste its reference into the search on **Site health → Errors**, or search the log for it. The page keeps up to 100 different errors for 30 days after each last happened, with no addresses or names of who was signed in. They're stored beside the database, not in it, so they aren't in backups. Keep the log to people who run the site, because a stack trace shows how the server is laid out. Use `start`, never `dev`, for a live site.
 
 The secret part of an invite link is hidden, and people appear by id rather than by name, because logs often end up with your host or in other tools, where erasing someone can't reach. Your host or a proxy in front of the site may keep its own access log, which can include full addresses and queries; ask them what it holds and for how long.
 

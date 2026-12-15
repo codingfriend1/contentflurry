@@ -84,7 +84,7 @@ export class Sandboxes {
       this.#siteDir,
       { ...this.#env, dataDir, secret: randomBytes(32).toString("hex") },
       this.#log,
-      { noBackups: true },
+      { noBackups: true, noErrorLog: true },
     );
     this.#seed(site);
     // Smaller copies of the sample images, in the background; pages use the original until then.

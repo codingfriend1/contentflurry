@@ -100,6 +100,13 @@ export const personalData: readonly PersonalData[] = [
     kept: "For as long as the site exists",
     columns: ["erasures.principal_id", "erasures.placeholder", "erasures.at", "erasures.documents", "erasures.media"],
   },
+  {
+    what: "Recent errors: what failed and on which page, never who was signed in or their address",
+    why: "So the owner can find and fix a problem. An error's own message can quote a little of what was being saved. Only the owner sees them.",
+    kept: "30 days after the error last happened, or until the owner clears them",
+    // In a file beside the database: see log/error-log.ts.
+    columns: [],
+  },
 ];
 
 /** Columns that say nothing about a person. `table.*` covers a whole table. */

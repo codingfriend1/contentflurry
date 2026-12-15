@@ -1,4 +1,6 @@
 import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -27,6 +29,21 @@ describe("crashes", () => {
     const line = JSON.parse(lines[0] ?? "");
     expect(line).toMatchObject({ level: "error", event: "process.crash" });
     expect(line.stack).toContain("at ");
-    expect(run.stderr).not.toMatch(/a@b\.example/);
+    expect(run.stderr).not.toMatch(/a@b\.example|abc123/);
+  });
+
+  it("are kept for the owner's Errors page, and still stop the process", () => {
+    const file = join(mkdtempSync(join(tmpdir(), "cf-crash-")), "errors.json");
+    const run = spawnSync(
+      process.execPath,
+      [
+        "--input-type=module",
+        "-e",
+        `import { ErrorLog, keepCrashes } from ${JSON.stringify(core)}; keepCrashes(new ErrorLog(${JSON.stringify(file)})); setTimeout(() => { throw new Error("boom"); }); setTimeout(() => {}, 5000);`,
+      ],
+      { encoding: "utf8" },
+    );
+    expect(run.status).not.toBe(0);
+    expect(JSON.parse(readFileSync(file, "utf8"))).toMatchObject([{ error: "boom", count: 1 }]);
   });
 });
