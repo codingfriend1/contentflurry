@@ -6,7 +6,13 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ownerPrincipal } from "@contentflurry/admin";
 import { exportSite } from "@contentflurry/cli";
-import { createLogger, markdownToDoc, readEnv } from "@contentflurry/core";
+import {
+  createLogger,
+  errorCodes,
+  markdownToDoc,
+  readEnv,
+  statusMessages,
+} from "@contentflurry/core";
 import { createSite } from "@contentflurry/server";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
@@ -48,6 +54,30 @@ for (const file of readdirSync(dir)
     body: markdownToDoc(match[2] as string),
   });
 }
+
+// The error reference, made from the codes themselves so it can't fall out of date. Error
+// responses link here from their `type`.
+const fill = (t: string) => t.replace(/\{(\w+)\}/g, "…");
+publish("guide", {
+  title: "Error codes",
+  slug: "error-codes",
+  summary: "Every error ContentFlurry can show, what it means and how to fix it.",
+  section: "Reference",
+  order: 99,
+  body: markdownToDoc(
+    [
+      "Every error ContentFlurry shows has a code, a plain message and a fix. Errors from the server use the IETF standard format for HTTP API errors, Problem Details (RFC 9457), with `code`, `fix` and, for unexpected errors, a `reference` that matches a line in the server log.",
+      "## Status codes",
+      ...Object.entries(statusMessages).map(
+        ([status, m]) => `**${status}: ${m.title}.** ${m.detail}`,
+      ),
+      "## Error codes",
+      ...Object.entries(errorCodes).map(
+        ([code, e]) => `### ${code}\n\n${fill(e.message)}\n\n**Fix:** ${fill(e.fix)}`,
+      ),
+    ].join("\n\n"),
+  ),
+});
 
 const report = await exportSite(here, join(here, "dist"), publicUrl, env, log);
 rmSync(dataDir, { recursive: true, force: true });

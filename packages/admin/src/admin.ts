@@ -16,6 +16,8 @@ import {
   makeMediaSizes,
   markdownToDoc,
   type Principal,
+  type Problem,
+  problemFor,
   type Role,
   resolveThemeOptions,
   sessionDays,
@@ -25,6 +27,7 @@ import {
   type ThemeOptionValue,
   themeSettingsFor,
   themesWithSettings,
+  toProblem,
 } from "@contentflurry/core";
 import { type ImportReport, importWordPress } from "@contentflurry/import-wordpress";
 import type { PluginHost } from "@contentflurry/plugins";
@@ -392,16 +395,18 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
 
   const fail = (c: Context, err: unknown) => {
     if (!isContentFlurryError(err)) throw err;
+    const p = toProblem(err);
     return page(
       c,
-      "Something needs fixing",
+      p.title,
       html`<section class="card error" role="alert">
-        <h1>${err.message}</h1>
-        <p>${err.fix}</p>
-        <p class="muted">Code ${err.code}</p>
+        <p class="eyebrow">${p.title}</p>
+        <h1>${p.detail}</h1>
+        <p>${p.fix}</p>
+        <p class="muted">Code ${p.code}</p>
         <p><a href="/admin">Back to the admin</a></p>
       </section>`,
-      400,
+      p.status,
     );
   };
 
@@ -455,13 +460,19 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   const handleCookie = "cf_passkey";
   const json = (c: Context, data: unknown, status = 200) =>
     c.json(data as object, status as 200, { "Cache-Control": "no-store" });
+  // A refusal for the admin's scripts, in the same format as every other error (RFC 9457).
+  const problem = (c: Context, p: Problem) =>
+    c.body(JSON.stringify(p), p.status as 400, {
+      "Cache-Control": "no-store",
+      "Content-Type": "application/problem+json",
+    });
 
   app.post("/admin/passkey/signin/options", async (c) => {
     if (!sameSite(c))
-      return json(c, { message: "This form must be sent from the site itself." }, 403);
+      return problem(c, problemFor(403, "This form must be sent from the site itself."));
     if (passkeys.limited(from(c))) {
       noteLimited(c, "passkey sign-in");
-      return json(c, { message: "Too many tries. Please wait ten minutes." }, 429);
+      return problem(c, problemFor(429, "Too many tries. Please wait ten minutes."));
     }
     const { options, handle } = await passkeys.assertionOptions(rp(c), "signin");
     setCookie(c, handleCookie, handle, {
@@ -475,10 +486,10 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   });
   app.post("/admin/passkey/signin", async (c) => {
     if (!sameSite(c))
-      return json(c, { message: "This form must be sent from the site itself." }, 403);
+      return problem(c, problemFor(403, "This form must be sent from the site itself."));
     if (passkeys.limited(from(c))) {
       noteLimited(c, "passkey sign-in");
-      return json(c, { message: "Too many tries. Please wait ten minutes." }, 429);
+      return problem(c, problemFor(429, "Too many tries. Please wait ten minutes."));
     }
     const body = await c.req.parseBody();
     let response: unknown;
@@ -614,7 +625,16 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
             : "A form was sent from another site",
           ip: from(c),
         });
-        return c.text("This form expired. Go back, reload the page and try again.", 403);
+        return page(
+          c,
+          "This form expired",
+          html`<section class="card error" role="alert">
+            <p class="eyebrow">Error 403</p>
+            <h1>This form expired</h1>
+            <p>Go back, reload the page and try again.</p>
+          </section>`,
+          403,
+        );
       }
       c.set("body" as never, body as never);
     }
@@ -1236,7 +1256,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       return json(c, { id: doc.id, versionId: doc.versionId, edit: `/admin/edit/${doc.id}` });
     } catch (err) {
       if (!isContentFlurryError(err)) throw err;
-      return json(c, { code: err.code, message: err.message, fix: err.fix }, 409);
+      return problem(c, toProblem(err));
     }
   });
 
@@ -2167,7 +2187,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   app.post("/admin/passkey/confirm", async (c) => {
     if (passkeys.limited(from(c))) {
       noteLimited(c, "passkey sign-in");
-      return json(c, { message: "Too many tries. Please wait ten minutes." }, 429);
+      return problem(c, problemFor(429, "Too many tries. Please wait ten minutes."));
     }
     let response: unknown;
     try {
@@ -2182,7 +2202,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     deleteCookie(c, handleCookie, { path: "/admin/passkey" });
     if (!ok) {
       passkeys.failed(from(c), `${me().name} couldn't confirm with a passkey`);
-      return json(c, { message: "That didn't match one of your passkeys." }, 401);
+      return problem(c, problemFor(401, "That didn't match one of your passkeys."));
     }
     broker.signInWithPasskey(ok.credentialId, ok.counter); // keeps the counter; the extra session is discarded
     broker.markSessionVerified(mySession(c));
@@ -2191,7 +2211,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
 
   app.post("/admin/passkey/register/options", async (c) => {
     if (!broker.sessionIsFresh(mySession(c)))
-      return json(c, { message: "Confirm it's you first, then try again." }, 403);
+      return problem(c, problemFor(403, "Confirm it's you first, then try again."));
     const { options, handle } = await passkeys.registrationOptions(rp(c), me());
     setCookie(c, handleCookie, handle, {
       httpOnly: true,
@@ -2204,7 +2224,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   });
   app.post("/admin/passkey/register", async (c) => {
     if (!broker.sessionIsFresh(mySession(c)))
-      return json(c, { message: "Confirm it's you first, then try again." }, 403);
+      return problem(c, problemFor(403, "Confirm it's you first, then try again."));
     const body = formData(c);
     let response: unknown;
     try {
@@ -2218,7 +2238,8 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       String(body.name ?? ""),
     );
     deleteCookie(c, handleCookie, { path: "/admin/passkey" });
-    if (!ok) return json(c, { message: "That passkey couldn't be added. Please try again." }, 400);
+    if (!ok)
+      return problem(c, problemFor(400, "That passkey couldn't be added. Please try again."));
     return json(c, { next: "/admin/account" });
   });
 

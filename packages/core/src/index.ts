@@ -61,6 +61,15 @@ export { agentDefaults, can, permissionsOf, rolePermissions } from "./data/permi
 export type { ErrorCode } from "./errors/codes.ts";
 export { errorCodes } from "./errors/codes.ts";
 export { ContentFlurryError, isContentFlurryError } from "./errors/content-flurry-error.ts";
+export {
+  newReference,
+  type Problem,
+  problemFor,
+  statusMessage,
+  statusMessages,
+  statusOf,
+  toProblem,
+} from "./errors/problem.ts";
 export type { Logger, LogLevel, LogSink } from "./log/logger.ts";
 export { createLogger, redact, redactText } from "./log/logger.ts";
 export { fillMediaSizes, imageWorker, makeMediaSizes } from "./media/fill.ts";
