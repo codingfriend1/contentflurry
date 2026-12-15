@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import {
   autosaveMessage,
@@ -45,6 +46,8 @@ import { privacyNotice } from "./privacy-notice.ts";
 import { adminCss } from "./styles.ts";
 
 // Built by scripts/build-editor.ts and committed, so the admin needs no build step to run.
+// In the address, so a new version is never shown with an old copy some cache kept.
+const adminCssVersion = createHash("sha256").update(adminCss).digest("hex").slice(0, 10);
 const editorJs = readFileSync(new URL("../assets/editor.js", import.meta.url), "utf8");
 const adminJs = readFileSync(new URL("../assets/admin.js", import.meta.url), "utf8");
 const passkeyJs = readFileSync(new URL("../assets/passkey.js", import.meta.url), "utf8");
@@ -184,7 +187,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>${title} · ContentFlurry</title>
-    <link rel="stylesheet" href="/admin/admin.css" />
+    <link rel="stylesheet" href="/admin/admin.css?v=${adminCssVersion}" />
     ${chrome ? html`<script src="/admin/admin.js" defer></script>` : ""}
     ${script ? html`<script src="/admin/${script === "passkey" ? "passkey" : "editor"}.js" defer></script>` : ""}
   </head>
@@ -423,7 +426,11 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   };
 
   app.get("/admin/admin.css", (c) =>
-    c.body(adminCss, 200, { "Content-Type": "text/css; charset=utf-8" }),
+    c.body(adminCss, 200, {
+      "Content-Type": "text/css; charset=utf-8",
+      "Cache-Control": "no-cache",
+      "X-Content-Type-Options": "nosniff",
+    }),
   );
   app.get("/admin/editor.js", (c) =>
     c.body(editorJs, 200, {

@@ -865,6 +865,17 @@ describe("roles page", () => {
   });
 });
 
+describe("admin stylesheet", () => {
+  it("has its version in the address and is never kept without checking", async () => {
+    const href = /href="(\/admin\/admin\.css\?v=[a-f0-9]{10})"/.exec(
+      (await get("/admin")).text,
+    )?.[1];
+    const css = await app.request(href ?? "");
+    expect(css.status).toBe(200);
+    expect(css.headers.get("cache-control")).toBe("no-cache");
+  });
+});
+
 describe("privacy page", () => {
   it("shows what is kept with the site's own lifetimes filled in", async () => {
     const { text } = await get("/admin/privacy");
