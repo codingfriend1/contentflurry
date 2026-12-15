@@ -50,6 +50,8 @@ Below those are ideas that help a page do better: a missing summary or cover pic
 
 It's all advice. You can publish either way.
 
+To find the same problems on pages that are already live, open **Content → Worth fixing**. That's handy after an import from another site.
+
 ## Publish or schedule
 
 **Publish** makes the draft live. **Schedule** picks a date and time to publish it, in your site's time zone (**Settings → Site**). If you edit a scheduled item before then, your changes go live with it. If someone without publishing rights (like Claude, by default) edits it, the schedule is cancelled, so nothing goes live unreviewed.
