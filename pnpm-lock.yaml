@@ -207,6 +207,24 @@ importers:
         specifier: 5.1.2
         version: 5.1.2(@types/node@24.19.5)(vite@8.4.2(@types/node@24.19.5))
 
+  examples/demo:
+    dependencies:
+      '@contentflurry/admin':
+        specifier: workspace:*
+        version: link:../../packages/admin
+      '@contentflurry/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@contentflurry/server':
+        specifier: workspace:*
+        version: link:../../packages/server
+      '@contentflurry/theme-editorial':
+        specifier: workspace:*
+        version: link:../../themes/editorial
+      '@hono/node-server':
+        specifier: 2.1.11
+        version: 2.1.11(hono@5.0.2)
+
   examples/plugins/newsletter:
     devDependencies:
       '@contentflurry/plugin-sdk':
