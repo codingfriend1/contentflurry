@@ -980,6 +980,37 @@ describe("privacy page", () => {
   });
 });
 
+describe("sharing", () => {
+  it("lets a role open shared items, and the owner share one from its page", async () => {
+    await post("/admin/roles/save", {
+      name: "Helper",
+      p_readDrafts_post: "shared",
+      p_write_post: "shared",
+    });
+    const role = broker.customRoles(ownerPrincipal).find((r) => r.name === "Helper");
+    expect(role?.permissions).toContain("content:write:post.shared");
+    const roles = (await get(`/admin/roles?edit=${role?.id}`)).text;
+    expect(roles).toContain('<option value="shared" selected>Shared with them</option>');
+
+    const invite = broker.createInvite(ownerPrincipal, { name: "Finn", role: role?.id as never });
+    const finn = broker.acceptInvite(invite, { name: "Finn" });
+    const asFinn = async (path: string) => {
+      const res = await app.request(path, { headers: { cookie: `cf_session=${finn.session}` } });
+      return { status: res.status, text: await res.text() };
+    };
+    const doc = broker.createDraft(ownerPrincipal, "post", { title: "Together", slug: "together" });
+    expect((await asFinn("/admin/content/post")).text).not.toContain("Together");
+    expect((await asFinn("/admin/new/post")).status).toBe(200);
+
+    expect((await get(`/admin/edit/${doc.id}`)).text).toContain("can see it, edit it");
+    await post(`/admin/share/${doc.id}`, { _share: finn.principal.id });
+    expect((await asFinn("/admin/content/post")).text).toContain("Together");
+    const page = await asFinn(`/admin/edit/${doc.id}`);
+    expect(page.status).toBe(200);
+    expect(page.text).not.toContain("Save sharing");
+  });
+});
+
 describe("a person's data", () => {
   it("downloads it, and erases someone who was removed with a choice about their work", async () => {
     const token = broker.createInvite(ownerPrincipal, { name: "Wren", role: "editor" });

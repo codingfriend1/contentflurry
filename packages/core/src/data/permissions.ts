@@ -22,7 +22,7 @@ export interface Principal {
 
 /**
  * What a custom role may contain: per content type, reading drafts, writing, publishing and
- * deleting (their own or everyone's) of each named type, plus images, redirects and raw HTML. Managing people,
+ * deleting (their own, also those shared with them, or everyone's) of each named type, plus images, redirects and raw HTML. Managing people,
  * plugins, themes, Claude, settings, backups and the activity log stay with the owner and admins,
  * so a custom role can never grant its way to more power.
  */
@@ -32,7 +32,7 @@ export function isCustomRolePermission(perm: Permission, types: readonly string[
   if (area !== "content" || rest.length || !verb || !target) return false;
   if (!["read", "readDrafts", "write", "publish", "delete"].includes(verb)) return false;
   // Named types only: `*` would reach the site's settings and design too.
-  const type = target.endsWith(".own") ? target.slice(0, -4) : target;
+  const type = target.replace(/\.(own|shared)$/, "");
   return types.includes(type);
 }
 
@@ -100,12 +100,14 @@ function matches(held: Permission, wanted: Permission): boolean {
 
 /**
  * Can `principal` do `area:action:target`? When the target is a content type and the
- * principal only holds the `:own` form, `isOwner` decides.
+ * principal only holds the `:own` form, `isOwner` decides. A `.shared` form covers their own items
+ * and those someone shared with them, which `isShared` says.
  */
-export function can(principal: Principal, wanted: Permission, isOwner = false): boolean {
+export function can(principal: Principal, wanted: Permission, isOwner = false, isShared = false): boolean {
   if (principal.kind === "agent" && agentForbidden.test(wanted)) return false;
   const held = permissionsOf(principal);
   if (held.some((h) => matches(h, wanted))) return true;
+  if ((isOwner || isShared) && held.includes(`${wanted}.shared`)) return true;
   if (!isOwner) return false;
   const own = wanted.replace(/:[^:]+$/, ":own");
   // `content:write:own` covers their own documents of any type; `content:write:post.own`, from a

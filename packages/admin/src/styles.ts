@@ -645,7 +645,7 @@ button.quiet:hover { color:var(--danger); border-color:transparent; background:v
 .table-wrap { overflow-x:auto; }
 .activity td { vertical-align:top; }
 .activity .nowrap { white-space:nowrap; }
-.role-grid select { width:100%; min-width:7rem; }
+.role-grid select { width:100%; min-width:7rem; padding-left:.5rem; padding-right:1.5rem; font-size:.85rem; background-position:right .4rem center; }
 .role-form .filters .grow { flex:1 1 16rem; }
 @media (max-width: 50rem) {
   /* On phones each type becomes a small card: its name, then four labelled choices. */

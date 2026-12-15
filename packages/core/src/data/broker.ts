@@ -59,6 +59,8 @@ export interface PersonExport {
   documents: { id: string; type: string; status: string; createdAt: string; updatedAt: string; data: Data }[];
   edits: { documentId: string; at: string }[];
   images: { id: string; filename: string; alt: string; createdAt: string }[];
+  /** Items other people shared with them. */
+  sharedWithThem: { documentId: string; at: string }[];
 }
 
 export interface CustomRole {
@@ -339,7 +341,7 @@ export class Broker {
     options: { locale?: string; message?: string } = {},
   ): Doc {
     const def = this.typeDef(type);
-    this.require(p, `content:write:${type}`, `create ${type} drafts`, true);
+    this.require(p, `content:write:${type}`, `create ${type} drafts`, { created_by: p.id });
     const clean = this.validate(type, data, "draft");
     const now = this.now();
     const id = uuidv7();
@@ -375,7 +377,7 @@ export class Broker {
     },
   ): Doc {
     const row = this.row(id);
-    this.require(p, `content:write:${row.type}`, `edit this ${row.type}`, row.created_by === p.id);
+    this.require(p, `content:write:${row.type}`, `edit this ${row.type}`, row);
     const head = row.draft_version_id ?? row.published_version_id;
     if (head !== options.baseVersionId) {
       throw new ContentFlurryError("CF-DOC003", {
@@ -456,7 +458,7 @@ export class Broker {
       // edit (an agent's, by default) cancels it, so nothing goes live that wasn't approved.
       const scheduled = this.db.prepare("SELECT 1 FROM schedules WHERE document_id = ?").get(id);
       if (scheduled) {
-        if (can(p, `content:publish:${row.type}`, row.created_by === p.id)) {
+        if (this.holds(p, `content:publish:${row.type}`, row)) {
           this.db.prepare("UPDATE schedules SET version_id = ? WHERE document_id = ?").run(versionId, id);
         } else {
           this.db.prepare("DELETE FROM schedules WHERE document_id = ?").run(id);
@@ -469,7 +471,7 @@ export class Broker {
 
   publish(p: Principal, id: string): Doc {
     const row = this.row(id);
-    this.require(p, `content:publish:${row.type}`, `publish this ${row.type}`, row.created_by === p.id);
+    this.require(p, `content:publish:${row.type}`, `publish this ${row.type}`, row);
     if (!row.draft_version_id) {
       throw new ContentFlurryError("CF-DOC007", { action: "publish" });
     }
@@ -522,7 +524,7 @@ export class Broker {
    */
   schedulePublish(p: Principal, id: string, at: Date): Schedule {
     const row = this.row(id);
-    this.require(p, `content:publish:${row.type}`, `publish this ${row.type}`, row.created_by === p.id);
+    this.require(p, `content:publish:${row.type}`, `publish this ${row.type}`, row);
     if (!row.draft_version_id) throw new ContentFlurryError("CF-DOC007", { action: "schedule" });
     if (Number.isNaN(at.getTime()) || at.getTime() <= this.clock().getTime()) {
       throw new ContentFlurryError("CF-DOC008", { when: Number.isNaN(at.getTime()) ? "That" : at.toISOString() });
@@ -548,7 +550,7 @@ export class Broker {
 
   cancelSchedule(p: Principal, id: string): void {
     const row = this.row(id);
-    this.require(p, `content:publish:${row.type}`, `publish this ${row.type}`, row.created_by === p.id);
+    this.require(p, `content:publish:${row.type}`, `publish this ${row.type}`, row);
     this.tx(() => {
       const gone = this.db.prepare("DELETE FROM schedules WHERE document_id = ?").run(id);
       if (gone.changes) this.audit(p, "content.unschedule", id, `Cancelled the scheduled publish of this ${row.type}`);
@@ -558,7 +560,7 @@ export class Broker {
   /** The scheduled publish of a document, if it has one. */
   scheduleOf(p: Principal, id: string): Schedule | null {
     const row = this.row(id);
-    this.require(p, `content:readDrafts:${row.type}`, `see this ${row.type}'s drafts`, row.created_by === p.id);
+    this.require(p, `content:readDrafts:${row.type}`, `see this ${row.type}'s drafts`, row);
     const s = this.db
       .prepare("SELECT version_id, publish_at, created_by FROM schedules WHERE document_id = ?")
       .get(id) as { version_id: string; publish_at: string; created_by: string } | undefined;
@@ -603,7 +605,7 @@ export class Broker {
 
   unpublish(p: Principal, id: string): Doc {
     const row = this.row(id);
-    this.require(p, `content:publish:${row.type}`, `unpublish this ${row.type}`, row.created_by === p.id);
+    this.require(p, `content:publish:${row.type}`, `unpublish this ${row.type}`, row);
     this.tx(() => {
       this.db.prepare("DELETE FROM routes WHERE document_id = ?").run(id);
       // Keep the last published version as a draft so nothing is lost.
@@ -621,7 +623,7 @@ export class Broker {
 
   discardDraft(p: Principal, id: string): Doc {
     const row = this.row(id);
-    this.require(p, `content:write:${row.type}`, `discard changes to this ${row.type}`, row.created_by === p.id);
+    this.require(p, `content:write:${row.type}`, `discard changes to this ${row.type}`, row);
     if (!row.draft_version_id || !row.published_version_id) {
       throw new ContentFlurryError("CF-DOC007", { action: "discard" });
     }
@@ -638,7 +640,7 @@ export class Broker {
   /** One-click rollback: any earlier version becomes the new draft. Publish to make it live. */
   restoreVersion(p: Principal, id: string, versionId: string): Doc {
     const row = this.row(id);
-    this.require(p, `content:write:${row.type}`, `restore this ${row.type}`, row.created_by === p.id);
+    this.require(p, `content:write:${row.type}`, `restore this ${row.type}`, row);
     const data = this.versionData(versionId, id);
     const head = row.draft_version_id ?? row.published_version_id;
     return this.updateDraft(p, id, data, {
@@ -649,7 +651,7 @@ export class Broker {
 
   trash(p: Principal, id: string): void {
     const row = this.row(id);
-    this.require(p, `content:delete:${row.type}`, `move this ${row.type} to the trash`, row.created_by === p.id);
+    this.require(p, `content:delete:${row.type}`, `move this ${row.type} to the trash`, row);
     const users = this.whereUsed(id);
     if (users.length) throw new ContentFlurryError("CF-DOC006", { count: users.length });
     this.tx(() => {
@@ -1348,6 +1350,7 @@ export class Broker {
       this.db.prepare("UPDATE principals SET removed_at = ? WHERE id = ?").run(this.now(), principalId);
       this.db.prepare("DELETE FROM sessions WHERE principal_id = ?").run(principalId);
       this.db.prepare("DELETE FROM passkeys WHERE principal_id = ?").run(principalId);
+      this.db.prepare("DELETE FROM shares WHERE principal_id = ?").run(principalId);
       this.db.prepare("UPDATE invites SET used_at = ? WHERE principal_id = ? AND used_at IS NULL").run(this.now(), principalId);
       this.audit(p, "person.remove", principalId, `Removed ${target.name}`, "Removed a person");
     });
@@ -1422,6 +1425,10 @@ export class Broker {
         "SELECT id, filename, alt, created_at FROM media WHERE created_by = ? ORDER BY created_at",
         id,
       ).map((m) => ({ id: m.id, filename: m.filename, alt: m.alt, createdAt: m.created_at })),
+      sharedWithThem: all<{ document_id: string; created_at: string }>(
+        "SELECT document_id, created_at FROM shares WHERE principal_id = ? ORDER BY created_at",
+        id,
+      ).map((r) => ({ documentId: r.document_id, at: r.created_at })),
     };
     this.audit(p, "person.export", id, p.id === id ? "Downloaded their own data" : "Downloaded a person's data");
     return data;
@@ -1851,7 +1858,7 @@ export class Broker {
   get(p: Principal, id: string, options: { draft?: boolean } = {}): Doc {
     const row = this.row(id);
     if (options.draft) {
-      this.require(p, `content:readDrafts:${row.type}`, `see drafts of this ${row.type}`, row.created_by === p.id);
+      this.require(p, `content:readDrafts:${row.type}`, `see drafts of this ${row.type}`, row);
       return this.load(id, "head");
     }
     this.require(p, `content:read:${row.type}`, `read ${row.type}`);
@@ -1861,7 +1868,7 @@ export class Broker {
 
   history(p: Principal, id: string): VersionInfo[] {
     const row = this.row(id);
-    this.require(p, `content:readDrafts:${row.type}`, `see the history of this ${row.type}`, row.created_by === p.id);
+    this.require(p, `content:readDrafts:${row.type}`, `see the history of this ${row.type}`, row);
     const head = row.draft_version_id ?? row.published_version_id;
     const rows = this.db
       .prepare(
@@ -1881,17 +1888,21 @@ export class Broker {
   /** One version's fields, for comparing versions. Needs the same permission as the history. */
   versionContent(p: Principal, id: string, versionId: string): Data {
     const row = this.row(id);
-    this.require(p, `content:readDrafts:${row.type}`, `see the history of this ${row.type}`, row.created_by === p.id);
+    this.require(p, `content:readDrafts:${row.type}`, `see the history of this ${row.type}`, row);
     return this.versionData(versionId, id);
   }
 
   query(p: Principal, type: string, options: QueryOptions = {}): Doc[] {
     const def = this.typeDef(type);
-    if (options.drafts) this.require(p, `content:readDrafts:${type}`, `see ${type} drafts`);
-    else this.require(p, `content:read:${type}`, `read ${type}`);
+    const scope = options.drafts ? this.requireDrafts(p, type) : null;
+    if (!scope) this.require(p, `content:read:${type}`, `read ${type}`);
     const version = options.drafts ? "COALESCE(d.draft_version_id, d.published_version_id)" : "d.published_version_id";
     const params: (string | number)[] = [type, options.locale ?? this.defaultLocale];
     const clauses = ["d.type = ?", "d.locale = ?", "d.deleted_at IS NULL", `${version} IS NOT NULL`];
+    if (scope) {
+      clauses.push(scope.sql);
+      params.push(...scope.params);
+    }
     for (const [field, value] of Object.entries(options.where ?? {})) {
       clauses.push(`${this.indexedColumn(def, type, field)} = ?`);
       params.push(typeof value === "boolean" ? Number(value) : value);
@@ -1920,14 +1931,14 @@ export class Broker {
   /** Everyone who is the author of something of this type, drafts included, by name. */
   authors(p: Principal, type: string): { id: string; name: string }[] {
     this.typeDef(type);
-    this.require(p, `content:readDrafts:${type}`, `see ${type} drafts`);
+    const scope = this.requireDrafts(p, type);
     const rows = this.db
       .prepare(
         `SELECT DISTINCT ${this.authorSql(type)} AS id FROM documents d
          JOIN versions v ON v.id = COALESCE(d.draft_version_id, d.published_version_id)
-         WHERE d.type = ? AND d.deleted_at IS NULL`,
+         WHERE d.type = ? AND d.deleted_at IS NULL AND ${scope.sql}`,
       )
-      .all(type) as { id: string }[];
+      .all(type, ...scope.params) as { id: string }[];
     return rows.map(({ id }) => ({ id, name: this.authorName(p, id) })).sort((a, b) => a.name.localeCompare(b.name));
   }
 
@@ -1941,12 +1952,98 @@ export class Broker {
     if (person) return person.name;
     const row = this.db
       .prepare(
-        `SELECT d.type, v.data FROM documents d JOIN versions v ON v.id = COALESCE(d.draft_version_id, d.published_version_id)
-         WHERE d.id = ?`,
+        "SELECT type FROM documents WHERE id = ?",
       )
-      .get(id) as { type: string; data: string } | undefined;
-    if (!row || !this.allowed(p, `content:readDrafts:${row.type}`)) return "Unknown";
-    return String((JSON.parse(row.data) as Data)[this.types[row.type]?.title ?? "title"] ?? "Unknown");
+      .get(id) as { type: string } | undefined;
+    return (row && this.choices(p, row.type, [id])[0]?.name) ?? "Unknown";
+  }
+
+  /**
+   * The items of a type `p` can pick from, by name, newest first: drafts they may see by their
+   * latest title, and otherwise what's live. `ids` narrows it to those.
+   */
+  choices(p: Principal, type: string, ids?: readonly string[], limit = 1000): { id: string; name: string }[] {
+    const def = this.typeDef(type);
+    const scope = this.draftScope(p, type) ?? { sql: "1 = 0", params: [] };
+    const live = this.holds(p, `content:read:${type}`) ? "d.published_version_id" : "NULL";
+    const version = `CASE WHEN ${scope.sql} THEN COALESCE(d.draft_version_id, d.published_version_id) ELSE ${live} END`;
+    const rows = this.db
+      .prepare(
+        `SELECT d.id, v.data FROM documents d JOIN versions v ON v.id = ${version}
+         WHERE d.type = ? AND d.deleted_at IS NULL AND ${ids ? "d.id IN (SELECT value FROM json_each(?))" : "d.locale = ?"}
+         ORDER BY d.created_at DESC LIMIT ${Math.min(Math.max(limit, 1), 1000)}`,
+      )
+      .all(...scope.params, type, ids ? JSON.stringify(ids) : this.defaultLocale) as { id: string; data: string }[];
+    return rows.map((r) => {
+      const data = JSON.parse(r.data) as Data;
+      return { id: r.id, name: String(data[def.title ?? "title"] ?? data.name ?? r.id) };
+    });
+  }
+
+  // ---------- sharing ----------
+
+  /**
+   * Who an item can be shared with, and whether it is. Someone can be given an item when their role
+   * says "Shared with them" for its type; `can` lists what that lets them do. Anyone it's already
+   * shared with is listed even if their role no longer allows it, so it can be undone.
+   */
+  sharing(p: Principal, id: string): { id: string; name: string; shared: boolean; can: string[] }[] {
+    const row = this.row(id);
+    this.requireSharing(p, row);
+    const shared = new Set(
+      (this.db.prepare("SELECT principal_id FROM shares WHERE document_id = ?").all(id) as { principal_id: string }[]).map(
+        (r) => r.principal_id,
+      ),
+    );
+    const people = this.db
+      .prepare("SELECT id, name FROM principals WHERE kind = 'user' AND removed_at IS NULL AND id != ? ORDER BY name")
+      .all(row.created_by) as { id: string; name: string }[];
+    return people
+      .map((person) => {
+        const them = this.principal({ id: person.id, kind: "user", name: person.name });
+        const verbs = ["readDrafts", "write", "publish", "delete"].filter((verb) => {
+          const wanted = `content:${verb}:${row.type}`;
+          return !can(them, wanted) && can(them, wanted, false, true);
+        });
+        return { ...person, shared: shared.has(person.id), can: verbs };
+      })
+      .filter((person) => person.shared || person.can.length);
+  }
+
+  /** Share an item with exactly these people. Their roles decide what they can do with it. */
+  share(p: Principal, id: string, people: readonly string[]): void {
+    const options = this.sharing(p, id);
+    const wanted = new Set(people);
+    const row = this.row(id);
+    this.tx(() => {
+      let changed = false;
+      for (const person of options) {
+        if (wanted.has(person.id) === person.shared) continue;
+        changed = true;
+        if (person.shared) this.db.prepare("DELETE FROM shares WHERE document_id = ? AND principal_id = ?").run(id, person.id);
+        else
+          this.db
+            .prepare("INSERT INTO shares (document_id, principal_id, created_by, created_at) VALUES (?, ?, ?, ?)")
+            .run(id, person.id, p.id, this.now());
+      }
+      if (!changed) return;
+      // By count, not name: the activity log outlives the people in it.
+      const n = options.filter((o) => wanted.has(o.id)).length;
+      this.audit(
+        p,
+        "content.share",
+        id,
+        n ? `Shared this ${row.type} with ${n} ${n === 1 ? "person" : "people"}` : `Stopped sharing this ${row.type}`,
+      );
+    });
+  }
+
+  /** Sharing is for people, and for whoever the item belongs to: a share can't be passed on. */
+  private requireSharing(p: Principal, row: { type: string; created_by: string }): void {
+    const wanted = `content:write:${row.type}`;
+    this.require(p, wanted, `share this ${row.type}`, { created_by: row.created_by });
+    if (p.kind !== "user" || this.types[row.type]?.kind === "singleton")
+      throw new ContentFlurryError("CF-AUTH001", { principal: p.name, action: `share this ${row.type}`, permission: wanted });
   }
 
   /**
@@ -1970,11 +2067,11 @@ export class Broker {
     } = {},
   ): { docs: Doc[]; total: number; scheduled: Set<string> } {
     const def = this.typeDef(type);
-    this.require(p, `content:readDrafts:${type}`, `see ${type} drafts`);
+    const scope = this.requireDrafts(p, type);
     const titleField = def.title ?? "title";
     const head = "COALESCE(d.draft_version_id, d.published_version_id)";
-    const clauses = ["d.type = ?", "d.locale = ?", "d.deleted_at IS NULL", `${head} IS NOT NULL`];
-    const params: (string | number)[] = [type, options.locale ?? this.defaultLocale];
+    const clauses = ["d.type = ?", "d.locale = ?", "d.deleted_at IS NULL", `${head} IS NOT NULL`, scope.sql];
+    const params: (string | number)[] = [type, options.locale ?? this.defaultLocale, ...scope.params];
     const search = options.search?.trim();
     if (search) {
       const like = `%${search.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
@@ -2075,7 +2172,7 @@ export class Broker {
     const out: { doc: Doc; at: string }[] = [];
     for (const r of rows) {
       const doc = this.load(r.document_id, "head");
-      if (this.privateTypes.has(doc.type) || !this.allowed(p, `content:readDrafts:${doc.type}`)) continue;
+      if (this.privateTypes.has(doc.type) || !this.holds(p, `content:readDrafts:${doc.type}`, this.row(r.document_id))) continue;
       out.push({ doc, at: r.publish_at });
       if (out.length >= limit) break;
     }
@@ -2200,22 +2297,48 @@ export class Broker {
 
   /** The same check as `require`, as a yes or no. */
   private allowed(p: Principal, permission: Permission): boolean {
-    try {
-      this.require(p, permission, "check");
-      return true;
-    } catch {
-      return false;
-    }
+    return this.holds(p, permission);
   }
 
-  private require(p: Principal, permission: Permission, action: string, isOwner = false): void {
+  /** Whether `p` has a permission, for everything of its kind or for one document. */
+  private holds(p: Principal, permission: Permission, doc?: { id?: string; created_by: string }): boolean {
     const [area, verb, target] = permission.split(":");
     const privateForAgent =
       p.kind === "agent" && area === "content" && target !== undefined && this.privateTypes.has(target);
-    const allowed = privateForAgent
-      ? (p.grants ?? []).includes(`content:${verb}:${target}`)
-      : can(p, permission, isOwner);
-    if (!allowed) {
+    if (privateForAgent) return (p.grants ?? []).includes(`content:${verb}:${target}`);
+    const own = doc?.created_by === p.id;
+    if (can(p, permission, own)) return true;
+    // Only look for a share when it could matter.
+    return Boolean(doc?.id && can(p, permission, false, true) && this.isShared(doc.id, p.id));
+  }
+
+  private isShared(documentId: string, principalId: string): boolean {
+    return Boolean(this.db.prepare("SELECT 1 FROM shares WHERE document_id = ? AND principal_id = ?").get(documentId, principalId));
+  }
+
+  /**
+   * Which drafts of a type `p` may see, as a condition on `documents d` for a list: all of them, or
+   * only their own, or also those shared with them. `null` when none. A type with a single document
+   * (the site's settings, the design) isn't anyone's own, so it needs the full permission.
+   */
+  private draftScope(p: Principal, type: string): { sql: string; params: string[] } | null {
+    const permission = `content:readDrafts:${type}`;
+    if (this.holds(p, permission)) return { sql: "1 = 1", params: [] };
+    if (this.types[type]?.kind === "singleton" || !this.holds(p, permission, { created_by: p.id })) return null;
+    return can(p, permission, false, true)
+      ? { sql: "(d.created_by = ? OR d.id IN (SELECT document_id FROM shares WHERE principal_id = ?))", params: [p.id, p.id] }
+      : { sql: "d.created_by = ?", params: [p.id] };
+  }
+
+  /** `draftScope`, refusing someone who may see none. */
+  private requireDrafts(p: Principal, type: string): { sql: string; params: string[] } {
+    const scope = this.draftScope(p, type);
+    if (!scope) this.require(p, `content:readDrafts:${type}`, `see ${type} drafts`);
+    return scope ?? { sql: "1 = 0", params: [] };
+  }
+
+  private require(p: Principal, permission: Permission, action: string, doc?: { id?: string; created_by: string }): void {
+    if (!this.holds(p, permission, doc)) {
       this.recordSecurity({ action: "request.denied", principalId: p.id, target: permission, summary: `Not allowed to ${action}` });
       throw new ContentFlurryError("CF-AUTH001", { principal: p.name, action, permission });
     }

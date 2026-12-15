@@ -15,6 +15,7 @@ export function scrubPerson(db: DatabaseSync, id: string, placeholder: string, n
   );
   db.prepare("DELETE FROM sessions WHERE principal_id = ?").run(id);
   db.prepare("DELETE FROM passkeys WHERE principal_id = ?").run(id);
+  db.prepare("DELETE FROM shares WHERE principal_id = ?").run(id);
   // Used and expired invites hold the name they were made for and have no further purpose.
   db.prepare("DELETE FROM invites WHERE principal_id = ? OR used_at IS NOT NULL OR expires_at < ?").run(id, now);
 
@@ -47,6 +48,7 @@ export function purgeDocuments(db: DatabaseSync, ids: readonly string[]): void {
     for (const sql of [
       "DELETE FROM routes WHERE document_id = ?",
       "DELETE FROM schedules WHERE document_id = ?",
+      "DELETE FROM shares WHERE document_id = ?",
       "DELETE FROM refs WHERE from_document_id = ?",
       "DELETE FROM refs WHERE to_id = ?",
       "DELETE FROM search WHERE doc_id = ?",
