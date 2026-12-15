@@ -23,8 +23,10 @@ import {
   docToMarkdown,
   type EraseChoice,
   endedKeyDays,
+  fromZoned,
   isContentFlurryError,
   isMailAddress,
+  isTimeZone,
   keepDeliveryDays,
   keepErrorDays,
   keepMailDays,
@@ -53,12 +55,15 @@ import {
   type ThemeRecommendations,
   themeSettingsFor,
   themesWithSettings,
+  timeZones,
   toProblem,
+  toZoned,
   unjoinedDays,
   type Webhook,
   type WebhookEvent,
   webhookEvents,
   webhookSecret,
+  zoneOffset,
 } from "@contentflurry/core";
 import { type ImportReport, importWordPress } from "@contentflurry/import-wordpress";
 import type { PluginHost } from "@contentflurry/plugins";
@@ -459,7 +464,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         {
           label: "Site",
           href: "/admin/singleton/site",
-          blurb: "Name, description and other site-wide details.",
+          blurb: "Name, time zone, home page and how search engines see your site.",
         },
         ...(can(me(), "redirects:write") && can(me(), "content:publish:site")
           ? [
@@ -894,7 +899,8 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       }
       c.set("body" as never, body as never);
     }
-    await signedIn.run(principal, next);
+    const zone = broker.query(principal, "site", { limit: 1 })[0]?.data.timezone;
+    await siteZone.run(isTimeZone(zone) ? zone : undefined, () => signedIn.run(principal, next));
   });
   // A plain summary of how the site is doing, for the Site health area.
   const health = () => {
@@ -1781,11 +1787,10 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   action("/admin/audience/:id/everyone", "for-everyone", (id) =>
     broker.setAudience(me(), id, "everyone"),
   );
-  // The time comes from a datetime-local field, which has no time zone: it's the owner's local
-  // time, and the site runs on the owner's computer.
+  // The time comes from a datetime-local field, which has no time zone: it's the time where the site is.
   action("/admin/schedule/:id", "scheduled", (id, c) => {
     const at = formData(c).publish_at;
-    broker.schedulePublish(me(), id, new Date(typeof at === "string" ? at : ""));
+    broker.schedulePublish(me(), id, fromZoned(typeof at === "string" ? at : "", clockZone()));
   });
   action("/admin/unschedule/:id", "unscheduled", (id) => broker.cancelSchedule(me(), id));
   action("/admin/discard/:id", "discarded", (id) => broker.discardDraft(me(), id));
@@ -4621,7 +4626,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     groups: listOf(body.group),
     // The last day they can work, so it runs to the end of that day where the site is.
     ...(typeof body.ends === "string"
-      ? { endsAt: body.ends ? new Date(`${body.ends}T23:59:59.999`) : null }
+      ? { endsAt: body.ends ? fromZoned(`${body.ends}T23:59:59.999`, clockZone()) : null }
       : {}),
   });
   const endField = (ends: string | null) =>
@@ -5258,9 +5263,11 @@ ${accessPreview("What they'll be able to do", start)}
     const title =
       type === "design"
         ? `Customize ${currentThemeName()}`
-        : doc
-          ? String(doc.data.title ?? doc.data.name ?? label(type))
-          : `New ${singular(type).toLowerCase()}`;
+        : type === "site"
+          ? "Site settings"
+          : doc
+            ? String(doc.data.title ?? doc.data.name ?? label(type))
+            : `New ${singular(type).toLowerCase()}`;
     const back =
       type === "design"
         ? { href: "/admin/theme", label: "Theme" }
@@ -5310,7 +5317,7 @@ ${accessPreview("What they'll be able to do", start)}
                       })}</div>`
                     : ""
                 }`
-              : html`${fields.map(render)}${shareField(type, doc)}${limitedNote(type, def, access)}`
+              : html`${grouped(fields).map(([heading, mine]) => html`${heading ? html`<h2 class="field-group">${heading}</h2>` : ""}${mine.map(render)}`)}${shareField(type, doc)}${limitedNote(type, def, access)}`
           }
           <div class="actions ${split ? "card form-actions" : ""}" ${type === "design" && !Object.keys(settings).length ? "hidden" : ""}>
             ${type === "design" && options.site ? html`<button formaction="/admin/design/preview" formmethod="get" formtarget="design-preview" formnovalidate class="apply">Preview changes</button>` : ""}
@@ -5386,10 +5393,14 @@ ${accessPreview("What they'll be able to do", start)}
     const value = (n: string) => doc?.data[n];
     const titleName = def.title ?? (def.fields.title ? "title" : def.fields.name ? "name" : null);
     const isSummary = (n: string, f: FieldDef) =>
-      f.kind === "text" && n !== titleName && /excerpt|summary|description|subtitle/i.test(n);
+      f.kind === "text" &&
+      !f.group &&
+      n !== titleName &&
+      /excerpt|summary|description|subtitle/i.test(n);
     const inWriting = ([n, f]: [string, FieldDef]) =>
       n === titleName || f.kind === "richText" || isSummary(n, f);
-    const rest = fields.filter((e) => !inWriting(e));
+    const own = grouped(fields).filter(([heading]) => heading);
+    const rest = fields.filter((e) => !inWriting(e) && !e[1].group);
     const urlFields = rest.filter(([, f]) => f.kind === "slug" || f.kind === "url");
     const dateFields = rest.filter(([, f]) => f.kind === "datetime");
     const mediaFields = rest.filter(([, f]) => f.kind === "media");
@@ -5467,6 +5478,7 @@ ${accessPreview("What they'll be able to do", start)}
             : ""
         }
         ${otherFields.length ? section("Organize", otherFields.map(field)) : ""}
+        ${own.map(([heading, mine]) => section(heading, mine.map(field)))}
         ${sharing ? section("People", sharing) : ""}
       </div>
       <div class="pane pane-publish">
@@ -5937,7 +5949,7 @@ ${accessPreview("What they'll be able to do", start)}
               : html`<a href="?">Use the visual editor</a> (save first: unsaved changes are lost)`
           }</p>${help}</div>`;
       case "boolean":
-        return html`<div class="field"><label class="check"><input type="checkbox" id="${id}" name="${name}" value="true" ${value ? "checked" : ""} /> ${field.label ?? label(name)}</label></div>`;
+        return html`<div class="field"><label class="check"><input type="checkbox" id="${id}" name="${name}" value="true" ${value ? "checked" : ""} /> ${field.label ?? label(name)}</label>${help}</div>`;
       case "enum":
         return html`<div class="field">${lbl}<select id="${id}" name="${name}"><option value=""></option>${field.values.map((v) => html`<option ${v === value ? "selected" : ""}>${v}</option>`)}</select>${help}</div>`;
       case "reference": {
@@ -5976,7 +5988,7 @@ ${accessPreview("What they'll be able to do", start)}
           </select>${help}</div>`;
       }
       case "datetime":
-        return html`<div class="field">${lbl}<input type="datetime-local" id="${id}" name="${name}" value="${typeof value === "string" ? value.slice(0, 16) : ""}" /><input type="hidden" name="${name}__was" value="${typeof value === "string" ? value : ""}" />${help}</div>`;
+        return html`<div class="field">${lbl}<input type="datetime-local" id="${id}" name="${name}" value="${typeof value === "string" ? toZoned(value, siteZone.getStore() ?? "UTC") : ""}" /><input type="hidden" name="${name}__was" value="${typeof value === "string" ? value : ""}" />${help}</div>`;
       case "number":
         return html`<div class="field">${lbl}<input type="number" id="${id}" name="${name}" value="${value ?? ""}" ${req} />${help}</div>`;
       case "media":
@@ -5985,11 +5997,42 @@ ${accessPreview("What they'll be able to do", start)}
       case "json":
         return html`<div class="field">${lbl}<textarea id="${id}" name="${name}" rows="4" class="mono">${value === undefined || value === null ? "" : JSON.stringify(value, null, 2)}</textarea>${help}</div>`;
       default:
+        if (field.kind === "text" && field.format === "timeZone")
+          return html`<div class="field">${lbl}${zonePicker(id, name, value)}${help}</div>`;
         return field.kind === "text" && field.multiline
           ? html`<div class="field">${lbl}<textarea id="${id}" name="${name}" rows="3" ${req}>${String(value ?? "")}</textarea>${help}</div>`
           : html`<div class="field">${lbl}<input id="${id}" name="${name}" value="${String(value ?? "")}" ${req} />${help}</div>`;
     }
   }
+}
+
+/** Fields under the headings they ask for (`group`), in order; the ones without come first. */
+function grouped(fields: [string, FieldDef][]): [string, [string, FieldDef][]][] {
+  const groups = new Map<string, [string, FieldDef][]>([["", []]]);
+  for (const e of fields) {
+    const heading = e[1].group ?? "";
+    groups.set(heading, [...(groups.get(heading) ?? []), e]);
+  }
+  return [...groups].filter(([, mine]) => mine.length);
+}
+
+/** Every time zone by region, with how far it is from UTC today: "Chicago (UTC−6)". */
+function zonePicker(id: string, name: string, value: unknown): Html {
+  const regions = Map.groupBy(timeZones(), ([z]) => (z.includes("/") ? z.split("/")[0] : "UTC"));
+  const ahead = (minutes: number) => {
+    const m = Math.abs(minutes);
+    const rest = m % 60 ? `:${String(m % 60).padStart(2, "0")}` : "";
+    return minutes ? `UTC${minutes < 0 ? "−" : "+"}${Math.floor(m / 60)}${rest}` : "UTC";
+  };
+  const place = (z: string) => z.split("/").slice(1).join(", ").replaceAll("_", " ");
+  return html`<select id="${id}" name="${name}" data-picker>
+    <option value="">Not chosen (UTC)</option>
+    ${typeof value === "string" && isTimeZone(value) && !timeZones().some(([z]) => z === value) ? html`<option value="${value}" selected>${ahead(zoneOffset(value, Date.now()))}${value.startsWith("Etc/") ? ", without daylight saving" : ` (${value})`}</option>` : ""}
+    ${[...regions].map(
+      ([region, zones]) =>
+        html`<optgroup label="${region ?? ""}">${zones.map(([z, m]) => html`<option value="${z}" ${z === value ? "selected" : ""}>${place(z) ? `${place(z)} (${ahead(m)})` : z}</option>`)}</optgroup>`,
+    )}
+  </select>`;
 }
 
 function readFields(def: TypeDef, body: Record<string, string | string[] | File>): Data {
@@ -6026,12 +6069,13 @@ function readFields(def: TypeDef, body: Record<string, string | string[] | File>
         break;
       case "datetime": {
         // The box shows minutes only; an untouched date keeps its seconds.
+        const zone = siteZone.getStore() ?? "UTC";
         const was = body[`${name}__was`];
-        if (str && typeof was === "string" && was.slice(0, 16) === str) {
+        if (str && typeof was === "string" && was && toZoned(was, zone) === str) {
           data[name] = was;
           break;
         }
-        data[name] = str ? new Date(`${str}:00.000Z`).toISOString() : null;
+        data[name] = str ? fromZoned(str, zone).toISOString() : null;
         break;
       }
       case "reference":
@@ -6055,6 +6099,10 @@ function readFields(def: TypeDef, body: Record<string, string | string[] | File>
         data[name] = str === "" && !field.required ? null : (str ?? null);
     }
   }
+  // An address typed as words ("My first post") is tidied up instead of refused.
+  for (const [name, field] of Object.entries(def.fields))
+    if (field.kind === "slug" && typeof data[name] === "string")
+      data[name] = slugify(data[name]) || data[name];
   // An empty address is made from the field it follows (usually the title), as people expect.
   for (const [name, field] of Object.entries(def.fields)) {
     if (
@@ -6130,25 +6178,33 @@ const initials = (name: string) =>
     .slice(0, 2)
     .map((w) => w[0]?.toUpperCase())
     .join("") || "?";
-const when = (iso: string) => iso.replace("T", " ").slice(0, 16);
+// The site's time zone for the request being answered; none until the owner chooses one.
+const siteZone = new AsyncLocalStorage<string | undefined>();
+const clockZone = () =>
+  siteZone.getStore() ?? Intl.DateTimeFormat().resolvedOptions().timeZone ?? "UTC";
+const when = (iso: string) => toZoned(iso, siteZone.getStore() ?? "UTC").replace("T", " ");
 // "Today 4:45 PM", "Aug 10", or "Aug 10, 2025" for older years.
 const shortDate = (iso: string, today = new Date()) => {
   const d = new Date(iso);
-  if (d.toDateString() === today.toDateString())
-    return `Today ${d.toLocaleTimeString("en", { hour: "numeric", minute: "2-digit" })}`;
+  const timeZone = clockZone();
+  const [day, now] = [localDay(iso), localDay(today.toISOString())];
+  if (day === now)
+    return `Today ${d.toLocaleTimeString("en", { timeZone, hour: "numeric", minute: "2-digit" })}`;
   return d.toLocaleDateString("en", {
+    timeZone,
     month: "short",
     day: "numeric",
-    ...(d.getFullYear() === today.getFullYear() ? {} : { year: "numeric" }),
+    ...(day.slice(0, 4) === now.slice(0, 4) ? {} : { year: "numeric" }),
   });
 };
 // The day where the site is, as a date field wants it.
-const localDay = (iso: string) => {
-  const d = new Date(iso);
-  return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
-};
+const localDay = (iso: string) => toZoned(iso, clockZone()).slice(0, 10);
 const localTime = (iso: string) =>
-  new Date(iso).toLocaleString("en", { dateStyle: "medium", timeStyle: "short" });
+  new Date(iso).toLocaleString("en", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: clockZone(),
+  });
 
 interface MenuItem {
   label: string;

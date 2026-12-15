@@ -1099,7 +1099,7 @@ export class Broker {
    * database's own counter notices another program, such as Claude's connection, changing it.
    */
   private liveMediaIds(): { everyone: Set<string>; members: Set<string> } {
-    const { data_version: version } = this.db.prepare("PRAGMA data_version").get() as { data_version: number };
+    const version = this.dataVersion();
     if (this.liveMedia?.version !== version) this.liveMedia = { version, everyone: this.idsIn("live"), members: this.idsIn("members") };
     return this.liveMedia;
   }
@@ -1316,9 +1316,14 @@ export class Broker {
     return { moved: moves.length };
   }
 
+  /** A number that changes when another process, such as an import in a terminal, changes the database. */
+  dataVersion(): number {
+    return (this.db.prepare("PRAGMA data_version").get() as { data_version: number }).data_version;
+  }
+
   /** The owner's choices, read again when another process (such as an import in a terminal) changed the database. */
   private chosenPrefixes(): Map<string, string> {
-    const { data_version: version } = this.db.prepare("PRAGMA data_version").get() as { data_version: number };
+    const version = this.dataVersion();
     if (this.prefixes?.version !== version) {
       const rows = this.db.prepare("SELECT type, prefix FROM addresses").all() as { type: string; prefix: string }[];
       this.prefixes = { version, chosen: new Map(rows.map((r) => [r.type, r.prefix])) };

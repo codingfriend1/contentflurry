@@ -3,8 +3,10 @@ import {
   ContentFlurryError,
   can,
   type Data,
+  fromZoned,
   htmlToText,
   isContentFlurryError,
+  isTimeZone,
   type Logger,
   maxMediaBytes,
   type Principal,
@@ -49,6 +51,7 @@ interface WpItem {
   description?: string;
   content?: { rendered: string };
   excerpt?: { rendered: string };
+  date?: string;
   date_gmt?: string;
   featured_media?: number;
   categories?: number[];
@@ -136,7 +139,15 @@ export async function importWordPress(
 
   say("Reading the site…");
   const info = (
-    await json<{ name?: string; description?: string; namespaces?: string[] }>(`${root}/wp-json/`)
+    await json<{
+      name?: string;
+      description?: string;
+      namespaces?: string[];
+      timezone_string?: string;
+      gmt_offset?: number | string;
+      site_logo?: number;
+      site_icon?: number;
+    }>(`${root}/wp-json/`)
   ).data;
   if (!info.namespaces?.includes("wp/v2")) {
     throw new ContentFlurryError("CF-IMP002", {
@@ -352,7 +363,21 @@ export async function importWordPress(
   });
 
   const site = broker.query(p, "site", { drafts: true, limit: 1 })[0];
-  const siteData = { title: report.site.title || "My site", tagline: report.site.tagline };
+  const siteData: Data = { title: report.site.title || "My site", tagline: report.site.tagline };
+  // What the owner already chose here stays.
+  const missing = (name: string) => !site?.data[name];
+  const oldZone = zoneOf(info.timezone_string, Number(info.gmt_offset));
+  if (missing("timezone") && oldZone) {
+    siteData.timezone = oldZone;
+    if (!info.timezone_string)
+      notes.add(
+        "The old site's clock is a fixed number of hours from UTC, so it's an hour out for part of the year in places with daylight saving. Choose your city under Settings → Site.",
+      );
+  }
+  const logo = mediaById.get(Number(info.site_logo));
+  const tabIcon = mediaById.get(Number(info.site_icon));
+  if (logo && missing("logo")) siteData.logo = logo;
+  if (tabIcon && missing("icon")) siteData.icon = tabIcon;
   const siteDoc = site
     ? broker.updateDraft(p, site.id, siteData, {
         baseVersionId: site.versionId,
@@ -392,7 +417,9 @@ export async function importWordPress(
       const cover = item.featured_media ? mediaById.get(item.featured_media) : undefined;
       if (cover) data.cover = cover;
       if (type === "post") {
-        if (item.date_gmt) data.publishedAt = `${item.date_gmt}Z`;
+        // `date` is what the old site shows. Some sites have a wrong `date_gmt` from an earlier move.
+        if (item.date && oldZone) data.publishedAt = fromZoned(item.date, oldZone).toISOString();
+        else if (item.date_gmt) data.publishedAt = `${item.date_gmt}Z`;
         const cats = (item.categories ?? []).map((id) => idOf("category", id)).filter(Boolean);
         const tagIds = (item.tags ?? []).map((id) => idOf("tag", id)).filter(Boolean);
         if (cats.length) data.categories = cats;
@@ -533,6 +560,14 @@ function sharedPrefix(paths: (string | null)[]): string | null {
   const [prefix] = found;
   // A site with one post, or a day's worth, can look as if its date were a prefix.
   return found.size === 1 && prefix != null && !/^\d{4}(\/|$)/.test(prefix) ? prefix : null;
+}
+
+/** The old site's time zone: a named one, or a whole number of hours from UTC. */
+function zoneOf(name: string | undefined, hours: number): string | null {
+  if (isTimeZone(name)) return name;
+  if (!Number.isInteger(hours) || Math.abs(hours) > 12) return null;
+  // These names count the other way round: Etc/GMT+5 is five hours behind UTC.
+  return hours ? `Etc/GMT${hours < 0 ? "+" : "-"}${Math.abs(hours)}` : "UTC";
 }
 
 function slugOf(item: WpItem): string {

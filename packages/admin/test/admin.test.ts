@@ -858,6 +858,37 @@ describe("admin", () => {
     );
   });
 
+  it("groups the site's settings, and reads dates where the site is", async () => {
+    const made = await post("/admin/save/site", {
+      _id: "",
+      _version: "",
+      title: "Mine",
+      timezone: "America/Chicago",
+      _then: "publish",
+    });
+    expect(made.status).toBe(302);
+    const site = broker.query(ownerPrincipal, "site", { limit: 1 })[0];
+    const page = (await get(`/admin/edit/${site?.id}`)).text;
+    for (const heading of ["Dates", "Home page", "Search engines"])
+      expect(page).toContain(`<h2 class="field-group">${heading}</h2>`);
+    expect(page).toMatch(/<option value="America\/Chicago" selected>Chicago \(UTC−[56]\)/);
+
+    await post("/admin/save/post", {
+      _id: "",
+      _version: "",
+      title: "Timed",
+      slug: "My First Post!",
+      publishedAt: "2026-07-01T09:30",
+      publishedAt__was: "",
+    });
+    const timed = broker.query(ownerPrincipal, "post", {
+      where: { slug: "my-first-post" },
+      drafts: true,
+    })[0];
+    expect(timed?.data.publishedAt).toBe("2026-07-01T14:30:00.000Z");
+    expect((await get(`/admin/edit/${timed?.id}`)).text).toContain('value="2026-07-01T09:30"');
+  });
+
   it("lists menus in the command palette", async () => {
     const menu = broker.createDraft(ownerPrincipal, "navigation", {
       name: "Footer links",

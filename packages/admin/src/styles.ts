@@ -449,6 +449,7 @@ main:has(> .writer) { max-width:none; padding-top:0; }
 .writing .rich .field-head > label:first-child { color:var(--muted); font-size:.85rem; font-weight:600; }
 .writing .rt-content { font-size:1.1rem; line-height:1.75; min-height:60vh; }
 .writing .rt-toolbar { top:3.6rem; }
+.field-group { margin:1.8rem 0 .9rem; padding-top:1.4rem; border-top:1px solid var(--line); font-size:1.05rem; }
 .settings-section { padding:1rem 0; border-top:1px solid var(--line); }
 .settings-section h3 { margin:0 0 .7rem; font-size:.8rem; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); }
 .settings-section .field { margin-bottom:.9rem; }

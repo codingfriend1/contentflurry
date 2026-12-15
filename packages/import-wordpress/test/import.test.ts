@@ -24,7 +24,8 @@ function fakeWordPress(extraPost = false): { fetcher: Fetcher; requests: string[
           <p><img src="${site}/wp-content/uploads/extra.png" alt="Extra"></p>`,
       },
       excerpt: { rendered: "<p>About grace [&hellip;]</p>" },
-      date_gmt: "2024-03-04T05:06:07",
+      date: "2024-03-03T23:06:07",
+      date_gmt: "2024-03-03T23:06:07",
       featured_media: 50,
       categories: [2],
       tags: [3],
@@ -55,6 +56,8 @@ function fakeWordPress(extraPost = false): { fetcher: Fetcher; requests: string[
     "/wp-json/": {
       name: "Old &amp; Gold",
       description: "A blog",
+      timezone_string: "America/Chicago",
+      site_icon: 50,
       namespaces: ["oembed/1.0", "wp/v2"],
     },
     "/wp-json/wp/v2/categories": [
@@ -154,7 +157,7 @@ describe("WordPress import", () => {
     expect(post?.data).toMatchObject({
       title: "On grace & truth",
       excerpt: "About grace",
-      publishedAt: "2024-03-04T05:06:07Z",
+      publishedAt: "2024-03-04T05:06:07.000Z",
     });
     const cover = broker.media(owner, String(post?.data.cover));
     expect(cover).toMatchObject({ alt: "A coin", width: 900, height: 600, mime: "image/jpeg" });
@@ -171,6 +174,8 @@ describe("WordPress import", () => {
     expect(broker.query(owner, "site", { limit: 1 })[0]?.data).toEqual({
       title: "Old & Gold",
       tagline: "A blog",
+      timezone: "America/Chicago",
+      icon: cover.id,
     });
   });
 

@@ -35,6 +35,17 @@ function publish(type: string, data: Record<string, unknown>) {
 }
 
 describe("Renderer with the starter theme", () => {
+  it("shows what another process published, such as an import in a terminal", async () => {
+    const file = join(mkdtempSync(join(tmpdir(), "cf-render-")), "site.db");
+    const here = new Broker({ db: openDatabase(file), clock });
+    const there = new Broker({ db: openDatabase(file), clock });
+    const server = new Renderer({ broker: here, theme, clock });
+    expect((await server.render("/")).html).not.toContain("Elsewhere");
+    const site = there.createDraft(owner, "site", { title: "Elsewhere" });
+    there.publish(owner, site.id);
+    expect((await server.render("/")).html).toContain("Elsewhere");
+  });
+
   it("renders the home page with published posts only", async () => {
     publish("post", {
       title: "First post",

@@ -9,6 +9,7 @@ import {
   errorFields,
   htmlToText,
   isContentFlurryError,
+  isTimeZone,
   type Logger,
   newReference,
   type Principal,
@@ -20,11 +21,12 @@ import {
   type ThemeOption,
   type ThemeRecommendations,
   themeSettingsFor,
+  zoneChanges,
 } from "@contentflurry/core";
 import { routeParams } from "@contentflurry/schema";
 import { compileModule } from "./compile.ts";
 import { runInSandbox, SandboxError, type SandboxLimits } from "./sandbox.ts";
-import { type FeedItem, headTags, injectHead, type PageMeta, plainText } from "./seo.ts";
+import { type FeedItem, headTags, injectHead, ownerHead, type PageMeta, plainText } from "./seo.ts";
 
 /** Shared renders read published content only and carry no user (invariant 4). */
 export const renderPrincipal: Principal = {
@@ -166,6 +168,7 @@ import { h } from "preact";
 import { renderToString } from "preact-render-to-string";
 import theme from "theme:index.tsx";
 const input = JSON.parse(globalThis.__cf_input);
+globalThis.__cf_dates = input.dates;
 const call = (name, args) => {
   const r = JSON.parse(globalThis.__cf_call(name, JSON.stringify(args ?? null)));
   if ("error" in r) throw new Error(r.error);
@@ -223,6 +226,8 @@ export class Renderer {
   private purges = 0;
 
   private readonly staticSite: boolean;
+  private dataVersion: number | undefined;
+
   constructor(options: {
     broker: Broker;
     theme: LoadedTheme;
@@ -324,6 +329,10 @@ export class Renderer {
     member = false,
   ): Promise<RenderResult> {
     const key = `${locale}|${member ? "member" : "guest"}|${path}`;
+    // Changes made here purge their own pages; another process can't tell this one which.
+    const version = this.broker.dataVersion();
+    if (this.dataVersion !== undefined && this.dataVersion !== version) this.purge(["*"]);
+    this.dataVersion = version;
     if (this.cacheEnabled) {
       const hit = this.cache.get(key);
       if (hit) return hit;
@@ -512,10 +521,22 @@ export class Renderer {
       layout = "home";
       status = 200;
     } else if (path === "/") {
-      layout = "home";
       status = 200;
+      const front = this.homePage(viewer, locale);
+      if (front) {
+        source = front;
+        doc = { ...toData(front), url: "/" };
+        layout = front.type;
+      } else layout = "home";
     } else {
       const match = this.broker.resolvePath(viewer, path, locale);
+      // One address for the page that's shown first. Not for good: the owner can choose another.
+      if (
+        match.kind === "document" &&
+        match.doc.id === this.homePage(viewer, locale)?.id &&
+        !preview
+      )
+        return { status: 302, location: "/", tags: [...tags] };
       if (match.kind === "redirect")
         return { status: match.status, location: match.to, tags: [...tags] };
       if (match.kind === "private") {
@@ -537,6 +558,10 @@ export class Renderer {
         const slashed = this.broker.resolvePath(viewer, `${path}/`, locale);
         if (slashed.kind === "redirect")
           return { status: slashed.status, location: slashed.to, tags: [...tags] };
+        if (path === this.postsPath(viewer, locale)) {
+          layout = "home";
+          status = 200;
+        }
       }
     }
     // In a preview, the draft stands in for its published version in every read.
@@ -609,6 +634,12 @@ export class Renderer {
         member:
           this.staticSite || !this.broker.members.settings() ? null : member ? "member" : "guest",
         now: this.clock().toISOString(),
+        dates: {
+          style: site?.data.dateStyle,
+          changes: isTimeZone(site?.data.timezone)
+            ? zoneChanges(site.data.timezone, this.clock().getTime())
+            : [],
+        },
         static: this.staticSite,
       },
     });
@@ -616,7 +647,8 @@ export class Renderer {
     const found = parsed.found;
     let html = await this.fillSlots(parsed.html, tags);
     if (found && status === 200) {
-      html = injectHead(html, headTags(this.pageMeta(source, path, site, tags)));
+      const meta = this.pageMeta(source, path, site, tags);
+      html = ownerHead(injectHead(html, headTags(meta)), meta);
     }
     // A document whose type the theme can't show is a 404, not an empty 200.
     return {
@@ -633,35 +665,51 @@ export class Renderer {
     site: Doc | undefined,
     tags: Set<string>,
   ): PageMeta {
-    const siteTitle = String(site?.data.title ?? "");
+    const s = site?.data ?? {};
+    const siteTitle = String(s.title ?? "");
+    const picture = (id: unknown): NonNullable<PageMeta["image"]> | null => {
+      if (typeof id !== "string") return null;
+      tags.add(`media:${id}`);
+      try {
+        const m = this.broker.media(renderPrincipal, id);
+        return { url: m.url, alt: m.alt, width: m.width, height: m.height };
+      } catch {
+        return null;
+      }
+    };
+    const home = path === "/";
+    const homeTitle = home ? String(s.homeTitle ?? "") : "";
+    const homeDescription = home ? String(s.homeDescription ?? "") : "";
+    const icon = picture(s.icon)?.url ?? null;
     if (!doc) {
       return {
-        title: siteTitle,
+        title: homeTitle || siteTitle,
         siteTitle,
         url: path,
-        description: String(site?.data.tagline ?? ""),
+        description: homeDescription || String(s.tagline ?? ""),
+        image: picture(s.shareImage),
+        ownTitle: homeTitle,
+        icon,
+        hidden: s.hideFromSearch === true,
       };
     }
     const d = doc.data;
-    const title = String(d.title ?? d.name ?? siteTitle);
-    const description = plainText(d.excerpt || d.description || d.body || "", 200);
-    let image: PageMeta["image"] = null;
-    if (typeof d.cover === "string") {
-      tags.add(`media:${d.cover}`);
-      try {
-        const m = this.broker.media(renderPrincipal, d.cover);
-        image = { url: m.url, alt: m.alt, width: m.width, height: m.height };
-      } catch {
-        image = null;
-      }
-    }
+    const ownTitle = homeTitle || String(d.searchTitle ?? "");
+    const title = ownTitle || String(d.title ?? d.name ?? siteTitle);
+    const description =
+      homeDescription ||
+      plainText(d.searchDescription || d.excerpt || d.description || d.body || "", 200);
+    const image = picture(d.cover) ?? picture(s.shareImage);
     const isArticle = "publishedAt" in (this.broker.types[doc.type]?.fields ?? {});
     return {
       title,
       siteTitle,
-      url: this.urlOf(doc) ?? path,
+      url: home ? path : (this.urlOf(doc) ?? path),
       description,
       image,
+      ownTitle,
+      icon,
+      hidden: s.hideFromSearch === true || d.hideFromSearch === true,
       article: isArticle
         ? { publishedAt: (d.publishedAt as string | undefined) ?? null, updatedAt: doc.updatedAt }
         : null,
@@ -702,14 +750,39 @@ export class Renderer {
     return Object.fromEntries(Object.entries(node).map(([k, v]) => [k, this.sized(v, tags)]));
   }
 
+  /** The page the owner chose to show first, if this viewer can open it. */
+  private homePage(viewer: Principal, locale?: string): Doc | null {
+    const site = this.broker.query(viewer, "site", { limit: 1, ...(locale ? { locale } : {}) })[0];
+    if (typeof site?.data.homePage !== "string") return null;
+    try {
+      const page = this.broker.get(viewer, site.data.homePage);
+      return page.publishedVersionId ? page : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Where posts are listed when the home page is one of the owner's own pages, such as `/blog`. */
+  private postsPath(viewer: Principal, locale?: string): string | null {
+    const under = this.broker.types.post?.route?.replace(/\/:slug$/, "");
+    return under && !under.includes(":") && this.homePage(viewer, locale) ? under : null;
+  }
+
   /** Every published page with an address, for the sitemap. */
   sitemapEntries(): { url: string; updatedAt: string }[] {
+    const site = this.broker.query(renderPrincipal, "site", { limit: 1 })[0];
+    if (site?.data.hideFromSearch === true) return [];
     const entries = [{ url: "/", updatedAt: new Date().toISOString() }];
+    const front = this.homePage(renderPrincipal);
+    const posts = this.postsPath(renderPrincipal);
+    if (posts && this.broker.resolvePath(renderPrincipal, posts).kind === "none")
+      entries.push({ url: posts, updatedAt: new Date().toISOString() });
     for (const [type, def] of Object.entries(this.broker.types)) {
       if (!def.route) continue;
       // shortcut: 500 per type is plenty for the sites this slice targets; a sitemap index comes later.
       for (const doc of this.broker.query(renderPrincipal, type, { limit: 500 })) {
         const url = this.urlOf(doc);
+        if (doc.id === front?.id || doc.data.hideFromSearch === true) continue;
         if (url) entries.push({ url, updatedAt: doc.updatedAt });
       }
     }
