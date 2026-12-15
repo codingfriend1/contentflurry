@@ -33,13 +33,24 @@ Claude and plugins can't do anything you tick, even if you let them publish, bec
 | Contributor | Write drafts, and edit what's shared with them, for someone else to publish |
 | Viewer | Read everything, including drafts, without changing anything |
 
+### Several roles and groups
+
+Someone can have several roles. They can do everything any of them allows, because roles only ever add. If Sam is a contributor and also has your Page publisher role, Sam drafts posts for someone else to publish and publishes pages.
+
+When several people do the same work, make a group under **People → Groups**. Give it one or more roles and tick who's in it. Change the group's roles and everyone in it changes with it, straight away. People keep their own roles too, and can be in several groups. A group can't be inside another group, so it's always clear who's in it.
+
+- **Leaving** a group takes away what it gave. Someone left with no role can sign in but can't do anything.
+- **Only the owner** can make a group of admins, or change who's in it.
+- **Inviting** someone can put them in a group from the start.
+- **People → Check access** shows what someone can do with an item, and which role allows it.
+
 ### Your own roles
 
 When someone needs something in between, go to **People → Roles** and make a role. For each kind of content (pages, posts, menus, and any types your site adds) choose whether they can see drafts, write, publish and delete: not at all, only their own, also those shared with them, or everyone's. You can also let them upload images, manage redirects or use raw HTML blocks.
 
 **Shared with them** lets people work on an item together without opening up everyone's. Every kind of content has a **Shared with** field, under **Details** for posts and pages. Pick one or more people, and it's saved with the item. You can pick authors, contributors, and anyone whose own role has that choice for that kind of content, and the list says what it lets them do. Only the person who made the item, or someone who can write everyone's, can share it.
 
-Everyone with a role can read the published site. Managing people, plugins, themes, design, site settings, backups and Claude always stays with the owner and admins, so a role can't grant its way to more power. Changes to a role apply to everyone who has it straight away, and a role can only be deleted once nobody has it.
+Everyone with a role can read the published site. Managing people, plugins, themes, design, site settings, backups and Claude always stays with the owner and admins, so a role can't grant its way to more power. Changes to a role apply to everyone who has it straight away, and a role can only be deleted once no person or group has it.
 
 ### Only some items or fields
 

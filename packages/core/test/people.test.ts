@@ -29,7 +29,12 @@ function join_(role: "admin" | "editor" | "author", name = "Sam") {
 describe("people", () => {
   it("invites someone with a one-time link that only works once and expires", () => {
     const token = broker.createInvite(owner, { name: "Sam", role: "editor" });
-    expect(broker.inviteInfo(token)).toEqual({ name: "Sam", role: "editor", existing: false });
+    expect(broker.inviteInfo(token)).toEqual({
+      name: "Sam",
+      roles: [{ id: "editor" }],
+      groups: [],
+      existing: false,
+    });
     const { principal, session } = broker.acceptInvite(token, { name: "Sam Lee" });
     expect(principal).toMatchObject({ kind: "user", name: "Sam Lee", role: "editor" });
     expect(broker.sessionPrincipal(session)?.id).toBe(principal.id);
@@ -64,7 +69,7 @@ describe("people", () => {
       /not allowed/,
     );
     expect(() => broker.approvePlugin(editor, "newsletter", [])).toThrow(/not allowed/);
-    expect(() => broker.setRole(editor, editor.id, "admin")).toThrow(/not allowed/);
+    expect(() => broker.setAccess(editor, editor.id, { roles: ["admin"] })).toThrow(/not allowed/);
   });
 
   it("keeps the owner and admins safe from people who aren't the owner", () => {
@@ -73,10 +78,12 @@ describe("people", () => {
     expect(() => broker.createInvite(admin, { name: "X", role: "admin" })).toThrow(
       /only the owner/,
     );
-    expect(() => broker.setRole(admin, owner.id, "viewer")).toThrow(/only the owner/);
+    expect(() => broker.setAccess(admin, owner.id, { roles: ["viewer"] })).toThrow(
+      /only the owner/,
+    );
     expect(() => broker.removePerson(admin, owner.id)).toThrow(/only the owner/);
-    expect(() => broker.setRole(owner, editor.id, "owner")).toThrow(/isn't a role/);
-    broker.setRole(admin, editor.id, "author");
+    expect(() => broker.setAccess(owner, editor.id, { roles: ["owner"] })).toThrow(/isn't a role/);
+    broker.setAccess(admin, editor.id, { roles: ["author"] });
     expect(broker.principal(editor).role).toBe("author");
     const second = join_("admin", "Bo").principal;
     expect(() => broker.signOutEverywhere(admin, second.id)).toThrow(/only the owner/);

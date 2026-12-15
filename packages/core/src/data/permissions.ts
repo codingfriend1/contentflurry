@@ -15,12 +15,15 @@ export interface Principal {
   id: string;
   kind: "user" | "agent" | "plugin" | "system";
   name: string;
+  /** Their strongest role, which says whether they're the owner or an admin. */
   role?: Role;
+  /** Every role they hold, directly or through a group. Left out, `role` is the only one. */
+  roles?: readonly Role[];
   /** Extra permissions granted explicitly, e.g. `content:publish:post` for an agent. */
   grants?: readonly Permission[];
-  /** For a custom role: its permissions, filled in by the broker from the saved role. */
+  /** The permissions of all their custom roles, filled in by the broker from the saved ones. */
   rolePermissions?: readonly Permission[];
-  /** For a custom role: its "Some" rules, filled in by the broker. */
+  /** The "Some" rules of all their custom roles, filled in by the broker. */
   roleRules?: readonly RoleRule[];
   /** False when signed in through a session that hasn't proved who it is in the last few minutes (`confirmMinutes`). */
   confirmed?: boolean;
@@ -96,9 +99,11 @@ export function permissionsOf(p: Principal): Permission[] {
   const base =
     p.kind === "agent"
       ? [...agentDefaults]
-      : p.role && isBuiltInRole(p.role)
-        ? [...rolePermissions[p.role]]
-        : [...(p.rolePermissions ?? [])];
+      : [
+          // Roles only ever add, so holding several means holding everything any of them allows.
+          ...(p.roles ?? (p.role ? [p.role] : [])).flatMap((r) => (isBuiltInRole(r) ? rolePermissions[r] : [])),
+          ...(p.rolePermissions ?? []),
+        ];
   const all = [...base, ...(p.grants ?? [])];
   return p.kind === "agent" ? all.filter((perm) => !agentForbidden.test(perm)) : all;
 }

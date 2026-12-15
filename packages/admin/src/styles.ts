@@ -199,6 +199,10 @@ select[multiple] { min-height:8rem; }
 @media (prefers-reduced-motion: reduce) { .picker-chip, .picker-list { animation:none; } }
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size:.95rem; }
 .check { display:flex; gap:.5rem; align-items:center; margin:.25rem 0; }
+.access-form fieldset { border:0; padding:0; margin:1.1rem 0 1rem; }
+.access-form legend { padding:0; font-weight:600; }
+.described .check { align-items:flex-start; margin:.5rem 0; }
+.described .check input { margin-top:.3rem; flex:none; }
 .theme-options .checks { border:0; padding:0; margin:0; }
 .theme-options .checks legend { font-weight:600; padding:0; margin-bottom:.25rem; }
 .theme-options input.number { max-width:9rem; }

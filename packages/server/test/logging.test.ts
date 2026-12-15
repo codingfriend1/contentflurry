@@ -71,7 +71,7 @@ describe("server logs", () => {
     expect((await app.request(`/admin/invite/${token}`)).status).toBe(200);
     const { principal } = broker.acceptInvite(token, { name: "Zebedee" });
     broker.createInvite(owner, { name: "Zebedee", principalId: principal.id });
-    broker.setRole(owner, principal.id, "author");
+    broker.setAccess(owner, principal.id, { roles: ["author"] });
     broker.removePerson(owner, principal.id);
 
     const text = JSON.stringify(lines);

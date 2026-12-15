@@ -227,7 +227,7 @@ describe("custom roles", () => {
     expect(() => broker.deleteRole(owner, role)).toThrow(
       expect.objectContaining({ code: "CF-AUTH004" }),
     );
-    broker.setRole(owner, sam.id, "author");
+    broker.setAccess(owner, sam.id, { roles: ["author"] });
     broker.deleteRole(owner, role);
     expect(broker.customRoles(owner)).toEqual([]);
   });

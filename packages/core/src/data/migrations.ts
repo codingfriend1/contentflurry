@@ -250,4 +250,34 @@ export const migrations: readonly string[] = [
     decided_at TEXT NOT NULL
   ) WITHOUT ROWID;
   `,
+  // Several roles for each person, held directly or through groups. A holder is a person or a group,
+  // so there's one list of who has which role, and the old single-role columns move into it.
+  `
+  CREATE TABLE groups (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+  CREATE TABLE group_members (
+    group_id TEXT NOT NULL,
+    principal_id TEXT NOT NULL,
+    added_at TEXT NOT NULL,
+    PRIMARY KEY (group_id, principal_id)
+  ) WITHOUT ROWID;
+  CREATE INDEX group_members_principal ON group_members (principal_id);
+  CREATE TABLE role_holders (
+    holder TEXT NOT NULL,
+    role TEXT NOT NULL,
+    PRIMARY KEY (holder, role)
+  ) WITHOUT ROWID;
+  INSERT INTO role_holders (holder, role)
+    SELECT id, role FROM principals WHERE role IS NOT NULL AND removed_at IS NULL;
+  ALTER TABLE principals DROP COLUMN role;
+  ALTER TABLE invites ADD COLUMN roles TEXT NOT NULL DEFAULT '[]';
+  ALTER TABLE invites ADD COLUMN group_ids TEXT NOT NULL DEFAULT '[]';
+  UPDATE invites SET roles = json_array(role) WHERE role IS NOT NULL;
+  ALTER TABLE invites DROP COLUMN role;
+  `,
 ];

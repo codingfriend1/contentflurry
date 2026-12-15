@@ -40,6 +40,7 @@ export type {
   Doc,
   DocStatus,
   EraseChoice,
+  Group,
   Media,
   NewMedia,
   NewPasskey,

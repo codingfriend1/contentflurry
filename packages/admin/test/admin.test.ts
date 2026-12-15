@@ -1352,7 +1352,7 @@ describe("a role that opens some fields", () => {
     const token = broker.createInvite(ownerPrincipal, { name: "Lee", role });
     const invite = await app.request(`/admin/invite/${token}`);
     expect(invite.status).toBe(200);
-    expect(await invite.text()).toContain("<strong>Organizer</strong>");
+    expect(await invite.text()).toContain("<dt>Organizer</dt>");
     const { session } = broker.acceptInvite(token, { name: "Lee" });
     const headers = { cookie: `cf_session=${session}` };
     const asLee = async (path: string) => {

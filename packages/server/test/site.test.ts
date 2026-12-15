@@ -219,9 +219,9 @@ export default definePlugin({
     expect(await status(link)).toBe(200);
     // Nobody can claim someone else made it.
     expect(await status(link.replace(encodeURIComponent(eve.id), owner.id))).toBe(403);
-    broker.setRole(owner, eve.id, "contributor");
+    broker.setAccess(owner, eve.id, { roles: ["contributor"] });
     expect(await status(link)).toBe(403);
-    broker.setRole(owner, eve.id, "editor");
+    broker.setAccess(owner, eve.id, { roles: ["editor"] });
     expect(await status(link)).toBe(200);
     broker.removePerson(owner, eve.id);
     expect(await status(link)).toBe(403);
