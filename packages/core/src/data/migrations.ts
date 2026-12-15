@@ -363,4 +363,14 @@ export const migrations: readonly string[] = [
     at TEXT NOT NULL
   );
   `,
+  // Search also covers the names of what a page links to, such as its categories. An empty index is
+  // filled again when the site opens. `search_words` lists the words in it, for forgiving typos.
+  `
+  DROP TABLE search;
+  CREATE VIRTUAL TABLE search USING fts5(
+    doc_id UNINDEXED, type UNINDEXED, locale UNINDEXED, title, body, names,
+    tokenize = 'porter unicode61 remove_diacritics 2'
+  );
+  CREATE VIRTUAL TABLE search_words USING fts5vocab(search, row);
+  `,
 ];

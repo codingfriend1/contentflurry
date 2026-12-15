@@ -114,4 +114,29 @@ describe("public-site basics", () => {
     expect(old.status).toBe(301);
     expect(old.headers.get("location")).toBe("/search?q=grace%20note");
   });
+
+  it("shows more results on the same page, and says when they're only close", async () => {
+    const { app, broker } = await site();
+    for (let i = 1; i <= 25; i++) {
+      const d = broker.createDraft(owner, "post", {
+        title: `Garden ${i}`,
+        slug: `garden-${i}`,
+      });
+      broker.publish(owner, d.id);
+    }
+    const page = async (path: string) => (await app.request(`http://localhost${path}`)).text();
+    const links = (html: string) => new Set(html.match(/\/blog\/garden-\d+/g)).size;
+    const first = await page("/search?q=garden");
+    expect(links(first)).toBe(20);
+    expect(first).toContain("/search?q=garden&amp;show=40#result-21");
+    const all = await page("/search?q=garden&show=40");
+    expect(links(all)).toBe(25);
+    expect(all).toContain('id="result-21"');
+    expect(all).not.toContain("show=60");
+    // Anything odd in the address shows the usual number.
+    for (const odd of ["-5", "1e9x", "NaN"])
+      expect(links(await page(`/search?q=garden&show=${odd}`)), odd).toBe(20);
+    expect(first).not.toContain("closest");
+    expect(await page("/search?q=gardne")).toContain("closest");
+  });
 });

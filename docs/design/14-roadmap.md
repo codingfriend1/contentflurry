@@ -26,7 +26,7 @@ Work went in slices through the milestones (D-016), so most are partly done. Eac
 | M9 Trust and control | Done | D-053 to D-061 | — |
 | M10 Privacy by default | Done | D-062 to D-066 | — |
 
-Next, as proposed: better search, then members and private pages.
+Next, as proposed: members and private pages.
 
 ## Milestones
 

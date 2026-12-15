@@ -1,7 +1,12 @@
-import { formatDate, Highlight, type LayoutProps } from "@contentflurry/theme-sdk";
+import {
+  formatDate,
+  Highlight,
+  type LayoutProps,
+  type RenderContext,
+} from "@contentflurry/theme-sdk";
 
 export function Search({ ctx }: LayoutProps) {
-  const search = ctx.search ?? { query: "", results: [] };
+  const search: NonNullable<RenderContext["search"]> = ctx.search ?? { query: "", results: [] };
   const count = search.results.length;
   return (
     <>
@@ -21,7 +26,9 @@ export function Search({ ctx }: LayoutProps) {
             <p class="meta" role="status">
               {count === 0
                 ? `Nothing found for “${search.query}”.`
-                : `${count === 30 ? "30 or more" : count} ${count === 1 ? "result" : "results"} for “${search.query}”`}
+                : search.close
+                  ? `No page has exactly “${search.query}”. These are the closest.`
+                  : `${search.more ? `The first ${count}` : count} ${count === 1 ? "result" : "results"} for “${search.query}”`}
             </p>
           ) : null}
         </div>
@@ -29,8 +36,8 @@ export function Search({ ctx }: LayoutProps) {
       <section class="section">
         <div class="wrap narrow">
           <ol class="search-results">
-            {search.results.map((r) => (
-              <li key={r.id}>
+            {search.results.map((r, i) => (
+              <li key={r.id} id={`result-${i + 1}`}>
                 <h2>
                   <a href={r.url ?? "/"}>{String(r.data.title ?? r.data.name ?? "")}</a>
                 </h2>
@@ -41,6 +48,13 @@ export function Search({ ctx }: LayoutProps) {
               </li>
             ))}
           </ol>
+          {search.more ? (
+            <p>
+              <a class="button" href={search.more}>
+                Show more
+              </a>
+            </p>
+          ) : null}
         </div>
       </section>
     </>

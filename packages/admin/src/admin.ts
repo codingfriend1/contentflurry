@@ -1600,6 +1600,20 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         }
         if (docs.length >= 12) break;
       }
+    // Then live pages with the words in their text. Near misses would crowd out screens and actions.
+    if (q.length > 2 && docs.length < 12)
+      for (const { doc, close } of broker.search(me(), q, { limit: 12 })) {
+        const url = `/admin/edit/${doc.id}`;
+        if (close || docs.length >= 12) break;
+        if (docs.some((d) => d.url === url) || !broker.may(me(), "readDrafts", { type: doc.type }))
+          continue;
+        docs.push({
+          label: String(doc.data[broker.types[doc.type]?.title ?? "title"] ?? "") || "Untitled",
+          hint: `${label(doc.type)}, in the text`,
+          url,
+          group: "Content",
+        });
+      }
     return json(c, { actions, docs });
   });
 

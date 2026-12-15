@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { slips } from "../src/content/search.ts";
 import {
   Broker,
   ftsQuery,
@@ -71,5 +72,81 @@ describe("search", () => {
     first.publish(owner, d.id);
     db.exec("DELETE FROM search");
     expect(new Broker({ db }).search(owner, "peace")).toHaveLength(1);
+  });
+
+  const titles = (found: { doc: { data: Record<string, unknown> } }[]) =>
+    found.map((r) => r.doc.data.title);
+
+  it("forgives typos, and says the results are only close", () => {
+    const { broker, add } = site();
+    add("Freedom", "Grace gives freedom and happiness to everyone.");
+    add("Walking", "A long walk by the river.");
+    for (const typo of ["fredom", "freedmo", "grase", "hapiness", "walknig river"]) {
+      const found = broker.search(owner, typo);
+      expect(found.length, typo).toBe(1);
+      expect(found[0]?.close, typo).toBe(true);
+    }
+    expect(broker.search(owner, "fredom")[0]?.snippet).toMatch(/freedom/i);
+    expect(broker.search(owner, "freedom")[0]?.close).toBe(false);
+    // Short words and unlike words aren't guessed at.
+    for (const other of ["rvr", "zebra", "xx"])
+      expect(broker.search(owner, other), other).toEqual([]);
+  });
+
+  it("offers pages with some of the words when none has them all", () => {
+    const { broker, add } = site();
+    add("Sourdough", "How to bake bread at home.");
+    add("Gardening", "How to grow roses.");
+    const found = broker.search(owner, "how to bake rye bread");
+    expect(titles(found)).toEqual(["Sourdough"]);
+    expect(found[0]?.close).toBe(true);
+  });
+
+  it("finds posts by their category's name, also after it's renamed or unpublished", () => {
+    const { broker } = site();
+    const category = broker.createDraft(owner, "category", { name: "Recipes", slug: "recipes" });
+    broker.publish(owner, category.id);
+    const post = broker.createDraft(owner, "post", {
+      title: "Rye loaf",
+      slug: "rye-loaf",
+      body: body("Flour and water."),
+      categories: [category.id],
+    });
+    broker.publish(owner, post.id);
+    expect(titles(broker.search(owner, "recipes loaf"))).toEqual(["Rye loaf"]);
+
+    const edited = broker.updateDraft(
+      owner,
+      category.id,
+      { name: "Baking", slug: "recipes" },
+      { baseVersionId: category.versionId },
+    );
+    broker.publish(owner, edited.id);
+    expect(titles(broker.search(owner, "baking loaf"))).toEqual(["Rye loaf"]);
+    broker.unpublish(owner, category.id);
+    expect(broker.search(owner, "baking").map((r) => r.doc.id)).toEqual([]);
+  });
+
+  it("doesn't give away words from pages the searcher can't read", () => {
+    const broker = new Broker({ db: openDatabase(":memory:"), privateTypes: ["post"] });
+    const d = broker.createDraft(owner, "post", {
+      title: "Plan",
+      slug: "plan",
+      body: body("The zeppelin launch."),
+    });
+    broker.publish(owner, d.id);
+    const agent: Principal = { id: "agent:a", kind: "agent", name: "A", grants: ["*"] };
+    expect(broker.search(agent, "zeppelin")).toEqual([]);
+    expect(broker.search(agent, "zepelin")).toEqual([]);
+  });
+});
+
+describe("slips", () => {
+  it("counts added, missed, changed and swapped letters, and stops at the limit", () => {
+    expect(slips("grace", "grace", 2)).toBe(0);
+    expect(slips("grace", "grac", 2)).toBe(1);
+    expect(slips("grace", "garce", 2)).toBe(1);
+    expect(slips("grace", "brake", 2)).toBe(2);
+    expect(slips("grace", "freedom", 2)).toBe(3);
   });
 });
