@@ -16,7 +16,9 @@ import {
 import { createSite } from "@contentflurry/server";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
-const publicUrl = process.env.CONTENTFLURRY_PUBLIC_URL ?? "http://localhost:4322";
+// The real address unless told otherwise, so a build for publishing can't carry a local one into
+// the sitemap and page tags.
+const publicUrl = process.env.CONTENTFLURRY_PUBLIC_URL ?? "https://contentflurry.com";
 const dataDir = mkdtempSync(join(tmpdir(), "cf-website-"));
 const env = readEnv({ ...process.env, CONTENTFLURRY_DATA_DIR: dataDir });
 const log = createLogger({ level: "warn" });
