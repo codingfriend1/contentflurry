@@ -13,10 +13,20 @@ const refresh = (form: Element) => {
   all.indeterminate = picked > 0 && picked < list.length;
 };
 
+// Show the list of categories (or tags) only for the action that needs it.
+const showTarget = (form: Element) => {
+  const field = form.querySelector<HTMLSelectElement>('select[name="action"]')?.value.split(":")[1];
+  for (const target of form.querySelectorAll<HTMLElement>(".bulk-target"))
+    target.classList.toggle("on", target.dataset.field === field);
+};
+
 const refreshAll = () => {
   for (const all of document.querySelectorAll("input[data-select-all]")) {
     const form = all.closest("form");
-    if (form) refresh(form);
+    if (form) {
+      refresh(form);
+      showTarget(form);
+    }
   }
 };
 
@@ -27,6 +37,7 @@ export const setupSelect = () => {
     if (!form?.querySelector("input[data-select-all]")) return;
     if ("selectAll" in input.dataset) for (const box of boxes(form)) box.checked = input.checked;
     refresh(form);
+    showTarget(form);
   });
   document.addEventListener("cf:results", refreshAll);
   // Going back to the page can bring ticks back without a change event.

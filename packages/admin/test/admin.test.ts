@@ -439,6 +439,56 @@ describe("admin", () => {
     expect(done.headers.get("location")).toContain(`?in_categories=${cat.id}&done=bulk`);
   });
 
+  it("adds and removes a category on many posts, without publishing anything else", async () => {
+    const cat = broker.createDraft(ownerPrincipal, "category", { name: "Rivers", slug: "rivers" });
+    const other = broker.createDraft(ownerPrincipal, "category", { name: "Hills", slug: "hills" });
+    const make = (title: string) =>
+      broker.createDraft(ownerPrincipal, "post", {
+        title,
+        slug: title.toLowerCase(),
+        categories: [other.id],
+      });
+    const live = make("Live");
+    broker.publish(ownerPrincipal, live.id);
+    const changed = make("Changed");
+    broker.publish(ownerPrincipal, changed.id);
+    broker.updateDraft(
+      ownerPrincipal,
+      changed.id,
+      { title: "Not yet" },
+      { baseVersionId: broker.get(ownerPrincipal, changed.id).versionId },
+    );
+    const draft = make("Draft");
+    const ids = [live.id, changed.id, draft.id];
+    const of = (id: string) => broker.get(ownerPrincipal, id, { draft: true });
+
+    expect((await get("/admin/content/post")).text).toContain("Add category");
+    const ask = await (
+      await post("/admin/bulk/post", { action: "add:categories", to_categories: cat.id, ids })
+    ).text();
+    expect(ask).toContain("Add Rivers to 3 posts?");
+    expect(of(live.id).data.categories).toEqual([other.id]);
+
+    const run = (action: string, to: string) =>
+      post("/admin/bulk/post", { action, to_categories: to, ids, confirm: "yes" });
+    expect((await run("add:categories", cat.id)).headers.get("location")).toContain("bulkWaiting");
+    for (const id of ids) expect(of(id).data.categories).toEqual([other.id, cat.id]);
+    expect(of(live.id).status).toBe("published");
+    expect(of(changed.id).status).toBe("published_with_changes");
+    expect(broker.get(ownerPrincipal, changed.id).data.title).toBe("Changed");
+    expect(of(draft.id).status).toBe("draft");
+
+    // Again changes nothing, and something that can't be picked is ignored.
+    const before = broker.history(ownerPrincipal, live.id).length;
+    await run("add:categories", cat.id);
+    await run("add:categories", live.id);
+    await run("add:title", cat.id);
+    expect(broker.history(ownerPrincipal, live.id)).toHaveLength(before);
+
+    await run("remove:categories", other.id);
+    for (const id of ids) expect(of(id).data.categories).toEqual([cat.id]);
+  });
+
   it("names authors in lists and filters by them", async () => {
     const person = broker.createDraft(ownerPrincipal, "person", { name: "Jane Roe", slug: "jane" });
     broker.createDraft(ownerPrincipal, "post", { title: "Byjane", slug: "bj", author: person.id });

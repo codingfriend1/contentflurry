@@ -51,6 +51,15 @@ export const setupConfirm = () => {
       let message = source.dataset.confirm;
       if (!message || form.dataset.confirmed) return;
       e.preventDefault();
+      // Adding or removing a category or tag needs one picked first.
+      const target = form.querySelector<HTMLSelectElement>(".bulk-target.on select");
+      if (target && !target.value) {
+        target.focus();
+        target.setCustomValidity("Choose one first.");
+        target.reportValidity();
+        target.setCustomValidity("");
+        return;
+      }
       let action = source.dataset.confirmAction ?? submitter?.textContent?.trim() ?? "Continue";
       let danger = "danger" in source.dataset || Boolean(submitter?.classList.contains("danger"));
       // A bulk action names what it does and to how many: "Move 3 items to the trash?"
@@ -62,7 +71,9 @@ export const setupConfirm = () => {
         message =
           pick.value === "trash"
             ? `Move ${what} to the trash? You can restore them from the trash.`
-            : `${verb} ${what}?`;
+            : target
+              ? `${pick.value.startsWith("add:") ? "Add" : "Remove"} “${target.selectedOptions[0]?.textContent?.trim()}” ${pick.value.startsWith("add:") ? "to" : "from"} ${what}? Live items change on the site straight away, unless they have unpublished changes or you can't publish them. Those are saved as drafts.`
+              : `${verb} ${what}?`;
         action = pick.value === "trash" ? "Move to trash" : verb;
         danger = pick.value === "trash";
       }

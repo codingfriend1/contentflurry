@@ -10,6 +10,7 @@ const messages: Record<string, string> = {
   restored: "Version restored",
   trashed: "Moved to trash",
   bulk: "Done",
+  bulkWaiting: "Done. Some live items have changes to publish",
   updated: "Saved",
   invited: "Invite link created",
   role: "Role changed",

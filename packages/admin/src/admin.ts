@@ -997,8 +997,20 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
                     <label>With selected <select name="action">
                       <option value="publish">Publish</option>
                       <option value="unpublish">Unpublish</option>
+                      ${organizers(type).map(
+                        (o) => html`<option value="add:${o.field}">Add ${o.one}</option>
+                          <option value="remove:${o.field}">Remove ${o.one}</option>`,
+                      )}
                       <option value="trash">Move to trash</option>
                     </select></label>
+                    ${organizers(type).map(
+                      (
+                        o,
+                      ) => html`<label class="bulk-target" data-field="${o.field}">${label(o.one)} <select name="to_${o.field}" aria-label="${label(o.one)}">
+                        <option value="">Choose a ${o.one}</option>
+                        ${o.options.map((x) => html`<option value="${x.id}">${x.name}</option>`)}
+                      </select></label>`,
+                    )}
                     <button class="primary" data-confirm="Apply this to the selected items?" data-bulk>Apply</button>
                     <span class="muted" role="status">${total === 1 ? "1 item" : `${total} items`}${docs.length < total ? `, showing ${docs.length}` : ""}</span>
                   </div>
@@ -1017,12 +1029,52 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     }
   });
 
+  // The fields that group items, such as categories and tags, with what can be picked for each.
+  const organizers = (type: string) => {
+    if (!can(me(), `content:write:${type}`, true, true)) return [];
+    return Object.entries(broker.types[type]?.fields ?? {}).flatMap(([field, f]) => {
+      if (f.kind !== "reference" || !f.many) return [];
+      const options = broker.choices(me(), f.to).sort((a, b) => a.name.localeCompare(b.name));
+      return options.length ? [{ field, one: singular(f.to), options }] : [];
+    });
+  };
+
+  // Adds or removes one category, tag or the like. An item that's live with nothing waiting stays
+  // live with the change; one with unpublished changes keeps them, so they don't go live by
+  // surprise. Says whether the change still has to be published.
+  const organize = (d: Doc, field: string, add: boolean, target: string): boolean => {
+    const had = (Array.isArray(d.data[field]) ? d.data[field] : []) as unknown[];
+    if (had.includes(target) === add) return false;
+    const next = add ? [...had, target] : had.filter((x) => x !== target);
+    broker.updateDraft(
+      me(),
+      d.id,
+      { [field]: next },
+      { baseVersionId: d.versionId, message: "Organized in bulk" },
+    );
+    if (!d.publishedVersionId) return false;
+    const mayPublish = can(me(), `content:publish:${d.type}`, d.createdBy === me().id, true);
+    if (d.draftVersionId || !mayPublish) return true;
+    broker.publish(me(), d.id);
+    return false;
+  };
+
   // Bulk actions ask once, naming how many and which, then run each as its own audited change.
+  const organizeNote =
+    "Live items change on the site straight away, unless they have unpublished changes or you can't publish them. Those are saved as drafts.";
   const bulkVerbs = { publish: "Publish", unpublish: "Unpublish", trash: "Move to trash" } as const;
   app.post("/admin/bulk/:type", (c) => {
     const type = c.req.param("type");
     const body = formData(c);
-    const action = String(body.action ?? "") as keyof typeof bulkVerbs;
+    const chosen = String(body.action ?? "");
+    const action = chosen as keyof typeof bulkVerbs;
+    // "add:categories" with to_categories=<id>, for a field and item this person can pick.
+    const [way, field = ""] = chosen.split(":");
+    const organizer =
+      way === "add" || way === "remove"
+        ? organizers(type).find((o) => o.field === field)
+        : undefined;
+    const target = organizer?.options.find((o) => o.id === body[`to_${field}`]);
     const ids = [body.ids ?? []].flat().map(String).slice(0, 1000);
     // Back to the same search, filter and length of list. Only known settings are passed on.
     const view = new URLSearchParams(typeof body.view === "string" ? body.view : "");
@@ -1034,7 +1086,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       if (done) params.set("done", done);
       return `/admin/content/${type}${params.size ? `?${params}` : ""}`;
     };
-    if (!(action in bulkVerbs) || !ids.length) return c.redirect(list());
+    if ((!Object.hasOwn(bulkVerbs, action) && !target) || !ids.length) return c.redirect(list());
     const docs = ids.flatMap((id) => {
       try {
         const d = broker.get(me(), id, { draft: true });
@@ -1048,26 +1100,32 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         docs.length === 1
           ? `1 ${singular(type).toLowerCase()}`
           : `${docs.length} ${plural(type).toLowerCase()}`;
+      const ask = target
+        ? `${way === "add" ? "Add" : "Remove"} ${target.name} ${way === "add" ? "to" : "from"} ${what}`
+        : `${bulkVerbs[action]} ${what}`;
       return page(
         c,
         "Confirm",
-        html`<h1>${bulkVerbs[action]} ${what}?</h1>
+        html`<h1>${ask}?</h1>
           <section class="card stack">
             <ul>${docs.map((d) => html`<li>${String(d.data.title ?? d.data.name ?? "(untitled)")}</li>`)}</ul>
             ${action === "trash" ? html`<p class="muted">Items in the trash can be brought back.</p>` : ""}
+            ${target ? html`<p class="muted">${organizeNote}</p>` : ""}
             <form method="post" action="/admin/bulk/${type}" class="inline">
-              ${hidden(c)}<input type="hidden" name="action" value="${action}" /><input type="hidden" name="confirm" value="yes" /><input type="hidden" name="view" value="${view.toString()}" />
+              ${hidden(c)}<input type="hidden" name="action" value="${chosen}" />${target ? html`<input type="hidden" name="to_${field}" value="${target.id}" />` : ""}<input type="hidden" name="confirm" value="yes" /><input type="hidden" name="view" value="${view.toString()}" />
               ${docs.map((d) => html`<input type="hidden" name="ids" value="${d.id}" />`)}
-              <button class="primary">${bulkVerbs[action]} ${what}</button>
+              <button class="primary">${ask}</button>
             </form>
             <p><a href="${list()}">Cancel</a></p>
           </section>`,
       );
     }
     const failed: string[] = [];
+    let waiting = false;
     for (const d of docs) {
       try {
-        if (action === "publish") {
+        if (target) waiting = organize(d, field, way === "add", target.id) || waiting;
+        else if (action === "publish") {
           if (d.draftVersionId) broker.publish(me(), d.id);
         } else if (action === "unpublish") {
           if (d.publishedVersionId) broker.unpublish(me(), d.id);
@@ -1078,7 +1136,8 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         );
       }
     }
-    if (!failed.length) return c.redirect(list(action === "trash" ? "trashed" : "bulk"));
+    if (!failed.length)
+      return c.redirect(list(action === "trash" ? "trashed" : waiting ? "bulkWaiting" : "bulk"));
     return page(
       c,
       "Some changes failed",
