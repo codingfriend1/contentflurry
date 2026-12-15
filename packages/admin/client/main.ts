@@ -1,0 +1,24 @@
+// The admin's small page script, loaded on every signed-in page. Every page works without it
+// (forms, links and checkboxes do the job); this adds the speed: instant search and filters,
+// save confirmations, styled confirm dialogs, a command palette, keyboard shortcuts and smooth
+// drag and drop for menus.
+import { setupConfirm } from "./confirm.ts";
+import { setupDesign } from "./design.ts";
+import { setupInstant } from "./instant.ts";
+import { setupMenus } from "./menu.ts";
+import { setupPalette } from "./palette.ts";
+import { setupShortcuts } from "./shortcuts.ts";
+import { showDone } from "./toast.ts";
+
+document.documentElement.classList.add("js");
+const ready = () => {
+  setupInstant();
+  setupConfirm();
+  setupPalette();
+  setupShortcuts();
+  setupMenus(document);
+  setupDesign();
+  showDone();
+};
+if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", ready);
+else ready();

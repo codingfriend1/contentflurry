@@ -1,0 +1,77 @@
+// Styled confirm dialogs. A button or form with data-confirm="…" asks first; the text names what
+// happens. Without the script, the server's own checks (like the backup checkbox) still apply.
+const ask = (message: string, action: string, danger: boolean) =>
+  new Promise<boolean>((resolve) => {
+    const dialog = document.createElement("dialog");
+    dialog.className = "confirm";
+    const p = Object.assign(document.createElement("p"), { textContent: message });
+    const row = Object.assign(document.createElement("div"), { className: "confirm-actions" });
+    const cancel = Object.assign(document.createElement("button"), {
+      type: "button",
+      textContent: "Cancel",
+    });
+    const ok = Object.assign(document.createElement("button"), {
+      type: "button",
+      textContent: action,
+      className: danger ? "danger-solid" : "primary",
+    });
+    row.append(cancel, ok);
+    dialog.append(p, row);
+    document.body.append(dialog);
+    const finish = (answer: boolean) => {
+      dialog.close();
+      dialog.remove();
+      resolve(answer);
+    };
+    cancel.addEventListener("click", () => finish(false));
+    ok.addEventListener("click", () => finish(true));
+    dialog.addEventListener("cancel", (e) => {
+      e.preventDefault();
+      finish(false);
+    });
+    dialog.addEventListener("click", (e) => {
+      if (e.target === dialog) finish(false);
+    });
+    dialog.showModal();
+    ok.focus();
+  });
+
+export const setupConfirm = () => {
+  // Checkboxes that exist only so a no-script page can't restore by accident.
+  for (const box of document.querySelectorAll<HTMLInputElement>("input[data-confirm-box]")) {
+    box.checked = true;
+    box.closest("label")?.setAttribute("hidden", "");
+  }
+  document.addEventListener(
+    "submit",
+    async (e) => {
+      const form = e.target as HTMLFormElement;
+      const submitter = (e as SubmitEvent).submitter as HTMLButtonElement | null;
+      const source = submitter?.dataset.confirm ? submitter : form;
+      let message = source.dataset.confirm;
+      if (!message || form.dataset.confirmed) return;
+      e.preventDefault();
+      let action = source.dataset.confirmAction ?? submitter?.textContent?.trim() ?? "Continue";
+      let danger = "danger" in source.dataset || Boolean(submitter?.classList.contains("danger"));
+      // A bulk action names what it does and to how many: "Move 3 items to the trash?"
+      const pick = form.querySelector<HTMLSelectElement>('select[name="action"]');
+      if (pick && "bulk" in source.dataset) {
+        const n = form.querySelectorAll("tbody input:checked").length;
+        const what = n === 1 ? "1 item" : `${n} items`;
+        const verb = pick.selectedOptions[0]?.textContent?.trim() ?? "Apply";
+        message =
+          pick.value === "trash"
+            ? `Move ${what} to the trash? You can restore them from the trash.`
+            : `${verb} ${what}?`;
+        action = pick.value === "trash" ? "Move to trash" : verb;
+        danger = pick.value === "trash";
+      }
+      const yes = await ask(message, action, danger);
+      if (!yes) return;
+      form.dataset.confirmed = "1";
+      form.requestSubmit(submitter ?? undefined);
+      delete form.dataset.confirmed;
+    },
+    true,
+  );
+};

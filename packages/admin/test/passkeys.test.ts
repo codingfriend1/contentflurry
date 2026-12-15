@@ -89,10 +89,15 @@ describe("passkeys", () => {
     session = cookieOf(res, "cf_session");
     const home = await app.request("/admin", { headers: { cookie: session } });
     expect(home.status).toBe(200);
-    // Only passkey pages may call the site from script; other admin pages can't.
+    // Admin scripts may call this site and nothing else (D-047).
     const account = await app.request("/admin/account", { headers: { cookie: session } });
     expect(account.headers.get("content-security-policy")).toContain("connect-src 'self'");
-    expect(home.headers.get("content-security-policy")).not.toContain("connect-src");
+    expect(home.headers.get("content-security-policy")).toMatch(
+      /connect-src 'self'$|connect-src 'self';/,
+    );
+    expect(home.headers.get("content-security-policy")).not.toMatch(
+      /(script|connect)-src[^;]*https?:/,
+    );
   });
 
   it("refuses replays, other sites, unknown keys and cross-site requests", async () => {

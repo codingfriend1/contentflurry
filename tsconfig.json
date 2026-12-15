@@ -19,6 +19,7 @@
     "packages/*/src",
     "packages/*/test",
     "packages/admin/editor",
+    "packages/admin/client",
     "packages/testing/fixtures",
     "themes",
     "examples",
