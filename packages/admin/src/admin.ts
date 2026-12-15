@@ -309,6 +309,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           href: "/admin/people",
           blurb: "Invite people, set their roles and sign them out.",
         },
+        { label: "Roles", href: "/admin/roles", blurb: "Make roles that fit how your team works." },
         { label: "Claude", href: "/admin/claude", blurb: "What Claude may do without asking you." },
       ],
     },
@@ -558,7 +559,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       info.existing ? "Sign in" : "Join this site",
       html`<section class="card narrow">
         <h1>${info.existing ? `Sign in as ${info.name}` : "You're invited"}</h1>
-        ${info.existing ? "" : html`<p>You'll be able to work on this site as ${info.role === "admin" ? "an" : "a"} <strong>${info.role}</strong>. ${roleHelp[info.role ?? "viewer"] ?? ""}</p>`}
+        ${info.existing ? "" : html`<p>You'll be able to work on this site with the role <strong>${roleName(info.role ?? "viewer")}</strong>. ${roleHelpOf(info.role ?? "viewer")}</p>`}
         <form method="post">
           <button class="primary">${info.existing ? "Sign in" : "Join"}</button>
         </form>
@@ -2310,6 +2311,157 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     }
   });
 
+  // ---------- roles ----------
+  // Names and summaries for built-in and custom roles alike.
+  const roleName = (r: string) =>
+    r.startsWith("custom:")
+      ? (broker.customRoles(me()).find((x) => x.id === r)?.name ?? "A deleted role")
+      : label(r);
+  const roleHelpOf = (r: string) => {
+    if (!r.startsWith("custom:")) return roleHelp[r] ?? "";
+    const role = broker.customRoles(me()).find((x) => x.id === r);
+    return role ? role.description || describeRole(role.permissions) : "";
+  };
+  const levels = [
+    ["", "No"],
+    ["own", "Their own"],
+    ["all", "All"],
+  ] as const;
+  const verbs = [
+    ["readDrafts", "See drafts"],
+    ["write", "Write"],
+    ["publish", "Publish"],
+    ["delete", "Delete"],
+  ] as const;
+  const extras = [
+    ["media:write", "Upload and edit images"],
+    ["redirects:write", "Manage redirects"],
+    ["content:rawHtml", "Use raw HTML blocks"],
+  ] as const;
+  // Types a role can be given, in the order they appear in the admin; plugin data stays out.
+  const roleTypes = () =>
+    broker
+      .roleTypes()
+      .map((t) => [t, broker.types[t]] as const)
+      .filter((e): e is readonly [string, NonNullable<(typeof e)[1]>] => Boolean(e[1]))
+      .map(
+        ([t]) =>
+          [
+            t,
+            ({ navigation: "Menus", person: "Author profiles" } as Record<string, string>)[t] ??
+              plural(t),
+          ] as const,
+      );
+  const levelOf = (perms: readonly string[], verb: string, type: string) =>
+    perms.includes(`content:${verb}:*`) || perms.includes(`content:${verb}:${type}`)
+      ? "all"
+      : perms.includes(`content:${verb}:own`) || perms.includes(`content:${verb}:${type}.own`)
+        ? "own"
+        : "";
+  const describeRole = (perms: readonly string[]) => {
+    const can = verbs
+      .map(([v, l]) => {
+        const types = roleTypes().filter(([t]) => levelOf(perms, v, t));
+        return types.length
+          ? `${l.toLowerCase()} ${types.map(([, n]) => n.toLowerCase()).join(", ")}`
+          : "";
+      })
+      .filter(Boolean);
+    return can.length ? `Can ${can.join("; ")}.` : "Can read the site and see images.";
+  };
+
+  app.get("/admin/roles", (c) => {
+    const edit = c.req.query("edit");
+    const roles = broker.customRoles(me());
+    const editing = roles.find((r) => r.id === edit);
+    const perms = editing?.permissions ?? [];
+    const types = roleTypes();
+    return page(
+      c,
+      "Roles",
+      html`<div class="page-head"><div><h1>Roles</h1>
+          <p class="lede">The built-in roles cover most sites. Make your own when someone needs something in between, such as writing books but not posts.</p></div></div>
+        <section class="card">
+          <h2>Your roles</h2>
+          ${
+            roles.length
+              ? html`<ul class="list">${roles.map(
+                  (r) => html`<li>
+                    <div class="grow"><strong>${r.name}</strong> <span class="muted">· ${r.people} ${r.people === 1 ? "person" : "people"}</span><br /><span class="muted">${r.description || describeRole(r.permissions)}</span></div>
+                    <a class="button" href="/admin/roles?edit=${encodeURIComponent(r.id)}#role-form">Edit</a>
+                    ${r.people ? "" : button(c, `/admin/roles/delete?id=${encodeURIComponent(r.id)}`, "Delete", "danger", `Delete the role ${r.name}?`)}
+                  </li>`,
+                )}</ul>`
+              : html`<p class="muted">None yet.</p>`
+          }
+        </section>
+        <form method="post" action="/admin/roles/save" class="card role-form" id="role-form">
+          ${hidden(c)}
+          <h2>${editing ? `Change ${editing.name}` : "Make a role"}</h2>
+          ${editing ? html`<input type="hidden" name="id" value="${editing.id}" />` : ""}
+          <div class="filters">
+            <label>Name <input name="name" required maxlength="60" value="${editing?.name ?? ""}" placeholder="Book editor" /></label>
+            <label class="grow">What it's for <input name="description" maxlength="200" value="${editing?.description ?? ""}" placeholder="Writes and publishes books" /></label>
+          </div>
+          <p class="muted">Everyone with a role can read the published site and see images. Managing people, plugins, themes, settings, backups and Claude stays with you and admins.</p>
+          <div class="table-wrap"><table class="table role-grid">
+            <thead><tr><th>Content</th>${verbs.map(([, l]) => html`<th>${l}</th>`)}</tr></thead>
+            <tbody>${types.map(
+              ([t, name]) =>
+                html`<tr><th scope="row">${name}</th>${verbs.map(
+                  ([v, l]) =>
+                    html`<td data-label="${l}"><select name="p_${v}_${t}" aria-label="${l}: ${name}">${levels.map(
+                      ([value, text]) =>
+                        html`<option value="${value}" ${levelOf(perms, v, t) === value ? "selected" : ""}>${text}</option>`,
+                    )}</select></td>`,
+                )}</tr>`,
+            )}</tbody>
+          </table></div>
+          <fieldset class="checks"><legend>Also</legend>
+            ${extras.map(([perm, text]) => html`<label class="inline"><input type="checkbox" name="extra" value="${perm}" ${perms.includes(perm) ? "checked" : ""} /> ${text}</label>`)}
+          </fieldset>
+          <div class="actions">
+            <button class="primary">${editing ? "Save changes" : "Make role"}</button>
+            ${editing ? html`<a class="button quiet" href="/admin/roles">Cancel</a>` : ""}
+          </div>
+          ${editing?.people ? html`<p class="muted">${editing.people} ${editing.people === 1 ? "person has" : "people have"} this role; changes apply to them straight away.</p>` : ""}
+        </form>`,
+    );
+  });
+
+  app.post("/admin/roles/save", (c) => {
+    const body = formData(c);
+    const permissions: string[] = [];
+    for (const [t] of roleTypes())
+      for (const [v] of verbs) {
+        const level = body[`p_${v}_${t}`];
+        if (level === "all") permissions.push(`content:${v}:${t}`);
+        if (level === "own") permissions.push(`content:${v}:${t}.own`);
+      }
+    for (const extra of [body.extra ?? []].flat()) permissions.push(String(extra));
+    try {
+      const id = typeof body.id === "string" && body.id ? body.id : undefined;
+      broker.saveRole(me(), {
+        ...(id ? { id } : {}),
+        name: String(body.name ?? ""),
+        description: String(body.description ?? ""),
+        permissions,
+      });
+      return c.redirect("/admin/roles?done=updated");
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+
+  app.post("/admin/roles/delete", (c) => {
+    try {
+      broker.deleteRole(me(), c.req.query("id") ?? "");
+      return c.redirect("/admin/roles?done=removed");
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+
   // ---------- people ----------
 
   app.get("/admin/people", (c) => peoplePage(c));
@@ -2319,11 +2471,15 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     try {
       const people = broker.people(me());
       const isOwner = me().role === "owner";
-      const roles = (["admin", "editor", "author", "contributor", "viewer"] as Role[]).filter(
-        (r) => r !== "admin" || isOwner,
-      );
+      const custom = broker.customRoles(me());
+      const roles = [
+        ...(["admin", "editor", "author", "contributor", "viewer"] as Role[]).filter(
+          (r) => r !== "admin" || isOwner,
+        ),
+        ...custom.map((r) => r.id),
+      ];
       const roleSelect = (name: string, current?: Role, auto = false) =>
-        html`<select name="${name}" ${auto ? "data-autosubmit" : ""}>${roles.map((r) => html`<option value="${r}" ${r === current ? "selected" : ""}>${label(r)}</option>`)}</select>`;
+        html`<select name="${name}" ${auto ? "data-autosubmit" : ""}>${roles.map((r) => html`<option value="${r}" ${r === current ? "selected" : ""}>${roleName(r)}</option>`)}</select>`;
       return page(
         c,
         "People",
@@ -2343,7 +2499,8 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
               <label>Role ${roleSelect("role", "editor")}</label>
               <button class="primary">Make invite link</button>
             </form>
-            <dl class="roles">${roles.map((r) => html`<dt>${label(r)}</dt><dd>${roleHelp[r]}</dd>`)}</dl>
+            <dl class="roles">${roles.map((r) => html`<dt>${roleName(r)}</dt><dd>${roleHelpOf(r)}</dd>`)}</dl>
+            <p><a href="/admin/roles">Make a role of your own</a></p>
           </section>
           <section class="card">
             <h2>Who can sign in</h2>
@@ -2352,7 +2509,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
                 const self = p.id === me().id;
                 const locked = !self && (p.role === "owner" || (p.role === "admin" && !isOwner));
                 return html`<li>
-                  <div><strong>${p.name}</strong>${self ? " (you)" : ""} <span class="badge">${label(p.role)}</span>
+                  <div><strong>${p.name}</strong>${self ? " (you)" : ""} <span class="badge">${roleName(p.role)}</span>
                     <div class="muted">${
                       // Group sign-ins by device, so a browser signed in many times shows once.
                       p.sessions.length

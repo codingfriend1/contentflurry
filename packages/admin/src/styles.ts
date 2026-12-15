@@ -631,4 +631,13 @@ button.quiet:hover { color:var(--danger); border-color:transparent; background:v
 .table-wrap { overflow-x:auto; }
 .activity td { vertical-align:top; }
 .activity .nowrap { white-space:nowrap; }
+.role-grid select { width:100%; min-width:7rem; }
+.role-form .filters .grow { flex:1 1 16rem; }
+@media (max-width: 50rem) {
+  /* On phones each type becomes a small card: its name, then four labelled choices. */
+  .table.role-grid tr { display:grid; grid-template-columns:1fr 1fr; gap:.5rem .7rem; padding:.8rem .2rem; }
+  .table.role-grid th[scope=row] { grid-column:1 / -1; background:none; padding:0; font-size:.85rem; }
+  .table.role-grid td { padding:0; border:0; }
+  .table.role-grid td::before { content:attr(data-label); display:block; font-size:.75rem; color:var(--muted); margin-bottom:.2rem; }
+}
 `;

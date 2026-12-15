@@ -33,6 +33,10 @@ export const errorCodes = {
     message: "The questions ended before they were all answered.",
     fix: "Run `contentflurry deploy` in a terminal and answer each question, or pipe one answer per line.",
   },
+  "CF-AUTH004": {
+    message: "The role “{name}” can't be saved: {reason}.",
+    fix: "Correct it and save again. Roles can only hold content, image, redirect and raw HTML permissions.",
+  },
   "CF-AUTH001": {
     message: "{principal} is not allowed to {action}.",
     fix: "Ask the site owner for the `{permission}` permission, or use an account that has it.",

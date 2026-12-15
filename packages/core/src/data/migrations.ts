@@ -191,4 +191,15 @@ export const migrations: readonly string[] = [
   CREATE INDEX audit_log_at ON audit_log (at);
   CREATE INDEX audit_log_principal ON audit_log (principal_id, at);
   `,
+  // Roles the owner makes from content permissions; people hold one as role = 'custom:<id>'.
+  `
+  CREATE TABLE roles (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    permissions TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+  `,
 ];

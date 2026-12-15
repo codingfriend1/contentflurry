@@ -843,6 +843,28 @@ describe("admin", () => {
   });
 });
 
+describe("roles page", () => {
+  it("makes a role from the grid and offers it when inviting", async () => {
+    const res = await post("/admin/roles/save", {
+      name: "Book editor",
+      description: "Writes posts",
+      p_write_post: "all",
+      p_publish_post: "own",
+      p_delete_post: "",
+      extra: "media:write",
+    });
+    expect(res.status).toBe(302);
+    const [role] = broker.customRoles(ownerPrincipal);
+    expect(role?.permissions).toEqual(
+      expect.arrayContaining(["content:write:post", "content:publish:post.own", "media:write"]),
+    );
+    expect((await get("/admin/roles")).text).toContain("Book editor");
+    expect((await get("/admin/people")).text).toContain(`value="${role?.id}"`);
+    const bad = await post("/admin/roles/save", { name: "Root", extra: "principals:manage" });
+    expect(await bad.text()).toContain("CF-AUTH004");
+  });
+});
+
 describe("theme suggestions", () => {
   it("lists what the theme works best with, marking what the site already has", async () => {
     const shown = new Hono();
