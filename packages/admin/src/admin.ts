@@ -11,6 +11,7 @@ import {
   type Condition,
   type ContentCheck,
   ContentFlurryError,
+  Counter,
   can,
   checkContent,
   checkStorage,
@@ -964,19 +965,19 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     const url = new URL(originOf(c));
     return { rpID: url.hostname, origin: url.origin };
   };
-  const from = (c: Context) => c.req.header("x-forwarded-for")?.split(",")[0]?.trim() || "local";
+  const from = (c: Context) => (c.get("visitor" as never) as string | undefined) ?? "local";
   // A refused burst is recorded once per address every ten minutes, so an attack can't flood the log.
-  const limitNoted = new Map<string, number>();
+  const limitNoted = new Counter(1, 10 * 60_000);
   const noteLimited = (c: Context, what: string) => {
     const ip = from(c);
-    const last = limitNoted.get(ip) ?? 0;
-    if (now() - last < 10 * 60_000) return;
-    limitNoted.set(ip, now());
+    if (limitNoted.full(ip, now())) return;
+    limitNoted.add(ip, now());
     broker.recordSecurity({ action: "request.limited", summary: `Too many tries: ${what}`, ip });
   };
   const sameSite = (c: Context) => {
     const origin = c.req.header("origin");
-    return !origin || new URL(origin).host === c.req.header("host");
+    // A page in a sandbox says "null", which isn't this site either.
+    return !origin || (URL.canParse(origin) && new URL(origin).host === c.req.header("host"));
   };
   const handleCookie = "cf_passkey";
   const json = (c: Context, data: unknown, status = 200) =>
@@ -1111,8 +1112,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     );
   });
   app.post("/admin/invite/:token", async (c) => {
-    const origin = c.req.header("origin");
-    if (origin && new URL(origin).host !== c.req.header("host")) return expiredLink(c);
+    if (!sameSite(c)) return expiredLink(c);
     const body = await c.req.parseBody();
     try {
       const { session } = broker.acceptInvite(c.req.param("token"), {
@@ -1171,9 +1171,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     c.set("actor" as never, principal.id as never);
     if (c.req.method === "POST") {
       const body = await c.req.parseBody({ all: true });
-      const origin = c.req.header("origin");
-      const host = c.req.header("host");
-      const sameOrigin = !origin || (host !== undefined && new URL(origin).host === host);
+      const sameOrigin = sameSite(c);
       if (!sameOrigin || body._csrf !== csrf(c)) {
         broker.recordSecurity({
           action: "request.refused",

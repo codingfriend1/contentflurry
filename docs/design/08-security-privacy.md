@@ -1,6 +1,6 @@
 # 08 — Security and privacy
 
-> **Where this stands (2026-12-15).** Built: the one permission system, checked in the broker; passkeys; custom roles; confirming it's you; the activity log; safe errors; redacted logs; photo location removal; downloading or erasing a person's data; and accounts for visitors, kept apart from the people who run the site (D-087), with pages only they can open (D-088); and a cleaner for old HTML, which keeps only listed elements and attributes (D-089); and locked backups off the server (D-093). Still to come: a hash-chained log, a security policy with private reporting, and SVG and other file types. The [security guide](https://contentflurry.com/guides/security) says what protects a site today. Decisions: [decisions.md](../decisions.md).
+> **Where this stands (2026-12-15).** Built: the one permission system, checked in the broker; passkeys; custom roles; confirming it's you; the activity log; safe errors; redacted logs; photo location removal; downloading or erasing a person's data; and accounts for visitors, kept apart from the people who run the site (D-087), with pages only they can open (D-088); and a cleaner for old HTML, which keeps only listed elements and attributes (D-089); and locked backups off the server (D-093). Still to come: a hash-chained log, a security policy with private reporting, and SVG and other file types. Everything built so far was reviewed on 2026-12-15 (D-125). The [security guide](https://contentflurry.com/guides/security) says what protects a site today. Decisions: [decisions.md](../decisions.md).
 
 ## Threat model
 
@@ -51,6 +51,7 @@
 
 - MIME type checked by content sniffing, not the extension. Allowlist: common images, PDF, audio, video, plain documents.
 - **SVG:** sanitized to remove scripts and external references, or disallowed by setting (default: allowed for Editors and above, sanitized).
+- Images are unpacked to make smaller copies only up to 60 megapixels, read from the header first. Looking for a photo's place takes bounded time, whatever the file says it holds.
 - Size limits per type (default 25 MB images, 500 MB video).
 - **EXIF location stripped by default** from images (privacy), with an option to keep for photographers.
 - Files are stored under random names; served with `Content-Disposition` for non-image types and from the media route, never executed.
@@ -58,7 +59,7 @@
 ## Outbound requests (SSRF)
 
 - Only plugins with an approved service (D-117) and core features (webhooks, embeds, update checks if enabled, and looking up a plugin on npm when someone who manages the site asks) make outbound requests.
-- Requests resolve DNS, then refuse private, loopback, link-local and metadata addresses (IPv4 and IPv6), and re-check after redirects. HTTPS only by default.
+- Requests resolve DNS, then refuse private, loopback, link-local and metadata addresses (IPv4 and IPv6), and re-check after redirects. The connection goes to the address that was checked, never to the name again. HTTPS only by default.
 - Webhook destinations are entered by someone who manages the site and checked as the connection is made. Redirects aren't followed (D-084).
 - The mail server is checked the same way, and must use TLS (D-085).
 - Plugins name a service and a path, never an address, and only the host the owner approved or filled in is contacted. Never while a page is drawn, and never on the demo.

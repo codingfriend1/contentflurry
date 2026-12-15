@@ -1,5 +1,8 @@
 import { lookup as dnsLookup } from "node:dns/promises";
+import { request as httpRequest, type IncomingMessage } from "node:http";
+import { request as httpsRequest } from "node:https";
 import { isIP } from "node:net";
+import { createGunzip } from "node:zlib";
 import { ContentFlurryError, isPublicAddress } from "@contentflurry/core";
 
 export interface FetchResult {
@@ -18,7 +21,11 @@ const systemLookup: Lookup = async (host) =>
   (await dnsLookup(host, { all: true, verbatim: true })).map((a) => a.address);
 
 /** Check that a URL may be fetched: http(s), no credentials, and only public addresses. */
-export async function checkPublicUrl(raw: string, lookup: Lookup = systemLookup): Promise<URL> {
+export const checkPublicUrl = async (raw: string, lookup: Lookup = systemLookup): Promise<URL> =>
+  (await check(raw, lookup)).url;
+
+/** The same, with the addresses that were checked. */
+async function check(raw: string, lookup: Lookup): Promise<{ url: URL; addresses: string[] }> {
   let url: URL;
   try {
     url = new URL(raw);
@@ -39,7 +46,31 @@ export async function checkPublicUrl(raw: string, lookup: Lookup = systemLookup)
   if (!addresses.length || !addresses.every(isPublicAddress)) {
     throw deny("it points to this computer or a private network");
   }
-  return url;
+  return { url, addresses };
+}
+
+/** Ask for a URL at the addresses that were checked, so its name can't lead anywhere else by now. */
+export function ask(url: URL, addresses: string[], timeoutMs: number): Promise<IncomingMessage> {
+  const found = addresses.map((address) => ({ address, family: isIP(address) }));
+  return new Promise((answered, failed) => {
+    (url.protocol === "https:" ? httpsRequest : httpRequest)(
+      url,
+      {
+        headers: {
+          "User-Agent": "ContentFlurry-importer",
+          Accept: "*/*",
+          "Accept-Encoding": "gzip",
+        },
+        signal: AbortSignal.timeout(timeoutMs),
+        agent: false,
+        lookup: (_host, how, done) =>
+          how.all ? done(null, found) : done(null, found[0]?.address ?? "", found[0]?.family),
+      },
+      answered,
+    )
+      .on("error", failed)
+      .end();
+  });
 }
 
 /**
@@ -51,25 +82,23 @@ export function createFetcher(options: { lookup?: Lookup; timeoutMs?: number } =
   return async (start, { maxBytes }) => {
     let current = start;
     for (let hop = 0; hop < 6; hop++) {
-      const url = await checkPublicUrl(current, options.lookup);
-      // shortcut: the address is checked, then fetch resolves the name again. A DNS server that
-      // changes its answer in between could still reach a private address; pinning the address
-      // needs a custom agent and comes with the plugin host's outbound requests.
-      const res = await fetch(url, {
-        redirect: "manual",
-        signal: AbortSignal.timeout(timeoutMs),
-        headers: { "User-Agent": "ContentFlurry-importer", Accept: "*/*" },
-      });
-      const location = res.headers.get("location");
-      if (res.status >= 300 && res.status < 400 && location) {
-        await res.body?.cancel();
+      const { url, addresses } = await check(current, options.lookup ?? systemLookup);
+      const res = await ask(url, addresses, timeoutMs);
+      const { location } = res.headers;
+      const status = res.statusCode ?? 0;
+      if (status >= 300 && status < 400 && location) {
+        res.destroy();
         current = new URL(location, url).toString();
         continue;
       }
       return {
         url: url.toString(),
-        status: res.status,
-        headers: res.headers,
+        status,
+        headers: new Headers(
+          Object.entries(res.headers).flatMap(([name, value]) =>
+            [value ?? []].flat().map((v): [string, string] => [name, v]),
+          ),
+        ),
         bytes: await readCapped(res, maxBytes, current),
       };
     }
@@ -80,26 +109,30 @@ export function createFetcher(options: { lookup?: Lookup; timeoutMs?: number } =
   };
 }
 
-async function readCapped(res: Response, maxBytes: number, url: string): Promise<Uint8Array> {
-  const declared = Number(res.headers.get("content-length") ?? 0);
-  const tooBig = () =>
-    new ContentFlurryError("CF-IMP003", { url, max: String(Math.round(maxBytes / 1024 / 1024)) });
-  if (declared > maxBytes) {
-    await res.body?.cancel();
-    throw tooBig();
-  }
-  const chunks: Uint8Array[] = [];
+export async function readCapped(
+  res: IncomingMessage,
+  maxBytes: number,
+  url: string,
+): Promise<Uint8Array> {
+  const tooBig = () => {
+    res.destroy();
+    return new ContentFlurryError("CF-IMP003", {
+      url,
+      max: String(Math.round(maxBytes / 1024 / 1024)),
+    });
+  };
+  if (Number(res.headers["content-length"] ?? 0) > maxBytes) throw tooBig();
+  const body =
+    res.headers["content-encoding"] === "gzip"
+      ? res.on("error", (err) => body.destroy(err)).pipe(createGunzip())
+      : res;
+  const chunks: Buffer[] = [];
   let total = 0;
-  for await (const chunk of res.body ?? []) {
+  // Counted after unpacking, so a small file can't turn into a huge one.
+  for await (const chunk of body as AsyncIterable<Buffer>) {
     total += chunk.byteLength;
     if (total > maxBytes) throw tooBig();
     chunks.push(chunk);
   }
-  const out = new Uint8Array(total);
-  let offset = 0;
-  for (const c of chunks) {
-    out.set(c, offset);
-    offset += c.byteLength;
-  }
-  return out;
+  return new Uint8Array(Buffer.concat(chunks));
 }

@@ -30,6 +30,11 @@ beforeEach(async () => {
     keepActivityDays: 30,
   });
   app = new Hono();
+  // The server works out where each request came from before the admin sees it.
+  app.use((c, next) => {
+    c.set("visitor" as never, (c.req.header("x-forwarded-for") ?? "local") as never);
+    return next();
+  });
   mountAdmin(app, { broker, secret: "s", agentId: agent.id, clock: () => clock });
 });
 

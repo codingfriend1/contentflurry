@@ -12,7 +12,7 @@ import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { createLoginLink } from "@contentflurry/admin";
-import { fillMediaSizes } from "@contentflurry/core";
+import { Counter, fillMediaSizes } from "@contentflurry/core";
 import { createSite } from "@contentflurry/server";
 
 export const limits = {
@@ -39,13 +39,40 @@ const blocked = [
   /^\/api\//,
 ];
 
+/** The site reads %75 in an address as the letter u, so this has to as well. */
+export function isBlocked(path) {
+  try {
+    const plain = decodeURIComponent(path);
+    return blocked.some((re) => re.test(plain));
+  } catch {
+    return true;
+  }
+}
+
+/** The request with its body read, or null when that's more than a copy takes. */
+export async function smallEnough(request) {
+  if (!request.body) return request;
+  const parts = [];
+  let size = 0;
+  // Counted as it arrives: not every request says how long it is.
+  for await (const part of request.body) {
+    size += part.length;
+    if (size > limits.maxBodyBytes) return null;
+    parts.push(part);
+  }
+  return new Request(request.url, {
+    method: request.method,
+    headers: request.headers,
+    body: Buffer.concat(parts),
+  });
+}
+
 export const barCss = `.cf-try-bar{position:sticky;top:0;z-index:2147483647;display:flex;gap:.75rem;justify-content:center;align-items:center;flex-wrap:wrap;padding:.45rem 1rem;background:#2f6f5e;color:#fff;font:14px/1.4 system-ui,sans-serif;text-align:center}.cf-try-bar a,.cf-try-bar button{color:#fff;font:inherit;font-weight:600;text-decoration:underline;background:none;border:0;padding:0;cursor:pointer}.cf-try-bar form{display:inline;margin:0}form[action="/admin/media/upload"],[data-upload]{display:none!important}`;
 
 export class Sandboxes {
   /** @type {Map<string, { site: import("@contentflurry/server").Site, expires: number }>} */
   #live = new Map();
-  /** @type {Map<string, number[]>} */
-  #starts = new Map();
+  #starts = new Counter(limits.perAddressPerHour, 60 * 60 * 1000);
   #root;
   #signingKey;
   #env;
@@ -76,10 +103,8 @@ export class Sandboxes {
   async start(address) {
     this.sweep();
     if (this.#live.size >= limits.maxSandboxes) return { error: "full" };
-    const hourAgo = Date.now() - 60 * 60 * 1000;
-    const recent = (this.#starts.get(address) ?? []).filter((t) => t > hourAgo);
-    if (recent.length >= limits.perAddressPerHour) return { error: "limit" };
-    this.#starts.set(address, [...recent, Date.now()]);
+    if (this.#starts.full(address, Date.now())) return { error: "limit" };
+    this.#starts.add(address, Date.now());
 
     const id = randomBytes(12).toString("base64url");
     const dataDir = join(this.#root, id);
@@ -134,17 +159,17 @@ export class Sandboxes {
   /** Forwards a request to a visitor's copy, with the safeguards above. */
   async handle(request, sandbox, minutesLeft) {
     const url = new URL(request.url);
-    if (blocked.some((re) => re.test(url.pathname)))
+    if (isBlocked(url.pathname))
       return page(
         403,
         "Not in the demo",
         "Uploads, people, passkeys, plugins, backups, imports, the Claude connection and connections to outside tools are turned off in the demo. Everything else works.",
         '<a href="/admin">Back to the admin</a>',
       );
-    const length = Number(request.headers.get("content-length") ?? 0);
-    if (length > limits.maxBodyBytes)
+    const sent = await smallEnough(request);
+    if (!sent)
       return page(413, "Too large", "The demo keeps each save small. Try something shorter.");
-    const response = await sandbox.site.app.fetch(request);
+    const response = await sandbox.site.app.fetch(sent);
     const headers = new Headers(response.headers);
     headers.set("X-Robots-Tag", "noindex, nofollow");
     headers.set("Cache-Control", "private, no-store");
@@ -200,11 +225,3 @@ export function page(status, title, text, extra = "") {
 }
 
 export const pageCss = `body{margin:0;font:17px/1.6 system-ui,sans-serif;color:#1f2a27;background:#f7f5f0}main{max-width:36rem;margin:12vh auto;padding:0 1.25rem}h1{font-size:1.8rem;margin:0 0 .5rem}a{color:#2f6f5e}button{font:inherit;font-weight:600;color:#fff;background:#2f6f5e;border:0;border-radius:8px;padding:.7rem 1.2rem;cursor:pointer}ul{padding-left:1.2rem}`;
-
-/** The visitor's address: the last one Hostinger's proxy appended, or the socket's. */
-export function addressOf(request, incoming) {
-  const forwarded = request.headers.get("x-forwarded-for");
-  if (forwarded) return forwarded.split(",").at(-1).trim();
-  return incoming?.socket?.remoteAddress ?? "unknown";
-}
-

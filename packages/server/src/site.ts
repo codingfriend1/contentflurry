@@ -6,6 +6,7 @@ import { mountAdmin, sessionCookie } from "@contentflurry/admin";
 import {
   Broker,
   ContentFlurryError,
+  Counter,
   can,
   checkToken,
   designCss,
@@ -53,6 +54,7 @@ import { type PluginChange, watchPlugins } from "./plugin-watch.ts";
 import type { S3Options } from "./s3.ts";
 import { SiteThemes } from "./themes.ts";
 import { startUpdates, type Updater } from "./updates.ts";
+import { limitBodies, noteVisitors, visitorOf } from "./visitors.ts";
 import { startWebhooks } from "./webhooks.ts";
 
 const require = createRequire(import.meta.url);
@@ -434,7 +436,9 @@ export async function createSite(
     );
   };
   const app = new Hono();
+  noteVisitors(app, env.proxies ?? 0);
   logRequests(app, log);
+  limitBodies(app, (c) => broker.sessionPrincipal(getCookie(c, sessionCookie) ?? "") !== null);
   // Where a temporary redirect goes can depend on who asks, such as from /account to signing in. Some
   // hosts keep one that doesn't say otherwise and give it to the next visitor, signed in or not.
   app.use("*", async (c, next) => {
@@ -562,7 +566,7 @@ export async function createSite(
   app.route("/api/v1", siteApi({ broker, publicUrl }));
   // Plugin routes: forms on the site post here. Only same-site posts, small bodies and a few a minute
   // per visitor; the plugin gets the form fields and nothing about the visitor.
-  const recent = new Map<string, number[]>();
+  const sent = new Counter(10);
   app.post("/_p/:plugin/:route", async (c) => {
     const name = c.req.param("plugin");
     const route = c.req.param("route");
@@ -575,20 +579,16 @@ export async function createSite(
     } catch {}
     if (!sameSite)
       return sendProblem(c, problemFor(403, "This form must be sent from the site itself."));
-    if (Number(c.req.header("content-length") ?? 0) > 30_000)
-      return sendProblem(c, problemFor(413));
-    const visitor = `${name}:${c.req.header("x-forwarded-for") ?? "local"}`;
-    const now = Date.now();
-    const times = (recent.get(visitor) ?? []).filter((t) => now - t < 60_000);
-    if (times.length >= 10) return sendProblem(c, problemFor(429));
-    recent.set(visitor, [...times, now]);
+    const visitor = `${name}:${visitorOf(c)}`;
+    if (sent.full(visitor)) return sendProblem(c, problemFor(429));
+    sent.add(visitor);
     const body = await c.req.parseBody();
     const form: Record<string, string> = {};
     for (const [k, v] of Object.entries(body))
       if (typeof v === "string") form[k] = v.slice(0, 5000);
     let result: unknown;
     try {
-      result = await plugins.call(name, handler, { route, form });
+      result = await plugins.call(name, handler, { route, form }, { visitor: true });
     } catch {
       return c.html(
         messagePage("Sorry, that didn't work. Please try again later.", "/"),

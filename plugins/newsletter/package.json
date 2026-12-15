@@ -6,6 +6,12 @@
   "type": "module",
   "releases": [
     {
+      "version": "1.2.1",
+      "changes": [
+        "An email address that's too long gets a clear answer instead of an error."
+      ]
+    },
+    {
       "version": "1.2.0",
       "changes": [
         "Connect an email service: add the MailerLite plugin, and new subscribers go to your list there.",

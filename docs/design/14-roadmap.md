@@ -122,11 +122,9 @@ The site keeps as little personal data as it can while keeping the safeguards ab
 
 **Accept when:** an exported file contains everything the database holds about that person and nothing about anyone else; after an erase, a search of the database and backups made afterwards finds neither the email nor the name, nor (when deletion was chosen) any of their documents; the Privacy page's list matches the database schema (a test fails if a new personal field appears without a stated purpose and lifetime).
 
-## Next: a security review, then faster and livelier pages
+## Next: faster and livelier pages
 
-In this order, since the second part builds on whatever the first one changes.
-
-1. **A security review of everything that's built.** Look for ways in through sign-in, permissions, uploads, plugins, themes, agents, the API, outgoing requests, backups and what's installed. Each problem found is fixed, with a test that fails without the fix. Anything serious that's in a published version is released before its details are written down here.
+1. **A security review of everything that's built.** *Done on 2026-12-15 (D-125), and repeated before 1.0.* Look for ways in through sign-in, permissions, uploads, plugins, themes, agents, the API, outgoing requests, backups and what's installed. Each problem found is fixed, with a test that fails without the fix. Anything serious that's in a published version is released before its details are written down here.
 2. **Small interactive parts, parts that aren't cached, and CDNs.** [04-rendering.md](04-rendering.md) describes islands, holes, segments and CDN adapters. Islands come first, then holes, which need them behind a CDN, then one adapter.
 
 **Accept when:** every finding is fixed or has a written reason to leave it; a page with no interactive part still ships no JavaScript; a personal part never ends up in a cached page; and a change shows on a page behind a CDN as soon as it does without one.

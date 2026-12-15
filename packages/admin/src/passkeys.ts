@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
-import type { NewPasskey, PasskeyInfo } from "@contentflurry/core";
+import { Counter, type NewPasskey, type PasskeyInfo } from "@contentflurry/core";
 import {
   type AuthenticationResponseJSON,
   type AuthenticatorTransport,
@@ -52,7 +52,7 @@ export interface PasskeyOwner {
 
 export class Passkeys {
   private readonly pending = new Map<string, Pending>();
-  private readonly failures = new Map<string, number[]>();
+  private readonly failures = new Counter(10, 10 * 60_000);
 
   private readonly store: PasskeyStore;
   private readonly now: () => number;
@@ -64,13 +64,11 @@ export class Passkeys {
 
   /** Too many failed attempts from one place in ten minutes. */
   limited(from: string): boolean {
-    const recent = (this.failures.get(from) ?? []).filter((t) => this.now() - t < 10 * 60_000);
-    this.failures.set(from, recent);
-    return recent.length >= 10;
+    return this.failures.full(from, this.now());
   }
 
   failed(from: string, reason: string): void {
-    this.failures.set(from, [...(this.failures.get(from) ?? []), this.now()]);
+    this.failures.add(from, this.now());
     this.store.recordFailedSignIn(reason, from);
   }
 

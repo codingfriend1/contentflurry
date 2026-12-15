@@ -267,7 +267,9 @@ export type { LogFormat, Logger, LogLevel, LogRecord, LogSink } from "./log/logg
 export { createLogger, formatPretty, logFormatFor, redact, redactText } from "./log/logger.ts";
 export { fillMediaSizes, imageWorker, makeMediaSizes } from "./media/fill.ts";
 export { canResize, imageWidths, makeSizes, sizedName } from "./media/sizes.ts";
+export { Counter } from "./net/counter.ts";
 export { isPublicAddress } from "./net/public-address.ts";
+export { visitorAddress } from "./net/visitor-address.ts";
 export { AgeError, ageDecrypt, ageEncrypt, recipientOf } from "./security/age.ts";
 export { shortIp } from "./security/short-ip.ts";
 export {

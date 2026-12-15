@@ -40,11 +40,12 @@ One permission system covers people, Claude, plugins and the keys you give other
 - Form protection with signed tokens and same-site checks.
 - `nosniff`, a strict referrer policy, and no framing of the admin.
 - Rich text links only allow safe schemes (`http`, `https`, `mailto`, `tel`, relative).
+- What visitors can send is limited in size and in how often, and a form that fails never turns off its plugin.
 - Uploads are checked by their bytes, not their names; SVG isn't accepted, and files are served with a sandboxing policy.
 
 ## Outbound requests
 
-Your site contacts other addresses only when you ask it to: the WordPress importer, any [webhooks](/guides/webhooks) you add, your mail server once you [set up email](/guides/email), and your own storage once you [send backups off the server](/guides/backups). All of them reach public addresses only. The importer checks the address, and every redirect, against private and local network ranges before each request. Webhooks, email and backup storage check it as the connection is made. Webhooks and backup storage don't follow redirects.
+Your site contacts other addresses only when you ask it to: the WordPress importer, any [webhooks](/guides/webhooks) you add, your mail server once you [set up email](/guides/email), and your own storage once you [send backups off the server](/guides/backups). All of them reach public addresses only. The importer checks every address, also after a redirect, and connects only to the one it checked. Webhooks, email and backup storage check it as the connection is made. Webhooks and backup storage don't follow redirects.
 
 Your site also asks npm for a [plugin](/guides/plugins) you look up there, and for new versions once you turn that on. It only ever asks registry.npmjs.org, doesn't follow redirects, and compares what arrives with npm's checksum. Nothing in a package runs while it's fetched.
 

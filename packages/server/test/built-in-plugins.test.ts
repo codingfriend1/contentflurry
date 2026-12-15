@@ -118,6 +118,57 @@ describe("plugins that come with ContentFlurry", () => {
     },
   );
 
+  it("stay on when a visitor sends what they can't handle, and limit one who makes up addresses", async () => {
+    const s = await open(newDir());
+    await withOlder(s, (t) =>
+      t.replace(
+        "const thanks = {",
+        'if (form.email === "boom") throw new Error("boom");\n      const thanks = {',
+      ),
+    );
+    const send = (email: string, i: number) =>
+      s.app.request("/_p/newsletter/subscribe", {
+        method: "POST",
+        body: new URLSearchParams({ email }),
+        headers: {
+          origin: "http://localhost",
+          host: "localhost",
+          "x-forwarded-for": `198.51.100.${i}, 203.0.113.9`,
+        },
+      });
+    for (let i = 0; i < 5; i++) expect((await send("boom", i)).status).toBe(500);
+    expect(s.broker.pluginState("newsletter").status).toBe("active");
+    for (let i = 5; i < 10; i++) expect((await send("no", i)).status).toBe(200);
+    expect((await send("no", 10)).status).toBe(429);
+  });
+
+  it("answer clearly when an email address or a message is too long", async () => {
+    const s = await open(newDir());
+    for (const name of ["newsletter", "contact"]) {
+      const { info } = await loadPlugin(folder(name));
+      const { id } = s.broker.proposePlugin(s.owner, name, readPluginSources(folder(name)), "Add");
+      await s.broker.usePluginVersion(s.owner, name, id);
+      s.broker.approvePlugin(s.owner, name, info.permissions);
+    }
+    const said = async (action: string, fields: Record<string, string>) => {
+      const res = await s.send(action, fields);
+      expect(res.status).toBe(200);
+      return res.text();
+    };
+    const email = `${"a".repeat(60)}@${"b".repeat(200)}.example`;
+    expect(await said("/_p/newsletter/subscribe", { email })).toContain("look like an email");
+    expect(await said("/_p/contact/send", { email, message: "Hi" })).toContain(
+      "look like an email",
+    );
+    const fine = { email: "ada@example.com" };
+    expect(await said("/_p/contact/send", { ...fine, message: "x".repeat(2001) })).toContain(
+      "longer than 2000",
+    );
+    // Browsers send each line break as two characters, and count it as one.
+    await said("/_p/contact/send", { ...fine, message: `x${"\r\nx".repeat(999)}` });
+    expect(s.broker.query(s.owner, "contact_message", { drafts: true })).toHaveLength(1);
+  });
+
   it("are added from the admin, with what they ask for, and removed with their data kept", async () => {
     const dir = newDir();
     const s = await open(dir);
@@ -564,7 +615,7 @@ describe("the contact form", () => {
     await s.send("/_p/contact/send", { email: "bot@example.com", message: "x", website: "spam" });
     const kept = s.broker.query(s.owner, "contact_message", { drafts: true });
     expect(kept.map((d) => d.data)).toMatchObject([
-      { email: "ann@example.com", message: text.trim() },
+      { email: "ann@example.com", message: text.trim().replaceAll("\r\n", "\n") },
     ]);
     expect(s.plugins.outbox).toHaveLength(1);
     const list = await s.look("/admin/content/contact_message");

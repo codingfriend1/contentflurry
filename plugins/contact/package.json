@@ -6,6 +6,12 @@
   "type": "module",
   "releases": [
     {
+      "version": "1.3.1",
+      "changes": [
+        "An email address or a message that's too long gets a clear answer instead of an error."
+      ]
+    },
+    {
       "version": "1.3.0",
       "changes": [
         "Put the form in the text of any page: press + Block while you write, then Contact form."
