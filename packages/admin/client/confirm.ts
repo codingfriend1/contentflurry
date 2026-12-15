@@ -68,6 +68,15 @@ export const setupConfirm = () => {
       }
       const yes = await ask(message, action, danger);
       if (!yes) return;
+      // Already asked here, so the server's own confirmation page isn't needed too.
+      if (pick && "bulk" in source.dataset) {
+        const answered = Object.assign(document.createElement("input"), {
+          type: "hidden",
+          name: "confirm",
+          value: "yes",
+        });
+        form.append(answered);
+      }
       form.dataset.confirmed = "1";
       form.requestSubmit(submitter ?? undefined);
       delete form.dataset.confirmed;

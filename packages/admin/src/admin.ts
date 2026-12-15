@@ -934,9 +934,9 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           ${
             docs.length
               ? html`<form method="post" action="/admin/bulk/${type}" class="card flush">
-                  ${hidden(c)}
-                  <table class="table">
-                    <thead><tr><th class="pick"><span class="visually-hidden">Select</span></th><th>Title</th><th>Status</th><th>Author</th><th>Updated</th></tr></thead>
+                  ${hidden(c)}<input type="hidden" name="view" value="${link({}).split("?")[1] ?? ""}" />
+                  <table class="table selectable">
+                    <thead><tr><th class="pick"><label><input type="checkbox" data-select-all /> <span>Select all ${docs.length} shown</span></label></th><th>Title</th><th>Status</th><th>Author</th><th>Updated</th></tr></thead>
                     <tbody>${docs.map((d, i) => row(d, scheduled.has(d.id), i + 1))}</tbody>
                   </table>
                   <div class="bulk">
@@ -970,8 +970,17 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     const type = c.req.param("type");
     const body = formData(c);
     const action = String(body.action ?? "") as keyof typeof bulkVerbs;
-    const ids = [body.ids ?? []].flat().map(String).slice(0, 200);
-    if (!(action in bulkVerbs) || !ids.length) return c.redirect(`/admin/content/${type}`);
+    const ids = [body.ids ?? []].flat().map(String).slice(0, 1000);
+    // Back to the same search, filter and length of list. Only known settings are passed on.
+    const view = new URLSearchParams(typeof body.view === "string" ? body.view : "");
+    for (const key of [...view.keys()])
+      if (!["q", "status", "sort", "shown"].includes(key)) view.delete(key);
+    const list = (done = "") => {
+      const params = new URLSearchParams(view);
+      if (done) params.set("done", done);
+      return `/admin/content/${type}${params.size ? `?${params}` : ""}`;
+    };
+    if (!(action in bulkVerbs) || !ids.length) return c.redirect(list());
     const docs = ids.flatMap((id) => {
       try {
         const d = broker.get(me(), id, { draft: true });
@@ -993,11 +1002,11 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
             <ul>${docs.map((d) => html`<li>${String(d.data.title ?? d.data.name ?? "(untitled)")}</li>`)}</ul>
             ${action === "trash" ? html`<p class="muted">Items in the trash can be brought back.</p>` : ""}
             <form method="post" action="/admin/bulk/${type}" class="inline">
-              ${hidden(c)}<input type="hidden" name="action" value="${action}" /><input type="hidden" name="confirm" value="yes" />
+              ${hidden(c)}<input type="hidden" name="action" value="${action}" /><input type="hidden" name="confirm" value="yes" /><input type="hidden" name="view" value="${view.toString()}" />
               ${docs.map((d) => html`<input type="hidden" name="ids" value="${d.id}" />`)}
               <button class="primary">${bulkVerbs[action]} ${what}</button>
             </form>
-            <p><a href="/admin/content/${type}">Cancel</a></p>
+            <p><a href="${list()}">Cancel</a></p>
           </section>`,
       );
     }
@@ -1015,13 +1024,13 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         );
       }
     }
-    if (!failed.length) return c.redirect(`/admin/content/${type}`);
+    if (!failed.length) return c.redirect(list(action === "trash" ? "trashed" : "bulk"));
     return page(
       c,
       "Some changes failed",
       html`<h1>Some changes failed</h1>
         <section class="card"><p>The others were done. These weren't:</p><ul>${failed.map((f) => html`<li>${f}</li>`)}</ul>
-        <p><a href="/admin/content/${type}">Back to ${plural(type).toLowerCase()}</a></p></section>`,
+        <p><a href="${list()}">Back to ${plural(type).toLowerCase()}</a></p></section>`,
       400,
     );
   });

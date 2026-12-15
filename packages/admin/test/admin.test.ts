@@ -418,6 +418,25 @@ describe("admin", () => {
     expect((await get("/admin/content/post?q=beta")).text).toContain("Nothing matches");
   });
 
+  it("selects everything shown, changes all of it, and returns to the same filtered list", async () => {
+    const ids = Array.from(
+      { length: 230 },
+      (_, i) =>
+        broker.createDraft(ownerPrincipal, "post", { title: `Lot ${i}`, slug: `lot-${i}` }).id,
+    );
+    const list = (await get("/admin/content/post?q=lot&shown=250")).text;
+    expect(list).toContain("Select all 230 shown");
+    expect(list).toContain('name="view" value="q=lot&amp;shown=250"');
+    const done = await post("/admin/bulk/post", {
+      action: "publish",
+      ids,
+      confirm: "yes",
+      view: "q=lot&shown=250&done=x&evil=1",
+    });
+    expect(done.headers.get("location")).toBe("/admin/content/post?q=lot&shown=250&done=bulk");
+    expect(ids.every((id) => broker.get(ownerPrincipal, id).status === "published")).toBe(true);
+  });
+
   it("groups pages into task-based areas and keeps plugin data out of Content", async () => {
     broker.setPluginTypes({
       newsletter_subscriber: { kind: "collection", fields: { email: { kind: "text" } } } as never,
