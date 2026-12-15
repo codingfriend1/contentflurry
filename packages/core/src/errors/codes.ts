@@ -33,6 +33,10 @@ export const errorCodes = {
     message: "The questions ended before they were all answered.",
     fix: "Run `contentflurry deploy` in a terminal and answer each question, or pipe one answer per line.",
   },
+  "CF-AUTH005": {
+    message: "{name}'s data can't be erased yet: {reason}.",
+    fix: "Sort that out, then erase again. Nothing was deleted.",
+  },
   "CF-AUTH004": {
     message: "The role “{name}” can't be saved: {reason}.",
     fix: "Correct it and save again. Roles can only hold content, image, redirect and raw HTML permissions.",

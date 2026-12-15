@@ -15,6 +15,7 @@ const messages: Record<string, string> = {
   removed: "Removed",
   backup: "Backup made",
   theme: "Theme switched",
+  "person-erased": "Their data was erased",
   erased: "Theme settings erased",
   reset: "Back to the theme's defaults. Publish to use them on your site.",
 };

@@ -1,0 +1,112 @@
+import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { beforeEach, describe, expect, it } from "vitest";
+import { Broker, openDatabase, type Principal } from "../src/index.ts";
+
+const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", role: "owner" };
+const agent: Principal = { id: "agent:claude", kind: "agent", name: "Claude", grants: ["*"] };
+const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+// Distinctive, so finding either anywhere in a file means it was left behind.
+const name = "zebedee@example.test";
+const secretTitle = "Quokka memoir";
+
+let dir: string;
+let broker: Broker;
+let person: Principal;
+let post: string;
+
+const holds = (file: string, text: string) =>
+  existsSync(file) && readFileSync(file).includes(Buffer.from(text));
+const live = (text: string) =>
+  holds(join(dir, "site.db"), text) || holds(join(dir, "site.db-wal"), text);
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), "cf-privacy-"));
+  broker = new Broker({
+    db: openDatabase(join(dir, "site.db")),
+    backupDir: join(dir, "backups"),
+    mediaDir: join(dir, "media"),
+    clock: () => new Date("2026-12-14T12:00:00Z"),
+  });
+  broker.principal(owner);
+  const token = broker.createInvite(owner, { name, role: "editor" });
+  person = broker.acceptInvite(token, {
+    name,
+    device: "Safari on Mac",
+    ip: "203.0.113.0",
+  }).principal;
+  post = broker.createDraft(person, "post", { title: secretTitle, slug: "quokka" }).id;
+  broker.publish(person, post);
+});
+
+describe("a person's data", () => {
+  it("exports what is held about them and nothing about anyone else", () => {
+    const other = broker.acceptInvite(
+      broker.createInvite(owner, { name: "Other Person", role: "editor" }),
+      {
+        name: "Other Person",
+      },
+    ).principal;
+    broker.createDraft(other, "post", { title: "Not theirs", slug: "not-theirs" });
+    const data = broker.exportPerson(person, person.id);
+    expect(data.account.name).toBe(name);
+    expect(data.documents.map((d) => d.data.title)).toEqual([secretTitle]);
+    expect(data.sessions[0]?.device).toBe("Safari on Mac");
+    expect(data.activity.some((a) => a.address)).toBe(true);
+    const text = JSON.stringify(data);
+    expect(text).not.toContain("Other Person");
+    expect(text).not.toContain("Not theirs");
+    expect(() => broker.exportPerson(person, other.id)).toThrow(/CF-AUTH001|allowed|permission/i);
+    expect(() => broker.exportPerson(agent, person.id)).toThrow();
+  });
+
+  it("keeps their work under a placeholder, with no trace of their name in the files", () => {
+    broker.removePerson(owner, person.id);
+    expect(broker.formerPeople(owner).map((p) => p.id)).toEqual([person.id]);
+    const done = broker.erasePerson(owner, person.id, { choice: "agreed" });
+    expect(done).toEqual({ placeholder: "Former member 1", documents: 0, images: 0 });
+    expect(broker.get(owner, post).status).toBe("published");
+    expect(live(name)).toBe(false);
+    const backup = broker.backup(owner);
+    expect(holds(join(dir, "backups", backup.name, "site.db"), name)).toBe(false);
+    expect(broker.formerPeople(owner)).toEqual([]);
+    expect(broker.auditLog(owner).some((e) => e.summary.includes("with their agreement"))).toBe(
+      true,
+    );
+  });
+
+  it("deletes their work and its unused images when they ask", () => {
+    const unused = broker.addMedia(person, { bytes: png, filename: "quokka.png" });
+    const done = broker.erasePerson(owner, person.id, { choice: "asked", deleteDocuments: [post] });
+    expect(done).toMatchObject({ documents: 1, images: 1 });
+    expect(() => broker.get(owner, post)).toThrow();
+    expect(existsSync(join(dir, "media", unused.id))).toBe(false);
+    expect(live(secretTitle)).toBe(false);
+    expect(live(name)).toBe(false);
+    const backup = broker.backup(owner);
+    const file = join(dir, "backups", backup.name, "site.db");
+    expect(holds(file, secretTitle) || holds(file, name)).toBe(false);
+  });
+
+  it("erases them again when an older backup is restored", async () => {
+    const before = broker.backup(owner);
+    broker.erasePerson(owner, person.id, { choice: "asked", deleteDocuments: [post] });
+    await broker.restore(owner, before.name);
+    expect(() => broker.get(owner, post)).toThrow();
+    expect(JSON.stringify(broker.auditLog(owner))).not.toContain(name);
+    expect(broker.auditLog(owner).length).toBeGreaterThan(0);
+  });
+
+  it("refuses agents, the owner, yourself, and work that isn't theirs, changing nothing", () => {
+    const mine = broker.createDraft(owner, "post", { title: "Mine", slug: "mine" }).id;
+    expect(() => broker.erasePerson(agent, person.id, { choice: "agreed" })).toThrow();
+    expect(() => broker.erasePerson(person, person.id, { choice: "agreed" })).toThrow();
+    expect(() => broker.erasePerson(owner, owner.id, { choice: "agreed" })).toThrow();
+    expect(() =>
+      broker.erasePerson(owner, person.id, { choice: "asked", deleteDocuments: [post, mine] }),
+    ).toThrow(/isn't theirs/);
+    expect(broker.get(owner, post).data.title).toBe(secretTitle);
+    expect(broker.people(owner).some((p) => p.id === person.id)).toBe(true);
+  });
+});

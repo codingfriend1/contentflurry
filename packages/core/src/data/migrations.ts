@@ -202,4 +202,14 @@ export const migrations: readonly string[] = [
     updated_at TEXT NOT NULL
   );
   `,
+  // People who were erased, by id only, so restoring an older backup erases them again.
+  `
+  CREATE TABLE erasures (
+    principal_id TEXT PRIMARY KEY,
+    placeholder TEXT NOT NULL,
+    at TEXT NOT NULL,
+    documents TEXT NOT NULL DEFAULT '[]',
+    media TEXT NOT NULL DEFAULT '[]'
+  );
+  `,
 ];
