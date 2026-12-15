@@ -243,6 +243,105 @@ describe("custom roles", () => {
   });
 });
 
+describe("who can work with a kind of content", () => {
+  const book = {
+    kind: "collection" as const,
+    title: "title",
+    fields: { title: { kind: "text" as const, required: true }, slug: { kind: "slug" as const } },
+  };
+  const isNew = expect.objectContaining({ code: "CF-AUTH006" });
+  const denied = expect.objectContaining({ code: "CF-AUTH001" });
+  const claude: Principal = { id: "agent:claude", kind: "agent", name: "Claude" };
+
+  /** The same site, started again with one more content type. */
+  function addBooks() {
+    const dir = mkdtempSync(join(tmpdir(), "cf-types-"));
+    const options = { mediaDir: join(dir, "media"), backupDir: join(dir, "backups") };
+    const db = openDatabase(join(dir, "site.db"));
+    broker = new Broker({ db, ...options });
+    broker.principal(owner);
+    broker = new Broker({ db, ...options, types: { book } });
+  }
+
+  it("leaves the types a site starts with as they were, and keeps a new one closed", () => {
+    expect(broker.typeAccess(owner).every((t) => t.choice === "usual")).toBe(true);
+    addBooks();
+    expect(
+      broker
+        .typeAccess(owner)
+        .filter((t) => t.choice === "new")
+        .map((t) => t.type),
+    ).toEqual(["book"]);
+    const mine = broker.createDraft(owner, "book", { title: "Mine" });
+    for (const p of [person("editor", "Ed"), person("author", "Al"), claude]) {
+      expect(() => broker.createDraft(p, "book", { title: "Theirs" })).toThrow(isNew);
+      expect(() => broker.get(p, mine.id, { draft: true })).toThrow(isNew);
+      expect(() => broker.browse(p, "book")).toThrow(isNew);
+      expect(broker.choices(p, "book")).toEqual([]);
+    }
+    // Other kinds of content carry on, and what's live can still be read.
+    expect(broker.createDraft(claude, "post", { title: "Post", slug: "post" }).id).toBeTruthy();
+    broker.publish(owner, mine.id);
+    expect(broker.get(person("viewer", "Vi"), mine.id).data.title).toBe("Mine");
+  });
+
+  it("opens to the usual roles, or only to roles that name it", () => {
+    addBooks();
+    const ed = person("editor", "Ed");
+    broker.setTypeAccess(owner, "book", "usual");
+    const theirs = broker.createDraft(ed, "book", { title: "Theirs" });
+    expect(broker.createDraft(claude, "book", { title: "Claude's" }).id).toBeTruthy();
+
+    broker.setTypeAccess(owner, "book", "chosen", false);
+    expect(() => broker.get(ed, theirs.id, { draft: true })).toThrow(denied);
+    expect(() => broker.createDraft(claude, "book", { title: "More" })).toThrow(denied);
+    const role = broker.saveRole(owner, {
+      name: "Librarian",
+      permissions: ["content:write:book", "content:readDrafts:book"],
+    });
+    const lib = person(role, "Lib");
+    expect(broker.get(lib, theirs.id, { draft: true }).data.title).toBe("Theirs");
+    expect(() => broker.publish(lib, theirs.id)).toThrow(denied);
+
+    broker.setTypeAccess(owner, "book", "chosen", true);
+    expect(broker.createDraft(claude, "book", { title: "More" }).id).toBeTruthy();
+    expect(() => broker.createDraft(ed, "book", { title: "No" })).toThrow(denied);
+    expect(
+      broker
+        .checkAccess(owner, { role: "editor" }, theirs.id)
+        .can.filter((c) => c.allowed)
+        .map((c) => c.verb),
+    ).toEqual(["read"]);
+  });
+
+  it("is the owner's and admins' choice, and a restore doesn't undo it", async () => {
+    addBooks();
+    for (const p of [person("editor", "Ed"), claude])
+      expect(() => broker.setTypeAccess(p, "book", "usual")).toThrow(denied);
+    broker.setTypeAccess(owner, "book", "usual");
+    const backup = await broker.backup(owner);
+    broker.setTypeAccess(owner, "book", "chosen", false);
+    await broker.restore(owner, backup.name);
+    expect(broker.typeAccess(owner).find((t) => t.type === "book")).toMatchObject({
+      choice: "chosen",
+      agents: false,
+    });
+  });
+
+  it("doesn't name an item someone can't open when showing where an image is used", () => {
+    addBooks();
+    const png = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+      "base64",
+    );
+    const image = broker.addMedia(owner, { filename: "dot.png", bytes: png });
+    broker.createDraft(owner, "book", { title: `Secret ${image.id}` });
+    const used = broker.mediaUsage(person("editor", "Ed"), image.id);
+    expect(used).toHaveLength(1);
+    expect(used[0]?.title).toBe("A book you can't open");
+  });
+});
+
 describe("checking access", () => {
   const answers = (who: { id: string } | { role: Role }, item: string) =>
     Object.fromEntries(

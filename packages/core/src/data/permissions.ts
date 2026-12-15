@@ -124,14 +124,22 @@ export interface Decision {
 /**
  * Can `principal` do `area:action:target`, and why? When they only hold it for their own items
  * (`own`) or also for those shared with them (`shared`), `isOwner` and `isShared` settle it.
+ * `namedOnly` is for a content type only chosen people work with: permissions for any type don't
+ * reach it, only those that name it, and the owner's and admins' for everything.
  */
-export function decide(principal: Principal, wanted: Permission, isOwner = false, isShared = false): Decision {
+export function decide(
+  principal: Principal,
+  wanted: Permission,
+  isOwner = false,
+  isShared = false,
+  namedOnly = false,
+): Decision {
   if (principal.kind === "agent" && agentForbidden.test(wanted)) return { allowed: false, reach: "none" };
   const { action, on } = readRule(wanted);
   const reaches = new Set(
     permissionsOf(principal)
       .map(readRule)
-      .filter((r) => r.action === "*" || (r.action === action && (r.on === "*" || r.on === on)))
+      .filter((r) => r.action === "*" || (r.action === action && (r.on === on || (r.on === "*" && !namedOnly))))
       .map((r) => r.reach),
   );
   if (reaches.has("all")) return { allowed: true, reach: "all" };

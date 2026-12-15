@@ -270,6 +270,13 @@ pre { overflow:auto; max-height:70vh; padding:.75rem; background:var(--line); bo
 .visually-hidden { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
 .page-head { display:flex; align-items:flex-end; justify-content:space-between; gap:1rem; margin-bottom:1.25rem; }
 .page-head h1 { margin:0; }
+.type-access { display:grid; gap:1rem; }
+.type-access .choice { display:flex; gap:.7rem; align-items:flex-start; cursor:pointer; }
+.type-access .choice input { margin-top:.3rem; flex:none; }
+.type-access .choice span > * { display:block; }
+/* Claude follows the usual roles, so it's only a choice when you pick the roles yourself. */
+.type-access .choice.extra { display:none; margin-left:1.75rem; }
+.type-access:has([value=chosen]:checked) .choice.extra { display:flex; }
 .access-pick { display:grid; gap:1rem; }
 .access-pick form { display:flex; flex-wrap:wrap; gap:.6rem; align-items:flex-end; }
 .access-pick label { flex:1 1 16rem; max-width:26rem; }

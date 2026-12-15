@@ -111,6 +111,10 @@ export const personalData: readonly PersonalData[] = [
 
 /** Columns that say nothing about a person. `table.*` covers a whole table. */
 export const notPersonal: readonly string[] = [
+  "type_access.type",
+  "type_access.choice",
+  "type_access.agents",
+  "type_access.decided_at",
   "principals.kind",
   "audit_log.id",
   "documents.id",

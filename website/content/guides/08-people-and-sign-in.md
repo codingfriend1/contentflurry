@@ -31,6 +31,10 @@ When someone needs something in between, go to **People → Roles** and make a r
 
 Everyone with a role can read the published site. Managing people, plugins, themes, design, site settings, backups and Claude always stays with the owner and admins, so a role can't grant its way to more power. Changes to a role apply to everyone who has it straight away, and a role can only be deleted once nobody has it.
 
+### New kinds of content
+
+When your site gets a new kind of content, such as books, only you and admins can work with it at first. Claude can't either. Your Home page asks you to choose: **the usual roles**, or **only roles I choose**, and whether Claude can draft them. Change your mind any time under **People → Roles**. This is about working with the content; anything published can be seen by everyone who can see your site.
+
 ### Check what someone can do
 
 Go to **People → Check access**, pick a person, Claude or a role, then an item. You'll see a yes or no for seeing, editing, publishing, deleting and sharing it, each with the reason. Checking changes nothing. You can also start from the item itself: choose **Check who can work on this** on its page.
