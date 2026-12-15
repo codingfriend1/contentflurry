@@ -218,6 +218,14 @@ export const errorCodes = {
     message: "A redirect from {from} to {to} can't be saved: {reason}.",
     fix: "Use paths on this site that start with a single /, and don't redirect a path to itself.",
   },
+  "CF-RED002": {
+    message: "Pages can't live under “{prefix}”: {reason}.",
+    fix: "Choose something like articles or news, or leave it empty.",
+  },
+  "CF-RED003": {
+    message: "Nothing was moved, because two pages would end up at {path}.",
+    fix: "Change the address of one of them, or choose something else.",
+  },
   "CF-IMP001": {
     message: "{url} can't be imported: {reason}.",
     fix: "Use the public address of the WordPress site, like https://example.com.",

@@ -72,6 +72,7 @@ export {
   autosaveMessage,
   Broker,
   maxMediaBytes,
+  prefixProblem,
   sessionDays,
   sniffImage,
   uuidv7,
