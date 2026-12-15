@@ -444,6 +444,15 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     return { rpID: url.hostname, origin: url.origin };
   };
   const from = (c: Context) => c.req.header("x-forwarded-for")?.split(",")[0]?.trim() || "local";
+  // A refused burst is recorded once per address every ten minutes, so an attack can't flood the log.
+  const limitNoted = new Map<string, number>();
+  const noteLimited = (c: Context, what: string) => {
+    const ip = from(c);
+    const last = limitNoted.get(ip) ?? 0;
+    if (now() - last < 10 * 60_000) return;
+    limitNoted.set(ip, now());
+    broker.recordSecurity({ action: "request.limited", summary: `Too many tries: ${what}`, ip });
+  };
   const sameSite = (c: Context) => {
     const origin = c.req.header("origin");
     return !origin || new URL(origin).host === c.req.header("host");
@@ -461,8 +470,10 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   app.post("/admin/passkey/signin/options", async (c) => {
     if (!sameSite(c))
       return problem(c, problemFor(403, "This form must be sent from the site itself."));
-    if (passkeys.limited(from(c)))
+    if (passkeys.limited(from(c))) {
+      noteLimited(c, "passkey sign-in");
       return problem(c, problemFor(429, "Too many tries. Please wait ten minutes."));
+    }
     const { options, handle } = await passkeys.assertionOptions(rp(c), "signin");
     setCookie(c, handleCookie, handle, {
       httpOnly: true,
@@ -476,8 +487,10 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   app.post("/admin/passkey/signin", async (c) => {
     if (!sameSite(c))
       return problem(c, problemFor(403, "This form must be sent from the site itself."));
-    if (passkeys.limited(from(c)))
+    if (passkeys.limited(from(c))) {
+      noteLimited(c, "passkey sign-in");
       return problem(c, problemFor(429, "Too many tries. Please wait ten minutes."));
+    }
     const body = await c.req.parseBody();
     let response: unknown;
     try {
@@ -501,7 +514,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     setCookie(
       c,
       sessionCookie,
-      broker.signInWithPasskey(ok.credentialId, ok.counter, device(c)),
+      broker.signInWithPasskey(ok.credentialId, ok.counter, device(c), from(c)),
       cookieOpts,
     );
     return json(c, { next: "/admin" });
@@ -511,6 +524,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     const n = c.req.query("n") ?? "";
     const t = c.req.query("t") ?? "";
     if (!n || usedNonces.has(n) || !checkToken(secret, "login", n, t, now())) {
+      broker.recordFailedSignIn("An expired, used or altered sign-in link was opened", from(c));
       return page(
         c,
         "Sign-in link expired",
@@ -522,7 +536,12 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     usedNonces.add(n);
     // The link is the owner's (only Claude and the command line can make one).
     broker.principal(ownerPrincipal);
-    setCookie(c, sessionCookie, broker.startSession(ownerPrincipal.id, device(c)), cookieOpts);
+    setCookie(
+      c,
+      sessionCookie,
+      broker.startSession(ownerPrincipal.id, device(c), from(c)),
+      cookieOpts,
+    );
     return c.redirect(safeNext(c.req.query("next")));
   });
 
@@ -555,10 +574,12 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       const { session } = broker.acceptInvite(c.req.param("token"), {
         name: typeof body.name === "string" ? body.name : "",
         device: device(c),
+        ip: from(c),
       });
       setCookie(c, sessionCookie, session, cookieOpts);
       return c.redirect("/admin/account?welcome=1", 303);
     } catch {
+      broker.recordFailedSignIn("An expired or used invite link was sent", from(c));
       return expiredLink(c);
     }
   });
@@ -594,7 +615,16 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       const origin = c.req.header("origin");
       const host = c.req.header("host");
       const sameOrigin = !origin || (host !== undefined && new URL(origin).host === host);
-      if (!sameOrigin || body._csrf !== csrf(c))
+      if (!sameOrigin || body._csrf !== csrf(c)) {
+        broker.recordSecurity({
+          action: "request.refused",
+          principalId: principal.id,
+          target: new URL(c.req.url).pathname,
+          summary: sameOrigin
+            ? "A form was sent with an expired or missing check"
+            : "A form was sent from another site",
+          ip: from(c),
+        });
         return page(
           c,
           "This form expired",
@@ -605,6 +635,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           </section>`,
           403,
         );
+      }
       c.set("body" as never, body as never);
     }
     await signedIn.run(principal, next);
@@ -1762,21 +1793,133 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     );
   });
 
-  app.get("/admin/activity", (c) =>
-    page(
+  // Who did what, and every sign-in and refused request, filtered by person, kind and date.
+  const activityFilter = (c: Context) => {
+    const person = c.req.query("person") ?? "";
+    const kind = (["security", "changes"] as const).find((k) => k === c.req.query("kind"));
+    const day = (v: string | undefined) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : "");
+    const from = day(c.req.query("from"));
+    const to = day(c.req.query("to"));
+    const until = to ? new Date(Date.parse(`${to}T00:00:00Z`) + 86_400_000).toISOString() : "";
+    return {
+      query: { person, kind: kind ?? "", from, to },
+      filter: {
+        ...(person ? { principalId: person } : {}),
+        ...(kind ? { kind } : {}),
+        ...(from ? { since: `${from}T00:00:00.000Z` } : {}),
+        ...(until ? { until } : {}),
+      },
+    };
+  };
+  const nameOf = (id: string, people: { id: string; name: string }[]) =>
+    people.find((p) => p.id === id)?.name ?? who(id);
+  const kindLabel = (action: string) =>
+    action.startsWith("signin.failed")
+      ? ["Failed sign-in", "failed"]
+      : action.startsWith("signin")
+        ? ["Sign-in", "signin"]
+        : action === "signout" || action === "person.signOut"
+          ? ["Sign-out", "signin"]
+          : action.startsWith("request.")
+            ? ["Refused", "failed"]
+            : ["Change", ""];
+
+  app.get("/admin/activity", (c) => {
+    const { query, filter } = activityFilter(c);
+    const step = 100;
+    const shown = Math.min(
+      Math.max(Number.parseInt(c.req.query("shown") ?? "", 10) || step, step),
+      5000,
+    );
+    const { entries, total } = broker.activity(me(), { ...filter, limit: shown });
+    const people = can(me(), "principals:manage") ? broker.people(me()) : [];
+    const params = (more: Record<string, string>) => {
+      const q = new URLSearchParams({ ...query, ...more });
+      for (const [k, v] of [...q]) if (!v) q.delete(k);
+      return q.toString();
+    };
+    const failed = broker
+      .activity(me(), {
+        kind: "security",
+        since: new Date(now() - 86_400_000).toISOString(),
+        limit: 1000,
+      })
+      .entries.filter(
+        (e) => e.action === "signin.failed" || e.action.startsWith("request."),
+      ).length;
+    return page(
       c,
       "Activity",
-      html`<h1>Activity</h1>
-        <section class="card"><ul class="list">
-          ${broker
-            .auditLog(me(), 200)
-            .map(
-              (e) =>
-                html`<li><span>${e.summary}</span><span class="muted">${who(e.principalId)} · ${when(e.at)}</span></li>`,
-            )}
-        </ul></section>`,
-    ),
-  );
+      html`<div class="page-head"><div><h1>Activity</h1>
+          <p class="lede">Every change, sign-in and refused request, kept for ${broker.keepActivityDays} days. Addresses are shortened, so they aren't personal data.</p></div>
+          <a class="button" href="/admin/activity.csv?${params({})}" download>Download CSV</a></div>
+        ${failed ? html`<p class="notice">${failed} failed sign-in${failed === 1 ? "" : "s"} or refused request${failed === 1 ? "" : "s"} in the last 24 hours. <a href="/admin/activity?kind=security">Show them</a></p>` : ""}
+        <form method="get" class="toolbar filters" aria-label="Filter activity">
+          <label>Kind <select name="kind">
+            <option value="">Everything</option>
+            <option value="security" ${query.kind === "security" ? "selected" : ""}>Sign-ins and refused requests</option>
+            <option value="changes" ${query.kind === "changes" ? "selected" : ""}>Changes</option>
+          </select></label>
+          ${
+            people.length
+              ? html`<label>Person <select name="person">
+                <option value="">Everyone</option>
+                ${people.map((p) => html`<option value="${p.id}" ${query.person === p.id ? "selected" : ""}>${nameOf(p.id, people)}</option>`)}
+                <option value="agent:claude" ${query.person === "agent:claude" ? "selected" : ""}>Claude</option>
+              </select></label>`
+              : ""
+          }
+          <label>From <input type="date" name="from" value="${query.from}" /></label>
+          <label>To <input type="date" name="to" value="${query.to}" /></label>
+          <button>Filter</button>
+          ${query.kind || query.person || query.from || query.to ? html`<a class="button quiet" href="/admin/activity">Clear</a>` : ""}
+        </form>
+        <section class="card">
+          ${
+            entries.length
+              ? html`<div class="table-wrap"><table class="table activity">
+                <thead><tr><th>When</th><th>Who</th><th>What</th><th>Where from</th></tr></thead>
+                <tbody>${entries.map((e) => {
+                  const [label, tone] = kindLabel(e.action);
+                  return html`<tr>
+                    <td class="muted nowrap">${when(e.at)}</td>
+                    <td>${nameOf(e.principalId, people)}</td>
+                    <td>${tone || label !== "Change" ? html`<span class="badge ${tone === "failed" ? "low" : "draft"}">${label}</span> ` : ""}${e.summary}</td>
+                    <td class="muted">${e.ip ?? ""}</td>
+                  </tr>`;
+                })}</tbody>
+              </table></div>
+              ${entries.length < total ? html`<p class="pager"><a class="button" href="/admin/activity?${params({ shown: String(shown + step) })}">Load ${Math.min(step, total - entries.length)} more</a></p>` : ""}`
+              : html`<p class="muted">Nothing matches these filters.</p>`
+          }
+        </section>`,
+    );
+  });
+
+  // The same entries as a spreadsheet, for keeping or for investigating a problem elsewhere.
+  app.get("/admin/activity.csv", (c) => {
+    const { filter } = activityFilter(c);
+    const { entries } = broker.activity(me(), { ...filter, limit: 10_000 });
+    const people = can(me(), "principals:manage") ? broker.people(me()) : [];
+    // Quote every cell, and defuse cells a spreadsheet would run as a formula.
+    const cell = (v: string) => `"${(/^[=+\-@\t\r]/.test(v) ? `'${v}` : v).replaceAll('"', '""')}"`;
+    const rows = [
+      ["time", "person", "action", "summary", "target", "address"],
+      ...entries.map((e) => [
+        e.at,
+        nameOf(e.principalId, people),
+        e.action,
+        e.summary,
+        e.target,
+        e.ip ?? "",
+      ]),
+    ];
+    return c.body(rows.map((r) => r.map(cell).join(",")).join("\r\n"), 200, {
+      "Content-Type": "text/csv; charset=utf-8",
+      "Content-Disposition": `attachment; filename="activity-${new Date(now()).toISOString().slice(0, 10)}.csv"`,
+      "Cache-Control": "no-store",
+    });
+  });
 
   // ---------- images ----------
 
@@ -2042,8 +2185,10 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     return json(c, { options, handle: "" });
   });
   app.post("/admin/passkey/confirm", async (c) => {
-    if (passkeys.limited(from(c)))
+    if (passkeys.limited(from(c))) {
+      noteLimited(c, "passkey sign-in");
       return problem(c, problemFor(429, "Too many tries. Please wait ten minutes."));
+    }
     let response: unknown;
     try {
       response = JSON.parse(String(formData(c).credential ?? ""));
@@ -2245,7 +2390,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   });
 
   app.post("/admin/logout", (c) => {
-    broker.endSession(getCookie(c, sessionCookie) ?? "");
+    broker.endSession(getCookie(c, sessionCookie) ?? "", from(c));
     deleteCookie(c, sessionCookie, { path: "/" });
     return c.redirect("/admin");
   });

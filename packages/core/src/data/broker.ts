@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { sizedName } from "../media/sizes.ts";
 import { stripLocation } from "../media/strip-location.ts";
+import { shortIp } from "../security/short-ip.ts";
 import { builtInTypes, routeParams, type TypeDef, typeToZod } from "@contentflurry/schema";
 import type { z } from "zod";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
@@ -20,6 +21,16 @@ import { can, type Permission, type Principal, type Role } from "./permissions.t
 
 export type DocStatus = "draft" | "published" | "published_with_changes" | "archived";
 export type Data = Record<string, unknown>;
+
+export interface ActivityEntry {
+  at: string;
+  principalId: string;
+  action: string;
+  target: string;
+  summary: string;
+  /** The shortened address a sign-in or refused request came from, when known. */
+  ip: string | null;
+}
 
 export interface Doc {
   id: string;
@@ -197,6 +208,8 @@ export class Broker {
   private readonly db: DatabaseSync;
   private readonly mediaDir: string | undefined;
   private readonly keepVersions: number;
+  /** How many days of activity are kept. */
+  readonly keepActivityDays: number;
   private readonly backupDir: string | undefined;
   private readonly clock: () => Date;
   private readonly validators = new Map<string, { full: z.ZodObject; draft: z.ZodObject }>();
@@ -215,12 +228,15 @@ export class Broker {
     privateTypes?: readonly string[];
     /** How many versions of each document to keep (the live one and the draft are always kept). */
     keepVersions?: number;
+    /** How many days of activity (sign-ins, refused requests, changes) to keep. */
+    keepActivityDays?: number;
     /** Where backups are kept. Without it, backups aren't available. */
     backupDir?: string;
     clock?: () => Date;
   }) {
     this.backupDir = options.backupDir;
     this.keepVersions = Math.max(2, options.keepVersions ?? 30);
+    this.keepActivityDays = Math.max(7, options.keepActivityDays ?? 90);
     this.privateTypes = new Set(options.privateTypes ?? []);
     this.db = options.db;
     this.mediaDir = options.mediaDir;
@@ -900,7 +916,7 @@ export class Broker {
    * Use a link: creates the invited person (or finds the one signing in again) and starts a
    * session. Returns the session token for the cookie. A link works once.
    */
-  acceptInvite(token: string, input: { name?: string; device?: string } = {}): { principal: Principal; session: string } {
+  acceptInvite(token: string, input: { name?: string; device?: string; ip?: string } = {}): { principal: Principal; session: string } {
     const row = this.inviteRow(token);
     if (!row) throw new ContentFlurryError("CF-AUTH002", {});
     let id = row.principal_id;
@@ -920,6 +936,13 @@ export class Broker {
           .run(uuidv7(), this.now(), id, "person.join", id, `${name} accepted an invite as ${row.role}`);
       }
       session = this.insertSession(id, input.device ?? "");
+      this.recordSecurity({
+        action: "signin.invite",
+        principalId: id,
+        target: id,
+        summary: "Signed in with an invite or sign-in link",
+        ...(input.ip ? { ip: input.ip } : {}),
+      });
     });
     const principal = this.sessionPrincipal(session);
     if (!principal || !id) throw new ContentFlurryError("CF-AUTH002", {});
@@ -927,10 +950,17 @@ export class Broker {
   }
 
   /** Start a session for someone already signed in another way (the owner's Claude-opened link). */
-  startSession(principalId: string, device = ""): string {
+  startSession(principalId: string, device = "", ip?: string): string {
     let session = "";
     this.tx(() => {
       session = this.insertSession(principalId, device);
+      this.recordSecurity({
+        action: "signin.link",
+        principalId,
+        target: principalId,
+        summary: `Signed in with a one-time link${device ? ` (${device})` : ""}`,
+        ...(ip ? { ip } : {}),
+      });
     });
     return session;
   }
@@ -1026,7 +1056,7 @@ export class Broker {
   }
 
   /** After a verified passkey signature: keep its counter and start a session. */
-  signInWithPasskey(id: string, counter: number, device = ""): string {
+  signInWithPasskey(id: string, counter: number, device = "", ip?: string): string {
     let session = "";
     this.tx(() => {
       const row = this.db.prepare("SELECT principal_id FROM passkeys WHERE id = ?").get(id) as
@@ -1035,23 +1065,56 @@ export class Broker {
       if (!row) throw new ContentFlurryError("CF-AUTH002", {});
       this.db.prepare("UPDATE passkeys SET counter = ?, last_used_at = ? WHERE id = ?").run(counter, this.now(), id);
       session = this.insertSession(row.principal_id, device);
-      this.db
-        .prepare("INSERT INTO audit_log (id, at, principal_id, action, target, summary) VALUES (?, ?, ?, ?, ?, ?)")
-        .run(uuidv7(), this.now(), row.principal_id, "signin.passkey", row.principal_id, `Signed in with a passkey${device ? ` (${device})` : ""}`);
+      this.recordSecurity({
+        action: "signin.passkey",
+        principalId: row.principal_id,
+        target: row.principal_id,
+        summary: `Signed in with a passkey${device ? ` (${device})` : ""}`,
+        ...(ip ? { ip } : {}),
+      });
     });
     return session;
   }
 
   /** Keep a record of a failed sign-in, without anything the attempt sent. */
-  recordFailedSignIn(reason: string): void {
+  recordFailedSignIn(reason: string, ip?: string): void {
+    this.recordSecurity({ action: "signin.failed", summary: reason, ...(ip ? { ip } : {}) });
+  }
+
+  /**
+   * Record something that matters for security but isn't a change to content: a sign-in, a
+   * sign-out, a refused or rate-limited request. Called by trusted core code only; nothing the
+   * request sent is stored, and the address is shortened so it isn't personal data on its own.
+   */
+  recordSecurity(event: { action: string; summary: string; principalId?: string; target?: string; ip?: string }): void {
     this.db
-      .prepare("INSERT INTO audit_log (id, at, principal_id, action, target, summary) VALUES (?, ?, ?, ?, ?, ?)")
-      .run(uuidv7(), this.now(), "system:signin", "signin.failed", "", reason.slice(0, 200));
+      .prepare("INSERT INTO audit_log (id, at, principal_id, action, target, summary, ip) VALUES (?, ?, ?, ?, ?, ?, ?)")
+      .run(
+        uuidv7(),
+        this.now(),
+        event.principalId ?? "system:signin",
+        event.action,
+        (event.target ?? "").slice(0, 200),
+        event.summary.slice(0, 200),
+        event.ip ? shortIp(event.ip) : null,
+      );
+  }
+
+  /** Remove activity older than the site keeps it. Returns how many entries went. */
+  pruneActivity(): number {
+    const cutoff = new Date(Date.parse(this.now()) - this.keepActivityDays * 86_400_000).toISOString();
+    return Number(this.db.prepare("DELETE FROM audit_log WHERE at < ?").run(cutoff).changes);
   }
 
   /** Sign out this one browser. */
-  endSession(token: string): void {
-    this.db.prepare("DELETE FROM sessions WHERE id = ?").run(hashToken(token));
+  endSession(token: string, ip?: string): void {
+    const hash = hashToken(token);
+    const row = this.db.prepare("SELECT principal_id FROM sessions WHERE id = ?").get(hash) as
+      | { principal_id: string }
+      | undefined;
+    this.db.prepare("DELETE FROM sessions WHERE id = ?").run(hash);
+    if (row)
+      this.recordSecurity({ action: "signout", principalId: row.principal_id, target: row.principal_id, summary: "Signed out", ...(ip ? { ip } : {}) });
   }
 
   /** Sign someone out on every device. Anyone may do it for themselves. */
@@ -1585,12 +1648,59 @@ export class Broker {
     return rows.map((r) => r.id);
   }
 
-  auditLog(p: Principal, limit = 100): { at: string; principalId: string; action: string; target: string; summary: string }[] {
+  auditLog(p: Principal, limit = 100): ActivityEntry[] {
+    return this.activity(p, { limit }).entries;
+  }
+
+  /**
+   * The activity log, newest first, filtered by person, kind and dates. "security" is sign-ins,
+   * sign-outs and refused requests; "changes" is everything people and agents did to the site.
+   */
+  activity(
+    p: Principal,
+    filter: { principalId?: string; kind?: "security" | "changes"; since?: string; until?: string; limit?: number; offset?: number } = {},
+  ): { entries: ActivityEntry[]; total: number } {
     this.require(p, "audit:read", "read the audit log");
+    const where: string[] = [];
+    const args: (string | number)[] = [];
+    if (filter.principalId) {
+      where.push("(principal_id = ? OR target = ?)");
+      args.push(filter.principalId, filter.principalId);
+    }
+    const security = "(action LIKE 'signin%' OR action = 'signout' OR action LIKE 'request.%' OR action = 'person.signOut')";
+    if (filter.kind === "security") where.push(security);
+    if (filter.kind === "changes") where.push(`NOT ${security}`);
+    if (filter.since) {
+      where.push("at >= ?");
+      args.push(filter.since);
+    }
+    if (filter.until) {
+      where.push("at < ?");
+      args.push(filter.until);
+    }
+    const clause = where.length ? `WHERE ${where.join(" AND ")}` : "";
+    const total = (this.db.prepare(`SELECT count(*) AS n FROM audit_log ${clause}`).get(...args) as { n: number }).n;
     const rows = this.db
-      .prepare("SELECT at, principal_id, action, target, summary FROM audit_log ORDER BY rowid DESC LIMIT ?")
-      .all(limit) as { at: string; principal_id: string; action: string; target: string; summary: string }[];
-    return rows.map((r) => ({ at: r.at, principalId: r.principal_id, action: r.action, target: r.target, summary: r.summary }));
+      .prepare(`SELECT at, principal_id, action, target, summary, ip FROM audit_log ${clause} ORDER BY at DESC, rowid DESC LIMIT ? OFFSET ?`)
+      .all(...args, Math.min(filter.limit ?? 100, 10_000), filter.offset ?? 0) as {
+      at: string;
+      principal_id: string;
+      action: string;
+      target: string;
+      summary: string;
+      ip: string | null;
+    }[];
+    return {
+      total,
+      entries: rows.map((r) => ({
+        at: r.at,
+        principalId: r.principal_id,
+        action: r.action,
+        target: r.target,
+        summary: r.summary,
+        ip: r.ip,
+      })),
+    };
   }
 
   // ---------- internals ----------
@@ -1639,6 +1749,7 @@ export class Broker {
       ? (p.grants ?? []).includes(`content:${verb}:${target}`)
       : can(p, permission, isOwner);
     if (!allowed) {
+      this.recordSecurity({ action: "request.denied", principalId: p.id, target: permission, summary: `Not allowed to ${action}` });
       throw new ContentFlurryError("CF-AUTH001", { principal: p.name, action, permission });
     }
   }
