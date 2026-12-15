@@ -8,7 +8,16 @@ ContentFlurry is open source and early, so there's a lot to shape. Issues and pu
 
 ## The code
 
-It's a pnpm monorepo in TypeScript, run directly by Node.js with no build step.
+It's a pnpm monorepo in TypeScript, run directly by Node.js with no build step. You need Node.js 24.11 or newer, git, and pnpm (turn it on with `corepack enable`).
+
+```bash
+git clone https://github.com/codingfriend1/contentflurry.git
+cd contentflurry
+pnpm i
+pnpm dev
+```
+
+`pnpm dev` runs an example site at http://localhost:4321. In this folder, use `pnpm contentflurry` where the guides say `npx contentflurry`, with your site's folder at the end.
 
 | Folder | What's there |
 |---|---|

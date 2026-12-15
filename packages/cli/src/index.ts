@@ -10,7 +10,7 @@ import {
   readEnv,
 } from "@contentflurry/core";
 import { importWordPress } from "@contentflurry/import-wordpress";
-import { createSite } from "@contentflurry/server";
+import { createSite, findPort, openInBrowser } from "@contentflurry/server";
 import { serve } from "@hono/node-server";
 import { type Ask, runDeploy } from "./deploy.ts";
 import { runDoctor } from "./doctor.ts";
@@ -90,18 +90,19 @@ export async function main(
           ...logFormatFor(env, process.stderr.isTTY === true),
         });
         const site = await createSite(siteDir, parsed, log, { showErrors: true });
+        // Another site may already be running here. A port someone asked for is used as it is.
+        const asked = env.CONTENTFLURRY_PORT || env.PORT;
+        const port = asked ? parsed.port : await findPort(parsed.port);
         await new Promise<void>((ready) => {
-          serve({ fetch: site.app.fetch, port: parsed.port, hostname: "127.0.0.1" }, () => ready());
+          serve({ fetch: site.app.fetch, port, hostname: "127.0.0.1" }, () => ready());
         });
-        const url = `http://localhost:${parsed.port}`;
+        const url = `http://localhost:${port}`;
         out(t("devRunning", { url }));
         // The terminal is the owner's own, so printing a one-time sign-in link here is fine.
         const setup = !site.broker.passkeys(site.broker.principal(ownerPrincipal)).length;
-        out(
-          t("devAdmin", {
-            link: `${createLoginLink(site.secret, url)}${setup ? `&next=${encodeURIComponent("/admin/account")}` : ""}`,
-          }),
-        );
+        const link = `${createLoginLink(site.secret, url)}${setup ? `&next=${encodeURIComponent("/admin/account")}` : ""}`;
+        out(t("devAdmin", { link }));
+        if (argv.includes("--open")) openInBrowser(link);
         if (setup) out(t("devSetup"));
         // Keep running until the process is stopped.
         await new Promise(() => {});

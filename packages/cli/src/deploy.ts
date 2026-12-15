@@ -84,7 +84,7 @@ export async function runDeploy(
 
   if (target === "1") {
     out("\nOn your own computer nothing needs setting up. Run:\n");
-    out(`  pnpm contentflurry dev ${siteDir}\n`);
+    out(`  npx contentflurry dev ${siteDir}\n`);
     out(
       "It prints a one-time link to sign in. Your site is private to your computer until you deploy it somewhere.",
     );
@@ -95,7 +95,7 @@ export async function runDeploy(
 
   if (target === "4") {
     out("\nExport the published site as plain files, then upload the folder:\n");
-    out(`  pnpm contentflurry export ${url} ${siteDir} --out ${siteDir}/dist`);
+    out(`  npx contentflurry export ${url} ${siteDir} --out ${siteDir}/dist`);
     out(
       `  npx wrangler pages deploy ${siteDir}/dist --project-name my-site   (Cloudflare Pages, for example)\n`,
     );
@@ -125,24 +125,24 @@ export async function runDeploy(
   if (target === "2") {
     out(`
 Then, in your host's control panel (on Hostinger: Websites → Add website → Push your code, we host it):
-  1. Connect the GitHub repository with ContentFlurry and your site, or upload it as a zip.
-  2. Choose Node.js 24 and the pnpm package manager.
-  3. Build command: pnpm build. Start file: your site's entry file, such as examples/demo/server.mjs.
+  1. Connect the GitHub repository with your site, or upload the folder as a zip, without node_modules and data.
+  2. Choose Node.js 24 and the npm package manager.
+  3. Start file: server.js. There's nothing to build.
   4. Paste the settings above as environment variables, and turn on SSL for ${new URL(url).host}.
-  5. Deploy. Then, from the host's terminal (SSH), run: pnpm contentflurry setup-link ${siteDir}`);
+  5. Deploy. Then, from the host's terminal (SSH), run: npx contentflurry setup-link ${siteDir}`);
   } else {
     out(`
 Then, on the server:
-  1. Install Node.js 24 and pnpm, copy ContentFlurry and your site folder, and run: pnpm install --frozen-lockfile
+  1. Install Node.js 24, copy your site folder there without node_modules and data, and run in it: npm ci
   2. Put the settings above in your service manager (for systemd, an EnvironmentFile readable only by the service).
-  3. Keep this running: pnpm contentflurry start ${siteDir}
+  3. Keep this running: npx contentflurry start ${siteDir}
   4. Put a web server in front for HTTPS. With Caddy:
        ${new URL(url).host}
        reverse_proxy 127.0.0.1:4321
-  5. Sign in the first time with: pnpm contentflurry setup-link ${siteDir}`);
+  5. Sign in the first time with: npx contentflurry setup-link ${siteDir}`);
   }
   out(`
-Before going live, check everything with the same settings: pnpm contentflurry doctor --production ${siteDir}
+Before going live, check everything with the same settings: npx contentflurry doctor --production ${siteDir}
 The full guide: https://contentflurry.com/guides/publish-and-host`);
   return 0;
 }

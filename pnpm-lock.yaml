@@ -314,6 +314,8 @@ importers:
         specifier: 14.2.0
         version: 14.2.0
 
+  packages/create-contentflurry: {}
+
   packages/desktop:
     dependencies:
       '@contentflurry/admin':

@@ -99,8 +99,8 @@ export function Home({ ctx }: LayoutProps) {
         <h2 id="steps-title">From nothing to a published site</h2>
         <ol>
           <li>
-            <strong>Install</strong> with Node.js and pnpm, or add it to the Claude desktop app as
-            an extension. <a href="/guides/install">Install guide</a>
+            <strong>Install</strong> with one command, or add it to the Claude desktop app as an
+            extension. <a href="/guides/install">Install guide</a>
           </li>
           <li>
             <strong>Bring your content</strong> by importing a WordPress site, or start writing in

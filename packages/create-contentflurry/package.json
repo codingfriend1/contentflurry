@@ -1,0 +1,22 @@
+{
+  "name": "create-contentflurry",
+  "version": "0.1.0",
+  "description": "Make a ContentFlurry site with one command.",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "bin": {
+    "create-contentflurry": "index.js"
+  },
+  "files": [
+    "index.js"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "homepage": "https://contentflurry.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/codingfriend1/contentflurry.git",
+    "directory": "packages/create-contentflurry"
+  }
+}

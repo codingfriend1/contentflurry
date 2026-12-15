@@ -31,3 +31,5 @@ jobs:
       - run: pnpm build
       - run: pnpm site:doctor
       - run: pnpm build:extension
+      - run: pnpm build:npm
+      - run: node scripts/check-npm.ts

@@ -5,7 +5,7 @@ export const messages = {
 
 Commands:
   doctor   Check Node.js, your config, environment and data folder (add --production to check as a live site)
-  dev      Start the development server
+  dev      Run the site on this computer (add --open to open its admin in your browser)
   start    Run the site in production (listens on CONTENTFLURRY_HOST and PORT, no sign-in link printed)
   import   Copy a WordPress site in: contentflurry import <address> [site-folder] [--drafts]
   export   Write the site as plain files for a static host: contentflurry export <public-address> [site-folder] [--out dist]
