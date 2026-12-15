@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { stdout } from "node:process";
 import { createLoginLink, ownerPrincipal } from "@contentflurry/admin";
 import {
@@ -21,6 +22,11 @@ import { runRecover } from "./recover.ts";
 
 export { compareVersions, runDoctor } from "./doctor.ts";
 export { type ExportReport, exportSite } from "./export.ts";
+
+// The installed package's own version. It's the same file in this repository and on npm.
+const { version } = JSON.parse(
+  readFileSync(new URL("../package.json", import.meta.url), "utf8"),
+) as { version: string };
 
 const label = { pass: "checkPassed", warn: "checkWarned", fail: "checkFailed" } as const;
 
@@ -68,7 +74,7 @@ export async function main(
           level: parsed.logLevel,
           ...logFormatFor(env, process.stderr.isTTY === true),
         });
-        const site = await createSite(siteDir, parsed, log, { showErrors: true });
+        const site = await createSite(siteDir, parsed, log, { showErrors: true, version });
         // Another site may already be running here. A port someone asked for is used as it is.
         const asked = env.CONTENTFLURRY_PORT || env.PORT;
         const port = asked ? parsed.port : await findPort(parsed.port);
@@ -107,7 +113,7 @@ export async function main(
           level: parsed.logLevel,
           ...logFormatFor(env, process.stderr.isTTY === true),
         });
-        const site = await createSite(siteDir, parsed, log);
+        const site = await createSite(siteDir, parsed, log, { version });
         const server = await new Promise<ReturnType<typeof serve>>((ready) => {
           const s = serve({ fetch: site.app.fetch, port: parsed.port, hostname: parsed.host }, () =>
             ready(s),

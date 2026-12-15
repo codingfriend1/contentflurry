@@ -23,6 +23,8 @@ const installer = json(join(root, "packages/create-contentflurry/package.json"))
 // The installer asks for exactly its own version of contentflurry.
 if (installer.version !== cli.version)
   throw new Error(`Versions differ: cli ${cli.version}, create-contentflurry ${installer.version}`);
+if (cli.releases[0]?.version !== cli.version)
+  throw new Error(`Say what's new in ${cli.version} first, under releases in packages/cli`);
 
 /** Only what git tracks is copied, so nothing that happens to be on this computer can get out. */
 const copyTracked = (from: string, to: string) => {
@@ -80,6 +82,8 @@ writeFileSync(
     {
       name: "contentflurry",
       version: cli.version,
+      // What changed, shown in the admin of sites that check for new versions (D-098).
+      releases: cli.releases,
       description: "An open-source publishing system made to be built and run with AI.",
       license: cli.license,
       type: "module",

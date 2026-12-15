@@ -1,4 +1,4 @@
-import { mkdirSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
@@ -42,6 +42,7 @@ import { type Offsite, startOffsite } from "./offsite.ts";
 import { SitePlugins } from "./plugin-versions.ts";
 import type { S3Options } from "./s3.ts";
 import { SiteThemes } from "./themes.ts";
+import { startUpdates } from "./updates.ts";
 import { startWebhooks } from "./webhooks.ts";
 
 const require = createRequire(import.meta.url);
@@ -97,6 +98,15 @@ export function themeDir(siteDir: string, theme: string): string {
   return dirname(require.resolve(`${theme}/package.json`));
 }
 
+/** The words that install one exact version, for the package manager this site was made with. */
+function installCommand(siteDir: string): string {
+  const uses = (file: string) => existsSync(join(siteDir, file));
+  if (uses("pnpm-lock.yaml")) return "pnpm add --save-exact";
+  if (uses("yarn.lock")) return "yarn add --exact";
+  if (uses("bun.lock")) return "bun add --exact";
+  return "npm install --save-exact";
+}
+
 const designPrincipal: Principal = {
   id: "system:design",
   kind: "system",
@@ -129,6 +139,10 @@ export interface SiteOptions {
   noMail?: boolean;
   /** How backup storage is reached, for tests. */
   backupStorage?: S3Options;
+  /** The version of ContentFlurry that's running. Without it, the admin doesn't offer updates. */
+  version?: string;
+  /** How npm is asked for a newer version, for tests. */
+  askNpm?: typeof fetch;
   /** How mail goes out, for tests. */
   sendMail?: SendMail;
   /**
@@ -244,6 +258,14 @@ export async function createSite(
           log,
           ...(options.backupStorage ? { s3: options.backupStorage } : {}),
         });
+  const updates = options.version
+    ? startUpdates({
+        broker,
+        version: options.version,
+        log,
+        ...(options.askNpm ? { fetch: options.askNpm } : {}),
+      })
+    : undefined;
   const siteUrl = () => (publicUrl ?? `http://localhost:${env.port}`).replace(/\/+$/, "");
   const siteName = () => renderer.siteInfo().title || new URL(siteUrl()).host;
   const letterTo = (notice: MemberMail) => {
@@ -362,6 +384,7 @@ export async function createSite(
     broker,
     secret,
     ...(offsite ? { offsite } : {}),
+    ...(updates ? { updates: { ...updates, install: installCommand(siteDir) } } : {}),
     sendWebhook: (id) => webhooks?.send(id) ?? Promise.resolve(),
     ...(mail ? { sendMail: (letter) => mail.send(letter) } : {}),
     agentId: desktopAgentId,
@@ -646,6 +669,7 @@ export async function createSite(
     webhooks?.stop();
     mail?.stop();
     offsite?.stop();
+    updates?.stop();
     clearInterval(publishTimer);
     stopWatching?.();
     errors?.flush();

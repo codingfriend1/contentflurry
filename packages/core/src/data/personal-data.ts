@@ -209,6 +209,7 @@ export const notPersonal: readonly string[] = [
   "offsite_settings.sent_name",
   "offsite_settings.sent_at",
   "offsite_settings.problem",
+  "update_check.*",
   "offsite_files.object",
   "offsite_files.size",
   "offsite_files.sha256",
