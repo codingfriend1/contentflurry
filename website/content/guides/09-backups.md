@@ -33,7 +33,7 @@ If the server is lost, the backups on it are lost too. Your site can send each b
    | Don't use | The Token value, or your account's ID | The master key | A temporary key (starts with `ASIA`) |
 
 3. Choose **Try it and save**. Your site writes a small test file, reads it back and removes it. If something isn't right, it says which box to look at and how to fix it, and nothing is saved until it works.
-4. Choose **Show my recovery key**, save the key somewhere that isn't the server, such as your password manager, and paste it back to show that you have it.
+4. Choose **Make a recovery key**, save the key somewhere that isn't the server, such as your password manager, and paste it back to show that you have it.
 
 The first backup is sent right away, and then each new one. An image is sent only once. If something goes wrong, Home tells you, and your site tries again every hour. Daily backups are cleared out on the same schedule as on the server; ones you made yourself stay until you delete them in your storage.
 
@@ -42,6 +42,8 @@ The first backup is sent right away, and then each new one. An image is sent onl
 Backups are locked before they leave. Your server keeps only the key that locks them. The recovery key, which opens them, is shown to you once and never kept on the server. So neither the storage company nor someone who breaks into your server can read what's stored.
 
 **If you lose both the server and the recovery key, nobody can open the backups**, and that includes us. You can make a new key while the server is still running. Everything is then sent again, locked with the new one. Keep the old key for as long as you want to open the older backups.
+
+If you stop sending backups and set them up again later, choose **Use one I already have** and paste the key you saved before. Then one key opens both the older backups and the new ones. The server uses it once to work out the half that locks, and doesn't keep it.
 
 Backups are in the open [age](https://age-encryption.org) format, so the free `age` program opens them too, without ContentFlurry.
 

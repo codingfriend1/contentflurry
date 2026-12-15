@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createLoginLink, ownerPrincipal } from "@contentflurry/admin";
-import { createLogger, type Principal, readEnv } from "@contentflurry/core";
+import { ageDecrypt, createLogger, type Principal, readEnv } from "@contentflurry/core";
 import { afterEach, describe, expect, it } from "vitest";
 import { createSite } from "../src/index.ts";
 import { signRequest } from "../src/s3.ts";
@@ -330,6 +330,45 @@ describe("backups off the server", () => {
     expect(() => s.broker.newRecoveryKey({ ...ownerPrincipal, confirmed: false })).toThrow(
       expect.objectContaining({ code: "CF-AUTH008" }),
     );
+  });
+
+  it("takes a recovery key from before, so one key opens the older and newer backups", async () => {
+    const s = await start();
+    const key = await s.setUp();
+    const older = [...s.store.files.keys()];
+    expect((await s.post("/admin/backups/away-off")).status).toBeLessThan(400);
+    await s.connect();
+    expect(await s.get("/admin/backups")).toContain("Use one I already have");
+    // A slip is caught, nothing is sent, and what was typed isn't shown again.
+    const slip = `${key.slice(0, -1)}${key.endsWith("Q") ? "P" : "Q"}`;
+    const wrong = await s.post("/admin/backups/key/own", { key: slip });
+    expect(wrong.status).toBe(400);
+    expect(wrong.text).toContain("That key can't be used");
+    expect(wrong.text).not.toContain(slip);
+    expect(s.store.files.size).toBe(older.length);
+
+    expect((await s.post("/admin/backups/key/own", { key })).to).toBe("/admin/backups");
+    await s.settled();
+    const newer = [...s.store.files.keys()].filter((k) => !older.includes(k));
+    expect(newer.length).toBeGreaterThan(0);
+    for (const path of [...older, ...newer]) {
+      const file = s.store.files.get(path) as Buffer;
+      const opened = ageDecrypt(
+        (async function* () {
+          yield file;
+        })(),
+        key,
+      );
+      let size = 0;
+      for await (const part of opened) size += part.length;
+      expect(size).toBeGreaterThan(0);
+    }
+    // The same key again changes nothing, so nothing is sent twice to another folder.
+    const folders = () => new Set([...s.store.files.keys()].map((k) => k.split("/")[1])).size;
+    const had = folders();
+    await s.post("/admin/backups/key/own", { key });
+    await s.settled();
+    expect(folders()).toBe(had);
   });
 
   it("sends everything again to a new folder after a new recovery key", async () => {
