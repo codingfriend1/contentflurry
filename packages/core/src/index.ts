@@ -60,7 +60,7 @@ export type { ErrorCode } from "./errors/codes.ts";
 export { errorCodes } from "./errors/codes.ts";
 export { ContentFlurryError, isContentFlurryError } from "./errors/content-flurry-error.ts";
 export type { Logger, LogLevel, LogSink } from "./log/logger.ts";
-export { createLogger } from "./log/logger.ts";
+export { createLogger, redact, redactText } from "./log/logger.ts";
 export { fillMediaSizes, imageWorker, makeMediaSizes } from "./media/fill.ts";
 export { canResize, imageWidths, makeSizes, sizedName } from "./media/sizes.ts";
 export { checkToken, ensureSecret, sign, signedToken, verify } from "./security/signing.ts";
