@@ -2,10 +2,11 @@
 // content the first time it starts, so visitors see a real site. Everything in it is made up.
 // Visitors can also try the admin in a private copy of their own (sandbox.mjs).
 // Plain JavaScript, because hosts start the entry file with Node and some won't run TypeScript.
-import { resolve } from "node:path";
+import { readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ownerPrincipal } from "@contentflurry/admin";
-import { createLogger, markdownToDoc, readEnv } from "@contentflurry/core";
+import { createLogger, fillMediaSizes, markdownToDoc, readEnv } from "@contentflurry/core";
 import { createSite } from "@contentflurry/server";
 import { serve } from "@hono/node-server";
 import { addressOf, barCss, limits, page, pageCss, Sandboxes } from "./sandbox.mjs";
@@ -46,12 +47,45 @@ const samplePosts = [
 const aboutText =
   "This is a demo of [ContentFlurry](https://contentflurry.com), an open-source publishing system made to be built and run with AI.\n\nEverything here is sample content. The pages are drawn by the editorial theme in a sandbox, and the admin is where an owner writes, schedules and publishes.\n\n[Try the admin](/try) in a private copy of this site, just for you. It's deleted after an hour.";
 
-/** Adds the sample site to an empty site; updates the About page on a site seeded before. */
+// Sample images, drawn in code for the demo, so visitors can try the media library (they can't
+// upload their own). Each is the cover of the post with the same title.
+const here = fileURLToPath(new URL(".", import.meta.url));
+
+const sampleImages = [
+  ["garden-rows.webp", "Green hills in rows under a pale sun", "Planting garlic in the fall"],
+  ["bread-dawn.webp", "Warm hills at dawn", "A week of bread"],
+  ["rainy-forest.webp", "Grey-green ridges under a rainy sky", "Notes from a rainy hike"],
+  ["night-shelf.webp", "Dark blue hills under a moon", "Fixing a squeaky door"],
+  ["winter-hills.webp", "Snowy hills under a winter sky", "Reading list for winter"],
+  ["autumn-valley.webp", "Brown hills under an orange sky", "Why this site exists"],
+];
+
+/** Adds the sample images once, and sets each as its post's cover if the post has none. */
+function addImages(site, owner) {
+  if (site.broker.listMedia(owner, { limit: 1 }).length) return;
+  for (const [file, alt, title] of sampleImages) {
+    const media = site.broker.addMedia(owner, {
+      bytes: new Uint8Array(readFileSync(join(here, "images", file))),
+      filename: file,
+      alt,
+      width: 1600,
+      height: 1000,
+    });
+    const post = site.broker.query(owner, "post", { drafts: true }).find((p) => p.data.title === title);
+    if (post && !post.data.cover) {
+      site.broker.updateDraft(owner, post.id, { cover: media.id }, { baseVersionId: post.versionId });
+      if (post.publishedVersionId) site.broker.publish(owner, post.id);
+    }
+  }
+}
+
+/** Adds the sample site to an empty site; updates the About page and images on one seeded before. */
 function seed(site) {
   const owner = site.broker.principal(ownerPrincipal);
   const publish = (type, data) =>
     site.broker.publish(owner, site.broker.createDraft(owner, type, data).id);
   if (site.broker.query(owner, "post", { drafts: true }).length) {
+    addImages(site, owner);
     const about = site.broker.query(owner, "page", { where: { slug: "about" } })[0];
     if (about && !JSON.stringify(about.data.body ?? "").includes("/try")) {
       site.broker.updateDraft(
@@ -80,14 +114,15 @@ function seed(site) {
       publishedAt: new Date(Date.now() - (samplePosts.length - i) * 3 * day).toISOString(),
     });
   });
+  addImages(site, owner);
   return true;
 }
 
-const here = fileURLToPath(new URL(".", import.meta.url));
 const env = readEnv(process.env);
 const log = createLogger({ level: env.logLevel });
 const site = await createSite(here, env, log);
 if (seed(site)) log.info("demo.seeded", { posts: samplePosts.length });
+void fillMediaSizes(site.broker).catch(() => {});
 
 const publicUrl = (site.publicUrl ?? `http://localhost:${env.port}`).replace(/\/$/, "");
 const sandboxes = new Sandboxes({
@@ -118,7 +153,7 @@ async function handle(request, info) {
   const css = { "/_try/bar.css": barCss, "/_try/page.css": pageCss }[url.pathname];
   if (css)
     return new Response(css, {
-      headers: { "Content-Type": "text/css; charset=utf-8", "Cache-Control": "public, max-age=3600" },
+      headers: { "Content-Type": "text/css; charset=utf-8", "Cache-Control": "public, max-age=300" },
     });
 
   const mine = sandboxes.find(request.headers.get("cookie"));

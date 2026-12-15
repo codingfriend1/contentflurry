@@ -12,6 +12,7 @@ import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { createLoginLink } from "@contentflurry/admin";
+import { fillMediaSizes } from "@contentflurry/core";
 import { createSite } from "@contentflurry/server";
 
 export const limits = {
@@ -35,7 +36,7 @@ const blocked = [
   /^\/admin\/claude/,
 ];
 
-export const barCss = `.cf-try-bar{position:sticky;top:0;z-index:2147483647;display:flex;gap:.75rem;justify-content:center;align-items:center;flex-wrap:wrap;padding:.45rem 1rem;background:#2f6f5e;color:#fff;font:14px/1.4 system-ui,sans-serif;text-align:center}.cf-try-bar a,.cf-try-bar button{color:#fff;font:inherit;font-weight:600;text-decoration:underline;background:none;border:0;padding:0;cursor:pointer}.cf-try-bar form{display:inline;margin:0}`;
+export const barCss = `.cf-try-bar{position:sticky;top:0;z-index:2147483647;display:flex;gap:.75rem;justify-content:center;align-items:center;flex-wrap:wrap;padding:.45rem 1rem;background:#2f6f5e;color:#fff;font:14px/1.4 system-ui,sans-serif;text-align:center}.cf-try-bar a,.cf-try-bar button{color:#fff;font:inherit;font-weight:600;text-decoration:underline;background:none;border:0;padding:0;cursor:pointer}.cf-try-bar form{display:inline;margin:0}form[action="/admin/media/upload"],[data-upload]{display:none!important}`;
 
 export class Sandboxes {
   /** @type {Map<string, { site: import("@contentflurry/server").Site, expires: number }>} */
@@ -86,6 +87,8 @@ export class Sandboxes {
       { noBackups: true },
     );
     this.#seed(site);
+    // Smaller copies of the sample images, in the background; pages use the original until then.
+    void fillMediaSizes(site.broker).catch(() => {});
     const expires = Date.now() + limits.lifetimeMs;
     this.#live.set(id, { site, expires });
     this.#log.info("demo.sandbox.started", { live: this.#live.size });
@@ -145,7 +148,7 @@ export class Sandboxes {
     const type = headers.get("content-type") ?? "";
     if (!type.startsWith("text/html")) return new Response(response.body, { status: response.status, headers });
     const html = await response.text();
-    const bar = `<link rel="stylesheet" href="/_try/bar.css"><div class="cf-try-bar">This is your private demo copy. Only you can see it, and it's deleted in ${minutesLeft} min. <a href="/admin">Admin</a> <a href="/">Site</a> <form method="post" action="/try/leave"><button>Leave</button></form></div>`;
+    const bar = `<link rel="stylesheet" href="/_try/bar.css?v=2"><div class="cf-try-bar">This is your private demo copy. Only you can see it, and it's deleted in ${minutesLeft} min. <a href="/admin">Admin</a> <a href="/">Site</a> <form method="post" action="/try/leave"><button>Leave</button></form></div>`;
     const withBar = /<body[^>]*>/i.test(html)
       ? html.replace(/<body[^>]*>/i, (m) => `${m}${bar}`)
       : `${bar}${html}`;
