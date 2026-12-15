@@ -283,6 +283,23 @@ pre { overflow:auto; max-height:70vh; padding:.75rem; background:var(--line); bo
 .access-pick p { margin:.2rem 0; }
 .access-item > p { display:flex; flex-wrap:wrap; gap:.5rem; align-items:center; }
 .access-found { margin:0; padding:0; list-style:none; display:grid; gap:.3rem; }
+.some-form { display:grid; gap:1rem; }
+.some-form details > summary { cursor:pointer; font-weight:600; }
+.condition { display:grid; grid-template-columns:10rem 11rem 1fr; gap:.4rem .75rem; align-items:center; padding:.5rem 0; border-top:1px solid var(--line); }
+.condition .values { display:flex; flex-wrap:wrap; gap:.4rem; align-items:center; }
+.condition:has([name^=op_] option:is([value=""],[value=empty]):checked) .values,
+.condition:not(:has(option[value=between]:checked)) .to,
+.condition:not(:has(option[value=oneOf]:checked)) .one-of { display:none; }
+.some-form details { margin-top:1rem; }
+.condition .values input { width:auto; flex:0 1 15rem; }
+.condition .to { display:flex; gap:.4rem; align-items:center; }
+.condition .values > select { min-width:15rem; }
+.field-grid .level { display:grid; grid-template-columns:1fr 5rem 4rem 4rem; gap:.25rem 1.1rem; align-items:center; margin:0; padding:.55rem 0; border:0; border-top:1px solid var(--line); }
+.field-grid .level legend { float:left; padding:0; font-weight:600; }
+.field-grid .level label { display:inline-flex; gap:.35rem; align-items:center; min-height:1.75rem; cursor:pointer; }
+.field-grid:has([name=every] option[value=edit]:checked) .level { display:none; }
+.read-only > div { white-space:pre-wrap; overflow-wrap:anywhere; }
+@media (max-width: 50rem) { .condition { grid-template-columns:1fr; } .field-grid .level { grid-template-columns:repeat(3, 5.5rem); border-top:0; } .field-grid .level legend { float:none; grid-column:1 / -1; } }
 .access-list { margin:0; padding:0; list-style:none; }
 .access-list li { display:grid; grid-template-columns:4rem 13rem 1fr; gap:.75rem; align-items:center; padding:.6rem 0; border-top:1px solid var(--line); }
 .access-list .badge { justify-self:start; }

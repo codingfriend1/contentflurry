@@ -31,13 +31,25 @@ When someone needs something in between, go to **People → Roles** and make a r
 
 Everyone with a role can read the published site. Managing people, plugins, themes, design, site settings, backups and Claude always stays with the owner and admins, so a role can't grant its way to more power. Changes to a role apply to everyone who has it straight away, and a role can only be deleted once nobody has it.
 
+### Only some items or fields
+
+A role you've made can also open just part of a kind of content, such as the categories and tags of posts but nothing else. Make the role, choose **Edit**, then add one under **Some items or fields**:
+
+- **Which ones.** Anyone's, their own and shared, or only their own. Under **Only when**, you can narrow it by what's in a field: it is something, is one of several, is more or less than, before, after or between, or is empty. All the conditions must be true, both before and after a change. For "or", add another.
+- **Each field.** Hidden, Read or Edit. Everything starts hidden, and a field added to your site later stays hidden until you open it. Titles and addresses can always be read, so people can tell items apart.
+- **Publishing and deleting.** Off unless you tick them. Someone who can edit only some fields can't publish changes another person has waiting in the others.
+
+Hidden fields also stay out of lists, filters, search, history and previews. They aren't hidden from your website: anything your theme shows on a published page can be seen by everyone.
+
+To let someone pick categories or tags that aren't published yet, set **See drafts** to **All** for those too.
+
 ### New kinds of content
 
 When your site gets a new kind of content, such as books, only you and admins can work with it at first. Claude can't either. Your Home page asks you to choose: **the usual roles**, or **only roles I choose**, and whether Claude can draft them. Change your mind any time under **People → Roles**. This is about working with the content; anything published can be seen by everyone who can see your site.
 
 ### Check what someone can do
 
-Go to **People → Check access**, pick a person, Claude or a role, then an item. You'll see a yes or no for seeing, editing, publishing, deleting and sharing it, each with the reason. Checking changes nothing. You can also start from the item itself: choose **Check who can work on this** on its page.
+Go to **People → Check access**, pick a person, Claude or a role, then an item. You'll see a yes or no for seeing, editing, publishing, deleting and sharing it, each with the reason, and what they can do with each field. Checking changes nothing. You can also start from the item itself: choose **Check who can work on this** on its page.
 
 You can change someone's role, sign them out of every device, or remove them. What they wrote stays.
 

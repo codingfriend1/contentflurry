@@ -1,4 +1,6 @@
 // Permission strings follow docs/design/06-plugins.md#permission-vocabulary: area:action[:target].
+import type { RoleRule } from "./role-rules.ts";
+
 export type Permission = string;
 
 export type BuiltInRole = "owner" | "admin" | "editor" | "author" | "contributor" | "viewer";
@@ -18,6 +20,8 @@ export interface Principal {
   grants?: readonly Permission[];
   /** For a custom role: its permissions, filled in by the broker from the saved role. */
   rolePermissions?: readonly Permission[];
+  /** For a custom role: its "Some" rules, filled in by the broker. */
+  roleRules?: readonly RoleRule[];
 }
 
 /**

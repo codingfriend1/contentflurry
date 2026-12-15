@@ -233,4 +233,9 @@ export const migrations: readonly string[] = [
     decided_at TEXT NOT NULL
   ) WITHOUT ROWID;
   `,
+  // A custom role's "Some" rules: fields and conditions. Apart from `permissions`, so a version
+  // that doesn't know them gives less access, never more.
+  `
+  ALTER TABLE roles ADD COLUMN rules TEXT NOT NULL DEFAULT '[]';
+  `,
 ];

@@ -30,6 +30,7 @@ import {
   type Principal,
   type Role,
 } from "./permissions.ts";
+import { type Condition, covers, meets, type RoleRule, readRules, ruleAllows, ruleProblem } from "./role-rules.ts";
 
 export type DocStatus = "draft" | "published" | "published_with_changes" | "archived";
 export type Data = Record<string, unknown>;
@@ -72,6 +73,8 @@ export interface CustomRole {
   name: string;
   description: string;
   permissions: Permission[];
+  /** Its "Some" rules: which items and fields of a type, added to `permissions`. */
+  rules: RoleRule[];
   /** How many people hold it. */
   people: number;
 }
@@ -83,7 +86,21 @@ export interface AccessCheck {
   /** Whether they made the item, and whether it's shared with them. Never, for a role. */
   mine: boolean;
   shared: boolean;
-  can: (Decision & { verb: "read" | "readDrafts" | "write" | "publish" | "delete" | "share" })[];
+  can: (Decision & {
+    verb: "read" | "readDrafts" | "write" | "publish" | "delete" | "share";
+    /** The role's "Some" rules for this action, and whether one of them covers the item. */
+    rules: { rule: RoleRule; applies: boolean }[];
+    /** Their role would allow it, but changes to other fields are waiting to be published too. */
+    othersWaiting?: boolean;
+  })[];
+  /** Each field of the item, and what they can do with it. */
+  fields: { name: string; access: "hidden" | "read" | "edit" }[];
+}
+
+/** The fields someone can see and change. */
+export interface FieldAccess {
+  read: "all" | string[];
+  edit: "all" | string[];
 }
 
 export interface Doc {
@@ -340,6 +357,10 @@ export class Broker {
     this.types = { ...builtInTypes, ...options.types };
     this.defaultLocale = options.defaultLocale ?? "en";
     this.clock = options.clock ?? (() => new Date());
+    // Lists ask the same question as a single item, so they can't disagree about a condition.
+    this.db.function("cf_meets", { deterministic: false }, (type, where, data) =>
+      typeof data === "string" && meets(JSON.parse(String(where)) as Condition[], JSON.parse(data) as Data, this.types[String(type)]) ? 1 : 0,
+    );
     const indexed = this.db.prepare("SELECT count(*) AS n FROM search").get() as { n: number };
     if (indexed.n === 0) this.indexAll();
     // The types a site starts with work the usual way; only ones added later need a choice.
@@ -369,6 +390,7 @@ export class Broker {
     const def = this.typeDef(type);
     this.require(p, `content:write:${type}`, `create ${type} drafts`, { created_by: p.id });
     const clean = this.validate(type, data, "draft");
+    if (!this.holdsPlain(p, `content:write:${type}`, { created_by: p.id })) this.checkCreate(p, type, clean);
     const now = this.now();
     const id = uuidv7();
     const versionId = uuidv7();
@@ -383,7 +405,7 @@ export class Broker {
       this.insertVersion(versionId, id, clean, p, now, options.message ?? null, null);
       this.audit(p, "content.create", id, `Created ${type} draft`);
     });
-    return this.load(id, "head");
+    return this.view(p, this.load(id, "head"));
   }
 
   /** Patch fields. Creates a draft of a published document if there isn't one. */
@@ -419,6 +441,7 @@ export class Broker {
       Object.entries(head ? this.versionData(head) : {}).filter(([k]) => Object.hasOwn(fields, k)),
     );
     const clean = this.validate(row.type, { ...current, ...patch }, "draft");
+    if (!this.holdsPlain(p, `content:write:${row.type}`, row)) this.checkEdit(p, row, current, clean, Object.keys(patch));
     const now = this.now();
     // Edited back to exactly what's live: drop the draft, so the page shows as published again.
     // (The earlier draft stays in the version history.)
@@ -434,11 +457,11 @@ export class Broker {
           .run(now, id);
         this.audit(p, "content.update", id, `Edited ${row.type} back to the live version`);
       });
-      return this.load(id, "head");
+      return this.view(p, this.load(id, "head"));
     }
     // Nothing changed: keep the document as it is, so an autosave of the same text doesn't make a
     // published page look edited.
-    if (head && sameData(clean, this.versionData(head), fields)) return this.load(id, "head");
+    if (head && sameData(clean, this.versionData(head), fields)) return this.view(p, this.load(id, "head"));
     if (options.autosave && head && head === row.draft_version_id && head !== row.published_version_id) {
       const prev = this.db
         .prepare("SELECT created_by, created_at, message FROM versions WHERE id = ?")
@@ -454,7 +477,7 @@ export class Broker {
             .prepare("UPDATE documents SET slug = ?, updated_at = ? WHERE id = ?")
             .run(slugOf(this.typeDef(row.type), clean), now, id);
         });
-        return this.load(id, "head");
+        return this.view(p, this.load(id, "head"));
       }
     }
     const versionId = uuidv7();
@@ -492,12 +515,13 @@ export class Broker {
         }
       }
     });
-    return this.load(id, "head");
+    return this.view(p, this.load(id, "head"));
   }
 
   publish(p: Principal, id: string): Doc {
     const row = this.row(id);
     this.require(p, `content:publish:${row.type}`, `publish this ${row.type}`, row);
+    this.checkWaiting(p, row);
     if (!row.draft_version_id) {
       throw new ContentFlurryError("CF-DOC007", { action: "publish" });
     }
@@ -540,7 +564,7 @@ export class Broker {
       this.audit(p, "content.publish", id, `Published ${row.type}${path ? ` at ${path}` : ""}`);
     });
     this.emit(row.type, id);
-    return this.load(id, "published");
+    return this.view(p, this.load(id, "published"));
   }
 
   /**
@@ -551,6 +575,7 @@ export class Broker {
   schedulePublish(p: Principal, id: string, at: Date): Schedule {
     const row = this.row(id);
     this.require(p, `content:publish:${row.type}`, `publish this ${row.type}`, row);
+    this.checkWaiting(p, row);
     if (!row.draft_version_id) throw new ContentFlurryError("CF-DOC007", { action: "schedule" });
     if (Number.isNaN(at.getTime()) || at.getTime() <= this.clock().getTime()) {
       throw new ContentFlurryError("CF-DOC008", { when: Number.isNaN(at.getTime()) ? "That" : at.toISOString() });
@@ -646,7 +671,7 @@ export class Broker {
       this.audit(p, "content.unpublish", id, `Unpublished ${row.type}`);
     });
     this.emit(row.type, id);
-    return this.load(id, "head");
+    return this.view(p, this.load(id, "head"));
   }
 
   discardDraft(p: Principal, id: string): Doc {
@@ -655,6 +680,8 @@ export class Broker {
     if (!row.draft_version_id || !row.published_version_id) {
       throw new ContentFlurryError("CF-DOC007", { action: "discard" });
     }
+    if (!this.holdsPlain(p, `content:write:${row.type}`, row))
+      this.checkEdit(p, row, this.versionData(row.draft_version_id), this.versionData(row.published_version_id));
     this.tx(() => {
       this.db
         .prepare("UPDATE documents SET draft_version_id = NULL, status = 'published', updated_at = ? WHERE id = ?")
@@ -662,15 +689,20 @@ export class Broker {
       this.db.prepare("DELETE FROM schedules WHERE document_id = ?").run(id);
       this.audit(p, "content.discard", id, `Discarded ${row.type} changes`);
     });
-    return this.load(id, "published");
+    return this.view(p, this.load(id, "published"));
   }
 
   /** One-click rollback: any earlier version becomes the new draft. Publish to make it live. */
   restoreVersion(p: Principal, id: string, versionId: string): Doc {
     const row = this.row(id);
     this.require(p, `content:write:${row.type}`, `restore this ${row.type}`, row);
-    const data = this.versionData(versionId, id);
     const head = row.draft_version_id ?? row.published_version_id;
+    let data = this.versionData(versionId, id);
+    if (!this.holdsPlain(p, `content:write:${row.type}`, row)) {
+      // Only what differs counts, or a field they can't change would always stop them.
+      const changed = new Set(this.changed(row.type, head ? this.versionData(head) : {}, data));
+      data = Object.fromEntries(Object.entries(data).filter(([k]) => changed.has(k)));
+    }
     return this.updateDraft(p, id, data, {
       baseVersionId: head as string,
       message: `Restored version from ${this.versionCreatedAt(versionId)}`,
@@ -979,19 +1011,21 @@ export class Broker {
       kind: row.kind,
       name: row.name,
       ...(row.role ? { role: row.role as NonNullable<Principal["role"]> } : {}),
-      ...(row.role?.startsWith("custom:") ? { rolePermissions: this.customRolePermissions(row.role) } : {}),
+      ...(row.role?.startsWith("custom:") ? { ...this.customRole(row.role) } : {}),
       grants: JSON.parse(row.grants) as Permission[],
     };
   }
 
   // ---------- custom roles ----------
 
-  private customRolePermissions(role: string): Permission[] {
-    const row = this.db.prepare("SELECT permissions FROM roles WHERE id = ?").get(role) as
-      | { permissions: string }
+  private customRole(role: string): { rolePermissions: Permission[]; roleRules: RoleRule[] } {
+    const row = this.db.prepare("SELECT permissions, rules FROM roles WHERE id = ?").get(role) as
+      | { permissions: string; rules: string }
       | undefined;
     // A role that was deleted grants nothing, so nobody keeps access by accident.
-    return row ? (JSON.parse(row.permissions) as Permission[]) : [];
+    return row
+      ? { rolePermissions: JSON.parse(row.permissions) as Permission[], roleRules: readRules(row.rules) }
+      : { rolePermissions: [], roleRules: [] };
   }
 
   /**
@@ -1064,16 +1098,17 @@ export class Broker {
     this.require(p, "principals:manage", "see the site's roles");
     const rows = this.db
       .prepare(
-        `SELECT r.id, r.name, r.description, r.permissions,
+        `SELECT r.id, r.name, r.description, r.permissions, r.rules,
           (SELECT count(*) FROM principals WHERE role = r.id AND removed_at IS NULL) AS people
          FROM roles r ORDER BY r.name`,
       )
-      .all() as { id: string; name: string; description: string; permissions: string; people: number }[];
+      .all() as { id: string; name: string; description: string; permissions: string; rules: string; people: number }[];
     return rows.map((r) => ({
       id: r.id as Role,
       name: r.name,
       description: r.description,
       permissions: JSON.parse(r.permissions) as Permission[],
+      rules: readRules(r.rules),
       people: r.people,
     }));
   }
@@ -1081,16 +1116,31 @@ export class Broker {
   /**
    * Make or change a role. Only content, image, redirect and raw HTML permissions are allowed, so a
    * role can never reach people, plugins, settings or backups. People holding it get the change at
-   * their next request.
+   * their next request. `rules` open some items or fields of a type; leave them out to keep what
+   * the role has.
    */
-  saveRole(p: Principal, input: { id?: string; name: string; description?: string; permissions: readonly Permission[] }): Role {
+  saveRole(
+    p: Principal,
+    input: {
+      id?: string;
+      name: string;
+      description?: string;
+      permissions: readonly Permission[];
+      rules?: readonly RoleRule[];
+    },
+  ): Role {
     this.require(p, "roles:manage", "make or change roles");
     const name = input.name.trim().slice(0, 60);
     if (!name) throw new ContentFlurryError("CF-AUTH004", { name: "(unnamed)", reason: "it needs a name" });
     const types = this.roleTypes();
-    const bad = input.permissions.find((perm) => !isCustomRolePermission(perm, types));
+    // Every role has these, so one can be read and saved back.
+    const always = ["content:read:*", "media:read"];
+    const bad = input.permissions.find((perm) => !always.includes(perm) && !isCustomRolePermission(perm, types));
     if (bad) throw new ContentFlurryError("CF-AUTH004", { name, reason: `${bad} isn't something a role can hold` });
-    const permissions = [...new Set(["content:read:*", "media:read", ...input.permissions])];
+    const wrong = (input.rules ?? []).map((rule) => ruleProblem(rule, this.types, types)).find(Boolean);
+    if (wrong) throw new ContentFlurryError("CF-AUTH004", { name, reason: wrong });
+    if ((input.rules?.length ?? 0) > 100) throw new ContentFlurryError("CF-AUTH004", { name, reason: "it has too many rules" });
+    const permissions = [...new Set([...always, ...input.permissions])];
     const clash = this.db.prepare("SELECT id FROM roles WHERE lower(name) = lower(?) AND id != ?").get(name, input.id ?? "");
     if (clash || (builtInRoles as readonly string[]).includes(name.toLowerCase()))
       throw new ContentFlurryError("CF-AUTH004", { name, reason: "another role already has that name" });
@@ -1100,12 +1150,13 @@ export class Broker {
     this.tx(() => {
       this.db
         .prepare(
-          `INSERT INTO roles (id, name, description, permissions, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)
+          `INSERT INTO roles (id, name, description, permissions, rules, created_at, updated_at)
+           VALUES (?1, ?2, ?3, ?4, COALESCE(?5, '[]'), ?6, ?6)
            ON CONFLICT (id) DO UPDATE SET name = excluded.name, description = excluded.description,
-             permissions = excluded.permissions, updated_at = excluded.updated_at`,
+             permissions = excluded.permissions, rules = COALESCE(?5, rules), updated_at = excluded.updated_at`,
         )
-        .run(id, name, (input.description ?? "").trim().slice(0, 200), JSON.stringify(permissions), this.now(), this.now());
-      this.audit(p, input.id ? "role.update" : "role.create", id, `${input.id ? "Changed" : "Made"} the role ${name}: ${permissions.join(", ")}`);
+        .run(id, name, (input.description ?? "").trim().slice(0, 200), JSON.stringify(permissions), input.rules ? JSON.stringify(input.rules) : null, this.now());
+      this.audit(p, input.id ? "role.update" : "role.create", id, `${input.id ? "Changed" : "Made"} the role ${name}: ${permissions.join(", ")}${input.rules?.length ? `; some: ${input.rules.map(ruleSummary).join("; ")}` : ""}`);
     });
     return id;
   }
@@ -1184,9 +1235,21 @@ export class Broker {
   }
 
   /** What an unused, unexpired link is for, without using it. */
-  inviteInfo(token: string): { name: string; role: Role | null; existing: boolean } | null {
+  inviteInfo(
+    token: string,
+  ): { name: string; role: Role | null; custom?: { name: string; description: string }; existing: boolean } | null {
     const row = this.inviteRow(token);
-    return row ? { name: row.name, role: (row.role as Role | null) ?? null, existing: Boolean(row.principal_id) } : null;
+    if (!row) return null;
+    // Whoever opens it isn't signed in yet, so they can't look the role up themselves.
+    const custom = this.db.prepare("SELECT name, description FROM roles WHERE id = ?").get(row.role ?? "") as
+      | { name: string; description: string }
+      | undefined;
+    return {
+      name: row.name,
+      role: (row.role as Role | null) ?? null,
+      ...(custom ? { custom: { name: custom.name, description: custom.description } } : {}),
+      existing: Boolean(row.principal_id),
+    };
   }
 
   /**
@@ -1502,7 +1565,8 @@ export class Broker {
         status: d.status,
         createdAt: d.created_at,
         updatedAt: d.updated_at,
-        data: this.versionData(d.head),
+        // A download is no way around the fields their role hides.
+        data: this.visible(this.fieldsOf(p, { id: d.id, type: d.type, created_by: id }).read, this.versionData(d.head)),
       })),
       edits: all<{ document_id: string; created_at: string }>(
         `SELECT v.document_id, v.created_at FROM versions v JOIN documents d ON d.id = v.document_id
@@ -1948,11 +2012,11 @@ export class Broker {
     const row = this.row(id);
     if (options.draft) {
       this.require(p, `content:readDrafts:${row.type}`, `see drafts of this ${row.type}`, row);
-      return this.load(id, "head");
+      return this.view(p, this.load(id, "head"));
     }
     this.require(p, `content:read:${row.type}`, `read ${row.type}`);
     if (!row.published_version_id) throw new ContentFlurryError("CF-DOC001", { what: row.type, id });
-    return this.load(id, "published");
+    return this.view(p, this.load(id, "published"));
   }
 
   history(p: Principal, id: string): VersionInfo[] {
@@ -1978,7 +2042,7 @@ export class Broker {
   versionContent(p: Principal, id: string, versionId: string): Data {
     const row = this.row(id);
     this.require(p, `content:readDrafts:${row.type}`, `see the history of this ${row.type}`, row);
-    return this.versionData(versionId, id);
+    return this.visible(this.fieldsOf(p, row).read, this.versionData(versionId, id));
   }
 
   query(p: Principal, type: string, options: QueryOptions = {}): Doc[] {
@@ -1995,9 +2059,10 @@ export class Broker {
     for (const [field, value] of Object.entries(options.where ?? {})) {
       clauses.push(`${this.indexedColumn(def, type, field)} = ?`);
       params.push(typeof value === "boolean" ? Number(value) : value);
+      if (!this.sees(p, type, field)) clauses.push("0");
     }
     let order = "d.created_at DESC";
-    if (options.orderBy) {
+    if (options.orderBy && this.sees(p, type, options.orderBy[0])) {
       const [field, dir] = options.orderBy;
       order = `${this.indexedColumn(def, type, field)} ${dir === "asc" ? "ASC" : "DESC"}, d.id`;
     }
@@ -2008,12 +2073,12 @@ export class Broker {
          WHERE ${clauses.join(" AND ")} ORDER BY ${order} LIMIT ${limit}`,
       )
       .all(...params) as { id: string }[];
-    return rows.map((r) => this.load(r.id, options.drafts ? "head" : "published"));
+    return rows.map((r) => this.view(p, this.load(r.id, options.drafts ? "head" : "published")));
   }
 
   /** Whose an item is: the author chosen on it, or else whoever made it. For a query with `d` and `v`. */
-  private authorSql(type: string): string {
-    const f = this.types[type]?.fields.author;
+  private authorSql(p: Principal, type: string): string {
+    const f = this.sees(p, type, "author") ? this.types[type]?.fields.author : undefined;
     return f?.kind === "reference" && !f.many ? "COALESCE(json_extract(v.data, '$.author'), d.created_by)" : "d.created_by";
   }
 
@@ -2023,7 +2088,7 @@ export class Broker {
     const scope = this.requireDrafts(p, type);
     const rows = this.db
       .prepare(
-        `SELECT DISTINCT ${this.authorSql(type)} AS id FROM documents d
+        `SELECT DISTINCT ${this.authorSql(p, type)} AS id FROM documents d
          JOIN versions v ON v.id = COALESCE(d.draft_version_id, d.published_version_id)
          WHERE d.type = ? AND d.deleted_at IS NULL AND ${scope.sql}`,
       )
@@ -2097,7 +2162,10 @@ export class Broker {
         const them = this.principal({ id: person.id, kind: "user", name: person.name });
         const verbs = ["readDrafts", "write", "publish", "delete"].filter((verb) => {
           const wanted = `content:${verb}:${row.type}`;
-          return !this.decide(them, wanted).allowed && this.decide(them, wanted, false, true).allowed;
+          const reaches = (shared: boolean) =>
+            this.decide(them, wanted, false, shared).allowed ||
+            this.rulesFor(them, row, { own: false, shared }).some((r) => ruleAllows(r, verb));
+          return !reaches(false) && reaches(true);
         });
         return { ...person, shared: shared.has(person.id), can: verbs };
       })
@@ -2142,9 +2210,25 @@ export class Broker {
    * Whether `p` may do this to an item, so a page can leave out what would be refused. Give a type
    * for an item that isn't saved yet. The action itself checks again.
    */
-  may(p: Principal, verb: "readDrafts" | "write" | "publish" | "delete", item: { id: string } | { type: string }): boolean {
+  may(p: Principal, verb: "create" | "readDrafts" | "write" | "publish" | "delete", item: { id: string } | { type: string }): boolean {
     const row = "id" in item ? this.row(item.id) : { type: item.type, created_by: p.id };
-    return this.holds(p, `content:${verb}:${row.type}`, row);
+    if (verb === "create")
+      return (
+        this.holdsPlain(p, `content:write:${row.type}`, row) ||
+        this.rulesFor(p, row).some((r) => covers(r.edit, this.titleOf(row.type)))
+      );
+    return this.holds(p, `content:${verb}:${row.type}`, row) && (verb !== "publish" || !("id" in row) || this.othersWaiting(p, row) === null);
+  }
+
+  /** The fields of an item, or of a new one of a type, that `p` can see and change. */
+  fieldAccess(p: Principal, item: { id: string } | { type: string }): FieldAccess {
+    return this.fieldsOf(p, "id" in item ? this.row(item.id) : { type: item.type, created_by: p.id });
+  }
+
+  /** Whether `p` can see a field on every item they can open, so a list can show it or filter by it. */
+  sees(p: Principal, type: string, field: string): boolean {
+    if (field === this.titleOf(type) || field === "slug" || this.holdsPlain(p, `content:readDrafts:${type}`)) return true;
+    return this.typeRules(p, type).every((r) => covers(r.read, field) || covers(r.edit, field));
   }
 
   /** The people and agents whose access can be checked. */
@@ -2175,7 +2259,7 @@ export class Broker {
             kind: "user",
             name: "",
             role: who.role,
-            ...(isBuiltInRole(who.role) ? {} : { rolePermissions: this.customRolePermissions(who.role) }),
+            ...(isBuiltInRole(who.role) ? {} : this.customRole(who.role)),
           };
     const row = this.row(itemId);
     const doc = this.load(itemId, "head");
@@ -2184,10 +2268,18 @@ export class Broker {
     const privateForAgent = them.kind === "agent" && this.privateTypes.has(row.type);
     const checks = (["read", "readDrafts", "write", "publish", "delete"] as const).map((verb) => {
       const permission = `content:${verb}:${row.type}`;
-      const allowed = this.holds(them, permission, row);
-      return { verb, allowed, reach: privateForAgent ? (allowed ? "all" : "none") : this.decide(them, permission, mine, shared).reach };
+      const waiting = verb === "publish" && this.holds(them, permission, row) && this.othersWaiting(them, row) !== null;
+      const allowed = this.holds(them, permission, row) && !waiting;
+      const applying = new Set(this.rulesFor(them, row));
+      const rules = this.typeRules(them, row.type)
+        .filter((r) => verb !== "read" && ruleAllows(r, verb))
+        .map((rule) => ({ rule, applies: applying.has(rule) }));
+      return { verb, allowed, rules, ...(waiting ? { othersWaiting: true } : {}), reach: privateForAgent ? (allowed ? "all" : "none") : this.decide(them, permission, mine, shared).reach };
     });
     const write = checks[2] as Decision;
+    const opens = checks.some((check) => check.allowed && (check.verb === "readDrafts" || (check.verb === "read" && row.published_version_id)));
+    const access = this.fieldsOf(them, row);
+    const edits = write.allowed ? access.edit : [];
     return {
       who: subject
         ? { name: subject.name, kind: subject.kind, ...(subject.role ? { role: subject.role } : {}) }
@@ -2201,7 +2293,11 @@ export class Broker {
       },
       mine,
       shared,
-      can: [...checks, { verb: "share" as const, allowed: this.mayShare(them, row), reach: write.reach }],
+      can: [...checks, { verb: "share" as const, allowed: this.mayShare(them, row), reach: write.reach, rules: [] }],
+      fields: Object.keys(this.types[row.type]?.fields ?? {}).map((name) => ({
+        name,
+        access: !opens && !write.allowed ? "hidden" : covers(edits, name) ? "edit" : covers(access.read, name) ? "read" : "hidden",
+      })),
     };
   }
 
@@ -2210,7 +2306,9 @@ export class Broker {
     return (
       p.kind === "user" &&
       this.roleTypes().includes(row.type) &&
-      this.holds(p, `content:write:${row.type}`, { created_by: row.created_by })
+      (this.holdsPlain(p, `content:write:${row.type}`, { created_by: row.created_by }) ||
+        // Someone limited to some fields or items can pass on only what they made.
+        (row.created_by === p.id && this.holds(p, `content:write:${row.type}`, { created_by: row.created_by })))
     );
   }
 
@@ -2249,6 +2347,8 @@ export class Broker {
     for (const [field, id] of Object.entries(options.linked ?? {})) {
       const f = Object.hasOwn(def.fields, field) ? def.fields[field] : undefined;
       if (f?.kind !== "reference") continue;
+      // Filtering by a hidden field would give away what's in it.
+      if (!this.sees(p, type, field)) clauses.push("0");
       // One link is stored as an id and several as a list; json_each reads both.
       const links = "SELECT 1 FROM json_each(v.data, ?) WHERE value";
       if (id === "none") {
@@ -2260,7 +2360,7 @@ export class Broker {
       }
     }
     if (options.author) {
-      clauses.push(`${this.authorSql(type)} = ?`);
+      clauses.push(`${this.authorSql(p, type)} = ?`);
       params.push(options.author);
     }
     const scheduledIds = "SELECT document_id FROM schedules";
@@ -2299,7 +2399,7 @@ export class Broker {
         JSON.stringify(rows.map((r) => r.id)),
       ) as { document_id: string }[]).map((r) => r.document_id),
     );
-    return { docs: rows.map((r) => this.load(r.id, "head")), total, scheduled };
+    return { docs: rows.map((r) => this.view(p, this.load(r.id, "head"))), total, scheduled };
   }
 
   /**
@@ -2325,7 +2425,7 @@ export class Broker {
       .all(...args) as { id: string; created_by: string }[];
     return {
       docs: rows.map((r) => ({
-        doc: this.load(r.id, "head"),
+        doc: this.view(p, this.load(r.id, "head")),
         by: r.created_by.startsWith("agent:") ? "Claude" : r.created_by.startsWith("plugin:") ? `the ${r.created_by.slice(7)} plugin` : this.principal({ id: r.created_by, kind: "user", name: "" }).name,
       })),
       total,
@@ -2341,7 +2441,7 @@ export class Broker {
     for (const r of rows) {
       const doc = this.load(r.document_id, "head");
       if (this.privateTypes.has(doc.type) || !this.holds(p, `content:readDrafts:${doc.type}`, this.row(r.document_id))) continue;
-      out.push({ doc, at: r.publish_at });
+      out.push({ doc: this.view(p, doc), at: r.publish_at });
       if (out.length >= limit) break;
     }
     return out;
@@ -2496,6 +2596,143 @@ export class Broker {
 
   /** Whether `p` has a permission, for everything of its kind or for one document. */
   private holds(p: Principal, permission: Permission, doc?: { id?: string; created_by: string }): boolean {
+    if (this.holdsPlain(p, permission, doc)) return true;
+    const [area, verb, type] = permission.split(":");
+    if (!doc || area !== "content" || !verb || !type) return false;
+    return this.rulesFor(p, { ...doc, type }).some((r) => ruleAllows(r, verb));
+  }
+
+  /** The "Some" rules a person's role has for a type. */
+  private typeRules(p: Principal, type: string): RoleRule[] {
+    if (p.kind !== "user" || !p.roleRules?.length || !this.roleTypes().includes(type)) return [];
+    return p.roleRules.filter((r) => r.type === type);
+  }
+
+  /**
+   * The "Some" rules that cover an item as it is now, or as `data`. For one that isn't saved yet,
+   * the conditions are left for when it is.
+   */
+  private rulesFor(
+    p: Principal,
+    item: { id?: string; type: string; created_by: string },
+    as: { data?: Data; own?: boolean; shared?: boolean } = {},
+  ): RoleRule[] {
+    const rules = this.typeRules(p, item.type);
+    if (!rules.length) return [];
+    const own = as.own ?? item.created_by === p.id;
+    const shared = as.shared ?? Boolean(item.id && this.isShared(item.id, p.id));
+    const data = as.data ?? (item.id ? this.headData(item.id) : null);
+    return rules.filter(
+      (r) =>
+        (r.reach === "all" || own || (r.reach === "shared" && shared)) &&
+        (!data || meets(r.where, data, this.types[item.type])),
+    );
+  }
+
+  private headData(id: string): Data {
+    const row = this.row(id);
+    const head = row.draft_version_id ?? row.published_version_id;
+    return head ? this.versionData(head) : {};
+  }
+
+  private titleOf(type: string): string {
+    return this.types[type]?.title ?? "title";
+  }
+
+  /** Fields someone can see and change on an item. Plain permissions cover them all. */
+  private fieldsOf(p: Principal, item: { id?: string; type: string; created_by: string }): FieldAccess {
+    if (!this.typeRules(p, item.type).length) return { read: "all", edit: "all" };
+    const full = (verb: string) => this.holdsPlain(p, `content:${verb}:${item.type}`, item);
+    const rules = this.rulesFor(p, item);
+    const union = (lists: ("all" | string[])[]) =>
+      lists.includes("all") ? ("all" as const) : [...new Set(lists.flat())];
+    const edit = full("write") ? "all" : union(rules.map((r) => r.edit));
+    const read = edit === "all" || full("readDrafts") ? "all" : union([[this.titleOf(item.type), "slug"], edit, ...rules.map((r) => r.read)]);
+    return { read, edit };
+  }
+
+  /** A document with only the fields `p` can see. Everything that leaves the broker goes through here. */
+  private view(p: Principal, doc: Doc): Doc {
+    if (!this.typeRules(p, doc.type).length) return doc;
+    const { read } = this.fieldsOf(p, { id: doc.id, type: doc.type, created_by: doc.createdBy });
+    return { ...doc, data: this.visible(read, doc.data) };
+  }
+
+  private visible(read: FieldAccess["read"], data: Data): Data {
+    return read === "all" ? data : Object.fromEntries(Object.entries(data).filter(([name]) => read.includes(name)));
+  }
+
+  /** The fields that differ between two versions. */
+  private changed(type: string, a: Data, b: Data): string[] {
+    const fields = this.types[type]?.fields ?? {};
+    return Object.keys(fields).filter((k) => !sameData({ [k]: a[k] }, { [k]: b[k] }, fields));
+  }
+
+  private refuse(p: Principal, type: string, action: string, reason: string): never {
+    this.recordSecurity({ action: "request.denied", principalId: p.id, target: `content:write:${type}`, summary: `Not allowed to ${action}` });
+    throw new ContentFlurryError("CF-AUTH007", { principal: p.name, action, reason });
+  }
+
+  /**
+   * A change by someone whose role opens only some fields or items. Each changed field needs a rule
+   * that opens it and covers the item both before and after, so a change can't pull an item into
+   * reach or push it out.
+   */
+  private checkEdit(p: Principal, row: DocRow, before: Data, after: Data, sent: readonly string[] = []): void {
+    const action = `save this ${row.type}`;
+    const { read } = this.fieldsOf(p, row);
+    const rules = this.rulesFor(p, row);
+    // Two rules mean "or", so a change may leave one as long as another opens the same field.
+    const then = this.rulesFor(p, row, { data: after });
+    const opening = (field: string) => rules.filter((r) => covers(r.edit, field));
+    const label = (field: string) => `“${this.types[row.type]?.fields[field]?.label ?? field}”`;
+    // Refused even when nothing changed, or sending guesses would reveal what a hidden field holds.
+    if (sent.some((field) => !covers(read, field) && !opening(field).length))
+      this.refuse(p, row.type, action, "it includes a field your role doesn't open");
+    for (const field of this.changed(row.type, before, after)) {
+      const open = opening(field);
+      if (!open.length)
+        this.refuse(p, row.type, action, covers(read, field) ? `your role can't change ${label(field)}` : "it changes a field your role doesn't open");
+      if (!then.some((r) => covers(r.edit, field)))
+        this.refuse(p, row.type, action, `changing ${label(field)} would take it outside what your role covers`);
+    }
+  }
+
+  /** A new item by someone whose role opens only some fields or items. */
+  private checkCreate(p: Principal, type: string, data: Data): void {
+    const action = `create this ${type}`;
+    const own = { type, created_by: p.id };
+    const possible = this.rulesFor(p, own);
+    const now = this.rulesFor(p, own, { data });
+    // Without a title nobody could tell it apart, so a role that can't write one can't start items.
+    for (const field of new Set([this.titleOf(type), ...this.changed(type, {}, data)])) {
+      if (!possible.some((r) => covers(r.edit, field))) this.refuse(p, type, action, "it needs a field your role doesn't open");
+      if (!now.some((r) => covers(r.edit, field)))
+        this.refuse(p, type, action, `it isn't one your role covers yet${conditionFields(possible, this.types[type])}`);
+    }
+  }
+
+  /**
+   * Publishing puts every waiting change live. Someone whose role opens only some fields can't
+   * publish another person's changes to the rest. Says what's in the way, or null.
+   */
+  private othersWaiting(p: Principal, row: DocRow): string | null {
+    if (!row.draft_version_id || !this.typeRules(p, row.type).length) return null;
+    const { read, edit } = this.fieldsOf(p, row);
+    const writes = this.typeRules(p, row.type).some((r) => ruleAllows(r, "write"));
+    const open = writes || edit === "all" ? edit : read;
+    const live = row.published_version_id ? this.versionData(row.published_version_id) : {};
+    const others = this.changed(row.type, live, this.versionData(row.draft_version_id)).filter((field) => !covers(open, field));
+    return others.length ? "it has changes waiting in fields your role doesn't open, so someone who can change those has to publish it" : null;
+  }
+
+  private checkWaiting(p: Principal, row: DocRow): void {
+    const reason = this.othersWaiting(p, row);
+    if (reason) this.refuse(p, row.type, `publish this ${row.type}`, reason);
+  }
+
+  /** `holds`, from the role's plain permissions alone: everything about the item, or nothing. */
+  private holdsPlain(p: Principal, permission: Permission, doc?: { id?: string; created_by: string }): boolean {
     const [area, verb, target] = permission.split(":");
     const privateForAgent =
       p.kind === "agent" && area === "content" && target !== undefined && this.privateTypes.has(target);
@@ -2519,9 +2756,22 @@ export class Broker {
     const permission = `content:readDrafts:${type}`;
     if (this.holds(p, permission)) return { sql: "1 = 1", params: [] };
     if (this.types[type]?.kind === "singleton" || !this.holds(p, permission, { created_by: p.id })) return null;
-    return this.decide(p, permission, false, true).allowed
-      ? { sql: "(d.created_by = ? OR d.id IN (SELECT document_id FROM shares WHERE principal_id = ?))", params: [p.id, p.id] }
-      : { sql: "d.created_by = ?", params: [p.id] };
+    const reaching = (reach: "all" | "shared" | "own") =>
+      reach === "shared"
+        ? { sql: "(d.created_by = ? OR d.id IN (SELECT document_id FROM shares WHERE principal_id = ?))", params: [p.id, p.id] }
+        : reach === "own"
+          ? { sql: "d.created_by = ?", params: [p.id] }
+          : { sql: "1 = 1", params: [] };
+    const plain = this.decide(p, permission, true).reach;
+    const parts = plain === "none" ? [] : [reaching(plain)];
+    for (const rule of this.typeRules(p, type)) {
+      const { sql, params } = reaching(rule.reach);
+      parts.push({
+        sql: `(${sql} AND cf_meets(?, ?, (SELECT data FROM versions WHERE id = COALESCE(d.draft_version_id, d.published_version_id))))`,
+        params: [...params, type, JSON.stringify(rule.where)],
+      });
+    }
+    return { sql: `(${parts.map((part) => part.sql).join(" OR ")})`, params: parts.flatMap((part) => part.params) };
   }
 
   /** `draftScope`, refusing someone who may see none. */
@@ -2812,7 +3062,14 @@ export class Broker {
       doc_id: string;
       snippet: string;
     }[];
-    return rows.map((r) => ({ doc: this.load(r.doc_id, "published"), snippet: r.snippet.trim() }));
+    return rows.flatMap((r) => {
+      const doc = this.load(r.doc_id, "published");
+      if (this.fieldsOf(p, this.row(r.doc_id)).read === "all") return [{ doc, snippet: r.snippet.trim() }];
+      // The match could be in a field they can't see, so only a match in the title counts.
+      const title = String(doc.data[this.titleOf(doc.type)] ?? "").toLowerCase();
+      const words = input.toLowerCase().split(/\s+/).filter(Boolean);
+      return words.every((word) => title.includes(word)) ? [{ doc: this.view(p, doc), snippet: "" }] : [];
+    });
   }
 
   private emitTags(tags: string[]): void {
@@ -2822,6 +3079,20 @@ export class Broker {
   private now(): string {
     return this.clock().toISOString();
   }
+}
+
+/** A rule for the activity log. It names the fields compared, never the values, which can be private. */
+function ruleSummary(r: RoleRule): string {
+  const list = (fields: "all" | string[]) => (fields === "all" ? "all fields" : fields.join(", ") || "none");
+  const also = [r.publish && "publish", r.delete && "delete"].filter(Boolean).join(", ");
+  const when = r.where.length ? `, when ${r.where.map((c) => `${c.field} ${c.op}`).join(" and ")}` : "";
+  return `${r.type} (${r.reach}${when}), read ${list(r.read)}, edit ${list(r.edit)}${also ? `, ${also}` : ""}`;
+}
+
+/** Says which fields decide what a role covers, so someone knows what to fill in. */
+function conditionFields(rules: readonly RoleRule[], def: TypeDef | undefined): string {
+  const names = [...new Set(rules.flatMap((r) => r.where.map((c) => c.field)))].map((f) => `“${def?.fields[f]?.label ?? f}”`);
+  return names.length ? ` (check ${names.join(" and ")})` : "";
 }
 
 function slugOf(def: TypeDef, data: Data): string | null {
