@@ -1,5 +1,12 @@
 import { fileURLToPath } from "node:url";
-import { Broker, markdownToDoc, openDatabase, type Principal } from "@contentflurry/core";
+import {
+  Broker,
+  contrastRatio,
+  markdownToDoc,
+  openDatabase,
+  type Principal,
+  themeOptionVars,
+} from "@contentflurry/core";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { type LoadedTheme, loadTheme, Renderer } from "../src/index.ts";
 
@@ -49,7 +56,7 @@ describe("editorial theme", () => {
     const r = await renderer.render("/");
     expect(r.status).toBe(200);
     expect(r.html).toContain('class="lead-title"><a href="/blog/newest">Newest</a>');
-    expect(r.html).toContain('<p class="pill">Grace</p>');
+    expect(r.html).toContain('<p class="eyebrow">Grace</p>');
     expect(r.html).toContain('class="topic-name">Grace</span>');
     expect(r.html).not.toContain('class="topic-name">Everything');
     expect(r.html).toContain('href="/_theme/tokens.css"');
@@ -79,5 +86,43 @@ describe("editorial theme", () => {
     expect(r.html).toContain("In it");
     expect(r.html).not.toContain("Not in it");
     expect(r.html).toContain("1 article");
+  });
+
+  it("keeps older articles within reach, and gives ones without a picture bigger words", async () => {
+    for (let n = 1; n <= 12; n++)
+      publish("post", {
+        title: `Post ${n}`,
+        slug: `post-${n}`,
+        body: markdownToDoc("Words."),
+        publishedAt: new Date(Date.UTC(2026, 0, n)).toISOString(),
+      });
+    const { html = "" } = await renderer.render("/");
+    const [first, more] = html.split("Show more articles");
+    expect(first).toContain('href="/blog/post-3"');
+    expect(first).not.toContain('href="/blog/post-2"');
+    expect(more).toContain('href="/blog/post-1"');
+    expect(html.match(/card-words/g)).toHaveLength(11);
+  });
+
+  it("has readable colors in every set, light and dark", () => {
+    const palette = theme.options.colors;
+    if (palette?.type !== "palette") throw new Error("no palette");
+    for (const id of Object.keys(palette.choices)) {
+      const v = themeOptionVars(theme.options, { colors: id });
+      for (const set of ["--cf-color", "--dark"])
+        for (const [text, back] of [
+          ["text", "background"],
+          ["text", "surface"],
+          ["heading", "background"],
+          ["heading", "surface"],
+          ["accent", "background"],
+          ["accent", "surface"],
+          ["on-accent", "accent"],
+        ])
+          expect(
+            contrastRatio(String(v[`${set}-${text}`]), String(v[`${set}-${back}`])),
+            `${id}: ${set} ${text} on ${back}`,
+          ).toBeGreaterThanOrEqual(4.5);
+    }
   });
 });

@@ -1,7 +1,15 @@
 {
   "id": "editorial",
-  "version": "1.3.0",
+  "version": "2.0.0",
   "releases": [
+    {
+      "version": "2.0.0",
+      "changes": [
+        "A cleaner look: bigger pictures, calmer lists without boxes, and articles without a picture that no longer leave a gap.",
+        "Older articles are reachable from the home page with Show more articles.",
+        "Dark colors for visitors who prefer them, if you turn it on under Customize."
+      ]
+    },
     {
       "version": "1.3.0",
       "changes": ["The Related posts plugin can show under each post."]
@@ -35,7 +43,14 @@
             "--cf-color-on-accent": "#ffffff",
             "--cf-font-heading": "\"Source Serif 4\", Georgia, \"Times New Roman\", serif",
             "--cf-font-article": "\"Source Serif 4\", Georgia, \"Times New Roman\", serif",
-            "--cf-font-ui": "system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif"
+            "--cf-font-ui": "system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif",
+            "--dark-accent": "#8db7ff",
+            "--dark-heading": "#f1f3f7",
+            "--dark-text": "#d4d9e1",
+            "--dark-background": "#14171c",
+            "--dark-surface": "#1e232b",
+            "--dark-quote": "#8db7ff",
+            "--dark-on-accent": "#10151d"
           }
         },
         "meadow": {
@@ -50,7 +65,14 @@
             "--cf-color-on-accent": "#ffffff",
             "--cf-font-heading": "\"Source Serif 4\", Georgia, \"Times New Roman\", serif",
             "--cf-font-article": "Georgia, \"Times New Roman\", serif",
-            "--cf-font-ui": "system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif"
+            "--cf-font-ui": "system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif",
+            "--dark-accent": "#9fd0ae",
+            "--dark-heading": "#f1f4ee",
+            "--dark-text": "#d6dcd4",
+            "--dark-background": "#151a17",
+            "--dark-surface": "#1f2721",
+            "--dark-quote": "#dcb468",
+            "--dark-on-accent": "#111713"
           }
         },
         "night": {
@@ -65,11 +87,24 @@
             "--cf-color-on-accent": "#10151d",
             "--cf-font-heading": "system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif",
             "--cf-font-article": "\"Source Serif 4\", Georgia, \"Times New Roman\", serif",
-            "--cf-font-ui": "system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif"
+            "--cf-font-ui": "system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif",
+            "--dark-accent": "#8db7ff",
+            "--dark-heading": "#f1f3f7",
+            "--dark-text": "#d4d9e1",
+            "--dark-background": "#14171c",
+            "--dark-surface": "#1e232b",
+            "--dark-quote": "#8db7ff",
+            "--dark-on-accent": "#10151d"
           }
         }
       },
       "default": "classic"
+    },
+    "darkToo": {
+      "type": "boolean",
+      "label": "Switch to dark colors for visitors who prefer them",
+      "help": "Their phone or computer says which they like. Check that your logo shows on both.",
+      "default": false
     },
     "header": {
       "type": "choice",
@@ -117,7 +152,7 @@
     },
     "latestCount": {
       "type": "number",
-      "label": "How many latest articles to show",
+      "label": "Articles to show before \"Show more articles\"",
       "default": 9,
       "min": 3,
       "max": 24,

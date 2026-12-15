@@ -21,33 +21,28 @@ export function Article({ ctx, doc }: LayoutProps) {
   return (
     <article class="article">
       <header class="wrap narrow article-head">
-        <nav class="crumbs" aria-label="Breadcrumb">
-          <a href="/">Home</a>
-          {category ? (
-            <>
-              {" / "}
-              <a href={category.url ?? "#"}>{String(category.data.name)}</a>
-            </>
-          ) : null}
-        </nav>
-        {category ? <p class="eyebrow">{String(category.data.name)}</p> : null}
+        {category ? (
+          <p class="eyebrow">
+            <a href={category.url ?? "#"}>{String(category.data.name)}</a>
+          </p>
+        ) : null}
         <h1 class="article-title">{String(doc.data.title)}</h1>
         <Meta post={doc} />
       </header>
       {cover ? (
-        <figure class="wrap narrow article-cover">
+        <figure class="wrap article-cover">
           <img
             src={cover.url}
             alt={cover.alt}
             srcset={cover.srcset || undefined}
-            sizes={cover.srcset ? "(max-width: 48rem) 100vw, 48rem" : undefined}
+            sizes={cover.srcset ? "(max-width: 70rem) 100vw, 70rem" : undefined}
             width={cover.width ?? undefined}
             height={cover.height ?? undefined}
           />
         </figure>
       ) : null}
       {toc.length >= 3 ? (
-        <details class="wrap narrow toc" open>
+        <details class="wrap narrow toc">
           <summary>In this article</summary>
           <ol>
             {toc.map((h) => (
@@ -73,11 +68,11 @@ export function Article({ ctx, doc }: LayoutProps) {
       {/* A plugin can choose better ones; this is what shows without it. */}
       <Slot name="article.related">
         {related.length ? (
-          <section class="section section-tint">
-            <div class="wrap">
-              <h2 class="section-title">More in {String(category?.data.name)}</h2>
-              <CardGrid ctx={ctx} posts={related} counts={counts} />
-            </div>
+          <section class="wrap section" aria-labelledby="more-in">
+            <h2 class="section-title" id="more-in">
+              More in {String(category?.data.name)}
+            </h2>
+            <CardGrid ctx={ctx} posts={related} counts={counts} />
           </section>
         ) : null}
       </Slot>

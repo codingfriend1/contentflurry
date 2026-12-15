@@ -101,6 +101,7 @@ export function Shell({ ctx, title, description, children }: DocumentProps) {
       <body
         class={
           [
+            ctx.options.darkToo === true ? "opt-dark-too" : "",
             ctx.options.header === "centered" ? "opt-header-centered" : "",
             ctx.options.stickyHeader === false ? "opt-header-static" : "",
             ctx.options.showReadingTime === false ? "opt-no-reading-time" : "",
@@ -129,6 +130,12 @@ export function Shell({ ctx, title, description, children }: DocumentProps) {
                     <a href="/account">{ctx.member === "member" ? "Your account" : "Sign in"}</a>
                   </li>
                 ) : null}
+                {/* On phones, a link takes the place of the search box. */}
+                {ctx.static ? null : (
+                  <li class="search-link">
+                    <a href="/search">Search</a>
+                  </li>
+                )}
               </ul>
               {/* An exported site has no server to search with. */}
               {ctx.static ? null : (

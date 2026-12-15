@@ -106,6 +106,20 @@ Offer what suits your theme: Editorial offers three color sets so it always look
 
 Layouts read the values as `ctx.options.header` and `ctx.options.showReadingTime`. A value is always one the theme declared, or its default. Turning options into classes on `<body>` keeps most of them to a line of CSS. Fonts go in `theme/fonts/` as `.woff2` files.
 
+### Dark colors
+
+Editorial shows one way to offer them. Each color set in its `theme.json` also has a `--dark-…` version of every color. A switch, `darkToo`, adds a class to `<body>`, and `styles.css` swaps the colors in one place:
+
+```css
+@media (prefers-color-scheme: dark) {
+  .opt-dark-too { color-scheme: dark; --cf-color-text: var(--dark-text); }
+}
+```
+
+### Long lists
+
+Put older articles in a `<details>` with "Show more articles" as its `<summary>`, as Editorial's `components/Card.tsx` does. It needs no script, works in an exported site, and pictures with `loading="lazy"` wait until it's opened.
+
 ### Suggesting content types and plugins
 
 A theme can't add content types or install plugins. If it works best with them, say so under `recommends`, and the Theme page lists each one, marks what the site already has, and explains how to add the rest:

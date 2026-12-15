@@ -126,7 +126,7 @@ The site keeps as little personal data as it can while keeping the safeguards ab
 
 What people meet first, and what developers copy. It comes once plugins have events and scheduled jobs, since the plugins below show those.
 
-1. **A flagship theme.** A design good enough to sell, ready to use out of the box, for a blog, a small business or a portfolio. It shows what a theme can do: layouts, settings with live preview, light and dark, members' pages, and plugin parts in place. Its code is the example other theme makers copy: short, commented where a choice isn't obvious, fast, and fully accessible. Editorial and Starter are then redesigned to the same standard, or retired.
+1. **A flagship theme.** A design good enough to sell, ready to use out of the box, for a blog. *This is Editorial, redesigned (D-120).* It shows what a theme can do: layouts, settings with live preview, light and dark, members' pages, and plugin parts in place. Its code is the example other theme makers copy: short, commented where a choice isn't obvious, fast, and fully accessible. Starter is then brought to the same standard.
 2. **A core set of plugins, one for each kind.** Each is useful by itself and shows one way to build: adding something to every page, its own content with a form, reacting to events, work on a schedule, calling another service, and settings. Contact form and Newsletter are the first two. The plugin guide points to the one that matches what you're making.
 
 **Accept when:** someone new can pick the theme and have a site they'd show a customer within ten minutes, without code; both pass the accessibility and speed checks; and every kind of plugin in the guide has a finished one to copy, with tests.

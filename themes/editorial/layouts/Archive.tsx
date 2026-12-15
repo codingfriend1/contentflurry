@@ -1,5 +1,5 @@
 import type { LayoutProps } from "@contentflurry/theme-sdk";
-import { CardGrid } from "../components/Card.tsx";
+import { CardGrid, listStep } from "../components/Card.tsx";
 import { categoryCounts, latestPosts, textParts } from "../components/data.ts";
 import { NotFound } from "./Page.tsx";
 
@@ -15,9 +15,6 @@ export function Archive({ ctx, doc }: LayoutProps) {
     <>
       <section class="archive-head">
         <div class="wrap">
-          <nav class="crumbs" aria-label="Breadcrumb">
-            <a href="/">Home</a>
-          </nav>
           <h1>{String(doc.data.name)}</h1>
           {doc.data.description ? (
             <p class="archive-text">
@@ -37,7 +34,7 @@ export function Archive({ ctx, doc }: LayoutProps) {
       </section>
       <section class="section">
         <div class="wrap">
-          <CardGrid ctx={ctx} posts={posts} counts={categoryCounts(all)} />
+          <CardGrid ctx={ctx} posts={posts} counts={categoryCounts(all)} step={listStep(ctx)} />
         </div>
       </section>
     </>
