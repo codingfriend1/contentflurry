@@ -3561,11 +3561,12 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
               <label>Key ID <input name="accessKey" required maxlength="200" autocomplete="off" spellcheck="false" value="${a?.accessKey ?? ""}" /></label>
               <label>Secret key <input name="secretKey" type="password" ${a ? "" : "required"} maxlength="1000" autocomplete="new-password" aria-describedby="away-secret" /></label>
               <p class="muted" id="away-secret">${a ? "Leave it empty to keep the one you saved. " : ""}It's stored locked, and never shown again.</p>
-              <details ${a && !known ? "open" : ""}><summary>The region, if your provider gives one</summary>
+              <details ${a && !known ? "open" : ""}><summary>Region (most people can skip this)</summary>
+                <p class="muted">Leave it empty for Cloudflare R2, Backblaze B2 and Amazon S3: it's worked out from the address. Fill it in only if another provider tells you to.</p>
                 <label>Region <input name="region" maxlength="40" autocomplete="off" spellcheck="false" placeholder="Worked out from the address" value="${a && !known ? a.region : ""}" /></label></details>
             </div>
             <div class="card"><h2>Where to find these</h2>
-              <dl class="roles"><dt>Cloudflare R2</dt><dd>Under R2, make a bucket, then an API token with “Object Read &amp; Write” for that bucket. The address ends in r2.cloudflarestorage.com.</dd>
+              <dl class="roles"><dt>Cloudflare R2</dt><dd>Make a bucket; it's private unless you change that. Then, on the R2 Overview page, choose Manage next to API Tokens and make one with “Object Read &amp; Write” for that bucket. You're shown the Access Key ID, the Secret Access Key and the address, which ends in r2.cloudflarestorage.com.</dd>
                 <dt>Backblaze B2</dt><dd>The address is the “Endpoint” shown with your bucket, such as s3.us-west-004.backblazeb2.com. Make an application key for that bucket.</dd>
                 <dt>Amazon S3</dt><dd>The address is s3. then your region, such as s3.eu-west-1.amazonaws.com.</dd></dl>
               <p class="muted"><a href="https://contentflurry.com/guides/backups">Read the guide to backups</a></p></div>

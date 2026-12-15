@@ -23,10 +23,10 @@ Who can get in stays as it is now: people, passkeys, sessions, roles, groups, ke
 If the server is lost, the backups on it are lost too. Your site can send each backup to storage that you have an account with: Cloudflare R2, Backblaze B2, Amazon S3, or anything else that works like S3. It's off until you set it up, and the storage company may charge you for the space.
 
 1. With the storage company, make a bucket that isn't public, and a key that can read and write only in that bucket.
-   - **Cloudflare R2:** an API token with **Object Read & Write** for that bucket. The address ends in `r2.cloudflarestorage.com`.
+   - **Cloudflare R2:** new buckets are private already. On the R2 **Overview** page, not inside the bucket, choose **Manage** next to **API Tokens**, then make a token with **Object Read & Write** for that bucket. Save the Access Key ID, the Secret Access Key and the address, which ends in `r2.cloudflarestorage.com`. If you chose a jurisdiction for the bucket, use the address for that jurisdiction, such as the one with `.eu.` in it.
    - **Backblaze B2:** an application key for that bucket, not the master key. The address is the **Endpoint** shown with the bucket, such as `s3.us-west-004.backblazeb2.com`.
    - **Amazon S3:** the address is `s3.`, your region, then `.amazonaws.com`, such as `s3.eu-west-1.amazonaws.com`.
-2. Open **Site health → Backups → Set it up**, fill these in and choose **Save and try it**. Your site writes a small test file, reads it back and removes it.
+2. Open **Site health → Backups → Set it up**, fill these in and choose **Save and try it**. Leave the region empty for these three providers. Your site writes a small test file, reads it back and removes it.
 3. Choose **Show my recovery key**, save the key somewhere that isn't the server, such as your password manager, and paste it back to show that you have it.
 
 The first backup is sent right away, and then each new one. An image is sent only once. If something goes wrong, Home tells you, and your site tries again every hour. Daily backups are cleared out on the same schedule as on the server; ones you made yourself stay until you delete them in your storage.
