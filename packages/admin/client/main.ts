@@ -7,6 +7,7 @@ import { setupDesign } from "./design.ts";
 import { setupInstant } from "./instant.ts";
 import { setupMenus } from "./menu.ts";
 import { setupPalette } from "./palette.ts";
+import { setupPickers } from "./picker.ts";
 import { setupShortcuts } from "./shortcuts.ts";
 import { showDone } from "./toast.ts";
 
@@ -18,6 +19,7 @@ const ready = () => {
   setupShortcuts();
   setupMenus(document);
   setupDesign();
+  setupPickers();
   showDone();
 };
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", ready);

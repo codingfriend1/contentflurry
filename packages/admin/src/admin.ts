@@ -2754,7 +2754,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       case "reference": {
         const options = broker.query(me(), field.to, { drafts: true, limit: 500 });
         const chosen = new Set(Array.isArray(value) ? value : value ? [value] : []);
-        return html`<div class="field">${lbl}<select id="${id}" name="${name}" ${field.many ? "multiple" : ""}>
+        return html`<div class="field">${lbl}<select id="${id}" name="${name}" data-picker ${field.many ? "multiple" : ""}>
           ${field.many ? "" : html`<option value=""></option>`}
           ${options.map((o) => html`<option value="${o.id}" ${chosen.has(o.id) ? "selected" : ""}>${String(o.data.title ?? o.data.name ?? o.id)}</option>`)}
           </select>${help}</div>`;
