@@ -91,7 +91,19 @@ export function Shell({ ctx, title, description, children }: DocumentProps) {
         <link rel="stylesheet" href="/_theme/styles.css" />
         <link rel="stylesheet" href="/_theme/tokens.css" />
       </head>
-      <body>
+      {/* The owner's layout options (theme.json) become classes, so styles.css can follow them. */}
+      <body
+        class={
+          [
+            ctx.options.header === "centered" ? "opt-header-centered" : "",
+            ctx.options.stickyHeader === false ? "opt-header-static" : "",
+            ctx.options.showReadingTime === false ? "opt-no-reading-time" : "",
+            ctx.options.articleWidth === "wide" ? "opt-article-wide" : "",
+          ]
+            .filter(Boolean)
+            .join(" ") || undefined
+        }
+      >
         <a class="skip-link" href="#main">
           Skip to content
         </a>

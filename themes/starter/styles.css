@@ -71,3 +71,6 @@ blockquote { border-left: 3px solid var(--cf-color-border); margin-left: 0; padd
   text-decoration: none;
 }
 .cover { display: block; max-width: 100%; height: auto; margin: 1rem 0; }
+/* Options the owner picks in the admin (theme.json). */
+.opt-no-summaries .card .summary { display: none; }
+.opt-no-dates time { display: none; }

@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Broker, openDatabase, type Principal } from "@contentflurry/core";
+import { Broker, openDatabase, type Principal, parseThemeOptions } from "@contentflurry/core";
 import { Hono } from "hono";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createLoginLink, mountAdmin, ownerPrincipal } from "../src/index.ts";
@@ -59,6 +59,10 @@ beforeEach(async () => {
       }),
       css: () =>
         readFileSync(new URL("../../../themes/editorial/styles.css", import.meta.url), "utf8"),
+      options: () =>
+        parseThemeOptions(
+          readFileSync(new URL("../../../themes/editorial/theme.json", import.meta.url), "utf8"),
+        ),
     },
   });
   await signIn();
@@ -314,6 +318,21 @@ describe("admin", () => {
       "--cf-color-background: #fbfaf5;",
     );
     expect((await get("/admin/design/tokens.css?style=nope")).text).toBe("");
+  });
+
+  it("shows the theme's layout options and saves only declared values", async () => {
+    const page = (await get("/admin/new/design")).text;
+    expect(page).toContain('name="opt_header" value="split" checked');
+    expect(page).toContain('name="opt_showTopics" value="1" checked');
+    await post("/admin/save/design", {
+      style: "classic",
+      opt_header: "centered",
+      opt_showTopics: "0",
+      opt_bogus: "1",
+    });
+    const saved = broker.query(ownerPrincipal, "design", { drafts: true, limit: 1 })[0];
+    expect(saved?.data.options).toMatchObject({ header: "centered", showTopics: false });
+    expect(saved?.data.options).not.toHaveProperty("bogus");
   });
 
   it("edits the menu as rows and stores the same shape themes read", async () => {

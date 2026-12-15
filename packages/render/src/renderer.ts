@@ -1,7 +1,16 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, relative, sep } from "node:path";
-import type { Broker, Doc, Logger, Principal, QueryOptions } from "@contentflurry/core";
+import {
+  type Broker,
+  type Doc,
+  type Logger,
+  type Principal,
+  parseThemeOptions,
+  type QueryOptions,
+  resolveThemeOptions,
+  type ThemeOption,
+} from "@contentflurry/core";
 import { routeParams } from "@contentflurry/schema";
 import { compileModule } from "./compile.ts";
 import { runInSandbox, type SandboxLimits } from "./sandbox.ts";
@@ -28,6 +37,8 @@ export type SlotFiller = (slot: string) => Promise<{ html: string; tags: string[
 export interface LoadedTheme {
   modules: Record<string, string>;
   css: string;
+  /** Settings the theme offers the owner, from its theme.json. */
+  options: Record<string, ThemeOption>;
   /** Web fonts the theme ships in its `fonts/` folder, by file name. */
   fonts: Record<string, Buffer>;
 }
@@ -69,10 +80,11 @@ export function readThemeSources(dir: string): Record<string, string> {
 /** Whether a path may be part of a theme's source. Anything else is ignored or refused. */
 export function isThemeSource(path: string): boolean {
   return (
-    /^(?:[\w-]+\/)*[\w.-]+\.(?:tsx?|jsx?|css)$/.test(path) &&
+    /^(?:[\w-]+\/)*[\w.-]+\.(?:tsx?|jsx?|css|json)$/.test(path) &&
     !path.split("/").includes("..") &&
     !/\.test\./.test(path) &&
-    (!path.endsWith(".css") || path === "styles.css")
+    (!path.endsWith(".css") || path === "styles.css") &&
+    (!path.endsWith(".json") || path === "theme.json")
   );
 }
 
@@ -96,8 +108,10 @@ export function compileTheme(
 ): LoadedTheme {
   const modules: Record<string, string> = {};
   let css = "";
+  const options = parseThemeOptions(sources["theme.json"]);
   for (const [rel, text] of Object.entries(sources)) {
     if (!isThemeSource(rel)) continue;
+    if (rel === "theme.json") continue;
     if (rel === "styles.css") css = text;
     else modules[`theme:${rel}`] = compileModule(text, rel);
   }
@@ -107,7 +121,7 @@ export function compileTheme(
     "src/index.tsx",
   );
   modules["@contentflurry/theme-sdk"] = compileModule(readFileSync(sdkFile, "utf8"), "index.tsx");
-  return { modules, css, fonts };
+  return { modules, css, fonts, options };
 }
 
 /** Read and compile a theme folder. */
@@ -126,7 +140,7 @@ const call = (name, args) => {
   return r.value;
 };
 const ctx = Object.freeze({
-  path: input.path, locale: input.locale, now: input.now, site: input.site, search: input.search ?? undefined, static: input.static === true,
+  path: input.path, locale: input.locale, now: input.now, site: input.site, options: Object.freeze(input.options ?? {}), search: input.search ?? undefined, static: input.static === true,
   query: (type, options) => call("query", { type, options }),
   get: (id) => call("get", { id }),
   bySlug: (type, slug) => call("bySlug", { type, slug }),
@@ -213,6 +227,31 @@ export class Renderer {
 
   get css(): string {
     return this.theme.css;
+  }
+
+  /** The settings the live theme offers the owner. */
+  get options(): Record<string, ThemeOption> {
+    return this.theme.options;
+  }
+
+  /** A page with design settings that aren't saved, for the admin's live preview. Never cached. */
+  async renderWithDesign(path: string, data: Record<string, unknown>): Promise<RenderResult> {
+    const stand = {
+      id: "preview:design",
+      type: "design",
+      locale: this.broker.defaultLocale,
+      data,
+    } as unknown as Doc;
+    try {
+      return await this.renderUncached(path, this.broker.defaultLocale, stand, this.theme);
+    } catch (err) {
+      return {
+        status: 500,
+        html: errorPage,
+        tags: [],
+        error: err instanceof Error ? err.message : String(err),
+      };
+    }
   }
 
   font(name: string): Buffer | undefined {
@@ -397,6 +436,12 @@ export class Renderer {
     const draft = (d: Doc) => (preview && d.id === preview.id ? preview : d);
     const published = this.broker.query(renderPrincipal, "site", { limit: 1, locale })[0];
     const site = preview?.type === "site" ? preview : published && draft(published);
+    tags.add("type:design");
+    const design =
+      preview?.type === "design"
+        ? preview
+        : this.broker.query(renderPrincipal, "design", { limit: 1 })[0];
+    const options = resolveThemeOptions(theme.options, design?.data.options);
     const host = (name: string, args: unknown): unknown => {
       const a = (args ?? {}) as {
         type?: string;
@@ -455,6 +500,7 @@ export class Renderer {
         doc,
         search,
         site: site ? toData(site).data : {},
+        options,
         now: this.clock().toISOString(),
         static: this.staticSite,
       },

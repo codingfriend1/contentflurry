@@ -221,7 +221,12 @@ export async function createSite(
     pluginErrors,
     pluginHasFolder: (name) => pluginVersions.hasFolder(name),
     themes,
-    site: { render: (path) => renderer.render(path), css: () => renderer.css },
+    site: {
+      render: (path) => renderer.render(path),
+      css: () => renderer.css,
+      options: () => renderer.options,
+      renderWithDesign: (path, data) => renderer.renderWithDesign(path, data),
+    },
     publicUrl,
   });
   // Plugin routes: forms on the site post here. Only same-site posts, small bodies and a few a minute

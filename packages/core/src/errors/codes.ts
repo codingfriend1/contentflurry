@@ -125,7 +125,7 @@ export const errorCodes = {
   },
   "CF-THM001": {
     message: "“{path}” can't be part of a theme.",
-    fix: "Use .tsx, .ts, .jsx or .js files in the theme folder or its subfolders, plus one styles.css.",
+    fix: "Use .tsx, .ts, .jsx or .js files in the theme folder or its subfolders, plus one styles.css and one theme.json.",
   },
   "CF-THM002": {
     message: "The theme is too large: {detail}.",

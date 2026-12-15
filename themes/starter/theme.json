@@ -1,0 +1,14 @@
+{
+  "options": {
+    "showSummaries": {
+      "type": "boolean",
+      "label": "Show a summary under each post in lists",
+      "default": true
+    },
+    "showDates": {
+      "type": "boolean",
+      "label": "Show dates",
+      "default": true
+    }
+  }
+}

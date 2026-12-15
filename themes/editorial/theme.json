@@ -1,0 +1,31 @@
+{
+  "options": {
+    "header": {
+      "type": "choice",
+      "label": "Header",
+      "choices": { "split": "Name left, menu right", "centered": "Centered" },
+      "default": "split"
+    },
+    "stickyHeader": {
+      "type": "boolean",
+      "label": "Keep the header at the top while scrolling",
+      "default": true
+    },
+    "showTopics": {
+      "type": "boolean",
+      "label": "Show topics on the home page",
+      "default": true
+    },
+    "showReadingTime": {
+      "type": "boolean",
+      "label": "Show reading time",
+      "default": true
+    },
+    "articleWidth": {
+      "type": "choice",
+      "label": "Article width",
+      "choices": { "narrow": "Narrow", "wide": "Wide" },
+      "default": "narrow"
+    }
+  }
+}
