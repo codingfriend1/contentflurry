@@ -14,6 +14,7 @@ import {
   docToMarkdown,
   type EraseChoice,
   isContentFlurryError,
+  keepErrorDays,
   type Media,
   makeMediaSizes,
   markdownToDoc,
@@ -351,6 +352,15 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           href: "/admin/activity",
           blurb: "Everything people, Claude and plugins changed.",
         },
+        ...(broker.hasErrors(me())
+          ? [
+              {
+                label: "Errors",
+                href: "/admin/errors",
+                blurb: "What went wrong on the server. Only you can see this.",
+              },
+            ]
+          : []),
         {
           label: "Backups",
           href: "/admin/backups",
@@ -687,6 +697,12 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         `The last ${broker.versionLimit} of each page or post, plus the live one and the draft`,
       ],
       ["Waiting for review", String(broker.needsReview(p, 1).total)],
+      ...((): [string, string][] => {
+        if (!broker.hasErrors(p)) return [];
+        const since = new Date(now() - 86_400_000).toISOString();
+        const recent = (broker.errors(p) ?? []).filter((e) => e.last >= since).length;
+        return [["Errors in the last 24 hours", recent ? String(recent) : "None"]];
+      })(),
       ["Node.js", process.version],
     ];
     return html`<section class="card"><h2>At a glance</h2><dl class="facts">${rows.map(([k, v]) => html`<dt>${k}</dt><dd>${v}</dd>`)}</dl></section>`;
@@ -2059,6 +2075,61 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           : action.startsWith("request.")
             ? ["Refused", "failed"]
             : ["Change", ""];
+
+  // For the owner only: the broker refuses everyone else, admins included.
+  app.get("/admin/errors", (c) => {
+    try {
+      const all = broker.errors(me());
+      if (!all) return c.notFound();
+      const search = (c.req.query("q") ?? "").trim().slice(0, 200);
+      const q = search.toLowerCase();
+      const found = all.filter(
+        (e) =>
+          !q ||
+          [e.what, e.error, e.where ?? "", e.plugin ?? "", ...e.references].some((t) =>
+            t.toLowerCase().includes(q),
+          ),
+      );
+      return page(
+        c,
+        "Errors",
+        html`<div class="page-head"><div><h1>Errors</h1>
+            <p class="lede">What went wrong on the server. Only you can see this. Errors are kept for ${keepErrorDays} days after they last happened, up to 100 different ones, and aren't in backups.</p></div>
+            ${all.length ? button(c, "/admin/errors/clear", "Clear all", "", "Clear every error in this list? The server log keeps its own copy.") : ""}</div>
+          ${
+            all.length
+              ? html`<form method="get" class="toolbar" role="search">
+                <label class="search">${icon("Search")}<span class="visually-hidden">Search</span><input type="search" name="q" value="${search}" placeholder="Search, or paste a reference" aria-label="Search errors, or paste a reference" /></label>
+                <button>Search</button>${search ? html`<a class="button quiet" href="/admin/errors">Show all</a>` : ""}
+              </form>`
+              : ""
+          }
+          ${
+            found.length
+              ? found.map(
+                  (e) => html`<section class="card error-entry">
+                    <h2>${e.what}</h2>
+                    <p class="error-text">${e.error || "No message"}</p>
+                    <p class="muted">${e.count === 1 ? `Happened once, ${when(e.last)}` : `Happened ${e.count} times, last ${when(e.last)}, first ${when(e.first)}`}${e.where ? html` · <code>${e.where}</code>` : ""}${e.plugin ? ` · Plugin ${e.plugin}` : ""}</p>
+                    ${e.references.length ? html`<p class="muted">${e.references.length === 1 ? "Reference" : "Latest references"} ${e.references.slice(0, q ? 20 : 3).join(", ")}</p>` : ""}
+                    ${e.stack ? html`<details ${found.length === 1 ? "open" : ""}><summary>Technical details</summary><pre tabindex="0">${e.stack}</pre></details>` : ""}
+                  </section>`,
+                )
+              : html`<section class="card empty"><p><strong>${search ? "Nothing matches." : "No errors."}</strong></p><p class="muted">${search ? "It may have been cleared, or be older than the list goes back. The server log may still have it." : "If something goes wrong, you'll find it here."}</p></section>`
+          }`,
+      );
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+  app.post("/admin/errors/clear", (c) => {
+    try {
+      broker.clearErrors(me());
+      return c.redirect("/admin/errors?done=errors-cleared");
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
 
   app.get("/admin/activity", (c) => {
     const { query, filter } = activityFilter(c);

@@ -18,10 +18,12 @@ const secretKey =
   /pass(word|phrase)?|secret|token|cookie|authori[sz]ation|api[-_]?key|session|credential|private[-_]?key|signature|^sig$|otp|recovery/i;
 // Secrets and personal data that can turn up inside ordinary text, such as an error message.
 const patterns: [RegExp, string][] = [
-  [/\b[\w.+-]+@[\w-]+(\.[\w-]+)+\b/g, "[email]"],
+  // Ends in letters, so a package version in a stack trace (hono@4.1.2) isn't taken for one.
+  [/\b[\w.+-]+@[\w-]+(\.[\w-]+)*\.(?:xn--[\w-]+|[a-z]{2,})\b/gi, "[email]"],
   [/\bBearer\s+[\w.~+/=-]+/gi, "Bearer [hidden]"],
   [/\beyJ[\w-]+\.[\w-]+\.[\w-]+/g, "[hidden]"],
   [/([?&;](?:token|n|sig|signature|key|secret|code|password)=)[^&\s"']+/gi, "$1[hidden]"],
+  [/\b((?:token|secret|password|passphrase|api[-_]?key)=)[^&\s"']+/gi, "$1[hidden]"],
   [/\b(?:sk|pk|rk|ghp|gho|github_pat|xox[abp])[-_][\w-]{16,}/g, "[hidden]"],
   [/\b[a-f0-9]{40,}\b/gi, "[hidden]"],
 ];

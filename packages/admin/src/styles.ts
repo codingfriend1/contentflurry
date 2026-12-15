@@ -260,6 +260,10 @@ pre { overflow:auto; max-height:70vh; padding:.75rem; background:var(--line); bo
 .stat.wide strong { font-size:1.2rem; padding:.25rem 0 .2rem; }
 @media (max-width: 50rem) { .stats { grid-template-columns:1fr 1fr; gap:.7rem; } .stat strong { font-size:1.4rem; } .stat.wide { grid-column:1 / -1; } .stat.wide strong { font-size:1.15rem; } }
 .attention li { align-items:center; flex-wrap:nowrap; } .attention li > div { flex:1; }
+.error-entry h2 { margin-bottom:.25rem; }
+.error-entry .error-text { font-weight:500; overflow-wrap:anywhere; }
+.error-entry code { overflow-wrap:anywhere; }
+.error-entry pre { max-height:24rem; margin:.6rem 0 0; padding:.8rem; overflow:auto; border:1px solid var(--line); border-radius:8px; background:var(--soft); font-size:.8rem; line-height:1.55; }
 .facts { display:grid; grid-template-columns:max-content 1fr; gap:.35rem 1rem; margin:0; }
 .facts dt { font-weight:600; }
 .facts dd { margin:0; }

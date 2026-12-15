@@ -33,7 +33,7 @@ export async function exportSite(
     throw new ContentFlurryError("CF-CLI002", { url: publicUrl });
   }
   const base = new URL(publicUrl).origin;
-  const site = await createSite(siteDir, env, log, { staticSite: true });
+  const site = await createSite(siteDir, env, log, { staticSite: true, noErrorLog: true });
   const out = resolve(outDir);
   rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });

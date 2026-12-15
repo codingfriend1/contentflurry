@@ -8,11 +8,14 @@ import {
   checkToken,
   designCss,
   type Env,
+  ErrorLog,
   ensureSecret,
   errorFields,
   fillMediaSizes,
   imageWorker,
   isContentFlurryError,
+  keepCrashes,
+  keepErrors,
   type Logger,
   loadConfig,
   openDatabase,
@@ -104,6 +107,8 @@ export interface SiteOptions {
   staticSite?: boolean;
   /** Skip the automatic daily backup (for short-lived sites such as demo sandboxes). */
   noBackups?: boolean;
+  /** Keep no list of errors for the owner (for demo sandboxes, where anyone is the owner). */
+  noErrorLog?: boolean;
   /**
    * Show the full error in the browser, to someone on this computer (see `mayShowDetails`). Only
    * `contentflurry dev` turns it on.
@@ -114,12 +119,16 @@ export interface SiteOptions {
 export async function createSite(
   siteDir: string,
   env: Env,
-  log: Logger,
+  serverLog: Logger,
   options: SiteOptions = {},
 ): Promise<Site> {
   const config = await loadConfig(siteDir);
   const dataDir = resolve(siteDir, env.dataDir);
   mkdirSync(dataDir, { recursive: true });
+  // Everything logged as an error is also kept for the owner's Errors page.
+  const errors = options.noErrorLog ? undefined : new ErrorLog(join(dataDir, "errors.json"));
+  const log = errors ? keepErrors(serverLog, errors) : serverLog;
+  const stopWatching = errors && keepCrashes(errors);
   // A plugin that won't load is reported and skipped; the site still starts (invariant 8).
   const loaded: LoadedPlugin[] = [];
   const pluginErrors: string[] = [];
@@ -142,6 +151,7 @@ export async function createSite(
     keepVersions: config.site.keepVersions,
     keepActivityDays: config.site.keepActivityDays,
     onActivity: logActivity(log),
+    ...(errors ? { errorLog: errors } : {}),
   });
   const pruned = broker.pruneAllVersions();
   if (pruned) log.info("Removed old versions", { count: pruned, keep: config.site.keepVersions });
@@ -476,6 +486,8 @@ export async function createSite(
 
   const close = () => {
     clearInterval(publishTimer);
+    stopWatching?.();
+    errors?.flush();
     clearInterval(tidyTimer);
     if (backupTimer) clearInterval(backupTimer);
     db.close();

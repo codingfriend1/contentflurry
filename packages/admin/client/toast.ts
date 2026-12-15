@@ -16,6 +16,7 @@ const messages: Record<string, string> = {
   role: "Role changed",
   removed: "Removed",
   backup: "Backup made",
+  "errors-cleared": "Errors cleared",
   theme: "Theme switched",
   "person-erased": "Their data was erased",
   erased: "Theme settings erased",

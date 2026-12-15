@@ -86,6 +86,13 @@ export {
   statusOf,
   toProblem,
 } from "./errors/problem.ts";
+export {
+  type ErrorEntry,
+  ErrorLog,
+  keepCrashes,
+  keepErrorDays,
+  keepErrors,
+} from "./log/error-log.ts";
 export { errorFields, logCrashes, publicMessage } from "./log/errors.ts";
 export type { LogFormat, Logger, LogLevel, LogRecord, LogSink } from "./log/logger.ts";
 export { createLogger, formatPretty, logFormatFor, redact, redactText } from "./log/logger.ts";
