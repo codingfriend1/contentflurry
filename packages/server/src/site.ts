@@ -21,6 +21,7 @@ import {
 import { type LoadedPlugin, loadPlugin, PluginHost, pluginTypes } from "@contentflurry/plugins";
 import { originMarker, Renderer, rssFeed, sitemap } from "@contentflurry/render";
 import { type Context, Hono } from "hono";
+import { logActivity, logRequests } from "./access-log.ts";
 import { handleErrors, sendProblem } from "./errors.ts";
 import { SitePlugins } from "./plugin-versions.ts";
 import { SiteThemes } from "./themes.ts";
@@ -132,6 +133,7 @@ export async function createSite(
     backupDir: join(dataDir, "backups"),
     keepVersions: config.site.keepVersions,
     keepActivityDays: config.site.keepActivityDays,
+    onActivity: logActivity(log),
   });
   const pruned = broker.pruneAllVersions();
   if (pruned) log.info("Removed old versions", { count: pruned, keep: config.site.keepVersions });
@@ -181,6 +183,7 @@ export async function createSite(
 
   const secret = ensureSecret(dataDir, env.secret);
   const app = new Hono();
+  logRequests(app, log);
   handleErrors(app, log);
   // Preview mode: a draft shown in place of its published version. Links inside the page keep
   // you in preview, so a draft menu or site setting can be tried on any page of the site.

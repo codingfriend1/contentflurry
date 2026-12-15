@@ -73,7 +73,9 @@ export function handleErrors(app: Hono, log: Logger): void {
     if (isContentFlurryError(err)) return sendProblem(c, toProblem(err));
     const reference = newReference();
     log.error("Unexpected error", {
+      event: "http.error",
       reference,
+      requestId: c.get("requestId" as never),
       method: c.req.method,
       path: new URL(c.req.url).pathname,
       error: err instanceof Error ? err.message : String(err),

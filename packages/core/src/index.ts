@@ -82,8 +82,8 @@ export {
   statusOf,
   toProblem,
 } from "./errors/problem.ts";
-export type { Logger, LogLevel, LogSink } from "./log/logger.ts";
-export { createLogger, redact, redactText } from "./log/logger.ts";
+export type { LogFormat, Logger, LogLevel, LogRecord, LogSink } from "./log/logger.ts";
+export { createLogger, formatPretty, logFormatFor, redact, redactText } from "./log/logger.ts";
 export { fillMediaSizes, imageWorker, makeMediaSizes } from "./media/fill.ts";
 export { canResize, imageWidths, makeSizes, sizedName } from "./media/sizes.ts";
 export { shortIp } from "./security/short-ip.ts";

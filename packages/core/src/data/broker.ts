@@ -226,6 +226,7 @@ export class Broker {
   private readonly keepVersions: number;
   /** How many days of activity are kept. */
   readonly keepActivityDays: number;
+  private readonly onActivity: ((entry: ActivityEntry) => void) | undefined;
   private readonly backupDir: string | undefined;
   private readonly clock: () => Date;
   private readonly validators = new Map<string, { full: z.ZodObject; draft: z.ZodObject }>();
@@ -246,6 +247,11 @@ export class Broker {
     keepVersions?: number;
     /** How many days of activity (sign-ins, refused requests, changes) to keep. */
     keepActivityDays?: number;
+    /**
+     * Told about every activity entry once it's saved, so the server log carries the same trail as
+     * the Activity page (for log collectors and auditors).
+     */
+    onActivity?: (entry: ActivityEntry) => void;
     /** Where backups are kept. Without it, backups aren't available. */
     backupDir?: string;
     clock?: () => Date;
@@ -253,6 +259,7 @@ export class Broker {
     this.backupDir = options.backupDir;
     this.keepVersions = Math.max(2, options.keepVersions ?? 30);
     this.keepActivityDays = Math.max(7, options.keepActivityDays ?? 90);
+    this.onActivity = options.onActivity;
     this.privateTypes = new Set(options.privateTypes ?? []);
     this.db = options.db;
     this.mediaDir = options.mediaDir;
@@ -1191,17 +1198,18 @@ export class Broker {
    * request sent is stored, and the address is shortened so it isn't personal data on its own.
    */
   recordSecurity(event: { action: string; summary: string; principalId?: string; target?: string; ip?: string }): void {
+    const entry: ActivityEntry = {
+      at: this.now(),
+      principalId: event.principalId ?? "system:signin",
+      action: event.action,
+      target: (event.target ?? "").slice(0, 200),
+      summary: event.summary.slice(0, 200),
+      ip: event.ip ? shortIp(event.ip) : null,
+    };
     this.db
       .prepare("INSERT INTO audit_log (id, at, principal_id, action, target, summary, ip) VALUES (?, ?, ?, ?, ?, ?, ?)")
-      .run(
-        uuidv7(),
-        this.now(),
-        event.principalId ?? "system:signin",
-        event.action,
-        (event.target ?? "").slice(0, 200),
-        event.summary.slice(0, 200),
-        event.ip ? shortIp(event.ip) : null,
-      );
+      .run(uuidv7(), entry.at, entry.principalId, entry.action, entry.target, entry.summary, entry.ip);
+    this.announce(entry);
   }
 
   /** Remove activity older than the site keeps it. Returns how many entries went. */
@@ -2028,17 +2036,40 @@ export class Broker {
   }
 
   private audit(p: Principal, action: string, target: string, summary: string): void {
+    const at = this.now();
     this.db
       .prepare("INSERT INTO audit_log (id, at, principal_id, action, target, summary) VALUES (?, ?, ?, ?, ?, ?)")
-      .run(uuidv7(), this.now(), p.id, action, target, summary);
+      .run(uuidv7(), at, p.id, action, target, summary);
+    this.announce({ at, principalId: p.id, action, target, summary, ip: null });
+  }
+
+  // Entries written inside a transaction are announced only once it commits, so the log never
+  // shows a change that was rolled back.
+  private pendingActivity: ActivityEntry[] | null = null;
+  private announce(entry: ActivityEntry): void {
+    if (!this.onActivity) return;
+    if (this.pendingActivity) this.pendingActivity.push(entry);
+    else this.safeAnnounce(entry);
+  }
+  private safeAnnounce(entry: ActivityEntry): void {
+    try {
+      this.onActivity?.(entry);
+    } catch {
+      // Logging must never stop a save.
+    }
   }
 
   private tx(fn: () => void): void {
     this.db.exec("BEGIN IMMEDIATE");
+    this.pendingActivity = [];
     try {
       fn();
       this.db.exec("COMMIT");
+      const done = this.pendingActivity;
+      this.pendingActivity = null;
+      for (const entry of done) this.safeAnnounce(entry);
     } catch (err) {
+      this.pendingActivity = null;
       this.db.exec("ROLLBACK");
       throw err;
     }
