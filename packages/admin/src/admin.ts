@@ -1274,7 +1274,13 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
             autosave: true,
           })
         : broker.createDraft(me(), type, data, { message: autosaveMessage });
-      return json(c, { id: doc.id, versionId: doc.versionId, edit: `/admin/edit/${doc.id}` });
+      return json(c, {
+        id: doc.id,
+        versionId: doc.versionId,
+        edit: `/admin/edit/${doc.id}`,
+        status: doc.status,
+        statusLabel: statusLabel(doc.status),
+      });
     } catch (err) {
       if (!isContentFlurryError(err)) throw err;
       return problem(c, toProblem(err));
@@ -2998,7 +3004,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         <nav class="writer-tabs" aria-label="Edit sections">
           <label for="tab-write">Write</label>
           <label for="tab-details">Details</label>
-          <label for="tab-publish">Publish${schedule ? html` <span class="badge scheduled">Scheduled</span>` : doc ? html` <span class="badge ${doc.status}">${statusLabel(doc.status)}</span>` : ""}</label>
+          <label for="tab-publish">Publish${schedule ? html` <span class="badge scheduled">Scheduled</span>` : doc ? html` <span class="badge ${doc.status}" data-doc-status>${statusLabel(doc.status)}</span>` : ""}</label>
         </nav>
         <span class="writer-actions">
           <span class="autosave-status muted" data-autosave="/admin/autosave/${type}" role="status" aria-live="polite"></span>
@@ -3415,7 +3421,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           </select>${help}</div>`;
       }
       case "datetime":
-        return html`<div class="field">${lbl}<input type="datetime-local" id="${id}" name="${name}" value="${typeof value === "string" ? value.slice(0, 16) : ""}" />${help}</div>`;
+        return html`<div class="field">${lbl}<input type="datetime-local" id="${id}" name="${name}" value="${typeof value === "string" ? value.slice(0, 16) : ""}" /><input type="hidden" name="${name}__was" value="${typeof value === "string" ? value : ""}" />${help}</div>`;
       case "number":
         return html`<div class="field">${lbl}<input type="number" id="${id}" name="${name}" value="${value ?? ""}" ${req} />${help}</div>`;
       case "media":
@@ -3463,9 +3469,16 @@ function readFields(def: TypeDef, body: Record<string, string | string[] | File>
       case "number":
         data[name] = str ? Number(str) : null;
         break;
-      case "datetime":
+      case "datetime": {
+        // The box shows minutes only; an untouched date keeps its seconds.
+        const was = body[`${name}__was`];
+        if (str && typeof was === "string" && was.slice(0, 16) === str) {
+          data[name] = was;
+          break;
+        }
         data[name] = str ? new Date(`${str}:00.000Z`).toISOString() : null;
         break;
+      }
       case "reference":
         data[name] = field.many
           ? ([] as unknown[])

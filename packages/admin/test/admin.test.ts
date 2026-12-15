@@ -876,6 +876,39 @@ describe("admin stylesheet", () => {
   });
 });
 
+describe("autosave on an imported post", () => {
+  it("changing it and changing it back shows it as live again, keeping the date's seconds", async () => {
+    const at = "2020-03-04T05:06:07.000Z";
+    const d = broker.createDraft(ownerPrincipal, "post", {
+      title: "Old",
+      slug: "old-post",
+      publishedAt: at,
+    });
+    const live = broker.publish(ownerPrincipal, d.id);
+    expect((await get(`/admin/edit/${d.id}`)).text).toContain(
+      `name="publishedAt__was" value="${at}"`,
+    );
+    const save = async (title: string, version: string) =>
+      (await (
+        await post("/admin/autosave/post", {
+          _id: d.id,
+          _version: version,
+          title,
+          slug: "old-post",
+          publishedAt: at.slice(0, 16),
+          publishedAt__was: at,
+        })
+      ).json()) as { versionId: string; status: string };
+    const changed = await save("Older", live.versionId);
+    expect(changed.status).toBe("published_with_changes");
+    expect(broker.get(ownerPrincipal, d.id, { draft: true }).data.publishedAt).toBe(at);
+    expect(await save("Old", changed.versionId)).toMatchObject({
+      status: "published",
+      versionId: live.versionId,
+    });
+  });
+});
+
 describe("privacy page", () => {
   it("shows what is kept with the site's own lifetimes filled in", async () => {
     const { text } = await get("/admin/privacy");
