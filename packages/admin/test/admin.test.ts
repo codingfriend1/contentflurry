@@ -1002,12 +1002,39 @@ describe("sharing", () => {
     expect((await asFinn("/admin/content/post")).text).not.toContain("Together");
     expect((await asFinn("/admin/new/post")).status).toBe(200);
 
-    expect((await get(`/admin/edit/${doc.id}`)).text).toContain("can see it, edit it");
-    await post(`/admin/share/${doc.id}`, { _share: finn.principal.id });
+    expect((await get(`/admin/edit/${doc.id}`)).text).toContain("Finn (can see, edit)");
+    // The field is on every content type, before the first save too.
+    for (const type of ["page", "category", "tag", "person", "navigation"])
+      expect((await get(`/admin/new/${type}`)).text, type).toContain("Shared with");
+    const save = (fields: Record<string, string | string[]>) =>
+      post("/admin/save/post", {
+        _id: doc.id,
+        _version: broker.get(ownerPrincipal, doc.id, { draft: true }).versionId,
+        title: "Together",
+        slug: "together",
+        ...fields,
+      });
+    const id = finn.principal.id;
+    await save({ _share: id, _share_was: "" });
     expect((await asFinn("/admin/content/post")).text).toContain("Together");
     const page = await asFinn(`/admin/edit/${doc.id}`);
     expect(page.status).toBe(200);
-    expect(page.text).not.toContain("Save sharing");
+    expect(page.text).not.toContain("Shared with");
+
+    // Saving without touching the field changes nothing; a page opened earlier can't undo a removal.
+    await save({});
+    expect(broker.sharing(ownerPrincipal, { id: doc.id })?.[0]?.shared).toBe(true);
+    await save({ _share: [], _share_was: id });
+    expect(broker.sharing(ownerPrincipal, { id: doc.id })?.[0]?.shared).toBe(false);
+    await save({ _share: id, _share_was: id });
+    expect(broker.sharing(ownerPrincipal, { id: doc.id })?.[0]?.shared).toBe(false);
+
+    // A new item can be shared as it's made, and content versions never hold who it's shared with.
+    await post("/admin/save/page", { title: "Fresh", slug: "fresh", _share: id, _share_was: "" });
+    const fresh = broker.bySlug(ownerPrincipal, "page", "fresh");
+    expect(fresh).toBeNull();
+    const page2 = broker.browse(ownerPrincipal, "page", { search: "Fresh" }).docs[0];
+    expect(JSON.stringify(page2?.data)).not.toContain(id);
   });
 });
 

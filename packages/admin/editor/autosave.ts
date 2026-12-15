@@ -61,6 +61,9 @@ if (status && form) {
         if (body.edit) history.replaceState(null, "", body.edit);
       }
       if (versionField) versionField.value = body.versionId;
+      // Who it was shared with as of this save, so the next one sends only new changes.
+      const sharedWas = form.querySelector<HTMLInputElement>('input[name="_share_was"]');
+      if (sharedWas) sharedWas.value = data.getAll("_share").join(",");
       const badge = document.querySelector<HTMLElement>("[data-doc-status]");
       if (badge && body.status) {
         badge.className = `badge ${body.status}`;
@@ -86,10 +89,10 @@ if (status && form) {
       });
     }, 3000);
   };
-  // Names starting with _ are the form's own (the open tab, who it's shared with), not content.
+  // Other names starting with _ are the form's own, such as the open tab.
   const edited = (event: Event) => {
     const name = (event.target as HTMLInputElement).name;
-    if (!name?.startsWith("_") && name !== "publish_at") schedule();
+    if ((name === "_share" || !name?.startsWith("_")) && name !== "publish_at") schedule();
   };
   form.addEventListener("input", edited);
   form.addEventListener("change", edited);
@@ -99,12 +102,12 @@ if (status && form) {
   form.addEventListener("submit", (event) => {
     clearTimeout(timer);
     const submitter = (event as SubmitEvent).submitter;
-    // Sharing and scheduling don't save the page, so the last few seconds of typing go first. If
+    // Scheduling doesn't save the page, so the last few seconds of typing go first. If
     // they can't be saved, stay here: the status says why.
     if (
       dirty &&
       !stopped &&
-      /\/admin\/(share|schedule)\//.test(submitter?.getAttribute("formaction") ?? "")
+      /\/admin\/schedule\//.test(submitter?.getAttribute("formaction") ?? "")
     ) {
       event.preventDefault();
       const before = savedAt;

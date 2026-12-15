@@ -1987,11 +1987,16 @@ export class Broker {
   /**
    * Who an item can be shared with, and whether it is. Someone can be given an item when their role
    * says "Shared with them" for its type; `can` lists what that lets them do. Anyone it's already
-   * shared with is listed even if their role no longer allows it, so it can be undone.
+   * shared with is listed even if their role no longer allows it, so it can be undone. Give a type
+   * for an item that isn't saved yet. `null` when `p` can't share it.
    */
-  sharing(p: Principal, id: string): { id: string; name: string; shared: boolean; can: string[] }[] {
-    const row = this.row(id);
-    this.requireSharing(p, row);
+  sharing(
+    p: Principal,
+    item: { id: string } | { type: string },
+  ): { id: string; name: string; shared: boolean; can: string[] }[] | null {
+    const id = "id" in item ? item.id : "";
+    const row = "id" in item ? this.row(item.id) : { type: item.type, created_by: p.id };
+    if (!this.mayShare(p, row)) return null;
     const shared = new Set(
       (this.db.prepare("SELECT principal_id FROM shares WHERE document_id = ?").all(id) as { principal_id: string }[]).map(
         (r) => r.principal_id,
@@ -2014,9 +2019,15 @@ export class Broker {
 
   /** Share an item with exactly these people. Their roles decide what they can do with it. */
   share(p: Principal, id: string, people: readonly string[]): void {
-    const options = this.sharing(p, id);
-    const wanted = new Set(people);
     const row = this.row(id);
+    const options = this.sharing(p, { id });
+    if (!options)
+      throw new ContentFlurryError("CF-AUTH001", {
+        principal: p.name,
+        action: `share this ${row.type}`,
+        permission: `content:write:${row.type}`,
+      });
+    const wanted = new Set(people);
     this.tx(() => {
       let changed = false;
       for (const person of options) {
@@ -2041,11 +2052,12 @@ export class Broker {
   }
 
   /** Sharing is for people, and for whoever the item belongs to: a share can't be passed on. */
-  private requireSharing(p: Principal, row: { type: string; created_by: string }): void {
-    const wanted = `content:write:${row.type}`;
-    this.require(p, wanted, `share this ${row.type}`, { created_by: row.created_by });
-    if (p.kind !== "user" || this.types[row.type]?.kind === "singleton")
-      throw new ContentFlurryError("CF-AUTH001", { principal: p.name, action: `share this ${row.type}`, permission: wanted });
+  private mayShare(p: Principal, row: { type: string; created_by: string }): boolean {
+    return (
+      p.kind === "user" &&
+      this.roleTypes().includes(row.type) &&
+      this.holds(p, `content:write:${row.type}`, { created_by: row.created_by })
+    );
   }
 
   /**

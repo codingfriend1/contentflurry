@@ -65,7 +65,7 @@ describe("custom roles", () => {
     expect(titles(sam)).toBe("Sam's");
     expect(() => broker.get(sam, mine.id, { draft: true })).toThrow(denied);
 
-    expect(broker.sharing(owner, mine.id)).toEqual([
+    expect(broker.sharing(owner, { id: mine.id })).toEqual([
       { id: sam.id, name: "Sam", shared: false, can: ["readDrafts", "write"] },
     ]);
     broker.share(owner, mine.id, [sam.id]);
@@ -83,6 +83,9 @@ describe("custom roles", () => {
     expect(() => broker.trash(sam, mine.id)).toThrow(denied);
     expect(() => broker.share(sam, mine.id, [])).toThrow(denied);
 
+    expect(broker.sharing(sam, { id: mine.id })).toBeNull();
+    expect(broker.sharing(owner, { type: "page" })).toEqual([]);
+    expect(broker.sharing(owner, { type: "site" })).toBeNull();
     broker.share(owner, mine.id, []);
     expect(titles(sam)).toBe("Sam's");
     expect(() =>
@@ -98,7 +101,7 @@ describe("custom roles", () => {
   it("offers only people whose role opens shared items, and ignores anyone else", () => {
     const ed = person("author", "Ann");
     const post = broker.createDraft(owner, "post", { title: "A", slug: "a" });
-    expect(broker.sharing(owner, post.id)).toEqual([]);
+    expect(broker.sharing(owner, { id: post.id })).toEqual([]);
     broker.share(owner, post.id, [ed.id]);
     expect(() => broker.get(ed, post.id, { draft: true })).toThrow(denied);
     const claude: Principal = { id: "agent:claude", kind: "agent", name: "Claude" };
@@ -147,7 +150,7 @@ describe("custom roles", () => {
     expect(() => broker.get(sam, post.id, { draft: true })).toThrow(denied);
     broker.share(owner, post.id, [sam.id]);
     broker.removePerson(owner, sam.id);
-    expect(broker.sharing(owner, post.id)).toEqual([]);
+    expect(broker.sharing(owner, { id: post.id })).toEqual([]);
   });
 
   it("never holds people, plugins, settings, backups or the activity log", () => {
