@@ -1,4 +1,10 @@
-import { type Broker, ContentFlurryError, type Logger, type Principal } from "@contentflurry/core";
+import {
+  type Broker,
+  ContentFlurryError,
+  errorFields,
+  type Logger,
+  type Principal,
+} from "@contentflurry/core";
 import {
   isPluginSource,
   type LoadedPlugin,
@@ -111,7 +117,7 @@ export class SitePlugins {
     } catch (err) {
       this.log.error("Plugin version could not be used", {
         plugin: name,
-        error: err instanceof Error ? err.message : String(err),
+        ...errorFields(err),
       });
     }
   }

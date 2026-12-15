@@ -6,7 +6,7 @@ import { stripLocation } from "../media/strip-location.ts";
 import { shortIp } from "../security/short-ip.ts";
 import { builtInTypes, routeParams, type FieldDef, type TypeDef, typeToZod } from "@contentflurry/schema";
 import type { z } from "zod";
-import { ContentFlurryError } from "../errors/content-flurry-error.ts";
+import { ContentFlurryError, isContentFlurryError } from "../errors/content-flurry-error.ts";
 import type { DatabaseSync } from "./database.ts";
 import { purgeDocuments, scrubPerson } from "./erase.ts";
 import {
@@ -571,11 +571,11 @@ export class Broker {
    * Publish everything that's due. Called by the server on a timer. Returns what happened to each
    * due item; a failure (the draft changed, an address is taken) is audited and dropped, never retried.
    */
-  publishDue(): { id: string; published: boolean; reason?: string }[] {
+  publishDue(): { id: string; published: boolean; reason?: string; error?: unknown }[] {
     const due = this.db
       .prepare("SELECT document_id, version_id, created_by FROM schedules WHERE publish_at <= ? ORDER BY publish_at")
       .all(this.now()) as { document_id: string; version_id: string; created_by: string }[];
-    const results: { id: string; published: boolean; reason?: string }[] = [];
+    const results: { id: string; published: boolean; reason?: string; error?: unknown }[] = [];
     for (const s of due) {
       this.db.prepare("DELETE FROM schedules WHERE document_id = ?").run(s.document_id);
       const row = this.db
@@ -595,9 +595,11 @@ export class Broker {
         this.publish(scheduler, s.document_id);
         results.push({ id: s.document_id, published: true });
       } catch (err) {
-        const why = err instanceof Error ? err.message : String(err);
+        // The Activity page is for everyone who can see it, so an unexpected error stays in the log.
+        const known = isContentFlurryError(err);
+        const why = known ? err.message : "something went wrong on the server (see its log)";
         this.audit(scheduler, "content.schedule.skip", s.document_id, `Didn't publish on schedule: ${why}`);
-        results.push({ id: s.document_id, published: false, reason: why });
+        results.push({ id: s.document_id, published: false, reason: why, ...(known ? {} : { error: err }) });
       }
     }
     return results;

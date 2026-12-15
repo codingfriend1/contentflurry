@@ -86,6 +86,7 @@ export {
   statusOf,
   toProblem,
 } from "./errors/problem.ts";
+export { errorFields, logCrashes, publicMessage } from "./log/errors.ts";
 export type { LogFormat, Logger, LogLevel, LogRecord, LogSink } from "./log/logger.ts";
 export { createLogger, formatPretty, logFormatFor, redact, redactText } from "./log/logger.ts";
 export { fillMediaSizes, imageWorker, makeMediaSizes } from "./media/fill.ts";

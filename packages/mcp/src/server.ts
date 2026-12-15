@@ -1,13 +1,16 @@
 import {
   type Broker,
+  ContentFlurryError,
   type Data,
   type Doc,
   docToMarkdown,
   isContentFlurryError,
+  type Logger,
   markdownToDoc,
   matchEnd,
   matchStart,
   type Principal,
+  publicMessage,
   signedToken,
 } from "@contentflurry/core";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -47,6 +50,8 @@ export interface McpContext {
     ): Promise<{ id: string }>;
   };
   clock?: () => number;
+  /** Where unexpected errors go in full; Claude gets only a reference. */
+  log?: Logger;
 }
 
 const previewTtlMs = 7 * 24 * 60 * 60 * 1000;
@@ -59,7 +64,7 @@ const ok = (value: unknown): ToolResult => ({
   ],
 });
 
-function fail(err: unknown): ToolResult {
+function fail(err: unknown, log: Logger | undefined, tool: string): ToolResult {
   if (isContentFlurryError(err)) {
     return {
       content: [{ type: "text", text: `${err.code}: ${err.message}\nHow to fix: ${err.fix}` }],
@@ -67,7 +72,7 @@ function fail(err: unknown): ToolResult {
     };
   }
   return {
-    content: [{ type: "text", text: err instanceof Error ? err.message : String(err) }],
+    content: [{ type: "text", text: publicMessage(err, log, `Claude's ${tool} tool failed`) }],
     isError: true,
   };
 }
@@ -135,7 +140,7 @@ export function createMcpServer(ctx: McpContext): McpServer {
       try {
         return ok(await run(args));
       } catch (err) {
-        return fail(err);
+        return fail(err, ctx.log, name);
       }
     }) as never);
 
@@ -315,7 +320,8 @@ export function createMcpServer(ctx: McpContext): McpServer {
             bytes: Buffer.byteLength(text),
           }));
         }
-        if (!Object.hasOwn(files, path)) throw new Error(`The theme has no file ${path}.`);
+        if (!Object.hasOwn(files, path))
+          throw new ContentFlurryError("CF-DOC001", { what: "theme file", id: path });
         return files[path];
       },
       { readOnlyHint: true },
@@ -359,7 +365,8 @@ export function createMcpServer(ctx: McpContext): McpServer {
             bytes: Buffer.byteLength(text),
           }));
         }
-        if (!Object.hasOwn(files, path)) throw new Error(`The plugin ${name} has no file ${path}.`);
+        if (!Object.hasOwn(files, path))
+          throw new ContentFlurryError("CF-DOC001", { what: `${name} plugin file`, id: path });
         return files[path];
       },
       { readOnlyHint: true },

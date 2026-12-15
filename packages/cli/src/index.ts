@@ -89,7 +89,7 @@ export async function main(
           level: parsed.logLevel,
           ...logFormatFor(env, process.stderr.isTTY === true),
         });
-        const site = await createSite(siteDir, parsed, log);
+        const site = await createSite(siteDir, parsed, log, { showErrors: true });
         await new Promise<void>((ready) => {
           serve({ fetch: site.app.fetch, port: parsed.port, hostname: "127.0.0.1" }, () => ready());
         });

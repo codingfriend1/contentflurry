@@ -4,7 +4,10 @@ import { dirname, join, relative, sep } from "node:path";
 import {
   type Broker,
   type Doc,
+  errorFields,
+  isContentFlurryError,
   type Logger,
+  newReference,
   type Principal,
   parseThemeId,
   parseThemeOptions,
@@ -17,7 +20,7 @@ import {
 } from "@contentflurry/core";
 import { routeParams } from "@contentflurry/schema";
 import { compileModule } from "./compile.ts";
-import { runInSandbox, type SandboxLimits } from "./sandbox.ts";
+import { runInSandbox, SandboxError, type SandboxLimits } from "./sandbox.ts";
 import { type FeedItem, headTags, injectHead, type PageMeta, plainText } from "./seo.ts";
 
 /** Shared renders read published content only and carry no user (invariant 4). */
@@ -60,6 +63,8 @@ export interface RenderResult {
   tags: string[];
   /** Why a render failed, for whoever is checking a theme (not shown to visitors). */
   error?: string;
+  /** The error itself, for the developer's error page. Never sent to a visitor. */
+  failure?: unknown;
 }
 
 const require = createRequire(import.meta.url);
@@ -171,6 +176,12 @@ const errorPage =
   '<body style="font-family:system-ui;max-width:40rem;margin:4rem auto;padding:0 1rem">' +
   "<h1>This page could not be shown</h1><p>The site's theme had a problem. Please try again in a moment.</p>";
 
+/** What to tell someone checking a theme: the theme's own error, but never the server's. */
+const themeProblem = (err: unknown) =>
+  err instanceof SandboxError || isContentFlurryError(err)
+    ? err.message
+    : "the server had a problem drawing it";
+
 interface CacheEntry extends RenderResult {
   key: string;
 }
@@ -230,7 +241,8 @@ export class Renderer {
         status: 500,
         html: errorPage,
         tags: [],
-        error: err instanceof Error ? err.message : String(err),
+        error: themeProblem(err),
+        failure: err,
       };
     }
   }
@@ -269,7 +281,8 @@ export class Renderer {
         status: 500,
         html: errorPage,
         tags: [],
-        error: err instanceof Error ? err.message : String(err),
+        error: themeProblem(err),
+        failure: err,
       };
     }
   }
@@ -295,11 +308,7 @@ export class Renderer {
       return result;
     } catch (err) {
       // No stale fallback: a purged page may have been unpublished, and serving it would leak it.
-      this.log?.error("Theme render failed", {
-        path,
-        error: err instanceof Error ? err.message : String(err),
-      });
-      return { status: 500, html: errorPage, tags: [] };
+      return this.failed("Theme render failed", err, { path });
     }
   }
 
@@ -308,10 +317,7 @@ export class Renderer {
     try {
       return await this.renderUncached("/search", locale, undefined, this.theme, query);
     } catch (err) {
-      this.log?.error("Search render failed", {
-        error: err instanceof Error ? err.message : String(err),
-      });
-      return { status: 500, html: errorPage, tags: [] };
+      return this.failed("Search render failed", err);
     }
   }
 
@@ -329,12 +335,20 @@ export class Renderer {
       const direct = at === this.urlOf(doc) || (!path && !this.urlOf(doc));
       return await this.renderUncached(at, doc.locale, doc, this.theme, undefined, direct);
     } catch (err) {
-      this.log?.error("Preview render failed", {
-        documentId,
-        error: err instanceof Error ? err.message : String(err),
-      });
-      return { status: 500, html: errorPage, tags: [] };
+      return this.failed("Preview render failed", err, { documentId });
     }
+  }
+
+  /** Log a render that failed, and answer with only the reference it was logged under. */
+  private failed(what: string, err: unknown, fields: Record<string, unknown> = {}): RenderResult {
+    const reference = newReference();
+    this.log?.error(what, { event: "render.error", reference, ...fields, ...errorFields(err) });
+    return {
+      status: 500,
+      html: `${errorPage}<p><small>Reference ${reference}</small></p>`,
+      tags: [],
+      failure: err,
+    };
   }
 
   /** Swap each `<cf-slot name="…"></cf-slot>` for what fills it; unfilled slots disappear. */
@@ -505,7 +519,7 @@ export class Renderer {
           }
         }
         default:
-          throw new Error(`Unknown host function ${name}`);
+          throw new SandboxError("error", `Unknown host function ${name}`);
       }
     };
     const out = await runInSandbox({
