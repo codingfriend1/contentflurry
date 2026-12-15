@@ -105,7 +105,7 @@ export function restoreBackup(
     const tables = (
       db
         .prepare(
-          "SELECT name FROM main.sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name != 'search' AND name NOT LIKE 'search_%' AND name NOT IN ('principals', 'sessions', 'invites', 'passkeys', 'api_keys', 'roles', 'erasures', 'shares', 'type_access', 'sensitive_actions', 'groups', 'group_members', 'role_holders')",
+          "SELECT name FROM main.sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name != 'search' AND name NOT LIKE 'search_%' AND name NOT IN ('principals', 'sessions', 'invites', 'passkeys', 'api_keys', 'webhooks', 'webhook_deliveries', 'roles', 'erasures', 'shares', 'type_access', 'sensitive_actions', 'groups', 'group_members', 'role_holders')",
         )
         .all() as { name: string }[]
     ).map((t) => t.name);

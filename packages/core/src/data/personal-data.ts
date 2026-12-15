@@ -63,6 +63,12 @@ export const personalData: readonly PersonalData[] = [
     ],
   },
   {
+    what: "Webhooks: who set each one up, its name and its address",
+    why: "So it stops when they can no longer manage the site. What it sends never says who did something.",
+    kept: "Until the webhook is removed",
+    columns: ["webhooks.name", "webhooks.url", "webhooks.made_by", "webhooks.created_at"],
+  },
+  {
     what: "Invites and sign-in links: who they're for",
     why: "So a link works once, for the right person.",
     kept: "7 days, then deleted within a day",
@@ -128,6 +134,10 @@ export const personalData: readonly PersonalData[] = [
 /** Columns that say nothing about a person. `table.*` covers a whole table. */
 export const notPersonal: readonly string[] = [
   "roles.rules",
+  "webhooks.id",
+  "webhooks.events",
+  "webhooks.stopped",
+  "webhook_deliveries.*",
   "type_access.type",
   "type_access.choice",
   "type_access.agents",

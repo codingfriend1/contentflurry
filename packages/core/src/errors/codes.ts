@@ -99,6 +99,15 @@ export const errorCodes = {
     message: "The request can't be read: {reason}.",
     fix: 'Send `Content-Type: application/json` and a JSON object such as `{"fields": {"title": "Hello"}}`.',
   },
+  "CF-HOOK001": {
+    message: "The webhook “{name}” can't be saved: {reason}.",
+    fix: "Correct it and try again.",
+  },
+  "CF-HOOK002": {
+    message:
+      "The webhook “{name}” is stopped, because whoever set it up can't manage the site now.",
+    fix: "Check its address, then save it yourself to start it again.",
+  },
   "CF-AUTH002": {
     message: "This link has expired or was already used.",
     fix: "Ask the site owner for a new link.",

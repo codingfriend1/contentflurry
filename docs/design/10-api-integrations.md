@@ -37,9 +37,11 @@
 
 ## Webhooks
 
-- Configured in Settings → Integrations: URL, events (`content.published:post`, `media.uploaded`, …), and a secret.
-- Payloads signed with HMAC-SHA256 (`ContentFlurry-Signature` header with timestamp to prevent replay).
-- Delivery through the job queue with exponential backoff (up to 24 hours), a delivery log with request/response, and manual redelivery.
+Built as D-084.
+
+- Set up in the admin under People → Outside tools: a name, an https address, and which events to send.
+- Payloads carry ids, not content or people, and are signed as [Standard Webhooks](https://www.standardwebhooks.com) describes (HMAC-SHA256 over the id, the time and the body).
+- A message is saved in the same transaction as the change and sent afterwards, with retries for up to 24 hours, a delivery log (the result, never the tool's answer) and manual redelivery.
 - SSRF protections apply ([08-security-privacy.md](08-security-privacy.md#outbound-requests-ssrf)).
 
 ## Email

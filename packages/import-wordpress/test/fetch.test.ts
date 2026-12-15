@@ -1,5 +1,6 @@
+import { isPublicAddress } from "@contentflurry/core";
 import { describe, expect, it } from "vitest";
-import { checkPublicUrl, createFetcher, isPublicAddress } from "../src/index.ts";
+import { checkPublicUrl, createFetcher } from "../src/index.ts";
 
 describe("outbound requests from an import", () => {
   it("knows which addresses are private", () => {
@@ -17,6 +18,10 @@ describe("outbound requests from an import", () => {
       "fd00::1",
       "::ffff:127.0.0.1",
       "224.0.0.1",
+      "::ffff:a9fe:a9fe",
+      "64:ff9b::a9fe:a9fe",
+      "2002:7f00:1::",
+      "2001:db8::1",
     ]) {
       expect(isPublicAddress(ip), ip).toBe(false);
     }
