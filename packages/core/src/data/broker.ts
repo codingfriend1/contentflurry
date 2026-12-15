@@ -291,7 +291,12 @@ export class Broker {
         latest: String(head),
       });
     }
-    const current = head ? this.versionData(head) : {};
+    // A field the type no longer has (its schema changed since this version was saved) is left
+    // behind, so an old document can still be edited; anything unknown in the patch still fails.
+    const fields = this.types[row.type]?.fields ?? {};
+    const current = Object.fromEntries(
+      Object.entries(head ? this.versionData(head) : {}).filter(([k]) => Object.hasOwn(fields, k)),
+    );
     const clean = this.validate(row.type, { ...current, ...patch }, "draft");
     const now = this.now();
     if (options.autosave && head && head === row.draft_version_id && head !== row.published_version_id) {
