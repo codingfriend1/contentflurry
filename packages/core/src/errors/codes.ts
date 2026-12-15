@@ -342,6 +342,10 @@ export const errorCodes = {
     message: "“{title}” can't be published yet. {reasons}",
     fix: "Fix that and publish it again. It's kept as a draft. Someone who manages the site can publish it anyway.",
   },
+  "CF-PLG015": {
+    message: "The plugin in {dir} can't be used: {other} is already called “{name}”.",
+    fix: "Two plugins can't share a name, because the name decides whose data and events are whose. Change `name` in this one's plugin.ts, or remove one of them.",
+  },
   "CF-THM001": {
     message: "“{path}” can't be part of a theme.",
     fix: "Use .tsx, .ts, .jsx or .js files in the theme folder or its subfolders, plus one styles.css and one theme.json.",

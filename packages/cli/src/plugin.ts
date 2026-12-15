@@ -180,12 +180,16 @@ export async function testPlugins(siteDir: string, name: string, out: Out): Prom
   }
   let ok = true;
   const tests: string[] = [];
+  const names = new Map<string, string>();
   for (const entry of entries) {
     const dir = resolve(site, entry);
     let version = "";
     try {
       const { info } = await loadPlugin(dir);
       version = info.version;
+      const other = names.get(info.name);
+      if (other) throw new ContentFlurryError("CF-PLG015", { dir: entry, name: info.name, other });
+      names.set(info.name, entry);
       const asks = info.permissions.map((p) => describePermission(p)).join("; ");
       out(
         `[${t("checkPassed")}] ${t("pluginLoads", { name: info.name, version: info.version, asks: asks || t("pluginAsksNothing") })}`,

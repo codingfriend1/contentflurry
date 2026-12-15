@@ -5,6 +5,7 @@ import { dirname, join, resolve } from "node:path";
 import { mountAdmin, sessionCookie } from "@contentflurry/admin";
 import {
   Broker,
+  ContentFlurryError,
   can,
   checkToken,
   designCss,
@@ -198,15 +199,28 @@ export async function createSite(
   const loaded: LoadedPlugin[] = [];
   const pluginProblems = new Map<string, string>();
   const folderNames = new Map<string, string>();
+  // A plugin's name says whose data, events and approvals are whose, so the first to have it keeps it.
+  const refuseTaken = (
+    entry: string,
+    name: string,
+    others: readonly (readonly [string, string])[],
+  ) => {
+    const other = others.find(([from, taken]) => taken === name && from !== entry)?.[0];
+    if (other) throw new ContentFlurryError("CF-PLG015", { dir: entry, name, other });
+  };
+  const notLoaded = (entry: string, err: unknown) => {
+    pluginProblems.set(entry, publicMessage(err, log, "Plugin not loaded"));
+    if (isContentFlurryError(err))
+      log.error("Plugin not loaded", { plugin: entry, ...errorFields(err) });
+  };
   for (const entry of config.plugins) {
     try {
       const plugin = await loadPlugin(resolve(siteDir, entry));
+      refuseTaken(entry, plugin.info.name, [...folderNames]);
       loaded.push(plugin);
       folderNames.set(entry, plugin.info.name);
     } catch (err) {
-      pluginProblems.set(entry, publicMessage(err, log, "Plugin not loaded"));
-      if (isContentFlurryError(err))
-        log.error("Plugin not loaded", { plugin: entry, ...errorFields(err) });
+      notLoaded(entry, err);
     }
   }
   const db = openDatabase(join(dataDir, "site.db"));
@@ -224,6 +238,26 @@ export async function createSite(
   });
   const pruned = broker.pruneAllVersions();
   if (pruned) log.info("Removed old versions", { count: pruned, keep: config.site.keepVersions });
+  // Only a plugin added in the admin has a base; a new version of a folder's plugin doesn't.
+  const added = () =>
+    broker.activePluginVersions().flatMap((v) => {
+      const from = v.source
+        ? `${v.source.package} from npm`
+        : "a plugin that comes with ContentFlurry";
+      return v.base ? [[from, v.name] as const] : [];
+    });
+  for (const [entry, name] of [...folderNames]) {
+    try {
+      refuseTaken(entry, name, added());
+    } catch (err) {
+      notLoaded(entry, err);
+      folderNames.delete(entry);
+      loaded.splice(
+        loaded.findIndex((plugin) => plugin.info.name === name),
+        1,
+      );
+    }
+  }
   // Plugin data (e.g. newsletter subscribers) stays away from AI agents unless the owner allows it.
   broker.setPluginTypes(pluginTypes(loaded));
   const plugins = new PluginHost({
@@ -261,6 +295,7 @@ export async function createSite(
         config.plugins.map((entry) => ({ entry, dir: resolve(siteDir, entry) })),
         {
           loaded: (entry, plugin) => {
+            refuseTaken(entry, plugin.info.name, [...folderNames, ...added()]);
             const kind = pluginVersions.reload(plugin, folderNames.get(entry));
             folderNames.set(entry, plugin.info.name);
             pluginProblems.delete(entry);

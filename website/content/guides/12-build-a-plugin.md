@@ -63,6 +63,8 @@ export default definePlugin({
 
 `contentflurry new plugin` adds it to your settings file. If you made the folder yourself, add it there with `plugins: ["./plugins/guestbook"]` and restart.
 
+A plugin's name is its own: it decides whose data and events are whose. If two plugins have the same one, the site keeps the first and tells you why the other didn't load.
+
 ## The parts
 
 - **`types`**: content the plugin owns. Names start with the plugin's name. They show up in the admin, and they're private: only people who manage the site can read them, and Claude or another plugin can't unless you grant that type by name.
