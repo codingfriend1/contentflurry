@@ -19,7 +19,7 @@ import {
   restoreBackup,
 } from "./backups.ts";
 import { ftsQuery, matchEnd, matchStart, textOf } from "../content/search.ts";
-import { confirmMinutes,
+import { agentSwitches, confirmMinutes,
   builtInRoles,
   can,
   type Decision,
@@ -38,6 +38,8 @@ export type Data = Record<string, unknown>;
 export interface ActivityEntry {
   at: string;
   principalId: string;
+  /** For an agent, the person it was working for. */
+  forId?: string;
   action: string;
   target: string;
   summary: string;
@@ -96,6 +98,8 @@ export interface AccessCheck {
     othersWaiting?: boolean;
     /** It asks for a passkey first, so Claude can't do it. */
     asks?: boolean;
+    /** For Claude, when one of its limits is what stops it. */
+    limit?: "paused" | "reach" | "person";
     /** Which of their roles allow it, for someone with more than one. */
     from?: Role[];
   })[];
@@ -274,10 +278,25 @@ interface DocRow {
   published_version_id: string | null;
   draft_version_id: string | null;
   created_by: string;
+  agent_id: string | null;
   created_at: string;
   updated_at: string;
   deleted_at: string | null;
 }
+
+/** Whose an item is: the person it belongs to, and the agent that made it for them. */
+interface Origin {
+  id?: string;
+  created_by: string;
+  agent_id?: string | null;
+}
+
+/** What an item `p` makes looks like. One an agent makes for someone is theirs. */
+const originOf = (p: Principal): Origin => ({
+  created_by: p.for?.id ?? p.id,
+  agent_id: p.kind === "agent" ? p.id : null,
+});
+const owns = (p: Principal, item: Origin): boolean => item.created_by === p.id || item.agent_id === p.id;
 
 /** UUIDv7: time-sortable ids (docs/design/03-content-model.md#ids). */
 export function uuidv7(now = Date.now()): string {
@@ -423,20 +442,21 @@ export class Broker {
     options: { locale?: string; message?: string } = {},
   ): Doc {
     const def = this.typeDef(type);
-    this.require(p, `content:write:${type}`, `create ${type} drafts`, { created_by: p.id });
+    this.require(p, `content:write:${type}`, `create ${type} drafts`, originOf(p));
     const clean = this.validate(type, data, "draft");
-    if (!this.holdsPlain(p, `content:write:${type}`, { created_by: p.id })) this.checkCreate(p, type, clean);
+    if (!this.holdsPlain(p, `content:write:${type}`, originOf(p))) this.checkCreate(p, type, clean);
     const now = this.now();
     const id = uuidv7();
     const versionId = uuidv7();
     const locale = options.locale ?? this.defaultLocale;
+    const origin = originOf(p);
     this.tx(() => {
       this.db
         .prepare(
-          `INSERT INTO documents (id, type, locale, status, slug, draft_version_id, created_by, created_at, updated_at)
-           VALUES (?, ?, ?, 'draft', ?, ?, ?, ?, ?)`,
+          `INSERT INTO documents (id, type, locale, status, slug, draft_version_id, created_by, agent_id, created_at, updated_at)
+           VALUES (?, ?, ?, 'draft', ?, ?, ?, ?, ?, ?)`,
         )
-        .run(id, type, locale, slugOf(def, clean), versionId, p.id, now, now);
+        .run(id, type, locale, slugOf(def, clean), versionId, origin.created_by, origin.agent_id ?? null, now, now);
       this.insertVersion(versionId, id, clean, p, now, options.message ?? null, null);
       this.audit(p, "content.create", id, `Created ${type} draft`);
     });
@@ -946,14 +966,20 @@ export class Broker {
    * Whether a preview link made by someone still works: they can open the draft now, and see every
    * field a preview shows. A link carries its maker's access, so it ends when theirs does.
    */
-  mayPreview(makerId: string, id: string): boolean {
+  mayPreview(by: string, id: string): boolean {
+    const [makerId = "", forId] = by.split("+");
     const maker = this.db
       .prepare("SELECT kind FROM principals WHERE id = ? AND removed_at IS NULL")
       .get(makerId) as { kind: Principal["kind"] } | undefined;
     const item = this.db.prepare("SELECT 1 FROM documents WHERE id = ? AND deleted_at IS NULL").get(id);
     if (!maker || !item) return false;
-    const p = this.principal({ id: makerId, kind: maker.kind, name: "" });
+    const p = this.principal({ id: makerId, kind: maker.kind, name: "", ...(forId ? { for: { id: forId } } : {}) });
     return this.may(p, "readDrafts", { id }) && this.fieldAccess(p, { id }).read === "all";
+  }
+
+  /** Who a preview link is made by. One an agent makes for someone stops working when either loses access. */
+  previewMaker(p: Principal): string {
+    return p.for ? `${p.id}+${p.for.id}` : p.id;
   }
 
   /** The stored file behind a media item, for serving it. */
@@ -1106,19 +1132,43 @@ export class Broker {
   /** Load a stored principal (agents and their grants), creating it on first use. */
   principal(defaults: Principal): Principal {
     const row = this.db
-      .prepare("SELECT kind, name, grants, removed_at FROM principals WHERE id = ?")
+      .prepare("SELECT kind, name, grants, removed_at, reach, switched_off, paused_at FROM principals WHERE id = ?")
       .get(defaults.id) as
-      | { kind: Principal["kind"]; name: string; grants: string; removed_at: string | null }
+      | {
+          kind: Principal["kind"];
+          name: string;
+          grants: string;
+          removed_at: string | null;
+          reach: string;
+          switched_off: string;
+          paused_at: string | null;
+        }
       | undefined;
     if (!row) {
       this.db
         .prepare("INSERT INTO principals (id, kind, name, grants, created_at) VALUES (?, ?, ?, ?, ?)")
         .run(defaults.id, defaults.kind, defaults.name, JSON.stringify(defaults.grants ?? []), this.now());
       if (defaults.role) this.holdRoles(defaults.id, [defaults.role]);
-      return { ...defaults, grants: defaults.grants ?? [] };
+      return defaults.kind === "agent" ? this.principal(defaults) : { ...defaults, grants: defaults.grants ?? [] };
     }
     // Someone who was removed keeps their name (for the activity log) and nothing else.
-    if (row.removed_at) return { id: defaults.id, kind: row.kind, name: row.name, grants: [] };
+    if (row.removed_at) return { id: defaults.id, kind: row.kind, name: row.name, grants: [], ...(row.kind === "agent" ? { paused: true, limits: [] } : {}) };
+    if (row.kind === "agent") {
+      const base = { id: defaults.id, name: row.name };
+      return {
+        ...base,
+        kind: "agent",
+        grants: JSON.parse(row.grants) as Permission[],
+        switchedOff: JSON.parse(row.switched_off) as Permission[],
+        paused: row.paused_at !== null,
+        ...(defaults.for ? { for: { id: defaults.for.id } } : {}),
+        limits: [
+          // Checked as a person holding those roles, so a role means the same for Claude as for anyone.
+          ...(row.reach === "roles" ? [{ ...base, kind: "user" as const, ...this.withRoles(this.rolesHeldBy(defaults.id)) }] : []),
+          ...(defaults.for ? [this.knownPerson(defaults.for.id)] : []),
+        ],
+      };
+    }
     return {
       id: defaults.id,
       kind: row.kind,
@@ -1126,6 +1176,12 @@ export class Broker {
       ...(row.kind === "user" ? this.withRoles(this.rolesOf(defaults.id)) : {}),
       grants: JSON.parse(row.grants) as Permission[],
     };
+  }
+
+  /** Someone who already has an account. Anyone else can do nothing, and isn't added by being asked about. */
+  private knownPerson(id: string): Principal {
+    const known = this.db.prepare("SELECT 1 FROM principals WHERE id = ? AND kind = 'user'").get(id);
+    return known ? this.principal({ id, kind: "user", name: "" }) : { id, kind: "user", name: "", roles: [], grants: [] };
   }
 
   // ---------- custom roles ----------
@@ -1246,7 +1302,8 @@ export class Broker {
         `SELECT r.id, r.name, r.description, r.permissions, r.rules,
           (SELECT count(DISTINCT COALESCE(m.principal_id, h.holder)) FROM role_holders h
              LEFT JOIN group_members m ON m.group_id = h.holder
-             WHERE h.role = r.id AND (m.principal_id IS NOT NULL OR h.holder NOT LIKE 'group:%')) AS people,
+             WHERE h.role = r.id AND (m.principal_id IS NOT NULL
+               OR h.holder IN (SELECT id FROM principals WHERE kind = 'user'))) AS people,
           (SELECT count(*) FROM role_holders WHERE role = r.id AND holder LIKE 'group:%') AS groups
          FROM roles r ORDER BY r.name`,
       )
@@ -1315,6 +1372,10 @@ export class Broker {
     this.requireConfirmed(p, "roles:manage", "delete roles");
     const role = this.customRoles(p).find((r) => r.id === id);
     if (!role) throw new ContentFlurryError("CF-DOC001", { what: "role", id });
+    if (
+      this.db.prepare("SELECT 1 FROM role_holders WHERE role = ? AND holder IN (SELECT id FROM principals WHERE kind = 'agent')").get(id)
+    )
+      throw new ContentFlurryError("CF-AUTH004", { name: role.name, reason: "Claude is limited to it; change that on the Claude page first" });
     if (role.groups)
       throw new ContentFlurryError("CF-AUTH004", {
         name: role.name,
@@ -1583,10 +1644,11 @@ export class Broker {
   }
 
   /** Start a session for someone already signed in another way (the owner's Claude-opened link). */
-  startSession(principalId: string, device = "", ip?: string): string {
+  startSession(principalId: string, device = "", ip?: string, confirmed = true): string {
     let session = "";
     this.tx(() => {
       session = this.insertSession(principalId, device);
+      if (!confirmed) this.db.prepare("UPDATE sessions SET verified_at = NULL WHERE id = ?").run(hashToken(session));
       this.recordSecurity({
         action: "signin.link",
         principalId,
@@ -1747,18 +1809,19 @@ export class Broker {
    * sign-out, a refused or rate-limited request. Called by trusted core code only; nothing the
    * request sent is stored, and the address is shortened so it isn't personal data on its own.
    */
-  recordSecurity(event: { action: string; summary: string; principalId?: string; target?: string; ip?: string }): void {
+  recordSecurity(event: { action: string; summary: string; principalId?: string; forId?: string | undefined; target?: string; ip?: string }): void {
     const entry: ActivityEntry = {
       at: this.now(),
       principalId: event.principalId ?? "system:signin",
+      ...(event.forId ? { forId: event.forId } : {}),
       action: event.action,
       target: (event.target ?? "").slice(0, 200),
       summary: event.summary.slice(0, 200),
       ip: event.ip ? shortIp(event.ip) : null,
     };
     this.db
-      .prepare("INSERT INTO audit_log (id, at, principal_id, action, target, summary, ip) VALUES (?, ?, ?, ?, ?, ?, ?)")
-      .run(uuidv7(), entry.at, entry.principalId, entry.action, entry.target, entry.summary, entry.ip);
+      .prepare("INSERT INTO audit_log (id, at, principal_id, for_id, action, target, summary, ip) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+      .run(uuidv7(), entry.at, entry.principalId, entry.forId ?? null, entry.action, entry.target, entry.summary, entry.ip);
     this.announce(entry);
   }
 
@@ -1865,7 +1928,8 @@ export class Broker {
     if (id !== p.id) this.requireConfirmed(p, "principals:manage", "download someone's data");
     const all = <T>(sql: string, ...args: string[]) => this.db.prepare(sql).all(...args) as T[];
     const activity = all<{ at: string; principal_id: string; action: string; target: string; summary: string; ip: string | null }>(
-      "SELECT at, principal_id, action, target, summary, ip FROM audit_log WHERE principal_id = ? OR target = ? ORDER BY at",
+      "SELECT at, principal_id, action, target, summary, ip FROM audit_log WHERE principal_id = ? OR for_id = ? OR target = ? ORDER BY at",
+      id,
       id,
       id,
     );
@@ -2112,14 +2176,79 @@ export class Broker {
   }
 
   /** Change what another principal (usually an agent) may do. Only principals with `principals:manage` can. */
-  setGrants(p: Principal, principalId: string, grants: readonly Permission[]): void {
+  setGrants(
+    p: Principal,
+    principalId: string,
+    grants: readonly Permission[],
+    limits?: {
+      /** Keep it within these roles, as a person holding them would be. Null for its usual reach. */
+      roles: readonly Role[] | null;
+      /** Which of `agentSwitches` are off. */
+      off: readonly Permission[];
+    },
+  ): void {
     this.requireConfirmed(p, "principals:manage", "change what an AI agent is allowed to do");
+    if (limits) this.checkLimits(principalId, limits);
     this.tx(() => {
       this.db.prepare("UPDATE principals SET grants = ? WHERE id = ?").run(JSON.stringify(grants), principalId);
+      if (limits) {
+        this.db
+          .prepare("UPDATE principals SET reach = ?, switched_off = ? WHERE id = ?")
+          .run(limits.roles ? "roles" : "usual", JSON.stringify(limits.off), principalId);
+        this.holdRoles(principalId, limits.roles ?? []);
+        const roles = limits.roles ? `Limited to ${this.describeAccess(limits.roles, [])}` : "Not limited to roles";
+        this.audit(p, "principal.limits", principalId, `${roles}${limits.off.length ? `; switched off ${limits.off.join(", ")}` : ""}`);
+      }
       // Its scheduled publishes were allowed under the old permissions, so they don't carry over.
       this.db.prepare("DELETE FROM schedules WHERE created_by = ?").run(principalId);
       this.audit(p, "principal.grants", principalId, `Set permissions to ${grants.join(", ") || "defaults"}`);
     });
+  }
+
+  private checkLimits(principalId: string, limits: { roles: readonly Role[] | null; off: readonly Permission[] }): void {
+    const row = this.db.prepare("SELECT name FROM principals WHERE id = ? AND kind = 'agent'").get(principalId) as { name: string } | undefined;
+    if (!row) throw new ContentFlurryError("CF-DOC001", { what: "agent", id: principalId });
+    const stop = (reason: string) => new ContentFlurryError("CF-AUTH003", { name: row.name, reason });
+    if (limits.roles && !limits.roles.length) throw stop("choose at least one role to limit it to");
+    for (const role of limits.roles ?? []) {
+      const known = isBuiltInRole(role)
+        ? role !== "owner" && role !== "admin"
+        : this.db.prepare("SELECT 1 FROM roles WHERE id = ?").get(role);
+      if (!known) throw stop("that isn't a role Claude can be limited to");
+    }
+    if (limits.off.some((o) => !agentSwitches.includes(o))) throw stop("that can't be switched off here");
+    if (limits.off.includes("admin:open") && !this.ownerHasPasskey())
+      throw stop("add a passkey on your account page before you stop Claude opening the admin, or you could be locked out");
+  }
+
+  /** Whether the owner can sign in without a link. */
+  ownerHasPasskey(): boolean {
+    return Boolean(
+      this.db.prepare("SELECT 1 FROM passkeys k JOIN role_holders h ON h.holder = k.principal_id WHERE h.role = 'owner'").get(),
+    );
+  }
+
+  /**
+   * Stop an agent doing anything, or let it carry on with the limits it had. Like other ways to stop
+   * trouble, pausing doesn't ask for a passkey; letting it carry on does.
+   */
+  pauseAgent(p: Principal, principalId: string, paused: boolean): void {
+    const action = paused ? "pause an AI agent" : "let an AI agent carry on";
+    if (paused) this.require(p, "principals:manage", action);
+    else this.requireConfirmed(p, "principals:manage", action);
+    this.tx(() => {
+      const done = this.db
+        .prepare("UPDATE principals SET paused_at = ? WHERE id = ? AND kind = 'agent'")
+        .run(paused ? this.now() : null, principalId);
+      if (!done.changes) throw new ContentFlurryError("CF-DOC001", { what: "agent", id: principalId });
+      if (paused) this.db.prepare("DELETE FROM schedules WHERE created_by = ?").run(principalId);
+      this.audit(p, "principal.pause", principalId, paused ? "Paused Claude, and cancelled what it had scheduled" : "Let Claude carry on");
+    });
+  }
+
+  /** Whether an agent may open the admin signed in as the owner: only when it's the owner it works for. */
+  mayOpenAdmin(p: Principal): boolean {
+    return p.for !== undefined && this.holds(p, "admin:open") && this.rolesOf(p.for.id)[0] === "owner";
   }
 
   // ---------- plugins ----------
@@ -2556,23 +2685,27 @@ export class Broker {
    * for an item that isn't saved yet. The action itself checks again.
    */
   may(p: Principal, verb: "create" | "readDrafts" | "write" | "publish" | "delete", item: { id: string } | { type: string }): boolean {
-    const row = "id" in item ? this.row(item.id) : { type: item.type, created_by: p.id };
-    if (verb === "create")
-      return (
-        this.holdsPlain(p, `content:write:${row.type}`, row) ||
-        this.rulesFor(p, row).some((r) => covers(r.edit, this.titleOf(row.type)))
-      );
-    return this.holds(p, `content:${verb}:${row.type}`, row) && (verb !== "publish" || !("id" in row) || this.othersWaiting(p, row) === null);
+    const row = "id" in item ? this.row(item.id) : undefined;
+    const it: Origin & { type: string } = row ?? { ...originOf(p), type: "type" in item ? item.type : "" };
+    if (verb === "create") {
+      const opens = (q: Principal): boolean =>
+        (q.limits ?? []).every(opens) &&
+        (this.plainAlone(q, `content:write:${it.type}`, it) ||
+          this.rulesFor(q, it).some((r) => covers(r.edit, this.titleOf(it.type))));
+      return opens(p);
+    }
+    return this.holds(p, `content:${verb}:${it.type}`, it) && (verb !== "publish" || !row || this.othersWaiting(p, row) === null);
   }
 
   /** The fields of an item, or of a new one of a type, that `p` can see and change. */
   fieldAccess(p: Principal, item: { id: string } | { type: string }): FieldAccess {
-    return this.fieldsOf(p, "id" in item ? this.row(item.id) : { type: item.type, created_by: p.id });
+    return this.fieldsOf(p, "id" in item ? this.row(item.id) : { type: item.type, ...originOf(p) });
   }
 
   /** Whether `p` can see a field on every item they can open, so a list can show it or filter by it. */
   sees(p: Principal, type: string, field: string): boolean {
     if (field === this.titleOf(type) || field === "slug" || this.holdsPlain(p, `content:readDrafts:${type}`)) return true;
+    if (p.limits?.length) return p.limits.every((limit) => this.sees(limit, type, field));
     return this.typeRules(p, type).every((r) => covers(r.read, field) || covers(r.edit, field));
   }
 
@@ -2609,7 +2742,7 @@ export class Broker {
           };
     const row = this.row(itemId);
     const doc = this.load(itemId, "head");
-    const mine = row.created_by === them.id;
+    const mine = owns(them, row);
     const shared = !mine && this.isShared(row.id, them.id);
     const privateForAgent = them.kind === "agent" && this.privateTypes.has(row.type);
     const checks = (["read", "readDrafts", "write", "publish", "delete"] as const).map((verb) => {
@@ -2625,7 +2758,8 @@ export class Broker {
         allowed && roles.length > 1
           ? roles.filter((r) => this.holds({ id: them.id, kind: them.kind, name: them.name, ...this.withRoles([r]) }, permission, row))
           : [];
-      return { verb, allowed, rules, ...(from.length ? { from } : {}), ...(waiting ? { othersWaiting: true } : {}), ...(this.isSensitive(permission) ? { asks: true } : {}), reach: privateForAgent ? (allowed ? "all" : "none") : this.decide(them, permission, mine, shared).reach };
+      const limit = allowed ? undefined : this.limitOn(them, permission, row);
+      return { verb, allowed, rules, ...(limit ? { limit } : {}), ...(from.length ? { from } : {}), ...(waiting ? { othersWaiting: true } : {}), ...(this.isSensitive(permission) ? { asks: true } : {}), reach: privateForAgent ? (allowed ? "all" : "none") : this.decide(them, permission, mine, shared).reach };
     });
     const write = checks[2] as Decision;
     const opens = checks.some((check) => check.allowed && (check.verb === "readDrafts" || (check.verb === "read" && row.published_version_id)));
@@ -2881,8 +3015,8 @@ export class Broker {
     const where: string[] = [];
     const args: (string | number)[] = [];
     if (filter.principalId) {
-      where.push("(principal_id = ? OR target = ?)");
-      args.push(filter.principalId, filter.principalId);
+      where.push("(principal_id = ? OR for_id = ? OR target = ?)");
+      args.push(filter.principalId, filter.principalId, filter.principalId);
     }
     const security = "(action LIKE 'signin%' OR action = 'signout' OR action LIKE 'request.%' OR action = 'person.signOut')";
     if (filter.kind === "security") where.push(security);
@@ -2898,10 +3032,11 @@ export class Broker {
     const clause = where.length ? `WHERE ${where.join(" AND ")}` : "";
     const total = (this.db.prepare(`SELECT count(*) AS n FROM audit_log ${clause}`).get(...args) as { n: number }).n;
     const rows = this.db
-      .prepare(`SELECT at, principal_id, action, target, summary, ip FROM audit_log ${clause} ORDER BY at DESC, rowid DESC LIMIT ? OFFSET ?`)
+      .prepare(`SELECT at, principal_id, for_id, action, target, summary, ip FROM audit_log ${clause} ORDER BY at DESC, rowid DESC LIMIT ? OFFSET ?`)
       .all(...args, Math.min(filter.limit ?? 100, 10_000), filter.offset ?? 0) as {
       at: string;
       principal_id: string;
+      for_id: string | null;
       action: string;
       target: string;
       summary: string;
@@ -2912,6 +3047,7 @@ export class Broker {
       entries: rows.map((r) => ({
         at: r.at,
         principalId: r.principal_id,
+        ...(r.for_id ? { forId: r.for_id } : {}),
         action: r.action,
         target: r.target,
         summary: r.summary,
@@ -2944,7 +3080,9 @@ export class Broker {
 
   /** Whether an AI agent may see this type at all (see `privateTypes`). */
   agentMaySee(p: Principal, type: string): boolean {
-    if (p.kind !== "agent" || !this.privateTypes.has(type)) return true;
+    if (p.kind !== "agent") return true;
+    if (p.paused || (p.limits ?? []).some((limit) => !this.holds(limit, `content:read:${type}`))) return false;
+    if (!this.privateTypes.has(type)) return true;
     return (p.grants ?? []).some((g) => g.startsWith("content:") && g.endsWith(`:${type}`));
   }
 
@@ -2954,10 +3092,35 @@ export class Broker {
   }
 
   /** Whether `p` has a permission, for everything of its kind or for one document. */
-  private holds(p: Principal, permission: Permission, doc?: { id?: string; created_by: string }): boolean {
+  private holds(p: Principal, permission: Permission, doc?: Origin): boolean {
+    return this.holdsAlone(p, permission, doc) && this.limitsOn(p, permission).every((limit) => this.holds(limit, permission, doc));
+  }
+
+  /**
+   * Whose access an agent has to stay within for this. The roles it's limited to are about content;
+   * whether it may suggest theme or plugin changes has its own switch.
+   */
+  private limitsOn(p: Principal, permission: Permission): readonly Principal[] {
+    // Only `principal` fills in the limits, so one that skipped it is a mistake, not a way round them.
+    if (p.for && !p.limits) throw new Error("An agent working for someone has to come from broker.principal().");
+    const limits = p.limits ?? [];
+    return agentSwitches.includes(permission) ? limits.filter((limit) => limit.id !== p.id) : limits;
+  }
+
+  /** Which of an agent's limits stops it doing something it could otherwise do. */
+  private limitOn(p: Principal, permission: Permission, doc?: Origin): "paused" | "reach" | "person" | undefined {
+    if (p.kind !== "agent") return undefined;
+    if (p.paused) return "paused";
+    if (!this.holdsAlone(p, permission, doc)) return undefined;
+    const limit = this.limitsOn(p, permission).find((l) => !this.holds(l, permission, doc));
+    return limit && (limit.id === p.id ? "reach" : "person");
+  }
+
+  /** `holds`, without an agent's limits. */
+  private holdsAlone(p: Principal, permission: Permission, doc?: Origin): boolean {
     // Nobody is there to confirm, so a sensitive action isn't open to them whatever they were granted.
     if ((p.kind === "agent" || p.kind === "plugin") && this.isSensitive(permission)) return false;
-    if (this.holdsPlain(p, permission, doc)) return true;
+    if (this.plainAlone(p, permission, doc)) return true;
     const [area, verb, type] = permission.split(":");
     if (!doc || area !== "content" || !verb || !type) return false;
     return this.rulesFor(p, { ...doc, type }).some((r) => ruleAllows(r, verb));
@@ -2975,12 +3138,12 @@ export class Broker {
    */
   private rulesFor(
     p: Principal,
-    item: { id?: string; type: string; created_by: string },
+    item: Origin & { type: string },
     as: { data?: Data; own?: boolean; shared?: boolean } = {},
   ): RoleRule[] {
     const rules = this.typeRules(p, item.type);
     if (!rules.length) return [];
-    const own = as.own ?? item.created_by === p.id;
+    const own = as.own ?? owns(p, item);
     const shared = as.shared ?? Boolean(item.id && this.isShared(item.id, p.id));
     const data = as.data ?? (item.id ? this.headData(item.id) : null);
     return rules.filter(
@@ -3001,7 +3164,13 @@ export class Broker {
   }
 
   /** Fields someone can see and change on an item. Plain permissions cover them all. */
-  private fieldsOf(p: Principal, item: { id?: string; type: string; created_by: string }): FieldAccess {
+  private fieldsOf(p: Principal, item: Origin & { type: string }): FieldAccess {
+    if (p.limits?.length) {
+      const within = p.limits.map((limit) => this.fieldsOf(limit, item));
+      const shared = (lists: ("all" | string[])[]) =>
+        lists.reduce((a, b) => (a === "all" ? b : b === "all" ? a : a.filter((field) => b.includes(field))), "all");
+      return { read: shared(within.map((w) => w.read)), edit: shared(within.map((w) => w.edit)) };
+    }
     if (!this.typeRules(p, item.type).length) return { read: "all", edit: "all" };
     const full = (verb: string) => this.holdsPlain(p, `content:${verb}:${item.type}`, item);
     const rules = this.rulesFor(p, item);
@@ -3014,8 +3183,8 @@ export class Broker {
 
   /** A document with only the fields `p` can see. Everything that leaves the broker goes through here. */
   private view(p: Principal, doc: Doc): Doc {
-    if (!this.typeRules(p, doc.type).length) return doc;
-    const { read } = this.fieldsOf(p, { id: doc.id, type: doc.type, created_by: doc.createdBy });
+    if (![p, ...(p.limits ?? [])].some((q) => this.typeRules(q, doc.type).length)) return doc;
+    const { read } = this.fieldsOf(p, this.row(doc.id));
     return { ...doc, data: this.visible(read, doc.data) };
   }
 
@@ -3030,7 +3199,7 @@ export class Broker {
   }
 
   private refuse(p: Principal, type: string, action: string, reason: string): never {
-    this.recordSecurity({ action: "request.denied", principalId: p.id, target: `content:write:${type}`, summary: `Not allowed to ${action}` });
+    this.recordSecurity({ action: "request.denied", principalId: p.id, forId: p.for?.id, target: `content:write:${type}`, summary: `Not allowed to ${action}` });
     throw new ContentFlurryError("CF-AUTH007", { principal: p.name, action, reason });
   }
 
@@ -3039,7 +3208,12 @@ export class Broker {
    * that opens it and covers the item both before and after, so a change can't pull an item into
    * reach or push it out.
    */
-  private checkEdit(p: Principal, row: DocRow, before: Data, after: Data, sent: readonly string[] = []): void {
+  private checkEdit(p: Principal, row: DocRow, before: Data, after: Data, sent: readonly string[] = [], actor = p): void {
+    if (p.kind === "agent") {
+      for (const limit of p.limits ?? [])
+        if (!this.holdsPlain(limit, `content:write:${row.type}`, row)) this.checkEdit(limit, row, before, after, sent, actor);
+      return;
+    }
     const action = `save this ${row.type}`;
     const { read } = this.fieldsOf(p, row);
     const rules = this.rulesFor(p, row);
@@ -3049,27 +3223,32 @@ export class Broker {
     const label = (field: string) => `“${this.types[row.type]?.fields[field]?.label ?? field}”`;
     // Refused even when nothing changed, or sending guesses would reveal what a hidden field holds.
     if (sent.some((field) => !covers(read, field) && !opening(field).length))
-      this.refuse(p, row.type, action, "it includes a field your role doesn't open");
+      this.refuse(actor, row.type, action, "it includes a field your role doesn't open");
     for (const field of this.changed(row.type, before, after)) {
       const open = opening(field);
       if (!open.length)
-        this.refuse(p, row.type, action, covers(read, field) ? `your role can't change ${label(field)}` : "it changes a field your role doesn't open");
+        this.refuse(actor, row.type, action, covers(read, field) ? `your role can't change ${label(field)}` : "it changes a field your role doesn't open");
       if (!then.some((r) => covers(r.edit, field)))
-        this.refuse(p, row.type, action, `changing ${label(field)} would take it outside what your role covers`);
+        this.refuse(actor, row.type, action, `changing ${label(field)} would take it outside what your role covers`);
     }
   }
 
   /** A new item by someone whose role opens only some fields or items. */
-  private checkCreate(p: Principal, type: string, data: Data): void {
+  private checkCreate(p: Principal, type: string, data: Data, actor = p): void {
     const action = `create this ${type}`;
-    const own = { type, created_by: p.id };
+    const own = { type, ...originOf(actor) };
+    if (p.kind === "agent") {
+      for (const limit of p.limits ?? [])
+        if (!this.holdsPlain(limit, `content:write:${type}`, own)) this.checkCreate(limit, type, data, actor);
+      return;
+    }
     const possible = this.rulesFor(p, own);
     const now = this.rulesFor(p, own, { data });
     // Without a title nobody could tell it apart, so a role that can't write one can't start items.
     for (const field of new Set([this.titleOf(type), ...this.changed(type, {}, data)])) {
-      if (!possible.some((r) => covers(r.edit, field))) this.refuse(p, type, action, "it needs a field your role doesn't open");
+      if (!possible.some((r) => covers(r.edit, field))) this.refuse(actor, type, action, "it needs a field your role doesn't open");
       if (!now.some((r) => covers(r.edit, field)))
-        this.refuse(p, type, action, `it isn't one your role covers yet${conditionFields(possible, this.types[type])}`);
+        this.refuse(actor, type, action, `it isn't one your role covers yet${conditionFields(possible, this.types[type])}`);
     }
   }
 
@@ -3078,6 +3257,10 @@ export class Broker {
    * publish another person's changes to the rest. Says what's in the way, or null.
    */
   private othersWaiting(p: Principal, row: DocRow): string | null {
+    for (const limit of p.limits ?? []) {
+      const reason = this.othersWaiting(limit, row);
+      if (reason) return reason;
+    }
     if (!row.draft_version_id || !this.typeRules(p, row.type).length) return null;
     const { read, edit } = this.fieldsOf(p, row);
     const writes = this.typeRules(p, row.type).some((r) => ruleAllows(r, "write"));
@@ -3093,12 +3276,16 @@ export class Broker {
   }
 
   /** `holds`, from the role's plain permissions alone: everything about the item, or nothing. */
-  private holdsPlain(p: Principal, permission: Permission, doc?: { id?: string; created_by: string }): boolean {
+  private holdsPlain(p: Principal, permission: Permission, doc?: Origin): boolean {
+    return this.plainAlone(p, permission, doc) && this.limitsOn(p, permission).every((limit) => this.holdsPlain(limit, permission, doc));
+  }
+
+  private plainAlone(p: Principal, permission: Permission, doc?: Origin): boolean {
     const [area, verb, target] = permission.split(":");
     const privateForAgent =
       p.kind === "agent" && area === "content" && target !== undefined && this.privateTypes.has(target);
-    if (privateForAgent) return (p.grants ?? []).includes(`content:${verb}:${target}`);
-    const own = doc?.created_by === p.id;
+    if (privateForAgent) return !p.paused && (p.grants ?? []).includes(`content:${verb}:${target}`);
+    const own = doc !== undefined && owns(p, doc);
     if (this.decide(p, permission, own).allowed) return true;
     // Only look for a share when it could matter.
     return Boolean(doc?.id && this.decide(p, permission, false, true).allowed && this.isShared(doc.id, p.id));
@@ -3116,12 +3303,18 @@ export class Broker {
   private draftScope(p: Principal, type: string): { sql: string; params: string[] } | null {
     const permission = `content:readDrafts:${type}`;
     if (this.holds(p, permission)) return { sql: "1 = 1", params: [] };
-    if (this.types[type]?.kind === "singleton" || !this.holds(p, permission, { created_by: p.id })) return null;
+    if (p.limits?.length) {
+      const within = [this.draftScope({ ...p, limits: [] }, type), ...p.limits.map((limit) => this.draftScope(limit, type))];
+      const scopes = within.flatMap((scope) => (scope ? [scope] : []));
+      if (scopes.length < within.length) return null;
+      return { sql: `(${scopes.map((scope) => scope.sql).join(" AND ")})`, params: scopes.flatMap((scope) => scope.params) };
+    }
+    if (this.types[type]?.kind === "singleton" || !this.holds(p, permission, originOf(p))) return null;
     const reaching = (reach: "all" | "shared" | "own") =>
       reach === "shared"
-        ? { sql: "(d.created_by = ? OR d.id IN (SELECT document_id FROM shares WHERE principal_id = ?))", params: [p.id, p.id] }
+        ? { sql: "(d.created_by = ? OR d.agent_id = ? OR d.id IN (SELECT document_id FROM shares WHERE principal_id = ?))", params: [p.id, p.id, p.id] }
         : reach === "own"
-          ? { sql: "d.created_by = ?", params: [p.id] }
+          ? { sql: "(d.created_by = ? OR d.agent_id = ?)", params: [p.id, p.id] }
           : { sql: "1 = 1", params: [] };
     const plain = this.decide(p, permission, true).reach;
     const parts = plain === "none" ? [] : [reaching(plain)];
@@ -3142,11 +3335,22 @@ export class Broker {
     return scope ?? { sql: "1 = 0", params: [] };
   }
 
-  private require(p: Principal, permission: Permission, action: string, doc?: { id?: string; created_by: string }): void {
+  private require(p: Principal, permission: Permission, action: string, doc?: Origin): void {
     if (!this.holds(p, permission, doc)) {
       const unattended = (p.kind === "agent" || p.kind === "plugin") && this.isSensitive(permission);
-      this.recordSecurity({ action: "request.denied", principalId: p.id, target: permission, summary: `Not allowed to ${action}` });
+      this.recordSecurity({ action: "request.denied", principalId: p.id, forId: p.for?.id, target: permission, summary: `Not allowed to ${action}` });
       if (unattended) throw new ContentFlurryError("CF-AUTH009", { principal: p.name, action });
+      const limit = this.limitOn(p, permission, doc);
+      if (limit)
+        throw new ContentFlurryError("CF-AUTH011", {
+          principal: p.name,
+          action,
+          reason: {
+            paused: "it's paused",
+            reach: "it's outside the roles Claude is limited to on this site",
+            person: "the person it's working for can't do that either",
+          }[limit],
+        });
       const [area, , type] = permission.split(":");
       if (area === "content" && type && this.roleTypes().includes(type) && !this.typeChoice(type))
         throw new ContentFlurryError("CF-AUTH006", { principal: p.name, action, type });
@@ -3396,9 +3600,9 @@ export class Broker {
   private audit(p: Principal, action: string, target: string, summary: string, logged = summary): void {
     const at = this.now();
     this.db
-      .prepare("INSERT INTO audit_log (id, at, principal_id, action, target, summary) VALUES (?, ?, ?, ?, ?, ?)")
-      .run(uuidv7(), at, p.id, action, target, summary);
-    this.announce({ at, principalId: p.id, action, target, summary: logged, ip: null });
+      .prepare("INSERT INTO audit_log (id, at, principal_id, for_id, action, target, summary) VALUES (?, ?, ?, ?, ?, ?, ?)")
+      .run(uuidv7(), at, p.id, p.for?.id ?? null, action, target, summary);
+    this.announce({ at, principalId: p.id, ...(p.for ? { forId: p.for.id } : {}), action, target, summary: logged, ip: null });
   }
 
   // Entries written inside a transaction are announced only once it commits, so the log never
@@ -3482,7 +3686,7 @@ export class Broker {
     const match = ftsQuery(input);
     if (!match) return [];
     const types = (options.types ?? Object.keys(this.types)).filter(
-      (t) => this.types[t]?.route && can(p, `content:read:${t}`) && this.agentMaySee(p, t),
+      (t) => this.types[t]?.route && this.holds(p, `content:read:${t}`) && this.agentMaySee(p, t),
     );
     if (!types.length) return [];
     const limit = Math.min(Math.max(options.limit ?? 20, 1), 50);

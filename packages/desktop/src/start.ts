@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
-import { createLoginLink } from "@contentflurry/admin";
+import { createLoginLink, ownerPrincipal } from "@contentflurry/admin";
 import { configFileName, createLogger, logFormatFor, readEnv } from "@contentflurry/core";
 import { createMcpServer } from "@contentflurry/mcp";
 import { createSite, desktopAgentId } from "@contentflurry/server";
@@ -83,18 +83,30 @@ export async function startDesktop(
   const http = serve({ fetch: site.app.fetch, port, hostname: "127.0.0.1" });
   log.info("ContentFlurry site running", { siteUrl, siteDir, created });
 
+  // Whoever runs this computer's copy of the site is its owner, so that's who Claude works for here.
+  site.broker.principal(ownerPrincipal);
+  const agent = {
+    id: desktopAgentId,
+    kind: "agent",
+    name: "Claude (desktop app)",
+    for: { id: ownerPrincipal.id },
+  } as const;
   const mcp = createMcpServer({
     broker: site.broker,
     siteUrl,
     secret: site.secret,
-    agent: { id: desktopAgentId, kind: "agent", name: "Claude (desktop app)" },
+    agent,
     themes: site.themes,
     plugins: site.pluginVersions,
     log,
     // The sign-in link goes straight to the browser; the model never sees it.
     openAdmin: async (page) => {
       const path = page === "home" ? "/admin" : `/admin/${page}`;
-      open(createLoginLink(site.secret, siteUrl, Date.now(), path));
+      if (!site.broker.mayOpenAdmin(site.broker.principal(agent))) {
+        open(`${siteUrl}${path}`);
+        return `Opened ${siteUrl}${path} in the owner's browser. They may need to sign in with their passkey: opening it already signed in is switched off for you.`;
+      }
+      open(createLoginLink(site.secret, siteUrl, Date.now(), path, "agent"));
       return `Opened ${siteUrl}${path} in the owner's browser.`;
     },
   });

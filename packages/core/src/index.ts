@@ -68,6 +68,7 @@ export { openDatabase } from "./data/database.ts";
 export type { BuiltInRole, Decision, Permission, Principal, Role } from "./data/permissions.ts";
 export {
   agentDefaults,
+  agentSwitches,
   builtInRoles,
   can,
   confirmMinutes,
