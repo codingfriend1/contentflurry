@@ -751,8 +751,11 @@ export class Broker {
     return this.view(p, this.load(id, "head"));
   }
 
-  /** With `anyway`, someone who manages the site overrules a plugin that says no. */
-  publish(p: Principal, id: string, options: { anyway?: boolean } = {}): Doc {
+  /**
+   * The site's own rules stop it (D-112). A plugin can only warn (D-113): with `heed`, a warning is
+   * thrown first, so a person can read it and decide. Otherwise it's published and the warning noted.
+   */
+  publish(p: Principal, id: string, options: { heed?: boolean } = {}): Doc {
     const row = this.row(id);
     this.require(p, `content:publish:${row.type}`, `publish this ${row.type}`, row);
     this.checkWaiting(p, row);
@@ -763,11 +766,10 @@ export class Broker {
     const data = this.validate(row.type, this.versionData(row.draft_version_id), "full");
     const path = def.route ? buildPath(def.route, data) : null;
     const said = this.askPlugins(row, data, path);
-    const stops = said.filter((s) => s.reasons.length);
+    const warnings = said.filter((s) => s.reasons.length);
     const title = oneLine(String(data[this.titleOf(row.type)] ?? ""), 80) || "Untitled";
     const unmet = this.unmetIn(row.type, data);
-    if (unmet.length || (stops.length && !options.anyway)) throw new PublishStopped(id, title, stops, unmet);
-    if (stops.length && !this.mayPublishAnyway(p)) this.refuse(p, row.type, "publish this anyway", "only people who manage the site can overrule a plugin");
+    if (unmet.length || (warnings.length && options.heed)) throw new PublishStopped(id, title, warnings, unmet);
     const now = this.now();
     this.tx(() => {
       for (const { plugin, failed } of said)
@@ -803,7 +805,8 @@ export class Broker {
            status = 'published', updated_at = ? WHERE id = ?`,
         )
         .run(now, id);
-      this.audit(p, "content.publish", id, `Published ${row.type}${path ? ` at ${path}` : ""}${stops.length ? ` anyway. ${saidBy(stops)}` : ""}`);
+      this.audit(p, "content.publish", id, `Published ${row.type}${path ? ` at ${path}` : ""}${warnings.length ? `. ${saidBy(warnings)}` : ""}`);
+      if (warnings.length && p.id === scheduler.id) this.warnedOnSchedule(id, title, saidBy(warnings));
       this.notifyContent(row.published_version_id ? "content.updated" : "content.published", row, path);
     });
     this.emit(row.type, id);
@@ -4124,7 +4127,7 @@ export class Broker {
     return unmetRules(this, { type, data }, this.publishRules()[type] ?? [], this.siteUrl);
   }
 
-  // ---------- plugins that may stop publishing (D-111) ----------
+  // ---------- plugins that check before publishing (D-111, D-113) ----------
 
   private publishCheck: (item: PublishItem, ahead: boolean) => PublishVerdict[] = () => [];
 
@@ -4133,22 +4136,28 @@ export class Broker {
     this.publishCheck = check;
   }
 
-  /** Only what has a page of its own, so no plugin can get in the way of the site's settings or design. */
+  /** Only what has a page of its own, not the site's settings or design. */
   private askPlugins(row: DocRow, data: Data, path: string | null, ahead = false): PublishVerdict[] {
     if (!this.typeDef(row.type).route || this.privateTypes.has(row.type)) return [];
     return this.publishCheck({ id: row.id, type: row.type, path, live: Boolean(row.published_version_id), data }, ahead);
   }
 
   /** What plugins would say if this draft were published now. */
-  publishStops(p: Principal, id: string): PublishVerdict[] {
+  publishWarnings(p: Principal, id: string): PublishVerdict[] {
     const row = this.row(id);
     this.require(p, `content:readDrafts:${row.type}`, `see drafts of this ${row.type}`, row);
     if (!row.draft_version_id) return [];
     return this.askPlugins(row, this.versionData(row.draft_version_id), null, true).filter((s) => s.reasons.length);
   }
 
-  mayPublishAnyway(p: Principal): boolean {
-    return p.kind === "user" && this.holds(p, "principals:manage");
+  /** Nobody was there to read it, so the owner hears afterwards. */
+  private warnedOnSchedule(id: string, title: string, said: string): void {
+    this.audit(scheduler, "content.schedule.warned", id, `Published on schedule with a warning: ${said}`);
+    this.tellOwner("problem", {
+      subject: `“${title}” went live on schedule with a warning`,
+      text: `${said} It's on your site now.`,
+      path: `/admin/edit/${id}`,
+    });
   }
 
   private checkFailed(plugin: string, problem: string): void {
@@ -4162,23 +4171,29 @@ export class Broker {
       });
   }
 
-  /** Drafts that didn't go live at their time, and haven't been changed or published since. */
-  missedSchedules(p: Principal): { id: string; type: string; title: string; why: string }[] {
+  /**
+   * What didn't go live at its time, or did with a plugin's warning (`live`), and hasn't been changed
+   * or published since. A warning is only worth showing for a week.
+   */
+  scheduleTroubles(p: Principal): { id: string; type: string; title: string; why: string; live: boolean }[] {
+    const week = new Date(Date.parse(this.now()) - 7 * 86_400_000).toISOString();
     const since = new Date(Date.parse(this.now()) - 30 * 86_400_000).toISOString();
     const rows = this.db
       .prepare(
         `SELECT d.id, a.summary FROM audit_log a JOIN documents d ON d.id = a.target
-         WHERE a.action = 'content.schedule.skip' AND a.at > ? AND a.at >= d.updated_at
-           AND d.draft_version_id IS NOT NULL AND d.deleted_at IS NULL
+         WHERE a.at >= d.updated_at AND d.deleted_at IS NULL
+           AND ((a.action = 'content.schedule.skip' AND a.at > ? AND d.draft_version_id IS NOT NULL)
+             OR (a.action = 'content.schedule.warned' AND a.at > ? AND d.draft_version_id IS NULL AND d.published_version_id IS NOT NULL))
            AND NOT EXISTS (SELECT 1 FROM schedules s WHERE s.document_id = d.id)
          GROUP BY d.id HAVING a.rowid = max(a.rowid) ORDER BY a.rowid DESC LIMIT 20`,
       )
-      .all(since) as { id: string; summary: string }[];
+      .all(since, week) as { id: string; summary: string }[];
     return rows.flatMap(({ id, summary }) => {
       const row = this.row(id);
       if (!this.holds(p, `content:readDrafts:${row.type}`, row)) return [];
-      const data = this.versionData(row.draft_version_id as string);
-      return [{ id, type: row.type, title: textOf(data[this.titleOf(row.type)]) || "(untitled)", why: summary.replace(/^[^:]*: /, "") }];
+      const live = !row.draft_version_id;
+      const data = this.versionData((row.draft_version_id ?? row.published_version_id) as string);
+      return [{ id, type: row.type, live, title: textOf(data[this.titleOf(row.type)]) || "(untitled)", why: summary.replace(/^[^:]*: /, "") }];
     });
   }
 

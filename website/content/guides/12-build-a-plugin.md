@@ -71,7 +71,7 @@ A plugin's name is its own: it decides whose data and events are whose. If two p
 - **`settings`**: what the owner can change in the admin, such as a heading. See [below](#let-the-owner-change-things).
 - **`fragments`**: pieces of page for a theme slot, like `footer`. Build them with `el(...)`; the site turns them into safe HTML. Themes place slots with `<Slot name="footer" />`. The handler gets the page's address as `path`, so it can show on some pages only.
 - **`routes`**: form handlers, served at `POST /_p/<plugin>/<route>`. The site checks that the form came from itself and limits how often it's sent.
-- **`before`**: what it checks before something is published, and may stop. See [below](#check-before-publishing).
+- **`before`**: what it checks before something is published, to warn about it. See [below](#check-before-publishing).
 - **`on`**: things on the site the plugin reacts to. See [below](#react-to-what-happens).
 - **`sends`**: what it tells other plugins. See [below](#work-with-other-plugins).
 - **`schedules`**: handlers that run by themselves, such as every morning. See [below](#run-on-a-schedule).
@@ -111,9 +111,7 @@ Only what the owner changed is stored. If a new version of your plugin has a bet
 
 ## Check before publishing
 
-The site has [rules of its own](/guides/writing-and-publishing#make-it-a-rule), such as "every post has a cover". Write a check only for what those can't do.
-
-A plugin can ask for something to be put right before it goes live. Return what's wrong, as text or a list, or nothing when it's fine:
+A plugin can warn about something before it goes live. Return what's wrong, as text or a list, or nothing when it's fine:
 
 ```ts
 import { definePlugin, type PublishCheck } from "@contentflurry/plugin-sdk";
@@ -131,12 +129,13 @@ export default definePlugin({
 });
 ```
 
+It's a warning, so it never stops anyone. Only the site's [own rules](/guides/writing-and-publishing#make-it-a-rule) do that, and the owner chooses those.
+
 Use a type such as `post`, or `*` for everything with its own page.
 
-- **People see your words** while they write, beside the other checks, and again if they publish. Say what to do, not only what's wrong.
-- **It covers every way of publishing**: in the admin, through Claude or the API, and on a schedule. If a scheduled post is stopped, it stays a draft and the owner sees why on **Home**.
-- **People who manage the site can publish anyway.** It's noted in the activity log.
-- **A check that fails stops nothing.** If your handler throws or takes over a second, the post goes live, and the owner sees that the check didn't work.
+- **People see your words** while they write, beside the other checks. If they publish, they read them first and choose **Fix it** or **Publish anyway**. Say what to do, not only what's wrong.
+- **On a schedule, or through Claude or the API**, it's published and your warning goes in the activity log. For a scheduled post, the owner also sees it on **Home**.
+- **If your handler throws or takes over a second**, it's published too, and the owner sees that the check didn't work.
 - **A check can only read.** `ctx.query`, `ctx.get` and `ctx.bySlug` work as usual, so you can make sure another page is live first. Creating, publishing and sending don't. To do something afterwards, [react to it](#react-to-what-happens).
 
 ## React to what happens
@@ -264,7 +263,7 @@ test("keeps a message", async () => {
 - **`call(handler, input)`**: calls any handler.
 - **`add(type, data)`**: puts a published item on the site, such as a post, for the plugin to find.
 - **`happen(event, item)`**: tells the plugin something happened. `add` returns the item to pass on: `plugin.happen("content.published:post", plugin.add("post", { title: "Hi" }))`.
-- **`check(type, data)`**: asks the plugin about something before it's published, and returns its reasons to stop it.
+- **`check(type, data)`**: asks the plugin about something before it's published, and returns what it warns about.
 - **`sent()`**: what the plugin told other plugins.
 - **`run(schedule)`**: runs one of its schedules now.
 - **`stored(type)`**: what the plugin stored.

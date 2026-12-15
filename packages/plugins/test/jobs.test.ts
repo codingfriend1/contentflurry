@@ -306,34 +306,30 @@ describe("checking before something is published", () => {
   const cover = `if (data.title !== "Good") return "Call it Good.";`;
   const stopped = expect.objectContaining({ code: "CF-PLG014" });
 
-  it("stops it with the reason, and lets only people who manage the site overrule it", async () => {
+  it("warns a person first, and never stops anyone", async () => {
     const { broker, host, post } = await site(await rule(cover));
-    expect(host.status("rule").asks.join()).toMatch(/Check your posts before publishing, and stop/);
+    expect(host.status("rule").asks.join()).toMatch(/Check your posts before publishing, and warn/);
     const doc = post("bad");
-    expect(() => broker.publish(owner, doc.id)).toThrow(
-      /“bad” can't be published yet. The rule plugin says: Call it Good/,
+    expect(() => broker.publish(owner, doc.id, { heed: true })).toThrow(
+      /“bad” isn't published yet, because a plugin has a warning. The rule plugin says: Call it Good/,
     );
     expect(broker.get(owner, doc.id, { draft: true }).publishedVersionId).toBeNull();
     // Not a fault of the server, to a tool that uses the API.
     expect(toProblem(new PublishStopped(doc.id, "bad", [])).status).toBe(409);
-    expect(broker.publishStops(owner, doc.id)).toMatchObject([
+    expect(broker.publishWarnings(owner, doc.id)).toMatchObject([
       { plugin: "rule", reasons: ["Call it Good."] },
     ]);
     const claude: Principal = { id: "agent:c", kind: "agent", name: "Claude", grants: ["*"] };
     const editor: Principal = { id: "user:e", kind: "user", name: "E", role: "editor" };
-    for (const p of [claude, editor]) {
-      expect(() => broker.publish(p, doc.id)).toThrow(stopped);
-      expect(() => broker.publish(p, doc.id, { anyway: true })).toThrow(/overrule a plugin/);
-    }
-    broker.publish(owner, doc.id, { anyway: true });
-    expect(JSON.stringify(broker.activity(owner))).toContain("anyway. The rule plugin says");
+    for (const [i, p] of [claude, editor, owner].entries())
+      expect(broker.publish(p, post(`bad-${i}`).id).publishedVersionId).not.toBeNull();
+    expect(JSON.stringify(broker.activity(owner))).toContain("The rule plugin says: Call it Good");
 
-    broker.publish(owner, broker.createDraft(owner, "post", { title: "Good", slug: "good" }).id);
-    broker.publish(owner, broker.createDraft(owner, "page", { title: "bad", slug: "page" }).id);
-    // Taking something down is never stopped.
-    broker.unpublish(owner, doc.id);
+    const good = broker.createDraft(owner, "post", { title: "Good", slug: "good" });
+    const page = broker.createDraft(owner, "page", { title: "bad", slug: "page" });
+    for (const { id } of [good, page]) broker.publish(owner, id, { heed: true });
     broker.disablePlugin(owner, "rule");
-    broker.publish(owner, doc.id);
+    broker.publish(owner, doc.id, { heed: true });
   });
 
   it.each([
@@ -361,41 +357,30 @@ describe("checking before something is published", () => {
       ),
     );
     const [one, two] = [post("one"), post("two")];
-    expect(() => broker.publish(owner, two.id)).toThrow(/Publish “one” first/);
+    expect(() => broker.publish(owner, two.id, { heed: true })).toThrow(/Publish “one” first/);
     broker.publish(owner, one.id);
-    broker.publish(owner, two.id);
+    broker.publish(owner, two.id, { heed: true });
   });
 
-  it("keeps a scheduled post as a draft, and shows why until it's dealt with", async () => {
+  it("lets a scheduled post go live, and tells the owner until it's dealt with", async () => {
     const { broker, later, post } = await site(await rule(cover));
     const doc = post("late");
     broker.schedulePublish(owner, doc.id, new Date("2026-12-15T13:00:00Z"));
     later(61);
+    expect(broker.publishDue()).toMatchObject([{ published: true }]);
     const why = expect.stringContaining("Call it Good");
-    expect(broker.publishDue()).toMatchObject([{ published: false, reason: why }]);
-    expect(broker.missedSchedules(owner)).toMatchObject([{ id: doc.id, title: "late", why }]);
-    broker.publish(owner, doc.id, { anyway: true });
-    expect(broker.missedSchedules(owner)).toEqual([]);
-  });
-
-  it("also stops a plugin that publishes by itself", async () => {
-    const maker = await load(
-      "maker",
-      `permissions: ["content:read:post", "content:write:post", "content:publish:post"],
-       handlers: { make: (_, ctx) => { ctx.publish(ctx.create("post", { title: "Bad", slug: "bad" }).id); } }`,
-    );
-    const { broker, host } = await site(maker, await rule(cover));
-    await expect(host.call("maker", "make", null)).rejects.toThrow(/Call it Good/);
-    expect(broker.query(owner, "post", {})).toEqual([]);
+    expect(broker.scheduleTroubles(owner)).toMatchObject([{ id: doc.id, live: true, why }]);
+    later(8 * 24 * 60);
+    expect(broker.scheduleTroubles(owner)).toEqual([]);
   });
 
   it("waits for approval, never covers settings, and can be tested", async () => {
     const { broker, post } = await site(await rule(`return "No.";`, "publish:*"));
     broker.publish(owner, broker.createDraft(owner, "site", { title: "S" }).id);
     const doc = post("one");
-    expect(() => broker.publish(owner, doc.id)).toThrow(stopped);
+    expect(() => broker.publish(owner, doc.id, { heed: true })).toThrow(stopped);
     broker.approvePlugin(owner, "rule", ["content:read:post"]);
-    broker.publish(owner, doc.id);
+    broker.publish(owner, doc.id, { heed: true });
     await expect(
       load("probe", `before: { "save:post": "x" }, handlers: { x: () => {} }`),
     ).rejects.toThrow(/use "publish:post"/);

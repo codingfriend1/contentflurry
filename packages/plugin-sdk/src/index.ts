@@ -117,7 +117,7 @@ export interface PluginManifest<S extends Settings = Settings> {
   /**
    * What the plugin checks before it's published → handler, e.g. `{ "publish:post": "needsCover" }`.
    * Handlers get `PublishCheck` and return what's wrong, as text or a list, or nothing when it's fine.
-   * The site's owner can publish anyway. A check can read, but not change or send anything.
+   * It's a warning: only the site's own rules stop publishing. A check can read, but not change or send.
    */
   before?: Partial<Record<`publish:${string}`, string>>;
   /**

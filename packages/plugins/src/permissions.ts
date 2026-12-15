@@ -36,8 +36,8 @@ export function asksOf(info: {
   schedules: Record<string, PluginSchedule>;
 }): Permission[] {
   return [
-    // First, since it's the one to think about.
-    ...Object.keys(info.before).map((name) => `stop:${name}`),
+    // First, since it reads what's about to be published.
+    ...Object.keys(info.before).map((name) => `check:${name}`),
     ...Object.keys(info.on).map(eventAsk),
     ...Object.entries(info.sends).map(([name, sent]) => sendAsk(name, sent)),
     ...new Set(Object.values(info.schedules).map(scheduleAsk)),
@@ -45,7 +45,7 @@ export function asksOf(info: {
 }
 
 /** Whether something approved is one of those, and so gives no right to read or change anything. */
-export const isAsk = (p: Permission): boolean => /^(event|schedule|send|stop):/.test(p);
+export const isAsk = (p: Permission): boolean => /^(event|schedule|send|check):/.test(p);
 
 /** Another plugin's event, such as `shop:order-paid`. The site's own have a dot in their first part. */
 const pluginEvent = /^(?!media:)[a-z][a-z0-9-]{0,39}:[a-z][a-z0-9-]{0,39}$/;
@@ -101,8 +101,8 @@ export function describePermission(
         return `Move ${things(target)} to the trash`;
     }
   }
-  if (area === "stop")
-    return `Check ${target === "*" ? "everything with its own page" : things(target)} before publishing, and stop it when something's wrong. You can publish anyway`;
+  if (area === "check")
+    return `Check ${target === "*" ? "everything with its own page" : things(target)} before publishing, and warn you when something's wrong. It can't stop you`;
   if (area === "schedule") return `Run by itself every ${action}`;
   if (area === "event") {
     const event = pluginEvents[action as keyof typeof pluginEvents];

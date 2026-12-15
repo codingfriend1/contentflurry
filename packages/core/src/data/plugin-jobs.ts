@@ -50,14 +50,14 @@ export interface PublishItem {
   data: Record<string, unknown>;
 }
 
-/** What one plugin said: reasons to stop, none when it's fine, or why its check didn't run. */
+/** What one plugin said: what's wrong, none when it's fine, or why its check didn't run. */
 export interface PublishVerdict {
   plugin: string;
   reasons: string[];
   failed?: string;
 }
 
-/** A rule of the site isn't met, or a plugin said no. The draft is kept. */
+/** A rule of the site isn't met, or a person should read a plugin's warning first. The draft is kept. */
 export class PublishStopped extends ContentFlurryError {
   readonly id: string;
   readonly title: string;

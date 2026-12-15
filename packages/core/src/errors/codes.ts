@@ -343,8 +343,8 @@ export const errorCodes = {
     fix: "Open it again to see what the newest version does, then decide. Nothing on your site changed.",
   },
   "CF-PLG014": {
-    message: "“{title}” can't be published yet. {reasons}",
-    fix: "Fix that and publish it again. It's kept as a draft. Someone who manages the site can publish it anyway.",
+    message: "“{title}” isn't published yet, because a plugin has a warning. {reasons}",
+    fix: "Fix it, or publish it anyway. It's kept as a draft until then.",
   },
   "CF-PLG015": {
     message: "The plugin in {dir} can't be used: {other} is already called “{name}”.",

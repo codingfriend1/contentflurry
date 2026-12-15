@@ -159,7 +159,7 @@ export default definePlugin({
   );
   await broker.usePluginVersion(owner, "digest", digest.id);
   broker.approvePlugin(owner, "digest", [
-    "stop:publish:post",
+    "check:publish:post",
     "event:content.published:post",
     "schedule:day",
   ]);
