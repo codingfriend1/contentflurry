@@ -7,6 +7,7 @@ import {
   toProblem,
 } from "@contentflurry/core";
 import type { Context, Hono } from "hono";
+import { loggedPath } from "./access-log.ts";
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
 
@@ -77,7 +78,7 @@ export function handleErrors(app: Hono, log: Logger): void {
       reference,
       requestId: c.get("requestId" as never),
       method: c.req.method,
-      path: new URL(c.req.url).pathname,
+      path: loggedPath(c),
       error: err instanceof Error ? err.message : String(err),
       stack: err instanceof Error ? err.stack : undefined,
     });

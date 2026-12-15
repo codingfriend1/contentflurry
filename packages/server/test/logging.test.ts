@@ -64,6 +64,31 @@ describe("server logs", () => {
     });
   });
 
+  it("never logs an invite's secret or anyone's name", async () => {
+    const { app, broker, lines } = await site();
+    const owner = { id: "user:owner", kind: "user", name: "Owner", role: "owner" } as const;
+    const token = broker.createInvite(owner, { name: "Zebedee", role: "editor" });
+    expect((await app.request(`/admin/invite/${token}`)).status).toBe(200);
+    const { principal } = broker.acceptInvite(token, { name: "Zebedee" });
+    broker.createInvite(owner, { name: "Zebedee", principalId: principal.id });
+    broker.setRole(owner, principal.id, "author");
+    broker.removePerson(owner, principal.id);
+
+    const text = JSON.stringify(lines);
+    expect(text).not.toContain(token);
+    expect(text).not.toContain("Zebedee");
+    expect(lines.some((l) => l.path === "/admin/invite/[hidden]")).toBe(true);
+    // Still enough to audit: what happened, and to whom by id.
+    for (const action of ["person.join", "person.signInLink", "person.role", "person.remove"]) {
+      expect(
+        lines.some((l) => String(l.event).endsWith(action) && l.target === principal.id),
+        action,
+      ).toBe(true);
+    }
+    // The admin's own Activity page keeps the name until the person is erased.
+    expect(broker.auditLog(owner).some((e) => e.summary === "Removed Zebedee")).toBe(true);
+  });
+
   it("reads well in a terminal: colors only for a real terminal, and NO_COLOR is respected", () => {
     expect(logFormatFor({}, true)).toEqual({ format: "pretty", colors: true });
     expect(logFormatFor({}, false)).toEqual({ format: "json", colors: false });
