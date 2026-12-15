@@ -346,6 +346,38 @@ describe("saving without changes", () => {
     expect(after.versionId).toBe(live.versionId);
   });
 
+  it("blank fields an import left out don't count as changes once the edit page sends them", () => {
+    const d = broker.createDraft(owner, "post", { title: "Imported", slug: "imported" });
+    const live = broker.publish(owner, d.id);
+    const filled = {
+      title: "Imported",
+      slug: "imported",
+      author: null,
+      cover: null,
+      featured: false,
+      categories: [],
+      body: { type: "doc", content: [{ type: "paragraph" }] },
+    };
+    const edited = broker.updateDraft(
+      owner,
+      d.id,
+      { ...filled, title: "Other" },
+      { baseVersionId: live.versionId },
+    );
+    expect(edited.status).toBe("published_with_changes");
+    const back = broker.updateDraft(owner, d.id, filled, { baseVersionId: edited.versionId });
+    expect(back.status).toBe("published");
+    expect(back.versionId).toBe(live.versionId);
+    // A real change to one of them still counts.
+    const featured = broker.updateDraft(
+      owner,
+      d.id,
+      { featured: true },
+      { baseVersionId: live.versionId },
+    );
+    expect(featured.status).toBe("published_with_changes");
+  });
+
   it("editing back to exactly what's live shows the page as published again", () => {
     const d = broker.createDraft(owner, "post", { title: "Back", slug: "back", body: doc("v1") });
     const live = broker.publish(owner, d.id);
