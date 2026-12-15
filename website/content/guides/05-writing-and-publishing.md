@@ -38,6 +38,18 @@ To link to an image from an email, another site or your theme's code, open it un
 
 Everyone who works on your site can see every image in the library, including ones used only in drafts they can't open. Images from before this worked this way stay open if nothing uses them, because something outside your site may link to them.
 
+## Check it before you publish
+
+**Publish → Worth a look** lists what could get in a reader's way, and updates as you write:
+
+- **Pictures with no description.** Type what the picture shows right there, and it's saved with the page. People who can't see the picture hear it read out.
+- **Links to pages that don't exist** on your site, or that aren't published yet. Links to other sites aren't tested, because that would mean contacting them.
+- **Headings that skip a level**, which makes a page hard to follow with a screen reader.
+
+Below those are ideas that help a page do better: a missing summary or cover picture, or a title too long for search results.
+
+It's all advice. You can publish either way.
+
 ## Publish or schedule
 
 **Publish** makes the draft live. **Schedule** picks a date and time to publish it, in your site's time zone (**Settings → Site**). If you edit a scheduled item before then, your changes go live with it. If someone without publishing rights (like Claude, by default) edits it, the schedule is cancelled, so nothing goes live unreviewed.

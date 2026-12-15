@@ -162,6 +162,60 @@ describe("looking after the site", () => {
   });
 });
 
+describe("checks before publishing", () => {
+  it("finds problems while you write, and a picture is described right there", async () => {
+    await fill(s);
+    const image = s.site.broker.listMedia(s.owner, { limit: 1 }).items[0];
+    const doc = s.site.broker.createDraft(s.owner, "post", {
+      title: "Garlic",
+      slug: "garlic",
+      body: {
+        type: "doc",
+        content: [
+          { type: "image", attrs: { src: image?.url, alt: "" } },
+          { type: "heading", attrs: { level: 4 }, content: [{ type: "text", text: "Planting" }] },
+          {
+            type: "paragraph",
+            content: [
+              {
+                type: "text",
+                text: "see this",
+                marks: [{ type: "link", attrs: { href: "/nothing-here" } }],
+              },
+            ],
+          },
+        ],
+      },
+    });
+    const page = await (await s.signedIn()).newPage();
+    await page.goto(`/admin/edit/${doc.id}`);
+    await section(page, "Publish");
+    await page.getByText("“see this” links to /nothing-here").waitFor();
+    await page.getByText("The heading “Planting” skips a level").waitFor();
+    if (process.env.CF_SHOTS) {
+      await page.getByText("more ideas").click();
+      await page.screenshot({ path: `${process.env.CF_SHOTS}/checks.png`, fullPage: true });
+    }
+
+    // Once it's saved by itself, the advice follows what's on the page now.
+    await page.getByLabel("What does it show?").fill("Garlic in rows");
+    await section(page, "Write");
+    await page.locator(".rt-content h4").click();
+    await page.keyboard.press("End");
+    await page.keyboard.type(" day");
+    await page
+      .locator("[data-autosave]")
+      .getByText(/^Saved/)
+      .waitFor();
+    await section(page, "Publish");
+    await page.getByText("The heading “Planting day” skips a level").waitFor();
+    expect(await page.getByText("This picture has no description").count()).toBe(0);
+    await page.getByRole("button", { name: "Save and publish now" }).click();
+    await page.getByText("Live. Everything saved is on the site.").waitFor({ state: "attached" });
+    expect((await visit("/blog/garlic")).text).toContain('alt="Garlic in rows"');
+  });
+});
+
 describe("plugins", () => {
   it("updates the contact form, adds and removes the newsletter, and gets a message", async () => {
     await fill(s);

@@ -26,6 +26,29 @@ if (status && form) {
   };
   setInterval(ago, 5000);
 
+  // What's worth a look changes as you write. The text in the editor doesn't know about a
+  // description typed here, so its box stays and is sent with every save until the page reloads.
+  const checks = form.querySelector<HTMLElement>("[data-checks]");
+  const showChecks = (markup: string) => {
+    if (!checks || checks.contains(document.activeElement)) return;
+    const typed = [...checks.querySelectorAll<HTMLInputElement>("input")].filter((i) => i.value);
+    const open = checks.querySelector("details")?.open;
+    checks.innerHTML = markup;
+    const details = checks.querySelector("details");
+    if (details && open) details.open = true;
+    for (const input of typed) {
+      const same = [...checks.querySelectorAll("input")].find((i) => i.name === input.name);
+      if (same) same.value = input.value;
+      else {
+        const kept = document.createElement("input");
+        kept.type = "hidden";
+        kept.name = input.name;
+        kept.value = input.value;
+        checks.append(kept);
+      }
+    }
+  };
+
   const save = async () => {
     if (!dirty || stopped) return;
     dirty = false;
@@ -40,6 +63,7 @@ if (status && form) {
         edit?: string;
         status?: string;
         statusLabel?: string;
+        checks?: string;
         code?: string;
         detail?: string;
       };
@@ -71,6 +95,7 @@ if (status && form) {
         badge.className = `badge ${body.status}`;
         badge.textContent = body.statusLabel ?? body.status;
       }
+      if (body.checks) showChecks(body.checks);
       savedAt = Date.now();
       ago();
     } catch {
@@ -95,7 +120,10 @@ if (status && form) {
   const edited = (event: Event) => {
     const name = (event.target as HTMLInputElement).name;
     if (
-      (name === "_share" || name === "_audience" || !name?.startsWith("_")) &&
+      (name === "_share" ||
+        name === "_audience" ||
+        name?.startsWith("_alt:") ||
+        !name?.startsWith("_")) &&
       name !== "publish_at"
     )
       schedule();

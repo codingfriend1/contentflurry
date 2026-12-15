@@ -18,7 +18,7 @@ Work went in slices through the milestones (D-016), so most are partly done. Eac
 | M1 Content core | Mostly | Types, broker, permissions, versions, scheduling, search, activity log, web API | Schema migrations, OpenAPI |
 | M2 Rendering | Partly | Theme sandbox, cache tags, previews, sitemap, feed, head tags | Holes, segments, islands, CDN, `llms.txt` |
 | M3 Admin and lists | Mostly | Seven areas, filters, bulk changes, command palette, people, groups, roles, members, pages only members can open | Saved views, inline edits |
-| M4 Editor and media | Mostly | Visual editor, autosave, compare, scheduling, image library, resized images | Publish checks, focal point, folders |
+| M4 Editor and media | Mostly | Visual editor, autosave, compare, scheduling, image library, resized images, checks before publishing | Focal point, folders |
 | M5 Plugins | Partly | Sandbox, approval, own types, fragments, form routes, two built-in plugins with updates | Events, outbound requests, jobs, settings |
 | M6 Themes and design | Mostly | Two themes, theme settings with live preview, menus | Blocks, overrides, theme checks |
 | M7 AI and integrations | Mostly | Claude's tools, proposals, limits, review list, keys, webhooks, email | `/mcp` address, media tools |
@@ -26,7 +26,7 @@ Work went in slices through the milestones (D-016), so most are partly done. Eac
 | M9 Trust and control | Done | D-053 to D-061 | — |
 | M10 Privacy by default | Done | D-062 to D-066 | — |
 
-Next: making it safe for a real site. Old HTML blocks are done (D-089); so are locked backups kept off the server (D-093); so is updating a theme from the admin (D-097); so are hearing about new versions of ContentFlurry (D-098) and installing them from the admin (D-099). Browser and accessibility tests run on every pull request (D-100). Plugins that come with ContentFlurry are added and updated in the admin (D-101). People who build plugins have commands to start and test one, see changes as they save, and get errors with the file and line (D-102). Plugins can have settings an owner changes in the admin (D-103). Code editors suggest and check plugins, themes and tests as they're written (D-104). Any plugin published on npm can be added by its name, updated and undone in the admin (D-105). Version 0.4.1 has everything up to D-100.
+Next: making it safe for a real site. Old HTML blocks are done (D-089); so are locked backups kept off the server (D-093); so is updating a theme from the admin (D-097); so are hearing about new versions of ContentFlurry (D-098) and installing them from the admin (D-099). Browser and accessibility tests run on every pull request (D-100). Plugins that come with ContentFlurry are added and updated in the admin (D-101). People who build plugins have commands to start and test one, see changes as they save, and get errors with the file and line (D-102). Plugins can have settings an owner changes in the admin (D-103). Code editors suggest and check plugins, themes and tests as they're written (D-104). Any plugin published on npm can be added by its name, updated and undone in the admin (D-105). The editor points out what is worth fixing before you publish (D-106). Version 0.4.1 has everything up to D-100.
 
 ## Milestones
 

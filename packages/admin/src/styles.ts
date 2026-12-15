@@ -450,6 +450,18 @@ main:has(> .writer) { max-width:none; padding-top:0; }
 .writing .rt-content { font-size:1.1rem; line-height:1.75; min-height:60vh; }
 .writing .rt-toolbar { top:3.6rem; }
 .field-group { margin:1.8rem 0 .9rem; padding-top:1.4rem; border-top:1px solid var(--line); font-size:1.05rem; }
+.checks { list-style:none; margin:0; padding:0; border:1px solid var(--line); border-radius:8px; }
+.checks > li { display:flex; flex-wrap:wrap; align-items:center; gap:.6rem 1rem; padding:.85rem 1rem; }
+.checks > li + li { border-top:1px solid var(--line); }
+.checks .grow { flex:1 1 16rem; min-width:0; overflow-wrap:anywhere; }
+.checks .grow > strong, .checks .grow > span { display:block; }
+.check-picture { align-items:flex-start !important; }
+.check-picture img { width:5.5rem; height:4rem; object-fit:cover; border-radius:6px; background:var(--soft); }
+.check-picture label { display:block; margin:.6rem 0 .25rem; }
+.check-picture input { width:100%; }
+.checks-fine { display:flex; align-items:center; gap:.5rem; }
+.checks-more { margin:.75rem 0; }
+.checks-more .checks { margin-top:.5rem; }
 .settings-section { padding:1rem 0; border-top:1px solid var(--line); }
 .settings-section h3 { margin:0 0 .7rem; font-size:.8rem; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); }
 .settings-section .field { margin-bottom:.9rem; }

@@ -9,8 +9,10 @@ import {
   type BackupReason,
   type Broker,
   type Condition,
+  type ContentCheck,
   ContentFlurryError,
   can,
+  checkContent,
   checkStorage,
   checkToken,
   codeMinutes,
@@ -27,6 +29,7 @@ import {
   endedKeyDays,
   explainTrouble,
   fromZoned,
+  gettingInTheWay,
   isContentFlurryError,
   isMailAddress,
   isTimeZone,
@@ -2032,7 +2035,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     if (!def) return c.notFound();
     try {
       const id = typeof body._id === "string" && body._id ? body._id : undefined;
-      const data = editable(type, id, readFields(def, body));
+      const data = editable(type, id, describePictures(readFields(def, body), body));
       if (type === "design") {
         // Each theme keeps its own settings; this saves (or, with Reset, clears) the live theme's.
         const prev = id ? broker.get(me(), id, { draft: true }).data.themeSettings : null;
@@ -2078,7 +2081,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     if (!def) return c.notFound();
     try {
       const id = typeof body._id === "string" && body._id ? body._id : undefined;
-      const data = editable(type, id, readFields(def, body));
+      const data = editable(type, id, describePictures(readFields(def, body), body));
       const doc = id
         ? broker.updateDraft(me(), id, data, {
             baseVersionId: String(body._version),
@@ -2093,6 +2096,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         edit: `/admin/edit/${doc.id}`,
         status: doc.status,
         statusLabel: statusLabel(doc.status),
+        checks: String(checksPanel(doc)),
       });
     } catch (err) {
       if (!isContentFlurryError(err)) throw err;
@@ -7085,6 +7089,7 @@ ${accessPreview("What they'll be able to do", start)}
       </div>
       <div class="pane pane-publish">
         ${/* Chosen before publishing, so it comes before the button that does. */ audience && !doc?.publishedVersionId ? section("Who can open it", audience) : ""}
+        ${section("Worth a look", html`<div data-checks>${checksPanel(doc)}</div>`)}
         ${section(
           "Status",
           html`<p class="publish-state">${
@@ -7143,6 +7148,77 @@ ${accessPreview("What they'll be able to do", start)}
       </div>
     </form>
     ${visual && fields.some(([, f]) => f.kind === "richText") ? mediaPicker() : ""}`;
+  }
+
+  // Advice before publishing. It never stops anyone. A picture can be described right here: the box
+  // is part of the page's form, so saving puts what's typed on the picture.
+  function checksPanel(doc: Doc | null): Html {
+    if (!doc) return html`<p class="muted">Save once, and anything worth fixing shows here.</p>`;
+    const access = broker.fieldAccess(me(), { id: doc.id });
+    const checks = checkContent(broker, me(), doc, options.publicUrl).filter(
+      (k) => !("field" in k) || covers(access.read, k.field),
+    );
+    const go = (tab: string, text: string) =>
+      html`<label for="tab-${tab}" class="button small">${text}</label>`;
+    const item = (title: unknown, text: unknown, act: unknown = "") =>
+      html`<li><div class="grow"><strong>${title}</strong><span class="muted">${text}</span></div>${act}</li>`;
+    const show = (k: ContentCheck): Html => {
+      switch (k.what) {
+        case "picture": {
+          const id = `alt-${k.field}-${k.src}`;
+          return html`<li class="check-picture"><img src="${k.src}" alt="" loading="lazy" /><div class="grow">
+            <strong>This picture has no description</strong>
+            <span class="muted">People who can't see it, and search engines, get nothing. If it's only decoration, leave it.</span>
+            ${covers(access.edit, k.field) ? html`<label for="${id}">What does it show?</label><input id="${id}" name="_alt:${k.field}:${k.src}" maxlength="500" autocomplete="off" />` : ""}</div></li>`;
+        }
+        case "chosen-picture":
+          return item(
+            `The picture under ${broker.types[doc.type]?.fields[k.field]?.label ?? label(k.field)} has no description`,
+            "People who can't see it, and search engines, get nothing.",
+            html`<a class="button small" href="/admin/media/${k.media}" target="_blank">Describe it</a>`,
+          );
+        case "link":
+          return item(
+            html`“${k.text || k.href}” links to <span class="mono">${k.href}</span>`,
+            k.leads === "draft"
+              ? "That page isn't published yet, so visitors get “Page not found”. Publish it first."
+              : "There's no such page on your site, so visitors get “Page not found”. Click the link in the text and choose Link to correct it.",
+            go("write", "Go to the text"),
+          );
+        case "heading":
+          return item(
+            `The heading “${k.text || "(empty)"}” skips a level`,
+            `It's level ${k.level}${k.after === 1 ? " and comes first" : ` right after level ${k.after}`}. People who use screen readers find their way by headings. Make it level ${k.after + 1}.`,
+            go("write", "Go to the text"),
+          );
+        case "long-title":
+          return item(
+            "The title is long",
+            `It has ${k.length} letters, and search engines show about 60. You can give them a shorter one.`,
+            go("details", "Add a search title"),
+          );
+        case "no-summary":
+          return item(
+            "There's no summary",
+            "Lists and search results show the first lines of the text instead.",
+            go("details", "Write one"),
+          );
+        case "no-cover":
+          return item(
+            "There's no cover picture",
+            "When someone shares this page, the link shows without a picture.",
+            go("details", "Choose one"),
+          );
+      }
+    };
+    const first = checks.filter(gettingInTheWay);
+    const others = checks.filter((k) => !gettingInTheWay(k));
+    return html`${
+      first.length
+        ? html`<ul class="checks">${first.map(show)}</ul>`
+        : html`<p class="checks-fine">${icon("Check")} Nothing gets in your readers' way.</p>`
+    }${others.length ? html`<details class="checks-more"><summary>${others.length === 1 ? "One more idea" : `${others.length} more ideas`}</summary><ul class="checks">${others.map(show)}</ul></details>` : ""}
+    <p class="muted">These are suggestions. You can publish either way.</p>`;
   }
 
   // Everyone or only members. Shown once the site has members, and for any page that's already private.
@@ -7645,6 +7721,25 @@ function zonePicker(id: string, name: string, value: unknown, guess = false): Ht
   </select>`;
 }
 
+/** Put the descriptions typed next to "This picture has no description" on those pictures. */
+function describePictures(data: Data, body: Record<string, unknown>): Data {
+  for (const [key, typed] of Object.entries(body)) {
+    const [, field, src] = /^_alt:([^:]+):(.+)$/s.exec(key) ?? [];
+    const alt = typeof typed === "string" ? typed.trim().slice(0, 500) : "";
+    if (!field || !alt || !Object.hasOwn(data, field)) continue;
+    const walk = (node: unknown): unknown => {
+      if (Array.isArray(node)) return node.map(walk);
+      if (!node || typeof node !== "object") return node;
+      const n = node as { type?: unknown; attrs?: Data; content?: unknown };
+      if (n.type === "image" && n.attrs?.src === src && !String(n.attrs?.alt ?? "").trim())
+        return { ...n, attrs: { ...n.attrs, alt } };
+      return n.content ? { ...n, content: walk(n.content) } : n;
+    };
+    data[field] = walk(data[field]);
+  }
+  return data;
+}
+
 function readFields(def: TypeDef, body: Record<string, string | string[] | File>): Data {
   const data: Data = {};
   for (const [name, field] of Object.entries(def.fields)) {
@@ -7774,6 +7869,7 @@ const iconPaths: Record<string, string> = {
   "Site health": '<path d="M3 12h4l3-7 4 14 3-7h4"/>',
   "View site": '<path d="M14 4h6v6M20 4 10 14M18 14v6H4V6h6"/>',
   Add: '<path d="M12 5v14M5 12h14"/>',
+  Check: '<path d="m4 12.5 5 5L20 6.5"/>',
   More: '<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>',
   Search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
 };
