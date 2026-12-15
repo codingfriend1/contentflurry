@@ -59,20 +59,29 @@ The SDK also has `RichText`, `headings` (for a table of contents), `readingTime`
 
 ## Styles and fonts
 
-`theme/styles.css` is served at `/_theme/styles.css`. Use `--cf-color-*` and `--cf-font-*` CSS variables for colors and fonts, and offer three style kits the owner picks from under **Design → Style**: blocks like `[data-cf-kit="night"] { --cf-kit-name: "Night"; --cf-color-background: #14171c; … }`. The first kit should match your `:root` values. Keep text and links at a contrast of at least 4.5 to 1 in every kit.
+`theme/styles.css` is served at `/_theme/styles.css`. Use CSS variables for colors and fonts, so the settings below can change them. Fonts go in `theme/fonts/` as `.woff2` files.
 
-## Options
+## Settings
 
-A theme can offer a few layout choices in `theme/theme.json`. Each is a switch or a choice between named layouts, and the owner sets them under **Design → Style**:
+A theme decides what the owner can change, in `theme/theme.json`. Each entry under `options` becomes a control under **Design → Customize**:
+
+- `boolean`: a switch, such as "Show reading time".
+- `choice`: a few named layouts, such as a centered header.
+- `color`: one color that sets a CSS variable. Add `contrastWith` (another color setting) to show a readability check.
+- `font`: one of a few font stacks for a CSS variable.
+- `palette`: a whole set of CSS variables picked as one, such as three tested color sets.
 
 ```json
 {
   "options": {
+    "accent": { "type": "color", "label": "Links", "cssVar": "--cf-color-accent", "default": "#1f5fbf", "contrastWith": "background" },
     "header": { "type": "choice", "label": "Header", "choices": { "split": "Name left, menu right", "centered": "Centered" }, "default": "split" },
     "showReadingTime": { "type": "boolean", "label": "Show reading time", "default": true }
   }
 }
 ```
+
+Offer what suits your theme: Editorial offers three color sets so it always looks right, while Starter lets the owner pick each color.
 
 Layouts read the values as `ctx.options.header` and `ctx.options.showReadingTime`. A value is always one the theme declared, or its default. Turning options into classes on `<body>` keeps most of them to a line of CSS. Fonts go in `theme/fonts/` as `.woff2` files.
 

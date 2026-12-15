@@ -10,10 +10,9 @@ export {
   normalizeHex,
   parseThemeOptions,
   resolveThemeOptions,
-  type StyleKit,
   type ThemeOption,
   themeColorDefaults,
-  themeKits,
+  themeOptionVars,
 } from "./content/design.ts";
 export type { PMMark, PMNode } from "./content/markdown.ts";
 export {

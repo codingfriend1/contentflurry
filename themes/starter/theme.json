@@ -1,5 +1,35 @@
 {
   "options": {
+    "background": {
+      "type": "color",
+      "label": "Background",
+      "cssVar": "--cf-color-background",
+      "default": "#ffffff"
+    },
+    "text": {
+      "type": "color",
+      "label": "Text",
+      "cssVar": "--cf-color-text",
+      "default": "#1d1d1f",
+      "contrastWith": "background"
+    },
+    "accent": {
+      "type": "color",
+      "label": "Links",
+      "cssVar": "--cf-color-accent",
+      "default": "#1f5fbf",
+      "contrastWith": "background"
+    },
+    "bodyFont": {
+      "type": "font",
+      "label": "Body font",
+      "cssVar": "--cf-font-article",
+      "choices": {
+        "Serif": "Georgia, \"Times New Roman\", serif",
+        "Sans-serif": "system-ui, -apple-system, \"Segoe UI\", sans-serif"
+      },
+      "default": "Serif"
+    },
     "showSummaries": {
       "type": "boolean",
       "label": "Show a summary under each post in lists",

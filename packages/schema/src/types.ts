@@ -92,12 +92,10 @@ export const builtInTypes: Record<string, TypeDef> = {
   // Design tokens every theme reads as CSS variables (see `designCss` in core). Versioned like
   // content, so a design change can be previewed, published and rolled back.
   design: type.singleton({
-    title: "style",
+    title: "accentColor",
     fields: {
-      // One of the style kits the theme offers (see `themeKits` in core). The color and font fields
-      // below are from before kits; they still apply until a kit is chosen.
-      style: f.text({ label: "Style" }),
-      // Values for the options the theme declares in theme.json, by option name.
+      // Values for the settings the theme declares in theme.json, by name (see `parseThemeOptions`
+      // in core). The color and font fields below are from before themes declared their own.
       options: f.json({ label: "Theme options" }),
       accentColor: f.text({ label: "Accent color", help: "Links and buttons, e.g. #2459a6" }),
       headingColor: f.text({ label: "Heading color", help: "e.g. #1b2a41" }),

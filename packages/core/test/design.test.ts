@@ -6,7 +6,7 @@ import {
   parseThemeOptions,
   resolveThemeOptions,
   themeColorDefaults,
-  themeKits,
+  themeOptionVars,
 } from "../src/index.ts";
 
 describe("designCss", () => {
@@ -49,67 +49,6 @@ describe("design colors", () => {
   });
 });
 
-describe("style kits", () => {
-  const css = `:root{--cf-color-accent:#111}
-    [data-cf-kit="day"] { --cf-kit-name: "Day"; --cf-color-accent: #2459A6; --cf-font-ui: Georgia, serif; }
-    [data-cf-kit="bad"] { --cf-kit-name: "Bad"; --cf-color-accent: red; --cf-font-ui: url(x); --other: #fff; }`;
-
-  it("reads a theme's kits, keeping only plain colors and font names", () => {
-    expect(themeKits(css)).toEqual([
-      {
-        id: "day",
-        name: "Day",
-        vars: { "--cf-color-accent": "#2459a6", "--cf-font-ui": "Georgia, serif" },
-      },
-      { id: "bad", name: "Bad", vars: {} },
-    ]);
-  });
-
-  it("writes the chosen kit, which wins over older single colors", () => {
-    const out = designCss({ style: "day", accentColor: "#ff0000" }, themeKits(css));
-    expect(out).toBe(
-      ":root {\n  --cf-color-accent: #2459a6;\n  --cf-font-ui: Georgia, serif;\n}\n",
-    );
-    expect(designCss({ style: "missing" }, themeKits(css))).toBe("");
-  });
-
-  it("every built-in theme offers three kits that are easy to read", () => {
-    for (const theme of ["editorial", "starter"]) {
-      const kits = themeKits(
-        readFileSync(new URL(`../../../themes/${theme}/styles.css`, import.meta.url), "utf8"),
-      );
-      expect(kits).toHaveLength(3);
-      for (const k of kits) {
-        const v = (n: string) => k.vars[`--cf-color-${n}`] as string;
-        const bg = v("background");
-        expect(contrastRatio(v("text"), bg), `${theme}/${k.id} text`).toBeGreaterThanOrEqual(4.5);
-        expect(contrastRatio(v("accent"), bg), `${theme}/${k.id} links`).toBeGreaterThanOrEqual(
-          4.5,
-        );
-        if (k.vars["--cf-color-heading"])
-          expect(
-            contrastRatio(v("heading"), bg),
-            `${theme}/${k.id} headings`,
-          ).toBeGreaterThanOrEqual(4.5);
-        if (k.vars["--cf-color-muted"])
-          expect(contrastRatio(v("muted"), bg), `${theme}/${k.id} muted`).toBeGreaterThanOrEqual(
-            4.5,
-          );
-        if (k.vars["--cf-color-surface"])
-          expect(
-            contrastRatio(v("text"), v("surface")),
-            `${theme}/${k.id} panels`,
-          ).toBeGreaterThanOrEqual(4.5);
-        if (k.vars["--cf-color-on-accent"])
-          expect(
-            contrastRatio(v("on-accent"), v("accent")),
-            `${theme}/${k.id} buttons`,
-          ).toBeGreaterThanOrEqual(4.5);
-      }
-    }
-  });
-});
-
 describe("theme options", () => {
   const declared = parseThemeOptions(
     JSON.stringify({
@@ -144,5 +83,89 @@ describe("theme options", () => {
       header: "center",
       dates: true,
     });
+  });
+});
+
+describe("theme settings that set CSS", () => {
+  const declared = parseThemeOptions(
+    JSON.stringify({
+      options: {
+        colors: {
+          type: "palette",
+          label: "Colors",
+          choices: {
+            day: {
+              name: "Day",
+              vars: { "--cf-color-accent": "#2459A6", "--cf-font-ui": "Georgia, serif" },
+            },
+            bad: {
+              name: "Bad",
+              vars: { "--cf-color-accent": "red; } body {", "--cf-font-ui": "url(x)" },
+            },
+          },
+        },
+        text: {
+          type: "color",
+          label: "Text",
+          cssVar: "--cf-color-text",
+          default: "#222222",
+          contrastWith: "colors",
+        },
+        body: {
+          type: "font",
+          label: "Body",
+          cssVar: "--cf-font-body",
+          choices: { Serif: "Georgia, serif", Evil: "x;}", Sans: "system-ui, sans-serif" },
+        },
+        sneaky: { type: "color", label: "Sneaky", cssVar: "color; x", default: "#000000" },
+      },
+    }),
+  );
+
+  it("keeps only plain colors, font names and safe variable names", () => {
+    expect(Object.keys(declared)).toEqual(["colors", "text", "body"]);
+    expect(declared.colors?.type === "palette" && declared.colors.choices.bad?.vars).toEqual({});
+    expect(declared.body?.type === "font" && Object.keys(declared.body.choices)).toEqual([
+      "Serif",
+      "Sans",
+    ]);
+  });
+
+  it("writes the chosen palette, then single colors and fonts on top", () => {
+    expect(themeOptionVars(declared, { colors: "day", text: "#ABCDEF", body: "Sans" })).toEqual({
+      "--cf-color-accent": "#2459a6",
+      "--cf-font-ui": "Georgia, serif",
+      "--cf-color-text": "#abcdef",
+      "--cf-font-body": "system-ui, sans-serif",
+    });
+    const css = designCss({ options: { text: "red;}body{" } }, declared);
+    expect(css).toContain("--cf-color-text: #222222;");
+    expect(css).not.toContain("body{");
+  });
+
+  it("every color set in the built-in themes is easy to read", () => {
+    for (const theme of ["editorial"]) {
+      const opts = parseThemeOptions(
+        readFileSync(new URL(`../../../themes/${theme}/theme.json`, import.meta.url), "utf8"),
+      );
+      const palettes = Object.values(opts).filter((o) => o.type === "palette");
+      expect(palettes.length).toBeGreaterThan(0);
+      for (const p of palettes) {
+        if (p.type !== "palette") continue;
+        expect(Object.keys(p.choices)).toHaveLength(3);
+        for (const [id, c] of Object.entries(p.choices)) {
+          const v = (n: string) => c.vars[`--cf-color-${n}`] as string;
+          const bg = v("background");
+          for (const [what, a, b] of [
+            ["text", v("text"), bg],
+            ["headings", v("heading"), bg],
+            ["links", v("accent"), bg],
+            ["panels", v("text"), v("surface")],
+            ["buttons", v("on-accent"), v("accent")],
+          ] as const)
+            expect(contrastRatio(a, b), `${theme}/${id} ${what}`).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+    }
   });
 });
