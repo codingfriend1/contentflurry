@@ -1921,6 +1921,8 @@ export class Broker {
     options: {
       search?: string;
       status?: "draft" | "live" | "changes" | "scheduled" | "unpublished";
+      /** Only items linked to this id through the named field (such as `categories`), or to nothing ("none"). */
+      linked?: Record<string, string>;
       sort?: "updated" | "created" | "title";
       page?: number;
       pageSize?: number;
@@ -1938,6 +1940,19 @@ export class Broker {
       const like = `%${search.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
       clauses.push(`(json_extract(v.data, ?) LIKE ? ESCAPE '\\' OR d.slug LIKE ? ESCAPE '\\')`);
       params.push(`$.${titleField}`, like, like);
+    }
+    for (const [field, id] of Object.entries(options.linked ?? {})) {
+      const f = Object.hasOwn(def.fields, field) ? def.fields[field] : undefined;
+      if (f?.kind !== "reference") continue;
+      // One link is stored as an id and several as a list; json_each reads both.
+      const links = "SELECT 1 FROM json_each(v.data, ?) WHERE value";
+      if (id === "none") {
+        clauses.push(`NOT EXISTS (${links} IS NOT NULL)`);
+        params.push(`$."${field}"`);
+      } else {
+        clauses.push(`EXISTS (${links} = ?)`);
+        params.push(`$."${field}"`, id);
+      }
     }
     const scheduledIds = "SELECT document_id FROM schedules";
     switch (options.status) {

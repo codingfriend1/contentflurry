@@ -878,9 +878,29 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       Math.max(Number.parseInt(c.req.query("shown") ?? "", 10) || step, step),
       1000,
     );
+    // One filter for each field that links to several things: categories and tags on posts, and
+    // the same for types a site adds. In the address as in_<field>, so it can't clash.
+    const filters = Object.entries(broker.types[type]?.fields ?? {}).flatMap(([field, f]) => {
+      if (f.kind !== "reference" || !f.many) return [];
+      try {
+        const options = broker
+          .query(me(), f.to, { drafts: true, limit: 1000 })
+          .map((d) => ({ id: d.id, name: String(d.data.name ?? d.data.title ?? d.id) }))
+          .sort((a, b) => a.name.localeCompare(b.name));
+        const asked = c.req.query(`in_${field}`) ?? "";
+        const value = asked === "none" || options.some((o) => o.id === asked) ? asked : "";
+        return options.length ? [{ field, options, value }] : [];
+      } catch {
+        return []; // A role that can't see them doesn't get the filter.
+      }
+    });
+    const linked = Object.fromEntries(
+      filters.filter((f) => f.value).map((f) => [f.field, f.value]),
+    );
     const link = (changes: Record<string, string | number>) => {
       const params = new URLSearchParams({
         q,
+        ...Object.fromEntries(Object.entries(linked).map(([k, v]) => [`in_${k}`, v])),
         status,
         sort,
         shown: String(shown),
@@ -896,6 +916,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       const { docs, total, scheduled } = broker.browse(me(), type, {
         search: q,
         ...(status ? { status } : {}),
+        linked,
         sort,
         pageSize: shown,
       });
@@ -903,10 +924,15 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       const counts = Object.fromEntries(
         statuses.map(([v]) => [
           v,
-          broker.browse(me(), type, { search: q, ...(v ? { status: v } : {}), pageSize: 1 }).total,
+          broker.browse(me(), type, {
+            search: q,
+            linked,
+            ...(v ? { status: v } : {}),
+            pageSize: 1,
+          }).total,
         ]),
       );
-      const filtered = Boolean(q || status);
+      const filtered = Boolean(q || status || Object.keys(linked).length);
       return page(
         c,
         plural(type),
@@ -918,6 +944,15 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           <form method="get" class="toolbar" role="search" data-instant aria-label="Find ${plural(type).toLowerCase()}">
             <label class="search">${icon("Search")}<span class="visually-hidden">Search</span><input type="search" name="q" value="${q}" placeholder="Search ${plural(type).toLowerCase()}" /></label>
             <input type="hidden" name="status" value="${status}" />
+            ${filters.map(
+              (
+                f,
+              ) => html`<label class="sort"><span class="visually-hidden">${label(f.field)}</span><select name="in_${f.field}">
+                <option value="">All ${label(f.field).toLowerCase()}</option>
+                ${f.options.map((o) => html`<option value="${o.id}" ${o.id === f.value ? "selected" : ""}>${o.name}</option>`)}
+                <option value="none" ${f.value === "none" ? "selected" : ""}>No ${label(f.field).toLowerCase()}</option>
+              </select></label>`,
+            )}
             <label class="sort"><span class="visually-hidden">Sort</span><select name="sort">${sorts.map(([v, l]) => html`<option value="${v}" ${v === sort ? "selected" : ""}>${l}</option>`)}</select></label>
             <button class="apply">Apply</button>
             ${filtered || sort !== "updated" ? html`<a class="clear" href="/admin/content/${type}">Clear</a>` : ""}
@@ -974,7 +1009,8 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     // Back to the same search, filter and length of list. Only known settings are passed on.
     const view = new URLSearchParams(typeof body.view === "string" ? body.view : "");
     for (const key of [...view.keys()])
-      if (!["q", "status", "sort", "shown"].includes(key)) view.delete(key);
+      if (!["q", "status", "sort", "shown"].includes(key) && !/^in_\w+$/.test(key))
+        view.delete(key);
     const list = (done = "") => {
       const params = new URLSearchParams(view);
       if (done) params.set("done", done);

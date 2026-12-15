@@ -46,6 +46,11 @@ const swap = async (url: URL, push: boolean) => {
         );
         if (match) input.value = match.value;
       }
+      // Going back, or clearing, changes the menus too.
+      for (const select of form.querySelectorAll("select")) {
+        const match = fresh?.querySelector<HTMLSelectElement>(`select[name="${select.name}"]`);
+        if (match) select.value = match.value;
+      }
       const clear = form.querySelector(".clear");
       const freshClear = fresh?.querySelector(".clear");
       if (clear && !freshClear) clear.remove();

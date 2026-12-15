@@ -4,7 +4,7 @@ section: Use your site
 order: 9
 summary: Drafts, previews, scheduling, versions and the editor.
 ---
-Open **Content** in the admin to see your posts, pages, categories and any types you've added. Search a list, filter it by status, tick several items (or the box at the top for everything shown) to publish, unpublish or move them to the trash at once, and use **Load more** to see older items.
+Open **Content** in the admin to see your posts, pages, categories and any types you've added. Search a list, filter it by status, category or tag (or find items with none), tick several items (or the box at the top for everything shown) to publish, unpublish or move them to the trash at once, and use **Load more** to see older items.
 
 ## The editor
 

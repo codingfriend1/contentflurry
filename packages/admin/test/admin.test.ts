@@ -418,6 +418,27 @@ describe("admin", () => {
     expect((await get("/admin/content/post?q=beta")).text).toContain("Nothing matches");
   });
 
+  it("filters posts by category and keeps the filter in the chips and bulk changes", async () => {
+    const cat = broker.createDraft(ownerPrincipal, "category", { name: "Rivers", slug: "rivers" });
+    const make = (title: string, categories: string[]) =>
+      broker.createDraft(ownerPrincipal, "post", { title, slug: title.toLowerCase(), categories });
+    const wet = make("Wetpost", [cat.id]);
+    make("Drypost", []);
+    const { text } = await get(`/admin/content/post?in_categories=${cat.id}`);
+    expect(text).toContain("All categories");
+    expect(text).toContain("Wetpost");
+    expect(text).not.toContain("Drypost");
+    expect(text).toContain(`href="/admin/content/post?in_categories=${cat.id}&amp;status=draft"`);
+    expect((await get("/admin/content/post?in_categories=none")).text).not.toContain("Wetpost");
+    const done = await post("/admin/bulk/post", {
+      action: "publish",
+      ids: wet.id,
+      confirm: "yes",
+      view: `in_categories=${cat.id}`,
+    });
+    expect(done.headers.get("location")).toContain(`?in_categories=${cat.id}&done=bulk`);
+  });
+
   it("selects everything shown, changes all of it, and returns to the same filtered list", async () => {
     const ids = Array.from(
       { length: 230 },
