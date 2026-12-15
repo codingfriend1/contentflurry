@@ -30,13 +30,29 @@ export function Home({ ctx }: LayoutProps) {
     );
   }
   const video = videoOf(lead);
-  const picture = video ? null : pictureOf(ctx, lead);
+  const fallback =
+    typeof ctx.options.fallbackImage === "string" && ctx.options.fallbackImage
+      ? ctx.media(ctx.options.fallbackImage)
+      : null;
+  const picture = video
+    ? null
+    : (pictureOf(ctx, lead) ??
+      (fallback ? { url: fallback.url, alt: String(fallback.alt ?? "") } : null));
+  const latestCount = typeof ctx.options.latestCount === "number" ? ctx.options.latestCount : 9;
+  const latestTitle =
+    typeof ctx.options.latestTitle === "string" && ctx.options.latestTitle.trim()
+      ? ctx.options.latestTitle
+      : "Latest articles";
   const category = mainCategory(ctx, lead, counts);
   // Topics: categories that hold some but not all posts (a catch-all category says nothing).
   const topics = ctx
     .query("category", { limit: 100 })
     .filter((c) => (counts.get(c.id) ?? 0) > 0 && (counts.get(c.id) ?? 0) < posts.length)
-    .sort((a, b) => (counts.get(b.id) ?? 0) - (counts.get(a.id) ?? 0));
+    .sort((a, b) =>
+      ctx.options.topicsOrder === "name"
+        ? String(a.data.name).localeCompare(String(b.data.name))
+        : (counts.get(b.id) ?? 0) - (counts.get(a.id) ?? 0),
+    );
   return (
     <>
       <section class="lead">
@@ -84,8 +100,8 @@ export function Home({ ctx }: LayoutProps) {
       ) : null}
       <section class="section section-tint">
         <div class="wrap">
-          <h2 class="section-title">Latest articles</h2>
-          <CardGrid ctx={ctx} posts={rest.slice(0, 9)} counts={counts} />
+          <h2 class="section-title">{latestTitle}</h2>
+          <CardGrid ctx={ctx} posts={rest.slice(0, latestCount)} counts={counts} />
         </div>
       </section>
     </>

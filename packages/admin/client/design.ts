@@ -23,7 +23,7 @@ export const setupDesign = () => {
   const refresh = () => {
     const query = new URLSearchParams();
     for (const [k, v] of new FormData(form))
-      if (typeof v === "string" && k.startsWith("opt_")) query.set(k, v);
+      if (typeof v === "string" && k.startsWith("opt_")) query.append(k, v);
     frame.src = `/admin/design/preview?${query.toString()}`;
     for (const note of form.querySelectorAll<HTMLElement>("[data-contrast]")) {
       const [a, b] = (note.dataset.contrast ?? "").split(",");

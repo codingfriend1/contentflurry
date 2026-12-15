@@ -304,7 +304,7 @@ export function createMcpServer(ctx: McpContext): McpServer {
       "theme_files",
       "Read the site's theme: without `path`, the list of its files; with `path`, that file's source. " +
         "Themes are Preact TSX using @contentflurry/theme-sdk, plus one styles.css and an optional theme.json. theme.json " +
-        "declares `options` the owner sets in the admin (boolean, choice, color, font, palette); colors and fonts set CSS " +
+        "declares `options` the owner sets in the admin (boolean, choice, color, font, palette, text, number, select, multiselect, image); colors and fonts set CSS " +
         "variables, and layouts read every value as ctx.options. Keep text and links at 4.5 to 1 contrast in any palette.",
       { path: z.string().optional() },
       ({ path }) => {

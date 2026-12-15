@@ -72,6 +72,12 @@ export function Shell({ ctx, title, description, children }: DocumentProps) {
   const since =
     typeof oldest?.data.publishedAt === "string" ? oldest.data.publishedAt.slice(0, 4) : "";
   const year = ctx.now.slice(0, 4);
+  const footer = new Set(
+    Array.isArray(ctx.options.footerShows)
+      ? ctx.options.footerShows
+      : ["tagline", "menu", "copyright"],
+  );
+  const note = typeof ctx.options.footerNote === "string" ? ctx.options.footerNote.trim() : "";
   return (
     <html lang={ctx.locale}>
       <head>
@@ -139,21 +145,32 @@ export function Shell({ ctx, title, description, children }: DocumentProps) {
           <div class="wrap footer-inner">
             <div>
               <p class="footer-title">{siteTitle}</p>
-              {tagline ? <p class="footer-tagline">{tagline}</p> : null}
+              {tagline && footer.has("tagline") ? <p class="footer-tagline">{tagline}</p> : null}
             </div>
-            <nav aria-label="Footer">
-              {items
-                .filter((i) => i.url)
-                .map((i) => (
-                  <a key={i.url} href={i.url ?? "/"}>
-                    {i.label}
-                  </a>
-                ))}
-            </nav>
+            {footer.has("menu") ? (
+              <nav aria-label="Footer">
+                {items
+                  .filter((i) => i.url)
+                  .map((i) => (
+                    <a key={i.url} href={i.url ?? "/"}>
+                      {i.label}
+                    </a>
+                  ))}
+              </nav>
+            ) : null}
           </div>
-          <div class="wrap footer-legal">
-            © {since && since !== year ? `${since}–${year}` : year} {siteTitle}
-          </div>
+          {note ? (
+            <div class="wrap footer-note">
+              {note.split(/\n+/).map((line) => (
+                <p key={line}>{line}</p>
+              ))}
+            </div>
+          ) : null}
+          {footer.has("copyright") ? (
+            <div class="wrap footer-legal">
+              © {since && since !== year ? `${since}–${year}` : year} {siteTitle}
+            </div>
+          ) : null}
         </footer>
       </body>
     </html>
