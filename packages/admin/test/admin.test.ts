@@ -528,7 +528,7 @@ describe("admin", () => {
     await post("/admin/backups/restore", { name: backup?.name ?? "", confirm: "yes" });
     expect(broker.get(ownerPrincipal, d.id, { draft: true }).data.title).toBe("Before");
     expect((await post("/admin/backups/restore", { name: "../x", confirm: "yes" })).status).toBe(
-      400,
+      404,
     );
   });
 
@@ -595,7 +595,7 @@ describe("admin", () => {
     await post(`/admin/unschedule/${d.id}`, {});
     expect(broker.scheduleOf(ownerPrincipal, d.id)).toBeNull();
     expect((await post(`/admin/schedule/${d.id}`, { publish_at: "2000-01-01T00:00" })).status).toBe(
-      400,
+      422,
     );
   });
 
@@ -823,7 +823,7 @@ describe("admin", () => {
       title: "",
       slug: "Bad Slug",
     });
-    expect(res.status).toBe(400);
+    expect(res.status).toBe(422);
     expect(await res.text()).toContain("Correct the fields listed above");
   });
   it("compares a page with the imported site's old address side by side", async () => {

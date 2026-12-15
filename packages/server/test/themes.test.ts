@@ -115,7 +115,7 @@ describe("theme versions", () => {
     const after = await (await app.request("/admin/theme", { headers: { cookie } })).text();
     expect(after).toMatch(/<p class="eyebrow">Current theme<\/p>\s*<h2>Editorial<\/h2>/);
 
-    expect((await post("/admin/theme/gallery/nope")).status).toBe(400);
+    expect((await post("/admin/theme/gallery/nope")).status).toBe(404);
     await post("/admin/theme/original");
     const back = await (await app.request("/admin/theme", { headers: { cookie } })).text();
     expect(back).toMatch(/<p class="eyebrow">Current theme<\/p>\s*<h2>Starter<\/h2>/);
