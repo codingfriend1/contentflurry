@@ -1,0 +1,251 @@
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Broker, openDatabase, type Principal } from "@contentflurry/core";
+import { describe, expect, it } from "vitest";
+import {
+  describePermission,
+  loadPlugin,
+  PluginHost,
+  pluginTypes,
+  testPlugin,
+} from "../src/index.ts";
+
+const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", role: "owner" };
+
+function folder(name: string, body: string): string {
+  const dir = mkdtempSync(join(tmpdir(), "cf-plugin-"));
+  writeFileSync(
+    join(dir, "plugin.ts"),
+    `import { definePlugin, f, type } from "@contentflurry/plugin-sdk";
+export default definePlugin({ name: "${name}", version: "1.0.0", description: "Tests jobs.",
+  types: { ${name}_note: type.collection({ fields: { text: f.text() } }) }, ${body} });`,
+  );
+  return dir;
+}
+const load = (name: string, body: string) => loadPlugin(folder(name, body));
+const noteTaker = (on: string, name = "notes") =>
+  load(
+    name,
+    `on: { "${on}": "note" }, permissions: ["content:read:post"],
+     handlers: { note: (e, ctx) => { ctx.create("${name}_note", { text: e.event + " " + (e.data.path ?? "") }); } }`,
+  );
+
+async function site(...plugins: Awaited<ReturnType<typeof load>>[]) {
+  let time = Date.parse("2026-12-15T12:00:00Z");
+  const clock = () => new Date(time);
+  const broker = new Broker({ db: openDatabase(":memory:"), clock });
+  broker.setPluginTypes(pluginTypes(plugins));
+  broker.principal(owner);
+  const host = new PluginHost({ broker, plugins, clock, limits: { timeoutMs: 1000 } });
+  for (const { info } of plugins) broker.approvePlugin(owner, info.name, info.permissions);
+  const work = async () => {
+    broker.runPluginSchedules(
+      host.active().flatMap(({ info }) =>
+        Object.entries(info.schedules).map(([name, { run: _, ...schedule }]) => ({
+          plugin: info.name,
+          name,
+          schedule,
+        })),
+      ),
+    );
+    let ran = 0;
+    for (;;) {
+      const job = broker.takePluginJob(host.active().map((x) => x.info.name));
+      if (!job) return ran;
+      broker.finishPluginJob(job.id, await host.runJob(job));
+      if (++ran > 50) throw new Error("It never ends");
+    }
+  };
+  const later = (minutes: number) => {
+    time += minutes * 60_000;
+  };
+  const notes = (name = "notes") =>
+    broker.query(owner, `${name}_note`, { drafts: true, limit: 100 }).map((d) => d.data.text);
+  const post = (slug: string) => broker.createDraft(owner, "post", { title: slug, slug });
+  return { broker, host, work, later, notes, post };
+}
+
+describe("what a plugin may ask for", () => {
+  it("shows what it reacts to and how often it runs, in plain words", async () => {
+    const { info } = await load(
+      "probe",
+      `on: { "content.published:post": "run", "media.added": "run" },
+       schedules: { a: { every: "day", at: "08:00", run: "run" }, b: { every: "day", at: "20:00", run: "run" } },
+       handlers: { run: () => {} }`,
+    );
+    expect(info.permissions.map(describePermission)).toEqual([
+      "Do something when your posts go live",
+      "Do something when an image is added",
+      "Run by itself every day",
+    ]);
+  });
+
+  it.each([
+    ["an unknown event", `on: { "content.saved:post": "run" }`, /no event called "content.saved"/],
+    ["no type", `on: { "content.published": "run" }`, /for which content/],
+    ["a type where there's none", `on: { "media.added:post": "run" }`, /is just "media.added"/],
+    ["a missing handler", `on: { "media.added": "nope" }`, /no handler called "nope"/],
+    ["its own data", `on: { "content.published:probe_note": "run" }`, /own data/],
+    ["a bad time", `schedules: { a: { every: "day", at: "8am", run: "run" } }`, /24-hour time/],
+    ["asking by hand", `permissions: ["event:media.added"]`, /isn't available to plugins/],
+  ])("refuses %s", async (_, body, reason) => {
+    await expect(load("probe", `${body}, handlers: { run: () => {} }`)).rejects.toThrow(reason);
+  });
+});
+
+describe("reacting to what happens", () => {
+  it("hears about its own kind of content, once it's saved, and only while it's on", async () => {
+    const { broker, work, notes, post } = await site(await noteTaker("content.published:post"));
+    const first = post("one");
+    broker.publish(owner, broker.createDraft(owner, "page", { title: "P", slug: "p" }).id);
+    expect(await work()).toBe(0);
+    broker.publish(owner, first.id);
+    expect(notes()).toEqual([]);
+    expect(await work()).toBe(1);
+    expect(notes()).toEqual(["content.published /blog/one"]);
+
+    broker.publish(owner, post("two").id);
+    broker.disablePlugin(owner, "notes");
+    broker.publish(owner, post("three").id);
+    broker.approvePlugin(owner, "notes", ["content:read:post", "event:content.published:post"]);
+    expect(await work()).toBe(0);
+  });
+
+  it("isn't told before the owner approves it", async () => {
+    const { broker, work, post } = await site(await noteTaker("content.published:post"));
+    broker.approvePlugin(owner, "notes", ["content:read:post"]);
+    broker.publish(owner, post("one").id);
+    expect(await work()).toBe(0);
+  });
+
+  it("isn't told about members' pages or another plugin's own data", async () => {
+    const { broker, work } = await site(
+      await noteTaker("content.published:*"),
+      await noteTaker("media.added", "other"),
+    );
+    const doc = broker.createDraft(owner, "page", { title: "Club", slug: "club" });
+    broker.setAudience(owner, doc.id, "members");
+    broker.publish(owner, doc.id);
+    expect(await work()).toBe(0);
+  });
+
+  it("stops plugins that keep setting each other off, and never tells one of its own changes", async () => {
+    const copier = (name: string) =>
+      load(
+        name,
+        `on: { "content.published:post": "copy" },
+         permissions: ["content:read:post", "content:write:post", "content:publish:post"],
+         handlers: { copy: (e, ctx) => { ctx.publish(ctx.create("post", { title: "C", slug: "c-" + e.id }).id); } }`,
+      );
+    const alone = await site(await copier("one"));
+    alone.broker.publish(owner, alone.post("start").id);
+    expect(await alone.work()).toBe(1);
+
+    const both = await site(await copier("one"), await copier("two"));
+    both.broker.publish(owner, both.post("start").id);
+    expect(await both.work()).toBeLessThan(20);
+    expect(both.broker.pluginProblems(owner)[0]?.problem).toMatch(/setting each other off/);
+  });
+
+  it("tries a failure again, then tells the owner, without turning the plugin off", async () => {
+    const { broker, work, later, post } = await site(
+      await load(
+        "bad",
+        `on: { "content.published:post": "run" }, handlers: { run: () => { throw new Error("no luck"); } }`,
+      ),
+    );
+    broker.publish(owner, post("one").id);
+    expect(await work()).toBe(1);
+    expect(await work()).toBe(0);
+    for (const minutes of [1, 5, 30]) {
+      expect(broker.pluginProblems(owner)).toEqual([]);
+      later(minutes);
+      expect(await work()).toBe(1);
+    }
+    expect(broker.pluginProblems(owner)).toMatchObject([
+      { plugin: "bad", count: 1, problem: expect.stringContaining("no luck") },
+    ]);
+    expect(broker.pluginState("bad")).toMatchObject({ status: "active", failures: 0 });
+    broker.settlePluginProblems(owner, "bad", true);
+    expect(await work()).toBe(1);
+    later(31);
+    await work();
+    broker.disablePlugin(owner, "bad");
+    broker.settlePluginProblems(owner, "bad", false);
+    expect(broker.pluginProblems(owner)).toEqual([]);
+  });
+
+  it("gives up on a job that takes the site down each time", async () => {
+    const { broker, later, post } = await site(await noteTaker("content.published:post"));
+    broker.publish(owner, post("one").id);
+    for (let i = 0; i < 4; i++) {
+      expect(broker.takePluginJob(["notes"])).not.toBeNull();
+      expect(broker.takePluginJob(["notes"])).toBeNull();
+      later(2);
+    }
+    expect(broker.takePluginJob(["notes"])).toBeNull();
+    expect(broker.pluginProblems(owner)).toHaveLength(1);
+  });
+});
+
+describe("running on a schedule", () => {
+  const daily = () =>
+    load(
+      "daily",
+      `schedules: { hello: { every: "day", at: "08:00", run: "note" } },
+       handlers: { note: (e, ctx) => { ctx.create("daily_note", { text: e.schedule + " " + e.at }); } }`,
+    );
+
+  it("runs at that time on the site's clock, and catches up once after the site was off", async () => {
+    const { broker, work, later, notes } = await site(await daily());
+    const settings = broker.createDraft(owner, "site", {
+      title: "S",
+      timezone: "America/New_York",
+    });
+    broker.publish(owner, settings.id);
+    expect(await work()).toBe(0);
+    // Noon UTC is 7 in New York.
+    expect(broker.pluginNextRuns(owner, "daily")).toEqual([
+      { name: "hello", at: "2026-12-15T13:00:00.000Z" },
+    ]);
+    later(59);
+    expect(await work()).toBe(0);
+    later(1);
+    expect(await work()).toBe(1);
+    expect(await work()).toBe(0);
+    later(5 * 24 * 60);
+    expect(await work()).toBe(1);
+    expect(notes("daily")).toHaveLength(2);
+  });
+
+  it("doesn't catch up on what a plugin missed while it was off", async () => {
+    const { broker, work, later } = await site(await daily());
+    await work();
+    broker.disablePlugin(owner, "daily");
+    later(3 * 24 * 60);
+    broker.approvePlugin(owner, "daily", ["schedule:day"]);
+    expect(await work()).toBe(0);
+    later(24 * 60);
+    expect(await work()).toBe(1);
+  });
+});
+
+it("a plugin's own tests can make things happen and run its schedules", async () => {
+  const dir = folder(
+    "probe",
+    `on: { "content.published:post": "note" }, schedules: { tidy: { every: "hour", run: "note" } },
+     permissions: ["content:read:post"],
+     handlers: { note: (e, ctx) => { ctx.create("probe_note", { text: e.schedule ?? ctx.get(e.data.id).data.title }); } }`,
+  );
+  const plugin = await testPlugin(dir);
+  await plugin.happen("content.published:post", plugin.add("post", { title: "Hi" }));
+  await plugin.run("tidy");
+  expect(
+    plugin
+      .stored("probe_note")
+      .map((n) => n.text)
+      .sort(),
+  ).toEqual(["Hi", "tidy"]);
+  await expect(plugin.run("nope")).rejects.toThrow(/has no schedule called "nope"/);
+});

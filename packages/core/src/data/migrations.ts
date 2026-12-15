@@ -492,4 +492,28 @@ export const migrations: readonly string[] = [
   `,
   // Images go through the trash too (D-108).
   "ALTER TABLE media ADD COLUMN deleted_at TEXT;",
+  // What plugins do by themselves (D-109). A job that worked is deleted; one with no `next_at` is one
+  // the plugin gave up on. `rule` is the schedule `next_at` was worked out from.
+  `
+  CREATE TABLE plugin_jobs (
+    id TEXT PRIMARY KEY,
+    plugin TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    name TEXT NOT NULL,
+    data TEXT NOT NULL,
+    at TEXT NOT NULL,
+    depth INTEGER NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    next_at TEXT,
+    problem TEXT
+  );
+  CREATE INDEX plugin_jobs_due ON plugin_jobs (next_at) WHERE next_at IS NOT NULL;
+  CREATE TABLE plugin_schedules (
+    plugin TEXT NOT NULL,
+    name TEXT NOT NULL,
+    rule TEXT NOT NULL,
+    next_at TEXT NOT NULL,
+    PRIMARY KEY (plugin, name)
+  );
+  `,
 ];

@@ -1232,6 +1232,10 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
             html`<li><div><strong>${s.plugin.info.name} is waiting for your approval.</strong> <span class="muted">It does nothing until you approve what it asks for.</span></div><a class="button" href="/admin/plugins">Review</a></li>`,
           );
       }
+      for (const x of broker.pluginProblems(p))
+        todo.push(
+          html`<li><div><strong>The ${x.plugin} plugin couldn't finish ${x.count === 1 ? "something" : `${x.count} things`}.</strong> <span class="muted">${x.problem}</span></div><a class="button" href="/admin/plugins#plugin-${x.plugin}">Check it</a></li>`,
+        );
       const release = newRelease();
       if (release)
         todo.push(
@@ -2981,6 +2985,8 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           const ready = shelf?.update(me(), name);
           const folder = options.pluginHasFolder?.(name) ?? false;
           const source = shelf?.npmSource(name);
+          const stuck = broker.pluginProblems(me()).find((x) => x.plugin === name);
+          const nextRuns = broker.pluginNextRuns(me(), name);
           const status =
             state.status === "disabled"
               ? "Off"
@@ -3000,6 +3006,13 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
             <p><strong>It asks to:</strong></p>
             <ul>${asks.length ? asks.map((a, i) => html`<li>${a}${unapproved.includes(permissions[i] ?? "") && state.status !== "pending" ? html` <em>(new)</em>` : ""}</li>`) : html`<li>Nothing beyond its own data</li>`}</ul>
             ${state.lastError ? html`<p class="muted">Last problem: ${state.lastError}</p>` : ""}
+            ${nextRuns.length ? html`<p class="muted">Runs next: ${nextRuns.map((r) => localTime(r.at)).join(", ")}</p>` : ""}
+            ${
+              stuck
+                ? html`<div class="plugin-ready"><div class="grow"><strong>It couldn't finish ${stuck.count === 1 ? "something" : `${stuck.count} things`}.</strong> ${stuck.problem}</div>
+                  <form method="post" action="/admin/plugins/${name}/problems" class="inline actions">${hidden(c)}${status === "On" ? html`<button name="action" value="again" aria-label="Try again for ${label}">Try again</button>` : ""}<button name="action" value="dismiss" class="quiet" aria-label="Dismiss ${label}'s problem">Dismiss</button></form></div>`
+                : ""
+            }
             ${live && live.createdBy !== me().id && live.createdBy.startsWith("agent:") ? html`<p class="muted">Running a version Claude wrote.</p>` : ""}
             ${versionList(c, name, mine, Boolean(plugin.version) && folder)}
             <div class="actions">
@@ -3310,6 +3323,16 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       `/admin/plugins/${name}/settings?done=${reset ? "original" : "settings"}`,
       303,
     );
+  });
+
+  app.post("/admin/plugins/:name/problems", (c) => {
+    const again = formData(c).action === "again";
+    try {
+      broker.settlePluginProblems(me(), c.req.param("name"), again);
+    } catch (err) {
+      return fail(c, err);
+    }
+    return c.redirect(`/admin/plugins?done=${again ? "tryingAgain" : "dismissed"}`, 303);
   });
 
   app.post("/admin/plugins/:name", (c) => {

@@ -1,0 +1,44 @@
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { ownerPrincipal } from "@contentflurry/admin";
+import { createLogger, readEnv } from "@contentflurry/core";
+import { expect, it } from "vitest";
+import { createSite } from "../src/index.ts";
+
+it("a site tells its plugins what happened, and runs nothing as a static copy", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "cf-jobs-"));
+  mkdirSync(join(dir, "plugins/herald"), { recursive: true });
+  writeFileSync(
+    join(dir, "plugins/herald/plugin.ts"),
+    `import { definePlugin, f, type } from "@contentflurry/plugin-sdk";
+export default definePlugin({
+  name: "herald", version: "1.0.0", description: "Notes what went live.",
+  permissions: ["content:read:post"],
+  types: { herald_note: type.collection({ fields: { text: f.text() } }) },
+  on: { "content.published:post": "note" },
+  handlers: { note: (e, ctx) => { ctx.create("herald_note", { text: String(ctx.get(e.data.id)?.data.title) }); } },
+});`,
+  );
+  writeFileSync(
+    join(dir, "contentflurry.config.ts"),
+    `export default { theme: "@contentflurry/theme-starter", plugins: ["./plugins/herald"] };\n`,
+  );
+  const env = readEnv({ CONTENTFLURRY_DATA_DIR: join(dir, "data") });
+  const open = (staticSite = false) =>
+    createSite(dir, env, createLogger({ sink: () => {} }), { staticSite });
+  const s = await open();
+  const owner = s.broker.principal(ownerPrincipal);
+  s.broker.approvePlugin(owner, "herald", ["content:read:post", "event:content.published:post"]);
+  const publish = (slug: string) =>
+    s.broker.publish(owner, s.broker.createDraft(owner, "post", { title: slug, slug }).id);
+  publish("one");
+  publish("two");
+  await s.pluginJobs?.run();
+  const notes = s.broker.query(owner, "herald_note", { drafts: true });
+  expect(notes.map((n) => n.data.text).sort()).toEqual(["one", "two"]);
+  s.close();
+  const copy = await open(true);
+  expect(copy.pluginJobs).toBeUndefined();
+  copy.close();
+});

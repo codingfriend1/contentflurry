@@ -1,5 +1,5 @@
 import { Broker, type Principal as CorePrincipal, openDatabase } from "@contentflurry/core";
-import type { RouteResponse, TypeDef } from "@contentflurry/plugin-sdk";
+import type { EventName, RouteResponse, SiteEvent, TypeDef } from "@contentflurry/plugin-sdk";
 import { fragmentToHtml } from "./fragment.ts";
 import { loadPlugin, PluginHost, pluginTypes } from "./host.ts";
 
@@ -23,8 +23,15 @@ export interface TestPlugin {
   post(route: string, form?: Record<string, string>): Promise<RouteResponse>;
   /** Call any handler directly. */
   call(handler: string, input?: unknown): Promise<unknown>;
-  /** Put a published item on the site for the plugin to find. Its address is made up if you give none. */
-  add(type: string, data: Record<string, unknown>): void;
+  /**
+   * Put a published item on the site for the plugin to find. Its address is made up if you give none.
+   * Returns what the plugin would be told about it, for `happen`.
+   */
+  add(type: string, data: Record<string, unknown>): SiteEvent["data"];
+  /** Tell the plugin something happened, the way the site does: `happen("content.published:post", plugin.add("post", {...}))`. */
+  happen(event: EventName, about: SiteEvent["data"]): Promise<void>;
+  /** Run one of its schedules now. */
+  run(schedule: string): Promise<void>;
   /** The fields of everything of a type, drafts too: what the plugin stored. */
   stored(type: string): Record<string, unknown>[];
   /** What the plugin sent the owner, oldest first. */
@@ -40,7 +47,7 @@ export async function testPlugin(
   options: TestPluginOptions = {},
 ): Promise<TestPlugin> {
   const plugin = await loadPlugin(dir);
-  const { name, permissions, fragments, routes } = plugin.info;
+  const { name, permissions, fragments, routes, on, schedules } = plugin.info;
   const clock = options.now ? { clock: () => new Date(options.now as string) } : {};
   const broker = new Broker({ db: openDatabase(":memory:"), types: options.types ?? {}, ...clock });
   broker.setPluginTypes(pluginTypes([plugin]));
@@ -61,6 +68,7 @@ export async function testPlugin(
       throw new Error(broker.pluginState(name).lastError ?? String(cause), { cause });
     }
   };
+  const at = () => options.now ?? new Date().toISOString();
   let added = 0;
   return {
     call,
@@ -77,7 +85,25 @@ export async function testPlugin(
     add(type, data) {
       // An address is required to publish, but seldom what a test is about.
       const slug = broker.types[type]?.fields.slug ? { slug: `${type}-${++added}` } : {};
-      broker.publish(owner, broker.createDraft(owner, type, { ...slug, ...data }).id);
+      const { id } = broker.publish(
+        owner,
+        broker.createDraft(owner, type, { ...slug, ...data }).id,
+      );
+      const doc = broker.get(owner, id);
+      const path =
+        doc.slug && broker.types[type]?.route?.replace(":slug", () => doc.slug as string);
+      return { id, type, locale: doc.locale, ...(path ? { path } : {}) };
+    },
+    async happen(event, data) {
+      const [what = "", type] = event.split(":");
+      const handler = on[event] ?? (type ? on[`${what}:*`] : undefined);
+      if (!handler) throw new Error(listed(`handler for "${event}"`, on));
+      await call(handler, { id: "test", at: at(), event: what, data });
+    },
+    async run(schedule) {
+      const found = schedules[schedule];
+      if (!found) throw new Error(listed(`schedule called "${schedule}"`, schedules));
+      await call(found.run, { id: "test", at: at(), schedule });
     },
     stored: (type) => broker.query(owner, type, { drafts: true, limit: 200 }).map((d) => d.data),
     emails: () => host.outbox.map(({ subject, text }) => ({ subject, text })).reverse(),

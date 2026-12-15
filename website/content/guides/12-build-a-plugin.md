@@ -69,6 +69,8 @@ export default definePlugin({
 - **`settings`**: what the owner can change in the admin, such as a heading. See [below](#let-the-owner-change-things).
 - **`fragments`**: pieces of page for a theme slot, like `footer`. Build them with `el(...)`; the site turns them into safe HTML. Themes place slots with `<Slot name="footer" />`. The handler gets the page's address as `path`, so it can show on some pages only.
 - **`routes`**: form handlers, served at `POST /_p/<plugin>/<route>`. The site checks that the form came from itself and limits how often it's sent.
+- **`on`**: things on the site the plugin reacts to. See [below](#react-to-what-happens).
+- **`schedules`**: handlers that run by themselves, such as every morning. See [below](#run-on-a-schedule).
 - **`permissions`**: anything beyond its own types, like `content:read:post`. The full list is in [the design document](https://github.com/codingfriend1/contentflurry/blob/main/docs/design/06-plugins.md#permission-vocabulary), which marks what works today.
 
 ## Let the owner change things
@@ -103,6 +105,60 @@ export default definePlugin({
 
 Only what the owner changed is stored. If a new version of your plugin has a better default, everyone who kept the old one gets it. Don't use a setting for a password or key: everyone who manages the site can read it.
 
+## React to what happens
+
+`on` says which handler runs when something happens on the site. This plugin emails you each time a post goes live:
+
+```ts
+import { definePlugin, type SiteEvent } from "@contentflurry/plugin-sdk";
+
+export default definePlugin({
+  name: "announcer",
+  version: "1.0.0",
+  description: "Emails you when a post goes live.",
+  permissions: ["content:read:post", "email:send"],
+  on: { "content.published:post": "announce" },
+  handlers: {
+    announce: ({ data }: SiteEvent, ctx) => {
+      const post = ctx.get(data.id);
+      if (post) ctx.emailOwner("A post is live", `${post.data.title} is at ${data.path}`);
+    },
+  },
+});
+```
+
+| Event | When |
+|---|---|
+| `content.published:<type>` | Something goes live, the first time or again |
+| `content.updated:<type>` | New changes to something live are published |
+| `content.unpublished:<type>` | It's taken off the site |
+| `content.trashed:<type>` | It moves to the trash, live or not |
+| `media.added` | An image is added |
+
+Use a type such as `post` or `page`, or `*` for all of them.
+
+- **The plugin hears which item it was, not what it says.** To read it, ask for `content:read:<type>` and use `ctx.get(data.id)`. Pages only members can open, and what other plugins collect, are never mentioned.
+- **It runs a few seconds later.** A plugin can't stop or change what happened, so a broken one never keeps anyone from publishing.
+- **It doesn't hear about its own changes.** When plugins set each other off, the chain stops after five steps.
+
+## Run on a schedule
+
+```ts
+schedules: {
+  morning: { every: "day", at: "08:00", run: "sendDigest" },
+  tidy: { every: "hour", run: "tidyUp" },
+  report: { every: "week", on: "monday", at: "09:30", run: "sendReport" },
+},
+```
+
+Times are 24-hour, in the time zone under **Settings**. If the site was off at that time, the handler runs once when it's back.
+
+## When one of these fails
+
+It's tried again after 1 minute, 5 minutes and 30 minutes. If that doesn't help, the owner sees what went wrong on **Home** and under **Plugins**, where they can try again. The plugin stays on.
+
+A try can fail halfway, so the next one may repeat what already worked. The handler's input has an `id` that stays the same each time. Store it with what you make if doing something twice would matter.
+
 ## Test it
 
 ```bash
@@ -127,6 +183,8 @@ test("keeps a message", async () => {
 - **`post(route, form)`**: sends a form to one of its routes and returns the answer.
 - **`call(handler, input)`**: calls any handler.
 - **`add(type, data)`**: puts a published item on the site, such as a post, for the plugin to find.
+- **`happen(event, item)`**: tells the plugin something happened. `add` returns the item to pass on: `plugin.happen("content.published:post", plugin.add("post", { title: "Hi" }))`.
+- **`run(schedule)`**: runs one of its schedules now.
 - **`stored(type)`**: what the plugin stored.
 - **`emails()`**: what it sent the owner.
 
@@ -134,7 +192,7 @@ test("keeps a message", async () => {
 
 ## Approving a plugin
 
-A new plugin waits under **Plugins** until the owner approves it. The page lists its permissions in plain words. If a new version asks for more, it waits for approval again. A plugin that fails three times in a row is turned off, and that's in the activity log. With `npx contentflurry dev` it stays on, so you can keep trying.
+A new plugin waits under **Plugins** until the owner approves it. The page lists in plain words what it may do, what it reacts to and how often it runs by itself. If a new version asks for more, it waits for approval again. A plugin whose forms or page pieces fail three times in a row is turned off, and that's in the activity log. With `npx contentflurry dev` it stays on, so you can keep trying.
 
 ## Share it on npm
 

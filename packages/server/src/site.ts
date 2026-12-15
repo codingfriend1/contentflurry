@@ -39,6 +39,7 @@ import { memberLetter } from "./member-letters.ts";
 import { helpLink, memberCookie, memberPages } from "./member-pages.ts";
 import { memberCss } from "./member-styles.ts";
 import { type Offsite, startOffsite } from "./offsite.ts";
+import { type PluginJobs, startPluginJobs } from "./plugin-jobs.ts";
 import { SitePlugins } from "./plugin-versions.ts";
 import { type PluginChange, watchPlugins } from "./plugin-watch.ts";
 import type { S3Options } from "./s3.ts";
@@ -57,6 +58,8 @@ export interface Site {
   plugins: PluginHost;
   themes: SiteThemes;
   pluginVersions: SitePlugins;
+  /** Absent in a static copy, where nothing runs by itself. */
+  pluginJobs?: PluginJobs;
   /** The public address from CONTENTFLURRY_PUBLIC_URL or the config, if either is set. */
   publicUrl: string | undefined;
   /** Stops the site's timers and closes its database, for hosts that start and stop sites. */
@@ -304,6 +307,7 @@ export async function createSite(
       );
 
   const secret = ensureSecret(dataDir, env.secret);
+  const pluginJobs = options.staticSite ? undefined : startPluginJobs({ broker, plugins, log });
   const webhooks =
     options.staticSite || options.noWebhooks
       ? undefined
@@ -694,6 +698,8 @@ export async function createSite(
       if (trash) log.info("Deleted what was in the trash for 30 days", { count: trash });
       const messages = broker.pruneDeliveries();
       if (messages) log.info("Removed old webhook messages", { count: messages });
+      const jobs = broker.prunePluginJobs();
+      if (jobs) log.info("Forgot what plugins couldn't finish a month ago", { count: jobs });
       const unsent = broker.pruneMail();
       if (unsent)
         log.warn("Gave up on messages to the owner that couldn't be sent", { count: unsent });
@@ -736,6 +742,7 @@ export async function createSite(
 
   const close = () => {
     webhooks?.stop();
+    pluginJobs?.stop();
     mail?.stop();
     offsite?.stop();
     updates?.stop();
@@ -756,6 +763,7 @@ export async function createSite(
     plugins,
     themes,
     pluginVersions,
+    ...(pluginJobs ? { pluginJobs } : {}),
     publicUrl,
     close,
   };
