@@ -1,7 +1,9 @@
+import { randomBytes } from "node:crypto";
 import { stdout } from "node:process";
 import { createLoginLink, ownerPrincipal } from "@contentflurry/admin";
 import {
   ContentFlurryError,
+  checkEnv,
   createLogger,
   isContentFlurryError,
   readEnv,
@@ -24,16 +26,24 @@ export async function main(
   nodeVersion: string,
   out: (line: string) => void = (l) => stdout.write(`${l}\n`),
 ): Promise<number> {
-  const [command = "help", siteDir = "."] = argv;
+  const [command = "help"] = argv;
+  // Flags such as --production can come anywhere; the site folder is the first plain argument.
+  const siteDir = argv.slice(1).find((a) => !a.startsWith("--")) ?? ".";
   try {
     switch (command) {
+      case "secret":
+        // 32 random bytes: what CONTENTFLURRY_SECRET should hold. Printed only to the person's own terminal.
+        out(randomBytes(32).toString("base64url"));
+        return 0;
       case "help":
       case "--help":
       case "-h":
         out(t("help"));
         return 0;
       case "doctor": {
-        const { checks } = await runDoctor(siteDir, env, nodeVersion);
+        const { checks } = await runDoctor(siteDir, env, nodeVersion, {
+          production: argv.includes("--production"),
+        });
         for (const c of checks) {
           out(`[${t(label[c.status])}] ${c.name}: ${c.detail}`);
           if (c.fix) out(`    ${t("fixLabel")}: ${c.fix}`);
@@ -64,6 +74,18 @@ export async function main(
         return 0;
       }
       case "start": {
+        // A live site refuses to start with settings that are unsafe (no secret, a guessable one,
+        // no HTTPS address), so a deploy mistake stops here instead of going live.
+        const problems = checkEnv(env, { production: true });
+        for (const p of problems)
+          out(
+            t("envProblem", { level: p.level, name: p.name, problem: p.problem }) +
+              `\n    ${t("fixLabel")}: ${p.fix}`,
+          );
+        if (problems.some((p) => p.level === "error")) {
+          out(t("envStop"));
+          return 1;
+        }
         // Production: listens where the host says (CONTENTFLURRY_HOST, PORT) and never prints a
         // sign-in link, since a host's logs can be read by others. Use setup-link for that.
         const parsed = readEnv(env);

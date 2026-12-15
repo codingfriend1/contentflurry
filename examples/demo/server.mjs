@@ -6,7 +6,13 @@ import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ownerPrincipal } from "@contentflurry/admin";
-import { createLogger, fillMediaSizes, markdownToDoc, readEnv } from "@contentflurry/core";
+import {
+  checkEnv,
+  createLogger,
+  fillMediaSizes,
+  markdownToDoc,
+  readEnv,
+} from "@contentflurry/core";
 import { createSite } from "@contentflurry/server";
 import { serve } from "@hono/node-server";
 import { addressOf, barCss, limits, page, pageCss, Sandboxes } from "./sandbox.mjs";
@@ -120,6 +126,10 @@ function seed(site) {
 
 const env = readEnv(process.env);
 const log = createLogger({ level: env.logLevel });
+// Settings problems go to the host's log; the demo keeps running so a warning can't take it down.
+for (const p of checkEnv(process.env, { production: true })) {
+  log.warn("Setting needs attention", { name: p.name, problem: p.problem, fix: p.fix });
+}
 const site = await createSite(here, env, log);
 if (seed(site)) log.info("demo.seeded", { posts: samplePosts.length });
 void fillMediaSizes(site.broker).catch(() => {});
