@@ -2,6 +2,7 @@
 // (forms, links and checkboxes do the job); this adds the speed: instant search and filters,
 // save confirmations, styled confirm dialogs, a command palette, keyboard shortcuts and smooth
 // drag and drop for menus.
+import { setupAccess } from "./access.ts";
 import { setupConfirm } from "./confirm.ts";
 import { setupDesign } from "./design.ts";
 import { setupInstant } from "./instant.ts";
@@ -22,6 +23,7 @@ const ready = () => {
   setupDesign();
   setupPickers();
   setupSelect();
+  setupAccess();
   showDone();
 };
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", ready);

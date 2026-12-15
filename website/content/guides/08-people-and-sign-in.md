@@ -10,7 +10,13 @@ People sign in with a passkey: Face ID, Touch ID, Windows Hello, a phone or a se
 
 ## Inviting someone
 
-Go to **People**, choose **Invite**, type something that identifies them (a name, username or email; nothing is checked or sent) and pick a role. Copy the one-time link and send it to them however you like. It works once, for 7 days. When they open it, they add a passkey and they're in.
+Go to **People**, choose **Invite someone**, type something that identifies them (a name, username or email; nothing is checked or sent) and pick a role. As you pick, the page shows what they'll be able to do. Copy the one-time link and send it to them however you like. It works once, for 7 days. When they open it, they add a passkey and they're in.
+
+### One page for each person
+
+Choose anyone under **People** to see everything about them in one place: what they can do with each kind of content, where that comes from, which devices they're signed in on, and how to pause or remove them. The same table is used everywhere. A full circle means everyone's items, a half circle means their own (and sometimes ones shared with them), and a dash means no.
+
+To change it, choose **Change access**. The table updates as you tick roles and groups, before you save.
 
 ### Access that ends
 
@@ -32,7 +38,7 @@ Giving someone access is the change an attacker would want most, so ContentFlurr
 
 Pausing someone, signing them out and turning a plugin off never ask, so you can stop trouble quickly. If you have no passkey yet, sign in again with a new link instead.
 
-You can add more. Under **People → Roles → Choose actions**, tick what else should ask: publishing or deleting any kind of content, changing the design or site settings, or switching the theme. Publishing includes unpublishing and scheduling.
+You can add more. Under **People → Roles → Actions that ask for a passkey**, tick what else should ask: publishing or deleting any kind of content, changing the design or site settings, or switching the theme. Publishing includes unpublishing and scheduling.
 
 Claude and plugins can't do anything you tick, even if you let them publish, because nobody is there to confirm. Their work waits as a draft. The actions that always ask can't be turned off.
 
@@ -60,7 +66,7 @@ When several people do the same work, make a group under **People → Groups**. 
 
 ### Your own roles
 
-When someone needs something in between, go to **People → Roles** and make a role. For each kind of content (pages, posts, menus, and any types your site adds) choose whether they can see drafts, write, publish and delete: not at all, only their own, also those shared with them, or everyone's. You can also let them upload images, manage redirects or use raw HTML blocks.
+When someone needs something in between, go to **People → Roles** and choose **Make a role**. Start from nothing, or from a role that's close. Then make two choices for each kind of content (pages, posts, menus, and any types your site adds): how far they go, from seeing drafts to writing, publishing and deleting, and whose items it covers. Each step includes the ones before it. If that doesn't fit, choose **Set each one myself**. You can also let them upload images, manage redirects or use raw HTML blocks.
 
 **Shared with them** lets people work on an item together without opening up everyone's. Every kind of content has a **Shared with** field, under **Details** for posts and pages. Pick one or more people, and it's saved with the item. You can pick authors, contributors, and anyone whose own role has that choice for that kind of content, and the list says what it lets them do. Only the person who made the item, or someone who can write everyone's, can share it.
 

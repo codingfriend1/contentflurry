@@ -724,4 +724,108 @@ button.quiet:hover { color:var(--danger); border-color:transparent; background:v
   .table.role-grid td { padding:0; border:0; }
   .table.role-grid td::before { content:attr(data-label); display:block; font-size:.75rem; color:var(--muted); margin-bottom:.2rem; }
 }
+
+/* Who can do what: one table everywhere. Full, half and empty marks say how far each step reaches. */
+.can { width:100%; border-collapse:collapse; }
+.can th, .can td { text-align:left; padding:.6rem .75rem .6rem 0; border-bottom:1px solid var(--line); vertical-align:top; font-size:.92rem; }
+.can thead th { font-size:.85rem; font-weight:550; color:var(--muted); padding-top:0; }
+.can tbody tr:last-child > * { border-bottom:0; }
+.can tbody th { font-weight:600; max-width:15rem; }
+.can tbody th .muted { display:block; font-weight:400; font-size:.85rem; }
+.can .also { color:var(--muted); }
+.reach { display:inline-flex; gap:.45rem; align-items:flex-start; }
+.reach svg { width:.95rem; height:.95rem; flex:none; margin-top:.2rem; fill:none; stroke:var(--accent); stroke-width:1.5; stroke-linecap:round; }
+.reach .fill { fill:var(--accent); stroke:none; }
+.reach.none { color:var(--muted); }
+.reach.none svg { stroke:var(--muted); }
+.can-all { margin:.25rem 0 .75rem; }
+.can-also { margin:.75rem 0 0; font-size:.92rem; color:var(--muted); }
+.can-rules { margin:.3rem 0 0; padding-left:1.1rem; font-size:.92rem; }
+.card:has(.can) { container-type:inline-size; }
+@container (max-width: 38rem) {
+  /* Where there isn't room, each row of the table is a small block: its name, then the steps two by two. */
+  .can, .can tbody, .can th[scope=row] { display:block; max-width:none; }
+  .can thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+  .can tbody tr { display:grid; grid-template-columns:1fr 1fr; gap:.45rem .75rem; padding:.75rem 0; border-bottom:1px solid var(--line); }
+  .can tbody tr:last-child { border-bottom:0; }
+  .can tbody th[scope=row] { grid-column:1 / -1; }
+  .can tbody th, .can tbody td { border:0; padding:0; }
+  .can td.also { grid-column:1 / -1; }
+  .can td::before { content:attr(data-label); display:block; font-size:.8rem; color:var(--muted); }
+}
+/* A form with what it adds up to beside it, which stays in view while choosing. On narrower screens
+   it comes after the choices and before Save, so it's read on the way there. */
+.with-preview { display:grid; grid-template-columns:minmax(0, 1fr); gap:1rem; align-items:start; }
+.with-preview > .card { margin:0; }
+.can-preview h2 { font-size:1.05rem; }
+[data-access-preview] { transition:opacity .15s; }
+[data-access-preview][aria-busy] { opacity:.55; }
+@media (min-width: 72rem) {
+  .with-preview { grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); }
+  .can-preview { grid-column:2; grid-row:1 / span 2; position:sticky; top:1rem; }
+}
+/* Rows that open something: the whole row is the link. */
+.rows { list-style:none; margin:0 -.75rem; padding:0; }
+.rows li + li { border-top:1px solid var(--line); }
+.rows a { display:flex; gap:.85rem; align-items:center; min-height:3.25rem; padding:.65rem .75rem; border-radius:var(--radius-sm); color:var(--text); text-decoration:none; transition:background .15s; }
+.rows a:hover { background:var(--soft); }
+.rows a:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+.rows a::after { content:""; flex:none; width:.5rem; height:.5rem; border:solid var(--muted); border-width:1.5px 1.5px 0 0; transform:rotate(45deg); }
+.rows .grow { display:flex; flex-direction:column; gap:.1rem; overflow-wrap:anywhere; }
+.rows .avatar { width:2.25rem; height:2.25rem; }
+.people-rows .grow { flex-direction:row; flex-wrap:wrap; gap:.25rem .6rem; align-items:center; }
+.nowrap { white-space:nowrap; }
+.card-head { display:flex; flex-wrap:wrap; gap:.6rem 1rem; align-items:center; justify-content:space-between; margin-bottom:.9rem; }
+.card-head h2 { margin:0; }
+.person-head { align-items:center; justify-content:flex-start; }
+.person-head .lede { display:flex; flex-wrap:wrap; gap:.3rem .5rem; align-items:center; margin-top:.35rem; }
+.person-head .badge { background:var(--card); }
+.avatar.big { width:3.25rem; height:3.25rem; font-size:1.1rem; }
+.devices { margin:0 0 .5rem; padding:0; list-style:none; }
+.choices-list { list-style:none; margin:0; padding:0; }
+.choices-list li { display:flex; gap:1rem; align-items:center; justify-content:space-between; padding:.75rem 0; border-top:1px solid var(--line); }
+.choices-list li:first-child { border-top:0; }
+.choices-list li > div { max-width:34rem; }
+.choices-list .muted { display:block; }
+.removed > summary, .rule > summary { cursor:pointer; padding:.35rem 0; }
+.rule { padding:.3rem 0 .6rem; border-bottom:1px solid var(--line); }
+.rule .list { margin-top:.4rem; }
+.copy-row { display:flex; gap:.5rem; }
+.copy-row input { flex:1; min-width:0; }
+/* Roles and groups to tick: each is a target as wide as the form. */
+.choices .check { position:relative; gap:.7rem; margin:.45rem 0; padding:.7rem .85rem; border:1px solid var(--line-strong); border-radius:var(--radius-sm); cursor:pointer; transition:border-color .15s, background .15s; }
+.choices .check:hover { border-color:var(--muted); }
+.choices .check:has(input:checked) { border-color:var(--accent); background:var(--accent-soft); }
+.choices .check:has(input:focus-visible) { box-shadow:var(--ring); }
+.choices .check strong { display:block; }
+.choices .check .muted { font-size:.9rem; }
+.choices .check:has(input:checked) .muted { color:color-mix(in srgb, var(--text) 78%, var(--accent)); }
+.people-checks { display:flex; flex-wrap:wrap; gap:.2rem 1.4rem; }
+.people-checks legend { margin-bottom:.35rem; }
+/* Making a role: each kind of content is one line that reads as a sentence. */
+.start-from { display:flex; flex-wrap:wrap; gap:.35rem; align-items:center; margin-bottom:1rem; }
+.start-from span { margin-right:.35rem; color:var(--muted); }
+.start-from a { padding:.35rem .85rem; border:1px solid var(--line-strong); border-radius:999px; color:var(--text); text-decoration:none; background:var(--card); font-size:.92rem; }
+.start-from a:hover { border-color:var(--muted); }
+.start-from a[aria-current] { border-color:var(--accent); background:var(--accent-soft); font-weight:600; }
+.role-form > h2 { margin-top:1.5rem; }
+.step { display:grid; grid-template-columns:9rem minmax(0, 1fr) minmax(0, 1fr); gap:.5rem .75rem; align-items:center; margin:0; padding:.6rem 0; border:0; border-top:1px solid var(--line); min-width:0; }
+.step legend { float:left; padding:0; font-weight:600; }
+.step:has([name^=step_] option:is([value=none], [value=custom]):checked) .whose { visibility:hidden; }
+.step .each { display:none; grid-column:2 / -1; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:.6rem; }
+.step:has([name^=step_] option[value=custom]:checked) .each { display:grid; }
+.step .each label { font-size:.85rem; color:var(--muted); }
+.step .each select { color:var(--text); }
+@media (max-width: 50rem) {
+  .people-rows a { align-items:flex-start; }
+  .people-rows a::after { align-self:center; }
+  .people-rows .grow { flex-direction:column; align-items:flex-start; gap:.2rem; }
+  .people-rows .seen { font-size:.85rem; text-align:right; max-width:6rem; }
+  .step { grid-template-columns:minmax(0, 1fr); border-top:0; padding:.5rem 0 .7rem; }
+  .step legend { float:none; margin-bottom:.35rem; }
+  .step .each { grid-column:1; grid-template-columns:1fr 1fr; }
+  .step:has([name^=step_] option:is([value=none], [value=custom]):checked) .whose { display:none; }
+  .choices-list li { flex-wrap:wrap; }
+  .page-head:has(> .button) { flex-wrap:wrap; }
+}
 `;
