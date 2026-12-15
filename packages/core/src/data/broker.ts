@@ -213,6 +213,22 @@ export function uuidv7(now = Date.now()): string {
 /** The message on versions the admin saves on its own while someone writes. */
 export const autosaveMessage = "Autosaved";
 
+/** Same content, whatever order the fields were written in. */
+function sameData(a: unknown, b: unknown): boolean {
+  const canon = (v: unknown): unknown =>
+    Array.isArray(v)
+      ? v.map(canon)
+      : v && typeof v === "object"
+        ? Object.fromEntries(
+            Object.entries(v as Record<string, unknown>)
+              .filter(([, x]) => x !== undefined)
+              .sort(([x], [y]) => (x < y ? -1 : 1))
+              .map(([k, x]) => [k, canon(x)]),
+          )
+        : v;
+  return JSON.stringify(canon(a)) === JSON.stringify(canon(b));
+}
+
 export class Broker {
   readonly types: Record<string, TypeDef>;
   private readonly privateTypes: Set<string>;
@@ -338,6 +354,25 @@ export class Broker {
     );
     const clean = this.validate(row.type, { ...current, ...patch }, "draft");
     const now = this.now();
+    // Nothing changed: keep the document as it is, so an autosave of the same text doesn't make a
+    // published page look edited.
+    if (head && sameData(clean, this.versionData(head))) return this.load(id, "head");
+    // Edited back to exactly what's live: drop the draft, so the page shows as published again.
+    // (The earlier draft stays in the version history.)
+    if (
+      row.published_version_id &&
+      head !== row.published_version_id &&
+      !this.db.prepare("SELECT 1 FROM schedules WHERE document_id = ?").get(id) &&
+      sameData(clean, this.versionData(row.published_version_id))
+    ) {
+      this.tx(() => {
+        this.db
+          .prepare("UPDATE documents SET draft_version_id = NULL, status = 'published', updated_at = ? WHERE id = ?")
+          .run(now, id);
+        this.audit(p, "content.update", id, `Edited ${row.type} back to the live version`);
+      });
+      return this.load(id, "head");
+    }
     if (options.autosave && head && head === row.draft_version_id && head !== row.published_version_id) {
       const prev = this.db
         .prepare("SELECT created_by, created_at, message FROM versions WHERE id = ?")
