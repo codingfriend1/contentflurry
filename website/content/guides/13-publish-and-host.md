@@ -45,16 +45,15 @@ reverse_proxy 127.0.0.1:4321
 
 ### On Hostinger
 
-Hostinger's Business and Cloud plans can run Node.js apps ([their guide](https://www.hostinger.com/support/how-to-deploy-a-nodejs-website-in-hostinger/)):
+Hostinger's Business and Cloud plans can run Node.js apps ([their guide](https://www.hostinger.com/support/how-to-deploy-a-nodejs-website-in-hostinger/)). Hostinger starts an app by running one JavaScript file, so give your site a small entry file like [`examples/demo/server.mjs`](https://github.com/codingfriend1/contentflurry/blob/main/examples/demo/server.mjs), which runs the demo at demo.contentflurry.com this way.
 
-1. In hPanel, add a website as a **Node.js app**, and connect the GitHub repository that holds ContentFlurry and your site folder (or upload it as a zip).
-2. Choose **Node.js 24**.
-3. Set the install or build command to `npx pnpm install --frozen-lockfile`.
-4. Set the start command to `node packages/cli/src/bin.ts start ./my-site`.
-5. Add the settings above as environment variables: `CONTENTFLURRY_PUBLIC_URL` (your domain with `https://`), `CONTENTFLURRY_HOST=0.0.0.0`, a `CONTENTFLURRY_SECRET`, and a `CONTENTFLURRY_DATA_DIR` outside the app's folder.
-6. Deploy, then sign in with `setup-link` from Hostinger's terminal (SSH).
+1. In hPanel, add a website and choose **Push your code, we host it (Node.js)**. Connect the GitHub repository that holds ContentFlurry and your site folder, or upload it as a zip.
+2. Choose **Node.js 24**, the **pnpm** package manager and the **Other** app type.
+3. Set the build script to `build` and the entry file to your site's entry file, for example `examples/demo/server.mjs`.
+4. Add the settings above as environment variables: `CONTENTFLURRY_PUBLIC_URL` (your domain with `https://`), `CONTENTFLURRY_HOST=0.0.0.0`, a long random `CONTENTFLURRY_SECRET`, and a `CONTENTFLURRY_DATA_DIR` outside the website folder, such as `/home/<your-user>/my-site-data`.
+5. Deploy, then sign in with `setup-link` from Hostinger's terminal (SSH).
 
-> These Hostinger steps follow Hostinger's documentation but haven't been tried on a live Hostinger account yet. Before you rely on it, check that the data folder survives a redeploy: add a post, redeploy, and make sure it's still there. Backups are kept in the data folder too, so also download one now and then.
+Because the data folder is outside the website folder, your posts, images and backups stay put when you redeploy. We checked this on demo.contentflurry.com. Still, download a backup now and then.
 
 ## Plain files on a static host
 
