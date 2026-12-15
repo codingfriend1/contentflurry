@@ -288,6 +288,12 @@ pre { overflow:auto; max-height:70vh; padding:.75rem; background:var(--line); bo
 .condition:not(:has(option[value=between]:checked)) .to,
 .condition:not(:has(option[value=oneOf]:checked)) .one-of { display:none; }
 .some-form details { margin-top:1rem; }
+.condition .values .fixed, .condition .values .count, .condition .values .than { display:contents; }
+.condition:has(option:is([value=atLeast],[value=atMost]):checked) .fixed,
+.condition:not(:has(option:is([value=atLeast],[value=atMost]):checked)) .count,
+.condition:has(.than option:not([value=""]):checked) .fixed,
+.condition:not(:has([name*=op_] option:is([value=is],[value=more],[value=less],[value=before],[value=after]):checked)) .than,
+.condition:not(:has(option[value=looks]:checked)) .pattern { display:none; }
 .condition .values input { width:auto; flex:0 1 15rem; }
 .condition .to { display:flex; gap:.4rem; align-items:center; }
 .condition .values > select { min-width:15rem; }

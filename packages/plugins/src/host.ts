@@ -135,6 +135,7 @@ const manifestSchema = z.strictObject({
         type: z.string(),
         when: z.array(condition).max(10).default([]),
         must: z.array(condition).min(1).max(10),
+        any: z.boolean().optional(),
       }),
     )
     .refine((all) => Object.keys(all).length <= 20, "a plugin can suggest 20 rules at most")

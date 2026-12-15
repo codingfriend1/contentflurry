@@ -7,11 +7,17 @@ import { textOf } from "./search.ts";
 // Rules the owner puts together: "when this, that must be so" (D-114). They're data, never code, and
 // the sentence people read is made here, so a rule says what it does whoever wrote it.
 
-/** The comparisons roles use, and a few that only make sense for what something must have. */
+/**
+ * `field` is one of the item's own, or one of an item it points to: `author.bio`. Only one step, and
+ * only where there's one item to look at. The comparisons are the ones roles use, and more.
+ */
 export type RuleCondition =
   | Condition
   | { field: string; op: "filled" }
-  | { field: string; op: "shorter" | "longer"; value: number };
+  | { field: string; op: "shorter" | "longer" | "atLeast" | "atMost"; value: number }
+  | { field: string; op: "contains" | "lacks" | "starts" | "ends" | "looks"; value: string }
+  /** Compared with another field of the same item. */
+  | { field: string; op: "is" | "more" | "less" | "before" | "after"; than: string };
 
 export interface OwnRule {
   type: string;
@@ -19,6 +25,8 @@ export interface OwnRule {
   when: RuleCondition[];
   /** All of these have to be so before it's published. */
   must: RuleCondition[];
+  /** One of `must` is enough. */
+  any?: boolean;
 }
 
 export interface SavedRule extends OwnRule {
@@ -50,22 +58,92 @@ export const ruleConditionSchema = z.strictObject({
     "after",
     "shorter",
     "longer",
+    "atLeast",
+    "atMost",
+    "contains",
+    "lacks",
+    "starts",
+    "ends",
+    "looks",
   ]),
   value: z.union([one, z.array(one).max(100)]).optional(),
+  than: z.string().max(100).optional(),
 });
 
-const lengths: readonly string[] = ["shorter", "longer"];
+const numbers: readonly string[] = ["shorter", "longer", "atLeast", "atMost"];
+const matches: readonly string[] = ["contains", "lacks", "starts", "ends", "looks"];
+/** What a field can be compared with another field by, for each kind that can. */
+const thanOps: Partial<Record<FieldDef["kind"], readonly RuleCondition["op"][]>> = {
+  number: ["is", "more", "less"],
+  datetime: ["before", "after"],
+};
 
 /** What a field can be compared with, in the order it's offered. */
 export function ruleOps(f: FieldDef): RuleCondition["op"][] {
   if (f.kind === "boolean") return ["is"];
   if (f.kind === "json" || f.kind === "slug") return [];
-  const text = f.kind === "text" || f.kind === "richText";
+  const written = f.kind === "text" || f.kind === "richText";
+  const short = f.kind === "text" || f.kind === "url";
   return [
     "filled",
     ...(conditionOps[f.kind] ?? []).filter((op) => op !== "empty"),
-    ...(text ? (["shorter", "longer"] as const) : []),
+    ...(written || short ? (["contains", "lacks"] as const) : []),
+    ...(short ? (["starts", "ends", "looks"] as const) : []),
+    ...(written ? (["shorter", "longer"] as const) : []),
+    ...("many" in f && f.many ? (["atLeast", "atMost"] as const) : []),
     "empty",
+  ];
+}
+
+/** The fields one can be compared with: others of the same kind on the same item. */
+export function ruleThan(def: TypeDef, name: string): string[] {
+  const field = def.fields[name];
+  if (!field || !thanOps[field.kind]) return [];
+  return Object.keys(def.fields).filter((n) => n !== name && def.fields[n]?.kind === field.kind);
+}
+
+type Types = Record<string, TypeDef>;
+interface Found {
+  field: FieldDef;
+  /** The field in quotes, and whose it is. */
+  label: string;
+  /** For `author.bio`: the field that points there, and to what. */
+  via?: { field: string; type: string };
+  name: string;
+}
+
+function find(types: Types, type: string, path: string): Found | null {
+  const own = (t: string, name: string) => {
+    const def = types[t];
+    const field = def && Object.hasOwn(def.fields, name) ? def.fields[name] : undefined;
+    return def && field ? { field, label: `“${fieldLabel(def, name)}”`, name } : null;
+  };
+  const [first = "", second, ...more] = path.split(".");
+  const start = own(type, first);
+  if (!start || second === undefined) return start;
+  const { field } = start;
+  if (more.length || field.kind !== "reference" || field.many) return null;
+  const end = own(field.to, second);
+  return (
+    end && { ...end, label: `${start.label}'s ${end.label}`, via: { field: first, type: field.to } }
+  );
+}
+
+/** Every field a rule about `type` can use, those of the items it points to included. */
+export function ruleFields(
+  types: Types,
+  type: string,
+  allowed: readonly string[],
+): { path: string; field: FieldDef; to?: string }[] {
+  const usable = (t: string) =>
+    Object.entries(types[t]?.fields ?? {}).filter(([, f]) => ruleOps(f).length);
+  return [
+    ...usable(type).map(([path, field]) => ({ path, field })),
+    ...usable(type).flatMap(([via, f]) =>
+      f.kind === "reference" && !f.many && allowed.includes(f.to)
+        ? usable(f.to).map(([name, field]) => ({ path: `${via}.${name}`, field, to: f.to }))
+        : [],
+    ),
   ];
 }
 
@@ -75,7 +153,7 @@ export function ruleOps(f: FieldDef): RuleCondition["op"][] {
  */
 export function ownRuleProblem(
   rule: OwnRule,
-  types: Record<string, TypeDef>,
+  types: Types,
   allowed: readonly string[],
   blanks = false,
 ): string | null {
@@ -85,18 +163,36 @@ export function ownRuleProblem(
     return `it can have ${maxConditions} conditions at most`;
   if (!rule.must.length) return "choose what has to be right";
   for (const c of [...rule.when, ...rule.must]) {
-    const field = Object.hasOwn(def.fields, c.field) ? def.fields[c.field] : undefined;
-    if (!field) return `${rule.type} has no field called ${c.field}`;
-    if (!ruleOps(field).includes(c.op))
-      return `“${fieldLabel(def, c.field)}” can't be compared that way`;
-    if (c.op === "filled" || c.op === "empty" || (blanks && c.value === undefined)) continue;
-    if (c.op === "shorter" || c.op === "longer") {
-      if (!Number.isInteger(c.value) || c.value < 1 || c.value > 1_000_000)
-        return `“${fieldLabel(def, c.field)}” needs a number of letters`;
+    const found = find(types, rule.type, c.field);
+    if (!found || (found.via && !allowed.includes(found.via.type)))
+      return `${rule.type} has no field called ${c.field}`;
+    const { field, label } = found;
+    if (!ruleOps(field).includes(c.op)) return `${label} can't be compared that way`;
+    if ("than" in c && c.than !== undefined) {
+      if (
+        found.via ||
+        !ruleThan(def, c.field).includes(c.than) ||
+        !thanOps[field.kind]?.includes(c.op)
+      )
+        return `${label} can't be compared with ${c.than}`;
       continue;
     }
-    const problem = conditionProblem(c as Condition, field);
-    if (problem) return `“${fieldLabel(def, c.field)}” ${problem}`;
+    if (c.op === "filled" || c.op === "empty") continue;
+    const value = "value" in c ? c.value : undefined;
+    if (value === undefined) {
+      if (blanks) continue;
+      return `${label} needs a value`;
+    }
+    if (numbers.includes(c.op)) {
+      if (!Number.isInteger(value) || (value as number) < 1 || (value as number) > 1_000_000)
+        return `${label} needs a whole number`;
+    } else if (matches.includes(c.op)) {
+      if (typeof value !== "string" || !value.trim() || value.length > 200)
+        return `${label} needs a text of 200 letters at most`;
+    } else {
+      const problem = conditionProblem(c as Condition, field);
+      if (problem) return `${label} ${problem}`;
+    }
   }
   return null;
 }
@@ -109,79 +205,183 @@ export function cleanRule(rule: OwnRule): OwnRule {
         ({
           field: c.field,
           op: c.op,
-          ...("value" in c && c.value !== undefined ? { value: c.value } : {}),
+          ...("than" in c && c.than !== undefined
+            ? { than: c.than }
+            : "value" in c && c.value !== undefined
+              ? { value: c.value }
+              : {}),
         }) as RuleCondition,
     );
-  return { type: rule.type, when: clean(rule.when), must: clean(rule.must) };
+  return {
+    type: rule.type,
+    when: clean(rule.when),
+    must: clean(rule.must),
+    ...(rule.any && rule.must.length > 1 ? { any: true } : {}),
+  };
 }
 
-function holds(c: RuleCondition, data: Record<string, unknown>, def: TypeDef): boolean {
-  const field = def.fields[c.field];
-  const value = data[c.field];
-  if (!field) return false;
+/** Case and the way an accent is typed don't matter. */
+const plain = (text: string) => text.normalize("NFC").toLowerCase().trim();
+
+/**
+ * Whether a text looks like a pattern: `#` is a digit, `@` a letter and `*` anything. The rest is
+ * itself. It only ever goes back to the last `*`, so no pattern can make it slow the way a regular
+ * expression can.
+ */
+export function looksLike(pattern: string, text: string): boolean {
+  const p = [...plain(pattern)];
+  const t = [...plain(text)];
+  const fits = (want: string | undefined, letter: string) =>
+    want === "#" ? /\d/.test(letter) : want === "@" ? /\p{L}/u.test(letter) : want === letter;
+  let i = 0;
+  let star = -1;
+  let from = 0;
+  let j = 0;
+  while (j < t.length) {
+    if (p[i] === "*") {
+      star = i++;
+      from = j;
+    } else if (i < p.length && fits(p[i], t[j] as string)) {
+      i++;
+      j++;
+    } else if (star >= 0) {
+      i = star + 1;
+      j = ++from;
+    } else return false;
+  }
+  return p.slice(i).every((x) => x === "*");
+}
+
+/** What a rule needs to know about the rest of the site. */
+export interface RuleWorld {
+  types: Types;
+  /** The names of chosen items, such as a category. One that can't be named is said not to be live. */
+  nameOf: NameOf;
+  /** What's live of an item another one points to. */
+  live: (type: string, id: string) => Record<string, unknown> | undefined;
+}
+export type NameOf = (type: string, id: string) => string | undefined;
+
+function holds(
+  c: RuleCondition,
+  rule: OwnRule,
+  item: Record<string, unknown>,
+  world: RuleWorld,
+): boolean {
+  const found = find(world.types, rule.type, c.field);
+  if (!found) return false;
+  const { field, via, name } = found;
+  const data = via ? (world.live(via.type, String(item[via.field] ?? "")) ?? {}) : item;
+  const value = data[name];
   if (c.op === "filled") return !isEmptyField(field, value);
   if (c.op === "empty") return isEmptyField(field, value);
-  if (c.op === "shorter" || c.op === "longer") {
-    const letters = [...textOf(value).trim()].length;
-    return c.op === "shorter" ? letters < c.value : letters > c.value;
+  const def = world.types[via?.type ?? rule.type];
+  if ("than" in c && c.than !== undefined) {
+    const other = data[c.than];
+    if (isEmptyField(field, value) || isEmptyField(field, other)) return false;
+    return meets([{ field: name, op: c.op, value: other } as Condition], data, def);
   }
-  return meets([c as Condition], data, def);
+  const want = "value" in c ? c.value : undefined;
+  const text = () => plain(textOf(value));
+  switch (c.op) {
+    case "shorter":
+      return [...textOf(value).trim()].length < Number(want);
+    case "longer":
+      return [...textOf(value).trim()].length > Number(want);
+    case "atLeast":
+      return [value ?? []].flat().length >= Number(want);
+    case "atMost":
+      return [value ?? []].flat().length <= Number(want);
+    case "contains":
+      return text().includes(plain(String(want)));
+    case "lacks":
+      return !text().includes(plain(String(want)));
+    case "starts":
+      return text().startsWith(plain(String(want)));
+    case "ends":
+      return text().endsWith(plain(String(want)));
+    case "looks":
+      return looksLike(String(want), textOf(value));
+    default:
+      return meets([{ ...c, field: name } as Condition], data, def);
+  }
 }
-
-/** The names of chosen items, such as a category. One that can't be named is said not to be live. */
-export type NameOf = (type: string, id: string) => string | undefined;
 
 const list = (words: string[], last: string) =>
   words.length < 2 ? (words[0] ?? "") : `${words.slice(0, -1).join(", ")} ${last} ${words.at(-1)}`;
 
-const opWords: Record<RuleCondition["op"], string> = {
-  is: "",
-  oneOf: "",
-  filled: "filled in",
-  empty: "empty",
-  more: "more than",
-  less: "less than",
-  before: "before",
-  after: "after",
-  between: "between",
-  shorter: "shorter than",
-  longer: "longer than",
+/** How a comparison reads as what's so, and as what's asked. */
+const opWords: Record<RuleCondition["op"], readonly [is: string, must: string]> = {
+  is: ["is", "must be"],
+  oneOf: ["is", "must be"],
+  filled: ["is filled in", "must be filled in"],
+  empty: ["is empty", "must be empty"],
+  more: ["is more than", "must be more than"],
+  less: ["is less than", "must be less than"],
+  before: ["is before", "must be before"],
+  after: ["is after", "must be after"],
+  between: ["is between", "must be between"],
+  shorter: ["is shorter than", "must be shorter than"],
+  longer: ["is longer than", "must be longer than"],
+  atLeast: ["has at least", "must have at least"],
+  atMost: ["has at most", "must have at most"],
+  contains: ["contains", "must contain"],
+  lacks: ["doesn't contain", "must not contain"],
+  starts: ["starts with", "must start with"],
+  ends: ["ends with", "must end with"],
+  looks: ["looks like", "must look like"],
 };
 
+type Words = Pick<RuleWorld, "types" | "nameOf">;
+
 /** "“Rating” is between 1 and 5", or "must be" for what's asked. */
-function say(c: RuleCondition, def: TypeDef, nameOf: NameOf, be: "is" | "must be"): string {
-  const field = def.fields[c.field];
-  const start = `“${fieldLabel(def, c.field)}” ${be}${opWords[c.op] ? ` ${opWords[c.op]}` : ""}`;
+function say(c: RuleCondition, type: string, { types, nameOf }: Words, as: "is" | "must"): string {
+  const found = find(types, type, c.field);
+  const start = `${found?.label ?? `“${c.field}”`} ${opWords[c.op][as === "is" ? 0 : 1]}`;
   if (c.op === "filled" || c.op === "empty") return start;
-  if (c.value === undefined) return `${start} …`;
+  if ("than" in c && c.than !== undefined)
+    return `${start} ${find(types, type, c.than)?.label ?? `“${c.than}”`}`;
+  const value = "value" in c ? c.value : undefined;
+  if (value === undefined) return `${start} …`;
+  const field = found?.field;
   const one = (v: unknown) => {
     // Still being chosen.
     if (v === "" || Number.isNaN(v)) return "…";
     if (typeof v === "boolean") return v ? "yes" : "no";
+    if (typeof v === "number") return String(v);
     if (field?.kind === "reference")
       return nameOf(field.to, String(v)) ?? "something that isn't live";
     if (field?.kind === "datetime") return `${String(v).slice(0, 16).replace("T", " ")} UTC`;
-    if (typeof v === "number") return String(v);
     // A value can come from a plugin, so it's kept too short to pass for a message of ours.
     const text = String(v).replace(/\s+/g, " ");
     return `“${text.length > 40 ? `${text.slice(0, 40)}…` : text}”`;
   };
-  const values = [c.value].flat().map(one);
+  const values = ([value].flat() as unknown[]).map(one);
   if (!values.length) values.push("…");
-  if (lengths.includes(c.op)) return `${start} ${values[0]} letters`;
+  if (c.op === "shorter" || c.op === "longer") return `${start} ${values[0]} letters`;
   return `${start} ${list(values, c.op === "between" ? "and" : "or")}`;
 }
 
-const allOf = (conditions: RuleCondition[], def: TypeDef, nameOf: NameOf, be: "is" | "must be") =>
+const sayAll = (
+  conditions: RuleCondition[],
+  type: string,
+  words: Words,
+  as: "is" | "must",
+  join = "and",
+) =>
   list(
-    conditions.map((c) => say(c, def, nameOf, be)),
-    "and",
+    conditions.map((c) => say(c, type, words, as)),
+    join,
   );
 
 /** The whole rule in words: "When “Categories” is Reviews, “Rating” must be between 1 and 5." */
-export function ruleSentence(rule: OwnRule, def: TypeDef, nameOf: NameOf): string {
-  const must = rule.must.length ? allOf(rule.must, def, nameOf, "must be") : "…";
-  const said = rule.when.length ? `When ${allOf(rule.when, def, nameOf, "is")}, ${must}` : must;
+export function ruleSentence(rule: OwnRule, words: Words): string {
+  const must = rule.must.length
+    ? sayAll(rule.must, rule.type, words, "must", rule.any ? "or" : "and")
+    : "…";
+  const said = rule.when.length
+    ? `When ${sayAll(rule.when, rule.type, words, "is")}, ${must}`
+    : must;
   return said.endsWith("…") ? said : `${said}.`;
 }
 
@@ -189,12 +389,14 @@ export function ruleSentence(rule: OwnRule, def: TypeDef, nameOf: NameOf): strin
 export function ownRuleFixes(
   rule: OwnRule,
   data: Record<string, unknown>,
-  def: TypeDef,
-  nameOf: NameOf,
+  world: RuleWorld,
 ): string[] {
-  if (!rule.when.every((c) => holds(c, data, def))) return [];
-  const why = rule.when.length ? `, because ${allOf(rule.when, def, nameOf, "is")}` : "";
-  return rule.must
-    .filter((c) => !holds(c, data, def))
-    .map((c) => `${say(c, def, nameOf, "must be")}${why}.`);
+  const so = (c: RuleCondition) => holds(c, rule, data, world);
+  if (!rule.when.every(so)) return [];
+  const why = rule.when.length ? `, because ${sayAll(rule.when, rule.type, world, "is")}` : "";
+  if (rule.any)
+    return rule.must.some(so)
+      ? []
+      : [`${sayAll(rule.must, rule.type, world, "must", "or")}${why}.`];
+  return rule.must.filter((c) => !so(c)).map((c) => `${say(c, rule.type, world, "must")}${why}.`);
 }

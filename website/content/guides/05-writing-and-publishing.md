@@ -82,6 +82,14 @@ Under **Settings → Before publishing**, tick what has to be right before somet
 
 For anything else, make **your own rule**: choose the kind of content, what must be right, and when it counts. You read it back in plain words before you save it, such as "Posts: when “Categories” is Reviews, “Cover” must be filled in". It works with [your own content types](/guides/content-types) and all of their fields.
 
+A rule can ask for more than a filled-in field:
+
+- **Compare**: "Rating" must be between 1 and 5, or "End" must be after "Start".
+- **Match text**: it contains, doesn't contain, starts with, ends with or looks like something. In a pattern, `#` is a digit, `@` a letter and `*` anything, so `ABC-###` fits ABC-123. Capitals don't matter.
+- **Count**: "Tags" must have at least 2.
+- **Look at a related item**: the "Bio" of the post's "Author". It goes by what's live when you publish, and changing the author later doesn't take the post down.
+- **Take either**: tick **One of these is enough**.
+
 You don't have to build it yourself. Ask Claude for "a rule that every review needs a rating", and it suggests one. Plugins can suggest rules too. A suggestion counts for nothing until you turn it on under **Settings → Before publishing**, and you can change it first.
 
 If a field a rule needs is gone, the rule stops counting and says so on that page. It never holds up your whole site.

@@ -1,5 +1,6 @@
-import { f, type TypeDef, type } from "@contentflurry/schema";
+import { builtInTypes, f, type TypeDef, type } from "@contentflurry/schema";
 import { describe, expect, it } from "vitest";
+import { looksLike } from "../src/content/own-rules.ts";
 import {
   Broker,
   markdownToDoc,
@@ -177,7 +178,7 @@ describe("rules the owner puts together", () => {
     ["the wrong comparison", { must: [{ field: "onSale", op: "filled" }] }, /can't be compared/],
     ["no value", { must: [{ field: "price", op: "more", value: "" }] }, /needs a value/],
     ["a choice that's not there", { when: [{ field: "kind", op: "is", value: "car" }] }, /fits/],
-    ["half a letter", { must: [{ field: "title", op: "shorter", value: 1.5 }] }, /letters/],
+    ["half a letter", { must: [{ field: "title", op: "shorter", value: 1.5 }] }, /whole number/],
     ["a type that isn't content", { type: "site" }, /no content called site/],
   ])("can't have %s", (_, change, why) => {
     expect(() => shop().saveOwnRule(owner, { ...rule, ...change } as OwnRule)).toThrow(why);
@@ -213,5 +214,122 @@ describe("rules the owner puts together", () => {
     for (let n = 0; n < 20; n++)
       broker.suggestOwnRule(claude, { ...full, must: [{ field: "price", op: "less", value: n }] });
     expect(() => broker.suggestOwnRule(claude, blank)).toThrow(/too many/);
+  });
+});
+
+describe("richer rules", () => {
+  const event = type.collection({
+    route: "/events/:slug",
+    fields: {
+      title: f.text({ required: true }),
+      slug: f.slug({ required: true, unique: true }),
+      code: f.text(),
+      from: f.datetime(),
+      to: f.datetime(),
+      low: f.number(),
+      high: f.number(),
+      tags: f.reference("tag", { many: true }),
+      host: f.reference("person"),
+      body: f.richText(),
+    },
+  });
+  const tag = builtInTypes.tag as TypeDef;
+  const person = builtInTypes.person as TypeDef;
+  const setup = (must: unknown[], rest: Partial<OwnRule> = {}) => {
+    const broker = new Broker({
+      db: openDatabase(":memory:"),
+      types: { event, tag, person },
+      confirmChanges: false,
+    });
+    broker.saveOwnRule(owner, { type: "event", when: [], must: must as OwnRule["must"], ...rest });
+    let n = 0;
+    const fixes = (data: Record<string, unknown>) => {
+      const slug = `e${n++}`;
+      const { id } = broker.createDraft(owner, "event", { title: "Fair", slug, ...data });
+      return broker.unmetRules(owner, id).map((u) => u.fix);
+    };
+    return { broker, fixes };
+  };
+
+  it.each([
+    ["contains", "fair", "The FAIR", "Market", "“Code” must contain “fair”."],
+    ["lacks", "todo", "Done", "A TODO here", "“Code” must not contain “todo”."],
+    ["starts", "ab", "ABC", "cab", "“Code” must start with “ab”."],
+    ["ends", "é", "cafe\u0301", "cafe", "“Code” must end with “é”."],
+    ["looks", "ABC-###", "abc-123", "ABC-12", "“Code” must look like “ABC-###”."],
+  ])("matches text: %s", (op, value, good, bad, fix) => {
+    const { fixes } = setup([{ field: "code", op, value }]);
+    expect(fixes({ code: good })).toEqual([]);
+    expect(fixes({ code: bad })).toEqual([fix]);
+  });
+
+  it("compares two fields, and needs both", () => {
+    const { fixes } = setup([
+      { field: "to", op: "after", than: "from" },
+      { field: "high", op: "more", than: "low" },
+    ]);
+    const from = "2026-12-15T10:00:00Z";
+    expect(fixes({ from, to: "2026-12-15T12:00:00+01:00", low: 1, high: 2 })).toEqual([]);
+    expect(fixes({ from, to: "2026-12-15T10:30:00+01:00", low: 2, high: 2 })).toEqual([
+      "“To” must be after “From”.",
+      "“High” must be more than “Low”.",
+    ]);
+    expect(fixes({ from, low: 0, high: 1 })).toEqual(["“To” must be after “From”."]);
+  });
+
+  it("counts what's chosen", () => {
+    const { broker, fixes } = setup([{ field: "tags", op: "atLeast", value: 2 }]);
+    const tags = ["a", "b"].map((t) => broker.createDraft(owner, "tag", { name: t, slug: t }).id);
+    expect(fixes({ tags })).toEqual([]);
+    expect(fixes({ tags: tags.slice(1) })).toEqual(["“Tags” must have at least 2."]);
+    expect(fixes({})).toHaveLength(1);
+  });
+
+  it("is happy with one of several", () => {
+    const { fixes } = setup(
+      [
+        { field: "code", op: "filled" },
+        { field: "body", op: "filled" },
+      ],
+      { any: true, when: [{ field: "title", op: "is", value: "Fair" }] },
+    );
+    expect(fixes({ code: "x" })).toEqual([]);
+    expect(fixes({})).toEqual([
+      "“Code” must be filled in or “Body” must be filled in, because “Title” is “Fair”.",
+    ]);
+  });
+
+  it("looks at what's live of an item it points to", () => {
+    const { broker, fixes } = setup([{ field: "host.bio", op: "filled" }]);
+    const fix = ["“Host”'s “Bio” must be filled in."];
+    const { id, versionId } = broker.createDraft(owner, "person", { name: "Ada", bio: "Hi" });
+    expect(fixes({ host: id })).toEqual(fix);
+    broker.publish(owner, id);
+    expect(fixes({ host: id })).toEqual([]);
+    expect(fixes({})).toEqual(fix);
+    broker.updateDraft(owner, id, { bio: "" }, { baseVersionId: versionId });
+    expect(fixes({ host: id })).toEqual([]);
+  });
+
+  it.each([
+    ["two steps", { field: "host.slug.x", op: "filled" }],
+    ["through several items", { field: "tags.name", op: "filled" }],
+    ["another kind of field", { field: "high", op: "more", than: "from" }],
+    ["itself", { field: "high", op: "more", than: "high" }],
+    ["no text", { field: "code", op: "contains", value: " " }],
+    ["part of one", { field: "tags", op: "atLeast", value: 0.5 }],
+    ["a name every object has", { field: "constructor", op: "filled" }],
+  ])("can't go by %s", (_, must) => {
+    expect(() => setup([must])).toThrow(expect.objectContaining({ code: "CF-DOC013" }));
+  });
+
+  it("matches patterns at once, however they're written", () => {
+    expect(looksLike("@@-#*", "xy-1 and more")).toBe(true);
+    expect(looksLike("*.pdf", "a.pdf.doc")).toBe(false);
+    expect(looksLike("*a*b", "xxaxxbxb")).toBe(true);
+    expect(looksLike("", "")).toBe(true);
+    const start = performance.now();
+    expect(looksLike(`${"*a".repeat(90)}*b`, "a".repeat(20_000))).toBe(false);
+    expect(performance.now() - start).toBeLessThan(1000);
   });
 });

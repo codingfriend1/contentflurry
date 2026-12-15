@@ -63,10 +63,12 @@ import {
   resolveThemeOptions,
   rolePermissions,
   ruleAllows,
+  ruleFields,
   ruleOf,
   ruleOps,
   ruleSentence,
   rulesFor,
+  ruleThan,
   type StorageProviderId,
   type StorageTrouble,
   sessionDays,
@@ -3956,9 +3958,11 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     const def = broker.types[r.type];
     if (!def)
       return `A rule about ${label(r.type).toLowerCase()}, which your site doesn't have any more.`;
-    const said = ruleSentence(r, def, (type, id) =>
-      broker.types[type] ? broker.choices(me(), type, [id])[0]?.name : undefined,
-    );
+    const said = ruleSentence(r, {
+      types: broker.types,
+      nameOf: (type, id) =>
+        broker.types[type] ? broker.choices(me(), type, [id])[0]?.name : undefined,
+    });
     return `${typeName(r.type)}: ${said.startsWith("When") ? `w${said.slice(1)}` : said}`;
   };
   const ownRulesCard = (c: Context) => {
@@ -4009,24 +4013,37 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   };
   const ownRuleFrom = (body: ReturnType<typeof formData>): OwnRule => {
     const type = String(body.type ?? "");
+    const fields = ruleFields(broker.types, type, broker.roleTypes());
     const read = (pre: string) => [
-      ...Object.entries(broker.types[type]?.fields ?? {}).flatMap(([n, f]) =>
-        ruleOps(f).length ? readCondition(n, f, body, pre) : [],
-      ),
+      ...fields.flatMap(({ path, field }) => readCondition(path, field, body, pre)),
       ...[body[`${pre}more`] ?? []].flat().map((w) => JSON.parse(String(w)) as RuleCondition),
     ];
-    return { type, when: read("when_"), must: read("must_") };
+    return { type, when: read("when_"), must: read("must_"), any: body.any === "1" };
   };
   const ownRulePage = (c: Context, rule: OwnRule, id = "", problem = "") => {
     const name = typeName(rule.type);
     const lower = name.toLowerCase();
-    const fields = Object.entries(broker.types[rule.type]?.fields ?? {}).filter(
-      ([, f]) => ruleOps(f).length,
-    );
+    const def = broker.types[rule.type];
+    const fields = ruleFields(broker.types, rule.type, broker.roleTypes());
+    // "Author: Bio" is the bio of the post's author.
+    const titleOf = (path: string, to?: string) => {
+      const [via = "", name = ""] = path.split(".");
+      return to
+        ? `${fieldName(rule.type, via)}: ${fieldName(to, name)}`
+        : fieldName(rule.type, path);
+    };
     const part = (pre: "when_" | "must_", list: RuleCondition[], none: string) => {
       const first = new Map<string, RuleCondition>();
       const more = list.filter((w) => first.has(w.field) || !first.set(w.field, w));
-      return html`${fields.map(([n, f]) => conditionInput(rule.type, n, f, first.get(n), { pre, none, ops: ruleOps(f) }))}
+      return html`${fields.map(({ path, field, to }) =>
+        conditionInput(rule.type, path, field, first.get(path), {
+          pre,
+          none,
+          ops: ruleOps(field),
+          title: titleOf(path, to),
+          than: def && !to ? ruleThan(def, path) : [],
+        }),
+      )}
         ${more.map((w) => html`<label class="inline"><input type="checkbox" name="${pre}more" value="${JSON.stringify(w)}" checked /> ${sayOwnRule({ type: rule.type, when: [], must: [w] })}</label>`)}`;
     };
     return page(
@@ -4040,7 +4057,8 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           ${hidden(c)}<input type="hidden" name="type" value="${rule.type}" />${id ? html`<input type="hidden" name="id" value="${id}" />` : ""}
           <div class="some-parts">
             <section class="card"><h2>What must be right</h2>
-              <div class="conditions" data-conditions="Add something it must have ">${part("must_", rule.must, "Not asked for")}</div></section>
+              <div class="conditions" data-conditions="Add something it must have ">${part("must_", rule.must, "Not asked for")}</div>
+              <label class="check"><input type="checkbox" name="any" value="1" ${rule.any ? "checked" : ""} /> One of these is enough</label></section>
             <section class="card"><h2>When it counts</h2>
               <p class="muted">Leave this empty to ask it of all ${lower}. With more than one, all must be true.</p>
               <div class="conditions" data-conditions>${part("when_", rule.when, "Anything")}</div></section>
@@ -5808,6 +5826,13 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     broker.types[type]?.fields[name]?.label ?? label(name);
   const opWords: Record<RuleCondition["op"], string> = {
     filled: "is filled in",
+    contains: "contains",
+    lacks: "doesn't contain",
+    starts: "starts with",
+    ends: "ends with",
+    looks: "looks like",
+    atLeast: "has at least",
+    atMost: "has at most",
     shorter: "is shorter than",
     longer: "is longer than",
     is: "is",
@@ -6308,14 +6333,24 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     f: FieldDef,
     now: RuleCondition | undefined,
     // Rules before publishing ask twice on one page, and can compare more.
-    as: { pre?: string; ops?: readonly RuleCondition["op"][]; none?: string } = {},
+    as: {
+      pre?: string;
+      ops?: readonly RuleCondition["op"][];
+      none?: string;
+      title?: string;
+      than?: string[];
+    } = {},
   ): Html {
-    const { pre = "", none = "Anything" } = as;
+    const { pre = "", none = "Anything", than = [] } = as;
+    const other = now && "than" in now ? now.than : undefined;
     const pick = f.kind === "reference" || f.kind === "enum";
     const ops = (as.ops ?? conditionOps[f.kind] ?? []).filter((op) => !(pick && op === "is"));
+    const counts = ops.includes("atLeast");
+    const counted = now?.op === "atLeast" || now?.op === "atMost";
+    const countOnly = f.kind === "media";
     const values = (now && "value" in now ? [now.value].flat() : []) as unknown[];
     const op = pick && now?.op === "is" ? "oneOf" : now?.op;
-    const title = fieldName(type, name);
+    const title = as.title ?? fieldName(type, name);
     const box = (n: string, v: unknown, text: string) =>
       f.kind === "datetime"
         ? html`<input type="datetime-local" name="${n}" value="${typeof v === "string" ? new Date(v).toISOString().slice(0, 16) : ""}" aria-label="${text}" />`
@@ -6327,17 +6362,21 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           ? broker.choices(me(), f.to).sort((a, b) => a.name.localeCompare(b.name))
           : [];
     // A choice that's gone stays listed, so saving this page doesn't quietly drop it.
-    const gone = values.filter((v) => pick && !options.some((o) => o.id === v));
+    const gone = values.filter((v) => pick && !counted && !options.some((o) => o.id === v));
     return html`<div class="condition"><span class="label">${title}</span>
       ${
         f.kind === "boolean"
           ? html`<select name="${pre}op_${name}" aria-label="${title}"><option value="">${none}</option><option value="yes" ${now && values[0] === true ? "selected" : ""}>is yes</option><option value="no" ${now && values[0] === false ? "selected" : ""}>is no</option></select>`
           : html`<select name="${pre}op_${name}" aria-label="${title}"><option value="">${none}</option>${ops.map((o) => html`<option value="${o}" ${o === op ? "selected" : ""}>${opWords[o]}</option>`)}</select>
-            <span class="values">${
-              pick
-                ? html`<select name="${pre}v_${name}" data-picker multiple aria-label="${title}: choices">${options.map((o) => html`<option value="${o.id}" ${values.includes(o.id) ? "selected" : ""}>${o.name}</option>`)}${gone.map((v) => html`<option value="${String(v)}" selected>Something deleted</option>`)}</select>`
-                : html`${box(`${pre}v_${name}`, now?.op === "oneOf" ? values.join(", ") : values[0], `${title}: value`)}<span class="to"> and ${box(`${pre}to_${name}`, now?.op === "between" ? values[1] : undefined, `${title}: up to`)}</span>${ops.includes("oneOf") ? html`<small class="muted one-of">Separate them with commas</small>` : ""}`
-            }</span>`
+            <span class="values">${counts ? html`<span class="count"><input type="number" min="1" step="1" name="${pre}n_${name}" value="${counted ? values[0] : ""}" aria-label="${title}: how many" /></span>` : ""}${
+              countOnly
+                ? ""
+                : html`<span class="fixed">${
+                    pick
+                      ? html`<select name="${pre}v_${name}" data-picker multiple aria-label="${title}: choices">${options.map((o) => html`<option value="${o.id}" ${values.includes(o.id) ? "selected" : ""}>${o.name}</option>`)}${gone.map((v) => html`<option value="${String(v)}" selected>Something deleted</option>`)}</select>`
+                      : html`${box(`${pre}v_${name}`, now?.op === "oneOf" ? values.join(", ") : values[0], `${title}: value`)}<span class="to"> and ${box(`${pre}to_${name}`, now?.op === "between" ? values[1] : undefined, `${title}: up to`)}</span>${ops.includes("oneOf") ? html`<small class="muted one-of">Separate them with commas</small>` : ""}`
+                  }</span>`
+            }${than.length ? html`<span class="than"><select name="${pre}than_${name}" aria-label="${title}: compared with"><option value="">this value</option>${than.map((n) => html`<option value="${n}" ${n === other ? "selected" : ""}>${fieldName(type, n)}</option>`)}</select></span>` : ""}${ops.includes("looks") ? html`<small class="muted pattern"># is a digit, @ a letter and * anything, like ABC-###</small>` : ""}</span>`
       }</div>`;
   }
 
@@ -6351,6 +6390,11 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     if (!op) return [];
     if (f.kind === "boolean") return [{ field: name, op: "is", value: op === "yes" }];
     if (op === "empty" || op === "filled") return [{ field: name, op }];
+    const than = String(body[`${pre}than_${name}`] ?? "");
+    if (than && ["is", "more", "less", "before", "after"].includes(op))
+      return [{ field: name, op, than } as RuleCondition];
+    if (op === "atLeast" || op === "atMost")
+      return [{ field: name, op, value: Number(body[`${pre}n_${name}`] || Number.NaN) }];
     if (op === "shorter" || op === "longer")
       return [{ field: name, op, value: Number(body[`${pre}v_${name}`] || Number.NaN) }];
     const convert = (raw: unknown) => {

@@ -157,7 +157,18 @@ suggests: {
 
 The owner reads each one in ContentFlurry's words, changes it if they like, and turns it on. From then on it's their rule, and it stays if they remove your plugin. A rule about content their site doesn't have isn't offered.
 
-`op` is one of `filled`, `empty`, `is`, `oneOf`, `more`, `less`, `between`, `before`, `after`, `shorter` and `longer`. `shorter` and `longer` count letters.
+| `op` | For |
+|---|---|
+| `filled`, `empty` | Any field |
+| `is`, `oneOf` | Text, choices, numbers, yes or no |
+| `more`, `less`, `between`, `before`, `after` | Numbers and dates |
+| `shorter`, `longer` | The letters in a text |
+| `contains`, `lacks`, `starts`, `ends`, `looks` | Text. In `looks`, `#` is a digit, `@` a letter and `*` anything |
+| `atLeast`, `atMost` | How many are chosen, in a field that takes several |
+
+- **Another field:** give `than: "startDate"` in place of `value`, to compare two dates or numbers of the same item.
+- **A related item:** `field: "author.bio"` looks at the author the item points to. It goes one step, and only through a field that takes one item.
+- **Either:** add `any: true` when one of `must` is enough.
 
 ## React to what happens
 

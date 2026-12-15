@@ -46,8 +46,10 @@ export {
   ownRuleProblem,
   type RuleCondition,
   ruleConditionSchema,
+  ruleFields,
   ruleOps,
   ruleSentence,
+  ruleThan,
   type SavedRule,
 } from "./content/own-rules.ts";
 export { fromPlainFields, toPlainFields } from "./content/plain-fields.ts";
