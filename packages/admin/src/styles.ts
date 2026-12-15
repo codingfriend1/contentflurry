@@ -185,6 +185,10 @@ input[type=checkbox], input[type=radio] { accent-color:var(--accent); }
 select[multiple] { min-height:8rem; }
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size:.95rem; }
 .check { display:flex; gap:.5rem; align-items:center; margin:.25rem 0; }
+.theme-options .checks { border:0; padding:0; margin:0; }
+.theme-options .checks legend { font-weight:600; padding:0; margin-bottom:.25rem; }
+.theme-options input.number { max-width:9rem; }
+.theme-options select { max-width:24rem; }
 button, .button { font:inherit; font-weight:550; font-size:.92rem; padding:.45rem .9rem; border-radius:var(--radius-sm); border:1px solid var(--line-strong); background:var(--card); color:var(--text); cursor:pointer; text-decoration:none; display:inline-flex; align-items:center; gap:.4rem; white-space:nowrap; }
 button:hover, .button:hover { border-color:var(--muted); }
 .primary { background:var(--accent); border-color:var(--accent); color:var(--accent-text); }

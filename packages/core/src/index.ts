@@ -11,6 +11,7 @@ export {
   parseThemeOptions,
   resolveThemeOptions,
   type ThemeOption,
+  type ThemeOptionValue,
   themeColorDefaults,
   themeOptionVars,
 } from "./content/design.ts";

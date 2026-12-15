@@ -597,6 +597,36 @@ describe("admin", () => {
     );
   });
 
+  it("draws text, number, dropdown, checkbox and image settings, and saves what fits", async () => {
+    const page = (await get("/admin/new/design")).text;
+    expect(page).toContain('name="opt_latestTitle" value="Latest articles"');
+    expect(page).toMatch(
+      /type="number" name="opt_latestCount" value="9" min="3" max="24" step="3"/,
+    );
+    expect(page).toContain('<select id="opt_topicsOrder" name="opt_topicsOrder">');
+    expect(page).toContain('name="opt_footerShows" value="menu" checked');
+    expect(page).toContain('<textarea id="opt_footerNote" name="opt_footerNote"');
+    expect(page).toContain("<legend>Image for a lead story without one</legend>");
+
+    await post("/admin/save/design", {
+      opt_latestTitle: "Recent writing",
+      opt_latestCount: "13",
+      opt_topicsOrder: "name",
+      opt_footerShows: ["", "copyright"],
+      opt_footerNote: "Write to me any time.",
+      opt_fallbackImage: "",
+    });
+    const saved = broker.query(ownerPrincipal, "design", { drafts: true, limit: 1 })[0];
+    expect(saved?.data.options).toMatchObject({
+      latestTitle: "Recent writing",
+      latestCount: 12,
+      topicsOrder: "name",
+      footerShows: ["copyright"],
+      footerNote: "Write to me any time.",
+      fallbackImage: "",
+    });
+  });
+
   it("lists menus in the command palette", async () => {
     const menu = broker.createDraft(ownerPrincipal, "navigation", {
       name: "Footer links",

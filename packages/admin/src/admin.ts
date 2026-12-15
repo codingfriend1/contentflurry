@@ -22,6 +22,7 @@ import {
   sign,
   signedToken,
   type ThemeOption,
+  type ThemeOptionValue,
 } from "@contentflurry/core";
 import { type ImportReport, importWordPress } from "@contentflurry/import-wordpress";
 import type { PluginHost } from "@contentflurry/plugins";
@@ -1524,17 +1525,16 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   // in the address and only reach the page through designCss, which keeps known colors and fonts.
   const declaredOptions = () => options.site?.options?.() ?? {};
   // Only the theme's own settings (`opt_<name>`) travel in the preview's address.
-  const optionQuery = (q: Record<string, string | undefined>) =>
+  const optionQuery = (q: Record<string, string[] | undefined>) =>
     new URLSearchParams(
-      Object.entries(q).filter(([k, v]) => k.startsWith("opt_") && typeof v === "string") as [
-        string,
-        string,
-      ][],
+      Object.entries(q)
+        .filter(([k]) => k.startsWith("opt_"))
+        .flatMap(([k, vs]) => (vs ?? []).map((v) => [k, v] as [string, string])),
     );
   app.get("/admin/design/preview", async (c) => {
     if (!options.site) return c.notFound();
-    const q = c.req.query();
-    const path = q._path?.startsWith("/") ? q._path : "/";
+    const q = c.req.queries();
+    const path = q._path?.[0]?.startsWith("/") ? q._path[0] : "/";
     const result = options.site.renderWithDesign
       ? await options.site.renderWithDesign(path, { options: themeOptionsFrom(q) })
       : await options.site.render(path);
@@ -1551,7 +1551,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     });
   });
   app.get("/admin/design/tokens.css", (c) =>
-    c.body(designCss({ options: themeOptionsFrom(c.req.query()) }, declaredOptions()), 200, {
+    c.body(designCss({ options: themeOptionsFrom(c.req.queries()) }, declaredOptions()), 200, {
       "Content-Type": "text/css; charset=utf-8",
       "Cache-Control": "no-store",
     }),
@@ -2543,6 +2543,38 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           )}${help(o)}</div>`;
         case "choice":
           return html`<div class="field"><span class="label">${o.label}</span>${segmented(key, o.label, Object.entries(o.choices))}${help(o)}</div>`;
+        case "text":
+          return html`<div class="field"><label for="opt_${key}">${o.label}</label>${
+            o.multiline
+              ? html`<textarea id="opt_${key}" name="opt_${key}" rows="3" maxlength="${o.maxLength}" placeholder="${o.placeholder ?? ""}">${String(values[key])}</textarea>`
+              : html`<input id="opt_${key}" type="text" name="opt_${key}" value="${String(values[key])}" maxlength="${o.maxLength}" placeholder="${o.placeholder ?? ""}" />`
+          }${help(o)}</div>`;
+        case "number":
+          return html`<div class="field"><label for="opt_${key}">${o.label}</label><input id="opt_${key}" class="number" type="number" name="opt_${key}" value="${String(values[key])}" ${o.min !== undefined ? html`min="${o.min}"` : ""} ${o.max !== undefined ? html`max="${o.max}"` : ""} step="${o.step ?? "any"}" />${help(o)}</div>`;
+        case "select":
+          return html`<div class="field"><label for="opt_${key}">${o.label}</label><select id="opt_${key}" name="opt_${key}">${Object.entries(
+            o.choices,
+          ).map(
+            ([id, name]) =>
+              html`<option value="${id}" ${values[key] === id ? "selected" : ""}>${name}</option>`,
+          )}</select>${help(o)}</div>`;
+        case "multiselect": {
+          const picked = new Set(values[key] as string[]);
+          return html`<fieldset class="field checks"><legend>${o.label}</legend>${help(o)}<input type="hidden" name="opt_${key}" value="" />${Object.entries(
+            o.choices,
+          ).map(
+            ([id, name]) =>
+              html`<label class="check"><input type="checkbox" name="opt_${key}" value="${id}" ${picked.has(id) ? "checked" : ""} /> ${name}</label>`,
+          )}</fieldset>`;
+        }
+        case "image":
+          return mediaInput(
+            `opt-${key}`,
+            `opt_${key}`,
+            { kind: "media", label: o.label, accept: ["image/*"] } as FieldDef & { kind: "media" },
+            values[key],
+            help(o),
+          );
         case "boolean":
           return html`<div class="field"><input type="hidden" name="opt_${key}" value="0" />
             <label class="toggle"><input type="checkbox" name="opt_${key}" value="1" ${values[key] ? "checked" : ""} /> ${o.label}</label>${help(o)}</div>`;
@@ -2552,14 +2584,18 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   }
 
   // The values from `opt_<name>` form fields, kept only for options the theme declares.
-  function themeOptionsFrom(body: Record<string, unknown>): Record<string, string | boolean> {
+  function themeOptionsFrom(body: Record<string, unknown>): Record<string, ThemeOptionValue> {
     const declared = declaredOptions();
     const raw: Record<string, unknown> = {};
     for (const [key, o] of Object.entries(declared)) {
       const v = body[`opt_${key}`];
-      const last = Array.isArray(v) ? v[v.length - 1] : v;
-      if (o.type === "boolean" && typeof last === "string") raw[key] = last === "1";
-      else if (typeof last === "string") raw[key] = last;
+      const all = (Array.isArray(v) ? v : [v]).filter((x): x is string => typeof x === "string");
+      const last = all[all.length - 1];
+      // A list of checkboxes sends an empty marker too, so ticking none still saves "none".
+      if (o.type === "multiselect") {
+        if (all.length) raw[key] = all.filter(Boolean);
+      } else if (o.type === "boolean" && last !== undefined) raw[key] = last === "1";
+      else if (last !== undefined) raw[key] = last;
     }
     return resolveThemeOptions(declared, raw);
   }
@@ -2567,10 +2603,12 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   // The home page with the style that's picked, beside the choices.
   function designPanel(doc: Doc | null): Html {
     const query = new URLSearchParams(
-      Object.entries(resolveThemeOptions(declaredOptions(), doc?.data.options)).map(([k, v]) => [
-        `opt_${k}`,
-        typeof v === "boolean" ? (v ? "1" : "0") : v,
-      ]),
+      Object.entries(resolveThemeOptions(declaredOptions(), doc?.data.options)).flatMap(
+        ([k, v]): [string, string][] =>
+          Array.isArray(v)
+            ? [[`opt_${k}`, ""], ...v.map((x): [string, string] => [`opt_${k}`, x])]
+            : [[`opt_${k}`, typeof v === "boolean" ? (v ? "1" : "0") : String(v)]],
+      ),
     );
     return options.site
       ? html`<section class="card design-preview">
