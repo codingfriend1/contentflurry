@@ -14,7 +14,7 @@ While your site is running, it makes a backup once a day. It keeps the last 7 da
 
 ## Restoring
 
-Choose **Restore** next to a backup. Your content, settings and images go back to that moment. Before restoring, the site makes a "before restore" backup, so a restore can be undone too.
+Choose **Restore** next to a backup. Your content, settings and images go back to that moment. Before restoring, the site makes a "before restore" backup. When it's done, a page says so and has an **Undo this restore** button.
 
 Who can get in stays as it is now: people, passkeys, sessions, roles, groups, keys and webhooks. So a restore can't bring back someone you removed.
 
@@ -51,7 +51,7 @@ Someone who breaks into your server could use the storage key to delete what's s
 
 ### Restore one
 
-While your site is running, choose **Restore from storage**, pick a backup and paste your recovery key. Your site as it is now is backed up first.
+While your site is running, choose **Restore from storage**, pick a backup, paste your recovery key and tick the box that says your site may be replaced. Your site as it is now is backed up first. If the key is wrong, nothing changes and you can try again on the same page.
 
 If the server is lost, [install ContentFlurry](/guides/install) on a new one, stop the site, and run this in its folder:
 

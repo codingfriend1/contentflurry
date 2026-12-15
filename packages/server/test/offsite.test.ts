@@ -190,7 +190,16 @@ describe("backups off the server", () => {
     const restore = (with_: string, which = id) =>
       fresh.post("/admin/backups/stored/restore", { id: which, key: with_, confirm: "yes" });
     const other = await fresh.newKey();
-    expect((await restore(other)).text).toContain("That isn&#39;t the recovery key");
+    // A wrong key leaves you on the same page, with the same backup chosen and the box still ticked.
+    const refused = await restore(other);
+    expect(refused.status).toBe(400);
+    expect(refused.text).toContain("That isn&#39;t the recovery key");
+    expect(refused.text).toContain(`<option value="${id}" selected`);
+    expect(refused.text).toMatch(/id="away-sure"[^>]*checked/);
+    expect(refused.text).not.toContain(other);
+    const unsure = await fresh.post("/admin/backups/stored/restore", { id, key });
+    expect(unsure.status).toBe(400);
+    expect(unsure.text).toContain("tick the box");
     expect((await restore("nonsense")).status).toBe(400);
     expect((await restore(key, "../../etc/passwd")).status).toBe(404);
 
@@ -201,7 +210,11 @@ describe("backups off the server", () => {
     expect(fresh.broker.query(ownerPrincipal, "post", { drafts: true })).toHaveLength(0);
     s.store.files.set(database ?? "", right);
 
-    expect((await restore(key)).to).toBe("/admin/activity");
+    const { to } = await restore(key);
+    expect(to).toContain("/admin/backups/restored?");
+    const done = await fresh.get(to ?? "");
+    expect(done).toContain("Your site is restored");
+    expect(done).toContain("Undo this restore");
     expect(fresh.broker.get(ownerPrincipal, doc.id, { draft: true }).data.title).toBe("First");
     expect(readFileSync(join(fresh.dataDir, "media", image.id, "a.png"))[8]).toBe(1);
     // It still sends to the storage it was set up with, in its own folder.

@@ -847,6 +847,14 @@ label.spaced { display:block; margin-top:.9rem; }
 .removed > summary, .rule > summary { cursor:pointer; padding:.35rem 0; }
 .rule { padding:.3rem 0 .6rem; border-bottom:1px solid var(--line); }
 .rule .list { margin-top:.4rem; }
+.must-tick { display:flex; gap:.75rem; align-items:flex-start; margin-top:1rem; padding:.9rem 1rem; border:2px solid var(--warn); border-radius:var(--radius-sm); background:var(--warn-soft); cursor:pointer; }
+.must-tick input { flex:none; width:1.25rem; height:1.25rem; margin:.1rem 0 0; }
+.must-tick:has(:checked) { border-color:var(--accent); background:var(--accent-soft); }
+.tick-first { align-self:center; color:var(--warn); font-weight:600; }
+.restore-form:has(#away-sure:checked) .tick-first { display:none; }
+.restored { padding:2rem; border:2px solid var(--ok); background:var(--ok-soft); text-align:center; }
+.restored-mark { display:grid; place-items:center; width:3.5rem; height:3.5rem; margin:0 auto 1rem; border-radius:50%; background:var(--ok); color:var(--card); font-size:1.9rem; font-weight:700; }
+.restored .actions { justify-content:center; margin-top:1.25rem; }
 .copy-row { display:flex; gap:.5rem; }
 .copy-row input { flex:1; min-width:0; }
 /* Roles and groups to tick: each is a target as wide as the form. */

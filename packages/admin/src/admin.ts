@@ -3764,7 +3764,11 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     }
   });
 
-  const storedPage = async (c: Context) => {
+  // After a problem the same page comes back with the same choices, so only what was wrong is done again.
+  const storedPage = async (
+    c: Context,
+    again?: { id: string; sure: boolean; key?: string; other?: string },
+  ) => {
     if (!options.offsite) return c.notFound();
     try {
       broker.mayChangeOffsite(me());
@@ -3772,6 +3776,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       const list = await options.offsite.list();
       const mine = broker.offsite(me())?.folder.split("/")[1];
       const others = list.some((b) => b.site !== mine);
+      const unsure = again && !again.sure;
       return page(
         c,
         "Restore from storage",
@@ -3779,34 +3784,92 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           <div class="page-head"><div><h1>Restore from storage</h1>
             <p class="lede">The backup is brought back here and opened with your recovery key. Your site as it is now is backed up first, so you can undo this.</p></div></div>
           ${
+            again
+              ? html`<section class="card storage-problem" role="alert"><h2>Nothing was restored yet</h2>
+                  ${again.other ? html`<p>${again.other}</p>` : ""}
+                  ${
+                    again.key || unsure
+                      ? html`<ul class="problem-list">${again.key ? html`<li><a href="#away-recovery">Recovery key</a>: ${again.key}</li>` : ""}${unsure ? html`<li><a href="#away-sure">Confirm</a>: tick the box to say your site may be replaced.</li>` : ""}</ul>`
+                      : ""
+                  }<p class="muted">Your site hasn't changed.</p></section>`
+              : ""
+          }
+          ${
             list.length
-              ? html`<form method="post" action="/admin/backups/stored/restore" class="access-form hook-form" data-busy="Bringing the backup back. This can take a few minutes…">${hidden(c)}
-                <div class="card">
-                  <label>Which backup? <select name="id" required>${list.slice(0, 200).map((b) => html`<option value="${b.id}">${when(b.createdAt)} · ${backupReasons[b.reason]}${others ? ` · ${b.site}` : ""}</option>`)}</select></label>
-                  <label>Your recovery key <input name="key" type="password" required maxlength="200" autocomplete="off" spellcheck="false" placeholder="AGE-SECRET-KEY-…" aria-describedby="away-key" /></label>
-                  <p class="muted" id="away-key">It's used for this and not kept.</p>
-                  <label class="check"><input type="checkbox" name="confirm" value="yes" required /> Replace my site with this backup</label>
-                </div>
-                <div class="actions"><button class="primary">Restore</button><a class="button quiet" href="/admin/backups">Cancel</a></div></form>`
+              ? html`<form method="post" action="/admin/backups/stored/restore" class="storage-form restore-form" data-busy="Bringing the backup back. This can take a few minutes. Keep this page open…">${hidden(c)}
+                <section class="card setup-step"><h2><span>1</span> Choose a backup</h2>
+                  <div class="field"><label for="away-which">Which backup?</label>
+                    <select id="away-which" name="id" required>${list.slice(0, 200).map((b) => html`<option value="${b.id}" ${b.id === again?.id ? "selected" : ""}>${when(b.createdAt)} · ${backupReasons[b.reason]}${others ? ` · ${b.site}` : ""}</option>`)}</select></div></section>
+                <section class="card setup-step"><h2><span>2</span> Paste its recovery key</h2>
+                  <div class="field ${again?.key ? "wrong" : ""}"><label for="away-recovery">Recovery key</label>
+                    <input id="away-recovery" name="key" type="password" required maxlength="200" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="AGE-SECRET-KEY-…" aria-describedby="${again?.key ? "away-recovery-problem " : ""}away-recovery-help" ${again?.key ? html`aria-invalid="true"` : ""} ${again && !again.other ? "autofocus" : ""} />
+                    ${again?.key ? html`<p class="field-problem" id="away-recovery-problem">${again.key}</p>` : ""}
+                    <p class="muted" id="away-recovery-help">The one you saved when you set up backups, not the secret key from your storage company. It's used for this and not kept${again ? ", so paste it again" : ""}.</p></div></section>
+                <section class="card setup-step"><h2><span>3</span> Confirm</h2>
+                  <p>Everything on your site now is replaced: content, settings, theme and plugin versions, and images. People and how they sign in stay as they are.</p>
+                  <label class="must-tick"><input type="checkbox" id="away-sure" name="confirm" value="yes" required ${again?.sure ? "checked" : ""} /> <span><strong>Yes, replace my site with this backup</strong><br />You have to tick this before you can restore.</span></label></section>
+                <div class="actions"><button class="primary">Restore this backup</button><a class="button quiet" href="/admin/backups">Cancel</a><span class="tick-first">Tick the box in step 3 first.</span></div></form>`
               : html`<section class="card"><p>${options.offsite.sending() ? "The first backup is still on its way. Come back in a few minutes." : "There are no backups in your storage yet."}</p></section>`
           }`,
+        again ? 400 : 200,
       );
     } catch (err) {
       return fail(c, err);
     }
   };
-  app.get("/admin/backups/stored", storedPage);
-  app.post("/admin/backups/stored", storedPage);
+  app.get("/admin/backups/stored", (c) => storedPage(c));
+  app.post("/admin/backups/stored", (c) => storedPage(c));
+  app.get("/admin/backups/stored/restore", (c) => c.redirect("/admin/backups/stored"));
   app.post("/admin/backups/stored/restore", async (c) => {
     const body = formData(c);
-    if (!options.offsite || body.confirm !== "yes") return c.redirect("/admin/backups", 303);
+    if (!options.offsite) return c.notFound();
+    const id = String(body.id ?? "");
+    const sure = body.confirm === "yes";
+    if (!sure) return storedPage(c, { id, sure });
     try {
-      const name = await options.offsite.fetch(me(), String(body.id ?? ""), String(body.key ?? ""));
-      await broker.restore(me(), name);
-      return c.redirect("/admin/activity", 303);
+      const name = await options.offsite.fetch(me(), id, String(body.key ?? ""));
+      const undo = await broker.restore(me(), name);
+      return c.redirect(restoredLink(name, undo.name), 303);
     } catch (err) {
       if (isContentFlurryError(err) && err.code === "CF-AUTH008")
         return confirmFirst(c, err, { hold: true });
+      if (isContentFlurryError(err) && err.code === "CF-BAK002")
+        return storedPage(c, { id, sure, key: `${err.message} ${err.fix}` });
+      if (isContentFlurryError(err) && err.code === "CF-BAK003")
+        return storedPage(c, { id, sure, other: `${err.message} ${err.fix}` });
+      return fail(c, err);
+    }
+  });
+
+  // Said on a page of its own: a restore changes everything, so nobody should have to wonder if it worked.
+  const restoredLink = (name: string, undo: string) =>
+    `/admin/backups/restored?${new URLSearchParams({ name, undo })}`;
+  app.get("/admin/backups/restored", (c) => {
+    try {
+      const list = broker.backups(me());
+      const now = list.find((b) => b.name === c.req.query("name"));
+      const before = list.find((b) => b.name === c.req.query("undo"));
+      if (!now) return c.redirect("/admin/backups");
+      return page(
+        c,
+        "Your site is restored",
+        html`<section class="card restored" role="status">
+            <span class="restored-mark" aria-hidden="true">✓</span>
+            <h1>Your site is restored</h1>
+            <p class="lede">It's now as it was on <strong>${localTime(now.createdAt)}</strong>.</p>
+            <p>${now.documents} ${now.documents === 1 ? "document" : "documents"} and ${now.mediaFiles} image ${now.mediaFiles === 1 ? "file" : "files"} are back, with the settings, theme and plugin versions from then. People and how they sign in haven't changed.</p>
+            <div class="actions"><a class="button primary" href="/">See your site</a><a class="button" href="/admin">Go to Home</a></div></section>
+          ${
+            before
+              ? html`<section class="card"><h2>Not what you wanted?</h2>
+                  <p>Just before this, your site was backed up as it was then, with ${before.documents} ${before.documents === 1 ? "document" : "documents"}. You can go back to that copy now, or later under <a href="/admin/backups">Backups</a>.</p>
+                  <form method="post" action="/admin/backups/restore" data-confirm="Go back to your site as it was just before this restore? It's backed up as it is now first." data-confirm-action="Undo the restore" data-busy="Putting your site back…">${hidden(c)}
+                    <input type="hidden" name="name" value="${before.name}" /><input type="hidden" name="confirm" value="yes" />
+                    <button>Undo this restore</button></form></section>`
+              : ""
+          }`,
+      );
+    } catch (err) {
       return fail(c, err);
     }
   });
@@ -3832,7 +3895,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
                 ${list.map(
                   (b) => html`<li>
                     <span><strong>${when(b.createdAt)}</strong> · ${backupReasons[b.reason]}<br /><span class="muted">${b.documents} documents, ${b.mediaFiles} files, ${(b.bytes / 1_048_576).toFixed(1)} MB</span></span>
-                    <form method="post" action="/admin/backups/restore" class="inline" data-confirm="Replace your whole site with the backup from ${when(b.createdAt)}? Your site as it is now is backed up first, so you can undo this." data-confirm-action="Restore this backup" data-danger>${hidden(c)}
+                    <form method="post" action="/admin/backups/restore" class="inline" data-confirm="Replace your whole site with the backup from ${when(b.createdAt)}? Your site as it is now is backed up first, so you can undo this." data-confirm-action="Restore this backup" data-danger data-busy="Restoring…">${hidden(c)}
                       <input type="hidden" name="name" value="${b.name}" />
                       <label><input type="checkbox" name="confirm" value="yes" required data-confirm-box /> Replace my site with this backup</label>
                       <button>Restore</button>
@@ -3860,11 +3923,12 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     const body = formData(c);
     if (body.confirm !== "yes") return c.redirect("/admin/backups");
     try {
-      await broker.restore(me(), String(body.name ?? ""));
+      const name = String(body.name ?? "");
+      const undo = await broker.restore(me(), name);
+      return c.redirect(restoredLink(name, undo.name), 303);
     } catch (err) {
       return fail(c, err);
     }
-    return c.redirect("/admin/activity");
   });
 
   // ---------- your account and passkeys ----------
