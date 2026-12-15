@@ -502,6 +502,18 @@ label.toggle:has(input:checked) { color:var(--text); }
 .table tbody tr td { transition:background .12s; }
 .table .title a { font-weight:620; }
 .table td.pick input, .table th.pick input { width:1.05rem; height:1.05rem; }
+/* Select all needs the script. On a wide screen the column heading is just the box. */
+.selectable th.pick label { display:none; }
+.js .selectable th.pick label { display:flex; align-items:center; gap:.6rem; cursor:pointer; text-transform:none; letter-spacing:0; }
+@media (min-width: 50.01rem) { .selectable th.pick label span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; } }
+@media (max-width: 50rem) {
+  .js .table.selectable thead { display:block; }
+  .table.selectable thead th:not(.pick) { display:none; }
+  .table.selectable thead tr { padding:0; }
+  .table.selectable thead th.pick { width:100%; padding:.65rem .75rem; font-size:.88rem; border:0; }
+  .bulk-count { display:inline !important; }
+  .table.selectable tbody tr:has(input:checked) { background:var(--accent-soft); }
+}
 /* The bulk bar floats up from the bottom once something is ticked. */
 .card.flush .bulk { position:fixed; left:50%; bottom:1.25rem; z-index:30; transform:translate(-50%, 160%); opacity:0; pointer-events:none; width:auto; max-width:calc(100vw - 2rem); padding:.55rem .6rem .55rem 1rem; border:1px solid var(--line-strong); border-radius:999px; background:var(--card); box-shadow:var(--shadow-lg); transition:transform .25s var(--ease), opacity .2s; }
 body:has(> .bar) .card.flush .bulk { left:calc(50% + 7.5rem); }

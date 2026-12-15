@@ -25,6 +25,14 @@ const swap = async (url: URL, push: boolean) => {
       location.href = url.href;
       return;
     }
+    // Items already ticked stay ticked when they're still in the list, such as after "Load more".
+    const picked = new Set(
+      [...current.querySelectorAll<HTMLInputElement>('input[name="ids"]:checked')].map(
+        (b) => b.value,
+      ),
+    );
+    for (const box of next.querySelectorAll<HTMLInputElement>('input[name="ids"]'))
+      box.checked = picked.has(box.value);
     current.replaceWith(next);
     // Keep the form's hidden fields (like the chosen status) in step with the new page.
     for (const form of document.querySelectorAll<HTMLFormElement>("form[data-instant]")) {
