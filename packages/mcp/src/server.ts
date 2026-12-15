@@ -1,7 +1,9 @@
 import {
   type Broker,
+  type ContentCheck,
   ContentFlurryError,
   can,
+  checkContent,
   type Data,
   type Doc,
   fromPlainFields,
@@ -93,6 +95,32 @@ const toAgent = (broker: Broker, doc: Doc): Data => toPlainFields(broker.types[d
 const fromAgent = (broker: Broker, type: string, fields: Data): Data =>
   fromPlainFields(broker.types[type], fields);
 
+/**
+ * What's worth fixing in a draft, in words for Claude. The text of headings and links is left out:
+ * someone else may have written it, and Claude reads these as ours.
+ */
+const address = (url: string) => encodeURI(url).slice(0, 200);
+function advice(check: ContentCheck): string {
+  switch (check.what) {
+    case "picture":
+      return `${check.field}: the picture ${address(check.src)} has no description. Say what it shows in the Markdown, ![like this](address), if you know. Never guess; ask the person.`;
+    case "chosen-picture":
+      return `${check.field}: the chosen picture has no description. The person can add one under Images.`;
+    case "link":
+      return check.leads === "draft"
+        ? `${check.field}: ${address(check.href)} isn't published yet, so visitors can't open it. Tell the person to publish it first.`
+        : `${check.field}: ${address(check.href)} isn't a page on this site. Find the right address with content_search, or leave the link out.`;
+    case "heading":
+      return `${check.field}: a level ${check.level} heading comes ${check.after === 1 ? "first" : `right after level ${check.after}`}. Use level ${check.after + 1}.`;
+    case "long-title":
+      return `The title has ${check.length} letters and search engines show about 60. Set searchTitle to a shorter one.`;
+    case "no-summary":
+      return "There's no summary. Write an excerpt of one or two sentences.";
+    case "no-cover":
+      return "There's no cover picture. Suggest that the person choose one.";
+  }
+}
+
 export function createMcpServer(ctx: McpContext): McpServer {
   const { broker } = ctx;
   const now = ctx.clock ?? Date.now;
@@ -107,6 +135,12 @@ export function createMcpServer(ctx: McpContext): McpServer {
     ...(d.audience === "members" ? { audience: "members only" } : {}),
     versionId: d.versionId,
   });
+
+  /** Left out when there's nothing to say. */
+  const worthFixing = (d: Doc) => {
+    const found = checkContent(broker, agent(), d, ctx.siteUrl).map(advice);
+    return found.length ? { worthFixing: found } : {};
+  };
 
   const server = new McpServer(
     { name: "contentflurry", version: "0.0.0" },
@@ -218,7 +252,7 @@ export function createMcpServer(ctx: McpContext): McpServer {
 
   tool(
     "content_create_draft",
-    "Create a draft. Write rich text fields such as body in Markdown. Returns a preview link for the owner.",
+    "Create a draft. Write rich text fields such as body in Markdown. Returns a preview link for the owner, and what's worth fixing first, if anything.",
     { type: z.string(), fields: z.record(z.string(), z.unknown()) },
     ({ type, fields }) => {
       const d = broker.createDraft(agent(), type, fromAgent(broker, type, fields), {
@@ -227,6 +261,7 @@ export function createMcpServer(ctx: McpContext): McpServer {
       return {
         ...summary(d),
         preview: previewLink(d.id),
+        ...worthFixing(d),
         next: "Share the preview link. The owner publishes from the admin.",
       };
     },
@@ -247,7 +282,7 @@ export function createMcpServer(ctx: McpContext): McpServer {
         baseVersionId,
         message: message ?? "Edited by Claude",
       });
-      return { ...summary(d), preview: previewLink(d.id) };
+      return { ...summary(d), preview: previewLink(d.id), ...worthFixing(d) };
     },
   );
 
