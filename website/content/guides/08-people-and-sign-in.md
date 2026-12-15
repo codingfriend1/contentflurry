@@ -12,6 +12,12 @@ People sign in with a passkey: Face ID, Touch ID, Windows Hello, a phone or a se
 
 Go to **People**, choose **Invite**, type something that identifies them (a name, username or email; nothing is checked or sent) and pick a role. Copy the one-time link and send it to them however you like. It works once, for 7 days. When they open it, they add a passkey and they're in.
 
+### When you're asked to confirm it's you
+
+Giving someone access is the change an attacker would want most, so ContentFlurry asks for your passkey before it, unless you used it in the last ten minutes. What you were doing then finishes by itself. It also asks before changing or removing people and roles, downloading or erasing someone's data, changing what Claude may do, approving a plugin and restoring a backup.
+
+Signing someone out and turning a plugin off never ask, so you can stop trouble quickly. If you have no passkey yet, sign in again with a new link instead.
+
 ## Roles
 
 | Role | Can |

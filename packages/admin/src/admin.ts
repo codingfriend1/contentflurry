@@ -25,6 +25,7 @@ import {
   type Principal,
   type Problem,
   personalData,
+  previewPath,
   problemFor,
   type Role,
   type RoleRule,
@@ -68,7 +69,7 @@ export const ownerPrincipal: Principal = {
   role: "owner",
 };
 
-const sessionCookie = "cf_session";
+export const sessionCookie = "cf_session";
 const loginMinutes = 10;
 
 export interface AdminOptions {
@@ -175,7 +176,8 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     maxAge: sessionDays * 86_400,
   };
   const csrf = (c: Context) =>
-    sign(secret, `csrf:${getCookie(c, sessionCookie) ?? ""}`).slice(0, 32);
+    // From who it is and when their session began, so pages left open still work after confirming.
+    sign(secret, `csrf:${broker.sessionName(getCookie(c, sessionCookie) ?? "")}`).slice(0, 32);
 
   const page = (
     c: Context,
@@ -433,8 +435,41 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   const button = (c: Context, action: string, text: string, kind = "", confirm = "") =>
     html`<form method="post" action="${action}" class="inline">${hidden(c)}<button class="${kind}" ${confirm ? html`data-confirm="${confirm}"` : ""}>${text}</button></form>`;
 
+  // Asks for a passkey, then sends the same form again, so nothing has to be filled in twice.
+  const confirmFirst = (c: Context, err: ContentFlurryError) => {
+    const url = new URL(c.req.url);
+    const fields = Object.entries(formData(c)).flatMap(([name, value]) =>
+      name === "_csrf" ? [] : [value].flat().map((v) => [name, v] as const),
+    );
+    return page(
+      c,
+      "Confirm it's you",
+      html`<section class="card narrow" data-passkey-area>
+        <h1>Confirm it's you</h1>
+        <p>${err.message} This keeps your site safe if someone gets hold of a browser you're signed in on.</p>
+        ${
+          broker.passkeys(me()).length
+            ? html`<form method="post" action="${url.pathname}${url.search}" id="confirm-first">
+                ${hidden(c)}
+                ${fields.map(([name, value]) => (typeof value === "string" ? html`<input type="hidden" name="${name}" value="${value}" />` : ""))}
+              </form>
+              <p><button class="primary" data-passkey-signin="confirm" data-csrf="${csrf(c)}" data-then="confirm-first" hidden>Confirm with a passkey</button></p>
+              <p class="muted">You won't be asked again for ten minutes.</p>`
+            : html`<p>You have no passkey yet. Sign in again with a new sign-in link, then come back within ten minutes. Add a passkey on <a href="/admin/account">Your account</a> so this takes one touch next time.</p>
+              <p class="muted">Site owner: run <code>contentflurry setup-link</code> where your site runs, or ask Claude to “open the ContentFlurry admin”.</p>`
+        }
+        <p class="muted" data-passkey-status role="status"></p>
+        <p><a href="/admin">Cancel</a></p>
+      </section>`,
+      403,
+      false,
+      "passkey",
+    );
+  };
+
   const fail = (c: Context, err: unknown) => {
     if (!isContentFlurryError(err)) throw err;
+    if (err.code === "CF-AUTH008") return confirmFirst(c, err);
     const p = toProblem(err);
     return page(
       c,
@@ -1315,7 +1350,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           action: `preview this ${doc.type}`,
           reason: "a preview shows every field, and your role opens only some",
         });
-      const src = `/_preview/${doc.id}?token=${signedToken(secret, "preview", doc.id, now() + 86_400_000)}`;
+      const src = previewPath(secret, doc.id, me().id, now() + 86_400_000);
       const sizes = [
         ["phone", "Phone", "390px"],
         ["tablet", "Tablet", "820px"],
@@ -1571,11 +1606,15 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       .concat(body.publish ?? [])
       .map(String)
       .filter((t) => broker.types[t]);
-    broker.setGrants(
-      me(),
-      options.agentId,
-      chosen.map((t) => `content:publish:${t}`),
-    );
+    try {
+      broker.setGrants(
+        me(),
+        options.agentId,
+        chosen.map((t) => `content:publish:${t}`),
+      );
+    } catch (err) {
+      return fail(c, err);
+    }
     return c.redirect("/admin/claude");
   });
 
@@ -1694,9 +1733,13 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     const status = options.plugins?.status(c.req.param("name"));
     if (!status) return c.notFound();
     const action = String(formData(c).action ?? "");
-    if (action === "approve")
-      broker.approvePlugin(me(), status.plugin.info.name, status.plugin.info.permissions);
-    else if (action === "off") broker.disablePlugin(me(), status.plugin.info.name);
+    try {
+      if (action === "approve")
+        broker.approvePlugin(me(), status.plugin.info.name, status.plugin.info.permissions);
+      else if (action === "off") broker.disablePlugin(me(), status.plugin.info.name);
+    } catch (err) {
+      return fail(c, err);
+    }
     return c.redirect("/admin/plugins");
   });
 
@@ -2446,10 +2489,21 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
               <div class="field"><label for="caption">Caption</label>
                 <input id="caption" name="caption" value="${m.caption}" maxlength="1000" />
                 <small class="muted">Shown under the image when it's added to a post.</small></div>
+              ${
+                can(me(), "content:publish:*")
+                  ? html`<div class="field"><label for="open">Who can open it</label>
+                <select id="open" name="open">
+                  <option value="0" ${m.open ? "" : "selected"}>Your team, until a live page uses it</option>
+                  <option value="1" ${m.open ? "selected" : ""}>Anyone with its address</option>
+                </select>
+                <small class="muted">Choose “Anyone” to link to it from an email, another site or a theme.</small></div>`
+                  : ""
+              }
               <div class="actions"><button class="primary">Save</button></div>
             </form>
             <aside class="card">
               <h2>Details</h2>
+              <p>${broker.mediaIsPublic(m.id) ? (m.open ? "Public: anyone with its address can open it." : "Public: a live page uses it.") : "Private: only people who work on the site can open it."}</p>
               <p class="muted">${m.mime} · ${(m.size / 1024).toFixed(0)} KB${m.width && m.height ? ` · ${m.width} × ${m.height}` : ""}</p>
               <p><label>Address <input readonly value="${m.url}" /></label></p>
               <h2>Used in</h2>
@@ -2472,6 +2526,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       broker.updateMedia(me(), c.req.param("id"), {
         alt: typeof body.alt === "string" ? body.alt : "",
         caption: typeof body.caption === "string" ? body.caption : "",
+        ...(typeof body.open === "string" ? { open: body.open === "1" } : {}),
       });
       return c.redirect(`/admin/media/${c.req.param("id")}`, 303);
     } catch (err) {
@@ -2628,8 +2683,12 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       passkeys.failed(from(c), `${me().name} couldn't confirm with a passkey`);
       return problem(c, problemFor(401, "That didn't match one of your passkeys."));
     }
-    broker.signInWithPasskey(ok.credentialId, ok.counter); // keeps the counter; the extra session is discarded
-    broker.markSessionVerified(mySession(c));
+    setCookie(
+      c,
+      sessionCookie,
+      broker.confirmSession(mySession(c), ok.credentialId, ok.counter),
+      cookieOpts,
+    );
     return json(c, { next: "/admin/account" });
   });
 
@@ -3634,7 +3693,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     const access = broker.fieldAccess(me(), doc ? { id: doc.id } : { type });
     const previewUrl =
       doc && access.read === "all"
-        ? `/_preview/${doc.id}?token=${signedToken(secret, "preview", doc.id, now() + 86_400_000)}`
+        ? previewPath(secret, doc.id, me().id, now() + 86_400_000)
         : null;
     // Writing fields stay in the main column; settings such as the address, dates, categories and
     // the cover go in a Details panel beside it. Design and menus keep their own single column.

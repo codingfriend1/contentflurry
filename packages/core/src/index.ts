@@ -102,4 +102,11 @@ export { createLogger, formatPretty, logFormatFor, redact, redactText } from "./
 export { fillMediaSizes, imageWorker, makeMediaSizes } from "./media/fill.ts";
 export { canResize, imageWidths, makeSizes, sizedName } from "./media/sizes.ts";
 export { shortIp } from "./security/short-ip.ts";
-export { checkToken, ensureSecret, sign, signedToken, verify } from "./security/signing.ts";
+export {
+  checkToken,
+  ensureSecret,
+  previewPath,
+  sign,
+  signedToken,
+  verify,
+} from "./security/signing.ts";

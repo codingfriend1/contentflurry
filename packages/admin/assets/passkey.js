@@ -61,7 +61,9 @@
         handle,
         credential: JSON.stringify(response),
       });
-      window.location.assign(done.next || "/admin");
+      const then = button.dataset.then && document.getElementById(button.dataset.then);
+      if (then) then.submit();
+      else window.location.assign(done.next || "/admin");
     } catch (err) {
       say(button, cancelled(err) ? "Cancelled. Try again when you're ready." : err.message);
     }

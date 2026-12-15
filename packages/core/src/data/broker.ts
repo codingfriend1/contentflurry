@@ -152,6 +152,8 @@ export interface Media {
   widths: number[];
   /** For `<img srcset>`: the smaller copies and the original, or "" when there are none. */
   srcset: string;
+  /** Anyone with the address can open it, even when no live page uses it. */
+  open: boolean;
   createdAt: string;
 }
 
@@ -228,6 +230,7 @@ interface MediaRow {
   caption: string;
   created_at: string;
   variants: string | null;
+  open: number | null;
 }
 
 export const maxMediaBytes = 25 * 1024 * 1024;
@@ -320,6 +323,9 @@ export class Broker {
   private readonly validators = new Map<string, { full: z.ZodObject; draft: z.ZodObject }>();
   private readonly listeners = new Set<(tags: string[]) => void>();
 
+  private readonly confirmChanges: boolean;
+  private liveMedia: { version: number; ids: Set<string> } | null = null;
+
   constructor(options: {
     db: DatabaseSync;
     types?: Record<string, TypeDef>;
@@ -344,8 +350,11 @@ export class Broker {
     backupDir?: string;
     /** Recent errors, for the owner. Without it, none are kept. */
     errorLog?: ErrorLog;
+    /** False: don't ask people to confirm it's them first (a demo sandbox has no passkeys). */
+    confirmChanges?: boolean;
     clock?: () => Date;
   }) {
+    this.confirmChanges = options.confirmChanges ?? true;
     this.backupDir = options.backupDir;
     this.errorLog = options.errorLog;
     this.keepVersions = Math.max(2, options.keepVersions ?? 30);
@@ -363,6 +372,7 @@ export class Broker {
     );
     const indexed = this.db.prepare("SELECT count(*) AS n FROM search").get() as { n: number };
     if (indexed.n === 0) this.indexAll();
+    this.settleOldMedia();
     // The types a site starts with work the usual way; only ones added later need a choice.
     const chosen = this.db.prepare("SELECT count(*) AS n FROM type_access").get() as { n: number };
     if (chosen.n === 0) {
@@ -751,8 +761,8 @@ export class Broker {
     this.tx(() => {
       this.db
         .prepare(
-          `INSERT INTO media (id, filename, mime, size, width, height, alt, hash, created_by, created_at, location_checked)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+          `INSERT INTO media (id, filename, mime, size, width, height, alt, hash, created_by, created_at, location_checked, open)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0)`,
         )
         .run(
           id,
@@ -800,8 +810,11 @@ export class Broker {
     return { items: ids.map((r) => this.mediaById(r.id)), total };
   }
 
-  /** Change an image's alt text or caption. Posts that already show it keep what they stored. */
-  updateMedia(p: Principal, id: string, changes: { alt?: string; caption?: string }): Media {
+  /**
+   * Change an image's alt text or caption, or who can open it. Posts that already show it keep the
+   * text they stored.
+   */
+  updateMedia(p: Principal, id: string, changes: { alt?: string; caption?: string; open?: boolean }): Media {
     this.require(p, "media:write", "change images");
     const m = this.mediaById(id);
     const alt = (changes.alt ?? m.alt).trim().slice(0, 500);
@@ -809,6 +822,12 @@ export class Broker {
     this.tx(() => {
       this.db.prepare("UPDATE media SET alt = ?, caption = ? WHERE id = ?").run(alt, caption, id);
       this.audit(p, "media.update", id, `Changed the description of ${m.filename}`);
+      if (changes.open !== undefined && changes.open !== m.open) {
+        // Opening an image to everyone is publishing it.
+        this.require(p, "content:publish:*", "choose who can open an image");
+        this.db.prepare("UPDATE media SET open = ? WHERE id = ?").run(Number(changes.open), id);
+        this.audit(p, "media.open", id, changes.open ? `Let anyone with the address open ${m.filename}` : `Kept ${m.filename} private until a live page uses it`);
+      }
     });
     return this.mediaById(id);
   }
@@ -843,6 +862,70 @@ export class Broker {
       });
     }
     return [...seen.values()];
+  }
+
+  /**
+   * Whether a visitor may open an image: a live page uses it, an address that's already public
+   * leads to it, or someone chose to open it. Anything else is only for people who can see images.
+   */
+  mediaIsPublic(id: string): boolean {
+    const row = this.db.prepare("SELECT open FROM media WHERE id = ?").get(id) as { open: number | null } | undefined;
+    return Boolean(row && (row.open !== 0 || this.liveMediaIds().has(id)));
+  }
+
+  /**
+   * Ids named in anything live, kept until something is published, unpublished or redirected. The
+   * database's own counter notices another program, such as Claude's connection, changing it.
+   */
+  private liveMediaIds(): Set<string> {
+    const { data_version: version } = this.db.prepare("PRAGMA data_version").get() as { data_version: number };
+    if (this.liveMedia?.version !== version) this.liveMedia = { version, ids: this.idsIn("live") };
+    return this.liveMedia.ids;
+  }
+
+  private idsIn(which: "live" | "draft"): Set<string> {
+    const version = which === "live" ? "published_version_id" : "draft_version_id";
+    const ids = new Set<string>();
+    const add = (text: string) => {
+      for (const [id] of text.matchAll(/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/g)) ids.add(id);
+    };
+    const rows = this.db
+      .prepare(`SELECT d.type, v.data FROM documents d JOIN versions v ON v.id = d.${version} WHERE d.deleted_at IS NULL`)
+      .iterate() as Iterable<{ type: string; data: string }>;
+    for (const row of rows) if (!this.privateTypes.has(row.type)) add(row.data);
+    if (which === "live")
+      for (const { to_path } of this.db.prepare("SELECT to_path FROM redirects WHERE to_path LIKE '/media/%'").all() as { to_path: string }[])
+        add(to_path);
+    return ids;
+  }
+
+  /**
+   * Settle images stored before they could be private. Ones that only a draft uses become private.
+   * Ones nothing uses stay open, because a theme, an email or another site may link to them.
+   */
+  private settleOldMedia(): void {
+    const rows = this.db.prepare("SELECT id FROM media WHERE open IS NULL").all() as { id: string }[];
+    if (!rows.length) return;
+    const live = this.idsIn("live");
+    const draft = this.idsIn("draft");
+    const set = this.db.prepare("UPDATE media SET open = ? WHERE id = ?");
+    this.tx(() => {
+      for (const { id } of rows) set.run(live.has(id) || draft.has(id) ? 0 : 1, id);
+    });
+  }
+
+  /**
+   * Whether a preview link made by someone still works: they can open the draft now, and see every
+   * field a preview shows. A link carries its maker's access, so it ends when theirs does.
+   */
+  mayPreview(makerId: string, id: string): boolean {
+    const maker = this.db
+      .prepare("SELECT kind FROM principals WHERE id = ? AND removed_at IS NULL")
+      .get(makerId) as { kind: Principal["kind"] } | undefined;
+    const item = this.db.prepare("SELECT 1 FROM documents WHERE id = ? AND deleted_at IS NULL").get(id);
+    if (!maker || !item) return false;
+    const p = this.principal({ id: makerId, kind: maker.kind, name: "" });
+    return this.may(p, "readDrafts", { id }) && this.fieldAccess(p, { id }).read === "all";
   }
 
   /** The stored file behind a media item, for serving it. */
@@ -950,6 +1033,7 @@ export class Broker {
         .run(from, locale, to, status);
       this.audit(p, "redirect.set", from, `Redirected ${from} to ${to}`);
     });
+    this.liveMedia = null;
     for (const listener of this.listeners) listener(["routes"]);
   }
 
@@ -1052,7 +1136,7 @@ export class Broker {
    * owner, admins and roles that name it (`chosen`), with or without AI agents.
    */
   setTypeAccess(p: Principal, type: string, choice: "usual" | "chosen", agents = true): void {
-    this.require(p, "roles:manage", "choose who can work with each kind of content");
+    this.requireConfirmed(p, "roles:manage", "choose who can work with each kind of content");
     if (!this.roleTypes().includes(type))
       throw new ContentFlurryError("CF-DOC005", { type, known: this.roleTypes().join(", ") });
     const claude = choice === "usual" || agents;
@@ -1129,7 +1213,7 @@ export class Broker {
       rules?: readonly RoleRule[];
     },
   ): Role {
-    this.require(p, "roles:manage", "make or change roles");
+    this.requireConfirmed(p, "roles:manage", "make or change roles");
     const name = input.name.trim().slice(0, 60);
     if (!name) throw new ContentFlurryError("CF-AUTH004", { name: "(unnamed)", reason: "it needs a name" });
     const types = this.roleTypes();
@@ -1163,7 +1247,7 @@ export class Broker {
 
   /** Delete a role nobody holds. */
   deleteRole(p: Principal, id: string): void {
-    this.require(p, "roles:manage", "delete roles");
+    this.requireConfirmed(p, "roles:manage", "delete roles");
     const role = this.customRoles(p).find((r) => r.id === id);
     if (!role) throw new ContentFlurryError("CF-DOC001", { what: "role", id });
     if (role.people)
@@ -1206,7 +1290,7 @@ export class Broker {
    * Valid for 7 days. Only the hash is kept, so it's shown once.
    */
   createInvite(p: Principal, input: { name: string; role?: Role; principalId?: string }): string {
-    this.require(p, "principals:manage", "invite people");
+    this.requireConfirmed(p, "principals:manage", "invite people");
     const name = input.name.trim().slice(0, 100);
     if (input.principalId) {
       const target = this.userRow(input.principalId);
@@ -1320,7 +1404,16 @@ export class Broker {
     // Note activity at most every few minutes, so browsing doesn't write on every request.
     if (Date.parse(this.now()) - Date.parse(row.last_seen_at) > 5 * 60_000)
       this.db.prepare("UPDATE sessions SET last_seen_at = ? WHERE id = ?").run(this.now(), row.id);
-    return this.principal({ id: row.principal_id, kind: "user", name: row.name });
+    const p = this.principal({ id: row.principal_id, kind: "user", name: row.name });
+    return this.sessionIsFresh(token) ? p : { ...p, confirmed: false };
+  }
+
+  /** Names a session by whose it is and when it began, which stay the same when its token changes. */
+  sessionName(token: string): string {
+    const row = this.db.prepare("SELECT principal_id, created_at FROM sessions WHERE id = ?").get(hashToken(token)) as
+      | { principal_id: string; created_at: string }
+      | undefined;
+    return row ? `${row.principal_id}:${row.created_at}` : "";
   }
 
   /**
@@ -1335,9 +1428,28 @@ export class Broker {
     return Boolean(row?.verified_at && Date.parse(this.now()) - Date.parse(row.verified_at) < minutes * 60_000);
   }
 
-  /** Record that this session just proved who it is again. */
-  markSessionVerified(token: string): void {
-    this.db.prepare("UPDATE sessions SET verified_at = ? WHERE id = ?").run(this.now(), hashToken(token));
+  /**
+   * Record that this session just proved who it is again, with one of its owner's passkeys. Returns
+   * the session's new token: the old one stops working, so a copy someone stole earlier doesn't
+   * become confirmed too.
+   */
+  confirmSession(token: string, passkeyId: string, counter: number): string {
+    const next = randomBytes(32).toString("base64url");
+    this.tx(() => {
+      const row = this.db
+        .prepare("SELECT s.principal_id FROM sessions s JOIN passkeys k ON k.principal_id = s.principal_id WHERE s.id = ? AND k.id = ?")
+        .get(hashToken(token), passkeyId) as { principal_id: string } | undefined;
+      if (!row) throw new ContentFlurryError("CF-AUTH002", {});
+      this.db.prepare("UPDATE passkeys SET counter = ?, last_used_at = ? WHERE id = ?").run(counter, this.now(), passkeyId);
+      this.db.prepare("UPDATE sessions SET id = ?, verified_at = ? WHERE id = ?").run(hashToken(next), this.now(), hashToken(token));
+      this.recordSecurity({
+        action: "signin.confirmed",
+        principalId: row.principal_id,
+        target: row.principal_id,
+        summary: "Confirmed it's them with a passkey",
+      });
+    });
+    return next;
   }
 
   /** The passkeys someone can sign in with. People see their own; managers see anyone's. */
@@ -1369,7 +1481,7 @@ export class Broker {
       | undefined;
     if (!row) throw new ContentFlurryError("CF-DOC001", { what: "passkey", id });
     if (row.principal_id !== p.id) {
-      this.require(p, "principals:manage", "remove other people's passkeys");
+      this.requireConfirmed(p, "principals:manage", "remove other people's passkeys");
       this.guardOwner(p, this.userRow(row.principal_id), row.principal_id);
     }
     this.tx(() => {
@@ -1479,7 +1591,7 @@ export class Broker {
 
   /** Change someone's role. Nobody can be made owner here, and only the owner changes an admin. */
   setRole(p: Principal, principalId: string, role: Role): void {
-    this.require(p, "principals:manage", "change people's roles");
+    this.requireConfirmed(p, "principals:manage", "change people's roles");
     const target = this.userRow(principalId);
     this.guardOwner(p, target, target.name);
     this.checkRole(p, role, target.name);
@@ -1494,7 +1606,7 @@ export class Broker {
 
   /** Remove someone: they're signed out everywhere and their links stop working. Their work stays. */
   removePerson(p: Principal, principalId: string): void {
-    this.require(p, "principals:manage", "remove people");
+    this.requireConfirmed(p, "principals:manage", "remove people");
     const target = this.userRow(principalId);
     this.guardOwner(p, target, target.name);
     if (principalId === p.id) throw new ContentFlurryError("CF-AUTH003", { name: target.name, reason: "you can't remove yourself" });
@@ -1530,6 +1642,7 @@ export class Broker {
   /** Everything the site holds about a person, and nothing about anyone else. */
   exportPerson(p: Principal, id: string): PersonExport {
     const row = this.personRow(p, id, "download someone's data");
+    if (id !== p.id) this.requireConfirmed(p, "principals:manage", "download someone's data");
     const all = <T>(sql: string, ...args: string[]) => this.db.prepare(sql).all(...args) as T[];
     const activity = all<{ at: string; principal_id: string; action: string; target: string; summary: string; ip: string | null }>(
       "SELECT at, principal_id, action, target, summary, ip FROM audit_log WHERE principal_id = ? OR target = ? ORDER BY at",
@@ -1636,7 +1749,7 @@ export class Broker {
     id: string,
     input: { choice: EraseChoice; deleteDocuments?: readonly string[] },
   ): { placeholder: string; documents: number; images: number } {
-    this.require(p, "principals:manage", "erase a person's data");
+    this.requireConfirmed(p, "principals:manage", "erase a person's data");
     const row = this.personRow(p, id, "erase a person's data");
     this.guardOwner(p, row, row.name);
     const stop = (reason: string) => new ContentFlurryError("CF-AUTH005", { name: row.name, reason });
@@ -1769,7 +1882,7 @@ export class Broker {
 
   /** Change what another principal (usually an agent) may do. Only principals with `principals:manage` can. */
   setGrants(p: Principal, principalId: string, grants: readonly Permission[]): void {
-    this.require(p, "principals:manage", "change what an AI agent is allowed to do");
+    this.requireConfirmed(p, "principals:manage", "change what an AI agent is allowed to do");
     this.tx(() => {
       this.db.prepare("UPDATE principals SET grants = ? WHERE id = ?").run(JSON.stringify(grants), principalId);
       // Its scheduled publishes were allowed under the old permissions, so they don't carry over.
@@ -1884,7 +1997,7 @@ export class Broker {
    * plugins can (the owner). Earlier versions stay, so this is also the rollback.
    */
   async usePluginVersion(p: Principal, name: string, id: string | null): Promise<void> {
-    this.require(p, "principals:manage", "switch plugin versions");
+    this.requireConfirmed(p, "principals:manage", "switch plugin versions");
     if (id && this.pluginVersion(p, id).name !== name) {
       throw new ContentFlurryError("CF-DOC001", { what: `version of plugin ${name}`, id });
     }
@@ -1926,11 +2039,12 @@ export class Broker {
    * restore can itself be undone. Never available to AI agents, whatever their grants.
    */
   async restore(p: Principal, name: string): Promise<BackupInfo> {
-    this.require(p, "site:restore", "restore a backup");
+    this.requireConfirmed(p, "site:restore", "restore a backup");
     const safety = this.backup(p, "before-restore");
     const pluginsBefore = new Set(this.activePluginVersions().map((v) => v.name));
     restoreBackup(this.db, this.backupDirs(), name);
     this.repeatErasures();
+    this.settleOldMedia();
     this.db.exec("DELETE FROM search");
     this.indexAll();
     this.audit(p, "site.restore", `backup:${name}`, `Restored the backup from ${name}; the state before is backup ${safety.name}`);
@@ -1970,7 +2084,7 @@ export class Broker {
    * so the broker checks every call the plugin makes against what the owner approved.
    */
   approvePlugin(p: Principal, name: string, permissions: readonly Permission[]): void {
-    this.require(p, "principals:manage", "approve plugins");
+    this.requireConfirmed(p, "principals:manage", "approve plugins");
     this.pluginState(name);
     this.tx(() => {
       this.db
@@ -2791,6 +2905,17 @@ export class Broker {
     }
   }
 
+  /**
+   * For changes to who has access, what code runs, or that can't be taken back: allowed, and the
+   * person proved who they are in the last ten minutes. It's checked here, with the permission, so
+   * no page or route can forget it. Taking access away from a session or a plugin doesn't ask, so
+   * stopping trouble is never slower.
+   */
+  private requireConfirmed(p: Principal, permission: Permission, action: string): void {
+    this.require(p, permission, action);
+    if (this.confirmChanges && p.confirmed === false) throw new ContentFlurryError("CF-AUTH008", { action });
+  }
+
   private typeDef(type: string): TypeDef {
     const def = this.types[type];
     if (!def) throw new ContentFlurryError("CF-DOC005", { type, known: Object.keys(this.types).join(", ") });
@@ -2850,7 +2975,7 @@ export class Broker {
 
   private mediaById(id: string): Media {
     const row = this.db
-      .prepare("SELECT id, filename, mime, size, width, height, alt, caption, created_at, variants FROM media WHERE id = ?")
+      .prepare("SELECT id, filename, mime, size, width, height, alt, caption, created_at, variants, open FROM media WHERE id = ?")
       .get(id) as MediaRow | undefined;
     if (!row) throw new ContentFlurryError("CF-DOC001", { what: "image", id });
     const widths = row.variants ? (JSON.parse(row.variants) as number[]) : [];
@@ -2872,6 +2997,7 @@ export class Broker {
               `/media/${row.id}/${row.filename} ${row.width}w`,
             ].join(", ")
           : "",
+      open: row.open !== 0,
       createdAt: row.created_at,
     };
   }
@@ -3001,6 +3127,7 @@ export class Broker {
   }
 
   private emit(type: string, id: string): void {
+    this.liveMedia = null;
     this.index(id);
     // Routes and redirects may have changed too, so path lookups are tagged `routes`.
     this.emitTags([`doc:${id}`, `type:${type}`, "routes", "search"]);
@@ -3073,6 +3200,7 @@ export class Broker {
   }
 
   private emitTags(tags: string[]): void {
+    this.liveMedia = null;
     for (const listener of this.listeners) listener(tags);
   }
 

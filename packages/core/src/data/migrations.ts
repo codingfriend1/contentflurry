@@ -238,4 +238,9 @@ export const migrations: readonly string[] = [
   `
   ALTER TABLE roles ADD COLUMN rules TEXT NOT NULL DEFAULT '[]';
   `,
+  // Whether anyone with an image's address can open it, used on a live page or not. NULL means it
+  // was stored before this was a choice, and is settled when the site starts.
+  `
+  ALTER TABLE media ADD COLUMN open INTEGER;
+  `,
 ];

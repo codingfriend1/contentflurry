@@ -45,3 +45,20 @@ export function checkToken(
   if (!sig || !Number.isFinite(expiresAt) || expiresAt < now) return false;
   return verify(secret, `${purpose}:${subject}:${expiresAt}`, sig);
 }
+
+/**
+ * The address of a draft's preview, carrying who made it: the link works only while that person, or
+ * Claude, can still open the draft (see `mayPreview`).
+ */
+export function previewPath(
+  secret: string,
+  id: string,
+  makerId: string,
+  expiresAt: number,
+): string {
+  const query = new URLSearchParams({
+    by: makerId,
+    token: signedToken(secret, "preview", `${id}:${makerId}`, expiresAt),
+  });
+  return `/_preview/${id}?${query}`;
+}
