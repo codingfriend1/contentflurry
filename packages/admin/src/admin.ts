@@ -25,6 +25,7 @@ import {
   signedToken,
   type ThemeOption,
   type ThemeOptionValue,
+  type ThemeRecommendations,
   themeSettingsFor,
   themesWithSettings,
   toProblem,
@@ -79,6 +80,8 @@ export interface AdminOptions {
     options?(): Record<string, ThemeOption>;
     /** Which theme is live, so each theme's settings are kept apart. */
     themeId?(): string;
+    /** Content types and plugins the live theme suggests. */
+    recommends?(): ThemeRecommendations;
     renderWithDesign?(path: string, data: Data): Promise<{ status: number; html?: string }>;
   };
   clock?: () => number;
@@ -1485,6 +1488,49 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     }
   });
 
+  // What the live theme works best with, and whether the site has it. Nothing is added for the
+  // owner: types come from the site's config, and plugins need their approval (D-054).
+  const themeSuggestions = () => {
+    const wants = options.site?.recommends?.() ?? { types: [], plugins: [] };
+    if (!wants.types.length && !wants.plugins.length) return "";
+    const plugins = options.plugins?.list() ?? [];
+    const items = [
+      ...wants.types.map((t) => {
+        const has = Boolean(broker.types[t.id]);
+        return {
+          ...t,
+          has,
+          next: has
+            ? "Set up"
+            : html`Not set up yet. Ask Claude to add a “${t.label}” content type, or add <code>${t.id}</code> to your site's config.`,
+        };
+      }),
+      ...wants.plugins.map((p) => {
+        const found = plugins.find((s) => s.plugin.info.name === p.id);
+        const has = found?.state.status === "active";
+        return {
+          ...p,
+          has,
+          next: has
+            ? "Installed and running"
+            : found
+              ? html`Installed but not running. <a href="/admin/plugins">Review it in Plugins</a>`
+              : html`Not installed. Ask Claude to propose it; you approve what it may do in <a href="/admin/plugins">Plugins</a>.`,
+        };
+      }),
+    ];
+    return html`<section class="card suggestions">
+      <h2>This theme works best with</h2>
+      <ul class="list">${items.map(
+        (i) => html`<li>
+          <span class="badge ${i.has ? "published" : "draft"}">${i.has ? "Ready" : "Suggested"}</span>
+          <div class="grow"><strong>${i.label}</strong>${i.why ? html` <span class="muted">· ${i.why}</span>` : ""}<br /><span class="muted">${i.next}</span></div>
+        </li>`,
+      )}</ul>
+      <p class="muted">Your site works without these. The theme only suggests them; nothing is added unless you add it.</p>
+    </section>`;
+  };
+
   app.get("/admin/theme", (c) => {
     const versions = broker.themeVersions(me());
     const live = versions.find((v) => v.status === "active");
@@ -1517,6 +1563,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
             </div>
           </div>
         </section>
+        ${themeSuggestions()}
         ${
           others.length
             ? html`<h2 class="section-head">Other themes</h2>
