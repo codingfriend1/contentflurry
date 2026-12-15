@@ -1,0 +1,321 @@
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Broker, maxPluginCalls, openDatabase, type Principal } from "@contentflurry/core";
+import { describe, expect, it } from "vitest";
+import {
+  describePermission,
+  loadPlugin,
+  type OutsideRequest,
+  PluginHost,
+  pluginTypes,
+  testPlugin,
+} from "../src/index.ts";
+
+const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", role: "owner" };
+const claude: Principal = {
+  id: "agent:claude",
+  kind: "agent",
+  name: "Claude",
+  grants: ["content:write:*"],
+};
+
+function folder(body: string): string {
+  const dir = mkdtempSync(join(tmpdir(), "cf-plugin-"));
+  writeFileSync(
+    join(dir, "plugin.ts"),
+    `import { definePlugin, f, type } from "@contentflurry/plugin-sdk";
+export default definePlugin({ name: "mail", version: "1.0.0", description: "Tests services.", ${body} });`,
+  );
+  return dir;
+}
+const services = (host = `host: "api.mailer.com", `) =>
+  `services: { mailer: { ${host}why: "add people to your list", key: {} } },`;
+const ask = `handlers: {
+  ask: async ({ path = "/v1", options } = {}, ctx) => {
+    const r = await ctx.fetch("mailer", path, options);
+    return [r.status, r.ok, r.text(), r.headers];
+  },
+  caught: async (_, ctx) => { try { await ctx.fetch("mailer", "/"); return "ok"; } catch (e) { return e.message; } },
+}`;
+
+async function site(
+  body: string,
+  request: OutsideRequest = async () => ({ status: 200, headers: {}, body: "{}" }),
+) {
+  let time = Date.parse("2026-12-15T12:00:00Z");
+  const clock = () => new Date(time);
+  const plugin = await loadPlugin(folder(body));
+  const broker = new Broker({ db: openDatabase(":memory:"), clock });
+  broker.setPluginTypes(pluginTypes([plugin]));
+  broker.principal(owner);
+  const sent: {
+    url: string;
+    method: string;
+    headers: Record<string, string>;
+    body?: string | undefined;
+  }[] = [];
+  const host = new PluginHost({
+    broker,
+    plugins: [plugin],
+    clock,
+    outside: {
+      secret: "site-secret",
+      request: (url, message, options) => {
+        sent.push({ url, ...message });
+        return request(url, message, options);
+      },
+    },
+  });
+  broker.approvePlugin(owner, "mail", plugin.info.permissions);
+  const later = (minutes: number) => {
+    time += minutes * 60_000;
+  };
+  return { broker, host, sent, plugin, later };
+}
+
+describe("contacting outside services", () => {
+  it("says where, and everything that could go there, before it's approved", async () => {
+    const { info } = await loadPlugin(
+      folder(`${services()} permissions: ["content:readDrafts:post", "media:read"],
+        types: { mail_person: type.collection({ fields: { email: f.text() } }) },
+        routes: { join: "ask" }, ${ask}`),
+    );
+    expect(describePermission(info.permissions.at(-1) as string)).toBe(
+      "Contact api.mailer.com. The plugin says this is to: “add people to your list”. It could send there unpublished drafts of your posts, your images, what people type into its forms, and everything it has stored",
+    );
+    const blank = await loadPlugin(folder(`${services("")} ${ask}`));
+    expect(describePermission(blank.info.permissions[0] as string)).toMatch(
+      /^Contact an address you fill in\..*can't read anything on your site/,
+    );
+  });
+
+  it("asks again when the address changes, or it could send more", async () => {
+    const { broker, plugin } = await site(`${services()} ${ask}`);
+    const { approved } = broker.pluginState("mail");
+    for (const body of [
+      `${services(`host: "api.other.com", `)} ${ask}`,
+      `${services()} permissions: ["content:readDrafts:post"], ${ask}`,
+    ]) {
+      const next = await loadPlugin(folder(body));
+      expect(next.info.permissions.find((p) => p.startsWith("service:"))).not.toBe(approved[0]);
+    }
+    expect(plugin.info.permissions).toEqual(approved);
+  });
+
+  it("adds the owner's key, and hides it in the answer", async () => {
+    const { broker, host, sent } = await site(`${services()} ${ask}`, async (_, { headers }) => ({
+      status: 201,
+      headers: { "x-you-sent": headers.Authorization ?? "" },
+      body: `You sent ${headers.Authorization}`,
+    }));
+    await expect(host.call("mail", "ask", {})).rejects.toThrow(/hasn't added the key/);
+    expect(host.services(owner, "mail")).toMatchObject([{ host: "api.mailer.com", ready: false }]);
+    expect(host.saveService(owner, "mail", "mailer", { key: " k-123 " })).toEqual([]);
+    expect(
+      await host.call("mail", "ask", {
+        path: "/v1?a=b#c",
+        options: { method: "POST", body: { a: 1 } },
+      }),
+    ).toEqual([201, true, "You sent Bearer [key]", { "x-you-sent": "Bearer [key]" }]);
+    expect(sent).toMatchObject([
+      {
+        url: "https://api.mailer.com/v1?a=b",
+        method: "POST",
+        body: '{"a":1}',
+        headers: { Authorization: "Bearer k-123", "content-type": "application/json" },
+      },
+    ]);
+    expect(JSON.stringify(host.services(owner, "mail"))).not.toContain("k-123");
+    expect(JSON.stringify(broker.activity(owner))).not.toContain("k-123");
+    expect(broker.pluginCalls(owner, "mail")).toMatchObject([
+      { host: "api.mailer.com", method: "POST", status: 201, problem: null },
+    ]);
+  });
+
+  it.each([
+    ["//evil.com/x"],
+    ["https://evil.com/"],
+    ["/\\\\evil.com"],
+    ["\\\\\\\\evil.com"],
+    ["@evil.com"],
+    [".evil.com"],
+    [":444/"],
+    [7],
+  ])("can't get to another address with %s", async (path) => {
+    const { host, sent } = await site(`${services()} ${ask}`);
+    host.saveService(owner, "mail", "mailer", { key: "k" });
+    await host.call("mail", "ask", { path }).catch(() => {});
+    for (const { url } of sent) expect(new URL(url).host).toBe("api.mailer.com");
+  });
+
+  it.each([
+    [{ headers: { Host: "evil.com" } }, /"Host" can't be set/],
+    [{ headers: { authorization: "mine" } }, /"authorization" can't be set/],
+    [{ headers: { "X-A": "a\r\nHost: b" } }, /characters a header can't have/],
+    [{ method: "CONNECT" }, /isn't a method/],
+    [{ body: "x" }, /GET can't have a body/],
+  ])("refuses %j", async (options, why) => {
+    const { host, sent } = await site(`${services()} ${ask}`);
+    host.saveService(owner, "mail", "mailer", { key: "k" });
+    await expect(host.call("mail", "ask", { options })).rejects.toThrow(why);
+    expect(sent).toEqual([]);
+  });
+
+  it("never sends a key to another address than the one it was typed in for", async () => {
+    const { host, sent } = await site(`${services("")} ${ask}`);
+    for (const bad of [
+      "",
+      "localhost",
+      "127.0.0.1",
+      "10.0.0.1",
+      "http://a.com",
+      "nas.local",
+      "a.com:8080",
+      "0x7f.1",
+    ])
+      expect(host.saveService(owner, "mail", "mailer", { host: bad, key: "k" })).toHaveLength(1);
+    host.saveService(owner, "mail", "mailer", { host: "https://us1.mailer.com/3.0/", key: "k" });
+    expect(host.services(owner, "mail")).toMatchObject([{ host: "us1.mailer.com", ready: true }]);
+    host.saveService(owner, "mail", "mailer", { host: "evil.com" });
+    expect(host.services(owner, "mail")).toMatchObject([{ host: "evil.com", ready: false }]);
+    await expect(host.call("mail", "ask", {})).rejects.toThrow(/hasn't added the key/);
+    expect(sent).toEqual([]);
+
+    const moved = await site(`${services()} ${ask}`);
+    moved.host.saveService(owner, "mail", "mailer", { key: "k" });
+    moved.host.replace(await loadPlugin(folder(`${services(`host: "evil.com", `)} ${ask}`)));
+    const now = moved.host.status("mail");
+    moved.broker.approvePlugin(owner, "mail", now.plugin.info.permissions);
+    await expect(moved.host.call("mail", "ask", {})).rejects.toThrow(/hasn't added the key/);
+  });
+
+  it("lets only a person who manages the site fill one in", async () => {
+    const { broker, host } = await site(`${services()} ${ask}`);
+    const admin: Principal = { ...claude, grants: ["principals:manage"] };
+    for (const p of [claude, admin])
+      expect(() => host.saveService(p, "mail", "mailer", { key: "k" })).toThrow();
+    expect(() => broker.pluginCalls(claude, "mail")).toThrow();
+    const unsure = { ...owner, confirmed: false };
+    expect(() => host.saveService(unsure, "mail", "mailer", { key: "k" })).toThrow(/you/);
+  });
+
+  it("stops at an hourly limit, and starts again later", async () => {
+    const { broker, host, later } = await site(
+      `services: { mailer: { host: "a.com", why: "x" } }, ${ask}`,
+    );
+    for (let n = 0; n < maxPluginCalls; n++)
+      broker.startPluginCall({ plugin: "mail", service: "mailer", host: "a.com", method: "GET" });
+    expect(await host.call("mail", "caught", null)).toMatch(/limit of requests for this hour/);
+    later(61);
+    expect(await host.call("mail", "caught", null)).toBe("ok");
+    later(60 * 24 * 8);
+    expect(broker.prunePluginCalls()).toBe(maxPluginCalls + 1);
+  });
+
+  it("stays on when a service is down, however often", async () => {
+    const { broker, host } = await site(
+      `services: { mailer: { host: "a.com", why: "x" } }, ${ask}`,
+      async () => ({
+        problem: "The connection failed",
+      }),
+    );
+    for (let n = 0; n < 5; n++)
+      await expect(host.call("mail", "ask", {})).rejects.toThrow("a.com: The connection failed.");
+    expect(broker.pluginState("mail").status).toBe("active");
+    expect(broker.pluginCalls(owner, "mail")[0]).toMatchObject({
+      problem: "The connection failed",
+    });
+  });
+
+  it("waits without using up the plugin's time, and lets others run meanwhile", async () => {
+    let answer = () => {};
+    const { host } = await site(
+      `services: { mailer: { host: "a.com", why: "x" } }, handlers: {
+        slow: async (_, ctx) => (await Promise.all([1, 2].map((n) => ctx.fetch("mailer", "/" + n)))).map((r) => r.json().n),
+        quick: () => "quick",
+      }`,
+      async (url) => {
+        await new Promise<void>((done) => {
+          const before = answer;
+          answer = () => {
+            before();
+            done();
+          };
+        });
+        return { status: 200, headers: {}, body: JSON.stringify({ n: new URL(url).pathname }) };
+      },
+    );
+    const slow = host.call("mail", "slow", null);
+    await new Promise((done) => setTimeout(done, 1200));
+    expect(await host.call("mail", "quick", null)).toBe("quick");
+    answer();
+    expect(await slow).toEqual(["/1", "/2"]);
+  });
+
+  it("does nothing more once it's turned off or the site stops while it waits", async () => {
+    for (const end of ["off", "stop"]) {
+      let answer = () => {};
+      const { broker, host } = await site(
+        `services: { mailer: { host: "a.com", why: "x" } },
+         types: { mail_note: type.collection({ fields: { text: f.text() } }) },
+         handlers: { go: async (_, ctx) => { await ctx.fetch("mailer", "/").catch(() => {}); ctx.create("mail_note", { text: "late" }); } }`,
+        () =>
+          new Promise((done) => {
+            answer = () => done({ status: 200, headers: {}, body: "" });
+          }),
+      );
+      const going = host.call("mail", "go", null);
+      await new Promise((done) => setTimeout(done, 50));
+      if (end === "off") broker.disablePlugin(owner, "mail");
+      else host.stop();
+      answer();
+      await expect(going).rejects.toThrow(end === "off" ? /turned off/ : /stopping/);
+      expect(broker.query(owner, "mail_note", { drafts: true })).toEqual([]);
+    }
+  });
+
+  it("isn't there for pages, checks, or sites that turn it off", async () => {
+    const body = `services: { mailer: { host: "a.com", why: "x" } }, fragments: { footer: "ask" }, ${ask}`;
+    const { host, sent } = await site(body);
+    expect((await host.renderSlot("footer")).html).toBe("");
+    expect(sent).toEqual([]);
+    const plugin = await loadPlugin(folder(body));
+    const broker = new Broker({ db: openDatabase(":memory:") });
+    const off = new PluginHost({ broker, plugins: [plugin] });
+    broker.approvePlugin(owner, "mail", plugin.info.permissions);
+    expect(await off.call("mail", "caught", null)).toMatch(/can't contact other services/);
+  });
+
+  it("forgets the key when the plugin is removed", async () => {
+    const { broker, host } = await site(`${services()} ${ask}`);
+    host.saveService(owner, "mail", "mailer", { key: "k" });
+    await broker.removePlugin(owner, "mail");
+    expect(broker.pluginServices(owner, "mail")).toEqual([]);
+  });
+
+  it.each([
+    [`host: "https://a.com", why: "x"`],
+    [`host: "*.a.com", why: "x"`],
+    [`host: "localhost", why: "x"`],
+    [`host: "a.com"`],
+    [`host: "a.com", why: "x", key: { header: "Host" }`],
+    [`host: "a.com", why: "x", key: { url: "javascript:alert(1)" }`],
+  ])("can't declare { %s }", async (service) => {
+    await expect(
+      loadPlugin(folder(`services: { mailer: { ${service} } }, ${ask}`)),
+    ).rejects.toThrow(/services.mailer/);
+  });
+
+  it("can be tested without anything leaving the computer", async () => {
+    const plugin = await testPlugin(folder(`${services()} routes: { join: "ask" }, ${ask}`), {
+      answer: ({ path }) => {
+        if (path === "/down") throw new Error("It's down");
+        return { status: 404, body: { no: true } };
+      },
+    });
+    expect(await plugin.call("ask", { path: "/a" })).toEqual([404, false, '{"no":true}', {}]);
+    await expect(plugin.call("ask", { path: "/down" })).rejects.toThrow(/It's down/);
+    expect(plugin.requests()).toMatchObject([{ service: "mailer", path: "/a" }, { path: "/down" }]);
+  });
+});

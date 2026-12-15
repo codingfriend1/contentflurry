@@ -92,6 +92,22 @@ export const maxChain = 5;
 /** Days what a plugin gave up on stays listed. */
 export const keepJobDays = 30;
 
+/** Requests a plugin can make in an hour, and the days they stay listed (D-117). */
+export const maxPluginCalls = 500;
+export const keepCallDays = 7;
+
+/** A request a plugin made. Its path isn't kept, since it could have someone's details in it. */
+export interface PluginCall {
+  service: string;
+  host: string;
+  method: string;
+  at: string;
+  /** What the service answered, or why there was no answer. Neither while it's going. */
+  status: number | null;
+  problem: string | null;
+  took: number | null;
+}
+
 const dayMs = 86_400_000;
 
 /** The first time after `after` that a schedule comes round, by the clock in `zone`. */

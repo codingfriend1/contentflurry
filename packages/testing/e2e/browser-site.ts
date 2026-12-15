@@ -56,6 +56,7 @@ export async function browserSite(
       version: "0.0.1",
       askNpm: async () => Response.json({ name: "contentflurry", version: "0.0.1" }),
       sendMail: async () => null,
+      requestOutside: async () => ({ status: 200, headers: {}, body: "{}" }),
       ...options.site,
     },
   );
@@ -154,19 +155,19 @@ export default definePlugin({
     short: { type: "page", must: [{ field: "title", op: "shorter", value: 60 }] },
     topic: { type: "post", must: [{ field: "categories", op: "oneOf" }] },
   },
+  services: {
+    sender: { host: "api.sender.example", why: "send the summary to your team", key: { url: "https://sender.example/keys" } },
+    chat: { why: "tell your team's chat", help: "It's in your chat's settings, under Apps." },
+  },
   schedules: { morning: { every: "day", at: "08:00", run: "send" } },
-  handlers: { check: ({ data }) => data.title === "Unready" ? "Give it a better title." : null, note: () => {}, send: () => {} },
+  handlers: { check: ({ data }) => data.title === "Unready" ? "Give it a better title." : null, note: () => {}, send: async (_, ctx) => { await ctx.fetch("sender", "/v1/send", { method: "POST", body: {} }); } },
 });
 `,
     },
     "Added Digest",
   );
   await broker.usePluginVersion(owner, "digest", digest.id);
-  broker.approvePlugin(owner, "digest", [
-    "check:publish:post",
-    "event:content.published:post",
-    "schedule:day",
-  ]);
+  broker.approvePlugin(owner, "digest", site.plugins.status("digest").plugin.info.permissions);
   broker.causedBy("contact", maxChain, () => publish("post", { title: "Loop", slug: "loop" }));
   await site.pluginJobs?.run();
   // As if someone had looked it up, because nothing here asks npm.

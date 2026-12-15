@@ -42,6 +42,14 @@ import {
   ownTypePermissions,
   type SentEvent,
 } from "./permissions.ts";
+import {
+  type OutsideRequest,
+  type PluginService,
+  type RequestBudget,
+  type ServiceStatus,
+  Services,
+  servicesSchema,
+} from "./services.ts";
 import { checkSettings, type PluginSetting, settingsSchema, settingValues } from "./settings.ts";
 import { explain, explainSyntax } from "./where.ts";
 
@@ -73,6 +81,8 @@ export interface PluginInfo {
   suggests: Record<string, OwnRule>;
   /** What it tells other plugins. */
   sends: Record<string, SentEvent>;
+  /** Outside services it contacts. */
+  services: Record<string, PluginService>;
   handlers: string[];
 }
 
@@ -152,6 +162,8 @@ const manifestSchema = z.strictObject({
       }),
     )
     .default({}),
+  /** Name → an outside service it contacts with `ctx.fetch`. */
+  services: servicesSchema,
   /** Name → when to run which handler. */
   schedules: z
     .record(
@@ -195,6 +207,14 @@ const ctx = Object.freeze({
   publish: (id) => call("publish", { id }),
   emailOwner: (subject, text) => call("emailOwner", { subject, text }),
   send: (event, data) => call("send", { event, data }),
+  fetch: async (service, path, options) => {
+    if (!globalThis.__cf_ask)
+      throw new Error("ctx.fetch doesn't work here: a page or a check never waits for another service. Use it in a form, an event or a schedule, and store what you need.");
+    const r = JSON.parse(await globalThis.__cf_ask("fetch", JSON.stringify({ service, path, options })));
+    if ("error" in r) throw new Error(r.error);
+    const { status, headers, body } = r.value;
+    return { status, ok: status >= 200 && status < 300, headers, text: () => body, json: () => JSON.parse(body) };
+  },
   log: (message) => call("log", { message: String(message) }),
 });
 const value = await plugin.handlers[input.handler](input.payload, ctx);
@@ -370,6 +390,8 @@ export class PluginHost {
   private readonly limits: Partial<SandboxLimits>;
   private readonly clock: () => Date;
   private readonly keepOn: boolean;
+  private readonly outside: Services | undefined;
+  private readonly stopping = new AbortController();
   /** Called with what plugins send each other, for a plugin's own tests. */
   onSend?: (event: string, data: Record<string, unknown>) => void;
 
@@ -381,6 +403,8 @@ export class PluginHost {
     clock?: () => Date;
     /** Don't turn a failing plugin off: its author is working on it. */
     keepOn?: boolean;
+    /** How plugins reach other services, and what locks the owner's keys. Without it, they can't. */
+    outside?: { secret: string; request: OutsideRequest } | undefined;
   }) {
     this.broker = options.broker;
     this.plugins = new Map(options.plugins.map((p) => [p.info.name, p]));
@@ -388,6 +412,9 @@ export class PluginHost {
     this.limits = { timeoutMs: 1000, memoryBytes: 32 * 1024 * 1024, ...options.limits };
     this.clock = options.clock ?? (() => new Date());
     this.keepOn = options.keepOn ?? false;
+    this.outside =
+      options.outside &&
+      new Services(options.broker, options.outside.secret, options.outside.request);
     this.broker.setPublishCheck((item, ahead) => this.checkPublish(item, ahead));
     this.broker.setRuleIdeas(() =>
       this.active().flatMap(({ info }) =>
@@ -461,6 +488,49 @@ export class PluginHost {
     const { changed, problems } = checkSettings(this.status(name).plugin.info.settings, sent);
     if (!problems.length) this.broker.setPluginSettings(p, name, changed);
     return problems;
+  }
+
+  /** Whether plugins can contact other services on this site at all. */
+  get reachesOut(): boolean {
+    return this.outside !== undefined;
+  }
+
+  /** The services a plugin contacts, and what the owner still has to fill in. */
+  services(p: Principal, name: string): ServiceStatus[] {
+    const saved = this.broker.pluginServices(p, name);
+    return Object.entries(this.status(name).plugin.info.services).map(([service, declared]) => {
+      const mine = saved.find((s) => s.service === service);
+      const host = declared.host ?? mine?.host ?? null;
+      const hasKey = Boolean(mine?.hasKey && mine.host === host);
+      const { key } = declared;
+      return {
+        service,
+        why: declared.why,
+        host,
+        asksHost: declared.host === undefined,
+        help: declared.help,
+        key: key ? { label: key.label, url: key.url, saved: hasKey } : null,
+        ready: host !== null && (!key || hasKey),
+      };
+    });
+  }
+
+  /** Save what the owner filled in for a service. Returns what's wrong instead, when something is. */
+  saveService(
+    p: Principal,
+    name: string,
+    service: string,
+    sent: { host?: string; key?: string },
+  ): string[] {
+    const { services } = this.status(name).plugin.info;
+    const declared = Object.hasOwn(services, service) ? services[service] : undefined;
+    if (!declared || !this.outside) return ["This plugin doesn't contact that service here."];
+    return this.outside.save(p, name, service, declared, sent);
+  }
+
+  /** Give up on requests that are still going, before the database closes. */
+  stop(): void {
+    this.stopping.abort();
   }
 
   /**
@@ -557,7 +627,7 @@ export class PluginHost {
     // The plugin changed since, and doesn't do this any more.
     if (!handler) return null;
     try {
-      await this.call(job.plugin, handler, input, job);
+      await this.call(job.plugin, handler, input, { job });
       return null;
     } catch (err) {
       const plugin = this.plugins.get(job.plugin);
@@ -565,7 +635,13 @@ export class PluginHost {
     }
   }
 
-  async call(name: string, handler: string, payload: unknown, job?: PluginJob): Promise<unknown> {
+  /** Run a handler. `still`: a page is waiting for it, so it can't contact other services. */
+  async call(
+    name: string,
+    handler: string,
+    payload: unknown,
+    { job, still = false }: { job?: PluginJob; still?: boolean } = {},
+  ): Promise<unknown> {
     const { plugin, state, unapproved } = this.status(name);
     if (state.status === "disabled") {
       throw new ContentFlurryError("CF-PLG002", {
@@ -580,22 +656,47 @@ export class PluginHost {
       throw new ContentFlurryError("CF-PLG002", { name, reason: `it has no handler "${handler}"` });
     }
     let sent = 0;
+    const budget: RequestBudget = { requests: 0, waited: 0, failed: false };
+    const { signal } = this.stopping;
+    // While it waited, the site may have begun to stop, or the owner turned it off or changed it.
+    const stillOn = () => {
+      if (signal.aborted) throw new SandboxError("error", "The site is stopping.");
+      if (budget.requests && (this.plugins.get(name) !== plugin || !this.isActive(name)))
+        throw new SandboxError("error", "The plugin was turned off or changed meanwhile.");
+    };
     try {
-      const out = await runInSandbox(
-        this.setup(plugin, handler, payload, (principal, fn, args) =>
-          this.broker.causedBy(name, job?.depth ?? 0, () => {
+      const out = await runInSandbox({
+        ...this.setup(plugin, handler, payload, (principal, fn, args) => {
+          stillOn();
+          return this.broker.causedBy(name, job?.depth ?? 0, () => {
             if (fn !== "send") return this.hostCall(principal, fn, args);
             if (++sent > maxSends)
               throw new SandboxError("error", `A handler can send ${maxSends} events at most.`);
             return this.send(principal, plugin.info, args);
-          }),
-        ),
-      );
+          });
+        }),
+        ...(still
+          ? {}
+          : {
+              later: async (_fn: string, args: unknown) => {
+                stillOn();
+                if (!this.outside)
+                  throw new SandboxError(
+                    "error",
+                    "Plugins can't contact other services on this site.",
+                  );
+                return this.outside.fetch(name, plugin.info.services, args, budget, signal);
+              },
+            }),
+      });
+      if (signal.aborted) throw new SandboxError("error", "The site is stopping.");
       if (!job) this.broker.recordPluginSuccess(name);
       return (JSON.parse(out) as { value: unknown }).value;
     } catch (err) {
+      if (signal.aborted) throw err;
       const message = explain(err, plugin.sources);
-      const failures = job ? 0 : this.broker.recordPluginFailure(name, message);
+      // A service that's down isn't a reason to turn the plugin off.
+      const failures = job || budget.failed ? 0 : this.broker.recordPluginFailure(name, message);
       this.log?.warn("Plugin call failed", {
         plugin: name,
         handler,
@@ -640,7 +741,10 @@ export class PluginHost {
       tags.push(`plugin:${name}`);
       if (!this.isActive(name)) continue;
       try {
-        html += fragmentToHtml(await this.call(name, handler, { slot, path }), name);
+        html += fragmentToHtml(
+          await this.call(name, handler, { slot, path }, { still: true }),
+          name,
+        );
       } catch {
         // Already logged and counted by `call`.
       }

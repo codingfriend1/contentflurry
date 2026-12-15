@@ -307,6 +307,9 @@ export const notPersonal: readonly string[] = [
   "plugin_jobs.attempts",
   "plugin_jobs.next_at",
   "plugin_schedules.*",
+  // Where and when, never the path or what was sent, which could be about someone.
+  "plugin_calls.*",
+  "plugin_services.*",
   "publish_rules.*",
   "own_rules.*",
   // What anyone can read on npm, the publisher's name there included.

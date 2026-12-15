@@ -47,6 +47,8 @@ Your site contacts other addresses only when you ask it to: the WordPress import
 
 Your site also asks npm for a [plugin](/guides/plugins) you look up there, and for new versions once you turn that on. It only ever asks registry.npmjs.org, doesn't follow redirects, and compares what arrives with npm's checksum. Nothing in a package runs while it's fetched.
 
+A plugin can contact another service only at the exact address you approved. Requests use HTTPS, never reach your own network and don't follow redirects. The site adds your key itself, so the plugin never has it. What no sandbox can stop is a plugin sending something it may read to a service it may contact, so the approval page lists both.
+
 Webhook messages are signed, go only over https, and say what happened and to which item, never what you wrote or who did it.
 
 Email always goes over an encrypted connection, or not at all. The mail password is locked with your site's secret, so a copy of the database or a backup doesn't reveal it, and it's never sent to a server other than the one it was typed for.
@@ -80,7 +82,7 @@ The secret part of an invite link is hidden, and people appear by id rather than
 
 ## Privacy
 
-No telemetry, no third-party requests unless you set up a webhook or email, no cookies for visitors, and plugin data that holds personal details (like a subscriber list) is seen only by people who manage the site, and hidden from AI and other plugins unless you grant it by name.
+No telemetry, no third-party requests unless you set up a webhook, email or a plugin that contacts a service, no cookies for visitors, and plugin data that holds personal details (like a subscriber list) is seen only by people who manage the site, and hidden from AI and other plugins unless you grant it by name.
 
 **Site health → Privacy** in the admin lists everything the site keeps about people, why, and for how long. The list is checked against the database on every change to ContentFlurry, so nothing personal can be added without being listed. Ended sign-ins, used links and old activity are deleted automatically. The same page can start a privacy notice for your visitors: a draft that matches your site, with the parts only you know left in square brackets.
 

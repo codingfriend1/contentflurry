@@ -522,4 +522,26 @@ export const migrations: readonly string[] = [
   "CREATE TABLE own_rules (id TEXT PRIMARY KEY, rule TEXT NOT NULL, is_on INTEGER NOT NULL);",
   // Rules Claude and plugins suggest (D-115). `origin` is `agent`, or `plugin:<name>:<rule>`.
   "ALTER TABLE own_rules ADD COLUMN origin TEXT; ALTER TABLE own_rules ADD COLUMN waiting INTEGER NOT NULL DEFAULT 0;",
+  // Outside services plugins contact (D-117): the address, the owner's key, locked, and what was asked.
+  `
+  CREATE TABLE plugin_services (
+    plugin TEXT NOT NULL,
+    service TEXT NOT NULL,
+    host TEXT NOT NULL,
+    secret_key TEXT,
+    PRIMARY KEY (plugin, service)
+  );
+  CREATE TABLE plugin_calls (
+    id TEXT PRIMARY KEY,
+    plugin TEXT NOT NULL,
+    service TEXT NOT NULL,
+    host TEXT NOT NULL,
+    method TEXT NOT NULL,
+    at TEXT NOT NULL,
+    status INTEGER,
+    problem TEXT,
+    took INTEGER
+  );
+  CREATE INDEX plugin_calls_at ON plugin_calls (plugin, at);
+  `,
 ];

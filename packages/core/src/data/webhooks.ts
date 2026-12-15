@@ -115,6 +115,18 @@ export function webhookUrlProblem(raw: string): string | null {
   return null;
 }
 
+/** The exact public host name in what someone typed, or null. `https://` and a path are left out. */
+export function serviceHost(typed: string): string | null {
+  const text = typed.trim();
+  const address = /^[a-z]+:\/\//i.test(text) ? text : `https://${text}`;
+  if (webhookUrlProblem(address)) return null;
+  const { hostname, port } = new URL(address);
+  // A name with a dot, and an ending that isn't a number: never an IP address or a bare local name.
+  return !port && hostname.length <= 253 && /^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]$/.test(hostname) && !/\.(local|internal|home|lan)$/.test(hostname)
+    ? hostname
+    : null;
+}
+
 /** Record a message for one webhook. The server sends it soon after. */
 export function queueMessage(db: DatabaseSync, message: { id: string; webhookId: string; event: DeliveryEvent; data: Record<string, unknown>; at: string }): void {
   db.prepare(

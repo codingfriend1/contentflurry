@@ -1,7 +1,7 @@
 import { type Permission, type PluginSchedule, pluginEvents } from "@contentflurry/core";
 
-// The permissions a plugin may ask for in this release. Others in the vocabulary (net:, secrets:,
-// route:public, …) arrive with the host functions that need them.
+// The permissions a plugin may ask for in this release. Outside services
+// aren't among them: they're worked out from the plugin's `services` (D-117).
 const supported =
   /^(content:(read|readDrafts|write|publish|delete):([a-z][a-z0-9_]*|\*)|media:(read|write)|email:send)$/;
 
@@ -26,6 +26,34 @@ export interface SentEvent {
 const sendAsk = (name: string, { when, data }: SentEvent) =>
   `send:${name}:${JSON.stringify([when, ...Object.values(data)])}`;
 
+// What a plugin can read is part of what's approved, so one that could start to send more asks again.
+const serviceAsk = (name: string, host = "", why: string, reads: readonly string[]) =>
+  `service:${name}:${JSON.stringify([host, why, ...reads])}`;
+
+/** Everything a plugin can get hold of, and so could send to a service. */
+function canSend(info: {
+  permissions: readonly Permission[];
+  on: Record<string, string>;
+  types: Record<string, unknown>;
+  routes: Record<string, unknown>;
+}): string[] {
+  return [
+    ...info.permissions.filter((p) => /^(content:(read|readDrafts):|media:read$)/.test(p)).sort(),
+    ...(Object.keys(info.routes).length ? ["forms"] : []),
+    ...(Object.keys(info.types).length ? ["stored"] : []),
+    ...(Object.keys(info.on).some((e) => pluginEvent.test(e)) ? ["told"] : []),
+  ];
+}
+
+function sentWords(what: string): string {
+  if (what === "forms") return "what people type into its forms";
+  if (what === "stored") return "everything it has stored";
+  if (what === "told") return "what other plugins tell it";
+  if (what === "media:read") return "your images";
+  const [, action, target = "*"] = what.split(":");
+  return action === "readDrafts" ? `unpublished drafts of ${things(target)}` : things(target);
+}
+
 const list = new Intl.ListFormat("en", { type: "conjunction" });
 const including = (data: readonly string[]) => (data.length ? `, with ${list.format(data)}` : "");
 
@@ -34,6 +62,10 @@ export function asksOf(info: {
   on: Record<string, string>;
   sends: Record<string, SentEvent>;
   schedules: Record<string, PluginSchedule>;
+  services: Record<string, { host?: string | undefined; why: string }>;
+  permissions: readonly Permission[];
+  types: Record<string, unknown>;
+  routes: Record<string, unknown>;
 }): Permission[] {
   return [
     // First, since it reads what's about to be published.
@@ -41,11 +73,14 @@ export function asksOf(info: {
     ...Object.keys(info.on).map(eventAsk),
     ...Object.entries(info.sends).map(([name, sent]) => sendAsk(name, sent)),
     ...new Set(Object.values(info.schedules).map(scheduleAsk)),
+    ...Object.entries(info.services).map(([name, { host, why }]) =>
+      serviceAsk(name, host, why, canSend(info)),
+    ),
   ];
 }
 
 /** Whether something approved is one of those, and so gives no right to read or change anything. */
-export const isAsk = (p: Permission): boolean => /^(event|schedule|send|check):/.test(p);
+export const isAsk = (p: Permission): boolean => /^(event|schedule|send|check|service):/.test(p);
 
 /** Another plugin's event, such as `shop:order-paid`. The site's own have a dot in their first part. */
 const pluginEvent = /^(?!media:)[a-z][a-z0-9-]{0,39}:[a-z][a-z0-9-]{0,39}$/;
@@ -78,6 +113,14 @@ export function describePermission(
   if (p.startsWith("send:")) {
     const [when, ...data] = JSON.parse(p.slice(p.indexOf(":", 5) + 1)) as [string, ...string[]];
     return `Tell your other plugins when ${when}${including(data)}`;
+  }
+  if (p.startsWith("service:")) {
+    const [host, why, ...reads] = JSON.parse(p.slice(p.indexOf(":", 8) + 1)) as string[];
+    return `Contact ${host || "an address you fill in"}. The plugin says this is to: “${why}”. ${
+      reads.length
+        ? `It could send there ${list.format(reads.map(sentWords))}`
+        : "It can't read anything on your site to send there"
+    }`;
   }
   if (p.startsWith("event:") && pluginEvent.test(p.slice(6))) {
     const [plugin = "", event = ""] = p.slice(6).split(":");

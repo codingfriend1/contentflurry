@@ -282,6 +282,36 @@ describe("what plugins do by themselves", () => {
   });
 });
 
+describe("a plugin that contacts other services", () => {
+  it("says where, takes the owner's key, and lists what it asked", async () => {
+    await fill(s);
+    const page = await (await s.signedIn()).newPage();
+    await page.goto("/admin");
+    await page.getByText("digest needs a key for api.sender.example.").waitFor();
+    await page.goto("/admin/plugins");
+    const card = page.locator("#plugin-digest");
+    await card.getByText(/^Contact api\.sender\.example\./).waitFor();
+    await card.scrollIntoViewIfNeeded();
+    await shot(page, "plugin-services-ask");
+    await card.getByRole("link", { name: "Add it" }).click();
+    await page.getByLabel("API key").fill("not-a-real-key");
+    await page.getByRole("button", { name: "Save api.sender.example" }).click();
+    await page.getByText("It still needs the address of its chat service.").waitFor();
+    await page.getByLabel("Address").fill("localhost");
+    await page.getByRole("button", { name: "Save chat" }).click();
+    await page.getByText(/has to be one like api\.example\.com/).waitFor();
+    await page.getByLabel("Address").fill("https://chat.example/hooks");
+    await page.getByRole("button", { name: "Save chat" }).click();
+    await page.getByText("digest has what it needs").waitFor();
+    expect(await page.content()).not.toContain("not-a-real-key");
+    await s.site.plugins.call("digest", "send", null);
+    await page.reload();
+    await page.getByText("POST api.sender.example").waitFor();
+    await page.getByText("Worked (200)").waitFor();
+    await shot(page, "plugin-services");
+  });
+});
+
 describe("a plugin that warns before publishing", () => {
   it("says why beside the draft and when publishing, and the owner can publish anyway", async () => {
     await fill(s);

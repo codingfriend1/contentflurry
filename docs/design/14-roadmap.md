@@ -19,7 +19,7 @@ Work went in slices through the milestones (D-016), so most are partly done. Eac
 | M2 Rendering | Partly | Theme sandbox, cache tags, previews, sitemap, feed, head tags | Holes, segments, islands, CDN, `llms.txt` |
 | M3 Admin and lists | Mostly | Seven areas, filters, bulk changes, command palette, people, groups, roles, members, pages only members can open | Saved views, inline edits |
 | M4 Editor and media | Mostly | Visual editor, autosave, compare, scheduling, image library with replacing and deleting everywhere, resized images, checks before publishing | Focal point, folders |
-| M5 Plugins | Partly | Sandbox, approval, own types, fragments, form routes, two built-in plugins with updates, reacting to events and to each other, schedules, warnings before publishing | Outbound requests, one example of each kind |
+| M5 Plugins | Partly | Sandbox, approval, own types, fragments, form routes, two built-in plugins with updates, reacting to events and to each other, schedules, warnings before publishing, contacting outside services | One example of each kind |
 | M6 Themes and design | Mostly | Two themes, theme settings with live preview, menus | Blocks, overrides, theme checks |
 | M7 AI and integrations | Mostly | Claude's tools, proposals, limits, review list, keys, webhooks, email | `/mcp` address, media tools |
 | M8 Migration and launch | Partly | WordPress import, backups, static export, installer, npm packages, guides | Docker, WXR |

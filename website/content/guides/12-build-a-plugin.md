@@ -76,6 +76,7 @@ A plugin's name is its own: it decides whose data and events are whose. If two p
 - **`on`**: things on the site the plugin reacts to. See [below](#react-to-what-happens).
 - **`sends`**: what it tells other plugins. See [below](#work-with-other-plugins).
 - **`schedules`**: handlers that run by themselves, such as every morning. See [below](#run-on-a-schedule).
+- **`services`**: other companies' services it contacts. See [below](#contact-an-outside-service).
 - **`permissions`**: anything beyond its own types, like `content:read:post`. The full list is in [the design document](https://github.com/codingfriend1/contentflurry/blob/main/docs/design/06-plugins.md#permission-vocabulary), which marks what works today.
 
 ## Let the owner change things
@@ -264,6 +265,45 @@ schedules: {
 
 Times are 24-hour, in the time zone under **Settings**. If the site was off at that time, the handler runs once when it's back.
 
+## Contact an outside service
+
+List each service in `services`, then use `ctx.fetch` with its name and a path.
+
+```ts
+services: {
+  mailer: {
+    host: "api.example.com",
+    why: "add people who sign up to your mailing list",
+    key: { label: "API key", url: "https://example.com/account/keys" },
+  },
+},
+routes: { join: "join" },
+handlers: {
+  join: async ({ form }, ctx) => {
+    ctx.create("signup_person", { email: form.email });
+    try {
+      const answer = await ctx.fetch("mailer", "/v1/people", {
+        method: "POST",
+        body: { email: form.email },
+      });
+      if (!answer.ok) ctx.log(`mailer answered ${answer.status}`);
+    } catch {
+      ctx.log("mailer didn't answer");
+    }
+    return { message: "Thank you!" };
+  },
+},
+```
+
+- **The address is exact.** There are no wildcards. Leave `host` out when it's different for each owner, and use `help` to say where they find it. They fill it in under the plugin's **Settings**.
+- **You never see the key.** The owner types it in, and the site adds it to each request. It goes in `Authorization` after `Bearer `, unless you set `header` and `prefix`. A service that needs you to sign requests with the key won't work yet.
+- **The owner approves where it goes and what could go there.** "It could send there" lists everything your plugin can read, so ask for as little as you can. If that list or an address changes, it has to be approved again.
+- **`body`** is sent as JSON, or as it is when it's text. Use `form` for services that want form fields.
+- **The answer** has `status`, `ok`, `headers`, `text()` and `json()`. Redirects aren't followed. `ctx.fetch` throws when there's no answer, so store what matters before you call it.
+- **It works in routes, events and schedules.** Pages and checks before publishing never wait for another service. Fetch on a schedule, store the result, and show that.
+
+A request can take 10 seconds, and a handler can make 10 of them and wait 30 seconds in all. An answer can be 1 MB. A plugin can make 500 requests an hour.
+
 ## When one of these fails
 
 It's tried again after 1 minute, 5 minutes and 30 minutes. If that doesn't help, the owner sees what went wrong on **Home** and under **Plugins**, where they can try again. The plugin stays on.
@@ -297,11 +337,12 @@ test("keeps a message", async () => {
 - **`happen(event, item)`**: tells the plugin something happened. `add` returns the item to pass on: `plugin.happen("content.published:post", plugin.add("post", { title: "Hi" }))`.
 - **`check(type, data)`**: asks the plugin about something before it's published, and returns what it warns about.
 - **`sent()`**: what the plugin told other plugins.
+- **`requests()`**: what it asked outside services. Nothing really goes out.
 - **`run(schedule)`**: runs one of its schedules now.
 - **`stored(type)`**: what the plugin stored.
 - **`emails()`**: what it sent the owner.
 
-`testPlugin` takes options too: `approved` for the permissions the owner approved (all of them if you leave it out), `settings` for what the owner chose, `types` for content types of the site, and `now` for the time the plugin sees.
+`testPlugin` takes options too: `approved` for the permissions the owner approved (all of them if you leave it out), `settings` for what the owner chose, `types` for content types of the site, `answer` for what outside services answer, and `now` for the time the plugin sees.
 
 ## Approving a plugin
 
@@ -326,6 +367,6 @@ A site takes only the `.ts` and `.js` files in your package, with `plugin.ts` at
 
 ## Limits
 
-Each call gets a fresh sandbox, one second and 32 MB by default, and no network or file access. A slow or broken plugin can never stop the site from saving, publishing or serving pages.
+Each call gets a fresh sandbox, one second and 32 MB by default, and no file access. It can contact only the services the owner approved. A slow or broken plugin can never stop the site from saving, publishing or serving pages.
 
 The [newsletter](https://github.com/codingfriend1/contentflurry/tree/main/plugins/newsletter) and [contact form](https://github.com/codingfriend1/contentflurry/tree/main/plugins/contact) that [come with ContentFlurry](/guides/plugins) are complete ones to learn from.

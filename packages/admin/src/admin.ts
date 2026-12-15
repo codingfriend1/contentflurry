@@ -35,6 +35,7 @@ import {
   isContentFlurryError,
   isMailAddress,
   isTimeZone,
+  keepCallDays,
   keepDeliveryDays,
   keepErrorDays,
   keepJobDays,
@@ -1267,6 +1268,11 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         if (ready)
           todo.push(
             html`<li><div><strong>${ready.label}${ready.to ? ` ${ready.to}` : ""} is ready.</strong> <span class="muted">There's a newer version of this plugin.</span></div><a class="button" href="/admin/plugins/update/${s.plugin.info.name}">See the update</a></li>`,
+          );
+        const [missing] = s.state.status === "active" ? missingServices(s.plugin.info.name) : [];
+        if (missing && !s.unapproved.length)
+          todo.push(
+            html`<li><div><strong>${s.plugin.info.name} needs ${missing}.</strong> <span class="muted">Until you add it, part of it doesn't work.</span></div><a class="button" href="/admin/plugins/${s.plugin.info.name}/settings#services">Add it</a></li>`,
           );
         if (s.state.status === "disabled" && s.state.lastError)
           todo.push(
@@ -3002,7 +3008,12 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     const done = c.req.query("done");
     const said =
       done === "added" && installed.has(name)
-        ? { title: `${label} is on`, text: pluginPlace(name) || "It shows on your site now." }
+        ? {
+            title: `${label} is on`,
+            text: missingServices(name).length
+              ? `It still needs ${missingServices(name)[0]}. Choose Add it below.`
+              : pluginPlace(name) || "It shows on your site now.",
+          }
         : done === "updated" && installed.has(name)
           ? {
               title: `${label} is updated`,
@@ -3063,6 +3074,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
             }
             <p><strong>It asks to:</strong></p>
             <ul>${asks.length ? asks.map((a, i) => html`<li>${a}${unapproved.includes(permissions[i] ?? "") && state.status !== "pending" ? html` <em>(new)</em>` : ""}</li>`) : html`<li>Nothing beyond its own data</li>`}</ul>
+            ${status === "On" && missingServices(name).length ? html`<div class="plugin-ready"><div class="grow"><strong>It needs ${missingServices(name)[0]}.</strong> Until you add it, part of it doesn't work.</div><a class="button primary" href="/admin/plugins/${name}/settings#services">Add it</a></div>` : ""}
             ${state.lastError ? html`<p class="muted">Last problem: ${state.lastError}</p>` : ""}
             ${nextRuns.length ? html`<p class="muted">Runs next: ${nextRuns.map((r) => localTime(r.at)).join(", ")}</p>` : ""}
             ${
@@ -3082,7 +3094,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
                     : html`<button class="primary" name="action" value="approve" aria-label="Approve and turn on ${label}">Approve and turn on</button>`
                 }
               </form>
-              ${hasSettings(name) ? html`<a class="button" href="/admin/plugins/${name}/settings" aria-label="${label} settings">Settings</a>` : ""}
+              ${hasSettings(name) || hasServices(name) ? html`<a class="button" href="/admin/plugins/${name}/settings" aria-label="${label} settings">Settings</a>` : ""}
               ${live?.replaces ? html`<form method="post" action="/admin/plugins/${name}/use" class="inline" data-confirm="Go back to ${label} as it was before the update? You can update again at any time." data-confirm-action="Go back">${hidden(c)}<button name="version" value="${live.replaces}" aria-label="Go back to ${label} before the update">Go back</button></form>` : ""}
               ${source && shelf?.offersNpm && !ready ? html`<form method="post" action="/admin/plugins/npm/check" class="inline" data-busy="Asking npm…">${hidden(c)}<button name="plugin" value="${name}" aria-label="Check for a new version of ${label}">Check for a new version</button></form>` : ""}
               ${folder || !shelf ? "" : html`<form method="post" action="/admin/plugins/${name}/remove" class="inline" data-confirm="Remove ${label} from your site? What it collected is kept, and you can add it again at any time." data-confirm-action="Remove">${hidden(c)}<button class="quiet" aria-label="Remove ${label}">Remove</button></form>`}
@@ -3320,11 +3332,64 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     return c.redirect(`/admin/plugins?done=removed&plugin=${encodeURIComponent(name)}`, 303);
   });
 
+  const hasServices = (name: string) =>
+    Boolean(options.plugins?.has(name)) &&
+    Object.keys(options.plugins?.status(name).plugin.info.services ?? {}).length > 0;
+  /** What the owner still has to fill in before a plugin can contact its services, in words. */
+  const missingServices = (name: string): string[] =>
+    options.plugins?.reachesOut && hasServices(name)
+      ? options.plugins
+          .services(me(), name)
+          .filter((s) => !s.ready)
+          .map((s) => (s.host ? `a key for ${s.host}` : `the address of its ${s.service} service`))
+      : [];
+
+  /** Where a plugin sends things: what's still needed, the owner's keys, and its latest requests (D-117). */
+  const servicesCards = (c: Context, name: string, problem?: { service: string; text: string }) => {
+    const host = options.plugins;
+    if (!host || !hasServices(name)) return "";
+    if (!host.reachesOut)
+      return html`<section class="card" id="services"><h2>Outside services</h2><p>This plugin contacts outside services, which is turned off on this site.</p></section>`;
+    const calls = broker.pluginCalls(me(), name);
+    return html`<section class="card" id="services"><h2>Outside services</h2>
+      <p class="muted">The plugin can contact these and nothing else. It never sees your keys: ContentFlurry adds them, and only for the address they belong to.</p>
+      ${host.services(me(), name).map((s) => {
+        const wrong = problem?.service === s.service ? problem.text : "";
+        const id = `service-${s.service}`;
+        return html`<form method="post" action="/admin/plugins/${name}/services/${s.service}" class="service" autocomplete="off">${hidden(c)}
+          <h3>${s.asksHost ? s.service : s.host} <span class="badge">${s.ready ? "Ready" : s.host ? "Needs a key" : "Needs an address"}</span></h3>
+          <p class="muted">The plugin says this is to: “${s.why}”</p>
+          ${wrong ? html`<p class="warning" role="alert">${wrong}</p>` : ""}
+          ${s.asksHost ? html`<label for="${id}-host">Address</label>${s.help ? html`<p class="muted" id="${id}-help">${s.help}</p>` : ""}<input id="${id}-host" name="host" value="${s.host ?? ""}" placeholder="api.example.com" required spellcheck="false" autocapitalize="none" ${s.help ? html`aria-describedby="${id}-help"` : ""} />` : ""}
+          ${s.key ? html`<label for="${id}-key">${s.key.label}</label>${s.key.url ? html`<p class="muted">Find it at <a href="${s.key.url}" target="_blank" rel="noopener noreferrer">${s.key.url}</a></p>` : ""}<input id="${id}-key" type="password" name="key" autocomplete="off" spellcheck="false" placeholder="${s.key.saved ? "Saved. Type a new one to replace it" : ""}" ${s.key.saved ? "" : "required"} />` : ""}
+          ${s.asksHost || s.key ? html`<div class="actions"><button class="${s.ready ? "" : "primary"}" aria-label="Save ${s.asksHost ? s.service : s.host}">Save</button></div>` : ""}
+        </form>`;
+      })}</section>
+      <section class="card"><h2>Latest requests</h2>
+      <p class="muted">Kept for ${keepCallDays} days. What was sent isn't kept, since it could be about someone.</p>
+      ${
+        calls.length
+          ? html`<div class="table-wrap"><table><thead><tr><th>When</th><th>Address</th><th>Result</th></tr></thead><tbody>${calls.map(
+              (x) =>
+                html`<tr><td>${when(x.at)}</td><td>${x.method} ${x.host}</td><td>${x.problem ?? (x.status === null ? "No answer yet" : `${x.status >= 200 && x.status < 300 ? "Worked" : x.status === 401 || x.status === 403 ? "Refused. Check the key" : "Didn't work"} (${x.status})`)}</td></tr>`,
+            )}</tbody></table></div>`
+          : html`<p>None yet.</p>`
+      }</section>`;
+  };
+
   // What the owner can change about a plugin without touching its code (D-103).
   const pluginSettingsPage = (
     c: Context,
     name: string,
-    { sent, problems = [] }: { sent?: Record<string, unknown>; problems?: string[] } = {},
+    {
+      sent,
+      problems = [],
+      service,
+    }: {
+      sent?: Record<string, unknown>;
+      problems?: string[];
+      service?: { service: string; text: string };
+    } = {},
   ) => {
     // Asks the broker first: only people who manage plugins see this.
     broker.pluginVersions(me());
@@ -3332,24 +3397,29 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     const declared = plugin.info.settings;
     const saved = broker.pluginSettings(name);
     const label = pluginLabel(name);
-    const done = problems.length ? undefined : c.req.query("done");
+    const done = problems.length || service ? undefined : c.req.query("done");
     const action = `/admin/plugins/${name}/settings`;
     return page(
       c,
       `${label} settings`,
       html`<p><a href="/admin/plugins">← Plugins</a></p>
         <div class="page-head"><div><h1>${label} settings</h1><p class="lede">Changes show on your site as soon as you save.</p></div></div>
-        ${done ? html`<section class="card theme-updated" role="status"><h2>${done === "original" ? "Back to the original settings" : "Settings saved"}</h2>${pluginPlace(name) || html`<p>Your site uses them now.</p>`}</section>` : ""}
+        ${done ? html`<section class="card theme-updated" role="status"><h2>${done === "original" ? "Back to the original settings" : done === "service" ? "Saved" : "Settings saved"}</h2>${done === "service" ? html`<p>${missingServices(name).length ? `It still needs ${missingServices(name)[0]}.` : `${label} has what it needs to contact its services.`}</p>` : pluginPlace(name) || html`<p>Your site uses them now.</p>`}</section>` : ""}
         ${problems.length ? html`<section class="card error" role="alert"><h2>Nothing is saved yet</h2><ul>${problems.map((x) => html`<li>${x}</li>`)}</ul></section>` : ""}
-        <section class="card"><form method="post" action="${action}">${hidden(c)}
+        ${
+          hasSettings(name)
+            ? html`<section class="card"><form method="post" action="${action}">${hidden(c)}
           ${settingsPicker(declared, sent ?? saved)}
-          <div class="actions"><button class="primary">Save settings</button><a class="button" href="/admin/plugins">Cancel</a></div></form></section>
+          <div class="actions"><button class="primary">Save settings</button><a class="button" href="/admin/plugins">Cancel</a></div></form></section>`
+            : ""
+        }
+        ${servicesCards(c, name, service)}
         ${
           Object.keys(saved).length
             ? html`<form method="post" action="${action}" data-confirm="Put every setting of ${label} back to how it came? What you typed here is lost." data-confirm-action="Use the original settings">${hidden(c)}<input type="hidden" name="reset" value="1" /><button class="quiet">Use the original settings</button></form>`
             : ""
         }`,
-      problems.length ? 400 : 200,
+      problems.length || service ? 400 : 200,
     );
   };
   const hasSettings = (name: string) =>
@@ -3357,7 +3427,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     Object.keys(options.plugins?.status(name).plugin.info.settings ?? {}).length > 0;
   app.get("/admin/plugins/:name/settings", (c) => {
     const name = c.req.param("name");
-    if (!hasSettings(name)) return c.notFound();
+    if (!hasSettings(name) && !hasServices(name)) return c.notFound();
     try {
       return pluginSettingsPage(c, name);
     } catch (err) {
@@ -3381,6 +3451,22 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       `/admin/plugins/${name}/settings?done=${reset ? "original" : "settings"}`,
       303,
     );
+  });
+
+  app.post("/admin/plugins/:name/services/:service", (c) => {
+    const { name, service } = c.req.param();
+    if (!options.plugins || !hasServices(name)) return c.notFound();
+    const body = formData(c);
+    try {
+      const [text] = options.plugins.saveService(me(), name, service, {
+        host: String(body.host ?? ""),
+        key: String(body.key ?? ""),
+      });
+      if (text) return pluginSettingsPage(c, name, { service: { service, text } });
+    } catch (err) {
+      return fail(c, err);
+    }
+    return c.redirect(`/admin/plugins/${name}/settings?done=service`, 303);
   });
 
   app.post("/admin/plugins/:name/problems", (c) => {
@@ -4715,6 +4801,16 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     return c.redirect("/admin/updates", 303);
   });
 
+  /** Plugins that are on and the addresses they can contact, for the privacy page. */
+  const contacts = () =>
+    can(me(), "principals:manage") && options.plugins?.reachesOut
+      ? options.plugins.active().flatMap(({ info }) => {
+          const hosts = (options.plugins?.services(me(), info.name) ?? []).flatMap(
+            (s) => s.host ?? [],
+          );
+          return hosts.length ? [{ plugin: pluginLabel(info.name), hosts }] : [];
+        })
+      : [];
   app.get("/admin/privacy", (c) => {
     const kept = (text: string) =>
       text
@@ -4742,6 +4838,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         <section class="card">
           <h2>Visitors</h2>
           <p>ContentFlurry sets no cookies for visitors, has no tracking, and loads nothing from other companies by itself. Plugins, and videos or other embeds you add to a page, can change that.</p>
+          ${contacts().length ? html`<p>These plugins send things to other companies. If it's about your visitors, say so in your privacy notice:</p><ul>${contacts().map((x) => html`<li><strong>${x.plugin}</strong>: ${x.hosts.join(", ")}</li>`)}</ul>` : ""}
           ${
             canStartNotice()
               ? html`<p>Most privacy laws ask you to tell visitors what you keep. This starts a draft page that matches your site. Fill in the parts in [square brackets], check it fits the laws where you are, then publish it.</p>
