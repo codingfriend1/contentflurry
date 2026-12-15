@@ -323,10 +323,9 @@ function renderNode(node: PMNode, key: number, state: RenderState): ComponentChi
       );
     }
     case "legacyHtml":
-      // Core sanitizes legacy HTML before it reaches the sandbox and sets `sanitizedHtml`.
-      return typeof a.sanitizedHtml === "string" ? (
-        <div key={key} class="legacy-html" dangerouslySetInnerHTML={{ __html: a.sanitizedHtml }} />
-      ) : null;
+      // Not drawn until core has a sanitizer. Whatever a saved document claims about its own HTML
+      // can't be trusted, because whoever wrote the document wrote that too.
+      return null;
     default:
       return kids.length ? <div key={key}>{kids}</div> : null;
   }

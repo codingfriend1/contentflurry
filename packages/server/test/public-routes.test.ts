@@ -26,6 +26,25 @@ async function site(dir = fixture) {
 }
 
 describe("public-site basics", () => {
+  it("never draws raw HTML that came with a document", async () => {
+    const { app, broker } = await site();
+    const doc = broker.createDraft(owner, "post", {
+      title: "Raw",
+      slug: "raw",
+      body: {
+        type: "doc",
+        content: [
+          { type: "legacyHtml", attrs: { html: "<b>one</b>", sanitizedHtml: "<form>two</form>" } },
+          { type: "paragraph", content: [{ type: "text", text: "Still here" }] },
+        ],
+      },
+    });
+    broker.publish(owner, doc.id);
+    const page = await (await app.request("http://localhost/blog/raw")).text();
+    expect(page).toContain("Still here");
+    expect(page).not.toMatch(/<b>one|<form>two/);
+  });
+
   it("adds canonical, Open Graph and JSON-LD tags with the site's address", async () => {
     const { app, renderer } = await site();
     const page = await (await app.request("http://localhost/blog/grace")).text();
