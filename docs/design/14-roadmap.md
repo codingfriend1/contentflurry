@@ -26,7 +26,7 @@ Work went in slices through the milestones (D-016), so most are partly done. Eac
 | M9 Trust and control | Done | D-053 to D-061 | — |
 | M10 Privacy by default | Done | D-062 to D-066 | — |
 
-Next: making it safe for a real site. Old HTML blocks are done (D-089); so are locked backups kept off the server (D-093); so is updating a theme from the admin (D-097); so are hearing about new versions of ContentFlurry (D-098) and installing them from the admin (D-099). Browser and accessibility tests run on every pull request (D-100). Next: plugin updates from the admin. Version 0.4.0 on npm has everything up to D-099.
+Next: making it safe for a real site. Old HTML blocks are done (D-089); so are locked backups kept off the server (D-093); so is updating a theme from the admin (D-097); so are hearing about new versions of ContentFlurry (D-098) and installing them from the admin (D-099). Browser and accessibility tests run on every pull request (D-100). Next: plugin updates from the admin. Version 0.4.1 has everything built so far.
 
 ## Milestones
 
