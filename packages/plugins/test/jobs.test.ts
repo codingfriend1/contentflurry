@@ -74,7 +74,7 @@ describe("what a plugin may ask for", () => {
        schedules: { a: { every: "day", at: "08:00", run: "run" }, b: { every: "day", at: "20:00", run: "run" } },
        handlers: { run: () => {} }`,
     );
-    expect(info.permissions.map(describePermission)).toEqual([
+    expect(info.permissions.map((p) => describePermission(p))).toEqual([
       "Do something when your posts go live",
       "Do something when an image is added",
       "Run by itself every day",
@@ -186,6 +186,107 @@ describe("reacting to what happens", () => {
     }
     expect(broker.takePluginJob(["notes"])).toBeNull();
     expect(broker.pluginProblems(owner)).toHaveLength(1);
+  });
+});
+
+describe("telling other plugins", () => {
+  const shop = (
+    data = `{ email: "the buyer's email", total: "what they paid" }`,
+    send = `"order-paid", { email: "a@b.example", total: 25 }`,
+  ) =>
+    load(
+      "shop",
+      `sends: { "order-paid": { when: "an order is paid", data: ${data} } },
+       handlers: { pay: (_, ctx) => { ctx.send(${send}); } }`,
+    );
+  const receipts = (name = "receipts") =>
+    load(
+      name,
+      `on: { "shop:order-paid": "note" },
+       handlers: { note: (e, ctx) => { ctx.create("${name}_note", { text: e.event + " " + e.data.email + " " + e.data.total }); } }`,
+    );
+
+  it("reaches every plugin that listens, with what was declared, in words the owner read", async () => {
+    const { host, work, notes } = await site(
+      await shop(),
+      await receipts(),
+      await receipts("stock"),
+    );
+    expect(host.status("shop").asks).toEqual([
+      "Tell your other plugins when an order is paid, with the buyer's email and what they paid",
+    ]);
+    expect(host.status("receipts").asks).toEqual([
+      "Hear from the shop plugin when an order is paid, with the buyer's email and what they paid",
+    ]);
+    await host.call("shop", "pay", null);
+    expect(await work()).toBe(2);
+    expect(notes("receipts")).toEqual(["shop:order-paid a@b.example 25"]);
+    expect(notes("stock")).toHaveLength(1);
+    host.remove("shop");
+    expect(host.status("receipts").asks[0]).toMatch(/isn't on your site/);
+  });
+
+  it("works when nobody listens, and refuses what wasn't declared", async () => {
+    const quiet = await site(await shop());
+    await quiet.host.call("shop", "pay", null);
+    expect(await quiet.work()).toBe(0);
+    const more = await site(await shop(`{ total: "what they paid" }`));
+    await expect(more.host.call("shop", "pay", null)).rejects.toThrow(/"email" isn't in what/);
+    const other = await site(await shop("{}", `"order-lost"`));
+    await expect(other.host.call("shop", "pay", null)).rejects.toThrow(/"order-lost" isn't in/);
+  });
+
+  it("asks again when a plugin starts to share more", async () => {
+    const { broker, host } = await site(
+      await shop(`{ total: "what they paid" }`, `"order-paid", { total: 1 }`),
+    );
+    expect(host.isActive("shop")).toBe(true);
+    host.replace(await shop());
+    expect(host.isActive("shop")).toBe(false);
+    broker.approvePlugin(owner, "shop", host.status("shop").plugin.info.permissions);
+    expect(host.isActive("shop")).toBe(true);
+  });
+
+  it("can't send for another plugin, hear itself, or flood the site", async () => {
+    const { broker, host } = await site(
+      await load(
+        "noisy",
+        `sends: { hi: { when: "it says hi" } },
+         handlers: { run: (_, ctx) => { for (let i = 0; i < 30; i++) ctx.send("hi"); } }`,
+      ),
+    );
+    await expect(host.call("noisy", "run", null)).rejects.toThrow(/20 events at most/);
+    expect(() => broker.pluginSays(owner, "order-paid", {})).toThrow();
+    await expect(
+      load("probe", `on: { "probe:hi": "run" }, handlers: { run: () => {} }`),
+    ).rejects.toThrow(/its own events/);
+  });
+
+  it("isn't confused by data that looks like content, and stops a loop", async () => {
+    const pong = (me: string, other: string) =>
+      load(
+        me,
+        `sends: { hit: { when: "it hits", data: { type: "a word", id: "a number" } } }, on: { "${other}:hit": "back" },
+         handlers: { back: (_, ctx) => { ctx.send("hit", { type: "post", id: "1" }); } }`,
+      );
+    const { broker, host, work } = await site(
+      await pong("ping", "pong"),
+      await pong("pong", "ping"),
+    );
+    await host.call("ping", "back", null);
+    expect(await work()).toBe(5);
+    expect(broker.pluginProblems(owner)[0]?.problem).toMatch(/setting each other off/);
+  });
+
+  it("can be tested by the plugin's own tests", async () => {
+    const dir = folder(
+      "relay",
+      `on: { "shop:order-paid": "pass" }, sends: { passed: { when: "it passes one on", data: { email: "the email" } } },
+       handlers: { pass: (e, ctx) => { ctx.send("passed", { email: e.data.email }); } }`,
+    );
+    const plugin = await testPlugin(dir);
+    await plugin.happen("shop:order-paid", { email: "a@b.example" });
+    expect(plugin.sent()).toEqual([{ event: "passed", data: { email: "a@b.example" } }]);
   });
 });
 

@@ -70,6 +70,7 @@ export default definePlugin({
 - **`fragments`**: pieces of page for a theme slot, like `footer`. Build them with `el(...)`; the site turns them into safe HTML. Themes place slots with `<Slot name="footer" />`. The handler gets the page's address as `path`, so it can show on some pages only.
 - **`routes`**: form handlers, served at `POST /_p/<plugin>/<route>`. The site checks that the form came from itself and limits how often it's sent.
 - **`on`**: things on the site the plugin reacts to. See [below](#react-to-what-happens).
+- **`sends`**: what it tells other plugins. See [below](#work-with-other-plugins).
 - **`schedules`**: handlers that run by themselves, such as every morning. See [below](#run-on-a-schedule).
 - **`permissions`**: anything beyond its own types, like `content:read:post`. The full list is in [the design document](https://github.com/codingfriend1/contentflurry/blob/main/docs/design/06-plugins.md#permission-vocabulary), which marks what works today.
 
@@ -141,6 +142,52 @@ Use a type such as `post` or `page`, or `*` for all of them.
 - **It runs a few seconds later.** A plugin can't stop or change what happened, so a broken one never keeps anyone from publishing.
 - **It doesn't hear about its own changes.** When plugins set each other off, the chain stops after five steps.
 
+## Work with other plugins
+
+A plugin can announce its own events, and others can react to them. Say what each event has in `sends`, then call `ctx.send`:
+
+```ts
+export default definePlugin({
+  name: "shop",
+  // …
+  sends: {
+    "order-paid": {
+      when: "an order is paid",
+      data: { email: "the buyer's email address", total: "what they paid" },
+    },
+  },
+  handlers: {
+    paid: ({ form }: RouteRequest, ctx) => {
+      ctx.send("order-paid", { email: form.email, total: 25 });
+      return { message: "Thank you!" };
+    },
+  },
+});
+```
+
+Another plugin hears it under your plugin's name:
+
+```ts
+import { definePlugin, type PluginEvent } from "@contentflurry/plugin-sdk";
+
+export default definePlugin({
+  name: "receipts",
+  // …
+  on: { "shop:order-paid": "receipt" },
+  handlers: {
+    receipt: ({ data }: PluginEvent<{ email: string; total: number }>, ctx) => {
+      ctx.log(`Paid: ${data.total}`);
+    },
+  },
+});
+```
+
+- **The owner approves both sides**, in your words: "Tell your other plugins when an order is paid, with the buyer's email address and what they paid".
+- **You can only send what `sends` lists.** Adding something to it asks the owner again.
+- **Nobody has to be listening.** Your plugin carries on either way, and isn't told who hears it. If the other plugin isn't on the site, yours hears nothing.
+- **Check what you receive**, the same as a form. A visitor may have typed it.
+- A handler can send 20 events at most, of 10,000 characters each.
+
 ## Run on a schedule
 
 ```ts
@@ -184,6 +231,7 @@ test("keeps a message", async () => {
 - **`call(handler, input)`**: calls any handler.
 - **`add(type, data)`**: puts a published item on the site, such as a post, for the plugin to find.
 - **`happen(event, item)`**: tells the plugin something happened. `add` returns the item to pass on: `plugin.happen("content.published:post", plugin.add("post", { title: "Hi" }))`.
+- **`sent()`**: what the plugin told other plugins.
 - **`run(schedule)`**: runs one of its schedules now.
 - **`stored(type)`**: what the plugin stored.
 - **`emails()`**: what it sent the owner.

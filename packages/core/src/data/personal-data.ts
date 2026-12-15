@@ -81,6 +81,12 @@ export const personalData: readonly PersonalData[] = [
     columns: ["mail_waiting.subject", "mail_waiting.text"],
   },
   {
+    what: "What plugins tell each other, such as who placed an order, and why one couldn't finish something",
+    why: "So one plugin can do something about it, such as send a receipt, even if its first try fails.",
+    kept: "Until it's done, usually within seconds. If the plugin gives up, until you dismiss it, and at most {jobDays} days",
+    columns: ["plugin_jobs.data", "plugin_jobs.problem"],
+  },
+  {
     what: "The storage account for backups kept off the server, and the file names of images already there",
     why: "So the site can send its backups. The account's secret is locked, and never shown again. Backups are locked before they leave, and only the owner's recovery key opens them.",
     kept: "Until backups off the server are turned off. Backups in the storage are kept like the site's own: 7 days, then one a week for 4 weeks",
@@ -292,7 +298,14 @@ export const notPersonal: readonly string[] = [
   "imports.*",
   "plugins.*",
   "plugin_settings.*",
-  "plugin_jobs.*",
+  "plugin_jobs.id",
+  "plugin_jobs.plugin",
+  "plugin_jobs.kind",
+  "plugin_jobs.name",
+  "plugin_jobs.at",
+  "plugin_jobs.depth",
+  "plugin_jobs.attempts",
+  "plugin_jobs.next_at",
   "plugin_schedules.*",
   // What anyone can read on npm, the publisher's name there included.
   "npm_plugins.*",

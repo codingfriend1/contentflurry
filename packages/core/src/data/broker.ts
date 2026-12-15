@@ -12,7 +12,7 @@ import { ContentFlurryError, isContentFlurryError } from "../errors/content-flur
 import type { DatabaseSync } from "./database.ts";
 import { endKeys, keysMadeBy, purgeDocuments, scrubPerson } from "./erase.ts";
 import { isTimeZone } from "../content/time-zones.ts";
-import { jobRetries, keepJobDays, maxChain, nextRun, type PluginEventName, type PluginJob, type PluginProblem, type PluginSchedule, pluginEvents } from "./plugin-jobs.ts";
+import { jobRetries, keepJobDays, maxChain, nextRun, type PluginJob, type PluginProblem, type PluginSchedule, pluginEvents } from "./plugin-jobs.ts";
 import {
   type BackupInfo,
   type BackupReason,
@@ -4056,11 +4056,11 @@ export class Broker {
 
   // ---------- what plugins do by themselves (D-109) ----------
 
-  private pluginsHearing: (event: PluginEventName, type: string | null) => string[] = () => [];
+  private pluginsHearing: (event: string, type: string | null) => string[] = () => [];
   private cause: { plugin: string; depth: number } | null = null;
 
   /** The plugin host says which plugins are on and approved to hear about something. */
-  setPluginsHearing(hearing: (event: PluginEventName, type: string | null) => string[]): void {
+  setPluginsHearing(hearing: (event: string, type: string | null) => string[]): void {
     this.pluginsHearing = hearing;
   }
 
@@ -4077,9 +4077,18 @@ export class Broker {
 
   /** Inside the transaction that makes the change, like `notify`. A plugin isn't told of its own changes. */
   private tellPlugins(event: string, type: string | null, data: Record<string, unknown>): void {
-    if (!Object.hasOwn(pluginEvents, event)) return;
+    if (Object.hasOwn(pluginEvents, event)) this.tellHearing(event, type, data);
+  }
+
+  /** A plugin tells the others something. Its name goes in front, so none can speak for another. */
+  pluginSays(p: Principal, event: string, data: Record<string, unknown>): void {
+    if (p.kind !== "plugin") throw new ContentFlurryError("CF-AUTH001", { principal: p.name, action: "send a plugin's event", permission: "to be a plugin" });
+    this.tx(() => this.tellHearing(`${p.name}:${event}`, null, data));
+  }
+
+  private tellHearing(event: string, type: string | null, data: Record<string, unknown>): void {
     const depth = this.cause ? this.cause.depth + 1 : 0;
-    for (const plugin of this.pluginsHearing(event as PluginEventName, type)) {
+    for (const plugin of this.pluginsHearing(event, type)) {
       if (plugin === this.cause?.plugin) continue;
       const looping = depth > maxChain;
       this.queueJob({ plugin, kind: "event", name: event, data, depth }, looping ? "Plugins kept setting each other off, so your site stopped them" : null);

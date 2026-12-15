@@ -17,21 +17,39 @@ const things = (target: string) =>
 const eventAsk = (event: string) => `event:${event}`;
 const scheduleAsk = (s: PluginSchedule) => `schedule:${s.every}`;
 
+/** What a plugin tells other plugins: when, and what's in it, in words for the owner. */
+export interface SentEvent {
+  when: string;
+  data: Record<string, string>;
+}
+// The words are part of what's approved, so a plugin that starts to share more has to ask again.
+const sendAsk = (name: string, { when, data }: SentEvent) =>
+  `send:${name}:${JSON.stringify([when, ...Object.values(data)])}`;
+
+const list = new Intl.ListFormat("en", { type: "conjunction" });
+const including = (data: readonly string[]) => (data.length ? `, with ${list.format(data)}` : "");
+
 export function asksOf(info: {
   on: Record<string, string>;
+  sends: Record<string, SentEvent>;
   schedules: Record<string, PluginSchedule>;
 }): Permission[] {
   return [
     ...Object.keys(info.on).map(eventAsk),
+    ...Object.entries(info.sends).map(([name, sent]) => sendAsk(name, sent)),
     ...new Set(Object.values(info.schedules).map(scheduleAsk)),
   ];
 }
 
 /** Whether something approved is one of those, and so gives no right to read or change anything. */
-export const isAsk = (p: Permission): boolean => /^(event|schedule):/.test(p);
+export const isAsk = (p: Permission): boolean => /^(event|schedule|send):/.test(p);
+
+/** Another plugin's event, such as `shop:order-paid`. The site's own have a dot in their first part. */
+const pluginEvent = /^(?!media:)[a-z][a-z0-9-]{0,39}:[a-z][a-z0-9-]{0,39}$/;
 
 /** What's wrong with an event a plugin wants to hear about, or null. */
 export function eventProblem(name: string): string | null {
+  if (pluginEvent.test(name)) return null;
   const [event = "", type, ...more] = name.split(":");
   const known = Object.hasOwn(pluginEvents, event)
     ? pluginEvents[event as keyof typeof pluginEvents]
@@ -39,15 +57,32 @@ export function eventProblem(name: string): string | null {
   if (!known)
     return `there is no event called "${event}". Use ${Object.entries(pluginEvents)
       .map(([n, e]) => `"${n}${e.typed ? ":post" : ""}"`)
-      .join(", ")}`;
+      .join(", ")}, or one from another plugin, such as "shop:order-paid"`;
   if (known.typed && (!type || more.length || !/^([a-z][a-z0-9_]*|\*)$/.test(type)))
     return `"${name}" has to say for which content: "${event}:post", or "${event}:*" for all of it`;
   if (!known.typed && type !== undefined) return `"${name}" is just "${event}"`;
   return null;
 }
 
-/** The plain-language line the owner reads before approving a plugin. */
-export function describePermission(p: Permission): string {
+/**
+ * The plain-language line the owner reads before approving a plugin. `sentBy` finds what another
+ * plugin on the site says about an event it sends.
+ */
+export function describePermission(
+  p: Permission,
+  sentBy: (plugin: string, event: string) => SentEvent | undefined = () => undefined,
+): string {
+  if (p.startsWith("send:")) {
+    const [when, ...data] = JSON.parse(p.slice(p.indexOf(":", 5) + 1)) as [string, ...string[]];
+    return `Tell your other plugins when ${when}${including(data)}`;
+  }
+  if (p.startsWith("event:") && pluginEvent.test(p.slice(6))) {
+    const [plugin = "", event = ""] = p.slice(6).split(":");
+    const sent = sentBy(plugin, event);
+    return sent
+      ? `Hear from the ${plugin} plugin when ${sent.when}${including(Object.values(sent.data))}`
+      : `Hear about “${event}” from a plugin called ${plugin}, which isn't on your site or doesn't send it`;
+  }
   const [area, action, target = "*"] = p.split(":");
   if (area === "content") {
     switch (action) {

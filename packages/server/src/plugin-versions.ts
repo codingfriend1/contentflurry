@@ -15,7 +15,6 @@ import {
   type ThemeRelease,
 } from "@contentflurry/core";
 import {
-  describePermission,
   isPluginSource,
   type LoadedPlugin,
   loadPluginFiles,
@@ -156,7 +155,7 @@ export class SitePlugins {
             ...entry,
             version: info.version,
             permissions: info.permissions,
-            asks: info.permissions.map(describePermission),
+            asks: info.permissions.map((x) => this.host.describe(x)),
             types: Object.keys(info.types),
           };
         }),
@@ -271,7 +270,7 @@ export class SitePlugins {
       name: info.name,
       description: info.description,
       permissions: info.permissions,
-      asks: info.permissions.map(describePermission),
+      asks: info.permissions.map((x) => this.host.describe(x)),
       types: Object.keys(info.types),
       problem: this.host.has(info.name)
         ? `your site already has a plugin called “${info.name}”`
@@ -431,7 +430,7 @@ export class SitePlugins {
     const { approved } = this.broker.pluginState(name);
     return loaded.info.permissions
       .filter((x) => !approved.includes(x))
-      .map((permission) => ({ permission, asks: describePermission(permission) }));
+      .map((permission) => ({ permission, asks: this.host.describe(permission) }));
   }
 
   /**

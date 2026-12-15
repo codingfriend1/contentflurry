@@ -35,6 +35,11 @@ export interface PluginContext<S = Record<string, SettingValue>> {
   publish(id: string): PluginDoc;
   /** Needs `email:send`. Goes to the site owner only. */
   emailOwner(subject: string, text: string): void;
+  /**
+   * Tell other plugins something, such as `ctx.send("order-paid", { email })`. It has to be in your
+   * `sends`. Nobody has to be listening, and you don't find out who is.
+   */
+  send(event: string, data?: Record<string, unknown>): void;
   log(message: string): void;
 }
 
@@ -114,6 +119,11 @@ export interface PluginManifest<S extends Settings = Settings> {
    * Use `:*` for every kind of content. Handlers get `SiteEvent`. The owner approves each one.
    */
   on?: Partial<Record<EventName, string>>;
+  /**
+   * What the plugin tells other plugins with `ctx.send`. They hear it as `<your plugin>:<event>`.
+   * The owner reads `when` and the words for each piece of data, and approves them.
+   */
+  sends?: Record<string, SentEvent>;
   /** Handlers that run by themselves, e.g. `{ digest: { every: "day", at: "08:00", run: "sendDigest" } }`. They get `ScheduledRun`. */
   schedules?: Record<string, Schedule>;
   handlers: Record<string, Handler<SettingValues<S>>>;
@@ -121,7 +131,26 @@ export interface PluginManifest<S extends Settings = Settings> {
 
 type ContentEvent =
   "content.published" | "content.updated" | "content.unpublished" | "content.trashed";
-export type EventName = `${ContentEvent}:${string}` | "media.added";
+/** The site's own, or another plugin's, such as `shop:order-paid`. */
+export type EventName = `${ContentEvent}:${string}` | "media.added" | `${string}:${string}`;
+
+export interface SentEvent {
+  /** Finishes the sentence "Tell your other plugins when …", e.g. `an order is paid`. */
+  when: string;
+  /** Each piece of data, in words for the owner, e.g. `{ email: "the buyer's email address" }`. */
+  data?: Record<string, string>;
+}
+
+/** What a handler receives for an event from another plugin. */
+export interface PluginEvent<D = Record<string, unknown>> {
+  /** The same each time this event is tried again after a failure. */
+  id: string;
+  /** Such as `shop:order-paid`. */
+  event: string;
+  at: string;
+  /** What the other plugin sent. It may come from a visitor, so check it. */
+  data: D;
+}
 
 /** When a handler runs. Times are 24-hour, by the clock of the site's own time zone. */
 export type Schedule = { run: string } & (

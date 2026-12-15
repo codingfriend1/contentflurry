@@ -186,7 +186,7 @@ export async function testPlugins(siteDir: string, name: string, out: Out): Prom
     try {
       const { info } = await loadPlugin(dir);
       version = info.version;
-      const asks = info.permissions.map(describePermission).join("; ");
+      const asks = info.permissions.map((p) => describePermission(p)).join("; ");
       out(
         `[${t("checkPassed")}] ${t("pluginLoads", { name: info.name, version: info.version, asks: asks || t("pluginAsksNothing") })}`,
       );
