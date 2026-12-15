@@ -99,13 +99,50 @@ describe("custom roles", () => {
   });
 
   it("offers only people whose role opens shared items, and ignores anyone else", () => {
-    const ed = person("author", "Ann");
+    const own = broker.saveRole(owner, {
+      name: "Own posts only",
+      permissions: ["content:readDrafts:post.own", "content:write:post.own"],
+    });
+    const ed = person(own, "Ann");
     const post = broker.createDraft(owner, "post", { title: "A", slug: "a" });
     expect(broker.sharing(owner, { id: post.id })).toEqual([]);
     broker.share(owner, post.id, [ed.id]);
     expect(() => broker.get(ed, post.id, { draft: true })).toThrow(denied);
     const claude: Principal = { id: "agent:claude", kind: "agent", name: "Claude" };
     expect(() => broker.share(claude, post.id, [])).toThrow(denied);
+  });
+
+  it("opens shared items to authors and contributors, but not for deleting", () => {
+    const ann = person("author", "Ann");
+    const con = person("contributor", "Con");
+    const doc = broker.createDraft(owner, "post", { title: "Joint", slug: "joint" });
+    const edit = (p: Principal, title: string) =>
+      broker.updateDraft(
+        p,
+        doc.id,
+        { title },
+        { baseVersionId: broker.get(owner, doc.id, { draft: true }).versionId },
+      );
+    for (const p of [ann, con]) {
+      expect(() => broker.get(p, doc.id, { draft: true })).toThrow();
+      expect(() => edit(p, "No")).toThrow();
+    }
+    const options = broker.sharing(owner, { id: doc.id }) ?? [];
+    expect(options.find((o) => o.id === ann.id)?.can).toEqual(["readDrafts", "write", "publish"]);
+    expect(options.find((o) => o.id === con.id)?.can).toEqual(["readDrafts", "write"]);
+
+    broker.share(owner, doc.id, [ann.id, con.id]);
+    expect(edit(con, "From Con").data.title).toBe("From Con");
+    expect(() => broker.publish(con, doc.id)).toThrow();
+    expect(edit(ann, "From Ann").data.title).toBe("From Ann");
+    broker.publish(ann, doc.id);
+    for (const p of [ann, con]) {
+      expect(() => broker.trash(p, doc.id)).toThrow();
+      // It can't be passed on.
+      expect(broker.sharing(p, { id: doc.id })).toBeNull();
+    }
+    broker.share(owner, doc.id, []);
+    for (const p of [ann, con]) expect(() => edit(p, "Again")).toThrow();
   });
 
   it("gives an author their own list, live things to pick from, and no one else's drafts", () => {

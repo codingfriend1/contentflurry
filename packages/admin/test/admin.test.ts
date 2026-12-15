@@ -1090,6 +1090,26 @@ describe("privacy page", () => {
 });
 
 describe("sharing", () => {
+  it("opens items shared with an author or contributor, offering only what they can do", async () => {
+    const doc = broker.createDraft(ownerPrincipal, "post", { title: "Joint", slug: "joint" });
+    for (const role of ["author", "contributor"] as const) {
+      const invite = broker.createInvite(ownerPrincipal, { name: role, role });
+      const who = broker.acceptInvite(invite, { name: role });
+      const see = async (path: string) => {
+        const res = await app.request(path, { headers: { cookie: `cf_session=${who.session}` } });
+        return { status: res.status, text: await res.text() };
+      };
+      expect((await see("/admin/content/post")).text).not.toContain("Joint");
+      expect((await see(`/admin/edit/${doc.id}`)).status).toBe(403);
+      broker.share(ownerPrincipal, doc.id, [who.principal.id]);
+      expect((await see("/admin/content/post")).text).toContain("Joint");
+      const page = await see(`/admin/edit/${doc.id}`);
+      expect(page.status).toBe(200);
+      expect(page.text.includes("Save and publish now"), role).toBe(role === "author");
+      expect(page.text, role).not.toContain("/admin/trash/");
+    }
+  });
+
   it("lets a role open shared items, and the owner share one from its page", async () => {
     await post("/admin/roles/save", {
       name: "Helper",

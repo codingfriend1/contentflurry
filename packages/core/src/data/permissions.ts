@@ -46,21 +46,22 @@ const everyContent = [
   "media:write",
 ];
 
-// `:own` limits a permission to documents the principal created.
+// `:own` limits a permission to documents the principal created; `:shared` adds those someone
+// shared with them. Deleting stays with what they made, and a contributor still can't publish.
 export const rolePermissions: Record<Role, readonly Permission[]> = {
   owner: ["*"],
   admin: ["*"],
   editor: [...everyContent, "content:rawHtml", "redirects:write"],
   author: [
     "content:read:*",
-    "content:readDrafts:own",
-    "content:write:own",
-    "content:publish:own",
+    "content:readDrafts:shared",
+    "content:write:shared",
+    "content:publish:shared",
     "content:delete:own",
     "media:read",
     "media:write",
   ],
-  contributor: ["content:read:*", "content:readDrafts:own", "content:write:own", "media:read"],
+  contributor: ["content:read:*", "content:readDrafts:shared", "content:write:shared", "media:read"],
   viewer: ["content:read:*", "content:readDrafts:*", "media:read"],
 };
 
@@ -100,14 +101,18 @@ function matches(held: Permission, wanted: Permission): boolean {
 
 /**
  * Can `principal` do `area:action:target`? When the target is a content type and the
- * principal only holds the `:own` form, `isOwner` decides. A `.shared` form covers their own items
+ * principal only holds the `:own` form, `isOwner` decides. The `:shared` form covers their own items
  * and those someone shared with them, which `isShared` says.
  */
 export function can(principal: Principal, wanted: Permission, isOwner = false, isShared = false): boolean {
   if (principal.kind === "agent" && agentForbidden.test(wanted)) return false;
   const held = permissionsOf(principal);
   if (held.some((h) => matches(h, wanted))) return true;
-  if ((isOwner || isShared) && held.includes(`${wanted}.shared`)) return true;
+  // `content:write:shared` covers any type; `content:write:post.shared`, from a custom role, only posts.
+  const shared = wanted.replace(/:[^:]+$/, ":shared");
+  if (isOwner || isShared) {
+    if ((shared !== wanted && held.includes(shared)) || held.includes(`${wanted}.shared`)) return true;
+  }
   if (!isOwner) return false;
   const own = wanted.replace(/:[^:]+$/, ":own");
   // `content:write:own` covers their own documents of any type; `content:write:post.own`, from a
