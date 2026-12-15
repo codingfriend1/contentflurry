@@ -87,6 +87,16 @@ export async function runDoctor(
         fix: "Set CONTENTFLURRY_SECRET to a long random value before going live.",
       });
     }
+    // No program can tell from inside whether a host encrypts its disks, so the operator answers once.
+    const disk = env.CONTENTFLURRY_DISK_ENCRYPTED?.trim().toLowerCase();
+    if (production && disk !== "yes" && disk !== "no") {
+      checks.push({
+        name: "Disk encryption",
+        status: "warn",
+        detail: "Nobody has confirmed whether the disk holding the data folder is encrypted.",
+        fix: 'Check with your host (see "Encrypting the disk" in the hosting guide), then set CONTENTFLURRY_DISK_ENCRYPTED to yes or no.',
+      });
+    }
     const dataDir = resolve(siteDir, parsed.dataDir);
     mkdirSync(dataDir, { recursive: true });
     accessSync(dataDir, constants.W_OK);

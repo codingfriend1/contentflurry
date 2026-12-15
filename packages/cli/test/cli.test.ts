@@ -77,6 +77,17 @@ describe("checks before going live", () => {
     expect(output).toContain("CONTENTFLURRY_DATA_DIR is a relative path");
   });
 
+  it("asks about disk encryption until someone answers", async () => {
+    const doctor = (env: Record<string, string>) =>
+      run(["doctor", "--production", fixture("basic-site")], { ...good, ...env });
+    expect((await doctor({})).output).toContain("Disk encryption");
+    for (const answer of ["yes", "no"]) {
+      const { output } = await doctor({ CONTENTFLURRY_DISK_ENCRYPTED: answer });
+      expect(output).not.toContain("Disk encryption");
+      expect(output).not.toContain("CONTENTFLURRY_DISK_ENCRYPTED");
+    }
+  });
+
   it("prints a strong random secret", async () => {
     const { code, output } = await run(["secret"]);
     expect(code).toBe(0);
