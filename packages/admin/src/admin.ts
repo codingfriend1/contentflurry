@@ -11,6 +11,7 @@ import {
   type Doc,
   designCss,
   docToMarkdown,
+  type EraseChoice,
   isContentFlurryError,
   type Media,
   makeMediaSizes,
@@ -2214,6 +2215,11 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           <p class="muted" data-passkey-status role="status"></p>
         </section>
         <section class="card">
+          <h2>Your data</h2>
+          <p class="muted">Everything this site holds about you: your account, passkey names, sign-ins, activity, and what you've written and uploaded.</p>
+          <p>${button(c, "/admin/account/data", "Download your data")}</p>
+        </section>
+        <section class="card">
           <h2>Signed in</h2>
           <p>${button(c, `/admin/people/${encodeURIComponent(me().id)}/signout`, "Sign out everywhere")}</p>
         </section>`,
@@ -2472,6 +2478,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   function peoplePage(c: Context, fresh?: string) {
     try {
       const people = broker.people(me());
+      const former = broker.formerPeople(me());
       const isOwner = me().role === "owner";
       const custom = broker.customRoles(me());
       const roles = [
@@ -2538,6 +2545,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
                         ${self || p.role === "owner" ? "" : html`<form method="post" action="/admin/people/${p.id}/role">${hidden(c)}${roleSelect("role", p.role, true)} <button data-autosubmit-button>Change role</button></form>`}
                         ${self ? "" : button(c, `/admin/people/${p.id}/link`, "New sign-in link")}
                         ${p.sessions.length ? button(c, `/admin/people/${p.id}/signout`, "Sign out everywhere") : ""}
+                        ${button(c, `/admin/people/${p.id}/data`, self ? "Download your data" : "Download their data")}
                         ${self || p.role === "owner" ? "" : button(c, `/admin/people/${p.id}/remove`, "Remove", "danger", "Remove this person? They're signed out and can't sign in again. What they wrote stays.")}
                       </div>`
                   }
@@ -2545,7 +2553,22 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
               })}
             </ul>
             <p class="muted">People sign in with a passkey they add on their account page. If someone loses theirs, make sure it's really them, then send them a new sign-in link from here: they add a new passkey and can remove the lost one. A link works once.</p>
-          </section>`,
+          </section>
+          ${
+            former.length
+              ? html`<section class="card">
+                <h2>Removed</h2>
+                <p class="muted">They can't sign in, but their name is still on their work and in the activity log until you erase it.</p>
+                <ul class="list people">${former.map(
+                  (
+                    p,
+                  ) => html`<li><div><strong>${p.name}</strong><div class="muted">Removed ${when(p.removedAt)}</div></div>
+                    <div class="row-actions">${button(c, `/admin/people/${p.id}/data`, "Download their data")}
+                      <a class="button" href="/admin/people/${p.id}/erase">Erase their data</a></div></li>`,
+                )}</ul>
+              </section>`
+              : ""
+          }`,
       );
     } catch (err) {
       return fail(c, err);
@@ -2560,6 +2583,79 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         role: String(body.role) as Role,
       });
       return peoplePage(c, token);
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+
+  // Downloads are POSTs, so another site can't start one with a link.
+  const sendData = (c: Context, id: string) => {
+    try {
+      const data = broker.exportPerson(me(), id);
+      return c.body(`${JSON.stringify(data, null, 2)}\n`, 200, {
+        "Content-Type": "application/json; charset=utf-8",
+        "Content-Disposition": `attachment; filename="personal-data-${data.exportedAt.slice(0, 10)}.json"`,
+        "Cache-Control": "no-store",
+      });
+    } catch (err) {
+      return fail(c, err);
+    }
+  };
+  app.post("/admin/account/data", (c) => sendData(c, me().id));
+  app.post("/admin/people/:id/data", (c) => sendData(c, c.req.param("id")));
+
+  app.get("/admin/people/:id/erase", (c) => {
+    const id = c.req.param("id");
+    try {
+      const person = broker.formerPeople(me()).find((p) => p.id === id);
+      if (!person) return c.notFound();
+      const work = broker.personWork(me(), id);
+      const state = (d: (typeof work.documents)[number]) =>
+        d.trashed ? "In the trash" : d.live ? "Live" : "Draft";
+      return page(
+        c,
+        "Erase a person",
+        html`<p class="crumb"><a href="/admin/people">← People</a></p>
+          <h1>Erase ${person.name}</h1>
+          <form method="post" action="/admin/people/${id}/erase" class="card">
+            ${hidden(c)}
+            <p>Their name, passkeys, sign-ins and addresses are deleted. The activity log keeps what happened, under a name like “Former member 1”.</p>
+            <fieldset class="checks">
+              <legend>What happens to their work?</legend>
+              <label class="check"><input type="radio" name="choice" value="asked" required /> They asked for it to be deleted, and it's theirs to remove</label>
+              <label class="check"><input type="radio" name="choice" value="agreed" /> They're happy for it to stay</label>
+              <label class="check"><input type="radio" name="choice" value="rights" /> It stays, because the site holds the rights to it</label>
+            </fieldset>
+            ${
+              work.documents.length
+                ? html`<fieldset class="checks erase-items">
+                    <legend>Delete these</legend>
+                    <p class="muted">Untick anything that isn't theirs to remove.</p>
+                    ${work.documents.map((d) => html`<label class="check"><input type="checkbox" name="delete" value="${d.id}" checked /> <span>${d.title} <span class="muted">${label(d.type)}, ${state(d).toLowerCase()}</span></span></label>`)}
+                  </fieldset>`
+                : html`<p class="muted">They haven't written anything here.</p>`
+            }
+            ${work.images ? html`<p class="muted">They uploaded ${work.images} image${work.images === 1 ? "" : "s"}. With the first choice, the ones nothing else uses are deleted too.</p>` : ""}
+            <p class="muted"><strong>Not covered:</strong> their name where someone typed it into a page, such as a byline or author profile, and backups made before today. Edit those pages yourself. Old automatic backups are removed over about five weeks; delete ones you made by hand. Restoring an older backup erases them again.</p>
+            <label class="check"><input type="checkbox" name="confirm" value="yes" required /> I understand this can't be undone</label>
+            <p><button class="danger">Erase for good</button></p>
+          </form>`,
+      );
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+
+  app.post("/admin/people/:id/erase", (c) => {
+    const body = formData(c);
+    const id = c.req.param("id");
+    if (body.confirm !== "yes") return c.redirect(`/admin/people/${id}/erase`, 303);
+    try {
+      broker.erasePerson(me(), id, {
+        choice: String(body.choice) as EraseChoice,
+        deleteDocuments: [body.delete ?? []].flat().map(String),
+      });
+      return c.redirect("/admin/people?done=person-erased", 303);
     } catch (err) {
       return fail(c, err);
     }

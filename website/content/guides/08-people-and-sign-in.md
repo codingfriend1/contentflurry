@@ -31,6 +31,19 @@ Everyone with a role can read the published site. Managing people, plugins, them
 
 You can change someone's role, sign them out of every device, or remove them. What they wrote stays.
 
+## Downloading and erasing someone's data
+
+Anyone with an account can download everything the site holds about them from their account page. An owner or admin can do the same for someone else in **People**.
+
+After you remove someone, they're listed under **Removed** in People. **Erase their data** deletes their name, passkeys, sign-ins and addresses; the activity log keeps what happened under a name like "Former member 1". You choose what happens to their work:
+
+- **They asked for it to be deleted, and it's theirs to remove.** The items you leave ticked are deleted for good, with any images they uploaded that nothing else uses. If another page still links to one of them, you're asked to fix that first.
+- **They're happy for it to stay**, or **the site holds the rights to it.** It stays as it is.
+
+Your choice is recorded in the activity log. Erasing can't be undone, and Claude can never do it.
+
+Two things are left to you: their name where someone typed it into a page, such as a byline, and backups made by hand before the erase. Old automatic backups are removed over about five weeks. If you restore an older backup, people you erased are erased again.
+
 ## Lost passkey
 
 - **Someone else:** once you've checked it's really them, an owner or admin opens their entry in **People** and makes a new sign-in link. They add a new passkey and remove the lost one.

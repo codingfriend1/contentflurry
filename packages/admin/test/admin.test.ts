@@ -865,6 +865,33 @@ describe("roles page", () => {
   });
 });
 
+describe("a person's data", () => {
+  it("downloads it, and erases someone who was removed with a choice about their work", async () => {
+    const token = broker.createInvite(ownerPrincipal, { name: "Wren", role: "editor" });
+    const wren = broker.acceptInvite(token, { name: "Wren" }).principal;
+    const draft = broker.createDraft(wren, "post", { title: "Wren's post", slug: "wrens-post" });
+    broker.publish(wren, draft.id);
+    const file = await post(`/admin/people/${wren.id}/data`, {});
+    expect(file.headers.get("content-disposition")).toContain("attachment");
+    expect(JSON.parse(await file.text()).account.name).toBe("Wren");
+
+    await post(`/admin/people/${wren.id}/remove`, {});
+    const ask = await get(`/admin/people/${wren.id}/erase`);
+    expect(ask.text).toContain("What happens to their work?");
+    expect(ask.text).toContain(draft.id);
+    // Without the confirmation, nothing happens.
+    await post(`/admin/people/${wren.id}/erase`, { choice: "asked", delete: draft.id });
+    expect(broker.get(ownerPrincipal, draft.id).data.title).toBe("Wren's post");
+    await post(`/admin/people/${wren.id}/erase`, {
+      choice: "asked",
+      delete: draft.id,
+      confirm: "yes",
+    });
+    expect(() => broker.get(ownerPrincipal, draft.id)).toThrow();
+    expect((await get("/admin/people")).text).not.toContain("Wren");
+  });
+});
+
 describe("theme suggestions", () => {
   it("lists what the theme works best with, marking what the site already has", async () => {
     const shown = new Hono();

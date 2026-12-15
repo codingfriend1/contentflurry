@@ -215,6 +215,8 @@ form.inline { display:inline; }
 .history li { margin-bottom:.75rem; display:flex; flex-direction:column; gap:.25rem; }
 .warning { color:var(--warn); }
 fieldset { border:1px solid var(--line); border-radius:8px; }
+/* Which items to delete only matters once "they asked for it to be deleted" is chosen. */
+form:not(:has([name="choice"][value="asked"]:checked)) .erase-items { display:none; }
 :focus-visible { outline:3px solid var(--accent); outline-offset:2px; }
 .tabs { display:flex; flex-wrap:wrap; gap:.5rem 1rem; align-items:center; margin-bottom:1rem; }
 .tabs a[aria-current] { font-weight:700; }
