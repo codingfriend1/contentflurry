@@ -27,6 +27,8 @@ If the server is lost, the backups on it are lost too. Your site can send each b
 
    | | Cloudflare R2 | Backblaze B2 | Amazon S3 |
    | --- | --- | --- | --- |
+   | Make the bucket | [R2 Overview](https://dash.cloudflare.com/?to=/:account/r2/overview) | [Buckets](https://secure.backblaze.com/b2_buckets.htm) | [Create bucket](https://console.aws.amazon.com/s3/bucket/create) |
+   | Make the key | [R2 API Tokens](https://dash.cloudflare.com/?to=/:account/r2/api-tokens) | [Application Keys](https://secure.backblaze.com/app_keys.htm) | [IAM users](https://console.aws.amazon.com/iam/home#/users) |
    | Where it is | S3 API address, ending in `r2.cloudflarestorage.com` | Endpoint, shown with the bucket | AWS Region, shown with the bucket |
    | Key's ID | Access Key ID (32 characters) | keyID | Access key ID (starts with `AKIA`) |
    | Secret | Secret Access Key (64 characters) | applicationKey | Secret access key (40 characters) |

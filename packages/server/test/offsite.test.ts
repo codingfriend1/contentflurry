@@ -303,6 +303,13 @@ describe("backups off the server", () => {
       const form = await s.get(`/admin/backups/storage?with=${id}`);
       expect(form).toContain(words);
       expect(form).toContain(`name="provider" value="${id}"`);
+      // Every link goes to the company's own site, over https, and opens beside this page.
+      for (const [, href, rest] of form.matchAll(/<a href="(https?:[^"]+)"([^>]*)>/g)) {
+        expect(href).toMatch(
+          /^https:\/\/(dash\.cloudflare|secure\.backblaze|console\.aws\.amazon)\.com\//,
+        );
+        expect(rest).toContain('target="_blank"');
+      }
     }
     const [id, secret] = ["c".repeat(32), "d".repeat(64)];
     const save = (fields: Record<string, string>) =>
