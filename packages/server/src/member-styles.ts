@@ -66,6 +66,9 @@ details button{width:auto}
 /** The theme's own colors and fonts: only its variables, so its other styles can't upset a form. */
 export function memberCss(themeCss: string, chosen: string): string {
   const root = /:root\s*\{([^}]*)\}/.exec(themeCss)?.[1] ?? "";
-  const vars = [...root.matchAll(/--cf-(?:color|font)-[\w-]+\s*:\s*[^;{}]+;/g)].map((m) => m[0]);
+  const vars = [...root.matchAll(/--cf-(?:color|font)-[\w-]+\s*:\s*[^;{}]+;/g)]
+    .map((m) => m[0])
+    // A theme may come from a stranger: where people sign in, it can't load anything from elsewhere.
+    .filter((v) => !/url\(|image|src\(|\/\*|\\/i.test(v));
   return `${vars.length ? `:root{${vars.join("")}}\n` : ""}${chosen}${pageCss}`;
 }

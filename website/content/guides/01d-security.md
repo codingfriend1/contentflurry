@@ -36,6 +36,7 @@ One permission system covers people, Claude, plugins and the keys you give other
 ## On the web
 
 - A strict Content Security Policy on the admin: no inline scripts, and only scripts that come from your own site.
+- Your public pages refuse every script, whichever theme you use.
 - Form protection with signed tokens and same-site checks.
 - `nosniff`, a strict referrer policy, and no framing of the admin.
 - Rich text links only allow safe schemes (`http`, `https`, `mailto`, `tel`, relative).

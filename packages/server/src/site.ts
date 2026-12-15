@@ -82,9 +82,11 @@ const escapeAttr = (text: string) =>
   );
 
 // No third-party requests by default (invariant 10); themes can widen this later through their manifest.
+// No scripts at all: nothing we put on a page needs one, and a stranger's theme could otherwise load the
+// admin's own scripts around its markup, in the browser of someone who is signed in.
 export const publicHeaders: Record<string, string> = {
   "Content-Security-Policy":
-    "default-src 'self'; img-src 'self' https: data:; media-src 'self' https:; frame-src https:; object-src 'none'; base-uri 'self'; form-action 'self'",
+    "default-src 'self'; script-src 'none'; img-src 'self' https: data:; media-src 'self' https:; frame-src https:; object-src 'none'; base-uri 'self'; form-action 'self'",
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "strict-origin-when-cross-origin",
 };
@@ -312,6 +314,7 @@ export async function createSite(
     folder: themeDir(siteDir, config.theme),
     log,
     gallery: builtInThemes.map((t) => ({ ...t, folder: themeDir(siteDir, t.pkg) })),
+    ...(options.version ? { npm: options.askNpm ?? fetch } : {}),
   });
   const renderer = new Renderer({
     broker,
@@ -392,7 +395,10 @@ export async function createSite(
         version: options.version,
         log,
         ...(options.askNpm ? { fetch: options.askNpm } : {}),
-        also: () => pluginVersions.checkAllNpm(),
+        also: async () => {
+          await pluginVersions.checkAllNpm();
+          await themes.checkNpmDaily();
+        },
       })
     : undefined;
   const siteUrl = () => (publicUrl ?? `http://localhost:${env.port}`).replace(/\/+$/, "");

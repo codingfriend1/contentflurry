@@ -422,6 +422,22 @@ export function parseThemeId(json: string | undefined): string {
   }
 }
 
+/** What a theme calls itself and how it describes itself, from its theme.json. */
+export function parseThemeAbout(json: string | undefined): {
+  name: string | null;
+  description: string | null;
+} {
+  try {
+    const raw = JSON.parse(json ?? "") as { name?: unknown; description?: unknown } | null;
+    return {
+      name: shortText(raw?.name, 60) ?? null,
+      description: shortText(raw?.description, 300) ?? null,
+    };
+  } catch {
+    return { name: null, description: null };
+  }
+}
+
 /**
  * The settings saved for one theme. Each theme keeps its own under `themeSettings`, so switching
  * away and back restores them. Settings saved before that (one shared `options`) still apply until

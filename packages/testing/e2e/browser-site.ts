@@ -110,6 +110,7 @@ export async function browserSite(
 }
 
 export const npmPlugin = "contentflurry-plugin-opening-hours";
+export const npmTheme = "contentflurry-theme-harbor";
 
 /** A site with something on every admin page. */
 export async function fill({ site, owner }: BrowserSite): Promise<void> {
@@ -195,6 +196,28 @@ export default definePlugin({
       releases: [],
     },
   });
+  // A theme from npm the site used for a while, so it's one to switch to.
+  const files = site.themes.sources();
+  const json = JSON.parse(files["theme.json"] ?? "") as object;
+  broker.keepNpmTheme({
+    package: npmTheme,
+    version: "1.0.0",
+    files: {
+      ...files,
+      "theme.json": JSON.stringify({ ...json, id: "harbor", name: "Harbor", version: "1.0.0" }),
+    },
+    fonts: {},
+    about: {
+      publisher: "ada",
+      license: "MIT",
+      repository: "https://github.com/ada/harbor",
+      deprecated: null,
+      releases: [],
+      description: "Calm pages for small clubs.",
+    },
+  });
+  await site.themes.useFromNpm(owner, npmTheme, "1.0.0");
+  broker.useTheme(owner, null);
   broker.createDraft(site.plugins.principalOf("contact"), "contact_message", {
     email: "someone.with.a.rather.long.address@example.com",
     message: "Do you sell seeds?",

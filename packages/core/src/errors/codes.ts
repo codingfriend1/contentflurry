@@ -379,6 +379,26 @@ export const errorCodes = {
     message: "There's no newer version of the theme to update to.",
     fix: "Open the Theme page to see what your site uses now.",
   },
+  "CF-THM007": {
+    message: "“{name}” isn't the name of an npm package.",
+    fix: "Copy the name from the theme's page on npm, such as contentflurry-theme-harbor.",
+  },
+  "CF-THM008": {
+    message: "npm couldn't give us “{name}”: {reason}.",
+    fix: "Check the name, and that your server can open registry.npmjs.org, then try again. Nothing on your site changed.",
+  },
+  "CF-THM009": {
+    message: "“{name}” can't be used from npm: {reason}.",
+    fix: "Tell the people who make it, or choose another theme. Nothing on your site changed.",
+  },
+  "CF-THM010": {
+    message: "“{name}” isn't the version you were looking at any more.",
+    fix: "Open it again to see the newest version, then decide. Nothing on your site changed.",
+  },
+  "CF-THM011": {
+    message: "Your site uses “{name}” now, so it can't be removed.",
+    fix: "Switch to another theme first, then remove this one.",
+  },
   "CF-UPD001": {
     message:
       "This site's database was last used by a newer version of ContentFlurry, so this version can't open it safely.",

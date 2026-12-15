@@ -137,6 +137,36 @@ Write the theme so it still works without them: a site that hasn't added books s
 
 Themes run in a WebAssembly sandbox: no files, no network, no clock (use `ctx.now`), and a time and memory limit. Every read goes through the site, which is how pages are cached and updated when content changes. A theme can't reach anything a visitor shouldn't see.
 
+## Share it on npm
+
+Once your theme is on npm, anyone can try it on their site by its name.
+
+1. In `theme.json`, set these:
+   - **`id`**: a word of your theme's own, such as `harbor`, with only letters and digits. Owners' settings are kept under it, so never change it later. If you started from a copy of Editorial or Starter, replace theirs.
+   - **`name`** and **`description`**: what people see on the Design page.
+   - **`version`**: such as `1.0.0`.
+   - **`releases`**: what changed in each version, newest first. Owners read it before they update.
+2. Add a `package.json` next to it:
+
+   ```json
+   {
+     "name": "contentflurry-theme-harbor",
+     "version": "1.0.0",
+     "description": "Calm pages for small clubs.",
+     "keywords": ["contentflurry-theme"],
+     "license": "MIT",
+     "repository": "https://github.com/you/harbor"
+   }
+   ```
+
+   The `version` has to be the same in both files. Keep the keyword `contentflurry-theme`, so people find it.
+3. [Make an npm account](https://www.npmjs.com/signup) if you don't have one, and run `npm login`.
+4. In your theme's folder, run `npm publish`. Everything in the folder becomes public, so check that nothing private is in it. `npm publish --dry-run` lists the files without publishing.
+
+For a new version, raise both version numbers, add to `releases` and publish again. Each owner sees what's new and decides.
+
+A site takes only your `.tsx`, `.ts`, `.jsx` and `.js` files, `styles.css`, `theme.json`, and the `.woff2` files in `fonts/`, with `index.tsx` at the top. It never installs other packages, so a theme can import only its own files and the theme SDK. It can have 200 of those files, 1 MB in all, and 12 fonts of up to 512 KB each. In `styles.css`, write a font's address as `/_theme/fonts/name.woff2`.
+
 ## With Claude
 
 Ask Claude to change your theme. It proposes a complete new version, the site checks that it compiles and renders, and you preview it and switch to it under **Design**. You can switch back at any time.

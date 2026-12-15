@@ -50,7 +50,7 @@ export function startUpdates(options: {
   version: string;
   log: Logger;
   fetch?: typeof fetch;
-  /** What else to look up at the same time: the plugins that came from npm. */
+  /** What else to look up at the same time: the plugins and the theme that came from npm. */
   also?: () => Promise<void>;
 }): Updates {
   const { broker, version, log } = options;

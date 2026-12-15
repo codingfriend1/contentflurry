@@ -22,7 +22,8 @@ import {
   pluginTypes,
   readPluginSources,
 } from "@contentflurry/plugins";
-import { fetchPlugin, packageFrom } from "./npm-plugins.ts";
+import { packageFrom } from "./npm.ts";
+import { fetchPlugin } from "./npm-plugins.ts";
 import { combine, sameFiles } from "./themes.ts";
 
 /** Plenty for a plugin; a proposal over this is refused. */
