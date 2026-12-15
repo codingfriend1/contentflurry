@@ -282,7 +282,7 @@ describe("what plugins do by themselves", () => {
   });
 });
 
-describe("a plugin that stops publishing", () => {
+describe("a plugin that warns before publishing", () => {
   it("says why beside the draft and when publishing, and the owner can publish anyway", async () => {
     await fill(s);
     const page = await (await s.signedIn()).newPage();

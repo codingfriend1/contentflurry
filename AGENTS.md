@@ -26,7 +26,7 @@ Never break these. If a task seems to require breaking one, stop and ask a human
 5. **Every render read records cache tags.** No data reaches a render without going through the broker.
 6. **Cache off equals cache on.** Output with the cache disabled must match cached output; the differential suite enforces it.
 7. **Content is structured.** Rich text is stored as ProseMirror JSON, never HTML. Raw HTML exists only in legacy HTML blocks, sanitized on render.
-8. **Plugins never block the core loop.** Plugin failures or timeouts can't prevent saving, publishing or serving pages. A plugin the owner approved for it can say no to publishing, with a reason, and the owner can publish anyway (D-111).
+8. **Plugins never block the core loop.** Plugin failures or timeouts can't prevent saving, publishing or serving pages. A plugin can warn before publishing, but only rules the owner chose and core checks can stop it (D-112, D-113).
 9. **Agents propose by default.** MCP writes create drafts. Publishing requires an explicit grant.
 10. **No third-party requests by default** from the admin or the public site (fonts, scripts, analytics, update checks).
 11. **Locale-aware from day one.** Documents have a locale; queries and routes take it into account even with one locale.

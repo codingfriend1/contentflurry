@@ -25,8 +25,8 @@ describe("rules before publishing", () => {
     const { broker, draft } = site({ post: ["filled:cover", "filled:excerpt"] });
     const { id, versionId } = draft({ excerpt: "  " });
     for (const p of [owner, editor, claude])
-      for (const anyway of [false, true])
-        expect(() => broker.publish(p, id, { anyway })).toThrow(
+      for (const heed of [false, true])
+        expect(() => broker.publish(p, id, { heed })).toThrow(
           /“Garlic” can't be published yet. Fill in “Excerpt”. Fill in “Cover”./,
         );
     try {
@@ -82,7 +82,7 @@ describe("rules before publishing", () => {
     broker.schedulePublish(owner, id, new Date("2026-12-15T13:00:00Z"));
     at("2026-12-15T13:01:00Z");
     expect(broker.publishDue()).toMatchObject([{ published: false }]);
-    expect(broker.missedSchedules(owner)[0]?.why).toContain("Write a summary");
+    expect(broker.scheduleTroubles(owner)[0]?.why).toContain("Write a summary");
   });
 
   it("are chosen only by people who manage the site, and only where they make sense", () => {

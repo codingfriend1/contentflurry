@@ -842,9 +842,8 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     );
   };
 
-  /** A rule isn't met, or a plugin said no to publishing. What was written is safe in the draft. */
+  /** A rule isn't met, or a plugin has a warning to read first. What was written is safe in the draft. */
   const stopped = (c: Context, err: PublishStopped) => {
-    const anyway = !err.unmet.length && broker.mayPublishAnyway(me());
     return page(
       c,
       "Not published yet",
@@ -854,15 +853,13 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         ${err.stops.map((s) => html`<p>The <strong>${s.plugin}</strong> plugin says:</p><ul>${s.reasons.map((r) => html`<li>${r}</li>`)}</ul>`)}
         <p class="muted">It's saved as a draft. Nothing on your site changed.</p>
         <div class="actions"><a class="button primary" href="/admin/edit/${err.id}">Fix it</a>
-        ${anyway ? html`<form method="post" action="/admin/publish/${err.id}" class="inline">${hidden(c)}<button name="anyway" value="1">Publish anyway</button></form>` : ""}</div>
+        ${err.unmet.length ? "" : html`<form method="post" action="/admin/publish/${err.id}" class="inline">${hidden(c)}<button name="anyway" value="1">Publish anyway</button></form>`}</div>
         ${
           err.unmet.length
             ? broker.maySetPublishRules(me())
               ? html`<p class="muted">Is a rule too strict? <a href="/admin/rules">Change what's asked for</a></p>`
               : html`<p class="muted">Is a rule too strict? Someone who manages the site can change it.</p>`
-            : anyway
-              ? ""
-              : html`<p class="muted">Is the plugin wrong? Someone who manages the site can publish it anyway.</p>`
+            : ""
         }
       </section>`,
       409,
@@ -1274,9 +1271,9 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
             html`<li><div><strong>${s.plugin.info.name} is waiting for your approval.</strong> <span class="muted">It does nothing until you approve what it asks for.</span></div><a class="button" href="/admin/plugins">Review</a></li>`,
           );
       }
-      for (const x of broker.missedSchedules(p))
+      for (const x of broker.scheduleTroubles(p))
         todo.push(
-          html`<li><div><strong>“${x.title}” didn't go live on schedule.</strong> <span class="muted">${x.why}</span></div><a class="button" href="/admin/edit/${x.id}">Open it</a></li>`,
+          html`<li><div><strong>“${x.title}” ${x.live ? "went live on schedule with a warning" : "didn't go live on schedule"}.</strong> <span class="muted">${x.why}</span></div><a class="button" href="/admin/edit/${x.id}">Open it</a></li>`,
         );
       for (const x of broker.pluginProblems(p))
         todo.push(
@@ -2112,7 +2109,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       saveAudience(doc, body);
       if (body._then === "publish") {
         try {
-          broker.publish(me(), doc.id);
+          broker.publish(me(), doc.id, { heed: true });
         } catch (err) {
           // The draft is saved, so only publishing is left to do.
           if (isContentFlurryError(err) && err.code === "CF-AUTH008")
@@ -2172,7 +2169,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       }
     });
   action("/admin/publish/:id", "published", (id, c) =>
-    broker.publish(me(), id, { anyway: formData(c).anyway === "1" }),
+    broker.publish(me(), id, { heed: formData(c).anyway !== "1" }),
   );
   action("/admin/unpublish/:id", "unpublished", (id) => broker.unpublish(me(), id));
   action("/admin/audience/:id/members", "for-members", (id) =>
@@ -7639,9 +7636,7 @@ ${accessPreview("What they'll be able to do", start)}
           );
       }
     };
-    const stops = broker.may(me(), "publish", { id: doc.id })
-      ? broker.publishStops(me(), doc.id)
-      : [];
+    const warnings = broker.publishWarnings(me(), doc.id);
     const unmet = broker.unmetRules(me(), doc.id);
     const must = checks.filter((k) => unmet.some((u) => u.rule === ruleOf(k)));
     // The same thing isn't said twice when there's already a place to fix it here.
@@ -7649,19 +7644,19 @@ ${accessPreview("What they'll be able to do", start)}
     const rest = checks.filter((k) => !must.includes(k));
     const first = rest.filter(gettingInTheWay);
     const others = rest.filter((k) => !gettingInTheWay(k));
-    const stuck = must.length + alsoMust.length + stops.length > 0;
+    const stuck = must.length + alsoMust.length > 0;
     return html`${
       stuck
-        ? html`<p><strong>Fix before publishing</strong></p><ul class="checks">${must.map(show)}${alsoMust.map((u) => item(u.fix, "Your site asks for this before publishing."))}${stops.flatMap((s) => s.reasons.map((r) => item(r, `The ${s.plugin} plugin asks for this.`)))}</ul>`
+        ? html`<p><strong>Fix before publishing</strong></p><ul class="checks">${must.map(show)}${alsoMust.map((u) => item(u.fix, "Your site asks for this before publishing."))}</ul>`
         : ""
     }${
-      first.length
-        ? html`<ul class="checks">${first.map(show)}</ul>`
+      first.length || warnings.length
+        ? html`<ul class="checks">${first.map(show)}${warnings.flatMap((s) => s.reasons.map((r) => item(r, `The ${s.plugin} plugin suggests this.`)))}</ul>`
         : stuck
           ? ""
           : html`<p class="checks-fine">${icon("Check")} Nothing gets in your readers' way.</p>`
     }${others.length ? html`<details class="checks-more"><summary>${others.length === 1 ? "One more idea" : `${others.length} more ideas`}</summary><ul class="checks">${others.map(show)}</ul></details>` : ""}
-    ${first.length || others.length || !stuck ? html`<p class="muted">${stuck ? "The rest are suggestions." : "These are suggestions. You can publish either way."}</p>` : ""}`;
+    ${first.length || warnings.length || others.length || !stuck ? html`<p class="muted">${stuck ? "The rest are suggestions." : "These are suggestions. You can publish either way."}</p>` : ""}`;
   }
 
   // Everyone or only members. Shown once the site has members, and for any page that's already private.

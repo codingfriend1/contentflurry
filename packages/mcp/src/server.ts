@@ -139,10 +139,15 @@ export function createMcpServer(ctx: McpContext): McpServer {
   /** Left out when there's nothing to say. */
   const worthFixing = (d: Doc) => {
     const found = checkContent(broker, agent(), d, ctx.siteUrl).map(advice);
+    // Kept apart from our own advice: these are a plugin's words.
+    const warnings = d.draftVersionId ? broker.publishWarnings(agent(), d.id) : [];
     const must = d.draftVersionId ? broker.unmetRules(agent(), d.id).map((u) => u.fix) : [];
     return {
       ...(must.length ? { mustFixBeforePublishing: must } : {}),
       ...(found.length ? { worthFixing: found } : {}),
+      ...(warnings.length
+        ? { pluginWarnings: warnings.map(({ plugin, reasons }) => ({ plugin, reasons })) }
+        : {}),
     };
   };
 
@@ -410,7 +415,7 @@ export function createMcpServer(ctx: McpContext): McpServer {
         'To react to something: on: { "content.published:post": "handler" } (also content.updated, content.unpublished, ' +
         "content.trashed and media.added); its input is { id, event, at, data: { id, type, path } }. To run by itself: " +
         'schedules: { digest: { every: "day", at: "08:00", run: "handler" } } (or "hour", or "week" with on: "monday"). ' +
-        'To check something before it goes live: before: { "publish:post": "handler" }; return what is wrong as text, or nothing. To tell other plugins something: sends: { "order-paid": { when: "an order is paid", data: { email: "the buyer\'s email" } } } ' +
+        'To warn about something before it goes live: before: { "publish:post": "handler" }; return what is wrong as text, or nothing. It never stops publishing; only the owner\'s own rules do. To tell other plugins something: sends: { "order-paid": { when: "an order is paid", data: { email: "the buyer\'s email" } } } ' +
         'and ctx.send("order-paid", { email }); they hear it with on: { "shop:order-paid": "handler" }.',
       { name: z.string().optional(), path: z.string().optional() },
       ({ name, path }) => {
