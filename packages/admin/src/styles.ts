@@ -797,6 +797,11 @@ button.quiet:hover { color:var(--danger); border-color:transparent; background:v
 .setup-step .field { margin-top:1.1rem; }
 .setup-step .field p { margin:.35rem 0 0; font-size:.9rem; }
 .setup-step .field.wrong input[aria-invalid="true"] { border-color:var(--danger); }
+.trash-table .kind::first-letter { text-transform:uppercase; }
+.trash-do { text-align:right; }
+@media (min-width:60rem) { .trash-do { white-space:nowrap; } }
+@media (max-width:60rem) { .trash-do button { margin:.15rem 0; } }
+.trash-do button { white-space:nowrap; }
 .storage-problem { margin-bottom:1rem; border-color:var(--danger); background:var(--danger-soft); }
 .storage-problem h2 { color:var(--danger); }
 .problem-list { margin:.5rem 0; padding-left:1.1rem; }

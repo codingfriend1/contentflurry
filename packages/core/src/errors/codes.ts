@@ -146,7 +146,7 @@ export const errorCodes = {
   },
   "CF-DOC001": {
     message: "No {what} with id {id} was found.",
-    fix: "Check the id. It may have been moved to the trash.",
+    fix: "Check the id. It may have been moved to the trash: look under Content, then Trash.",
   },
   "CF-DOC002": {
     message: "The {type} has invalid fields: {issues}",
@@ -181,6 +181,14 @@ export const errorCodes = {
   "CF-DOC009": {
     message: "The text in `{field}` didn't arrive intact.",
     fix: "Reload the page and try again, or switch to editing as Markdown.",
+  },
+  "CF-DOC010": {
+    message: "This isn't in the trash.",
+    fix: "It may have been brought back or deleted already. Look under Content, then Trash.",
+  },
+  "CF-DOC011": {
+    message: "The site already has a {type}, and it can have only one.",
+    fix: "Move the one it has now to the trash first, then bring this one back.",
   },
   "CF-QRY001": {
     message: "The field `{field}` on {type} can't be filtered or sorted because it isn't indexed.",
