@@ -10,6 +10,7 @@ export interface EnvProblem {
 }
 
 export const knownEnv = [
+  "CONTENTFLURRY_DISK_ENCRYPTED",
   "CONTENTFLURRY_SECRET",
   "CONTENTFLURRY_PUBLIC_URL",
   "CONTENTFLURRY_DATA_DIR",
