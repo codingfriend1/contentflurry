@@ -29,6 +29,14 @@ export function readEnv(source: Record<string, string | undefined>): Env {
       reason: `must be one of ${logLevels.join(", ")}`,
     });
   }
+  const logFormat = source.CONTENTFLURRY_LOG_FORMAT;
+  if (logFormat !== undefined && logFormat !== "json" && logFormat !== "pretty") {
+    throw new ContentFlurryError("CF-ENV001", {
+      name: "CONTENTFLURRY_LOG_FORMAT",
+      reason:
+        "must be json (one object per line, for log collectors) or pretty (for reading in a terminal)",
+    });
+  }
   const publicUrl = source.CONTENTFLURRY_PUBLIC_URL;
   if (publicUrl !== undefined && !URL.canParse(publicUrl)) {
     throw new ContentFlurryError("CF-ENV001", {

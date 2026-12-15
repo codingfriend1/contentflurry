@@ -6,6 +6,7 @@ import {
   checkEnv,
   createLogger,
   isContentFlurryError,
+  logFormatFor,
   readEnv,
 } from "@contentflurry/core";
 import { importWordPress } from "@contentflurry/import-wordpress";
@@ -84,7 +85,10 @@ export async function main(
       }
       case "dev": {
         const parsed = readEnv(env);
-        const log = createLogger({ level: parsed.logLevel });
+        const log = createLogger({
+          level: parsed.logLevel,
+          ...logFormatFor(env, process.stderr.isTTY === true),
+        });
         const site = await createSite(siteDir, parsed, log);
         await new Promise<void>((ready) => {
           serve({ fetch: site.app.fetch, port: parsed.port, hostname: "127.0.0.1" }, () => ready());
@@ -119,7 +123,10 @@ export async function main(
         // Production: listens where the host says (CONTENTFLURRY_HOST, PORT) and never prints a
         // sign-in link, since a host's logs can be read by others. Use setup-link for that.
         const parsed = readEnv(env);
-        const log = createLogger({ level: parsed.logLevel });
+        const log = createLogger({
+          level: parsed.logLevel,
+          ...logFormatFor(env, process.stderr.isTTY === true),
+        });
         const site = await createSite(siteDir, parsed, log);
         const server = await new Promise<ReturnType<typeof serve>>((ready) => {
           const s = serve({ fetch: site.app.fetch, port: parsed.port, hostname: parsed.host }, () =>
@@ -144,7 +151,10 @@ export async function main(
         // The owner's way back in without Claude, for example after losing every passkey. Anyone
         // who can run this already controls the site's files, so it's safe to print here.
         const parsed = readEnv(env);
-        const log = createLogger({ level: parsed.logLevel });
+        const log = createLogger({
+          level: parsed.logLevel,
+          ...logFormatFor(env, process.stderr.isTTY === true),
+        });
         const site = await createSite(siteDir, parsed, log);
         const base = site.publicUrl ?? `http://localhost:${parsed.port}`;
         const link = `${createLoginLink(site.secret, base.replace(/\/$/, ""))}&next=${encodeURIComponent("/admin/account")}`;
@@ -162,7 +172,10 @@ export async function main(
           return 1;
         }
         const parsed = readEnv(env);
-        const log = createLogger({ level: parsed.logLevel });
+        const log = createLogger({
+          level: parsed.logLevel,
+          ...logFormatFor(env, process.stderr.isTTY === true),
+        });
         const report = await exportSite(folder, outDir ?? `${folder}/dist`, url, parsed, log);
         out(t("exportDone", { ...report }));
         return 0;
@@ -174,7 +187,10 @@ export async function main(
           return 1;
         }
         const parsed = readEnv(env);
-        const log = createLogger({ level: parsed.logLevel });
+        const log = createLogger({
+          level: parsed.logLevel,
+          ...logFormatFor(env, process.stderr.isTTY === true),
+        });
         const site = await createSite(folder, parsed, log);
         const report = await importWordPress(
           site.broker,

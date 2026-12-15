@@ -41,6 +41,17 @@ One permission system covers people, Claude and plugins, and every check happens
 
 The WordPress importer only fetches public addresses. Every DNS answer and every redirect is checked against private and local network ranges, so an import can't be pointed at your own network.
 
+## Logs and audits
+
+The server writes one line for each request and one for each entry in the activity log, on standard error.
+
+- **In a terminal** the lines are easy to scan: the time, a colored level (INFO, WARN, ERROR), a tag such as `[http.request]` or `[security.signin.failed]`, then the details. Security events are purple, warnings yellow and errors red. Set `NO_COLOR` to turn colors off.
+- **Anywhere else**, such as a host's log viewer or a file, each line is one JSON object, ready for a log collector. Set `CONTENTFLURRY_LOG_FORMAT` to `json` or `pretty` to choose, and `FORCE_COLOR=1` for colors in a viewer that shows them.
+
+Every line has the time in UTC to the millisecond, a level and a message. A request line adds the method, the path (never the query, which can hold tokens), the status, how long it took, the shortened address, who was signed in and a request id. That id is also sent back in the `X-Request-Id` header and appears on every security or activity line the request caused, so a report can be traced from start to finish. Sign-ins, sign-outs, failed sign-ins, refused requests, role and permission changes, backups and restores are all there, alongside the Activity page in the admin.
+
+Secrets, sign-in tokens, cookies and email addresses are hidden before a line is written, and unexpected errors show only a reference number to the visitor while the details go to the log under that number.
+
 ## Privacy
 
 No telemetry, no third-party requests, no cookies for visitors, and plugin data that holds personal details (like a subscriber list) is hidden from AI unless you grant it by name.

@@ -614,6 +614,8 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         "passkey",
       );
     }
+    // For the server's request log: who made this request, refused or not.
+    c.set("actor" as never, principal.id as never);
     if (c.req.method === "POST") {
       const body = await c.req.parseBody({ all: true });
       const origin = c.req.header("origin");
