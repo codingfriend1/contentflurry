@@ -1663,6 +1663,15 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     broker.share(me(), id, [...kept, ...[...now].filter((p) => !was.has(p))]);
   };
 
+  // Who can open a page that isn't live yet. Like sharing, only a change made on this page counts.
+  // A live page has its own button instead: saving a draft, or an autosave, never opens it to anyone.
+  const saveAudience = (doc: Doc, body: Record<string, unknown>) => {
+    const audience = body._audience;
+    if (audience !== "everyone" && audience !== "members") return;
+    if (doc.publishedVersionId || audience === body._audience_was) return;
+    broker.setAudience(me(), doc.id, audience);
+  };
+
   // The form leaves out fields someone's role doesn't let them change, so a missing one isn't
   // read as emptied. The broker refuses any that are sent all the same.
   const editable = (type: string, id: string | undefined, data: Data): Data => {
@@ -1694,6 +1703,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           })
         : broker.createDraft(me(), type, data, { message: "Created in the admin" });
       saveSharing(doc.id, body);
+      saveAudience(doc, body);
       if (body._then === "publish") {
         try {
           broker.publish(me(), doc.id);
@@ -1730,6 +1740,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           })
         : broker.createDraft(me(), type, data, { message: autosaveMessage });
       saveSharing(doc.id, body);
+      saveAudience(doc, body);
       return json(c, {
         id: doc.id,
         versionId: doc.versionId,
@@ -1755,6 +1766,12 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     });
   action("/admin/publish/:id", "published", (id) => broker.publish(me(), id));
   action("/admin/unpublish/:id", "unpublished", (id) => broker.unpublish(me(), id));
+  action("/admin/audience/:id/members", "for-members", (id) =>
+    broker.setAudience(me(), id, "members"),
+  );
+  action("/admin/audience/:id/everyone", "for-everyone", (id) =>
+    broker.setAudience(me(), id, "everyone"),
+  );
   // The time comes from a datetime-local field, which has no time zone: it's the owner's local
   // time, and the site runs on the owner's computer.
   action("/admin/schedule/:id", "scheduled", (id, c) => {
@@ -3230,7 +3247,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
             </form>
             <aside class="card">
               <h2>Details</h2>
-              <p>${broker.mediaIsPublic(m.id) ? (m.open ? "Public: anyone with its address can open it." : "Public: a live page uses it.") : "Private: only people who work on the site can open it."}</p>
+              <p>${broker.mediaIsPublic(m.id) ? (m.open ? "Public: anyone with its address can open it." : "Public: a live page uses it.") : broker.mediaIsForMembers(m.id) ? "Members: a page that only members can open uses it." : "Private: only people who work on the site can open it."}</p>
               <p class="muted">${m.mime} · ${(m.size / 1024).toFixed(0)} KB${m.width && m.height ? ` · ${m.width} × ${m.height}` : ""}</p>
               <p><label>Address <input readonly value="${m.url}" /></label></p>
               <h2>Used in</h2>
@@ -5123,7 +5140,7 @@ ${accessPreview("What they'll be able to do", start)}
     return html`<tr ${n ? html`id="n${n}"` : ""}>
       <td class="pick"><input type="checkbox" name="ids" value="${d.id}" aria-label="Select ${title}" /></td>
       <td class="title"><a href="/admin/edit/${d.id}">${title}</a>${d.slug ? html`<span class="muted">${d.slug}</span>` : ""}</td>
-      <td>${scheduled ? html`<span class="badge scheduled">Scheduled</span>` : html`<span class="badge ${d.status}">${statusLabel(d.status)}</span>`}</td>
+      <td>${scheduled ? html`<span class="badge scheduled">Scheduled</span>` : html`<span class="badge ${d.status}">${statusLabel(d.status)}</span>`}${d.audience === "members" ? html` <span class="badge">Members</span>` : ""}</td>
       <td class="${by === "Claude" ? "by-claude" : "muted"}">${by}</td>
       ${filed}
       <td class="muted nowrap"><time datetime="${d.updatedAt}" title="${localTime(d.updatedAt)}">${shortDate(d.updatedAt)}</time></td>
@@ -5330,6 +5347,7 @@ ${accessPreview("What they'll be able to do", start)}
       html`<button formaction="${action}" formnovalidate class="${kind}" ${confirm ? html`data-confirm="${confirm}"` : ""}>${text}</button>`;
     const section = (heading: string, body: unknown) =>
       html`<section class="settings-section"><h3>${heading}</h3>${body}</section>`;
+    const audience = def.route ? audienceChoice(doc, mayPublish, act) : "";
     const titleField = titleName ? def.fields[titleName] : undefined;
     const tab = (id: string, checked = false) =>
       html`<input type="radio" name="_tab" id="tab-${id}" class="tab-radio" ${checked ? "checked" : ""} />`;
@@ -5393,6 +5411,7 @@ ${accessPreview("What they'll be able to do", start)}
         ${sharing ? section("People", sharing) : ""}
       </div>
       <div class="pane pane-publish">
+        ${/* Chosen before publishing, so it comes before the button that does. */ audience && !doc?.publishedVersionId ? section("Who can open it", audience) : ""}
         ${section(
           "Status",
           html`<p class="publish-state">${
@@ -5408,6 +5427,7 @@ ${accessPreview("What they'll be able to do", start)}
           }${doc ? html` <span class="muted">Last saved ${when(doc.updatedAt)} by ${who(history.find((v) => v.current)?.createdBy ?? doc.createdBy)}.</span>` : ""}</p>
           ${mayPublish ? html`<button name="_then" value="publish" class="primary big">${doc?.publishedVersionId ? "Save and update the live page" : "Save and publish now"}</button>` : html`<p class="muted">Your role can't publish this. Save your draft, and someone who can publish will take it from there.</p>`}`,
         )}
+        ${audience && doc?.publishedVersionId ? section("Who can open it", audience) : ""}
         ${dateFields.length ? section("Publish date", dateFields.map(field)) : ""}
         ${
           doc
@@ -5450,6 +5470,46 @@ ${accessPreview("What they'll be able to do", start)}
       </div>
     </form>
     ${visual && fields.some(([, f]) => f.kind === "richText") ? mediaPicker() : ""}`;
+  }
+
+  // Everyone or only members. Shown once the site has members, and for any page that's already private.
+  function audienceChoice(
+    doc: Doc | null,
+    mayPublish: boolean,
+    act: (action: string, text: string, kind?: string, confirm?: string) => Html,
+  ): Html | "" {
+    const on = broker.members.settings() !== null;
+    const now = doc?.audience ?? "everyone";
+    if (!on && now === "everyone") return "";
+    const off = on
+      ? ""
+      : html`<p class="notice">Members are turned off, so visitors can't open this page at all. ${manages() ? html`<a href="/admin/members">Turn members on</a>` : "Ask an admin to turn members on."}</p>`;
+    if (doc?.publishedVersionId)
+      return html`${off}<p>${now === "members" ? html`<strong>Only members.</strong> Everyone else is asked to sign in. It's left out of lists, search, the sitemap and the feed.` : html`<strong>Everyone.</strong>`}</p>
+        ${
+          !mayPublish
+            ? ""
+            : now === "members"
+              ? act(
+                  `/admin/audience/${doc.id}/everyone`,
+                  "Let everyone open it",
+                  "",
+                  "Let everyone open this page? What's live on it now can be seen by anyone at once, search engines included.",
+                )
+              : act(
+                  `/admin/audience/${doc.id}/members`,
+                  "Let only members open it",
+                  "",
+                  "Let only members open this page? It changes at once. Search engines and people who already saw it may still have a copy.",
+                )
+        }`;
+    const choice = (value: string, title: string, text: string) =>
+      html`<label class="check"><input type="radio" name="_audience" value="${value}" ${now === value ? "checked" : ""} /> <span><strong>${title}</strong> <span class="muted">${text}</span></span></label>`;
+    return html`${off}<div role="radiogroup" aria-label="Who can open it">
+        ${choice("everyone", "Everyone", "Anyone who visits the site.")}
+        ${choice("members", "Only members", "Visitors are asked to sign in first.")}
+      </div>
+      <input type="hidden" name="_audience_was" value="${now}" />`;
   }
 
   // "Shared with": one or more people, on every content type. Left out for someone who can't share it.

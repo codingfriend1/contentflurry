@@ -40,6 +40,9 @@ export function Shell({ ctx, title, description, children }: DocumentProps) {
                   {String(p.data.title)}
                 </a>
               ))}
+              {ctx.member ? (
+                <a href="/account">{ctx.member === "member" ? "Your account" : "Sign in"}</a>
+              ) : null}
             </nav>
           </div>
         </header>

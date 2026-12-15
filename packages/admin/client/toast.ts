@@ -4,6 +4,8 @@ const messages: Record<string, string> = {
   saved: "Draft saved",
   published: "Published",
   unpublished: "Unpublished",
+  "for-members": "Only members can open this now",
+  "for-everyone": "Everyone can open this now",
   scheduled: "Scheduled",
   unscheduled: "Schedule cancelled",
   discarded: "Changes discarded",

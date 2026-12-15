@@ -526,3 +526,137 @@ describe("managing members in the admin", () => {
     expect((await manager.post("/admin/members/off", { _csrf: csrf })).status).toBe(403);
   });
 });
+
+describe("pages only members can open", () => {
+  const page = (slug: string, body: string, members = true, more = {}) => {
+    const doc = site.broker.createDraft(owner, "post", {
+      title: `Title ${slug}`,
+      slug,
+      excerpt: body,
+      ...more,
+    });
+    if (members) site.broker.setAudience(owner, doc.id, "members");
+    site.broker.publish(owner, doc.id);
+    return { id: doc.id, path: `/blog/${slug}` };
+  };
+
+  it("asks a visitor to sign in without saying what's there, then goes on to the page", async () => {
+    const { path } = page("plans", "The quokka plan");
+    const v = new Visitor();
+    const res = await v.get(`${path}?x=1`);
+    expect(res.status).toBe(303);
+    const to = res.headers.get("location") ?? "";
+    expect(to).toBe(`/account/sign-in?next=${encodeURIComponent(`${path}?x=1`)}`);
+    expect(await v.text(to)).not.toMatch(/Title plans|quokka/);
+    for (const open of ["/", "/blog", "/search?q=quokka", "/sitemap.xml", "/feed.xml"])
+      expect(await v.text(open), open).not.toMatch(/Title plans|blog\/plans/);
+    const signedIn = await v.signIn(sam, path);
+    expect(signedIn.headers.get("location")).toContain(encodeURIComponent(path));
+    const shown = await v.get(path);
+    expect(shown.headers.get("cache-control")).toBe("private, no-store");
+    expect(await shown.text()).toContain("Title plans");
+    expect(await v.text("/")).toContain("Title plans");
+    expect(await v.text("/search?q=quokka")).toContain("Title plans");
+    // What a member was shown is never what the next visitor gets, or who it was.
+    expect(await v.text("/")).not.toContain(sam);
+    expect(await new Visitor().text("/")).not.toContain("Title plans");
+  });
+
+  it("closes as soon as it's made private, the member signs out or is banned", async () => {
+    const { id, path } = page("news", "Hello", false);
+    const guest = new Visitor();
+    const before = await guest.get(path);
+    expect(before.status).toBe(200);
+    expect(before.headers.get("cache-control")).toBe("private, no-cache");
+    expect(before.headers.get("vary")).toBe("Cookie");
+    site.broker.setAudience(owner, id, "members");
+    expect((await guest.get(path)).status).toBe(303);
+    const v = new Visitor();
+    await v.signIn();
+    expect((await v.get(path)).status).toBe(200);
+    const who = site.broker.members.list(owner).members[0]?.id ?? "";
+    site.broker.members.ban(owner, who, true);
+    expect((await v.get(path)).status).toBe(303);
+  });
+
+  it("looks like no page at all while members are off, and headers are as they were", async () => {
+    const { path } = page("plans", "The quokka plan");
+    const open = page("open", "Hello", false);
+    site.broker.members.turnOff(owner);
+    const res = await new Visitor().get(path);
+    expect(res.status).toBe(404);
+    expect(await res.text()).not.toMatch(/Title plans|quokka/);
+    expect((await new Visitor().get(open.path)).headers.get("cache-control")).toBeNull();
+  });
+
+  it("offers signing in on the site only where there are members", async () => {
+    const v = new Visitor();
+    expect(await v.text("/")).toMatch(/href="\/account"[^>]*>Sign in/);
+    await v.signIn();
+    expect(await v.text("/")).toMatch(/href="\/account"[^>]*>Your account/);
+    site.broker.members.turnOff(owner);
+    expect(await new Visitor().text("/")).not.toContain('href="/account"');
+  });
+
+  it("opens for people who work on the site, but a guest's preview doesn't show other private pages", async () => {
+    const { path } = page("plans", "The quokka plan");
+    const staff = new Visitor();
+    const link = new URL(createLoginLink(site.secret, origin));
+    await staff.get(link.pathname + link.search);
+    const res = await staff.get(path);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+    expect((await new Visitor().get(path)).status).toBe(303);
+
+    const draft = site.broker.createDraft(owner, "post", { title: "Draft", slug: "draft" });
+    const edit = await staff.text(`/admin/edit/${draft.id}`);
+    const preview = /\/_preview\/[^"]+/.exec(edit)?.[0].replaceAll("&amp;", "&") ?? "";
+    const guest = new Visitor();
+    expect((await guest.get(preview)).status).toBe(200);
+    expect(await guest.text(`${preview}&path=${encodeURIComponent(path)}`)).not.toMatch(
+      /Title plans|quokka/,
+    );
+  });
+
+  it("shows its images to members only", async () => {
+    const image = site.broker.addMedia(owner, {
+      bytes: Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 1]),
+      filename: "a.jpg",
+    });
+    page("plans", "x", true, { cover: image.id });
+    expect((await new Visitor().get(image.url)).status).toBe(404);
+    const v = new Visitor();
+    await v.signIn();
+    const res = await v.get(image.url);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+  });
+
+  it("is chosen in the editor: with the draft before it's live, and with its own button after", async () => {
+    const staff = new Visitor();
+    const link = new URL(createLoginLink(site.secret, origin));
+    await staff.get(link.pathname + link.search);
+    const doc = site.broker.createDraft(owner, "post", { title: "Plans", slug: "plans" });
+    const at = `/admin/edit/${doc.id}`;
+    expect(await staff.text(at)).toContain("Who can open it");
+    const now = () => site.broker.get(owner, doc.id, { draft: true });
+    const save = { title: "Plans", slug: "plans", _audience: "members" };
+    await staff.submit(at, "/admin/save/post", { ...save, _then: "publish" });
+    expect(now()).toMatchObject({ audience: "members", status: "published" });
+    expect((await new Visitor().get("/blog/plans")).status).toBe(303);
+    // A form left open from before it was live can't open it to everyone.
+    const version = now().versionId;
+    await staff.submit(at, "/admin/save/post", {
+      ...save,
+      _version: version,
+      _audience: "everyone",
+      _audience_was: "members",
+    });
+    expect(now().audience).toBe("members");
+    await staff.submit(at, "/admin/save/post", {});
+    const _csrf = /name="_csrf" value="([^"]+)"/.exec(await staff.text(at))?.[1] ?? "";
+    await staff.post(`/admin/audience/${doc.id}/everyone`, { _csrf });
+    expect(now().audience).toBe("everyone");
+    expect(await staff.text("/admin/content/post")).not.toContain(">Members</span>");
+  });
+});

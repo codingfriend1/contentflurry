@@ -64,6 +64,8 @@ if (status && form) {
       // Who it was shared with as of this save, so the next one sends only new changes.
       const sharedWas = form.querySelector<HTMLInputElement>('input[name="_share_was"]');
       if (sharedWas) sharedWas.value = data.getAll("_share").join(",");
+      const audienceWas = form.querySelector<HTMLInputElement>('input[name="_audience_was"]');
+      if (audienceWas) audienceWas.value = String(data.get("_audience") ?? audienceWas.value);
       const badge = document.querySelector<HTMLElement>("[data-doc-status]");
       if (badge && body.status) {
         badge.className = `badge ${body.status}`;
@@ -92,7 +94,11 @@ if (status && form) {
   // Other names starting with _ are the form's own, such as the open tab.
   const edited = (event: Event) => {
     const name = (event.target as HTMLInputElement).name;
-    if ((name === "_share" || !name?.startsWith("_")) && name !== "publish_at") schedule();
+    if (
+      (name === "_share" || name === "_audience" || !name?.startsWith("_")) &&
+      name !== "publish_at"
+    )
+      schedule();
   };
   form.addEventListener("input", edited);
   form.addEventListener("change", edited);

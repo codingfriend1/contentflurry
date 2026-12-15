@@ -2,7 +2,7 @@
 title: Members
 section: Use your site
 order: 14
-summary: Give visitors an account on your site, with no passwords and as little personal information as possible.
+summary: Give visitors an account and keep pages just for them, with no passwords and as little personal information as possible.
 ---
 Members are visitors with an account on your public site. They're separate from the people under **People**, who help run it: a member can never open the admin.
 
@@ -18,7 +18,24 @@ Members get their sign-in codes by email, so [set up email](/guides/email) first
 - **How long to wait** before you can help someone who lost their passkey. Three days is a good start. [Why there's a wait](#when-a-member-loses-their-passkey).
 - **Where their replies go.** Members can answer the emails they get, so use a mailbox someone reads.
 
-Members sign in at `/account/sign-in` on your site. Add that link to a menu.
+The themes that come with ContentFlurry show a **Sign in** link once members are on. With another theme, add a link to `/account` to a menu.
+
+## Keep a page for members
+
+Open a page or post, go to **Publish**, and under **Who can open it** choose **Only members**. Visitors who open its address are asked to sign in, and go on to the page when they have.
+
+Once the page is live, the same place has a button that opens it to everyone, or closes it again. That counts at once, even with changes waiting to be published.
+
+A page for members is left out of everything a visitor can see: lists and menus your theme makes, search, the sitemap, the feed and an exported copy of your site. Images that only such pages use open for members only.
+
+What to know before you rely on it:
+
+- **The address isn't secret.** Someone who guesses it learns that a page is there, though not its title. Keep secrets out of addresses.
+- **A menu you made by hand stays as you made it.** If it names the page, visitors see that name.
+- **Closing a page can't take back copies** that people or search engines already have.
+- **If anyone can join, anyone can read it.** For a chosen group, choose **Only people you add**.
+
+People who help run your site can open these pages when their role lets them read that kind of content, and so can Claude. Claude is told not to repeat them on open pages, and it can never change who opens a page. Plugins and keys for other tools can't read them unless you let them see drafts, and webhooks aren't sent about them.
 
 ## How members sign in
 
@@ -75,8 +92,8 @@ You can give this job to someone else without letting them run the site. Under *
 
 The activity log says that a member did something, but never who by name or address. **Settings → Privacy** lists all of this, and its ready-made privacy notice covers it.
 
-Backups hold members too. Restoring one leaves your members as they are now, so nobody you deleted or banned comes back. On a new server with no members yet, the backup brings them back, and they sign in again.
+Backups hold members too. Restoring one keeps pages closed if only members can open them now. It also leaves your members as they are now, so nobody you deleted or banned comes back. On a new server with no members yet, the backup brings them back, and they sign in again.
 
 ## Turn it off
 
-**People → Members → Settings → Turn members off** signs everyone out. Their accounts are kept until you delete them or turn members on again.
+**People → Members → Settings → Turn members off** signs everyone out. Their accounts are kept until you delete them or turn members on again. Pages for members stay closed: visitors see the same "not found" page as for an address that doesn't exist.

@@ -31,6 +31,8 @@ Layouts are chosen by content type (`post`, `page`, `event`), plus `home`, `notF
 
 A `search` layout gets `ctx.search`: the visitor's `query` and the `results`. If `close` is true, no page had every word and these are the nearest, so say that. If `more` has an address, link to it with "Show more", and give the results the ids `result-1`, `result-2` and so on, so the page opens at the first new one. The themes that come with ContentFlurry show how.
 
+`ctx.member` is `"guest"` or `"member"` on a site with [members](/guides/members), and `null` on one without. Use it to link to `/account` as "Sign in" or "Your account". It never says who the member is. You don't have to hide pages for members yourself: `ctx.query` and the others leave them out for guests.
+
 ## A layout
 
 ```tsx

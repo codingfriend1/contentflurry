@@ -219,6 +219,7 @@ export const notPersonal: readonly string[] = [
   "documents.type",
   "documents.locale",
   "documents.status",
+  "documents.audience",
   "documents.slug",
   "documents.published_version_id",
   "documents.draft_version_id",

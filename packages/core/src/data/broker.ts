@@ -162,11 +162,15 @@ export interface FieldAccess {
   edit: "all" | string[];
 }
 
+/** Who can open a live page: everyone, or only members who are signed in. */
+export type Audience = "everyone" | "members";
+
 export interface Doc {
   id: string;
   type: string;
   locale: string;
   status: DocStatus;
+  audience: Audience;
   slug: string | null;
   /** The version these fields come from. */
   versionId: string;
@@ -335,6 +339,8 @@ export const maxMediaBytes = 25 * 1024 * 1024;
 export type PathMatch =
   | { kind: "document"; doc: Doc }
   | { kind: "redirect"; to: string; status: number }
+  /** Only members can open it, and whoever asked isn't one. */
+  | { kind: "private" }
   | { kind: "none" };
 
 interface DocRow {
@@ -342,6 +348,7 @@ interface DocRow {
   type: string;
   locale: string;
   status: DocStatus;
+  audience: Audience;
   slug: string | null;
   published_version_id: string | null;
   draft_version_id: string | null;
@@ -437,7 +444,7 @@ export class Broker {
 
   private readonly confirmChanges: boolean;
   private backupFailing = false;
-  private liveMedia: { version: number; ids: Set<string> } | null = null;
+  private liveMedia: { version: number; everyone: Set<string>; members: Set<string> } | null = null;
 
   constructor(options: {
     db: DatabaseSync;
@@ -514,6 +521,7 @@ export class Broker {
       record: (event) => this.recordSecurity(event),
       tellOwner: (message) => void this.tellOwner("access", message),
       mailIsOn: () => this.readMail() !== null,
+      changed: () => this.emitTags(["members"]),
     };
   }
 
@@ -826,6 +834,33 @@ export class Broker {
     return results;
   }
 
+  /**
+   * Choose who can open a page: everyone, or only members. It counts at once, and isn't part of a
+   * version, so neither an old version nor a waiting draft can change it. Only people decide this:
+   * an agent, a key or a plugin could otherwise put a private page in front of everyone.
+   */
+  setAudience(p: Principal, id: string, audience: Audience): Doc {
+    const row = this.row(id);
+    const live = row.published_version_id !== null;
+    this.require(p, `content:${live ? "publish" : "write"}:${row.type}`, `choose who can open this ${row.type}`, row);
+    if (p.kind !== "user") throw new ContentFlurryError("CF-MEM009", { reason: "only people can choose who can open a page" });
+    if (!this.typeDef(row.type).route) throw new ContentFlurryError("CF-MEM009", { reason: `a ${row.type} has no page of its own to open` });
+    if (row.audience === audience) return this.view(p, this.load(id, "head"));
+    const path = this.livePath(id);
+    const changed = { ...row, audience };
+    this.tx(() => {
+      // Told before and after, so for outside tools it leaves the site or appears on it.
+      if (live) this.notifyContent("content.unpublished", row, path);
+      this.db.prepare("UPDATE documents SET audience = ?, updated_at = ? WHERE id = ?").run(audience, this.now(), id);
+      this.audit(p, "content.audience", id, audience === "members" ? `Let only members open this ${row.type}` : `Let everyone open this ${row.type}`);
+      if (live) this.notifyContent("content.published", changed, path);
+      // Pages open to everyone aren't found by the name of one that isn't.
+      this.renameLinked(id);
+    });
+    if (live) this.emit(row.type, id);
+    return this.view(p, this.load(id, "head"));
+  }
+
   unpublish(p: Principal, id: string): Doc {
     const row = this.row(id);
     this.require(p, `content:publish:${row.type}`, `unpublish this ${row.type}`, row);
@@ -1035,27 +1070,34 @@ export class Broker {
    */
   mediaIsPublic(id: string): boolean {
     const row = this.db.prepare("SELECT open FROM media WHERE id = ?").get(id) as { open: number | null } | undefined;
-    return Boolean(row && (row.open !== 0 || this.liveMediaIds().has(id)));
+    return Boolean(row && (row.open !== 0 || this.liveMediaIds().everyone.has(id)));
+  }
+
+  /** Whether a signed-in member may open an image because a page for members uses it. */
+  mediaIsForMembers(id: string): boolean {
+    return this.liveMediaIds().members.has(id);
   }
 
   /**
    * Ids named in anything live, kept until something is published, unpublished or redirected. The
    * database's own counter notices another program, such as Claude's connection, changing it.
    */
-  private liveMediaIds(): Set<string> {
+  private liveMediaIds(): { everyone: Set<string>; members: Set<string> } {
     const { data_version: version } = this.db.prepare("PRAGMA data_version").get() as { data_version: number };
-    if (this.liveMedia?.version !== version) this.liveMedia = { version, ids: this.idsIn("live") };
-    return this.liveMedia.ids;
+    if (this.liveMedia?.version !== version) this.liveMedia = { version, everyone: this.idsIn("live"), members: this.idsIn("members") };
+    return this.liveMedia;
   }
 
-  private idsIn(which: "live" | "draft"): Set<string> {
-    const version = which === "live" ? "published_version_id" : "draft_version_id";
+  /** Ids named in pages open to everyone ("live"), in pages for members, or in drafts. */
+  private idsIn(which: "live" | "members" | "draft"): Set<string> {
+    const version = which === "draft" ? "draft_version_id" : "published_version_id";
+    const audience = which === "draft" ? "" : ` AND d.audience = '${which === "live" ? "everyone" : "members"}'`;
     const ids = new Set<string>();
     const add = (text: string) => {
       for (const [id] of text.matchAll(/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/g)) ids.add(id);
     };
     const rows = this.db
-      .prepare(`SELECT d.type, v.data FROM documents d JOIN versions v ON v.id = d.${version} WHERE d.deleted_at IS NULL`)
+      .prepare(`SELECT d.type, v.data FROM documents d JOIN versions v ON v.id = d.${version} WHERE d.deleted_at IS NULL${audience}`)
       .iterate() as Iterable<{ type: string; data: string }>;
     for (const row of rows) if (!this.privateTypes.has(row.type)) add(row.data);
     if (which === "live")
@@ -1071,11 +1113,10 @@ export class Broker {
   private settleOldMedia(): void {
     const rows = this.db.prepare("SELECT id FROM media WHERE open IS NULL").all() as { id: string }[];
     if (!rows.length) return;
-    const live = this.idsIn("live");
-    const draft = this.idsIn("draft");
+    const used = new Set([...this.idsIn("live"), ...this.idsIn("members"), ...this.idsIn("draft")]);
     const set = this.db.prepare("UPDATE media SET open = ? WHERE id = ?");
     this.tx(() => {
-      for (const { id } of rows) set.run(live.has(id) || draft.has(id) ? 0 : 1, id);
+      for (const { id } of rows) set.run(used.has(id) ? 0 : 1, id);
     });
   }
 
@@ -1826,7 +1867,8 @@ export class Broker {
 
   /** What's private, such as subscribers, is never mentioned. */
   private notifyContent(event: WebhookEvent, row: DocRow, path: string | null, more: Record<string, unknown> = {}): void {
-    if (this.privateTypes.has(row.type)) return;
+    // To outside tools a page that only members can open isn't on the site at all.
+    if (this.privateTypes.has(row.type) || row.audience === "members") return;
     this.notify(event, { id: row.id, type: row.type, locale: row.locale, ...(path ? { path } : {}), ...more });
   }
 
@@ -3290,8 +3332,23 @@ export class Broker {
       return this.view(p, this.load(id, "head"));
     }
     this.require(p, `content:read:${row.type}`, `read ${row.type}`);
-    if (!row.published_version_id) throw new ContentFlurryError("CF-DOC001", { what: row.type, id });
+    // The same answer for one that isn't live and one that only members can open.
+    if (!row.published_version_id || !this.opens(p, row)) throw new ContentFlurryError("CF-DOC001", { what: row.type, id });
     return this.view(p, this.load(id, "published"));
+  }
+
+  /**
+   * Whether `p` sees live pages that only members can open: signed-in members do, and so do the
+   * people who work here and the AI agents that help them. Everything else (the public site, keys
+   * for outside tools, plugins) has to be allowed to see drafts. Anything new is refused by default.
+   */
+  private seesMembersOnly(p: Principal, type: string, doc?: Origin): boolean {
+    if (p.members || p.kind === "user" || (p.kind === "agent" && !p.id.startsWith(keyIdPrefix))) return true;
+    return this.holds(p, `content:readDrafts:${type}`, doc);
+  }
+
+  private opens(p: Principal, row: DocRow): boolean {
+    return row.audience === "everyone" || this.seesMembersOnly(p, row.type, row);
   }
 
   history(p: Principal, id: string): VersionInfo[] {
@@ -3330,7 +3387,7 @@ export class Broker {
     if (scope) {
       clauses.push(scope.sql);
       params.push(...scope.params);
-    }
+    } else if (!this.seesMembersOnly(p, type)) clauses.push("d.audience = 'everyone'");
     for (const [field, value] of Object.entries(options.where ?? {})) {
       clauses.push(`${this.indexedColumn(def, type, field)} = ?`);
       params.push(typeof value === "boolean" ? Number(value) : value);
@@ -3403,7 +3460,11 @@ export class Broker {
   choices(p: Principal, type: string, ids?: readonly string[], limit = 1000): { id: string; name: string }[] {
     const def = this.typeDef(type);
     const scope = this.draftScope(p, type) ?? { sql: "1 = 0", params: [] };
-    const live = this.holds(p, `content:read:${type}`) ? "d.published_version_id" : "NULL";
+    const live = !this.holds(p, `content:read:${type}`)
+      ? "NULL"
+      : this.seesMembersOnly(p, type)
+        ? "d.published_version_id"
+        : "CASE WHEN d.audience = 'everyone' THEN d.published_version_id END";
     const version = `CASE WHEN ${scope.sql} THEN COALESCE(d.draft_version_id, d.published_version_id) ELSE ${live} END`;
     const rows = this.db
       .prepare(
@@ -3559,7 +3620,7 @@ export class Broker {
     const checks = (["read", "readDrafts", "write", "publish", "delete"] as const).map((verb) => {
       const permission = `content:${verb}:${row.type}`;
       const waiting = verb === "publish" && this.holds(them, permission, row) && this.othersWaiting(them, row) !== null;
-      const allowed = this.holds(them, permission, row) && !waiting;
+      const allowed = this.holds(them, permission, row) && !waiting && (verb !== "read" || this.opens(them, row));
       const applying = new Set(this.rulesFor(them, row));
       const rules = this.typeRules(them, row.type)
         .filter((r) => verb !== "read" && ruleAllows(r, verb))
@@ -3791,6 +3852,7 @@ export class Broker {
     const route = this.db
       .prepare("SELECT document_id FROM routes WHERE path = ? AND locale = ?")
       .get(path, locale) as { document_id: string } | undefined;
+    if (route && !this.opens(p, this.row(route.document_id))) return { kind: "private" };
     if (route) return { kind: "document", doc: this.get(p, route.document_id) };
     const redirect = this.db
       .prepare("SELECT to_path, status FROM redirects WHERE from_path = ? AND locale = ?")
@@ -4316,6 +4378,7 @@ export class Broker {
       type: row.type,
       locale: row.locale,
       status: row.status,
+      audience: row.audience,
       slug: row.slug,
       versionId,
       data: this.versionData(versionId),
@@ -4534,7 +4597,8 @@ export class Broker {
         `SELECT DISTINCT t.id, t.type FROM documents d
          JOIN refs r ON r.from_version_id = d.published_version_id
          JOIN documents t ON t.id = r.to_id
-         WHERE d.id = ? AND t.deleted_at IS NULL AND t.published_version_id IS NOT NULL`,
+         WHERE d.id = ? AND t.deleted_at IS NULL AND t.published_version_id IS NOT NULL
+           AND (t.audience = 'everyone' OR d.audience = 'members')`,
       )
       .all(id) as { id: string; type: string }[];
     return linked
@@ -4547,10 +4611,11 @@ export class Broker {
    * The same words with likely typos put right, for when nothing matched. A word is changed only if
    * the site never uses it, to the closest one that it does use (the most common of those).
    */
-  private corrected(words: readonly string[]): string[] {
+  private corrected(words: readonly string[], openOnly: boolean): string[] {
     this.db.exec(`
       CREATE VIRTUAL TABLE IF NOT EXISTS temp.typed USING fts5(word, tokenize = 'porter unicode61 remove_diacritics 2');
       CREATE VIRTUAL TABLE IF NOT EXISTS temp.typed_words USING fts5vocab(temp, typed, row);
+      CREATE VIRTUAL TABLE IF NOT EXISTS temp.search_places USING fts5vocab(main, search, instance);
     `);
     // The index holds stems ("walk" for "walking"), so the typed word is cut down the same way first.
     const stem = (word: string) => {
@@ -4558,7 +4623,15 @@ export class Broker {
       this.db.prepare("INSERT INTO temp.typed (word) VALUES (?)").run(word);
       return (this.db.prepare("SELECT term FROM temp.typed_words").get() as { term: string } | undefined)?.term ?? word;
     };
-    const known = this.db.prepare("SELECT 1 FROM search_words WHERE term >= ?1 AND term < ?1 || char(1114111) LIMIT 1");
+    // A word that's only on pages for members counts as unknown to everyone else, or how a typo is
+    // put right would tell them it's there.
+    const onOpenPage = `EXISTS (SELECT 1 FROM temp.search_places s JOIN search x ON x.rowid = s.doc
+      JOIN documents d ON d.id = x.doc_id WHERE s.term = w.term AND d.audience = 'everyone')`;
+    const some = openOnly && this.db.prepare("SELECT 1 FROM documents WHERE audience = 'members' LIMIT 1").get();
+    const known = this.db.prepare(
+      `SELECT 1 FROM search_words w WHERE w.term >= ?1 AND w.term < ?1 || char(1114111)${some ? ` AND ${onOpenPage}` : ""} LIMIT 1`,
+    );
+    const onOpen = this.db.prepare(`SELECT 1 FROM search_words w WHERE w.term = ? AND ${onOpenPage}`);
     const typos = words.flatMap((word, at) => {
       const typed = stem(word);
       const max = forgiven(word);
@@ -4570,7 +4643,7 @@ export class Broker {
       for (const t of typos) {
         if (Math.abs(term.length - t.typed.length) > t.max) continue;
         const far = slips(t.typed, term, t.max);
-        if (far <= t.max && (far < t.far || (far === t.far && doc > t.doc))) Object.assign(t, { term, far, doc });
+        if (far <= t.max && (far < t.far || (far === t.far && doc > t.doc)) && (!some || onOpen.get(term))) Object.assign(t, { term, far, doc });
       }
     const put = new Map(typos.map((t) => [t.at, t.term]));
     return words.map((word, at) => put.get(at) ?? word);
@@ -4606,14 +4679,19 @@ export class Broker {
     );
     if (!types.length) return [];
     const limit = Math.min(Math.max(options.limit ?? 20, 1), 200);
+    const open = types.filter((t) => !this.seesMembersOnly(p, t));
+    // Types where they only see what's open to everyone.
+    const closed = open.length
+      ? ` AND NOT (type IN (${open.map(() => "?").join(",")}) AND doc_id IN (SELECT id FROM documents WHERE audience = 'members'))`
+      : "";
     const find = (query: string, words: readonly string[], close: boolean) => {
     const rows = this.db
       .prepare(
         `SELECT doc_id, snippet(search, -1, ?, ?, '…', 24) AS snippet FROM search
-         WHERE search MATCH ? AND locale = ? AND type IN (${types.map(() => "?").join(",")})
+         WHERE search MATCH ? AND locale = ? AND type IN (${types.map(() => "?").join(",")})${closed}
          ORDER BY bm25(search, 0.0, 0.0, 0.0, 10.0, 1.0, 3.0) LIMIT ${limit}`,
       )
-      .all(matchStart, matchEnd, query, options.locale ?? this.defaultLocale, ...types) as {
+      .all(matchStart, matchEnd, query, options.locale ?? this.defaultLocale, ...types, ...open) as {
       doc_id: string;
       snippet: string;
     }[];
@@ -4628,7 +4706,7 @@ export class Broker {
     const typed = wordsOf(input);
     const exact = find(match, typed, false);
     if (exact.length) return exact;
-    const words = this.corrected(typed);
+    const words = this.corrected(typed, open.length > 0);
     const all = find(ftsQuery(words.join(" ")) ?? match, words, true);
     if (all.length || words.length === 1) return all;
     // Little words are on every page, so they only count when there's nothing longer.

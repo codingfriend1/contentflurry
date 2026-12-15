@@ -436,4 +436,7 @@ export const migrations: readonly string[] = [
     next_at TEXT NOT NULL
   );
   `,
+  // Who can open a page: everyone, or only members. Not part of a version, so restoring an old one
+  // can't open a private page.
+  "ALTER TABLE documents ADD COLUMN audience TEXT NOT NULL DEFAULT 'everyone';",
 ];

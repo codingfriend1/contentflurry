@@ -44,6 +44,7 @@ export type {
   AccessCheck,
   AccessSummary,
   ActivityEntry,
+  Audience,
   CustomRole,
   Data,
   Doc,

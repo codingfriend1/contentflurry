@@ -31,6 +31,18 @@ export const renderPrincipal: Principal = {
   grants: ["content:read:*", "media:read"],
 };
 
+/**
+ * The same for a signed-in member, who also sees pages only members can open. It says only that
+ * someone is a member, never which one, so members share these pages like everyone shares the others.
+ */
+const memberPrincipal: Principal = {
+  id: "system:render-member",
+  kind: "system",
+  name: "Page renderer for members",
+  grants: ["content:read:*", "media:read"],
+  members: true,
+};
+
 /** Previews show drafts, so they are never cached and are only reachable with a signed link. */
 export const previewPrincipal: Principal = {
   id: "system:preview",
@@ -60,6 +72,8 @@ export interface RenderResult {
   status: number;
   html?: string;
   location?: string;
+  /** Only members can open this page, and it was asked for as someone who isn't one. */
+  private?: true;
   tags: string[];
   /** Why a render failed, for whoever is checking a theme (not shown to visitors). */
   error?: string;
@@ -155,7 +169,7 @@ const call = (name, args) => {
   return r.value;
 };
 const ctx = Object.freeze({
-  path: input.path, locale: input.locale, now: input.now, site: input.site, options: Object.freeze(input.options ?? {}), search: input.search ?? undefined, static: input.static === true,
+  path: input.path, locale: input.locale, now: input.now, site: input.site, options: Object.freeze(input.options ?? {}), search: input.search ?? undefined, static: input.static === true, member: input.member,
   query: (type, options) => call("query", { type, options }),
   get: (id) => call("get", { id }),
   bySlug: (type, slug) => call("bySlug", { type, slug }),
@@ -202,6 +216,9 @@ export class Renderer {
   private readonly byTag = new Map<string, Set<string>>();
   private readonly inflight = new Map<string, Promise<RenderResult>>();
 
+  /** Counts changes, to notice one that happens while a page is being drawn. */
+  private purges = 0;
+
   private readonly staticSite: boolean;
   constructor(options: {
     broker: Broker;
@@ -232,6 +249,8 @@ export class Renderer {
   /** Switch to another version of the theme. Every cached page was made by the old one, so all go. */
   useTheme(theme: LoadedTheme): void {
     this.theme = theme;
+    this.purges++;
+    this.inflight.clear();
     this.cache.clear();
     this.byTag.clear();
   }
@@ -295,8 +314,13 @@ export class Renderer {
     return Object.hasOwn(this.theme.fonts, name) ? this.theme.fonts[name] : undefined;
   }
 
-  async render(path: string, locale = this.broker.defaultLocale): Promise<RenderResult> {
-    const key = `${locale}|${path}`;
+  /** `member` draws it for a signed-in member. Those are kept apart from everyone else's. */
+  async render(
+    path: string,
+    locale = this.broker.defaultLocale,
+    member = false,
+  ): Promise<RenderResult> {
+    const key = `${locale}|${member ? "member" : "guest"}|${path}`;
     if (this.cacheEnabled) {
       const hit = this.cache.get(key);
       if (hit) return hit;
@@ -304,11 +328,24 @@ export class Renderer {
       if (pending) return pending;
     }
     // Coalesce: concurrent requests for one key share a single render.
-    const work = this.renderUncached(path, locale).finally(() => this.inflight.delete(key));
+    const started = this.purges;
+    const work = this.renderUncached(
+      path,
+      locale,
+      undefined,
+      this.theme,
+      undefined,
+      true,
+      member,
+    ).finally(() => {
+      if (this.inflight.get(key) === work) this.inflight.delete(key);
+    });
     this.inflight.set(key, work);
     try {
       const result = await work;
-      if (this.cacheEnabled && result.status < 500) this.store(key, result);
+      // Something changed while this was drawn, so it may show what was just made private.
+      if (this.cacheEnabled && result.status < 500 && this.purges === started)
+        this.store(key, result);
       return result;
     } catch (err) {
       // No stale fallback: a purged page may have been unpublished, and serving it would leak it.
@@ -321,9 +358,18 @@ export class Renderer {
     query: string,
     show = searchStep,
     locale = this.broker.defaultLocale,
+    member = false,
   ): Promise<RenderResult> {
     try {
-      return await this.renderUncached("/search", locale, undefined, this.theme, { query, show });
+      return await this.renderUncached(
+        "/search",
+        locale,
+        undefined,
+        this.theme,
+        { query, show },
+        true,
+        member,
+      );
     } catch (err) {
       return this.failed("Search render failed", err);
     }
@@ -375,6 +421,9 @@ export class Renderer {
   }
 
   purge(tags: readonly string[]): void {
+    // Nobody who asks from now on may be given a page that was started before the change.
+    this.purges++;
+    this.inflight.clear();
     // "*" means everything changed at once, e.g. after a backup is restored.
     if (tags.includes("*")) {
       this.cache.clear();
@@ -404,8 +453,11 @@ export class Renderer {
     theme = this.theme,
     searchFor?: { query: string; show: number },
     previewHere = true,
+    member = false,
   ): Promise<RenderResult> {
-    const tags = new Set<string>(["routes", "type:site"]);
+    const viewer = member ? memberPrincipal : renderPrincipal;
+    const tags = new Set<string>(["routes", "type:site", "members"]);
+    let closed = false;
     const toData = (doc: Doc) => {
       tags.add(`doc:${doc.id}`);
       return {
@@ -434,9 +486,7 @@ export class Renderer {
         Math.max(Math.trunc(searchFor.show) || searchStep, searchStep),
         searchMost,
       );
-      const found = query
-        ? this.broker.search(renderPrincipal, query, { locale, limit: show + 1 })
-        : [];
+      const found = query ? this.broker.search(viewer, query, { locale, limit: show + 1 }) : [];
       search = {
         query,
         results: found.slice(0, show).map((r) => ({ ...toData(r.doc), snippet: r.snippet })),
@@ -462,10 +512,12 @@ export class Renderer {
       layout = "home";
       status = 200;
     } else {
-      const match = this.broker.resolvePath(renderPrincipal, path, locale);
+      const match = this.broker.resolvePath(viewer, path, locale);
       if (match.kind === "redirect")
         return { status: match.status, location: match.to, tags: [...tags] };
-      if (match.kind === "document") {
+      if (match.kind === "private") {
+        closed = true;
+      } else if (match.kind === "document") {
         const found = preview && match.doc.id === preview.id ? preview : match.doc;
         source = found;
         doc = toData(found);
@@ -474,25 +526,23 @@ export class Renderer {
       } else if (path.length > 1 && path.endsWith("/")) {
         // Old sites often used a trailing slash; send it to the address without one.
         const bare = path.replace(/\/+$/, "");
-        if (this.broker.resolvePath(renderPrincipal, bare, locale).kind !== "none") {
+        if (this.broker.resolvePath(viewer, bare, locale).kind !== "none") {
           return { status: 301, location: bare, tags: [...tags] };
         }
       } else {
         // And the other way: WordPress addresses were saved with the slash, but people type them without.
-        const slashed = this.broker.resolvePath(renderPrincipal, `${path}/`, locale);
+        const slashed = this.broker.resolvePath(viewer, `${path}/`, locale);
         if (slashed.kind === "redirect")
           return { status: slashed.status, location: slashed.to, tags: [...tags] };
       }
     }
     // In a preview, the draft stands in for its published version in every read.
     const draft = (d: Doc) => (preview && d.id === preview.id ? preview : d);
-    const published = this.broker.query(renderPrincipal, "site", { limit: 1, locale })[0];
+    const published = this.broker.query(viewer, "site", { limit: 1, locale })[0];
     const site = preview?.type === "site" ? preview : published && draft(published);
     tags.add("type:design");
     const design =
-      preview?.type === "design"
-        ? preview
-        : this.broker.query(renderPrincipal, "design", { limit: 1 })[0];
+      preview?.type === "design" ? preview : this.broker.query(viewer, "design", { limit: 1 })[0];
     const options = resolveThemeOptions(theme.options, themeSettingsFor(design?.data, theme.id));
     const host = (name: string, args: unknown): unknown => {
       const a = (args ?? {}) as {
@@ -505,24 +555,24 @@ export class Renderer {
         case "query":
           tags.add(`type:${a.type}`);
           return this.broker
-            .query(renderPrincipal, String(a.type), { ...(a.options ?? {}), locale, drafts: false })
+            .query(viewer, String(a.type), { ...(a.options ?? {}), locale, drafts: false })
             .map((d) => toData(draft(d)));
         case "get":
           try {
-            return toData(draft(this.broker.get(renderPrincipal, String(a.id))));
+            return toData(draft(this.broker.get(viewer, String(a.id))));
           } catch {
             tags.add(`doc:${a.id}`);
             return null;
           }
         case "bySlug": {
           tags.add(`type:${a.type}`);
-          const found = this.broker.bySlug(renderPrincipal, String(a.type), String(a.slug), locale);
+          const found = this.broker.bySlug(viewer, String(a.type), String(a.slug), locale);
           return found ? toData(draft(found)) : null;
         }
         case "media": {
           tags.add(`media:${a.id}`);
           try {
-            const m = this.broker.media(renderPrincipal, String(a.id));
+            const m = this.broker.media(viewer, String(a.id));
             return {
               id: m.id,
               url: m.url,
@@ -553,6 +603,8 @@ export class Renderer {
         search,
         site: site ? toData(site).data : {},
         options,
+        member:
+          this.staticSite || !this.broker.members.settings() ? null : member ? "member" : "guest",
         now: this.clock().toISOString(),
         static: this.staticSite,
       },
@@ -564,7 +616,12 @@ export class Renderer {
       html = injectHead(html, headTags(this.pageMeta(source, path, site, tags)));
     }
     // A document whose type the theme can't show is a 404, not an empty 200.
-    return { status: found ? status : 404, html, tags: [...tags] };
+    return {
+      status: found ? status : 404,
+      html,
+      tags: [...tags],
+      ...(closed ? { private: true } : {}),
+    };
   }
 
   private pageMeta(
