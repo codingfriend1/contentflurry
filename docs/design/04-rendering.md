@@ -148,7 +148,7 @@ A core testing tool, used in CI and available to theme and plugin developers:
 
 - A render error on a page with a cached copy serves the cached copy and records the error in Site health.
 - Without a cached copy, the theme's error layout renders; if that fails, a minimal core error page renders.
-- Developers see full stack traces in dev mode, with the source location in the theme.
+- Developers see full stack traces in dev mode, with the source location in the theme, in a browser on the same computer (D-067).
 
 ## CDN adapters
 

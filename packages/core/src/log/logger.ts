@@ -94,7 +94,9 @@ const eventColor = (event: string) =>
         : "90";
 
 const fieldText = (v: unknown): string => {
-  if (typeof v === "string") return /[\s="]/.test(v) ? JSON.stringify(v) : v;
+  // Quoted when it holds control characters too, so a value can't fake a line or color the terminal.
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are the point.
+  if (typeof v === "string") return /[\s="\x00-\x1f\x7f-\x9f]/.test(v) ? JSON.stringify(v) : v;
   if (v && typeof v === "object" && "stack" in v)
     return JSON.stringify((v as { message?: string }).message);
   return JSON.stringify(v);
@@ -142,7 +144,8 @@ export function formatPretty(record: LogRecord, colors: boolean): string {
         stack
           .split("\n")
           .slice(1)
-          .map((l) => `    ${l.trim()}`)
+          // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are the point.
+          .map((l) => `    ${l.trim().replace(/[\x00-\x1f\x7f-\x9f]/g, "")}`)
           .join("\n"),
       )}`
     : line;

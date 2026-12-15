@@ -44,6 +44,25 @@ describe("theme sandbox escape suite", () => {
     },
   );
 
+  it("never hears about the server's own errors, which are kept for the log", async () => {
+    const boom = new Error("SQLITE_BOOM at /srv/private/site.db");
+    const ask = (code: string) =>
+      runInSandbox({
+        entry: `const r = JSON.parse(__cf_call("get", "{}")); ${code}`,
+        modules: {},
+        host: () => {
+          throw boom;
+        },
+        input: {},
+      });
+    expect(await ask("globalThis.__cf_result = r.error;")).toBe(
+      "The site couldn't do that because of a server error.",
+    );
+    const err = await ask("throw new Error(r.error);").catch((e: Error) => e);
+    expect(err).toMatchObject({ name: "SandboxError", cause: boom });
+    expect((err as Error).message).not.toContain("SQLITE");
+  });
+
   it("cannot read files through relative imports outside the theme", async () => {
     await expect(
       runInSandbox({

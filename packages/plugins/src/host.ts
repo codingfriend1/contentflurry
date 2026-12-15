@@ -6,13 +6,19 @@ import {
   ContentFlurryError,
   can,
   type Doc,
+  errorFields,
   type Logger,
   type Permission,
   type PluginState,
   type Principal,
 } from "@contentflurry/core";
 import type { PluginDoc } from "@contentflurry/plugin-sdk";
-import { compileModule, runInSandbox, type SandboxLimits } from "@contentflurry/render";
+import {
+  compileModule,
+  runInSandbox,
+  SandboxError,
+  type SandboxLimits,
+} from "@contentflurry/render";
 import type { TypeDef } from "@contentflurry/schema";
 import { z } from "zod";
 import { fragmentToHtml } from "./fragment.ts";
@@ -322,7 +328,12 @@ export class PluginHost {
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       const failures = this.broker.recordPluginFailure(name, message);
-      this.log?.warn("Plugin call failed", { plugin: name, handler, error: message, failures });
+      this.log?.warn("Plugin call failed", {
+        plugin: name,
+        handler,
+        failures,
+        ...errorFields(err),
+      });
       if (failures >= maxFailures) {
         this.broker.disablePlugin(
           systemPrincipal,
@@ -404,7 +415,8 @@ export class PluginHost {
         return this.toPluginDoc(this.broker.publish(p, str(a.id)));
       case "emailOwner": {
         if (!can(p, "email:send")) {
-          throw new Error(
+          throw new SandboxError(
+            "error",
             `The ${p.name} plugin can't send email: the owner hasn't approved email:send.`,
           );
         }
@@ -423,7 +435,7 @@ export class PluginHost {
         this.log?.info("Plugin log", { plugin: p.name, message: str(a.message).slice(0, 1000) });
         return null;
       default:
-        throw new Error(`Unknown host function ${fn}`);
+        throw new SandboxError("error", `Unknown host function ${fn}`);
     }
   }
 

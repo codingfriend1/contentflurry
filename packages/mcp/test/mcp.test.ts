@@ -1,4 +1,10 @@
-import { Broker, checkToken, openDatabase, type Principal } from "@contentflurry/core";
+import {
+  Broker,
+  checkToken,
+  createLogger,
+  openDatabase,
+  type Principal,
+} from "@contentflurry/core";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -31,6 +37,23 @@ beforeEach(async () => {
 });
 
 describe("MCP tools for Claude", () => {
+  it("tell Claude only a reference for a server error, and log the rest", async () => {
+    const lines: Record<string, unknown>[] = [];
+    const log = createLogger({ sink: (l) => lines.push(JSON.parse(l)) });
+    const server = createMcpServer({ broker, siteUrl: "http://x", secret: "s", agent, log });
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    client = new Client({ name: "test", version: "1" });
+    await Promise.all([server.connect(a), client.connect(b)]);
+    broker.get = () => {
+      throw new Error("SQLITE_BOOM at /srv/private/site.db");
+    };
+    const r = await call("content_get", { id: "x" });
+    expect(r.isError).toBe(true);
+    expect(r.text).not.toMatch(/SQLITE|srv/);
+    const reference = /reference ([0-9a-f]{12})/.exec(r.text)?.[1];
+    expect(lines.find((l) => l.reference === reference)?.stack).toContain("SQLITE_BOOM");
+  });
+
   it("lists the tools", async () => {
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual([

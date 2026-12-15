@@ -9,6 +9,9 @@ import { ownerPrincipal } from "@contentflurry/admin";
 import {
   checkEnv,
   createLogger,
+  errorFields,
+  logCrashes,
+  newReference,
   logFormatFor,
   fillMediaSizes,
   markdownToDoc,
@@ -127,6 +130,7 @@ function seed(site) {
 
 const env = readEnv(process.env);
 const log = createLogger({ level: env.logLevel, ...logFormatFor(process.env, process.stderr.isTTY === true) });
+logCrashes(log);
 // Settings problems go to the host's log; the demo keeps running so a warning can't take it down.
 for (const p of checkEnv(process.env, { production: true })) {
   log.warn("Setting needs attention", { name: p.name, problem: p.problem, fix: p.fix });
@@ -195,7 +199,18 @@ async function handle(request, info) {
   return site.app.fetch(request);
 }
 
-const server = serve({ fetch: handle, port: env.port, hostname: env.host });
+/** An error outside the site's own handling gets the same care: logged in full, answered with a reference. */
+const guarded = async (request, info) => {
+  try {
+    return await handle(request, info);
+  } catch (err) {
+    const reference = newReference();
+    log.error("Unexpected error", { event: "http.error", reference, ...errorFields(err) });
+    return page(500, "Something went wrong on our side", `Please try again. Reference ${reference}.`);
+  }
+};
+
+const server = serve({ fetch: guarded, port: env.port, hostname: env.host });
 log.info("demo.listening", { host: env.host, port: env.port, url: site.publicUrl ?? null });
 const stop = () => server.close(() => process.exit(0));
 process.once("SIGTERM", stop);
