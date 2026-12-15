@@ -1,0 +1,88 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { beforeEach, describe, expect, it } from "vitest";
+import { Broker, openDatabase, type Principal } from "../src/index.ts";
+
+const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", role: "owner" };
+// The same people in a session that hasn't confirmed lately.
+const stale: Principal = { ...owner, confirmed: false };
+const claude: Principal = {
+  id: "agent:claude",
+  kind: "agent",
+  name: "Claude",
+  grants: ["content:publish:page", "content:publish:post"],
+};
+const asks = expect.objectContaining({ code: "CF-AUTH008" });
+
+let broker: Broker;
+let time: number;
+beforeEach(() => {
+  const dir = mkdtempSync(join(tmpdir(), "cf-sensitive-"));
+  time = Date.parse("2026-12-15T12:00:00Z");
+  broker = new Broker({
+    db: openDatabase(join(dir, "site.db")),
+    backupDir: join(dir, "backups"),
+    clock: () => new Date(time),
+  });
+  broker.principal(owner);
+});
+
+const draft = (type: "page" | "post", slug: string) =>
+  broker.createDraft(owner, type, { title: slug, slug });
+
+describe("actions that ask for a passkey", () => {
+  it("asks only before the chosen ones, however they're reached", () => {
+    const [a, b, post] = [draft("page", "a"), draft("page", "b"), draft("post", "c")];
+    broker.publish(stale, a.id);
+    broker.setSensitiveActions(owner, ["content:publish:page", "theme:activate"]);
+    expect(() => broker.publish(stale, b.id)).toThrow(asks);
+    expect(() => broker.unpublish(stale, a.id)).toThrow(asks);
+    expect(() => broker.schedulePublish(stale, b.id, new Date(time + 60_000))).toThrow(asks);
+    expect(() => broker.useTheme(stale, null)).toThrow(asks);
+    // Everything else goes on as before, and so do these once confirmed.
+    broker.publish(stale, post.id);
+    broker.updateDraft(stale, b.id, { title: "B" }, { baseVersionId: b.versionId });
+    broker.publish(owner, b.id);
+    broker.setSensitiveActions(owner, []);
+    broker.unpublish(stale, a.id);
+  });
+
+  it("leaves them to people, whatever Claude was granted", () => {
+    const page = draft("page", "a");
+    broker.setSensitiveActions(owner, ["content:publish:page"]);
+    expect(() => broker.publish(claude, page.id)).toThrow(
+      expect.objectContaining({ code: "CF-AUTH009" }),
+    );
+    expect(broker.may(claude, "publish", { id: page.id })).toBe(false);
+    broker.publish(claude, draft("post", "b").id);
+  });
+
+  it("doesn't let an unconfirmed edit ride along with a schedule, and a confirmed schedule still runs", () => {
+    broker.setSensitiveActions(owner, ["content:publish:page"]);
+    const [a, b] = [draft("page", "a"), draft("page", "b")];
+    for (const d of [a, b]) broker.schedulePublish(owner, d.id, new Date(time + 60_000));
+    broker.updateDraft(stale, a.id, { title: "Changed" }, { baseVersionId: a.versionId });
+    expect(broker.scheduleOf(owner, a.id)).toBeNull();
+    time += 120_000;
+    expect(broker.publishDue()).toEqual([{ id: b.id, published: true }]);
+  });
+
+  it("can only be changed by someone confirmed who manages roles, and never turns off the fixed ones", () => {
+    expect(() => broker.setSensitiveActions(stale, [])).toThrow(asks);
+    const editor: Principal = { id: "user:e", kind: "user", name: "E", role: "editor" };
+    expect(() => broker.setSensitiveActions(editor, [])).toThrow();
+    expect(() => broker.setSensitiveActions(owner, ["principals:manage"])).toThrow();
+    expect(broker.sensitiveActions(owner).map((a) => a.action)).not.toContain("principals:manage");
+    expect(() => broker.createInvite(stale, { name: "S", role: "admin" })).toThrow(asks);
+  });
+
+  it("keeps today's choices through a restore", async () => {
+    const before = broker.backup(owner);
+    broker.setSensitiveActions(owner, ["content:delete:page"]);
+    await broker.restore(owner, before.name);
+    expect(broker.sensitiveActions(owner).filter((a) => a.asks)).toEqual([
+      { action: "content:delete:page", asks: true },
+    ]);
+  });
+});

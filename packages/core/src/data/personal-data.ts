@@ -116,6 +116,8 @@ export const notPersonal: readonly string[] = [
   "type_access.choice",
   "type_access.agents",
   "type_access.decided_at",
+  "sensitive_actions.action",
+  "sensitive_actions.decided_at",
   "principals.kind",
   "audit_log.id",
   "documents.id",

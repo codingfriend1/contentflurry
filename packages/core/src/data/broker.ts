@@ -19,7 +19,7 @@ import {
   restoreBackup,
 } from "./backups.ts";
 import { ftsQuery, matchEnd, matchStart, textOf } from "../content/search.ts";
-import {
+import { confirmMinutes,
   builtInRoles,
   can,
   type Decision,
@@ -92,6 +92,8 @@ export interface AccessCheck {
     rules: { rule: RoleRule; applies: boolean }[];
     /** Their role would allow it, but changes to other fields are waiting to be published too. */
     othersWaiting?: boolean;
+    /** It asks for a passkey first, so Claude can't do it. */
+    asks?: boolean;
   })[];
   /** Each field of the item, and what they can do with it. */
   fields: { name: string; access: "hidden" | "read" | "edit" }[];
@@ -517,7 +519,10 @@ export class Broker {
       // edit (an agent's, by default) cancels it, so nothing goes live that wasn't approved.
       const scheduled = this.db.prepare("SELECT 1 FROM schedules WHERE document_id = ?").get(id);
       if (scheduled) {
-        if (this.holds(p, `content:publish:${row.type}`, row)) {
+        const publish = `content:publish:${row.type}`;
+        // Nor may it go live on an unconfirmed edit, when publishing asks for a passkey.
+        const unconfirmed = this.confirmChanges && p.confirmed === false && this.isSensitive(publish);
+        if (this.holds(p, publish, row) && !unconfirmed) {
           this.db.prepare("UPDATE schedules SET version_id = ? WHERE document_id = ?").run(versionId, id);
         } else {
           this.db.prepare("DELETE FROM schedules WHERE document_id = ?").run(id);
@@ -1421,7 +1426,7 @@ export class Broker {
    * with a passkey or an email code). Adding or removing a passkey needs it, so a stolen cookie
    * alone can't take over an account.
    */
-  sessionIsFresh(token: string, minutes = 10): boolean {
+  sessionIsFresh(token: string, minutes = confirmMinutes): boolean {
     const row = this.db.prepare("SELECT verified_at FROM sessions WHERE id = ?").get(hashToken(token)) as
       | { verified_at: string | null }
       | undefined;
@@ -2388,7 +2393,7 @@ export class Broker {
       const rules = this.typeRules(them, row.type)
         .filter((r) => verb !== "read" && ruleAllows(r, verb))
         .map((rule) => ({ rule, applies: applying.has(rule) }));
-      return { verb, allowed, rules, ...(waiting ? { othersWaiting: true } : {}), reach: privateForAgent ? (allowed ? "all" : "none") : this.decide(them, permission, mine, shared).reach };
+      return { verb, allowed, rules, ...(waiting ? { othersWaiting: true } : {}), ...(this.isSensitive(permission) ? { asks: true } : {}), reach: privateForAgent ? (allowed ? "all" : "none") : this.decide(them, permission, mine, shared).reach };
     });
     const write = checks[2] as Decision;
     const opens = checks.some((check) => check.allowed && (check.verb === "readDrafts" || (check.verb === "read" && row.published_version_id)));
@@ -2710,6 +2715,8 @@ export class Broker {
 
   /** Whether `p` has a permission, for everything of its kind or for one document. */
   private holds(p: Principal, permission: Permission, doc?: { id?: string; created_by: string }): boolean {
+    // Nobody is there to confirm, so a sensitive action isn't open to them whatever they were granted.
+    if ((p.kind === "agent" || p.kind === "plugin") && this.isSensitive(permission)) return false;
     if (this.holdsPlain(p, permission, doc)) return true;
     const [area, verb, type] = permission.split(":");
     if (!doc || area !== "content" || !verb || !type) return false;
@@ -2897,23 +2904,83 @@ export class Broker {
 
   private require(p: Principal, permission: Permission, action: string, doc?: { id?: string; created_by: string }): void {
     if (!this.holds(p, permission, doc)) {
+      const unattended = (p.kind === "agent" || p.kind === "plugin") && this.isSensitive(permission);
       this.recordSecurity({ action: "request.denied", principalId: p.id, target: permission, summary: `Not allowed to ${action}` });
+      if (unattended) throw new ContentFlurryError("CF-AUTH009", { principal: p.name, action });
       const [area, , type] = permission.split(":");
       if (area === "content" && type && this.roleTypes().includes(type) && !this.typeChoice(type))
         throw new ContentFlurryError("CF-AUTH006", { principal: p.name, action, type });
       throw new ContentFlurryError("CF-AUTH001", { principal: p.name, action, permission });
     }
+    if (this.isSensitive(permission)) this.confirmed(p, action);
   }
 
   /**
    * For changes to who has access, what code runs, or that can't be taken back: allowed, and the
-   * person proved who they are in the last ten minutes. It's checked here, with the permission, so
+   * person proved who they are in the last few minutes. It's checked here, with the permission, so
    * no page or route can forget it. Taking access away from a session or a plugin doesn't ask, so
    * stopping trouble is never slower.
    */
   private requireConfirmed(p: Principal, permission: Permission, action: string): void {
     this.require(p, permission, action);
+    this.confirmed(p, action);
+  }
+
+  private confirmed(p: Principal, action: string): void {
     if (this.confirmChanges && p.confirmed === false) throw new ContentFlurryError("CF-AUTH008", { action });
+  }
+
+  /** Whether the owner or an admin chose to ask for a passkey before this. */
+  private isSensitive(permission: Permission): boolean {
+    if (!/^(content:(publish|delete):|theme:activate$)/.test(permission)) return false;
+    return Boolean(this.db.prepare("SELECT 1 FROM sensitive_actions WHERE action = ?").get(permission));
+  }
+
+  /**
+   * The actions that can be made to ask for a passkey: publishing and trashing each kind of content,
+   * changing the design or site settings, and switching the theme. Changes to people, roles,
+   * plugins, Claude and backups always ask, and aren't here, so nobody can turn that off.
+   */
+  sensitiveActions(p: Principal): { action: Permission; asks: boolean }[] {
+    this.require(p, "principals:manage", "see which actions ask for a passkey");
+    const singletons = Object.keys(this.types).filter((t) => this.types[t]?.kind === "singleton" && !this.privateTypes.has(t));
+    return [
+      ...this.roleTypes().flatMap((t) => [`content:publish:${t}`, `content:delete:${t}`]),
+      ...singletons.map((t) => `content:publish:${t}`),
+      "theme:activate",
+    ].map((action) => ({ action, asks: this.isSensitive(action) }));
+  }
+
+  /**
+   * Choose which of those ask for a passkey. An action that does is for people only: Claude and
+   * plugins can't confirm, so they leave it to someone who can.
+   */
+  setSensitiveActions(p: Principal, actions: readonly Permission[]): void {
+    this.requireConfirmed(p, "roles:manage", "choose which actions ask for a passkey");
+    const now = this.sensitiveActions(p);
+    const unknown = actions.find((a) => !now.some((n) => n.action === a));
+    if (unknown) throw new ContentFlurryError("CF-DOC001", { what: "action", id: unknown });
+    const on = now.filter((n) => !n.asks && actions.includes(n.action)).map((n) => n.action);
+    const off = now.filter((n) => n.asks && !actions.includes(n.action)).map((n) => n.action);
+    if (!on.length && !off.length) return;
+    this.tx(() => {
+      for (const a of on) this.db.prepare("INSERT INTO sensitive_actions (action, decided_at) VALUES (?, ?)").run(a, this.now());
+      for (const a of off) this.db.prepare("DELETE FROM sensitive_actions WHERE action = ?").run(a);
+      this.audit(
+        p,
+        "roles.sensitive",
+        "sensitive-actions",
+        [on.length && `Ask for a passkey before ${on.join(", ")}`, off.length && `No longer ask before ${off.join(", ")}`].filter(Boolean).join(". "),
+      );
+    });
+  }
+
+  /**
+   * Stop now if any of these would ask for a passkey partway through, for work done in several
+   * steps. Without it, the first steps would be saved and the last one refused.
+   */
+  confirmBefore(p: Principal, permissions: readonly Permission[], action: string): void {
+    if (permissions.some((x) => this.isSensitive(x))) this.confirmed(p, action);
   }
 
   private typeDef(type: string): TypeDef {

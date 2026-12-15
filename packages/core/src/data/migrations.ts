@@ -243,4 +243,11 @@ export const migrations: readonly string[] = [
   `
   ALTER TABLE media ADD COLUMN open INTEGER;
   `,
+  // Actions the owner or an admin chose to ask for a passkey before, beyond the ones that always do.
+  `
+  CREATE TABLE sensitive_actions (
+    action TEXT PRIMARY KEY,
+    decided_at TEXT NOT NULL
+  ) WITHOUT ROWID;
+  `,
 ];
