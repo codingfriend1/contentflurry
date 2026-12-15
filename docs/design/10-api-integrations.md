@@ -70,7 +70,7 @@ Built as D-084.
 
 ## Search
 
-> Built: the first point, and a `/search` page (D-034).
+> Built: the first point, and a `/search` page (D-034). It forgives typos, offers the closest pages when none has every word, and finds pages by the names of their categories (D-086). Still to come: search in the web API, and text added by plugins.
 
 - SQLite FTS5 index of extracted plain text from published documents (title boosted), with locale-aware tokenization where available.
 - `/search` route in the theme and `GET /api/v1/search`.

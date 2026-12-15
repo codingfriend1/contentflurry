@@ -180,6 +180,7 @@ export function createMcpServer(ctx: McpContext): McpServer {
   tool(
     "content_search",
     "Full-text search over published pages and posts, best matches first, with a snippet around each match. " +
+      "When no page has every word, the nearest ones are returned with close: true. " +
       "Use it to find what the site already says about a topic before drafting or linking.",
     { query: z.string().min(1).max(200), limit: z.number().int().min(1).max(50).optional() },
     ({ query, limit }) =>
@@ -188,6 +189,7 @@ export function createMcpServer(ctx: McpContext): McpServer {
           broker.search(agent(), query, { limit: limit ?? 10 }).map((r) => ({
             ...summary(r.doc),
             snippet: r.snippet.replaceAll(matchStart, "**").replaceAll(matchEnd, "**"),
+            ...(r.close ? { close: true } : {}),
           })),
           null,
           2,

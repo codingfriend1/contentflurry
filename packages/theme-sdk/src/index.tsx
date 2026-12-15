@@ -41,7 +41,14 @@ export interface RenderContext {
   /** An image from a media field, e.g. `ctx.media(doc.data.cover)`. */
   media(id: unknown): MediaData | null;
   /** On the search page (layout `search`): the visitor's words and the matching pages, best first. */
-  search?: { query: string; results: SearchResult[] };
+  search?: {
+    query: string;
+    results: SearchResult[];
+    /** No page has every word, so these are the nearest: typos forgiven, or only some of the words. */
+    close?: boolean;
+    /** The address that shows more results, or null. Give each result the id `result-1`, `result-2`… so it opens at the first new one. */
+    more?: string | null;
+  };
   /**
    * True when the site is exported as plain files (`contentflurry export`): there's no server, so
    * leave out the search box and forms.

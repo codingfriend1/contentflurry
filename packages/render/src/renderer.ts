@@ -186,6 +186,10 @@ interface CacheEntry extends RenderResult {
   key: string;
 }
 
+/** Results on a search page, and how many more each "Show more" adds, up to the most. */
+const searchStep = 20;
+const searchMost = 100;
+
 export class Renderer {
   private readonly broker: Broker;
   private theme: LoadedTheme;
@@ -313,9 +317,13 @@ export class Renderer {
   }
 
   /** The search page for some words. Never cached: every search is different. */
-  async renderSearch(query: string, locale = this.broker.defaultLocale): Promise<RenderResult> {
+  async renderSearch(
+    query: string,
+    show = searchStep,
+    locale = this.broker.defaultLocale,
+  ): Promise<RenderResult> {
     try {
-      return await this.renderUncached("/search", locale, undefined, this.theme, query);
+      return await this.renderUncached("/search", locale, undefined, this.theme, { query, show });
     } catch (err) {
       return this.failed("Search render failed", err);
     }
@@ -394,7 +402,7 @@ export class Renderer {
     locale: string,
     preview?: Doc,
     theme = this.theme,
-    searchFor?: string,
+    searchFor?: { query: string; show: number },
     previewHere = true,
   ): Promise<RenderResult> {
     const tags = new Set<string>(["routes", "type:site"]);
@@ -416,17 +424,27 @@ export class Renderer {
     let search: {
       query: string;
       results: (ReturnType<typeof toData> & { snippet: string })[];
+      close: boolean;
+      more: string | null;
     } | null = null;
     if (searchFor !== undefined) {
       // Results depend on the words, not just the path, so search pages are never cached.
-      const query = searchFor.trim().slice(0, 200);
+      const query = searchFor.query.trim().slice(0, 200);
+      const show = Math.min(
+        Math.max(Math.trunc(searchFor.show) || searchStep, searchStep),
+        searchMost,
+      );
+      const found = query
+        ? this.broker.search(renderPrincipal, query, { locale, limit: show + 1 })
+        : [];
       search = {
         query,
-        results: query
-          ? this.broker
-              .search(renderPrincipal, query, { locale, limit: 30 })
-              .map((r) => ({ ...toData(r.doc), snippet: r.snippet }))
-          : [],
+        results: found.slice(0, show).map((r) => ({ ...toData(r.doc), snippet: r.snippet })),
+        close: found.some((r) => r.close),
+        more:
+          found.length > show && show < searchMost
+            ? `/search?q=${encodeURIComponent(query)}&show=${show + searchStep}#result-${show + 1}`
+            : null,
       };
       layout = "search";
       status = 200;

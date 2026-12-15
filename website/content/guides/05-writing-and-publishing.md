@@ -37,3 +37,13 @@ Everyone who works on your site can see every image in the library, including on
 ## Versions
 
 Every save is a version. **Publish → History** lists them with who made each one. Restore any version as a new draft, then publish it. The site keeps the last 30 versions of each document, and never deletes the live one, the current draft, or a scheduled one.
+
+## Search on your site
+
+Visitors can search your published pages from the search box, if your theme has one, or at `/search`. Search looks at titles, text and the names of categories, and puts title matches first.
+
+- **Typos are forgiven.** Someone who types “fredom” still finds “freedom”. The words on your own site are the dictionary, so it works in any language, and searches aren't sent anywhere or kept.
+- **Something is better than nothing.** When no page has every word, the closest pages are shown, and the page says that's what they are.
+- **Show more** adds results below the ones already there.
+
+In the admin, press ⌘K (Ctrl+K on Windows) to find a page by its title, or by words in its text once it's published.

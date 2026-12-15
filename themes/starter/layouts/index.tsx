@@ -1,4 +1,10 @@
-import { formatDate, Highlight, type LayoutProps, RichText } from "@contentflurry/theme-sdk";
+import {
+  formatDate,
+  Highlight,
+  type LayoutProps,
+  type RenderContext,
+  RichText,
+} from "@contentflurry/theme-sdk";
 import { PostCard } from "../components/PostCard.tsx";
 
 export function Home({ ctx }: LayoutProps) {
@@ -88,7 +94,7 @@ export function NotFound(_: LayoutProps) {
 }
 
 export function Search({ ctx }: LayoutProps) {
-  const search = ctx.search ?? { query: "", results: [] };
+  const search: NonNullable<RenderContext["search"]> = ctx.search ?? { query: "", results: [] };
   return (
     <section class="page">
       <h1>Search</h1>
@@ -99,9 +105,12 @@ export function Search({ ctx }: LayoutProps) {
         </form>
       </search>
       {search.query && !search.results.length ? <p>Nothing found.</p> : null}
+      {search.close && search.results.length ? (
+        <p>No page has exactly “{search.query}”. These are the closest.</p>
+      ) : null}
       <ol>
-        {search.results.map((r) => (
-          <li key={r.id}>
+        {search.results.map((r, i) => (
+          <li key={r.id} id={`result-${i + 1}`}>
             <a href={r.url ?? "/"}>{String(r.data.title ?? r.data.name ?? "")}</a>
             <p>
               <Highlight text={r.snippet} />
@@ -109,6 +118,7 @@ export function Search({ ctx }: LayoutProps) {
           </li>
         ))}
       </ol>
+      {search.more ? <a href={search.more}>Show more</a> : null}
     </section>
   );
 }

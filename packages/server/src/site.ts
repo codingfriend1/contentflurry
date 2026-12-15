@@ -445,7 +445,10 @@ export async function createSite(
     app.get(old, (c) => c.redirect("/feed.xml", 301));
   }
   app.get("/search", async (c) => {
-    const result = await renderer.renderSearch(c.req.query("q") ?? "");
+    const result = await renderer.renderSearch(
+      c.req.query("q") ?? "",
+      Number(c.req.query("show")) || undefined,
+    );
     const failed = failure(c, result);
     if (failed) return failed;
     return c.body(withOrigin(result.html ?? "", c), result.status as 200, {
