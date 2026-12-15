@@ -6,7 +6,7 @@ summary: Your theme's settings, menus and switching themes, with no code.
 ---
 ## Customizing your theme
 
-**Design** opens your current theme, with a preview of your home page. **Customize** shows the settings your theme offers, and each theme chooses its own. Editorial offers three color sets made for it and checked for readability, plus layout choices such as a centered header, topics on the home page and the article width. Starter lets you pick each color, with a readability check, and a body font. The preview beside the settings shows your home page as you change them. Fonts are hosted with your site, so visitors' browsers never contact another company.
+**Design** opens your current theme, with a preview of your home page. **Customize** shows the settings your theme offers, and each theme chooses its own. Editorial offers three color sets made for it and checked for readability, plus layout choices such as a centered header, topics on the home page and the article width. It can also switch to dark colors for visitors whose phone or computer is set to dark. That's off until you turn it on, so check that your logo shows on both first. Starter lets you pick each color, with a readability check, and a body font. The preview beside the settings shows your home page as you change them. Fonts are hosted with your site, so visitors' browsers never contact another company.
 
 Each theme keeps its own settings. Switch to another theme and back, and your settings for it come back. A theme you've customized shows "Your settings are saved", with **Erase settings** to start it from its defaults again. **Reset to defaults** on the Customize page does the same for the theme in use. Old settings stay in the design's history, so you can restore them.
 
@@ -20,7 +20,7 @@ Below your current theme, **Design** shows your site's own theme and the themes 
 
 ContentFlurry comes with two themes:
 
-- **Editorial**: a magazine-style home page with a lead story, topics and cards, and long articles with a table of contents.
+- **Editorial**: a magazine-style home page with a lead story, topics and your latest articles, with older ones behind **Show more articles**. Articles have large pictures, and long ones get a table of contents.
 - **Starter**: a simple blog, and a good starting point for your own theme.
 
 ### Updating your theme

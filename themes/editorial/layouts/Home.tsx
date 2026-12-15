@@ -1,5 +1,5 @@
 import { type LayoutProps, plainText, Video } from "@contentflurry/theme-sdk";
-import { CardGrid, Meta } from "../components/Card.tsx";
+import { CardGrid, listStep, Meta } from "../components/Card.tsx";
 import {
   categoryCounts,
   latestPosts,
@@ -34,11 +34,7 @@ export function Home({ ctx }: LayoutProps) {
     typeof ctx.options.fallbackImage === "string" && ctx.options.fallbackImage
       ? ctx.media(ctx.options.fallbackImage)
       : null;
-  const picture = video
-    ? null
-    : (pictureOf(ctx, lead) ??
-      (fallback ? { url: fallback.url, alt: String(fallback.alt ?? "") } : null));
-  const latestCount = typeof ctx.options.latestCount === "number" ? ctx.options.latestCount : 9;
+  const picture = video ? null : (pictureOf(ctx, lead) ?? fallback);
   const latestTitle =
     typeof ctx.options.latestTitle === "string" && ctx.options.latestTitle.trim()
       ? ctx.options.latestTitle
@@ -55,55 +51,62 @@ export function Home({ ctx }: LayoutProps) {
     );
   return (
     <>
-      <section class="lead">
-        <div class="wrap lead-inner">
-          <div class="lead-text">
-            {category ? <p class="pill">{String(category.data.name)}</p> : null}
-            <h1 class="lead-title">
-              <a href={lead.url ?? "#"}>{String(lead.data.title)}</a>
-            </h1>
-            <p class="lead-excerpt">
-              {lead.data.excerpt ? String(lead.data.excerpt) : plainText(lead.data.body, 220)}
-            </p>
-            <Meta post={lead} />
-            <p>
-              <a class="button" href={lead.url ?? "#"}>
-                Read the article →
-              </a>
-            </p>
-          </div>
+      <section class="wrap lead">
+        {video || picture ? (
           <div class="lead-media">
             {video ? <Video url={video} title={String(lead.data.title)} /> : null}
-            {picture ? <img src={picture.url} alt={picture.alt} /> : null}
+            {picture ? (
+              <img
+                src={picture.url}
+                alt={picture.alt}
+                srcset={picture.srcset || undefined}
+                sizes={picture.srcset ? "(max-width: 51rem) 100vw, 42rem" : undefined}
+                fetchpriority="high"
+              />
+            ) : null}
           </div>
+        ) : null}
+        <div class="lead-text">
+          {category ? <p class="eyebrow">{String(category.data.name)}</p> : null}
+          <h1 class="lead-title">
+            <a href={lead.url ?? "#"}>{String(lead.data.title)}</a>
+          </h1>
+          <p class="lead-excerpt">
+            {lead.data.excerpt ? String(lead.data.excerpt) : plainText(lead.data.body, 220)}
+          </p>
+          <Meta post={lead} />
         </div>
       </section>
       {topics.length && ctx.options.showTopics !== false ? (
-        <section class="section">
-          <div class="wrap">
-            <h2 class="section-title">Topics</h2>
-            <div class="topic-grid">
-              {topics.map((t) => (
-                <a key={t.id} class="topic" href={t.url ?? "#"}>
-                  <span class="topic-head">
-                    <span class="topic-name">{String(t.data.name)}</span>
-                    <span class="count">{counts.get(t.id)} articles</span>
+        <section class="wrap section" aria-labelledby="topics">
+          <h2 class="section-title" id="topics">
+            Topics
+          </h2>
+          <ul class="topics">
+            {topics.map((t) => (
+              <li key={t.id}>
+                <a class="topic" href={t.url ?? "#"}>
+                  <span class="topic-name">{String(t.data.name)}</span>
+                  <span class="count">
+                    {counts.get(t.id) === 1 ? "1 article" : `${counts.get(t.id)} articles`}
                   </span>
                   {t.data.description ? (
                     <span class="topic-text">{withoutLinks(String(t.data.description))}</span>
                   ) : null}
                 </a>
-              ))}
-            </div>
-          </div>
+              </li>
+            ))}
+          </ul>
         </section>
       ) : null}
-      <section class="section section-tint">
-        <div class="wrap">
-          <h2 class="section-title">{latestTitle}</h2>
-          <CardGrid ctx={ctx} posts={rest.slice(0, latestCount)} counts={counts} />
-        </div>
-      </section>
+      {rest.length ? (
+        <section class="wrap section" aria-labelledby="latest">
+          <h2 class="section-title" id="latest">
+            {latestTitle}
+          </h2>
+          <CardGrid ctx={ctx} posts={rest} counts={counts} step={listStep(ctx)} />
+        </section>
+      ) : null}
     </>
   );
 }

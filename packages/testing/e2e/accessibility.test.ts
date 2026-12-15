@@ -146,7 +146,13 @@ describe.each(["editorial", "starter"])("the %s theme", (theme) => {
   it("has no accessibility problems, in light and dark, at desktop and phone size", async () => {
     s = await browserSite({ theme: `@contentflurry/theme-${theme}` });
     await fill(s);
-    await s.site.pluginVersions.add(s.owner, "newsletter", ["email:send"]);
+    // Editorial's dark colors are a setting; themes without it ignore this.
+    const design = s.site.broker.createDraft(s.owner, "design", { options: { darkToo: true } });
+    s.site.broker.publish(s.owner, design.id);
+    // Everything it asks for, or it stays off and its form isn't checked.
+    await s.site.pluginVersions.add(s.owner, "newsletter", []);
+    const { permissions } = s.site.plugins.status("newsletter").plugin.info;
+    s.site.broker.approvePlugin(s.owner, "newsletter", permissions);
     await s.site.pluginVersions.add(s.owner, "related-posts", ["content:read:post"]);
     const garlic = s.site.broker.bySlug(s.owner, "post", "planting-garlic");
     for (const [title, slug] of [
@@ -159,6 +165,8 @@ describe.each(["editorial", "starter"])("the %s theme", (theme) => {
     }
     const article = await (await fetch(`${s.url}/blog/planting-garlic`)).text();
     expect(article).toMatch(/cf-related.*<img[^>]*src="\/media\/.*Saving seeds/s);
+    expect(article).toContain("cf-newsletter");
+    expect(await (await fetch(`${s.url}/contact`)).text()).toContain("cf-contact");
     const problems: string[] = [];
     // Everything in the sitemap, and the pages that aren't in one.
     const map = await (await fetch(`${s.url}/sitemap.xml`)).text();
