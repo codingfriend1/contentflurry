@@ -1,5 +1,5 @@
-/* Editorial theme. Colors and fonts are CSS variables; the style the owner picks (Design, Style)
-   overrides them through /_theme/tokens.css. */
+/* Editorial theme. Colors and fonts are CSS variables; the color set the owner picks under
+   Design, Theme options (declared in theme.json) overrides them. */
 
 @font-face {
   font-family: "Source Serif 4";

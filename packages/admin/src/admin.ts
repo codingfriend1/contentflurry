@@ -241,27 +241,27 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           href: "/admin/media",
           blurb: "Upload images and describe them for readers who can't see them.",
         },
-      ],
-    },
-    {
-      label: "Design",
-      href: "/admin/area/design",
-      blurb: "How your site looks and how visitors find their way around.",
-      pages: [
-        {
-          label: "Customize",
-          href: "/admin/singleton/design",
-          blurb: "Your site's colors and typefaces.",
-        },
         {
           label: "Menus",
           href: "/admin/content/navigation",
           blurb: "The links in your site's header and footer.",
         },
+      ],
+    },
+    {
+      label: "Design",
+      href: "/admin/area/design",
+      blurb: "Your site's theme, and the settings it offers.",
+      pages: [
         {
-          label: "Theme",
+          label: "Themes",
           href: "/admin/theme",
-          blurb: "The layout of your pages, and versions Claude proposed.",
+          blurb: "Switch themes, and see versions Claude proposed.",
+        },
+        {
+          label: "Theme options",
+          href: "/admin/singleton/design",
+          blurb: "The colors, fonts and layout choices your theme offers.",
         },
       ],
     },

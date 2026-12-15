@@ -63,7 +63,7 @@ The SDK also has `RichText`, `headings` (for a table of contents), `readingTime`
 
 ## Settings
 
-A theme decides what the owner can change, in `theme/theme.json`. Each entry under `options` becomes a control under **Design → Customize**:
+A theme decides what the owner can change, in `theme/theme.json`. Each entry under `options` becomes a control under **Design → Theme options**:
 
 - `boolean`: a switch, such as "Show reading time".
 - `choice`: a few named layouts, such as a centered header.
@@ -91,4 +91,4 @@ Themes run in a WebAssembly sandbox: no files, no network, no clock (use `ctx.no
 
 ## With Claude
 
-Ask Claude to change your theme. It proposes a complete new version, the site checks that it compiles and renders, and you preview it and switch to it under **Design → Theme**. You can switch back at any time.
+Ask Claude to change your theme. It proposes a complete new version, the site checks that it compiles and renders, and you preview it and switch to it under **Design → Themes**. You can switch back at any time.

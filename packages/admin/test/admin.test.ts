@@ -440,6 +440,14 @@ describe("admin", () => {
     expect(postsPage).toContain('<div class="subnav" role="group" aria-label="Content">');
     expect((await get("/admin/plugins")).text).toContain("Newsletter subscribers");
     expect((await get("/admin/claude")).text).not.toContain('value="newsletter_subscriber"');
+    expect(content).toContain('href="/admin/content/navigation"');
+    const design = (await get("/admin/area/design")).text;
+    expect(design).toContain("Themes");
+    expect(design).toContain("Theme options");
+    expect(design).not.toContain("Menus");
+    expect((await get("/admin/content/navigation")).text).toContain(
+      'href="/admin/area/content" aria-current="page"',
+    );
     expect((await get("/admin/area/nope")).status).toBe(404);
   });
 
