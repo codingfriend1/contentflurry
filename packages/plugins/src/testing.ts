@@ -29,7 +29,9 @@ export interface TestPlugin {
    */
   add(type: string, data: Record<string, unknown>): SiteEvent["data"];
   /** Tell the plugin something happened, the way the site does: `happen("content.published:post", plugin.add("post", {...}))`. */
-  happen(event: EventName, about: SiteEvent["data"]): Promise<void>;
+  happen(event: EventName, about: Record<string, unknown>): Promise<void>;
+  /** What the plugin told other plugins, oldest first. */
+  sent(): { event: string; data: Record<string, unknown> }[];
   /** Run one of its schedules now. */
   run(schedule: string): Promise<void>;
   /** The fields of everything of a type, drafts too: what the plugin stored. */
@@ -68,6 +70,8 @@ export async function testPlugin(
       throw new Error(broker.pluginState(name).lastError ?? String(cause), { cause });
     }
   };
+  const sent: { event: string; data: Record<string, unknown> }[] = [];
+  host.onSend = (event, data) => void sent.push({ event, data });
   const at = () => options.now ?? new Date().toISOString();
   let added = 0;
   return {
@@ -95,11 +99,13 @@ export async function testPlugin(
       return { id, type, locale: doc.locale, ...(path ? { path } : {}) };
     },
     async happen(event, data) {
-      const [what = "", type] = event.split(":");
-      const handler = on[event] ?? (type ? on[`${what}:*`] : undefined);
+      const [first = "", type] = event.split(":");
+      const what = first.includes(".") ? first : event;
+      const handler = on[event] ?? (type && what === first ? on[`${what}:*`] : undefined);
       if (!handler) throw new Error(listed(`handler for "${event}"`, on));
       await call(handler, { id: "test", at: at(), event: what, data });
     },
+    sent: () => [...sent],
     async run(schedule) {
       const found = schedules[schedule];
       if (!found) throw new Error(listed(`schedule called "${schedule}"`, schedules));

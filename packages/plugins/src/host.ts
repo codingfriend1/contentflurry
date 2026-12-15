@@ -33,6 +33,7 @@ import {
   isAsk,
   isSupportedPermission,
   ownTypePermissions,
+  type SentEvent,
 } from "./permissions.ts";
 import { checkSettings, type PluginSetting, settingsSchema, settingValues } from "./settings.ts";
 import { explain, explainSyntax } from "./where.ts";
@@ -41,6 +42,8 @@ const require = createRequire(import.meta.url);
 
 /** A plugin turns itself off after this many failed calls in a row. */
 export const maxFailures = 3;
+/** Events a handler can send other plugins in one call. */
+const maxSends = 20;
 
 export interface PluginInfo {
   name: string;
@@ -55,6 +58,8 @@ export interface PluginInfo {
   /** Event → handler. */
   on: Record<string, string>;
   schedules: Record<string, PluginSchedule & { run: string }>;
+  /** What it tells other plugins. */
+  sends: Record<string, SentEvent>;
   handlers: string[];
 }
 
@@ -96,6 +101,18 @@ const manifestSchema = z.strictObject({
   routes: z.record(z.string().regex(/^[a-z][a-z0-9-]*$/), z.string()).default({}),
   /** Event → handler, e.g. `{ "content.published:post": "announce" }`. */
   on: z.record(z.string(), z.string()).default({}),
+  /** Event for other plugins → when it's sent and what's in it. */
+  sends: z
+    .record(
+      z.string().regex(/^[a-z][a-z0-9-]{0,39}$/, "use lowercase letters, digits and dashes"),
+      z.strictObject({
+        when: z.string().min(1).max(120),
+        data: z
+          .record(z.string().regex(/^[a-zA-Z]\w{0,39}$/), z.string().min(1).max(80))
+          .default({}),
+      }),
+    )
+    .default({}),
   /** Name → when to run which handler. */
   schedules: z
     .record(
@@ -138,6 +155,7 @@ const ctx = Object.freeze({
   create: (type, data) => call("create", { type, data }),
   publish: (id) => call("publish", { id }),
   emailOwner: (subject, text) => call("emailOwner", { subject, text }),
+  send: (event, data) => call("send", { event, data }),
   log: (message) => call("log", { message: String(message) }),
 });
 const value = await plugin.handlers[input.handler](input.payload, ctx);
@@ -250,6 +268,8 @@ export async function loadPluginFiles(
   const prefix = `${info.name.replaceAll("-", "_")}_`;
   const badType = Object.keys(info.types).find((t) => !t.startsWith(prefix));
   if (badType) fail(dir, `the type "${badType}" must start with "${prefix}"`);
+  if (Object.keys(info.on).some((e) => e.startsWith(`${info.name}:`)))
+    fail(dir, "on: a plugin isn't told about its own events");
   const own = Object.keys(info.on).find((e) => Object.hasOwn(info.types, e.split(":")[1] ?? ""));
   if (own)
     fail(dir, `on: "${own}" is about the plugin's own data, which isn't announced to any plugin`);
@@ -308,6 +328,8 @@ export class PluginHost {
   private readonly limits: Partial<SandboxLimits>;
   private readonly clock: () => Date;
   private readonly keepOn: boolean;
+  /** Called with what plugins send each other, for a plugin's own tests. */
+  onSend?: (event: string, data: Record<string, unknown>) => void;
 
   constructor(options: {
     broker: Broker;
@@ -339,8 +361,16 @@ export class PluginHost {
       plugin,
       state,
       unapproved: plugin.info.permissions.filter((p) => !state.approved.includes(p)),
-      asks: plugin.info.permissions.map(describePermission),
+      asks: plugin.info.permissions.map((p) => this.describe(p)),
     };
+  }
+
+  /** What the owner reads about something a plugin asks for, with what other plugins here say they send. */
+  describe(permission: Permission): string {
+    return describePermission(permission, (plugin, event) => {
+      const sends = this.plugins.get(plugin)?.info.sends ?? {};
+      return Object.hasOwn(sends, event) ? sends[event] : undefined;
+    });
   }
 
   /** Swap in another version of a plugin, or add a new one. Its permissions are checked on each call. */
@@ -401,7 +431,9 @@ export class PluginHost {
     const [handler, input] =
       job.kind === "event"
         ? [
-            info && handlerFor(info, name, (data.type as string) ?? null),
+            // Only the site's own events are about a kind of content.
+            info &&
+              handlerFor(info, name, name.includes(":") ? null : ((data.type as string) ?? null)),
             { id, at, event: name, data },
           ]
         : [info?.schedules[name]?.run, { id, at, schedule: name }];
@@ -431,15 +463,19 @@ export class PluginHost {
       throw new ContentFlurryError("CF-PLG002", { name, reason: `it has no handler "${handler}"` });
     }
     const principal = this.principalOf(name);
+    let sent = 0;
     try {
       const out = await runInSandbox({
         entry: callEntry,
         modules: plugin.modules,
         host: (fn, args) => {
           try {
-            return this.broker.causedBy(name, job?.depth ?? 0, () =>
-              this.hostCall(principal, fn, args),
-            );
+            return this.broker.causedBy(name, job?.depth ?? 0, () => {
+              if (fn !== "send") return this.hostCall(principal, fn, args);
+              if (++sent > maxSends)
+                throw new SandboxError("error", `A handler can send ${maxSends} events at most.`);
+              return this.send(principal, plugin.info, args);
+            });
           } catch (err) {
             throw withPermission(err, fn, args);
           }
@@ -516,6 +552,26 @@ export class PluginHost {
     return plugin && Object.hasOwn(plugin.info.routes, route)
       ? (plugin.info.routes[route] ?? null)
       : null;
+  }
+
+  private send(p: Principal, info: PluginInfo, args: unknown): null {
+    const { event, data } = (args ?? {}) as { event?: unknown; data?: unknown };
+    const stop = (why: string): never => {
+      throw new SandboxError("error", why);
+    };
+    if (typeof event !== "string" || !Object.hasOwn(info.sends, event))
+      return stop(`ctx.send: "${String(event)}" isn't in the plugin's \`sends\`.`);
+    const said = isRecord(data) ? data : {};
+    const extra = Object.keys(said).find((k) => !Object.hasOwn(info.sends[event]?.data ?? {}, k));
+    if (extra)
+      return stop(
+        `ctx.send: "${extra}" isn't in what \`sends\` says "${event}" has. Add it there, so the owner knows it's shared.`,
+      );
+    if (JSON.stringify(said).length > 10_000)
+      return stop(`ctx.send: "${event}" has too much in it.`);
+    this.onSend?.(event, said);
+    this.broker.pluginSays(p, event, said);
+    return null;
   }
 
   private hostCall(p: Principal, fn: string, args: unknown): unknown {

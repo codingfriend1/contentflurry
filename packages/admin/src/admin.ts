@@ -36,6 +36,7 @@ import {
   isTimeZone,
   keepDeliveryDays,
   keepErrorDays,
+  keepJobDays,
   keepMailDays,
   keyIdPrefix,
   type LinkStates,
@@ -4420,6 +4421,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         .replace("{sessionDays}", String(sessionDays))
         .replace("{endedKeyDays}", String(endedKeyDays))
         .replace("{mailDays}", String(keepMailDays))
+        .replace("{jobDays}", String(keepJobDays))
         .replace("{unjoinedDays}", String(unjoinedDays))
         .replace("{memberSessionDays}", String(memberSessionDays))
         .replace("{codeMinutes}", String(codeMinutes))
