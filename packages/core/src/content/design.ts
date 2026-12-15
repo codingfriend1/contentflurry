@@ -327,6 +327,41 @@ export function themeOptionVars(
  * Which theme a theme.json belongs to, for keeping each theme's settings apart: its `id`, or
  * "site" for a theme that doesn't name itself (such as a site's own theme).
  */
+/** Something a theme works best with. It is only ever suggested to the owner, never added. */
+export interface ThemeRecommendation {
+  id: string;
+  label: string;
+  why: string;
+}
+export interface ThemeRecommendations {
+  types: ThemeRecommendation[];
+  plugins: ThemeRecommendation[];
+}
+
+const recommendId = /^[a-z][a-z0-9-]{0,59}$/;
+
+/**
+ * The content types and plugins a theme's `theme.json` recommends under `recommends`. A theme can't
+ * add types or install plugins itself (D-054): the admin shows these, and the owner decides.
+ */
+export function parseThemeRecommends(json: string | undefined): ThemeRecommendations {
+  let raw: unknown;
+  try {
+    raw = (JSON.parse(json ?? "") as { recommends?: unknown })?.recommends;
+  } catch {
+    return { types: [], plugins: [] };
+  }
+  const list = (v: unknown): ThemeRecommendation[] =>
+    (Array.isArray(v) ? v : []).slice(0, 10).flatMap((item) => {
+      const o = item as Record<string, unknown>;
+      const id = typeof o?.id === "string" && recommendId.test(o.id) ? o.id : undefined;
+      const label = shortText(o?.label, 60) ?? id;
+      return id && label ? [{ id, label, why: shortText(o?.why, 160) ?? "" }] : [];
+    });
+  const r = raw as { types?: unknown; plugins?: unknown } | undefined;
+  return { types: list(r?.types), plugins: list(r?.plugins) };
+}
+
 export function parseThemeId(json: string | undefined): string {
   try {
     const id = (JSON.parse(json ?? "") as { id?: unknown })?.id;

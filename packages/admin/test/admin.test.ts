@@ -864,3 +864,35 @@ describe("roles page", () => {
     expect(await bad.text()).toContain("CF-AUTH004");
   });
 });
+
+describe("theme suggestions", () => {
+  it("lists what the theme works best with, marking what the site already has", async () => {
+    const shown = new Hono();
+    mountAdmin(shown, {
+      broker,
+      secret: "s",
+      agentId: agent.id,
+      site: {
+        render: async () => ({ status: 200, html: "<h1>Home</h1>" }),
+        css: () => "",
+        recommends: () => ({
+          types: [
+            { id: "post", label: "Posts", why: "" },
+            { id: "book", label: "Books", why: "A shelf on the home page" },
+          ],
+          plugins: [{ id: "reading-time", label: "Reading time", why: "" }],
+        }),
+      },
+    });
+    const link = new URL(createLoginLink("s", "http://localhost"));
+    const signin = await shown.request(link.pathname + link.search);
+    const jar = signin.headers.get("set-cookie")?.split(";")[0] ?? "";
+    const text = await (await shown.request("/admin/theme", { headers: { cookie: jar } })).text();
+    expect(text).toContain("This theme works best with");
+    expect(text).toContain("A shelf on the home page");
+    expect(text).toMatch(/Ready<\/span>\s*<div class="grow"><strong>Posts/);
+    expect(text).toContain("Ask Claude to add a “Books” content type");
+    expect(text).toContain("Not installed");
+    expect(broker.types.book).toBeUndefined();
+  });
+});

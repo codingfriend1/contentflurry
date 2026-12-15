@@ -89,6 +89,19 @@ Offer what suits your theme: Editorial offers three color sets so it always look
 
 Layouts read the values as `ctx.options.header` and `ctx.options.showReadingTime`. A value is always one the theme declared, or its default. Turning options into classes on `<body>` keeps most of them to a line of CSS. Fonts go in `theme/fonts/` as `.woff2` files.
 
+### Suggesting content types and plugins
+
+A theme can't add content types or install plugins. If it works best with them, say so under `recommends`, and the Theme page lists each one, marks what the site already has, and explains how to add the rest:
+
+```json
+"recommends": {
+  "types": [{ "id": "book", "label": "Books", "why": "The home page shows a shelf of books" }],
+  "plugins": [{ "id": "reading-time", "label": "Reading time" }]
+}
+```
+
+Write the theme so it still works without them: a site that hasn't added books should simply show no shelf.
+
 ## The sandbox
 
 Themes run in a WebAssembly sandbox: no files, no network, no clock (use `ctx.now`), and a time and memory limit. Every read goes through the site, which is how pages are cached and updated when content changes. A theme can't reach anything a visitor shouldn't see.

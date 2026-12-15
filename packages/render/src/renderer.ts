@@ -8,9 +8,11 @@ import {
   type Principal,
   parseThemeId,
   parseThemeOptions,
+  parseThemeRecommends,
   type QueryOptions,
   resolveThemeOptions,
   type ThemeOption,
+  type ThemeRecommendations,
   themeSettingsFor,
 } from "@contentflurry/core";
 import { routeParams } from "@contentflurry/schema";
@@ -43,6 +45,8 @@ export interface LoadedTheme {
   options: Record<string, ThemeOption>;
   /** The theme's own name for keeping its settings apart (theme.json `id`, else "site"). */
   id: string;
+  /** Content types and plugins the theme suggests to the owner (theme.json `recommends`). */
+  recommends: ThemeRecommendations;
   /** Web fonts the theme ships in its `fonts/` folder, by file name. */
   fonts: Record<string, Buffer>;
 }
@@ -114,6 +118,7 @@ export function compileTheme(
   let css = "";
   const options = parseThemeOptions(sources["theme.json"]);
   const id = parseThemeId(sources["theme.json"]);
+  const recommends = parseThemeRecommends(sources["theme.json"]);
   for (const [rel, text] of Object.entries(sources)) {
     if (!isThemeSource(rel)) continue;
     if (rel === "theme.json") continue;
@@ -126,7 +131,7 @@ export function compileTheme(
     "src/index.tsx",
   );
   modules["@contentflurry/theme-sdk"] = compileModule(readFileSync(sdkFile, "utf8"), "index.tsx");
-  return { modules, css, fonts, options, id };
+  return { modules, css, fonts, options, id, recommends };
 }
 
 /** Read and compile a theme folder. */
@@ -242,6 +247,11 @@ export class Renderer {
   /** The settings the live theme offers the owner. */
   get options(): Record<string, ThemeOption> {
     return this.theme.options;
+  }
+
+  /** What the live theme suggests the owner add. */
+  get recommends(): ThemeRecommendations {
+    return this.theme.recommends;
   }
 
   /** A page with design settings that aren't saved, for the admin's live preview. Never cached. */

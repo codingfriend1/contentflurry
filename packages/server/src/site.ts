@@ -233,6 +233,7 @@ export async function createSite(
       css: () => renderer.css,
       options: () => renderer.options,
       themeId: () => renderer.themeId,
+      recommends: () => renderer.recommends,
       renderWithDesign: (path, data) => renderer.renderWithDesign(path, data),
     },
     publicUrl,
