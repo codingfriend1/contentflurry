@@ -10,6 +10,7 @@ import {
   type Env,
   ensureSecret,
   fillMediaSizes,
+  imageWorker,
   type Logger,
   loadConfig,
   openDatabase,
@@ -385,6 +386,16 @@ export async function createSite(
   if (!options.noBackups) {
     backupIfDue();
     backupTimer = setInterval(backupIfDue, 3_600_000).unref();
+  }
+
+  // Images stored before uploads removed photo locations are cleaned once.
+  try {
+    const stripped = broker.stripStoredLocations(imageWorker);
+    if (stripped) log.info("Removed location data from images", { count: stripped });
+  } catch (err) {
+    log.error("Couldn't remove location data from images", {
+      error: err instanceof Error ? err.message : String(err),
+    });
   }
 
   // Smaller copies of images that don't have them yet (older uploads and imports), in the background.
