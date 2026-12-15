@@ -9,6 +9,8 @@ export interface Env {
   /** Where `start` listens: 127.0.0.1 by default; hosts that proxy to the app usually need 0.0.0.0. */
   host: string;
   logLevel: LogLevel;
+  /** How many proxies with a public address, such as a CDN, stand between visitors and the site. */
+  proxies?: number;
 }
 
 const logLevels: readonly LogLevel[] = ["debug", "info", "warn", "error"];
@@ -37,6 +39,13 @@ export function readEnv(source: Record<string, string | undefined>): Env {
         "must be json (one object per line, for log collectors) or pretty (for reading in a terminal)",
     });
   }
+  const proxies = Number(source.CONTENTFLURRY_PROXIES || "0");
+  if (!Number.isInteger(proxies) || proxies < 0 || proxies > 10) {
+    throw new ContentFlurryError("CF-ENV001", {
+      name: "CONTENTFLURRY_PROXIES",
+      reason: "must be a whole number from 0 to 10",
+    });
+  }
   const publicUrl = source.CONTENTFLURRY_PUBLIC_URL;
   if (publicUrl !== undefined && !URL.canParse(publicUrl)) {
     throw new ContentFlurryError("CF-ENV001", {
@@ -51,5 +60,6 @@ export function readEnv(source: Record<string, string | undefined>): Env {
     port,
     host: source.CONTENTFLURRY_HOST ?? "127.0.0.1",
     logLevel,
+    proxies,
   };
 }

@@ -12,13 +12,14 @@ import {
 // puts it in the text of a page. Messages are stored on
 // the site (contact_message), never sent anywhere else, and the owner is told about each one.
 
-const looksLikeEmail = (s: string) => /^[^\s@]{1,64}@[^\s@]{1,253}\.[^\s@]{2,}$/.test(s);
+const looksLikeEmail = (s: string) =>
+  s.length <= 254 && /^[^\s@]{1,64}@[^\s@]+\.[^\s@]{2,}$/.test(s);
 const isContactPage = (path: string | null) => /\/contact(-us)?\/?$/.test(path ?? "");
 const maxMessage = 2000;
 
 export default definePlugin({
   name: "contact",
-  version: "1.3.0",
+  version: "1.3.1",
   description:
     "Adds a contact form to your contact page, keeps the messages on your site and tells you about each one.",
   permissions: ["email:send"],
@@ -125,7 +126,9 @@ export default definePlugin({
       const name = String(form.name ?? "")
         .trim()
         .slice(0, 100);
-      const message = String(form.message ?? "").trim();
+      const message = String(form.message ?? "")
+        .replaceAll("\r\n", "\n")
+        .trim();
       if (!looksLikeEmail(email))
         return {
           message:
@@ -134,6 +137,10 @@ export default definePlugin({
       if (!message)
         return {
           message: "Your message was empty, so it wasn't sent. Please go back and write it.",
+        };
+      if (message.length > maxMessage)
+        return {
+          message: `Your message is longer than ${maxMessage} characters, so it wasn't sent. Please go back and make it shorter.`,
         };
       ctx.create("contact_message", { email, ...(name ? { name } : {}), message });
       ctx.emailOwner("New message", `From ${name ? `${name}, ` : ""}${email}\n\n${message}`);

@@ -232,7 +232,13 @@ const themeProblem = (err: unknown) =>
 
 interface CacheEntry extends RenderResult {
   key: string;
+  /** Roughly how much memory it takes. */
+  size: number;
 }
+
+/** Pages kept in memory, and how many of them may be for addresses that don't exist. */
+const pageMemory = 64 * 1024 * 1024;
+const mostMissing = 200;
 
 /** Results on a search page, and how many more each "Show more" adds, up to the most. */
 const searchStep = 20;
@@ -249,6 +255,9 @@ export class Renderer {
   private readonly pieces: PieceFiller | undefined;
   private readonly cache = new Map<string, CacheEntry>();
   private readonly byTag = new Map<string, Set<string>>();
+  private readonly missing = new Set<string>();
+  private readonly cacheBytes: number;
+  private cacheSize = 0;
   private readonly inflight = new Map<string, Promise<RenderResult>>();
 
   /** Counts changes, to notice one that happens while a page is being drawn. */
@@ -262,6 +271,8 @@ export class Renderer {
     theme: LoadedTheme;
     limits?: Partial<SandboxLimits>;
     cache?: boolean;
+    /** Most memory for kept pages. */
+    cacheBytes?: number;
     log?: Logger;
     clock?: () => Date;
     /** Fills `<cf-slot>` markers a theme leaves (plugin fragments). Output is already safe HTML. */
@@ -281,6 +292,7 @@ export class Renderer {
     this.theme = options.theme;
     this.limits = options.limits ?? {};
     this.cacheEnabled = options.cache ?? true;
+    this.cacheBytes = options.cacheBytes ?? pageMemory;
     this.log = options.log;
     this.clock = options.clock ?? (() => new Date());
     this.broker.onPublicChange((tags) => this.purge(tags));
@@ -291,8 +303,7 @@ export class Renderer {
     this.theme = theme;
     this.purges++;
     this.inflight.clear();
-    this.cache.clear();
-    this.byTag.clear();
+    this.forgetAll();
   }
 
   /** Render a page with a theme that isn't live yet, so the owner can look before switching. Never cached. */
@@ -372,7 +383,12 @@ export class Renderer {
     this.dataVersion = version;
     if (this.cacheEnabled) {
       const hit = this.cache.get(key);
-      if (hit) return hit;
+      if (hit) {
+        // Put back at the end, so the first one is always the one nobody asked for longest.
+        this.cache.delete(key);
+        this.cache.set(key, hit);
+        return hit;
+      }
       const pending = this.inflight.get(key);
       if (pending) return pending;
     }
@@ -524,24 +540,53 @@ export class Renderer {
     this.inflight.clear();
     // "*" means everything changed at once, e.g. after a backup is restored.
     if (tags.includes("*")) {
-      this.cache.clear();
-      this.byTag.clear();
+      this.forgetAll();
       return;
     }
     for (const tag of tags) {
-      for (const key of this.byTag.get(tag) ?? []) this.cache.delete(key);
-      this.byTag.delete(tag);
+      for (const key of this.byTag.get(tag) ?? []) this.drop(key);
     }
   }
 
   private store(key: string, result: RenderResult): void {
-    const entry: CacheEntry = { ...result, key };
+    this.drop(key);
+    const entry: CacheEntry = {
+      ...result,
+      key,
+      size: 2 * (key.length + (result.html?.length ?? 0)),
+    };
     this.cache.set(key, entry);
+    this.cacheSize += entry.size;
+    if (result.status === 404) this.missing.add(key);
     for (const tag of result.tags) {
       const keys = this.byTag.get(tag) ?? new Set<string>();
       keys.add(key);
       this.byTag.set(tag, keys);
     }
+    // Addresses that don't exist can be made up without end, so they can't push out the real pages.
+    if (this.missing.size > mostMissing) this.drop(this.missing.keys().next().value ?? "");
+    while (this.cacheSize > this.cacheBytes && this.cache.size > 1)
+      this.drop(this.cache.keys().next().value ?? "");
+  }
+
+  private drop(key: string): void {
+    const entry = this.cache.get(key);
+    if (!entry) return;
+    this.cache.delete(key);
+    this.missing.delete(key);
+    this.cacheSize -= entry.size;
+    for (const tag of entry.tags) {
+      const keys = this.byTag.get(tag);
+      keys?.delete(key);
+      if (!keys?.size) this.byTag.delete(tag);
+    }
+  }
+
+  private forgetAll(): void {
+    this.cache.clear();
+    this.missing.clear();
+    this.byTag.clear();
+    this.cacheSize = 0;
   }
 
   private async renderUncached(

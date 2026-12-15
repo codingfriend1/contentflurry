@@ -26,27 +26,33 @@ function clearGps(b: Uint8Array, start: number, end: number): boolean {
   if (!inside(ifd0, 2)) return false;
   const count = u16(ifd0);
   let cleared = false;
+  let found = 0;
   for (let i = 0; i < count; i++) {
     const entry = ifd0 + 2 + i * 12;
     if (!inside(entry, 12) || u16(entry) !== 0x8825) continue;
     const gps = start + u32(entry + 8);
     if (!inside(gps, 2)) continue;
-    const gpsCount = u16(gps);
+    // There are about thirty kinds of GPS entry. More only means the file was made to keep us busy.
+    const gpsCount = Math.min(u16(gps), 100);
     for (let j = 0; j < gpsCount; j++) {
       const e = gps + 2 + j * 12;
       if (!inside(e, 12)) break;
       const size = (typeSizes[u16(e + 2)] ?? 1) * u32(e + 4);
       if (size > 4) {
         const at = start + u32(e + 8);
-        if (inside(at, size)) b.fill(0, at, at + size);
+        if (inside(at, size)) b.fill(0, at, at + Math.min(size, 65_536));
       }
       b.fill(0, e, e + 12);
     }
     view.setUint16(gps, 0, little);
     cleared = true;
+    if (++found === maxBlocks) break;
   }
   return cleared;
 }
+
+/** Real files have one or two of each, and looking further costs time on a file made to waste it. */
+const maxBlocks = 20;
 
 const ascii = (b: Uint8Array, at: number, text: string) =>
   [...text].every((c, i) => b[at + i] === c.charCodeAt(0));
@@ -121,21 +127,17 @@ function stripWebp(input: Uint8Array): Uint8Array {
 
 /** AVIF keeps metadata in items whose offsets other boxes refer to, so it is changed in place. */
 function stripAvif(input: Uint8Array): Uint8Array {
-  const b = input.slice();
-  for (let at = 0; at + 6 < b.length; at++) {
-    if (ascii(b, at, "Exif\0\0")) clearGps(b, at + 6, b.length);
-    if (ascii(b, at, "<x:xmpmeta")) {
-      const close = "</x:xmpmeta>";
-      for (let end = at; end + close.length <= b.length; end++) {
-        if (ascii(b, end, close)) {
-          b.fill(0x20, at, end + close.length);
-          at = end + close.length;
-          break;
-        }
-      }
-    }
+  const b = Buffer.from(input);
+  let at = b.indexOf("Exif\0\0");
+  for (let i = 0; at >= 0 && i < maxBlocks; i++, at = b.indexOf("Exif\0\0", at + 6))
+    clearGps(b, at + 6, b.length);
+  const close = "</x:xmpmeta>";
+  for (at = b.indexOf("<x:xmpmeta"); at >= 0; at = b.indexOf("<x:xmpmeta", at)) {
+    const end = b.indexOf(close, at);
+    // Cut off or not, what's there may still say where it was taken.
+    b.fill(0x20, at, end < 0 ? b.length : end + close.length);
   }
-  return b;
+  return new Uint8Array(b);
 }
 
 function concat(b: Uint8Array, ranges: [number, number][]): Uint8Array {

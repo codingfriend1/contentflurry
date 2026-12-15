@@ -115,6 +115,24 @@ describe("Renderer with the starter theme", () => {
     expect(renderer.feedItems()).toEqual([]);
   });
 
+  it("keeps only so many pages, and made-up addresses never push out real ones", async () => {
+    publish("page", { title: "About", slug: "about" });
+    const kept = new Renderer({ broker, theme, clock });
+    await kept.render("/about");
+    const about = await kept.render("/about");
+    for (let i = 0; i < 250; i++) await kept.render(`/nothing-${i}`);
+    // The same object, so it wasn't drawn again.
+    expect(await kept.render("/about")).toBe(about);
+    const last = await kept.render("/nothing-249");
+    expect(await kept.render("/nothing-249")).toBe(last);
+    const small = new Renderer({ broker, theme, clock, cacheBytes: 1 });
+    await small.render("/about");
+    const before = await small.render("/about");
+    expect(await small.render("/about")).toBe(before);
+    await small.render("/");
+    expect(await small.render("/about")).not.toBe(before);
+  });
+
   it("lets themes look up images from media fields", async () => {
     const withMedia = new Broker({
       db: openDatabase(":memory:"),

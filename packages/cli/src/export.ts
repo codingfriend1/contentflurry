@@ -46,13 +46,14 @@ export async function exportSite(
 
   const enqueue = (ref: string) => {
     let url: URL;
+    let path: string;
     try {
       url = new URL(ref.replaceAll("&amp;", "&"), base);
+      path = decodeURI(url.pathname);
     } catch {
       return;
     }
     if (url.origin !== base) return;
-    const path = decodeURI(url.pathname);
     if (url.search || skip.test(path) || seen.has(path)) return;
     queue.push(path);
   };

@@ -1,6 +1,7 @@
 import {
   type Broker,
   ContentFlurryError,
+  Counter,
   type Doc,
   fromPlainFields,
   isContentFlurryError,
@@ -12,28 +13,10 @@ import {
 import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { sendProblem } from "./errors.ts";
+import { visitorOf } from "./visitors.ts";
 
 /** How many requests a key can make in a minute, and how many wrong keys one address can try. */
 export const apiLimits = { perKey: 300, wrongKeys: 20, bodyBytes: 2 * 1024 * 1024 };
-
-/** Counts in the last minute, by name. Kept in memory: a restart only resets the count. */
-class Counter {
-  readonly #times = new Map<string, number[]>();
-  readonly #max: number;
-  constructor(max: number) {
-    this.#max = max;
-  }
-  /** Whether `name` has used up its minute, without counting anything. */
-  full(name: string, now = Date.now()): boolean {
-    return (this.#times.get(name) ?? []).filter((t) => now - t < 60_000).length >= this.#max;
-  }
-  add(name: string, now = Date.now()): void {
-    if (this.#times.size > 1000)
-      for (const [key, times] of this.#times)
-        if (now - (times.at(-1) ?? 0) >= 60_000) this.#times.delete(key);
-    this.#times.set(name, [...(this.#times.get(name) ?? []).filter((t) => now - t < 60_000), now]);
-  }
-}
 
 type Env = { Variables: { key: Principal } };
 
@@ -54,7 +37,7 @@ export function siteApi(options: { broker: Broker; publicUrl: string | undefined
   api.use(async (c, next) => {
     c.header("Cache-Control", "no-store");
     if (!isSecure(c, publicUrl)) throw new ContentFlurryError("CF-API004", {});
-    const ip = c.req.header("x-forwarded-for")?.split(",")[0]?.trim() || "local";
+    const ip = visitorOf(c);
     if (wrong.full(ip)) return tooMany(c);
     const token = /^Bearer ([\w-]+)$/i.exec(c.req.header("authorization") ?? "")?.[1];
     const key = token ? broker.keyPrincipal(token) : null;

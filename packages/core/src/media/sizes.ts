@@ -68,6 +68,49 @@ function codecs(): Promise<Codecs> {
   return loaded;
 }
 
+/**
+ * The most pixels that are unpacked to make copies, about 240 MB in memory. A tiny file can claim to
+ * be a picture of any size, so this is read from its header first.
+ */
+const maxPixels = 60_000_000;
+
+/** The size an image says it has, without unpacking it. Null when its header can't be read. */
+export function imageSize(
+  bytes: Uint8Array,
+  mime: string,
+): { width: number; height: number } | null {
+  const b = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  try {
+    if (mime === "image/png") return { width: b.readUInt32BE(16), height: b.readUInt32BE(20) };
+    if (mime === "image/webp") {
+      const kind = b.toString("latin1", 12, 16);
+      if (kind === "VP8X")
+        return { width: b.readUIntLE(24, 3) + 1, height: b.readUIntLE(27, 3) + 1 };
+      if (kind === "VP8L") {
+        const bits = b.readUInt32LE(21);
+        return { width: (bits & 0x3fff) + 1, height: ((bits >>> 14) & 0x3fff) + 1 };
+      }
+      return { width: b.readUInt16LE(26) & 0x3fff, height: b.readUInt16LE(28) & 0x3fff };
+    }
+    if (mime !== "image/jpeg") return null;
+    for (let at = 2; b[at] === 0xff; ) {
+      const marker = b.readUInt8(at + 1);
+      // Extra filling between two parts.
+      if (marker === 0xff) {
+        at++;
+        continue;
+      }
+      // The part that starts a frame holds the size. These three numbers in its range are others.
+      if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker))
+        return { width: b.readUInt16BE(at + 7), height: b.readUInt16BE(at + 5) };
+      at += 2 + b.readUInt16BE(at + 2);
+    }
+  } catch {
+    // It ends before its size.
+  }
+  return null;
+}
+
 /** Whether resized copies can be made for this kind of image (not GIF or SVG). */
 export const canResize = (mime: string) => ["image/jpeg", "image/png", "image/webp"].includes(mime);
 
@@ -82,6 +125,9 @@ export async function makeSizes(
   const c = await codecs();
   const decode = c.decode[mime];
   if (!decode) return { width: 0, height: 0, sizes: [] };
+  const size = imageSize(bytes, mime);
+  if (!size || size.width * size.height > maxPixels)
+    return { width: size?.width ?? 0, height: size?.height ?? 0, sizes: [] };
   const copy = bytes.slice().buffer;
   const img = await decode(copy);
   const sizes: { width: number; bytes: Uint8Array }[] = [];

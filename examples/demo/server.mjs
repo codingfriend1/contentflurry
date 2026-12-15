@@ -16,10 +16,11 @@ import {
   fillMediaSizes,
   markdownToDoc,
   readEnv,
+  visitorAddress,
 } from "@contentflurry/core";
 import { createSite } from "@contentflurry/server";
 import { serve } from "@hono/node-server";
-import { addressOf, barCss, limits, page, pageCss, Sandboxes } from "./sandbox.mjs";
+import { barCss, limits, page, pageCss, Sandboxes } from "./sandbox.mjs";
 
 const samplePosts = [
   {
@@ -176,7 +177,13 @@ async function handle(request, info) {
   if (url.pathname === "/try" && request.method === "POST") {
     if (!sameOrigin(request)) return page(403, "Not allowed", "Start your copy from the demo site.");
     if (mine) return Response.redirect(`${publicUrl}/admin`, 303);
-    const started = await sandboxes.start(addressOf(request, info?.incoming));
+    const started = await sandboxes.start(
+      visitorAddress(
+        request.headers.get("x-forwarded-for") ?? undefined,
+        info?.incoming?.socket?.remoteAddress,
+        env.proxies,
+      ),
+    );
     if (started.error === "full")
       return page(503, "The demo is busy", "Lots of people are trying it right now. Please come back in a few minutes.");
     if (started.error === "limit")

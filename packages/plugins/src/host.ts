@@ -686,12 +686,21 @@ export class PluginHost {
     }
   }
 
-  /** Run a handler. `still`: a page is waiting for it, so it can't contact other services. `tags` gets what it read. */
+  /**
+   * Run a handler. `visitor`: it got what a visitor typed, so failing on it says nothing about the
+   * plugin. `still`: a page is waiting for it, so it can't contact other services. `tags` gets what
+   * it read.
+   */
   async call(
     name: string,
     handler: string,
     payload: unknown,
-    { job, still = false, tags }: { job?: PluginJob; still?: boolean; tags?: Set<string> } = {},
+    {
+      job,
+      visitor = false,
+      still = false,
+      tags,
+    }: { job?: PluginJob; visitor?: boolean; still?: boolean; tags?: Set<string> } = {},
   ): Promise<unknown> {
     const { plugin, state, unapproved } = this.status(name);
     if (state.status === "disabled") {
@@ -748,7 +757,8 @@ export class PluginHost {
       if (signal.aborted) throw err;
       const message = explain(err, plugin.sources);
       // A service that's down isn't a reason to turn the plugin off.
-      const failures = job || budget.failed ? 0 : this.broker.recordPluginFailure(name, message);
+      const failures =
+        job || visitor || budget.failed ? 0 : this.broker.recordPluginFailure(name, message);
       this.log?.warn("Plugin call failed", {
         plugin: name,
         handler,

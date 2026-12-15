@@ -4,11 +4,12 @@ import { definePlugin, el, f, type RouteRequest, setting, type } from "@contentf
 // site (newsletter_subscriber), and the owner is told about each one. Other plugins the owner adds can
 // hear about new ones too, such as one that adds them to an email service.
 
-const looksLikeEmail = (s: string) => /^[^\s@]{1,64}@[^\s@]{1,253}\.[^\s@]{2,}$/.test(s);
+const looksLikeEmail = (s: string) =>
+  s.length <= 254 && /^[^\s@]{1,64}@[^\s@]+\.[^\s@]{2,}$/.test(s);
 
 export default definePlugin({
   name: "newsletter",
-  version: "1.2.0",
+  version: "1.2.1",
   description:
     "Adds an email signup form to your pages, keeps the list on your site and tells you about each new subscriber.",
   permissions: ["email:send"],
@@ -109,7 +110,7 @@ export default definePlugin({
         limit: 1,
       });
       if (known.length === 0) {
-        ctx.create("newsletter_subscriber", { email, page: String(form.page ?? "") });
+        ctx.create("newsletter_subscriber", { email, page: String(form.page ?? "").slice(0, 200) });
         ctx.emailOwner("New newsletter subscriber", `${email} subscribed.`);
         ctx.send("subscribed", { email });
       }

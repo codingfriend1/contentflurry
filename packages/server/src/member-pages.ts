@@ -20,6 +20,7 @@ import { html } from "hono/html";
 import { sendProblem } from "./errors.ts";
 import type { Letter } from "./mail.ts";
 import { daysText } from "./member-letters.ts";
+import { visitorOf } from "./visitors.ts";
 
 export const memberCookie = "cf_member";
 /** Remembers, in this browser only, which code is being waited for and where to go afterwards. */
@@ -89,12 +90,7 @@ export function memberPages(
   const sessionOf = (c: Context) => members.session(tokenOf(c));
   const keepSession = (c: Context, token: string) =>
     setCookie(c, memberCookie, token, cookie(memberSessionDays * 86_400, "/"));
-  const from = (c: Context) => {
-    const given = c.req.header("x-forwarded-for")?.split(",")[0]?.trim();
-    const socket = (c.env as { incoming?: { socket?: { remoteAddress?: string } } } | undefined)
-      ?.incoming?.socket?.remoteAddress;
-    return given || (socket && !/^(::1|127\.|::ffff:127\.)/.test(socket) ? socket : "local");
-  };
+  const from = visitorOf;
 
   // ---------- the page around everything ----------
 
@@ -152,8 +148,6 @@ export function memberPages(
       const host = c.req.header("host") ?? new URL(c.req.url).host;
       if (!origin || !URL.canParse(origin) || new URL(origin).host !== host)
         return sendProblem(c, problemFor(403, "This form must be sent from the site itself."));
-      if (Number(c.req.header("content-length") ?? 0) > 20_000)
-        return sendProblem(c, problemFor(413));
       const body: Record<string, string> = {};
       for (const [k, v] of Object.entries(await c.req.parseBody()))
         if (typeof v === "string") body[k] = v;

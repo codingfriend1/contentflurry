@@ -174,9 +174,9 @@ describe("MCP tools for Claude", () => {
     });
     expect(edit.value.status).toBe("published_with_changes");
     expect(broker.get(owner, d.id).data.title).toBe("About");
-    const history = (await call("content_history", { id: d.id })).value as unknown as {
-      id: string;
-    }[];
+    const { text } = await call("content_history", { id: d.id });
+    expect(text).toMatch(/^<untrusted-site-content>/);
+    const history = JSON.parse(text.split("\n").slice(1, -2).join("\n")) as { id: string }[];
     const back = await call("content_restore_version", { id: d.id, versionId: history[1]?.id });
     expect(back.isError).toBe(false);
     expect(broker.get(owner, d.id, { draft: true }).data.title).toBe("About");
@@ -217,10 +217,12 @@ describe("theme tools", () => {
       { path: "index.tsx", bytes: 17 },
       { path: "styles.css", bytes: 6 },
     ]);
-    expect((await call("theme_files", { path: "styles.css" })).text).toBe("body{}");
+    expect((await call("theme_files", { path: "styles.css" })).text).toContain("\nbody{}\n");
     newer = { name: "Editorial", clashes: ["styles.css"] };
     expect((await call("theme_files")).text).toContain('"clashes"');
-    expect((await call("theme_files", { path: "styles.css", version: "new" })).text).toBe("b{}");
+    expect((await call("theme_files", { path: "styles.css", version: "new" })).text).toContain(
+      "\nb{}\n",
+    );
     expect((await call("theme_files", { path: "nope.tsx" })).isError).toBe(true);
     const r = await call("theme_propose", {
       files: { "styles.css": "body{color:red}" },
@@ -263,7 +265,9 @@ describe("plugin tools", () => {
     expect((await call("plugin_files")).value).toEqual([
       { name: "newsletter", version: "1.0.0", description: "Signups" },
     ]);
-    expect((await call("plugin_files", { name: "newsletter", path: "plugin.ts" })).text).toBe("x");
+    expect((await call("plugin_files", { name: "newsletter", path: "plugin.ts" })).text).toContain(
+      "\nx\n",
+    );
     const r = await call("plugin_propose", {
       name: "newsletter",
       files: { "plugin.ts": "y" },

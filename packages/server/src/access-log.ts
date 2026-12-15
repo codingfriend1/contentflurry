@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { randomBytes } from "node:crypto";
 import { type ActivityEntry, type Logger, shortIp } from "@contentflurry/core";
 import type { Context, Hono } from "hono";
+import { visitorOf } from "./visitors.ts";
 
 // Files a page pulls in; logged only at debug so the log shows what people did, not every image.
 const asset =
@@ -49,7 +50,7 @@ export function logRequests(app: Hono, log: Logger): void {
       path,
       status,
       ms: Math.round(performance.now() - started),
-      ip: shortIp(c.req.header("x-forwarded-for")?.split(",")[0]?.trim() || "local"),
+      ip: shortIp(visitorOf(c)),
       ...(actor ? { actor } : {}),
       requestId,
     });
