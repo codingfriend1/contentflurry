@@ -381,20 +381,29 @@ export function parseThemeReleases(json: string | undefined): {
   } catch {
     return { version: null, releases: [] };
   }
-  const name = (v: unknown) => (typeof v === "string" && themeVersionName.test(v) ? v : null);
-  const releases = (Array.isArray(raw?.releases) ? raw.releases : []).slice(0, 50).flatMap((r) => {
-    const version = name((r as ThemeRelease | null)?.version);
-    const list = (r as ThemeRelease | null)?.changes;
-    const changes = (Array.isArray(list) ? list : [])
-      .slice(0, 20)
-      .flatMap((x) => shortText(x, 300) ?? []);
-    return version && changes.length ? [{ version, changes }] : [];
-  });
-  return { version: name(raw?.version), releases };
+  return {
+    version: versionName(raw?.version),
+    releases: releasesIn(raw?.releases).map(({ security: _, ...r }) => r),
+  };
 }
 
-/** Whether version `a` came before `b`; a theme without a version came before any with one. */
-export function olderThemeVersion(a: string | null, b: string | null): boolean {
+const versionName = (v: unknown) => (typeof v === "string" && themeVersionName.test(v) ? v : null);
+
+/** A list of releases written by someone else, keeping only what's shaped like one. */
+export function releasesIn(list: unknown): (ThemeRelease & { security: boolean })[] {
+  return (Array.isArray(list) ? list : []).slice(0, 50).flatMap((r) => {
+    const version = versionName((r as ThemeRelease | null)?.version);
+    const said = (r as ThemeRelease | null)?.changes;
+    const changes = (Array.isArray(said) ? said : [])
+      .slice(0, 20)
+      .flatMap((x) => shortText(x, 300) ?? []);
+    const security = (r as { security?: unknown } | null)?.security === true;
+    return version && changes.length ? [{ version, changes, security }] : [];
+  });
+}
+
+/** Whether version `a` came before `b`; nothing at all came before any version. */
+export function olderVersion(a: string | null, b: string | null): boolean {
   if (!a || !b) return !a && Boolean(b);
   const [x, y] = [a.split(".").map(Number), b.split(".").map(Number)];
   for (let i = 0; i < 3; i++) {

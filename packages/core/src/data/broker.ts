@@ -28,6 +28,7 @@ import {
   type OffsiteFile,
   type OffsiteSettings,
 } from "./offsite.ts";
+import type { NewRelease, UpdateCheck } from "./updates.ts";
 import {
   type Delivery,
   type DeliveryEvent,
@@ -3499,6 +3500,51 @@ export class Broker {
     }
     this.emitTags(["*"]);
     return safety;
+  }
+
+  // ---------- new versions of ContentFlurry (D-098) ----------
+
+  /** Whether the site looks for new versions, and what it found last. */
+  updateCheck(p: Principal): UpdateCheck {
+    this.peopleManaging(p, "see updates");
+    const row = this.db.prepare("SELECT wanted, checked_at, latest, problem FROM update_check WHERE id = 1").get() as
+      | { wanted: number | null; checked_at: string | null; latest: string | null; problem: string | null }
+      | undefined;
+    return {
+      wanted: row?.wanted == null ? null : row.wanted === 1,
+      checkedAt: row?.checked_at ?? null,
+      latest: row?.latest ? (JSON.parse(row.latest) as NewRelease) : null,
+      problem: row?.problem ?? null,
+    };
+  }
+
+  setUpdateCheck(p: Principal, wanted: boolean): void {
+    this.peopleManaging(p, "choose whether to check for new versions");
+    this.tx(() => {
+      this.db
+        .prepare("INSERT INTO update_check (id, wanted) VALUES (1, ?) ON CONFLICT (id) DO UPDATE SET wanted = excluded.wanted")
+        .run(wanted ? 1 : 0);
+      this.audit(p, "updates.check", "updates", wanted ? "Turned on checking for new versions" : "Turned off checking for new versions");
+    });
+  }
+
+  /** When the site last looked (0 for never), or null if nobody asked it to. For the site itself. */
+  updateCheckDue(): number | null {
+    const row = this.db.prepare("SELECT wanted, checked_at FROM update_check WHERE id = 1").get() as
+      | { wanted: number | null; checked_at: string | null }
+      | undefined;
+    if (row?.wanted !== 1) return null;
+    return row.checked_at ? Date.parse(row.checked_at) : 0;
+  }
+
+  /** Remember what a look found. After one that didn't work, what was found before stays. */
+  keepUpdateCheck(found: NewRelease | { problem: string }): void {
+    const save = (set: string, ...values: (string | null)[]) => {
+      this.db.exec("INSERT OR IGNORE INTO update_check (id) VALUES (1)");
+      this.db.prepare(`UPDATE update_check SET ${set} WHERE id = 1`).run(...values);
+    };
+    if ("problem" in found) save("problem = ?", found.problem);
+    else save("latest = ?, checked_at = ?, problem = NULL", JSON.stringify(found), this.now());
   }
 
   // ---------- backups off the server (D-093) ----------

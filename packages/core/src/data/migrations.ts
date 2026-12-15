@@ -472,4 +472,6 @@ export const migrations: readonly string[] = [
   // The theme a version was made from, as it was then, so a newer one can be told apart from the
   // changes Claude made. `replaces` is the version an update took the place of.
   "ALTER TABLE theme_versions ADD COLUMN base TEXT; ALTER TABLE theme_versions ADD COLUMN replaces TEXT;",
+  // Looking for new versions of ContentFlurry (D-098). `wanted` is null until someone has chosen.
+  "CREATE TABLE update_check (id INTEGER PRIMARY KEY CHECK (id = 1), wanted INTEGER, checked_at TEXT, latest TEXT, problem TEXT);",
 ];

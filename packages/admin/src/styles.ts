@@ -862,6 +862,9 @@ label.spaced { display:block; margin-top:.9rem; }
 .theme-update .grow { flex:1 1 18rem; }
 .theme-update :is(h2, p) { margin:0; }
 .theme-update p { margin-top:.35rem; }
+.update-steps { padding-left:1.25rem; }
+.update-steps li + li { margin-top:.85rem; }
+.update-steps .copy-row { margin-top:.5rem; }
 .theme-updated { border:2px solid var(--ok); background:var(--ok-soft); }
 .theme-updated :is(h2, p) { margin:0; }
 .theme-updated p { margin-top:.35rem; }

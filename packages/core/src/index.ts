@@ -9,7 +9,7 @@ export {
   designColors,
   designCss,
   normalizeHex,
-  olderThemeVersion,
+  olderVersion,
   parseThemeId,
   parseThemeOptions,
   parseThemeRecommends,
@@ -167,6 +167,7 @@ export {
   storageProviderOf,
   storageProviders,
 } from "./data/storage-providers.ts";
+export { type NewRelease, readNewRelease, type UpdateCheck } from "./data/updates.ts";
 export {
   type Delivery,
   type DeliveryEvent,

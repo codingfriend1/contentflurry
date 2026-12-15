@@ -1,6 +1,15 @@
 {
   "name": "@contentflurry/cli",
   "version": "0.3.0",
+  "releases": [
+    {
+      "version": "0.3.0",
+      "changes": [
+        "More site settings: a browser icon, time zone, date style, home page and search engine choices.",
+        "A welcome for new owners, from the first passkey to the site's name."
+      ]
+    }
+  ],
   "license": "AGPL-3.0-only",
   "private": true,
   "type": "module",

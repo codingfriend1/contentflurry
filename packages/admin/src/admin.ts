@@ -41,6 +41,7 @@ import {
   memberPrefix,
   memberSessionDays,
   type NewOffsiteSettings,
+  olderVersion,
   type Principal,
   type Problem,
   personalData,
@@ -67,6 +68,7 @@ import {
   toProblem,
   toZoned,
   trashDays,
+  type UpdateCheck,
   unjoinedDays,
   type Webhook,
   type WebhookEvent,
@@ -151,6 +153,13 @@ export interface AdminOptions {
       { id: string; site: string; name: string; createdAt: string; reason: BackupReason }[]
     >;
     fetch(p: Principal, id: string, identity: string): Promise<string>;
+  };
+  /** The version running now, and looking for a newer one. Without it, updates aren't shown. */
+  updates?: {
+    version: string;
+    check(): Promise<void>;
+    /** What to type before `contentflurry@<version>` to install it. */
+    install: string;
   };
   /** Send what a webhook has waiting now, and wait for the answer (the test button). */
   sendWebhook?: (id: string) => Promise<void>;
@@ -572,6 +581,15 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           href: "/admin/backups",
           blurb: "Daily copies of your site, and restoring one.",
         },
+        ...(options.updates && manages()
+          ? [
+              {
+                label: "Updates",
+                href: "/admin/updates",
+                blurb: "The version you run, and whether there's a newer one.",
+              },
+            ]
+          : []),
         {
           label: "Privacy",
           href: "/admin/privacy",
@@ -1096,6 +1114,15 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
             html`<li><div><strong>${s.plugin.info.name} is waiting for your approval.</strong> <span class="muted">It does nothing until you approve what it asks for.</span></div><a class="button" href="/admin/plugins">Review</a></li>`,
           );
       }
+      const release = newRelease();
+      if (release)
+        todo.push(
+          html`<li><div><strong>ContentFlurry ${release.version} is ready.</strong> <span class="muted">${release.security ? "It fixes a security problem, so update soon." : "See what's new and how to update."}</span></div><a class="button ${release.security ? "primary" : ""}" href="/admin/updates">See the update</a></li>`,
+        );
+      else if (options.updates && broker.updateCheck(p).wanted === null)
+        todo.push(
+          html`<li><div><strong>Want to hear about new versions?</strong> <span class="muted">They bring security fixes. Once a day your site would ask npm for the newest version number, and send nothing about you or your visitors.</span></div><form method="post" action="/admin/updates/check" class="inline actions">${hidden(c)}<input type="hidden" name="from" value="home" /><button class="primary" name="on" value="1">Yes, tell me</button><button name="on" value="0">No</button></form></li>`,
+        );
       const newer = options.themes?.update?.(p);
       if (newer)
         todo.push(
@@ -3297,6 +3324,12 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
             <div class="field"><label for="f-timezone">Time zone</label>${zonePicker("f-timezone", "timezone", site?.data.timezone, true)}
               <p class="muted">${String(site?.data.timezone ?? "").startsWith("Etc/") ? "From your old site. Search for your city instead, so daylight saving is right." : "Decides the day shown on a post, and the times you see here."}</p></div>
             ${fieldInput("hideFromSearch", field("hideFromSearch"), site?.data.hideFromSearch)}
+            ${
+              options.updates
+                ? html`<input type="hidden" name="updatesAsked" value="1" /><label class="check"><input type="checkbox" name="updates" value="1" ${broker.updateCheck(p).wanted ? "checked" : ""} /> Tell me when there's a new version of ContentFlurry</label>
+                  <p class="muted">We recommend it, because security fixes arrive this way. Once a day your site asks npm, where ContentFlurry is published, for the newest version number. Nothing about you or your visitors is sent, but npm sees your server's address.</p>`
+                : ""
+            }
             <button class="primary">Finish</button>
           </form>
         </section>
@@ -3325,7 +3358,8 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     const def = broker.types.site;
     if (!def) return c.notFound();
     try {
-      const all = readFields(def, formData(c));
+      const body = formData(c);
+      const all = readFields(def, body);
       const data = Object.fromEntries(
         ["title", "tagline", "timezone", "hideFromSearch"].map((n) => [n, all[n]]),
       );
@@ -3334,6 +3368,10 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         ? broker.updateDraft(p, now.id, data, { baseVersionId: now.versionId })
         : broker.createDraft(p, "site", data);
       if (saved.draftVersionId) broker.publish(p, saved.id);
+      if (options.updates && body.updatesAsked === "1") {
+        broker.setUpdateCheck(p, body.updates === "1");
+        if (body.updates === "1") void options.updates.check();
+      }
       return c.redirect("/admin/welcome?step=4", 303);
     } catch (err) {
       return fail(c, err);
@@ -3627,6 +3665,97 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     } catch (err) {
       return fail(c, err);
     }
+  });
+
+  // ContentFlurry's own version. The site looks for a newer one only if someone turned that on, or
+  // presses the button.
+  const newRelease = () => {
+    if (!options.updates) return null;
+    const running = options.updates.version;
+    const { latest } = broker.updateCheck(me());
+    if (!latest || !olderVersion(running, latest.version)) return null;
+    const releases = latest.releases.filter((r) => olderVersion(running, r.version));
+    return { ...latest, releases, security: releases.some((r) => r.security) };
+  };
+  app.get("/admin/updates", (c) => {
+    if (!options.updates) return c.notFound();
+    const { version, install } = options.updates;
+    let now: UpdateCheck;
+    try {
+      now = broker.updateCheck(me());
+    } catch (err) {
+      return fail(c, err);
+    }
+    const next = newRelease();
+    const oldNode = next?.node && olderVersion(process.versions.node, next.node) ? next.node : null;
+    return page(
+      c,
+      "Updates",
+      html`<div class="page-head"><div><h1>Updates</h1>
+          <p class="lede">Your site runs ContentFlurry ${version}.</p></div></div>
+        ${now.problem ? html`<p class="warning" role="status">The last check didn't work: ${now.problem}. ${now.wanted ? "Your site tries again every hour." : "Try again in a while."}</p>` : ""}
+        ${
+          next
+            ? html`<section class="card theme-update"><div class="grow"><h2>ContentFlurry ${next.version} is ready</h2>
+                <p>${next.security ? html`<strong>It fixes a security problem, so update soon.</strong>` : "Your site keeps working as it is until you update."}</p></div></section>
+              <section class="card"><h2>What's new</h2>
+                ${
+                  next.releases.length
+                    ? next.releases.map(
+                        (r) =>
+                          html`<h3>${r.version}${r.security ? html` <span class="badge scheduled">Security fix</span>` : ""}</h3><ul>${r.changes.map((x) => html`<li>${x}</li>`)}</ul>`,
+                      )
+                    : html`<p>This version doesn't say what changed. <a href="https://github.com/codingfriend1/contentflurry/commits/main" target="_blank" rel="noopener noreferrer">See every change on GitHub</a>.</p>`
+                }
+              </section>
+              <section class="card"><h2>How to update</h2>
+                ${oldNode ? html`<p class="warning">This version needs Node.js ${oldNode} or newer, and your server has ${process.versions.node}. <a href="https://nodejs.org/en/download" target="_blank" rel="noopener noreferrer">Get a newer Node.js</a> first, or choose it in your host's settings.</p>` : ""}
+                <ol class="update-steps">
+                  <li>Make a backup and download it, under <a href="/admin/backups">Backups</a>. An update can change the database so that an older version can't open it.</li>
+                  <li>In a terminal on the server, in your site's folder, run:
+                    <div class="copy-row"><input readonly class="mono" value="${install} contentflurry@${next.version}" aria-label="The command that installs the new version" /><button type="button" class="primary" data-copy hidden>Copy</button></div></li>
+                  <li>Stop your site and start it again. This page then says ${next.version}.</li>
+                </ol>
+                <p class="muted">If your site is deployed from GitHub, do step 2 on your own computer instead, then push the change and deploy. <a href="https://contentflurry.com/guides/install" target="_blank" rel="noopener noreferrer">The guide</a> has more.</p>
+              </section>`
+            : now.latest && now.checkedAt
+              ? html`<section class="card"><h2>You have the newest version</h2><p class="muted">Checked ${when(now.checkedAt)}.</p></section>`
+              : ""
+        }
+        <section class="card"><h2>Check for new versions</h2>
+          <p>${now.wanted ? html`<strong>On.</strong> Your site looks once a day, and Home tells you when there's something new.` : html`<strong>Off.</strong> Your site doesn't look by itself. We recommend turning it on, because security fixes arrive this way.`}</p>
+          <p class="muted">Your site asks npm, where ContentFlurry is published, for the newest version number. Nothing about you or your visitors is sent, but npm sees your server's address. Nothing is installed by itself.</p>
+          <div class="actions">
+            <form method="post" action="/admin/updates/check" class="inline">${hidden(c)}<button class="${now.wanted ? "" : "primary"}" name="on" value="${now.wanted ? "0" : "1"}">${now.wanted ? "Turn off" : "Turn on"}</button></form>
+            <form method="post" action="/admin/updates/now" class="inline" data-busy="Asking npm…">${hidden(c)}<button>Check now</button></form>
+          </div>
+        </section>`,
+    );
+  });
+  app.post("/admin/updates/check", async (c) => {
+    if (!options.updates) return c.notFound();
+    const body = formData(c);
+    const on = body.on === "1";
+    try {
+      broker.setUpdateCheck(me(), on);
+    } catch (err) {
+      return fail(c, err);
+    }
+    if (on) await options.updates.check();
+    return c.redirect(
+      body.from === "home" && !newRelease() ? "/admin?done=updated" : "/admin/updates",
+      303,
+    );
+  });
+  app.post("/admin/updates/now", async (c) => {
+    if (!options.updates) return c.notFound();
+    try {
+      broker.updateCheck(me());
+    } catch (err) {
+      return fail(c, err);
+    }
+    await options.updates.check();
+    return c.redirect("/admin/updates", 303);
   });
 
   app.get("/admin/privacy", (c) => {

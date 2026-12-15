@@ -3,7 +3,7 @@ import {
   ContentFlurryError,
   errorFields,
   type Logger,
-  olderThemeVersion,
+  olderVersion,
   type Principal,
   parseThemeId,
   parseThemeReleases,
@@ -199,14 +199,14 @@ export class SiteThemes {
     const before = parseThemeReleases((old?.files ?? active.files)["theme.json"]).version;
     const { version: to, releases } = parseThemeReleases(now.files["theme.json"]);
     // Without the files it started from, only a version number can say whether there's something new.
-    if (old ? sameFiles(old.files, now.files) : !olderThemeVersion(before, to)) return null;
-    if (olderThemeVersion(to, before)) return null;
+    if (old ? sameFiles(old.files, now.files) : !olderVersion(before, to)) return null;
+    if (olderVersion(to, before)) return null;
     const { merged, clashes } = combine(old?.files ?? null, active.files, now.files);
     return {
       name: now.name,
       from: before,
       to,
-      releases: releases.filter((r) => olderThemeVersion(before, r.version)),
+      releases: releases.filter((r) => olderVersion(before, r.version)),
       changed: !old || !sameFiles(active.files, old.files),
       clashes,
       active,
