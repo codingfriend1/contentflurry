@@ -5,10 +5,13 @@ import {
   type AccessCheck,
   autosaveMessage,
   type Broker,
+  type Condition,
   ContentFlurryError,
   can,
   checkToken,
+  conditionOps,
   contrastRatio,
+  covers,
   type Data,
   type Doc,
   designCss,
@@ -24,6 +27,7 @@ import {
   personalData,
   problemFor,
   type Role,
+  type RoleRule,
   resolveThemeOptions,
   sessionDays,
   sign,
@@ -595,7 +599,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       info.existing ? "Sign in" : "Join this site",
       html`<section class="card narrow">
         <h1>${info.existing ? `Sign in as ${info.name}` : "You're invited"}</h1>
-        ${info.existing ? "" : html`<p>You'll be able to work on this site with the role <strong>${roleName(info.role ?? "viewer")}</strong>. ${roleHelpOf(info.role ?? "viewer")}</p>`}
+        ${info.existing ? "" : html`<p>You'll be able to work on this site with the role <strong>${info.custom?.name ?? label(info.role ?? "viewer")}</strong>. ${info.custom ? info.custom.description : (roleHelp[info.role ?? "viewer"] ?? "")}</p>`}
         <form method="post">
           <button class="primary">${info.existing ? "Sign in" : "Join"}</button>
         </form>
@@ -852,7 +856,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     return page(
       c,
       "Home",
-      html`<div class="page-head"><h1>Your site</h1>${count("post") !== null ? html`<a class="button primary" href="/admin/new/post">${icon("Add")}New post</a>` : ""}</div>
+      html`<div class="page-head"><h1>Your site</h1>${count("post") !== null && broker.may(p, "create", { type: "post" }) ? html`<a class="button primary" href="/admin/new/post">${icon("Add")}New post</a>` : ""}</div>
         <div class="stats">${stats}</div>
         <section class="card">
           <h2>Needs your attention</h2>
@@ -911,7 +915,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     // One filter for each field that links to several things: categories and tags on posts, and
     // the same for types a site adds. In the address as in_<field>, so it can't clash.
     const filters = Object.entries(broker.types[type]?.fields ?? {}).flatMap(([field, f]) => {
-      if (f.kind !== "reference" || !f.many) return [];
+      if (f.kind !== "reference" || !f.many || !broker.sees(me(), type, field)) return [];
       try {
         const options = broker.choices(me(), f.to).sort((a, b) => a.name.localeCompare(b.name));
         const asked = c.req.query(`in_${field}`) ?? "";
@@ -1007,7 +1011,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         html`<div class="page-head">
             <div><h1>${plural(type)}</h1>
             <p class="lede">${counts[""] === 1 ? `1 ${singular(type).toLowerCase()}` : `${counts[""]} ${plural(type).toLowerCase()}`}${counts.draft ? ` · ${counts.draft} draft${counts.draft === 1 ? "" : "s"}` : ""}${counts.scheduled ? ` · ${counts.scheduled} scheduled` : ""}</p></div>
-            <a class="button primary" href="/admin/new/${type}">${icon("Add")}New ${singular(type).toLowerCase()}</a>
+            ${broker.may(me(), "create", { type }) ? html`<a class="button primary" href="/admin/new/${type}">${icon("Add")}New ${singular(type).toLowerCase()}</a>` : ""}
           </div>
           <form method="get" class="toolbar" role="search" data-instant aria-label="Find ${plural(type).toLowerCase()}">
             <label class="search">${icon("Search")}<span class="visually-hidden">Search</span><input type="search" name="q" value="${q}" placeholder="Search ${plural(type).toLowerCase()}" /></label>
@@ -1073,7 +1077,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
                     <span class="muted" role="status">${total === 1 ? "1 item" : `${total} items`}${docs.length < total ? `, showing ${docs.length}` : ""}</span>
                   </div>
                 </form>`
-              : html`<section class="card empty"><p><strong>${filtered ? "Nothing matches." : `No ${plural(type).toLowerCase()} yet.`}</strong></p><p class="muted">${filtered ? "Try another search or show all." : html`Write one yourself, or ask Claude to draft one for you.`}</p>${filtered ? html`<a class="button" href="/admin/content/${type}">Show all</a>` : html`<a class="button primary" href="/admin/new/${type}">New ${singular(type).toLowerCase()}</a>`}</section>`
+              : html`<section class="card empty"><p><strong>${filtered ? "Nothing matches." : `No ${plural(type).toLowerCase()} yet.`}</strong></p><p class="muted">${filtered ? "Try another search or show all." : html`Write one yourself, or ask Claude to draft one for you.`}</p>${filtered ? html`<a class="button" href="/admin/content/${type}">Show all</a>` : broker.may(me(), "create", { type }) ? html`<a class="button primary" href="/admin/new/${type}">New ${singular(type).toLowerCase()}</a>` : ""}</section>`
           }
           ${
             docs.length < total && shown < 1000
@@ -1090,8 +1094,9 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   // The fields that group items, such as categories and tags, with what can be picked for each.
   const organizers = (type: string) => {
     if (!broker.may(me(), "write", { type })) return [];
+    const { edit } = broker.fieldAccess(me(), { type });
     return Object.entries(broker.types[type]?.fields ?? {}).flatMap(([field, f]) => {
-      if (f.kind !== "reference" || !f.many) return [];
+      if (f.kind !== "reference" || !f.many || !covers(edit, field)) return [];
       const options = broker.choices(me(), f.to).sort((a, b) => a.name.localeCompare(b.name));
       return options.length ? [{ field, one: singular(f.to), options }] : [];
     });
@@ -1291,7 +1296,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
             <button>Compare</button>
           </form>
           <p class="muted diff-key"><ins>Added</ins> <del>Removed</del></p>
-          ${changes.length ? changes : html`<p class="card">These two versions are the same.</p>`}
+          ${changes.length ? changes : html`<p class="card">These two versions are the same${broker.fieldAccess(me(), { id: doc.id }).read === "all" ? "" : " in the fields you can see"}.</p>`}
           ${to.current ? "" : html`<p>${button(c, `/admin/restore/${doc.id}/${to.id}`, "Restore the newer one as a draft")}</p>`}`,
       );
     } catch (err) {
@@ -1304,6 +1309,12 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   app.get("/admin/preview/:id", (c) => {
     try {
       const doc = broker.get(me(), c.req.param("id"), { draft: true });
+      if (broker.fieldAccess(me(), { id: doc.id }).read !== "all")
+        throw new ContentFlurryError("CF-AUTH007", {
+          principal: me().name,
+          action: `preview this ${doc.type}`,
+          reason: "a preview shows every field, and your role opens only some",
+        });
       const src = `/_preview/${doc.id}?token=${signedToken(secret, "preview", doc.id, now() + 86_400_000)}`;
       const sizes = [
         ["phone", "Phone", "390px"],
@@ -1356,7 +1367,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   app.get("/admin/find.json", (c) => {
     const q = (c.req.query("q") ?? "").trim().slice(0, 100);
     const actions = contentTypes()
-      .filter(([t]) => broker.may(me(), "write", { type: t }))
+      .filter(([t]) => broker.may(me(), "create", { type: t }))
       .map(([t]) => ({
         label: `New ${singular(t)}`,
         url: `/admin/new/${t}`,
@@ -1418,14 +1429,21 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     broker.share(me(), id, [...kept, ...[...now].filter((p) => !was.has(p))]);
   };
 
+  // The form leaves out fields someone's role doesn't let them change, so a missing one isn't
+  // read as emptied. The broker refuses any that are sent all the same.
+  const editable = (type: string, id: string | undefined, data: Data): Data => {
+    const { edit } = broker.fieldAccess(me(), id ? { id } : { type });
+    return Object.fromEntries(Object.entries(data).filter(([name]) => covers(edit, name)));
+  };
+
   app.post("/admin/save/:type", (c) => {
     const type = c.req.param("type");
     const body = formData(c);
     const def = broker.types[type];
     if (!def) return c.notFound();
     try {
-      const data = readFields(def, body);
       const id = typeof body._id === "string" && body._id ? body._id : undefined;
+      const data = editable(type, id, readFields(def, body));
       if (type === "design") {
         // Each theme keeps its own settings; this saves (or, with Reset, clears) the live theme's.
         const prev = id ? broker.get(me(), id, { draft: true }).data.themeSettings : null;
@@ -1460,8 +1478,8 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     const def = broker.types[type];
     if (!def) return c.notFound();
     try {
-      const data = readFields(def, body);
       const id = typeof body._id === "string" && body._id ? body._id : undefined;
+      const data = editable(type, id, readFields(def, body));
       const doc = id
         ? broker.updateDraft(me(), id, data, {
             baseVersionId: String(body._version),
@@ -2678,7 +2696,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   const roleHelpOf = (r: string) => {
     if (!r.startsWith("custom:")) return roleHelp[r] ?? "";
     const role = broker.customRoles(me()).find((x) => x.id === r);
-    return role ? role.description || describeRole(role.permissions) : "";
+    return role ? role.description || describeRole(role.permissions, role.rules) : "";
   };
   const levels = [
     ["", "No"],
@@ -2720,7 +2738,63 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
             perms.includes(`content:${verb}:${type}.shared`)
           ? "shared"
           : "";
-  const describeRole = (perms: readonly string[]) => {
+  const fieldName = (type: string, name: string) =>
+    broker.types[type]?.fields[name]?.label ?? label(name);
+  const opWords: Record<Condition["op"], string> = {
+    is: "is",
+    oneOf: "is one of",
+    more: "is more than",
+    less: "is less than",
+    before: "is before",
+    after: "is after",
+    between: "is between",
+    empty: "is empty",
+  };
+  const andList = (words: string[]) =>
+    words.length < 2 ? (words[0] ?? "") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
+  const describeCondition = (type: string, w: Condition): string => {
+    const field = broker.types[type]?.fields[w.field];
+    const start = `${fieldName(type, w.field)} ${opWords[w.op]}`;
+    if (w.op === "empty") return start;
+    const values = (Array.isArray(w.value) ? w.value : [w.value]) as unknown[];
+    const names =
+      field?.kind === "reference"
+        ? new Map(broker.choices(me(), field.to, values.map(String)).map((o) => [o.id, o.name]))
+        : null;
+    const words = values.map((v) =>
+      names
+        ? (names.get(String(v)) ?? "something deleted")
+        : typeof v === "boolean"
+          ? v
+            ? "yes"
+            : "no"
+          : field?.kind === "datetime"
+            ? localTime(String(v))
+            : String(v),
+    );
+    return `${start} ${w.op === "between" ? words.join(" and ") : words.length > 1 ? `${words.slice(0, -1).join(", ")} or ${words.at(-1)}` : words[0]}`;
+  };
+  const reachWords = { all: "All", shared: "Their own and shared", own: "Their own" } as const;
+  // A "Some" rule as one sentence.
+  const describeRule = (r: RoleRule): string => {
+    const named = (list: "all" | string[]) =>
+      list === "all" ? "every field" : andList(list.map((n) => fieldName(r.type, n)));
+    const readOnly = r.read === "all" ? r.read : r.read.filter((n) => !covers(r.edit, n));
+    const can = [
+      r.edit.length ? `edit ${named(r.edit)}` : "",
+      r.edit !== "all" && readOnly.length ? `read ${named(readOnly)}` : "",
+      r.publish ? "publish" : "",
+      r.delete ? "move to trash" : "",
+    ].filter(Boolean);
+    const when = r.where.length
+      ? `, only when ${andList(r.where.map((w) => describeCondition(r.type, w)))}`
+      : "";
+    const items = typeName(r.type);
+    const start =
+      r.reach === "all" && when ? items : `${reachWords[r.reach]} ${items.toLowerCase()}`;
+    return `${start}${when}: can ${andList(can) || "see the title"}.`;
+  };
+  const describeRole = (perms: readonly string[], rules: readonly RoleRule[] = []) => {
     const can = verbs
       .map(([v, l]) => {
         const types = roleTypes().filter(([t]) => levelOf(perms, v, t));
@@ -2729,7 +2803,9 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           : "";
       })
       .filter(Boolean);
-    return can.length ? `Can ${can.join("; ")}.` : "Can read the site and see images.";
+    const some = rules.map(describeRule).join(" ");
+    if (!can.length && some) return some;
+    return `${can.length ? `Can ${can.join("; ")}.` : "Can read the site and see images."}${some ? ` ${some}` : ""}`;
   };
 
   app.get("/admin/roles", (c) => {
@@ -2749,7 +2825,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
             roles.length
               ? html`<ul class="list">${roles.map(
                   (r) => html`<li>
-                    <div class="grow"><strong>${r.name}</strong> <span class="muted">· ${r.people} ${r.people === 1 ? "person" : "people"}</span><br /><span class="muted">${r.description || describeRole(r.permissions)}</span></div>
+                    <div class="grow"><strong>${r.name}</strong> <span class="muted">· ${r.people} ${r.people === 1 ? "person" : "people"}</span><br /><span class="muted">${r.description || describeRole(r.permissions, r.rules)}</span></div>
                     <a class="button" href="/admin/access?who=${encodeURIComponent(`role:${r.id}`)}">Check access</a>
                     <a class="button" href="/admin/roles?edit=${encodeURIComponent(r.id)}#role-form">Edit</a>
                     ${r.people ? "" : button(c, `/admin/roles/delete?id=${encodeURIComponent(r.id)}`, "Delete", "danger", `Delete the role ${r.name}?`)}
@@ -2804,8 +2880,255 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
             ${editing ? html`<a class="button quiet" href="/admin/roles">Cancel</a>` : ""}
           </div>
           ${editing?.people ? html`<p class="muted">${editing.people} ${editing.people === 1 ? "person has" : "people have"} this role; changes apply to them straight away.</p>` : ""}
-        </form>`,
+          ${editing ? "" : html`<p class="muted">To open only some items or some fields, make the role first.</p>`}
+        </form>
+        ${
+          editing
+            ? html`<section class="card" id="some">
+                <h2>Some items or fields</h2>
+                <p class="muted">For anything the table can't say, such as editing the categories and tags of posts but nothing else. Each one adds to what ${editing.name} can do, and fields you don't open stay hidden.</p>
+                ${
+                  editing.rules.length
+                    ? html`<ul class="list">${editing.rules.map(
+                        (r, i) => html`<li><div class="grow">${describeRule(r)}</div>
+                          <a class="button" href="/admin/roles/some?role=${encodeURIComponent(editing.id)}&n=${i}">Edit</a>
+                          ${button(c, `/admin/roles/some/remove?role=${encodeURIComponent(editing.id)}&n=${i}&was=${ruleMark(r)}`, "Remove", "danger", "Remove this? People with the role lose it straight away.")}</li>`,
+                      )}</ul>`
+                    : ""
+                }
+                <form method="get" action="/admin/roles/some" class="filters">
+                  <input type="hidden" name="role" value="${editing.id}" />
+                  <label>Kind of content <select name="type">${types.map(([t, name]) => html`<option value="${t}" ${t === "post" ? "selected" : ""}>${name}</option>`)}</select></label>
+                  <button>Add</button>
+                </form>
+              </section>`
+            : ""
+        }`,
     );
+  });
+
+  // Tells one saved rule from another, so a page left open can't change a different one.
+  const ruleMark = (r: RoleRule) =>
+    createHash("sha256").update(JSON.stringify(r)).digest("hex").slice(0, 16);
+  const roleAndRule = (roleId: string, n: string | undefined, type: string | undefined) => {
+    const role = broker.customRoles(me()).find((r) => r.id === roleId);
+    if (!role) throw new ContentFlurryError("CF-DOC001", { what: "role", id: roleId });
+    const index = n ? Number(n) : -1;
+    const rule = role.rules[index];
+    return { role, index, rule, type: rule?.type ?? type ?? "" };
+  };
+
+  // One "Some" rule: which items, only when, and what each field opens to. One row per field, all
+  // hidden to start with, so nothing is ever opened by leaving it alone.
+  app.get("/admin/roles/some", (c) => {
+    try {
+      const { role, index, rule, type } = roleAndRule(
+        c.req.query("role") ?? "",
+        c.req.query("n"),
+        c.req.query("type"),
+      );
+      const def = broker.types[type];
+      if (!def || !broker.roleTypes().includes(type)) return c.notFound();
+      const name = typeName(type);
+      const lower = name.toLowerCase();
+      const fields = Object.entries(def.fields);
+      const always = new Set([def.title ?? "title", "slug"]);
+      const read = rule?.read ?? [];
+      const edit = rule?.edit ?? [];
+      const every = edit === "all" ? "edit" : read === "all" ? "read" : "";
+      const first = new Map<string, Condition>();
+      const more: Condition[] = [];
+      for (const w of rule?.where ?? [])
+        if (first.has(w.field)) more.push(w);
+        else first.set(w.field, w);
+      const comparable = fields.filter(([, f]) => conditionOps[f.kind]);
+      return page(
+        c,
+        `Some ${lower}`,
+        html`<p><a href="/admin/roles?edit=${encodeURIComponent(role.id)}#some">← ${role.name}</a></p>
+          <h1>Some ${lower}</h1>
+          <form method="post" action="/admin/roles/some" class="some-form">
+            ${hidden(c)}
+            <input type="hidden" name="role" value="${role.id}" /><input type="hidden" name="type" value="${type}" />
+            ${rule ? html`<input type="hidden" name="n" value="${index}" /><input type="hidden" name="was" value="${ruleMark(rule)}" />` : ""}
+            <section class="card">
+              <h2>Which ${lower}</h2>
+              <label class="field">Made by <select name="reach">
+                <option value="all" ${(rule?.reach ?? "all") === "all" ? "selected" : ""}>Anyone</option>
+                <option value="shared" ${rule?.reach === "shared" ? "selected" : ""}>Them, or shared with them</option>
+                <option value="own" ${rule?.reach === "own" ? "selected" : ""}>Them</option>
+              </select></label>
+              <details ${rule?.where.length ? "open" : ""}><summary>Only when</summary>
+                <p class="muted">All of these must be true, before and after a change. For “or”, add another rule.</p>
+                ${comparable.map(([n, f]) => conditionInput(type, n, f, first.get(n)))}
+                ${more.map((w) => html`<label class="inline"><input type="checkbox" name="more" value="${JSON.stringify(w)}" checked /> ${describeCondition(type, w)}</label>`)}
+              </details>
+            </section>
+            <section class="card field-grid">
+              <h2>What they can do with each field</h2>
+              <label class="field">Every field <select name="every">
+                <option value="">Choose for each one</option>
+                <option value="read" ${every === "read" ? "selected" : ""}>Read all of them</option>
+                <option value="edit" ${every === "edit" ? "selected" : ""}>Edit all of them</option>
+              </select><small class="muted">“All of them” includes fields added later. With Read, you can still choose Edit for some below.</small></label>
+              ${fields.map(([n]) => {
+                const now =
+                  edit !== "all" && edit.includes(n)
+                    ? "edit"
+                    : always.has(n) || (read !== "all" && read.includes(n))
+                      ? "read"
+                      : "";
+                return html`<fieldset class="level"><legend>${fieldName(type, n)}</legend>${(
+                  [
+                    ["", "Hidden"],
+                    ["read", "Read"],
+                    ["edit", "Edit"],
+                  ] as const
+                ).map(([v, text]) =>
+                  v || !always.has(n)
+                    ? html`<label><input type="radio" name="f_${n}" value="${v}" ${v === now ? "checked" : ""} /> ${text}</label>`
+                    : html`<span></span>`,
+                )}</fieldset>`;
+              })}
+            </section>
+            <section class="card">
+              <h2>They can also</h2>
+              <label class="inline"><input type="checkbox" name="publish" value="1" ${rule?.publish ? "checked" : ""} /> Publish and unpublish them</label>
+              <p class="muted">If someone else's changes to other fields are waiting, they can't publish those.</p>
+              <label class="inline"><input type="checkbox" name="delete" value="1" ${rule?.delete ? "checked" : ""} /> Move them to the trash</label>
+            </section>
+            <div class="actions"><button class="primary">Save</button><a class="button quiet" href="/admin/roles?edit=${encodeURIComponent(role.id)}#some">Cancel</a></div>
+          </form>`,
+      );
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+
+  // One field's condition. Choices that list several things cover "is" as well as "is one of".
+  function conditionInput(
+    type: string,
+    name: string,
+    f: FieldDef,
+    now: Condition | undefined,
+  ): Html {
+    const pick = f.kind === "reference" || f.kind === "enum";
+    const ops = (conditionOps[f.kind] ?? []).filter((op) => !(pick && op === "is"));
+    const values = (now && "value" in now ? [now.value].flat() : []) as unknown[];
+    const op = pick && now?.op === "is" ? "oneOf" : now?.op;
+    const title = fieldName(type, name);
+    const box = (n: string, v: unknown, text: string) =>
+      f.kind === "datetime"
+        ? html`<input type="datetime-local" name="${n}" value="${typeof v === "string" ? new Date(v).toISOString().slice(0, 16) : ""}" aria-label="${text}" />`
+        : html`<input ${f.kind === "number" ? html`type="number" step="any"` : ""} name="${n}" value="${v === undefined ? "" : String(v)}" aria-label="${text}" />`;
+    const options =
+      f.kind === "enum"
+        ? f.values.map((v) => ({ id: v, name: v }))
+        : f.kind === "reference"
+          ? broker.choices(me(), f.to).sort((a, b) => a.name.localeCompare(b.name))
+          : [];
+    // A choice that's gone stays listed, so saving this page doesn't quietly drop it.
+    const gone = values.filter((v) => pick && !options.some((o) => o.id === v));
+    return html`<div class="condition"><span class="label">${title}</span>
+      ${
+        f.kind === "boolean"
+          ? html`<select name="op_${name}" aria-label="${title}"><option value="">Anything</option><option value="yes" ${now && values[0] === true ? "selected" : ""}>is yes</option><option value="no" ${now && values[0] === false ? "selected" : ""}>is no</option></select>`
+          : html`<select name="op_${name}" aria-label="${title}"><option value="">Anything</option>${ops.map((o) => html`<option value="${o}" ${o === op ? "selected" : ""}>${opWords[o]}</option>`)}</select>
+            <span class="values">${
+              pick
+                ? html`<select name="v_${name}" data-picker multiple aria-label="${title}: choices">${options.map((o) => html`<option value="${o.id}" ${values.includes(o.id) ? "selected" : ""}>${o.name}</option>`)}${gone.map((v) => html`<option value="${String(v)}" selected>Something deleted</option>`)}</select>`
+                : html`${box(`v_${name}`, now?.op === "oneOf" ? values.join(", ") : values[0], `${title}: value`)}<span class="to"> and ${box(`to_${name}`, now?.op === "between" ? values[1] : undefined, `${title}: up to`)}</span>${ops.includes("oneOf") ? html`<small class="muted one-of">Separate them with commas</small>` : ""}`
+            }</span>`
+      }</div>`;
+  }
+
+  function readCondition(
+    name: string,
+    f: FieldDef,
+    body: ReturnType<typeof formData>,
+  ): Condition[] {
+    const op = String(body[`op_${name}`] ?? "");
+    if (!op) return [];
+    if (f.kind === "boolean") return [{ field: name, op: "is", value: op === "yes" }];
+    if (op === "empty") return [{ field: name, op }];
+    const convert = (raw: unknown) => {
+      const text = String(raw ?? "").trim();
+      if (f.kind === "number") return text ? Number(text) : "";
+      return f.kind === "datetime" && text ? `${text}:00.000Z` : text;
+    };
+    const raw = body[`v_${name}`];
+    // The broker refuses a comparison or a value that doesn't fit, so nothing is dropped here.
+    const value =
+      op === "between"
+        ? [convert(raw), convert(body[`to_${name}`])]
+        : op === "oneOf"
+          ? (Array.isArray(raw)
+              ? raw
+              : f.kind === "enum" || f.kind === "reference"
+                ? [raw ?? ""]
+                : String(raw ?? "").split(",")
+            )
+              .map((v) => String(v).trim())
+              .filter(Boolean)
+          : convert(raw);
+    return [{ field: name, op, value } as Condition];
+  }
+
+  app.post("/admin/roles/some", (c) => {
+    const body = formData(c);
+    const text = (key: string) =>
+      typeof body[key] === "string" ? (body[key] as string) : undefined;
+    try {
+      const { role, index, rule, type } = roleAndRule(text("role") ?? "", text("n"), text("type"));
+      const def = broker.types[type];
+      if (!def) return c.notFound();
+      if (text("n") !== undefined && (!rule || ruleMark(rule) !== text("was")))
+        throw staleRule(role.name);
+      const level = (want: string) =>
+        Object.keys(def.fields).filter((n) => body[`f_${n}`] === want);
+      const next: RoleRule = {
+        type,
+        reach: (text("reach") ?? "own") as RoleRule["reach"],
+        where: [
+          ...Object.entries(def.fields).flatMap(([n, f]) =>
+            conditionOps[f.kind] ? readCondition(n, f, body) : [],
+          ),
+          ...[body.more ?? []].flat().map((w) => JSON.parse(String(w)) as Condition),
+        ],
+        read: body.every === "read" ? "all" : level("read"),
+        edit: body.every === "edit" ? "all" : level("edit"),
+        publish: body.publish === "1",
+        delete: body.delete === "1",
+      };
+      const rules = rule
+        ? role.rules.map((r, i) => (i === index ? next : r))
+        : [...role.rules, next];
+      broker.saveRole(me(), { ...role, rules });
+      return c.redirect(`/admin/roles?edit=${encodeURIComponent(role.id)}&done=updated#some`);
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+
+  const staleRule = (name: string) =>
+    new ContentFlurryError("CF-AUTH004", {
+      name,
+      reason: "it was changed on another page; go back to the role and try again",
+    });
+
+  app.post("/admin/roles/some/remove", (c) => {
+    try {
+      const { role, index, rule } = roleAndRule(
+        c.req.query("role") ?? "",
+        c.req.query("n"),
+        undefined,
+      );
+      if (!rule || ruleMark(rule) !== c.req.query("was")) throw staleRule(role.name);
+      broker.saveRole(me(), { ...role, rules: role.rules.filter((_, i) => i !== index) });
+      return c.redirect(`/admin/roles?edit=${encodeURIComponent(role.id)}&done=updated#some`);
+    } catch (err) {
+      return fail(c, err);
+    }
   });
 
   const typeName = (t: string) => roleTypes().find(([type]) => type === t)?.[1] ?? plural(t);
@@ -2819,7 +3142,11 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       const lower = name.toLowerCase();
       const naming = broker
         .customRoles(me())
-        .filter((r) => verbs.some(([v]) => levelOf(r.permissions, v, now.type)));
+        .filter(
+          (r) =>
+            verbs.some(([v]) => levelOf(r.permissions, v, now.type)) ||
+            r.rules.some((x) => x.type === now.type),
+        );
       return page(
         c,
         `Who can work with ${lower}?`,
@@ -2908,6 +3235,12 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       if (check.verb === "share") return "Only people can share.";
       return `Claude can't do this with ${items} unless you allow it on the Claude page.`;
     }
+    if (check.othersWaiting)
+      return "Their role allows it, but changes to fields it doesn't open are waiting too.";
+    const some = check.rules.filter((r) => r.applies);
+    if (check.allowed && some.length) return some.map((r) => describeRule(r.rule)).join(" ");
+    if (!check.allowed && check.rules.length)
+      return `Their role covers only some: ${check.rules.map((r) => describeRule(r.rule)).join(" ")}`;
     if (check.reach === "all") return `Their role allows it for all ${items}.`;
     if (check.allowed) return a.mine ? "They made this." : "It's shared with them.";
     if (check.reach === "none") return `Their role doesn't allow it for ${items}.`;
@@ -2999,7 +3332,13 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
                     (x) =>
                       html`<li><span class="badge ${x.allowed ? "published" : "low"}">${x.allowed ? "Yes" : "No"}</span><strong>${accessWords[x.verb]}</strong><span class="muted">${accessReason(result, x)}</span></li>`,
                   )}</ul>
-                  <p class="muted">${result.item.live ? "" : "It isn't live yet, so only people who can see drafts can open it. "}Seeing and editing cover every field.</p>
+                  <p class="muted">${result.item.live ? "" : "It isn't live yet, so only people who can see drafts can open it."}</p>
+                  <h3>Fields</h3>
+                  ${
+                    result.fields.every((x) => x.access === result.fields[0]?.access)
+                      ? html`<p>${{ edit: "They can edit every field.", read: "They can read every field, and change none.", hidden: "They can't see any of them." }[result.fields[0]?.access ?? "hidden"]}</p>`
+                      : html`<ul class="access-list">${result.fields.map((x) => html`<li><span class="badge ${{ edit: "published", read: "draft", hidden: "low" }[x.access]}">${{ edit: "Edit", read: "Read", hidden: "Hidden" }[x.access]}</span><strong>${fieldName(result.item.type, x.name)}</strong></li>`)}</ul>`
+                  }
                 </section>`
               : item || who
                 ? html`<p class="muted">Now choose ${item ? "a person or role" : "an item"}.</p>`
@@ -3292,22 +3631,26 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     const history = doc ? broker.history(me(), doc.id) : [];
     const schedule = doc ? broker.scheduleOf(me(), doc.id) : null;
     const live = doc?.publishedVersionId ? broker.get(me(), doc.id) : null;
-    const previewUrl = doc
-      ? `/_preview/${doc.id}?token=${signedToken(secret, "preview", doc.id, now() + 86_400_000)}`
-      : null;
+    const access = broker.fieldAccess(me(), doc ? { id: doc.id } : { type });
+    const previewUrl =
+      doc && access.read === "all"
+        ? `/_preview/${doc.id}?token=${signedToken(secret, "preview", doc.id, now() + 86_400_000)}`
+        : null;
     // Writing fields stay in the main column; settings such as the address, dates, categories and
     // the cover go in a Details panel beside it. Design and menus keep their own single column.
     const settings = type === "design" ? declaredOptions() : {};
     const fields =
       type === "design"
         ? Object.entries(def.fields).filter(([n]) => n === "options")
-        : Object.entries(def.fields);
+        : Object.entries(def.fields).filter(([n]) => covers(access.read, n));
     const render = ([name, field]: [string, FieldDef]) =>
-      type === "design" && name === "options"
-        ? settingsPicker(settings, themeSettingsFor(doc?.data, currentThemeId()))
-        : type === "navigation" && name === "items"
-          ? menuInput(doc?.data[name])
-          : fieldInput(name, field, doc?.data[name], visual, split);
+      !covers(access.edit, name)
+        ? fieldShown(name, field, doc?.data[name])
+        : type === "design" && name === "options"
+          ? settingsPicker(settings, themeSettingsFor(doc?.data, currentThemeId()))
+          : type === "navigation" && name === "items"
+            ? menuInput(doc?.data[name])
+            : fieldInput(name, field, doc?.data[name], visual, split);
     // The Write / Details / Publish tabs are for things you write: a type with a body to fill in.
     // Settings, menus and the design form stay one plain form.
     const split = Object.values(def.fields).some((f) => f.kind === "richText");
@@ -3325,7 +3668,14 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           ? { href: `/admin/content/${type}`, label: plural(type) }
           : null;
     if (split)
-      return writer(c, type, def, doc, visual, { history, schedule, live, previewUrl, back });
+      return writer(c, type, def, doc, visual, {
+        history,
+        schedule,
+        live,
+        previewUrl,
+        back,
+        access,
+      });
     return html`<div class="edit-head">
         <div>
           ${back ? html`<a class="back" href="${back.href}">← ${back.label}</a>` : ""}
@@ -3360,7 +3710,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
                       })}</div>`
                     : ""
                 }`
-              : html`${fields.map(render)}${shareField(type, doc)}`
+              : html`${fields.map(render)}${shareField(type, doc)}${limitedNote(type, def, access)}`
           }
           <div class="actions ${split ? "card form-actions" : ""}" ${type === "design" && !Object.keys(settings).length ? "hidden" : ""}>
             ${type === "design" && options.site ? html`<button formaction="/admin/design/preview" formmethod="get" formtarget="design-preview" formnovalidate class="apply">Preview changes</button>` : ""}
@@ -3426,12 +3776,13 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       live: Doc | null;
       previewUrl: string | null;
       back: { href: string; label: string } | null;
+      access: ReturnType<typeof broker.fieldAccess>;
     },
   ): Html {
-    const { history, schedule, live, previewUrl, back } = ctx;
+    const { history, schedule, live, previewUrl, back, access } = ctx;
     const sharing = shareField(type, doc);
     const mayPublish = broker.may(me(), "publish", doc ? { id: doc.id } : { type });
-    const fields = Object.entries(def.fields);
+    const fields = Object.entries(def.fields).filter(([n]) => covers(access.read, n));
     const value = (n: string) => doc?.data[n];
     const titleName = def.title ?? (def.fields.title ? "title" : def.fields.name ? "name" : null);
     const isSummary = (n: string, f: FieldDef) =>
@@ -3445,7 +3796,10 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     const otherFields = rest.filter(
       (e) => !urlFields.includes(e) && !dateFields.includes(e) && !mediaFields.includes(e),
     );
-    const field = ([n, f]: [string, FieldDef]) => fieldInput(n, f, value(n), visual, true);
+    const field = ([n, f]: [string, FieldDef]) =>
+      covers(access.edit, n)
+        ? fieldInput(n, f, value(n), visual, true)
+        : fieldShown(n, f, value(n));
     const slug = typeof value("slug") === "string" ? String(value("slug")) : "";
     const path = def.route && slug ? def.route.replace(":slug", slug) : null;
     const act = (action: string, text: string, kind = "", confirm = "") =>
@@ -3475,11 +3829,14 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       </div></div>
       <div class="pane pane-write">
         ${
-          titleName && titleField
-            ? html`<label class="sr-only" for="f-${titleName}">${titleField.label ?? label(titleName)}</label><textarea id="f-${titleName}" name="${titleName}" class="title-input" rows="1" placeholder="Title" ${titleField.required ? "required" : ""}>${String(value(titleName) ?? "")}</textarea>`
-            : ""
+          titleName && titleField && !covers(access.edit, titleName)
+            ? html`<h1 class="title-input">${String(value(titleName) ?? "")}</h1>`
+            : titleName && titleField
+              ? html`<label class="sr-only" for="f-${titleName}">${titleField.label ?? label(titleName)}</label><textarea id="f-${titleName}" name="${titleName}" class="title-input" rows="1" placeholder="Title" ${titleField.required ? "required" : ""}>${String(value(titleName) ?? "")}</textarea>`
+              : ""
         }
         ${fields.filter(([, f]) => f.kind === "richText").map(field)}
+        ${limitedNote(type, def, access)}
       </div>
       <div class="pane pane-details">
         ${
@@ -3500,9 +3857,10 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
                 "Summary",
                 html`${fields
                   .filter(([n, f]) => isSummary(n, f))
-                  .map(
-                    ([n, f]) =>
-                      html`<div class="field"><label for="f-${n}">${f.label ?? label(n)}</label><textarea id="f-${n}" name="${n}" class="excerpt-input" rows="3" placeholder="A sentence or two shown in lists, previews and search results">${String(value(n) ?? "")}</textarea></div>`,
+                  .map(([n, f]) =>
+                    !covers(access.edit, n)
+                      ? fieldShown(n, f, value(n))
+                      : html`<div class="field"><label for="f-${n}">${f.label ?? label(n)}</label><textarea id="f-${n}" name="${n}" class="excerpt-input" rows="3" placeholder="A sentence or two shown in lists, previews and search results">${String(value(n) ?? "")}</textarea></div>`,
                   )}${mediaFields.map(field)}`,
               )
             : ""
@@ -3861,6 +4219,51 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     </fieldset>`;
   }
 
+  // Says why the page looks shorter than someone might expect.
+  function limitedNote(
+    type: string,
+    def: TypeDef,
+    access: ReturnType<typeof broker.fieldAccess>,
+  ): Html | "" {
+    const names = Object.keys(def.fields);
+    if (names.every((n) => covers(access.edit, n))) return "";
+    const hidden = names.some((n) => !covers(access.read, n));
+    return html`<p class="muted">Your role opens some of this ${singular(type).toLowerCase()}'s fields.${hidden ? " The others aren't shown." : ""}</p>`;
+  }
+
+  // A field someone can read but not change.
+  function fieldShown(name: string, field: FieldDef, value: unknown): Html {
+    const empty =
+      value === null ||
+      value === undefined ||
+      value === "" ||
+      (Array.isArray(value) && !value.length);
+    const ids = (Array.isArray(value) ? value : [value]).filter((v) => typeof v === "string");
+    const names = () => {
+      const known = new Map(
+        broker.choices(me(), (field as { to: string }).to, ids).map((o) => [o.id, o.name]),
+      );
+      return ids.map((id) => known.get(id) ?? "One you can't see").join(", ");
+    };
+    const shown =
+      field.kind === "boolean"
+        ? value
+          ? "Yes"
+          : "No"
+        : empty
+          ? "Empty"
+          : field.kind === "richText"
+            ? docToMarkdown(value)
+            : field.kind === "reference"
+              ? names()
+              : field.kind === "datetime"
+                ? when(String(value))
+                : typeof value === "object"
+                  ? JSON.stringify(value, null, 2)
+                  : String(value);
+    return html`<div class="field read-only"><span class="label">${field.label ?? label(name)} <span class="muted">(read only)</span></span><div class="${empty ? "muted" : ""}">${shown}</div></div>`;
+  }
+
   function fieldInput(
     name: string,
     field: FieldDef,
@@ -3917,7 +4320,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           return html`<div class="field"><span class="label">${field.label ?? label(name)}${field.required ? " *" : ""}</span>${
             field.many ? "" : html`<input type="hidden" name="${name}" value="" />`
           }<small class="muted">No ${what[0]} to pick from yet. ${
-            broker.may(me(), "write", { type: field.to })
+            broker.may(me(), "create", { type: field.to })
               ? html`<a href="/admin/new/${field.to}">Add ${what[1]}</a>, then choose it here.`
               : "Someone who manages the site can add one."
           }</small></div>`;

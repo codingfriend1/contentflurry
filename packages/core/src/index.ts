@@ -76,6 +76,7 @@ export {
   rolePermissions,
 } from "./data/permissions.ts";
 export { notPersonal, type PersonalData, personalData } from "./data/personal-data.ts";
+export { type Condition, conditionOps, covers, meets, type RoleRule } from "./data/role-rules.ts";
 export type { ErrorCode } from "./errors/codes.ts";
 export { errorCodes } from "./errors/codes.ts";
 export { ContentFlurryError, isContentFlurryError } from "./errors/content-flurry-error.ts";

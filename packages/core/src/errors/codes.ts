@@ -50,6 +50,10 @@ export const errorCodes = {
       "{principal} can't {action} yet: “{type}” is a new kind of content, and nobody has chosen who can work with it.",
     fix: "The owner or an admin chooses in the admin, on the Home page or under People → Roles. Then try again.",
   },
+  "CF-AUTH007": {
+    message: "{principal} can't {action}: {reason}.",
+    fix: "Undo that part and try again, or ask the site owner to change your role.",
+  },
   "CF-AUTH002": {
     message: "This link has expired or was already used.",
     fix: "Ask the site owner for a new link.",

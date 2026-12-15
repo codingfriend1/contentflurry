@@ -1289,3 +1289,114 @@ describe("a new kind of content", () => {
     delete broker.types.recipe;
   });
 });
+
+describe("a role that opens some fields", () => {
+  it("is made a field at a time, and the edit page shows only what it opens", async () => {
+    const role = broker.saveRole(ownerPrincipal, { name: "Organizer", permissions: [] });
+    const tag = broker.createDraft(ownerPrincipal, "tag", { name: "Harbor", slug: "harbor-some" });
+    broker.publish(ownerPrincipal, tag.id);
+    const some = `/admin/roles/some?role=${encodeURIComponent(role)}`;
+    const blank = (await get(`${some}&type=post`)).text;
+    // Everything starts hidden, apart from the title and address.
+    expect(blank).toMatch(/name="f_body" value="" checked/);
+    expect(blank).toMatch(/name="f_title" value="read" checked/);
+    const fields = {
+      role,
+      type: "post",
+      reach: "all",
+      f_title: "read",
+      f_slug: "read",
+      f_excerpt: "read",
+      f_tags: "edit",
+      op_publishedAt: "between",
+      v_publishedAt: "2026-01-01T00:00",
+      to_publishedAt: "2026-12-31T00:00",
+    };
+    const made = await post("/admin/roles/some", fields);
+    expect(made.status, await made.clone().text()).toBe(302);
+    expect(broker.customRoles(ownerPrincipal).find((r) => r.id === role)?.rules).toEqual([
+      {
+        type: "post",
+        reach: "all",
+        where: [
+          {
+            field: "publishedAt",
+            op: "between",
+            value: ["2026-01-01T00:00:00.000Z", "2026-12-31T00:00:00.000Z"],
+          },
+        ],
+        read: ["title", "slug", "excerpt"],
+        edit: ["tags"],
+        publish: false,
+        delete: false,
+      },
+    ]);
+    const page = (await get(`/admin/roles?edit=${encodeURIComponent(role)}`)).text;
+    expect(page).toContain("can edit Tags and read Title, Slug and Excerpt.");
+    expect((await get(`${some}&n=0`)).text).toContain('value="2026-12-31T00:00"');
+    // A page that was left open can't change a rule that has changed since.
+    const stale = await post("/admin/roles/some", { ...fields, n: "0", was: "old" });
+    expect(stale.status).toBeGreaterThanOrEqual(400);
+
+    const doc = broker.createDraft(ownerPrincipal, "post", {
+      title: "Some fields",
+      slug: "some-fields",
+      excerpt: "Readable",
+      featured: true,
+      publishedAt: "2026-06-01T00:00:00.000Z",
+      body: {
+        type: "doc",
+        content: [{ type: "paragraph", content: [{ type: "text", text: "Private words" }] }],
+      },
+    });
+    const token = broker.createInvite(ownerPrincipal, { name: "Lee", role });
+    const invite = await app.request(`/admin/invite/${token}`);
+    expect(invite.status).toBe(200);
+    expect(await invite.text()).toContain("<strong>Organizer</strong>");
+    const { session } = broker.acceptInvite(token, { name: "Lee" });
+    const headers = { cookie: `cf_session=${session}` };
+    const asLee = async (path: string) => {
+      const res = await app.request(path, { headers });
+      return { status: res.status, text: await res.text() };
+    };
+    const edit = (await asLee(`/admin/edit/${doc.id}`)).text;
+    expect(edit).toContain("Readable");
+    expect(edit).not.toContain("Private words");
+    expect(edit).not.toContain('name="title"');
+    expect(edit).not.toContain('name="body"');
+    expect(edit).not.toContain("/_preview/");
+    expect(edit).toContain('name="tags"');
+    expect((await asLee(`/admin/preview/${doc.id}`)).status).toBe(403);
+    expect((await asLee("/admin/content/post")).text).not.toContain("/admin/new/post");
+
+    const form = new URLSearchParams({
+      _csrf: /name="_csrf" value="([^"]+)"/.exec(edit)?.[1] ?? "",
+      _id: doc.id,
+      _version: String(doc.versionId),
+      tags: tag.id,
+      title: "Sneaky",
+    });
+    const saved = await app.request("/admin/save/post", {
+      method: "POST",
+      headers: {
+        ...headers,
+        "content-type": "application/x-www-form-urlencoded",
+        origin: "http://localhost",
+        host: "localhost",
+      },
+      body: form,
+    });
+    expect(saved.status).toBe(302);
+    // Fields that weren't on the page are kept, not emptied.
+    expect(broker.get(ownerPrincipal, doc.id, { draft: true }).data).toMatchObject({
+      title: "Some fields",
+      featured: true,
+      excerpt: "Readable",
+      tags: [tag.id],
+    });
+
+    const check = (await get(`/admin/access?who=role:${role}&item=${doc.id}`)).text;
+    expect(check).toMatch(/Edit<\/span><strong>Tags/);
+    expect(check).toMatch(/Hidden<\/span><strong>Body/);
+  });
+});
