@@ -2493,7 +2493,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
                 can(me(), "content:publish:*")
                   ? html`<div class="field"><label for="open">Who can open it</label>
                 <select id="open" name="open">
-                  <option value="0" ${m.open ? "" : "selected"}>Only people who work on the site, until a live page uses it</option>
+                  <option value="0" ${m.open ? "" : "selected"}>Your team, until a live page uses it</option>
                   <option value="1" ${m.open ? "selected" : ""}>Anyone with its address</option>
                 </select>
                 <small class="muted">Choose “Anyone” to link to it from an email, another site or a theme.</small></div>`
