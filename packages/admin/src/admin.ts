@@ -23,6 +23,8 @@ import {
   signedToken,
   type ThemeOption,
   type ThemeOptionValue,
+  themeSettingsFor,
+  themesWithSettings,
 } from "@contentflurry/core";
 import { type ImportReport, importWordPress } from "@contentflurry/import-wordpress";
 import type { PluginHost } from "@contentflurry/plugins";
@@ -72,6 +74,8 @@ export interface AdminOptions {
     css(): string;
     /** The options the live theme declares, and a render with unsaved design settings. */
     options?(): Record<string, ThemeOption>;
+    /** Which theme is live, so each theme's settings are kept apart. */
+    themeId?(): string;
     renderWithDesign?(path: string, data: Data): Promise<{ status: number; html?: string }>;
   };
   clock?: () => number;
@@ -88,7 +92,14 @@ export interface ThemePreviews {
   preview(p: Principal, id: string, path: string): Promise<{ status: number; html?: string }>;
   css(p: Principal, id: string): string;
   /** Themes to switch to from the admin: the site's original and the ones ContentFlurry ships. */
-  gallery?(p: Principal): { id: string; name: string; blurb: string; inUse: boolean }[];
+  gallery?(p: Principal): {
+    id: string;
+    name: string;
+    blurb: string;
+    inUse: boolean;
+    /** The id its settings are kept under (theme.json `id`). */
+    settingsId?: string;
+  }[];
   switchTo?(p: Principal, id: string): Promise<void>;
   previewEntry?(p: Principal, id: string, path: string): Promise<{ status: number; html?: string }>;
   entryCss?(p: Principal, id: string): string;
@@ -216,6 +227,8 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     label: string;
     href: string;
     blurb?: string;
+    /** Document types whose pages belong to this area without being listed in it. */
+    types?: string[];
     pages: { label: string; href: string; blurb: string }[];
   }
   const contentTypes = () =>
@@ -251,18 +264,14 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     },
     {
       label: "Design",
-      href: "/admin/area/design",
-      blurb: "Your site's theme, and the settings it offers.",
+      href: "/admin/theme",
+      blurb: "Your site's theme, its settings, and other themes to switch to.",
+      types: ["design"],
       pages: [
         {
-          label: "Themes",
+          label: "Theme",
           href: "/admin/theme",
-          blurb: "Switch themes, and see versions Claude proposed.",
-        },
-        {
-          label: "Theme options",
-          href: "/admin/singleton/design",
-          blurb: "The colors, fonts and layout choices your theme offers.",
+          blurb: "Customize your theme, or switch to another.",
         },
       ],
     },
@@ -350,10 +359,12 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       }
     }
     if (type) {
-      const hit = list.find((a) =>
-        a.pages.some(
-          (p) => p.href === `/admin/content/${type}` || p.href === `/admin/singleton/${type}`,
-        ),
+      const hit = list.find(
+        (a) =>
+          a.types?.includes(type as string) ||
+          a.pages.some(
+            (p) => p.href === `/admin/content/${type}` || p.href === `/admin/singleton/${type}`,
+          ),
       );
       if (hit) return hit;
     }
@@ -1099,6 +1110,8 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         url: `/admin/new/${t}`,
         group: "Create",
       }));
+    if (can(me(), "content:write:design") && options.site)
+      actions.push({ label: "Customize theme", url: "/admin/singleton/design", group: "Create" });
     // Menus are few, so they're always listed and matched as you type, like screens.
     if (can(me(), "content:read:navigation")) {
       actions.push({ label: "Menus", url: "/admin/content/navigation", group: "Menus" });
@@ -1147,8 +1160,16 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     if (!def) return c.notFound();
     try {
       const data = readFields(def, body);
-      if (type === "design") data.options = themeOptionsFrom(body);
       const id = typeof body._id === "string" && body._id ? body._id : undefined;
+      if (type === "design") {
+        // Each theme keeps its own settings; this saves (or, with Reset, clears) the live theme's.
+        const prev = id ? broker.get(me(), id, { draft: true }).data.themeSettings : null;
+        const all = { ...(prev && typeof prev === "object" ? (prev as Data) : {}) };
+        if (body._reset === "1") delete all[currentThemeId()];
+        else all[currentThemeId()] = themeOptionsFrom(body);
+        data.themeSettings = all;
+        data.options = null;
+      }
       const doc = id
         ? broker.updateDraft(me(), id, data, {
             baseVersionId: String(body._version),
@@ -1157,7 +1178,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         : broker.createDraft(me(), type, data, { message: "Created in the admin" });
       if (body._then === "publish") broker.publish(me(), doc.id);
       return c.redirect(
-        `/admin/edit/${doc.id}?done=${body._then === "publish" ? "published" : "saved"}`,
+        `/admin/edit/${doc.id}?done=${body._then === "publish" ? "published" : body._reset === "1" ? "reset" : "saved"}`,
       );
     } catch (err) {
       return fail(c, err);
@@ -1388,35 +1409,83 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     return c.redirect("/admin/plugins");
   });
 
+  // Clear a theme's saved settings, so it starts from its defaults next time. Publishes straight
+  // away unless the design has unpublished changes, which keep waiting for the owner.
+  app.post("/admin/theme/settings/:theme/erase", (c) => {
+    const theme = c.req.param("theme");
+    try {
+      const doc = broker.query(me(), "design", { drafts: true, limit: 1 })[0];
+      const all = doc?.data.themeSettings;
+      if (doc && all && typeof all === "object" && Object.hasOwn(all, theme)) {
+        const next = { ...(all as Data) };
+        delete next[theme];
+        const pending = Boolean(doc.draftVersionId);
+        broker.updateDraft(
+          me(),
+          doc.id,
+          { themeSettings: next },
+          { baseVersionId: doc.versionId, message: "Erased a theme's settings" },
+        );
+        if (!pending) broker.publish(me(), doc.id);
+      }
+      return c.redirect("/admin/theme?done=erased");
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+
   app.get("/admin/theme", (c) => {
     const versions = broker.themeVersions(me());
     const live = versions.find((v) => v.status === "active");
     const gallery = options.themes?.gallery?.(me()) ?? [];
-    const custom = Boolean(live) && !gallery.some((t) => t.inUse);
+    const current = gallery.find((t) => t.inUse);
+    const custom = Boolean(live) && !current;
     const edits = versions.filter((v) => !v.note.startsWith("Switched to "));
+    const design = broker.query(me(), "design", { drafts: true, limit: 1 })[0];
+    const saved = new Set(themesWithSettings(design?.data));
+    const offersSettings = Object.keys(declaredOptions()).length > 0;
+    const others = gallery.filter((t) => !t.inUse);
+    const shot = (src: string, name: string, href: string) =>
+      html`<a class="theme-shot" href="${href}" target="_blank" rel="noopener" aria-label="Preview ${name} on your site">
+        <iframe src="${src}" title="${name} on your home page" loading="lazy" tabindex="-1" aria-hidden="true"></iframe>
+      </a>`;
     return page(
       c,
       "Theme",
       html`<div class="page-head"><div><h1>Theme</h1>
-          <p class="lede">How your whole site looks. Switching keeps all your content, and you can switch back at any time.</p></div></div>
+          <p class="lede">How your whole site looks. Each theme keeps its own settings, and switching keeps all your content.</p></div></div>
+        <section class="card current-theme">
+          ${shot(options.site ? designPreviewSrc(design ?? null) : "/", current?.name ?? "Your theme", "/")}
+          <div class="theme-info">
+            <p class="eyebrow">Current theme</p>
+            <h2>${current?.name ?? "Your theme, changed by Claude"}</h2>
+            <p class="muted">${current?.blurb ?? live?.note ?? ""}</p>
+            <div class="actions">
+              ${offersSettings ? html`<a class="button primary" href="/admin/singleton/design">Customize</a>` : html`<span class="muted">This theme has no settings to change.</span>`}
+              <a class="button" href="/" target="_blank" rel="noopener">View site</a>
+            </div>
+          </div>
+        </section>
         ${
-          gallery.length
-            ? html`<ul class="theme-gallery">
-              ${gallery.map(
-                (t) => html`<li class="card theme-card ${t.inUse ? "in-use" : ""}">
-                  <a class="theme-shot" href="/admin/theme/gallery/${t.id}/preview" target="_blank" rel="noopener" aria-label="Preview ${t.name} on your site">
-                    <iframe src="/admin/theme/gallery/${t.id}/preview" title="${t.name} on your home page" loading="lazy" tabindex="-1" aria-hidden="true"></iframe>
-                  </a>
+          others.length
+            ? html`<h2 class="section-head">Other themes</h2>
+            <ul class="theme-gallery">
+              ${others.map((t) => {
+                const has = t.settingsId ? saved.has(t.settingsId) : false;
+                return html`<li class="card theme-card">
+                  ${shot(`/admin/theme/gallery/${t.id}/preview`, t.name, `/admin/theme/gallery/${t.id}/preview`)}
                   <div class="theme-info">
-                    <h2>${t.name} ${t.inUse ? html`<span class="badge published">In use</span>` : ""}</h2>
+                    <h3>${t.name}</h3>
                     <p class="muted">${t.blurb}</p>
+                    ${has ? html`<p class="saved-note"><span class="badge draft">Your settings are saved</span> They come back if you switch to it.</p>` : ""}
                     <div class="actions">
                       <a class="button" href="/admin/theme/gallery/${t.id}/preview" target="_blank" rel="noopener">Preview</a>
-                      ${t.inUse ? "" : html`<form method="post" action="/admin/theme/gallery/${t.id}" class="inline" data-confirm="Switch your site to ${t.name}? Your posts, pages and settings stay as they are, and you can switch back at any time." data-confirm-action="Use ${t.name}">${hidden(c)}<button class="primary">Use this theme</button></form>`}
+                      <form method="post" action="/admin/theme/gallery/${t.id}" class="inline" data-confirm="Switch your site to ${t.name}? Your posts, pages and menus stay as they are${has ? ", and your saved settings for it come back" : ""}. You can switch back at any time." data-confirm-action="Use ${t.name}">${hidden(c)}<button class="primary">Use this theme</button></form>
+                      ${has ? html`<form method="post" action="/admin/theme/settings/${t.settingsId}/erase" class="inline" data-confirm="Erase your settings for ${t.name}? It will use its defaults if you switch to it. You can still restore them from the design's history." data-confirm-action="Erase settings">${hidden(c)}<button class="quiet">Erase settings</button></form>` : ""}
                     </div>
                   </div>
-                </li>`,
-              )}
+                </li>`;
+              })}
             </ul>`
             : ""
         }
@@ -1524,6 +1593,9 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   // The home page (or another path) with design settings that aren't saved yet. The settings come
   // in the address and only reach the page through designCss, which keeps known colors and fonts.
   const declaredOptions = () => options.site?.options?.() ?? {};
+  const currentThemeId = () => options.site?.themeId?.() ?? "site";
+  const currentThemeName = () =>
+    options.themes?.gallery?.(me()).find((t) => t.inUse)?.name ?? "your theme";
   // Only the theme's own settings (`opt_<name>`) travel in the preview's address.
   const optionQuery = (q: Record<string, string[] | undefined>) =>
     new URLSearchParams(
@@ -2206,7 +2278,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         : Object.entries(def.fields);
     const render = ([name, field]: [string, FieldDef]) =>
       type === "design" && name === "options"
-        ? settingsPicker(settings, doc?.data.options)
+        ? settingsPicker(settings, themeSettingsFor(doc?.data, currentThemeId()))
         : type === "navigation" && name === "items"
           ? menuInput(doc?.data[name])
           : fieldInput(name, field, doc?.data[name], visual, split);
@@ -2214,11 +2286,18 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     // Settings, menus and the design form stay one plain form.
     const split = Object.values(def.fields).some((f) => f.kind === "richText");
     const groupOf = ([n, f]: [string, FieldDef]) => (split ? sideGroup(n, f) : null);
-    const title = doc
-      ? String(doc.data.title ?? doc.data.name ?? label(type))
-      : `New ${singular(type).toLowerCase()}`;
+    const title =
+      type === "design"
+        ? `Customize ${currentThemeName()}`
+        : doc
+          ? String(doc.data.title ?? doc.data.name ?? label(type))
+          : `New ${singular(type).toLowerCase()}`;
     const back =
-      def.kind === "collection" ? { href: `/admin/content/${type}`, label: plural(type) } : null;
+      type === "design"
+        ? { href: "/admin/theme", label: "Theme" }
+        : def.kind === "collection"
+          ? { href: `/admin/content/${type}`, label: plural(type) }
+          : null;
     if (split)
       return writer(c, type, def, doc, visual, { history, schedule, live, previewUrl, back });
     return html`<div class="edit-head">
@@ -2261,6 +2340,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
             ${type === "design" && options.site ? html`<button formaction="/admin/design/preview" formmethod="get" formtarget="design-preview" formnovalidate class="apply">Preview changes</button>` : ""}
             <button name="_then" value="save">Save draft</button>
             <button name="_then" value="publish" class="primary">Save and publish</button>
+            ${type === "design" ? html`<button name="_reset" value="1" formnovalidate class="quiet" data-confirm="Go back to this theme's default settings? You can still restore the old ones from the history." data-confirm-action="Reset to defaults">Reset to defaults</button>` : ""}
           </div>
         </form>
         ${visual && Object.values(def.fields).some((f) => f.kind === "richText") ? mediaPicker() : ""}
@@ -2601,19 +2681,25 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   }
 
   // The home page with the style that's picked, beside the choices.
-  function designPanel(doc: Doc | null): Html {
+  // The home page with the saved settings, for the Theme page and the Customize preview.
+  function designPreviewSrc(doc: Doc | null): string {
     const query = new URLSearchParams(
-      Object.entries(resolveThemeOptions(declaredOptions(), doc?.data.options)).flatMap(
-        ([k, v]): [string, string][] =>
-          Array.isArray(v)
-            ? [[`opt_${k}`, ""], ...v.map((x): [string, string] => [`opt_${k}`, x])]
-            : [[`opt_${k}`, typeof v === "boolean" ? (v ? "1" : "0") : String(v)]],
+      Object.entries(
+        resolveThemeOptions(declaredOptions(), themeSettingsFor(doc?.data, currentThemeId())),
+      ).flatMap(([k, v]): [string, string][] =>
+        Array.isArray(v)
+          ? [[`opt_${k}`, ""], ...v.map((x): [string, string] => [`opt_${k}`, x])]
+          : [[`opt_${k}`, typeof v === "boolean" ? (v ? "1" : "0") : String(v)]],
       ),
     );
+    return `/admin/design/preview?${query.toString()}`;
+  }
+
+  function designPanel(doc: Doc | null): Html {
     return options.site
       ? html`<section class="card design-preview">
           <h2>Preview</h2>
-          <iframe name="design-preview" title="Preview of the home page" src="/admin/design/preview?${query.toString()}"></iframe>
+          <iframe name="design-preview" title="Preview of the home page" src="${designPreviewSrc(doc)}"></iframe>
         </section>`
       : html``;
   }

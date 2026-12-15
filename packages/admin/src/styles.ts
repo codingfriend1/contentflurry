@@ -591,6 +591,18 @@ main:has(.design-grid) { max-width:none; }
 .theme-info h2 { margin:0; display:flex; align-items:center; gap:.5rem; }
 .theme-info p { margin:0 0 .4rem; }
 .theme-info .actions { margin-top:auto; }
+.theme-info h3 { margin:0; font-size:1.05rem; }
+.current-theme { padding:0; overflow:hidden; display:grid; grid-template-columns:minmax(0, 1.35fr) minmax(16rem, 1fr); margin-bottom:1.75rem; }
+.current-theme .theme-shot { aspect-ratio:16 / 10; border-bottom:0; border-right:1px solid var(--line); }
+.current-theme .theme-info { padding:1.5rem 1.6rem; justify-content:center; }
+.current-theme h2 { font-size:1.5rem; letter-spacing:-.01em; }
+.current-theme .actions { margin-top:.6rem; }
+.eyebrow { margin:0; font-size:.75rem; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--accent); }
+.section-head { margin:0 0 .85rem; font-size:1.1rem; }
+.saved-note { display:flex; flex-wrap:wrap; align-items:center; gap:.4rem; font-size:.88rem; color:var(--muted); }
+button.quiet { background:transparent; border-color:transparent; box-shadow:none; color:var(--muted); }
+button.quiet:hover { color:var(--danger); border-color:transparent; background:var(--danger-soft); }
+@media (max-width: 50rem) { .current-theme { grid-template-columns:1fr; } .current-theme .theme-shot { border-right:0; border-bottom:1px solid var(--line); } }
 .grow { flex:1; min-width:0; }
 /* Style kits: each card drawn in its own colors; the picked one is ringed. */
 .kits { border:0; padding:0; margin:0 0 1rem; min-width:0; }

@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createLoginLink, ownerPrincipal } from "@contentflurry/admin";
 import { createLogger, readEnv } from "@contentflurry/core";
+import { readThemeSources } from "@contentflurry/render";
 import { describe, expect, it } from "vitest";
 import { createSite } from "../src/index.ts";
 
@@ -16,12 +17,12 @@ async function site() {
   const link = new URL(createLoginLink(s.secret, "http://localhost"));
   const login = await s.app.request(link.pathname + link.search);
   const cookie = login.headers.get("set-cookie")?.split(";")[0] ?? "";
-  const post = async (path: string) => {
+  const post = async (path: string, fields: Record<string, string> = {}) => {
     const pageHtml = await (await s.app.request("/admin/theme", { headers: { cookie } })).text();
     const csrf = /name="_csrf" value="([^"]+)"/.exec(pageHtml)?.[1] ?? "";
     return s.app.request(path, {
       method: "POST",
-      body: new URLSearchParams({ _csrf: csrf }),
+      body: new URLSearchParams({ _csrf: csrf, ...fields }),
       headers: {
         cookie,
         "content-type": "application/x-www-form-urlencoded",
@@ -112,11 +113,73 @@ describe("theme versions", () => {
     const res = await post("/admin/theme/gallery/editorial");
     expect(res.headers.get("location")).toBe("/admin/theme?done=theme");
     const after = await (await app.request("/admin/theme", { headers: { cookie } })).text();
-    expect(after).toMatch(/Editorial <span class="badge published">In use/);
+    expect(after).toMatch(/<p class="eyebrow">Current theme<\/p>\s*<h2>Editorial<\/h2>/);
 
     expect((await post("/admin/theme/gallery/nope")).status).toBe(400);
     await post("/admin/theme/original");
     const back = await (await app.request("/admin/theme", { headers: { cookie } })).text();
-    expect(back).toMatch(/Starter <span class="badge published">In use/);
+    expect(back).toMatch(/<p class="eyebrow">Current theme<\/p>\s*<h2>Starter<\/h2>/);
+  });
+
+  it("keeps each theme's settings apart, so switching back restores them, and can erase them", async () => {
+    const { app, broker, cookie, post } = await site();
+    const design = () => broker.query(ownerPrincipal, "design", { drafts: true, limit: 1 })[0];
+    const saveSettings = (fields: Record<string, string>) =>
+      post("/admin/save/design", {
+        _id: design()?.id ?? "",
+        _version: design()?.versionId ?? "",
+        _then: "publish",
+        ...fields,
+      });
+    const tokens = async () => (await app.request("/_theme/tokens.css")).text();
+
+    await saveSettings({ opt_accent: "#aa3300", opt_showSummaries: "0" });
+    expect(await tokens()).toContain("#aa3300");
+
+    await post("/admin/theme/gallery/editorial");
+    // Editorial starts from its own defaults: Starter's accent doesn't leak into it.
+    expect(await tokens()).not.toContain("#aa3300");
+    await saveSettings({ opt_header: "centered", opt_colors: "night" });
+
+    const page = await (await app.request("/admin/theme", { headers: { cookie } })).text();
+    expect(page).toMatch(/<h2>Editorial<\/h2>/);
+    expect(page).toContain("Customize");
+    expect(page).toContain("Your settings are saved");
+    expect(page).toContain("/admin/theme/settings/starter/erase");
+
+    await post("/admin/theme/original");
+    expect(await tokens()).toContain("#aa3300");
+    const all = design()?.data.themeSettings as Record<string, Record<string, unknown>>;
+    expect(all.starter).toMatchObject({ accent: "#aa3300", showSummaries: false });
+    expect(all.editorial).toMatchObject({ header: "centered", colors: "night" });
+
+    const erased = await post("/admin/theme/settings/editorial/erase");
+    expect(erased.headers.get("location")).toBe("/admin/theme?done=erased");
+    const after = design()?.data.themeSettings as Record<string, unknown>;
+    expect(after).not.toHaveProperty("editorial");
+    expect(after).toHaveProperty("starter");
+    expect(design()?.draftVersionId).toBeNull();
+
+    // Reset clears only the live theme's settings.
+    await saveSettings({ _reset: "1" });
+    expect(design()?.data.themeSettings).toEqual({});
+  });
+
+  it("recognizes a theme switched to before themes had ids, and keeps its settings its own", async () => {
+    const { app, broker, themes, cookie } = await site();
+    const editorial = readThemeSources(
+      fileURLToPath(new URL("../../../themes/editorial", import.meta.url)),
+    );
+    const { id: _id, ...unnamed } = JSON.parse(editorial["theme.json"] ?? "{}");
+    const old = broker.proposeTheme(
+      ownerPrincipal,
+      { ...editorial, "theme.json": JSON.stringify(unnamed) },
+      "Switched to Editorial",
+    );
+    broker.useTheme(ownerPrincipal, old.id);
+    expect(themes.gallery(ownerPrincipal).find((t) => t.inUse)?.name).toBe("Editorial");
+    expect(themes.live().id).toBe("editorial");
+    const page = await (await app.request("/admin/theme", { headers: { cookie } })).text();
+    expect(page).toMatch(/<h2>Editorial<\/h2>/);
   });
 });

@@ -8,12 +8,15 @@ export {
   designColors,
   designCss,
   normalizeHex,
+  parseThemeId,
   parseThemeOptions,
   resolveThemeOptions,
   type ThemeOption,
   type ThemeOptionValue,
   themeColorDefaults,
   themeOptionVars,
+  themeSettingsFor,
+  themesWithSettings,
 } from "./content/design.ts";
 export type { PMMark, PMNode } from "./content/markdown.ts";
 export {
