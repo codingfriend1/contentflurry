@@ -180,4 +180,8 @@ export const migrations: readonly string[] = [
   `
   ALTER TABLE media ADD COLUMN variants TEXT;
   `,
+  // Whether a stored image has been checked for location metadata (uploads strip it on arrival).
+  `
+  ALTER TABLE media ADD COLUMN location_checked INTEGER NOT NULL DEFAULT 0;
+  `,
 ];

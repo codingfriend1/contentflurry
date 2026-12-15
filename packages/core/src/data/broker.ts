@@ -1,7 +1,8 @@
 import { createHash, randomBytes } from "node:crypto";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { sizedName } from "../media/sizes.ts";
+import { stripLocation } from "../media/strip-location.ts";
 import { builtInTypes, routeParams, type TypeDef, typeToZod } from "@contentflurry/schema";
 import type { z } from "zod";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
@@ -557,7 +558,9 @@ export class Broker {
     }
     const mime = sniffImage(input.bytes);
     if (!mime) throw new ContentFlurryError("CF-MED001", { filename });
-    const hash = createHash("sha256").update(input.bytes).digest("hex");
+    // Where a photo was taken never reaches the site: it's removed before the file is stored.
+    const bytes = stripLocation(input.bytes, mime);
+    const hash = createHash("sha256").update(bytes).digest("hex");
     const existing = this.db.prepare("SELECT id FROM media WHERE hash = ?").get(hash) as { id: string } | undefined;
     if (existing) return this.mediaById(existing.id);
     if (!this.mediaDir) throw new Error("This site has no media folder configured.");
@@ -565,18 +568,18 @@ export class Broker {
     const name = withExtension(filename, mime);
     const dir = join(this.mediaDir, id);
     mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, name), input.bytes, { flag: "wx" });
+    writeFileSync(join(dir, name), bytes, { flag: "wx" });
     this.tx(() => {
       this.db
         .prepare(
-          `INSERT INTO media (id, filename, mime, size, width, height, alt, hash, created_by, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO media (id, filename, mime, size, width, height, alt, hash, created_by, created_at, location_checked)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
         )
         .run(
           id,
           name,
           mime,
-          input.bytes.byteLength,
+          bytes.byteLength,
           input.width ?? null,
           input.height ?? null,
           input.alt ?? "",
@@ -672,6 +675,36 @@ export class Broker {
   }
 
   /** Images whose resized copies haven't been tried yet, oldest first. */
+  /**
+   * Removes location metadata from images stored before uploads did it, once per image.
+   * Returns how many files changed.
+   */
+  stripStoredLocations(p: Principal): number {
+    this.require(p, "media:write", "remove photo locations");
+    if (!this.mediaDir) return 0;
+    const rows = this.db
+      .prepare("SELECT id, filename, mime FROM media WHERE location_checked = 0")
+      .all() as { id: string; filename: string; mime: string }[];
+    let changed = 0;
+    for (const row of rows) {
+      const file = join(this.mediaDir, row.id, row.filename);
+      if (existsSync(file)) {
+        const before = new Uint8Array(readFileSync(file));
+        const after = stripLocation(before, row.mime);
+        if (after !== before && Buffer.compare(after, before) !== 0) {
+          writeFileSync(file, after);
+          this.db
+            .prepare("UPDATE media SET size = ?, hash = ? WHERE id = ?")
+            .run(after.byteLength, createHash("sha256").update(after).digest("hex"), row.id);
+          changed++;
+        }
+      }
+      this.db.prepare("UPDATE media SET location_checked = 1 WHERE id = ?").run(row.id);
+    }
+    if (changed) this.audit(p, "media.strip-location", "media", `Removed location data from ${changed} images`);
+    return changed;
+  }
+
   mediaWithoutSizes(p: Principal, limit = 50): Media[] {
     this.require(p, "media:write", "make resized copies of images");
     const rows = this.db
