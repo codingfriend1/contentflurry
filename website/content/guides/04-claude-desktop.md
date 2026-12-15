@@ -32,9 +32,26 @@ Claude works through its own account, and what it may do is listed on the admin'
 - create and edit drafts, and look at a document's history,
 - propose changes to a theme or plugin, which you review and switch on.
 
-By default it can't publish, delete, change people or settings, or see private data that plugins keep (like newsletter subscribers). You can give it more, such as publishing, on that page. When Claude drafts something, it replies with a private preview link. Nothing goes live until it's published.
+By default it can't publish, delete, change people or settings, or see private data that plugins keep (like newsletter subscribers). You can give it more, such as publishing, or less, on that page. When Claude drafts something, it replies with a private preview link. Nothing goes live until it's published.
 
-Every change Claude makes is in **Site health → Activity**, and each document keeps its versions so you can restore any of them.
+## Limit what Claude can reach
+
+Claude works for whoever is asking. It's checked twice, once as Claude and once as that person, and both have to be allowed. So it can never open or change something for someone that they couldn't open or change themselves. With the desktop app, that person is you, the site's owner.
+
+Claude also has limits of its own, under **People → Claude**. They hold even when you're the one asking: if you ask for something outside them, Claude is refused and tells you so.
+
+- **Only what these roles allow** keeps Claude inside one or more roles, as a person would be. Choose Contributor and it only changes what it made. [Make a role of your own](/guides/people-and-sign-in) to keep it to one kind of content, some items or some fields. A role here only narrows: publishing still needs its own tick.
+- **What else Claude can do** switches off suggesting design changes, suggesting plugins, or opening the admin already signed in as you.
+- **Pause Claude** stops it at once and cancels anything it had scheduled.
+
+Claude can't change its own limits with the tools it has here. Two things are outside them:
+
+- The admin opens signed in as you. If Claude can also control your browser, it could use the admin as you. Add a passkey so changing Claude's limits asks for your touch, and switch off **Open this admin already signed in**.
+- If you let Claude run commands on the computer your site is on, it can reach the site's files directly. Only do that when you trust it with the whole site.
+
+Anything Claude makes for someone belongs to that person, so they can keep working on it. The history still shows that Claude wrote it.
+
+Every change Claude makes is in **Site health → Activity**, with who it was working for, and each document keeps its versions so you can restore any of them.
 
 ## The tools Claude gets
 

@@ -202,6 +202,8 @@ select[multiple] { min-height:8rem; }
 .access-form fieldset { border:0; padding:0; margin:1.1rem 0 1rem; }
 .access-form legend { padding:0; font-weight:600; }
 .described .check { align-items:flex-start; margin:.5rem 0; }
+.limit-roles { display:none; margin-left:1.6rem; }
+.access-form:has([name="reach"][value="roles"]:checked) .limit-roles { display:block; }
 .described .check input { margin-top:.3rem; flex:none; }
 .theme-options .checks { border:0; padding:0; margin:0; }
 .theme-options .checks legend { font-weight:600; padding:0; margin-bottom:.25rem; }

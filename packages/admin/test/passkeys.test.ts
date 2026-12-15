@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { Broker, openDatabase } from "@contentflurry/core";
 import { Hono } from "hono";
 import { beforeEach, describe, expect, it } from "vitest";
-import { createLoginLink, mountAdmin, ownerPrincipal } from "../src/index.ts";
+import { createLoginLink, mountAdmin, ownerPrincipal, sessionCookie } from "../src/index.ts";
 import { SoftAuthenticator } from "./soft-authenticator.ts";
 
 let broker: Broker;
@@ -137,6 +137,24 @@ describe("passkeys", () => {
     for (let i = 0; i < 10; i++)
       expect((await ceremony("signin", (o) => new SoftAuthenticator().get(o))).status).toBe(401);
     expect((await send("/admin/passkey/signin/options", {})).status).toBe(429);
+  });
+
+  it("doesn't count a link Claude opened as confirming it's you, once the owner has a passkey", async () => {
+    const open = async (by: "owner" | "agent") => {
+      const link = createLoginLink("s", "http://localhost", Date.now(), "/admin", by);
+      const r = await app.request(link.replace("http://localhost", ""));
+      return broker.sessionIsFresh(cookieOf(r, sessionCookie).split("=")[1] ?? "");
+    };
+    // With no passkey, a link is the only way in, so it counts.
+    expect(await open("agent")).toBe(true);
+    broker.addPasskey(broker.principal(ownerPrincipal), {
+      id: "k",
+      publicKey: "k",
+      counter: 0,
+      name: "Key",
+    });
+    expect(await open("agent")).toBe(false);
+    expect(await open("owner")).toBe(true);
   });
 
   it("a removed person's passkey stops working", async () => {

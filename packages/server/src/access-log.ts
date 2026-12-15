@@ -57,7 +57,7 @@ export function logRequests(app: Hono, log: Logger): void {
 }
 
 const security =
-  /^(signin|signout|request\.|person\.signOut|passkey\.|person\.(role|remove)|roles?\.|group\.|principal\.grants)/;
+  /^(signin|signout|request\.|person\.signOut|passkey\.|person\.(role|remove)|roles?\.|group\.|principal\.)/;
 const refused = /^(signin\.failed|request\.)/;
 
 /** Every activity entry in the server log too, so auditors can keep the trail with their other logs. */
@@ -67,6 +67,7 @@ export function logActivity(log: Logger): (entry: ActivityEntry) => void {
     log[refused.test(entry.action) ? "warn" : "info"](entry.summary, {
       event: `${kind}.${entry.action}`,
       actor: entry.principalId,
+      ...(entry.forId ? { for: entry.forId } : {}),
       ...(entry.target ? { target: entry.target } : {}),
       ...(entry.ip ? { ip: entry.ip } : {}),
       at: entry.at,

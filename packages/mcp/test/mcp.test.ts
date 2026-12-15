@@ -11,7 +11,12 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { createMcpServer } from "../src/index.ts";
 
 const owner: Principal = { id: "u-owner", kind: "user", name: "Owner", role: "owner" };
-const agent: Principal = { id: "agent:claude", kind: "agent", name: "Claude" };
+const agent = {
+  id: "agent:claude",
+  kind: "agent",
+  name: "Claude",
+  for: { id: "u-owner" },
+} as const;
 let broker: Broker;
 let client: Client;
 
@@ -30,6 +35,7 @@ async function call(name: string, args: Record<string, unknown> = {}) {
 
 beforeEach(async () => {
   broker = new Broker({ db: openDatabase(":memory:") });
+  broker.principal(owner);
   const server = createMcpServer({ broker, siteUrl: "http://localhost:4321", secret: "s", agent });
   const [a, b] = InMemoryTransport.createLinkedPair();
   client = new Client({ name: "test", version: "1" });

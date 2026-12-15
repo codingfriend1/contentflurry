@@ -25,6 +25,17 @@ export interface Principal {
   rolePermissions?: readonly Permission[];
   /** The "Some" rules of all their custom roles, filled in by the broker. */
   roleRules?: readonly RoleRule[];
+  /** For an agent: the person it's working for. It can never do more than they can. */
+  for?: { id: string };
+  /**
+   * For an agent: everyone whose access it also has to stay within, filled in by the broker. Each is
+   * checked as if they asked themselves, and one "no" is enough.
+   */
+  limits?: readonly Principal[];
+  /** For an agent: permissions it has by default that were switched off. */
+  switchedOff?: readonly Permission[];
+  /** For an agent: stopped for now, so it can't do anything. */
+  paused?: boolean;
   /** False when signed in through a session that hasn't proved who it is in the last few minutes (`confirmMinutes`). */
   confirmed?: boolean;
 }
@@ -84,7 +95,12 @@ export const agentDefaults: readonly Permission[] = [
   "theme:propose",
   // Same for plugin code: a proposal waits for the owner, and its permissions need their approval too.
   "plugin:propose",
+  // Opening the admin in the owner's browser signed in as them, which then can do whatever they can.
+  "admin:open",
 ];
+
+/** The defaults that can be switched off one by one. */
+export const agentSwitches: readonly Permission[] = ["theme:propose", "plugin:propose", "admin:open"];
 
 /**
  * How recently someone must have proved who they are before a sensitive change. Confirming is one
@@ -105,7 +121,9 @@ export function permissionsOf(p: Principal): Permission[] {
           ...(p.rolePermissions ?? []),
         ];
   const all = [...base, ...(p.grants ?? [])];
-  return p.kind === "agent" ? all.filter((perm) => !agentForbidden.test(perm)) : all;
+  return p.kind === "agent"
+    ? all.filter((perm) => !agentForbidden.test(perm) && !p.switchedOff?.includes(perm))
+    : all;
 }
 
 /**
@@ -151,7 +169,7 @@ export function decide(
   isShared = false,
   namedOnly = false,
 ): Decision {
-  if (principal.kind === "agent" && agentForbidden.test(wanted)) return { allowed: false, reach: "none" };
+  if (principal.kind === "agent" && (principal.paused || principal.switchedOff?.includes(wanted) || agentForbidden.test(wanted))) return { allowed: false, reach: "none" };
   const { action, on } = readRule(wanted);
   const reaches = new Set(
     permissionsOf(principal)

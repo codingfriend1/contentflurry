@@ -390,6 +390,28 @@ describe("admin", () => {
     );
   });
 
+  it("limits Claude, pauses it, and leaves its limits alone when only publishing is sent", async () => {
+    const claude = () => broker.principal({ id: agent.id, kind: "agent", name: "Claude" });
+    await post("/admin/claude", { reach: "roles", role: ["contributor"], allow: ["admin:open"] });
+    expect(claude().limits?.[0]?.roles).toEqual(["contributor"]);
+    expect(claude().switchedOff).toEqual(["theme:propose", "plugin:propose"]);
+    await post("/admin/claude", { publish: "post" });
+    expect(claude().limits).toHaveLength(1);
+    const page = (await get("/admin/claude")).text;
+    expect(page).toMatch(/value="contributor" checked/);
+    expect(page).not.toMatch(/value="theme:propose" checked/);
+    await post("/admin/claude/pause", { paused: "yes" });
+    expect(claude().paused).toBe(true);
+    expect((await get("/admin/claude")).text).toContain("Claude is paused.");
+    await post("/admin/claude/pause", { paused: "no" });
+    expect(claude().paused).toBe(false);
+    await post("/admin/claude", {
+      reach: "usual",
+      allow: ["theme:propose", "plugin:propose", "admin:open"],
+    });
+    expect(claude().limits).toEqual([]);
+  });
+
   it("filters lists and confirms bulk actions before running them", async () => {
     const a = broker.createDraft(ownerPrincipal, "post", { title: "Alpha", slug: "alpha" });
     const b = broker.createDraft(ownerPrincipal, "post", { title: "Beta", slug: "beta" });

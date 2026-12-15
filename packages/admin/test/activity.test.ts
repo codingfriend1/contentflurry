@@ -101,7 +101,9 @@ describe("activity", () => {
     expect(broker.activity(ownerPrincipal, { since: "2027-01-01T00:00:00Z" }).total).toBe(0);
 
     const csv = await (await app.request("/admin/activity.csv", { headers: { cookie } })).text();
-    expect(csv.split("\r\n")[0]).toBe('"time","person","action","summary","target","address"');
+    expect(csv.split("\r\n")[0]).toBe(
+      '"time","person","for","action","summary","target","address"',
+    );
     expect(csv).not.toMatch(/(^|,)"=/m);
     expect(await get(`/admin/activity?person=${encodeURIComponent(agent.id)}`)).toContain(
       "Not allowed to publish",

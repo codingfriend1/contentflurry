@@ -280,4 +280,13 @@ export const migrations: readonly string[] = [
   UPDATE invites SET roles = json_array(role) WHERE role IS NOT NULL;
   ALTER TABLE invites DROP COLUMN role;
   `,
+  // Limits on Claude: whether its roles narrow it, what's switched off, and whether it's paused. And
+  // who it was working for: the item it makes is theirs, and agent_id says Claude made it.
+  `
+  ALTER TABLE principals ADD COLUMN reach TEXT NOT NULL DEFAULT 'usual';
+  ALTER TABLE principals ADD COLUMN switched_off TEXT NOT NULL DEFAULT '[]';
+  ALTER TABLE principals ADD COLUMN paused_at TEXT;
+  ALTER TABLE documents ADD COLUMN agent_id TEXT;
+  ALTER TABLE audit_log ADD COLUMN for_id TEXT;
+  `,
 ];
