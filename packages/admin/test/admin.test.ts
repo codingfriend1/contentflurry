@@ -597,6 +597,32 @@ describe("admin", () => {
     );
   });
 
+  it("lists menus in the command palette", async () => {
+    const menu = broker.createDraft(ownerPrincipal, "navigation", {
+      name: "Footer links",
+      slug: "footer",
+    });
+    const found = JSON.parse((await get("/admin/find.json?q=")).text) as {
+      actions: { label: string; url: string; group: string }[];
+    };
+    const menus = found.actions.filter((a) => a.group === "Menus");
+    expect(menus).toContainEqual({
+      label: "Menus",
+      url: "/admin/content/navigation",
+      group: "Menus",
+    });
+    expect(menus).toContainEqual({
+      label: "Footer links",
+      url: `/admin/edit/${menu.id}`,
+      group: "Menus",
+    });
+    expect(menus).toContainEqual({
+      label: "New menu",
+      url: "/admin/new/navigation",
+      group: "Menus",
+    });
+  });
+
   it("finds screens' content for the command palette, only when signed in", async () => {
     broker.createDraft(ownerPrincipal, "post", {
       title: "Palette findable",
