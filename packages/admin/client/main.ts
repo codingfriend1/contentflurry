@@ -7,6 +7,7 @@ import { guessZone, setupBusy } from "./busy.ts";
 import { setupConfirm } from "./confirm.ts";
 import { setupDesign } from "./design.ts";
 import { setupInstant } from "./instant.ts";
+import { setupLengths } from "./lengths.ts";
 import { setupMenus } from "./menu.ts";
 import { setupPalette } from "./palette.ts";
 import { setupPickers } from "./picker.ts";
@@ -27,6 +28,7 @@ const ready = () => {
   setupBusy();
   setupSelect();
   setupAccess();
+  setupLengths();
   showDone();
 };
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", ready);

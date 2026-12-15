@@ -783,6 +783,27 @@ button.quiet:hover { color:var(--danger); border-color:transparent; background:v
 .hook-form h3 { margin:1rem 0 .25rem; font-size:.85rem; color:var(--muted); }
 .hook-form + .card { margin-top:1.5rem; }
 .card > .hook-form .actions { margin-top:1rem; }
+.provider-list { list-style:none; margin:0; padding:0; display:grid; gap:.75rem; grid-template-columns:repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); }
+.provider-list a { display:grid; gap:.25rem; align-content:start; height:100%; padding:1.1rem 1.25rem; border:1px solid var(--line); border-radius:var(--radius); background:var(--card); color:inherit; text-decoration:none; transition:border-color .15s, box-shadow .15s; }
+.provider-list a:hover { border-color:var(--accent); }
+.provider-list a:focus-visible { outline:none; border-color:var(--accent); box-shadow:var(--ring); }
+.provider-list a > span { color:var(--muted); font-size:.92rem; }
+.setup-step h2 { display:flex; align-items:center; gap:.6rem; }
+.setup-step h2 > span { display:grid; place-items:center; flex:none; width:1.6rem; height:1.6rem; border-radius:50%; background:var(--accent-soft); color:var(--accent); font-size:.85rem; }
+.setup-step ol { margin:.75rem 0; padding-left:1.25rem; }
+.setup-step ol li { margin:.4rem 0; padding-left:.2rem; }
+.setup-step .copy-row { margin:.6rem 0; align-items:start; }
+.setup-step .copy-row textarea { flex:1; min-width:0; font-size:.8rem; }
+.setup-step .field { margin-top:1.1rem; }
+.setup-step .field p { margin:.35rem 0 0; font-size:.9rem; }
+.setup-step .field.wrong input[aria-invalid="true"] { border-color:var(--danger); }
+.storage-problem { margin-bottom:1rem; border-color:var(--danger); background:var(--danger-soft); }
+.storage-problem h2 { color:var(--danger); }
+.problem-list { margin:.5rem 0; padding-left:1.1rem; }
+.storage-form .setup-step { margin-bottom:1rem; }
+.setup-step .field .field-problem { color:var(--danger); font-weight:500; }
+.field-length[data-ok="true"] { color:var(--accent); }
+.field-length[data-ok="false"] { color:var(--warn); }
 /* Only what the chosen provider needs is shown. */
 .mail-form .mail-other, .mail-form .mail-hint { display:none; margin:.9rem 0; }
 .mail-form:has(option[value="other"]:checked) .mail-other { display:block; }

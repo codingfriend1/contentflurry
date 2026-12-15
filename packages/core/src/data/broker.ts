@@ -3428,21 +3428,28 @@ export class Broker {
   }
 
   /**
-   * Choose where backups go, or change it. A saved key only ever goes to the storage it was typed
-   * for. In new storage the site starts a new folder and sends everything again.
+   * The account to try before saving: what was typed, with the saved secret key if none was. A saved
+   * key is only ever used at the address it was typed for.
    */
-  saveOffsite(p: Principal, siteSecret: string, input: NewOffsiteSettings, label: string): void {
+  offsiteToTry(p: Principal, siteSecret: string, input: NewOffsiteSettings): Required<NewOffsiteSettings> {
     this.mayChangeOffsite(p);
     const next = checkOffsite(input);
+    if (next.secretKey) return next;
+    const before = this.offsiteRow();
+    const saved = before?.endpoint === next.endpoint && before.access_key === next.accessKey ? openPassword(siteSecret, before.secret_key, "offsite-key") : null;
+    if (!saved)
+      throw new ContentFlurryError("CF-BAK001", {
+        reason: before ? "type the secret key again, because the storage's address or the key's ID changed" : "it needs the key's secret",
+      });
+    return { ...next, secretKey: saved };
+  }
+
+  /** Choose where backups go, or change it. In new storage the site starts a new folder and sends everything again. */
+  saveOffsite(p: Principal, siteSecret: string, input: NewOffsiteSettings, label: string): void {
+    const next = this.offsiteToTry(p, siteSecret, input);
     const before = this.offsiteRow();
     const samePlace = before?.endpoint === next.endpoint && before.bucket === next.bucket;
-    const secretKey = (input.secretKey ?? "").trim();
-    if (!secretKey && !(samePlace && before.access_key === next.accessKey))
-      throw new ContentFlurryError("CF-BAK001", {
-        reason: before ? "type the secret key again, because the storage or the key's ID changed" : "it needs the key's secret",
-      });
-    if (!/^[\x21-\x7e]{0,1000}$/.test(secretKey)) throw new ContentFlurryError("CF-BAK001", { reason: "that isn't a secret key. Copy it again from your storage provider" });
-    const sealed = secretKey ? sealPassword(siteSecret, secretKey, "offsite-key") : (before?.secret_key ?? "");
+    const sealed = sealPassword(siteSecret, next.secretKey, "offsite-key");
     this.tx(() => {
       if (samePlace)
         this.db
