@@ -185,8 +185,18 @@ describe("plugins", () => {
     await page.getByRole("heading", { name: "Newsletter signup is on" }).waitFor();
     expect((await visit("/")).text).toContain("cf-newsletter");
 
+    await page.getByRole("link", { name: "Contact form settings" }).click();
+    await page.getByLabel("Heading", { exact: true }).fill("Ask us anything");
+    await page.getByLabel("Ask for a name").uncheck();
+    await shot("settings");
+    await page.getByRole("button", { name: "Save settings" }).click();
+    await page.getByRole("heading", { name: "Settings saved" }).waitFor();
+    await shot("settings-saved");
+
     const visitor = await (await s.visitor()).newPage();
     await visitor.goto("/contact");
+    await visitor.getByRole("heading", { name: "Ask us anything" }).waitFor();
+    expect(await visitor.getByLabel("Your name").count()).toBe(0);
     if (process.env.CF_SHOTS)
       await visitor.screenshot({ path: `${process.env.CF_SHOTS}/form.png`, fullPage: true });
     await visitor.getByLabel("Your email address").fill("ann@example.com");

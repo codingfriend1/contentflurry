@@ -107,3 +107,59 @@ describe("errors for the plugin's author", () => {
     );
   });
 });
+
+describe("settings", () => {
+  const withSettings = (settings: string) =>
+    folder({
+      "plugin.ts": `
+import { definePlugin, setting } from "@contentflurry/plugin-sdk";
+export default definePlugin({
+  name: "probe",
+  version: "1.0.0",
+  description: "For tests.",
+  settings: { ${settings} },
+  handlers: { read: (_, ctx) => ctx.settings },
+});
+`,
+    });
+  const all = `
+    title: setting.text({ label: "Title", default: "Hi", maxLength: 5, required: true }),
+    many: setting.number({ label: "How many", default: 3, min: 1, max: 9 }),
+    on: setting.boolean({ label: "On", default: true }),
+    side: setting.choice({ label: "Side", choices: { left: "Left", right: "Right" }, default: "left" }),
+    days: setting.choices({ label: "Days", choices: { mon: "Monday", tue: "Tuesday" } }),`;
+
+  it("reach handlers as the owner's choices over the defaults", async () => {
+    const dir = withSettings(all);
+    expect(await (await testPlugin(dir)).call("read")).toEqual({
+      title: "Hi",
+      many: 3,
+      on: true,
+      side: "left",
+      days: [],
+    });
+    const chosen = { title: "Yo", many: 9, on: false, side: "right", days: ["tue"] };
+    expect(await (await testPlugin(dir, { settings: chosen })).call("read")).toEqual(chosen);
+    await expect(testPlugin(dir, { settings: { title: "Too long", many: 12 } })).rejects.toThrow(
+      "“Title” can have up to 5 characters. It has 8. “How many” has to be between 1 and 9.",
+    );
+    await expect(testPlugin(dir, { settings: { titel: "x" } })).rejects.toThrow(
+      'no setting called "titel"',
+    );
+  });
+
+  it.each([
+    ['a: setting.text({ label: "" })', /settings\.a\.label/],
+    [
+      'a: setting.number({ label: "A", default: 5, max: 3 })',
+      /settings\.a\.default: must be 3 or less/,
+    ],
+    [
+      'a: setting.choice({ label: "A", choices: { x: "X", y: "Y" }, default: "z" as any })',
+      /must be one of its choices: x, y/,
+    ],
+    ['"a-b": setting.boolean({ label: "A", default: true })', /settings\.a-b/],
+  ])("are refused when they can't work: %s", async (settings, message) => {
+    await expect(loadPlugin(withSettings(settings))).rejects.toThrow(message);
+  });
+});

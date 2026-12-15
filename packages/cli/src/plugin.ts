@@ -13,7 +13,7 @@ const configName = "contentflurry.config.ts";
 const starter = (name: string) => {
   const type = `${name.replaceAll("-", "_")}_note`;
   return {
-    "plugin.ts": `import { definePlugin, el, f, type PluginContext, type RouteRequest, type } from "@contentflurry/plugin-sdk";
+    "plugin.ts": `import { definePlugin, el, f, type RouteRequest, setting, type } from "@contentflurry/plugin-sdk";
 
 // Guide: https://contentflurry.com/guides/build-a-plugin
 export default definePlugin({
@@ -30,22 +30,26 @@ export default definePlugin({
     }),
   },
 
+  // What the owner can change under Plugins in the admin. Handlers read it as ctx.settings.
+  settings: {
+    label: setting.text({ label: "Text above the box", default: "Leave a note", required: true }),
+  },
+
   // Where it shows on a page, and where its form is sent. Each names a handler below.
   fragments: { footer: "form" },
   routes: { send: "send" },
 
   handlers: {
-    form: () =>
+    form: (_, ctx) =>
       el(
         "form",
         { action: "/_p/${name}/send", method: "post" },
-        el("label", { for: "${name}-message" }, "Leave a note"),
+        el("label", { for: "${name}-message" }, ctx.settings.label),
         el("textarea", { id: "${name}-message", name: "message", required: true }),
         el("button", { type: "submit" }, "Send"),
       ),
 
-    send: (input: unknown, ctx: PluginContext) => {
-      const { form } = input as RouteRequest;
+    send: ({ form }: RouteRequest, ctx) => {
       const message = (form.message ?? "").trim().slice(0, 1000);
       if (!message) return { message: "Please write something first." };
       ctx.create("${type}", { message });
@@ -63,6 +67,11 @@ import { testPlugin } from "contentflurry/testing";
 test("shows the form", async () => {
   const plugin = await testPlugin(import.meta.dirname);
   assert.match(await plugin.slot("footer"), /Leave a note/);
+});
+
+test("uses the owner's own words", async () => {
+  const plugin = await testPlugin(import.meta.dirname, { settings: { label: "Say hello" } });
+  assert.match(await plugin.slot("footer"), /Say hello/);
 });
 
 test("keeps a note and says thank you", async () => {

@@ -67,13 +67,15 @@ function newDir() {
   return dir;
 }
 
+const newest = (await loadPlugin(folder("newsletter"))).info.version;
+
 /** The newsletter as an older ContentFlurry might have brought it, asking for nothing. */
 const older = () => {
   const files = readPluginSources(folder("newsletter"));
   const text = files["plugin.ts"] ?? "";
   return {
     "plugin.ts": text
-      .replace('version: "1.0.0"', 'version: "0.9.0"')
+      .replace(`version: "${newest}"`, 'version: "0.9.0"')
       .replace('permissions: ["email:send"]', "permissions: []")
       .replace("Get new articles by email", "Old heading"),
   };
@@ -163,9 +165,9 @@ describe("plugins that come with ContentFlurry", () => {
     const s = await open(newDir());
     await withOlder(s);
     expect(await s.publicPage("/")).toContain("Old heading");
-    expect(await s.look("/admin")).toContain("Newsletter signup 1.0.0 is ready");
+    expect(await s.look("/admin")).toContain(`Newsletter signup ${newest} is ready`);
     const page = await s.look("/admin/plugins/update/newsletter");
-    expect(page).toContain("From version 0.9.0 to 1.0.0");
+    expect(page).toContain(`From version 0.9.0 to ${newest}`);
     expect(page).toContain("Send email to you, the site owner");
 
     await s.press("/admin/plugins/update/newsletter", "/admin/plugins/update/newsletter");
@@ -176,7 +178,7 @@ describe("plugins that come with ContentFlurry", () => {
     const old = s.broker.pluginVersions(s.owner).find((v) => v.status === "active")?.replaces;
     await s.press("/admin/plugins", "/admin/plugins/newsletter/use", { version: old ?? "" });
     expect(await s.publicPage("/")).toContain("Old heading");
-    expect(s.pluginVersions.update(s.owner, "newsletter")?.to).toBe("1.0.0");
+    expect(s.pluginVersions.update(s.owner, "newsletter")?.to).toBe(newest);
   });
 
   it("stay off when they're updated while off", async () => {
@@ -277,5 +279,52 @@ describe("the contact form", () => {
     expect(csv.split("\r\n")[0]).toBe('"received","Email","Name","Message"');
     expect(csv).toContain('"ann@example.com"');
     expect(await s.look("/admin/activity")).toContain("Downloaded 1 of contact_message");
+  });
+
+  it("have settings an owner changes in the admin, kept when the plugin is removed", async () => {
+    const dir = newDir();
+    const s = await open(dir);
+    await s.press("/admin/plugins/add/newsletter", "/admin/plugins/add/newsletter");
+    const path = "/admin/plugins/newsletter/settings";
+    const words = {
+      opt_heading: "Garden <letters>",
+      opt_intro: "",
+      opt_button: "Join",
+      opt_note: "We only write in spring.",
+      opt_thanks: "See you in spring!",
+    };
+    expect(await s.publicPage("/")).toContain("Get new articles by email");
+
+    // A mistake saves nothing, says what's wrong and keeps what was typed.
+    const wrong = await s.press(path, path, { ...words, opt_button: " " });
+    expect(wrong.status).toBe(400);
+    const again = await wrong.text();
+    expect(again).toContain("Write something for “Button”.");
+    expect(again).toContain("We only write in spring.");
+    expect(await s.publicPage("/")).toContain("Get new articles by email");
+
+    expect((await s.press(path, path, words)).headers.get("location")).toBe(
+      `${path}?done=settings`,
+    );
+    const home = await s.publicPage("/");
+    expect(home).toContain("<h2>Garden &lt;letters&gt;</h2>");
+    expect(home).toContain(">Join</button>");
+    expect(home).not.toContain("Leave your address");
+    const reply = await s.send("/_p/newsletter/subscribe", { email: "ann@example.com" });
+    expect(await reply.text()).toContain("See you in spring!");
+    // The log says which settings changed, never what they hold.
+    const logged = s.broker.activity(s.owner).entries.find((a) => a.action === "plugin.settings");
+    expect(logged?.summary).toContain("heading, intro, button");
+    expect(logged?.summary).not.toContain("Garden");
+
+    await s.press("/admin/plugins", "/admin/plugins/newsletter/remove");
+    await s.press("/admin/plugins/add/newsletter", "/admin/plugins/add/newsletter");
+    expect(await s.publicPage("/")).toContain(">Join</button>");
+    await s.press(path, path, { reset: "1" });
+    expect(await s.publicPage("/")).toContain("Get new articles by email");
+    expect(() => s.plugins.saveSettings(s.broker.principal(agent), "newsletter", words)).toThrow(
+      /not allowed/,
+    );
+    s.close();
   });
 });

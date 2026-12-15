@@ -3845,6 +3845,30 @@ export class Broker {
     this.emitTags([`plugin:${name}`]);
   }
 
+  /** What the owner chose for a plugin's settings. The plugin host fills in the defaults. */
+  pluginSettings(name: string): Record<string, unknown> {
+    const row = this.db.prepare("SELECT settings FROM plugin_settings WHERE name = ?").get(name) as { settings: string } | undefined;
+    return row ? (JSON.parse(row.settings) as Record<string, unknown>) : {};
+  }
+
+  /** Store the owner's choices, checked by the plugin host. They show on the site straight away. */
+  setPluginSettings(p: Principal, name: string, settings: Record<string, unknown>): void {
+    this.require(p, "principals:manage", "change a plugin's settings");
+    this.confirmBefore(p, ["content:publish:site"], "change a plugin's settings");
+    const before = this.pluginSettings(name);
+    const changed = [...new Set([...Object.keys(before), ...Object.keys(settings)])].filter(
+      (key) => JSON.stringify(before[key]) !== JSON.stringify(settings[key]),
+    );
+    if (!changed.length) return;
+    this.tx(() => {
+      this.db
+        .prepare("INSERT INTO plugin_settings (name, settings, updated_at) VALUES (?, ?, ?) ON CONFLICT (name) DO UPDATE SET settings = excluded.settings, updated_at = excluded.updated_at")
+        .run(name, JSON.stringify(settings), this.now());
+      this.audit(p, "plugin.settings", `plugin:${name}`, `Changed settings of plugin ${name}: ${changed.join(", ")}`);
+    });
+    this.emitTags([`plugin:${name}`]);
+  }
+
   disablePlugin(p: Principal, name: string, reason: string | null = null): void {
     if (p.kind !== "system") this.require(p, "principals:manage", "turn off plugins");
     this.pluginState(name);

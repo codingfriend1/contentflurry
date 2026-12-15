@@ -476,4 +476,6 @@ export const migrations: readonly string[] = [
   "CREATE TABLE update_check (id INTEGER PRIMARY KEY CHECK (id = 1), wanted INTEGER, checked_at TEXT, latest TEXT, problem TEXT);",
   // The built-in plugin a version was made from, as for themes (D-101).
   "ALTER TABLE plugin_versions ADD COLUMN base TEXT; ALTER TABLE plugin_versions ADD COLUMN replaces TEXT;",
+  // What the owner chose for each plugin's settings (D-103). Its own table, so it outlasts removing one.
+  "CREATE TABLE plugin_settings (name TEXT PRIMARY KEY, settings TEXT NOT NULL, updated_at TEXT NOT NULL);",
 ];

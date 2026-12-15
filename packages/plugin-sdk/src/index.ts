@@ -22,9 +22,11 @@ export interface QueryOptions {
 }
 
 /** What a handler can do. Every call is checked against the permissions the owner approved. */
-export interface PluginContext {
+export interface PluginContext<S = Record<string, SettingValue>> {
   /** The time the call started (ISO 8601). Plugins have no clock of their own. */
   now: string;
+  /** What the owner chose in the plugin's settings, or your defaults. */
+  settings: Readonly<S>;
   query(type: string, options?: QueryOptions): PluginDoc[];
   get(id: string): PluginDoc | null;
   bySlug(type: string, slug: string): PluginDoc | null;
@@ -36,9 +38,62 @@ export interface PluginContext {
   log(message: string): void;
 }
 
-export type Handler = (input: unknown, ctx: PluginContext) => unknown;
+export type Handler<S = Record<string, SettingValue>> = (
+  // biome-ignore lint/suspicious/noExplicitAny: a handler names the kind of input it gets
+  input: any,
+  ctx: PluginContext<S>,
+) => unknown;
 
-export interface PluginManifest {
+export type SettingValue = string | number | boolean | string[];
+
+interface SettingText {
+  /** What the owner sees beside it. */
+  label: string;
+  /** A short explanation under it. */
+  help?: string;
+}
+
+/** A setting, made with `setting.text(...)` and the others. */
+export interface Setting<V extends SettingValue = SettingValue> extends SettingText {
+  type: "text" | "number" | "boolean" | "choice" | "multiselect";
+  default: V;
+}
+
+/**
+ * Settings the owner changes in the admin. Each needs a default, so a plugin works before anyone
+ * has changed anything.
+ */
+export const setting = {
+  text: (
+    o: SettingText & {
+      default?: string;
+      /** Default 200, at most 2000. */
+      maxLength?: number;
+      multiline?: boolean;
+      placeholder?: string;
+      /** The owner can't leave it empty. */
+      required?: boolean;
+    },
+  ): Setting<string> => ({ type: "text", default: "", ...o }),
+  number: (
+    o: SettingText & { default: number; min?: number; max?: number; step?: number },
+  ): Setting<number> => ({ type: "number", ...o }),
+  /** A switch. */
+  boolean: (o: SettingText & { default: boolean }): Setting<boolean> => ({ type: "boolean", ...o }),
+  /** One of a few: `choices` is each value with the words the owner sees. */
+  choice: <C extends string>(
+    o: SettingText & { choices: Record<C, string>; default: NoInfer<C> },
+  ): Setting<C> => ({ type: "choice", ...o }),
+  /** Any number of them. */
+  choices: <C extends string>(
+    o: SettingText & { choices: Record<C, string>; default?: NoInfer<C>[] },
+  ): Setting<C[]> => ({ type: "multiselect", default: [], ...o }),
+};
+
+type Settings = Record<string, Setting>;
+export type SettingValues<S extends Settings> = { [K in keyof S]: S[K]["default"] };
+
+export interface PluginManifest<S extends Settings = Settings> {
   /** Lowercase letters, digits and dashes, e.g. `newsletter`. */
   name: string;
   version: string;
@@ -48,11 +103,13 @@ export interface PluginManifest {
   permissions?: string[];
   /** Content types the plugin owns. Names must start with the plugin's name, e.g. `newsletter_subscriber`. */
   types?: Record<string, TypeDef>;
+  /** What the owner can change in the admin, made with `setting`. Handlers read it as `ctx.settings`. */
+  settings?: S;
   /** Theme slot → handler returning a fragment (`el(...)` nodes), e.g. `{ footer: "signupForm" }`. Handlers get `FragmentRequest`. */
   fragments?: Record<string, string>;
   /** Route name → handler, served at `POST /_p/<plugin>/<route>`. Handlers get `RouteRequest`. */
   routes?: Record<string, string>;
-  handlers: Record<string, Handler>;
+  handlers: Record<string, Handler<SettingValues<S>>>;
 }
 
 /** What a fragment handler receives. */
@@ -80,12 +137,19 @@ export type FragmentNode =
 export function el(
   tag: string,
   attrs: Record<string, string | number | boolean> | null,
-  ...children: FragmentNode[]
+  // `show && el(...)` adds nothing when `show` is false or empty.
+  ...children: (FragmentNode | false | null | undefined)[]
 ): FragmentNode {
-  return { tag, ...(attrs ? { attrs } : {}), children };
+  return {
+    tag,
+    ...(attrs ? { attrs } : {}),
+    children: children.filter((c) => c !== false && c !== null && c !== undefined),
+  };
 }
 
-export function definePlugin(manifest: PluginManifest): PluginManifest {
+export function definePlugin<S extends Settings = Record<never, never>>(
+  manifest: PluginManifest<S>,
+): PluginManifest<S> {
   return manifest;
 }
 
