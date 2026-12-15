@@ -189,4 +189,29 @@ describe("rules the owner puts together", () => {
       expect(() => shop().ownRules(p)).toThrow(/manage the site/);
     }
   });
+
+  it("can be suggested by Claude, and count for nothing until they're turned on", () => {
+    const broker = shop();
+    const blank: OwnRule = { ...rule, when: [], must: [{ field: "price", op: "more" } as never] };
+    const first = broker.suggestOwnRule(claude, blank);
+    expect(first).toMatchObject({ says: "“Price” must be more than …", state: "waiting" });
+    expect(broker.suggestOwnRule(claude, blank).id).toBe(first.id);
+    broker.publish(owner, broker.createDraft(owner, "product", { title: "A", slug: "a" }).id);
+
+    expect(broker.ownRules(owner)).toMatchObject([{ waiting: true, on: false, from: "agent" }]);
+    expect(() => broker.setOwnRule(owner, first.id, "on")).toThrow(/“Price” needs a value/);
+    const full: OwnRule = { ...blank, must: [{ field: "price", op: "more", value: 2 }] };
+    expect(broker.saveOwnRule(owner, full, first.id)).toBe(first.id);
+    expect(broker.ownRules(owner)).toMatchObject([{ waiting: false, on: true, from: "agent" }]);
+    expect(broker.suggestOwnRule(claude, full).state).toBe("on");
+    broker.setOwnRule(owner, first.id, "off");
+    expect(broker.suggestOwnRule(claude, full).state).toBe("off");
+
+    const paused: Principal = { ...claude, paused: true };
+    expect(() => broker.suggestOwnRule(paused, blank)).toThrow();
+    expect(() => broker.suggestOwnRule(claude, { ...blank, type: "site" })).toThrow(/no content/);
+    for (let n = 0; n < 20; n++)
+      broker.suggestOwnRule(claude, { ...full, must: [{ field: "price", op: "less", value: n }] });
+    expect(() => broker.suggestOwnRule(claude, blank)).toThrow(/too many/);
+  });
 });

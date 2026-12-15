@@ -132,8 +132,30 @@ export interface PluginManifest<S extends Settings = Settings> {
   sends?: Record<string, SentEvent>;
   /** Handlers that run by themselves, e.g. `{ digest: { every: "day", at: "08:00", run: "sendDigest" } }`. They get `ScheduledRun`. */
   schedules?: Record<string, Schedule>;
+  /**
+   * Rules for publishing your plugin would like, e.g. `{ rating: { type: "review", must: [{ field:
+   * "rating", op: "between", value: [1, 5] }] } }`. The owner can change each one, and turns it on.
+   */
+  suggests?: Record<string, SuggestedRule>;
   handlers: Record<string, Handler<SettingValues<S>>>;
 }
+
+/** When everything in `when` is so, everything in `must` has to be, before it can be published. */
+export interface SuggestedRule {
+  type: string;
+  when?: RuleCondition[];
+  must: RuleCondition[];
+}
+
+/** Leave out `value` for the owner to fill in. */
+export type RuleCondition = { field: string } & (
+  | { op: "filled" | "empty" }
+  | { op: "is"; value?: string | number | boolean }
+  | { op: "oneOf"; value?: (string | number)[] }
+  | { op: "more" | "less" | "shorter" | "longer"; value?: number }
+  | { op: "before" | "after"; value?: string }
+  | { op: "between"; value?: [number, number] | [string, string] }
+);
 
 type ContentEvent =
   "content.published" | "content.updated" | "content.unpublished" | "content.trashed";

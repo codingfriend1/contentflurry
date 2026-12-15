@@ -520,4 +520,6 @@ export const migrations: readonly string[] = [
   "CREATE TABLE publish_rules (type TEXT NOT NULL, rule TEXT NOT NULL, PRIMARY KEY (type, rule));",
   // Rules the owner puts together (D-114). `rule` is the type and its conditions, as JSON.
   "CREATE TABLE own_rules (id TEXT PRIMARY KEY, rule TEXT NOT NULL, is_on INTEGER NOT NULL);",
+  // Rules Claude and plugins suggest (D-115). `origin` is `agent`, or `plugin:<name>:<rule>`.
+  "ALTER TABLE own_rules ADD COLUMN origin TEXT; ALTER TABLE own_rules ADD COLUMN waiting INTEGER NOT NULL DEFAULT 0;",
 ];

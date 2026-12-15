@@ -1,4 +1,5 @@
 import type { FieldDef, TypeDef } from "@contentflurry/schema";
+import { z } from "zod";
 import { type Condition, conditionOps, conditionProblem, meets } from "../data/role-rules.ts";
 import { fieldLabel, isEmptyField } from "./publish-rules.ts";
 import { textOf } from "./search.ts";
@@ -23,11 +24,35 @@ export interface OwnRule {
 export interface SavedRule extends OwnRule {
   id: string;
   on: boolean;
+  /** Only suggested so far: the owner hasn't decided. */
+  waiting: boolean;
+  /** Who thought of it, when it wasn't someone who manages the site: `agent`, or the plugin's name. */
+  from: string | null;
   /** Why it can't count any more, such as a field that's gone. */
   broken: string | null;
 }
 
 export const maxConditions = 10;
+
+const one = z.union([z.string().max(500), z.number(), z.boolean()]);
+/** The shape of a condition from a plugin or an agent. Whether it fits the field is checked later. */
+export const ruleConditionSchema = z.strictObject({
+  field: z.string().max(100),
+  op: z.enum([
+    "filled",
+    "empty",
+    "is",
+    "oneOf",
+    "more",
+    "less",
+    "between",
+    "before",
+    "after",
+    "shorter",
+    "longer",
+  ]),
+  value: z.union([one, z.array(one).max(100)]).optional(),
+});
 
 const lengths: readonly string[] = ["shorter", "longer"];
 
@@ -44,11 +69,15 @@ export function ruleOps(f: FieldDef): RuleCondition["op"][] {
   ];
 }
 
-/** Why a rule can't be saved or count, or null. It's checked as if anything could be in it. */
+/**
+ * Why a rule can't be saved or count, or null. It's checked as if anything could be in it. With
+ * `blanks`, as for a suggestion, a value may be left out for the owner to fill in.
+ */
 export function ownRuleProblem(
   rule: OwnRule,
   types: Record<string, TypeDef>,
   allowed: readonly string[],
+  blanks = false,
 ): string | null {
   const def = allowed.includes(rule.type) ? types[rule.type] : undefined;
   if (!def) return `the site has no content called ${rule.type}`;
@@ -60,7 +89,7 @@ export function ownRuleProblem(
     if (!field) return `${rule.type} has no field called ${c.field}`;
     if (!ruleOps(field).includes(c.op))
       return `“${fieldLabel(def, c.field)}” can't be compared that way`;
-    if (c.op === "filled" || c.op === "empty") continue;
+    if (c.op === "filled" || c.op === "empty" || (blanks && c.value === undefined)) continue;
     if (c.op === "shorter" || c.op === "longer") {
       if (!Number.isInteger(c.value) || c.value < 1 || c.value > 1_000_000)
         return `“${fieldLabel(def, c.field)}” needs a number of letters`;
@@ -80,7 +109,7 @@ export function cleanRule(rule: OwnRule): OwnRule {
         ({
           field: c.field,
           op: c.op,
-          ...("value" in c ? { value: c.value } : {}),
+          ...("value" in c && c.value !== undefined ? { value: c.value } : {}),
         }) as RuleCondition,
     );
   return { type: rule.type, when: clean(rule.when), must: clean(rule.must) };
@@ -123,7 +152,8 @@ const opWords: Record<RuleCondition["op"], string> = {
 function say(c: RuleCondition, def: TypeDef, nameOf: NameOf, be: "is" | "must be"): string {
   const field = def.fields[c.field];
   const start = `“${fieldLabel(def, c.field)}” ${be}${opWords[c.op] ? ` ${opWords[c.op]}` : ""}`;
-  if (!("value" in c)) return start;
+  if (c.op === "filled" || c.op === "empty") return start;
+  if (c.value === undefined) return `${start} …`;
   const one = (v: unknown) => {
     // Still being chosen.
     if (v === "" || Number.isNaN(v)) return "…";
@@ -131,7 +161,10 @@ function say(c: RuleCondition, def: TypeDef, nameOf: NameOf, be: "is" | "must be
     if (field?.kind === "reference")
       return nameOf(field.to, String(v)) ?? "something that isn't live";
     if (field?.kind === "datetime") return `${String(v).slice(0, 16).replace("T", " ")} UTC`;
-    return typeof v === "number" ? String(v) : `“${String(v)}”`;
+    if (typeof v === "number") return String(v);
+    // A value can come from a plugin, so it's kept too short to pass for a message of ours.
+    const text = String(v).replace(/\s+/g, " ");
+    return `“${text.length > 40 ? `${text.slice(0, 40)}…` : text}”`;
   };
   const values = [c.value].flat().map(one);
   if (!values.length) values.push("…");
@@ -148,7 +181,8 @@ const allOf = (conditions: RuleCondition[], def: TypeDef, nameOf: NameOf, be: "i
 /** The whole rule in words: "When “Categories” is Reviews, “Rating” must be between 1 and 5." */
 export function ruleSentence(rule: OwnRule, def: TypeDef, nameOf: NameOf): string {
   const must = rule.must.length ? allOf(rule.must, def, nameOf, "must be") : "…";
-  return rule.when.length ? `When ${allOf(rule.when, def, nameOf, "is")}, ${must}.` : `${must}.`;
+  const said = rule.when.length ? `When ${allOf(rule.when, def, nameOf, "is")}, ${must}` : must;
+  return said.endsWith("…") ? said : `${said}.`;
 }
 
 /** What to put right for this rule, or nothing when it's met or doesn't count here. */

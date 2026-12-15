@@ -395,6 +395,46 @@ describe("checking before something is published", () => {
   });
 });
 
+describe("suggesting rules for publishing", () => {
+  it("offers them while it's on, and what the owner decided stays", async () => {
+    const plugin = await load(
+      "helper",
+      `suggests: {
+         titled: { type: "post", must: [{ field: "title", op: "shorter", value: 5 }] },
+         topic: { type: "post", must: [{ field: "categories", op: "oneOf" }] },
+         elsewhere: { type: "recipe", must: [{ field: "time", op: "filled" }] },
+       }, handlers: {}`,
+    );
+    const { broker, post } = await site(plugin);
+    expect(broker.ownRules(owner)).toMatchObject([
+      { id: "plugin:helper:titled", waiting: true, from: "helper", broken: null },
+      { id: "plugin:helper:topic", waiting: true, broken: "“Categories” needs a value" },
+    ]);
+    const long = post("long-title");
+    broker.publish(owner, long.id);
+
+    broker.setOwnRule(owner, "plugin:helper:titled", "on");
+    broker.setOwnRule(owner, "plugin:helper:topic", "off");
+    expect(broker.ownRules(owner)).toMatchObject([
+      { on: true, waiting: false, from: "helper" },
+      { on: false, waiting: false },
+    ]);
+    broker.disablePlugin(owner, "helper");
+    expect(broker.ownRules(owner)).toHaveLength(2);
+    expect(() => broker.publish(owner, post("another").id)).toThrow(/shorter than 5 letters/);
+  });
+
+  it("can't suggest one that isn't a rule", async () => {
+    const one = (must: string) =>
+      load("helper", `suggests: { a: { type: "post", must: ${must} } }, handlers: {}`);
+    await expect(one("[]")).rejects.toThrow(/suggests.a.must/);
+    await expect(one(`[{ field: "title", op: "matches", value: "x" }]`)).rejects.toThrow(
+      /suggests/,
+    );
+    await expect(one(`[{ field: "title", op: "filled", text: "Hi" }]`)).rejects.toThrow(/suggests/);
+  });
+});
+
 describe("running on a schedule", () => {
   const daily = () =>
     load(

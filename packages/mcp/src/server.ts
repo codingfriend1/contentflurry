@@ -11,15 +11,17 @@ import {
   type Logger,
   matchEnd,
   matchStart,
+  type OwnRule,
   type Principal,
   previewPath,
   publicMessage,
+  ruleConditionSchema,
   toPlainFields,
 } from "@contentflurry/core";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 
-export const adminPages = ["home", "import", "compare", "theme", "plugins"] as const;
+export const adminPages = ["home", "import", "compare", "theme", "plugins", "rules"] as const;
 export type AdminPage = (typeof adminPages)[number];
 
 export interface McpContext {
@@ -457,12 +459,39 @@ export function createMcpServer(ctx: McpContext): McpServer {
     );
   }
 
+  tool(
+    "rule_suggest",
+    "Suggest a rule for what has to be right before something is published, when the person asks for one. " +
+      "When everything in `when` is so (leave it empty for always), everything in `must` has to be. " +
+      "Give every field and its type from site_info. Ops: filled, empty; is (text, number, yes/no, date); oneOf (a list: choices, or the ids of referenced items from content_list); " +
+      "more, less, between (numbers; between also dates); before, after (ISO dates); shorter, longer (letters in a text). " +
+      "Leave out `value` if you don't know it. It counts for nothing until the owner turns it on. Tell them what `says` says, so they can check it's what they meant.",
+    {
+      type: z.string(),
+      when: z.array(ruleConditionSchema).max(10).default([]),
+      must: z.array(ruleConditionSchema).min(1).max(10),
+    },
+    (rule) => {
+      const { id, says, state } = broker.suggestOwnRule(agent(), rule as OwnRule);
+      return {
+        id,
+        says,
+        status:
+          state === "on"
+            ? "The site already has this rule, and it's on."
+            : state === "off"
+              ? "The owner already turned this one off or down. They can turn it on under Settings, then Before publishing."
+              : "Suggested. Ask the owner to turn it on under Settings, then Before publishing (open_admin with page `rules`).",
+      };
+    },
+  );
+
   if (ctx.openAdmin) {
     const open = ctx.openAdmin;
     tool(
       "open_admin",
       "Open the site's admin in the owner's browser, already signed in. Page `home` is for reviewing and publishing; " +
-        "`import` copies in an existing WordPress site (posts, pages, images) when the owner gives its address; `compare` shows old and new pages side by side after an import; `theme` is where the owner previews and switches to theme versions you proposed; `plugins` is where they review plugin versions and approve permissions.",
+        "`import` copies in an existing WordPress site (posts, pages, images) when the owner gives its address; `compare` shows old and new pages side by side after an import; `theme` is where the owner previews and switches to theme versions you proposed; `plugins` is where they review plugin versions and approve permissions; `rules` is where they turn on publishing rules you suggested.",
       { page: z.enum(adminPages).optional() },
       async ({ page }) => open(page ?? "home"),
     );

@@ -60,6 +60,19 @@ describe("MCP tools for Claude", () => {
     expect(lines.find((l) => l.reference === reference)?.stack).toContain("SQLITE_BOOM");
   });
 
+  it("suggests a rule for publishing, which only the owner can turn on", async () => {
+    const must = [{ field: "excerpt", op: "filled" }];
+    const r = await call("rule_suggest", { type: "post", must });
+    expect(r.value).toMatchObject({ says: "“Excerpt” must be filled in." });
+    expect(r.value.status).toMatch(/Ask the owner to turn it on/);
+    const wrong = await call("rule_suggest", {
+      type: "post",
+      must: [{ field: "x", op: "filled" }],
+    });
+    expect(wrong.isError).toBe(true);
+    expect(wrong.text).toContain("no field called x");
+  });
+
   it("lists the tools", async () => {
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual([
@@ -73,6 +86,7 @@ describe("MCP tools for Claude", () => {
       "content_search",
       "content_update_draft",
       "preview_link",
+      "rule_suggest",
       "site_info",
     ]);
   });

@@ -936,7 +936,7 @@ button.small { padding:.3rem .7rem; font-size:.85rem; }
 .some-parts > .card { margin:0; }
 .field-grid .every { border:0; padding:0; margin:0 0 .75rem; }
 .own-rules { margin-bottom:1rem; }
-.conditions h3 { margin:1.25rem 0 .2rem; font-size:1rem; }
+.rule-ideas, .conditions h3 { margin:1.25rem 0 .2rem; font-size:1rem; }
 .conditions .add-condition { max-width:18rem; margin-top:.75rem; }
 .conditions .condition[hidden] { display:none; }
 .remove-rule { margin-top:1rem; }

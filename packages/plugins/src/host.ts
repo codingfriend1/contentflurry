@@ -9,6 +9,7 @@ import {
   errorFields,
   isContentFlurryError,
   type Logger,
+  type OwnRule,
   type Permission,
   type PluginJob,
   type PluginSchedule,
@@ -16,6 +17,8 @@ import {
   type Principal,
   type PublishItem,
   type PublishVerdict,
+  type RuleCondition,
+  ruleConditionSchema,
   weekdays,
 } from "@contentflurry/core";
 import type { PluginDoc } from "@contentflurry/plugin-sdk";
@@ -66,6 +69,8 @@ export interface PluginInfo {
   /** Event → handler. */
   on: Record<string, string>;
   schedules: Record<string, PluginSchedule & { run: string }>;
+  /** Rules for publishing it would like, for the owner to turn on. */
+  suggests: Record<string, OwnRule>;
   /** What it tells other plugins. */
   sends: Record<string, SentEvent>;
   handlers: string[];
@@ -86,6 +91,7 @@ const clockTime = z
   .string()
   .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "use a 24-hour time like 08:00 or 17:30");
 const field = z.looseObject({ kind: z.string() });
+const condition = ruleConditionSchema as unknown as z.ZodType<RuleCondition>;
 const manifestSchema = z.strictObject({
   name,
   version: z.string().regex(/^\d+\.\d+\.\d+$/, "use a version like 1.0.0"),
@@ -121,6 +127,18 @@ const manifestSchema = z.strictObject({
     .default({}),
   /** Event → handler, e.g. `{ "content.published:post": "announce" }`. */
   on: z.record(z.string(), z.string()).default({}),
+  /** Name → a rule for publishing. The broker checks it against the site's types (D-115). */
+  suggests: z
+    .record(
+      z.string().regex(/^[a-z][a-z0-9-]{0,39}$/, "use lowercase letters, digits and dashes"),
+      z.strictObject({
+        type: z.string(),
+        when: z.array(condition).max(10).default([]),
+        must: z.array(condition).min(1).max(10),
+      }),
+    )
+    .refine((all) => Object.keys(all).length <= 20, "a plugin can suggest 20 rules at most")
+    .default({}),
   /** Event for other plugins → when it's sent and what's in it. */
   sends: z
     .record(
@@ -370,6 +388,11 @@ export class PluginHost {
     this.clock = options.clock ?? (() => new Date());
     this.keepOn = options.keepOn ?? false;
     this.broker.setPublishCheck((item, ahead) => this.checkPublish(item, ahead));
+    this.broker.setRuleIdeas(() =>
+      this.active().flatMap(({ info }) =>
+        Object.entries(info.suggests).map(([name, rule]) => ({ plugin: info.name, name, rule })),
+      ),
+    );
     this.broker.setPluginsHearing((event, type) =>
       [...this.plugins.values()]
         .filter(({ info }) => handlerFor(info, event, type) && this.isActive(info.name))

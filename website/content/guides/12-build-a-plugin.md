@@ -72,6 +72,7 @@ A plugin's name is its own: it decides whose data and events are whose. If two p
 - **`fragments`**: pieces of page for a theme slot, like `footer`. Build them with `el(...)`; the site turns them into safe HTML. Themes place slots with `<Slot name="footer" />`. The handler gets the page's address as `path`, so it can show on some pages only.
 - **`routes`**: form handlers, served at `POST /_p/<plugin>/<route>`. The site checks that the form came from itself and limits how often it's sent.
 - **`before`**: what it checks before something is published, to warn about it. See [below](#check-before-publishing).
+- **`suggests`**: rules for publishing the owner can turn on. See [below](#suggest-rules-for-publishing).
 - **`on`**: things on the site the plugin reacts to. See [below](#react-to-what-happens).
 - **`sends`**: what it tells other plugins. See [below](#work-with-other-plugins).
 - **`schedules`**: handlers that run by themselves, such as every morning. See [below](#run-on-a-schedule).
@@ -137,6 +138,26 @@ Use a type such as `post`, or `*` for everything with its own page.
 - **On a schedule, or through Claude or the API**, it's published and your warning goes in the activity log. For a scheduled post, the owner also sees it on **Home**.
 - **If your handler throws or takes over a second**, it's published too, and the owner sees that the check didn't work.
 - **A check can only read.** `ctx.query`, `ctx.get` and `ctx.bySlug` work as usual, so you can make sure another page is live first. Creating, publishing and sending don't. To do something afterwards, [react to it](#react-to-what-happens).
+
+## Suggest rules for publishing
+
+A check only warns. If something really has to be right, suggest a rule with `suggests`. It's data, not code: when everything in `when` is so, everything in `must` has to be.
+
+```ts
+suggests: {
+  "review-rating": {
+    type: "post",
+    when: [{ field: "featured", op: "is", value: true }],
+    must: [{ field: "excerpt", op: "shorter", value: 160 }],
+  },
+  // Leave out `value` for what only the owner knows, such as which category.
+  topic: { type: "post", must: [{ field: "categories", op: "oneOf" }] },
+},
+```
+
+The owner reads each one in ContentFlurry's words, changes it if they like, and turns it on. From then on it's their rule, and it stays if they remove your plugin. A rule about content their site doesn't have isn't offered.
+
+`op` is one of `filled`, `empty`, `is`, `oneOf`, `more`, `less`, `between`, `before`, `after`, `shorter` and `longer`. `shorter` and `longer` count letters.
 
 ## React to what happens
 
