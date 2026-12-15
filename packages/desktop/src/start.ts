@@ -4,7 +4,7 @@ import { createServer } from "node:net";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { createLoginLink } from "@contentflurry/admin";
-import { configFileName, createLogger, readEnv } from "@contentflurry/core";
+import { configFileName, createLogger, logFormatFor, readEnv } from "@contentflurry/core";
 import { createMcpServer } from "@contentflurry/mcp";
 import { createSite, desktopAgentId } from "@contentflurry/server";
 import { serve } from "@hono/node-server";
@@ -73,7 +73,10 @@ export async function startDesktop(
     ...env,
     CONTENTFLURRY_DATA_DIR: env.CONTENTFLURRY_DATA_DIR ?? join(siteDir, "data"),
   });
-  const log = createLogger({ level: parsed.logLevel });
+  const log = createLogger({
+    level: parsed.logLevel,
+    ...logFormatFor(env, process.stderr.isTTY === true),
+  });
   const site = await createSite(siteDir, parsed, log);
   const port = await findPort(parsed.port);
   const siteUrl = `http://localhost:${port}`;

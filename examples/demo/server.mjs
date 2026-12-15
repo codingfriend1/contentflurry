@@ -9,6 +9,7 @@ import { ownerPrincipal } from "@contentflurry/admin";
 import {
   checkEnv,
   createLogger,
+  logFormatFor,
   fillMediaSizes,
   markdownToDoc,
   readEnv,
@@ -125,7 +126,7 @@ function seed(site) {
 }
 
 const env = readEnv(process.env);
-const log = createLogger({ level: env.logLevel });
+const log = createLogger({ level: env.logLevel, ...logFormatFor(process.env, process.stderr.isTTY === true) });
 // Settings problems go to the host's log; the demo keeps running so a warning can't take it down.
 for (const p of checkEnv(process.env, { production: true })) {
   log.warn("Setting needs attention", { name: p.name, problem: p.problem, fix: p.fix });
