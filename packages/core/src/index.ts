@@ -30,6 +30,7 @@ export {
 export { ftsQuery, matchEnd, matchStart, textOf } from "./content/search.ts";
 export type { BackupInfo, BackupReason } from "./data/backups.ts";
 export type {
+  ActivityEntry,
   Data,
   Doc,
   DocStatus,
@@ -64,4 +65,5 @@ export type { Logger, LogLevel, LogSink } from "./log/logger.ts";
 export { createLogger, redact, redactText } from "./log/logger.ts";
 export { fillMediaSizes, imageWorker, makeMediaSizes } from "./media/fill.ts";
 export { canResize, imageWidths, makeSizes, sizedName } from "./media/sizes.ts";
+export { shortIp } from "./security/short-ip.ts";
 export { checkToken, ensureSecret, sign, signedToken, verify } from "./security/signing.ts";

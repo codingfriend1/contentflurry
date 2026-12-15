@@ -184,4 +184,11 @@ export const migrations: readonly string[] = [
   `
   ALTER TABLE media ADD COLUMN location_checked INTEGER NOT NULL DEFAULT 0;
   `,
+  // Where a sign-in or refused request came from, shortened (see shortIp), and indexes for the
+  // Activity page's filters.
+  `
+  ALTER TABLE audit_log ADD COLUMN ip TEXT;
+  CREATE INDEX audit_log_at ON audit_log (at);
+  CREATE INDEX audit_log_principal ON audit_log (principal_id, at);
+  `,
 ];
