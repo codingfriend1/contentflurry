@@ -439,6 +439,18 @@ describe("admin", () => {
     expect(done.headers.get("location")).toContain(`?in_categories=${cat.id}&done=bulk`);
   });
 
+  it("names authors in lists and filters by them", async () => {
+    const person = broker.createDraft(ownerPrincipal, "person", { name: "Jane Roe", slug: "jane" });
+    broker.createDraft(ownerPrincipal, "post", { title: "Byjane", slug: "bj", author: person.id });
+    broker.createDraft(ownerPrincipal, "post", { title: "Byme", slug: "bm" });
+    const all = (await get("/admin/content/post")).text;
+    expect(all).toContain(">Jane Roe</td>");
+    const { text } = await get(`/admin/content/post?author=${person.id}`);
+    expect(text).toContain("Byjane");
+    expect(text).not.toContain("Byme");
+    expect(text).toContain(`href="/admin/content/post?author=${person.id}&amp;status=draft"`);
+  });
+
   it("selects everything shown, changes all of it, and returns to the same filtered list", async () => {
     const ids = Array.from(
       { length: 230 },

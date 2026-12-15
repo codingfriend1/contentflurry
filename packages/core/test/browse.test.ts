@@ -5,6 +5,29 @@ const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", role: 
 const reader: Principal = { id: "user:r", kind: "user", name: "Reader" };
 
 describe("browse", () => {
+  it("filters by author: the one chosen on the item, or else whoever made it", () => {
+    const broker = new Broker({ db: openDatabase(":memory:") });
+    broker.principal(owner);
+    const sam = broker.acceptInvite(broker.createInvite(owner, { name: "Sam", role: "author" }), {
+      name: "Sam",
+    }).principal;
+    const jane = broker.createDraft(owner, "person", { name: "Jane", slug: "jane" }).id;
+    broker.createDraft(owner, "post", { title: "Mine", slug: "mine" });
+    broker.createDraft(owner, "post", { title: "Hers", slug: "hers", author: jane });
+    broker.createDraft(sam, "post", { title: "His", slug: "his", author: null });
+    expect(broker.authors(owner, "post")).toEqual([
+      { id: jane, name: "Jane" },
+      { id: owner.id, name: "Owner" },
+      { id: sam.id, name: "Sam" },
+    ]);
+    const by = (author: string) =>
+      broker.browse(owner, "post", { author }).docs.map((d) => d.data.title);
+    expect(by(owner.id)).toEqual(["Mine"]);
+    expect(by(jane)).toEqual(["Hers"]);
+    expect(by(sam.id)).toEqual(["His"]);
+    expect(() => broker.authors(reader, "post")).toThrow();
+  });
+
   it("filters by category and tag together, and finds items with none", () => {
     const broker = new Broker({ db: openDatabase(":memory:") });
     const named = (type: string, name: string) =>
