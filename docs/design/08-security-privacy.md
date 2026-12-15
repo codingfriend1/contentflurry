@@ -1,6 +1,6 @@
 # 08 — Security and privacy
 
-> **Where this stands (2026-12-15).** Built: the one permission system, checked in the broker; passkeys; custom roles; confirming it's you; the activity log; safe errors; redacted logs; photo location removal; downloading or erasing a person's data; and accounts for visitors, kept apart from the people who run the site (D-087), with pages only they can open (D-088). Still to come: a hash-chained log, encrypted and off-site backups, a security policy with private reporting, SVG and other file types, and a sanitizer for legacy HTML (it isn't drawn until then). The [security guide](https://contentflurry.com/guides/security) says what protects a site today. Decisions: [decisions.md](../decisions.md).
+> **Where this stands (2026-12-15).** Built: the one permission system, checked in the broker; passkeys; custom roles; confirming it's you; the activity log; safe errors; redacted logs; photo location removal; downloading or erasing a person's data; and accounts for visitors, kept apart from the people who run the site (D-087), with pages only they can open (D-088); and a cleaner for old HTML, which keeps only listed elements and attributes (D-089). Still to come: a hash-chained log, encrypted and off-site backups, a security policy with private reporting, and SVG and other file types. The [security guide](https://contentflurry.com/guides/security) says what protects a site today. Decisions: [decisions.md](../decisions.md).
 
 ## Threat model
 

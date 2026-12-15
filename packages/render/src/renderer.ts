@@ -3,8 +3,11 @@ import { createRequire } from "node:module";
 import { dirname, join, relative, sep } from "node:path";
 import {
   type Broker,
+  blockHtml,
+  cleanHtml,
   type Doc,
   errorFields,
+  htmlToText,
   isContentFlurryError,
   type Logger,
   newReference,
@@ -667,13 +670,18 @@ export class Renderer {
 
   /**
    * Adds the smaller copies of library images (`srcset`) and their size to rich text image nodes,
-   * so themes can send phones a small file and reserve the image's space.
+   * so themes can send phones a small file and reserve the image's space. HTML blocks are cleaned
+   * here, on the way to the theme, so a theme never sees the HTML as it was saved.
    */
   private sized(value: unknown, tags: Set<string>): unknown {
     if (Array.isArray(value)) return value.map((v) => this.sized(v, tags));
     if (!value || typeof value !== "object") return value;
     const node = value as Record<string, unknown>;
     const attrs = node.attrs as Record<string, unknown> | undefined;
+    if (node.type === "legacyHtml") {
+      const html = cleanHtml(blockHtml(node));
+      return { type: "legacyHtml", attrs: { html, text: htmlToText(html) } };
+    }
     if (node.type === "image" && typeof attrs?.mediaId === "string") {
       tags.add(`media:${attrs.mediaId}`);
       try {

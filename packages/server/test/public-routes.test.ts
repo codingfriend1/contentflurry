@@ -26,7 +26,7 @@ async function site(dir = fixture) {
 }
 
 describe("public-site basics", () => {
-  it("never draws raw HTML that came with a document", async () => {
+  it("draws an HTML block cleaned, and never what a document says is clean", async () => {
     const { app, broker } = await site();
     const doc = broker.createDraft(owner, "post", {
       title: "Raw",
@@ -34,7 +34,13 @@ describe("public-site basics", () => {
       body: {
         type: "doc",
         content: [
-          { type: "legacyHtml", attrs: { html: "<b>one</b>", sanitizedHtml: "<form>two</form>" } },
+          {
+            type: "legacyHtml",
+            attrs: {
+              html: `<b onclick="x()">one</b><script>bad()</script><cf-slot name="footer"></cf-slot><img src="https://a.example/x.png" onerror="x()">`,
+              sanitizedHtml: "<form>two</form>",
+            },
+          },
           { type: "paragraph", content: [{ type: "text", text: "Still here" }] },
         ],
       },
@@ -42,7 +48,11 @@ describe("public-site basics", () => {
     broker.publish(owner, doc.id);
     const page = await (await app.request("http://localhost/blog/raw")).text();
     expect(page).toContain("Still here");
-    expect(page).not.toMatch(/<b>one|<form>two/);
+    expect(page).toContain('<div class="html-block"><b>one</b><img src="https://a.example/x.png"');
+    expect(page).not.toMatch(/<form>two|bad\(\)|onclick|onerror/);
+    // Its words count for search and the page's description.
+    expect(page).toContain('<meta name="description" content="one Still here">');
+    expect(broker.search(owner, "one").map((r) => r.doc.id)).toContain(doc.id);
   });
 
   it("adds canonical, Open Graph and JSON-LD tags with the site's address", async () => {

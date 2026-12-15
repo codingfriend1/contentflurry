@@ -3,6 +3,7 @@ import {
   ContentFlurryError,
   can,
   type Data,
+  htmlToText,
   isContentFlurryError,
   type Logger,
   maxMediaBytes,
@@ -10,7 +11,7 @@ import {
 } from "@contentflurry/core";
 import { routeParams } from "@contentflurry/schema";
 import { createFetcher, type Fetcher } from "./fetch.ts";
-import { htmlToDoc, htmlToText, imageSources } from "./html.ts";
+import { htmlToDoc, imageSources } from "./html.ts";
 import { type MenuItem, parseMainMenu } from "./menu.ts";
 
 export interface ImportOptions {
@@ -316,6 +317,7 @@ export async function importWordPress(
       }
       return { src };
     },
+    html: can(p, "content:rawHtml"),
     warn(message: string) {
       notes.add(`“${title}”: ${message}`);
     },

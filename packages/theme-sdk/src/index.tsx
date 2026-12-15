@@ -335,9 +335,10 @@ function renderNode(node: PMNode, key: number, state: RenderState): ComponentChi
       );
     }
     case "legacyHtml":
-      // Not drawn until core has a sanitizer. Whatever a saved document claims about its own HTML
-      // can't be trusted, because whoever wrote the document wrote that too.
-      return null;
+      // Core cleans the HTML before a theme gets it; what was saved never reaches this far.
+      return a.html ? (
+        <div key={key} class="html-block" dangerouslySetInnerHTML={{ __html: String(a.html) }} />
+      ) : null;
     default:
       return kids.length ? <div key={key}>{kids}</div> : null;
   }
@@ -365,6 +366,7 @@ export function plainText(value: unknown, max = Number.POSITIVE_INFINITY): strin
   const parts: string[] = [];
   const walk = (n: PMNode) => {
     if (n.text) parts.push(n.text);
+    if (n.type === "legacyHtml") parts.push(`${String(n.attrs?.text ?? "")} `);
     for (const c of n.content ?? []) walk(c);
     if (n.type === "paragraph" || n.type === "heading") parts.push(" ");
   };

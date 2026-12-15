@@ -52,6 +52,7 @@ import {
 } from "./mail.ts";
 import { type MemberHost, Members } from "./members.ts";
 import { type ApiKey, endedKeyDays, keyIdPrefix, keyPrefix, maxKeyDays, type NewApiKey } from "./api-keys.ts";
+import { htmlBlocksIn } from "../content/html-blocks.ts";
 import { forgiven, ftsQuery, matchEnd, matchStart, slips, textOf, wordsOf } from "../content/search.ts";
 import { agentSwitches, confirmMinutes,
   builtInRoles,
@@ -543,6 +544,7 @@ export class Broker {
     this.require(p, `content:write:${type}`, `create ${type} drafts`, originOf(p));
     const clean = this.validate(type, data, "draft");
     if (!this.holdsPlain(p, `content:write:${type}`, originOf(p))) this.checkCreate(p, type, clean);
+    this.checkHtml(p, {}, clean);
     const now = this.now();
     const id = uuidv7();
     const versionId = uuidv7();
@@ -601,6 +603,7 @@ export class Broker {
     );
     const clean = this.validate(row.type, { ...current, ...patch }, "draft");
     if (!this.holdsPlain(p, `content:write:${row.type}`, row)) this.checkEdit(p, row, current, clean, Object.keys(patch));
+    this.checkHtml(p, current, clean);
     const now = this.now();
     // Edited back to exactly what's live: drop the draft, so the page shows as published again.
     // (The earlier draft stays in the version history.)
@@ -4336,6 +4339,14 @@ export class Broker {
     const def = this.types[type];
     if (!def) throw new ContentFlurryError("CF-DOC005", { type, known: Object.keys(this.types).join(", ") });
     return def;
+  }
+
+  /** HTML blocks already in a document may stay or go; adding or changing one takes a permission. */
+  private checkHtml(p: Principal, before: Data, after: Data): void {
+    const had = new Set(htmlBlocksIn(before));
+    if (htmlBlocksIn(after).some((html) => !had.has(html))) {
+      this.require(p, "content:rawHtml", "add or change an HTML block");
+    }
   }
 
   private validate(type: string, data: Data, mode: "draft" | "full"): Data {

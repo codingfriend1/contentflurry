@@ -742,3 +742,29 @@ h4 {
 .opt-article-wide .wrap.narrow {
   max-width: calc(880px + 2.5rem);
 }
+
+/* Old HTML kept from an imported site. */
+.html-block {
+  overflow-x: auto;
+}
+.html-block :is(img, video, audio) {
+  max-width: 100%;
+}
+.html-block :is(img, video) {
+  height: auto;
+}
+.html-block :is(th, td) {
+  border: 1px solid color-mix(in srgb, currentcolor 20%, transparent);
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+  vertical-align: top;
+}
+.html-block table {
+  border-collapse: collapse;
+}
+.html-block > :is(table, audio, video, details, dl) {
+  margin-block: 1rem;
+}
+.html-block summary {
+  cursor: pointer;
+}

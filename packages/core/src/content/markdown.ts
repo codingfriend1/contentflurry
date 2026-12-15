@@ -1,5 +1,6 @@
 import MarkdownIt from "markdown-it";
 import footnotePlugin from "markdown-it-footnote";
+import { blockHtml } from "./html-blocks.ts";
 
 // Agents and the simple admin editor write Markdown; content is stored as ProseMirror JSON (invariant 7).
 // Node types: doc, paragraph, heading, bulletList, orderedList, listItem, blockquote, codeBlock,
@@ -21,7 +22,11 @@ export interface PMNode {
 
 type Token = ReturnType<InstanceType<typeof MarkdownIt>["parse"]>[number];
 
-// HTML is off: raw HTML in Markdown is shown as text, never stored as markup.
+/** The language of a fenced block that holds an HTML block, so Markdown can carry it both ways. */
+const htmlFence = "html-block";
+
+// HTML is off: raw HTML in Markdown is shown as text, never stored as markup. The one exception is a
+// fenced `html-block`, which takes a permission to add and is cleaned whenever it's drawn.
 const md = new MarkdownIt({ html: false, linkify: true, breaks: false }).use(footnotePlugin);
 
 /** Outermost first. Keeping one order makes equal content compare equal, whatever its source. */
@@ -225,6 +230,9 @@ export function markdownToDoc(markdown: string): PMNode {
       } else {
         parent.content?.push(...kids);
       }
+    } else if (t.type === "fence" && t.info.trim() === htmlFence) {
+      const html = t.content.trim();
+      if (html) top().content?.push({ type: "legacyHtml", attrs: { html } });
     } else if (t.type === "fence" || t.type === "code_block") {
       top().content?.push({
         type: "codeBlock",
@@ -393,8 +401,13 @@ function blockToMarkdown(n: PMNode): string {
           indent(blocksToMarkdown(fn.content), `[^${String(fn.attrs?.label ?? "")}]: `, "    "),
         )
         .join("\n");
-    case "legacyHtml":
-      return `<!-- legacy HTML block (${String(n.attrs?.source ?? "imported")}); edit it in the admin -->`;
+    case "legacyHtml": {
+      const html = blockHtml(n);
+      // Longer than any run of backticks inside, so the HTML can't end the fence early.
+      const longest = Math.max(2, ...[...html.matchAll(/`+/g)].map((m) => m[0].length));
+      const fence = "`".repeat(longest + 1);
+      return `${fence}${htmlFence}\n${html}\n${fence}`;
+    }
     default:
       return inlineToMarkdown(n.content);
   }

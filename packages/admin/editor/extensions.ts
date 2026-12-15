@@ -89,7 +89,7 @@ const LegacyHtml = Node.create({
   renderHTML: () => [
     "div",
     { "data-cf-html": "", class: "cf-legacy" },
-    "Imported HTML (edit as Markdown to change it)",
+    "Old HTML, kept as it is. Choose “Edit as Markdown instead” to change it.",
   ],
 });
 

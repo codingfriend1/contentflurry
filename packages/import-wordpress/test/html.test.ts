@@ -1,6 +1,6 @@
-import { docToMarkdown, markdownToDoc, type PMNode } from "@contentflurry/core";
+import { docToMarkdown, htmlToText, markdownToDoc, type PMNode } from "@contentflurry/core";
 import { describe, expect, it } from "vitest";
-import { type ConvertContext, htmlToDoc, htmlToText, imageSources } from "../src/index.ts";
+import { type ConvertContext, htmlToDoc, imageSources } from "../src/index.ts";
 
 const warnings: string[] = [];
 const ctx: ConvertContext = {
@@ -15,6 +15,7 @@ const ctx: ConvertContext = {
           mediaId: "0190b6a0-0000-7000-8000-000000000001",
         }
       : null,
+  html: true,
   warn: (m) => warnings.push(m),
 };
 
@@ -153,5 +154,33 @@ describe("WordPress HTML → rich text", () => {
     expect(
       imageSources(`<p><img src="/a.jpg"><span><img src="https://x/b.png"></span></p>`),
     ).toEqual(["/a.jpg", "https://x/b.png"]);
+  });
+});
+
+describe("what structured text has no form for", () => {
+  const html = `<p>Listen <audio src="https://old.example/talk.mp3" onplay="x()"></audio> here</p>
+    <details><summary>Why?</summary><p>See <a href="https://old.example/articles/grace/">this</a></p></details>
+    <table><tr><td colspan="2"><img src="https://old.example/a.jpg" alt="A"></td></tr></table>`;
+
+  it("is kept as cleaned HTML, pointing at the new site", () => {
+    const doc = convert(html);
+    expect(types(doc)).toEqual([
+      "paragraph",
+      "legacyHtml",
+      "paragraph",
+      "legacyHtml",
+      "legacyHtml",
+    ]);
+    const kept = doc.content?.map((n) => String(n.attrs?.html ?? "")) ?? [];
+    expect(kept[1]).not.toContain("onplay");
+    expect(kept[3]).toContain('<a href="/blog/grace">this</a>');
+    expect(kept[4]).toContain('<img src="/media/0190b6a0');
+    stable(doc);
+  });
+
+  it("keeps only its text when the importer may not add HTML", () => {
+    const doc = htmlToDoc(html, { ...ctx, html: false });
+    expect(JSON.stringify(doc)).not.toContain("legacyHtml");
+    expect(docToMarkdown(doc)).toContain("Why?");
   });
 });

@@ -1,3 +1,5 @@
+import { blockHtml, htmlToText } from "@contentflurry/core";
+
 // Head tags, feeds and the sitemap. Core makes these for every theme, so a site doesn't lose its
 // search ranking or subscribers because a theme forgot them.
 
@@ -18,8 +20,19 @@ export function plainText(value: unknown, max = 300): string {
   let length = 0;
   const walk = (node: unknown) => {
     if (length > max || !node || typeof node !== "object") return;
-    const n = node as { type?: string; text?: string; content?: unknown[] };
+    const n = node as {
+      type?: string;
+      text?: string;
+      content?: unknown[];
+      attrs?: { html?: unknown };
+    };
     if (n.type === "footnote") return;
+    if (n.type === "legacyHtml") {
+      const text = `${htmlToText(blockHtml(n))} `;
+      parts.push(text);
+      length += text.length;
+      return;
+    }
     if (typeof n.text === "string") {
       parts.push(n.text);
       length += n.text.length;
