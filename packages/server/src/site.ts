@@ -598,6 +598,8 @@ export async function createSite(
       if (activity) log.info("Removed old activity", { count: activity });
       const signIns = broker.pruneSignIns();
       if (signIns) log.info("Removed ended sign-ins and used links", { count: signIns });
+      const trash = broker.pruneTrash();
+      if (trash) log.info("Deleted what was in the trash for 30 days", { count: trash });
       const messages = broker.pruneDeliveries();
       if (messages) log.info("Removed old webhook messages", { count: messages });
       const unsent = broker.pruneMail();

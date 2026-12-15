@@ -1683,3 +1683,41 @@ describe("a role that opens some fields", () => {
     expect(check).toMatch(/Hidden<\/span><strong>Body/);
   });
 });
+
+describe("the trash page", () => {
+  it("lists what was deleted, brings it back, and asks before deleting forever", async () => {
+    await signIn();
+    const make = (title: string, slug: string) =>
+      broker.createDraft(ownerPrincipal, "post", { title, slug });
+    const [a, b] = [make("First <b>", "first"), make("Second", "second")];
+    expect((await get("/admin/trash")).text).toContain("The trash is empty");
+    const moved = await post("/admin/bulk/post", {
+      action: "trash",
+      confirm: "yes",
+      ids: [a.id, b.id],
+    });
+    expect(moved.headers.get("location")).toContain("done=trashed");
+    const list = (await get("/admin/trash")).text;
+    expect(list).toContain("First &lt;b&gt;");
+    expect(list).toContain("30 days left");
+    expect((await get("/admin/content/post")).text).toContain('href="/admin/trash"');
+
+    const back = await post("/admin/trash", { restore: a.id });
+    expect(back.headers.get("location")).toBe(`/admin/edit/${a.id}?done=untrashed`);
+    expect(broker.get(ownerPrincipal, a.id, { draft: true }).status).toBe("draft");
+
+    // Its address was taken meanwhile, and the page says so.
+    make("New second", "second");
+    const asked = await (await post("/admin/trash", { forever: "selected", ids: [b.id] })).text();
+    expect(asked).toContain("Delete this forever?");
+    expect(broker.trashed(ownerPrincipal)).toHaveLength(1);
+    const renamed = await (await post("/admin/trash", { restore: b.id })).text();
+    expect(renamed).toContain("second-2");
+
+    broker.trash(ownerPrincipal, b.id);
+    await post("/admin/trash", { forever: "selected", confirm: "yes", ids: [b.id, a.id] });
+    expect(broker.trashed(ownerPrincipal)).toHaveLength(0);
+    // Only what's in the trash goes, whatever the form asks for.
+    expect(broker.get(ownerPrincipal, a.id, { draft: true }).id).toBe(a.id);
+  });
+});

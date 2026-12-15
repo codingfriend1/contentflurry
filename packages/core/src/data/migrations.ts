@@ -466,4 +466,7 @@ export const migrations: readonly string[] = [
     last_in TEXT NOT NULL
   );
   `,
+  // Until now nothing left the trash, and there was no page that showed it. What's in it gets its
+  // full time from today.
+  "UPDATE documents SET deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE deleted_at IS NOT NULL;",
 ];

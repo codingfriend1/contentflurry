@@ -249,6 +249,20 @@ const scheduler: Principal = {
   grants: ["content:publish:*"],
 };
 
+/** How long something stays in the trash before it's deleted for good. */
+export const trashDays = 30;
+const trashJob: Principal = { id: "system:trash", kind: "system", name: "Trash", grants: [] };
+
+export interface TrashedItem {
+  id: string;
+  type: string;
+  title: string;
+  wasLive: boolean;
+  deletedAt: string;
+  /** When it's deleted for good. */
+  goesAt: string;
+}
+
 /** Stops a webhook whose tool doesn't answer. */
 const webhookJob: Principal = { id: "system:webhooks", kind: "system", name: "Webhooks", grants: [] };
 
@@ -950,11 +964,113 @@ export class Broker {
     const path = this.livePath(id);
     this.tx(() => {
       this.db.prepare("DELETE FROM routes WHERE document_id = ?").run(id);
+      this.db.prepare("DELETE FROM schedules WHERE document_id = ?").run(id);
       this.db.prepare("UPDATE documents SET deleted_at = ? WHERE id = ?").run(this.now(), id);
       this.audit(p, "content.trash", id, `Moved ${row.type} to the trash`);
       this.notifyContent("content.trashed", row, path);
     });
     if (row.published_version_id) this.emit(row.type, id);
+  }
+
+  /** What's in the trash that `p` could have put there, last deleted first. */
+  trashed(p: Principal): TrashedItem[] {
+    return Object.keys(this.types)
+      .flatMap((type) => {
+        const scope = this.draftScope(p, type);
+        if (!scope) return [];
+        const rows = this.db
+          .prepare(
+            `SELECT d.*, v.data FROM documents d JOIN versions v ON v.id = COALESCE(d.draft_version_id, d.published_version_id)
+             WHERE d.type = ? AND d.deleted_at IS NOT NULL AND ${scope.sql}`,
+          )
+          .all(type, ...scope.params) as unknown as (DocRow & { deleted_at: string; data: string })[];
+        return rows
+          .filter((row) => this.holds(p, `content:delete:${type}`, row))
+          .map((row) => {
+            const data = JSON.parse(row.data) as Data;
+            return {
+              id: row.id,
+              type,
+              title: textOf(data[this.titleOf(type)] ?? data.name),
+              wasLive: row.published_version_id !== null,
+              deletedAt: row.deleted_at,
+              goesAt: new Date(Date.parse(row.deleted_at) + trashDays * 86_400_000).toISOString(),
+            };
+          });
+      })
+      .sort((a, b) => b.deletedAt.localeCompare(a.deletedAt) || b.id.localeCompare(a.id));
+  }
+
+  private trashedRow(p: Principal, id: string, action: string): DocRow {
+    const row = this.db.prepare("SELECT * FROM documents WHERE id = ? AND deleted_at IS NOT NULL").get(id) as DocRow | undefined;
+    if (!row) throw new ContentFlurryError("CF-DOC010");
+    this.require(p, `content:delete:${row.type}`, `${action} this ${row.type}`, row);
+    return row;
+  }
+
+  /**
+   * Take something out of the trash. It comes back as a draft, even if it was live: putting a page
+   * in front of visitors is always its own step. If its address was taken meanwhile, it gets the next free one.
+   */
+  untrash(p: Principal, id: string): { type: string; slug: string | null; moved: boolean } {
+    const row = this.trashedRow(p, id, "bring back");
+    const def = this.typeDef(row.type);
+    if (def.kind === "singleton" && this.db.prepare("SELECT 1 FROM documents WHERE type = ? AND locale = ? AND deleted_at IS NULL").get(row.type, row.locale))
+      throw new ContentFlurryError("CF-DOC011", { type: row.type });
+    const head = (row.draft_version_id ?? row.published_version_id) as string;
+    const taken = this.db.prepare("SELECT 1 FROM documents WHERE type = ? AND locale = ? AND slug = ? AND deleted_at IS NULL");
+    let slug = row.slug;
+    for (let n = 2; slug && taken.get(row.type, row.locale, slug); n++) slug = `${row.slug}-${n}`;
+    const moved = slug !== row.slug;
+    const now = this.now();
+    this.tx(() => {
+      const versionId = moved ? uuidv7() : head;
+      this.db
+        .prepare(
+          `UPDATE documents SET deleted_at = NULL, slug = ?, draft_version_id = ?, published_version_id = NULL,
+           status = 'draft', updated_at = ? WHERE id = ?`,
+        )
+        .run(slug, versionId, now, id);
+      if (moved) this.insertVersion(versionId, id, { ...this.versionData(head), slug }, p, now, "Brought back with a new address", head);
+      this.audit(p, "content.untrash", id, `Took ${row.type} out of the trash`);
+    });
+    return { type: row.type, slug, moved };
+  }
+
+  /**
+   * Delete something in the trash for good: every version of it. Only people can, and it asks for a
+   * passkey, because it can't be taken back.
+   */
+  purge(p: Principal, ids: readonly string[]): void {
+    const rows = ids.map((id) => this.trashedRow(p, id, "delete forever"));
+    const [first] = rows;
+    if (!first) return;
+    if (p.kind !== "user")
+      throw new ContentFlurryError("CF-AUTH001", { principal: p.name, action: "delete things forever", permission: "a person's own sign-in" });
+    this.confirmed(p, "delete this forever");
+    this.purgeRows(p, rows);
+  }
+
+  /** Delete what has been in the trash for `trashDays`. Returns how many went. */
+  pruneTrash(): number {
+    const cutoff = new Date(Date.parse(this.now()) - trashDays * 86_400_000).toISOString();
+    const rows = this.db.prepare("SELECT * FROM documents WHERE deleted_at < ?").all(cutoff) as unknown as DocRow[];
+    if (rows.length) this.purgeRows(trashJob, rows);
+    return rows.length;
+  }
+
+  private purgeRows(p: Principal, rows: readonly DocRow[]): void {
+    // Freed pages are overwritten, so deleted text can't be read back out of the database file.
+    this.db.exec("PRAGMA secure_delete = ON");
+    try {
+      this.tx(() => {
+        purgeDocuments(this.db, rows.map((row) => row.id));
+        for (const row of rows) this.audit(p, "content.purge", row.id, `Deleted ${row.type} from the trash forever`);
+      });
+      this.db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+    } finally {
+      this.db.exec("PRAGMA secure_delete = OFF");
+    }
   }
 
   // ---------- media ----------
@@ -3362,6 +3478,8 @@ export class Broker {
     const safety = this.backup(p, "before-restore");
     const pluginsBefore = new Set(this.activePluginVersions().map((v) => v.name));
     restoreBackup(this.db, this.backupDirs(), name);
+    // What was in the trash back then gets its full time again, instead of going within the hour.
+    this.db.prepare("UPDATE documents SET deleted_at = ? WHERE deleted_at IS NOT NULL").run(this.now());
     this.prefixes = null;
     this.repeatErasures();
     this.settleOldMedia();
@@ -4381,9 +4499,11 @@ export class Broker {
   }
 
   private headData(id: string): Data {
-    const row = this.row(id);
-    const head = row.draft_version_id ?? row.published_version_id;
-    return head ? this.versionData(head) : {};
+    // Rules also decide about what's in the trash.
+    const row = this.db.prepare("SELECT COALESCE(draft_version_id, published_version_id) AS head FROM documents WHERE id = ?").get(id) as
+      | { head: string | null }
+      | undefined;
+    return row?.head ? this.versionData(row.head) : {};
   }
 
   private titleOf(type: string): string {
