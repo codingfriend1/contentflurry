@@ -886,7 +886,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         const options = broker.choices(me(), f.to).sort((a, b) => a.name.localeCompare(b.name));
         const asked = c.req.query(`in_${field}`) ?? "";
         const value = asked === "none" || options.some((o) => o.id === asked) ? asked : "";
-        return options.length ? [{ field, options, value }] : [];
+        return options.length ? [{ field, to: f.to, options, value }] : [];
       } catch {
         return []; // A role that can't see them doesn't get the filter.
       }
@@ -943,6 +943,34 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         ]),
       );
       const filtered = Boolean(q || status || author || Object.keys(linked).length);
+      // What each item is filed under, so a bulk change can be seen: a column for each filter.
+      const idsOf = (d: Doc, field: string) =>
+        (Array.isArray(d.data[field]) ? d.data[field] : []) as string[];
+      const columns = filters.map((f) => ({
+        field: f.field,
+        names: new Map(
+          broker
+            .choices(me(), f.to, [...new Set(docs.flatMap((d) => idsOf(d, f.field)))])
+            .map((o) => [o.id, o.name]),
+        ),
+      }));
+      const filedUnder = (d: Doc) =>
+        columns.map(({ field, names }) => {
+          const found = idsOf(d, field).flatMap((id) => {
+            const name = names.get(id);
+            return name ? [{ id, name }] : [];
+          });
+          // A draft this person can't see.
+          const missing = idsOf(d, field).length - found.length;
+          return html`<td class="filed${found.length || missing ? "" : " none"}" data-label="${label(field)}">${
+            found.length || missing
+              ? html`${found.map(
+                  (o, i) =>
+                    html`${i ? ", " : ""}<a data-swap href="${link({ [`in_${field}`]: o.id, shown: step })}">${o.name}</a>`,
+                )}${missing ? html`<span class="muted">${found.length ? ", " : ""}${missing} not available</span>` : ""}`
+              : html`<span class="muted" aria-hidden="true">–</span><span class="visually-hidden">None</span>`
+          }</td>`;
+        });
       return page(
         c,
         plural(type),
@@ -988,9 +1016,9 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
             docs.length
               ? html`<form method="post" action="/admin/bulk/${type}" class="card flush">
                   ${hidden(c)}<input type="hidden" name="view" value="${link({}).split("?")[1] ?? ""}" />
-                  <table class="table selectable">
-                    <thead><tr><th class="pick"><label><input type="checkbox" data-select-all /> <span>Select all ${docs.length} shown</span></label></th><th>Title</th><th>Status</th><th>Author</th><th>Updated</th></tr></thead>
-                    <tbody>${docs.map((d, i) => row(d, scheduled.has(d.id), i + 1))}</tbody>
+                  <table class="table selectable ${columns.length ? "has-filed" : ""}">
+                    <thead><tr><th class="pick"><label><input type="checkbox" data-select-all /> <span>Select all ${docs.length} shown</span></label></th><th>Title</th><th>Status</th><th>Author</th>${columns.map((f) => html`<th>${label(f.field)}</th>`)}<th>Updated</th></tr></thead>
+                    <tbody>${docs.map((d, i) => row(d, scheduled.has(d.id), i + 1, filedUnder(d)))}</tbody>
                   </table>
                   <div class="bulk">
                     <span class="bulk-count" aria-hidden="true"></span>
@@ -2953,7 +2981,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     return typeof chosen === "string" ? chosen : d.createdBy;
   }
 
-  function row(d: Doc, scheduled?: boolean, n?: number): Html {
+  function row(d: Doc, scheduled?: boolean, n?: number, filed: Html[] = []): Html {
     const title = String(d.data.title ?? d.data.name ?? "(untitled)");
     const by = who(authorOf(d));
     return html`<tr ${n ? html`id="n${n}"` : ""}>
@@ -2961,6 +2989,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       <td class="title"><a href="/admin/edit/${d.id}">${title}</a>${d.slug ? html`<span class="muted">${d.slug}</span>` : ""}</td>
       <td>${scheduled ? html`<span class="badge scheduled">Scheduled</span>` : html`<span class="badge ${d.status}">${statusLabel(d.status)}</span>`}</td>
       <td class="${by === "Claude" ? "by-claude" : "muted"}">${by}</td>
+      ${filed}
       <td class="muted nowrap"><time datetime="${d.updatedAt}" title="${localTime(d.updatedAt)}">${shortDate(d.updatedAt)}</time></td>
     </tr>`;
   }

@@ -439,6 +439,54 @@ describe("admin", () => {
     expect(done.headers.get("location")).toContain(`?in_categories=${cat.id}&done=bulk`);
   });
 
+  it("shows what each item is filed under, and updates after a bulk change", async () => {
+    const cat = broker.createDraft(ownerPrincipal, "category", {
+      name: "Rivers & lakes",
+      slug: "r",
+    });
+    const gone = broker.createDraft(ownerPrincipal, "category", { name: "Old", slug: "old" });
+    broker.createDraft(ownerPrincipal, "post", {
+      title: "Filed",
+      slug: "filed",
+      categories: [cat.id, gone.id],
+    });
+    const bare = broker.createDraft(ownerPrincipal, "post", { title: "Bare", slug: "bare" });
+    const cell = async (title: string) => {
+      const rows = (await get("/admin/content/post")).text.split("<tr ");
+      return /<td class="filed.*?<\/td>/s.exec(
+        rows.find((r) => r.includes(`>${title}</a>`)) ?? "",
+      )?.[0];
+    };
+    expect((await get("/admin/content/post")).text).toContain("<th>Categories</th>");
+    expect(await cell("Filed")).toContain("Rivers &amp; lakes");
+    expect(await cell("Filed")).toContain(`in_categories=${cat.id}`);
+    expect(await cell("Bare")).toContain("None");
+    await post("/admin/bulk/post", {
+      action: "add:categories",
+      to_categories: cat.id,
+      ids: [bare.id],
+      confirm: "yes",
+    });
+    expect(await cell("Bare")).toContain("Rivers &amp; lakes");
+    // Someone who can't see a draft category is told there's something there, not its name.
+    broker.publish(ownerPrincipal, cat.id);
+    const role = broker.saveRole(ownerPrincipal, {
+      name: "Post helper",
+      permissions: ["content:readDrafts:post"],
+    });
+    const invite = broker.createInvite(ownerPrincipal, { name: "Kit", role });
+    const kit = broker.acceptInvite(invite, { name: "Kit" });
+    const res = await app.request("/admin/content/post", {
+      headers: { cookie: `cf_session=${kit.session}` },
+    });
+    const text = await res.text();
+    expect(text).toContain("1 not available");
+    expect(text).toContain("Rivers &amp; lakes");
+    expect(text).not.toContain(">Old<");
+    // Types that aren't filed under anything get no extra columns.
+    expect((await get("/admin/content/category")).text).not.toContain('class="filed');
+  });
+
   it("says where an empty list's choices come from", async () => {
     const empty = (await get("/admin/new/post")).text;
     expect(empty).toContain("No author profiles to pick from yet.");
