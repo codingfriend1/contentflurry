@@ -549,5 +549,19 @@ body.is-dragging, body.is-dragging * { cursor:grabbing !important; user-select:n
 .rt-toolbar { box-shadow:var(--shadow-sm); }
 .rt-toolbar button { box-shadow:none; min-height:2rem; border-color:transparent; background:transparent; }
 .rt-toolbar button:hover { background:var(--soft); border-color:var(--line); }
+/* Colors and fonts: the settings on the left, the preview beside them and in view while you scroll. */
+main:has(.design-grid) { max-width:none; }
+.design-grid { grid-template-columns:minmax(20rem, 26rem) minmax(0, 1fr); grid-template-areas:"form preview" "status preview"; }
+.design-grid > form { grid-area:form; }
+.design-grid > .status-panel { grid-area:status; }
+.design-grid > .design-preview { grid-area:preview; grid-column:auto; position:sticky; top:1rem; display:flex; flex-direction:column; max-height:calc(100vh - 2rem); }
+.design-grid .design-preview iframe { flex:1; height:auto; min-height:28rem; }
+.design-grid .contrast { grid-template-columns:repeat(auto-fill, minmax(15rem, 1fr)); gap:.35rem 1rem; font-size:.9rem; }
+.js .js-hide { display:none; }
+@media (max-width: 60rem) {
+  .design-grid { grid-template-columns:1fr; grid-template-areas:"form" "preview" "status"; }
+  .design-grid > .design-preview { position:static; max-height:none; }
+  .design-grid .design-preview iframe { height:70vh; }
+}
 .notice { border:1px solid color-mix(in srgb, var(--accent) 25%, transparent); }
 `;

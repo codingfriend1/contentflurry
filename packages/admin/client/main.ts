@@ -3,6 +3,7 @@
 // save confirmations, styled confirm dialogs, a command palette, keyboard shortcuts and smooth
 // drag and drop for menus.
 import { setupConfirm } from "./confirm.ts";
+import { setupDesign } from "./design.ts";
 import { setupInstant } from "./instant.ts";
 import { setupMenus } from "./menu.ts";
 import { setupPalette } from "./palette.ts";
@@ -16,6 +17,7 @@ const ready = () => {
   setupPalette();
   setupShortcuts();
   setupMenus(document);
+  setupDesign();
   showDone();
 };
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", ready);

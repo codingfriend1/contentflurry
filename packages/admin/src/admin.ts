@@ -2130,8 +2130,8 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           ${live?.slug && def.route ? html`<a class="button" href="${def.route.replace(":slug", live.slug)}" target="_blank" rel="noopener">View live</a>` : ""}
         </div>
       </div>
-      <div class="${split ? "editor" : "grid"}">
-        <form method="post" action="/admin/save/${type}" id="doc-form" class="${split ? "doc-form" : "card"}">
+      <div class="${split ? "editor" : type === "design" && options.site ? "grid design-grid" : "grid"}">
+        <form method="post" action="/admin/save/${type}" id="doc-form" class="${split ? "doc-form" : "card"}" ${type === "design" && options.site ? "data-live-preview" : ""}>
           ${hidden(c)}
           <input type="hidden" name="_id" value="${doc?.id ?? ""}" />
           <input type="hidden" name="_version" value="${doc?.versionId ?? ""}" />
@@ -2151,7 +2151,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
               : fields.map(render)
           }
           <div class="actions ${split ? "card form-actions" : ""}">
-            ${type === "design" && options.site ? html`<button formaction="/admin/design/preview" formmethod="get" formtarget="design-preview" formnovalidate>Preview changes</button>` : ""}
+            ${type === "design" && options.site ? html`<button formaction="/admin/design/preview" formmethod="get" formtarget="design-preview" formnovalidate class="apply">Preview changes</button>` : ""}
             <button name="_then" value="save">Save draft</button>
             <button name="_then" value="publish" class="primary">Save and publish</button>
           </div>
@@ -2404,7 +2404,12 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     ];
     const checks = pairs
       .filter(([, a, b]) => d[a] && d[b])
-      .map(([name, a, b]) => ({ name, ratio: contrastRatio(d[a] as string, d[b] as string) }));
+      .map(([name, a, b]) => ({
+        name,
+        a,
+        b,
+        ratio: contrastRatio(d[a] as string, d[b] as string),
+      }));
     const query = new URLSearchParams(
       Object.entries({ ...(doc?.data ?? {}) }).filter(([, v]) => typeof v === "string") as [
         string,
@@ -2417,11 +2422,11 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         ${checks.map(
           (
             ch,
-          ) => html`<li class="${ch.ratio >= 4.5 ? "ok" : "low"}">${ch.name}: <strong>${ch.ratio.toFixed(1)} to 1</strong>
-            ${ch.ratio >= 4.5 ? "Easy to read." : "Too faint for many readers. Aim for at least 4.5 to 1."}</li>`,
+          ) => html`<li class="${ch.ratio >= 4.5 ? "ok" : "low"}" data-pair="${ch.a},${ch.b}">${ch.name}: <strong>${ch.ratio.toFixed(1)} to 1</strong>
+            <span>${ch.ratio >= 4.5 ? "Easy to read." : "Too faint for many readers. Aim for at least 4.5 to 1."}</span></li>`,
         )}
       </ul>
-      <p class="muted">Checked on the saved draft. Preview changes shows unsaved ones below.</p>
+      <p class="muted js-hide">Checked on the saved draft. Preview changes shows unsaved ones below.</p>
       ${
         options.site
           ? html`<iframe name="design-preview" title="Preview of the home page" src="/admin/design/preview?${query.toString()}"></iframe>`
