@@ -39,7 +39,7 @@ if (status && form) {
         versionId?: string;
         edit?: string;
         code?: string;
-        message?: string;
+        detail?: string;
       };
       if (body.code === "CF-DOC003") {
         // Someone else saved a newer version: stop, so nothing is overwritten.
@@ -51,7 +51,7 @@ if (status && form) {
       if (!res.ok || !body.versionId) {
         // Usually a required field that's still empty; the next change tries again.
         show("Not saved yet: fill in the required fields");
-        status.title = body.message ?? "";
+        status.title = body.detail ?? "";
         return;
       }
       if (idField && !idField.value && body.id) {

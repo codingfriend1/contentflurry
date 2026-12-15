@@ -23,7 +23,7 @@
       body: new URLSearchParams(fields),
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.message || "That didn't work. Please try again.");
+    if (!res.ok) throw new Error(data.detail || "That didn't work. Please try again.");
     return data;
   };
 

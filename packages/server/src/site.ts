@@ -15,11 +15,13 @@ import {
   loadConfig,
   openDatabase,
   type Principal,
+  problemFor,
   themeSettingsFor,
 } from "@contentflurry/core";
 import { type LoadedPlugin, loadPlugin, PluginHost, pluginTypes } from "@contentflurry/plugins";
 import { originMarker, Renderer, rssFeed, sitemap } from "@contentflurry/render";
 import { type Context, Hono } from "hono";
+import { handleErrors, sendProblem } from "./errors.ts";
 import { SitePlugins } from "./plugin-versions.ts";
 import { SiteThemes } from "./themes.ts";
 
@@ -178,6 +180,7 @@ export async function createSite(
 
   const secret = ensureSecret(dataDir, env.secret);
   const app = new Hono();
+  handleErrors(app, log);
   // Preview mode: a draft shown in place of its published version. Links inside the page keep
   // you in preview, so a draft menu or site setting can be tried on any page of the site.
   app.get("/_cf/preview.css", (c) =>
@@ -190,7 +193,10 @@ export async function createSite(
     const id = c.req.param("id");
     const token = c.req.query("token") ?? "";
     if (!checkToken(secret, "preview", id, token)) {
-      return c.text("This preview link has expired or is not valid. Ask for a new one.", 403);
+      return sendProblem(
+        c,
+        problemFor(403, "This preview link has expired or is not valid. Ask for a new one."),
+      );
     }
     const asked = c.req.query("path");
     const path = asked?.startsWith("/") && !asked.startsWith("//") ? asked : undefined;
@@ -243,14 +249,14 @@ export async function createSite(
     try {
       sameSite = new URL(origin).host === c.req.header("host");
     } catch {}
-    if (!sameSite) return c.text("This form must be sent from the site itself.", 403);
+    if (!sameSite)
+      return sendProblem(c, problemFor(403, "This form must be sent from the site itself."));
     if (Number(c.req.header("content-length") ?? 0) > 10_000)
-      return c.text("That's too much to send.", 413);
+      return sendProblem(c, problemFor(413));
     const visitor = `${name}:${c.req.header("x-forwarded-for") ?? "local"}`;
     const now = Date.now();
     const times = (recent.get(visitor) ?? []).filter((t) => now - t < 60_000);
-    if (times.length >= 10)
-      return c.text("Too many tries. Please wait a minute and try again.", 429);
+    if (times.length >= 10) return sendProblem(c, problemFor(429));
     recent.set(visitor, [...times, now]);
     const body = await c.req.parseBody();
     const form: Record<string, string> = {};
