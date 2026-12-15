@@ -1,4 +1,4 @@
-import type { TypeDef } from "@contentflurry/schema";
+import type { FieldDef, TypeDef } from "@contentflurry/schema";
 import type { Broker, Doc } from "../data/broker.ts";
 import type { Principal } from "../data/permissions.ts";
 import { type ContentCheck, checkContent, summaryFields } from "./checks.ts";
@@ -13,7 +13,8 @@ export type PublishRule =
 
 /** A rule a draft doesn't meet yet, and what to do about it. */
 export interface UnmetRule {
-  rule: PublishRule;
+  /** `own` is one the owner put together (see own-rules.ts). */
+  rule: PublishRule | "own";
   fix: string;
 }
 
@@ -86,6 +87,9 @@ function isEmptyText(value: unknown): boolean {
   return isEmpty(value) || (!textOf(value).trim() && !something(value));
 }
 
+export const isEmptyField = (f: FieldDef | undefined, value: unknown): boolean =>
+  f?.kind === "richText" ? isEmptyText(value) : isEmpty(value);
+
 export function unmetRules(
   broker: Broker,
   doc: Pick<Doc, "type" | "data">,
@@ -98,8 +102,7 @@ export function unmetRules(
   for (const rule of rules) {
     if (!rule.startsWith("filled:")) continue;
     const field = rule.slice("filled:".length);
-    const value = doc.data[field];
-    if (def.fields[field]?.kind === "richText" ? isEmptyText(value) : isEmpty(value))
+    if (isEmptyField(def.fields[field], doc.data[field]))
       found.push({ rule, fix: `Fill in “${fieldLabel(def, field)}”.` });
   }
   // The checks look things up, so they only run when one of their rules is on.

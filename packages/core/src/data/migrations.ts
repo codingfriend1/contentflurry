@@ -518,4 +518,6 @@ export const migrations: readonly string[] = [
   `,
   // What has to be right before something is published (D-112).
   "CREATE TABLE publish_rules (type TEXT NOT NULL, rule TEXT NOT NULL, PRIMARY KEY (type, rule));",
+  // Rules the owner puts together (D-114). `rule` is the type and its conditions, as JSON.
+  "CREATE TABLE own_rules (id TEXT PRIMARY KEY, rule TEXT NOT NULL, is_on INTEGER NOT NULL);",
 ];

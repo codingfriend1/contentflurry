@@ -333,6 +333,39 @@ describe("rules before publishing", () => {
   });
 });
 
+describe("a rule put together by hand", () => {
+  it("is built in plain words, stops publishing, and can be turned off and deleted", async () => {
+    await fill(s);
+    const page = await (await s.signedIn()).newPage();
+    await page.goto("/admin/rules");
+    await page.getByLabel("Make a rule for").selectOption("page");
+    await page.getByRole("button", { name: "Choose what it asks for" }).click();
+    await page.getByLabel("Add something it must have").selectOption("Title");
+    await page.getByLabel("Title", { exact: true }).first().selectOption("shorter");
+    await page.getByRole("button", { name: "Save and turn on" }).click();
+    await page.getByRole("heading", { name: "This rule isn't saved yet" }).waitFor();
+    await page.getByLabel("Title: value").first().fill("5");
+    await page.getByLabel("Add a condition").selectOption("Excerpt");
+    await page.getByText("When “Excerpt” is").or(page.getByText("when “Excerpt” is")).waitFor();
+    await shot(page, "own-rule");
+    await page.getByRole("button", { name: "Save and turn on" }).click();
+    const said = "Pages: when “Excerpt” is filled in, “Title” must be shorter than 5 letters.";
+    await page.getByText(said).waitFor();
+    await shot(page, "own-rules");
+
+    const { broker } = s.site;
+    const data = { title: "Too long", slug: "too-long", excerpt: "Hi" };
+    const { id } = broker.createDraft(s.owner, "page", data);
+    expect(() => broker.publish(s.owner, id)).toThrow(/shorter than 5 letters/);
+    await page.getByRole("button", { name: `Turn off: ${said}` }).click();
+    await page.getByRole("button", { name: `Turn on: ${said}` }).waitFor();
+    broker.publish(s.owner, id);
+    await page.getByRole("button", { name: `Delete: ${said}` }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
+    await page.getByText(said).waitFor({ state: "detached" });
+  });
+});
+
 describe("replacing and deleting a picture", () => {
   it("swaps it on a live page, removes it everywhere, and brings it back from the trash", async () => {
     await fill(s);

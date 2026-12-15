@@ -32,12 +32,12 @@ const previewOn = (form: HTMLFormElement, address: string, only?: string[]) => {
 // Conditions start out of the way: a menu adds the one that's wanted. Without the script they're
 // all listed, each set to "Anything".
 const setupRule = (form: HTMLFormElement) => {
-  const box = form.querySelector<HTMLElement>("[data-conditions]");
-  const rows = [...(box?.querySelectorAll<HTMLElement>(".condition") ?? [])];
-  if (box && rows.length) {
+  for (const box of form.querySelectorAll<HTMLElement>("[data-conditions]")) {
+    const rows = [...box.querySelectorAll<HTMLElement>(".condition")];
+    if (!rows.length) continue;
     const label = Object.assign(document.createElement("label"), { className: "add-condition" });
     const add = document.createElement("select");
-    label.append("Add a condition ", add);
+    label.append(box.dataset.conditions || "Add a condition ", add);
     box.append(label);
     const fill = () => {
       add.replaceChildren(
@@ -81,7 +81,7 @@ export const setupAccess = () => {
   for (const form of document.querySelectorAll<HTMLFormElement>("form[data-key-form]"))
     previewOn(form, "/admin/keys/preview", ["role", "publish"]);
   for (const form of document.querySelectorAll<HTMLFormElement>("form[data-rule-form]")) {
-    previewOn(form, "/admin/roles/some/preview");
+    previewOn(form, form.dataset.ruleForm ?? "");
     setupRule(form);
   }
 
