@@ -2714,8 +2714,15 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       case "enum":
         return html`<div class="field">${lbl}<select id="${id}" name="${name}"><option value=""></option>${field.values.map((v) => html`<option ${v === value ? "selected" : ""}>${v}</option>`)}</select>${help}</div>`;
       case "reference": {
-        const options = broker.query(me(), field.to, { drafts: true, limit: 500 });
-        const chosen = new Set(Array.isArray(value) ? value : value ? [value] : []);
+        const picked: unknown[] = Array.isArray(value) ? value : value ? [value] : [];
+        const chosen = new Set(picked);
+        // The chosen ones come first, in their saved order, so the list keeps that order.
+        const rank = (id: string) => (chosen.has(id) ? picked.indexOf(id) : picked.length);
+        const options = broker
+          .query(me(), field.to, { drafts: true, limit: 500 })
+          .map((o, i) => ({ o, i }))
+          .sort((a, b) => rank(a.o.id) - rank(b.o.id) || a.i - b.i)
+          .map(({ o }) => o);
         return html`<div class="field">${lbl}<select id="${id}" name="${name}" data-picker ${field.many ? "multiple" : ""}>
           ${field.many ? "" : html`<option value=""></option>`}
           ${options.map((o) => html`<option value="${o.id}" ${chosen.has(o.id) ? "selected" : ""}>${String(o.data.title ?? o.data.name ?? o.id)}</option>`)}
