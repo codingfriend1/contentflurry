@@ -127,7 +127,6 @@ export {
   type OffsiteAccount,
   type OffsiteFile,
   type OffsiteSettings,
-  regionOf,
 } from "./data/offsite.ts";
 export type { BuiltInRole, Decision, Permission, Principal, Role } from "./data/permissions.ts";
 export {
@@ -151,6 +150,17 @@ export {
   type RoleRule,
   ruleAllows,
 } from "./data/role-rules.ts";
+export {
+  checkStorage,
+  explainTrouble,
+  regionOf,
+  type StorageField,
+  type StorageProvider,
+  type StorageProviderId,
+  type StorageTrouble,
+  storageProviderOf,
+  storageProviders,
+} from "./data/storage-providers.ts";
 export {
   type Delivery,
   type DeliveryEvent,

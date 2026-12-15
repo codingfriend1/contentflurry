@@ -231,7 +231,10 @@ describe("passkeys", () => {
       offsite: {
         sending: () => false,
         send: async () => {},
-        test: async () => void tested.push("tested"),
+        check: async (account) => {
+          tested.push(account.secretKey);
+          return null;
+        },
         list: async () => [],
         fetch: async () => "",
       },
@@ -247,7 +250,7 @@ describe("passkeys", () => {
     const typedSecret = "5ec7e7".repeat(11).slice(0, 64);
     const form = {
       _csrf,
-      endpoint: "https://abc.r2.cloudflarestorage.com",
+      endpoint: `https://${"b".repeat(32)}.r2.cloudflarestorage.com`,
       bucket: "my-backups",
       accessKey: "a".repeat(32),
       secretKey: typedSecret,
@@ -277,7 +280,7 @@ describe("passkeys", () => {
 
     const saved = await send(path, { _csrf, _held });
     expect(saved.headers.get("location")).toBe("/admin/backups");
-    expect(tested).toEqual(["tested"]);
+    expect(tested).toEqual([typedSecret]);
     expect(broker.offsite(owner)).toMatchObject({ bucket: "my-backups", region: "auto" });
     expect(broker.offsiteAccount("s")).toMatchObject({ secretKey: typedSecret });
     expect((await send(path, { _csrf, _held })).status).toBe(410);

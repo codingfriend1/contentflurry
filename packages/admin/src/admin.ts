@@ -11,6 +11,7 @@ import {
   type Condition,
   ContentFlurryError,
   can,
+  checkStorage,
   checkToken,
   codeMinutes,
   conditionOps,
@@ -24,6 +25,7 @@ import {
   docToMarkdown,
   type EraseChoice,
   endedKeyDays,
+  explainTrouble,
   fromZoned,
   isContentFlurryError,
   isMailAddress,
@@ -38,6 +40,7 @@ import {
   markdownToDoc,
   memberPrefix,
   memberSessionDays,
+  type NewOffsiteSettings,
   type Principal,
   type Problem,
   personalData,
@@ -45,13 +48,16 @@ import {
   problemFor,
   type Role,
   type RoleRule,
-  regionOf,
   resolveThemeOptions,
   rolePermissions,
   ruleAllows,
+  type StorageProviderId,
+  type StorageTrouble,
   sessionDays,
   sign,
   signedToken,
+  storageProviderOf,
+  storageProviders,
   type ThemeOption,
   type ThemeOptionValue,
   type ThemeRecommendations,
@@ -79,6 +85,7 @@ import { diffText } from "./diff.ts";
 import { memberRoutes } from "./members-page.ts";
 import { Passkeys, passkeyJs, type Relying } from "./passkeys.ts";
 import { privacyNotice } from "./privacy-notice.ts";
+import { providerName, storageChoice, storageForm } from "./storage-form.ts";
 import { adminCss } from "./styles.ts";
 
 // Built by scripts/build-editor.ts and committed, so the admin needs no build step to run.
@@ -137,7 +144,8 @@ export interface AdminOptions {
   offsite?: {
     sending(): boolean;
     send(): Promise<void>;
-    test(): Promise<void>;
+    /** Try an account before it's saved. Says what's wrong, if anything. */
+    check(account: Required<NewOffsiteSettings>): Promise<StorageTrouble | null>;
     list(): Promise<
       { id: string; site: string; name: string; createdAt: string; reason: BackupReason }[]
     >;
@@ -596,11 +604,11 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   // after a while.
   const held = new Map<string, { session: string; path: string; body: unknown }>();
   const heldMinutes = 15;
-  const holdForm = (c: Context) => {
+  const holdForm = (c: Context, body: unknown = formData(c)) => {
     const session = broker.sessionName(getCookie(c, sessionCookie) ?? "");
     for (const [id, h] of held) if (h.session === session) held.delete(id);
     const id = randomBytes(32).toString("base64url");
-    held.set(id, { session, path: c.req.path, body: formData(c) });
+    held.set(id, { session, path: c.req.path, body });
     setTimeout(() => held.delete(id), heldMinutes * 60_000).unref();
     return id;
   };
@@ -3563,7 +3571,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         <p>If this server is lost, the backups on it are lost too. Your site can send each backup to storage you have an account with, such as Cloudflare R2, Backblaze B2 or Amazon S3.</p>
         <p class="muted">Backups are locked before they leave. Only a recovery key that you keep can open them: not the storage company, and not someone who breaks into this server.</p>
         <div class="actions"><a class="button primary" href="/admin/backups/storage">Set it up</a></div></section>`;
-    const place = html`<strong>${a.bucket}</strong> at ${new URL(a.endpoint).host}`;
+    const place = html`<strong>${a.bucket}</strong> at ${providerName(a.endpoint)}`;
     if (!a.on)
       return html`<section class="card ${a.problem ? "error" : ""}"><h2>Keep a copy off this server</h2>
         ${
@@ -3586,54 +3594,57 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   };
 
   // Confirming comes before the forms. If it runs out while someone fills one in, `hold` keeps it.
-  const storageForm = (c: Context, wrong?: { why: string; typed: (name: string) => string }) => {
+  type StorageView = Parameters<typeof storageForm>[0];
+  const storagePage = (
+    c: Context,
+    again?: Partial<StorageView> & { provider: StorageProviderId },
+  ) => {
     if (!options.offsite) return c.notFound();
     try {
       broker.mayChangeOffsite(me());
-      const a = broker.offsite(me());
-      const known = a && regionOf(new URL(a.endpoint).hostname) === a.region;
+      const saved = broker.offsite(me());
+      const using = saved && storageProviderOf(saved.endpoint);
+      const asked = again?.provider ?? c.req.query("with") ?? using ?? "";
+      const id = Object.hasOwn(storageProviders, asked) ? (asked as StorageProviderId) : null;
+      const back = html`<p class="crumb"><a href="/admin/backups">← Backups</a></p>`;
+      if (!id || c.req.query("with") === "choose")
+        return page(c, "Backup storage", html`${back}${storageChoice(using)}`);
       return page(
         c,
-        "Backup storage",
-        html`<p class="crumb"><a href="/admin/backups">← Backups</a></p>
-          <div class="page-head"><div><h1>Where should backups go?</h1>
-            <p class="lede">Any storage that works like Amazon S3. Make a bucket that isn't public, and a key that can only read and write in that bucket.</p></div></div>
-          ${wrong ? html`<p class="warning" role="alert"><strong>Nothing was saved.</strong> ${wrong.why} Type both keys again too.</p>` : ""}
-          <form method="post" action="/admin/backups/storage/save" class="access-form hook-form">${hidden(c)}
-            <div class="card">
-              <label>Address of the storage <input name="endpoint" required maxlength="300" placeholder="https://s3.example.com" autocomplete="off" spellcheck="false" value="${wrong?.typed("endpoint") ?? a?.endpoint ?? ""}" aria-describedby="away-endpoint" /></label>
-              <p class="muted" id="away-endpoint">Often called the “S3 API” or “endpoint”. Leave the bucket's name out of it.</p>
-              <label>Bucket <input name="bucket" required maxlength="63" autocomplete="off" spellcheck="false" value="${wrong?.typed("bucket") ?? a?.bucket ?? ""}" /></label>
-              <label>Key ID <input name="accessKey" required maxlength="200" autocomplete="off" spellcheck="false" value="${wrong ? "" : (a?.accessKey ?? "")}" aria-describedby="away-id" /></label>
-              <p class="muted" id="away-id">Cloudflare and Amazon call this the Access Key ID.</p>
-              <label>Secret key <input name="secretKey" type="password" ${a ? "" : "required"} maxlength="1000" autocomplete="new-password" aria-describedby="away-secret" /></label>
-              <p class="muted" id="away-secret">Cloudflare and Amazon call this the Secret Access Key. ${a ? "Leave it empty to keep the one you saved. " : ""}It's stored locked, and never shown again.</p>
-              <details ${a && !known ? "open" : ""}><summary>Region (most people can skip this)</summary>
-                <p class="muted">Leave it empty for Cloudflare R2, Backblaze B2 and Amazon S3: it's worked out from the address. Fill it in only if another provider tells you to.</p>
-                <label>Region <input name="region" maxlength="40" autocomplete="off" spellcheck="false" placeholder="Worked out from the address" value="${a && !known ? a.region : ""}" /></label></details>
-            </div>
-            <div class="card"><h2>Where to find these</h2>
-              <dl class="roles"><dt>Cloudflare R2</dt><dd>Make a bucket; it's private unless you change that. Then, on the R2 Overview page, choose Manage next to API Tokens and make one with “Object Read &amp; Write” for that bucket. You're shown the Access Key ID (32 characters), the Secret Access Key (64) and the address, which ends in r2.cloudflarestorage.com.</dd>
-                <dt>Backblaze B2</dt><dd>The address is the “Endpoint” shown with your bucket, such as s3.us-west-004.backblazeb2.com. Make an application key for that bucket.</dd>
-                <dt>Amazon S3</dt><dd>The address is s3. then your region, such as s3.eu-west-1.amazonaws.com.</dd></dl>
-              <p class="muted"><a href="https://contentflurry.com/guides/backups">Read the guide to backups</a></p></div>
-            <div class="actions"><button class="primary">Save and try it</button><a class="button quiet" href="/admin/backups">Cancel</a></div></form>`,
-        wrong ? 400 : 200,
+        id === "other" ? "Set up your storage" : `Set up ${storageProviders[id].name}`,
+        html`${back}${storageForm({
+          values: saved && using === id ? saved : {},
+          problems: {},
+          hasSecret: Boolean(saved && using === id),
+          ...again,
+          provider: id,
+          hidden: hidden(c),
+          working: Boolean(saved?.on && !saved.problem),
+        })}`,
+        again ? 400 : 200,
       );
     } catch (err) {
+      if (again && isContentFlurryError(err) && err.code === "CF-AUTH008")
+        return confirmFirst(c, err, { hold: true });
       return fail(c, err);
     }
   };
-  app.get("/admin/backups/storage", (c) => storageForm(c));
-  app.post("/admin/backups/storage", (c) => storageForm(c));
+  app.get("/admin/backups/storage", (c) => storagePage(c));
+  app.post("/admin/backups/storage", (c) => storagePage(c));
   app.post("/admin/backups/storage/save", async (c) => {
-    if (!options.offsite) return c.notFound();
+    const { offsite } = options;
+    if (!offsite) return c.notFound();
     const body = formData(c);
     const text = (name: string) => (typeof body[name] === "string" ? (body[name] as string) : "");
+    const provider = Object.hasOwn(storageProviders, text("provider"))
+      ? (text("provider") as StorageProviderId)
+      : "other";
     try {
-      broker.saveOffsite(
-        me(),
-        secret,
+      // A secret key that was typed before, when something else had to be put right.
+      const kept = text("_kept") ? takeHeld(c, text("_kept")) : null;
+      if (!text("secretKey").trim() && typeof kept === "string") body.secretKey = kept;
+      broker.mayChangeOffsite(me());
+      const { settings, problems } = checkStorage(
         {
           endpoint: text("endpoint"),
           bucket: text("bucket"),
@@ -3641,20 +3652,45 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           secretKey: text("secretKey"),
           region: text("region"),
         },
-        new URL(originOf(c)).hostname,
+        provider,
       );
-      await options.offsite.test();
-      if (broker.offsite(me())?.on) void options.offsite.send();
+      const saved = broker.offsite(me());
+      const hasSaved =
+        saved?.endpoint === settings.endpoint && saved.accessKey === settings.accessKey;
+      const { labels } = storageProviders[provider];
+      if (!settings.secretKey && !hasSaved)
+        problems.secretKey = saved
+          ? `Paste the ${labels.secretKey} too, because the address or the ${labels.accessKey} changed.`
+          : `Paste the ${labels.secretKey}. It's shown only once, when the key is made.`;
+      const again = (problems: StorageView["problems"], trouble?: string) => {
+        const keep = settings.secretKey && !problems.secretKey;
+        return storagePage(c, {
+          provider,
+          problems,
+          ...(trouble ? { trouble } : {}),
+          // What's in the box for the key's ID may be a secret, so a wrong one isn't shown again.
+          values: {
+            ...settings,
+            endpoint: settings.endpoint || text("endpoint"),
+            region: text("region"),
+            accessKey: problems.accessKey && !trouble ? "" : settings.accessKey,
+          },
+          hasSecret: Boolean(keep) || (hasSaved && !problems.secretKey),
+          ...(keep ? { kept: holdForm(c, settings.secretKey) } : {}),
+        });
+      };
+      if (Object.keys(problems).length) return again(problems);
+      const trouble = await offsite.check(broker.offsiteToTry(me(), secret, settings));
+      if (trouble) {
+        const { field, text: why } = explainTrouble(trouble, settings, provider);
+        return again(field ? { [field]: why } : {}, field ? "marked" : why);
+      }
+      broker.saveOffsite(me(), secret, settings, new URL(originOf(c)).hostname);
+      if (broker.offsite(me())?.on) void offsite.send();
       return c.redirect("/admin/backups", 303);
     } catch (err) {
       if (isContentFlurryError(err) && err.code === "CF-AUTH008")
         return confirmFirst(c, err, { hold: true });
-      // The keys aren't filled in again: one of them may have been typed in the wrong box.
-      if (isContentFlurryError(err) && err.code === "CF-BAK001")
-        return storageForm(c, { why: err.message, typed: text });
-      // It's saved, and the page says what's wrong with it.
-      if (isContentFlurryError(err) && err.code === "CF-BAK003")
-        return c.redirect("/admin/backups", 303);
       return fail(c, err);
     }
   });

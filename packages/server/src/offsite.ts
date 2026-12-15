@@ -32,6 +32,7 @@ import {
   oldBackups,
   type Principal,
   readBackupName,
+  type StorageTrouble,
 } from "@contentflurry/core";
 import { type S3, type S3Account, type S3Options, StorageError, s3 } from "./s3.ts";
 
@@ -64,18 +65,34 @@ export interface StoredBackup {
   reason: BackupInfo["reason"];
 }
 
-/** Try the account: write a small file, read it back, and remove it. */
-export async function tryStorage(store: S3, folder: string): Promise<void> {
-  const key = `${folder}/check-${randomUUID()}`;
+/** Try an account: write a small file, read it back, look at the list, and remove it. */
+export async function tryStorage(store: S3): Promise<StorageTrouble | null> {
+  const key = `contentflurry/check-${randomUUID()}`;
   const text = "ContentFlurry was here to check that backups can be kept.";
-  await store.put(key, bytes(Buffer.from(text)));
-  const found = createHash("sha256");
-  for await (const part of await store.get(key)) found.update(part);
-  if (found.digest("hex") !== sha256(Buffer.from(text)))
-    throw new StorageError("The storage gave back something else than it was given");
-  await store.list(`${folder}/backups/`);
-  // A key that can't delete is fine, and safer: a break-in here couldn't remove old backups.
-  await store.remove(key).catch(() => {});
+  let step: StorageTrouble["step"] = "write";
+  try {
+    await store.put(key, bytes(Buffer.from(text)));
+    step = "read";
+    const found = createHash("sha256");
+    for await (const part of await store.get(key)) found.update(part);
+    if (found.digest("hex") !== sha256(Buffer.from(text)))
+      throw new StorageError(
+        "The storage gave back something else than it was given",
+        200,
+        "other",
+      );
+    step = "list";
+    await store.list("contentflurry/check-");
+  } catch (err) {
+    const known = asStorageError(err);
+    if (!known) throw err;
+    const { kind, message: said, region } = known;
+    return { kind, step, said, ...(region ? { region } : {}) };
+  } finally {
+    // A key that can't delete is fine, and safer: a break-in here couldn't remove old backups.
+    if (step !== "write") await store.remove(key).catch(() => {});
+  }
+  return null;
 }
 
 /** Send one backup folder. `known` are the images already there. */
@@ -287,8 +304,8 @@ export interface Offsite {
   sending(): boolean;
   /** Send the newest backup if it isn't there yet. */
   send(): Promise<void>;
-  /** Try the saved account. Remembers what's wrong, if anything. */
-  test(): Promise<void>;
+  /** Try an account before it's saved. Says what's wrong, if anything. */
+  check(account: S3Account): Promise<StorageTrouble | null>;
   list(): Promise<StoredBackup[]>;
   /** Fetch a backup for someone who may restore it. Returns its name. */
   fetch(p: Principal, id: string, identity: string): Promise<string>;
@@ -370,15 +387,8 @@ export function startOffsite(options: {
         });
       return job;
     },
-    async test() {
-      try {
-        const to = account();
-        await tryStorage(open(to), to.folder);
-      } catch (err) {
-        if (err instanceof StorageError) broker.recordOffsiteProblem(err.message);
-        throw storageProblem(err);
-      }
-    },
+    // Someone is waiting for the answer, so this gives up sooner than sending does.
+    check: (to) => tryStorage(s3(to, { idleMs: 15_000, ...options.s3, signal: stopping.signal })),
     async list() {
       try {
         return await storedBackups(open(account()));

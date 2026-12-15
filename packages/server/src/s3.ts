@@ -4,7 +4,7 @@ import { type ClientRequest, request as httpRequest, type IncomingMessage } from
 import { request as httpsRequest } from "node:https";
 import type { LookupFunction } from "node:net";
 import type { Readable } from "node:stream";
-import { isPublicAddress } from "@contentflurry/core";
+import { isPublicAddress, type StorageTrouble } from "@contentflurry/core";
 
 /**
  * The few S3 requests backups need: put, get, list and delete. Requests are signed as Amazon
@@ -29,9 +29,18 @@ export interface S3Options {
 /** Storage said no, or couldn't be reached. The message is fit to show the owner. */
 export class StorageError extends Error {
   readonly status: number;
-  constructor(message: string, status = 0) {
+  readonly kind: StorageTrouble["kind"];
+  readonly region: string | undefined;
+  constructor(
+    message: string,
+    status = 0,
+    kind: StorageTrouble["kind"] = status === 0 ? "busy" : "other",
+    region?: string,
+  ) {
     super(message);
     this.status = status;
+    this.kind = kind;
+    this.region = region;
   }
 }
 
@@ -239,38 +248,53 @@ async function readText(response: IncomingMessage, max: number): Promise<string>
   return Buffer.concat(parts).toString("utf8");
 }
 
-/** What a refusal means, in words. The provider's own code is kept for looking it up. */
+/** What a refusal means. The provider's own code is kept for looking it up. */
 function refusal(status: number, text: string): StorageError {
   const code = /<Code>([A-Za-z0-9_]{1,60})<\/Code>/.exec(text)?.[1] ?? "";
   const region = /<Region>([a-z0-9-]{1,40})<\/Region>/.exec(text)?.[1];
-  const words = /InvalidAccessKeyId|Malformed_?Access|^InvalidArgument$/.test(code)
-    ? "The storage doesn't know the key's ID"
-    : code === "SignatureDoesNotMatch"
-      ? "The secret key doesn't go with the key's ID"
-      : code === "AuthorizationHeaderMalformed" || code === "PermanentRedirect"
-        ? `The region is wrong${region ? `. The storage says it's ${region}` : ""}`
-        : code === "NoSuchBucket"
-          ? "There's no bucket with that name"
-          : code === "NoSuchKey"
-            ? "The file isn't in the storage"
-            : code === "RequestTimeTooSkewed"
-              ? "This server's clock is wrong"
-              : status === 401 || status === 403
-                ? "The storage refused. Check that the key may read and write in this bucket"
-                : status >= 300 && status < 400
-                  ? "The storage sent us to another address. Check the address and region"
-                  : "The storage answered with an error";
-  return new StorageError(`${words} (${code || status})`, status);
+  const [kind, words] = meaning(status, code, text, region);
+  return new StorageError(`${words} (${code || status})`, status, kind, region);
+}
+
+function meaning(
+  status: number,
+  code: string,
+  text: string,
+  region?: string,
+): [StorageTrouble["kind"], string] {
+  // R2 says InvalidArgument for a key's ID of the wrong length, and Unauthorized for an unknown one.
+  if (
+    /InvalidAccessKeyId|Malformed_?Access|^Unauthorized$/.test(code) ||
+    (code === "InvalidArgument" && /credential|access key/i.test(text))
+  )
+    return ["keyId", "The storage doesn't know the key's ID"];
+  if (code === "SignatureDoesNotMatch")
+    return ["secret", "The secret key doesn't go with the key's ID"];
+  if (code === "AuthorizationHeaderMalformed" || code === "PermanentRedirect")
+    return ["region", `The region is wrong${region ? `. The storage says it's ${region}` : ""}`];
+  if (code === "NoSuchBucket") return ["bucket", "There's no bucket with that name"];
+  if (code === "NoSuchKey") return ["other", "The file isn't in the storage"];
+  if (code === "RequestTimeTooSkewed") return ["clock", "This server's clock is wrong"];
+  if (status === 401 || status === 403)
+    return ["refused", "The storage refused. Check that the key may read and write in this bucket"];
+  if (status >= 300 && status < 400)
+    return ["region", "The storage sent us to another address. Check the address and region"];
+  if (status === 429 || status >= 500)
+    return ["busy", "The storage has a problem or is too busy right now"];
+  return ["other", "The storage answered with an error"];
 }
 
 function describe(err: NodeJS.ErrnoException): StorageError {
   if (err instanceof StorageError) return err;
   const code = err.code ?? "";
+  const address = (words: string, status = -1) => new StorageError(words, status, "address");
   if (err instanceof PrivateAddress)
-    return new StorageError("The address leads to this computer or a private network", -1);
-  if (code === "ENOTFOUND") return new StorageError("The storage address couldn't be found", -1);
+    return address("The address leads to this computer or a private network");
+  if (code === "ENOTFOUND") return address("The storage address couldn't be found");
+  // Cloudflare ends the connection this way for an account that doesn't exist.
+  if (code === "EPROTO") return address("The storage doesn't accept connections at this address");
   if (/CERT|SIGNATURE|ALTNAME/.test(code))
-    return new StorageError("The storage's security certificate isn't valid", -1);
-  if (code === "ECONNREFUSED") return new StorageError("Nothing is listening at the address");
+    return address("The storage's security certificate isn't valid");
+  if (code === "ECONNREFUSED") return address("Nothing is listening at the address", 0);
   return new StorageError("The connection to the storage failed");
 }

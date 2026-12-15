@@ -208,15 +208,10 @@ describe("backups off the server", () => {
     expect(fresh.broker.offsite(ownerPrincipal)?.bucket).toBe("my-backups");
   });
 
-  it("says what's wrong, tries again, and tells the owner once", async () => {
+  it("says what's wrong when sending fails, and tries again", async () => {
     const s = await start();
-    s.store.refuse(() => [403, "SignatureDoesNotMatch"]);
-    await s.connect();
-    expect(await s.get("/admin/backups")).toContain("The secret key doesn&#39;t go with the key");
-    s.store.refuse(undefined);
     await s.setUp();
     expect(await s.get("/admin/backups")).not.toContain("didn't arrive");
-
     s.store.refuse((method) => (method === "PUT" ? [403, "AccessDenied"] : undefined));
     await s.post("/admin/backups/now");
     await s.settled();
@@ -229,56 +224,112 @@ describe("backups off the server", () => {
     expect(await s.get("/admin/backups")).not.toContain("didn't arrive");
   });
 
-  it("keeps a saved key with the storage it was typed for, and is for people only", async () => {
+  it("tries the storage before saving, and explains a refusal next to the right box", async () => {
+    const s = await start();
+    await s.setUp();
+    const before = s.broker.offsite(ownerPrincipal);
+    const typed = "a-new-typed-secret-key";
+    const save = (more: Record<string, string> = {}) =>
+      s.post("/admin/backups/storage/save", {
+        provider: "other",
+        endpoint: "https://s3.eu-west-1.storage.example",
+        bucket: "another-bucket",
+        accessKey: "OTHERID",
+        secretKey: typed,
+        ...more,
+      });
+    for (const [refusal, box, words] of [
+      [[403, "InvalidAccessKeyId"], "accessKey", "doesn&#39;t know this Key ID"],
+      [[403, "SignatureDoesNotMatch"], "secretKey", "doesn&#39;t belong to this Key ID"],
+      [[404, "NoSuchBucket"], "bucket", "There&#39;s no bucket called “another-bucket”"],
+      [[301, "PermanentRedirect"], "region", "isn&#39;t in this region"],
+      [[403, "AccessDenied"], null, "isn&#39;t allowed to save files in “another-bucket”"],
+      [[403, "RequestTimeTooSkewed"], null, "The clock on the server"],
+    ] as const) {
+      s.store.refuse(() => [refusal[0], refusal[1]]);
+      const { status, text } = await save();
+      expect(status).toBe(400);
+      expect(text).toContain(words);
+      expect(text).not.toContain(typed);
+      expect([...text.matchAll(/id="away-(\w+)-problem"/g)].map((m) => m[1])).toEqual(
+        box ? [box] : [],
+      );
+      // What worked before is still there.
+      expect(text).toContain("Backups carry on with the settings you had");
+      expect(s.broker.offsite(ownerPrincipal)).toEqual(before);
+    }
+    // A key that may save but not read is told apart.
+    s.store.refuse((method) => (method === "GET" ? [403, "AccessDenied"] : undefined));
+    const refused = (await save()).text;
+    expect(refused).toContain("isn&#39;t allowed to read files back");
+
+    // The secret key that was typed is still known, so only what was wrong is typed again.
+    s.store.refuse(undefined);
+    const _kept = /name="_kept" value="([^"]+)"/.exec(refused)?.[1] ?? "";
+    const saved = await save({ secretKey: "", bucket: "right-bucket", _kept });
+    expect(saved.to).toBe("/admin/backups");
+    expect(s.broker.offsiteAccount(s.secret)).toMatchObject({
+      bucket: "right-bucket",
+      secretKey: typed,
+    });
+    await s.settled();
+    // The test file isn't left behind.
+    expect([...s.store.files.keys()].filter((k) => k.includes("check-"))).toEqual([]);
+  });
+
+  it("offers each provider its own steps, and marks every box that needs another look", async () => {
+    const s = await start();
+    const choice = await s.get("/admin/backups/storage");
+    for (const [id, words] of [
+      ["r2", "Create Account API token"],
+      ["b2", "Add a New Application Key"],
+      ["s3", "Block all public access"],
+      ["other", "Address of the storage"],
+    ]) {
+      expect(choice).toContain(`?with=${id}`);
+      const form = await s.get(`/admin/backups/storage?with=${id}`);
+      expect(form).toContain(words);
+      expect(form).toContain(`name="provider" value="${id}"`);
+    }
+    const [id, secret] = ["c".repeat(32), "d".repeat(64)];
+    const save = (fields: Record<string, string>) =>
+      s.post("/admin/backups/storage/save", { provider: "r2", ...fields });
+    const empty = await save({});
+    expect(empty.text).toMatch(/(<li><a href="#away-\w+">.*?<\/li>){4}/s);
+    const swapped = await save({
+      endpoint: `${"ab12".repeat(8)}.r2.cloudflarestorage.com/my-backups`,
+      accessKey: secret,
+      secretKey: id,
+    });
+    expect(swapped.status).toBe(400);
+    expect(swapped.text).toContain("This looks like the Secret Access Key");
+    // It may be a secret, so it isn't shown again. The bucket came from the address.
+    expect(swapped.text).not.toContain(secret);
+    expect(swapped.text).toContain('value="my-backups"');
+    expect(s.broker.offsite(ownerPrincipal)).toBeNull();
+  });
+
+  it("is for people only, and uses a saved key only at the address it was typed for", async () => {
     const s = await start();
     await s.connect();
     const again = (endpoint: string) =>
       s.post("/admin/backups/storage/save", { endpoint, bucket: "my-backups", accessKey: "KEYID" });
     expect((await again("https://s3.eu-west-1.storage.example")).to).toBe("/admin/backups");
-    expect((await again("https://collector.example")).text).toContain("type the secret key again");
-    for (const bad of [
-      "http://s3.example.com",
-      "https://127.0.0.1",
-      "https://localhost",
-      "https://s3.example.com/bucket",
-      "https://me:pw@s3.example.com",
-    ])
+    expect((await again("https://collector.example")).text).toContain("Paste the Secret key too");
+    const input = { endpoint: "https://collector.example", bucket: "bbb", accessKey: "KEYID" };
+    expect(() => s.broker.saveOffsite(ownerPrincipal, s.secret, input, "x")).toThrow(
+      "type the secret key again",
+    );
+    for (const bad of ["http://s3.example.com", "https://127.0.0.1", "https://localhost"])
       expect((await again(bad)).status).toBe(400);
     const agent: Principal = { id: "agent:claude", kind: "agent", name: "Claude", grants: ["*"] };
     expect(() => s.broker.offsite(agent)).toThrow();
+    expect(() => s.broker.offsiteToTry(agent, s.secret, input)).toThrow();
     expect(() => s.broker.newRecoveryKey(agent)).toThrow();
     expect(() => s.broker.backupFolder(agent)).toThrow();
     expect(() => s.broker.newRecoveryKey({ ...ownerPrincipal, confirmed: false })).toThrow(
       expect.objectContaining({ code: "CF-AUTH008" }),
     );
-  });
-
-  it("says which of Cloudflare's values is in the wrong box, and never shows it again", async () => {
-    const s = await start();
-    const accountId = "ab12".repeat(8);
-    const save = (accessKey: string, secretKey: string) =>
-      s.post("/admin/backups/storage/save", {
-        endpoint: `https://${accountId}.eu.r2.cloudflarestorage.com`,
-        bucket: "my-backups",
-        accessKey,
-        secretKey,
-      });
-    const [id, secret, token] = ["c".repeat(32), "d".repeat(64), "e".repeat(40)];
-    for (const [key, hidden, why] of [
-      [secret, id, "the Key ID has 64 characters"],
-      [token, secret, "the Key ID has 40 characters"],
-      [accountId, secret, "the Key ID is your Cloudflare account"],
-      [id, token, "the secret key has 40 characters"],
-    ] as const) {
-      const said = await save(key, hidden);
-      expect(said.status).toBe(400);
-      expect(said.text).toContain(why);
-      expect(said.text).toContain('value="my-backups"');
-      expect(said.text).not.toContain(secret);
-      expect(said.text).not.toContain(token);
-    }
-    expect(s.broker.offsite(ownerPrincipal)).toBeNull();
-    expect((await save(id, secret)).to).toBe("/admin/backups");
   });
 
   it("sends everything again to a new folder after a new recovery key", async () => {
