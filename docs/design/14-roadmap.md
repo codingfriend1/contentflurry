@@ -90,6 +90,18 @@ Each milestone ends with a working, demoable system. Acceptance criteria are wri
 
 **Accept when:** no response from any route can expose a stack trace or internal path (test sweeps every route with forced failures); every error body validates against RFC 9457; a log sweep with seeded secrets finds none in output; a failed sign-in appears on the Audit page within one second; a custom role can't do anything its grid doesn't allow (broker tests); a person new to the project can deploy with `contentflurry deploy` without reading the docs, and a deploy missing its secret stops with a clear message.
 
+**Status (2026-12-15):** all eight items are built (D-053 to D-061). Passkeys also require user verification, so a passkey sign-in is two factors (D-060).
+
+### M10 — Privacy by default
+The site keeps as little personal data as it can while keeping the safeguards above: an email to sign in, an optional name, shortened IP addresses in the activity log, one sign-in cookie, no passwords and no tracking.
+- **See and take your data.** Anyone with an account can download what the site holds about them (account, passkeys by name, sessions, activity entries) as JSON from their account page; the owner can do the same for anyone.
+- **Erase a person.** When someone is removed, the owner can erase them: email and name are deleted, their activity entries and authorship keep a stable placeholder ("Former member 3"), and their sessions, passkeys and invites are gone. Their published work stays unless the owner deletes it.
+- **Retention for everything.** Sessions, expired invites, failed sign-ins and backups each have a stated lifetime, listed on a Privacy page in the admin with what is kept and why.
+- **A privacy notice starter.** The admin offers a plain privacy notice for the public site that matches what the site actually collects, which the owner edits and publishes.
+- **Encryption at rest, explained.** The hosting guide covers disk encryption on common hosts, and `doctor --production` reminds the operator to confirm it.
+
+**Accept when:** an exported file contains everything the database holds about that person and nothing about anyone else; after an erase, a search of the database and backups made afterwards finds neither the email nor the name; the Privacy page's list matches the database schema (a test fails if a new personal field appears without a stated purpose and lifetime).
+
 ## Phase 2 (after MVP)
 
 Real-time collaboration (Yjs) and suggestion mode; change sets; comments; form builder; translation UI; Postgres adapter and multi-node; edge holes and segment variation at the CDN; plugin registry with signing, provenance and permission display; custom plugin admin UI in sandboxed iframes; visual schema editor and managed schema mode; built-in AI assistance (bring your own provider); board and calendar views; client mode and white-labeling; single binary; semantic search; privacy-respecting analytics; WordPress REST import and agent-assisted plugin porting.
