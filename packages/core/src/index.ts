@@ -55,6 +55,7 @@ export {
   type BackupInfo,
   type BackupReason,
   oldBackups,
+  putBackDatabase,
   readBackupName,
   recoverSite,
 } from "./data/backups.ts";

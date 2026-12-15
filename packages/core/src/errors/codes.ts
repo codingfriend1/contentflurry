@@ -303,6 +303,20 @@ export const errorCodes = {
     message: "There's no newer version of the theme to update to.",
     fix: "Open the Theme page to see what your site uses now.",
   },
+  "CF-UPD001": {
+    message:
+      "This site's database was last used by a newer version of ContentFlurry, so this version can't open it safely.",
+    fix: "In your site's folder, run `npm install --save-exact contentflurry@latest`, then start the site again.",
+  },
+  "CF-UPD002": {
+    message:
+      "The version of ContentFlurry that was installed from the admin can't be started: {reason}.",
+    fix: "In your site's folder, run `npm install --save-exact contentflurry@latest`, delete the `versions` folder in your data folder, then start the site again.",
+  },
+  "CF-UPD003": {
+    message: "The update can't start: {reason}.",
+    fix: "Open Site health → Updates to see what your site runs now, then try again.",
+  },
 } as const satisfies Record<string, { message: string; fix: string }>;
 
 export type ErrorCode = keyof typeof errorCodes;

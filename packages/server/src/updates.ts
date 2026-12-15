@@ -3,6 +3,7 @@ import {
   errorFields,
   type Logger,
   type NewRelease,
+  type Principal,
   readNewRelease,
 } from "@contentflurry/core";
 
@@ -10,6 +11,30 @@ import {
 const newest = "https://registry.npmjs.org/contentflurry/latest";
 const dayMs = 24 * 60 * 60 * 1000;
 const maxBytes = 512 * 1024;
+
+/** How an update from the admin ended. */
+export interface UpdateResult {
+  version: string;
+  from: string;
+  at: string;
+  ok: boolean;
+  /** Why the site went back to the version before, or never left it. */
+  problem?: string;
+  /** The backup made just before the switch. */
+  backup?: string;
+}
+
+export interface UpdateStatus {
+  doing: { version: string; step: "downloading" | "switching" } | null;
+  last: UpdateResult | null;
+}
+
+/** Whatever runs the site, when it can swap the version under it (D-099). */
+export interface Updater {
+  /** Starts in the background; `status` says how it goes. */
+  start(p: Principal, version: string): void;
+  status(): UpdateStatus;
+}
 
 export interface Updates {
   /** The version running now. */
@@ -29,11 +54,15 @@ export function startUpdates(options: {
   const { broker, version, log } = options;
   const ask = options.fetch ?? fetch;
   let looking: Promise<void> | null = null;
+  // After a stop the database is closed, so an answer that's still on its way is dropped.
+  let stopped = false;
 
   const look = async () => {
     try {
-      broker.keepUpdateCheck(await latest(ask));
+      const found = await latest(ask);
+      if (!stopped) broker.keepUpdateCheck(found);
     } catch (err) {
+      if (stopped) return;
       log.warn("Couldn't check for a new version", errorFields(err));
       broker.keepUpdateCheck({
         problem:
@@ -60,6 +89,7 @@ export function startUpdates(options: {
     version,
     check,
     stop: () => {
+      stopped = true;
       clearTimeout(first);
       clearInterval(timer);
     },

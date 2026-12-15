@@ -28,6 +28,7 @@ import {
   type OffsiteFile,
   type OffsiteSettings,
 } from "./offsite.ts";
+import { olderVersion } from "../content/design.ts";
 import type { NewRelease, UpdateCheck } from "./updates.ts";
 import {
   type Delivery,
@@ -3526,6 +3527,19 @@ export class Broker {
         .run(wanted ? 1 : 0);
       this.audit(p, "updates.check", "updates", wanted ? "Turned on checking for new versions" : "Turned off checking for new versions");
     });
+  }
+
+  /** Whether this person may install `version`, which has to be the one npm last offered. */
+  mayUpdate(p: Principal, version: string, running: string): void {
+    this.peopleManaging(p, "update ContentFlurry");
+    this.require(p, "site:backup", "update ContentFlurry");
+    this.confirmed(p, "update ContentFlurry");
+    const latest = this.updateCheck(p).latest;
+    if (latest?.version !== version || !olderVersion(running, version))
+      throw new ContentFlurryError("CF-UPD003", { reason: `ContentFlurry ${version} isn't the newest version this site knows of` });
+    if (latest.node && olderVersion(process.versions.node, latest.node))
+      throw new ContentFlurryError("CF-UPD003", { reason: `it needs Node.js ${latest.node} or newer, and this server has ${process.versions.node}` });
+    this.audit(p, "updates.install", "updates", `Started the update from ContentFlurry ${running} to ${version}`);
   }
 
   /** When the site last looked (0 for never), or null if nobody asked it to. For the site itself. */

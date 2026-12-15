@@ -864,6 +864,13 @@ label.spaced { display:block; margin-top:.9rem; }
 .theme-update p { margin-top:.35rem; }
 .update-steps { padding-left:1.25rem; }
 .update-steps li + li { margin-top:.85rem; }
+.update-manual { margin-top:1rem; }
+.update-progress { list-style:none; padding:0; margin:1rem 0 0; display:grid; gap:.6rem; }
+.update-progress li { display:flex; gap:.6rem; align-items:center; color:var(--muted); }
+.update-progress li::before { content:"○"; width:1.2em; text-align:center; }
+.update-progress li.done::before { content:"✓"; color:var(--ok); }
+.update-progress li.now { color:var(--text); font-weight:600; }
+.update-progress li.now::before { content:"●"; color:var(--ok); }
 .update-steps .copy-row { margin-top:.5rem; }
 .theme-updated { border:2px solid var(--ok); background:var(--ok-soft); }
 .theme-updated :is(h2, p) { margin:0; }

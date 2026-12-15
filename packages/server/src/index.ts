@@ -5,3 +5,4 @@ export { type S3Options, s3 } from "./s3.ts";
 export type { Site, SiteOptions } from "./site.ts";
 export { createSite, desktopAgentId, publicHeaders, themeDir } from "./site.ts";
 export { SiteThemes } from "./themes.ts";
+export type { UpdateResult, Updater, UpdateStatus } from "./updates.ts";

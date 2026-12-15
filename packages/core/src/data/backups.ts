@@ -20,7 +20,7 @@ import { type DatabaseSync, openDatabase } from "./database.ts";
  * Only the broker calls these (invariant 1); it checks permissions first.
  */
 
-export type BackupReason = "manual" | "daily" | "before-restore";
+export type BackupReason = "manual" | "daily" | "before-restore" | "before-update";
 
 export interface BackupInfo {
   name: string;
@@ -31,7 +31,7 @@ export interface BackupInfo {
   bytes: number;
 }
 
-const namePattern = /^[0-9TZ-]+-(manual|daily|before-restore)$/;
+const namePattern = /^[0-9TZ-]+-(manual|daily|before-restore|before-update)$/;
 
 export function createBackup(
   db: DatabaseSync,
@@ -143,7 +143,7 @@ export function restoreBackup(
 
 /**
  * Remove old automatic backups: daily ones are kept for 7 days and then one a week for 4 weeks,
- * and the 5 newest safety copies taken before a restore. Backups made by hand are never removed.
+ * and the 5 newest safety copies taken before a restore, and 5 from before an update. Backups made by hand are never removed.
  */
 export function pruneBackups(backupDir: string): string[] {
   const removed = oldBackups(listBackups(backupDir));
@@ -164,13 +164,14 @@ export function oldBackups(all: readonly Pick<BackupInfo, "name" | "createdAt" |
       keep.add(b.name);
     }
   }
-  for (const b of all.filter((b) => b.reason === "before-restore").slice(0, 5)) keep.add(b.name);
+  for (const reason of ["before-restore", "before-update"])
+    for (const b of all.filter((b) => b.reason === reason).slice(0, 5)) keep.add(b.name);
   return all.filter((b) => b.reason !== "manual" && !keep.has(b.name)).map((b) => b.name);
 }
 
 /** When and why a backup was made, from its name, or null if it isn't one's name. */
 export function readBackupName(name: string): Pick<BackupInfo, "name" | "createdAt" | "reason"> | null {
-  const m = /^(\d{4}-\d\d-\d\d)T(\d\d)-(\d\d)-(\d\d)Z-(manual|daily|before-restore)$/.exec(name);
+  const m = /^(\d{4}-\d\d-\d\d)T(\d\d)-(\d\d)-(\d\d)Z-(manual|daily|before-restore|before-update)$/.exec(name);
   return m ? { name, createdAt: `${m[1]}T${m[2]}:${m[3]}:${m[4]}.000Z`, reason: m[5] as BackupReason } : null;
 }
 
@@ -209,6 +210,18 @@ export function recoverSite(dataDir: string, backup: string): void {
   }
   if (existsSync(join(backup, "media"))) copyTree(join(backup, "media"), join(dataDir, "media"));
   // Last, so a crash before this leaves the folder ready to try again.
+  for (const f of [`${site}-wal`, `${site}-shm`]) rmSync(f, { force: true });
+  renameSync(temp, site);
+}
+
+/**
+ * Put the whole database back as it was just before an update that didn't work, people and sign-ins
+ * included. Only while nothing has it open. Images are only ever added, so they can stay.
+ */
+export function putBackDatabase(dataDir: string, name: string): void {
+  const site = join(dataDir, "site.db");
+  const temp = join(dataDir, "putting-back.db");
+  copyFileSync(join(backupPath(join(dataDir, "backups"), name), "site.db"), temp);
   for (const f of [`${site}-wal`, `${site}-shm`]) rmSync(f, { force: true });
   renameSync(temp, site);
 }

@@ -42,7 +42,7 @@ import { type Offsite, startOffsite } from "./offsite.ts";
 import { SitePlugins } from "./plugin-versions.ts";
 import type { S3Options } from "./s3.ts";
 import { SiteThemes } from "./themes.ts";
-import { startUpdates } from "./updates.ts";
+import { startUpdates, type Updater } from "./updates.ts";
 import { startWebhooks } from "./webhooks.ts";
 
 const require = createRequire(import.meta.url);
@@ -141,6 +141,8 @@ export interface SiteOptions {
   backupStorage?: S3Options;
   /** The version of ContentFlurry that's running. Without it, the admin doesn't offer updates. */
   version?: string;
+  /** What can install a newer version. Without it, the admin explains how to do it by hand. */
+  updater?: Updater;
   /** How npm is asked for a newer version, for tests. */
   askNpm?: typeof fetch;
   /** How mail goes out, for tests. */
@@ -384,7 +386,15 @@ export async function createSite(
     broker,
     secret,
     ...(offsite ? { offsite } : {}),
-    ...(updates ? { updates: { ...updates, install: installCommand(siteDir) } } : {}),
+    ...(updates
+      ? {
+          updates: {
+            ...updates,
+            install: installCommand(siteDir),
+            ...(options.updater ? { updater: options.updater } : {}),
+          },
+        }
+      : {}),
     sendWebhook: (id) => webhooks?.send(id) ?? Promise.resolve(),
     ...(mail ? { sendMail: (letter) => mail.send(letter) } : {}),
     agentId: desktopAgentId,
