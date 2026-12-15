@@ -30,6 +30,7 @@ export {
 export { ftsQuery, matchEnd, matchStart, textOf } from "./content/search.ts";
 export type { BackupInfo, BackupReason } from "./data/backups.ts";
 export type {
+  CustomRole,
   Data,
   Doc,
   DocStatus,
@@ -55,8 +56,16 @@ export {
   uuidv7,
 } from "./data/broker.ts";
 export { openDatabase } from "./data/database.ts";
-export type { Permission, Principal, Role } from "./data/permissions.ts";
-export { agentDefaults, can, permissionsOf, rolePermissions } from "./data/permissions.ts";
+export type { BuiltInRole, Permission, Principal, Role } from "./data/permissions.ts";
+export {
+  agentDefaults,
+  builtInRoles,
+  can,
+  isBuiltInRole,
+  isCustomRolePermission,
+  permissionsOf,
+  rolePermissions,
+} from "./data/permissions.ts";
 export type { ErrorCode } from "./errors/codes.ts";
 export { errorCodes } from "./errors/codes.ts";
 export { ContentFlurryError, isContentFlurryError } from "./errors/content-flurry-error.ts";

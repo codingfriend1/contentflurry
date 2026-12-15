@@ -1,7 +1,13 @@
 // Permission strings follow docs/design/06-plugins.md#permission-vocabulary: area:action[:target].
 export type Permission = string;
 
-export type Role = "owner" | "admin" | "editor" | "author" | "contributor" | "viewer";
+export type BuiltInRole = "owner" | "admin" | "editor" | "author" | "contributor" | "viewer";
+/** A built-in role, or one the owner made (`custom:<id>`) from the permissions below. */
+export type Role = BuiltInRole | `custom:${string}`;
+
+export const builtInRoles: readonly BuiltInRole[] = ["owner", "admin", "editor", "author", "contributor", "viewer"];
+export const isBuiltInRole = (role: string): role is BuiltInRole =>
+  (builtInRoles as readonly string[]).includes(role);
 
 export interface Principal {
   id: string;
@@ -10,6 +16,24 @@ export interface Principal {
   role?: Role;
   /** Extra permissions granted explicitly, e.g. `content:publish:post` for an agent. */
   grants?: readonly Permission[];
+  /** For a custom role: its permissions, filled in by the broker from the saved role. */
+  rolePermissions?: readonly Permission[];
+}
+
+/**
+ * What a custom role may contain: per content type, reading drafts, writing, publishing and
+ * deleting (their own or everyone's) of each named type, plus images, redirects and raw HTML. Managing people,
+ * plugins, themes, Claude, settings, backups and the activity log stay with the owner and admins,
+ * so a custom role can never grant its way to more power.
+ */
+export function isCustomRolePermission(perm: Permission, types: readonly string[]): boolean {
+  if (["media:read", "media:write", "redirects:write", "content:rawHtml"].includes(perm)) return true;
+  const [area, verb, target, ...rest] = perm.split(":");
+  if (area !== "content" || rest.length || !verb || !target) return false;
+  if (!["read", "readDrafts", "write", "publish", "delete"].includes(verb)) return false;
+  // Named types only: `*` would reach the site's settings and design too.
+  const type = target.endsWith(".own") ? target.slice(0, -4) : target;
+  return types.includes(type);
 }
 
 const everyContent = [
@@ -57,7 +81,11 @@ const agentForbidden = /^(content:delete:|site:restore$)/;
 
 export function permissionsOf(p: Principal): Permission[] {
   const base =
-    p.kind === "agent" ? [...agentDefaults] : p.role ? [...rolePermissions[p.role]] : [];
+    p.kind === "agent"
+      ? [...agentDefaults]
+      : p.role && isBuiltInRole(p.role)
+        ? [...rolePermissions[p.role]]
+        : [...(p.rolePermissions ?? [])];
   const all = [...base, ...(p.grants ?? [])];
   return p.kind === "agent" ? all.filter((perm) => !agentForbidden.test(perm)) : all;
 }
@@ -80,5 +108,7 @@ export function can(principal: Principal, wanted: Permission, isOwner = false): 
   if (held.some((h) => matches(h, wanted))) return true;
   if (!isOwner) return false;
   const own = wanted.replace(/:[^:]+$/, ":own");
-  return own !== wanted && held.includes(own);
+  // `content:write:own` covers their own documents of any type; `content:write:post.own`, from a
+  // custom role, only their own posts.
+  return (own !== wanted && held.includes(own)) || held.includes(`${wanted}.own`);
 }

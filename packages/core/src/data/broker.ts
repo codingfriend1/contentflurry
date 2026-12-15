@@ -16,10 +16,26 @@ import {
   restoreBackup,
 } from "./backups.ts";
 import { ftsQuery, matchEnd, matchStart, textOf } from "../content/search.ts";
-import { can, type Permission, type Principal, type Role } from "./permissions.ts";
+import {
+  builtInRoles,
+  can,
+  isCustomRolePermission,
+  type Permission,
+  type Principal,
+  type Role,
+} from "./permissions.ts";
 
 export type DocStatus = "draft" | "published" | "published_with_changes" | "archived";
 export type Data = Record<string, unknown>;
+
+export interface CustomRole {
+  id: Role;
+  name: string;
+  description: string;
+  permissions: Permission[];
+  /** How many people hold it. */
+  people: number;
+}
 
 export interface Doc {
   id: string;
@@ -831,8 +847,96 @@ export class Broker {
       kind: row.kind,
       name: row.name,
       ...(row.role ? { role: row.role as NonNullable<Principal["role"]> } : {}),
+      ...(row.role?.startsWith("custom:") ? { rolePermissions: this.customRolePermissions(row.role) } : {}),
       grants: JSON.parse(row.grants) as Permission[],
     };
+  }
+
+  // ---------- custom roles ----------
+
+  private customRolePermissions(role: string): Permission[] {
+    const row = this.db.prepare("SELECT permissions FROM roles WHERE id = ?").get(role) as
+      | { permissions: string }
+      | undefined;
+    // A role that was deleted grants nothing, so nobody keeps access by accident.
+    return row ? (JSON.parse(row.permissions) as Permission[]) : [];
+  }
+
+  /**
+   * Content types a role can be given. Site-wide singletons (settings, design) stay with the owner
+   * and admins, and types a plugin keeps to itself stay out.
+   */
+  roleTypes(): string[] {
+    return Object.entries(this.types)
+      .filter(([t, def]) => def.kind === "collection" && !this.privateTypes.has(t))
+      .map(([t]) => t);
+  }
+
+  /** The roles the owner made, with how many people hold each. */
+  customRoles(p: Principal): CustomRole[] {
+    this.require(p, "principals:manage", "see the site's roles");
+    const rows = this.db
+      .prepare(
+        `SELECT r.id, r.name, r.description, r.permissions,
+          (SELECT count(*) FROM principals WHERE role = r.id AND removed_at IS NULL) AS people
+         FROM roles r ORDER BY r.name`,
+      )
+      .all() as { id: string; name: string; description: string; permissions: string; people: number }[];
+    return rows.map((r) => ({
+      id: r.id as Role,
+      name: r.name,
+      description: r.description,
+      permissions: JSON.parse(r.permissions) as Permission[],
+      people: r.people,
+    }));
+  }
+
+  /**
+   * Make or change a role. Only content, image, redirect and raw HTML permissions are allowed, so a
+   * role can never reach people, plugins, settings or backups. People holding it get the change at
+   * their next request.
+   */
+  saveRole(p: Principal, input: { id?: string; name: string; description?: string; permissions: readonly Permission[] }): Role {
+    this.require(p, "roles:manage", "make or change roles");
+    const name = input.name.trim().slice(0, 60);
+    if (!name) throw new ContentFlurryError("CF-AUTH004", { name: "(unnamed)", reason: "it needs a name" });
+    const types = this.roleTypes();
+    const bad = input.permissions.find((perm) => !isCustomRolePermission(perm, types));
+    if (bad) throw new ContentFlurryError("CF-AUTH004", { name, reason: `${bad} isn't something a role can hold` });
+    const permissions = [...new Set(["content:read:*", "media:read", ...input.permissions])];
+    const clash = this.db.prepare("SELECT id FROM roles WHERE lower(name) = lower(?) AND id != ?").get(name, input.id ?? "");
+    if (clash || (builtInRoles as readonly string[]).includes(name.toLowerCase()))
+      throw new ContentFlurryError("CF-AUTH004", { name, reason: "another role already has that name" });
+    const id = (input.id ?? `custom:${uuidv7()}`) as Role;
+    if (input.id && !this.db.prepare("SELECT 1 FROM roles WHERE id = ?").get(input.id))
+      throw new ContentFlurryError("CF-DOC001", { what: "role", id: input.id });
+    this.tx(() => {
+      this.db
+        .prepare(
+          `INSERT INTO roles (id, name, description, permissions, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)
+           ON CONFLICT (id) DO UPDATE SET name = excluded.name, description = excluded.description,
+             permissions = excluded.permissions, updated_at = excluded.updated_at`,
+        )
+        .run(id, name, (input.description ?? "").trim().slice(0, 200), JSON.stringify(permissions), this.now(), this.now());
+      this.audit(p, input.id ? "role.update" : "role.create", id, `${input.id ? "Changed" : "Made"} the role ${name}: ${permissions.join(", ")}`);
+    });
+    return id;
+  }
+
+  /** Delete a role nobody holds. */
+  deleteRole(p: Principal, id: string): void {
+    this.require(p, "roles:manage", "delete roles");
+    const role = this.customRoles(p).find((r) => r.id === id);
+    if (!role) throw new ContentFlurryError("CF-DOC001", { what: "role", id });
+    if (role.people)
+      throw new ContentFlurryError("CF-AUTH004", {
+        name: role.name,
+        reason: `${role.people} ${role.people === 1 ? "person has" : "people have"} it; give them another role first`,
+      });
+    this.tx(() => {
+      this.db.prepare("DELETE FROM roles WHERE id = ?").run(id);
+      this.audit(p, "role.delete", id, `Deleted the role ${role.name}`);
+    });
   }
 
   // ---------- people, invites and sessions ----------
@@ -1074,7 +1178,10 @@ export class Broker {
     this.checkRole(p, role, target.name);
     this.tx(() => {
       this.db.prepare("UPDATE principals SET role = ? WHERE id = ?").run(role, principalId);
-      this.audit(p, "person.role", principalId, `Made ${target.name} ${role === "admin" ? "an" : "a"} ${role}`);
+      const roleName = role.startsWith("custom:")
+        ? ((this.db.prepare("SELECT name FROM roles WHERE id = ?").get(role) as { name: string } | undefined)?.name ?? role)
+        : role;
+      this.audit(p, "person.role", principalId, `Gave ${target.name} the role ${roleName}`);
     });
   }
 
@@ -1130,8 +1237,9 @@ export class Broker {
   }
 
   private checkRole(p: Principal, role: Role | undefined, name: string): void {
-    const allowed: Role[] = ["admin", "editor", "author", "contributor", "viewer"];
-    if (!role || !allowed.includes(role))
+    const allowed: string[] = ["admin", "editor", "author", "contributor", "viewer"];
+    const custom = role?.startsWith("custom:") && Boolean(this.db.prepare("SELECT 1 FROM roles WHERE id = ?").get(role));
+    if (!role || (!allowed.includes(role) && !custom))
       throw new ContentFlurryError("CF-AUTH003", { name, reason: "that isn't a role people can be given" });
     if (role === "admin" && p.role !== "owner")
       throw new ContentFlurryError("CF-AUTH003", { name, reason: "only the owner can make someone an admin" });

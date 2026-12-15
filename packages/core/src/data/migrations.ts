@@ -184,4 +184,15 @@ export const migrations: readonly string[] = [
   `
   ALTER TABLE media ADD COLUMN location_checked INTEGER NOT NULL DEFAULT 0;
   `,
+  // Roles the owner makes from content permissions; people hold one as role = 'custom:<id>'.
+  `
+  CREATE TABLE roles (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    permissions TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+  `,
 ];
