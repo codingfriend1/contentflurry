@@ -107,6 +107,17 @@ export interface AccessCheck {
   fields: { name: string; access: "hidden" | "read" | "edit" }[];
 }
 
+/** What someone with a set of roles can do with each kind of content, before any one item is picked. */
+export interface AccessSummary {
+  /** Every role that counts, given directly or through a group. */
+  roles: Role[];
+  /** Owners and admins: all content, and people, plugins, settings and backups too. */
+  everything: boolean;
+  types: ({ type: string; rules: RoleRule[] } & Record<"readDrafts" | "write" | "publish" | "delete", Decision["reach"]>)[];
+  /** Which of the permissions that aren't about one kind of content they have. */
+  also: Permission[];
+}
+
 /** The fields someone can see and change. */
 export interface FieldAccess {
   read: "all" | string[];
@@ -2903,6 +2914,31 @@ export class Broker {
         name,
         access: !opens && !write.allowed ? "hidden" : covers(edits, name) ? "edit" : covers(access.read, name) ? "read" : "hidden",
       })),
+    };
+  }
+
+  /**
+   * What roles and groups add up to for each kind of content, so a choice can be looked at before it's
+   * saved. It asks the same question as the action itself and changes nothing.
+   */
+  accessSummary(p: Principal, choice: { roles: readonly Role[]; groups?: readonly string[] }): AccessSummary {
+    this.require(p, "principals:manage", "check what people can do");
+    const fromGroups = this.groups(p).flatMap((g) => (choice.groups?.includes(g.id) ? g.roles : []));
+    const roles = [...new Set([...choice.roles, ...fromGroups])];
+    const them: Principal = { id: "", kind: "user", name: "", ...this.withRoles(roles) };
+    const reach = (verb: string, type: string) => this.decide(them, `content:${verb}:${type}`).reach;
+    return {
+      roles,
+      everything: can(them, "principals:manage"),
+      types: this.roleTypes().map((type) => ({
+        type,
+        readDrafts: reach("readDrafts", type),
+        write: reach("write", type),
+        publish: reach("publish", type),
+        delete: reach("delete", type),
+        rules: this.typeRules(them, type),
+      })),
+      also: ["media:write", "redirects:write", "content:rawHtml"].filter((perm) => can(them, perm)),
     };
   }
 

@@ -1064,9 +1064,74 @@ describe("roles page", () => {
       expect.arrayContaining(["content:write:post", "content:publish:post.own", "media:write"]),
     );
     expect((await get("/admin/roles")).text).toContain("Book editor");
-    expect((await get("/admin/people")).text).toContain(`value="${role?.id}"`);
+    expect((await get("/admin/people/invite")).text).toContain(`value="${role?.id}"`);
     const bad = await post("/admin/roles/save", { name: "Root", extra: "principals:manage" });
     expect(await bad.text()).toContain("CF-AUTH004");
+  });
+});
+
+describe("seeing what someone can do", () => {
+  it("turns a step and whose into a role, and back", async () => {
+    await post("/admin/roles/save", {
+      name: "Page helper",
+      step_page: "delete",
+      reach_page: "shared",
+      step_post: "see",
+      reach_post: "all",
+      step_tag: "none",
+      reach_tag: "all",
+      step_category: "nonsense",
+      reach_category: "all",
+      // Left over from the four choices, which only count when they were asked for.
+      p_delete_post: "all",
+    });
+    const role = broker.customRoles(ownerPrincipal).find((r) => r.name === "Page helper");
+    // Sharing never opens deleting, as for authors.
+    expect([...(role?.permissions ?? [])].sort()).toEqual([
+      "content:delete:page.own",
+      "content:publish:page.shared",
+      "content:read:*",
+      "content:readDrafts:page.shared",
+      "content:readDrafts:post",
+      "content:write:page.shared",
+      "media:read",
+    ]);
+    const form = (await get(`/admin/roles?edit=${role?.id}`)).text;
+    const chosen = (name: string) =>
+      new RegExp(`name="${name}"[^>]*>(?:(?!</select>).)*?value="(\\w+)" selected`, "s").exec(
+        form,
+      )?.[1];
+    expect([chosen("step_page"), chosen("reach_page")]).toEqual(["delete", "shared"]);
+    expect([chosen("step_post"), chosen("reach_post")]).toEqual(["see", "all"]);
+    expect(chosen("step_tag")).toBe("none");
+    expect((await get("/admin/roles?new&from=author")).text).not.toContain(
+      'value="custom" selected',
+    );
+  });
+
+  it("shows what the ticked roles add up to, only to people who manage people", async () => {
+    const all = await (await post("/admin/people/preview", { role: "editor" })).text();
+    expect(all).toContain("All content");
+    expect(all).toContain("Everyone’s");
+    expect(await (await post("/admin/people/preview", { role: "admin" })).text()).toContain(
+      "Everything.",
+    );
+    expect(await (await post("/admin/people/preview", {})).text()).toContain("Nothing yet.");
+
+    const { principal: kai, session } = broker.acceptInvite(
+      broker.createInvite(ownerPrincipal, { name: "Kai <b>", role: "author" }),
+    );
+    const page = await get(`/admin/people/${kai.id}`);
+    expect(page.text).toContain("Kai &lt;b&gt;");
+    expect(page.text).toContain("Own and shared");
+    expect(page.text).toContain(`/admin/people/${kai.id}/access`);
+    // Nobody changes the owner from here, the owner included.
+    expect((await get(`/admin/people/${ownerPrincipal.id}`)).text).not.toContain("/pause");
+    expect((await get("/admin/people/user:nobody")).status).toBe(404);
+    const res = await app.request(`/admin/people/${kai.id}`, {
+      headers: { cookie: `cf_session=${session}` },
+    });
+    expect(res.status).toBe(403);
   });
 });
 
