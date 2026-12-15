@@ -459,6 +459,8 @@ main:has(> .writer) { max-width:none; padding-top:0; }
 .check-picture img { width:5.5rem; height:4rem; object-fit:cover; border-radius:6px; background:var(--soft); }
 .check-picture label { display:block; margin:.6rem 0 .25rem; }
 .check-picture input { width:100%; }
+.fixes { margin:.35rem 0; padding-left:1.1rem; color:var(--muted); font-size:.95rem; }
+.checks.card { padding:0; }
 .checks-fine { display:flex; align-items:center; gap:.5rem; }
 .checks-more { margin:.75rem 0; }
 .checks-more .checks { margin-top:.5rem; }

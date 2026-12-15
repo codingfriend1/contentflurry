@@ -213,6 +213,14 @@ describe("checks before publishing", () => {
     await page.getByRole("button", { name: "Save and publish now" }).click();
     await page.getByText("Live. Everything saved is on the site.").waitFor({ state: "attached" });
     expect((await visit("/blog/garlic")).text).toContain('alt="Garlic in rows"');
+
+    await page.goto("/admin/content/post");
+    await page.getByRole("link", { name: "Worth fixing" }).click();
+    await page.getByText("A heading skips a level").waitFor();
+    if (process.env.CF_SHOTS)
+      await page.screenshot({ path: `${process.env.CF_SHOTS}/fixes.png`, fullPage: true });
+    await page.getByRole("link", { name: "Fix Garlic" }).click();
+    await page.getByLabel("Title", { exact: true }).waitFor();
   });
 });
 

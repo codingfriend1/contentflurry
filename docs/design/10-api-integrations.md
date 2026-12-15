@@ -56,7 +56,7 @@ Built as D-084.
 
 ## SEO (built in, not a plugin)
 
-> Built so far: titles, descriptions (your own or worked out), hiding from search engines, canonical, social and JSON-LD tags, one sitemap, one feed, `robots.txt`, and automatic redirects. Still to come: `llms.txt`, per-category feeds and the SEO report.
+> Built so far: titles, descriptions (your own or worked out), hiding from search engines, canonical, social and JSON-LD tags, one sitemap, one feed, `robots.txt`, and automatic redirects. Still to come: `llms.txt`, per-category feeds and the rest of the SEO report.
 
 - **Per document:** SEO title, meta description, canonical override, noindex toggle, share image, with a live preview of search result and social cards.
 - **Defaults:** title template (`%title% · %site%`), default share image, per-type rules.

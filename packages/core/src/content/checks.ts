@@ -33,6 +33,8 @@ interface Node {
   marks?: { type?: unknown; attrs?: Record<string, unknown> | null }[];
 }
 
+export type LinkStates = Map<string, "opens" | "draft" | "nowhere">;
+
 const blank = (value: unknown) => !textOf(value).trim();
 
 /** Look through one document, as `p` sees it. `siteUrl` tells the site's own full addresses from others. */
@@ -41,11 +43,12 @@ export function checkContent(
   p: Principal,
   doc: Pick<Doc, "type" | "data">,
   siteUrl?: string,
+  /** Where paths lead, kept between calls when many documents are looked through at once. */
+  states: LinkStates = new Map(),
 ): ContentCheck[] {
   const def = broker.types[doc.type];
   if (!def) return [];
   const found: ContentCheck[] = [];
-  const states = new Map<string, "opens" | "draft" | "nowhere">();
   for (const [field, f] of Object.entries(def.fields)) {
     const value = doc.data[field];
     if (f.kind === "richText") {

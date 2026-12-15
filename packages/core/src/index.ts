@@ -4,7 +4,12 @@ export type { Env } from "./config/env.ts";
 export { readEnv } from "./config/env.ts";
 export { checkEnv, type EnvProblem, knownEnv } from "./config/env-check.ts";
 export { configFileName, loadConfig, parseConfig } from "./config/load-config.ts";
-export { type ContentCheck, checkContent, gettingInTheWay } from "./content/checks.ts";
+export {
+  type ContentCheck,
+  checkContent,
+  gettingInTheWay,
+  type LinkStates,
+} from "./content/checks.ts";
 export {
   contrastRatio,
   designColors,

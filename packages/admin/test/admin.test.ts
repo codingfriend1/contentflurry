@@ -1,7 +1,13 @@
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Broker, openDatabase, type Principal, parseThemeOptions } from "@contentflurry/core";
+import {
+  Broker,
+  markdownToDoc,
+  openDatabase,
+  type Principal,
+  parseThemeOptions,
+} from "@contentflurry/core";
 import { Hono } from "hono";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createLoginLink, mountAdmin, ownerPrincipal } from "../src/index.ts";
@@ -226,6 +232,27 @@ describe("admin", () => {
     const page = (await get(`/admin/edit/${id}`)).text;
     expect(page.match(/This picture has no description/g)).toHaveLength(1);
     expect(page).toContain('name="_alt:body:/media/2/b.webp"');
+  });
+
+  it("lists live pages with something to fix, and not drafts", async () => {
+    const owner = broker.principal(ownerPrincipal);
+    expect((await get("/admin/fixes")).text).toContain("Nothing is live yet");
+    const make = (title: string, href: string) =>
+      broker.createDraft(owner, "page", {
+        title,
+        slug: title.toLowerCase(),
+        body: markdownToDoc(`[<b>here](${href})`),
+      }).id;
+    broker.publish(owner, make("Fine", "/fine"));
+    expect((await get("/admin/fixes")).text).toContain("Nothing to fix on your live page");
+    for (let i = 0; i < 51; i++) broker.publish(owner, make(`Broken${i}`, "/gone"));
+    make("Unpublished", "/gone");
+    const { text } = await get("/admin/fixes");
+    expect(text).toContain("51 of 52 live pages");
+    expect(text).toContain("“&lt;b&gt;here” links to");
+    expect(text).not.toContain("Unpublished");
+    expect(text).toContain("Load 1 more");
+    expect((await get("/admin/fixes?show=100")).text).not.toContain("Load 1 more");
   });
 
   it("autosaves drafts into one version per writing session", async () => {
