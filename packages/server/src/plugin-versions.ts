@@ -4,8 +4,11 @@ import {
   type Broker,
   ContentFlurryError,
   errorFields,
+  isContentFlurryError,
   type Logger,
+  type NpmPlugin,
   olderVersion,
+  type PluginSource,
   type PluginVersion,
   type Principal,
   parseThemeReleases,
@@ -20,6 +23,7 @@ import {
   pluginTypes,
   readPluginSources,
 } from "@contentflurry/plugins";
+import { fetchPlugin, packageFrom } from "./npm-plugins.ts";
 import { combine, sameFiles } from "./themes.ts";
 
 /** Plenty for a plugin; a proposal over this is refused. */
@@ -59,8 +63,20 @@ export interface PluginUpdate {
   clash: boolean;
 }
 
+/** A plugin on npm as the site last saw it, with what it would do here. */
+export interface NpmOffer extends Omit<NpmPlugin, "files"> {
+  name: string;
+  description: string;
+  permissions: string[];
+  asks: string[];
+  types: string[];
+  /** Why it can't be added to this site, if it can't. */
+  problem: string | null;
+}
+
 interface FoundUpdate extends PluginUpdate {
   active: PluginVersion;
+  source: PluginSource | undefined;
   theirs: Record<string, string>;
   merged: Record<string, string>;
 }
@@ -81,6 +97,7 @@ export class SitePlugins {
   private readonly folders: Map<string, LoadedPlugin>;
   private readonly log: Logger;
   private readonly shelf: readonly ShelfEntry[];
+  private readonly npm: typeof fetch | null;
 
   constructor(options: {
     broker: Broker;
@@ -89,12 +106,15 @@ export class SitePlugins {
     folders: readonly LoadedPlugin[];
     log: Logger;
     shelf?: readonly ShelfEntry[];
+    /** How to reach npm. Without it, plugins from npm aren't offered. */
+    npm?: typeof fetch;
   }) {
     this.broker = options.broker;
     this.host = options.host;
     this.folders = new Map(options.folders.map((p) => [p.info.name, p]));
     this.log = options.log;
     this.shelf = options.shelf ?? [];
+    this.npm = options.npm ?? null;
     this.broker.onPluginVersionChange((name, version) =>
       this.switchTo(name, version?.files ?? null, version?.id),
     );
@@ -155,14 +175,8 @@ export class SitePlugins {
     this.broker.mayChangePlugins(p, "add a plugin");
     const files = readPluginSources(entry.folder);
     const { info } = await loadPluginFiles(files, name);
-    const taken = Object.keys(info.types).find(
-      (t) => this.broker.types[t] && !this.broker.isPrivateType(t),
-    );
-    if (taken)
-      throw new ContentFlurryError("CF-PLG006", {
-        name: entry.label,
-        reason: `your site already has a content type called “${taken}”`,
-      });
+    const problem = await this.typeProblem(name, info, null);
+    if (problem) throw new ContentFlurryError("CF-PLG006", { name: entry.label, reason: problem });
     const { id } = this.broker.proposePlugin(p, name, files, `Added ${entry.label}`, {
       base: { theme: name, files },
     });
@@ -172,6 +186,157 @@ export class SitePlugins {
       name,
       info.permissions.filter((x) => shown.includes(x)),
     );
+  }
+
+  /**
+   * Why a plugin can't have the content types it wants, or null when it can. What another plugin
+   * stored, even one that was removed long ago, must never be handed to one that picks its name.
+   */
+  private async typeProblem(
+    name: string,
+    info: LoadedPlugin["info"],
+    source: PluginSource | null,
+  ): Promise<string | null> {
+    let own: string[] = [];
+    if (this.host.has(name)) own = Object.keys(this.host.status(name).plugin.info.types);
+    else {
+      const before = this.broker.removedPluginVersions().find((v) => v.name === name);
+      if (before && before.source?.package !== source?.package)
+        return `your site had another plugin called “${name}”, and what that one kept isn't for this one`;
+      if (before) {
+        try {
+          own = Object.keys((await loadPluginFiles(before.files, name)).info.types);
+        } catch {
+          // It can't say what was its own, so nothing is.
+        }
+      }
+    }
+    for (const type of Object.keys(info.types)) {
+      if (own.includes(type)) continue;
+      if (this.broker.types[type]) return `your site already has a content type called “${type}”`;
+      if (this.broker.holdsAny(type)) return `your site still holds “${type}” from another plugin`;
+    }
+    return null;
+  }
+
+  /** Whether this site can get plugins from npm. */
+  get offersNpm(): boolean {
+    return this.npm !== null;
+  }
+
+  /** Ask npm for a plugin by its package's name, and keep the answer. Returns the package. */
+  async look(p: Principal, typed: string): Promise<string> {
+    this.broker.mayLookForPlugins(p);
+    const name = packageFrom(typed);
+    await this.fetch(name);
+    return name;
+  }
+
+  private async fetch(name: string): Promise<void> {
+    if (!this.npm) throw new ContentFlurryError("CF-PLG005", { name });
+    const found = await fetchPlugin(name, this.npm);
+    await this.load(found);
+    this.broker.keepNpmPlugin(found);
+  }
+
+  /** Load what npm had, with the same limits as anything proposed, and words for someone who didn't write it. */
+  private async load(found: NpmPlugin): Promise<LoadedPlugin> {
+    const cant = (reason: string) =>
+      new ContentFlurryError("CF-PLG012", { name: found.package, reason });
+    if (tooLarge(found.files)) throw cant("it's too large for a plugin");
+    let plugin: LoadedPlugin;
+    try {
+      plugin = await loadPluginFiles(found.files, found.package);
+    } catch (err) {
+      if (!isContentFlurryError(err)) throw err;
+      throw cant(`it doesn't load. ${err.message.replace(/\.$/, "")}`);
+    }
+    if (plugin.info.version !== found.version)
+      throw cant(
+        `npm calls it version ${found.version}, but the plugin says it's ${plugin.info.version}`,
+      );
+    return plugin;
+  }
+
+  /** A plugin someone looked up, with what it may do here. Null when nobody did, or a while ago. */
+  async npmOffer(p: Principal, name: string): Promise<NpmOffer | null> {
+    this.broker.mayLookForPlugins(p);
+    const found = this.npm ? this.broker.npmPlugin(name) : null;
+    if (!found) return null;
+    const { info } = await this.load(found);
+    const source = { package: found.package, version: found.version };
+    const { files: _, ...rest } = found;
+    return {
+      ...rest,
+      name: info.name,
+      description: info.description,
+      permissions: info.permissions,
+      asks: info.permissions.map(describePermission),
+      types: Object.keys(info.types),
+      problem: this.host.has(info.name)
+        ? `your site already has a plugin called “${info.name}”`
+        : this.shelf.some((e) => e.id === info.name)
+          ? `“${info.name}” is the name of a plugin that comes with ContentFlurry`
+          : await this.typeProblem(info.name, info, source),
+    };
+  }
+
+  /** Add the plugin that was shown, with the permissions that were shown. Returns its name. */
+  async addFromNpm(
+    p: Principal,
+    name: string,
+    version: string,
+    shown: readonly string[],
+  ): Promise<string> {
+    const offer = await this.npmOffer(p, name);
+    const found = this.broker.npmPlugin(name);
+    if (!offer || !found || found.version !== version)
+      throw new ContentFlurryError("CF-PLG013", { name });
+    if (offer.problem)
+      throw new ContentFlurryError("CF-PLG006", { name: offer.name, reason: offer.problem });
+    this.broker.mayChangePlugins(p, "add a plugin");
+    const { id } = this.broker.proposePlugin(
+      p,
+      offer.name,
+      found.files,
+      `Added ${offer.name} ${version} from npm (${name})`,
+      { base: { theme: offer.name, files: found.files }, source: { package: name, version } },
+    );
+    await this.broker.usePluginVersion(p, offer.name, id);
+    this.broker.approvePlugin(
+      p,
+      offer.name,
+      offer.permissions.filter((x) => shown.includes(x)),
+    );
+    return offer.name;
+  }
+
+  /** The npm package a plugin in use came from. */
+  npmSource(name: string): PluginSource | null {
+    return this.broker.activePluginVersions().find((v) => v.name === name)?.source ?? null;
+  }
+
+  /** Ask npm for a newer version of one plugin now. */
+  async checkNpm(p: Principal, name: string): Promise<void> {
+    this.broker.mayLookForPlugins(p);
+    const source = this.npmSource(name);
+    if (source) await this.fetch(source.package);
+  }
+
+  /** The same for every plugin from npm, for the daily look the owner turned on (D-098). */
+  async checkAllNpm(): Promise<void> {
+    if (!this.npm) return;
+    for (const { source } of this.broker.activePluginVersions()) {
+      if (!source) continue;
+      try {
+        await this.fetch(source.package);
+      } catch (err) {
+        this.log.warn("Couldn't check a plugin for a new version", {
+          package: source.package,
+          ...errorFields(err),
+        });
+      }
+    }
   }
 
   /** Take a plugin off the site. Its data and versions stay. */
@@ -184,36 +349,59 @@ export class SitePlugins {
   update(p: Principal, name: string): PluginUpdate | null {
     const found = this.findUpdate(p, name);
     if (!found) return null;
-    const { active: _, theirs: __, merged: ___, ...update } = found;
+    const { active: _, theirs: __, merged: ___, source: ____, ...update } = found;
     return update;
   }
 
   private findUpdate(p: Principal, name: string): FoundUpdate | null {
     this.broker.pluginVersions(p);
-    const entry = this.shelf.find((e) => e.id === name);
     const active = this.broker.activePluginVersions().find((v) => v.name === name);
-    if (!entry || !active?.base) return null;
+    if (!active?.base) return null;
+    const next = this.newest(name, active.source);
+    if (!next) return null;
     const old = active.base.files;
-    const theirs = readPluginSources(entry.folder);
+    const theirs = next.files;
     if (sameFiles(old, theirs) || sameFiles(active.files, theirs)) return null;
-    const [from, to] = [versionIn(old), versionIn(theirs)];
+    const from = active.source?.version ?? versionIn(old);
+    const to = next.source?.version ?? versionIn(theirs);
     // An older ContentFlurry brings an older plugin; that's not an update.
     if (olderVersion(to, from)) return null;
     const { merged, clashes } = combine(old, active.files, theirs);
-    const { releases } = parseThemeReleases(
-      readFileSync(join(entry.folder, "package.json"), "utf8"),
-    );
     return {
       name,
-      label: entry.label,
+      label: next.label,
       from,
       to,
-      releases: releases.filter((r) => olderVersion(from, r.version)),
+      releases: next.releases.filter((r) => olderVersion(from, r.version)),
       changed: !sameFiles(active.files, old),
       clash: clashes.length > 0,
       active,
+      source: next.source,
       theirs,
       merged,
+    };
+  }
+
+  /** The newest version of a plugin in use that this site has seen, from npm or from ContentFlurry. */
+  private newest(name: string, source: PluginSource | null) {
+    if (source) {
+      const found = this.broker.npmPlugin(source.package);
+      if (!found) return null;
+      return {
+        label: name,
+        files: found.files,
+        releases: found.about.releases as ThemeRelease[],
+        source: { package: found.package, version: found.version },
+      };
+    }
+    const entry = this.shelf.find((e) => e.id === name);
+    if (!entry) return null;
+    return {
+      label: entry.label,
+      files: readPluginSources(entry.folder),
+      releases: parseThemeReleases(readFileSync(join(entry.folder, "package.json"), "utf8"))
+        .releases,
+      source: undefined,
     };
   }
 
@@ -224,7 +412,13 @@ export class SitePlugins {
       throw new ContentFlurryError("CF-PLG007", { name: this.entry(name)?.label ?? name });
     if (!plain && found.clash) throw new ContentFlurryError("CF-PLG008", { name: found.label });
     const files = plain ? found.theirs : found.merged;
-    return { found, files, loaded: await loadPluginFiles(files, name) };
+    const loaded = await loadPluginFiles(files, name);
+    const problem =
+      loaded.info.name === name
+        ? await this.typeProblem(name, loaded.info, found.source ?? null)
+        : `it's called “${loaded.info.name}” now`;
+    if (problem) throw new ContentFlurryError("CF-PLG012", { name: found.label, reason: problem });
+    return { found, files, loaded };
   }
 
   /** Permissions an update asks for that the owner hasn't approved, with each in plain words. */
@@ -250,16 +444,24 @@ export class SitePlugins {
     name: string,
     plain: boolean,
     shown: readonly string[],
+    version?: string,
   ): Promise<void> {
     this.broker.mayChangePlugins(p, "update a plugin");
     const { found, files, loaded } = await this.updated(p, name, plain);
+    // npm may have had a newer one since the page was opened.
+    if (version !== undefined && version !== (found.to ?? ""))
+      throw new ContentFlurryError("CF-PLG013", { name: found.label });
     const kept = found.changed ? `, ${plain ? "without" : "with"} Claude's changes` : "";
     const { id } = this.broker.proposePlugin(
       p,
       name,
       files,
       `Updated ${found.label}${found.to ? ` to ${found.to}` : ""}${kept}`,
-      { base: { theme: name, files: found.theirs }, replaces: found.active.id },
+      {
+        base: { theme: name, files: found.theirs },
+        replaces: found.active.id,
+        source: found.source,
+      },
     );
     const { status, approved } = this.broker.pluginState(name);
     await this.broker.usePluginVersion(p, name, id);
@@ -326,14 +528,8 @@ export class SitePlugins {
       if (text === null) delete files[path];
       else files[path] = text;
     }
-    const bytes = Object.values(files).reduce((n, t) => n + Buffer.byteLength(t), 0);
-    const count = Object.keys(files).length;
-    if (count > limits.files || bytes > limits.bytes) {
-      throw new ContentFlurryError("CF-PLG004", {
-        detail: `${count} files, ${bytes} bytes`,
-        ...limits,
-      });
-    }
+    const large = tooLarge(files);
+    if (large) throw new ContentFlurryError("CF-PLG004", { detail: large, ...limits });
     const loaded = await loadPluginFiles(files, `${name} (proposed)`);
     if (loaded.info.name !== name) {
       throw new ContentFlurryError("CF-PLG001", {
@@ -341,8 +537,10 @@ export class SitePlugins {
         reason: `its manifest is named "${loaded.info.name}"`,
       });
     }
+    const live = this.broker.activePluginVersions().find((v) => v.name === name);
     const { id } = this.broker.proposePlugin(p, name, files, note, {
-      base: this.broker.activePluginVersions().find((v) => v.name === name)?.base ?? undefined,
+      base: live?.base ?? undefined,
+      source: live?.source ?? undefined,
     });
     return { id, permissions: loaded.info.permissions };
   }
@@ -367,6 +565,13 @@ export class SitePlugins {
       });
     }
   }
+}
+
+/** How much a plugin has when that's more than it may, or null. */
+function tooLarge(files: Record<string, string>): string | null {
+  const bytes = Object.values(files).reduce((n, t) => n + Buffer.byteLength(t), 0);
+  const count = Object.keys(files).length;
+  return count > limits.files || bytes > limits.bytes ? `${count} files, ${bytes} bytes` : null;
 }
 
 /** The version a plugin's own source names. */

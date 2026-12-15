@@ -29,7 +29,7 @@ import {
   type OffsiteSettings,
 } from "./offsite.ts";
 import { olderVersion } from "../content/design.ts";
-import type { NewRelease, UpdateCheck } from "./updates.ts";
+import type { NpmPlugin, PluginSource, NewRelease, UpdateCheck } from "./updates.ts";
 import {
   type Delivery,
   type DeliveryEvent,
@@ -3393,22 +3393,60 @@ export class Broker {
     name: string,
     files: Record<string, string>,
     note: string,
-    from: { base?: ThemeBase | undefined; replaces?: string | undefined } = {},
+    from: { base?: ThemeBase | undefined; replaces?: string | undefined; source?: PluginSource | undefined } = {},
   ): PluginVersion {
     this.require(p, "plugin:propose", "propose plugin changes");
     const id = uuidv7();
     const at = this.now();
     this.tx(() => {
       this.db
-        .prepare("INSERT INTO plugin_versions (id, name, files, note, status, created_by, created_at, base, replaces) VALUES (?, ?, ?, ?, 'proposed', ?, ?, ?, ?)")
-        .run(id, name, JSON.stringify(files), note, p.id, at, from.base ? JSON.stringify(from.base) : null, from.replaces ?? null);
+        .prepare("INSERT INTO plugin_versions (id, name, files, note, status, created_by, created_at, base, replaces, source) VALUES (?, ?, ?, ?, 'proposed', ?, ?, ?, ?, ?)")
+        .run(id, name, JSON.stringify(files), note, p.id, at, from.base ? JSON.stringify(from.base) : null, from.replaces ?? null, from.source ? JSON.stringify(from.source) : null);
       this.audit(p, "plugin.propose", `plugin:${name}`, `Proposed a change to plugin ${name}: ${note}`);
     });
-    return { id, name, note, status: "proposed", createdBy: p.id, createdAt: at, files, base: from.base ?? null, replaces: from.replaces ?? null };
+    return { id, name, note, status: "proposed", createdBy: p.id, createdAt: at, files, base: from.base ?? null, replaces: from.replaces ?? null, source: from.source ?? null };
+  }
+
+  /** Refuse now if `p` may not look for plugins on npm. Asking npm is for people, never for Claude. */
+  mayLookForPlugins(p: Principal): void {
+    this.peopleManaging(p, "look for plugins on npm");
+  }
+
+  /** Remember the newest version npm has of a plugin, so what's added later is what was shown. */
+  keepNpmPlugin(found: NpmPlugin): void {
+    // Ones that were only looked at are forgotten after a day.
+    const inUse = new Set(this.activePluginVersions().flatMap((v) => v.source?.package ?? []));
+    const dayAgo = new Date(this.clock().getTime() - 86_400_000).toISOString();
+    const old = this.db.prepare("SELECT package FROM npm_plugins WHERE looked_at < ?").all(dayAgo) as { package: string }[];
+    for (const row of old)
+      if (!inUse.has(row.package)) this.db.prepare("DELETE FROM npm_plugins WHERE package = ?").run(row.package);
+    this.db
+      .prepare("INSERT OR REPLACE INTO npm_plugins (package, version, files, about, looked_at) VALUES (?, ?, ?, ?, ?)")
+      .run(found.package, found.version, JSON.stringify(found.files), JSON.stringify(found.about), this.now());
+  }
+
+  npmPlugin(name: string): (NpmPlugin & { lookedAt: string }) | null {
+    const row = this.db.prepare("SELECT * FROM npm_plugins WHERE package = ?").get(name) as
+      | { package: string; version: string; files: string; about: string; looked_at: string }
+      | undefined;
+    return row
+      ? {
+          package: row.package,
+          version: row.version,
+          files: JSON.parse(row.files) as NpmPlugin["files"],
+          about: JSON.parse(row.about) as NpmPlugin["about"],
+          lookedAt: row.looked_at,
+        }
+      : null;
+  }
+
+  /** Whether anything of a type is stored, even when nothing on the site knows the type any more. */
+  holdsAny(type: string): boolean {
+    return Boolean(this.db.prepare("SELECT 1 FROM documents WHERE type = ? LIMIT 1").get(type));
   }
 
   /** Plugin versions, newest first, without their files. */
-  pluginVersions(p: Principal): Omit<PluginVersion, "files" | "base">[] {
+  pluginVersions(p: Principal): Omit<PluginVersion, "files" | "base" | "source">[] {
     this.require(p, "plugin:propose", "see plugin versions");
     const rows = this.db
       .prepare("SELECT id, name, note, status, created_by, created_at, replaces FROM plugin_versions ORDER BY id DESC LIMIT 200")
@@ -5463,14 +5501,17 @@ function toThemeVersion(r: ThemeRow): ThemeVersion {
 export interface PluginVersion extends ThemeVersion {
   /** The plugin's name, from its manifest. */
   name: string;
+  /** The npm package it came from, also when Claude changed it since. */
+  source: PluginSource | null;
 }
 
 interface PluginVersionRow extends ThemeRow {
   name: string;
+  source: string | null;
 }
 
 function toPluginVersion(r: PluginVersionRow): PluginVersion {
-  return { ...toThemeVersion(r), name: r.name };
+  return { ...toThemeVersion(r), name: r.name, source: r.source ? (JSON.parse(r.source) as PluginSource) : null };
 }
 
 export interface PluginState {

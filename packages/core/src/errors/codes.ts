@@ -310,6 +310,22 @@ export const errorCodes = {
     message: "“{name}” can't be removed here, because it's in your site's own folder.",
     fix: "Turn it off, or take it out of `plugins` in contentflurry.config.ts and restart the site.",
   },
+  "CF-PLG010": {
+    message: "“{name}” isn't the name of an npm package.",
+    fix: "Copy the name from the plugin's page on npm, such as contentflurry-plugin-guestbook.",
+  },
+  "CF-PLG011": {
+    message: "npm couldn't give us “{name}”: {reason}.",
+    fix: "Check the name, and that your server can open registry.npmjs.org, then try again. Nothing was added.",
+  },
+  "CF-PLG012": {
+    message: "“{name}” can't be used from npm: {reason}.",
+    fix: "Tell the people who make it, or choose another plugin. Nothing on your site changed.",
+  },
+  "CF-PLG013": {
+    message: "“{name}” isn't the version you were looking at any more.",
+    fix: "Open it again to see what the newest version does, then decide. Nothing on your site changed.",
+  },
   "CF-THM001": {
     message: "“{path}” can't be part of a theme.",
     fix: "Use .tsx, .ts, .jsx or .js files in the theme folder or its subfolders, plus one styles.css and one theme.json.",

@@ -235,6 +235,8 @@ export async function createSite(
     folders: loaded,
     log,
     shelf: builtInPlugins.map((b) => ({ ...b, folder: themeDir(siteDir, b.pkg) })),
+    // Only where ContentFlurry itself comes from npm: not on the demo or in a static copy.
+    ...(options.version ? { npm: options.askNpm ?? fetch } : {}),
   });
   await pluginVersions.start();
   const themes = new SiteThemes({
@@ -321,6 +323,7 @@ export async function createSite(
         version: options.version,
         log,
         ...(options.askNpm ? { fetch: options.askNpm } : {}),
+        also: () => pluginVersions.checkAllNpm(),
       })
     : undefined;
   const siteUrl = () => (publicUrl ?? `http://localhost:${env.port}`).replace(/\/+$/, "");

@@ -45,6 +45,8 @@ One permission system covers people, Claude, plugins and the keys you give other
 
 Your site contacts other addresses only when you ask it to: the WordPress importer, any [webhooks](/guides/webhooks) you add, your mail server once you [set up email](/guides/email), and your own storage once you [send backups off the server](/guides/backups). All of them reach public addresses only. The importer checks the address, and every redirect, against private and local network ranges before each request. Webhooks, email and backup storage check it as the connection is made. Webhooks and backup storage don't follow redirects.
 
+Your site also asks npm for a [plugin](/guides/plugins) you look up there, and for new versions once you turn that on. It only ever asks registry.npmjs.org, doesn't follow redirects, and compares what arrives with npm's checksum. Nothing in a package runs while it's fetched.
+
 Webhook messages are signed, go only over https, and say what happened and to which item, never what you wrote or who did it.
 
 Email always goes over an encrypted connection, or not at all. The mail password is locked with your site's secret, so a copy of the database or a backup doesn't reveal it, and it's never sent to a server other than the one it was typed for.

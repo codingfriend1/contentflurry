@@ -478,4 +478,16 @@ export const migrations: readonly string[] = [
   "ALTER TABLE plugin_versions ADD COLUMN base TEXT; ALTER TABLE plugin_versions ADD COLUMN replaces TEXT;",
   // What the owner chose for each plugin's settings (D-103). Its own table, so it outlasts removing one.
   "CREATE TABLE plugin_settings (name TEXT PRIMARY KEY, settings TEXT NOT NULL, updated_at TEXT NOT NULL);",
+  // Plugins from npm (D-105). `source` is the package and version a plugin version came from. The
+  // table holds what npm last had of each package someone looked at, so what's added is what was shown.
+  `
+  ALTER TABLE plugin_versions ADD COLUMN source TEXT;
+  CREATE TABLE npm_plugins (
+    package TEXT PRIMARY KEY,
+    version TEXT NOT NULL,
+    files TEXT NOT NULL,
+    about TEXT NOT NULL,
+    looked_at TEXT NOT NULL
+  );
+  `,
 ];

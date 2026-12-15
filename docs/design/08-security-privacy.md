@@ -57,7 +57,7 @@
 
 ## Outbound requests (SSRF)
 
-- Only plugins with `net:<host>` and core features (webhooks, embeds, update checks if enabled) make outbound requests.
+- Only plugins with `net:<host>` and core features (webhooks, embeds, update checks if enabled, and looking up a plugin on npm when someone who manages the site asks) make outbound requests.
 - Requests resolve DNS, then refuse private, loopback, link-local and metadata addresses (IPv4 and IPv6), and re-check after redirects. HTTPS only by default.
 - Webhook destinations are entered by someone who manages the site and checked as the connection is made. Redirects aren't followed (D-084).
 - The mail server is checked the same way, and must use TLS (D-085).

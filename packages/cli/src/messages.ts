@@ -33,6 +33,7 @@ Commands:
   pluginMade: `Made {folder} with a working example:
   plugin.ts       the plugin
   plugin.test.ts  a test for it
+  package.json    for sharing it on npm, if you want to
 {added}
 
 Next:
@@ -54,6 +55,8 @@ Guide: https://contentflurry.com/guides/build-a-plugin`,
   pluginLoads: "{name} {version} loads. It asks to: {asks}",
   pluginAsksNothing: "nothing beyond its own data",
   pluginNoTests: "  It has no test. Put one in {folder}/plugin.test.ts",
+  pluginVersionsDiffer:
+    "{folder}/package.json says version {published}, but plugin.ts says {version}. Give both the same version, or sites can't add it from npm.",
   pluginNone: "Your site has no plugin folders. Make one with: contentflurry new plugin <name>",
   pluginTestsFailed: "Something above needs fixing.",
   pluginTestsPassed: "Every plugin loads and its tests pass.",

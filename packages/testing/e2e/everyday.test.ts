@@ -2,7 +2,7 @@ import { fileURLToPath } from "node:url";
 import { createLoginLink } from "@contentflurry/admin";
 import type { Page } from "playwright-core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { type BrowserSite, browserSite, fill } from "./browser-site.ts";
+import { type BrowserSite, browserSite, fill, npmPlugin } from "./browser-site.ts";
 
 // What people do every day, done the way they do it: in Chrome, by what they can see and press.
 let s: BrowserSite;
@@ -184,6 +184,18 @@ describe("plugins", () => {
     await page.getByRole("button", { name: "Add and turn on" }).click();
     await page.getByRole("heading", { name: "Newsletter signup is on" }).waitFor();
     expect((await visit("/")).text).toContain("cf-newsletter");
+
+    await page.getByLabel("Name on npm").fill("contentflurry-plugin-nothing");
+    await page.getByRole("button", { name: "Look it up" }).click();
+    await page.getByText("its answer wasn't about that package").waitFor();
+    await shot("npm-problem");
+    expect(await page.getByLabel("Name on npm").inputValue()).toBe("contentflurry-plugin-nothing");
+    await page.goto(`/admin/plugins/npm/look?package=${npmPlugin}`);
+    await shot("npm-look");
+    await page.getByRole("button", { name: "Add and turn on" }).click();
+    await page.getByRole("heading", { name: /opening.hours is on/i }).waitFor();
+    await shot("npm-added");
+    expect((await visit("/")).text).toContain("Open every day from 9 to 5");
 
     await page.getByRole("link", { name: "Contact form settings" }).click();
     await page.getByLabel("Heading", { exact: true }).fill("Ask us anything");

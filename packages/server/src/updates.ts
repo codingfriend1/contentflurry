@@ -50,6 +50,8 @@ export function startUpdates(options: {
   version: string;
   log: Logger;
   fetch?: typeof fetch;
+  /** What else to look up at the same time: the plugins that came from npm. */
+  also?: () => Promise<void>;
 }): Updates {
   const { broker, version, log } = options;
   const ask = options.fetch ?? fetch;
@@ -73,9 +75,11 @@ export function startUpdates(options: {
     }
   };
   const check = () => {
-    looking ??= look().finally(() => {
-      looking = null;
-    });
+    looking ??= look()
+      .then(() => (stopped ? undefined : options.also?.()))
+      .finally(() => {
+        looking = null;
+      });
     return looking;
   };
   const ifDue = () => {
