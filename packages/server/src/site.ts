@@ -264,6 +264,13 @@ export async function createSite(
   };
   const app = new Hono();
   logRequests(app, log);
+  // Where a temporary redirect goes can depend on who asks, such as from /account to signing in. Some
+  // hosts keep one that doesn't say otherwise and give it to the next visitor, signed in or not.
+  app.use("*", async (c, next) => {
+    await next();
+    if ([302, 303, 307].includes(c.res.status) && !c.res.headers.has("Cache-Control"))
+      c.header("Cache-Control", "no-store");
+  });
   const showErrors = Boolean(options.showErrors) && !env.publicUrl?.startsWith("https:");
   // Members sign in only where the site can send them codes (see memberPages).
   const hasMembers = () => Boolean(mail && broker.members.settings());
