@@ -794,6 +794,7 @@ button.quiet:hover { color:var(--danger); border-color:transparent; background:v
 .setup-step ol li { margin:.4rem 0; padding-left:.2rem; }
 .setup-step .copy-row { margin:.6rem 0; align-items:start; }
 .setup-step .copy-row textarea { flex:1; min-width:0; font-size:.8rem; }
+.step-lost { display:block; font-size:.88rem; }
 .setup-step .field { margin-top:1.1rem; }
 .setup-step .field p { margin:.35rem 0 0; font-size:.9rem; }
 .setup-step .field.wrong input[aria-invalid="true"] { border-color:var(--danger); }
