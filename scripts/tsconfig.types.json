@@ -1,0 +1,18 @@
+{
+  // The types scripts/build-npm.ts puts in the npm package, for code editors.
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "declaration": true,
+    "emitDeclarationOnly": true,
+    "rootDir": "../packages"
+  },
+  "include": [
+    "../packages/cli/src/testing.ts",
+    "../packages/plugins/src/testing.ts",
+    "../packages/plugin-sdk/src",
+    "../packages/schema/src",
+    "../packages/theme-sdk/src",
+    "../packages/*/src/**/*.d.ts"
+  ]
+}

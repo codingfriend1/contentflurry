@@ -1,0 +1,26 @@
+{
+  // What a site's own tsconfig.json extends, so a code editor knows ContentFlurry. Plugins and
+  // themes run in a sandbox with no browser and no Node.js, so neither is listed here.
+  "compilerOptions": {
+    "target": "es2023",
+    "lib": ["es2023"],
+    "types": [],
+    "module": "preserve",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
+    "strict": true,
+    "skipLibCheck": true,
+    "jsx": "react-jsx",
+    "jsxImportSource": "preact",
+    "paths": {
+      "@contentflurry/plugin-sdk": ["./types/plugin-sdk/src/index.d.ts"],
+      "@contentflurry/theme-sdk": ["./types/theme-sdk/src/index.d.ts"],
+      "@contentflurry/schema": ["./types/schema/src/index.d.ts"],
+      "@contentflurry/plugins": ["./types/plugins/src/testing.d.ts"],
+      "contentflurry/testing": ["./types/cli/src/testing.d.ts"],
+      "preact": ["./node_modules/preact/src/index.d.ts", "../preact/src/index.d.ts"],
+      "preact/*": ["./node_modules/preact/*/src/index.d.ts", "../preact/*/src/index.d.ts"]
+    }
+  }
+}

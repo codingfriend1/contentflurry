@@ -1,9 +1,11 @@
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createLogger, readEnv } from "@contentflurry/core";
 import { createSite, type PluginChange } from "@contentflurry/server";
 import { describe, expect, it, vi } from "vitest";
+// @ts-expect-error: the installer is plain JavaScript
+import { siteFiles } from "../../create-contentflurry/index.js";
 import { main } from "../src/index.ts";
 import { withPlugin } from "../src/plugin.ts";
 
@@ -12,6 +14,9 @@ const owner = { id: "user:owner", kind: "user", name: "Owner", role: "owner" } a
 function siteDir(): string {
   const dir = mkdtempSync(join(tmpdir(), "cf-new-plugin-"));
   writeFileSync(join(dir, "package.json"), '{ "type": "module" }');
+  // Vitest reads the tsconfig.json a plugin comes with, which extends one in the installed package.
+  mkdirSync(join(dir, "node_modules/contentflurry"), { recursive: true });
+  writeFileSync(join(dir, "node_modules/contentflurry/tsconfig.json"), "{}");
   writeFileSync(
     join(dir, "contentflurry.config.ts"),
     `export default {
@@ -44,6 +49,10 @@ describe("contentflurry new plugin", () => {
     expect(tested.output).toContain("guest-book 1.0.0 loads");
     expect(tested.output).toContain("keeps a note and says thank you");
     expect(tested.code).toBe(0);
+
+    expect(readFileSync(join(dir, "tsconfig.json"), "utf8")).toBe(
+      siteFiles("any")["tsconfig.json"],
+    );
 
     const again = await run("new", "plugin", "guest-book", dir);
     expect(again).toMatchObject({ code: 1, output: expect.stringContaining("already exists") });

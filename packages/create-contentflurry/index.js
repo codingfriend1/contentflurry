@@ -60,6 +60,12 @@ export default {
   types: {},
 };
 `,
+    // So a code editor can suggest and check while someone writes a plugin or a theme.
+    "tsconfig.json": `{
+  "extends": "contentflurry/tsconfig.json",
+  "include": ["contentflurry.config.ts", "plugins", "theme"]
+}
+`,
     "server.js": `// For hosts that start a site by running one file. On your own computer, use: npm run dev
 import { main } from "contentflurry";
 

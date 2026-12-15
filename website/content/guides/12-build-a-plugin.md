@@ -22,6 +22,8 @@ From then on, change `plugin.ts` and save. While your site runs with `npx conten
 The plugin in guestbook can't be loaded: Expected ',', got ';' (plugin.ts, line 27: return { message: "Thanks" ;)
 ```
 
+Code editors such as VS Code suggest what you can write and mark mistakes as you type, because of the `tsconfig.json` in your site's folder. `new plugin` makes one if your site doesn't have it yet.
+
 A site that's online doesn't watch its files. Restart it after you change a plugin there.
 
 ## A small plugin
@@ -109,12 +111,10 @@ npx contentflurry plugin test
 
 This loads each of your plugins the way a site does, says what it asks to do, and runs its tests. To test just one, add its name: `npx contentflurry plugin test guestbook`.
 
-A test file sits next to `plugin.ts` and ends in `.test.ts`. It uses Node.js's own test tools and `testPlugin`, which runs the plugin in the real sandbox on a small site in memory. Nothing is saved or sent.
+A test file sits next to `plugin.ts` and ends in `.test.ts`. `test` and `assert` are Node.js's own test tools, and `testPlugin` runs the plugin in the real sandbox on a small site in memory. Nothing is saved or sent.
 
 ```ts
-import assert from "node:assert/strict";
-import { test } from "node:test";
-import { testPlugin } from "contentflurry/testing";
+import { assert, test, testPlugin } from "contentflurry/testing";
 
 test("keeps a message", async () => {
   const plugin = await testPlugin(import.meta.dirname);
