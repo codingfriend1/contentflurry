@@ -7,9 +7,10 @@ import {
 } from "@contentflurry/theme-sdk";
 import { type Counts, mainCategory, pictureOf } from "./data.ts";
 
-export function Meta({ post }: { post: DocData }) {
+export function Meta({ post, by }: { post: DocData; by?: string | undefined }) {
   return (
     <p class="meta">
+      {by ? <span class="byline">By {by} · </span> : null}
       {post.data.publishedAt ? (
         <time datetime={String(post.data.publishedAt)}>{formatDate(post.data.publishedAt)}</time>
       ) : null}

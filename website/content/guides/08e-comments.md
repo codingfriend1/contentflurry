@@ -32,7 +32,7 @@ When something is waiting, Home says so and you get an email. It's one email whe
 Under **Content → Comments** you can:
 
 - **Approve** a comment. After someone's first one, what they write shows at once, except a comment with a web address in it.
-- **Reply** to one. Yours has a "Site team" badge. Type a name, or leave it empty to answer as your site. Replying to a waiting comment approves it too.
+- **Reply** to one. It shows your [public name](/guides/people-and-sign-in#the-name-visitors-see), or your site's name until you choose one. A badge says "Author" if you wrote the page, "Editor" if you're an editor, and "Site team" for everyone else. Readers can't get a badge, so nobody can pass for you by typing your name. Replying to a waiting comment approves it too.
 - **Remove** one. It's kept under **Removed** for 30 days, and you can put it back. If others answered it, their answers stay under "This comment was removed."
 
 Whoever can publish a page looks after its comments: authors on their own posts, editors on all of them. They don't see anyone's email address.

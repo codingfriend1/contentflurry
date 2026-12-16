@@ -77,6 +77,7 @@ time, .meta, .filed { color: var(--cf-color-muted); font: .9rem/1.5 var(--cf-fon
 .article-head { display: flex; flex-direction: column-reverse; }
 .article-head .meta { display: flex; flex-wrap: wrap; gap: 0 .9rem; margin: 0 0 .5rem; }
 .cover { display: block; width: calc(100% + var(--margin)); max-width: none; height: auto; margin-block: 0 2rem; margin-inline-start: calc(-1 * var(--margin)); border-radius: 6px; }
+.byline { overflow-wrap: anywhere; }
 .filed { margin-top: 2.5rem; padding-top: 1rem; border-top: 1px solid var(--cf-color-border); }
 .rich-text { overflow-wrap: break-word; }
 

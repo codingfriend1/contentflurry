@@ -24,7 +24,7 @@ export function endKeys(db: DatabaseSync, ids: readonly string[], now: string): 
 
 /** Remove everything that says who someone was, leaving `placeholder` where their name stood. */
 export function scrubPerson(db: DatabaseSync, id: string, placeholder: string, now: string): void {
-  db.prepare("UPDATE principals SET name = ?, grants = '[]', removed_at = COALESCE(removed_at, ?) WHERE id = ?").run(
+  db.prepare("UPDATE principals SET name = ?, public_name = NULL, grants = '[]', removed_at = COALESCE(removed_at, ?) WHERE id = ?").run(
     placeholder,
     now,
     id,

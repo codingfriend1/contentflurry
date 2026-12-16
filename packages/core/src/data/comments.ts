@@ -33,6 +33,9 @@ export interface CommentSettings {
 
 export type CommentStatus = "waiting" | "shown" | "removed";
 
+/** `team` is for everyone else who runs the site: that an account is the owner's is nobody's business. */
+export type StaffRole = "author" | "editor" | "team";
+
 /** A comment as visitors see it. */
 export interface ShownComment {
   id: string;
@@ -42,6 +45,8 @@ export interface ShownComment {
   at: string;
   /** From someone who runs the site. */
   staff: boolean;
+  /** What they are to this page, for a badge no reader can have. Null for readers. */
+  role: StaffRole | null;
   /** Gone, and only here because others answered it. It has no name and no text. */
   removed: boolean;
 }
@@ -62,6 +67,7 @@ export interface CommentForReview {
   text: string;
   at: string;
   staff: boolean;
+  role: StaffRole | null;
   status: CommentStatus;
   /** The page it's on. `path` is null while that isn't live. */
   on: { id: string; title: string; path: string | null };
@@ -104,6 +110,9 @@ export interface CommentHost {
   publishes(p: Principal, page: { type: string; created_by: string; agent_id: string | null }): boolean;
   /** Whether `p` looks after members, and so can know whose a comment is. */
   seesMembers(p: Principal): boolean;
+  /** The name someone who runs the site shows on it, or "". */
+  publicName(principalId: string): string;
+  roleOn(p: Principal, documentId: string): StaffRole;
   /** The types with pages of their own. */
   pageTypes(): string[];
   titleOf(documentId: string): string;
@@ -121,6 +130,7 @@ interface Row {
   member_id: string | null;
   principal_id: string | null;
   staff: number;
+  staff_role: StaffRole | null;
   name: string;
   body: string;
   status: CommentStatus;
@@ -135,6 +145,9 @@ const hasAddress = (text: string) => /https?:\/\/|\bwww\.|\b[a-z0-9-]{2,63}\.(co
 // Two that join letters and emoji stay.
 const unseen = /(?![\n\u200c\u200d])[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu;
 const clean = (text: string) => text.replace(/\r\n?/g, "\n").replace(/\t/g, " ").replace(unseen, "");
+
+/** A name on one line, without characters that can't be seen. */
+export const plainName = (raw: string): string => clean(raw).replace(/\s+/g, " ").trim();
 
 /** The text of a comment, tidied, or why it can't be one. */
 function textOf(raw: string): string {
@@ -152,7 +165,7 @@ function textOf(raw: string): string {
 }
 
 function nameOf(raw: string): string {
-  const name = clean(raw).replace(/\s+/g, " ").trim();
+  const name = plainName(raw);
   if (name.length > commentNameLength) throw stop(`the name is too long. The most is ${commentNameLength} characters`);
   // Everyone would see it, and it's easily typed into the wrong box.
   if (/\S@\S/.test(name)) throw stop("the name looks like an email address, and everyone would see it. Type a name, or leave it empty");
@@ -230,17 +243,17 @@ export class Comments {
         .all(documentId, mostShown) as unknown as Row[]
     ).reverse();
     const threads = new Map<string, PageComments["threads"][number]>();
-    for (const row of rows) if (!row.parent_id) threads.set(row.id, { ...shown(row), replies: [] });
+    for (const row of rows) if (!row.parent_id) threads.set(row.id, { ...this.shown(row), replies: [] });
     for (const row of rows) {
       if (!row.parent_id) continue;
       let thread = threads.get(row.parent_id);
       if (!thread) {
         // What it answers is gone, or too old to be listed. A line stands in for it, so this still makes sense.
         const parent = this.find(row.parent_id);
-        thread = { ...(parent?.status === "shown" ? shown(parent) : gone(row.parent_id, parent?.at ?? row.at)), replies: [] };
+        thread = { ...(parent?.status === "shown" ? this.shown(parent) : gone(row.parent_id, parent?.at ?? row.at)), replies: [] };
         threads.set(row.parent_id, thread);
       }
-      thread.replies.push(shown(row));
+      thread.replies.push(this.shown(row));
     }
     return {
       count: rows.length,
@@ -253,7 +266,7 @@ export class Comments {
   writing(documentId: string, to?: string): { title: string; path: string; membersOnly: boolean; to: ShownComment | null } {
     const { page, path } = this.openPage(documentId);
     const answered = to ? this.answered(documentId, to) : null;
-    return { title: this.host.titleOf(documentId), path, membersOnly: page.audience === "members", to: answered ? shown(answered) : null };
+    return { title: this.host.titleOf(documentId), path, membersOnly: page.audience === "members", to: answered ? this.shown(answered) : null };
   }
 
   /** The name a member last used, to fill in for them. */
@@ -400,29 +413,21 @@ export class Comments {
     this.move(p, id, "shown", "put this comment back", "Put a comment back");
   }
 
-  /** Answer as someone who runs the site. A comment still waiting is approved by it. */
-  reply(p: Principal, id: string, input: { name: string; text: string }): string {
+  /** Answer as someone who runs the site, under their public name. A comment still waiting is approved by it. */
+  reply(p: Principal, id: string, input: { text: string }): string {
     const row = this.mine(p, id, "answer this comment");
     if (row.status === "removed") throw stop("this comment was removed. Put it back first");
     const text = textOf(input.text);
-    const name = nameOf(input.name);
     const reply = randomUUID();
     this.host.tx(() => {
       if (row.status === "waiting") this.db.prepare("UPDATE comments SET status = 'shown' WHERE id = ?").run(id);
       this.db
-        .prepare("INSERT INTO comments (id, document_id, parent_id, principal_id, staff, name, body, status, at) VALUES (?, ?, ?, ?, 1, ?, ?, 'shown', ?)")
-        .run(reply, row.document_id, row.parent_id ?? row.id, p.id, name, text, this.host.now());
+        .prepare("INSERT INTO comments (id, document_id, parent_id, principal_id, staff, staff_role, name, body, status, at) VALUES (?, ?, ?, ?, 1, ?, '', ?, 'shown', ?)")
+        .run(reply, row.document_id, row.parent_id ?? row.id, p.id, this.host.roleOn(p, row.document_id), text, this.host.now());
       this.host.audit(p, "comment.reply", row.document_id, "Answered a comment");
     });
     this.host.changed([tagOf(row.document_id)]);
     return reply;
-  }
-
-  /** The name `p` last answered with. */
-  lastStaffName(p: Principal): string {
-    return (
-      (this.db.prepare("SELECT name FROM comments WHERE principal_id = ? ORDER BY at DESC, rowid DESC LIMIT 1").get(p.id) as { name: string } | undefined)?.name ?? ""
-    );
   }
 
   /** Take everything one member wrote off the site, such as after banning a spammer. */
@@ -561,17 +566,27 @@ export class Comments {
     const parent = row.parent_id ? this.find(row.parent_id) : null;
     return {
       id: row.id,
-      name: row.name,
+      name: this.nameOn(row),
       text: row.body,
       at: row.at,
       staff: row.staff === 1,
+      role: roleOf(row),
       status: row.status,
       on: { id: row.document_id, title: this.host.titleOf(row.document_id), path: this.host.pathOf(row.document_id) },
-      to: parent ? { name: parent.name, text: parent.body, staff: parent.staff === 1 } : null,
+      to: parent ? { name: this.nameOn(parent), text: parent.body, staff: parent.staff === 1 } : null,
       memberId: this.host.seesMembers(p) ? row.member_id : null,
       first:
         row.member_id !== null && this.db.prepare("SELECT 1 FROM comments WHERE member_id = ? AND status = 'shown' LIMIT 1").get(row.member_id) === undefined,
     };
+  }
+
+  /** A reader's name is what they typed then. The team's follows their account, so changing it there is enough. */
+  private nameOn(row: Row): string {
+    return row.name || (row.principal_id ? this.host.publicName(row.principal_id) : "");
+  }
+
+  private shown(r: Row): ShownComment {
+    return { id: r.id, name: this.nameOn(r), text: r.body, at: r.at, staff: r.staff === 1, role: roleOf(r), removed: false };
   }
 
   /** Delete comments for good. Answers to them stay; a page shows that what they answer is gone. */
@@ -594,5 +609,5 @@ export class Comments {
   }
 }
 
-const shown = (r: Row): ShownComment => ({ id: r.id, name: r.name, text: r.body, at: r.at, staff: r.staff === 1, removed: false });
-const gone = (id: string, at: string): ShownComment => ({ id, name: "", text: "", at, staff: false, removed: true });
+const roleOf = (r: Row): StaffRole | null => (r.staff ? (r.staff_role ?? "team") : null);
+const gone = (id: string, at: string): ShownComment => ({ id, name: "", text: "", at, staff: false, role: null, removed: true });

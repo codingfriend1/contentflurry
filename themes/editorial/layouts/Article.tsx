@@ -27,7 +27,7 @@ export function Article({ ctx, doc }: LayoutProps) {
           </p>
         ) : null}
         <h1 class="article-title">{String(doc.data.title)}</h1>
-        <Meta post={doc} />
+        <Meta post={doc} by={ctx.author(doc.id)?.name} />
       </header>
       {cover ? (
         <figure class="wrap article-cover">

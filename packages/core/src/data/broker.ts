@@ -68,7 +68,7 @@ import {
   sealPassword,
 } from "./mail.ts";
 import { type MemberHost, Members } from "./members.ts";
-import { type CommentHost, Comments } from "./comments.ts";
+import { type CommentHost, Comments, commentNameLength, plainName } from "./comments.ts";
 import { type ApiKey, endedKeyDays, keyIdPrefix, keyPrefix, maxKeyDays, type NewApiKey } from "./api-keys.ts";
 import { htmlBlocksIn } from "../content/html-blocks.ts";
 import { cleanRule, type NameOf, type OwnRule, ownRuleFixes, ownRuleProblem, ruleSentence, type SavedRule } from "../content/own-rules.ts";
@@ -120,7 +120,7 @@ export interface PersonWork {
 /** Everything the site holds about one person, for them to keep. */
 export interface PersonExport {
   exportedAt: string;
-  account: { id: string; name: string; roles: string[]; groups: string[]; createdAt: string; removedAt: string | null; endsAt: string | null; pausedAt: string | null };
+  account: { id: string; name: string; publicName: string; roles: string[]; groups: string[]; createdAt: string; removedAt: string | null; endsAt: string | null; pausedAt: string | null };
   passkeys: { name: string; createdAt: string; lastUsedAt: string | null }[];
   /** Keys they made for outside tools. */
   keys: { name: string; createdAt: string; expiresAt: string; lastUsedAt: string | null }[];
@@ -624,6 +624,12 @@ export class Broker {
       members: () => this.members,
       publishes: (p, page) => this.holds(p, `content:publish:${page.type}`, page),
       seesMembers: (p) => this.holds(p, "members:manage"),
+      publicName: (id) => this.publicName(id),
+      roleOn: (p, id) => {
+        if (this.bylineOf(id)?.by === p.id) return "author";
+        const roles = this.rolesOf(p.id);
+        return roles.includes("editor") && !roles.includes("owner") && !roles.includes("admin") ? "editor" : "team";
+      },
       pageTypes: () => Object.entries(this.types).flatMap(([type, def]) => (def.route && !this.privateTypes.has(type) ? [type] : [])),
       titleOf: (id) => this.commentedTitle(id),
       pathOf: (id) => this.livePath(id),
@@ -634,6 +640,56 @@ export class Broker {
       },
       changed: (tags) => this.emitTags(tags),
     };
+  }
+
+  // ---------- names visitors see (D-138) ----------
+
+  /** The name someone shows on the site, or "" while they haven't chosen one. Their account's own name is never shown. */
+  publicName(principalId: string): string {
+    return (this.db.prepare("SELECT public_name AS n FROM principals WHERE id = ?").get(principalId) as { n: string | null } | undefined)?.n ?? "";
+  }
+
+  /** Choose your own. Anything goes, also an email address: it's theirs to show. Empty shows none. */
+  setPublicName(p: Principal, raw: string): void {
+    if (p.kind !== "user") throw new ContentFlurryError("CF-AUTH001", { principal: p.name, action: "choose a public name", permission: "a person's account" });
+    const name = plainName(raw);
+    if (name.length > commentNameLength) throw new ContentFlurryError("CF-COM001", { reason: `the name is too long. The most is ${commentNameLength} characters` });
+    if (name === this.publicName(p.id)) return;
+    this.tx(() => {
+      this.db.prepare("UPDATE principals SET public_name = ? WHERE id = ?").run(name || null, p.id);
+      this.audit(p, "person.publicName", p.id, name ? "Changed the name visitors see" : "Took their name off the site");
+    });
+    this.emitTags(["names", "comments"]);
+  }
+
+  /** Who a page says it's by, or null. `data` is the version being looked at. */
+  byline(p: Principal, id: string, data?: Data): string | null {
+    const doc = this.get(p, id);
+    return this.bylineOf(id, data ?? doc.data)?.name || null;
+  }
+
+  /**
+   * The author chosen on the page, or else the public name of whoever made it. An imported page was
+   * made by whoever ran the import, so without a chosen author it says nothing. `by` is the account.
+   */
+  private bylineOf(id: string, data?: Data): { name: string; by: string | null } | null {
+    const row = this.db
+      .prepare("SELECT d.type, d.created_by, v.data FROM documents d LEFT JOIN versions v ON v.id = d.published_version_id WHERE d.id = ?")
+      .get(id) as { type: string; created_by: string; data: string | null } | undefined;
+    if (!row) return null;
+    const own = this.publicName(row.created_by);
+    const field = this.types[row.type]?.fields.author;
+    const chosen = (data ?? (row.data ? (JSON.parse(row.data) as Data) : {})).author;
+    if (field?.kind === "reference" && !field.many && typeof chosen === "string" && chosen) {
+      const person = this.db
+        .prepare("SELECT d.type, v.data FROM documents d JOIN versions v ON v.id = d.published_version_id WHERE d.id = ? AND d.deleted_at IS NULL AND d.audience != 'members'")
+        .get(chosen) as { type: string; data: string } | undefined;
+      const name = person && (JSON.parse(person.data) as Data)[this.titleOf(person.type) ?? "name"];
+      if (typeof name !== "string" || !name) return null;
+      return { name, by: own && own.toLowerCase() === name.toLowerCase() ? row.created_by : null };
+    }
+    if (this.db.prepare("SELECT 1 FROM imports WHERE local_id = ?").get(id)) return null;
+    return { name: own, by: row.created_by };
   }
 
   /** The live title of a page with comments, or of its draft when it isn't live. */
@@ -3458,7 +3514,7 @@ export class Broker {
     );
     const data: PersonExport = {
       exportedAt: this.now(),
-      account: { id: row.id, name: row.name, roles: this.rolesHeldBy(id).map((r) => this.roleLabel(r)), groups: this.groupsOf(id).map((g) => g.name), createdAt: row.created_at, removedAt: row.removed_at, endsAt: row.ends_at, pausedAt: row.paused_at },
+      account: { id: row.id, name: row.name, publicName: this.publicName(id), roles: this.rolesHeldBy(id).map((r) => this.roleLabel(r)), groups: this.groupsOf(id).map((g) => g.name), createdAt: row.created_at, removedAt: row.removed_at, endsAt: row.ends_at, pausedAt: row.paused_at },
       passkeys: all<{ name: string; created_at: string; last_used_at: string | null }>(
         "SELECT name, created_at, last_used_at FROM passkeys WHERE principal_id = ? ORDER BY created_at",
         id,

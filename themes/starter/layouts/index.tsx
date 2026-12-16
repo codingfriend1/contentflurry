@@ -27,6 +27,7 @@ export function Article({ ctx, doc }: LayoutProps) {
     .map((id) => ctx.get(id))
     .filter((c) => c !== null);
   const cover = doc.data.cover ? ctx.media(doc.data.cover) : null;
+  const by = ctx.author(doc.id);
   return (
     <article class="article">
       <header class="article-head">
@@ -35,6 +36,7 @@ export function Article({ ctx, doc }: LayoutProps) {
           {doc.data.publishedAt ? (
             <time datetime={String(doc.data.publishedAt)}>{formatDate(doc.data.publishedAt)}</time>
           ) : null}
+          {by ? <span class="byline">By {by.name}</span> : null}
           <span>{readingTime(doc.data.body)} min read</span>
         </p>
       </header>

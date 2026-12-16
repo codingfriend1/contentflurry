@@ -630,4 +630,9 @@ export const migrations: readonly string[] = [
   CREATE INDEX comments_by ON comments (member_id);
   CREATE TABLE comments_closed (document_id TEXT PRIMARY KEY);
   `,
+  // The name someone who runs the site shows on it, and what they were to the page they answered on (D-138).
+  `
+  ALTER TABLE principals ADD COLUMN public_name TEXT;
+  ALTER TABLE comments ADD COLUMN staff_role TEXT;
+  `,
 ];

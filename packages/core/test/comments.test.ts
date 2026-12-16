@@ -152,6 +152,7 @@ describe("writing a comment", () => {
       "name",
       "removed",
       "replies",
+      "role",
       "staff",
       "text",
     ]);
@@ -222,25 +223,67 @@ describe("looking after comments", () => {
     expect(() => broker.comments.list(claude)).toThrow(code("CF-AUTH001"));
     for (const act of ["approve", "remove", "restore"] as const)
       expect(() => broker.comments[act](claude, id)).toThrow(code("CF-AUTH001"));
-    expect(() => broker.comments.reply(claude, id, { name: "", text: "Hi" })).toThrow(
-      code("CF-AUTH001"),
-    );
+    expect(() => broker.comments.reply(claude, id, { text: "Hi" })).toThrow(code("CF-AUTH001"));
     expect(broker.comments.waitingFor(claude)).toBe(0);
   });
 
   it("answers as the site, which also approves what it answers", () => {
     const { id } = say(join_("a@example.com"), "Is it open on Sunday?");
-    broker.comments.reply(owner, id, { name: "Front desk", text: "It is." });
+    broker.comments.reply(owner, id, { text: "It is." });
     const [thread] = broker.comments.forPage(post)?.threads ?? [];
     expect(thread).toMatchObject({ text: "Is it open on Sunday?", staff: false });
-    expect(thread?.replies).toMatchObject([{ text: "It is.", staff: true, name: "Front desk" }]);
-    expect(broker.comments.lastStaffName(owner)).toBe("Front desk");
+    expect(thread?.replies).toMatchObject([
+      { text: "It is.", staff: true, name: "", role: "author" },
+    ]);
+  });
+
+  it("says who answered: the page's author, an editor, or the team, and never the account's name", () => {
+    const { id } = say(join_("a@example.com"), "Hello?");
+    for (const p of [owner, editor]) broker.comments.reply(p, id, { text: `From ${p.id}` });
+    const answers = () => broker.comments.forPage(post)?.threads[0]?.replies ?? [];
+    expect(answers().map((r) => [r.role, r.name])).toEqual([
+      ["author", ""],
+      ["editor", ""],
+    ]);
+    const theirs = page(author, "By Al");
+    const on = say(join_("b@example.com"), "Nice", { on: theirs });
+    broker.comments.reply(owner, on.id, { text: "Agreed" });
+    expect(broker.comments.forPage(theirs)?.threads[0]?.replies[0]?.role).toBe("team");
+
+    // The public name counts for what's already there, also an address someone wants to show.
+    tags = [];
+    broker.setPublicName(editor, "  ed@example.com\u202e ");
+    expect(answers()[1]).toMatchObject({ name: "ed@example.com", role: "editor" });
+    expect(tags).toEqual(expect.arrayContaining(["names", "comments"]));
+    broker.setPublicName(editor, "");
+    expect(answers()[1]?.name).toBe("");
+    expect(() => broker.setPublicName(claude, "Owner")).toThrow(code("CF-AUTH001"));
+    expect(() => broker.setPublicName(editor, "x".repeat(61))).toThrow("too long");
+  });
+
+  it("names a page after its chosen author, then whoever made it, but not whoever imported it", () => {
+    const theirs = page(author, "By Al");
+    expect(broker.byline(owner, theirs)).toBeNull();
+    broker.setPublicName(author, "Al");
+    expect(broker.byline(owner, theirs)).toBe("Al");
+    const guest = broker.createDraft(owner, "person", { name: "Gia Guest" });
+    const { versionId } = broker.get(author, theirs);
+    broker.updateDraft(author, theirs, { author: guest.id }, { baseVersionId: versionId });
+    broker.publish(author, theirs);
+    // Not before the author's own page is live, and then Al isn't the author any more.
+    expect(broker.byline(owner, theirs)).toBeNull();
+    broker.publish(owner, guest.id);
+    expect(broker.byline(owner, theirs)).toBe("Gia Guest");
+    broker.setPublicName(owner, "Olive");
+    expect(broker.byline(owner, post)).toBe("Olive");
+    broker.recordImport(owner, "wordpress:old.example", "post:1", post);
+    expect(broker.byline(owner, post)).toBeNull();
   });
 
   it("keeps a place for a removed comment that was answered, and puts it back", () => {
     const a = join_("a@example.com");
     const { id } = say(a, "Start", { name: "Sam" });
-    broker.comments.reply(owner, id, { name: "", text: "Answer" });
+    broker.comments.reply(owner, id, { text: "Answer" });
     broker.comments.remove(owner, id);
     expect(texts()).toEqual([["(gone)", "Answer"]]);
     expect(broker.comments.forPage(post)?.threads[0]).toMatchObject({ name: "", text: "" });
@@ -289,7 +332,6 @@ describe("a member's own comments", () => {
       { text: "Another", name: "Ann", page: "Hello" },
     ]);
     broker.comments.reply(owner, broker.comments.list(owner).comments[0]?.id ?? "", {
-      name: "",
       text: "Thanks",
     });
     broker.members.deleteOwn(a);

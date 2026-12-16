@@ -5,7 +5,6 @@ import {
   type ContentFlurryError,
   can,
   commentLength,
-  commentNameLength,
   isContentFlurryError,
   removedCommentDays,
 } from "@contentflurry/core";
@@ -136,7 +135,6 @@ export function commentRoutes(
 
   interface Wrong {
     id: string;
-    name: string;
     text: string;
     error: Html;
   }
@@ -174,7 +172,7 @@ export function commentRoutes(
       const name = nameOf(r);
       const off = wrong?.id === r.id ? wrong : undefined;
       return html`<li id="c-${r.id}" class="comment-row">
-        <p class="comment-who"><strong>${name}</strong>${r.staff ? html` <span class="badge">Site team</span>` : ""}${r.first && r.status === "waiting" ? html` <span class="badge waiting">First comment</span>` : ""}
+        <p class="comment-who"><strong>${name}</strong>${r.role ? html` <span class="badge">${{ author: "Author", editor: "Editor", team: "Site team" }[r.role]}</span>` : ""}${r.first && r.status === "waiting" ? html` <span class="badge waiting">First comment</span>` : ""}
           <span class="muted">${shortDate(r.at)} on ${r.on.path ? html`<a href="${r.on.path}${r.status === "shown" ? `#comment-${r.id}` : ""}">${r.on.title}</a>` : html`${r.on.title} (not live)`}</span></p>
         ${r.to ? html`<p class="comment-to muted">Answering ${nameOf(r.to)}: “${r.to.text.length > 140 ? `${r.to.text.slice(0, 140)}…` : r.to.text}”</p>` : ""}
         <p class="comment-said">${r.text}</p>
@@ -190,7 +188,7 @@ export function commentRoutes(
               ${off?.error ?? ""}
               <form method="post" action="/admin/comments/${r.id}/reply" class="hook-form">${hidden(c)}<input type="hidden" name="show" value="${at.show}" /><input type="hidden" name="on" value="${at.on}" />
                 <label>Your reply <textarea name="text" rows="3" maxlength="${commentLength}" required>${off?.text ?? ""}</textarea></label>
-                <label>Name to show <input name="name" maxlength="${commentNameLength}" autocomplete="off" placeholder="${tools.siteName()}" value="${off?.name ?? comments.lastStaffName(me())}" /></label>
+                <p class="muted">Shows as <strong>${broker.publicName(me().id) || tools.siteName()}</strong>. <a href="/admin/account#public-name">Change the name</a></p>
                 <div class="actions"><button class="primary">${r.status === "waiting" ? "Approve and reply" : "Reply"}</button></div></form></details>`
         }</li>`;
     };
@@ -272,7 +270,7 @@ export function commentRoutes(
           comments.restore(me(), id);
           return done("comment-restored");
         case "reply": {
-          const typed = { name: String(body.name ?? ""), text: String(body.text ?? "") };
+          const typed = { text: String(body.text ?? "") };
           try {
             comments.reply(me(), id, typed);
             return done("comment-replied");

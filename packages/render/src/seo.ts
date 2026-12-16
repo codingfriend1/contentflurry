@@ -54,7 +54,7 @@ export interface PageMeta {
   url: string;
   description: string;
   image?: { url: string; alt: string; width?: number | null; height?: number | null } | null;
-  article?: { publishedAt?: string | null; updatedAt: string } | null;
+  article?: { publishedAt?: string | null; updatedAt: string; author?: string | null } | null;
   /** A title the owner wrote for search engines, in place of the one the theme makes. */
   ownTitle?: string | null;
   icon?: string | null;
@@ -94,6 +94,7 @@ export function headTags(meta: PageMeta): string {
       ...(meta.image ? { image: abs(meta.image.url) } : {}),
       ...(meta.article.publishedAt ? { datePublished: meta.article.publishedAt } : {}),
       dateModified: meta.article.updatedAt,
+      ...(meta.article.author ? { author: { "@type": "Person", name: meta.article.author } } : {}),
       publisher: { "@type": "Organization", name: meta.siteTitle },
     };
     // `<` is escaped so text in the data can't close the script element.
