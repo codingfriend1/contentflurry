@@ -1,0 +1,157 @@
+import { type FieldDef, fieldToZod, type TypeDef } from "@contentflurry/schema";
+import type { DatabaseSync } from "./database.ts";
+
+/**
+ * When someone changes a content type in the site's settings file, what's already saved still has
+ * the old shape. Only the broker calls these (invariant 1). Nothing here throws content away:
+ * what can be moved without losing anything is, and the rest stays and is reported.
+ */
+
+type Data = Record<string, unknown>;
+
+/** Something saved that the type has no place for, or that doesn't fit its field any more. */
+export interface Misfit {
+  type: string;
+  /** Null when the whole type is gone. */
+  field: string | null;
+  problem: "no type" | "no field" | "doesn't fit";
+  /** How many items have it, live or as a draft. */
+  items: number;
+  /** One of them, to look at. */
+  example: string;
+}
+
+const empty = (v: unknown) => v === undefined || v === null;
+
+/** Plain text as formatted text: an empty line starts a new paragraph. */
+const paragraphs = (text: string) => ({
+  type: "doc",
+  content: text
+    .split(/\n\s*\n/)
+    .map((t) => t.trim())
+    .filter(Boolean)
+    .map((t) => ({ type: "paragraph", content: [{ type: "text", text: t }] })),
+});
+
+/** The value as the field wants it now, when that loses nothing. Otherwise as it was. */
+function converted(field: FieldDef, value: unknown): unknown {
+  if (field.kind === "reference" || field.kind === "media") {
+    if (field.many && typeof value === "string") return [value];
+    if (!field.many && Array.isArray(value) && value.length < 2) return value[0] ?? null;
+  }
+  if (field.kind === "richText" && typeof value === "string") return paragraphs(value);
+  if (field.kind === "text" && typeof value === "number") return String(value);
+  return value;
+}
+
+/** `[old, new]` for each field that says what it was called before. */
+export function renames(def: TypeDef): [string, string][] {
+  return Object.entries(def.fields).flatMap(([name, { renamedFrom: old }]) =>
+    old && old !== name && !Object.hasOwn(def.fields, old) ? [[old, name]] : [],
+  );
+}
+
+/** The data in the type's shape of today, or null when it already is. */
+export function fitted(def: TypeDef, data: Data): Data | null {
+  const now = { ...data };
+  for (const [old, name] of renames(def))
+    if (!empty(now[old]) && empty(now[name])) {
+      now[name] = now[old];
+      delete now[old];
+    }
+  for (const [name, field] of Object.entries(def.fields))
+    if (!empty(now[name])) now[name] = converted(field, now[name]);
+  return JSON.stringify(now) === JSON.stringify(data) ? null : now;
+}
+
+/** Every version of a type that has to change, with what it becomes. */
+export function outdated(db: DatabaseSync, type: string, def: TypeDef) {
+  const changes: { id: string; documentId: string; data: Data }[] = [];
+  const rows = db
+    .prepare("SELECT v.id, v.document_id, v.data FROM versions v JOIN documents d ON d.id = v.document_id WHERE d.type = ?")
+    .iterate(type) as Iterable<{ id: string; document_id: string; data: string }>;
+  for (const row of rows) {
+    const data = fitted(def, JSON.parse(row.data) as Data);
+    if (data) changes.push({ id: row.id, documentId: row.document_id, data });
+  }
+  return changes;
+}
+
+/**
+ * Rules and saved views name fields too. A role that could see `price` sees `cost` once that's what
+ * it's called, and nothing else: a field nobody named stays hidden.
+ */
+export function renameInRules(db: DatabaseSync, type: string, names: Map<string, string>): number {
+  const to = (name: string) => names.get(name) ?? name;
+  // `author.bio` is a field of what another one points to: only the first part is this type's.
+  const path = (name: string) => [to(name.split(".")[0] ?? ""), ...name.split(".").slice(1)].join(".");
+  type Condition = { field: string; than?: string };
+  const conditions = (list: Condition[] = []) =>
+    list.map((c) => ({ ...c, field: path(c.field), ...(c.than ? { than: to(c.than) } : {}) }));
+  let changed = 0;
+  const rewrite = (table: string, key: string, column: string, change: (text: string) => string) => {
+    const rows = db.prepare(`SELECT "${key}" AS id, "${column}" AS text FROM "${table}"`).all() as { id: string; text: string }[];
+    for (const { id, text } of rows) {
+      const next = change(text);
+      if (next !== text) changed += Number(db.prepare(`UPDATE "${table}" SET "${column}" = ? WHERE "${key}" = ?`).run(next, id).changes);
+    }
+  };
+  rewrite("roles", "id", "rules", (text) =>
+    JSON.stringify(
+      (JSON.parse(text) as { type: string; where: Condition[]; read: "all" | string[]; edit: "all" | string[] }[]).map((r) =>
+        r.type === type
+          ? {
+              ...r,
+              where: conditions(r.where),
+              read: r.read === "all" ? r.read : r.read.map(to),
+              edit: r.edit === "all" ? r.edit : r.edit.map(to),
+            }
+          : r,
+      ),
+    ),
+  );
+  rewrite("own_rules", "id", "rule", (text) => {
+    const rule = JSON.parse(text) as { type: string; when: Condition[]; must: Condition[] };
+    return rule.type === type ? JSON.stringify({ ...rule, when: conditions(rule.when), must: conditions(rule.must) }) : text;
+  });
+  for (const [old, name] of names)
+    changed += Number(
+      db.prepare("UPDATE saved_views SET query = substr(replace('&' || query, ?, ?), 2) WHERE type = ?").run(`&in_${old}=`, `&in_${name}=`, type).changes,
+    );
+  return changed;
+}
+
+/** What's live or a draft and has no place in the types of today. `known` are those the site has. */
+export function misfits(db: DatabaseSync, types: Record<string, TypeDef>, known: ReadonlySet<string>): Misfit[] {
+  const found = new Map<string, Misfit>();
+  const note = (type: string, field: string | null, problem: Misfit["problem"], example: string) => {
+    const key = JSON.stringify([type, field, problem]);
+    const before = found.get(key);
+    if (before) before.items++;
+    else found.set(key, { type, field, problem, items: 1, example });
+  };
+  const gone = db.prepare("SELECT id, type FROM documents WHERE deleted_at IS NULL ORDER BY id").all() as { id: string; type: string }[];
+  for (const { id, type } of gone) if (!known.has(type)) note(type, null, "no type", id);
+  for (const [type, def] of Object.entries(types)) {
+    const checks = new Map(Object.entries(def.fields).map(([name, field]) => [name, fieldToZod({ ...field, required: false })]));
+    const rows = db
+      .prepare(
+        "SELECT d.id, v.data FROM documents d JOIN versions v ON v.id IN (d.draft_version_id, d.published_version_id) WHERE d.type = ? AND d.deleted_at IS NULL ORDER BY d.id",
+      )
+      .iterate(type) as Iterable<{ id: string; data: string }>;
+    let item = "";
+    let said = new Set<string>();
+    for (const { id, data } of rows) {
+      if (id !== item) said = new Set();
+      item = id;
+      for (const [name, value] of Object.entries(JSON.parse(data) as Data)) {
+        if (empty(value) || said.has(name)) continue;
+        const check = checks.get(name);
+        if (check?.safeParse(value).success) continue;
+        said.add(name);
+        note(type, name, check ? "doesn't fit" : "no field", id);
+      }
+    }
+  }
+  return [...found.values()];
+}

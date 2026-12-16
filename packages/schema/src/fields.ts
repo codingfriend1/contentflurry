@@ -9,6 +9,8 @@ interface Common {
   help?: string;
   /** A heading the admin shows this field under, with others of the same group. */
   group?: string;
+  /** What this field was called before, so what's already saved moves along to the new name. */
+  renamedFrom?: string;
 }
 
 export type FieldDef =

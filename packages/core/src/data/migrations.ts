@@ -603,4 +603,6 @@ export const migrations: readonly string[] = [
     shared INTEGER NOT NULL
   );
   `,
+  // The content types as they were when everything saved was last brought in line with them (D-135).
+  "CREATE TABLE fitted_types (id INTEGER PRIMARY KEY CHECK (id = 1), shape TEXT NOT NULL);",
 ];

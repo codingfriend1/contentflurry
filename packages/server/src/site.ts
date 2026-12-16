@@ -292,6 +292,15 @@ export async function createSite(
   });
   const pruned = broker.pruneAllVersions();
   if (pruned) log.info("Removed old versions", { count: pruned, keep: config.site.keepVersions });
+  // The settings file may have changed since last time. The site still starts if this can't be done,
+  // such as with a full disk: nothing is lost, and it's tried again at the next start.
+  try {
+    const fitted = broker.fitContent();
+    if (fitted)
+      log.info("Moved content to its types' new fields, after a backup", { items: fitted });
+  } catch (err) {
+    log.error("Couldn't move content to its types' new fields", { error: String(err) });
+  }
   // Only a plugin added in the admin has a base; a new version of a folder's plugin doesn't.
   const added = () =>
     broker.activePluginVersions().flatMap((v) => {

@@ -53,4 +53,31 @@ Restart the site and **Event** appears under **Content**, with a form built from
 
 Add `{ indexed: true }` to fields you sort or filter by, and `{ required: true }` or `{ unique: true }` where needed.
 
+## Change a type later
+
+Change the fields in the settings file and restart the site. What people already wrote is never thrown away.
+
+**Give a field a new name.** Say what it was called before, or the site takes it for a new, empty field:
+
+```ts
+venue: f.text({ renamedFrom: "place" }),
+```
+
+At the next start, everything under `place` moves to `venue`: what's live, drafts and the history. Roles, publishing rules and saved views that name the field follow. ContentFlurry makes a backup first. Your theme's files still say the old name, so change it there too. You can leave `renamedFrom` in or take it out once every copy of your site has started with it.
+
+**Give a field another shape.** These changes lose nothing, so they happen by themselves, also after a backup:
+
+| From | To |
+|---|---|
+| One reference or image | Several, with `many: true` |
+| Several, when an item has no more than one | One |
+| `f.text()` | `f.richText()` |
+| `f.number()` | `f.text()` |
+
+**Take a field or a type out, or make any other change.** What was there stays saved, but it no longer shows. **Site health** lists it, with how many items have it and how to get it back: put the field back, or add `renamedFrom` to the one that replaced it.
+
+**Make a field required.** What's live stays live. The next time someone publishes an item without it, they're asked to fill it in.
+
+`renamedFrom` is for types in your settings file. It does nothing in a plugin's types yet.
+
 To show your type on the site, give it a layout in your theme: the layout's name is the type's name. See [Build a theme](/guides/build-a-theme).
