@@ -14,11 +14,12 @@ const maxBytes = 25 * 1024 * 1024;
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text = "") =>
   Object.assign(document.createElement(tag), { className, textContent: text });
 
-const send = (file: File, token: string, progress: (part: number) => void) =>
+const send = (file: File, token: string, folder: string, progress: (part: number) => void) =>
   new Promise<Added>((resolve, reject) => {
     const body = new FormData();
     body.append("_csrf", token);
     body.append("files", file);
+    if (folder) body.append("folder", folder);
     const request = new XMLHttpRequest();
     request.open("POST", "/admin/media/upload");
     request.setRequestHeader("Accept", "application/json");
@@ -63,7 +64,7 @@ const draw = async (file: File, canvas: HTMLCanvasElement) => {
 };
 
 /** Upload files, showing each in `list`. Gives back the ones that arrived. */
-export const uploadAll = async (files: File[], token: string, list: HTMLElement) => {
+export const uploadAll = async (files: File[], token: string, list: HTMLElement, folder = "") => {
   const added: Added[] = [];
   list.hidden = false;
   const waiting = files.map((file) => {
@@ -98,7 +99,7 @@ export const uploadAll = async (files: File[], token: string, list: HTMLElement)
         void draw(file, canvas);
         status.textContent = "Uploading";
         added.push(
-          await send(file, token, (part) => {
+          await send(file, token, folder, (part) => {
             bar.value = part;
             // The server is making the smaller copies once everything has arrived.
             if (part === 1) status.textContent = "Getting it ready";

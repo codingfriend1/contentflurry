@@ -245,6 +245,8 @@ export interface Media {
   srcset: string;
   /** The part that stays in view where a design crops it, in percent from the left and the top. */
   focus: { x: number; y: number };
+  /** The folder it's in, or "" for none. */
+  folder: string;
   /** Anyone with the address can open it, even when no live page uses it. */
   open: boolean;
   createdAt: string;
@@ -386,9 +388,12 @@ interface MediaRow {
   variants: string | null;
   focus_x: number;
   focus_y: number;
+  folder: string;
   open: number | null;
   deleted_at: string | null;
 }
+
+const anyId = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/g;
 
 export const maxMediaBytes = 25 * 1024 * 1024;
 
@@ -1190,7 +1195,12 @@ export class Broker {
     const m = this.mediaById(id);
     // The same answer as for one that doesn't exist, so a key can't find out what's being prepared.
     if (this.seesLiveImagesOnly(p) && !this.mediaIsPublic(id)) throw new ContentFlurryError("CF-DOC001", { what: "image", id });
-    return m;
+    return this.mediaFor(p, m);
+  }
+
+  /** A folder's name can say what's being prepared, so a key that sees only what's live doesn't get it. */
+  private mediaFor(p: Principal, m: Media): Media {
+    return this.seesLiveImagesOnly(p) ? { ...m, folder: "" } : m;
   }
 
   /** A key that may not see any drafts doesn't see pictures that only drafts use either. */
@@ -1208,7 +1218,16 @@ export class Broker {
    */
   listMedia(
     p: Principal,
-    options: { search?: string; missingAlt?: boolean; limit?: number; after?: string } = {},
+    options: {
+      search?: string;
+      missingAlt?: boolean;
+      /** Only ones in this folder, or with "" the ones in none. */
+      folder?: string;
+      /** Only ones that no page, live or draft, shows. */
+      unused?: boolean;
+      limit?: number;
+      after?: string;
+    } = {},
   ): { items: Media[]; total: number } {
     this.require(p, "media:read", "see images");
     const where: string[] = ["deleted_at IS NULL"];
@@ -1220,6 +1239,14 @@ export class Broker {
       args.push(like, like, like);
     }
     if (options.missingAlt) where.push("trim(alt) = ''");
+    if (options.folder !== undefined && !this.seesLiveImagesOnly(p)) {
+      where.push("folder = ?");
+      args.push(options.folder);
+    }
+    if (options.unused) {
+      where.push("id NOT IN (SELECT value FROM json_each(?))");
+      args.push(JSON.stringify([...this.shownMediaIds()]));
+    }
     if (this.seesLiveImagesOnly(p)) {
       where.push("(open = 1 OR id IN (SELECT value FROM json_each(?)))");
       args.push(JSON.stringify([...this.liveMediaIds().everyone]));
@@ -1232,7 +1259,71 @@ export class Broker {
     const ids = this.db
       .prepare(`SELECT id FROM media${sql}${older} ORDER BY ${older ? "" : "created_at DESC, "}id DESC LIMIT ?`)
       .all(...args, ...(options.after ? [options.after] : []), limit) as { id: string }[];
-    return { items: ids.map((r) => this.mediaById(r.id)), total };
+    return { items: ids.map((r) => this.mediaFor(p, this.mediaById(r.id))), total };
+  }
+
+  /** The folders images are in, by name, with how many each has. "" is for the ones in none. */
+  mediaFolders(p: Principal): { name: string; count: number }[] {
+    this.require(p, "media:read", "see images");
+    if (this.seesLiveImagesOnly(p)) return [];
+    const rows = this.db.prepare("SELECT folder AS name, count(*) AS count FROM media WHERE deleted_at IS NULL GROUP BY folder").all() as {
+      name: string;
+      count: number;
+    }[];
+    return rows.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
+  }
+
+  /**
+   * Put images in a folder, which is made by putting the first one in it, or with "" in none. Only
+   * people who work on the site see folders, so no page changes. Gives the folder's name as it's kept.
+   */
+  moveMedia(p: Principal, ids: readonly string[], to: string): string {
+    this.require(p, "media:write", "put images in folders");
+    const moving = ids.map((id) => this.media(p, id)).filter((m) => !m.deletedAt);
+    const folder = this.folderName(to);
+    const set = this.db.prepare("UPDATE media SET folder = ? WHERE id = ?");
+    this.tx(() => {
+      const moved = moving.filter((m) => m.folder !== folder);
+      for (const m of moved) set.run(folder, m.id);
+      const what = moved.length === 1 ? moved[0]?.filename : `${moved.length} images`;
+      if (moved.length)
+        this.audit(p, "media.move", moved[0]?.id ?? "", folder ? `Put ${what} in the folder ${folder}` : `Took ${what} out of their folder`);
+    });
+    return folder;
+  }
+
+  /** Give a folder another name. If there's one with that name already, they become one folder. */
+  renameMediaFolder(p: Principal, from: string, to: string): string {
+    this.require(p, "media:write", "rename a folder");
+    const folder = this.folderName(to, from);
+    if (!from || !folder) throw new ContentFlurryError("CF-MED009");
+    this.tx(() => {
+      const { changes } = this.db.prepare("UPDATE media SET folder = ? WHERE folder = ?").run(folder, from);
+      if (changes) this.audit(p, "media.folder", folder, `Renamed the folder ${from} to ${folder}`);
+    });
+    return folder;
+  }
+
+  /** Tidied, and written like the folder that's there already, so "food" and "Food" are one. */
+  private folderName(name: string, except?: string): string {
+    const tidy = name.replace(/\s+/g, " ").trim().slice(0, 60).trim();
+    const same = (this.db.prepare("SELECT DISTINCT folder FROM media").all() as { folder: string }[]).find(
+      (r) => r.folder !== except && r.folder.toLocaleLowerCase() === tidy.toLocaleLowerCase(),
+    );
+    return same?.folder ?? tidy;
+  }
+
+  /** Images that a page names, live or draft, whoever may open it. */
+  private shownMediaIds(): Set<string> {
+    const ids = new Set<string>();
+    const rows = this.db
+      .prepare(
+        `SELECT v.data FROM documents d JOIN versions v ON v.id IN (d.draft_version_id, d.published_version_id)
+         WHERE d.deleted_at IS NULL`,
+      )
+      .iterate() as Iterable<{ data: string }>;
+    for (const { data } of rows) for (const [id] of data.matchAll(anyId)) ids.add(id);
+    return ids;
   }
 
   /**
@@ -1331,7 +1422,7 @@ export class Broker {
     const audience = which === "draft" ? "" : ` AND d.audience = '${which === "live" ? "everyone" : "members"}'`;
     const ids = new Set<string>();
     const add = (text: string) => {
-      for (const [id] of text.matchAll(/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/g)) ids.add(id);
+      for (const [id] of text.matchAll(anyId)) ids.add(id);
     };
     const rows = this.db
       .prepare(`SELECT d.type, v.data FROM documents d JOIN versions v ON v.id = d.${version} WHERE d.deleted_at IS NULL${audience}`)
@@ -5990,7 +6081,7 @@ export class Broker {
 
   private mediaById(id: string): Media {
     const row = this.db
-      .prepare("SELECT id, filename, mime, size, width, height, alt, caption, created_at, variants, focus_x, focus_y, open, deleted_at FROM media WHERE id = ?")
+      .prepare("SELECT id, filename, mime, size, width, height, alt, caption, created_at, variants, focus_x, focus_y, folder, open, deleted_at FROM media WHERE id = ?")
       .get(id) as MediaRow | undefined;
     if (!row) throw new ContentFlurryError("CF-DOC001", { what: "image", id });
     const widths = row.variants ? (JSON.parse(row.variants) as number[]) : [];
@@ -6013,6 +6104,7 @@ export class Broker {
             ].join(", ")
           : "",
       focus: { x: row.focus_x, y: row.focus_y },
+      folder: row.folder,
       open: row.open !== 0,
       createdAt: row.created_at,
       deletedAt: row.deleted_at,

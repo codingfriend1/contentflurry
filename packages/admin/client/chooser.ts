@@ -47,6 +47,9 @@ const choose = ({ accept, done }: ChooseImage) => {
         const { mime } = JSON.parse(tile.dataset.image ?? "{}") as LibraryImage;
         if (!fits(mime, accept)) tile.closest("li")?.remove();
       }
+      // Here a click chooses one, so there's nothing to do with several.
+      for (const part of results.querySelectorAll(".tile-pick, .pick-bar, .folder-name"))
+        part.remove();
       for (const month of results.querySelectorAll(".month"))
         if (!month.querySelector("li")) month.remove();
       body.replaceChildren(...results.childNodes);

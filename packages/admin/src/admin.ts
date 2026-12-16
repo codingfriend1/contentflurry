@@ -5490,12 +5490,12 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   const imageTypes = "image/png,image/jpeg,image/gif,image/webp,image/avif";
 
   /** A picture on the wall. The browser picks a small copy, and its size keeps the place free. */
-  const tile = (m: Media, i: number) =>
+  const tile = (m: Media, i: number, picks: boolean) =>
     html`<li id="m${i + 1}"><a class="tile" href="/admin/media/${m.id}" data-image="${JSON.stringify(imageJson(m))}">
       <img src="${m.url}" ${m.srcset ? html`srcset="${m.srcset}" sizes="18rem"` : ""} ${m.width && m.height ? html`width="${m.width}" height="${m.height}"` : ""} alt="" loading="lazy" decoding="async" />
       <span class="tile-name">${m.alt.trim() || m.filename}</span>
       ${m.alt.trim() ? "" : html`<span class="tile-flag">No description</span>`}
-    </a></li>`;
+    </a>${picks ? html`<label class="tile-pick"><input type="checkbox" name="ids" value="${m.id}" /><span class="visually-hidden">Choose ${m.alt.trim() || m.filename}</span></label>` : ""}</li>`;
 
   /** What the page script needs to put a picture in a post. */
   const imageJson = (m: Media) => ({
@@ -5507,9 +5507,25 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     mime: m.mime,
   });
 
+  /** The library, with the same search and folder. Only known settings are passed on. */
+  const imagesAddress = (view: Record<string, string>) => {
+    const query = new URLSearchParams(
+      ["q", "missing", "unused", "folder", "loose", "shown", "done"].flatMap((key) =>
+        view[key] ? [[key, view[key]]] : [],
+      ),
+    ).toString();
+    return `/admin/media${query ? `?${query}` : ""}`;
+  };
+
   app.get("/admin/media", (c) => {
     const q = c.req.query("q") ?? "";
     const missing = c.req.query("missing") === "alt";
+    const unused = c.req.query("unused") === "1";
+    const picks = mayAddImages();
+    const folders = broker.mediaFolders(me());
+    const named = folders.filter((f) => f.name);
+    const folder = named.find((f) => f.name === c.req.query("folder"))?.name ?? "";
+    const loose = !folder && c.req.query("loose") === "1";
     const step = 60;
     const shown = Math.min(
       Math.max(Number.parseInt(c.req.query("shown") ?? "", 10) || step, step),
@@ -5518,18 +5534,24 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     const { items, total } = broker.listMedia(me(), {
       search: q,
       missingAlt: missing,
+      unused,
+      ...(folder || loose ? { folder } : {}),
       limit: shown,
     });
     const all = broker.listMedia(me(), { limit: 1 }).total;
     const noAlt = broker.listMedia(me(), { missingAlt: true, limit: 1 }).total;
-    const address = (with_: Record<string, string>) => {
-      const query = new URLSearchParams({
-        ...(q ? { q } : {}),
-        ...(missing ? { missing: "alt" } : {}),
+    const filtered = Boolean(q || missing || unused);
+    const address = (with_: Record<string, string>) =>
+      imagesAddress({
+        q,
+        missing: missing ? "alt" : "",
+        unused: unused ? "1" : "",
+        folder,
+        loose: loose ? "1" : "",
         ...with_,
-      }).toString();
-      return `/admin/media${query ? `?${query}` : ""}`;
-    };
+      });
+    const chip = (name: string, count: number, on: boolean, to: Record<string, string>) =>
+      html`<a data-swap href="${address({ folder: "", loose: "", ...to })}" ${on ? html`aria-current="true"` : ""}>${name} <b>${count}</b></a>`;
     // Newest first, under the month they were added.
     const zone = clockZone();
     const monthOf = (m: Media) =>
@@ -5552,7 +5574,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           ${
             mayAddImages()
               ? html`<form method="post" action="/admin/media/upload" enctype="multipart/form-data" class="upload" data-upload>
-                  ${hidden(c)}
+                  ${hidden(c)}${folder ? html`<input type="hidden" name="folder" value="${folder}" />` : ""}
                   <label class="button primary upload-pick">${icon("Add")}<span>Add images</span><input type="file" name="files" accept="${imageTypes}" multiple required /></label>
                   <button class="upload-send">Upload</button>
                 </form>`
@@ -5562,8 +5584,10 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         <div class="library-bar"><form method="get" action="/admin/media" class="toolbar" role="search" data-instant aria-label="Find images">
           <label class="search">${icon("Search")}<span class="visually-hidden">Search</span><input type="search" name="q" value="${q}" placeholder="Search by name, description or caption" /></label>
           <label class="toggle"><input type="checkbox" name="missing" value="alt" ${missing ? "checked" : ""} /> No description${noAlt ? html` <span class="muted">${noAlt}</span>` : ""}</label>
+          <label class="toggle"><input type="checkbox" name="unused" value="1" ${unused ? "checked" : ""} /> Not on any page</label>
+          <input type="hidden" name="folder" value="${folder}" /><input type="hidden" name="loose" value="${loose ? "1" : ""}" />
           <button class="apply">Apply</button>
-          ${q || missing ? html`<a class="clear" href="/admin/media">Clear</a>` : ""}
+          ${filtered ? html`<a class="clear" href="/admin/media">Clear</a>` : ""}
         </form>
           <fieldset class="segmented tile-size" data-tile-size hidden><legend class="visually-hidden">Size of the pictures</legend>
             ${[
@@ -5580,13 +5604,36 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         <div class="library-main">
           <div data-results>
             ${
+              named.length
+                ? html`<nav class="chips folders" aria-label="Folders">${chip("All", all, !folder && !loose, {})}${named.map((f) => chip(f.name, f.count, f.name === folder, { folder: f.name }))}${chip("In no folder", folders.find((f) => !f.name)?.count ?? 0, loose, { loose: "1" })}</nav>`
+                : ""
+            }
+            ${
+              folder && picks
+                ? html`<details class="folder-name"><summary>Rename this folder</summary>
+                    <form method="post" action="/admin/media/folder" class="inline">${hidden(c)}<input type="hidden" name="from" value="${folder}" />
+                      <label>New name <input name="to" value="${folder}" maxlength="60" required /></label><button>Rename</button></form></details>`
+                : ""
+            }
+            ${
               items.length
-                ? html`<p class="muted" role="status">${total === 1 ? "1 image" : `${total} images`}${items.length < total ? `, showing ${items.length}` : ""}</p>
-                  ${months.map((g) => html`<section class="month"><h2>${g.name}</h2><ul class="wall">${g.items.map(({ m, i }) => tile(m, i))}</ul></section>`)}
-                  ${items.length < total ? html`<p class="pager"><a class="button" data-swap href="${address({ shown: String(shown + step) })}#m${items.length + 1}">Load ${Math.min(step, total - items.length)} more</a></p>` : ""}`
+                ? html`<form method="post" action="/admin/media/bulk">${hidden(c)}<input type="hidden" name="view" value="${address({ shown: shown > step ? String(shown) : "" }).split("?")[1] ?? ""}" />
+                  ${
+                    picks
+                      ? html`<div class="pick-bar" role="group" aria-label="With the chosen images"><strong data-picked role="status">Chosen images</strong>
+                          <label><span class="visually-hidden">Folder</span><input name="folder" list="image-folders" maxlength="60" placeholder="Folder, such as Food" autocomplete="off" required /></label><datalist id="image-folders">${named.map((f) => html`<option value="${f.name}"></option>`)}</datalist>
+                          <button name="action" value="move">Move to folder</button>
+                          ${folder ? html`<button name="action" value="out" formnovalidate>Take out of ${folder}</button>` : ""}
+                          <button name="action" value="delete" class="danger" formnovalidate>Delete</button>
+                          <button type="button" class="quiet" data-pick-none hidden>Choose none</button></div>`
+                      : ""
+                  }
+                  <p class="muted" role="status">${total === 1 ? "1 image" : `${total} images`}${items.length < total ? `, showing ${items.length}` : ""}</p>
+                  ${months.map((g) => html`<section class="month"><h2>${g.name}</h2><ul class="wall">${g.items.map(({ m, i }) => tile(m, i, picks))}</ul></section>`)}
+                  ${items.length < total ? html`<p class="pager"><a class="button" data-swap href="${address({ shown: String(shown + step) })}#m${items.length + 1}">Load ${Math.min(step, total - items.length)} more</a></p>` : ""}</form>`
                 : html`<div class="library-empty">${
                     all
-                      ? missing && !q
+                      ? missing && !q && !unused && !folder && !loose
                         ? html`<h2>Every image has a description</h2><p>That helps people who can't see them.</p>`
                         : html`<h2>No images match</h2><p>Try fewer words, or <a href="/admin/media">see all ${all}</a>.</p>`
                       : html`<h2>Your pictures go here</h2><p>${mayAddImages() ? "Drop some anywhere on this page, or choose Add images. Up to 25 MB each." : "Nobody has added any yet."}</p>`
@@ -5606,6 +5653,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       const added: (ReturnType<typeof imageJson> & { already: boolean })[] = [];
       const failed: { name: string; why: string }[] = [];
       const before = new Set<string>();
+      const { folder } = formData(c);
       for (const file of files) {
         try {
           const started = new Date().toISOString();
@@ -5616,6 +5664,9 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           // The same picture twice is one image in the library, so say it was there.
           added.push({ ...imageJson(m), already: m.createdAt < started || before.has(m.id) });
           before.add(m.id);
+          // One that was here already stays in the folder it's in.
+          if (typeof folder === "string" && folder && !m.folder)
+            broker.moveMedia(me(), [m.id], folder);
           // Smaller copies for phones; an image that can't be resized still uploads.
           if (!m.widths.length) await makeMediaSizes(broker, m);
         } catch (err) {
@@ -5628,7 +5679,11 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       if (asJson) return json(c, { added, failed });
       if (!failed.length && added.length === 1)
         return c.redirect(`/admin/media/${added[0]?.id}?added=1`, 303);
-      if (!failed.length) return c.redirect("/admin/media", 303);
+      if (!failed.length)
+        return c.redirect(
+          imagesAddress(typeof folder === "string" ? { folder: folder.trim() } : {}),
+          303,
+        );
       return page(
         c,
         "Some images weren't added",
@@ -5638,6 +5693,65 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         400,
       );
     })();
+  });
+
+  app.post("/admin/media/folder", (c) => {
+    const { from, to } = formData(c);
+    try {
+      const folder = broker.renameMediaFolder(me(), String(from ?? ""), String(to ?? ""));
+      return c.redirect(imagesAddress({ folder, done: "updated" }), 303);
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+
+  app.post("/admin/media/bulk", (c) => {
+    const body = formData(c);
+    const ids = [body.ids ?? []].flat().map(String).slice(0, 1000);
+    const view = Object.fromEntries(new URLSearchParams(String(body.view ?? "")));
+    const back = (with_: Record<string, string> = {}) =>
+      c.redirect(imagesAddress({ ...view, ...with_ }), 303);
+    if (!ids.length) return back({ done: "pickSome" });
+    try {
+      if (body.action === "out" || body.action === "move") {
+        const to = body.action === "move" ? String(body.folder ?? "") : "";
+        if (body.action === "move" && !to.trim()) throw new ContentFlurryError("CF-MED009");
+        broker.moveMedia(me(), ids, to);
+        return back({ done: to ? "imagesMoved" : "imagesOut" });
+      }
+      if (body.action !== "delete") return back();
+      const left: { m: Media; why: string }[] = [];
+      for (const id of ids) {
+        const m = broker.media(me(), id);
+        // One that went there meanwhile is where it should be.
+        if (m.deletedAt) continue;
+        try {
+          broker.trashMedia(me(), id);
+        } catch (err) {
+          if (!isContentFlurryError(err)) throw err;
+          left.push({
+            m,
+            why:
+              err.code === "CF-MED003"
+                ? "It's still on a page. Open it to see where, or to take it out everywhere."
+                : "You didn't add it, and your role can't delete other people's.",
+          });
+        }
+      }
+      if (!left.length) return back({ done: "imagesTrashed" });
+      const gone = ids.length - left.length;
+      const count = (n: number) => (n === 1 ? "1 image" : `${n} images`);
+      return page(
+        c,
+        "Some images stayed",
+        html`<h1>${count(left.length)} stayed</h1>
+          <section class="card"><p>${gone ? `${count(gone)} moved to the trash, where you can bring ${gone === 1 ? "it" : "them"} back for ${trashDays} days.` : "Nothing was deleted."}</p>
+          <ul>${left.map(({ m, why }) => html`<li><a href="/admin/media/${m.id}/change">${m.alt.trim() || m.filename}</a>: ${why}</li>`)}</ul>
+          <p><a href="${imagesAddress(view)}">Back to images</a></p></section>`,
+      );
+    } catch (err) {
+      return fail(c, err);
+    }
   });
 
   app.get("/admin/media/:id", (c) => {
@@ -5675,6 +5789,10 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
                 <div class="field"><label for="caption">Caption</label>
                   <input id="caption" name="caption" value="${m.caption}" maxlength="1000" ${edits ? "" : "readonly"} />
                   <small class="muted">Shown under it when it's added to a post. Posts that already have it keep their own words.</small></div>
+                <div class="field"><label for="folder">Folder</label>
+                  <input id="folder" name="folder" value="${m.folder}" maxlength="60" list="folders" autocomplete="off" ${edits ? "" : "readonly"} />
+                  <datalist id="folders">${broker.mediaFolders(me()).map((f) => (f.name ? html`<option value="${f.name}"></option>` : ""))}</datalist>
+                  <small class="muted">To find it again. Choose one you have, or type a new name. Visitors never see it.</small></div>
                 ${
                   edits
                     ? html`<fieldset class="focus" data-focus><legend>What stays in view</legend>
@@ -5821,6 +5939,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           : {}),
         ...(typeof body.open === "string" ? { open: body.open === "1" } : {}),
       });
+      if (typeof body.folder === "string") broker.moveMedia(me(), [m.id], body.folder);
       if (c.req.header("accept") === "application/json") return json(c, imageJson(m));
       return c.redirect(`/admin/media/${m.id}?done=updated`, 303);
     } catch (err) {

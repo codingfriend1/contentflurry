@@ -443,22 +443,29 @@ export function siteTools(ctx: McpContext): { instructions: string; tools: SiteT
     ...(m.caption ? { caption: m.caption } : {}),
     ...(m.width ? { width: m.width, height: m.height } : {}),
     focus: m.focus,
+    ...(m.folder ? { folder: m.folder } : {}),
   });
 
   tool(
     "media_search",
-    "Find images on the site, newest first: by words in their file name, description or caption, or only those without a description. `more` is there when there are more: pass it as `after`.",
+    "Find images on the site, newest first: by words in their file name, description or caption, only those without a description, or only those in a folder. `more` is there when there are more: pass it as `after`.",
     {
       query: z.string().max(200).optional(),
       withoutDescription: z.boolean().optional(),
+      folder: z
+        .string()
+        .max(60)
+        .optional()
+        .describe("Its name, or an empty text for images in none"),
       limit: z.number().int().min(1).max(50).optional(),
       after: z.string().max(40).optional(),
     },
-    ({ query, withoutDescription, limit = 20, after }) => {
+    ({ query, withoutDescription, folder, limit = 20, after }) => {
       // One more than asked for, to know whether there's another step.
       const { items, total } = broker.listMedia(agent(), {
         search: query ?? "",
         missingAlt: withoutDescription ?? false,
+        ...(folder === undefined ? {} : { folder }),
         limit: limit + 1,
         ...(after ? { after } : {}),
       });
@@ -527,6 +534,17 @@ export function siteTools(ctx: McpContext): { instructions: string; tools: SiteT
           2,
         ),
       ),
+  );
+
+  tool(
+    "media_move",
+    "Put images in a folder of the image library. A folder is made when its first image arrives, and an empty name takes them out. " +
+      "Nothing changes on the site. Answers with the folders there are now.",
+    { ids: z.array(z.string()).min(1).max(200), folder: z.string().max(60) },
+    ({ ids, folder }) => {
+      broker.moveMedia(agent(), ids, folder);
+      return untrusted(JSON.stringify({ folders: broker.mediaFolders(agent()) }, null, 2));
+    },
   );
 
   if (ctx.readPicture) {

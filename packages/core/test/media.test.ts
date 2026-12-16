@@ -126,6 +126,32 @@ describe("import map", () => {
     expect(broker.imported(owner, "wp:other.com").size).toBe(0);
   });
 
+  it("keeps images in folders, and finds the ones no page shows", () => {
+    const a = broker.addMedia(owner, { bytes: png, filename: "soup.png" });
+    const b = broker.addMedia(owner, { bytes: jpeg, filename: "team.jpg" });
+    expect(broker.moveMedia(owner, [a.id], "  Food  and drink ")).toBe("Food and drink");
+    // The same folder, however it's typed.
+    expect(broker.moveMedia(owner, [b.id], "food AND drink")).toBe("Food and drink");
+    expect(broker.mediaFolders(owner)).toEqual([{ name: "Food and drink", count: 2 }]);
+    broker.moveMedia(owner, [b.id], "");
+    const names = (options: object) =>
+      broker.listMedia(owner, options).items.map((m) => m.filename);
+    expect(names({ folder: "Food and drink" })).toEqual(["soup.png"]);
+    expect(names({ folder: "" })).toEqual(["team.jpg"]);
+    expect(broker.renameMediaFolder(owner, "Food and drink", "food and drink")).toBe(
+      "food and drink",
+    );
+    expect(() => broker.renameMediaFolder(owner, "food and drink", " ")).toThrow(/needs a name/);
+
+    broker.createDraft(owner, "post", { title: "Soup", slug: "soup", cover: a.id });
+    expect(names({ unused: true })).toEqual(["team.jpg"]);
+
+    const viewer: Principal = { id: "u-v", kind: "user", name: "Viewer", role: "viewer" };
+    expect(broker.mediaFolders(viewer)).toHaveLength(2);
+    expect(() => broker.moveMedia(viewer, [a.id], "Mine")).toThrow(/not allowed/);
+    expect(() => broker.renameMediaFolder(viewer, "food and drink", "Mine")).toThrow(/not allowed/);
+  });
+
   it("lists, describes and finds where images are used", () => {
     const a = broker.addMedia(owner, { bytes: png, filename: "sunrise.png" });
     const b = broker.addMedia(owner, { bytes: jpeg, filename: "fifty%.jpg", alt: "A hill" });

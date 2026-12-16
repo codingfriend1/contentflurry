@@ -286,6 +286,10 @@ export const errorCodes = {
     message: "The part of the image that stays in view can't be there.",
     fix: "Give two numbers from 0 to 100: percent from the left, and percent from the top.",
   },
+  "CF-MED009": {
+    message: "The folder needs a name.",
+    fix: "Type one, such as Food or Summer 2026.",
+  },
   "CF-RED001": {
     message: "A redirect from {from} to {to} can't be saved: {reason}.",
     fix: "Use paths on this site that start with a single /, and don't redirect a path to itself.",
