@@ -28,7 +28,7 @@ const order = type.collection({
   },
 });
 const types = { ...builtInTypes, order };
-const who = (...sentences: Sentence[]): Who => ({ sentences });
+const who = (...sentences: Sentence[]): Who => ({ id: "me", sentences });
 const packing = { data: { number: "7", status: "packing", total: 50 } };
 
 describe("a role", () => {
@@ -53,11 +53,15 @@ describe("a role", () => {
   it("tells their own items from shared ones and everyone else's", () => {
     const own = who({ can: "write", on: "post", whose: "own" });
     const shared = who({ can: "write", on: "post", whose: "shared" });
-    expect([{ mine: true }, { shared: true }, {}].map((i) => may(own, "write", "post", i))).toEqual(
-      [true, false, false],
-    );
     expect(
-      [{ mine: true }, { shared: true }, {}].map((i) => may(shared, "write", "post", i)),
+      [{ by: ["me"] }, { by: ["you"], sharedWith: ["me"] }, { by: ["you"] }].map((i) =>
+        may(own, "write", "post", i),
+      ),
+    ).toEqual([true, false, false]);
+    expect(
+      [{ by: ["me"] }, { by: ["you"], sharedWith: ["me"] }, { by: ["you"] }].map((i) =>
+        may(shared, "write", "post", i),
+      ),
     ).toEqual([true, true, false]);
     // Without an item, the question is whether there could be one.
     expect(may(own, "write", "post")).toBe(true);
@@ -104,13 +108,16 @@ describe("a role", () => {
   it("keeps Claude within its own role and the person it works for", () => {
     const claude = startingRoles.claude?.sentences ?? [];
     const writer = who(...(startingRoles.writer?.sentences ?? []));
-    const helping: Who = { sentences: claude, within: [writer] };
-    expect(may(helping, "write", "post", { mine: true })).toBe(true);
-    expect(may(helping, "write", "post", {})).toBe(false);
-    expect(may(helping, "write", "page", {})).toBe(false);
-    expect(
-      may({ sentences: claude, within: [who(...fixedRoles.owner.sentences)] }, "publish", "post"),
-    ).toBe(false);
+    const helping: Who = { id: "claude", sentences: claude, within: [writer] };
+    // Whose an item is gets asked for each of them, so one Claude makes for someone is theirs too.
+    expect(may(helping, "write", "post", { by: ["me", "claude"] })).toBe(true);
+    expect(may(helping, "write", "post", { by: ["you", "claude"] })).toBe(false);
+    expect(may(helping, "write", "page", { by: ["me"] })).toBe(false);
+    const own: Who = { ...helping, sentences: [{ can: "write", on: "post", whose: "own" }] };
+    expect(may(own, "write", "post", { by: ["me"] })).toBe(false);
+    const owner = who(...fixedRoles.owner.sentences);
+    expect(may({ ...helping, within: [owner] }, "write", "page", {})).toBe(true);
+    expect(may({ ...helping, within: [owner] }, "publish", "post", {})).toBe(false);
   });
 
   it("only adds up, whatever the order", () => {

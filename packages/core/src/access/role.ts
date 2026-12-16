@@ -76,6 +76,7 @@ export const role = (name: string, sentences: readonly Sentence[]): RoleDef => (
 
 /** Someone asking, with the sentences of all their roles. */
 export interface Who {
+  id: string;
   sentences: readonly Sentence[];
   /** Others it also has to stay within, such as the person Claude works for. One "no" is enough. */
   within?: readonly Who[];
@@ -83,8 +84,9 @@ export interface Who {
 
 /** One item, as far as it's known. Leave `data` out to ask before there is any. */
 export interface Item {
-  mine?: boolean;
-  shared?: boolean;
+  /** Who made it: a person, and the AI agent that did it for them, if one did. */
+  by?: readonly string[];
+  sharedWith?: readonly string[];
   data?: Readonly<Record<string, unknown>>;
 }
 
@@ -162,7 +164,9 @@ export const about = (who: Who, verb: Verb, on: string): Sentence[] =>
 export const opening = (who: Who, verb: Verb, on: string, item: Item, def?: TypeDef): Sentence[] =>
   about(who, verb, on).filter(
     (s) =>
-      (!s.whose || item.mine || (s.whose === "shared" && item.shared)) &&
+      (!s.whose ||
+        item.by?.includes(who.id) ||
+        (s.whose === "shared" && item.sharedWith?.includes(who.id))) &&
       (!s.where || (item.data !== undefined && matches(s.where, item.data, def))),
   );
 
