@@ -120,6 +120,45 @@ Editorial shows one way to offer them. Each color set in its `theme.json` also h
 
 Put older articles in a `<details>` with "Show more articles" as its `<summary>`, as Editorial's `components/Card.tsx` does. It needs no script, works in an exported site, and pictures with `loading="lazy"` wait until it's opened.
 
+### Interactive parts
+
+A calculator, a quiz or a list people can sort needs code in the visitor's browser. Put it in `theme/interactive/`, one file for each, with a [Preact](https://preactjs.com/guide/v10/hooks) component as its default export:
+
+```tsx
+// theme/interactive/savings.tsx
+import { useState } from "preact/hooks";
+
+export default function Savings({ rate }: { rate: number }) {
+  const [amount, setAmount] = useState(100);
+  return (
+    <label>
+      Each month
+      <input type="number" value={amount} onInput={(e) => setAmount(Number(e.currentTarget.value))} />
+      After a year: {Math.round(amount * 12 * (1 + rate / 100))}
+    </label>
+  );
+}
+```
+
+Then show it in a layout:
+
+```tsx
+import { Interactive } from "@contentflurry/theme-sdk";
+
+<Interactive part="savings" title="Savings calculator" height={120} props={{ rate: 4 }}>
+  <p>At 4%, saving 100 a month makes 1,248 in a year.</p>
+</Interactive>
+```
+
+- `title` says what it is to people using a screen reader.
+- `props` is all it knows. Read what it needs in the layout and pass it on. It has to be plain data: text, numbers, lists and objects. Anyone can read it, like the rest of the page.
+- `height` is about how tall it starts. It then grows and shrinks with its content.
+- What you put inside shows to visitors without JavaScript.
+
+Each one runs in a frame of its own. Your `styles.css` applies inside, but the frame can't see or change the page around it, read cookies, keep anything after the visitor leaves, or load from other websites. Links open in the page. The admin is at the same address as the site, so this is what makes a stranger's theme safe to try.
+
+Only pages that show an interactive part load any JavaScript. Try plain HTML first: `<details>` opens and closes, and a form can search, without any.
+
 ### Blocks people add while writing
 
 `RichText` draws every block in the editor, so there's nothing to add to your layouts. Give these classes a look in `styles.css`:
@@ -174,7 +213,7 @@ Write the theme so it still works without them: a site that hasn't added books s
 
 ## The sandbox
 
-Themes run in a WebAssembly sandbox: no files, no network, no clock (use `ctx.now`), and a time and memory limit. Every read goes through the site, which is how pages are cached and updated when content changes. A theme can't reach anything a visitor shouldn't see.
+Themes run in a WebAssembly sandbox: no files, no network, no clock (use `ctx.now`), and a time and memory limit. Every read goes through the site, which is how pages are cached and updated when content changes. A theme can't reach anything a visitor shouldn't see. Only [interactive parts](#interactive-parts) run in the browser, each shut in a frame of its own.
 
 ## Share it on npm
 

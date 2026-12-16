@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { createLoginLink } from "@contentflurry/admin";
 import type { Page } from "playwright-core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { type BrowserSite, browserSite, fill, npmPlugin } from "./browser-site.ts";
+import { type BrowserSite, browserSite, fill, npmPlugin, npmTheme } from "./browser-site.ts";
 
 // What people do every day, done the way they do it: in Chrome, by what they can see and press.
 let s: BrowserSite;
@@ -772,5 +772,80 @@ describe("on a phone", () => {
     await section(page, "Publish");
     await page.getByRole("button", { name: /^(Save and )?publish/i }).tap();
     await expect.poll(async () => (await visit("/blog/from-the-bus")).status).toBe(200);
+  });
+});
+
+describe("a theme's interactive parts", () => {
+  it("work, fit their content, and can't reach the site or anywhere else", async () => {
+    const b = await browserSite();
+    try {
+      const { broker, themes } = b.site;
+      const sources = themes.sources();
+      broker.keepNpmTheme({
+        package: npmTheme,
+        version: "1.0.0",
+        files: {
+          ...sources,
+          "theme.json": JSON.stringify({
+            ...(JSON.parse(sources["theme.json"] ?? "") as object),
+            id: "harbor",
+            version: "1.0.0",
+          }),
+          "index.tsx": `${(sources["index.tsx"] ?? "").replace(/export default/, "const theme =")}
+import { Interactive } from "@contentflurry/theme-sdk";
+export default { ...theme, layouts: { ...theme.layouts, home: () => (
+  <main><h1>Home</h1><Interactive part="savings" title="Savings" props={{ rate: 4 }} /></main>
+) } };`,
+          "interactive/savings.tsx": `import { useEffect, useState } from "preact/hooks";
+const tries = {
+  page: () => parent.document.title,
+  cookies: () => document.cookie,
+  storage: () => localStorage.length,
+  admin: () => fetch("/admin"),
+  outside: () => fetch("https://example.com/"),
+};
+export default function Savings({ rate }) {
+  const [n, set] = useState(1);
+  const [got, found] = useState("");
+  useEffect(() => void (async () => {
+    const reached = [];
+    for (const [name, go] of Object.entries(tries)) try { await go(); reached.push(name); } catch {}
+    found("Reached: " + (reached.join() || "nothing"));
+  })(), []);
+  return <div><button onClick={() => set(n + 1)}>{n * rate} saved</button>
+    <div style={{ height: n * 400 + "px" }}>{got}</div><a href="/blog">More</a></div>;
+}`,
+        },
+        fonts: {},
+        about: {
+          publisher: "ada",
+          license: "MIT",
+          repository: null,
+          deprecated: null,
+          releases: [],
+          description: "",
+        },
+      });
+      await themes.useFromNpm(b.owner, npmTheme, "1.0.0");
+      const context = await b.signedIn();
+      const page = await context.newPage();
+      await page.goto("/");
+      const part = page.frameLocator("iframe.cf-interactive");
+      await part.getByText("Reached: nothing").waitFor();
+      const height = async () =>
+        (await page.locator("iframe.cf-interactive").boundingBox())?.height;
+      await expect.poll(height).toBeGreaterThan(400);
+      await part.getByRole("button", { name: "4 saved" }).click();
+      await part.getByRole("button", { name: "8 saved" }).waitFor();
+      await expect.poll(height).toBeGreaterThan(800);
+      // The theme's styles reach it, though it counts as another website.
+      expect(await part.locator("body").evaluate((el) => getComputedStyle(el).fontFamily)).toBe(
+        await page.locator("body").evaluate((el) => getComputedStyle(el).fontFamily),
+      );
+      await part.getByRole("link", { name: "More" }).click();
+      await page.waitForURL("**/blog");
+    } finally {
+      await b.close();
+    }
   });
 });

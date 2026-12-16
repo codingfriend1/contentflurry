@@ -1,4 +1,5 @@
-import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -45,6 +46,38 @@ describe("contentflurry export", () => {
     // Drafts and server-only pages stay out.
     expect(existsSync(join(out, "blog", "draft"))).toBe(false);
     expect(existsSync(join(out, "admin"))).toBe(false);
+  });
+
+  it("keeps a theme's interactive parts working", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "cf-export-site-"));
+    const theme = join(dir, "theme");
+    mkdirSync(join(theme, "interactive"), { recursive: true });
+    const files = {
+      "contentflurry.config.ts": 'export default { theme: "./theme", plugins: [] };',
+      "theme/index.tsx": `import { defineTheme, Interactive } from "@contentflurry/theme-sdk";
+export default defineTheme({
+  Document: ({ children }) => <html><head></head><body>{children}</body></html>,
+  layouts: { home: () => <Interactive part="clock" title="Clock" />, notFound: () => <p>No</p> },
+});`,
+      "theme/interactive/clock.tsx": "export default () => <p>{new Date().getHours()}</p>;",
+    };
+    for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, name), text);
+    const env = readEnv({ CONTENTFLURRY_DATA_DIR: mkdtempSync(join(tmpdir(), "cf-export-")) });
+    const out = mkdtempSync(join(tmpdir(), "cf-export-out-"));
+    const report = await exportSite(dir, out, "https://docs.example.com", env, log);
+
+    const at = /src="(\/_theme\/interactive\/[^"]+)"/.exec(
+      readFileSync(join(out, "index.html"), "utf8"),
+    );
+    const part = readFileSync(join(out, at?.[1] ?? ""), "utf8");
+    const script = /<script>([\s\S]*)<\/script>/.exec(part)?.[1] ?? "";
+    const hash = createHash("sha256").update(script).digest("base64");
+    expect(readFileSync(join(out, "_headers"), "utf8")).toContain(`'sha256-${hash}'`);
+    expect(readFileSync(join(out, ".htaccess"), "utf8")).toContain(`'sha256-${hash}'`);
+    expect(existsSync(join(out, /\/_theme\/interactive\/styles[^"]+/.exec(part)?.[0] ?? "x"))).toBe(
+      true,
+    );
+    expect(report.pages).toBe(1);
   });
 
   it("refuses an address that isn't http or https", async () => {

@@ -9,7 +9,7 @@
 | Anonymous visitor | Exploit forms, routes, uploads; deface; denial of service | Validation everywhere, rate limits, CSRF protection, cache absorbs load, no public uploads by default |
 | Malicious content author (or compromised account) | Inject scripts (stored XSS), escalate privileges | Structured rich text, escaping by default, role permissions, audit log, raw HTML gated |
 | Malicious or buggy plugin | Read or exfiltrate data, take over the site, mine crypto | WebAssembly sandbox, permissions, network allowlist, resource limits, permission diffs on update |
-| Malicious theme | Same as plugin | Render worker without filesystem, network, env or child processes; data only via broker |
+| Malicious theme | Same as plugin | Render worker without filesystem, network, env or child processes; data only via broker; its browser code only in sandboxed frames with no network (D-127) |
 | Compromised dependency (supply chain) | Run code in core | Minimal dependencies, lockfile, provenance checks, automated scanning, pinned versions |
 | AI agent misled by prompt injection | Publish or change content, leak data | Scoped tokens, propose-not-publish default, untrusted content marking, server-side checks, audit |
 | Attacker with network position | Steal sessions | HTTPS required in production, secure cookies, HSTS |

@@ -1,6 +1,6 @@
 # 04 — Rendering and caching
 
-> **Where this stands (2026-12-15).** Built: shared pages with cache tags, tested for cache on equals cache off; previews with signed links; a sitemap, a feed and `robots.txt`; and drafts checked at phone, tablet and full width. Pages carry no theme JavaScript. Guests and signed-in members get separately cached pages, the first segment (D-088). The owner can put a page first, write their own search titles, and hide pages from search engines (D-091). Still to come: holes, segments a site declares, islands, CDN adapters, `llms.txt` and `security.txt`. Themes map layouts by content type in `index.tsx`, not in a `routes.ts`. Decisions: [decisions.md](../decisions.md).
+> **Where this stands (2026-12-15).** Built: shared pages with cache tags, tested for cache on equals cache off; previews with signed links; a sitemap, a feed and `robots.txt`; and drafts checked at phone, tablet and full width. A theme's interactive parts (islands) run in frames cut off from the site, and pages without one carry no JavaScript (D-127). Guests and signed-in members get separately cached pages, the first segment (D-088). The owner can put a page first, write their own search titles, and hide pages from search engines (D-091). Still to come: holes, segments a site declares, CDN adapters, `llms.txt` and `security.txt`. Themes map layouts by content type in `index.tsx`, not in a `routes.ts`. Decisions: [decisions.md](../decisions.md).
 
 Goal: static-site speed for every page, while still supporting logged-in users, per-segment content and live data. Correctness beats cleverness: a stale page is a worse bug than a slow one.
 
@@ -126,6 +126,8 @@ A core testing tool, used in CI and available to theme and plugin developers:
 4. Render each page as anonymous and as several users and segments. Shared output must be byte-identical across users; segment output must be identical within a segment.
 
 ## Islands
+
+*As built (D-127):* called interactive parts. The list below was the first design. Hydrating theme code in the page would let a stranger's theme act as whoever is signed in, because the admin is at the same address. So each part is a frame the browser treats as another website, drawn there rather than on the server, and loaded when it's about to be seen.
 
 - Interactive parts of a theme are islands: Preact components marked `island()` that hydrate on the client.
 - Hydration strategies: `load`, `idle`, `visible`, `interaction`.
