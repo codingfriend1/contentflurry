@@ -10,7 +10,7 @@ import { exportSite } from "../src/export.ts";
 
 const fixture = fileURLToPath(new URL("../../testing/fixtures/basic-site", import.meta.url));
 const log = createLogger({ sink: () => {} });
-const owner = { id: "o", kind: "user", name: "Owner", role: "owner" } as const;
+const owner = { id: "o", kind: "user", name: "Owner", roles: ["owner"] } as const;
 
 describe("contentflurry export", () => {
   it("writes pages, assets, redirects and headers as plain files", async () => {
@@ -45,7 +45,7 @@ describe("contentflurry export", () => {
     expect(htaccess).toContain("RewriteRule ^(.+?)/?$ $1.html [L]");
     // Drafts and server-only pages stay out.
     expect(existsSync(join(out, "blog", "draft"))).toBe(false);
-    expect(existsSync(join(out, "admin"))).toBe(false);
+    expect(existsSync(join(out, "manager"))).toBe(false);
   });
 
   it("never empties a folder that isn't an earlier export", async () => {

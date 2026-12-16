@@ -10,7 +10,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { createSite, type Site } from "../src/index.ts";
 
 const fixture = fileURLToPath(new URL("../../testing/fixtures/basic-site", import.meta.url));
-const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", role: "owner" };
+const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] };
 let site: Site;
 beforeEach(async () => {
   site = await createSite(

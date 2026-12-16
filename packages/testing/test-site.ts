@@ -242,10 +242,13 @@ We're open on Saturdays from nine to noon.
   broker.backup(owner);
 
   const editor = broker.acceptInvite(
-    broker.createInvite(owner, { name: "Sam Reed", role: "editor" }),
+    broker.createInvite(owner, { name: "Sam Reed", roles: ["editor"] }),
   );
-  broker.createInvite(owner, { name: "Alexandria Montgomery-Featherstonehaugh", role: "author" });
-  broker.saveGroup(owner, { name: "News", roles: ["author"], members: [editor.principal.id] });
+  broker.createInvite(owner, {
+    name: "Alexandria Montgomery-Featherstonehaugh",
+    roles: ["writer"],
+  });
+  broker.saveGroup(owner, { name: "News", roles: ["writer"], members: [editor.principal.id] });
   broker.createApiKey(owner, { name: "Form", roles: ["editor"], days: 30 });
   broker.saveMail(owner, site.secret, {
     host: "smtp.example.com",

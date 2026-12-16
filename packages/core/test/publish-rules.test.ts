@@ -10,9 +10,14 @@ import {
   toProblem,
 } from "../src/index.ts";
 
-const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", role: "owner" };
-const editor: Principal = { id: "user:e", kind: "user", name: "E", role: "editor" };
-const claude: Principal = { id: "agent:c", kind: "agent", name: "Claude", grants: ["*"] };
+const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] };
+const editor: Principal = { id: "user:e", kind: "user", name: "E", roles: ["editor"] };
+const claude: Principal = {
+  id: "agent:c",
+  kind: "agent",
+  name: "Claude",
+  sentences: [{ can: "manage", on: "everything" }],
+};
 
 function site(rules: Record<string, string[]> = {}) {
   let now = new Date("2026-12-15T12:00:00Z");

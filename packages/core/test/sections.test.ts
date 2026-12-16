@@ -146,7 +146,7 @@ it("puts what a plugin shows on a line of its own", () => {
 });
 
 it("points out a button that goes nowhere", () => {
-  const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", role: "owner" };
+  const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] };
   const broker = new Broker({ db: openDatabase(":memory:") });
   const body = markdownToDoc(
     "::: banner\n[Join](){.button}\n\n[Read](/nowhere){.button}\n\n[Away](https://example.com){.button}\n:::",

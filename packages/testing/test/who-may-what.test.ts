@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { createLoginLink, sessionCookie } from "@contentflurry/admin";
-import { agentSwitches, fillMediaSizes } from "@contentflurry/core";
+import { fillMediaSizes } from "@contentflurry/core";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { fill, npmPlugin, npmTheme, type TestSite, testSite } from "../test-site.ts";
 
@@ -8,7 +8,15 @@ import { fill, npmPlugin, npmTheme, type TestSite, testSite } from "../test-site
 // site itself, so a new page shows up here by itself, and a change in who may do what shows in the
 // review of `who-may-what.md`. Update that file with `pnpm test who-may-what -u`, and read the change.
 
-const roles = ["owner", "admin", "editor", "author", "contributor", "viewer"] as const;
+const roles = [
+  "owner",
+  "manager",
+  "editor",
+  "writer",
+  "designer",
+  "community",
+  "reviewer",
+] as const;
 type Role = (typeof roles)[number];
 
 interface Route {
@@ -34,14 +42,14 @@ beforeAll(async () => {
   const one = (type: string) =>
     broker.query(owner, type, { limit: 1, drafts: true })[0]?.id as string;
   const person = (name: string, role: Role) =>
-    broker.acceptInvite(broker.createInvite(owner, { name, role }));
+    broker.acceptInvite(broker.createInvite(owner, { name, roles: [role] }));
   ids.post = one("post");
   ids.message = one("contact_message");
   ids.media = broker.listMedia(owner).items[0]?.id as string;
   ids.member = broker.members.list(owner).members[0]?.id as string;
   ids.comment = broker.comments.list(owner, { show: "waiting" }).comments[0]?.id as string;
   ids.trashed = broker.trashed(owner)[0]?.id as string;
-  ids.person = person("Someone", "author").principal.id;
+  ids.person = person("Someone", "writer").principal.id;
   ids.key = broker.apiKeys(owner)[0]?.id as string;
   ids.theme = broker.themeVersions(owner)[0]?.id as string;
   ids.plugin = broker.pluginVersions(owner).find((v) => v.name === "contact")?.id as string;
@@ -65,25 +73,17 @@ beforeAll(async () => {
     filename: "other.webp",
   }).id;
   broker.moveMedia(owner, [ids.other], "Old");
-  ids.former = person("Former", "author").principal.id;
+  ids.former = person("Former", "writer").principal.id;
   broker.removePerson(owner, ids.former);
-  ids.group = broker.saveGroup(owner, { name: "Empty", roles: ["author"], members: [] });
+  ids.group = broker.saveGroup(owner, { name: "Empty", roles: ["writer"], members: [] });
   ids.partRole = broker.saveRole(owner, {
     name: "Parts",
-    permissions: [],
-    rules: [
-      {
-        type: "post",
-        reach: "all",
-        where: [],
-        read: "all",
-        edit: ["excerpt"],
-        publish: false,
-        delete: false,
-      },
+    sentences: [
+      { can: "see", on: "post" },
+      { can: "write", on: "post", fields: ["excerpt"] },
     ],
   });
-  ids.role = broker.saveRole(owner, { name: "Helper", description: "", permissions: [] });
+  ids.role = broker.saveRole(owner, { name: "Helper", sentences: [] });
   ids.rule = broker.saveOwnRule(owner, {
     type: "post",
     when: [],
@@ -103,10 +103,10 @@ beforeAll(async () => {
   const signedIn = await site.app.request(link.pathname + link.search);
   cookies.owner = signedIn.headers.get("set-cookie")?.split(";")[0] ?? "";
   site.broker.backup(owner);
-  const look = await site.app.request(`/admin/roles/some?role=${ids.partRole}&n=0`, {
+  const look = await site.app.request(`/admin/roles?edit=${ids.partRole}`, {
     headers: { cookie: cookies.owner },
   });
-  ids.mark = /name="was" value="([0-9a-f]{16})"/.exec(await look.text())?.[1] as string;
+  ids.mark = /n=0&amp;was=([0-9a-f]{16})/.exec(await look.text())?.[1] as string;
   fillForms();
   // As someone who looked at Claude's page before sending its form.
   await site.app.request("/admin/claude", { headers: { cookie: cookies.owner } });
@@ -166,7 +166,8 @@ type Fields = Record<string, string | string[] | File>;
 /** Pages that need more than an id in their address. */
 const pages: Record<string, () => string> = {
   "/admin/people/:id/erase": () => `/admin/people/${ids.former}/erase`,
-  "/admin/roles/some": () => `/admin/roles/some?role=${ids.partRole}&n=0`,
+  "/admin/roles/line": () =>
+    `/admin/roles/line?${new URLSearchParams({ role: ids.partRole as string, n: "0", was: ids.mark as string })}`,
   "/admin/rules/own": () => "/admin/rules/own?type=post",
   "/admin/backups/restored": () =>
     `/admin/backups/restored?${new URLSearchParams({ name: ids.backup as string, undo: "" })}`,
@@ -185,7 +186,7 @@ function fillForms(): void {
     "/admin/backups/restore": { fields: { confirm: "yes", name: ids.backup } },
     "/admin/bulk/:type": { fields: { confirm: "yes", action: "trash", ids: ids.post } },
     "/admin/cdn": { fields: { zone: "1".repeat(32), token: "y".repeat(40) } },
-    "/admin/claude": { fields: { publish: "post", reach: "all", allow: [...agentSwitches] } },
+    "/admin/claude": { fields: { role: "editor" } },
     "/admin/claude/pause": { fields: { paused: "yes" } },
     "/admin/comments/settings": { fields: { type: "post", approve: "every" } },
     "/admin/discard/:id": { to: `/admin/discard/${ids.post}` },
@@ -214,9 +215,9 @@ function fillForms(): void {
       },
     },
     "/admin/groups/delete": { to: `/admin/groups/delete?id=${ids.group}` },
-    "/admin/groups/save": { fields: { name: "Cooks", role: "author" } },
-    "/admin/keys": { fields: { name: "Form", role: "author", days: "30" } },
-    "/admin/keys/preview": { fields: { role: "author" } },
+    "/admin/groups/save": { fields: { name: "Cooks", role: "writer" } },
+    "/admin/keys": { fields: { name: "Form", role: "writer", days: "30" } },
+    "/admin/keys/preview": { fields: { role: "writer" } },
     "/admin/media/:id": { fields: { alt: "Rows of plants" } },
     "/admin/media/:id/delete": { fields: { everywhere: "1" } },
     "/admin/media/:id/replace": { fields: { to: ids.other as string } },
@@ -231,8 +232,8 @@ function fillForms(): void {
       to: `/admin/people/${ids.former}/erase`,
       fields: { confirm: "yes", choice: "agreed" },
     },
-    "/admin/people/invite": { fields: { name: "New", role: "author" } },
-    "/admin/people/preview": { fields: { role: "author" } },
+    "/admin/people/invite": { fields: { name: "New", role: "writer" } },
+    "/admin/people/preview": { fields: { role: "writer" } },
     "/admin/places": { fields: { ...contact, go: "move", place: "" } },
     "/admin/plugins/:name": { fields: { action: "off" } },
     "/admin/plugins/:name/problems": { to: "/admin/plugins/digest/problems" },
@@ -247,14 +248,14 @@ function fillForms(): void {
     "/admin/theme/settings/:theme/erase": { to: "/admin/theme/settings/harbor/erase" },
     "/admin/privacy/notice": { fields: { who: "The garden", contact: "garden@example.com" } },
     "/admin/review": {},
-    "/admin/roles/confirm": { fields: { ask: "content:publish:post" } },
+    "/admin/roles/confirm": { fields: { ask: "publish post" } },
     "/admin/roles/delete": { to: `/admin/roles/delete?id=${ids.role}` },
-    "/admin/roles/save": { fields: { name: "Cook", step_post: "write", reach_post: "own" } },
-    "/admin/roles/some": {
-      fields: { role: ids.role as string, type: "post", reach: "own", every: "edit" },
+    "/admin/roles/save": { fields: { name: "Cook", from: "writer" } },
+    "/admin/roles/line": {
+      fields: { role: ids.role as string, on: "post", can: "write", whose: "own" },
     },
-    "/admin/roles/some/preview": { fields: { type: "post", reach: "own", every: "edit" } },
-    "/admin/roles/type/:type": { fields: { choice: "chosen" } },
+    "/admin/roles/line/preview": { fields: { on: "post", can: "write", whose: "own" } },
+    "/admin/roles/type/:type": { fields: { like: "navigation" } },
     "/admin/rules": { fields: { _types: "post", post: "filled:cover" } },
     "/admin/rules/own": { fields: ownRule },
     "/admin/rules/own/preview": { fields: ownRule },
@@ -262,8 +263,8 @@ function fillForms(): void {
     "/admin/updates/check": { fields: { on: "1" } },
     "/admin/views/:type": { fields: { name: "Mine", query: "q=garlic" } },
     "/admin/views/remove/:type": { fields: { id: ids.view as string } },
-    "/admin/roles/some/remove": {
-      to: `/admin/roles/some/remove?${new URLSearchParams({ role: ids.partRole as string, n: "0", was: ids.mark as string })}`,
+    "/admin/roles/line/remove": {
+      to: `/admin/roles/line/remove?${new URLSearchParams({ role: ids.partRole as string, n: "0", was: ids.mark as string })}`,
     },
     "/admin/webhooks": {
       fields: { name: "Hook", url: "https://example.com/new", event: "content.published" },

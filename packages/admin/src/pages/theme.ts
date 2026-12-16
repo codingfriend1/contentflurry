@@ -89,8 +89,7 @@ export function themeRoutes(app: Hono, admin: Admin): void {
       const next = { ...(all as Data) };
       delete next[theme];
       const pending = Boolean(doc.draftVersionId);
-      if (!pending)
-        broker.confirmBefore(me(), ["content:publish:design"], "change the live design");
+      if (!pending) broker.confirmBefore(me(), [["publish", "design"]], "change the live design");
       broker.updateDraft(
         me(),
         doc.id,
@@ -212,7 +211,7 @@ export function themeRoutes(app: Hono, admin: Admin): void {
           </div>
         </section>
         ${
-          manages() && homeless().length
+          homeless().length
             ? html`<section class="card must-choose"><h2>${andList(homeless().map((x) => x.label))} ${homeless().length === 1 ? "isn't" : "aren't"} showing</h2><p>${missingPlaces(homeless())} Nothing is lost.</p><div class="actions"><a class="button primary" href="/admin/places">Choose a place</a></div></section>`
             : ""
         }
@@ -243,7 +242,7 @@ export function themeRoutes(app: Hono, admin: Admin): void {
             : ""
         }
         ${
-          options.themes?.offersNpm
+          options.themes?.offersNpm && manages()
             ? html`<section class="card"><h2>Get a theme from npm</h2>
               <p>Anyone can publish a theme on npm, a public library of code. <a href="https://www.npmjs.com/search?q=keywords:contentflurry-theme" target="_blank" rel="noopener noreferrer">Browse ContentFlurry themes on npm</a>, then copy the name of the one you want.</p>
               ${npmThemeForm(c)}</section>`

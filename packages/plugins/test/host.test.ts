@@ -13,7 +13,7 @@ import {
   pluginTypes,
 } from "../src/index.ts";
 
-const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", role: "owner" };
+const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] };
 
 function pluginDir(source: string): string {
   const dir = mkdtempSync(join(tmpdir(), "cf-plugin-"));
@@ -69,6 +69,13 @@ describe("plugin loading", () => {
   it("refuses permissions it can't offer yet and types outside its namespace", async () => {
     const net = manifest("return 1;").replace('"content:read:post"', '"net:evil.example"');
     await expect(loadPlugin(pluginDir(net))).rejects.toThrow(/net:evil.example/);
+    // A kind of content by this name would be a role's word for everything there is.
+    const all = manifest("return 1;").replace("content:read:post", "content:publish:everything");
+    await expect(loadPlugin(pluginDir(all))).rejects.toThrow(/publish:everything/);
+    const named = manifest("return 1;")
+      .replace('"probe"', '"images"')
+      .replace("probe_note", "images");
+    await expect(loadPlugin(pluginDir(named))).rejects.toThrow(/already the name of a part/);
     const type = manifest("return 1;").replace("probe_note", "post");
     await expect(loadPlugin(pluginDir(type))).rejects.toThrow(/must start with "probe_"/);
   });
@@ -115,6 +122,33 @@ describe("plugin sandbox", () => {
     expect(
       broker.query(owner, "post", { drafts: true, limit: 10 }).map((d) => d.data.title),
     ).not.toContain("Spam");
+  });
+
+  it("leaves other plugins' lists out of everything it may read, but not its own", async () => {
+    const all = "content:readDrafts:*";
+    const ask = (name: string, own: string) =>
+      manifest("return ctx.query(input, { drafts: true }).map((d) => d.type);")
+        .replace('"content:read:post"', `"${all}"`)
+        .replace('"probe"', `"${name}"`)
+        .replaceAll("probe_note", own);
+    const plugins = [
+      await loadPlugin(pluginDir(ask("probe", "probe_note"))),
+      await loadPlugin(pluginDir(ask("other", "other_note"))),
+    ];
+    const broker = new Broker({
+      db: openDatabase(":memory:"),
+      types: pluginTypes(plugins),
+      collectedTypes: ["probe_note", "other_note"],
+    });
+    const h = new PluginHost({ broker, plugins });
+    broker.approvePlugin(owner, "probe", [all]);
+    for (const type of ["post", "probe_note", "other_note"])
+      broker.createDraft(owner, type, type === "post" ? { title: "A" } : { text: "A" });
+    expect(await h.call("probe", "run", "post")).toEqual(["post"]);
+    expect(await h.call("probe", "run", "probe_note")).toEqual(["probe_note"]);
+    await expect(h.call("probe", "run", "other_note")).rejects.toThrow(
+      /permission|not allowed|can't/i,
+    );
   });
 
   it("emails only the owner, and only with email:send", async () => {

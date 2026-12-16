@@ -33,6 +33,11 @@ describe("loadConfig", () => {
     expect(cfErr.fix.length).toBeGreaterThan(0);
   });
 
+  it.each(["everything", "images", "people"])("refuses a type called %s", (name) => {
+    const types = { [name]: { kind: "collection", fields: {} } } as never;
+    expect(() => parseConfig({ types })).toThrow(/already the name of a part of the site/);
+  });
+
   it("fills defaults for an empty config", () => {
     expect(parseConfig({})).toEqual({
       site: { defaultLocale: "en", locales: ["en"], keepVersions: 30, keepActivityDays: 90 },

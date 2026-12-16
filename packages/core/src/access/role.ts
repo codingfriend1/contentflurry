@@ -24,27 +24,43 @@ export interface Sentence {
   fields?: readonly string[];
 }
 
-export const verbs = ["see", "write", "publish", "delete", "manage", "suggest"] as const;
-export type Verb = (typeof verbs)[number];
+/** What can be opened on a kind of content. `read` is what's live, which `see` adds drafts to. */
+export const contentVerbs = ["read", "see", "write", "publish", "delete"] as const;
+export type Verb = (typeof contentVerbs)[number] | "manage" | "suggest" | "open" | "send";
 
-/** The parts of a site that aren't kinds of content, with what can be opened on each. */
+/** The parts of a site that aren't kinds of content, with what a role can open on each. */
 export const areas = {
-  images: ["see", "write", "delete"],
+  // Publishing an image lets anyone open it, also before a live page shows it.
+  images: ["see", "write", "publish", "delete"],
   html: ["write"],
   redirects: ["manage"],
   comments: ["manage"],
   members: ["manage"],
   themes: ["suggest", "manage"],
-  plugins: ["suggest", "manage"],
-  people: ["manage"],
-  settings: ["manage"],
-  backups: ["manage"],
-  activity: ["see"],
+  plugins: ["suggest"],
+  // For Claude: opening the admin for the owner it works for.
+  admin: ["open"],
 } as const satisfies Record<string, readonly Verb[]>;
-export type Area = keyof typeof areas;
 
-/** What only the Owner and Manager have. No saved role can hold it. */
+/**
+ * What only the Owner and Manager have: no saved role can hold it, so no role can give itself more.
+ * `site` is the site's own settings page.
+ */
+export const reserved = ["people", "settings", "site", "backups", "activity"] as const;
 export const everything = "everything";
+
+/**
+ * Why a kind of content can't be called this, or null. Sentences name kinds of content and parts of
+ * the site in the same place, so a kind named like a part would open that part as well.
+ */
+export function kindNameProblem(name: string): string | null {
+  if (!/^[a-z][a-z0-9_]*$/.test(name)) return "type names are lower_snake_case";
+  const parts = [...Object.keys(areas), ...reserved, everything, "email"];
+  // The site's own settings are content, and are called `site`.
+  return name !== "site" && parts.includes(name)
+    ? `“${name}” is already the name of a part of the site, so use another, such as “${name}_item”`
+    : null;
+}
 
 type Plain = string | number | boolean;
 export type Test = {
@@ -78,11 +94,9 @@ export const role = (name: string, sentences: readonly Sentence[]): RoleDef => (
 export interface Who {
   id: string;
   sentences: readonly Sentence[];
-  /** Others it also has to stay within, such as the person Claude works for. One "no" is enough. */
-  within?: readonly Who[];
 }
 
-/** One item, as far as it's known. Leave `data` out to ask before there is any. */
+/** One item, as far as it's known. Without `data`, no sentence with a `where` opens it. */
 export interface Item {
   /** Who made it: a person, and the AI agent that did it for them, if one did. */
   by?: readonly string[];
@@ -90,7 +104,7 @@ export interface Item {
   data?: Readonly<Record<string, unknown>>;
 }
 
-const listed = <T>(x: T | readonly T[]): readonly T[] => (Array.isArray(x) ? x : [x as T]);
+export const listed = <T>(x: T | readonly T[]): readonly T[] => (Array.isArray(x) ? x : [x as T]);
 
 const isEmpty = (v: unknown) =>
   v === undefined || v === null || v === "" || (Array.isArray(v) && !v.length);
@@ -143,13 +157,13 @@ export function matches(
   });
 }
 
-const says = (s: Sentence, verb: Verb) => {
-  const can = listed(s.can);
-  // Changing, publishing or deleting something starts with opening it.
-  return (
-    can.includes(verb) || can.includes("manage") || (verb === "see" && !can.includes("suggest"))
-  );
+/** Doing something to an item starts with seeing it, and seeing it includes what's live. */
+const also: Partial<Record<Verb, readonly Verb[]>> = {
+  see: ["write", "publish", "delete"],
+  read: ["see", "write", "publish", "delete"],
 };
+const says = (s: Sentence, verb: Verb) =>
+  listed(s.can).some((v) => v === verb || v === "manage" || also[verb]?.includes(v));
 const reaches = (s: Sentence, on: string) =>
   listed(s.on).includes(on) || listed(s.on).includes(everything);
 
@@ -161,50 +175,38 @@ export const about = (who: Who, verb: Verb, on: string): Sentence[] =>
  * The sentences that open this item. Single items, lists and fields all ask this one question, so
  * they can't disagree.
  */
-export const opening = (who: Who, verb: Verb, on: string, item: Item, def?: TypeDef): Sentence[] =>
-  about(who, verb, on).filter(
-    (s) =>
-      (!s.whose ||
-        item.by?.includes(who.id) ||
-        (s.whose === "shared" && item.sharedWith?.includes(who.id))) &&
-      (!s.where || (item.data !== undefined && matches(s.where, item.data, def))),
-  );
-
-/** Whether they can do this to the item, or to anything of the kind when there's no item. */
-export const may = (who: Who, verb: Verb, on: string, item?: Item, def?: TypeDef): boolean =>
-  (item ? opening(who, verb, on, item, def) : about(who, verb, on)).length > 0 &&
-  (who.within ?? []).every((w) => may(w, verb, on, item, def));
-
-/** The fields they can see or change. Publishing or deleting an item doesn't reveal what's hidden in it. */
-export function fields(
+export function opening(
   who: Who,
-  verb: "see" | "write",
+  verb: Verb,
   on: string,
   item: Item,
-  def: TypeDef,
-): string[] {
-  const open = opening(who, verb, on, item, def).filter((s) =>
-    listed(s.can).some((v) => v === "write" || v === "manage" || v === verb),
-  );
-  return Object.keys(def.fields).filter(
-    (name) =>
-      open.some((s) => !s.fields || s.fields.includes(name)) &&
-      (who.within ?? []).every((w) => fields(w, verb, on, item, def).includes(name)),
-  );
+  def: TypeDef | undefined,
+): Sentence[] {
+  return about(who, verb, on).filter((s) => {
+    if (s.whose && !item.by?.includes(who.id))
+      if (s.whose === "own" || !item.sharedWith?.includes(who.id)) return false;
+    if (!s.where) return true;
+    const data = item.data;
+    return data !== undefined && matches(s.where, data, def);
+  });
 }
 
-/** Which of the changed fields they can't change, looking at the item both before and after. */
-export function refused(
-  who: Who,
-  on: string,
-  before: Item,
-  after: Item,
-  changed: readonly string[],
-  def: TypeDef,
-): string[] {
-  const was = fields(who, "write", on, before, def);
-  const is = fields(who, "write", on, after, def);
-  return changed.filter((name) => !was.includes(name) || !is.includes(name));
+/** Whether they can do this to the item. Without one, to every item there is. */
+export const may = (who: Who, verb: Verb, on: string, item?: Item, def?: TypeDef): boolean =>
+  item
+    ? opening(who, verb, on, item, def).length > 0
+    : about(who, verb, on).some((s) => !s.whose && !s.where);
+
+export type Fields = "all" | readonly string[];
+export const covers = (fields: Fields, name: string): boolean =>
+  fields === "all" || fields.includes(name);
+
+/** The fields these sentences open. Publishing or deleting an item doesn't reveal what's hidden in it. */
+export function fieldsIn(sentences: readonly Sentence[], verb: "see" | "write"): Fields {
+  const open = sentences.filter((s) =>
+    listed(s.can).some((v) => v === "write" || v === "manage" || v === verb),
+  );
+  return open.some((s) => !s.fields) ? "all" : [...new Set(open.flatMap((s) => s.fields ?? []))];
 }
 
 const parts = ["can", "on", "whose", "where", "fields"];
@@ -218,11 +220,14 @@ export function problem(s: Sentence, types: Readonly<Record<string, TypeDef>>): 
   if (!can.length || !on.length)
     return "each line needs something to do, and something to do it to";
   for (const target of on) {
-    if (target === everything) return "only the Owner and Manager can have everything";
-    const area = Object.hasOwn(areas, target) ? areas[target as Area] : undefined;
+    if (target === everything || (reserved as readonly string[]).includes(target))
+      return `only the Owner and Manager can have ${target}`;
+    const area: readonly Verb[] | undefined = Object.hasOwn(areas, target)
+      ? areas[target as keyof typeof areas]
+      : undefined;
     const def = Object.hasOwn(types, target) ? types[target] : undefined;
     if (!area && !def) return `there's no kind of content called ${target}`;
-    const known: readonly Verb[] = area ?? ["see", "write", "publish", "delete"];
+    const known: readonly Verb[] = area ?? contentVerbs;
     const wrong = can.find((v) => !known.includes(v));
     if (wrong) return `${target} can't be opened to “${wrong}”. Use ${known.join(", ")}`;
     if (area) {
@@ -245,7 +250,7 @@ export function problem(s: Sentence, types: Readonly<Record<string, TypeDef>>): 
   return null;
 }
 
-function testProblem(wanted: Plain | Test, field: FieldDef): string | null {
+export function testProblem(wanted: Plain | Test, field: FieldDef): string | null {
   const tests = testsIn(wanted);
   if (!tests.length) return "needs a value";
   const fits = (v: unknown) =>

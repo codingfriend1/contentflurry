@@ -16,8 +16,13 @@ import { describe, expect, it } from "vitest";
 import { pruneBackups, recoverSite } from "../src/data/backups.ts";
 import { Broker, ContentFlurryError, openDatabase, type Principal } from "../src/index.ts";
 
-const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", role: "owner" };
-const agent: Principal = { id: "agent:claude", kind: "agent", name: "Claude", grants: ["*"] };
+const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] };
+const agent: Principal = {
+  id: "agent:claude",
+  kind: "agent",
+  name: "Claude",
+  sentences: [{ can: "manage", on: "everything" }],
+};
 
 function site(clock = () => new Date("2026-12-14T12:00:00Z")) {
   const dir = mkdtempSync(join(tmpdir(), "cf-backup-"));

@@ -1,6 +1,8 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { FieldDef } from "@contentflurry/schema";
-import { builtInRoles, isBuiltInRole, type Principal, type Role } from "../permissions.ts";
+import type { Principal } from "../../access/principal.ts";
+import { everything } from "../../access/role.ts";
+import { fixedRoles } from "../../access/starting-roles.ts";
 import type { Data, Origin } from "./types.ts";
 
 /** Publishes what someone with publish rights scheduled; it never decides what to publish itself. */
@@ -8,16 +10,16 @@ export const scheduler: Principal = {
   id: "system:scheduler",
   kind: "system",
   name: "Scheduled publishing",
-  grants: ["content:publish:*"],
+  sentences: [{ can: ["write", "publish"], on: everything }],
 };
 
 /** How long something stays in the trash before it's deleted for good. */
 export const trashDays = 30;
 
-/** Owner, admin, editor and so on, then the site's own roles. */
-export const byStrength = (roles: readonly Role[]): Role[] => {
-  const rank = (r: Role) => (isBuiltInRole(r) ? builtInRoles.indexOf(r) : builtInRoles.length);
-  return [...roles].sort((a, b) => rank(a) - rank(b));
+/** Owner and manager first. */
+export const fixedFirst = (roles: readonly string[]): string[] => {
+  const fixed = Object.keys(fixedRoles);
+  return [...fixed.filter((r) => roles.includes(r)), ...roles.filter((r) => !fixed.includes(r))];
 };
 export const hashToken = (token: string) =>
   createHash("sha256").update(`cf-session:${token}`).digest("hex");

@@ -6,12 +6,12 @@ import type { Admin } from "../tools.ts";
 
 /** Where plugins show on the site. */
 export function placeRoutes(app: Hono, admin: Admin): void {
-  const { manages, options, themePlaces, placed, hidden, broker, me, page, designPreviewSrc } =
-    admin;
+  const { options, themePlaces, placed, hidden, broker, me, page, designPreviewSrc } = admin;
 
   // Where plugins show (D-122): the theme says where the places are, the owner says what goes in each.
   app.get("/admin/places", (c) => {
-    if (!manages() || !options.plugins || !options.site?.places) return c.notFound();
+    if (!broker.may(me(), "manage", "themes") || !options.plugins || !options.site?.places)
+      return c.notFound();
     const places = themePlaces();
     const pieces = placed();
     const moved = pieces.find((x) => `${x.plugin}/${x.slot}` === c.req.query("moved"));
@@ -83,7 +83,8 @@ export function placeRoutes(app: Hono, admin: Admin): void {
   });
 
   app.post("/admin/places", (c) => {
-    if (!manages() || !options.plugins || !options.site?.places) return c.notFound();
+    if (!broker.may(me(), "manage", "themes") || !options.plugins || !options.site?.places)
+      return c.notFound();
     const body = formData(c);
     const which = { plugin: String(body.plugin ?? ""), slot: String(body.slot ?? "") };
     if (!placed().some((x) => x.plugin === which.plugin && x.slot === which.slot))

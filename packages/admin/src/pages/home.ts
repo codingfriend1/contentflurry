@@ -1,4 +1,4 @@
-import { type Principal, typeNames as plural } from "@contentflurry/core";
+import { isOwner, type Principal } from "@contentflurry/core";
 import type { Hono } from "hono";
 import { html } from "hono/html";
 import { localTime, shortDate, when } from "../dates.ts";
@@ -25,6 +25,7 @@ export function homeRoutes(app: Hono, admin: Admin): void {
     missingPlaces,
     button,
     seesMembers,
+    workTypes,
   } = admin;
 
   // A plain summary of how the site is doing, for the Site health area.
@@ -127,15 +128,11 @@ export function homeRoutes(app: Hono, admin: Admin): void {
       todo.push(
         html`<li><div><strong>You have no passkey yet.</strong> <span class="muted">Without one you need a new sign-in link each time.</span></div><a class="button" href="/admin/account">Add a passkey</a></li>`,
       );
-    if (p.role === "owner" && !broker.query(p, "site", { limit: 1 }).length)
+    if (isOwner(p) && !broker.query(p, "site", { limit: 1 }).length)
       todo.unshift(
         html`<li><div><strong>Finish setting up your site.</strong> <span class="muted">Bring in a WordPress site, or name a new one.</span></div><a class="button primary" href="/admin/welcome?step=2">Carry on</a></li>`,
       );
     if (manages()) {
-      for (const { type } of broker.typeAccess(p).filter((t) => t.choice === "new"))
-        todo.push(
-          html`<li><div><strong>${plural(type)} are a new kind of content.</strong> <span class="muted">Only you and admins can work with them, until you choose who else can.</span></div><a class="button" href="/admin/roles/type/${type}">Choose</a></li>`,
-        );
       for (const err of options.pluginErrors?.() ?? [])
         todo.push(
           html`<li><div><strong>A plugin couldn't load.</strong> <span class="muted">${err}</span></div><a class="button" href="/admin/plugins">Open plugins</a></li>`,
@@ -235,10 +232,9 @@ export function homeRoutes(app: Hono, admin: Admin): void {
       todo.push(
         html`<li><div><strong>${helping === 1 ? "A member needs" : `${helping} members need`} help signing in.</strong> <span class="muted">They lost their passkey.</span></div><a class="button" href="/admin/members?show=help">See who</a></li>`,
       );
-    let noAlt = 0;
-    try {
-      noAlt = broker.listMedia(p, { missingAlt: true, limit: 1 }).total;
-    } catch {}
+    const noAlt = broker.may(p, "write", "images")
+      ? broker.listMedia(p, { missingAlt: true, limit: 1 }).total
+      : 0;
     if (noAlt)
       todo.push(
         html`<li><div><strong>${noAlt} image${noAlt === 1 ? " has" : "s have"} no description.</strong> <span class="muted">Descriptions help people who use screen readers, and search engines.</span></div><a class="button" href="/admin/media?missing=alt">Add descriptions</a></li>`,
@@ -271,22 +267,23 @@ export function homeRoutes(app: Hono, admin: Admin): void {
         ),
       );
     }
-    stats.push(
-      stat(
-        "#review",
-        "To review",
-        review.total,
-        review.total ? "Drafts to look over" : "Nothing waiting",
-      ),
-    );
-    stats.push(
-      stat(
-        "#coming-up",
-        "Scheduled",
-        soon.length,
-        soon[0] ? `Next ${localTime(soon[0].at)}` : "Nothing scheduled",
-      ),
-    );
+    // Someone whose roles are about other things, such as members, has no drafts to look over.
+    const writes = workTypes().length > 0;
+    if (writes)
+      stats.push(
+        stat(
+          "#review",
+          "To review",
+          review.total,
+          review.total ? "Drafts to look over" : "Nothing waiting",
+        ),
+        stat(
+          "#coming-up",
+          "Scheduled",
+          soon.length,
+          soon[0] ? `Next ${localTime(soon[0].at)}` : "Nothing scheduled",
+        ),
+      );
     if (manages()) {
       const last = backupsOf(p)[0];
       stats.push(
@@ -303,13 +300,15 @@ export function homeRoutes(app: Hono, admin: Admin): void {
     return page(
       c,
       "Home",
-      html`<div class="page-head"><h1>Your site</h1>${count("post") !== null && broker.may(p, "create", { type: "post" }) ? html`<a class="button primary" href="/admin/new/post">${icon("Add")}New post</a>` : ""}</div>
-        <div class="stats">${stats}</div>
+      html`<div class="page-head"><h1>Your site</h1>${count("post") !== null && broker.mayCreate(p, "post") ? html`<a class="button primary" href="/admin/new/post">${icon("Add")}New post</a>` : ""}</div>
+        ${stats.length ? html`<div class="stats">${stats}</div>` : ""}
         <section class="card">
           <h2>Needs your attention</h2>
           ${todo.length ? html`<ul class="list attention">${todo}</ul>` : html`<p><strong>All good.</strong> <span class="muted">Nothing needs you right now.</span></p>`}
         </section>
-        <section class="card" id="review">
+        ${
+          writes
+            ? html`<section class="card" id="review">
           <h2>Waiting for review (${review.total})</h2>
           ${
             review.total
@@ -320,9 +319,11 @@ export function homeRoutes(app: Hono, admin: Admin): void {
                       <a class="button" href="/admin/edit/${doc.id}">Review</a></li>`,
                 )}</ul>
                 ${review.total > review.docs.length ? html`<p class="muted">And ${review.total - review.docs.length} more.</p>` : ""}`
-              : html`<p class="muted">Nothing waiting. Drafts from Claude, plugins or contributors show up here until someone publishes them.</p>`
+              : html`<p class="muted">Nothing waiting. Drafts from Claude, plugins or writers show up here until someone publishes them.</p>`
           }
-        </section>
+        </section>`
+            : ""
+        }
         ${
           soon.length
             ? html`<section class="card" id="coming-up"><h2>Coming up</h2><ul class="list">${soon.map(

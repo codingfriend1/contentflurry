@@ -1,6 +1,6 @@
+import type { Principal } from "../../access/principal.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { purgeDocuments, scrubPerson } from "../erase.ts";
-import type { Principal } from "../permissions.ts";
 import { ImageChanges } from "./image-changes.ts";
 import type { EraseChoice, PersonExport, PersonWork } from "./types.ts";
 
@@ -8,7 +8,7 @@ import type { EraseChoice, PersonExport, PersonWork } from "./types.ts";
 export abstract class Leaving extends ImageChanges {
   /** Anyone can see their own; only someone who manages people can see another person's. Never an agent. */
   private personRow(p: Principal, id: string, action: string) {
-    if (p.kind !== "user" || p.id !== id) this.require(p, "principals:manage", action);
+    if (p.kind !== "user" || p.id !== id) this.require(p, "manage", "people", action);
     if (p.kind !== "user")
       throw new ContentFlurryError("CF-AUTH001", {
         principal: p.name,
@@ -31,13 +31,13 @@ export abstract class Leaving extends ImageChanges {
         }
       | undefined;
     if (!row) throw new ContentFlurryError("CF-DOC001", { what: "person", id });
-    return { ...row, role: this.rolesOf(id)[0] ?? null };
+    return { ...row, roles: this.rolesOf(id) };
   }
 
   /** Everything the site holds about a person, and nothing about anyone else. */
   exportPerson(p: Principal, id: string): PersonExport {
     const row = this.personRow(p, id, "download someone's data");
-    if (id !== p.id) this.requireConfirmed(p, "principals:manage", "download someone's data");
+    if (id !== p.id) this.requireConfirmed(p, "manage", "people", "download someone's data");
     const all = <T>(sql: string, ...args: string[]) => this.db.prepare(sql).all(...args) as T[];
     const activity = all<{
       at: string;
@@ -165,7 +165,7 @@ export abstract class Leaving extends ImageChanges {
 
   /** People who were removed but not yet erased. */
   formerPeople(p: Principal): { id: string; name: string; removedAt: string }[] {
-    this.require(p, "principals:manage", "see who was removed");
+    this.require(p, "manage", "people", "see who was removed");
     const rows = this.db
       .prepare(
         `SELECT id, name, removed_at FROM principals WHERE kind = 'user' AND removed_at IS NOT NULL
@@ -177,7 +177,7 @@ export abstract class Leaving extends ImageChanges {
 
   /** What a person made here, for choosing what happens to it. */
   personWork(p: Principal, id: string): PersonWork {
-    this.require(p, "principals:manage", "see a person's work");
+    this.require(p, "manage", "people", "see a person's work");
     this.personRow(p, id, "see a person's work");
     const rows = this.db
       .prepare(
@@ -213,19 +213,19 @@ export abstract class Leaving extends ImageChanges {
    * Erase a person: their name, sign-ins, passkeys and addresses go, and a placeholder stands where
    * their name was. `deleteDocuments` are the items of theirs to delete for good, with the images
    * they uploaded that nothing left uses; everything else stays under the placeholder (D-064).
-   * Can't be undone, so AI agents never can, whatever their grants.
+   * Can't be undone, so AI agents never can, whatever their roles say.
    */
   erasePerson(
     p: Principal,
     id: string,
     input: { choice: EraseChoice; deleteDocuments?: readonly string[] },
   ): { placeholder: string; documents: number; images: number } {
-    this.requireConfirmed(p, "principals:manage", "erase a person's data");
+    this.requireConfirmed(p, "manage", "people", "erase a person's data");
     const row = this.personRow(p, id, "erase a person's data");
     this.guardOwner(p, row, row.name);
     const stop = (reason: string) =>
       new ContentFlurryError("CF-AUTH005", { name: row.name, reason });
-    if (id === p.id || row.role === "owner")
+    if (id === p.id || row.roles.includes("owner"))
       throw stop("the owner's account, or your own, can't be erased here");
     if (!["asked", "agreed", "rights"].includes(input.choice))
       throw stop("say what happens to their work first");

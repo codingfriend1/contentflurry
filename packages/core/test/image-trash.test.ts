@@ -5,9 +5,14 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { Broker, openDatabase, type Principal, trashDays } from "../src/index.ts";
 import { swapImage } from "../src/media/swap.ts";
 
-const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", role: "owner" };
-const author: Principal = { id: "user:sam", kind: "user", name: "Sam", role: "author" };
-const agent: Principal = { id: "agent:x", kind: "agent", name: "X", grants: ["*"] };
+const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] };
+const author: Principal = { id: "user:sam", kind: "user", name: "Sam", roles: ["writer"] };
+const agent: Principal = {
+  id: "agent:x",
+  kind: "agent",
+  name: "X",
+  sentences: [{ can: "manage", on: "everything" }],
+};
 
 let now: Date;
 let broker: Broker;
@@ -113,7 +118,7 @@ describe("putting another image in one's place", () => {
     expect(() => broker.swapMedia(agent, a.id, b.id)).toThrow(/not allowed/);
     expect(() => broker.trashMedia(agent, b.id)).toThrow(/not allowed/);
     expect(() => broker.swapMedia(owner, a.id, a.id)).toThrow(/can't take this one's place/);
-    broker.setSensitiveActions(owner, ["content:publish:post"]);
+    broker.setSensitiveActions(owner, ["publish post"]);
     const draft = broker.createDraft(owner, "post", { title: "D", slug: "d", cover: a.id });
     expect(() => broker.swapMedia({ ...owner, confirmed: false }, a.id, b.id)).toThrow(
       expect.objectContaining({ code: "CF-AUTH008" }),
@@ -126,7 +131,7 @@ describe("putting another image in one's place", () => {
     const [a, b] = [image("a.jpg"), image("b.jpg")];
     const doc = broker.createDraft(owner, "post", { title: "Soon", slug: "soon", cover: a.id });
     broker.schedulePublish(owner, doc.id, new Date("2026-12-20T10:00:00Z"));
-    broker.setSensitiveActions(owner, ["content:publish:post"]);
+    broker.setSensitiveActions(owner, ["publish post"]);
     expect(() => broker.swapMedia({ ...owner, confirmed: false }, a.id, b.id)).toThrow(
       expect.objectContaining({ code: "CF-AUTH008" }),
     );

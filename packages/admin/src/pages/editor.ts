@@ -91,7 +91,7 @@ export function editorRoutes(app: Hono, admin: Admin): void {
     const type = c.req.param("type");
     const def = broker.types[type];
     if (!def) return c.notFound();
-    if (!broker.may(me(), "create", { type }))
+    if (!broker.mayCreate(me(), type))
       return notFor(c, `make a ${singular(type).toLowerCase()}`, `content:write:${type}`);
     const visual = c.req.query("markdown") === undefined;
     return page(
@@ -247,7 +247,7 @@ export function editorRoutes(app: Hono, admin: Admin): void {
   // The form leaves out fields someone's role doesn't let them change, so a missing one isn't
   // read as emptied. The broker refuses any that are sent all the same.
   const editable = (type: string, id: string | undefined, data: Data): Data => {
-    const { edit } = broker.fieldAccess(me(), id ? { id } : { type });
+    const { edit } = broker.fieldAccess(me(), id ? { id } : type);
     return Object.fromEntries(Object.entries(data).filter(([name]) => covers(edit, name)));
   };
 
@@ -353,7 +353,7 @@ export function editorRoutes(app: Hono, admin: Admin): void {
     const history = doc ? broker.history(me(), doc.id) : [];
     const schedule = doc ? broker.scheduleOf(me(), doc.id) : null;
     const live = doc?.publishedVersionId ? broker.get(me(), doc.id) : null;
-    const access = broker.fieldAccess(me(), doc ? { id: doc.id } : { type });
+    const access = broker.fieldAccess(me(), doc ? { id: doc.id } : type);
     const previewUrl =
       doc && access.read === "all"
         ? previewPath(secret, doc.id, me().id, now() + 86_400_000)
@@ -436,7 +436,7 @@ export function editorRoutes(app: Hono, admin: Admin): void {
           <div class="actions ${split ? "card form-actions" : ""}" ${type === "design" && !Object.keys(settings).length ? "hidden" : ""}>
             ${type === "design" && options.site ? html`<button formaction="/admin/design/preview" formmethod="get" formtarget="design-preview" formnovalidate class="apply">Preview changes</button>` : ""}
             <button name="_then" value="save">Save draft</button>
-            ${broker.may(me(), "publish", doc ? { id: doc.id } : { type }) ? html`<button name="_then" value="publish" class="primary">Save and publish</button>` : ""}
+            ${broker.may(me(), "publish", doc ? { id: doc.id } : type) ? html`<button name="_then" value="publish" class="primary">Save and publish</button>` : ""}
             ${type === "design" ? html`<button name="_reset" value="1" formnovalidate class="quiet" data-confirm="Go back to this theme's default settings? You can still restore the old ones from the history." data-confirm-action="Reset to defaults">Reset to defaults</button>` : ""}
           </div>
         </form>
@@ -502,7 +502,7 @@ export function editorRoutes(app: Hono, admin: Admin): void {
   ): Html {
     const { history, schedule, live, previewUrl, back, access } = ctx;
     const sharing = shareField(type, doc);
-    const mayPublish = broker.may(me(), "publish", doc ? { id: doc.id } : { type });
+    const mayPublish = broker.may(me(), "publish", doc ? { id: doc.id } : type);
     const fields = Object.entries(def.fields).filter(([n]) => covers(access.read, n));
     const value = (n: string) => doc?.data[n];
     const titleName = def.title ?? (def.fields.title ? "title" : def.fields.name ? "name" : null);
@@ -814,12 +814,12 @@ export function editorRoutes(app: Hono, admin: Admin): void {
 
   // "Shared with": one or more people, on every content type. Left out for someone who can't share it.
   function shareField(type: string, doc: Doc | null): Html | "" {
-    const people = broker.sharing(me(), doc ? { id: doc.id } : { type });
+    const people = broker.sharing(me(), doc ? { id: doc.id } : type);
     if (!people) return "";
     if (!people.length)
-      return html`<div class="field"><span class="label">Shared with</span><small class="muted">Nobody to share with yet. Authors, contributors, and people whose role says <strong>Shared with them</strong> will show up here. ${manages() ? html`<a href="/admin/people">Invite someone</a>` : ""}</small></div>`;
+      return html`<div class="field"><span class="label">Shared with</span><small class="muted">Nobody to share with yet. People whose role opens what’s shared with them, such as writers, will show up here. ${manages() ? html`<a href="/admin/people">Invite someone</a>` : ""}</small></div>`;
     const words: Record<string, string> = {
-      readDrafts: "see",
+      see: "see",
       write: "edit",
       publish: "publish",
       delete: "delete",

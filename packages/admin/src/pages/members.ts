@@ -1,6 +1,5 @@
 import {
   type ContentFlurryError,
-  can,
   helpWaitChoices,
   isContentFlurryError,
   type Member,
@@ -33,7 +32,7 @@ const filters = [
 export function memberRoutes(app: Hono, admin: Admin): void {
   const { broker, me, now, page, hidden, button, fail, originOf } = admin;
   const members = broker.members;
-  const runsSite = () => can(me(), "principals:manage");
+  const runsSite = () => broker.may(me(), "manage", "settings");
   const crumb = html`<p class="crumb"><a href="/admin/members">← Members</a></p>`;
 
   /** A form that can be wrong: say why above it, with what was typed still there. */
@@ -146,7 +145,7 @@ export function memberRoutes(app: Hono, admin: Admin): void {
       return page(
         c,
         "Members",
-        html`<h1>Members</h1><section class="card empty"><p><strong>Members are off.</strong></p><p class="muted">The site's owner or an admin can turn them on here.</p></section>`,
+        html`<h1>Members</h1><section class="card empty"><p><strong>Members are off.</strong></p><p class="muted">The site's owner or a manager can turn them on here.</p></section>`,
       );
     }
     const link = (changes: Record<string, string | number>) => {

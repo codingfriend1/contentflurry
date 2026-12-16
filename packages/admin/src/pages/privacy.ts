@@ -1,5 +1,4 @@
 import {
-  can,
   codeMinutes,
   endedKeyDays,
   keepJobDays,
@@ -23,7 +22,7 @@ export function privacyRoutes(app: Hono, admin: Admin): void {
   // The same entries as a spreadsheet, for keeping or for investigating a problem elsewhere.
   // Needs a page type with a rich text body, which a site can leave out of its config.
   const canStartNotice = () =>
-    broker.types.page?.fields.body?.kind === "richText" && can(me(), "content:write:page");
+    broker.types.page?.fields.body?.kind === "richText" && broker.may(me(), "write", "page");
 
   app.post("/admin/privacy/notice", (c) => {
     if (!canStartNotice()) return c.notFound();
@@ -40,7 +39,7 @@ export function privacyRoutes(app: Hono, admin: Admin): void {
             sessionDays,
             memberSessionDays: broker.members.settings() ? memberSessionDays : null,
             comments: broker.comments.settings() !== null,
-            plugins: can(me(), "principals:manage")
+            plugins: broker.may(me(), "manage", "settings")
               ? broker
                   .plugins(me())
                   .filter((p) => p.status === "active")
@@ -59,7 +58,7 @@ export function privacyRoutes(app: Hono, admin: Admin): void {
 
   /** Plugins that are on and the addresses they can contact, for the privacy page. */
   const contacts = () =>
-    can(me(), "principals:manage") && options.plugins?.reachesOut
+    broker.may(me(), "manage", "settings") && options.plugins?.reachesOut
       ? options.plugins.active().flatMap(({ info }) => {
           const hosts = (options.plugins?.services(me(), info.name) ?? []).flatMap(
             (s) => s.host ?? [],
@@ -90,7 +89,7 @@ export function privacyRoutes(app: Hono, admin: Admin): void {
             (d) =>
               html`<li><div><strong>${d.what}</strong><div>${d.why}</div><div class="muted">Kept: ${kept(d.kept)}</div></div></li>`,
           )}</ul>
-          <p class="muted">There are no passwords. ${can(me(), "principals:manage") ? html`Download or erase someone's data in <a href="/admin/people">People</a>.` : html`Download your own data on <a href="/admin/account">your account page</a>.`}</p>
+          <p class="muted">There are no passwords. ${broker.may(me(), "manage", "settings") ? html`Download or erase someone's data in <a href="/admin/people">People</a>.` : html`Download your own data on <a href="/admin/account">your account page</a>.`}</p>
         </section>
         <section class="card">
           <h2>Visitors</h2>

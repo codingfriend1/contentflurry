@@ -1,3 +1,4 @@
+import type { Principal } from "../../access/principal.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { type AgeKeys, newAgeKeys, recipientOf } from "../../security/age.ts";
 import { backupPath, listBackups } from "../backups.ts";
@@ -10,7 +11,6 @@ import {
   type OffsiteFile,
   type OffsiteSettings,
 } from "../offsite.ts";
-import type { Principal } from "../permissions.ts";
 import { Backups } from "./backups.ts";
 import type { CdnAccount } from "./types.ts";
 
@@ -26,13 +26,13 @@ export abstract class Services extends Backups {
 
   /** People who manage the site, and only once they've confirmed it's them. */
   mayChangeCdn(p: Principal): void {
-    this.peopleManaging(p, "set up Cloudflare");
+    this.runsSite(p, "set up Cloudflare");
     this.confirmed(p, "set up Cloudflare");
   }
 
   /** How Cloudflare is set up, without the token, or null while it's off. */
   cdn(p: Principal): { zone: string; problem: string | null } | null {
-    this.peopleManaging(p, "see how Cloudflare is set up");
+    this.runsSite(p, "see how Cloudflare is set up");
     const row = this.cdnRow();
     return row ? { zone: row.zone, problem: row.problem } : null;
   }
@@ -73,7 +73,7 @@ export abstract class Services extends Backups {
   }
 
   removeCdn(p: Principal): void {
-    this.peopleManaging(p, "turn Cloudflare off");
+    this.runsSite(p, "turn Cloudflare off");
     this.tx(() => {
       this.db.exec("DELETE FROM cdn_settings");
       this.audit(p, "cdn.remove", "cdn", "Stopped letting Cloudflare keep copies of pages");
@@ -127,13 +127,13 @@ export abstract class Services extends Backups {
 
   /** People who manage the site, and only once they've confirmed it's them. */
   mayChangeOffsite(p: Principal): void {
-    this.peopleManaging(p, "set up backups off the server");
+    this.runsSite(p, "set up backups off the server");
     this.confirmed(p, "set up backups off the server");
   }
 
   /** How backups off the server are set up, without any key that opens something, or null. */
   offsite(p: Principal): OffsiteSettings | null {
-    this.peopleManaging(p, "see where backups go");
+    this.runsSite(p, "see where backups go");
     return this.readOffsite();
   }
 

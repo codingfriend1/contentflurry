@@ -1,6 +1,6 @@
 # 08 — Security and privacy
 
-> **Where this stands (2026-12-15).** Built: the one permission system, checked in the broker; passkeys; custom roles; confirming it's you; the activity log; safe errors; redacted logs; photo location removal; downloading or erasing a person's data; and accounts for visitors, kept apart from the people who run the site (D-087), with pages only they can open (D-088); and a cleaner for old HTML, which keeps only listed elements and attributes (D-089); and locked backups off the server (D-093). Still to come: a hash-chained log, a security policy with private reporting, and SVG and other file types. Everything built so far was reviewed on 2026-12-15 (D-125). The [security guide](https://contentflurry.com/guides/security) says what protects a site today. Decisions: [decisions.md](../decisions.md).
+> **Where this stands (2026-12-15).** Built: one set of access rules, checked in the broker (D-145); passkeys; roles made of sentences; confirming it's you; the activity log; safe errors; redacted logs; photo location removal; downloading or erasing a person's data; and accounts for visitors, kept apart from the people who run the site (D-087), with pages only they can open (D-088); and a cleaner for old HTML, which keeps only listed elements and attributes (D-089); and locked backups off the server (D-093). Still to come: a hash-chained log, a security policy with private reporting, and SVG and other file types. Everything built so far was reviewed on 2026-12-15 (D-125). The [security guide](https://contentflurry.com/guides/security) says what protects a site today. Decisions: [decisions.md](../decisions.md).
 
 ## Threat model
 
@@ -26,23 +26,45 @@
 
 ## Authorization
 
-- One capability model for users, agents and plugins (vocabulary in [06-plugins.md](06-plugins.md#permission-vocabulary)).
-- Every check happens in the data broker, the single path to data. API handlers, MCP tools, render workers and plugin host functions all call it with a principal.
-- Default roles (summary):
+- **Everything is closed until a sentence in a role opens it**, for people, Claude, keys and plugins alike. That includes kinds of content added later. Sentences only add, so their order never matters and there are no exceptions to remember.
+- A role is a list of sentences, and a sentence is plain data (`packages/core/src/access`):
 
-| Role | Can |
+```ts
+role("Recipe tagger", [
+  { can: "see", on: "recipe" },
+  { can: "write", on: "recipe", where: { course: { oneOf: ["dinner"] } }, fields: ["tags"] },
+])
+```
+
+| Part | Says | Left out |
+|---|---|---|
+| `can` | `read` (what's live), `see` (drafts too), `write`, `publish`, `delete`; `manage`, `suggest` or `open` for parts of the site | Required |
+| `on` | Kinds of content, or parts of the site such as `images`, `comments` or `themes` | Required |
+| `whose` | `own`, or `shared` for their own and what's shared with them | Anyone's |
+| `where` | What must be true of the item, before and after a change | Any item |
+| `fields` | The fields it opens | Every field |
+
+- Every check happens in the data broker, the single path to data. API handlers, MCP tools, render workers and plugin host functions all call it with a principal.
+- An agent works for a person, and what it does has to be allowed for both (D-078). It can never delete.
+- What a new site starts with:
+
+| Role | Opens |
 |---|---|
-| Owner | Everything, including transferring ownership and deleting the site |
-| Admin | Everything except ownership transfer |
-| Editor | Write, publish and delete any content; manage media, navigation, categories |
-| Author | Write and publish own content, and what is shared with them; delete own content; upload media |
-| Contributor | Write own drafts; can't publish |
-| Viewer | Read drafts and previews (for clients and reviewers) |
+| Owner | Everything |
+| Manager | Everything except the owner's account |
+| Editor | Writing, publishing and deleting the usual content and images; comments; redirects |
+| Writer | Writing their own posts and ones shared with them; adding images |
+| Designer | Design, menus, themes; adding images |
+| Community | Members and comments |
+| Reviewer | Seeing drafts of posts and pages |
+| Claude | Writing the usual content, design, menus and images; suggesting theme and plugin changes; opening the admin |
+
+Owner and Manager are fixed, so a site can't lock everyone out, and only they have people, settings, backups and the activity log. The rest are saved like any role, and can be changed or removed.
 
 ## Web security
 
 - **CSRF:** admin API requires a CSRF token header plus `Origin`/`Sec-Fetch-Site` checks on state-changing requests.
-- **XSS:** themes render through JSX, which escapes by default. Rich text is a validated node tree; link URLs are checked against allowed schemes (`http`, `https`, `mailto`, `tel`, relative). Legacy HTML blocks are sanitized with a strict allowlist on render and need `content:rawHtml` to create.
+- **XSS:** themes render through JSX, which escapes by default. Rich text is a validated node tree; link URLs are checked against allowed schemes (`http`, `https`, `mailto`, `tel`, relative). Legacy HTML blocks are sanitized with a strict allowlist on render and need a role that opens `write` on `html` to create.
 - **Content Security Policy:** strict CSP for the admin (no inline scripts, nonces for the few required). Public site gets a sensible default CSP the theme can extend through its manifest.
 - **Headers:** HSTS (production), `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy` minimal, frame-ancestors restricted for the admin.
 - **Embeds:** video and social embeds only from an allowlist of providers, rendered as click-to-load facades by default (privacy and performance).

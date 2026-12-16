@@ -10,9 +10,14 @@ import {
   type Principal,
 } from "../src/index.ts";
 
-const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", role: "owner" };
-const claude: Principal = { id: "agent:claude", kind: "agent", name: "Claude", grants: ["*"] };
-const editor: Principal = { id: "user:ed", kind: "user", name: "Ed", role: "editor" };
+const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] };
+const claude: Principal = {
+  id: "agent:claude",
+  kind: "agent",
+  name: "Claude",
+  sentences: [{ can: "manage", on: "everything" }],
+};
+const editor: Principal = { id: "user:ed", kind: "user", name: "Ed", roles: ["editor"] };
 const sam = "sam@example.com";
 const ip = "203.0.113.9";
 

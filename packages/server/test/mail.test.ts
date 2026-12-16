@@ -294,7 +294,7 @@ describe("email in the admin", () => {
   it("emails an invite without keeping the address, and still shows the link if it fails", async () => {
     const s = await site();
     await s.setUp();
-    const invite = { name: "Sam", role: "author", email: "sam@there.example" };
+    const invite = { name: "Sam", role: "writer", email: "sam@there.example" };
     const page = await s.post("/admin/people/invite", invite);
     expect(page.text).toContain("We emailed the link to sam@there.example");
     const link = s.sent[1]?.link?.url ?? "";
@@ -352,7 +352,7 @@ describe("email in the admin", () => {
     expect((await s.get("/admin/email/edit")).status).toBe(404);
     expect((await s.post("/admin/email", { provider: "gmail" })).status).toBe(404);
     expect((await s.get("/admin/people/invite")).text).not.toContain('name="email"');
-    await s.post("/admin/people/invite", { name: "Sam", role: "author", email: "x@y.example" });
+    await s.post("/admin/people/invite", { name: "Sam", role: "writer", email: "x@y.example" });
     expect(s.sent).toEqual([]);
   });
 });

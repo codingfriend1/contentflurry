@@ -1,17 +1,11 @@
-import {
-  type AccessCheck,
-  keyIdPrefix,
-  typeName as label,
-  typeNames as plural,
-  type Role,
-} from "@contentflurry/core";
+import { type AccessCheck, isFixed, keyIdPrefix, typeName as label } from "@contentflurry/core";
 import type { Hono } from "hono";
 import { html } from "hono/html";
 import type { Admin } from "../tools.ts";
 
 const accessWords: Record<AccessCheck["can"][number]["verb"], string> = {
   read: "See the live version",
-  readDrafts: "See drafts and history",
+  see: "See drafts and history",
   write: "Edit",
   publish: "Publish and unpublish",
   delete: "Move to trash",
@@ -20,53 +14,42 @@ const accessWords: Record<AccessCheck["can"][number]["verb"], string> = {
 
 /** Checking who can do what with one item, and why. */
 export function accessRoutes(app: Hono, admin: Admin): void {
-  const { describeRule, broker, me, contentTypes, roleName, page, fieldName } = admin;
+  const { describeSentence, savedRoles, broker, me, contentTypes, roleName, page, fieldName } =
+    admin;
 
   const accessReason = (a: AccessCheck, check: AccessCheck["can"][number]): string => {
-    const items = plural(a.item.type).toLowerCase();
-    const agent = a.who.kind === "agent";
-    if (a.who.key) {
-      if (check.allowed) return "This key's roles allow it, and so do its maker's.";
-      if (check.verb === "delete") return "Keys can never delete anything.";
-      if (check.verb === "share") return "Only people can share.";
-      if (check.limit === "paused") return "This key has ended.";
-      if (check.limit === "person") return "The person who made it can't do this either.";
-      if (check.limit) return "It's outside the roles chosen for this key.";
-      if (check.asks) return "This asks for a passkey, so only a person can do it.";
-      return check.verb === "publish"
-        ? "This key wasn't allowed to publish."
-        : `This key can't do this with ${items}.`;
-    }
-    if (agent) {
-      if (check.allowed) return "Nothing on the Claude page stops this.";
-      if (check.verb === "delete") return "Claude can never delete anything.";
-      if (check.verb === "share") return "Only people can share.";
-      if (check.limit === "paused") return "Claude is paused.";
-      if (check.limit) return "It's outside the roles Claude is limited to.";
-      if (check.asks) return "This asks for a passkey, so only a person can do it.";
-      return `Claude can't do this with ${items} unless you allow it on the Claude page.`;
-    }
-    // Someone with several roles is told about all of them together.
-    const several = a.who.roles.length > 1;
-    const [their, allows, covers, doesnt] = several
-      ? ["Their roles", "allow", "cover", "don't"]
-      : ["Their role", "allows", "covers", "doesn't"];
+    const who = a.who.key ? "This key" : a.who.kind === "agent" ? "Claude" : "";
     if (a.who.stopped)
       return a.who.stopped === "paused" ? "Their access is paused." : "Their access has ended.";
-    if (!a.who.roles.length) return "They don't have a role.";
+    if (who && check.verb === "delete") return `${who} can never delete anything.`;
+    if (who && check.verb === "share") return "Only people can share.";
+    if (check.stoppedBy === "paused") return a.who.key ? "It has ended." : "Claude is paused.";
+    if (check.stoppedBy === "person")
+      return a.who.key
+        ? "The person who made it can't do this either."
+        : "You can't do this either.";
+    if (who && check.asks) return "This asks for a passkey, so only a person can do it.";
+    if (a.who.roles.some(isFixed)) return "Their role opens everything.";
+    if (!a.who.roles.length) return `${who || "They"} ${who ? "doesn't" : "don't"} have a role.`;
+    if (check.verb === "share")
+      return check.allowed ? "They can change it." : "Only someone who can change it can share it.";
+    const said = (applies: boolean) => [
+      ...new Set(
+        check.sentences
+          .filter((x) => x.applies === applies)
+          .map(
+            (x) =>
+              `${a.who.roles.length > 1 ? `${roleName(x.role)}: ` : ""}${describeSentence({ ...x.sentence, on: a.item.type })}`,
+          ),
+      ),
+    ];
     if (check.othersWaiting)
-      return `${their} ${allows} it, but changes to fields ${several ? "they don't" : "it doesn't"} open are waiting too.`;
-    const some = check.rules.filter((r) => r.applies);
-    if (check.allowed && some.length) return some.map((r) => describeRule(r.rule)).join(" ");
-    if (!check.allowed && check.rules.length)
-      return `${their} ${covers} only some: ${check.rules.map((r) => describeRule(r.rule)).join(" ")}`;
-    if (check.reach === "all") return `${their} ${allows} it for all ${items}.`;
-    if (check.allowed) return a.mine ? "They made this." : "It's shared with them.";
-    if (check.reach === "none") return `${their} ${doesnt} allow it for ${items}.`;
-    if (check.verb === "share") return "Only for ones they made.";
-    return check.reach === "own"
-      ? "Only for ones they made."
-      : "Only for ones they made, or that are shared with them.";
+      return "A role opens it, but changes to fields it doesn't open are waiting too.";
+    if (check.allowed) return said(true).join(" ") || "Everyone can read what's live.";
+    if (said(true).length && who) return `${who} isn't allowed to publish.`;
+    return said(false).length
+      ? `Only this is open: ${said(false).join(" ")}`
+      : "No role opens this.";
   };
 
   app.get("/admin/access", (c) => {
@@ -75,10 +58,7 @@ export function accessRoutes(app: Hono, admin: Admin): void {
     const who = c.req.query("who") ?? "";
     const itemId = c.req.query("item") ?? "";
     const q = (c.req.query("q") ?? "").trim().slice(0, 100);
-    const roles = [
-      ...(["admin", "editor", "author", "contributor", "viewer"] as Role[]),
-      ...broker.customRoles(me()).map((r) => r.id),
-    ];
+    const roles = ["manager", ...savedRoles().map((r) => r.id)];
     const item = itemId ? broker.get(me(), itemId, { draft: true }) : null;
     const nameOf = (doc: { type: string; slug: string | null; data: Record<string, unknown> }) =>
       String(
@@ -98,7 +78,7 @@ export function accessRoutes(app: Hono, admin: Admin): void {
       item && id && (kind === "person" || kind === "role" || kind === "group")
         ? broker.checkAccess(
             me(),
-            kind === "person" ? { id } : kind === "group" ? { group: id } : { role: id as Role },
+            kind === "person" ? { id } : kind === "group" ? { group: id } : { role: id },
             item.id,
           )
         : null;
@@ -110,7 +90,7 @@ export function accessRoutes(app: Hono, admin: Admin): void {
       : result.who.name ||
         (result.who.group
           ? `Someone in the group ${result.who.group}`
-          : `Someone with the role ${roleName(result.who.roles[0] ?? "viewer")}`);
+          : `Someone with the role ${roleName(result.who.roles[0] ?? "")}`);
     return page(
       c,
       "Check access",
@@ -157,7 +137,7 @@ export function accessRoutes(app: Hono, admin: Admin): void {
                   }</p>
                   <ul class="access-list">${checks.map(
                     (x) =>
-                      html`<li><span class="badge ${x.allowed ? "published" : "low"}">${x.allowed ? "Yes" : "No"}</span><strong>${accessWords[x.verb]}</strong><span class="muted">${accessReason(result, x)}${x.from ? ` From: ${x.from.map(roleName).join(", ")}.` : ""}${x.asks && x.allowed ? " Asks for their passkey first." : ""}</span></li>`,
+                      html`<li><span class="badge ${x.allowed ? "published" : "low"}">${x.allowed ? "Yes" : "No"}</span><strong>${accessWords[x.verb]}</strong><span class="muted">${accessReason(result, x)}${x.asks && x.allowed ? " Asks for their passkey first." : ""}</span></li>`,
                   )}</ul>
                   <p class="muted">${result.item.live ? "" : "It isn't live yet, so only people who can see drafts can open it."}</p>
                   <h3>Fields</h3>

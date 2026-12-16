@@ -558,9 +558,9 @@ describe("managing members in the admin", () => {
 
     const role = site.broker.saveRole(owner, {
       name: "Account manager",
-      permissions: ["members:manage"],
-    } as never);
-    const manager = await staff([role as never]);
+      sentences: [{ can: "manage", on: "members" }],
+    });
+    const manager = await staff([role]);
     const home = await manager.text("/admin");
     expect(home).toContain('href="/admin/members"');
     expect(home).not.toContain('href="/admin/people"');

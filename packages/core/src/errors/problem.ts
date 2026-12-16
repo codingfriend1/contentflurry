@@ -68,7 +68,6 @@ const statusByCode: Partial<Record<ErrorCode, number>> = {
   "CF-AUTH002": 401,
   "CF-AUTH003": 422,
   "CF-AUTH005": 422,
-  "CF-AUTH006": 403,
   "CF-AUTH007": 403,
   "CF-AUTH008": 403,
   "CF-AUTH009": 403,

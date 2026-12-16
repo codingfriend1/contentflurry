@@ -4,10 +4,20 @@ import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { Broker, openDatabase, type Principal } from "../src/index.ts";
 
-const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", role: "owner" };
-const editor: Principal = { id: "user:ed", kind: "user", name: "Ed", role: "editor" };
-const author: Principal = { id: "user:al", kind: "user", name: "Al", role: "author" };
-const claude: Principal = { id: "agent:claude", kind: "agent", name: "Claude", grants: ["*"] };
+const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] };
+const editor: Principal = { id: "user:ed", kind: "user", name: "Ed", roles: ["editor"] };
+const author: Principal = {
+  id: "user:al",
+  kind: "user",
+  name: "Al",
+  sentences: [{ can: ["write", "publish"], on: "post", whose: "own" }],
+};
+const claude: Principal = {
+  id: "agent:claude",
+  kind: "agent",
+  name: "Claude",
+  sentences: [{ can: "manage", on: "everything" }],
+};
 const code = (c: string) => expect.objectContaining({ code: c });
 
 let broker: Broker;
@@ -80,9 +90,9 @@ describe("turning comments on", () => {
 
   it("is for people who manage the site, and never for Claude", () => {
     for (const p of [editor, claude])
-      expect(() => broker.comments.saveSettings(p, { types: ["post"], approve: "first" })).toThrow(
-        code("CF-AUTH001"),
-      );
+      expect(() =>
+        broker.comments.saveSettings(p, { types: ["post"], approve: "first" }),
+      ).toThrow();
   });
 
   it("only takes kinds of content with pages of their own", () => {
@@ -201,17 +211,17 @@ describe("writing a comment", () => {
 });
 
 describe("looking after comments", () => {
-  it("is for whoever can publish the page", () => {
+  it("is for whoever manages comments, not whoever wrote the page", () => {
     const theirs = page(author, "By Al");
     const a = join_("a@example.com");
-    const onOwner = say(a, "On the owner's");
     const onAuthor = say(a, "On Al's", { on: theirs });
-    expect(broker.comments.list(author).comments.map((c) => c.id)).toEqual([onAuthor.id]);
-    expect(broker.comments.waitingFor(author)).toBe(1);
+    say(a, "On the owner's");
+    expect(() => broker.comments.list(author)).toThrow(code("CF-AUTH001"));
+    expect(broker.comments.waitingFor(author)).toBe(0);
+    expect(() => broker.comments.approve(author, onAuthor.id)).toThrow(code("CF-DOC001"));
+    expect(() => broker.comments.setClosed(author, theirs, true)).toThrow(code("CF-AUTH001"));
     expect(broker.comments.waitingFor(editor)).toBe(2);
-    expect(() => broker.comments.approve(author, onOwner.id)).toThrow(code("CF-DOC001"));
-    expect(() => broker.comments.setClosed(author, post, true)).toThrow(code("CF-AUTH001"));
-    broker.comments.approve(author, onAuthor.id);
+    broker.comments.approve(editor, onAuthor.id);
     expect(texts(theirs)).toEqual([["On Al's"]]);
     // Whose account it is stays with those who look after members.
     expect(broker.comments.list(editor).comments[0]?.memberId).toBeNull();

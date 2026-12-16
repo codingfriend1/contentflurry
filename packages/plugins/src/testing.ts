@@ -7,7 +7,7 @@ import {
 import type { EventName, RouteResponse, SiteEvent, TypeDef } from "@contentflurry/plugin-sdk";
 import { loadPlugin, PluginHost, pluginTypes } from "./host.ts";
 
-const owner: CorePrincipal = { id: "user:owner", kind: "user", name: "Owner", role: "owner" };
+const owner: CorePrincipal = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] };
 
 export interface TestPluginOptions {
   /** Which of its permissions the owner approved. Default: all it asks for. */

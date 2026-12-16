@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { Broker, openDatabase, type Principal } from "../src/index.ts";
 
-const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", role: "owner" };
+const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] };
 let dir: string;
 let broker: Broker;
 const open = () =>
@@ -87,10 +87,15 @@ describe("addresses", () => {
   });
 
   it("is only for people who can publish site settings", () => {
-    const author: Principal = { id: "user:author", kind: "user", name: "Author", role: "author" };
+    const author: Principal = {
+      id: "user:author",
+      kind: "user",
+      name: "Author",
+      roles: ["writer"],
+    };
     expect(() => broker.setAddresses(author, { post: "x" })).toThrow(/not allowed/);
-    const agent: Principal = { id: "agent:x", kind: "agent", name: "Agent" };
-    expect(() => broker.setAddresses(agent, { post: "x" })).toThrow(/not allowed/);
+    const agent: Principal = { id: "agent:x", kind: "agent", name: "Agent", roles: ["claude"] };
+    expect(() => broker.setAddresses(agent, { post: "x" })).toThrow(/can't/);
   });
 
   it("is seen by another process, and comes back with a backup", async () => {

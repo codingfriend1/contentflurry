@@ -180,8 +180,13 @@ describe("plugins from npm", () => {
 
   it("is for people, and only where ContentFlurry itself comes from npm", async () => {
     const s = await open();
-    const claude = { id: "agent:claude", kind: "agent", name: "Claude" } as const;
-    expect(() => s.broker.mayLookForPlugins(claude)).toThrow(/not allowed/);
+    const claude = {
+      id: "agent:claude",
+      kind: "agent",
+      name: "Claude",
+      roles: ["claude"],
+    } as const;
+    expect(() => s.broker.mayLookForPlugins(claude)).toThrow(/not allowed|role doesn't open/);
     expect(await s.look("/admin/plugins")).toContain("Add a plugin from npm");
     const demo = await open({});
     expect(await demo.look("/admin/plugins")).not.toContain("Add a plugin from npm");

@@ -61,7 +61,7 @@ Fields a plugin adds to another type live under that document's `ext.<plugin-nam
 
 ## Permission vocabulary
 
-The same vocabulary is used for user roles, agent tokens and plugins. Format: `area:action[:target]`.
+What a plugin asks for in its manifest. Format: `area:action[:target]`. Once approved, each becomes a sentence like those in a role ([Authorization](08-security-privacy.md#authorization)), so the broker has one set of rules to check.
 
 | Permission | Allows |
 |---|---|
@@ -72,7 +72,6 @@ The same vocabulary is used for user roles, agent tokens and plugins. Format: `a
 | `content:delete:<type>` | Move to trash |
 | `content:rawHtml` | Create legacy HTML blocks |
 | `media:read`, `media:write` | Read and upload media |
-| `members:manage` | Look after members of the public site. For people only, never plugins or agents |
 | `users:read:public` | Read public profile fields (name, avatar) |
 | `users:read:email` | Read email addresses |
 | `net:<host>` | Outbound HTTPS to a host (exact or `*.example.com`) |

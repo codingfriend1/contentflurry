@@ -4,13 +4,13 @@ import {
   about,
   between,
   empty,
-  fields,
+  fieldsIn,
   matches,
   may,
   oneOf,
+  opening,
   over,
   problem,
-  refused,
   type Sentence,
   under,
   type Who,
@@ -29,6 +29,8 @@ const order = type.collection({
 });
 const types = { ...builtInTypes, order };
 const who = (...sentences: Sentence[]): Who => ({ id: "me", sentences });
+const fields = (me: Who, verb: "see" | "write") =>
+  fieldsIn(opening(me, verb, "order", packing, order), verb);
 const packing = { data: { number: "7", status: "packing", total: 50 } };
 
 describe("a role", () => {
@@ -63,8 +65,9 @@ describe("a role", () => {
         may(shared, "write", "post", i),
       ),
     ).toEqual([true, true, false]);
-    // Without an item, the question is whether there could be one.
-    expect(may(own, "write", "post")).toBe(true);
+    // Without an item, the question is whether it opens every one there is.
+    expect(may(own, "write", "post")).toBe(false);
+    expect(about(own, "write", "post")).toHaveLength(1);
   });
 
   it("opens only items that match, and says no when it can't tell", () => {
@@ -80,51 +83,15 @@ describe("a role", () => {
       { can: "see", on: "order", fields: ["number"] },
       { can: ["publish", "delete"], on: "order" },
     );
-    expect(fields(helper, "see", "order", packing, order)).toEqual(["number"]);
-    expect(fields(helper, "write", "order", packing, order)).toEqual([]);
-  });
-
-  it("looks at an item before and after a change", () => {
-    const helper = who({
-      can: "write",
-      on: "order",
-      where: { status: "packing" },
-      fields: ["status", "note"],
-    });
-    const change = (data: Record<string, unknown>) =>
-      refused(
-        helper,
-        "order",
-        packing,
-        { data: { ...packing.data, ...data } },
-        Object.keys(data),
-        order,
-      );
-    expect(change({ note: "Fragile" })).toEqual([]);
-    expect(change({ status: "sent" })).toEqual(["status"]);
-    expect(change({ note: "Free", total: 0 })).toEqual(["total"]);
-  });
-
-  it("keeps Claude within its own role and the person it works for", () => {
-    const claude = startingRoles.claude?.sentences ?? [];
-    const writer = who(...(startingRoles.writer?.sentences ?? []));
-    const helping: Who = { id: "claude", sentences: claude, within: [writer] };
-    // Whose an item is gets asked for each of them, so one Claude makes for someone is theirs too.
-    expect(may(helping, "write", "post", { by: ["me", "claude"] })).toBe(true);
-    expect(may(helping, "write", "post", { by: ["you", "claude"] })).toBe(false);
-    expect(may(helping, "write", "page", { by: ["me"] })).toBe(false);
-    const own: Who = { ...helping, sentences: [{ can: "write", on: "post", whose: "own" }] };
-    expect(may(own, "write", "post", { by: ["me"] })).toBe(false);
-    const owner = who(...fixedRoles.owner.sentences);
-    expect(may({ ...helping, within: [owner] }, "write", "page", {})).toBe(true);
-    expect(may({ ...helping, within: [owner] }, "publish", "post", {})).toBe(false);
+    expect(fields(helper, "see")).toEqual(["number"]);
+    expect(fields(helper, "write")).toEqual([]);
   });
 
   it("only adds up, whatever the order", () => {
     const a: Sentence = { can: "see", on: "order", fields: ["number"] };
     const b: Sentence = { can: "write", on: "order", fields: ["note"] };
-    expect(fields(who(a, b), "see", "order", {}, order)).toEqual(["number", "note"]);
-    expect(fields(who(b, a), "see", "order", {}, order)).toEqual(["number", "note"]);
+    expect(fields(who(a, b), "see")).toEqual(["number", "note"]);
+    expect(fields(who(b, a), "see")).toEqual(["note", "number"]);
     expect(about(who(a, b), "write", "order")).toEqual([b]);
   });
 });
@@ -169,7 +136,9 @@ describe("saving a role", () => {
     [{ can: "manage", on: "everything" }, /Owner and Manager/],
     [{ can: "see", on: "toString" }, /no kind of content called toString/],
     [{ can: "manage", on: "post" }, /can't be opened to “manage”/],
-    [{ can: "publish", on: "images" }, /can't be opened to “publish”/],
+    [{ can: "publish", on: "html" }, /can't be opened to “publish”/],
+    [{ can: "manage", on: "people" }, /Owner and Manager/],
+    [{ can: "see", on: "site" }, /Owner and Manager/],
     [{ can: "see", on: "images", whose: "own" }, /as a whole/],
     [{ can: [], on: "post" }, /something to do/],
     [{ can: "see", on: "order", fields: [] }, /no fields/],

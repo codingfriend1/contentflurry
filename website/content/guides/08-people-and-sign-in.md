@@ -14,9 +14,9 @@ Go to **People**, choose **Invite someone**, type something that identifies them
 
 ### One page for each person
 
-Choose anyone under **People** to see everything about them in one place: what they can do with each kind of content, where that comes from, which devices they're signed in on, and how to pause or remove them. The same table is used everywhere. A full circle means everyone's items, a half circle means their own (and sometimes ones shared with them), and a dash means no.
+Choose anyone under **People** to see everything about them in one place: what they can do with each kind of content, where that comes from, which devices they're signed in on, and how to pause or remove them. It's a short list in plain words, such as "Write posts they made or that are shared with them." Whatever isn't on the list is closed to them.
 
-To change it, choose **Change access**. The table updates as you tick roles and groups, before you save.
+To change it, choose **Change access**. The list updates as you tick roles and groups, before you save.
 
 ### Access that ends
 
@@ -26,7 +26,7 @@ When someone is only here for a while, such as a freelancer, set their **Last da
 
 **Pause** stops someone straight away and signs them out everywhere. Use it when a device is lost, when something looks wrong, or when someone is on leave. It never asks for your passkey, so you can act fast. **Let them back in** does ask, because that gives access. They get the same roles back and sign in again.
 
-While someone is paused, nothing they scheduled is published. If it comes due, it stays a draft. Invites and sign-in links they made stop working as well, so someone who got into an admin's account can't leave a way back in.
+While someone is paused, nothing they scheduled is published. If it comes due, it stays a draft. Invites and sign-in links they made stop working as well, so someone who got into a manager's account can't leave a way back in.
 
 ### Checking who still needs access
 
@@ -44,47 +44,55 @@ Claude and plugins can't do anything you tick, even if you let them publish, bec
 
 ## Roles
 
-| Role | Can |
+A role is a list of things it opens. Everything else stays closed, so nobody can do something because you forgot to forbid it. A new site starts with these:
+
+| Role | Opens |
 |---|---|
 | Owner | Everything. There's one owner. |
-| Admin | Everything except changing the owner; can manage people |
-| Editor | Write, edit and publish anyone's content, manage menus and media |
-| Author | Write, publish and delete their own content; edit and publish what's shared with them |
-| Contributor | Write drafts, and edit what's shared with them, for someone else to publish |
-| Viewer | Read everything, including drafts, without changing anything |
+| Manager | Everything except the owner's account |
+| Editor | Writing, publishing and deleting posts, pages, categories, tags and authors; images, comments and redirects |
+| Writer | Writing their own posts, and ones shared with them, for someone else to publish; adding images |
+| Designer | The theme, its settings, menus, and adding images |
+| Community | Members and comments |
+| Reviewer | Reading drafts of posts and pages, without changing anything |
+| Claude | What Claude can do. [More about that](/guides/claude-desktop#limit-what-claude-can-reach) |
+
+Owner and Manager never change. The others are only a start: change them, remove them, or add your own.
 
 ### Several roles and groups
 
-Someone can have several roles. They can do everything any of them allows, because roles only ever add. If Sam is a contributor and also has your Page publisher role, Sam drafts posts for someone else to publish and publishes pages.
+Someone can have several roles. They can do everything any of them allows, because roles only ever add. If Sam is a writer and also has your Page publisher role, Sam drafts posts for someone else to publish and publishes pages.
 
 When several people do the same work, make a group under **People → Groups**. Give it one or more roles and tick who's in it. Change the group's roles and everyone in it changes with it, straight away. People keep their own roles too, and can be in several groups. A group can't be inside another group, so it's always clear who's in it.
 
 - **Leaving** a group takes away what it gave. Someone left with no role can sign in but can't do anything.
-- **Only the owner** can make a group of admins, or change who's in it.
+- **Only the owner** can make a group of managers, or change who's in it.
 - **Inviting** someone can put them in a group from the start.
 - **People → Check access** shows what someone can do with an item, and which role allows it.
 
 ### Your own roles
 
-When someone needs something in between, go to **People → Roles** and choose **Make a role**. Start from nothing, or from a role that's close. Then make two choices for each kind of content (pages, posts, menus, and any types your site adds): how far they go, from seeing drafts to writing, publishing and deleting, and whose items it covers. Each step includes the ones before it. These choices cover every field, with no conditions. To open less than that, choose **Only some items or fields** in the same menu. If neither fits, choose **Set each one myself**. You can also let them upload images, or manage redirects.
+Go to **People → Roles** and choose **Make a role**. Start from nothing, or from a role that's close. Then choose **Open more content**, tick the kinds of content, and tick what people can do with them: see drafts, write, publish or delete. The page says it back in plain words as you go, such as "Write and publish recipes."
 
-**Shared with them** lets people work on an item together without opening up everyone's. Every kind of content has a **Shared with** field, under **Details** for posts and pages. Pick one or more people, and it's saved with the item. You can pick authors, contributors, and anyone whose own role has that choice for that kind of content, and the list says what it lets them do. Only the person who made the item, or someone who can write everyone's, can share it.
+Each choice you save is one line of the role. Lines only add to each other, and none takes away what another opens. Below them, tick what else the role opens, such as images, comments or the theme.
 
-Everyone with a role can read the published site. Managing people, plugins, themes, design, site settings, backups and Claude always stays with the owner and admins, so a role can't grant its way to more power. Changes to a role apply to everyone who has it straight away, and a role can only be deleted once no person or group has it.
+People, plugins, site settings, addresses and backups always stay with the owner and managers, so a role can't grant its way to more power. A change applies to everyone with the role straight away, and you can only delete a role once nobody has it.
 
 ### Only some items or fields
 
-A role you've made can also open just part of a kind of content, such as the categories and tags of posts but nothing else. On the role's page, set that kind of content to **Only some items or fields** and choose **Choose items and fields**. The page says in words what you've opened as you go.
+A line about one kind of content can be narrower. Under **Only some items or fields?**, choose the kind, then:
 
-- **Which ones.** Anyone's, their own and shared, or only their own. Under **Only when**, you can narrow it by what's in a field: it is something, is one of several, is more or less than, before, after or between, or is empty. All the conditions must be true, both before and after a change. For "or", save it, then choose **Add another**.
-- **Each field.** Hidden, See or Change. Everything starts hidden, and a field added to your site later stays hidden until you open it. Titles and addresses can always be read, so people can tell items apart.
-- **Publishing and deleting.** Off unless you tick them. Someone who can edit only some fields can't publish changes another person has waiting in the others.
+- **Whose.** Anyone's, their own, or their own and what's shared with them.
+- **Only when.** Narrow it by what's in a field: it is something, is one of several, is more or less than, before, after or between, or is empty. All the conditions must be true, both before and after a change. For "or", add another line.
+- **Which fields.** Every field, or only the ones you tick. Then a field added to your site later stays closed until you tick it. Titles and addresses always show, so people can tell items apart.
 
-Hidden fields also stay out of lists, filters, search, history and previews. They aren't hidden from your website: anything your theme shows on a published page can be seen by everyone.
+To let someone see a whole post but change only its tags, use two lines: one that sees posts, and one that writes posts with only **Tags** ticked.
 
-To let someone pick categories or tags that aren't published yet, set those kinds to **See drafts** and **Everyone's** too.
+Closed fields also stay out of lists, filters, search, history and previews, and someone can't publish changes another person has waiting in a field they can't change. They aren't hidden from your website: anything your theme shows on a published page can be seen by everyone.
 
-To give a broad choice as well, such as writing their own posts and also changing the tags on everyone's, open **Combine a choice above with something selective**. Access only adds up. Someone who can already write all posts isn't limited by a selective choice.
+### Sharing one item
+
+Every kind of content has a **Shared with** field, under **Details** for posts and pages. Pick one or more people to work on that item with you. It lists people whose role opens what's shared with them, such as writers, and says what it lets them do. Only the person who made the item, or someone who can write everyone's, can share it.
 
 ### Outside tools
 
@@ -94,7 +102,7 @@ The same page is where your site can tell a tool when something happens, such as
 
 ### New kinds of content
 
-When your site gets a new kind of content, such as books, only you and admins can work with it at first. Claude can't either. Your Home page asks you to choose: **the usual roles**, or **only roles I choose**, and whether Claude can draft them. Change your mind any time under **People → Roles**. This is about working with the content; anything published can be seen by everyone who can see your site.
+When your site gets a new kind of content, such as books, it's closed: only you and managers can work with it, and Claude can't either. **People → Roles** lists it under **Closed for now**. Choose **Choose who** next to it, then **The same people as** posts, or go role by role. This is about working with the content. Anything published can be seen by everyone who can see your site.
 
 ### Check what someone can do
 
@@ -104,7 +112,7 @@ You can change someone's role, sign them out of every device, or remove them. Wh
 
 ## Downloading and erasing someone's data
 
-Anyone with an account can download everything the site holds about them from their account page. An owner or admin can do the same for someone else in **People**.
+Anyone with an account can download everything the site holds about them from their account page. The owner or a manager can do the same for someone else in **People**.
 
 After you remove someone, they're listed under **Removed** in People. **Erase their data** deletes their name, passkeys, sign-ins and addresses; the activity log keeps what happened under a name like "Former member 1". You choose what happens to their work:
 
@@ -117,7 +125,7 @@ Two things are left to you: their name where someone typed it into a page, such 
 
 ## Lost passkey
 
-- **Someone else:** once you've checked it's really them, an owner or admin opens their entry in **People** and makes a new sign-in link, or emails them one. They add a new passkey and remove the lost one.
+- **Someone else:** once you've checked it's really them, the owner or a manager opens their entry in **People** and makes a new sign-in link, or emails them one. They add a new passkey and remove the lost one.
 - **You, the owner:** run `npx contentflurry setup-link` in the site's folder, on the computer that runs it.
 
 There's no public sign-up page for the admin, so nobody can claim your site by finding it first. Visitors can have an account of their own on your public site, which never opens the admin: see [Members](/guides/members).

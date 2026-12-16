@@ -1,8 +1,11 @@
 // The site's database. A new site starts with `schema`. A change to it once people use a release that
 // has it goes in `upgrades`, so their sites get it too: append there, and never edit one that shipped.
 
-/** Versions before 0.6.0 counted their own changes, up to 57. Their databases can't be opened. */
-export const firstVersion = 58;
+/**
+ * A database with a lower number was made before this schema, and can't be opened. Until people use a
+ * release that has it, changing the schema means raising this; a test says when it was forgotten.
+ */
+export const firstVersion = 59;
 
 /** Statements that bring an existing site up to date, oldest first. A new site runs them too. */
 export const upgrades: readonly string[] = [];
@@ -10,17 +13,13 @@ export const upgrades: readonly string[] = [];
 export const schema = `
 -- People, agents and plugins -----------------------------------------------------------------------
 
--- Everyone who can do something here, except members. An agent's reach says whether its roles narrow
--- it, and switched_off what it can't do. paused_at and ends_at are for people and agents.
+-- Everyone who can do something here, except members. paused_at and ends_at are for people and agents.
 CREATE TABLE principals (
   id TEXT PRIMARY KEY,
   kind TEXT NOT NULL CHECK (kind IN ('user','agent','plugin','system')),
   name TEXT NOT NULL,
   -- The name shown on the site, when they chose one (D-138).
   public_name TEXT,
-  grants TEXT NOT NULL DEFAULT '[]',
-  reach TEXT NOT NULL DEFAULT 'usual',
-  switched_off TEXT NOT NULL DEFAULT '[]',
   created_at TEXT NOT NULL,
   paused_at TEXT,
   ends_at TEXT,
@@ -70,7 +69,9 @@ CREATE TABLE api_keys (
   made_by TEXT NOT NULL,
   created_at TEXT NOT NULL,
   expires_at TEXT NOT NULL,
-  last_used_at TEXT
+  last_used_at TEXT,
+  -- Whether it may publish, where its roles allow.
+  publishes INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX api_keys_made_by ON api_keys (made_by);
 -- People who were erased, by id only, so restoring an older backup erases them again.
@@ -84,13 +85,12 @@ CREATE TABLE erasures (
 
 -- Who may do what ----------------------------------------------------------------------------------
 
--- Roles the owner makes. rules are its "Some" sentences: fields and conditions (D-072).
+-- Every role except Owner and Manager, as a list of sentences (see access/role.ts).
 CREATE TABLE roles (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
   description TEXT NOT NULL DEFAULT '',
-  permissions TEXT NOT NULL,
-  rules TEXT NOT NULL DEFAULT '[]',
+  sentences TEXT NOT NULL,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
@@ -123,14 +123,6 @@ CREATE TABLE shares (
   PRIMARY KEY (document_id, principal_id)
 ) WITHOUT ROWID;
 CREATE INDEX shares_principal ON shares (principal_id);
--- Who works with each kind of content: people whose role covers any type ('usual'), or only the owner,
--- admins and roles that name it ('chosen'). A type with no row is new and stays closed.
-CREATE TABLE type_access (
-  type TEXT PRIMARY KEY,
-  choice TEXT NOT NULL,
-  agents INTEGER NOT NULL DEFAULT 1,
-  decided_at TEXT NOT NULL
-) WITHOUT ROWID;
 -- Actions someone chose to ask for a passkey before, beyond the ones that always do.
 CREATE TABLE sensitive_actions (
   action TEXT PRIMARY KEY,

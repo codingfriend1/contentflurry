@@ -1,5 +1,6 @@
 import type { TypeDef } from "@contentflurry/schema";
 import { z } from "zod";
+import { kindNameProblem } from "../access/role.ts";
 
 const localeCode = z.string().regex(/^[a-z]{2,3}(-[A-Z]{2})?$/, "must look like `en` or `en-US`");
 
@@ -27,7 +28,9 @@ export const configSchema = z.strictObject({
   plugins: z.array(z.string().min(1)).default([]),
   types: z
     .record(
-      z.string().regex(/^[a-z][a-z0-9_]*$/, "type names are lower_snake_case"),
+      z.string().refine((name) => !kindNameProblem(name), {
+        error: (issue) => kindNameProblem(String(issue.input)) ?? "use another name",
+      }),
       z.custom<TypeDef>(isTypeDef, "use type.collection({...}) or type.singleton({...})"),
     )
     .default({}),

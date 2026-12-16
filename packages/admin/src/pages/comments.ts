@@ -3,7 +3,6 @@ import {
   type CommentSettings,
   type CommentStatus,
   type ContentFlurryError,
-  can,
   commentLength,
   isContentFlurryError,
   typeNames as plural,
@@ -31,7 +30,7 @@ export function commentRoutes(app: Hono, admin: Admin): void {
   const { broker, me, page, hidden, button, fail, options, siteTitle } = admin;
   const siteName = () => siteTitle() || "This site";
   const comments = broker.comments;
-  const runsSite = () => can(me(), "principals:manage");
+  const runsSite = () => broker.may(me(), "manage", "settings");
 
   /** Something typed wrong: say why above the form, with what was typed still there. */
   const problem = (err: unknown): Html => {
@@ -47,7 +46,7 @@ export function commentRoutes(app: Hono, admin: Admin): void {
     const types = Object.entries(broker.types).flatMap(([type, def]) =>
       // Something to read is something to talk about. A list of posts under a category isn't.
       def.route &&
-      !broker.isPrivateType(type) &&
+      !broker.isCollected(type) &&
       Object.values(def.fields).some((f) => f.kind === "richText")
         ? [type]
         : [],
@@ -139,7 +138,7 @@ export function commentRoutes(app: Hono, admin: Admin): void {
       return page(
         c,
         "Comments",
-        html`<h1>Comments</h1><section class="card empty"><p><strong>Comments are off.</strong></p><p class="muted">The site's owner or an admin can turn them on here.</p></section>`,
+        html`<h1>Comments</h1><section class="card empty"><p><strong>Comments are off.</strong></p><p class="muted">The site's owner or a manager can turn them on here.</p></section>`,
       );
     }
     const { comments: rows, counts } = comments.list(me(), {

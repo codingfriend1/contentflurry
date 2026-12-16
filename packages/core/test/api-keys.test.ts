@@ -5,15 +5,14 @@ import { beforeEach, describe, expect, it } from "vitest";
 import {
   Broker,
   endedKeyDays,
+  listed,
   openDatabase,
-  type Permission,
   type Principal,
-  type Role,
-  type RoleRule,
   redactText,
+  type Sentence,
 } from "../src/index.ts";
 
-const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", role: "owner" };
+const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] };
 const refused = expect.objectContaining({ code: "CF-API002" });
 const cantMake = expect.objectContaining({ code: "CF-API001" });
 
@@ -36,9 +35,9 @@ beforeEach(() => {
 const days = (n: number) => {
   clock = new Date(clock.getTime() + n * 86_400_000);
 };
-const person = (name: string, roles: Role[]) =>
+const person = (name: string, roles: string[]) =>
   broker.acceptInvite(broker.createInvite(owner, { name, roles })).principal;
-const make = (by: Principal, roles: Role[], publish = false, name = "Zapier") =>
+const make = (by: Principal, roles: string[], publish = false, name = "Zapier") =>
   broker.createApiKey(by, { name, roles, publish, days: 30 });
 const as = (token: string): Principal => {
   const p = broker.keyPrincipal(token);
@@ -46,8 +45,8 @@ const as = (token: string): Principal => {
   return p;
 };
 const post = (p: Principal, slug: string) => broker.createDraft(p, "post", { title: slug, slug });
-const role = (permissions: Permission[], rules: RoleRule[] = []) =>
-  broker.saveRole(owner, { name: "For a tool", permissions, rules });
+const role = (...sentences: Sentence[]) =>
+  broker.saveRole(owner, { name: "For a tool", sentences });
 
 describe("a key for an outside tool", () => {
   it("drafts within its roles, and what it makes belongs to whoever made the key", () => {
@@ -68,26 +67,13 @@ describe("a key for an outside tool", () => {
     expect(broker.publish(key, draft.id).status).toBe("published");
     expect(() => broker.trash(key, draft.id)).toThrow();
     // Allowed to publish, but its role can't.
-    const weak = as(make(owner, ["contributor"], true));
+    const weak = as(make(owner, ["writer"], true));
     expect(() => broker.publish(weak, post(weak, "two").id)).toThrow(refused);
   });
 
   it("keeps to the items and fields a role of your own opens", () => {
     const doc = post(owner, "mine");
-    const only = role(
-      [],
-      [
-        {
-          type: "post",
-          reach: "all",
-          where: [],
-          read: [],
-          edit: ["excerpt"],
-          publish: false,
-          delete: false,
-        },
-      ],
-    );
+    const only = role({ can: "write", on: "post", fields: ["excerpt"] });
     const key = as(make(owner, [only]));
     const change = (patch: Record<string, unknown>) =>
       broker.updateDraft(key, doc.id, patch, {
@@ -107,14 +93,14 @@ describe("a key for an outside tool", () => {
     const key = as(make(owner, ["editor"], true));
     expect(() => broker.people(key)).toThrow(refused);
     expect(() => broker.apiKeys(key)).toThrow(refused);
-    expect(() => make(key, ["viewer"])).toThrow(refused);
+    expect(() => make(key, ["reviewer"])).toThrow(refused);
     expect(() => broker.proposeTheme(key, {}, "")).toThrow(refused);
     expect(broker.mayOpenAdmin(key)).toBe(false);
-    expect(broker.sessionPrincipal(make(owner, ["viewer"]))).toBeNull();
+    expect(broker.sessionPrincipal(make(owner, ["reviewer"]))).toBeNull();
   });
 
   it("does less at once when its maker can, and stops when they lose their access", () => {
-    const ada = person("Ada", ["admin"]);
+    const ada = person("Ada", ["manager"]);
     const token = make(ada, ["editor"]);
     const doc = post(owner, "owners");
     const edit = () =>
@@ -127,7 +113,7 @@ describe("a key for an outside tool", () => {
         },
       );
     edit();
-    broker.setAccess(owner, ada.id, { roles: ["contributor"] });
+    broker.setAccess(owner, ada.id, { roles: ["writer"] });
     expect(edit).toThrow(/the person who made it can't do that either/);
 
     broker.pausePerson(owner, ada.id, true);
@@ -141,10 +127,10 @@ describe("a key for an outside tool", () => {
   });
 
   it("always carries its maker's limits, even looked up by its id alone", () => {
-    const key = as(make(owner, ["viewer"]));
+    const key = as(make(owner, ["reviewer"]));
     const bare = broker.principal({ id: key.id, kind: "agent", name: "", for: { id: "user:x" } });
     expect(bare.for?.id).toBe(owner.id);
-    expect(bare.limits).toHaveLength(2);
+    expect(bare.within?.map((w) => w.id)).toEqual([owner.id]);
   });
 
   it("ends on its day, and is cleared away a while after", () => {
@@ -175,27 +161,29 @@ describe("a key for an outside tool", () => {
   });
 
   it("asks for a passkey to make one, but not to end one", () => {
-    const { id } = as(make(owner, ["viewer"]));
+    const { id } = as(make(owner, ["reviewer"]));
     const stale = { ...owner, confirmed: false };
-    expect(() => make(stale, ["viewer"])).toThrow(expect.objectContaining({ code: "CF-AUTH008" }));
+    expect(() => make(stale, ["reviewer"])).toThrow(
+      expect.objectContaining({ code: "CF-AUTH008" }),
+    );
     broker.endApiKey(stale, id);
     expect(broker.apiKeys(owner)).toEqual([]);
   });
 
   it("needs a name, a role that isn't the owner's or an admin's, and an end", () => {
     const bad = (input: object) =>
-      broker.createApiKey(owner, { name: "X", roles: ["viewer"], days: 30, ...input });
+      broker.createApiKey(owner, { name: "X", roles: ["reviewer"], days: 30, ...input });
     expect(() => bad({ name: " " })).toThrow(cantMake);
     expect(() => bad({ days: 366 })).toThrow(cantMake);
     expect(() => bad({ days: Number.NaN })).toThrow(cantMake);
-    for (const roles of [[], ["admin"], ["owner"], ["custom:nope"]])
+    for (const roles of [[], ["admin"], ["owner"], ["role:nope"]])
       expect(() => bad({ roles })).toThrow();
     expect(broker.apiKeys(owner)).toEqual([]);
     expect(broker.accessSubjects(owner).filter((s) => s.kind === "agent")).toEqual([]);
   });
 
   it("is kept only as a hash, and is hidden from logs", () => {
-    const token = make(owner, ["viewer"]);
+    const token = make(owner, ["reviewer"]);
     expect(token).toMatch(/^cfk_[\w-]{43}$/);
     for (const file of ["site.db", "site.db-wal"])
       expect(readFileSync(join(dir, file)).includes(token)).toBe(false);
@@ -203,20 +191,21 @@ describe("a key for an outside tool", () => {
   });
 
   it("keeps a role it uses from being deleted", () => {
-    const only = role(["content:write:post"]);
+    const only = role({ can: "write", on: "post" });
     make(owner, [only]);
     expect(() => broker.deleteRole(owner, only)).toThrow(/the key “Zapier” uses it/);
   });
 
   it("shows beforehand what it could do", () => {
-    const of = (publish: boolean) =>
+    const verbs = (publish: boolean) =>
       broker
         .apiKeySummary(owner, { roles: ["editor"], publish })
-        .types.find((t) => t.type === "post");
-    expect(of(false)).toMatchObject({ write: "all", publish: "none", delete: "none" });
-    expect(of(true)).toMatchObject({ publish: "all", delete: "none" });
+        .sentences.filter((s) => listed(s.sentence.on).includes("post"))
+        .flatMap((s) => listed(s.sentence.can));
+    expect(verbs(false)).toEqual(["see", "write"]);
+    expect(verbs(true)).toEqual(["see", "write", "publish"]);
     // Publishing that asks for a passkey is for people only.
-    broker.setSensitiveActions(owner, ["content:publish:post"]);
-    expect(of(true)).toMatchObject({ publish: "none" });
+    broker.setSensitiveActions(owner, ["publish post"]);
+    expect(verbs(true)).toEqual(["see", "write"]);
   });
 });

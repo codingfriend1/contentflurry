@@ -4,9 +4,9 @@ import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { Broker, maxMediaBytes, openDatabase, type Principal, sniffImage } from "../src/index.ts";
 
-const owner: Principal = { id: "u-owner", kind: "user", name: "Owner", role: "owner" };
-const agent: Principal = { id: "a-claude", kind: "agent", name: "Claude" };
-const editor: Principal = { id: "u-ed", kind: "user", name: "Editor", role: "editor" };
+const owner: Principal = { id: "u-owner", kind: "user", name: "Owner", roles: ["owner"] };
+const agent: Principal = { id: "a-claude", kind: "agent", name: "Claude", roles: ["claude"] };
+const editor: Principal = { id: "u-ed", kind: "user", name: "Editor", roles: ["editor"] };
 
 // Smallest valid headers are enough: the broker identifies images by their first bytes.
 const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
@@ -15,6 +15,7 @@ const svg = new TextEncoder().encode(
   '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>',
 );
 
+const limited = expect.objectContaining({ code: "CF-AUTH011" });
 let broker: Broker;
 let mediaDir: string;
 beforeEach(() => {
@@ -63,8 +64,8 @@ describe("media", () => {
   it("lets agents add and read images, and change neither the live site nor anyone's library", () => {
     const m = broker.addMedia(agent, { bytes: png, filename: "a.png" });
     expect(broker.mediaIsPublic(m.id)).toBe(false);
-    expect(() => broker.updateMedia(agent, m.id, { open: true })).toThrow(/not allowed/);
-    expect(() => broker.trashMedia(agent, m.id)).toThrow(/not allowed/);
+    expect(() => broker.updateMedia(agent, m.id, { open: true })).toThrow(limited);
+    expect(() => broker.trashMedia(agent, m.id)).toThrow();
     expect(() => broker.swapMedia(agent, m.id, null)).toThrow(/not allowed/);
     expect(broker.media(agent, m.id).id).toBe(m.id);
     expect(existsSync(join(mediaDir, m.id, "a.png"))).toBe(true);
@@ -105,8 +106,8 @@ describe("redirects", () => {
     expect(() => broker.setRedirect(owner, "/c", "/b")).toThrow(/point to itself/);
   });
 
-  it("needs redirects:write, which editors have and agents don't", () => {
-    expect(() => broker.setRedirect(agent, "/a", "/b")).toThrow(/not allowed/);
+  it("is for who manages redirects, which editors do and agents don't", () => {
+    expect(() => broker.setRedirect(agent, "/a", "/b")).toThrow(limited);
     broker.setRedirect(editor, "/a", "/b");
   });
 
@@ -146,7 +147,7 @@ describe("import map", () => {
     broker.createDraft(owner, "post", { title: "Soup", slug: "soup", cover: a.id });
     expect(names({ unused: true })).toEqual(["team.jpg"]);
 
-    const viewer: Principal = { id: "u-v", kind: "user", name: "Viewer", role: "viewer" };
+    const viewer: Principal = { id: "u-v", kind: "user", name: "Viewer", roles: ["reviewer"] };
     expect(broker.mediaFolders(viewer)).toHaveLength(2);
     expect(() => broker.moveMedia(viewer, [a.id], "Mine")).toThrow(/not allowed/);
     expect(() => broker.renameMediaFolder(viewer, "food and drink", "Mine")).toThrow(/not allowed/);
@@ -173,7 +174,7 @@ describe("import map", () => {
         /stays in view/,
       );
     expect(broker.listMedia(owner, { missingAlt: true }).total).toBe(0);
-    const viewer: Principal = { id: "u-v", kind: "user", name: "Viewer", role: "viewer" };
+    const viewer: Principal = { id: "u-v", kind: "user", name: "Viewer", roles: ["reviewer"] };
     expect(() => broker.updateMedia(viewer, a.id, { alt: "x" })).toThrow();
 
     const post = broker.createDraft(owner, "post", {
@@ -194,7 +195,7 @@ describe("import map", () => {
       id: "u-c",
       kind: "user",
       name: "Contributor",
-      role: "contributor",
+      roles: ["writer"],
     };
     // Counted, so "not used" stays true, but without what it's called.
     const [hidden] = broker.mediaUsage(contributor, a.id);

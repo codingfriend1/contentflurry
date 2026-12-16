@@ -8,7 +8,7 @@ import { Broker, openDatabase, type Principal } from "../src/index.ts";
 import { imageSize, makeSizes } from "../src/media/sizes.ts";
 import { stripLocation } from "../src/media/strip-location.ts";
 
-const owner: Principal = { id: "u-owner", kind: "user", name: "Owner", role: "owner" };
+const owner: Principal = { id: "u-owner", kind: "user", name: "Owner", roles: ["owner"] };
 const require = createRequire(import.meta.url);
 const wasm = (name: string, file: string) =>
   readFileSync(join(dirname(require.resolve(`@jsquash/${name}/package.json`)), file));

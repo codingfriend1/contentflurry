@@ -1,20 +1,20 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { Broker, can, openDatabase, type Principal, type Role } from "../src/index.ts";
+import { Broker, openDatabase, type Principal } from "../src/index.ts";
 
-const owner: Principal = { id: "u-owner", kind: "user", name: "Owner", role: "owner" };
-const author: Principal = { id: "u-author", kind: "user", name: "Author", role: "author" };
+const owner: Principal = { id: "u-owner", kind: "user", name: "Owner", roles: ["owner"] };
+const author: Principal = { id: "u-author", kind: "user", name: "Author", roles: ["writer"] };
 const contributor: Principal = {
   id: "u-contrib",
   kind: "user",
   name: "Contributor",
-  role: "contributor",
+  roles: ["writer"],
 };
-const agent: Principal = { id: "a-claude", kind: "agent", name: "Claude" };
+const agent: Principal = { id: "a-claude", kind: "agent", name: "Claude", roles: ["claude"] };
 const render: Principal = {
   id: "render",
   kind: "system",
   name: "Renderer",
-  grants: ["content:read:*"],
+  sentences: [{ can: "read", on: "everything" }],
 };
 
 const doc = (text: string) => ({
@@ -64,13 +64,16 @@ describe("document lifecycle", () => {
     broker.publish(owner, draft.id);
     expect(broker.get(render, draft.id).data.body).toEqual(doc("v2"));
 
+    const now = broker.get(owner, draft.id);
+    broker.updateDraft(owner, draft.id, { excerpt: "New" }, { baseVersionId: now.versionId });
     const restored = broker.restoreVersion(owner, draft.id, live.versionId);
     expect(restored.data.body).toEqual(doc("v1"));
+    expect(restored.data.excerpt).toBeUndefined();
     broker.publish(owner, draft.id);
     expect(broker.get(render, draft.id).data.body).toEqual(doc("v1"));
 
     const history = broker.history(owner, draft.id);
-    expect(history).toHaveLength(3);
+    expect(history).toHaveLength(4);
     expect(history[0]?.message).toMatch(/^Restored version/);
     expect(history.filter((v) => v.published)).toHaveLength(1);
   });
@@ -221,10 +224,10 @@ describe("permissions (checked in the broker)", () => {
   it("agents propose drafts but cannot publish or delete", () => {
     const d = broker.createDraft(agent, "post", { title: "From Claude", slug: "from-claude" });
     expect(() => broker.publish(agent, d.id)).toThrow(
-      expect.objectContaining({ code: "CF-AUTH001" }),
+      expect.objectContaining({ code: "CF-AUTH011" }),
     );
     expect(() => broker.trash(agent, d.id)).toThrow(
-      expect.objectContaining({ code: "CF-AUTH001" }),
+      expect.objectContaining({ code: "CF-AUTH011" }),
     );
     broker.publish(owner, d.id);
     // The refusals are kept too, so an investigation can see what an agent tried.
@@ -239,16 +242,27 @@ describe("permissions (checked in the broker)", () => {
   it("an explicit grant lets an agent publish, but never delete", () => {
     const granted: Principal = {
       ...agent,
-      grants: ["content:publish:post", "content:delete:*", "*"],
+      sentences: [
+        { can: "write", on: "post" },
+        { can: "publish", on: "post" },
+        { can: "delete", on: "everything" },
+        { can: "manage", on: "everything" },
+      ],
     };
     const d = broker.createDraft(granted, "post", { title: "Ok", slug: "ok" });
     expect(broker.publish(granted, d.id).status).toBe("published");
     expect(() => broker.trash(granted, d.id)).toThrow(
-      expect.objectContaining({ code: "CF-AUTH001" }),
+      expect.objectContaining({ code: "CF-AUTH011" }),
     );
   });
 
-  it("authors manage their own content only; contributors can't publish", () => {
+  it("people keep to their own items when their role says so; writers can't publish", () => {
+    broker.principal(owner);
+    const id = broker.saveRole(owner, {
+      name: "Author",
+      sentences: [{ can: ["write", "publish"], on: "post", whose: "own" }],
+    });
+    const author: Principal = { id: "u-own", kind: "user", name: "Author", roles: [id] };
     const mine = broker.createDraft(author, "post", { title: "Mine", slug: "mine" });
     broker.publish(author, mine.id);
     const theirs = broker.createDraft(owner, "post", { title: "Theirs", slug: "theirs" });
@@ -272,63 +286,51 @@ describe("permissions (checked in the broker)", () => {
     expect(() => broker.auditLog(render)).toThrow(expect.objectContaining({ code: "CF-AUTH001" }));
   });
 
-  it("matches the default role matrix", () => {
-    const expected: Record<Role, Record<string, boolean>> = {
-      owner: { read: true, drafts: true, write: true, publish: true, delete: true, rawHtml: true },
-      admin: { read: true, drafts: true, write: true, publish: true, delete: true, rawHtml: true },
-      editor: { read: true, drafts: true, write: true, publish: true, delete: true, rawHtml: true },
-      author: {
-        read: true,
-        drafts: false,
-        write: false,
-        publish: false,
-        delete: false,
-        rawHtml: false,
-      },
-      contributor: {
-        read: true,
-        drafts: false,
-        write: false,
-        publish: false,
-        delete: false,
-        rawHtml: false,
-      },
-      viewer: {
-        read: true,
-        drafts: true,
-        write: false,
-        publish: false,
-        delete: false,
-        rawHtml: false,
-      },
-    };
-    for (const [role, row] of Object.entries(expected) as [Role, Record<string, boolean>][]) {
-      const p: Principal = { id: role, kind: "user", name: role, role };
-      // Others' content: `:own` permissions must not apply.
-      expect({
-        read: can(p, "content:read:post"),
-        drafts: can(p, "content:readDrafts:post"),
-        write: can(p, "content:write:post"),
-        publish: can(p, "content:publish:post"),
-        delete: can(p, "content:delete:post"),
-        rawHtml: can(p, "content:rawHtml"),
-      }).toEqual(row);
-    }
+  it("starts with roles that open this much of other people's posts", () => {
+    const { id } = broker.createDraft(owner, "post", { title: "Theirs", slug: "theirs" });
+    const opened = Object.fromEntries(
+      broker.roles(owner).map((role) => {
+        const p: Principal = {
+          id: `u-${role.id}`,
+          kind: "user",
+          name: role.name,
+          roles: [role.id],
+        };
+        const verbs = ["read", "see", "write", "publish", "delete"] as const;
+        const can: string[] = verbs.filter((verb) => broker.may(p, verb, { id }));
+        if (broker.may(p, "write", "html")) can.push("html");
+        return [role.id, can.join(" ")];
+      }),
+    );
+    expect(opened).toEqual({
+      owner: "read see write publish delete html",
+      manager: "read see write publish delete html",
+      editor: "read see write publish delete",
+      writer: "read",
+      designer: "read",
+      community: "read",
+      reviewer: "read see",
+      claude: "read see write",
+    });
   });
 });
 
 describe("stored principals", () => {
-  it("only the owner can grant an agent publishing, and it's audited", () => {
-    const stored = broker.principal({ id: "a-claude", kind: "agent", name: "Claude" });
-    expect(stored.grants).toEqual([]);
-    expect(() => broker.setGrants(author, "a-claude", ["content:publish:post"])).toThrow(
+  it("only someone who manages people changes what an agent can do, and it's audited", () => {
+    const claude = () => broker.principal({ id: "a-claude", kind: "agent", name: "Claude" });
+    broker.principal(owner);
+    expect(claude().roles).toEqual(["claude"]);
+    const id = broker.saveRole(owner, {
+      name: "Publishes posts",
+      sentences: [{ can: ["write", "publish"], on: "post" }],
+    });
+    expect(() => broker.setAgentRoles(author, "a-claude", [id])).toThrow(
       expect.objectContaining({ code: "CF-AUTH001" }),
     );
-    broker.setGrants(owner, "a-claude", ["content:publish:post"]);
-    const granted = broker.principal({ id: "a-claude", kind: "agent", name: "Claude" });
-    const d = broker.createDraft(granted, "post", { title: "T", slug: "t" });
-    expect(broker.publish(granted, d.id).status).toBe("published");
-    expect(broker.auditLog(owner).some((e) => e.action === "principal.grants")).toBe(true);
+    broker.setAgentRoles(owner, "a-claude", [id]);
+    const d = broker.createDraft(claude(), "post", { title: "T", slug: "t" });
+    expect(broker.publish(claude(), d.id).status).toBe("published");
+    expect(broker.auditLog(owner).some((e) => e.action === "principal.roles")).toBe(true);
   });
 });
 

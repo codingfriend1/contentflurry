@@ -1,12 +1,19 @@
 import { everything, type RoleDef, role } from "./role.ts";
 
 /** These two are fixed, so a site can't lock everyone out. */
-export const fixedRoles = {
-  owner: role("Owner", [{ can: "manage", on: everything }]),
-  manager: role("Manager", [{ can: "manage", on: everything }]),
-} as const;
+export const fixedRoles: Readonly<Record<string, RoleDef & { description: string }>> = {
+  owner: {
+    description: "Everything, including who owns the site",
+    ...role("Owner", [{ can: "manage", on: everything }]),
+  },
+  manager: {
+    description: "Everything except the owner's account",
+    ...role("Manager", [{ can: "manage", on: everything }]),
+  },
+};
+export const isFixed = (role: string): boolean => Object.hasOwn(fixedRoles, role);
 
-const writing = ["post", "page", "category", "tag"];
+const writing = ["post", "page", "category", "tag", "person"];
 
 /** What a new site starts with. They're saved like any other role, and can be changed or removed. */
 export const startingRoles: Readonly<Record<string, RoleDef & { description: string }>> = {
@@ -14,7 +21,7 @@ export const startingRoles: Readonly<Record<string, RoleDef & { description: str
     description: "Looks after everything that's published",
     ...role("Editor", [
       { can: ["see", "write", "publish", "delete"], on: writing },
-      { can: ["see", "write", "delete"], on: "images" },
+      { can: ["see", "write", "publish", "delete"], on: "images" },
       { can: "manage", on: ["comments", "redirects"] },
     ]),
   },
@@ -39,13 +46,14 @@ export const startingRoles: Readonly<Record<string, RoleDef & { description: str
   },
   reviewer: {
     description: "Reads drafts without changing them",
-    ...role("Reviewer", [{ can: "see", on: ["post", "page"] }]),
+    ...role("Reviewer", [{ can: "see", on: ["post", "page", "images"] }]),
   },
   claude: {
     description: "What Claude can do, within what the person it works for can do",
     ...role("Claude", [
-      { can: ["see", "write"], on: [...writing, "images"] },
+      { can: ["see", "write"], on: [...writing, "design", "navigation", "images"] },
       { can: "suggest", on: ["themes", "plugins"] },
+      { can: "open", on: "admin" },
     ]),
   },
 };

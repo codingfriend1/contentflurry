@@ -64,15 +64,6 @@ const setupRule = (form: HTMLFormElement) => {
       op.focus();
     });
   }
-  // "See all of them" turns the hidden fields into ones that are seen.
-  for (const every of form.querySelectorAll<HTMLInputElement>('input[name="every"]'))
-    every.addEventListener("change", () => {
-      if (every.value !== "read") return;
-      for (const hidden of form.querySelectorAll<HTMLInputElement>(".hide-it input:checked")) {
-        const see = hidden.closest(".segmented")?.querySelector<HTMLInputElement>('[value="read"]');
-        if (see) see.checked = true;
-      }
-    });
 };
 
 export const setupAccess = () => {
@@ -83,19 +74,6 @@ export const setupAccess = () => {
   for (const form of document.querySelectorAll<HTMLFormElement>("form[data-rule-form]")) {
     previewOn(form, form.dataset.ruleForm ?? "");
     setupRule(form);
-  }
-
-  // Choosing "Set each one myself" starts from the step that was chosen before it.
-  for (const row of document.querySelectorAll<HTMLElement>(".step")) {
-    const [step, reach, ...each] = row.querySelectorAll("select");
-    if (!step || !reach) continue;
-    const order = ["none", "see", "write", "publish", "delete"];
-    row.addEventListener("change", (e) => {
-      if ((e.target !== step && e.target !== reach) || step.value === "custom") return;
-      const n = order.indexOf(step.value);
-      for (const [i, select] of each.entries())
-        select.value = i >= n ? "" : i === 3 && reach.value === "shared" ? "own" : reach.value;
-    });
   }
 
   setupCopy();

@@ -86,7 +86,7 @@ See [docs/design/13-quality.md](docs/design/13-quality.md#definition-of-done-for
 ## Ask a human before
 
 - Adding a runtime dependency (include: what it replaces, size, maintenance, license).
-- Changing anything in the invariants list, the permission vocabulary, or the security model.
+- Changing anything in the invariants list, what `packages/core/src/access` opens or keeps closed, or the security model.
 - Changing a public API (plugin SDK, theme SDK, REST, MCP, CLI) in a breaking way.
 - Choosing a license, name, or anything listed under Open decisions in the roadmap.
 - Deleting data in a database upgrade (`upgrades` in `schema.ts`) or changing backup/restore behavior.

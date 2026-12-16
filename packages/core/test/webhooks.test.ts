@@ -11,8 +11,13 @@ import {
   webhookEvents,
 } from "../src/index.ts";
 
-const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", role: "owner" };
-const claude: Principal = { id: "agent:claude", kind: "agent", name: "Claude", grants: ["*"] };
+const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] };
+const claude: Principal = {
+  id: "agent:claude",
+  kind: "agent",
+  name: "Claude",
+  sentences: [{ can: "manage", on: "everything" }],
+};
 const cantSave = expect.objectContaining({ code: "CF-HOOK001" });
 const everything = Object.keys(webhookEvents) as WebhookEvent[];
 
@@ -29,7 +34,7 @@ const open = () => {
     types: {
       subscriber: { kind: "collection", fields: { email: { kind: "text" } } } as never,
     },
-    privateTypes: ["subscriber"],
+    collectedTypes: ["subscriber"],
   });
   broker.principal(owner);
 };
@@ -120,7 +125,11 @@ describe("what a webhook is told", () => {
       id: "plugin:newsletter",
       kind: "plugin",
       name: "newsletter",
-      grants: ["content:write:subscriber", "content:publish:subscriber", "content:read:subscriber"],
+      sentences: [
+        { can: "write", on: "subscriber" },
+        { can: "publish", on: "subscriber" },
+        { can: "read", on: "subscriber" },
+      ],
     };
     const doc = broker.createDraft(plugin, "subscriber", { email: "someone@example.com" });
     broker.publish(plugin, doc.id);
@@ -186,7 +195,7 @@ describe("setting one up", () => {
 
   it("stops with whoever set it up, until someone who manages the site saves it", () => {
     const admin = broker.acceptInvite(
-      broker.createInvite(owner, { name: "Ada", roles: ["admin"] }),
+      broker.createInvite(owner, { name: "Ada", roles: ["manager"] }),
     ).principal;
     const id = hook(everything, undefined, admin);
     broker.publish(owner, post(owner, "before").id);

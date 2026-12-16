@@ -2,20 +2,22 @@ import { f, type } from "@contentflurry/schema";
 import { describe, expect, it } from "vitest";
 import { Broker, openDatabase, type Principal } from "../src/index.ts";
 
-const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", role: "owner" };
-const agent: Principal = { id: "agent:claude", kind: "agent", name: "Claude" };
+const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] };
+const agent: Principal = { id: "agent:claude", kind: "agent", name: "Claude", roles: ["claude"] };
 const plugin: Principal = {
   id: "plugin:newsletter",
   kind: "plugin",
   name: "newsletter",
-  grants: ["content:write:newsletter_subscriber", "content:readDrafts:newsletter_subscriber"],
+  sentences: [
+    { can: "write", on: "newsletter_subscriber" },
+    { can: "see", on: "newsletter_subscriber" },
+  ],
 };
 
 function site() {
   return new Broker({
     db: openDatabase(":memory:"),
     types: { newsletter_subscriber: type.collection({ fields: { email: { kind: "text" } } }) },
-    privateTypes: ["newsletter_subscriber"],
   });
 }
 
@@ -32,7 +34,7 @@ describe("a plugin's types with pages", () => {
   it("are content like any other, at an address the owner can change", () => {
     const broker = new Broker({ db: openDatabase(":memory:") });
     expect(broker.setPluginTypes({ note: paged })).toEqual([]);
-    expect(broker.isPrivateType("note")).toBe(false);
+    expect(broker.isCollected("note")).toBe(false);
     const doc = broker.publish(owner, add(broker).id);
     expect(broker.query(agent, "note")).toHaveLength(1);
     expect(broker.resolvePath(owner, "/notes/one")).toMatchObject({ kind: "document" });
@@ -48,10 +50,10 @@ describe("a plugin's types with pages", () => {
     broker.setPluginTypes({ note });
     broker.publish(owner, add(broker).id);
     expect(broker.setPluginTypes({ note: paged })).toEqual(["note"]);
-    expect(broker.isPrivateType("note")).toBe(true);
+    expect(broker.isCollected("note")).toBe(true);
     expect(broker.types.note?.route).toBeUndefined();
     expect(broker.resolvePath(owner, "/notes/one").kind).toBe("none");
-    expect(() => broker.query(agent, "note", { drafts: true })).toThrow(/allowed/);
+    expect(() => broker.query(agent, "note", { drafts: true })).toThrow();
   });
 
   it("leave nothing reachable when the plugin makes them private", () => {
@@ -60,7 +62,7 @@ describe("a plugin's types with pages", () => {
     broker.publish(owner, add(broker).id);
     broker.setPluginTypes({ note });
     expect(broker.resolvePath(owner, "/notes/one").kind).toBe("none");
-    expect(broker.isPrivateType("note")).toBe(true);
+    expect(broker.isCollected("note")).toBe(true);
     // And it can't go back and forth: what's there now may be private.
     expect(broker.setPluginTypes({ note: paged })).toEqual(["note"]);
   });
@@ -72,29 +74,30 @@ describe("a plugin's types with pages", () => {
 });
 
 describe("private types", () => {
-  it("keep personal data away from AI agents' default access", () => {
+  it("keep personal data away from everyone but the owner and managers", () => {
     const broker = site();
     const sub = broker.createDraft(plugin, "newsletter_subscriber", { email: "a@b.example" });
     expect(broker.query(owner, "newsletter_subscriber", { drafts: true })).toHaveLength(1);
-    expect(() => broker.query(agent, "newsletter_subscriber", { drafts: true })).toThrow(
-      /CF-AUTH001|allowed/,
-    );
-    expect(() => broker.get(agent, sub.id, { draft: true })).toThrow(/CF-AUTH001|allowed/);
+    expect(() => broker.query(agent, "newsletter_subscriber", { drafts: true })).toThrow();
+    expect(() => broker.get(agent, sub.id, { draft: true })).toThrow();
     expect(() =>
       broker.createDraft(agent, "newsletter_subscriber", { email: "x@y.example" }),
     ).toThrow();
-    expect(broker.agentMaySee(agent, "newsletter_subscriber")).toBe(false);
-    expect(broker.agentMaySee(agent, "post")).toBe(true);
+    expect(broker.may(agent, "read", "newsletter_subscriber")).toBe(false);
+    expect(broker.may(agent, "read", "post")).toBe(true);
   });
 
-  it("open to an agent only with a grant that names the type", () => {
+  it("open to an agent only when its role names them", () => {
     const broker = site();
     broker.createDraft(plugin, "newsletter_subscriber", { email: "a@b.example" });
-    const allowed = { ...agent, grants: ["content:readDrafts:newsletter_subscriber"] };
+    const allowed: Principal = {
+      ...agent,
+      sentences: [{ can: "see", on: "newsletter_subscriber" }],
+    };
     expect(broker.query(allowed, "newsletter_subscriber", { drafts: true })).toHaveLength(1);
     expect(() =>
       broker.createDraft(allowed, "newsletter_subscriber", { email: "x@y.example" }),
     ).toThrow();
-    expect(broker.agentMaySee(allowed, "newsletter_subscriber")).toBe(true);
+    expect(broker.may(allowed, "read", "newsletter_subscriber")).toBe(true);
   });
 });

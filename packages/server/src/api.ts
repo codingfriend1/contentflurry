@@ -91,8 +91,11 @@ export function siteApi(options: {
     (c.req.method === "POST" && c.req.path.endsWith("/media") ? picture : small)(c, next),
   );
 
-  // Only kinds of content a role can be given: site settings, the design and plugins' data stay out.
-  const types = (key: Principal) => broker.roleTypes().filter((t) => broker.agentMaySee(key, t));
+  // Content with more than one item: the design stays out, and what a plugin keeps unless a role names it.
+  const types = (key: Principal) =>
+    broker
+      .roleTypes()
+      .filter((t) => broker.types[t]?.kind === "collection" && broker.may(key, "read", t));
   const typeOf = (c: Context<Env>): string => {
     const type = c.req.param("type") ?? "";
     if (!types(c.var.key).includes(type))
@@ -181,10 +184,10 @@ export function siteApi(options: {
       name: key.name,
       content: types(key).map((type) => ({
         type,
-        drafts: broker.may(key, "readDrafts", { type }),
-        create: broker.may(key, "create", { type }),
-        write: broker.may(key, "write", { type }),
-        publish: broker.may(key, "publish", { type }),
+        drafts: broker.may(key, "see", type),
+        create: broker.mayCreate(key, type),
+        write: broker.may(key, "write", type),
+        publish: broker.may(key, "publish", type),
       })),
     });
   });

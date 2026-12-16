@@ -1,41 +1,35 @@
+import { isOwner, type Principal } from "../../access/principal.ts";
+import { covers, listed, problem, reserved, type Sentence, type Verb } from "../../access/role.ts";
+import { fixedRoles, isFixed } from "../../access/starting-roles.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { keyIdPrefix } from "../api-keys.ts";
 import { dropViews, endKeys, keysMadeBy } from "../erase.ts";
-import {
-  builtInRoles,
-  can,
-  type Decision,
-  isBuiltInRole,
-  isCustomRolePermission,
-  type Permission,
-  type Principal,
-  type Role,
-} from "../permissions.ts";
-import { covers, type RoleRule, readRules, ruleAllows, ruleProblem } from "../role-rules.ts";
 import { Accounts } from "./accounts.ts";
-import { owns, uuidv7 } from "./helpers.ts";
+import { fixedFirst, owns, uuidv7 } from "./helpers.ts";
 import type {
   AccessCheck,
   AccessSummary,
-  CustomRole,
   Group,
   Person,
   ReviewedPerson,
+  SavedRole,
   SavedView,
 } from "./types.ts";
 
 /** For one list and one person, so the row above it stays readable. */
 const mostViews = 20;
 
-/** A rule for the activity log. It names the fields compared, never the values, which can be private. */
-function ruleSummary(r: RoleRule): string {
-  const list = (fields: "all" | string[]) =>
-    fields === "all" ? "all fields" : fields.join(", ") || "none";
-  const also = [r.publish && "publish", r.delete && "delete"].filter(Boolean).join(", ");
-  const when = r.where.length
-    ? `, when ${r.where.map((c) => `${c.field} ${c.op}`).join(" and ")}`
-    : "";
-  return `${r.type} (${r.reach}${when}), read ${list(r.read)}, edit ${list(r.edit)}${also ? `, ${also}` : ""}`;
+/** A sentence for the activity log. It names the fields compared, never the values, which can be private. */
+function summary(s: Sentence): string {
+  const when = Object.keys(s.where ?? {});
+  return [
+    `${listed(s.can).join(", ")} ${listed(s.on).join(", ")}`,
+    s.whose && `(${s.whose})`,
+    when.length && `by ${when.join(" and ")}`,
+    s.fields && `only ${s.fields.join(", ")}`,
+  ]
+    .filter(Boolean)
+    .join(" ");
 }
 
 /** Roles, groups and what they add up to, for people and for one item. */
@@ -43,66 +37,63 @@ export abstract class People extends Accounts {
   /** What a key with these choices could do, to look at before it's made. */
   apiKeySummary(
     p: Principal,
-    choice: { roles: readonly Role[]; publish?: boolean },
+    choice: { roles: readonly string[]; publish?: boolean },
   ): AccessSummary {
-    const summary = this.accessSummary(p, { roles: choice.roles });
-    const publishes = (type: string) =>
-      Boolean(choice.publish) && !this.isSensitive(`content:publish:${type}`);
+    const all = this.accessSummary(p, choice);
+    // It never deletes, publishes only if that's chosen, and can't confirm with a passkey.
+    const opens = (verb: Verb, on: string) =>
+      verb !== "delete" && (verb !== "publish" || (choice.publish && !this.isSensitive(verb, on)));
     return {
-      ...summary,
-      everything: false,
-      also: summary.also.filter((x) => x === "media:write"),
-      types: summary.types.map((t) => ({
-        ...t,
-        publish: publishes(t.type) ? t.publish : "none",
-        delete: "none",
-        rules: t.rules.map((r) => ({
-          ...r,
-          publish: r.publish && publishes(t.type),
-          delete: false,
-        })),
-      })),
+      ...all,
+      sentences: all.sentences.flatMap(({ role, sentence }) => {
+        const same = Map.groupBy(listed(sentence.on), (on) =>
+          listed(sentence.can)
+            .filter((verb) => opens(verb, on))
+            .join(" "),
+        );
+        same.delete("");
+        return [...same].map(([can, on]) => ({
+          role,
+          sentence: { ...sentence, can: can.split(" ") as Verb[], on },
+        }));
+      }),
     };
   }
 
-  /** The roles the owner made, with how many people hold each. */
-  customRoles(p: Principal): CustomRole[] {
-    this.require(p, "principals:manage", "see the site's roles");
+  /** Every role, with who holds each: the Owner and Manager, then the site's own by name. */
+  roles(p: Principal): SavedRole[] {
+    this.require(p, "manage", "people", "see the site's roles");
+    const holders = this.db.prepare(
+      `SELECT
+        (SELECT count(DISTINCT COALESCE(m.principal_id, h.holder)) FROM role_holders h
+           LEFT JOIN group_members m ON m.group_id = h.holder
+           WHERE h.role = ?1 AND (m.principal_id IS NOT NULL
+             OR h.holder IN (SELECT id FROM principals WHERE kind = 'user'))) AS people,
+        (SELECT count(*) FROM role_holders WHERE role = ?1 AND holder LIKE 'group:%') AS groups`,
+    );
+    const agents = this.db.prepare(
+      "SELECT p.id, p.name FROM role_holders h JOIN principals p ON p.id = h.holder WHERE h.role = ? AND p.kind = 'agent' ORDER BY p.name",
+    );
     const rows = this.db
-      .prepare(
-        `SELECT r.id, r.name, r.description, r.permissions, r.rules,
-          (SELECT count(DISTINCT COALESCE(m.principal_id, h.holder)) FROM role_holders h
-             LEFT JOIN group_members m ON m.group_id = h.holder
-             WHERE h.role = r.id AND (m.principal_id IS NOT NULL
-               OR h.holder IN (SELECT id FROM principals WHERE kind = 'user'))) AS people,
-          (SELECT count(*) FROM role_holders WHERE role = r.id AND holder LIKE 'group:%') AS groups
-         FROM roles r ORDER BY r.name`,
-      )
-      .all() as {
-      id: string;
-      name: string;
-      description: string;
-      permissions: string;
-      rules: string;
-      people: number;
-      groups: number;
-    }[];
-    return rows.map((r) => ({
-      id: r.id as Role,
-      name: r.name,
-      description: r.description,
-      permissions: JSON.parse(r.permissions) as Permission[],
-      rules: readRules(r.rules),
-      people: r.people,
-      groups: r.groups,
+      .prepare("SELECT id, name, description, sentences FROM roles ORDER BY name")
+      .all() as { id: string; name: string; description: string; sentences: string }[];
+    return [
+      ...Object.entries(fixedRoles).map(([id, role]) => ({ id, ...role, fixed: true })),
+      ...rows.map((r) => ({
+        ...r,
+        sentences: JSON.parse(r.sentences) as Sentence[],
+        fixed: false,
+      })),
+    ].map((r) => ({
+      ...r,
+      ...(holders.get(r.id) as { people: number; groups: number }),
+      agents: agents.all(r.id) as { id: string; name: string }[],
     }));
   }
 
   /**
-   * Make or change a role. Only content, image, redirect and raw HTML permissions are allowed, so a
-   * role can never reach people, plugins, settings or backups. People holding it get the change at
-   * their next request. `rules` open some items or fields of a type; leave them out to keep what
-   * the role has.
+   * Make or change a role. People, settings and backups stay with the Owner and Manager, so nobody
+   * can give themselves more. People holding the role get the change at their next request.
    */
   saveRole(
     p: Principal,
@@ -110,85 +101,99 @@ export abstract class People extends Accounts {
       id?: string;
       name: string;
       description?: string;
-      permissions: readonly Permission[];
-      rules?: readonly RoleRule[];
+      sentences: readonly Sentence[];
     },
-  ): Role {
-    this.requireConfirmed(p, "roles:manage", "make or change roles");
+  ): string {
+    this.requireConfirmed(p, "manage", "people", "make or change roles");
     const name = input.name.trim().slice(0, 60);
-    if (!name)
-      throw new ContentFlurryError("CF-AUTH004", { name: "(unnamed)", reason: "it needs a name" });
-    const types = this.roleTypes();
-    // Every role has these, so one can be read and saved back.
-    const always = ["content:read:*", "media:read"];
-    const bad = input.permissions.find(
-      (perm) => !always.includes(perm) && !isCustomRolePermission(perm, types),
+    const stop = (reason: string) =>
+      new ContentFlurryError("CF-AUTH004", { name: name || "(unnamed)", reason });
+    if (!name) throw stop("it needs a name");
+    if (input.id && isFixed(input.id)) throw stop("this role always opens everything");
+    const wrong = input.sentences.map((s) => problem(s, this.types)).find(Boolean);
+    if (wrong) throw stop(wrong);
+    if (input.sentences.length > 100) throw stop("it has more than 100 lines");
+    const clash = this.roles(p).some(
+      (r) => r.id !== input.id && r.name.toLowerCase() === name.toLowerCase(),
     );
-    if (bad)
-      throw new ContentFlurryError("CF-AUTH004", {
-        name,
-        reason: `${bad} isn't something a role can hold`,
-      });
-    const wrong = (input.rules ?? [])
-      .map((rule) => ruleProblem(rule, this.types, types))
-      .find(Boolean);
-    if (wrong) throw new ContentFlurryError("CF-AUTH004", { name, reason: wrong });
-    if ((input.rules?.length ?? 0) > 100)
-      throw new ContentFlurryError("CF-AUTH004", { name, reason: "it has too many rules" });
-    const permissions = [...new Set([...always, ...input.permissions])];
-    const clash = this.db
-      .prepare("SELECT id FROM roles WHERE lower(name) = lower(?) AND id != ?")
-      .get(name, input.id ?? "");
-    if (clash || (builtInRoles as readonly string[]).includes(name.toLowerCase()))
-      throw new ContentFlurryError("CF-AUTH004", {
-        name,
-        reason: "another role already has that name",
-      });
-    const id = (input.id ?? `custom:${uuidv7()}`) as Role;
-    if (input.id && !this.db.prepare("SELECT 1 FROM roles WHERE id = ?").get(input.id))
+    if (clash) throw stop("another role already has that name");
+    const id = input.id ?? `role:${uuidv7()}`;
+    if (input.id && !this.roleExists(input.id))
       throw new ContentFlurryError("CF-DOC001", { what: "role", id: input.id });
-    this.tx(() => {
-      this.db
-        .prepare(
-          `INSERT INTO roles (id, name, description, permissions, rules, created_at, updated_at)
-           VALUES (?1, ?2, ?3, ?4, COALESCE(?5, '[]'), ?6, ?6)
-           ON CONFLICT (id) DO UPDATE SET name = excluded.name, description = excluded.description,
-             permissions = excluded.permissions, rules = COALESCE(?5, rules), updated_at = excluded.updated_at`,
-        )
-        .run(
-          id,
-          name,
-          (input.description ?? "").trim().slice(0, 200),
-          JSON.stringify(permissions),
-          input.rules ? JSON.stringify(input.rules) : null,
-          this.now(),
-        );
-      this.audit(
-        p,
-        input.id ? "role.update" : "role.create",
-        id,
-        `${input.id ? "Changed" : "Made"} the role ${name}: ${permissions.join(", ")}${input.rules?.length ? `; some: ${input.rules.map(ruleSummary).join("; ")}` : ""}`,
-      );
-    });
+    this.tx(() => this.writeRole(p, { ...input, id, name }, !input.id));
     return id;
+  }
+
+  private writeRole(
+    p: Principal,
+    role: { id: string; name: string; description?: string; sentences: readonly Sentence[] },
+    isNew = false,
+  ): void {
+    const { id, name, sentences } = role;
+    this.db
+      .prepare(
+        `INSERT INTO roles (id, name, description, sentences, created_at, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?5)
+         ON CONFLICT (id) DO UPDATE SET name = excluded.name, description = excluded.description,
+           sentences = excluded.sentences, updated_at = excluded.updated_at`,
+      )
+      .run(
+        id,
+        name,
+        (role.description ?? "").trim().slice(0, 200),
+        JSON.stringify(sentences),
+        this.now(),
+      );
+    this.audit(
+      p,
+      isNew ? "role.create" : "role.update",
+      id,
+      `${isNew ? "Made" : "Changed"} the role ${name}: ${sentences.map(summary).join("; ") || "nothing yet"}`,
+    );
+  }
+
+  /** The kinds of content no role opens, so only the Owner and Managers work with them. */
+  unopened(p: Principal): string[] {
+    const named = new Set(this.roles(p).flatMap((r) => r.sentences.flatMap((s) => listed(s.on))));
+    return this.roleTypes().filter((type) => !named.has(type));
+  }
+
+  /** Let everyone who works with one kind of content do the same with another. */
+  openLike(p: Principal, type: string, like: string): void {
+    this.requireConfirmed(p, "manage", "people", "make or change roles");
+    this.typeDef(type);
+    if ((reserved as readonly string[]).includes(type))
+      throw new ContentFlurryError("CF-AUTH004", {
+        name: type,
+        reason: "only the Owner and Manager can have it",
+      });
+    this.tx(() => {
+      for (const role of this.roles(p)) {
+        if (role.fixed) continue;
+        // One about some fields or items of the other kind doesn't say anything about this one.
+        const sentences = role.sentences.map((s) =>
+          listed(s.on).includes(like) && !listed(s.on).includes(type) && !s.where && !s.fields
+            ? { ...s, on: [...listed(s.on), type] }
+            : s,
+        );
+        if (sentences.some((s, i) => s !== role.sentences[i]))
+          this.writeRole(p, { ...role, sentences });
+      }
+    });
   }
 
   /** Delete a role nobody holds. */
   deleteRole(p: Principal, id: string): void {
-    this.requireConfirmed(p, "roles:manage", "delete roles");
-    const role = this.customRoles(p).find((r) => r.id === id);
+    this.requireConfirmed(p, "manage", "people", "delete roles");
+    const role = this.roles(p).find((r) => r.id === id && !r.fixed);
     if (!role) throw new ContentFlurryError("CF-DOC001", { what: "role", id });
-    const agent = this.db
-      .prepare(
-        "SELECT p.id, p.name FROM role_holders h JOIN principals p ON p.id = h.holder WHERE h.role = ? AND p.kind = 'agent'",
-      )
-      .get(id) as { id: string; name: string } | undefined;
+    const [agent] = role.agents;
     if (agent)
       throw new ContentFlurryError("CF-AUTH004", {
         name: role.name,
         reason: agent.id.startsWith(keyIdPrefix)
           ? `the key “${agent.name}” uses it; end that key on the Outside tools page first`
-          : "Claude is limited to it; change that on the Claude page first",
+          : "Claude has it; give Claude another role on the Claude page first",
       });
     if (role.groups)
       throw new ContentFlurryError("CF-AUTH004", {
@@ -209,9 +214,9 @@ export abstract class People extends Accounts {
   // Tokens are random and only their SHA-256 is stored, so a copy of the database (or a backup)
   // can't be used to sign in.
 
-  /** Everyone who can sign in to the admin, with their sessions. Needs `principals:manage`. */
+  /** Everyone who can sign in to the admin, with their sessions. Needs to manage people. */
   people(p: Principal): Person[] {
-    this.require(p, "principals:manage", "see who can sign in");
+    this.require(p, "manage", "people", "see who can sign in");
     const rows = this.db
       .prepare(
         "SELECT id, name, created_at, paused_at, ends_at FROM principals WHERE kind = 'user' AND removed_at IS NULL ORDER BY created_at",
@@ -236,7 +241,7 @@ export abstract class People extends Accounts {
     return rows.map((r) => ({
       id: r.id,
       name: r.name,
-      role: this.rolesOf(r.id)[0] ?? null,
+      held: this.rolesOf(r.id),
       roles: this.rolesHeldBy(r.id),
       groups: this.groupsOf(r.id),
       createdAt: r.created_at,
@@ -288,13 +293,13 @@ export abstract class People extends Accounts {
 
   /** Note in the activity log that someone went through who has access. */
   recordAccessReview(p: Principal): void {
-    this.require(p, "principals:manage", "review who has access");
+    this.require(p, "manage", "people", "review who has access");
     this.audit(p, "access.review", "", "Reviewed who has access");
   }
 
   /** The site's groups, with their roles and who's in them. */
   groups(p: Principal): Group[] {
-    this.require(p, "principals:manage", "see the site's groups");
+    this.require(p, "manage", "people", "see the site's groups");
     const rows = this.db
       .prepare("SELECT id, name, description FROM groups ORDER BY name")
       .all() as {
@@ -313,12 +318,12 @@ export abstract class People extends Accounts {
     }));
   }
 
-  /** Only the owner decides who is an admin, so a group that has that role is the owner's to change. */
-  private guardGroup(p: Principal, roles: readonly Role[], name: string): void {
-    if (roles.includes("admin") && p.role !== "owner")
+  /** Only the owner decides who is a manager, so a group that has that role is the owner's to change. */
+  private guardGroup(p: Principal, roles: readonly string[], name: string): void {
+    if (roles.includes("manager") && !isOwner(p))
       throw new ContentFlurryError("CF-AUTH010", {
         name,
-        reason: "only the owner can change a group of admins",
+        reason: "only the owner can change a group of managers",
       });
   }
 
@@ -329,11 +334,11 @@ export abstract class People extends Accounts {
       id?: string;
       name: string;
       description?: string;
-      roles: readonly Role[];
+      roles: readonly string[];
       members: readonly string[];
     },
   ): string {
-    this.requireConfirmed(p, "principals:manage", "make or change groups");
+    this.requireConfirmed(p, "manage", "people", "make or change groups");
     const name = input.name.trim().slice(0, 60);
     const stop = (reason: string) =>
       new ContentFlurryError("CF-AUTH010", { name: name || "(unnamed)", reason });
@@ -355,7 +360,7 @@ export abstract class People extends Accounts {
     const joining = [...members].filter((m) => !had.has(m)).map((m) => this.userRow(m));
     const leaving = [...had].filter((m) => !members.has(m)).map((m) => this.userRow(m));
     for (const person of [...joining, ...leaving]) this.guardOwner(p, person, person.name);
-    const owner = joining.find((m) => m.role === "owner");
+    const owner = joining.find((m) => m.roles.includes("owner"));
     if (owner) throw stop(`${owner.name} owns the site and can already do everything`);
     this.tx(() => {
       this.db
@@ -398,7 +403,7 @@ export abstract class People extends Accounts {
 
   /** Delete a group. Its members lose the roles it gave them, and keep their own. */
   deleteGroup(p: Principal, id: string): void {
-    this.requireConfirmed(p, "principals:manage", "delete groups");
+    this.requireConfirmed(p, "manage", "people", "delete groups");
     const group = this.groups(p).find((g) => g.id === id);
     if (!group) throw new ContentFlurryError("CF-DOC001", { what: "group", id });
     this.guardGroup(p, group.roles, group.name);
@@ -417,12 +422,12 @@ export abstract class People extends Accounts {
   setAccess(
     p: Principal,
     principalId: string,
-    access: { roles: readonly Role[]; groups?: readonly string[]; endsAt?: Date | null },
+    access: { roles: readonly string[]; groups?: readonly string[]; endsAt?: Date | null },
   ): void {
-    this.requireConfirmed(p, "principals:manage", "change people's roles and groups");
+    this.requireConfirmed(p, "manage", "people", "change people's roles and groups");
     const target = this.userRow(principalId);
     this.guardOwner(p, target, target.name);
-    if (target.role === "owner")
+    if (target.roles.includes("owner"))
       throw new ContentFlurryError("CF-AUTH003", {
         name: target.name,
         reason: "the owner can already do everything, and a site always needs one",
@@ -464,14 +469,14 @@ export abstract class People extends Accounts {
    */
   pausePerson(p: Principal, principalId: string, paused: boolean): void {
     const action = paused ? "pause someone's access" : "open someone's access again";
-    if (paused) this.require(p, "principals:manage", action);
-    else this.requireConfirmed(p, "principals:manage", action);
+    if (paused) this.require(p, "manage", "people", action);
+    else this.requireConfirmed(p, "manage", "people", action);
     const target = this.userRow(principalId);
     this.guardOwner(p, target, target.name);
     const stop = (reason: string) =>
       new ContentFlurryError("CF-AUTH003", { name: target.name, reason });
     if (principalId === p.id) throw stop("you can't pause yourself");
-    if (target.role === "owner") throw stop("a site always needs its owner");
+    if (target.roles.includes("owner")) throw stop("a site always needs its owner");
     this.tx(() => {
       this.db
         .prepare("UPDATE principals SET paused_at = ? WHERE id = ?")
@@ -489,7 +494,7 @@ export abstract class People extends Accounts {
 
   /** Remove someone: they're signed out everywhere and their links stop working. Their work stays. */
   removePerson(p: Principal, principalId: string): void {
-    this.requireConfirmed(p, "principals:manage", "remove people");
+    this.requireConfirmed(p, "manage", "people", "remove people");
     const target = this.userRow(principalId);
     this.guardOwner(p, target, target.name);
     if (principalId === p.id)
@@ -531,7 +536,7 @@ export abstract class People extends Accounts {
       query: string;
       shared: number;
     }[];
-    const manages = this.holds(p, "principals:manage");
+    const manages = this.holds(p, "manage", "people");
     return rows.map((r) => ({
       id: r.id,
       name: r.name,
@@ -554,7 +559,7 @@ export abstract class People extends Accounts {
         action: "save a view",
         permission: "a person's account",
       });
-    this.require(p, `content:read:${type}`, `read ${type}`);
+    this.requireDrafts(p, type);
     const name = view.name.replace(/\s+/g, " ").trim().slice(0, 60).trim();
     if (!name) throw new ContentFlurryError("CF-VIEW001");
     this.tx(() => {
@@ -582,7 +587,7 @@ export abstract class People extends Accounts {
     if (row.principal_id !== p.id) {
       // Someone else's own view isn't anyone's business.
       if (!row.shared) return;
-      this.require(p, "principals:manage", "remove a view someone shared");
+      this.require(p, "manage", "people", "remove a view someone shared");
     }
     this.db.prepare("DELETE FROM saved_views WHERE id = ?").run(id);
   }
@@ -590,14 +595,14 @@ export abstract class People extends Accounts {
   /** The people and agents whose access can be checked. */
   accessSubjects(
     p: Principal,
-  ): { id: string; name: string; kind: "user" | "agent"; roles: Role[] }[] {
-    this.require(p, "principals:manage", "check what people can do");
+  ): { id: string; name: string; kind: "user" | "agent"; roles: string[] }[] {
+    this.require(p, "manage", "people", "check what people can do");
     const rows = this.db
       .prepare(
         "SELECT id, name, kind FROM principals WHERE kind IN ('user', 'agent') AND removed_at IS NULL ORDER BY kind DESC, name",
       )
       .all() as { id: string; name: string; kind: "user" | "agent" }[];
-    return rows.map((r) => ({ ...r, roles: r.kind === "user" ? this.rolesOf(r.id) : [] }));
+    return rows.map((r) => ({ ...r, roles: this.rolesOf(r.id) }));
   }
 
   /**
@@ -606,18 +611,14 @@ export abstract class People extends Accounts {
    */
   checkAccess(
     p: Principal,
-    who: { id: string } | { role: Role } | { group: string },
+    who: { id: string } | { role: string } | { group: string },
     itemId: string,
   ): AccessCheck {
-    this.require(p, "principals:manage", "check what people can do");
+    this.require(p, "manage", "people", "check what people can do");
     const subject = "id" in who ? this.accessSubjects(p).find((s) => s.id === who.id) : undefined;
     if ("id" in who && !subject)
       throw new ContentFlurryError("CF-DOC001", { what: "person", id: who.id });
-    if (
-      "role" in who &&
-      !isBuiltInRole(who.role) &&
-      !this.customRoles(p).some((r) => r.id === who.role)
-    )
+    if ("role" in who && !this.roleExists(who.role))
       throw new ContentFlurryError("CF-DOC001", { what: "role", id: who.role });
     const group = "group" in who ? this.groups(p).find((g) => g.id === who.group) : undefined;
     if ("group" in who && !group)
@@ -637,54 +638,31 @@ export abstract class People extends Accounts {
     const doc = this.load(itemId, "head");
     const mine = owns(them, row);
     const shared = !mine && this.isShared(row.id, them.id);
-    const privateForAgent = them.kind === "agent" && this.privateTypes.has(row.type);
-    const checks = (["read", "readDrafts", "write", "publish", "delete"] as const).map((verb) => {
-      const permission = `content:${verb}:${row.type}`;
-      const waiting =
-        verb === "publish" &&
-        this.holds(them, permission, row) &&
-        this.othersWaiting(them, row) !== null;
-      const allowed =
-        this.holds(them, permission, row) && !waiting && (verb !== "read" || this.opens(them, row));
-      const applying = new Set(this.rulesFor(them, row));
-      const rules = this.typeRules(them, row.type)
-        .filter((r) => verb !== "read" && ruleAllows(r, verb))
-        .map((rule) => ({ rule, applies: applying.has(rule) }));
-      const roles = them.roles ?? [];
-      const from =
-        allowed && roles.length > 1
-          ? roles.filter((r) =>
-              this.holds(
-                { id: them.id, kind: them.kind, name: them.name, ...this.withRoles([r]) },
-                permission,
-                row,
-              ),
-            )
-          : [];
-      const limit = allowed ? undefined : this.limitOn(them, permission, row);
+    const checks = (["read", "see", "write", "publish", "delete"] as const).map((verb) => {
+      const holds = this.holds(them, verb, row.type, row);
+      const waiting = verb === "publish" && holds && this.othersWaiting(them, row) !== null;
+      const allowed = holds && !waiting && (verb !== "read" || this.opens(them, row));
+      const stoppedBy = allowed ? undefined : this.stoppedBy(them, verb, row.type, row);
       return {
         verb,
         allowed,
-        rules,
-        ...(limit ? { limit } : {}),
-        ...(from.length ? { from } : {}),
+        sentences: (them.roles ?? []).flatMap((role) => {
+          const mine = { ...them, ...this.withRoles([role]) };
+          return this.sentencesAbout(mine, verb, row.type).map((sentence) => ({
+            role,
+            sentence,
+            applies: this.sentencesFor(mine, verb, row).includes(sentence),
+          }));
+        }),
+        ...(stoppedBy ? { stoppedBy } : {}),
         ...(waiting ? { othersWaiting: true } : {}),
-        ...(this.isSensitive(permission) ? { asks: true } : {}),
-        reach: privateForAgent
-          ? allowed
-            ? "all"
-            : "none"
-          : this.decide(them, permission, mine, shared).reach,
+        ...(this.isSensitive(verb, row.type) ? { asks: true } : {}),
       };
     });
-    const write = checks[2] as Decision;
-    const opens = checks.some(
-      (check) =>
-        check.allowed &&
-        (check.verb === "readDrafts" || (check.verb === "read" && row.published_version_id)),
-    );
+    const can = (verb: string) => checks.some((c) => c.verb === verb && c.allowed);
+    const opens = can("see") || (can("read") && row.published_version_id !== null);
     const access = this.fieldsOf(them, row);
-    const edits = write.allowed ? access.edit : [];
+    const edits = can("write") ? access.edit : [];
     return {
       who: subject
         ? {
@@ -716,14 +694,13 @@ export abstract class People extends Accounts {
         {
           verb: "share" as const,
           allowed: this.mayShare(them, row),
-          reach: write.reach,
-          rules: [],
+          sentences: [],
         },
       ],
       fields: Object.keys(this.types[row.type]?.fields ?? {}).map((name) => ({
         name,
         access:
-          !opens && !write.allowed
+          !opens && !can("write")
             ? "hidden"
             : covers(edits, name)
               ? "edit"
@@ -735,34 +712,22 @@ export abstract class People extends Accounts {
   }
 
   /**
-   * What roles and groups add up to for each kind of content, so a choice can be looked at before it's
-   * saved. It asks the same question as the action itself and changes nothing.
+   * What roles and groups add up to, so a choice can be looked at before it's saved.
    */
   accessSummary(
     p: Principal,
-    choice: { roles: readonly Role[]; groups?: readonly string[] },
+    choice: { roles: readonly string[]; groups?: readonly string[] },
   ): AccessSummary {
-    this.require(p, "principals:manage", "check what people can do");
+    this.require(p, "manage", "people", "check what people can do");
     const fromGroups = this.groups(p).flatMap((g) =>
       choice.groups?.includes(g.id) ? g.roles : [],
     );
-    const roles = [...new Set([...choice.roles, ...fromGroups])];
-    const them: Principal = { id: "", kind: "user", name: "", ...this.withRoles(roles) };
-    const reach = (verb: string, type: string) =>
-      this.decide(them, `content:${verb}:${type}`).reach;
+    const roles = fixedFirst([...new Set([...choice.roles, ...fromGroups])]);
     return {
       roles,
-      everything: can(them, "principals:manage"),
-      types: this.roleTypes().map((type) => ({
-        type,
-        readDrafts: reach("readDrafts", type),
-        write: reach("write", type),
-        publish: reach("publish", type),
-        delete: reach("delete", type),
-        rules: this.typeRules(them, type),
-      })),
-      also: ["media:write", "redirects:write", "content:rawHtml", "members:manage"].filter((perm) =>
-        can(them, perm),
+      everything: roles.some(isFixed),
+      sentences: roles.flatMap((role) =>
+        this.sentencesOf(role).map((sentence) => ({ role, sentence })),
       ),
     };
   }

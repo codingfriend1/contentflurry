@@ -1,10 +1,11 @@
 import { createHash, randomBytes } from "node:crypto";
+import { isOwner, type Principal } from "../../access/principal.ts";
+import { isFixed } from "../../access/starting-roles.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { type ApiKey, keyIdPrefix, keyPrefix, maxKeyDays, type NewApiKey } from "../api-keys.ts";
 import { commentNameLength, plainName } from "../comments.ts";
 import { endKeys } from "../erase.ts";
-import { ownSwitches, type Permission, type Principal, type Role } from "../permissions.ts";
-import { byStrength, hashToken, uuidv7 } from "./helpers.ts";
+import { fixedFirst, hashToken, uuidv7 } from "./helpers.ts";
 import { Notices } from "./notices.ts";
 import type { NewPasskey, PasskeyInfo } from "./types.ts";
 
@@ -79,10 +80,10 @@ export abstract class Accounts extends Notices {
 
   /** Every key, newest first. Only its hash is kept, so a key can't be shown again. */
   apiKeys(p: Principal): ApiKey[] {
-    this.require(p, "principals:manage", "see the keys of outside tools");
+    this.require(p, "manage", "people", "see the keys of outside tools");
     const rows = this.db
       .prepare(
-        `SELECT k.principal_id, k.hint, k.made_by, k.created_at, k.expires_at, k.last_used_at, p.name, p.grants, m.name AS maker, m.removed_at
+        `SELECT k.principal_id, k.hint, k.made_by, k.created_at, k.expires_at, k.last_used_at, k.publishes, p.name, m.name AS maker, m.removed_at
          FROM api_keys k JOIN principals p ON p.id = k.principal_id JOIN principals m ON m.id = k.made_by
          ORDER BY k.created_at DESC, k.rowid DESC`,
       )
@@ -94,7 +95,7 @@ export abstract class Accounts extends Notices {
       expires_at: string;
       last_used_at: string | null;
       name: string;
-      grants: string;
+      publishes: number;
       maker: string;
       removed_at: string | null;
     }[];
@@ -102,7 +103,7 @@ export abstract class Accounts extends Notices {
       id: r.principal_id,
       name: r.name,
       roles: this.rolesHeldBy(r.principal_id),
-      publish: (JSON.parse(r.grants) as Permission[]).length > 0,
+      publish: r.publishes === 1,
       madeBy: { id: r.made_by, name: r.maker },
       createdAt: r.created_at,
       expiresAt: r.expires_at,
@@ -122,7 +123,7 @@ export abstract class Accounts extends Notices {
    * asks for their passkey, as giving a person access does. Returns the key, which is shown once.
    */
   createApiKey(p: Principal, input: NewApiKey): string {
-    this.requireConfirmed(p, "principals:manage", "make a key for an outside tool");
+    this.requireConfirmed(p, "manage", "people", "make a key for an outside tool");
     const name = input.name.trim().slice(0, 60);
     const stop = (reason: string) =>
       new ContentFlurryError("CF-API001", { name: name || "(unnamed)", reason });
@@ -132,18 +133,14 @@ export abstract class Accounts extends Notices {
       throw stop(`it has to end within ${maxKeyDays} days`);
     const id = `${keyIdPrefix}${uuidv7()}`;
     const token = `${keyPrefix}${randomBytes(32).toString("base64url")}`;
-    const grants = input.publish ? this.roleTypes().map((t) => `content:publish:${t}`) : [];
     this.tx(() => {
       this.db
-        .prepare(
-          "INSERT INTO principals (id, kind, name, grants, created_at, reach, switched_off) VALUES (?, 'agent', ?, ?, ?, 'roles', ?)",
-        )
-        .run(id, name, JSON.stringify(grants), this.now(), JSON.stringify(ownSwitches));
-      this.checkLimits(id, { roles: input.roles, off: [] });
-      this.holdRoles(id, input.roles);
+        .prepare("INSERT INTO principals (id, kind, name, created_at) VALUES (?, 'agent', ?, ?)")
+        .run(id, name, this.now());
+      this.holdRoles(id, this.agentRoles(input.roles, name));
       this.db
         .prepare(
-          "INSERT INTO api_keys (id, principal_id, hint, made_by, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)",
+          "INSERT INTO api_keys (id, principal_id, hint, made_by, created_at, expires_at, publishes) VALUES (?, ?, ?, ?, ?, ?, ?)",
         )
         .run(
           hashKey(token),
@@ -152,12 +149,13 @@ export abstract class Accounts extends Notices {
           p.id,
           this.now(),
           new Date(Date.parse(this.now()) + input.days * 86_400_000).toISOString(),
+          Number(Boolean(input.publish)),
         );
       this.audit(
         p,
         "key.create",
         id,
-        `Made the key ${name} for an outside tool, as ${this.describeAccess(input.roles, [])}${grants.length ? ", and it can publish" : ""}, for ${input.days} days`,
+        `Made the key ${name} for an outside tool, as ${this.describeAccess(input.roles, [])}${input.publish ? ", and it can publish" : ""}, for ${input.days} days`,
       );
     });
     return token;
@@ -165,7 +163,7 @@ export abstract class Accounts extends Notices {
 
   /** End a key at once. Like other ways to stop trouble, it doesn't ask for a passkey. */
   endApiKey(p: Principal, id: string): void {
-    this.require(p, "principals:manage", "end an outside tool's key");
+    this.require(p, "manage", "people", "end an outside tool's key");
     const key = this.apiKeys(p).find((k) => k.id === id);
     if (!key) throw new ContentFlurryError("CF-DOC001", { what: "key", id });
     this.tx(() => {
@@ -175,18 +173,18 @@ export abstract class Accounts extends Notices {
   }
 
   /**
-   * What an invite still gives. A group may have been deleted since, or become a group of admins,
+   * What an invite still gives. A group may have been deleted since, or become a group of managers,
    * which only the owner can invite someone to.
    */
   private invitedTo(invite: { roles: string; group_ids: string; created_by: string }): {
-    roles: Role[];
+    roles: string[];
     groups: string[];
   } {
-    const byOwner = this.rolesOf(invite.created_by)[0] === "owner";
+    const byOwner = this.rolesOf(invite.created_by).includes("owner");
     return {
-      roles: JSON.parse(invite.roles) as Role[],
+      roles: JSON.parse(invite.roles) as string[],
       groups: (JSON.parse(invite.group_ids) as string[]).filter(
-        (g) => this.groupName(g) && (byOwner || !this.rolesHeldBy(g).includes("admin")),
+        (g) => this.groupName(g) && (byOwner || !this.rolesHeldBy(g).includes("manager")),
       ),
     };
   }
@@ -199,16 +197,15 @@ export abstract class Accounts extends Notices {
     p: Principal,
     input: {
       name: string;
-      role?: Role;
-      roles?: readonly Role[];
+      roles?: readonly string[];
       groups?: readonly string[];
       principalId?: string;
       endsAt?: Date | null;
     },
   ): string {
-    this.requireConfirmed(p, "principals:manage", "invite people");
+    this.requireConfirmed(p, "manage", "people", "invite people");
     const name = input.name.trim().slice(0, 100);
-    const roles = [...new Set(input.roles ?? (input.role ? [input.role] : []))];
+    const roles = [...new Set(input.roles ?? [])];
     const groups = [...new Set(input.groups ?? [])];
     if (input.principalId) {
       const target = this.userRow(input.principalId);
@@ -260,7 +257,7 @@ export abstract class Accounts extends Notices {
   /** What an unused, unexpired link is for, without using it. */
   inviteInfo(token: string): {
     name: string;
-    roles: { id: Role; name?: string; description?: string }[];
+    roles: { id: string; name: string; description: string }[];
     groups: string[];
     existing: boolean;
     endsAt: string | null;
@@ -268,7 +265,7 @@ export abstract class Accounts extends Notices {
     const row = this.inviteRow(token);
     if (!row) return null;
     const given = this.invitedTo(row);
-    const held = byStrength([
+    const held = fixedFirst([
       ...new Set([...given.roles, ...given.groups.flatMap((g) => this.rolesHeldBy(g))]),
     ]);
     return {
@@ -276,9 +273,8 @@ export abstract class Accounts extends Notices {
       // Whoever opens it isn't signed in yet, so they can't look the roles up themselves.
       roles: held.map((id) => ({
         id,
-        ...(this.db.prepare("SELECT name, description FROM roles WHERE id = ?").get(id) as
-          | { name: string; description: string }
-          | undefined),
+        name: this.roleLabel(id),
+        description: this.roleAbout(id),
       })),
       groups: given.groups.map((g) => this.groupName(g)),
       existing: Boolean(row.principal_id),
@@ -308,7 +304,7 @@ export abstract class Accounts extends Notices {
         const name = (input.name ?? "").trim().slice(0, 100) || row.name;
         this.db
           .prepare(
-            "INSERT INTO principals (id, kind, name, grants, created_at, ends_at) VALUES (?, 'user', ?, '[]', ?, ?)",
+            "INSERT INTO principals (id, kind, name, created_at, ends_at) VALUES (?, 'user', ?, ?, ?)",
           )
           .run(id, name, this.now(), row.access_ends_at);
         const given = this.invitedTo(row);
@@ -423,7 +419,7 @@ export abstract class Accounts extends Notices {
 
   /** The passkeys someone can sign in with. People see their own; managers see anyone's. */
   passkeys(p: Principal, principalId = p.id): PasskeyInfo[] {
-    if (principalId !== p.id) this.require(p, "principals:manage", "see other people's passkeys");
+    if (principalId !== p.id) this.require(p, "manage", "people", "see other people's passkeys");
     const rows = this.db
       .prepare(
         "SELECT id, name, created_at, last_used_at FROM passkeys WHERE principal_id = ? ORDER BY created_at",
@@ -481,7 +477,7 @@ export abstract class Accounts extends Notices {
       | undefined;
     if (!row) throw new ContentFlurryError("CF-DOC001", { what: "passkey", id });
     if (row.principal_id !== p.id) {
-      this.requireConfirmed(p, "principals:manage", "remove other people's passkeys");
+      this.requireConfirmed(p, "manage", "people", "remove other people's passkeys");
       this.guardOwner(p, this.userRow(row.principal_id), row.principal_id);
     }
     this.tx(() => {
@@ -577,7 +573,7 @@ export abstract class Accounts extends Notices {
   /** Sign someone out on every device. Anyone may do it for themselves. */
   signOutEverywhere(p: Principal, principalId: string): void {
     if (principalId !== p.id) {
-      this.require(p, "principals:manage", "sign other people out");
+      this.require(p, "manage", "people", "sign other people out");
       this.guardOwner(p, this.userRow(principalId), principalId);
     }
     this.tx(() => {
@@ -632,40 +628,36 @@ export abstract class Accounts extends Notices {
         }
       | undefined;
     // A link gives what its maker could give, so it ends with their access. Otherwise someone who got
-    // into an admin's account could leave links behind that still work after it's closed.
-    return row && this.holds(this.knownPerson(row.created_by), "principals:manage")
+    // into a manager's account could leave links behind that still work after it's closed.
+    return row && this.holds(this.knownPerson(row.created_by), "manage", "people")
       ? row
       : undefined;
   }
 
-  protected userRow(id: string): { id: string; name: string; role: string | null } {
+  protected userRow(id: string): { id: string; name: string; roles: string[] } {
     const row = this.db
       .prepare(
         "SELECT id, name FROM principals WHERE id = ? AND kind = 'user' AND removed_at IS NULL",
       )
       .get(id) as { id: string; name: string } | undefined;
     if (!row) throw new ContentFlurryError("CF-DOC001", { what: "person", id });
-    return { ...row, role: this.rolesOf(id)[0] ?? null };
+    return { ...row, roles: this.rolesOf(id) };
   }
 
-  /** The owner is only changed by the owner, and admins only by the owner. */
-  protected guardOwner(
-    p: Principal,
-    target: { id: string; role: string | null },
-    name: string,
-  ): void {
+  /** The owner is only changed by the owner, and managers only by the owner. */
+  protected guardOwner(p: Principal, target: { id: string; roles: string[] }, name: string): void {
     if (target.id === p.id) return;
-    if (target.role === "owner" || (target.role === "admin" && p.role !== "owner"))
+    if (target.roles.includes("owner") || (target.roles.includes("manager") && !isOwner(p)))
       throw new ContentFlurryError("CF-AUTH003", {
         name,
-        reason: `only the owner can change ${target.role === "owner" ? "the owner" : "an admin"}`,
+        reason: `only the owner can change ${target.roles.includes("owner") ? "the owner" : "a manager"}`,
       });
   }
 
   /** Someone's new roles and groups: real ones, at least one, and nothing only the owner can give. */
   protected checkAccessChoice(
     p: Principal,
-    roles: readonly Role[],
+    roles: readonly string[],
     groups: readonly string[],
     name: string,
   ): void {
@@ -678,25 +670,48 @@ export abstract class Accounts extends Notices {
     for (const g of groups) {
       if (!this.db.prepare("SELECT 1 FROM groups WHERE id = ?").get(g))
         throw new ContentFlurryError("CF-DOC001", { what: "group", id: g });
-      for (const role of this.rolesHeldBy(g)) if (role === "admin") this.checkRole(p, role, name);
+      for (const role of this.rolesHeldBy(g)) if (role === "manager") this.checkRole(p, role, name);
     }
   }
 
-  protected checkRole(p: Principal, role: Role | undefined, name: string): void {
-    const allowed: string[] = ["admin", "editor", "author", "contributor", "viewer"];
-    const custom =
-      role?.startsWith("custom:") &&
-      Boolean(this.db.prepare("SELECT 1 FROM roles WHERE id = ?").get(role));
-    if (!role || (!allowed.includes(role) && !custom))
+  protected checkRole(p: Principal, role: string, name: string): void {
+    const known = role !== "owner" && this.roleExists(role);
+    if (!known || (role === "manager" && !isOwner(p)))
       throw new ContentFlurryError("CF-AUTH003", {
         name,
-        reason: "that isn't a role people can be given",
+        reason: known
+          ? "only the owner can make someone a manager"
+          : "that isn't a role people can be given",
       });
-    if (role === "admin" && p.role !== "owner")
-      throw new ContentFlurryError("CF-AUTH003", {
-        name,
-        reason: "only the owner can make someone an admin",
-      });
+  }
+
+  /** The roles an agent may have: any that can be changed, since nothing may have everything but people. */
+  private agentRoles(roles: readonly string[], name: string): string[] {
+    const all = [...new Set(roles)];
+    const stop = (reason: string) => new ContentFlurryError("CF-AUTH003", { name, reason });
+    if (!all.length) throw stop("it needs at least one role");
+    if (all.some((role) => isFixed(role) || !this.roleExists(role)))
+      throw stop("that isn't a role it can be given");
+    return all;
+  }
+
+  /** Choose what Claude can do. It's always kept within what the person it works for can do. */
+  setAgentRoles(p: Principal, id: string, roles: readonly string[]): void {
+    this.requireConfirmed(p, "manage", "people", "change what an AI agent can do");
+    const agent = this.db
+      .prepare("SELECT name FROM principals WHERE id = ? AND kind = 'agent' AND removed_at IS NULL")
+      .get(id) as { name: string } | undefined;
+    if (!agent) throw new ContentFlurryError("CF-DOC001", { what: "agent", id });
+    const next = this.agentRoles(roles, agent.name);
+    this.tx(() => {
+      this.holdRoles(id, next);
+      this.audit(
+        p,
+        "principal.roles",
+        id,
+        `Gave ${agent.name} the access of ${this.describeAccess(next, [])}`,
+      );
+    });
   }
 
   /**
@@ -705,8 +720,8 @@ export abstract class Accounts extends Notices {
    */
   pauseAgent(p: Principal, principalId: string, paused: boolean): void {
     const action = paused ? "pause an AI agent" : "let an AI agent carry on";
-    if (paused) this.require(p, "principals:manage", action);
-    else this.requireConfirmed(p, "principals:manage", action);
+    if (paused) this.require(p, "manage", "people", action);
+    else this.requireConfirmed(p, "manage", "people", action);
     this.tx(() => {
       const done = this.db
         .prepare("UPDATE principals SET paused_at = ? WHERE id = ? AND kind = 'agent'")

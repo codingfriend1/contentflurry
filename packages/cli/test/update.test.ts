@@ -122,8 +122,15 @@ describe("updating ContentFlurry from the admin", () => {
     expect(() => site.broker.mayUpdate({ ...owner, confirmed: false }, "0.9.0", "0.3.0")).toThrow(
       expect.objectContaining({ code: "CF-AUTH008" }),
     );
-    const claude = { id: "agent:claude", kind: "agent", name: "Claude" } as const;
-    expect(() => site.broker.mayUpdate(claude, "0.9.0", "0.3.0")).toThrow(/not allowed/);
+    const claude = {
+      id: "agent:claude",
+      kind: "agent",
+      name: "Claude",
+      roles: ["claude"],
+    } as const;
+    expect(() => site.broker.mayUpdate(claude, "0.9.0", "0.3.0")).toThrow(
+      /not allowed|role doesn't open/,
+    );
   });
 });
 

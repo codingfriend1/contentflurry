@@ -17,7 +17,7 @@ import {
   testPlugin,
 } from "../src/index.ts";
 
-const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", role: "owner" };
+const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] };
 
 function folder(name: string, body: string): string {
   const dir = mkdtempSync(join(tmpdir(), "cf-plugin-"));
@@ -319,8 +319,13 @@ describe("checking before something is published", () => {
     expect(broker.publishWarnings(owner, doc.id)).toMatchObject([
       { plugin: "rule", reasons: ["Call it Good."] },
     ]);
-    const claude: Principal = { id: "agent:c", kind: "agent", name: "Claude", grants: ["*"] };
-    const editor: Principal = { id: "user:e", kind: "user", name: "E", role: "editor" };
+    const claude: Principal = {
+      id: "agent:c",
+      kind: "agent",
+      name: "Claude",
+      sentences: [{ can: "manage", on: "everything" }],
+    };
+    const editor: Principal = { id: "user:e", kind: "user", name: "E", roles: ["editor"] };
     for (const [i, p] of [claude, editor, owner].entries())
       expect(broker.publish(p, post(`bad-${i}`).id).publishedVersionId).not.toBeNull();
     expect(JSON.stringify(broker.activity(owner))).toContain("The rule plugin says: Call it Good");

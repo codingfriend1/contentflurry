@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { createSite } from "../src/index.ts";
 
 const fixture = fileURLToPath(new URL("../../testing/fixtures/basic-site", import.meta.url));
-const owner = { id: "user:owner", kind: "user", name: "Owner", role: "owner" } as const;
+const owner = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] } as const;
 
 async function site(dir = fixture) {
   const env = readEnv({ CONTENTFLURRY_DATA_DIR: mkdtempSync(join(tmpdir(), "cf-public-")) });

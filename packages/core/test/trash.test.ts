@@ -4,10 +4,25 @@ import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { Broker, openDatabase, type Principal, trashDays } from "../src/index.ts";
 
-const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", role: "owner" };
-const author: Principal = { id: "user:sam", kind: "user", name: "Sam", role: "author" };
-const agent: Principal = { id: "agent:x", kind: "agent", name: "X", grants: ["*"] };
-const site: Principal = { id: "system:r", kind: "system", name: "S", grants: ["content:read:*"] };
+const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] };
+const author: Principal = {
+  id: "user:sam",
+  kind: "user",
+  name: "Sam",
+  sentences: [{ can: ["write", "delete"], on: "post", whose: "own" }],
+};
+const agent: Principal = {
+  id: "agent:x",
+  kind: "agent",
+  name: "X",
+  sentences: [{ can: "manage", on: "everything" }],
+};
+const site: Principal = {
+  id: "system:r",
+  kind: "system",
+  name: "S",
+  sentences: [{ can: "read", on: "everything" }],
+};
 
 let now: Date;
 let broker: Broker;

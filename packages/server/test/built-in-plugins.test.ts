@@ -3,20 +3,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createLoginLink, ownerPrincipal } from "@contentflurry/admin";
-import {
-  createLogger,
-  markdownToDoc,
-  type Principal,
-  parseThemeReleases,
-  readEnv,
-} from "@contentflurry/core";
+import { createLogger, markdownToDoc, parseThemeReleases, readEnv } from "@contentflurry/core";
 import { loadPlugin, readPluginSources, testPlugin } from "@contentflurry/plugins";
 import { describe, expect, it } from "vitest";
 import { createSite, type SiteOptions } from "../src/index.ts";
 
 const folder = (name: string) =>
   fileURLToPath(new URL(`../../../plugins/${name}`, import.meta.url));
-const agent = { id: "agent:claude", kind: "agent", name: "Claude" } as const;
+const agent = { id: "agent:claude", kind: "agent", name: "Claude", roles: ["claude"] } as const;
 
 async function open(dir: string, options: SiteOptions = {}) {
   const s = await createSite(
@@ -205,7 +199,7 @@ describe("plugins that come with ContentFlurry", () => {
     expect(listed(again)).toHaveLength(1);
     expect(await again.look("/admin/plugins")).toContain("/admin/content/newsletter_subscriber");
     expect(() =>
-      again.broker.query({ ...agent, grants: ["content:readDrafts:*"] }, "newsletter_subscriber", {
+      again.broker.query(agent, "newsletter_subscriber", {
         drafts: true,
       }),
     ).toThrow();
@@ -588,7 +582,7 @@ describe("where plugins show", () => {
       );
     expect(() =>
       s.plugins.movePiece(agent, { plugin: "newsletter", slot: "footer" }, { place: null }, []),
-    ).toThrow(/not allowed/);
+    ).toThrow(/not allowed|role doesn't open/);
     expect(await s.order("/contact")).toEqual(["header", "contact", "newsletter", "footer"]);
   });
 });
@@ -709,22 +703,16 @@ describe("the weekly summary", () => {
 });
 
 describe("the contact form", () => {
-  it.each(["editor", "author"] as const)(
-    "keeps messages from someone with the %s role",
-    async (role) => {
-      const s = await open(newDir());
-      await s.pluginVersions.add(s.owner, "contact", ["email:send"]);
-      await s.send("/_p/contact/send", { email: "ann@example.com", message: "Hi" });
-      const { principal } = s.broker.acceptInvite(
-        s.broker.createInvite(s.owner, { name: "Sam", role }),
-      );
-      expect(() => s.broker.browse(principal, "contact_message")).toThrow();
-      expect(() => s.broker.exportCollected(principal, "contact_message")).toThrow();
-      // Nor does another plugin get them along with "all your content".
-      const other = { id: "plugin:x", kind: "plugin", name: "x", grants: ["content:readDrafts:*"] };
-      expect(() => s.broker.browse(other as Principal, "contact_message")).toThrow();
-    },
-  );
+  it.each(["editor", "writer"])("keeps messages from someone with the %s role", async (role) => {
+    const s = await open(newDir());
+    await s.pluginVersions.add(s.owner, "contact", ["email:send"]);
+    await s.send("/_p/contact/send", { email: "ann@example.com", message: "Hi" });
+    const { principal } = s.broker.acceptInvite(
+      s.broker.createInvite(s.owner, { name: "Sam", roles: [role] }),
+    );
+    expect(() => s.broker.browse(principal, "contact_message")).toThrow();
+    expect(() => s.broker.exportCollected(principal, "contact_message")).toThrow();
+  });
 
   it("shows on the contact page only, keeps messages and tells the owner", async () => {
     const s = await open(newDir());
@@ -803,7 +791,7 @@ describe("the contact form", () => {
     await s.press(path, path, { reset: "1" });
     expect(await s.publicPage("/")).toContain("Get new articles by email");
     expect(() => s.plugins.saveSettings(s.broker.principal(agent), "newsletter", words)).toThrow(
-      /not allowed/,
+      /not allowed|role doesn't open/,
     );
     s.close();
   });

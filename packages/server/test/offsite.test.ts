@@ -342,7 +342,12 @@ describe("backups off the server", () => {
     );
     for (const bad of ["http://s3.example.com", "https://127.0.0.1", "https://localhost"])
       expect((await again(bad)).status).toBe(400);
-    const agent: Principal = { id: "agent:claude", kind: "agent", name: "Claude", grants: ["*"] };
+    const agent: Principal = {
+      id: "agent:claude",
+      kind: "agent",
+      name: "Claude",
+      sentences: [{ can: "manage", on: "everything" }],
+    };
     expect(() => s.broker.offsite(agent)).toThrow();
     expect(() => s.broker.offsiteToTry(agent, s.secret, input)).toThrow();
     expect(() => s.broker.newRecoveryKey(agent)).toThrow();

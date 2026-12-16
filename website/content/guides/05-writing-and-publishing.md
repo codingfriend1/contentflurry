@@ -84,15 +84,15 @@ If it's on a page you can't change, that page is left alone and listed, and the 
 
 A deleted picture waits under **Content → Trash** for 30 days. Bringing it back puts it in your library, not back on the pages. For that, open a page's history and restore the version from before.
 
-You can delete pictures you added. Owners, admins and editors can delete any. Claude can't replace pictures everywhere or delete them.
+You can delete pictures you added. The owner, managers and editors can delete any. Claude can't replace pictures everywhere or delete them.
 
 ### Who can open an image
 
 A new image is private. People who work on your site can see it, and it opens to everyone when a live page uses it. If no live page uses it anymore, it's private again, though a copy someone already loaded can stay in their browser and in shared caches for up to an hour.
 
-To link to an image from an email, another site or your theme's code, open it under **Images** and set **Who can open it** to **Anyone with its address**. Owners, admins and editors can do that.
+To link to an image from an email, another site or your theme's code, open it under **Images** and set **Who can open it** to **Anyone with its address**. The owner, managers and editors can do that.
 
-Everyone who works on your site can see every image in the library, including ones used only in drafts they can't open. Images from before this worked this way stay open if nothing uses them, because something outside your site may link to them.
+Everyone whose role opens images can see every image in the library, including ones used only in drafts they can't open. Images from before this worked this way stay open if nothing uses them, because something outside your site may link to them.
 
 ## Check it before you publish
 

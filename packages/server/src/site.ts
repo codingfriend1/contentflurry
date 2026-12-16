@@ -7,7 +7,6 @@ import {
   Broker,
   ContentFlurryError,
   Counter,
-  can,
   checkToken,
   designCss,
   type Env,
@@ -185,14 +184,14 @@ const designPrincipal: Principal = {
   id: "system:design",
   kind: "system",
   name: "Design settings",
-  grants: ["content:read:design"],
+  sentences: [{ can: "read", on: "design" }],
 };
 
 const mediaPrincipal: Principal = {
   id: "system:media",
   kind: "system",
   name: "Image server",
-  grants: ["media:read"],
+  sentences: [{ can: "see", on: "images" }],
 };
 
 /** The agent identity Claude acts as from the desktop app; the owner manages its permissions in the admin. */
@@ -721,7 +720,7 @@ export async function createSite(
     if (!open && !(broker.mediaIsForMembers(id) && isMember(c))) {
       const person = broker.sessionPrincipal(getCookie(c, sessionCookie) ?? "");
       const allowed =
-        (person && can(person, "media:read")) ||
+        (person && broker.may(person, "see", "images")) ||
         checkToken(secret, "media", id, c.req.query("pass") ?? "");
       // The same answer as an image that doesn't exist, so an address can't be tested.
       if (!allowed) {

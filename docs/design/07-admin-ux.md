@@ -133,7 +133,8 @@ Layout on a wide screen:
 
 ## Users, roles and agents
 
-- **Roles (MVP defaults):** Owner, Admin, Editor, Author, Contributor, Viewer. Each role's capabilities are shown in plain language and can be customized (Advanced).
+- **Roles** are lists of lines in plain language, each opening something (D-145). Owner and Manager are fixed. Editor, Writer, Designer, Community, Reviewer and Claude are there to start from. What a person can do is shown as the same lines.
+- **A new kind of content** is closed, and Roles lists it under Closed for now, with "the same people as" another kind as the quick way to open it.
 - **"View as":** preview the admin as a role to check what someone will see.
 - **Invites** by email (or a copyable link when email isn't configured), expiring.
 - **Agents** are listed separately (Settings → Agents) with their role, token scopes, expiry, last activity and a link to their audit trail. See [09-ai.md](09-ai.md).

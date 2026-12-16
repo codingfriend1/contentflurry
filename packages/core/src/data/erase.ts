@@ -20,14 +20,14 @@ export function endKeys(db: DatabaseSync, ids: readonly string[], now: string): 
     db.prepare("DELETE FROM api_keys WHERE principal_id = ?").run(id);
     db.prepare("DELETE FROM role_holders WHERE holder = ?").run(id);
     db.prepare("DELETE FROM schedules WHERE created_by = ?").run(id);
-    db.prepare("UPDATE principals SET grants = '[]', removed_at = ? WHERE id = ?").run(now, id);
+    db.prepare("UPDATE principals SET removed_at = ? WHERE id = ?").run(now, id);
   }
 }
 
 /** Remove everything that says who someone was, leaving `placeholder` where their name stood. */
 export function scrubPerson(db: DatabaseSync, id: string, placeholder: string, now: string): void {
   db.prepare(
-    "UPDATE principals SET name = ?, public_name = NULL, grants = '[]', removed_at = COALESCE(removed_at, ?) WHERE id = ?",
+    "UPDATE principals SET name = ?, public_name = NULL, removed_at = COALESCE(removed_at, ?) WHERE id = ?",
   ).run(placeholder, now, id);
   db.prepare("DELETE FROM sessions WHERE principal_id = ?").run(id);
   db.prepare("DELETE FROM passkeys WHERE principal_id = ?").run(id);

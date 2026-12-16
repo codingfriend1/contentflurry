@@ -2,9 +2,9 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
-import { Broker, openDatabase, type Principal, type Role } from "../src/index.ts";
+import { Broker, openDatabase, type Principal } from "../src/index.ts";
 
-const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", role: "owner" };
+const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] };
 const day = 86_400_000;
 const stopped = expect.objectContaining({ code: "CF-AUTH012" });
 const refused = expect.objectContaining({ code: "CF-AUTH001" });
@@ -19,7 +19,7 @@ beforeEach(() => {
 });
 
 const inDays = (n: number) => new Date(time + n * day);
-const join_ = (name: string, roles: Role[], endsAt: Date | null = null) =>
+const join_ = (name: string, roles: string[], endsAt: Date | null = null) =>
   broker.acceptInvite(broker.createInvite(owner, { name, roles, endsAt }));
 const now = (p: Principal) => broker.principal(p);
 const passkey = (p: Principal) =>
@@ -66,20 +66,20 @@ describe("access that ends", () => {
     const { principal: sam } = join_("Sam", ["editor"], inDays(1));
     const ends = inDays(1);
     time += 2 * day;
-    broker.setAccess(owner, sam.id, { roles: ["author"], endsAt: ends });
-    broker.setAccess(owner, sam.id, { roles: ["viewer"] });
+    broker.setAccess(owner, sam.id, { roles: ["writer"], endsAt: ends });
+    broker.setAccess(owner, sam.id, { roles: ["reviewer"] });
     expect(broker.people(owner).find((p) => p.id === sam.id)).toMatchObject({
       stopped: "ended",
       endsAt: ends.toISOString(),
-      roles: ["viewer"],
+      roles: ["reviewer"],
     });
     expect(() =>
-      broker.setAccess(owner, sam.id, { roles: ["viewer"], endsAt: inDays(-0.5) }),
+      broker.setAccess(owner, sam.id, { roles: ["reviewer"], endsAt: inDays(-0.5) }),
     ).toThrow(/today or later/);
   });
 
   it("can't outlive an invite that waited past the end date", () => {
-    const token = broker.createInvite(owner, { name: "Sam", role: "editor", endsAt: inDays(1) });
+    const token = broker.createInvite(owner, { name: "Sam", roles: ["editor"], endsAt: inDays(1) });
     time += 2 * day;
     expect(() => broker.acceptInvite(token)).toThrow(stopped);
     expect(broker.people(owner)).toHaveLength(1);
@@ -105,8 +105,8 @@ describe("pausing someone", () => {
   });
 
   it("ends the invites they made", () => {
-    const { principal: alex } = join_("Alex", ["admin"]);
-    const token = broker.createInvite(alex, { name: "Backdoor", role: "editor" });
+    const { principal: alex } = join_("Alex", ["manager"]);
+    const token = broker.createInvite(alex, { name: "Backdoor", roles: ["editor"] });
     expect(broker.inviteInfo(token)?.name).toBe("Backdoor");
     broker.pausePerson(owner, alex.id, true);
     expect(broker.inviteInfo(token)).toBeNull();
@@ -118,7 +118,7 @@ describe("pausing someone", () => {
 
   it("holds back what they scheduled, and keeps their drafts waiting for a look", () => {
     const { principal: ed } = join_("Ed", ["editor"]);
-    const { principal: sam } = join_("Sam", ["contributor"]);
+    const { principal: sam } = join_("Sam", ["writer"]);
     const item = post(ed, "a");
     const draft = post(sam, "b");
     broker.schedulePublish(ed, item.id, inDays(1));
@@ -129,9 +129,9 @@ describe("pausing someone", () => {
     expect(broker.needsReview(owner).docs.map((d) => d.doc.id)).toContain(draft.id);
   });
 
-  it("can't stop the owner, yourself, or an admin unless you're the owner", () => {
-    const { principal: alex } = join_("Alex", ["admin"]);
-    const { principal: kim } = join_("Kim", ["admin"]);
+  it("can't stop the owner, yourself, or a manager unless you're the owner", () => {
+    const { principal: alex } = join_("Alex", ["manager"]);
+    const { principal: kim } = join_("Kim", ["manager"]);
     expect(() => broker.pausePerson(owner, owner.id, true)).toThrow(/yourself/);
     expect(() => broker.pausePerson(alex, owner.id, true)).toThrow(/only the owner/);
     expect(() => broker.pausePerson(alex, kim.id, true)).toThrow(/only the owner/);
@@ -143,12 +143,12 @@ describe("pausing someone", () => {
 describe("the access review", () => {
   it("points out people the site hasn't seen for a while, from what it keeps anyway", () => {
     const { principal: sam } = join_("Sam", ["editor"]);
-    const { principal: kit } = join_("Kit", ["author"]);
+    const { principal: kit } = join_("Kit", ["writer"]);
     time += 91 * day;
     broker.pruneActivity();
     broker.pruneSignIns();
     post(kit, "a");
-    const { principal: lee } = join_("Lee", ["viewer"]);
+    const { principal: lee } = join_("Lee", ["reviewer"]);
     const review = broker.accessReview(owner);
     const by = (id: string) => review.people.find((p) => p.id === id);
     expect(by(sam.id)).toMatchObject({ quiet: true, lastActiveAt: null });

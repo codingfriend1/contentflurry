@@ -1,4 +1,5 @@
 import { type FieldDef, fieldToZod, type TypeDef } from "@contentflurry/schema";
+import { listed, type Sentence } from "../access/role.ts";
 import type { DatabaseSync } from "./database.ts";
 
 /**
@@ -111,25 +112,26 @@ export function renameInRules(db: DatabaseSync, type: string, names: Map<string,
         );
     }
   };
-  rewrite("roles", "id", "rules", (text) =>
+  rewrite("roles", "id", "sentences", (text) =>
     JSON.stringify(
-      (
-        JSON.parse(text) as {
-          type: string;
-          where: Condition[];
-          read: "all" | string[];
-          edit: "all" | string[];
-        }[]
-      ).map((r) =>
-        r.type === type
-          ? {
-              ...r,
-              where: conditions(r.where),
-              read: r.read === "all" ? r.read : r.read.map(to),
-              edit: r.edit === "all" ? r.edit : r.edit.map(to),
-            }
-          : r,
-      ),
+      (JSON.parse(text) as Sentence[]).flatMap((s) => {
+        const on = listed(s.on);
+        if (!on.includes(type) || !(s.fields || s.where)) return [s];
+        // The other kinds it's about keep the name.
+        const others = on.filter((t) => t !== type);
+        const { fields, where } = s;
+        return [
+          ...(others.length ? [{ ...s, on: others }] : []),
+          {
+            ...s,
+            on: type,
+            ...(fields ? { fields: fields.map(to) } : {}),
+            ...(where
+              ? { where: Object.fromEntries(Object.entries(where).map(([n, w]) => [to(n), w])) }
+              : {}),
+          },
+        ];
+      }),
     ),
   );
   rewrite("own_rules", "id", "rule", (text) => {

@@ -10,7 +10,7 @@ import { createSite } from "../src/index.ts";
 import { mergeText } from "../src/merge.ts";
 
 const fixture = fileURLToPath(new URL("../../testing/fixtures/basic-site", import.meta.url));
-const agent = { id: "agent:claude", kind: "agent", name: "Claude" } as const;
+const agent = { id: "agent:claude", kind: "agent", name: "Claude", roles: ["claude"] } as const;
 
 async function site() {
   const env = readEnv({ CONTENTFLURRY_DATA_DIR: mkdtempSync(join(tmpdir(), "cf-theme-")) });
@@ -52,7 +52,7 @@ describe("theme versions", () => {
     );
     // Proposed is not live.
     expect(await (await app.request("/")).text()).toContain("No posts yet.");
-    expect(() => broker.useTheme(agent, id)).toThrow(/not allowed/);
+    expect(() => broker.useTheme(agent, id)).toThrow(/not allowed|role doesn't open/);
 
     const listing = await (await app.request("/admin/theme", { headers: { cookie } })).text();
     expect(listing).toContain("Friendlier empty home page");
@@ -109,7 +109,9 @@ describe("theme versions", () => {
     expect(preview.headers.get("content-security-policy")).toContain("form-action 'none'");
 
     // Claude can look but not switch.
-    await expect(themes.switchTo(agent, "editorial")).rejects.toThrow(/not allowed/);
+    await expect(themes.switchTo(agent, "editorial")).rejects.toThrow(
+      /not allowed|role doesn't open/,
+    );
 
     const res = await post("/admin/theme/gallery/editorial");
     expect(res.headers.get("location")).toBe("/admin/theme?done=theme");
@@ -222,7 +224,7 @@ describe("updating a theme", () => {
     // Looking changes nothing.
     expect(await (await app.request("/_theme/styles.css")).text()).not.toContain(".html-block");
 
-    await expect(themes.applyUpdate(agent, false)).rejects.toThrow(/not allowed/);
+    await expect(themes.applyUpdate(agent, false)).rejects.toThrow(/not allowed|role doesn't open/);
     const res = await post("/admin/theme/update");
     expect(res.headers.get("location")).toBe("/admin/theme?done=theme-updated");
     expect(await (await app.request("/_theme/styles.css")).text()).toContain(".html-block");

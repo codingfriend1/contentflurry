@@ -155,7 +155,7 @@ export function restoreBackup(
     const tables = (
       db
         .prepare(
-          "SELECT name FROM main.sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name != 'search' AND name NOT LIKE 'search_%' AND name NOT IN ('principals', 'sessions', 'invites', 'passkeys', 'api_keys', 'webhooks', 'webhook_deliveries', 'plugin_jobs', 'plugin_schedules', 'plugin_services', 'plugin_calls', 'mail_settings', 'mail_waiting', 'cdn_settings', 'saved_views', 'offsite_settings', 'offsite_files', 'update_check', 'member_settings', 'members', 'member_passkeys', 'member_sessions', 'member_codes', 'member_help', 'member_mail', 'comment_settings', 'comments', 'comments_closed', 'roles', 'erasures', 'shares', 'type_access', 'sensitive_actions', 'groups', 'group_members', 'role_holders')",
+          "SELECT name FROM main.sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name != 'search' AND name NOT LIKE 'search_%' AND name NOT IN ('principals', 'sessions', 'invites', 'passkeys', 'api_keys', 'webhooks', 'webhook_deliveries', 'plugin_jobs', 'plugin_schedules', 'plugin_services', 'plugin_calls', 'mail_settings', 'mail_waiting', 'cdn_settings', 'saved_views', 'offsite_settings', 'offsite_files', 'update_check', 'member_settings', 'members', 'member_passkeys', 'member_sessions', 'member_codes', 'member_help', 'member_mail', 'comment_settings', 'comments', 'comments_closed', 'roles', 'erasures', 'shares', 'sensitive_actions', 'groups', 'group_members', 'role_holders')",
         )
         .all() as { name: string }[]
     ).map((t) => t.name);

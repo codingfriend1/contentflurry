@@ -12,12 +12,12 @@ import {
   testPlugin,
 } from "../src/index.ts";
 
-const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", role: "owner" };
+const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] };
 const claude: Principal = {
   id: "agent:claude",
   kind: "agent",
   name: "Claude",
-  grants: ["content:write:*"],
+  sentences: [{ can: "write", on: "everything" }],
 };
 
 function folder(body: string): string {
@@ -192,7 +192,7 @@ describe("contacting outside services", () => {
 
   it("lets only a person who manages the site fill one in", async () => {
     const { broker, host } = await site(`${services()} ${ask}`);
-    const admin: Principal = { ...claude, grants: ["principals:manage"] };
+    const admin: Principal = { ...claude, sentences: [{ can: "manage", on: "everything" }] };
     for (const p of [claude, admin])
       expect(() => host.saveService(p, "mail", "mailer", { key: "k" })).toThrow();
     expect(() => broker.pluginCalls(claude, "mail")).toThrow();

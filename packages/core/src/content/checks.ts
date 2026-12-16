@@ -1,7 +1,7 @@
 import type { TypeDef } from "@contentflurry/schema";
+import type { Principal } from "../access/principal.ts";
 import type { Reading } from "../data/broker/reading.ts";
 import type { Doc } from "../data/broker/types.ts";
-import type { Principal } from "../data/permissions.ts";
 import { textOf } from "./search.ts";
 
 // What's worth a look before publishing. It's advice, unless the owner made a rule of it (see
@@ -178,6 +178,6 @@ function isDraft(broker: Reading, p: Principal, type: string, def: TypeDef, path
   if (before === undefined || after === undefined || !path.startsWith(before)) return false;
   const slug = path.slice(before.length, path.length - after.length);
   if (!slug || slug.includes("/") || !path.endsWith(after)) return false;
-  if (!broker.may(p, "readDrafts", { type })) return false;
+  if (!broker.may(p, "see", type)) return false;
   return broker.query(p, type, { drafts: true, where: { slug }, limit: 1 }).length > 0;
 }

@@ -12,7 +12,15 @@ import { Hono } from "hono";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createLoginLink, mountAdmin, ownerPrincipal } from "../src/index.ts";
 
-const agent: Principal = { id: "agent:claude-desktop", kind: "agent", name: "Claude" };
+const agent: Principal = {
+  id: "agent:claude-desktop",
+  kind: "agent",
+  name: "Claude",
+  roles: ["claude"],
+};
+/** An agent as the site has it, with the roles it was given. */
+const stored = (a: { id: string; name: string }) =>
+  broker.principal({ id: a.id, kind: "agent", name: a.name });
 let broker: Broker;
 let app: Hono;
 let cookie: string;
@@ -100,7 +108,7 @@ describe("admin", () => {
 
   it("invites an editor who can publish but can't manage people or Claude", async () => {
     const invite = await (
-      await post("/admin/people/invite", { name: "sam@example.com", role: "editor" })
+      await post("/admin/people/invite", { name: "sam@example.com", role: ["editor"] })
     ).text();
     expect(invite).toContain("Copy this link");
     const token = /\/admin\/invite\/([\w-]+)/.exec(invite)?.[1] ?? "";
@@ -134,8 +142,8 @@ describe("admin", () => {
     expect(home).toContain("sam@example.com");
     expect(home).not.toContain('href="/admin/area/people"');
     expect((await get("/admin/people")).text).toContain("not allowed");
-    await post("/admin/claude", { publish: ["post"] });
-    expect(broker.principal(agent).grants ?? []).not.toContain("content:publish:post");
+    await post("/admin/claude", { role: "editor" });
+    expect(stored(agent).roles).toEqual(["claude"]);
     await post("/admin/save/post", {
       _id: "",
       _version: "",
@@ -456,42 +464,33 @@ describe("admin", () => {
     ]);
   });
 
-  it("keeps every ticked box when a form repeats a field", async () => {
-    await post("/admin/claude", { publish: ["post", "page"] });
-    expect(broker.principal({ id: agent.id, kind: "agent", name: "Claude" }).grants).toEqual(
-      expect.arrayContaining(["content:publish:post", "content:publish:page"]),
-    );
-  });
-
-  it("limits Claude, pauses it, and leaves its limits alone when only publishing is sent", async () => {
-    const claude = () => broker.principal({ id: agent.id, kind: "agent", name: "Claude" });
-    await post("/admin/claude", { reach: "roles", role: ["contributor"], allow: ["admin:open"] });
-    expect(claude().limits?.[0]?.roles).toEqual(["contributor"]);
-    expect(claude().switchedOff).toEqual(["media:write", "theme:propose", "plugin:propose"]);
-    await post("/admin/claude", { publish: "post" });
-    expect(claude().limits).toHaveLength(1);
+  it("gives Claude other roles, keeps every ticked box, and pauses it", async () => {
+    const claude = () => stored(agent);
+    await post("/admin/claude", { role: ["writer", "claude"] });
+    expect(claude().roles?.toSorted()).toEqual(["claude", "writer"]);
     const page = (await get("/admin/claude")).text;
-    expect(page).toMatch(/value="contributor" checked/);
-    expect(page).not.toMatch(/value="theme:propose" checked/);
+    expect(page).toMatch(/value="writer" checked/);
+    expect(page).not.toMatch(/value="editor" checked/);
+    expect(page).toContain("Claude can't publish with these.");
+    await post("/admin/claude", { role: "editor" });
+    expect((await get("/admin/claude")).text).toContain("Claude can publish without asking you.");
+    // None at all is a mistake: pausing is the way to stop it.
+    expect(await (await post("/admin/claude", {})).text()).toContain("at least one role");
     await post("/admin/claude/pause", { paused: "yes" });
     expect(claude().paused).toBe(true);
     expect((await get("/admin/claude")).text).toContain("Claude is paused.");
     await post("/admin/claude/pause", { paused: "no" });
-    expect(claude().paused).toBe(false);
-    await post("/admin/claude", {
-      reach: "usual",
-      allow: ["theme:propose", "plugin:propose", "admin:open"],
-    });
-    expect(claude().limits).toEqual([]);
+    expect(claude().paused).toBeFalsy();
+    expect(claude().roles).toEqual(["editor"]);
   });
 
   it("sets a last day, pauses someone, and shows both in the access review", async () => {
     const { principal: sam } = broker.acceptInvite(
-      broker.createInvite(ownerPrincipal, { name: "Sam", role: "editor" }),
+      broker.createInvite(ownerPrincipal, { name: "Sam", roles: ["editor"] }),
     );
     const page = `/admin/people/${sam.id}`;
     const year = new Date().getFullYear() + 1;
-    await post(`${page}/role`, { role: "editor", ends: `${year}-03-31` });
+    await post(`${page}/role`, { role: ["editor"], ends: `${year}-03-31` });
     const ends = () => broker.people(ownerPrincipal).find((p) => p.id === sam.id)?.endsAt;
     // They can work to the end of that day, where the site is.
     expect(ends()).toBe(new Date(`${year}-03-31T23:59:59.999`).toISOString());
@@ -501,7 +500,7 @@ describe("admin", () => {
     expect((await get("/admin/people")).text).toContain("Paused");
     expect((await get("/admin/review")).text).toMatch(/Can.{1,6}t get in now/);
     await post(`${page}/unpause`, {});
-    await post(`${page}/role`, { role: "editor", ends: "" });
+    await post(`${page}/role`, { role: ["editor"], ends: "" });
     expect(ends()).toBeNull();
     await post("/admin/review", {});
     expect((await get("/admin/review")).text).toContain("Last reviewed");
@@ -589,9 +588,9 @@ describe("admin", () => {
     broker.publish(ownerPrincipal, cat.id);
     const role = broker.saveRole(ownerPrincipal, {
       name: "Post helper",
-      permissions: ["content:readDrafts:post"],
+      sentences: [{ can: "see", on: "post" }],
     });
-    const invite = broker.createInvite(ownerPrincipal, { name: "Kit", role });
+    const invite = broker.createInvite(ownerPrincipal, { name: "Kit", roles: [role] });
     const kit = broker.acceptInvite(invite, { name: "Kit" });
     const res = await app.request("/admin/content/post", {
       headers: { cookie: `cf_session=${kit.session}` },
@@ -1116,15 +1115,6 @@ describe("admin", () => {
     expect(broker.get(ownerPrincipal, d.id, { draft: true }).status).toBe("draft");
   });
 
-  it("lets the owner allow Claude to publish one type", async () => {
-    await post("/admin/claude", { publish: ["post"] });
-    const stored = broker.principal(agent);
-    expect(stored.grants).toEqual(["content:publish:post"]);
-    expect((await get("/admin/claude")).text).toMatch(/value="post" checked/);
-    await post("/admin/claude", {});
-    expect(broker.principal(agent).grants).toEqual([]);
-  });
-
   it("escapes content in pages", async () => {
     broker.createDraft(agent, "post", { title: "<script>alert(1)</script>", slug: "s" });
     const home = await get("/admin");
@@ -1173,146 +1163,101 @@ describe("admin", () => {
 });
 
 describe("roles page", () => {
-  it("makes a role from the grid and offers it when inviting", async () => {
-    const res = await post("/admin/roles/save", {
+  const line = (role: string, fields: Record<string, string | string[]>) =>
+    post("/admin/roles/line", { role, ...fields });
+  const named = (name: string) => broker.roles(ownerPrincipal).find((r) => r.name === name);
+
+  it("makes a role, opens content a line at a time, and offers it when inviting", async () => {
+    const made = await post("/admin/roles/save", { name: "Book editor", description: "" });
+    const at = made.headers.get("location") ?? "";
+    expect((await get(at)).text).toContain("No content yet.");
+    const id = named("Book editor")?.id ?? "";
+    await line(id, { on: ["post", "page"], can: ["write", "publish"], whose: "own" });
+    await post("/admin/roles/save", {
+      id,
       name: "Book editor",
-      description: "Writes posts",
-      p_write_post: "all",
-      p_publish_post: "own",
-      p_delete_post: "",
-      extra: "media:write",
+      also: ["see images", "write images", "manage comments"],
     });
-    expect(res.status).toBe(302);
-    const [role] = broker.customRoles(ownerPrincipal);
-    expect(role?.permissions).toEqual(
-      expect.arrayContaining(["content:write:post", "content:publish:post.own", "media:write"]),
+    expect(named("Book editor")?.sentences).toEqual([
+      { can: ["write", "publish"], on: ["post", "page"], whose: "own" },
+      { can: ["see", "write"], on: ["images"].join() },
+      { can: ["manage"], on: "comments" },
+    ]);
+    const shown = (await get(at)).text;
+    expect(shown).toContain("Write and publish posts and pages they made.");
+    expect(shown).toMatch(/value="manage comments" checked/);
+    expect(shown).not.toMatch(/value="manage themes" checked/);
+    expect((await get("/admin/roles")).text).toContain("Look after comments");
+    expect((await get("/admin/people/invite")).text).toContain(`value="${id}"`);
+  });
+
+  it("starts from another role, and never from or with what only the owner opens", async () => {
+    await post("/admin/roles/save", { name: "Second writer", from: "writer" });
+    expect(named("Second writer")?.sentences).toEqual(named("Writer")?.sentences);
+    expect((await get("/admin/roles?new")).text).not.toContain('value="manager"');
+    const id = named("Second writer")?.id ?? "";
+    for (const also of ["manage people", "manage everything", "see activity"]) {
+      const bad = await post("/admin/roles/save", { id, name: "Root", also });
+      expect(await bad.text()).toContain("CF-AUTH004");
+    }
+    expect(named("Root")).toBeUndefined();
+  });
+
+  it("changes and removes one line, unless the role changed meanwhile", async () => {
+    await post("/admin/roles/save", { name: "Sorter" });
+    const id = named("Sorter")?.id ?? "";
+    await line(id, { on: "post", can: "see" });
+    await line(id, { on: "page", can: "see" });
+    const links = [
+      ...(await get(`/admin/roles?edit=${id}`)).text.matchAll(
+        /roles\/line\?[^"]*n=(\d)&amp;was=(\w+)/g,
+      ),
+    ];
+    const [n = "", was = ""] = links[0]?.slice(1) ?? [];
+    await line(id, { n, was, on: "post", can: "write", every: "some", field: ["tags"] });
+    expect(named("Sorter")?.sentences).toEqual([
+      { can: ["write"], on: ["post"], fields: ["tags"] },
+      { can: ["see"], on: ["page"] },
+    ]);
+    const stale = await line(id, { n, was, on: "post", can: "delete" });
+    expect(await stale.text()).toContain("changed on another page");
+    const second = links.find((l) => l[1] === "1")?.[2] ?? "";
+    await post(`/admin/roles/line/remove?role=${id}&n=1&was=${second}`, {});
+    expect(named("Sorter")?.sentences).toHaveLength(1);
+    expect((await line(id, { on: "post", can: [] })).status).toBeGreaterThanOrEqual(400);
+  });
+
+  it("says a line in words before it's saved", async () => {
+    const said = async (fields: Record<string, string | string[]>) =>
+      (await post("/admin/roles/line/preview", { on: "post", can: "write", ...fields })).text();
+    expect(await said({ every: "some", field: ["tags"] })).toContain(
+      "Write posts, only these fields: Tags.",
     );
-    expect((await get("/admin/roles")).text).toContain("Book editor");
-    expect((await get("/admin/people/invite")).text).toContain(`value="${role?.id}"`);
-    const bad = await post("/admin/roles/save", { name: "Root", extra: "principals:manage" });
-    expect(await bad.text()).toContain("CF-AUTH004");
+    expect(await said({ can: "see", op_featured: "yes" })).toMatch(
+      /See drafts of posts, only when .* is yes\./,
+    );
+    expect(await said({ whose: "shared" })).toContain("they made or that are shared with them");
+    // Half filled in, it shows a gap.
+    expect(await said({ op_tags: "oneOf" })).toContain("Tags is one of …");
+    expect(await said({ can: [] })).toContain("Choose what it opens.");
   });
 });
 
 describe("seeing what someone can do", () => {
-  it("turns a step and whose into a role, and back", async () => {
-    await post("/admin/roles/save", {
-      name: "Page helper",
-      step_page: "delete",
-      reach_page: "shared",
-      step_post: "see",
-      reach_post: "all",
-      step_tag: "none",
-      reach_tag: "all",
-      step_category: "nonsense",
-      reach_category: "all",
-      // Left over from the four choices, which only count when they were asked for.
-      p_delete_post: "all",
-    });
-    const role = broker.customRoles(ownerPrincipal).find((r) => r.name === "Page helper");
-    // Sharing never opens deleting, as for authors.
-    expect([...(role?.permissions ?? [])].sort()).toEqual([
-      "content:delete:page.own",
-      "content:publish:page.shared",
-      "content:read:*",
-      "content:readDrafts:page.shared",
-      "content:readDrafts:post",
-      "content:write:page.shared",
-      "media:read",
-    ]);
-    const form = (await get(`/admin/roles?edit=${role?.id}`)).text;
-    const chosen = (name: string) =>
-      new RegExp(`name="${name}"[^>]*>(?:(?!</select>).)*?value="(\\w+)" selected`, "s").exec(
-        form,
-      )?.[1];
-    expect([chosen("step_page"), chosen("reach_page")]).toEqual(["delete", "shared"]);
-    expect([chosen("step_post"), chosen("reach_post")]).toEqual(["see", "all"]);
-    expect(chosen("step_tag")).toBe("none");
-    expect((await get("/admin/roles?new&from=author")).text).not.toContain(
-      'value="custom" selected',
-    );
-  });
-
-  it("offers selective access where each kind is chosen, and never hides it behind No access", async () => {
-    const find = () => broker.customRoles(ownerPrincipal).find((r) => r.name === "Sorter");
-    const start = (await get("/admin/roles?new")).text;
-    expect(start).toContain("Every field, no conditions");
-    expect(start.match(/Only some items or fields…/g)?.length).toBe(broker.roleTypes().length);
-
-    // Choosing it saves the role and goes to the items and fields, one kind after another.
-    const made = await post("/admin/roles/save", {
-      name: "Sorter",
-      step_post: "some",
-      step_page: "some",
-    });
-    const to = new URL(made.headers.get("location") ?? "", "http://localhost");
-    expect(to.pathname).toBe("/admin/roles/some");
-    const first = to.searchParams.get("type") as string;
-    const second = to.searchParams.get("next") as string;
-    expect([first, second].sort()).toEqual(["page", "post"]);
-    expect((await get(to.pathname + to.search)).text).toContain("What Sorter can do with");
-    const role = find()?.id as string;
-    const on = await post("/admin/roles/some", {
-      role,
-      type: first,
-      next: second,
-      reach: "all",
-      f_title: "edit",
-    });
-    expect(on.headers.get("location")).toContain(`type=${second}`);
-    await post("/admin/roles/some", { role, type: "post", reach: "all", f_tags: "edit" });
-
-    const page = (await get(`/admin/roles?edit=${role}`)).text;
-    const row = /name="step_post"(?:(?!<\/fieldset>)[\s\S])*/.exec(page)?.[0] ?? "";
-    expect(row).toMatch(/value="some" selected/);
-    expect(row).toContain("can change Tags");
-    expect(
-      (await (await post("/admin/people/preview", { role })).text()).match(/Only some</g),
-    ).not.toBeNull();
-
-    // Saving the page as it is keeps the rules; "No access" removes that kind's only.
-    const as = { id: role, name: "Sorter", had_post: "1", had_page: "1" };
-    await post("/admin/roles/save", { ...as, step_post: "some", step_page: "some" });
-    const types = () =>
-      find()
-        ?.rules.map((r) => r.type)
-        .sort();
-    expect(types()).toEqual(["page", "post"]);
-    await post("/admin/roles/save", { ...as, step_post: "none", step_page: "some" });
-    expect(types()).toEqual(["page"]);
-    // A page that didn't show a rule can't remove it.
-    await post("/admin/roles/save", { id: role, name: "Sorter", step_page: "none" });
-    expect(types()).toEqual(["page"]);
-  });
-
-  it("says a selective choice in words before it's saved", async () => {
-    const said = async (fields: Record<string, string>) =>
-      (await post("/admin/roles/some/preview", { type: "post", reach: "all", ...fields })).text();
-    expect(await said({ f_tags: "edit", f_title: "read" })).toContain(
-      "All posts: can change Tags and see Title.",
-    );
-    expect(await said({ every: "read", f_tags: "edit", op_featured: "yes" })).toMatch(
-      /only when .* is yes: can change Tags and see every field/,
-    );
-    // Half filled in, it shows a gap.
-    expect(await said({ op_tags: "oneOf" })).toContain("Tags is one of …");
-  });
-
   it("makes a key for an outside tool, shows it once, and ends it", async () => {
     expect((await get("/admin/keys")).text).toContain("No keys.");
     const form = (await get("/admin/keys/new")).text;
-    for (const role of ["admin", "owner"])
+    for (const role of ["manager", "owner"])
       expect(form).not.toContain(`name="role" value="${role}"`);
 
     const preview = async (fields: Record<string, string>) =>
-      (await post("/admin/keys/preview", { role: "editor", ...fields })).text();
-    const no = /data-label="Publish"><span class="reach none"/;
-    expect(await preview({})).toMatch(no);
-    expect(await preview({ publish: "yes" })).not.toMatch(no);
+      (await post("/admin/keys/preview", { role: ["editor"], ...fields })).text();
+    expect(await preview({})).not.toContain("publish");
+    expect(await preview({ publish: "yes" })).toContain("Write and publish posts");
 
     const made = await post("/admin/keys", {
       name: "Sign-up form",
-      role: "contributor",
+      role: ["writer"],
       days: "30",
     });
     expect(made.headers.get("cache-control")).toBe("no-store");
@@ -1325,13 +1270,13 @@ describe("seeing what someone can do", () => {
     // Its work shows under its own name, not as Claude's.
     const doc = broker.createDraft(key, "post", { title: "From a form", slug: "from-a-form" });
     expect((await get(`/admin/access?who=person:${key.id}&item=${doc.id}`)).text).toContain(
-      "Keys can never delete anything.",
+      "This key can never delete anything.",
     );
     expect((await get("/admin/activity")).text).toContain("Sign-up form");
 
-    expect((await post("/admin/keys", { name: "X", role: "admin", days: "30" })).status).not.toBe(
-      200,
-    );
+    expect(
+      (await post("/admin/keys", { name: "X", role: ["manager"], days: "30" })).status,
+    ).not.toBe(200);
     await post(`/admin/keys/${key.id}/end`, {});
     expect(broker.keyPrincipal(token)).toBeNull();
     expect((await get("/admin/keys")).text).toContain("No keys.");
@@ -1364,20 +1309,20 @@ describe("seeing what someone can do", () => {
   });
 
   it("shows what the ticked roles add up to, only to people who manage people", async () => {
-    const all = await (await post("/admin/people/preview", { role: "editor" })).text();
-    expect(all).toContain("All content");
-    expect(all).toContain("Everyone’s");
-    expect(await (await post("/admin/people/preview", { role: "admin" })).text()).toContain(
+    const all = await (await post("/admin/people/preview", { role: ["editor"] })).text();
+    expect(all).toContain("Write, publish and delete posts, pages");
+    expect(all).toContain("Everything else is closed.");
+    expect(await (await post("/admin/people/preview", { role: ["manager"] })).text()).toContain(
       "Everything.",
     );
     expect(await (await post("/admin/people/preview", {})).text()).toContain("Nothing yet.");
 
     const { principal: kai, session } = broker.acceptInvite(
-      broker.createInvite(ownerPrincipal, { name: "Kai <b>", role: "author" }),
+      broker.createInvite(ownerPrincipal, { name: "Kai <b>", roles: ["writer"] }),
     );
     const page = await get(`/admin/people/${kai.id}`);
     expect(page.text).toContain("Kai &lt;b&gt;");
-    expect(page.text).toContain("Own and shared");
+    expect(page.text).toContain("Write posts they made or that are shared with them.");
     expect(page.text).toContain(`/admin/people/${kai.id}/access`);
     // Nobody changes the owner from here, the owner included.
     expect((await get(`/admin/people/${ownerPrincipal.id}`)).text).not.toContain("/pause");
@@ -1453,10 +1398,18 @@ describe("privacy page", () => {
 });
 
 describe("sharing", () => {
-  it("opens items shared with an author or contributor, offering only what they can do", async () => {
+  it("opens shared items, offering only what they can do", async () => {
     const doc = broker.createDraft(ownerPrincipal, "post", { title: "Joint", slug: "joint" });
-    for (const role of ["author", "contributor"] as const) {
-      const invite = broker.createInvite(ownerPrincipal, { name: role, role });
+    const author = broker.saveRole(ownerPrincipal, {
+      name: "Author",
+      sentences: [{ can: ["write", "publish", "delete"], on: "post", whose: "own" }],
+    });
+    const publisher = broker.saveRole(ownerPrincipal, {
+      name: "Publisher",
+      sentences: [{ can: ["write", "publish"], on: "post", whose: "shared" }],
+    });
+    for (const role of [publisher, "writer"]) {
+      const invite = broker.createInvite(ownerPrincipal, { name: role, roles: [author, role] });
       const who = broker.acceptInvite(invite, { name: role });
       const see = async (path: string) => {
         const res = await app.request(path, { headers: { cookie: `cf_session=${who.session}` } });
@@ -1468,23 +1421,18 @@ describe("sharing", () => {
       expect((await see("/admin/content/post")).text).toContain("Joint");
       const page = await see(`/admin/edit/${doc.id}`);
       expect(page.status).toBe(200);
-      expect(page.text.includes("Save and publish now"), role).toBe(role === "author");
+      expect(page.text.includes("Save and publish now"), role).toBe(role === publisher);
       expect(page.text, role).not.toContain("/admin/trash/");
     }
   });
 
   it("lets a role open shared items, and the owner share one from its page", async () => {
-    await post("/admin/roles/save", {
+    const role = broker.saveRole(ownerPrincipal, {
       name: "Helper",
-      p_readDrafts_post: "shared",
-      p_write_post: "shared",
+      sentences: [{ can: "write", on: "post", whose: "shared" }],
     });
-    const role = broker.customRoles(ownerPrincipal).find((r) => r.name === "Helper");
-    expect(role?.permissions).toContain("content:write:post.shared");
-    const roles = (await get(`/admin/roles?edit=${role?.id}`)).text;
-    expect(roles).toContain('<option value="shared" selected>Shared with them</option>');
 
-    const invite = broker.createInvite(ownerPrincipal, { name: "Finn", role: role?.id as never });
+    const invite = broker.createInvite(ownerPrincipal, { name: "Finn", roles: [role] });
     const finn = broker.acceptInvite(invite, { name: "Finn" });
     const asFinn = async (path: string) => {
       const res = await app.request(path, { headers: { cookie: `cf_session=${finn.session}` } });
@@ -1532,7 +1480,7 @@ describe("sharing", () => {
 
 describe("a person's data", () => {
   it("downloads it, and erases someone who was removed with a choice about their work", async () => {
-    const token = broker.createInvite(ownerPrincipal, { name: "Wren", role: "editor" });
+    const token = broker.createInvite(ownerPrincipal, { name: "Wren", roles: ["editor"] });
     const wren = broker.acceptInvite(token, { name: "Wren" }).principal;
     const draft = broker.createDraft(wren, "post", { title: "Wren's post", slug: "wrens-post" });
     broker.publish(wren, draft.id);
@@ -1591,7 +1539,7 @@ describe("theme suggestions", () => {
 
 describe("check access", () => {
   it("shows what a person or role can do with an item, and why", async () => {
-    const token = broker.createInvite(ownerPrincipal, { name: "Robin", role: "author" });
+    const token = broker.createInvite(ownerPrincipal, { name: "Robin", roles: ["writer"] });
     const { principal: robin, session } = broker.acceptInvite(token, { name: "Robin" });
     const doc = broker.createDraft(ownerPrincipal, "post", {
       title: "Winter <soup>",
@@ -1605,16 +1553,18 @@ describe("check access", () => {
     const no = await get(url(`person:${robin.id}`));
     expect(no.text).toContain("Robin and “Winter &lt;soup&gt;”");
     expect(no.text).toMatch(/>No<\/span><strong>Edit<\/strong>/);
-    expect(no.text).toContain("Only for ones they made, or that are shared with them.");
+    expect(no.text).toContain(
+      "Only this is open: Write posts they made or that are shared with them.",
+    );
     expect(no.text).toContain("live yet, so only people who can see drafts");
     broker.share(ownerPrincipal, doc.id, [robin.id]);
     const yes = await get(url(`person:${robin.id}`));
     expect(yes.text).toMatch(/>Yes<\/span><strong>Edit<\/strong>/);
-    expect((await get(url("role:viewer"))).text).toContain("Someone with the role Viewer");
+    expect((await get(url("role:reviewer"))).text).toContain("Someone with the role Reviewer");
     expect((await get(`/admin/edit/${doc.id}`)).text).toContain(`/admin/access?item=${doc.id}`);
 
     // Only for people who manage people.
-    const res = await app.request(url("role:viewer"), {
+    const res = await app.request(url("role:reviewer"), {
       headers: { cookie: `cf_session=${session}` },
     });
     expect(res.status).toBe(403);
@@ -1622,84 +1572,67 @@ describe("check access", () => {
 });
 
 describe("a new kind of content", () => {
-  it("asks who can work with it, and applies the answer", async () => {
+  it("is closed until a role opens it, as for another kind if that's quicker", async () => {
     broker.types.recipe = {
       kind: "collection",
       title: "title",
       fields: { title: { kind: "text", required: true } },
     };
-    const token = broker.createInvite(ownerPrincipal, { name: "Ash", role: "editor" });
+    const token = broker.createInvite(ownerPrincipal, { name: "Ash", roles: ["editor"] });
     const { session } = broker.acceptInvite(token, { name: "Ash" });
     const asAsh = async (path: string) => {
       const res = await app.request(path, { headers: { cookie: `cf_session=${session}` } });
       return { status: res.status, text: await res.text() };
     };
-    expect((await get("/admin")).text).toContain("Recipes are a new kind of content.");
-    expect((await asAsh("/admin")).text).not.toContain("a new kind of content");
     expect((await asAsh("/admin/area/content")).text).not.toContain("/admin/content/recipe");
     expect((await asAsh("/admin/roles/type/recipe")).status).toBe(403);
+    const roles = (await get("/admin/roles")).text;
+    expect(roles).toContain("Closed for now");
+    expect(roles).toContain("/admin/roles/type/recipe");
 
-    expect((await get("/admin/roles/type/recipe")).text).toContain("Who can work with recipes?");
-    await post("/admin/roles/type/recipe", { choice: "usual" });
-    expect((await get("/admin")).text).not.toContain("a new kind of content");
+    const ask = (await get("/admin/roles/type/recipe")).text;
+    expect(ask).toContain("Who works with recipes?");
+    expect(ask).toMatch(/<option value="post" selected/);
+    await post("/admin/roles/type/recipe", { like: "post" });
+    expect((await get("/admin/roles")).text).not.toContain("Closed for now");
     expect((await asAsh("/admin/area/content")).text).toContain("/admin/content/recipe");
-
-    await post("/admin/roles/type/recipe", { choice: "chosen" });
-    expect((await get("/admin/roles")).text).toMatch(
-      /Recipes<\/strong>[^·]*· Only roles that name it</,
-    );
-    expect((await asAsh("/admin/content/recipe")).status).toBe(403);
     delete broker.types.recipe;
   });
 });
 
 describe("a role that opens some fields", () => {
   it("is made a field at a time, and the edit page shows only what it opens", async () => {
-    const role = broker.saveRole(ownerPrincipal, { name: "Organizer", permissions: [] });
+    const role = broker.saveRole(ownerPrincipal, { name: "Organizer", sentences: [] });
     const tag = broker.createDraft(ownerPrincipal, "tag", { name: "Harbor", slug: "harbor-some" });
     broker.publish(ownerPrincipal, tag.id);
-    const some = `/admin/roles/some?role=${encodeURIComponent(role)}`;
-    const blank = (await get(`${some}&type=post`)).text;
-    // Everything starts hidden, apart from the title and address.
-    expect(blank).toMatch(/name="f_body" value="" checked/);
-    expect(blank).toMatch(/name="f_title" value="read" checked/);
-    const fields = {
-      role,
-      type: "post",
-      reach: "all",
-      f_title: "read",
-      f_slug: "read",
-      f_excerpt: "read",
-      f_tags: "edit",
+    const some = `/admin/roles/line?role=${encodeURIComponent(role)}`;
+    expect((await get(`${some}&type=post`)).text).toMatch(/name="every" value="all" checked/);
+    const when = {
       op_publishedAt: "between",
       v_publishedAt: "2026-01-01T00:00",
       to_publishedAt: "2026-12-31T00:00",
     };
-    const made = await post("/admin/roles/some", fields);
-    expect(made.status, await made.clone().text()).toBe(302);
-    expect(broker.customRoles(ownerPrincipal).find((r) => r.id === role)?.rules).toEqual([
-      {
-        type: "post",
-        reach: "all",
-        where: [
-          {
-            field: "publishedAt",
-            op: "between",
-            value: ["2026-01-01T00:00:00.000Z", "2026-12-31T00:00:00.000Z"],
-          },
-        ],
-        read: ["title", "slug", "excerpt"],
-        edit: ["tags"],
-        publish: false,
-        delete: false,
-      },
+    const shared = { role, on: "post", every: "some", ...when };
+    for (const fields of [
+      { can: "see", field: ["title", "slug", "excerpt"] },
+      { can: "write", field: ["tags"] },
+    ]) {
+      const made = await post("/admin/roles/line", { ...shared, ...fields });
+      expect(made.status, await made.clone().text()).toBe(302);
+    }
+    const where = {
+      publishedAt: { between: ["2026-01-01T00:00:00.000Z", "2026-12-31T00:00:00.000Z"] },
+    };
+    expect(broker.roles(ownerPrincipal).find((r) => r.id === role)?.sentences).toEqual([
+      { can: ["see"], on: ["post"], where, fields: ["title", "slug", "excerpt"] },
+      { can: ["write"], on: ["post"], where, fields: ["tags"] },
     ]);
     const page = (await get(`/admin/roles?edit=${encodeURIComponent(role)}`)).text;
-    expect(page).toContain("can change Tags and see Title, Slug and Excerpt.");
-    expect((await get(`${some}&n=0`)).text).toContain('value="2026-12-31T00:00"');
-    // A page that was left open can't change a rule that has changed since.
-    const stale = await post("/admin/roles/some", { ...fields, n: "0", was: "old" });
-    expect(stale.status).toBeGreaterThanOrEqual(400);
+    expect(page).toContain("only these fields: Title, Slug and Excerpt.");
+    const editLine = /href="(\/admin\/roles\/line\?[^"]*n=0[^"]*)"/.exec(page)?.[1] ?? "";
+    expect((await get(editLine.replaceAll("&amp;", "&"))).text).toContain(
+      'value="2026-12-31T00:00"',
+    );
 
     const doc = broker.createDraft(ownerPrincipal, "post", {
       title: "Some fields",
@@ -1712,7 +1645,7 @@ describe("a role that opens some fields", () => {
         content: [{ type: "paragraph", content: [{ type: "text", text: "Private words" }] }],
       },
     });
-    const token = broker.createInvite(ownerPrincipal, { name: "Lee", role });
+    const token = broker.createInvite(ownerPrincipal, { name: "Lee", roles: [role] });
     const invite = await app.request(`/admin/invite/${token}`);
     expect(invite.status).toBe(200);
     expect(await invite.text()).toContain("<dt>Organizer</dt>");

@@ -3,7 +3,12 @@ import { Hono } from "hono";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createLoginLink, mountAdmin, ownerPrincipal } from "../src/index.ts";
 
-const agent: Principal = { id: "agent:claude-desktop", kind: "agent", name: "Claude" };
+const agent: Principal = {
+  id: "agent:claude-desktop",
+  kind: "agent",
+  name: "Claude",
+  roles: ["claude"],
+};
 let broker: Broker;
 let app: Hono;
 let cookie: string;
@@ -124,6 +129,6 @@ describe("activity", () => {
   });
 
   it("only people who may read the log can see it", () => {
-    expect(() => broker.activity(agent)).toThrow(expect.objectContaining({ code: "CF-AUTH001" }));
+    expect(() => broker.activity(agent)).toThrow(expect.objectContaining({ code: "CF-AUTH011" }));
   });
 });

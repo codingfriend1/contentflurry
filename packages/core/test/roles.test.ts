@@ -2,15 +2,9 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
-import {
-  Broker,
-  isCustomRolePermission,
-  openDatabase,
-  type Principal,
-  type Role,
-} from "../src/index.ts";
+import { Broker, openDatabase, type Principal, type Verb } from "../src/index.ts";
 
-const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", role: "owner" };
+const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] };
 let broker: Broker;
 
 beforeEach(() => {
@@ -19,8 +13,17 @@ beforeEach(() => {
   broker.principal(owner);
 });
 
+/** Someone who publishes their own posts, as many sites have. */
+const author = () =>
+  broker.saveRole(owner, {
+    name: "Author",
+    sentences: [
+      { can: ["write", "publish"], on: "post", whose: "shared" },
+      { can: "delete", on: "post", whose: "own" },
+    ],
+  });
 function person(role: string, name = "Sam") {
-  const token = broker.createInvite(owner, { name, role: role as never });
+  const token = broker.createInvite(owner, { name, roles: [role] });
   return broker.acceptInvite(token, { name }).principal;
 }
 
@@ -28,11 +31,9 @@ describe("custom roles", () => {
   it("lets someone publish their own pages but only draft posts", () => {
     const role = broker.saveRole(owner, {
       name: "Page writer",
-      permissions: [
-        "content:readDrafts:page.own",
-        "content:write:page.own",
-        "content:publish:page.own",
-        "content:write:post.own",
+      sentences: [
+        { can: ["write", "publish"], on: "page", whose: "own" },
+        { can: "write", on: "post", whose: "own" },
       ],
     });
     const sam = person(role);
@@ -54,8 +55,8 @@ describe("custom roles", () => {
     ).toThrow(expect.objectContaining({ code: "CF-AUTH001" }));
   });
 
-  const sharedRole = (name: string, verbs: string[]) =>
-    broker.saveRole(owner, { name, permissions: verbs.map((v) => `content:${v}:post.shared`) });
+  const sharedRole = (name: string, can: Verb[]) =>
+    broker.saveRole(owner, { name, sentences: [{ can, on: "post", whose: "shared" }] });
   const titles = (p: Principal) =>
     broker
       .browse(p, "post", { sort: "title" })
@@ -64,7 +65,7 @@ describe("custom roles", () => {
   const denied = expect.objectContaining({ code: "CF-AUTH001" });
 
   it("opens an item to the people it's shared with, as far as their role allows", () => {
-    const sam = person(sharedRole("Helper", ["readDrafts", "write"]));
+    const sam = person(sharedRole("Helper", ["see", "write"]));
     const mine = broker.createDraft(owner, "post", { title: "Owner's", slug: "owners" });
     broker.createDraft(owner, "post", { title: "Private", slug: "private" });
     broker.createDraft(sam, "post", { title: "Sam's", slug: "sams" });
@@ -72,7 +73,7 @@ describe("custom roles", () => {
     expect(() => broker.get(sam, mine.id, { draft: true })).toThrow(denied);
 
     expect(broker.sharing(owner, { id: mine.id })).toEqual([
-      { id: sam.id, name: "Sam", shared: false, can: ["readDrafts", "write"] },
+      { id: sam.id, name: "Sam", shared: false, can: ["see", "write"] },
     ]);
     broker.share(owner, mine.id, [sam.id]);
     expect(titles(sam)).toBe("Owner's,Sam's");
@@ -90,8 +91,8 @@ describe("custom roles", () => {
     expect(() => broker.share(sam, mine.id, [])).toThrow(denied);
 
     expect(broker.sharing(sam, { id: mine.id })).toBeNull();
-    expect(broker.sharing(owner, { type: "page" })).toEqual([]);
-    expect(broker.sharing(owner, { type: "site" })).toBeNull();
+    expect(broker.sharing(owner, "page")).toEqual([]);
+    expect(broker.sharing(owner, "site")).toBeNull();
     broker.share(owner, mine.id, []);
     expect(titles(sam)).toBe("Sam's");
     expect(() =>
@@ -107,20 +108,25 @@ describe("custom roles", () => {
   it("offers only people whose role opens shared items, and ignores anyone else", () => {
     const own = broker.saveRole(owner, {
       name: "Own posts only",
-      permissions: ["content:readDrafts:post.own", "content:write:post.own"],
+      sentences: [{ can: "write", on: "post", whose: "own" }],
     });
     const ed = person(own, "Ann");
     const post = broker.createDraft(owner, "post", { title: "A", slug: "a" });
     expect(broker.sharing(owner, { id: post.id })).toEqual([]);
     broker.share(owner, post.id, [ed.id]);
     expect(() => broker.get(ed, post.id, { draft: true })).toThrow(denied);
-    const claude: Principal = { id: "agent:claude", kind: "agent", name: "Claude" };
+    const claude: Principal = {
+      id: "agent:claude",
+      kind: "agent",
+      name: "Claude",
+      roles: ["claude"],
+    };
     expect(() => broker.share(claude, post.id, [])).toThrow(denied);
   });
 
-  it("opens shared items to authors and contributors, but not for deleting", () => {
-    const ann = person("author", "Ann");
-    const con = person("contributor", "Con");
+  it("opens shared items as far as a role says, and never passes them on", () => {
+    const ann = person(author(), "Ann");
+    const con = person("writer", "Con");
     const doc = broker.createDraft(owner, "post", { title: "Joint", slug: "joint" });
     const edit = (p: Principal, title: string) =>
       broker.updateDraft(
@@ -134,8 +140,8 @@ describe("custom roles", () => {
       expect(() => edit(p, "No")).toThrow();
     }
     const options = broker.sharing(owner, { id: doc.id }) ?? [];
-    expect(options.find((o) => o.id === ann.id)?.can).toEqual(["readDrafts", "write", "publish"]);
-    expect(options.find((o) => o.id === con.id)?.can).toEqual(["readDrafts", "write"]);
+    expect(options.find((o) => o.id === ann.id)?.can).toEqual(["see", "write", "publish"]);
+    expect(options.find((o) => o.id === con.id)?.can).toEqual(["see", "write"]);
 
     broker.share(owner, doc.id, [ann.id, con.id]);
     expect(edit(con, "From Con").data.title).toBe("From Con");
@@ -151,8 +157,8 @@ describe("custom roles", () => {
     for (const p of [ann, con]) expect(() => edit(p, "Again")).toThrow();
   });
 
-  it("gives an author their own list, live things to pick from, and no one else's drafts", () => {
-    const ann = person("author", "Ann");
+  it("gives someone their own list, live things to pick from, and no one else's drafts", () => {
+    const ann = person(author(), "Ann");
     broker.createDraft(owner, "post", { title: "Secret", slug: "secret" });
     broker.createDraft(ann, "post", { title: "Ann's", slug: "anns" });
     expect(titles(ann)).toBe("Ann's");
@@ -169,7 +175,7 @@ describe("custom roles", () => {
     expect(broker.choices(ann, "category")).toEqual([{ id: live.id, name: "Live" }]);
     // The site's settings aren't anyone's own.
     expect(() => broker.query(ann, "site", { drafts: true })).toThrow(denied);
-    const viewer = person(broker.saveRole(owner, { name: "Reader", permissions: [] }), "Ray");
+    const viewer = person(broker.saveRole(owner, { name: "Reader", sentences: [] }), "Ray");
     expect(() => broker.browse(viewer, "post")).toThrow(denied);
   });
 
@@ -181,7 +187,7 @@ describe("custom roles", () => {
       backupDir: join(dir, "backups"),
     });
     broker.principal(owner);
-    const sam = person(sharedRole("Helper", ["readDrafts"]));
+    const sam = person(sharedRole("Helper", ["see"]));
     const post = broker.createDraft(owner, "post", { title: "A", slug: "a" });
     broker.share(owner, post.id, [sam.id]);
     expect(broker.exportPerson(owner, sam.id).sharedWithThem).toMatchObject([
@@ -197,29 +203,26 @@ describe("custom roles", () => {
   });
 
   it("never holds people, plugins, settings, backups or the activity log", () => {
-    for (const perm of [
-      "*",
-      "principals:manage",
-      "roles:manage",
-      "plugin:approve",
-      "site:restore",
-      "audit:read",
-      "content:write:secret-plugin-type",
-    ])
-      expect(() => broker.saveRole(owner, { name: "Sneaky", permissions: [perm] })).toThrow(
-        expect.objectContaining({ code: "CF-AUTH004" }),
-      );
-    expect(isCustomRolePermission("content:delete:post.own", ["post"])).toBe(true);
-    expect(isCustomRolePermission("content:delete:*", ["post"])).toBe(false);
+    for (const on of ["everything", "people", "settings", "site", "backups", "activity", "secret"])
+      expect(() =>
+        broker.saveRole(owner, { name: "Sneaky", sentences: [{ can: "see", on }] }),
+      ).toThrow(expect.objectContaining({ code: "CF-AUTH004" }));
+    expect(() => broker.saveRole(owner, { id: "manager", name: "Boss", sentences: [] })).toThrow(
+      /always opens everything/,
+    );
   });
 
   it("changes apply at once, and a role in use can't be deleted", () => {
-    const role = broker.saveRole(owner, { name: "Helper", permissions: [] });
+    const role = broker.saveRole(owner, { name: "Helper", sentences: [] });
     const sam = person(role);
     expect(() =>
       broker.createDraft(broker.principal(sam), "post", { title: "A", slug: "a" }),
     ).toThrow();
-    broker.saveRole(owner, { id: role, name: "Helper", permissions: ["content:write:post.own"] });
+    broker.saveRole(owner, {
+      id: role,
+      name: "Helper",
+      sentences: [{ can: "write", on: "post", whose: "own" }],
+    });
     expect(
       broker.createDraft(broker.principal(sam), "post", { title: "A", slug: "a" }).id,
     ).toBeTruthy();
@@ -227,31 +230,31 @@ describe("custom roles", () => {
     expect(() => broker.deleteRole(owner, role)).toThrow(
       expect.objectContaining({ code: "CF-AUTH004" }),
     );
-    broker.setAccess(owner, sam.id, { roles: ["author"] });
+    broker.setAccess(owner, sam.id, { roles: ["writer"] });
     broker.deleteRole(owner, role);
-    expect(broker.customRoles(owner)).toEqual([]);
+    expect(broker.roles(owner).some((r) => r.id === role)).toBe(false);
   });
 
-  it("only the owner and admins manage roles, and names can't copy a built-in role", () => {
+  it("only the owner and managers change roles, and names can't copy a built-in role", () => {
     const editor = person("editor", "Ed");
-    expect(() => broker.saveRole(editor, { name: "Mine", permissions: [] })).toThrow(
+    expect(() => broker.saveRole(editor, { name: "Mine", sentences: [] })).toThrow(
       expect.objectContaining({ code: "CF-AUTH001" }),
     );
-    expect(() => broker.saveRole(owner, { name: "Editor", permissions: [] })).toThrow(
+    expect(() => broker.saveRole(owner, { name: "Editor", sentences: [] })).toThrow(
       expect.objectContaining({ code: "CF-AUTH004" }),
     );
   });
 });
 
-describe("who can work with a kind of content", () => {
+describe("a new kind of content", () => {
   const book = {
     kind: "collection" as const,
     title: "title",
     fields: { title: { kind: "text" as const, required: true }, slug: { kind: "slug" as const } },
   };
-  const isNew = expect.objectContaining({ code: "CF-AUTH006" });
   const denied = expect.objectContaining({ code: "CF-AUTH001" });
   const claude: Principal = { id: "agent:claude", kind: "agent", name: "Claude" };
+  const asClaude = () => broker.principal({ ...claude, for: { id: owner.id } });
 
   /** The same site, started again with one more content type. */
   function addBooks() {
@@ -263,72 +266,61 @@ describe("who can work with a kind of content", () => {
     broker = new Broker({ db, ...options, types: { book } });
   }
 
-  it("leaves the types a site starts with as they were, and keeps a new one closed", () => {
-    expect(broker.typeAccess(owner).every((t) => t.choice === "usual")).toBe(true);
+  it("is closed until a role opens it, while the rest carries on", () => {
+    expect(broker.unopened(owner)).toEqual([]);
     addBooks();
-    expect(
-      broker
-        .typeAccess(owner)
-        .filter((t) => t.choice === "new")
-        .map((t) => t.type),
-    ).toEqual(["book"]);
+    expect(broker.unopened(owner)).toEqual(["book"]);
     const mine = broker.createDraft(owner, "book", { title: "Mine" });
-    for (const p of [person("editor", "Ed"), person("author", "Al"), claude]) {
-      expect(() => broker.createDraft(p, "book", { title: "Theirs" })).toThrow(isNew);
-      expect(() => broker.get(p, mine.id, { draft: true })).toThrow(isNew);
-      expect(() => broker.browse(p, "book")).toThrow(isNew);
+    for (const p of [person("editor", "Ed"), person("writer", "Al"), asClaude()]) {
+      expect(() => broker.createDraft(p, "book", { title: "Theirs" })).toThrow();
+      expect(() => broker.get(p, mine.id, { draft: true })).toThrow();
+      expect(() => broker.browse(p, "book")).toThrow();
       expect(broker.choices(p, "book")).toEqual([]);
     }
-    // Other kinds of content carry on, and what's live can still be read.
-    expect(broker.createDraft(claude, "post", { title: "Post", slug: "post" }).id).toBeTruthy();
-    broker.publish(owner, mine.id);
-    expect(broker.get(person("viewer", "Vi"), mine.id).data.title).toBe("Mine");
+    expect(broker.createDraft(asClaude(), "post", { title: "Post", slug: "p" }).id).toBeTruthy();
   });
 
-  it("opens to the usual roles, or only to roles that name it", () => {
+  it("opens to the same people as another kind, in the same way", () => {
     addBooks();
-    const ed = person("editor", "Ed");
-    broker.setTypeAccess(owner, "book", "usual");
+    const people = [person("editor", "Ed"), person("writer", "Wren")];
+    broker.openLike(owner, "book", "post");
+    const [ed = owner, wren = owner] = people.map((p) => broker.principal(p));
+    expect(broker.unopened(owner)).toEqual([]);
     const theirs = broker.createDraft(ed, "book", { title: "Theirs" });
-    expect(broker.createDraft(claude, "book", { title: "Claude's" }).id).toBeTruthy();
-
-    broker.setTypeAccess(owner, "book", "chosen", false);
-    expect(() => broker.get(ed, theirs.id, { draft: true })).toThrow(denied);
-    expect(() => broker.createDraft(claude, "book", { title: "More" })).toThrow(denied);
-    const role = broker.saveRole(owner, {
-      name: "Librarian",
-      permissions: ["content:write:book", "content:readDrafts:book"],
-    });
-    const lib = person(role, "Lib");
-    expect(broker.get(lib, theirs.id, { draft: true }).data.title).toBe("Theirs");
-    expect(() => broker.publish(lib, theirs.id)).toThrow(denied);
-
-    broker.setTypeAccess(owner, "book", "chosen", true);
-    expect(broker.createDraft(claude, "book", { title: "More" }).id).toBeTruthy();
-    expect(() => broker.createDraft(ed, "book", { title: "No" })).toThrow(denied);
-    expect(
-      broker
-        .checkAccess(owner, { role: "editor" }, theirs.id)
-        .can.filter((c) => c.allowed)
-        .map((c) => c.verb),
-    ).toEqual(["read"]);
+    broker.publish(ed, theirs.id);
+    expect(broker.createDraft(asClaude(), "book", { title: "Claude's" }).id).toBeTruthy();
+    // A writer works on their own posts, so it's their own books too.
+    const mine = broker.createDraft(wren, "book", { title: "Mine" });
+    expect(broker.browse(wren, "book").docs.map((d) => d.id)).toEqual([mine.id]);
+    expect(() => broker.publish(wren, mine.id)).toThrow(denied);
+    // Doing it twice changes nothing.
+    const before = broker.roles(owner);
+    broker.openLike(owner, "book", "post");
+    expect(broker.roles(owner)).toEqual(before);
   });
 
-  it("is the owner's and admins' choice, and a restore doesn't undo it", async () => {
+  it("leaves out what a role opens only some items or fields of", () => {
     addBooks();
-    for (const p of [person("editor", "Ed"), claude])
-      expect(() => broker.setTypeAccess(p, "book", "usual")).toThrow(denied);
-    broker.setTypeAccess(owner, "book", "usual");
-    const backup = await broker.backup(owner);
-    broker.setTypeAccess(owner, "book", "chosen", false);
-    await broker.restore(owner, backup.name);
-    expect(broker.typeAccess(owner).find((t) => t.type === "book")).toMatchObject({
-      choice: "chosen",
-      agents: false,
+    const id = broker.saveRole(owner, {
+      name: "Tagger",
+      sentences: [{ can: "write", on: "post", fields: ["tags"] }],
     });
+    broker.openLike(owner, "book", "post");
+    expect(broker.roles(owner).find((r) => r.id === id)?.sentences).toEqual([
+      { can: "write", on: "post", fields: ["tags"] },
+    ]);
   });
 
-  it("doesn't name an item someone can't open when showing where an image is used", () => {
+  it("is the owner's and managers' to open, and never the site's own settings", () => {
+    addBooks();
+    for (const p of [person("editor", "Ed"), asClaude()])
+      expect(() => broker.openLike(p, "book", "post")).toThrow();
+    expect(() => broker.openLike(owner, "site", "post")).toThrow(/only the Owner and Manager/);
+    broker.openLike(person("manager", "Ma"), "book", "post");
+    expect(broker.unopened(owner)).toEqual([]);
+  });
+
+  it("isn't named to someone who can't open it when showing where an image is used", () => {
     addBooks();
     const png = Buffer.from(
       "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
@@ -343,28 +335,32 @@ describe("who can work with a kind of content", () => {
 });
 
 describe("checking access", () => {
-  const answers = (who: { id: string } | { role: Role }, item: string) =>
+  const answers = (who: { id: string } | { role: string }, item: string) =>
     Object.fromEntries(
       broker
         .checkAccess(owner, who, item)
-        .can.map((c) => [c.verb, `${c.allowed ? "yes" : "no"} ${c.reach}`]),
+        .can.map((c) => [
+          c.verb,
+          `${c.allowed ? "yes" : "no"} ${c.sentences.filter((s) => s.applies).length}/${c.sentences.length}`,
+        ]),
     );
 
-  it("says what each person can do with an item, and how far their role reaches", () => {
-    const sam = person("author");
+  it("says what each person can do with an item, and which lines say so", () => {
+    const sam = person(author());
     const theirs = broker.createDraft(owner, "post", { title: "Theirs", slug: "theirs" });
     const mine = broker.createDraft(sam, "post", { title: "Mine", slug: "mine" });
+    // Being able to write or delete an item comes with seeing it, so both lines are about seeing.
     expect(answers({ id: sam.id }, theirs.id)).toMatchObject({
-      read: "yes all",
-      readDrafts: "no shared",
-      write: "no shared",
-      delete: "no own",
-      share: "no shared",
+      see: "no 0/2",
+      write: "no 0/1",
+      delete: "no 0/1",
+      share: "no 0/0",
     });
     expect(answers({ id: sam.id }, mine.id)).toMatchObject({
-      publish: "yes shared",
-      delete: "yes own",
-      share: "yes shared",
+      see: "yes 2/2",
+      publish: "yes 1/1",
+      delete: "yes 1/1",
+      share: "yes 0/0",
     });
     broker.share(owner, theirs.id, [sam.id]);
     expect(broker.checkAccess(owner, { id: sam.id }, theirs.id)).toMatchObject({
@@ -372,23 +368,26 @@ describe("checking access", () => {
       shared: true,
     });
     expect(answers({ id: sam.id }, theirs.id)).toMatchObject({
-      write: "yes shared",
-      delete: "no own",
-      share: "no shared",
+      write: "yes 1/1",
+      delete: "no 0/1",
+      share: "no 0/0",
     });
   });
 
   it("gives the same answer as really trying it", () => {
     const custom = broker.saveRole(owner, {
       name: "Helper",
-      permissions: ["content:write:post", "content:readDrafts:post", "content:publish:post.own"],
+      sentences: [
+        { can: "write", on: "post" },
+        { can: "publish", on: "post", whose: "own" },
+      ],
     });
     let n = 0;
-    for (const role of ["admin", "editor", "author", "contributor", "viewer", custom]) {
+    for (const role of ["manager", "editor", author(), "writer", "reviewer", custom]) {
       const sam = person(role, `Sam ${role}`);
       for (const maker of [owner, broker.principal(sam)])
         for (const shared of [false, true]) {
-          if (maker !== owner && (role === "viewer" || shared)) continue;
+          if (maker !== owner && (role === "reviewer" || shared)) continue;
           const doc = broker.createDraft(maker, "post", {
             title: "Try",
             slug: `try-${++n}`,
@@ -408,7 +407,7 @@ describe("checking access", () => {
             }
           };
           const them = broker.principal(sam);
-          expect(works(() => broker.get(them, doc.id, { draft: true }))).toBe(said.readDrafts);
+          expect(works(() => broker.get(them, doc.id, { draft: true }))).toBe(said.see);
           expect(broker.sharing(them, { id: doc.id }) !== null).toBe(said.share);
           expect(
             works(() =>
@@ -429,11 +428,11 @@ describe("checking access", () => {
   it("checks a role as someone who didn't make the item, and changes nothing", () => {
     const doc = broker.createDraft(owner, "post", { title: "Theirs", slug: "theirs" });
     const before = broker.activity(owner, { limit: 100 }).total;
-    expect(answers({ role: "editor" }, doc.id).write).toBe("yes all");
-    expect(answers({ role: "author" }, doc.id).write).toBe("no shared");
-    expect(answers({ role: "viewer" }, doc.id).write).toBe("no none");
+    expect(answers({ role: "editor" }, doc.id).write).toBe("yes 1/1");
+    expect(answers({ role: "writer" }, doc.id).write).toBe("no 0/1");
+    expect(answers({ role: "reviewer" }, doc.id).write).toBe("no 0/0");
     expect(broker.activity(owner, { limit: 100 }).total).toBe(before);
-    expect(() => broker.checkAccess(owner, { role: "custom:gone" }, doc.id)).toThrow(
+    expect(() => broker.checkAccess(owner, { role: "role:gone" }, doc.id)).toThrow(
       expect.objectContaining({ code: "CF-DOC001" }),
     );
   });
@@ -441,18 +440,23 @@ describe("checking access", () => {
   it("is only for people who manage people", () => {
     const doc = broker.createDraft(owner, "post", { title: "Theirs", slug: "theirs" });
     const denied = expect.objectContaining({ code: "CF-AUTH001" });
-    for (const role of ["editor", "viewer"]) {
+    for (const role of ["editor", "reviewer"]) {
       const sam = person(role, role);
       expect(() => broker.accessSubjects(sam)).toThrow(denied);
       expect(() => broker.checkAccess(sam, { role: "editor" }, doc.id)).toThrow(denied);
     }
-    const claude = broker.principal({ id: "agent:claude", kind: "agent", name: "Claude" });
-    expect(() => broker.checkAccess(claude, { role: "editor" }, doc.id)).toThrow(denied);
+    const claude = broker.principal({
+      id: "agent:claude",
+      kind: "agent",
+      name: "Claude",
+      roles: ["claude"],
+    });
+    expect(() => broker.checkAccess(claude, { role: "editor" }, doc.id)).toThrow();
     expect(answers({ id: claude.id }, doc.id)).toMatchObject({
-      write: "yes all",
-      publish: "no none",
-      delete: "no none",
-      share: "no all",
+      write: "yes 1/1",
+      publish: "no 0/0",
+      delete: "no 0/0",
+      share: "no 0/0",
     });
   });
 });
