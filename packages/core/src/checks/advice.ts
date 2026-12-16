@@ -1,11 +1,10 @@
 import type { TypeDef } from "@contentflurry/schema";
 import type { Principal } from "../access/principal.ts";
+import { textOf } from "../content/search.ts";
 import type { Reading } from "../data/broker/reading.ts";
 import type { Doc } from "../data/broker/types.ts";
-import { textOf } from "./search.ts";
 
-// What's worth a look before publishing. It's advice, unless the owner made a rule of it (see
-// publish-rules.ts). Nothing
+// What's worth a look before publishing. It's advice, unless a rule asks for it (see rules.ts). Nothing
 // outside the site is asked, so a link to another site is never opened to see if it works.
 
 /** One thing to look at. `what` says which kind, so the words for it live with whoever shows it. */

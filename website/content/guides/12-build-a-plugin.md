@@ -227,7 +227,7 @@ Use a type such as `post`, or `*` for everything with its own page.
 
 ## Suggest rules for publishing
 
-A check only warns. If something really has to be right, suggest a rule with `suggests`. It's data, not code: when everything in `when` is so, everything in `must` has to be.
+A check only warns. If something really has to be right, suggest a rule with `suggests`. It's data, not code: when everything in `when` is so, everything in `must` has to be. `must` can also name a ready-made check, such as `{ check: "pictures" }` for pictures with a description.
 
 ```ts
 suggests: {

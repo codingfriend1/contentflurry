@@ -506,27 +506,33 @@ describe("rules before publishing", () => {
     const pages = page.locator("section.card", {
       has: page.getByRole("heading", { name: "Pages" }),
     });
-    await pages.getByLabel("Excerpt").check();
+    await pages.getByLabel("There must be a summary.").selectOption("stop");
     await shot(page, "rules");
     await page.getByRole("button", { name: "Save rules" }).click();
-    await page.getByText("Saved. These count").waitFor();
-    expect(await pages.getByLabel("Excerpt").isChecked()).toBe(true);
+    await page.getByText("Saved. This counts").waitFor();
+    expect(await pages.getByLabel("There must be a summary.").inputValue()).toBe("stop");
 
     const { broker } = s.site;
     const { id } = broker.createDraft(s.owner, "page", { title: "Bare", slug: "bare" });
     await page.goto(`/admin/edit/${id}`);
     await section(page, "Publish");
-    await page.getByText("Fill in “Excerpt”.").waitFor();
+    await page.getByText("Fix before publishing").waitFor();
     await shot(page, "rules-draft");
     await page.getByRole("button", { name: "Save and publish now" }).click();
     await page.getByRole("heading", { name: "“Bare” isn't published yet" }).waitFor();
     await shot(page, "rules-stop");
     expect(await page.getByRole("button", { name: "Publish anyway" }).count()).toBe(0);
     await page.getByRole("link", { name: "Change what's asked for" }).click();
-    await pages.getByLabel("Excerpt").uncheck();
+    await pages.getByLabel("There must be a summary.").selectOption("warn");
     await page.getByRole("button", { name: "Save rules" }).click();
-    await page.getByText("Saved. These count").waitFor();
-    broker.publish(s.owner, id);
+    await page.getByText("Saved. This counts").waitFor();
+    await page.goto(`/admin/edit/${id}`);
+    await section(page, "Publish");
+    await page.getByText("Look at this first").waitFor();
+    await page.getByRole("button", { name: "Save and publish now" }).click();
+    await page.getByRole("button", { name: "Publish anyway" }).click();
+    await page.waitForURL(/done=published/);
+    broker.setRules(s.owner, { "ready:page:summary": "off" });
   });
 });
 
@@ -535,18 +541,17 @@ describe("a rule put together by hand", () => {
     await fill(s);
     const page = await (await s.signedIn()).newPage();
     await page.goto("/admin/rules");
-    await page.getByLabel("Make a rule for").selectOption("page");
-    await page.getByRole("button", { name: "Choose what it asks for" }).click();
+    await page.getByRole("link", { name: "Make a rule for pages" }).click();
     await page.getByLabel("Add something it must have").selectOption("Title");
     await page.getByLabel("Title", { exact: true }).first().selectOption("shorter");
-    await page.getByRole("button", { name: "Save and turn on" }).click();
+    await page.getByRole("button", { name: "Save rule" }).click();
     await page.getByRole("heading", { name: "This rule isn't saved yet" }).waitFor();
     await page.getByLabel("Title: value").first().fill("5");
     await page.getByLabel("Add a condition").selectOption("Excerpt");
     await page.getByText("When “Excerpt” is").or(page.getByText("when “Excerpt” is")).waitFor();
     await shot(page, "own-rule");
-    await page.getByRole("button", { name: "Save and turn on" }).click();
-    const said = "Pages: when “Excerpt” is filled in, “Title” must be shorter than 5 letters.";
+    await page.getByRole("button", { name: "Save rule" }).click();
+    const said = "When “Excerpt” is filled in, “Title” must be shorter than 5 letters.";
     await page.getByText(said).waitFor();
     await shot(page, "own-rules");
 
@@ -554,10 +559,12 @@ describe("a rule put together by hand", () => {
     const data = { title: "Too long", slug: "too-long", excerpt: "Hi" };
     const { id } = broker.createDraft(s.owner, "page", data);
     expect(() => broker.publish(s.owner, id)).toThrow(/shorter than 5 letters/);
-    await page.getByRole("button", { name: `Turn off: ${said}` }).click();
-    await page.getByRole("button", { name: `Turn on: ${said}` }).waitFor();
+    await page.getByLabel(said, { exact: true }).selectOption("off");
+    await page.getByRole("button", { name: "Save rules" }).click();
+    await page.getByText("Saved. This counts").waitFor();
     broker.publish(s.owner, id);
-    await page.getByRole("button", { name: `Delete: ${said}` }).click();
+    await page.getByRole("link", { name: `Change: ${said}` }).click();
+    await page.getByRole("button", { name: "Delete rule" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
     await page.getByText(said).waitFor({ state: "detached" });
   });
@@ -567,22 +574,23 @@ describe("a richer rule", () => {
   it("counts, looks at the author, and takes either", async () => {
     await fill(s);
     const page = await (await s.signedIn()).newPage();
-    await page.goto("/admin/rules/own?type=post");
+    await page.goto("/admin/rules/one?type=post");
     const add = page.getByLabel("Add something it must have");
     await add.selectOption("Tags");
     await page.getByLabel("Tags", { exact: true }).first().selectOption("atLeast");
     await page.getByLabel("Tags: how many").first().fill("2");
     await add.selectOption("Author: Bio");
     await page.getByLabel("One of these is enough").check();
-    const said = "Posts: “Tags” must have at least 2 or “Author”'s “Bio” must be filled in.";
+    const said = "“Tags” must have at least 2 or “Author”'s “Bio” must be filled in.";
     await page.getByText(said).waitFor();
     await shot(page, "richer-rule");
-    await page.getByRole("button", { name: "Save and turn on" }).click();
+    await page.getByRole("button", { name: "Save rule" }).click();
     await page.getByRole("link", { name: `Change: ${said}` }).click();
     expect(await page.getByLabel("Tags: how many").first().inputValue()).toBe("2");
     expect(await page.getByLabel("One of these is enough").isChecked()).toBe(true);
     const { broker } = s.site;
-    for (const r of broker.ownRules(s.owner)) if (r.on) broker.setOwnRule(s.owner, r.id, "deleted");
+    for (const r of broker.rules(s.owner))
+      if (!r.ready && r.level === "stop") broker.removeRule(s.owner, r.id);
   });
 });
 
@@ -595,14 +603,15 @@ describe("rules a plugin suggests", () => {
     await page.goto("/admin/rules");
     await shot(page, "rule-ideas");
     await page.getByRole("button", { name: /^Turn on: Pages: “Title” must be shorter/ }).click();
-    await page.getByRole("button", { name: /^Turn off: Pages: “Title” must be shorter/ }).waitFor();
+    expect(await page.getByLabel(/^“Title” must be shorter/).inputValue()).toBe("stop");
     await page.getByRole("link", { name: /^Fill in: Posts: “Categories”/ }).click();
     await page.getByRole("heading", { name: "A rule for posts" }).waitFor();
     await page.goBack();
     await page.getByRole("button", { name: /^No thanks: Posts: “Categories”/ }).click();
-    await page.getByRole("button", { name: /^Delete: Posts: “Categories”/ }).waitFor();
+    await page.getByText("It doesn't count: “Categories” needs a value.").waitFor();
     const { broker } = s.site;
-    for (const r of broker.ownRules(s.owner)) if (r.on) broker.setOwnRule(s.owner, r.id, "off");
+    for (const r of broker.rules(s.owner))
+      if (r.level === "stop") broker.setRules(s.owner, { [r.id]: "off" });
   });
 });
 

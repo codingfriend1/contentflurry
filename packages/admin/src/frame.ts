@@ -203,13 +203,13 @@ export function adminFrame(admin: Session & Areas) {
       body: html`<section class="card narrow" role="alert">
         <h1>“${err.title}” isn't published yet</h1>
         ${err.unmet.length ? html`<p>Your site asks for this before anything goes live:</p><ul>${err.unmet.map((u) => html`<li>${u.fix}</li>`)}</ul>` : ""}
-        ${err.stops.map((s) => html`<p>The <strong>${s.plugin}</strong> plugin says:</p><ul>${s.reasons.map((r) => html`<li>${r}</li>`)}</ul>`)}
+        ${err.verdicts.map((s) => html`<p>The <strong>${s.plugin}</strong> plugin says:</p><ul>${s.reasons.map((r) => html`<li>${r}</li>`)}</ul>`)}
         <p class="muted">It's saved as a draft. Nothing on your site changed.</p>
         <div class="actions"><a class="button primary" href="/admin/edit/${err.id}">Fix it</a>
-        ${err.unmet.length ? "" : html`<form method="post" action="/admin/publish/${err.id}" class="inline">${hidden(c)}<button name="anyway" value="1">Publish anyway</button></form>`}</div>
+        ${err.final ? "" : html`<form method="post" action="/admin/publish/${err.id}" class="inline">${hidden(c)}<button name="anyway" value="1">Publish anyway</button></form>`}</div>
         ${
-          err.unmet.length
-            ? broker.maySetPublishRules(me())
+          err.final
+            ? broker.maySetRules(me())
               ? html`<p class="muted">Is a rule too strict? <a href="/admin/rules">Change what's asked for</a></p>`
               : html`<p class="muted">Is a rule too strict? Someone who manages the site can change it.</p>`
             : ""

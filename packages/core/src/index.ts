@@ -14,18 +14,40 @@ export {
 export { fixedRoles, isFixed, startingRoles } from "./access/starting-roles.ts";
 export { codeLength, codeMinutes } from "./accounts/email-codes.ts";
 export { type Device, type PasskeyToCheck, sessionDays } from "./accounts/sign-ins.ts";
+export {
+  type ContentCheck,
+  checkContent,
+  gettingInTheWay,
+  type LinkStates,
+} from "./checks/advice.ts";
+export { fieldLabel } from "./checks/fields.ts";
+export { checkOf, checksFor, type ReadyCheck } from "./checks/ready.ts";
+export {
+  type Condition,
+  conditionOps,
+  conditionsOf,
+  type Need,
+  needSchema,
+  type Rule,
+  type RuleCondition,
+  type RuleLevel,
+  ruleConditionSchema,
+  ruleFields,
+  ruleLevels,
+  ruleOps,
+  ruleProblem,
+  ruleSentence,
+  ruleThan,
+  type SavedRule,
+  type Unmet,
+  whereOf,
+} from "./checks/rules.ts";
 export type { ContentFlurryConfig, ContentFlurryConfigInput } from "./config/config-schema.ts";
 export { configSchema, defineConfig } from "./config/config-schema.ts";
 export type { Env } from "./config/env.ts";
 export { readEnv } from "./config/env.ts";
 export { checkEnv, type EnvProblem, knownEnv } from "./config/env-check.ts";
 export { configFileName, loadConfig, parseConfig } from "./config/load-config.ts";
-export {
-  type ContentCheck,
-  checkContent,
-  gettingInTheWay,
-  type LinkStates,
-} from "./content/checks.ts";
 export {
   contrastRatio,
   designCss,
@@ -58,21 +80,6 @@ export {
   videoEmbed,
 } from "./content/markdown.ts";
 export {
-  type Condition,
-  conditionOps,
-  conditionsOf,
-  type OwnRule,
-  ownRuleProblem,
-  type RuleCondition,
-  ruleConditionSchema,
-  ruleFields,
-  ruleOps,
-  ruleSentence,
-  ruleThan,
-  type SavedRule,
-  whereOf,
-} from "./content/own-rules.ts";
-export {
   inTheText,
   placeId,
   placeLabel,
@@ -81,13 +88,6 @@ export {
   themePlaces,
 } from "./content/places.ts";
 export { fromPlainFields, toPlainFields } from "./content/plain-fields.ts";
-export {
-  fieldLabel,
-  type PublishRule,
-  ruleOf,
-  rulesFor,
-  type UnmetRule,
-} from "./content/publish-rules.ts";
 export { ftsQuery, matchEnd, matchStart, textOf } from "./content/search.ts";
 export {
   checkSettings,

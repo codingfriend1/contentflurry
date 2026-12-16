@@ -928,7 +928,10 @@ button.small { padding:.3rem .7rem; font-size:.85rem; }
 .some-parts > .card { margin:0; }
 .field-grid .every { border:0; padding:0; margin:0 0 .75rem; }
 .own-rules { margin-bottom:1rem; }
-.rule-ideas, .conditions h3 { margin:1.25rem 0 .2rem; font-size:1rem; }
+.own-rules .actions { flex-wrap:nowrap; }
+.own-rules select { width:auto; }
+.some-form + .card { margin-top:1.5rem; }
+.conditions h3 { margin:1.25rem 0 .2rem; font-size:1rem; }
 .conditions .add-condition { max-width:18rem; margin-top:.75rem; }
 .conditions .condition[hidden] { display:none; }
 .sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }

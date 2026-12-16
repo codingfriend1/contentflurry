@@ -108,14 +108,15 @@ It's all advice, unless you make a rule of it.
 
 ### Make it a rule
 
-Under **Settings → Before publishing**, tick what has to be right before something goes live, for each kind of page. You can ask for described pictures, working links, a summary and more, or for any field to be filled in, such as the cover.
+Under **Settings → Before publishing**, choose what has to be right before something goes live, for each kind of page. Pictures with a description, working links, a summary and a few more are ready to turn on. Set each one to:
 
-- **A rule counts for everyone**: you, people who work on your site, Claude, and scheduled posts. There's no way to skip it.
-- **A post that's stopped stays a draft**, with a list of what to fix.
-- **What's live now stays live.** A rule counts from the next time something is published, also when you update an old page.
-- **You can always turn a rule off**, if you manage the site. The activity log shows who did.
+- **Off**: it's only advice while someone writes.
+- **Warn**: whoever publishes reads it first, and can go on.
+- **Stop**: nobody can publish until it's right. That counts for you, people who work on your site, Claude, and scheduled posts.
 
-For anything else, make **your own rule**: choose the kind of content, what must be right, and when it counts. You read it back in plain words before you save it, such as "Posts: when “Categories” is Reviews, “Cover” must be filled in". It works with [your own content types](/guides/content-types) and all of their fields.
+What's live now stays live. A rule counts from the next time something is published, also when you update an old page. If you manage the site, you can always change a rule, and the activity log shows who did.
+
+For anything else, choose **Make a rule**. Say what must be right and when it counts, and you read it back in plain words before you save it, such as "When “Categories” is Reviews, “Cover” must be filled in." It works with [your own content types](/guides/content-types) and all of their fields.
 
 A rule can ask for more than a filled-in field:
 

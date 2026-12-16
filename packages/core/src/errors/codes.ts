@@ -404,7 +404,7 @@ export const errorCodes = {
     fix: "Open it again to see what the newest version does, then decide. Nothing on your site changed.",
   },
   "CF-PLG014": {
-    message: "“{title}” isn't published yet, because a plugin has a warning. {reasons}",
+    message: "“{title}” isn't published yet, because there's a warning. {reasons}",
     fix: "Fix it, or publish it anyway. It's kept as a draft until then.",
   },
   "CF-PLG015": {

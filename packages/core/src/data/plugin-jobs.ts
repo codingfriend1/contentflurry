@@ -1,4 +1,4 @@
-import type { UnmetRule } from "../content/publish-rules.ts";
+import type { Unmet } from "../checks/rules.ts";
 import { fromZoned, toZoned } from "../content/time-zones.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 
@@ -65,32 +65,38 @@ export interface PublishVerdict {
   failed?: string;
 }
 
-/** A rule of the site isn't met, or a person should read a plugin's warning first. The draft is kept. */
+/** A rule isn't met, or there's a warning a person should read first. The draft is kept. */
 export class PublishStopped extends ContentFlurryError {
   readonly id: string;
   readonly title: string;
-  readonly stops: readonly PublishVerdict[];
-  /** What the site's own rules ask for. Nobody can publish past these, only turn the rule off. */
-  readonly unmet: readonly UnmetRule[];
+  /** What the site's own rules ask for. */
+  readonly unmet: readonly Unmet[];
+  /** What plugins say. They can only warn. */
+  readonly verdicts: readonly PublishVerdict[];
+  /** Nobody can publish past a rule that stops, only turn it off. A warning can be read and passed. */
+  readonly final: boolean;
   constructor(
     id: string,
     title: string,
-    stops: readonly PublishVerdict[],
-    unmet: readonly UnmetRule[] = [],
+    unmet: readonly Unmet[],
+    verdicts: readonly PublishVerdict[] = [],
   ) {
-    const reasons = [...unmet.map((u) => u.fix), ...(stops.length ? [saidBy(stops)] : [])].join(
-      " ",
-    );
-    super(unmet.length ? "CF-DOC012" : "CF-PLG014", { title, reasons });
-    this.unmet = unmet;
+    const final = unmet.some((u) => u.level === "stop");
+    super(final ? "CF-DOC012" : "CF-PLG014", { title, reasons: allSaid(unmet, verdicts) });
     this.id = id;
     this.title = title;
-    this.stops = stops;
+    this.unmet = unmet;
+    this.verdicts = verdicts;
+    this.final = final;
   }
 }
 
-export const saidBy = (stops: readonly PublishVerdict[]) =>
-  stops.map((s) => `The ${s.plugin} plugin says: ${s.reasons.join(" ")}`).join(" ");
+/** Everything that isn't right, in one line. */
+export const allSaid = (unmet: readonly Unmet[], verdicts: readonly PublishVerdict[]) =>
+  [
+    ...unmet.map((u) => u.fix),
+    ...verdicts.map((s) => `The ${s.plugin} plugin says: ${s.reasons.join(" ")}`),
+  ].join(" ");
 
 /** What a plugin gave up on. */
 export interface PluginProblem {

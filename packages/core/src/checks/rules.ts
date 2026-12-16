@@ -1,11 +1,13 @@
 import type { FieldDef, TypeDef } from "@contentflurry/schema";
 import { z } from "zod";
 import { matches, type Test, testProblem, type Where } from "../access/role.ts";
-import { fieldLabel, isEmptyField } from "./publish-rules.ts";
-import { textOf } from "./search.ts";
+import { textOf } from "../content/search.ts";
+import { fieldLabel, isEmptyField } from "./fields.ts";
+import { checksFor, type ReadyCheck, readyChecks } from "./ready.ts";
 
-// Rules the owner puts together: "when this, that must be so" (D-114). They're data, never code, and
-// the sentence people read is made here, so a rule says what it does whoever wrote it.
+// What has to be right before something is published: "when this, that must be so" (D-114, D-155).
+// A rule is data, never code, and the sentence people read is made here, so it says what it does
+// whoever wrote it.
 
 /** A comparison a role can make too, in the words of a form: its `where` says the same as an object. */
 export type Condition =
@@ -91,25 +93,42 @@ export type RuleCondition =
   /** Compared with another field of the same item. */
   | { field: string; op: "is" | "more" | "less" | "before" | "after"; than: string };
 
-export interface OwnRule {
+/** What has to be so: a comparison, or one of the ready-made checks. */
+export type Need = RuleCondition | { check: ReadyCheck };
+
+export interface Rule {
   type: string;
   /** All of these have to be so for the rule to count. None: it always counts. */
   when: RuleCondition[];
   /** All of these have to be so before it's published. */
-  must: RuleCondition[];
+  must: Need[];
   /** One of `must` is enough. */
   any?: boolean;
 }
 
-export interface SavedRule extends OwnRule {
+/** `warn` says so before publishing, and a person can go on. Nobody can publish past `stop`. */
+export const ruleLevels = ["off", "warn", "stop"] as const;
+export type RuleLevel = (typeof ruleLevels)[number];
+
+export interface SavedRule extends Rule {
   id: string;
-  on: boolean;
-  /** Only suggested so far: the owner hasn't decided. */
-  waiting: boolean;
+  /** `waiting`: only suggested so far, and nobody has decided. */
+  level: RuleLevel | "waiting";
+  /** One every site starts with, for this ready-made check. It can be set, but not changed. */
+  ready: boolean;
   /** Who thought of it, when it wasn't someone who manages the site: `agent`, or the plugin's name. */
   from: string | null;
   /** Why it can't count any more, such as a field that's gone. */
   broken: string | null;
+}
+
+/** Something a rule asks for that isn't right yet. */
+export interface Unmet {
+  level: "warn" | "stop";
+  fix: string;
+  /** The ready-made check that found it, or the item's own field that's wrong. */
+  check?: ReadyCheck;
+  field?: string;
 }
 
 const maxConditions = 10;
@@ -141,6 +160,10 @@ export const ruleConditionSchema = z.strictObject({
   value: z.union([one, z.array(one).max(100)]).optional(),
   than: z.string().max(100).optional(),
 });
+export const needSchema = z.union([
+  ruleConditionSchema,
+  z.strictObject({ check: z.enum(readyChecks) }),
+]);
 
 const numbers: readonly string[] = ["shorter", "longer", "atLeast", "atMost"];
 const texts: readonly string[] = ["contains", "lacks", "starts", "ends", "looks"];
@@ -223,8 +246,8 @@ export function ruleFields(
  * Why a rule can't be saved or count, or null. It's checked as if anything could be in it. With
  * `blanks`, as for a suggestion, a value may be left out for the owner to fill in.
  */
-export function ownRuleProblem(
-  rule: OwnRule,
+export function ruleProblem(
+  rule: Rule,
   types: Types,
   allowed: readonly string[],
   blanks = false,
@@ -235,6 +258,11 @@ export function ownRuleProblem(
     return `it can have ${maxConditions} conditions at most`;
   if (!rule.must.length) return "choose what has to be right";
   for (const c of [...rule.when, ...rule.must]) {
+    if ("check" in c) {
+      if (!checksFor(def).includes(c.check))
+        return `${rule.type} has nothing to check for ${c.check}`;
+      continue;
+    }
     const found = find(types, rule.type, c.field);
     if (!found || (found.via && !allowed.includes(found.via.type)))
       return `${rule.type} has no field called ${c.field}`;
@@ -270,24 +298,21 @@ export function ownRuleProblem(
 }
 
 /** Only the parts a rule has, so nothing else that was sent along is kept. */
-export function cleanRule(rule: OwnRule): OwnRule {
-  const clean = (list: RuleCondition[]) =>
-    list.map(
-      (c) =>
-        ({
-          field: c.field,
-          op: c.op,
-          ...("than" in c && c.than !== undefined
-            ? { than: c.than }
-            : "value" in c && c.value !== undefined
-              ? { value: c.value }
-              : {}),
-        }) as RuleCondition,
-    );
+export function cleanRule(rule: Rule): Rule {
+  const clean = (c: RuleCondition) =>
+    ({
+      field: c.field,
+      op: c.op,
+      ...("than" in c && c.than !== undefined
+        ? { than: c.than }
+        : "value" in c && c.value !== undefined
+          ? { value: c.value }
+          : {}),
+    }) as RuleCondition;
   return {
     type: rule.type,
-    when: clean(rule.when),
-    must: clean(rule.must),
+    when: rule.when.map(clean),
+    must: rule.must.map((n) => ("check" in n ? { check: n.check } : clean(n))),
     ...(rule.any && rule.must.length > 1 ? { any: true } : {}),
   };
 }
@@ -331,15 +356,13 @@ interface RuleWorld {
   nameOf: NameOf;
   /** What's live of an item another one points to. */
   live: (type: string, id: string) => Record<string, unknown> | undefined;
+  /** What the ready-made checks found in the item. Only asked when a rule needs one. */
+  found: () => readonly { check: ReadyCheck; fix: string }[];
 }
 export type NameOf = (type: string, id: string) => string | undefined;
 
-function holds(
-  c: RuleCondition,
-  rule: OwnRule,
-  item: Record<string, unknown>,
-  world: RuleWorld,
-): boolean {
+function holds(c: Need, rule: Rule, item: Record<string, unknown>, world: RuleWorld): boolean {
+  if ("check" in c) return !world.found().some((f) => f.check === c.check);
   const found = find(world.types, rule.type, c.field);
   if (!found) return false;
   const { field, via, name } = found;
@@ -408,10 +431,19 @@ const opWords: Record<RuleCondition["op"], readonly [is: string, must: string]> 
   looks: ["looks like", "must look like"],
 };
 
+const checkWords: Record<ReadyCheck, string> = {
+  pictures: "every picture must have a description",
+  links: "links and buttons must lead somewhere",
+  headings: "headings must not skip a level",
+  title: "the title must not be too long for search results",
+  summary: "there must be a summary",
+};
+
 type Words = Pick<RuleWorld, "types" | "nameOf">;
 
 /** "“Rating” is between 1 and 5", or "must be" for what's asked. */
-function say(c: RuleCondition, type: string, { types, nameOf }: Words, as: "is" | "must"): string {
+function say(c: Need, type: string, { types, nameOf }: Words, as: "is" | "must"): string {
+  if ("check" in c) return checkWords[c.check];
   const found = find(types, type, c.field);
   const start = `${found?.label ?? `“${c.field}”`} ${opWords[c.op][as === "is" ? 0 : 1]}`;
   if (c.op === "filled" || c.op === "empty") return start;
@@ -439,41 +471,43 @@ function say(c: RuleCondition, type: string, { types, nameOf }: Words, as: "is" 
   return `${start} ${list(values, c.op === "between" ? "and" : "or")}`;
 }
 
-const sayAll = (
-  conditions: RuleCondition[],
-  type: string,
-  words: Words,
-  as: "is" | "must",
-  join = "and",
-) =>
+const sayAll = (conditions: Need[], type: string, words: Words, as: "is" | "must", join = "and") =>
   list(
     conditions.map((c) => say(c, type, words, as)),
     join,
   );
 
+const sentence = (words: string) => words.replace(/^\p{Ll}/u, (first) => first.toUpperCase());
+
 /** The whole rule in words: "When “Categories” is Reviews, “Rating” must be between 1 and 5." */
-export function ruleSentence(rule: OwnRule, words: Words): string {
+export function ruleSentence(rule: Rule, words: Words): string {
   const must = rule.must.length
     ? sayAll(rule.must, rule.type, words, "must", rule.any ? "or" : "and")
     : "…";
   const said = rule.when.length
     ? `When ${sayAll(rule.when, rule.type, words, "is")}, ${must}`
-    : must;
+    : sentence(must);
   return said.endsWith("…") ? said : `${said}.`;
 }
 
 /** What to put right for this rule, or nothing when it's met or doesn't count here. */
-export function ownRuleFixes(
-  rule: OwnRule,
+export function ruleFixes(
+  rule: Rule,
   data: Record<string, unknown>,
   world: RuleWorld,
-): string[] {
-  const so = (c: RuleCondition) => holds(c, rule, data, world);
+): Omit<Unmet, "level">[] {
+  const so = (c: Need) => holds(c, rule, data, world);
   if (!rule.when.every(so)) return [];
   const why = rule.when.length ? `, because ${sayAll(rule.when, rule.type, world, "is")}` : "";
   if (rule.any)
     return rule.must.some(so)
       ? []
-      : [`${sayAll(rule.must, rule.type, world, "must", "or")}${why}.`];
-  return rule.must.filter((c) => !so(c)).map((c) => `${say(c, rule.type, world, "must")}${why}.`);
+      : [{ fix: sentence(`${sayAll(rule.must, rule.type, world, "must", "or")}${why}.`) }];
+  return rule.must
+    .filter((c) => !so(c))
+    .flatMap((c): Omit<Unmet, "level">[] =>
+      "check" in c
+        ? world.found().filter((f) => f.check === c.check)
+        : [{ field: c.field, fix: `${say(c, rule.type, world, "must")}${why}.` }],
+    );
 }
