@@ -1,8 +1,11 @@
 // The site's database. A new site starts with `schema`. A change to it once people use a release that
 // has it goes in `upgrades`, so their sites get it too: append there, and never edit one that shipped.
 
-/** Versions before 0.6.0 counted their own changes, up to 57. Their databases can't be opened. */
-export const firstVersion = 58;
+/**
+ * A database with a lower number was made before this schema, and can't be opened. Until people use a
+ * release that has it, changing the schema means raising this; a test says when it was forgotten.
+ */
+export const firstVersion = 59;
 
 /** Statements that bring an existing site up to date, oldest first. A new site runs them too. */
 export const upgrades: readonly string[] = [];
