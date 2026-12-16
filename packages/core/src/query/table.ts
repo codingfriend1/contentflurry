@@ -117,10 +117,23 @@ export interface Table<C extends Columns = Columns> {
   /** Other statements it needs, such as an index on only some rows. */
   sql?: readonly string[];
 }
+/** What the site has once, such as how email is set up. In the database it's a table with one row. */
+export interface Settings<C extends Columns = Columns> extends Table<C> {
+  once: true;
+}
 type On<C> = (keyof C & string) | readonly (keyof C & string)[];
 export const table = <C extends Columns>(
   described: Omit<Table<C>, "index"> & { index?: readonly On<C>[] },
 ): Table<C> => described;
+
+/** Describe settings like a table, without a key: there's only one of them. */
+export const settings = <C extends Columns>(
+  described: Omit<Table<C>, "index" | "sql">,
+): Settings<C> => ({
+  ...described,
+  columns: { id: number().key(), ...described.columns },
+  once: true,
+});
 
 /** `lastUsedAt` in code is `last_used_at` in the database. */
 export const inSql = (name: string): string =>

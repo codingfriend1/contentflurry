@@ -12,7 +12,7 @@ import {
   under,
 } from "../src/query/compare.ts";
 import { ask, type Bound, bind, plus, schemaOf } from "../src/query/query.ts";
-import { choice, json, number, table, text, time, yesNo } from "../src/query/table.ts";
+import { choice, json, number, settings, table, text, time, yesNo } from "../src/query/table.ts";
 
 const about = "nothing";
 const restore = "never";
@@ -36,6 +36,11 @@ const tables = {
     about,
     restore,
     columns: { person: text().key(), thing: text().key(), note: text().default("it's good") },
+  }),
+  look: settings({
+    about,
+    restore,
+    columns: { color: text(), dark: yesNo().default(false), problem: text().optional() },
   }),
   parts: table({ about, restore, columns: { id: text().key(), visit: text().partOf("visits") } }),
 };
@@ -203,3 +208,22 @@ export function mistakes() {
   // @ts-expect-error an index on a column that isn't there
   table({ about, restore, index: ["nope"], columns: { id: text().key() } });
 }
+
+describe("settings", () => {
+  it("are there once, or not at all", () => {
+    expect(db.look.get()).toBeNull();
+    db.look.set({ color: "red" });
+    expect(db.look.get()).toBeNull();
+    db.look.save({ color: "red", dark: true, problem: "too bright" });
+    db.look.set({ color: "blue" });
+    expect(db.look.get()).toEqual({ color: "blue", dark: true, problem: "too bright" });
+    db.look.remove();
+    expect(db.look.get()).toBeNull();
+  });
+
+  it("forget what isn't named when they're saved again", () => {
+    db.look.save({ color: "red", dark: true, problem: "too bright" });
+    db.look.save({ color: "green" });
+    expect(db.look.get()).toEqual({ color: "green", dark: false, problem: null });
+  });
+});

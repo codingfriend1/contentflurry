@@ -95,7 +95,7 @@ export class Broker extends Services {
       hearAbout: () => {
         const topics = this.readMail()?.topics;
         if (topics && !topics.includes("comment"))
-          this.db.mailSettings.every().set({ topics: [...topics, "comment"] });
+          this.db.mailSettings.set({ topics: [...topics, "comment"] });
       },
       changed: (tags) => this.emitTags(tags),
     };
@@ -266,7 +266,7 @@ export class Broker extends Services {
         reason: "members sign in with codes sent by email. Turn members off first",
       });
     this.tx(() => {
-      this.db.mailSettings.every().remove();
+      this.db.mailSettings.remove();
       this.db.mailWaiting.every().remove();
       this.audit(p, "mail.remove", "mail", "Turned email off");
     });

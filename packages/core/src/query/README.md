@@ -110,12 +110,31 @@ db.memberCodes.find({ id }).set({ tries: plus(1) });
 db.sessions.find({ expiresAt: under(now) }).remove();
 ```
 
-`put` changes only what you name, so name what should be emptied too: `put({ id: 1, zone, problem: null })`.
+`put` changes only what you name, so name what should be emptied too: `put({ name, theme, problem: null })`.
 
 `set` and `remove` say how many rows they changed. They refuse to run until you say which rows, so a forgotten `find` can't empty a table. When you do mean all of them, write `every()`:
 
 ```ts
 db.offsiteFiles.every().remove();
+```
+
+## Settings
+
+Some things a site has once, such as how email is set up. Describe those with `settings`, the same way but without a key:
+
+```ts
+const cdnSettings = settings({
+  about: "nothing",
+  restore: "keep",
+  columns: { zone: text(), token: text().about("cdnToken"), problem: text().optional() },
+});
+```
+
+```ts
+db.cdnSettings.get();                // what was saved, or null
+db.cdnSettings.save({ zone, token }); // all of it: what you leave out is empty again
+db.cdnSettings.set({ problem });     // only this, if there's something saved
+db.cdnSettings.remove();
 ```
 
 ## What it protects you from

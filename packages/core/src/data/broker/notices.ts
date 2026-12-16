@@ -59,7 +59,7 @@ const webhookJob: Principal = {
 /** Telling people and other tools: email to the owner, webhooks, and plugins that listen for events. */
 export abstract class Notices extends Access {
   private mailRow() {
-    return this.db.mailSettings.find({ id: 1 }).first();
+    return this.db.mailSettings.get();
   }
 
   /** People who manage the site, and only once they've confirmed it's them. */
@@ -121,8 +121,7 @@ export abstract class Notices extends Access {
     if ((input.password?.length ?? 0) > 1000) throw stop("the password is too long");
     const topics = Object.keys(mailTopics).filter((t) => input.topics.includes(t));
     this.tx(() => {
-      this.db.mailSettings.put({
-        id: 1,
+      this.db.mailSettings.save({
         host,
         port: input.port,
         username,
@@ -134,9 +133,6 @@ export abstract class Notices extends Access {
         notifyTo,
         topics,
         sentAt: before?.sentAt ?? null,
-        problem: null,
-        attempts: 0,
-        nextAt: null,
       });
       // Addresses aren't logged: the log is kept longer than they are.
       this.audit(
@@ -214,9 +210,7 @@ export abstract class Notices extends Access {
       mailsAtOnce,
     );
     if (waiting.length)
-      this.db.mailSettings
-        .find({ id: 1 })
-        .set({ nextAt: new Date(Date.parse(now) + 120_000).toISOString() });
+      this.db.mailSettings.set({ nextAt: new Date(Date.parse(now) + 120_000).toISOString() });
     return waiting;
   }
 
@@ -231,7 +225,7 @@ export abstract class Notices extends Access {
       : new Date(Date.parse(now) + mailEverySeconds * 1000).toISOString();
     this.tx(() => {
       if (!problem) for (const id of ids) this.db.mailWaiting.find({ id }).remove();
-      this.db.mailSettings.find({ id: 1 }).set({ attempts, nextAt: next });
+      this.db.mailSettings.set({ attempts, nextAt: next });
     });
     this.recordMail(problem);
   }
@@ -239,7 +233,7 @@ export abstract class Notices extends Access {
   /** Remember whether the last message went out, for Home and the Email page. */
   recordMail(problem: string | null): void {
     const now = this.now();
-    this.db.mailSettings.find({ id: 1 }).set(problem ? { problem } : { problem, sentAt: now });
+    this.db.mailSettings.set(problem ? { problem } : { problem, sentAt: now });
   }
 
   /** Drop messages that waited too long. Returns how many went. */

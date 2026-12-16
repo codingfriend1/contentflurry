@@ -6,6 +6,7 @@ import {
   inSql,
   type NewRow,
   type Row,
+  type Settings,
   type Table,
 } from "./table.ts";
 
@@ -172,14 +173,19 @@ export class Query<C extends Columns, R = Row<C>> {
     );
   }
 
-  private insert(row: NewRow<C>, conflict = ""): number {
+  /** For settings: the row with the same key goes, with all it had. */
+  replace(row: NewRow<C>): void {
+    this.insert(row, "", "INSERT OR REPLACE");
+  }
+
+  private insert(row: NewRow<C>, conflict = "", insert = "INSERT"): number {
     const entries = Object.entries(row).filter(([, value]) => value !== undefined);
     const names = entries.map(([key]) => this.column(key));
     const marks = names.map(() => "?");
     return Number(
       this.db
         .prepare(
-          `INSERT INTO ${this.table} (${names.join(", ")}) VALUES (${marks.join(", ")})${conflict}`,
+          `${insert} INTO ${this.table} (${names.join(", ")}) VALUES (${marks.join(", ")})${conflict}`,
         )
         .run(...entries.map(([key, value]) => this.stored(key, value))).changes,
     );
@@ -255,14 +261,50 @@ export class Query<C extends Columns, R = Row<C>> {
   }
 }
 
+/** Settings: something the site has once, or not at all. */
+export class Saved<C extends Columns> {
+  private readonly rows: Query<C>;
+
+  constructor(db: Connection, name: string, columns: C) {
+    this.rows = new Query(db, name, columns);
+  }
+
+  /** What was saved, or null when nothing was. */
+  get(): Row<C> | null {
+    const row = this.rows.first();
+    if (row) delete (row as { id?: number }).id;
+    return row;
+  }
+  /** Save all of it. What you leave out is empty again, or has its default. */
+  save(values: NewRow<C>): void {
+    this.rows.replace({ ...values, id: 1 });
+  }
+  /** Change some of it, if it was saved. */
+  set(change: Change<Row<C>>): void {
+    this.rows.every().set(change);
+  }
+  remove(): void {
+    this.rows.every().remove();
+  }
+}
+
 type Tables = Readonly<Record<string, Table>>;
-/** Every table, ready to ask: `db.sessions.find({ … })`. */
+/** Every table, ready to ask: `db.sessions.find({ … })`, and settings: `db.mailSettings.get()`. */
 export type Bound<T extends Tables> = {
-  readonly [K in keyof T]: T[K] extends Table<infer C> ? Query<C> : never;
+  readonly [K in keyof T]: T[K] extends Settings<infer C>
+    ? Saved<C>
+    : T[K] extends Table<infer C>
+      ? Query<C>
+      : never;
 };
 export function bind<T extends Tables>(db: Connection, tables: T): Bound<T> {
   return Object.fromEntries(
-    Object.entries(tables).map(([name, { columns }]) => [name, new Query(db, name, columns)]),
+    Object.entries(tables).map(([name, described]) => [
+      name,
+      "once" in described
+        ? new Saved(db, name, described.columns)
+        : new Query(db, name, described.columns),
+    ]),
   ) as Bound<T>;
 }
 

@@ -158,7 +158,7 @@ export function restoreBackup(
     // Members stay as they are now: a restore can't bring back someone who deleted their account, lift
     // a ban or undo a change to how someone signs in. Only a site that never had any, such as a new
     // server, gets them from the backup. Comments belong to members, so the same goes for them.
-    const unused = !db.members.any() && !db.memberSettings.any();
+    const unused = !db.members.any() && !db.memberSettings.get();
     const restored = tablesThat("replace", ...(unused ? (["members"] as const) : []));
     const membersOnly = db.documents.find({ audience: "members" }).only("id").all();
     db.exec("BEGIN IMMEDIATE");

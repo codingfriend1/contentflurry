@@ -198,13 +198,7 @@ export class Comments {
 
   /** How comments work here, or null while they're off. */
   settings(): CommentSettings | null {
-    const row = this.db.commentSettings.find({ id: 1 }).first();
-    return row
-      ? {
-          types: row.types,
-          approve: row.approve,
-        }
-      : null;
+    return this.db.commentSettings.get();
   }
 
   /** Turn comments on, or change how they work. People sign in to comment, so members have to be on. */
@@ -220,7 +214,7 @@ export class Comments {
     const approve = input.approve === "every" ? "every" : "first";
     const before = this.settings();
     this.host.tx(() => {
-      this.db.commentSettings.put({ id: 1, types, approve });
+      this.db.commentSettings.save({ types, approve });
       if (!before) this.host.hearAbout();
       this.host.audit(
         p,
@@ -236,7 +230,7 @@ export class Comments {
   turnOff(p: Principal): void {
     this.runs(p, "turn comments off");
     this.host.tx(() => {
-      this.db.commentSettings.every().remove();
+      this.db.commentSettings.remove();
       this.host.audit(p, "comment.settings", "comments", "Turned comments off");
     });
     this.host.changed(["comments"]);

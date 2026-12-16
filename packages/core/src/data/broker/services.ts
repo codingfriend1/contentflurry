@@ -20,7 +20,7 @@ export abstract class Services extends Backups {
   // ---------- content delivery network (D-129) ----------
 
   private cdnRow() {
-    return this.db.cdnSettings.find({ id: 1 }).only("zone", "token", "problem").first();
+    return this.db.cdnSettings.get();
   }
 
   /** People who manage the site, and only once they've confirmed it's them. */
@@ -59,11 +59,9 @@ export abstract class Services extends Backups {
     const { zone, token } = this.cdnToTry(p, siteSecret, input);
     const before = this.cdnRow();
     this.tx(() => {
-      this.db.cdnSettings.put({
-        id: 1,
+      this.db.cdnSettings.save({
         zone,
         token: sealPassword(siteSecret, token, "cdn-token"),
-        problem: null,
       });
       this.audit(
         p,
@@ -77,7 +75,7 @@ export abstract class Services extends Backups {
   removeCdn(p: Principal): void {
     this.runsSite(p, "turn Cloudflare off");
     this.tx(() => {
-      this.db.cdnSettings.every().remove();
+      this.db.cdnSettings.remove();
       this.audit(p, "cdn.remove", "cdn", "Stopped letting Cloudflare keep copies of pages");
     });
   }
@@ -102,13 +100,13 @@ export abstract class Services extends Backups {
 
   /** Why Cloudflare couldn't be told about a change, or null once it was. */
   recordCdnProblem(problem: string | null): void {
-    if (this.cdnRow()?.problem !== problem) this.db.cdnSettings.find({ id: 1 }).set({ problem });
+    if (this.cdnRow()?.problem !== problem) this.db.cdnSettings.set({ problem });
   }
 
   // ---------- backups off the server (D-093) ----------
 
   private offsiteRow() {
-    return this.db.offsiteSettings.find({ id: 1 }).first();
+    return this.db.offsiteSettings.get();
   }
 
   /** People who manage the site, and only once they've confirmed it's them. */
@@ -174,7 +172,7 @@ export abstract class Services extends Backups {
     const sealed = sealPassword(siteSecret, next.secretKey, "offsite-key");
     this.tx(() => {
       if (samePlace)
-        this.db.offsiteSettings.find({ id: 1 }).set({
+        this.db.offsiteSettings.set({
           region: next.region,
           accessKey: next.accessKey,
           secretKey: sealed,
@@ -182,8 +180,7 @@ export abstract class Services extends Backups {
         });
       else {
         this.db.offsiteFiles.every().remove();
-        this.db.offsiteSettings.put({
-          id: 1,
+        this.db.offsiteSettings.save({
           endpoint: next.endpoint,
           region: next.region,
           bucket: next.bucket,
@@ -191,10 +188,6 @@ export abstract class Services extends Backups {
           secretKey: sealed,
           folder: newOffsiteFolder(label),
           recipient: before?.recipient ?? null,
-          pendingRecipient: null,
-          sentName: null,
-          sentAt: null,
-          problem: null,
         });
       }
       this.audit(
@@ -215,7 +208,7 @@ export abstract class Services extends Backups {
     if (!this.offsiteRow())
       throw new ContentFlurryError("CF-BAK001", { reason: "choose where they go first" });
     const keys: AgeKeys = newAgeKeys();
-    this.db.offsiteSettings.find({ id: 1 }).set({ pendingRecipient: keys.recipient });
+    this.db.offsiteSettings.set({ pendingRecipient: keys.recipient });
     return keys.identity;
   }
 
@@ -239,12 +232,12 @@ export abstract class Services extends Backups {
       });
     // The key in use already: nothing has to be sent again.
     if (recipient === row.recipient) {
-      this.db.offsiteSettings.find({ id: 1 }).set({ pendingRecipient: null });
+      this.db.offsiteSettings.set({ pendingRecipient: null });
       return;
     }
     this.tx(() => {
       this.db.offsiteFiles.every().remove();
-      this.db.offsiteSettings.find({ id: 1 }).set({
+      this.db.offsiteSettings.set({
         recipient,
         pendingRecipient: null,
         folder: row.recipient ? newOffsiteFolder(label) : row.folder,
@@ -265,7 +258,7 @@ export abstract class Services extends Backups {
   removeOffsite(p: Principal): void {
     this.mayChangeOffsite(p);
     this.tx(() => {
-      this.db.offsiteSettings.every().remove();
+      this.db.offsiteSettings.remove();
       this.db.offsiteFiles.every().remove();
       this.audit(p, "offsite.remove", "offsite", "Stopped sending backups off the server");
     });
@@ -313,9 +306,7 @@ export abstract class Services extends Backups {
     if (this.offsiteRow()?.folder !== folder) return;
     this.tx(() => {
       this.db.offsiteFiles.find({ path: oneOf([...paths]) }).set({ lastIn: name });
-      this.db.offsiteSettings
-        .find({ id: 1 })
-        .set({ sentName: name, sentAt: this.now(), problem: null });
+      this.db.offsiteSettings.set({ sentName: name, sentAt: this.now(), problem: null });
     });
   }
 
@@ -323,7 +314,7 @@ export abstract class Services extends Backups {
   recordOffsiteProblem(problem: string): void {
     const row = this.offsiteRow();
     if (!row) return;
-    this.db.offsiteSettings.find({ id: 1 }).set({ problem });
+    this.db.offsiteSettings.set({ problem });
     if (row.problem || !row.recipient) return;
     this.notify("site.backup_failed", {});
     this.tellOwner("problem", {
