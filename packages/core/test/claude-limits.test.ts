@@ -188,6 +188,7 @@ describe("Claude's own limits hold even when the owner asks", () => {
     expect(broker.scheduleOf(owner, item.id)).toBeNull();
     const paused = claudeFor(owner);
     expect(() => broker.get(paused, item.id, { draft: true })).toThrow(/paused/);
+    expect(() => broker.createDraft(paused, "post", { title: "New" })).toThrow(/paused/);
     expect(() => broker.proposeTheme(paused, { "x.ts": "" }, "x")).toThrow(/paused/);
     expect(broker.mayOpenAdmin(paused)).toBe(false);
     expect(() => broker.pauseAgent({ ...owner, confirmed: false }, claudeId, false)).toThrow(

@@ -9,6 +9,7 @@ import {
   errorFields,
   inTheText,
   isContentFlurryError,
+  kindNameProblem,
   type Logger,
   type OwnRule,
   type PluginJob,
@@ -152,7 +153,9 @@ const manifestSchema = z.strictObject({
   permissions: z.array(z.string()).default([]),
   types: z
     .record(
-      z.string().regex(/^[a-z][a-z0-9_]*$/),
+      z.string().refine((type) => !kindNameProblem(type), {
+        error: (issue) => kindNameProblem(String(issue.input)) ?? "use another name",
+      }),
       z.strictObject({
         kind: z.literal("collection"),
         fields: z.record(z.string(), field),

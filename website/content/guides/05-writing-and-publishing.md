@@ -84,7 +84,7 @@ If it's on a page you can't change, that page is left alone and listed, and the 
 
 A deleted picture waits under **Content → Trash** for 30 days. Bringing it back puts it in your library, not back on the pages. For that, open a page's history and restore the version from before.
 
-The owner, managers and editors can delete pictures. Claude can't replace pictures everywhere or delete them.
+You can delete pictures you added. The owner, managers and editors can delete any. Claude can't replace pictures everywhere or delete them.
 
 ### Who can open an image
 

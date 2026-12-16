@@ -766,6 +766,7 @@ export abstract class Extensions extends Leaving {
   setPluginTypes(types: Record<string, TypeDef>): string[] {
     const kept: string[] = [];
     for (const [name, def] of Object.entries(types)) {
+      this.checkName(name);
       if (name in this.types && !this.pluginDefs.has(name)) {
         throw new Error(`A plugin can't redefine the type ${name}.`);
       }

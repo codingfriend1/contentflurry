@@ -1,7 +1,7 @@
 import { builtInTypes, type TypeDef, typeToZod } from "@contentflurry/schema";
 import type { z } from "zod";
 import type { Principal } from "../../access/principal.ts";
-import { matches, type Where } from "../../access/role.ts";
+import { kindNameProblem, matches, type Where } from "../../access/role.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import type { ErrorLog } from "../../log/error-log.ts";
 import { shortIp } from "../../security/short-ip.ts";
@@ -103,8 +103,10 @@ export abstract class Store {
     // No prototype, so an address like /admin/new/constructor finds nothing.
     this.types = Object.assign(Object.create(null), builtInTypes, options.types);
     this.ownTypes = Object.keys(options.types ?? {});
-    for (const [type, def] of Object.entries(this.types))
+    for (const [type, def] of Object.entries(this.types)) {
+      this.checkName(type);
       this.types[type] = this.addressed(type, def);
+    }
     this.defaultLocale = options.defaultLocale ?? "en";
     this.clock = options.clock ?? (() => new Date());
     // Lists ask the same question as a single item, so they can't disagree about a condition.
@@ -118,6 +120,12 @@ export abstract class Store {
         ? 1
         : 0,
     );
+  }
+
+  /** Configs and plugins are checked with a kinder message before they get here. */
+  protected checkName(type: string): void {
+    const problem = kindNameProblem(type);
+    if (problem) throw new Error(`The type ${type} can't have that name: ${problem}.`);
   }
 
   /** Called after a change to live content commits, with the cache tags it invalidates. */

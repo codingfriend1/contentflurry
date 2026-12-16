@@ -37,8 +37,8 @@ export abstract class Documents extends Rules {
     options: { locale?: string; message?: string } = {},
   ): Doc {
     const def = this.typeDef(type);
-    if (!this.sentencesAbout(p, "write", type).length)
-      this.require(p, "write", type, `create ${type} drafts`);
+    // Which of them it fits is checked below, once it's known what's in it.
+    if (!this.may(p, "write", type)) this.require(p, "write", type, `create ${type} drafts`);
     const clean = this.validate(type, data, "draft");
     this.checkCreate(p, type, clean);
     this.checkHtml(p, {}, clean);
@@ -574,10 +574,10 @@ export abstract class Documents extends Rules {
     const row = this.row(id);
     this.require(p, "write", row.type, `restore this ${row.type}`, row);
     const head = row.draft_version_id ?? row.published_version_id;
-    let data = this.versionData(versionId, id);
+    const then = this.versionData(versionId, id);
     // Only what differs counts, or a field they can't change would always stop them.
-    const changed = new Set(this.changed(row.type, head ? this.versionData(head) : {}, data));
-    data = Object.fromEntries(Object.entries(data).filter(([k]) => changed.has(k)));
+    const changed = this.changed(row.type, head ? this.versionData(head) : {}, then);
+    const data = Object.fromEntries(changed.map((field) => [field, then[field]]));
     return this.updateDraft(p, id, data, {
       baseVersionId: head as string,
       message: `Restored version from ${this.versionCreatedAt(versionId)}`,

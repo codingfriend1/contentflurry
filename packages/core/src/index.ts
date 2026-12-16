@@ -4,6 +4,7 @@ export {
   contentVerbs,
   covers,
   everything,
+  kindNameProblem,
   listed,
   type Sentence,
   type Test,

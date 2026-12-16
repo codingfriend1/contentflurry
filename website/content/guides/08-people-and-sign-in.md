@@ -112,7 +112,7 @@ You can change someone's role, sign them out of every device, or remove them. Wh
 
 ## Downloading and erasing someone's data
 
-Anyone with an account can download everything the site holds about them from their account page. An owner or admin can do the same for someone else in **People**.
+Anyone with an account can download everything the site holds about them from their account page. The owner or a manager can do the same for someone else in **People**.
 
 After you remove someone, they're listed under **Removed** in People. **Erase their data** deletes their name, passkeys, sign-ins and addresses; the activity log keeps what happened under a name like "Former member 1". You choose what happens to their work:
 
@@ -125,7 +125,7 @@ Two things are left to you: their name where someone typed it into a page, such 
 
 ## Lost passkey
 
-- **Someone else:** once you've checked it's really them, an owner or admin opens their entry in **People** and makes a new sign-in link, or emails them one. They add a new passkey and remove the lost one.
+- **Someone else:** once you've checked it's really them, the owner or a manager opens their entry in **People** and makes a new sign-in link, or emails them one. They add a new passkey and remove the lost one.
 - **You, the owner:** run `npx contentflurry setup-link` in the site's folder, on the computer that runs it.
 
 There's no public sign-up page for the admin, so nobody can claim your site by finding it first. Visitors can have an account of their own on your public site, which never opens the admin: see [Members](/guides/members).

@@ -1,4 +1,10 @@
-import { type PluginSchedule, pluginEvents, type Sentence, type Verb } from "@contentflurry/core";
+import {
+  kindNameProblem,
+  type PluginSchedule,
+  pluginEvents,
+  type Sentence,
+  type Verb,
+} from "@contentflurry/core";
 
 // The permissions a plugin may ask for in this release. Outside services
 // aren't among them: they're worked out from the plugin's `services` (D-117).
@@ -6,7 +12,9 @@ const supported =
   /^(content:(read|readDrafts|write|publish|delete):([a-z][a-z0-9_]*|\*)|media:(read|write)|email:send)$/;
 
 export function isSupportedPermission(p: string): boolean {
-  return supported.test(p);
+  const [area, , target = "*"] = p.split(":");
+  // Otherwise `content:read:everything` would be everything.
+  return supported.test(p) && (area !== "content" || target === "*" || !kindNameProblem(target));
 }
 
 const things = (target: string) =>

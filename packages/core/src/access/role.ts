@@ -49,6 +49,19 @@ export const areas = {
 export const reserved = ["people", "settings", "site", "backups", "activity"] as const;
 export const everything = "everything";
 
+/**
+ * Why a kind of content can't be called this, or null. Sentences name kinds of content and parts of
+ * the site in the same place, so a kind named like a part would open that part as well.
+ */
+export function kindNameProblem(name: string): string | null {
+  if (!/^[a-z][a-z0-9_]*$/.test(name)) return "type names are lower_snake_case";
+  const parts = [...Object.keys(areas), ...reserved, everything, "email"];
+  // The site's own settings are content, and are called `site`.
+  return name !== "site" && parts.includes(name)
+    ? `“${name}” is already the name of a part of the site, so use another, such as “${name}_item”`
+    : null;
+}
+
 type Plain = string | number | boolean;
 export type Test = {
   oneOf?: readonly Plain[];
