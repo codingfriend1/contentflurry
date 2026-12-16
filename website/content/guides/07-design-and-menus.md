@@ -37,7 +37,7 @@ Below your current theme, **Design** shows your site's own theme and the themes 
 ContentFlurry comes with two themes:
 
 - **Editorial**: a magazine-style home page with a lead story, topics and your latest articles, with older ones behind **Show more articles**. Articles have large pictures, and long ones get a table of contents.
-- **Starter**: a simple blog, and a good starting point for your own theme.
+- **Starter**: a plain blog that puts the words first, with dates in the margin and small pictures. You choose each color yourself. It's also a good starting point for your own theme.
 
 ### Get a theme from npm
 

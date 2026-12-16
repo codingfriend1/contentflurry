@@ -5,10 +5,14 @@
     {
       "version": "1.4.0",
       "changes": [
+        "A new look: dates in the margin, small pictures in lists and a calmer header.",
+        "Your main menu shows, with its dropdowns, and your logo.",
+        "Posts past the first ten are reachable with Show more posts, and tags show their posts.",
+        "Dark colors for visitors who prefer them, if you turn it on under Customize.",
         "Plugins can show at the top of every page and at the start or end of every article. Choose where under Design, Plugin places.",
         "Callouts, banners, buttons and rows of features have a look of their own.",
         "So do plugins put in the text of a page.",
-        "A category or tag with a great many articles lists all of them."
+        "A category with a great many articles lists all of them."
       ]
     },
     {
@@ -68,6 +72,25 @@
       "type": "boolean",
       "label": "Show dates",
       "default": true
+    },
+    "darkToo": {
+      "type": "boolean",
+      "label": "Switch to dark colors for visitors who prefer them",
+      "help": "Their phone or computer says which they like. Your own colors show to everyone else. Check that your logo shows on both.",
+      "default": false
+    },
+    "showPictures": {
+      "type": "boolean",
+      "label": "Show pictures in lists",
+      "default": true
+    },
+    "perPage": {
+      "type": "number",
+      "label": "Posts to show before \"Show more posts\"",
+      "default": 10,
+      "min": 5,
+      "max": 50,
+      "step": 5
     }
   }
 }

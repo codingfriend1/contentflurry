@@ -1,8 +1,32 @@
-import { type DocumentProps, Slot } from "@contentflurry/theme-sdk";
+import { type DocumentProps, type MenuItem, mainMenu, Slot } from "@contentflurry/theme-sdk";
+
+/** A dropdown is a <details>: it opens with a click or the keyboard and needs no script. */
+function MenuEntry({ item, path }: { item: MenuItem; path: string }) {
+  const link = item.url ? (
+    <a href={item.url} aria-current={path === item.url ? "page" : undefined}>
+      {item.label}
+    </a>
+  ) : null;
+  if (!item.children) return <li>{link}</li>;
+  return (
+    <li>
+      <details>
+        <summary>{item.label}</summary>
+        <ul>
+          {link ? <li>{link}</li> : null}
+          {item.children.map((c) => (
+            <MenuEntry key={`${c.label}${c.url}`} item={c} path={path} />
+          ))}
+        </ul>
+      </details>
+    </li>
+  );
+}
 
 export function Shell({ ctx, title, description, children }: DocumentProps) {
   const siteTitle = String(ctx.site.title ?? "My site");
-  const nav = ctx.query("page", { limit: 8 });
+  const tagline = ctx.site.tagline ? String(ctx.site.tagline) : "";
+  const logo = ctx.site.logo ? ctx.media(ctx.site.logo) : null;
   return (
     <html lang={ctx.locale}>
       <head>
@@ -17,6 +41,7 @@ export function Shell({ ctx, title, description, children }: DocumentProps) {
       <body
         class={
           [
+            ctx.options.darkToo === true ? "opt-dark-too" : "",
             ctx.options.showSummaries === false ? "opt-no-summaries" : "",
             ctx.options.showDates === false ? "opt-no-dates" : "",
           ]
@@ -30,19 +55,27 @@ export function Shell({ ctx, title, description, children }: DocumentProps) {
         <header class="site-header">
           <div class="wrap">
             <a class="brand" href="/">
+              {logo ? <img src={logo.url} alt="" width={36} height={36} /> : null}
               {siteTitle}
             </a>
-            {ctx.site.tagline ? <p class="tagline">{String(ctx.site.tagline)}</p> : null}
-            <nav aria-label="Main">
-              <a href="/">Home</a>
-              {nav.map((p) => (
-                <a key={p.id} href={p.url ?? "#"}>
-                  {String(p.data.title)}
-                </a>
-              ))}
-              {ctx.member ? (
-                <a href="/account">{ctx.member === "member" ? "Your account" : "Sign in"}</a>
-              ) : null}
+            {tagline ? <p class="tagline">{tagline}</p> : null}
+            <nav class="site-nav" aria-label="Main">
+              <ul>
+                {mainMenu(ctx).map((i) => (
+                  <MenuEntry key={`${i.label}${i.url}`} item={i} path={ctx.path} />
+                ))}
+                {/* An exported site has no server to search with. */}
+                {ctx.static ? null : (
+                  <li>
+                    <a href="/search">Search</a>
+                  </li>
+                )}
+                {ctx.member ? (
+                  <li>
+                    <a href="/account">{ctx.member === "member" ? "Your account" : "Sign in"}</a>
+                  </li>
+                ) : null}
+              </ul>
             </nav>
           </div>
         </header>

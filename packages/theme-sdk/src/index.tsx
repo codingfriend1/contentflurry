@@ -213,6 +213,35 @@ export function headings(value: unknown): Heading[] {
     });
 }
 
+export interface MenuItem {
+  label: string;
+  /** Not there for one that only opens a dropdown. */
+  url?: string;
+  /** What's in its dropdown. Those have no dropdown of their own. */
+  children?: MenuItem[];
+}
+
+function menuItems(raw: unknown, depth = 0): MenuItem[] {
+  if (!Array.isArray(raw) || depth > 1) return [];
+  return raw.flatMap((i: Partial<MenuItem>) => {
+    if (typeof i?.label !== "string") return [];
+    const children = menuItems(i.children, depth + 1);
+    const item: MenuItem = { label: i.label };
+    if (typeof i.url === "string") item.url = i.url;
+    if (children.length) item.children = children;
+    return item.url || item.children ? [item] : [];
+  });
+}
+
+/** The main menu the owner made under Content, Menus. Without one, the site's first eight pages. */
+export function mainMenu(ctx: RenderContext): MenuItem[] {
+  const nav = ctx.bySlug("navigation", "main");
+  if (nav && Array.isArray(nav.data.items)) return menuItems(nav.data.items);
+  return ctx
+    .query("page", { limit: 8 })
+    .flatMap((p) => (p.url ? [{ label: String(p.data.title), url: p.url }] : []));
+}
+
 /** Minutes to read a rich text value, at 230 words a minute. */
 export function readingTime(value: unknown): number {
   const words = plainText(value).split(/\s+/).filter(Boolean).length;

@@ -57,6 +57,7 @@ Layouts get `ctx`, which reads the site's published content:
 - `ctx.query("post", { orderBy: ["publishedAt", "desc"], limit: 10 })` lists items. Add `where: { categories: doc.id }` for the posts in a category.
 - `ctx.get(id)` and `ctx.bySlug("page", "about")` fetch one.
 - `ctx.media(doc.data.cover)` gives an image's address, size and alt text. Crop it with `object-fit: cover`, and the part its owner chose stays in view by itself.
+- `mainMenu(ctx)`, from the SDK, gives the menu the owner made, with its dropdowns, or the site's pages when there's none.
 - `ctx.site` holds site settings; `ctx.path` is the current address.
 
 `formatDate` follows the time zone and date style the owner chose, so use it instead of formatting dates yourself. If the owner puts a page first, your `home` layout draws the list of posts at `/blog` (or wherever posts live) instead of `/`.
@@ -108,7 +109,7 @@ Layouts read the values as `ctx.options.header` and `ctx.options.showReadingTime
 
 ### Dark colors
 
-Editorial shows one way to offer them. Each color set in its `theme.json` also has a `--dark-…` version of every color. A switch, `darkToo`, adds a class to `<body>`, and `styles.css` swaps the colors in one place:
+Both built-in themes offer them with a switch, `darkToo`, which adds a class to `<body>`. `styles.css` then swaps the colors in one place. Starter has one dark set. In Editorial, each color set in `theme.json` has a `--dark-…` version of every color:
 
 ```css
 @media (prefers-color-scheme: dark) {
@@ -118,7 +119,7 @@ Editorial shows one way to offer them. Each color set in its `theme.json` also h
 
 ### Long lists
 
-Put older articles in a `<details>` with "Show more articles" as its `<summary>`, as Editorial's `components/Card.tsx` does. It needs no script, works in an exported site, and pictures with `loading="lazy"` wait until it's opened.
+Put older articles in a `<details>` with "Show more posts" as its `<summary>`, as Starter's `components/PostList.tsx` does. It needs no script, works in an exported site, and pictures with `loading="lazy"` wait until it's opened.
 
 ### Parts that change by themselves
 
