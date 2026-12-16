@@ -94,6 +94,8 @@ const tools: Tool[] = [
 
 /** Opens the list of blocks on an empty line, the way typing "/" there does. */
 function addBlock(editor: Editor): void {
+  // Now, not at the next frame as the editor's own focus does, so what's typed next isn't lost.
+  editor.view.focus();
   const { $from } = editor.state.selection;
   const line = $from.parent;
   if (line.type.name === "paragraph" && !line.content.size)
