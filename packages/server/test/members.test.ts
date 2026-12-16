@@ -290,6 +290,36 @@ describe("their account", () => {
     expect((await v.get("/account/email")).status).toBe(200);
   });
 
+  it("names a passkey, and signs out everywhere but here", async () => {
+    const [here, there] = [new Visitor(), new Visitor()];
+    await here.signIn();
+    later(2);
+    await there.signIn();
+    await here.addPasskey(new SoftAuthenticator());
+    await here.submit("/account", "/account/passkey/rename", { name: "My <phone>" });
+    expect(await here.text("/account")).toContain("My &lt;phone&gt;");
+    expect((await there.get("/account")).status).toBe(200);
+    await here.submit("/account", "/account/sign-out/others");
+    expect((await here.get("/account")).status).toBe(200);
+    expect((await there.get("/account")).headers.get("location")).toContain("/account/sign-in");
+  });
+
+  it("sends a new code when the first one doesn't arrive", async () => {
+    const v = new Visitor();
+    await v.post("/account/code", { email: sam, next: "/account" });
+    const first = lastCode();
+    const soon = await v.submit("/account/code", "/account/code/again");
+    expect(await soon.text()).toContain("a minute");
+    expect(letters).toHaveLength(1);
+    later(2);
+    await v.submit("/account/code", "/account/code/again");
+    expect(letters).toHaveLength(2);
+    expect(lastCode()).not.toBe(first);
+    const old = await v.post("/account/code/check", { code: first });
+    expect(old.status).toBe(422);
+    expect((await v.post("/account/code/check", { code: lastCode() })).status).toBe(303);
+  });
+
   it("confirms with a passkey too", async () => {
     const v = new Visitor();
     await v.signIn();

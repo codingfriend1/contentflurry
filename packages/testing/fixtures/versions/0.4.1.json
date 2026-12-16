@@ -1,0 +1,722 @@
+{
+  "version": "0.4.1",
+  "steps": [
+    "e1f7dcdbe910",
+    "1812b30d131c",
+    "7a1993f69d15",
+    "f0978551dc1d",
+    "bf4850fa5f97",
+    "11591a7b2ab7",
+    "7802fdeb2a1b",
+    "54e452958476",
+    "63d9de284bcb",
+    "0c7e23784cc6",
+    "f502810e8e8a",
+    "9feef47d31d3",
+    "09067d8d92df",
+    "13233638672e",
+    "d96820c4e258",
+    "5bfff0490b06",
+    "4176959b4350",
+    "6b74a9a2aefb",
+    "e8da834c124f",
+    "8ed3ca017fa7",
+    "5a7cdcecbfff",
+    "b00d3af4d0e9",
+    "d3bb23414398",
+    "166fe6a0b8bc",
+    "73f11713ded6",
+    "04bb5b6a6bc1",
+    "0b933d3100ab",
+    "49a8495a2b1f",
+    "9126e0c6f0aa",
+    "50b9ad569639",
+    "5210d99ee8c5",
+    "d05c09f6b099",
+    "52b81c1ed645",
+    "f0b37a3962ca"
+  ],
+  "rows": {
+    "api_keys": [
+      {
+        "id": "a9dc0975cebbd0ddba71ffaa24b72e59f4d2cc6dd03b2533b47fa482f0b1e4ab",
+        "principal_id": "agent:key-01a27d1f-4688-7839-a045-e3947cc70bd8",
+        "hint": "ic9E",
+        "made_by": "user:owner",
+        "created_at": "2026-12-16T04:32:11.400Z",
+        "expires_at": "2027-01-15T04:32:11.400Z",
+        "last_used_at": null
+      }
+    ],
+    "audit_log": [
+      {
+        "id": "01a27d1f-4505-7ab8-891f-1b53f9281d32",
+        "at": "2026-12-16T04:32:11.013Z",
+        "principal_id": "system:backups",
+        "action": "site.backup",
+        "target": "backup:2026-12-16T04-32-11Z-daily",
+        "summary": "Backed up the site (0 documents, 0 files)",
+        "ip": null,
+        "for_id": null
+      },
+      {
+        "id": "01a27d1f-4670-7bf3-b45a-efa43ef0139a",
+        "at": "2026-12-16T04:32:11.376Z",
+        "principal_id": "user:owner",
+        "action": "content.create",
+        "target": "01a27d1f-4670-719c-8906-4f059fbc0c90",
+        "summary": "Created site draft",
+        "ip": null,
+        "for_id": null
+      },
+      {
+        "id": "01a27d1f-4671-7b49-8324-c26504852f62",
+        "at": "2026-12-16T04:32:11.377Z",
+        "principal_id": "user:owner",
+        "action": "content.publish",
+        "target": "01a27d1f-4670-719c-8906-4f059fbc0c90",
+        "summary": "Published site",
+        "ip": null,
+        "for_id": null
+      },
+      {
+        "id": "01a27d1f-4673-724d-bee9-0b682b6c3fc2",
+        "at": "2026-12-16T04:32:11.379Z",
+        "principal_id": "user:owner",
+        "action": "media.add",
+        "target": "01a27d1f-4672-7f34-82d5-12bb8a392ef8",
+        "summary": "Added image garden-rows.webp",
+        "ip": null,
+        "for_id": null
+      },
+      {
+        "id": "01a27d1f-4673-7145-bde1-4b75a0ef5546",
+        "at": "2026-12-16T04:32:11.379Z",
+        "principal_id": "user:owner",
+        "action": "content.create",
+        "target": "01a27d1f-4673-73c5-840e-91f36e285215",
+        "summary": "Created category draft",
+        "ip": null,
+        "for_id": null
+      },
+      {
+        "id": "01a27d1f-4674-789b-81e4-b7e3e46b82a2",
+        "at": "2026-12-16T04:32:11.380Z",
+        "principal_id": "user:owner",
+        "action": "content.publish",
+        "target": "01a27d1f-4673-73c5-840e-91f36e285215",
+        "summary": "Published category at /category/garden",
+        "ip": null,
+        "for_id": null
+      },
+      {
+        "id": "01a27d1f-4678-7160-8c9a-5e980223742f",
+        "at": "2026-12-16T04:32:11.384Z",
+        "principal_id": "user:owner",
+        "action": "content.create",
+        "target": "01a27d1f-4678-7947-a611-2ed5dbfd61d3",
+        "summary": "Created page draft",
+        "ip": null,
+        "for_id": null
+      },
+      {
+        "id": "01a27d1f-4678-7843-a27f-745dcd833b4f",
+        "at": "2026-12-16T04:32:11.384Z",
+        "principal_id": "user:owner",
+        "action": "content.publish",
+        "target": "01a27d1f-4678-7947-a611-2ed5dbfd61d3",
+        "summary": "Published page at /about",
+        "ip": null,
+        "for_id": null
+      },
+      {
+        "id": "01a27d1f-467b-77b3-895f-eb37234a8f79",
+        "at": "2026-12-16T04:32:11.387Z",
+        "principal_id": "user:owner",
+        "action": "content.create",
+        "target": "01a27d1f-467b-78dc-b0e5-a96d0af19f94",
+        "summary": "Created post draft",
+        "ip": null,
+        "for_id": null
+      },
+      {
+        "id": "01a27d1f-467e-7904-a62e-70720232185b",
+        "at": "2026-12-16T04:32:11.390Z",
+        "principal_id": "user:owner",
+        "action": "content.publish",
+        "target": "01a27d1f-467b-78dc-b0e5-a96d0af19f94",
+        "summary": "Published post at /blog/planting-garlic",
+        "ip": null,
+        "for_id": null
+      },
+      {
+        "id": "01a27d1f-467f-7dcb-bb0c-4df8016d0637",
+        "at": "2026-12-16T04:32:11.391Z",
+        "principal_id": "user:owner",
+        "action": "content.update",
+        "target": "01a27d1f-467b-78dc-b0e5-a96d0af19f94",
+        "summary": "Saved post draft",
+        "ip": null,
+        "for_id": null
+      },
+      {
+        "id": "01a27d1f-4681-7876-98f0-8bb3a37aabce",
+        "at": "2026-12-16T04:32:11.393Z",
+        "principal_id": "user:owner",
+        "action": "content.create",
+        "target": "01a27d1f-4681-79e9-ba24-4b52878bddf3",
+        "summary": "Created post draft",
+        "ip": null,
+        "for_id": null
+      },
+      {
+        "id": "01a27d1f-4681-7dd5-9d32-cf62cf3b54ae",
+        "at": "2026-12-16T04:32:11.393Z",
+        "principal_id": "user:owner",
+        "action": "content.create",
+        "target": "01a27d1f-4681-7e7b-8aa3-be1d07d0ddcf",
+        "summary": "Created post draft",
+        "ip": null,
+        "for_id": null
+      },
+      {
+        "id": "01a27d1f-4682-7fd3-9895-e5fb218464bb",
+        "at": "2026-12-16T04:32:11.394Z",
+        "principal_id": "user:owner",
+        "action": "content.trash",
+        "target": "01a27d1f-4681-7e7b-8aa3-be1d07d0ddcf",
+        "summary": "Moved post to the trash",
+        "ip": null,
+        "for_id": null
+      },
+      {
+        "id": "01a27d1f-4686-7cd6-95d9-0a62d315443e",
+        "at": "2026-12-16T04:32:11.398Z",
+        "principal_id": "user:owner",
+        "action": "site.backup",
+        "target": "backup:2026-12-16T04-32-12Z-manual",
+        "summary": "Backed up the site (6 documents, 1 files)",
+        "ip": null,
+        "for_id": null
+      },
+      {
+        "id": "01a27d1f-4686-7a8c-850a-09fdc6cb7854",
+        "at": "2026-12-16T04:32:11.398Z",
+        "principal_id": "user:owner",
+        "action": "person.invite",
+        "target": "",
+        "summary": "Invited someone as editor",
+        "ip": null,
+        "for_id": null
+      },
+      {
+        "id": "01a27d1f-4687-7fe7-a704-ff87a2c46623",
+        "at": "2026-12-16T04:32:11.399Z",
+        "principal_id": "user:01a27d1f-4687-7783-81d9-b4948b6c4f56",
+        "action": "person.join",
+        "target": "user:01a27d1f-4687-7783-81d9-b4948b6c4f56",
+        "summary": "Sam Reed accepted an invite as editor",
+        "ip": null,
+        "for_id": null
+      },
+      {
+        "id": "01a27d1f-4687-7d4b-958e-b680d9b0e715",
+        "at": "2026-12-16T04:32:11.399Z",
+        "principal_id": "user:01a27d1f-4687-7783-81d9-b4948b6c4f56",
+        "action": "signin.invite",
+        "target": "user:01a27d1f-4687-7783-81d9-b4948b6c4f56",
+        "summary": "Signed in with an invite or sign-in link",
+        "ip": null,
+        "for_id": null
+      },
+      {
+        "id": "01a27d1f-4687-7ae4-911b-223ad90b61e0",
+        "at": "2026-12-16T04:32:11.399Z",
+        "principal_id": "user:owner",
+        "action": "person.invite",
+        "target": "",
+        "summary": "Invited someone as author",
+        "ip": null,
+        "for_id": null
+      },
+      {
+        "id": "01a27d1f-4688-7a9c-a619-6b984f2fcfe2",
+        "at": "2026-12-16T04:32:11.400Z",
+        "principal_id": "user:owner",
+        "action": "group.create",
+        "target": "group:01a27d1f-4687-7dd5-9f1c-1dd8190f33e2",
+        "summary": "Made the group News, with author",
+        "ip": null,
+        "for_id": null
+      },
+      {
+        "id": "01a27d1f-4688-7c8d-abd2-18c4dd5b0e5e",
+        "at": "2026-12-16T04:32:11.400Z",
+        "principal_id": "user:owner",
+        "action": "person.role",
+        "target": "user:01a27d1f-4687-7783-81d9-b4948b6c4f56",
+        "summary": "Added Sam Reed to the group News",
+        "ip": null,
+        "for_id": null
+      },
+      {
+        "id": "01a27d1f-4688-76d2-a9e6-587044581358",
+        "at": "2026-12-16T04:32:11.400Z",
+        "principal_id": "user:owner",
+        "action": "key.create",
+        "target": "agent:key-01a27d1f-4688-7839-a045-e3947cc70bd8",
+        "summary": "Made the key Form for an outside tool, as editor, for 30 days",
+        "ip": null,
+        "for_id": null
+      },
+      {
+        "id": "01a27d1f-4689-7001-9f4d-d3a3c7ea4f1e",
+        "at": "2026-12-16T04:32:11.401Z",
+        "principal_id": "user:owner",
+        "action": "mail.save",
+        "target": "mail",
+        "summary": "Set up email, through smtp.example.com",
+        "ip": null,
+        "for_id": null
+      },
+      {
+        "id": "01a27d1f-4689-7ea4-aada-25c358e70dae",
+        "at": "2026-12-16T04:32:11.401Z",
+        "principal_id": "user:owner",
+        "action": "member.settings",
+        "target": "members",
+        "summary": "Turned members on: anyone can join, lost passkeys wait 3 days",
+        "ip": null,
+        "for_id": null
+      },
+      {
+        "id": "01a27d1f-4689-7190-963e-071efb6f31de",
+        "at": "2026-12-16T04:32:11.401Z",
+        "principal_id": "user:owner",
+        "action": "member.add",
+        "target": "member:c7ec7ac1-3910-4eb9-aa1b-f36f74d5a60d",
+        "summary": "Added a member",
+        "ip": null,
+        "for_id": null
+      }
+    ],
+    "documents": [
+      {
+        "id": "01a27d1f-4670-719c-8906-4f059fbc0c90",
+        "type": "site",
+        "locale": "en",
+        "status": "published",
+        "slug": null,
+        "published_version_id": "01a27d1f-4670-7994-81d8-54220b3f61da",
+        "draft_version_id": null,
+        "created_by": "user:owner",
+        "created_at": "2026-12-16T04:32:11.376Z",
+        "updated_at": "2026-12-16T04:32:11.377Z",
+        "deleted_at": null,
+        "agent_id": null,
+        "audience": "everyone"
+      },
+      {
+        "id": "01a27d1f-4673-73c5-840e-91f36e285215",
+        "type": "category",
+        "locale": "en",
+        "status": "published",
+        "slug": "garden",
+        "published_version_id": "01a27d1f-4673-7608-a5fb-8d48d97bc5a2",
+        "draft_version_id": null,
+        "created_by": "user:owner",
+        "created_at": "2026-12-16T04:32:11.379Z",
+        "updated_at": "2026-12-16T04:32:11.380Z",
+        "deleted_at": null,
+        "agent_id": null,
+        "audience": "everyone"
+      },
+      {
+        "id": "01a27d1f-4678-7947-a611-2ed5dbfd61d3",
+        "type": "page",
+        "locale": "en",
+        "status": "published",
+        "slug": "about",
+        "published_version_id": "01a27d1f-4678-773a-83fd-7261830ed7d1",
+        "draft_version_id": null,
+        "created_by": "user:owner",
+        "created_at": "2026-12-16T04:32:11.384Z",
+        "updated_at": "2026-12-16T04:32:11.384Z",
+        "deleted_at": null,
+        "agent_id": null,
+        "audience": "everyone"
+      },
+      {
+        "id": "01a27d1f-467b-78dc-b0e5-a96d0af19f94",
+        "type": "post",
+        "locale": "en",
+        "status": "published_with_changes",
+        "slug": "planting-garlic",
+        "published_version_id": "01a27d1f-467b-7507-aaaf-00ed06bda3b2",
+        "draft_version_id": "01a27d1f-467f-71ca-bf7d-4998db50893e",
+        "created_by": "user:owner",
+        "created_at": "2026-12-16T04:32:11.387Z",
+        "updated_at": "2026-12-16T04:32:11.391Z",
+        "deleted_at": null,
+        "agent_id": null,
+        "audience": "everyone"
+      },
+      {
+        "id": "01a27d1f-4681-79e9-ba24-4b52878bddf3",
+        "type": "post",
+        "locale": "en",
+        "status": "draft",
+        "slug": "not-ready",
+        "published_version_id": null,
+        "draft_version_id": "01a27d1f-4681-7c67-aabb-cbe98921a24c",
+        "created_by": "user:owner",
+        "created_at": "2026-12-16T04:32:11.393Z",
+        "updated_at": "2026-12-16T04:32:11.393Z",
+        "deleted_at": null,
+        "agent_id": null,
+        "audience": "everyone"
+      },
+      {
+        "id": "01a27d1f-4681-7e7b-8aa3-be1d07d0ddcf",
+        "type": "post",
+        "locale": "en",
+        "status": "draft",
+        "slug": "old",
+        "published_version_id": null,
+        "draft_version_id": "01a27d1f-4681-7715-9a86-12983198da85",
+        "created_by": "user:owner",
+        "created_at": "2026-12-16T04:32:11.393Z",
+        "updated_at": "2026-12-16T04:32:11.393Z",
+        "deleted_at": "2026-12-16T04:32:11.394Z",
+        "agent_id": null,
+        "audience": "everyone"
+      }
+    ],
+    "group_members": [
+      {
+        "group_id": "group:01a27d1f-4687-7dd5-9f1c-1dd8190f33e2",
+        "principal_id": "user:01a27d1f-4687-7783-81d9-b4948b6c4f56",
+        "added_at": "2026-12-16T04:32:11.400Z"
+      }
+    ],
+    "groups": [
+      {
+        "id": "group:01a27d1f-4687-7dd5-9f1c-1dd8190f33e2",
+        "name": "News",
+        "description": "",
+        "created_at": "2026-12-16T04:32:11.400Z",
+        "updated_at": "2026-12-16T04:32:11.400Z"
+      }
+    ],
+    "invites": [
+      {
+        "id": "2299ee074603c21bfb0f9277bf104cda0bea14d2b584915b3e489b178c758463",
+        "principal_id": null,
+        "name": "Sam Reed",
+        "created_by": "user:owner",
+        "created_at": "2026-12-16T04:32:11.398Z",
+        "expires_at": "2026-12-23T04:32:11.398Z",
+        "used_at": "2026-12-16T04:32:11.399Z",
+        "roles": "[\"editor\"]",
+        "group_ids": "[]",
+        "access_ends_at": null
+      },
+      {
+        "id": "a26a5ec43995733dbb13f1b2b4ca1ee2628d14872607a4c93a303ddc605af950",
+        "principal_id": null,
+        "name": "Alexandria Montgomery-Featherstonehaugh",
+        "created_by": "user:owner",
+        "created_at": "2026-12-16T04:32:11.399Z",
+        "expires_at": "2026-12-23T04:32:11.399Z",
+        "used_at": null,
+        "roles": "[\"author\"]",
+        "group_ids": "[]",
+        "access_ends_at": null
+      }
+    ],
+    "mail_settings": [
+      {
+        "id": 1,
+        "host": "smtp.example.com",
+        "port": 465,
+        "username": "site@example.com",
+        "password": "lnexH3tKGGqrGdio8ksh8p+n6cy6q2v8PTix8BYdojqvnWXwfHiPKPXQ6sJWrPs=",
+        "from_address": "site@example.com",
+        "from_name": "",
+        "notify_to": "site@example.com",
+        "topics": "[\"access\"]",
+        "problem": null,
+        "sent_at": null,
+        "attempts": 0,
+        "next_at": null
+      }
+    ],
+    "media": [
+      {
+        "id": "01a27d1f-4672-7f34-82d5-12bb8a392ef8",
+        "filename": "garden-rows.webp",
+        "mime": "image/webp",
+        "size": 11132,
+        "width": 1600,
+        "height": 1000,
+        "alt": "Green hills in rows",
+        "hash": "101d4de37f33591c944c62f77a44cf3176d6d188885ce70cdc585a67bc1d0c3a",
+        "created_by": "user:owner",
+        "created_at": "2026-12-16T04:32:11.379Z",
+        "caption": "",
+        "variants": null,
+        "location_checked": 1,
+        "open": 0
+      }
+    ],
+    "member_mail": [
+      {
+        "id": "3a953e82-7b36-4c3b-bbb4-ec453d91d448",
+        "email": "someone.with.a.rather.long.address@example.com",
+        "kind": "added",
+        "data": "{}",
+        "at": "2026-12-16T04:32:11.401Z",
+        "attempts": 0,
+        "next_at": "2026-12-16T04:32:11.401Z"
+      }
+    ],
+    "member_settings": [
+      {
+        "id": 1,
+        "join_by": "anyone",
+        "help_address": "",
+        "wait_days": 3
+      }
+    ],
+    "members": [
+      {
+        "id": "c7ec7ac1-3910-4eb9-aa1b-f36f74d5a60d",
+        "email": "someone.with.a.rather.long.address@example.com",
+        "codes": 1,
+        "added_at": "2026-12-16T04:32:11.401Z",
+        "joined_at": null,
+        "banned_at": null
+      }
+    ],
+    "principals": [
+      {
+        "id": "user:owner",
+        "kind": "user",
+        "name": "Site owner",
+        "grants": "[]",
+        "created_at": "2026-12-16T04:32:11.357Z",
+        "removed_at": null,
+        "reach": "usual",
+        "switched_off": "[]",
+        "paused_at": null,
+        "ends_at": null
+      },
+      {
+        "id": "user:01a27d1f-4687-7783-81d9-b4948b6c4f56",
+        "kind": "user",
+        "name": "Sam Reed",
+        "grants": "[]",
+        "created_at": "2026-12-16T04:32:11.399Z",
+        "removed_at": null,
+        "reach": "usual",
+        "switched_off": "[]",
+        "paused_at": null,
+        "ends_at": null
+      },
+      {
+        "id": "agent:key-01a27d1f-4688-7839-a045-e3947cc70bd8",
+        "kind": "agent",
+        "name": "Form",
+        "grants": "[]",
+        "created_at": "2026-12-16T04:32:11.400Z",
+        "removed_at": null,
+        "reach": "roles",
+        "switched_off": "[\"theme:propose\",\"plugin:propose\",\"admin:open\"]",
+        "paused_at": null,
+        "ends_at": null
+      }
+    ],
+    "refs": [
+      {
+        "from_document_id": "01a27d1f-467b-78dc-b0e5-a96d0af19f94",
+        "from_version_id": "01a27d1f-467b-7507-aaaf-00ed06bda3b2",
+        "field_path": "cover",
+        "to_id": "01a27d1f-4672-7f34-82d5-12bb8a392ef8"
+      },
+      {
+        "from_document_id": "01a27d1f-467b-78dc-b0e5-a96d0af19f94",
+        "from_version_id": "01a27d1f-467b-7507-aaaf-00ed06bda3b2",
+        "field_path": "categories",
+        "to_id": "01a27d1f-4673-73c5-840e-91f36e285215"
+      },
+      {
+        "from_document_id": "01a27d1f-467b-78dc-b0e5-a96d0af19f94",
+        "from_version_id": "01a27d1f-467f-71ca-bf7d-4998db50893e",
+        "field_path": "cover",
+        "to_id": "01a27d1f-4672-7f34-82d5-12bb8a392ef8"
+      },
+      {
+        "from_document_id": "01a27d1f-467b-78dc-b0e5-a96d0af19f94",
+        "from_version_id": "01a27d1f-467f-71ca-bf7d-4998db50893e",
+        "field_path": "categories",
+        "to_id": "01a27d1f-4673-73c5-840e-91f36e285215"
+      }
+    ],
+    "role_holders": [
+      {
+        "holder": "agent:key-01a27d1f-4688-7839-a045-e3947cc70bd8",
+        "role": "editor"
+      },
+      {
+        "holder": "group:01a27d1f-4687-7dd5-9f1c-1dd8190f33e2",
+        "role": "author"
+      },
+      {
+        "holder": "user:01a27d1f-4687-7783-81d9-b4948b6c4f56",
+        "role": "editor"
+      },
+      {
+        "holder": "user:owner",
+        "role": "owner"
+      }
+    ],
+    "routes": [
+      {
+        "path": "/category/garden",
+        "locale": "en",
+        "document_id": "01a27d1f-4673-73c5-840e-91f36e285215"
+      },
+      {
+        "path": "/about",
+        "locale": "en",
+        "document_id": "01a27d1f-4678-7947-a611-2ed5dbfd61d3"
+      },
+      {
+        "path": "/blog/planting-garlic",
+        "locale": "en",
+        "document_id": "01a27d1f-467b-78dc-b0e5-a96d0af19f94"
+      }
+    ],
+    "sessions": [
+      {
+        "id": "a6d2bbc0b1c3bbcbbf2e10e6998c3a6ebaa7e0f0d3c258001dd15507b53d8333",
+        "principal_id": "user:01a27d1f-4687-7783-81d9-b4948b6c4f56",
+        "created_at": "2026-12-16T04:32:11.399Z",
+        "last_seen_at": "2026-12-16T04:32:11.399Z",
+        "expires_at": "2027-01-15T04:32:11.399Z",
+        "device": "",
+        "verified_at": "2026-12-16T04:32:11.399Z"
+      }
+    ],
+    "type_access": [
+      {
+        "type": "category",
+        "choice": "usual",
+        "agents": 1,
+        "decided_at": "2026-12-16T04:32:10.989Z"
+      },
+      {
+        "type": "navigation",
+        "choice": "usual",
+        "agents": 1,
+        "decided_at": "2026-12-16T04:32:10.989Z"
+      },
+      {
+        "type": "page",
+        "choice": "usual",
+        "agents": 1,
+        "decided_at": "2026-12-16T04:32:10.989Z"
+      },
+      {
+        "type": "person",
+        "choice": "usual",
+        "agents": 1,
+        "decided_at": "2026-12-16T04:32:10.989Z"
+      },
+      {
+        "type": "post",
+        "choice": "usual",
+        "agents": 1,
+        "decided_at": "2026-12-16T04:32:10.989Z"
+      },
+      {
+        "type": "tag",
+        "choice": "usual",
+        "agents": 1,
+        "decided_at": "2026-12-16T04:32:10.989Z"
+      }
+    ],
+    "versions": [
+      {
+        "id": "01a27d1f-4670-7994-81d8-54220b3f61da",
+        "document_id": "01a27d1f-4670-719c-8906-4f059fbc0c90",
+        "data": "{\"title\":\"Fieldnotes\",\"tagline\":\"Notes from the garden\",\"timezone\":\"UTC\"}",
+        "schema_version": 1,
+        "created_by": "user:owner",
+        "created_at": "2026-12-16T04:32:11.376Z",
+        "message": null,
+        "parent_version_id": null
+      },
+      {
+        "id": "01a27d1f-4673-7608-a5fb-8d48d97bc5a2",
+        "document_id": "01a27d1f-4673-73c5-840e-91f36e285215",
+        "data": "{\"name\":\"Garden\",\"slug\":\"garden\"}",
+        "schema_version": 1,
+        "created_by": "user:owner",
+        "created_at": "2026-12-16T04:32:11.379Z",
+        "message": null,
+        "parent_version_id": null
+      },
+      {
+        "id": "01a27d1f-4678-773a-83fd-7261830ed7d1",
+        "document_id": "01a27d1f-4678-7947-a611-2ed5dbfd61d3",
+        "data": "{\"title\":\"About\",\"slug\":\"about\",\"body\":{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"A page about \"},{\"type\":\"text\",\"text\":\"us\",\"marks\":[{\"type\":\"bold\"}]},{\"type\":\"text\",\"text\":\".\"}]}]}}",
+        "schema_version": 1,
+        "created_by": "user:owner",
+        "created_at": "2026-12-16T04:32:11.384Z",
+        "message": null,
+        "parent_version_id": null
+      },
+      {
+        "id": "01a27d1f-467b-7507-aaaf-00ed06bda3b2",
+        "document_id": "01a27d1f-467b-78dc-b0e5-a96d0af19f94",
+        "data": "{\"title\":\"Planting garlic\",\"slug\":\"planting-garlic\",\"excerpt\":\"Cloves go in before the ground freezes.\",\"body\":{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Garlic is easy.\"}]},{\"type\":\"heading\",\"content\":[{\"type\":\"text\",\"text\":\"When to plant\"}],\"attrs\":{\"level\":2}},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"In the fall.\"}]},{\"type\":\"bulletList\",\"content\":[{\"type\":\"listItem\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"One\"}]}]},{\"type\":\"listItem\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Two\"}]}]}]},{\"type\":\"blockquote\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Be patient.\"}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Read \"},{\"type\":\"text\",\"text\":\"about us\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"/about\"}}]},{\"type\":\"text\",\"text\":\" too.\"}]}]},\"cover\":\"01a27d1f-4672-7f34-82d5-12bb8a392ef8\",\"categories\":[\"01a27d1f-4673-73c5-840e-91f36e285215\"]}",
+        "schema_version": 1,
+        "created_by": "user:owner",
+        "created_at": "2026-12-16T04:32:11.387Z",
+        "message": null,
+        "parent_version_id": null
+      },
+      {
+        "id": "01a27d1f-467f-71ca-bf7d-4998db50893e",
+        "document_id": "01a27d1f-467b-78dc-b0e5-a96d0af19f94",
+        "data": "{\"title\":\"Planting garlic in the fall\",\"slug\":\"planting-garlic\",\"excerpt\":\"Cloves go in before the ground freezes.\",\"body\":{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Garlic is easy.\"}]},{\"type\":\"heading\",\"content\":[{\"type\":\"text\",\"text\":\"When to plant\"}],\"attrs\":{\"level\":2}},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"In the fall.\"}]},{\"type\":\"bulletList\",\"content\":[{\"type\":\"listItem\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"One\"}]}]},{\"type\":\"listItem\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Two\"}]}]}]},{\"type\":\"blockquote\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Be patient.\"}]}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Read \"},{\"type\":\"text\",\"text\":\"about us\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"/about\"}}]},{\"type\":\"text\",\"text\":\" too.\"}]}]},\"cover\":\"01a27d1f-4672-7f34-82d5-12bb8a392ef8\",\"categories\":[\"01a27d1f-4673-73c5-840e-91f36e285215\"]}",
+        "schema_version": 1,
+        "created_by": "user:owner",
+        "created_at": "2026-12-16T04:32:11.391Z",
+        "message": null,
+        "parent_version_id": "01a27d1f-467b-7507-aaaf-00ed06bda3b2"
+      },
+      {
+        "id": "01a27d1f-4681-7c67-aabb-cbe98921a24c",
+        "document_id": "01a27d1f-4681-79e9-ba24-4b52878bddf3",
+        "data": "{\"title\":\"Not ready yet\",\"slug\":\"not-ready\"}",
+        "schema_version": 1,
+        "created_by": "user:owner",
+        "created_at": "2026-12-16T04:32:11.393Z",
+        "message": null,
+        "parent_version_id": null
+      },
+      {
+        "id": "01a27d1f-4681-7715-9a86-12983198da85",
+        "document_id": "01a27d1f-4681-7e7b-8aa3-be1d07d0ddcf",
+        "data": "{\"title\":\"Old idea\",\"slug\":\"old\"}",
+        "schema_version": 1,
+        "created_by": "user:owner",
+        "created_at": "2026-12-16T04:32:11.393Z",
+        "message": null,
+        "parent_version_id": null
+      }
+    ]
+  }
+}
