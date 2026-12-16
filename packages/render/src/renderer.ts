@@ -266,6 +266,8 @@ const ctx = Object.freeze({
   query: (type, options) => call("query", { type, options }),
   get: (id) => call("get", { id }),
   bySlug: (type, slug) => call("bySlug", { type, slug }),
+  linked: (doc, field) =>
+    [doc.data[field] ?? []].flat().map((id) => ctx.get(id)).filter(Boolean),
   media: (id) => call("media", { id }),
   author: (id) => call("author", { id }),
   comments: (id) => call("comments", { id }),
@@ -858,7 +860,8 @@ export class Renderer {
       };
       switch (name) {
         case "query":
-          tags.add(`type:${a.type}`);
+          for (const type of this.broker.typesIn(String(a.type), a.options?.where))
+            tags.add(`type:${type}`);
           return this.broker
             .query(viewer, String(a.type), { ...(a.options ?? {}), locale, drafts: false })
             .map((d) => toData(draft(d)));

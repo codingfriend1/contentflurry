@@ -13,6 +13,7 @@ import type {
   FieldAccess,
   PathMatch,
   QueryOptions,
+  QueryWhere,
   TrashedItem,
   VersionInfo,
 } from "./types.ts";
@@ -175,35 +176,7 @@ export abstract class Reading extends Images {
 
   query(p: Principal, type: string, options: QueryOptions = {}): Doc[] {
     const def = this.typeDef(type);
-    const scope = options.drafts ? this.requireDrafts(p, type) : null;
-    if (!scope) this.require(p, "read", type, `read ${type}`);
-    const version = options.drafts
-      ? "COALESCE(d.draft_version_id, d.published_version_id)"
-      : "d.published_version_id";
-    const params: (string | number)[] = [type, options.locale ?? this.defaultLocale];
-    const clauses = [
-      "d.type = ?",
-      "d.locale = ?",
-      "d.deleted_at IS NULL",
-      `${version} IS NOT NULL`,
-    ];
-    if (scope) {
-      clauses.push(scope.sql);
-      params.push(...scope.params);
-    } else if (!this.seesMembersOnly(p, type)) clauses.push("d.audience = 'everyone'");
-    for (const [field, value] of Object.entries(options.where ?? {})) {
-      // One of them is enough, such as a post in this category and others.
-      if (Object.hasOwn(def.fields, field) && def.fields[field]?.kind === "reference") {
-        clauses.push(
-          "EXISTS (SELECT 1 FROM refs r WHERE r.to_id = ? AND r.from_version_id = v.id AND r.field_path = ?)",
-        );
-        params.push(String(value), field);
-      } else {
-        clauses.push(`${this.indexedColumn(def, type, field)} = ?`);
-        params.push(typeof value === "boolean" ? Number(value) : value);
-      }
-      if (!this.sees(p, type, field)) clauses.push("0");
-    }
+    const { version, clauses, params } = this.matching(p, type, options);
     let order = "d.created_at DESC";
     if (options.orderBy && this.sees(p, type, options.orderBy[0])) {
       const [field, dir] = options.orderBy;
@@ -228,6 +201,62 @@ export abstract class Reading extends Images {
       ...params,
     );
     return rows.map((r) => this.view(p, this.load(r.id, options.drafts ? "head" : "published")));
+  }
+
+  /** The items of a type that `p` can open and that have what `where` says, for a query with `d` and `v`. */
+  private matching(p: Principal, type: string, options: QueryOptions) {
+    const def = this.typeDef(type);
+    const scope = options.drafts ? this.requireDrafts(p, type) : null;
+    if (!scope) this.require(p, "read", type, `read ${type}`);
+    const version = options.drafts
+      ? "COALESCE(d.draft_version_id, d.published_version_id)"
+      : "d.published_version_id";
+    const params: (string | number)[] = [type, options.locale ?? this.defaultLocale];
+    const clauses = [
+      "d.type = ?",
+      "d.locale = ?",
+      "d.deleted_at IS NULL",
+      `${version} IS NOT NULL`,
+    ];
+    if (scope) {
+      clauses.push(scope.sql);
+      params.push(...scope.params);
+    } else if (!this.seesMembersOnly(p, type)) clauses.push("d.audience = 'everyone'");
+    for (const [name, value] of Object.entries(options.where ?? {})) {
+      const field = Object.hasOwn(def.fields, name) ? def.fields[name] : undefined;
+      if (field?.kind === "reference") {
+        // One of them is enough, such as a post in this category and others.
+        let to = "(?)";
+        if (typeof value === "object" && value) {
+          const linked = this.matching(p, field.to, { ...options, where: value });
+          to = `(SELECT d.id FROM documents d JOIN versions v ON v.id = ${linked.version} WHERE ${linked.clauses.join(" AND ")})`;
+          params.push(...linked.params);
+        } else params.push(String(value));
+        clauses.push(
+          `EXISTS (SELECT 1 FROM refs r WHERE r.to_id IN ${to} AND r.from_version_id = v.id AND r.field_path = ?)`,
+        );
+        params.push(name);
+      } else {
+        const column = this.indexedColumn(def, type, name);
+        if (typeof value === "object")
+          throw new ContentFlurryError("CF-QRY002", { field: name, type });
+        clauses.push(`${column} = ?`);
+        params.push(typeof value === "boolean" ? Number(value) : value);
+      }
+      if (!this.sees(p, type, name)) clauses.push("0");
+    }
+    return { version, clauses, params };
+  }
+
+  /** The types a query looks at: its own, and those it looks through. A page is drawn again when one changes. */
+  typesIn(type: string, where?: QueryWhere | null): string[] {
+    const through = Object.entries(where ?? {}).flatMap(([name, value]) => {
+      const field = this.types[type]?.fields[name];
+      return field?.kind === "reference" && typeof value === "object" && value
+        ? this.typesIn(field.to, value)
+        : [];
+    });
+    return [...new Set([type, ...through])];
   }
 
   /** Whose an item is: the author chosen on it, or else whoever made it. For a query with `d` and `v`. */

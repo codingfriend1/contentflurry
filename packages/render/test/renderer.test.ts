@@ -489,3 +489,33 @@ export default defineTheme({
     expect(missing.error).toContain("fresh/now.tsx");
   });
 });
+
+describe("linked items", () => {
+  it("are read by the name of the field, and the page is drawn again when one changes", async () => {
+    const theme = compileTheme({
+      "index.tsx": `import { defineTheme } from "@contentflurry/theme-sdk";
+export default defineTheme({
+  Document: ({ children }) => <html><body>{children}</body></html>,
+  layouts: {
+    home: ({ ctx }) => <p>{ctx.query("post", { where: { categories: { slug: "dinner" } } })
+      .map((p) => p.data.title + ":" + ctx.linked(p, "categories").map((c) => c.data.name) + ":" + ctx.linked(p, "author").length)}</p>,
+    notFound: () => <p>Nothing here</p>,
+  },
+});`,
+    });
+    const make = (type: string, data: Record<string, unknown>) =>
+      broker.createDraft(owner, type, data).id;
+    const dinner = make("category", { name: "Dinner", slug: "dinner" });
+    const soup = make("post", {
+      title: "Soup",
+      slug: "soup",
+      categories: [dinner, make("category", { name: "Soon", slug: "soon" })],
+    });
+    broker.publish(owner, soup);
+    const r = new Renderer({ broker, theme });
+    const home = async () => /<p>(.*)<\/p>/.exec((await r.render("/")).html ?? "")?.[1];
+    expect(await home()).toBe("");
+    broker.publish(owner, dinner);
+    expect(await home()).toBe("Soup:Dinner:0");
+  });
+});

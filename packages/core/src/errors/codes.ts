@@ -222,6 +222,11 @@ export const errorCodes = {
     message: "The field `{field}` on {type} can't be filtered or sorted because it isn't indexed.",
     fix: "Add `indexed: true` to the field in contentflurry.config.ts.",
   },
+  "CF-QRY002": {
+    message:
+      "The field `{field}` on {type} can't be looked through, because it doesn't link to other content.",
+    fix: "Give the value it should have instead.",
+  },
   "CF-MEM001": {
     message: "That code isn't right.",
     fix: "Check the latest email we sent you, and type the code again.",

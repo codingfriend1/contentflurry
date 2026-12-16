@@ -1,6 +1,6 @@
 import { Comments, headings, type LayoutProps, RichText, Slot } from "@contentflurry/theme-sdk";
 import { CardGrid, Meta } from "../components/Card.tsx";
-import { categoriesOf, categoryCounts, latestPosts, mainCategory } from "../components/data.ts";
+import { categoryCounts, latestPosts, mainCategory } from "../components/data.ts";
 import { NotFound } from "./Page.tsx";
 
 export function Article({ ctx, doc }: LayoutProps) {
@@ -12,12 +12,12 @@ export function Article({ ctx, doc }: LayoutProps) {
   const toc = headings(doc.data.body);
   const related = category
     ? posts
-        .filter((p) => p.id !== doc.id && categoriesOf(ctx, p).some((c) => c.id === category.id))
+        .filter(
+          (p) => p.id !== doc.id && ctx.linked(p, "categories").some((c) => c.id === category.id),
+        )
         .slice(0, 3)
     : [];
-  const tags = (Array.isArray(doc.data.tags) ? (doc.data.tags as string[]) : [])
-    .map((id) => ctx.get(id))
-    .filter((t) => t !== null);
+  const topics = [...ctx.linked(doc, "categories"), ...ctx.linked(doc, "tags")];
   return (
     <article class="article">
       <header class="wrap narrow article-head">
@@ -57,9 +57,9 @@ export function Article({ ctx, doc }: LayoutProps) {
       <div class="wrap narrow article-body">
         <RichText value={doc.data.body} />
       </div>
-      {tags.length || categoriesOf(ctx, doc).length ? (
+      {topics.length ? (
         <footer class="wrap narrow article-foot">
-          {[...categoriesOf(ctx, doc), ...tags].map((t) => (
+          {topics.map((t) => (
             <a key={t.id} class="chip" href={t.url ?? "#"}>
               {String(t.data.name)}
             </a>

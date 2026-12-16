@@ -44,8 +44,16 @@ export interface CommentsData {
   threads: (CommentData & { replies: CommentData[] })[];
 }
 
+/**
+ * What items have to have: a value in an indexed field, the id of an item they link to, or what that
+ * item has to have, such as `{ categories: { slug: "dinner" } }`.
+ */
+export interface QueryWhere {
+  [field: string]: string | number | boolean | QueryWhere;
+}
+
 export interface QueryOptions {
-  where?: Record<string, string | number | boolean>;
+  where?: QueryWhere;
   orderBy?: [string, "asc" | "desc"];
   limit?: number;
 }
@@ -61,6 +69,8 @@ export interface RenderContext {
   query(type: string, options?: QueryOptions): DocData[];
   get(id: string): DocData | null;
   bySlug(type: string, slug: string): DocData | null;
+  /** The items a field links to, such as `ctx.linked(doc, "categories")`, without those that aren't live. */
+  linked(doc: DocData, field: string): DocData[];
   /** An image from a media field, e.g. `ctx.media(doc.data.cover)`. */
   media(id: unknown): MediaData | null;
   /** Who a page is by, as they want to be shown, or null to say nothing. */

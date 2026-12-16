@@ -1,7 +1,11 @@
 {
   "id": "editorial",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "releases": [
+    {
+      "version": "2.1.1",
+      "changes": ["Simpler code for categories and tags. Nothing looks different."]
+    },
     {
       "version": "2.1.0",
       "changes": [

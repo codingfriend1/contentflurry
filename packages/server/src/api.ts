@@ -13,6 +13,7 @@ import {
   maxMediaBytes,
   type Principal,
   problemFor,
+  type QueryWhere,
   toPlainFields,
   toProblem,
 } from "@contentflurry/core";
@@ -141,8 +142,46 @@ export function siteApi(options: {
     updatedAt: d.updatedAt,
     fields: toPlainFields(broker.types[d.type], d.data),
   });
-  const one = (c: Context, d: Doc, drafts: boolean, status: 200 | 201 = 200) =>
-    c.json(item(d, drafts), status, { ETag: `"${d.versionId}"` });
+  const one = (c: Context, d: Doc, drafts: boolean, status: 200 | 201 = 200, more = {}) =>
+    c.json({ ...item(d, drafts), ...more }, status, { ETag: `"${d.versionId}"` });
+  /** With `?with=author,categories`, adds what those fields link to, as it's live now. */
+  const linkedWith = (c: Context<Env>, type: string) => {
+    const { key } = c.var;
+    const names = (c.req.query("with") ?? "").split(",").filter(Boolean);
+    const fields = names.map((name) => {
+      const field = broker.types[type]?.fields[name];
+      if (field?.kind !== "reference" || !broker.sees(key, type, name))
+        throw new ContentFlurryError("CF-API006", {
+          reason: `\`with\` takes fields that link to other content, and \`${name}\` isn't one`,
+        });
+      return { name, opens: types(key).includes(field.to) };
+    });
+    const live = new Map<string, object[]>();
+    const read = (id: string) => {
+      const known = live.get(id);
+      if (known) return known;
+      let found: object[] = [];
+      try {
+        found = [item(broker.get(key, id), false)];
+      } catch (err) {
+        // One that isn't live, or not for this key, is left out.
+        if (!isContentFlurryError(err)) throw err;
+      }
+      live.set(id, found);
+      return found;
+    };
+    return (d: Doc) =>
+      fields.length
+        ? {
+            linked: Object.fromEntries(
+              fields.map(({ name, opens }) => [
+                name,
+                opens ? [d.data[name] ?? []].flat().flatMap((id) => read(String(id))) : [],
+              ]),
+            ),
+          }
+        : {};
+  };
   const find = (c: Context<Env>, type: string, drafts: boolean): Doc => {
     const id = c.req.param("id") ?? "";
     const doc = broker.get(c.var.key, id, { draft: drafts });
@@ -222,13 +261,25 @@ export function siteApi(options: {
     const type = typeOf(c);
     const drafts = wantsDrafts(c);
     const limit = limitOf(c);
-    const where: Record<string, string | number | boolean> = {};
+    const linked = linkedWith(c, type);
+    const where: QueryWhere = {};
     for (const [name, value] of Object.entries(c.req.query())) {
-      const field = /^filter\[(\w+)\]$/.exec(name)?.[1];
+      // `filter[categories.slug]` is a field of what `categories` links to.
+      const [, field, inner] = /^filter\[(\w+)(?:\.(\w+))?\]$/.exec(name) ?? [];
       if (!field || value === undefined) continue;
-      const kind = broker.types[type]?.fields[field]?.kind;
-      where[field] =
+      const asked = broker.types[type]?.fields[field];
+      const to = asked?.kind === "reference" ? asked.to : "";
+      if (inner && !types(c.var.key).includes(to))
+        throw new ContentFlurryError("CF-API006", {
+          reason: `\`${field}\` doesn't link to content this key can read`,
+        });
+      const kind = (inner ? broker.types[to]?.fields[inner] : asked)?.kind;
+      const wanted =
         kind === "boolean" ? value === "true" : kind === "number" ? Number(value) : value;
+      const before = where[field];
+      where[field] = inner
+        ? { ...(typeof before === "object" ? before : {}), [inner]: wanted }
+        : wanted;
     }
     const locale = c.req.query("locale");
     // One more than asked for, to know whether there's another step.
@@ -241,7 +292,7 @@ export function siteApi(options: {
     });
     const items = found.slice(0, limit);
     return c.json({
-      items: items.map((d) => item(d, drafts)),
+      items: items.map((d) => ({ ...item(d, drafts), ...linked(d) })),
       next: found.length > limit ? (items.at(-1)?.id ?? null) : null,
     });
   });
@@ -249,7 +300,8 @@ export function siteApi(options: {
   api.get("/content/:type/:id", (c) => {
     const type = typeOf(c);
     const drafts = wantsDrafts(c);
-    return one(c, find(c, type, drafts), drafts);
+    const doc = find(c, type, drafts);
+    return one(c, doc, drafts, 200, linkedWith(c, type)(doc));
   });
 
   api.post("/content/:type", async (c) => {

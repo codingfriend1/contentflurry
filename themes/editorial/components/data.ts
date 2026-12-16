@@ -5,14 +5,9 @@ export function latestPosts(ctx: RenderContext, limit = 200): DocData[] {
   return ctx.query("post", { orderBy: ["publishedAt", "desc"], limit });
 }
 
-export function categoriesOf(ctx: RenderContext, post: DocData): DocData[] {
-  const ids = Array.isArray(post.data.categories) ? (post.data.categories as string[]) : [];
-  return ids.map((id) => ctx.get(id)).filter((c): c is DocData => c !== null);
-}
-
 /** The category to show on a post: the most specific one, skipping catch-alls used by every post. */
 export function mainCategory(ctx: RenderContext, post: DocData, counts: Counts): DocData | null {
-  const cats = categoriesOf(ctx, post).filter((c) => (counts.get(c.id) ?? 0) < counts.total);
+  const cats = ctx.linked(post, "categories").filter((c) => (counts.get(c.id) ?? 0) < counts.total);
   return cats.sort((a, b) => (counts.get(a.id) ?? 0) - (counts.get(b.id) ?? 0))[0] ?? null;
 }
 

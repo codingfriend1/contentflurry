@@ -142,6 +142,7 @@ export type {
   PluginState,
   PluginVersion,
   QueryOptions,
+  QueryWhere,
   ReviewedPerson,
   SavedRole,
   Schedule,
