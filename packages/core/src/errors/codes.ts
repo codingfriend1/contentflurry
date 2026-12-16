@@ -45,6 +45,10 @@ export const errorCodes = {
     message: "There's no plugin in {dir}.",
     fix: "Check the name, or make it with `contentflurry new plugin {name}`.",
   },
+  "CF-CLI007": {
+    message: "{dir} has files in it that aren't from an export, so nothing was changed.",
+    fix: "An export replaces everything in its folder. Choose a new or empty one, such as `--out ./dist`.",
+  },
   "CF-AUTH005": {
     message: "{name}'s data can't be erased yet: {reason}.",
     fix: "Sort that out, then erase again. Nothing was deleted.",

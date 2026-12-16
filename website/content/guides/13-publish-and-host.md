@@ -102,6 +102,8 @@ npx contentflurry export https://example.com
 
 This writes every published page as HTML, plus your theme's styles and fonts, images, the sitemap, the feeds, `llms.txt`, a `404.html`, a `_redirects` file with every old address, and a `_headers` file with the site's security headers. Drafts, the admin and anything server-only are left out, and themes hide their search box.
 
+It goes in the site's `dist` folder, or the one you give with `--out`. Each export replaces the last one. A folder with anything else in it is left alone, and you're asked to choose another.
+
 Upload `dist` to any static host. On **Cloudflare Pages**, for example:
 
 ```bash
