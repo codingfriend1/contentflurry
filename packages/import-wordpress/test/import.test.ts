@@ -140,7 +140,145 @@ beforeEach(() => {
   });
 });
 
+/** The same site, with people and comments. */
+function withComments(
+  comments: Record<string, unknown>[],
+  users: unknown[] | null = [
+    { id: 7, name: "Ruth &amp; Co", slug: "admin", description: "Writes." },
+  ],
+) {
+  const { fetcher } = fakeWordPress();
+  const talk: Fetcher = async (raw, options) => {
+    const { pathname } = new URL(raw);
+    const res = await fetcher(raw, options);
+    const answer = (value: unknown) => ({
+      ...res,
+      status: 200,
+      bytes: new TextEncoder().encode(JSON.stringify(value)),
+    });
+    if (pathname.endsWith("/users")) return users ? answer(users) : { ...res, status: 401 };
+    if (pathname.endsWith("/comments")) return answer(comments);
+    if (pathname.endsWith("/posts"))
+      return answer(
+        (JSON.parse(new TextDecoder().decode(res.bytes)) as { id: number }[]).map((post) => ({
+          ...post,
+          author: 7,
+          comment_status: post.id === 11 ? "closed" : "open",
+        })),
+      );
+    return res;
+  };
+  return talk;
+}
+const said = (id: number, more: Record<string, unknown> = {}) => ({
+  id,
+  post: 10,
+  parent: 0,
+  author: 0,
+  author_name: "Ann",
+  author_url: "https://ann.example",
+  author_avatar_urls: { 96: "https://avatars.example/abc" },
+  date: "2024-03-05T09:00:00",
+  content: { rendered: `<p>Comment ${id}</p>` },
+  type: "comment",
+  status: "approved",
+  ...more,
+});
+
 describe("WordPress import", () => {
+  it("brings authors, under the name the old site shows and not their username", async () => {
+    const report = await importWordPress(broker, owner, site, {
+      fetcher: withComments([]),
+      publish: true,
+    });
+    expect(report.counts.authors.created).toBe(1);
+    const post = broker.bySlug(owner, "post", "on-grace");
+    const person = broker.get(owner, String(post?.data.author));
+    expect(person.data).toEqual({ name: "Ruth & Co", bio: "Writes." });
+    expect(broker.byline(owner, String(post?.id))).toBe("Ruth & Co");
+    const hidden = new Broker({
+      db: openDatabase(":memory:"),
+      mediaDir: mkdtempSync(join(tmpdir(), "cf-import-")),
+    });
+    const quiet = await importWordPress(hidden, owner, site, { fetcher: withComments([], null) });
+    expect(quiet.notes.join(" ")).toContain("doesn't say who wrote its posts");
+  });
+
+  it("brings comments as they showed there, and nothing else about who wrote them", async () => {
+    const comments = [
+      said(1, {
+        content: {
+          rendered:
+            '<p>One<br />\ntwo <a href="https://spam.example" onclick="x()">here</a></p>\n<p>Three <img class="emoji" alt="🙂" src="https://s.w.org/x.svg"><script>bad()</script></p>',
+        },
+      }),
+      said(2, { parent: 1, author: 7, author_name: "Ruth" }),
+      said(3, { parent: 2, author_name: "ben@example.com" }),
+      said(4, { type: "pingback", author_name: "Other site" }),
+      said(5, { post: 999 }),
+      said(6, { status: "hold" }),
+      said(7, { author: 55, author_name: "A subscriber" }),
+    ];
+    const report = await importWordPress(broker, owner, site, {
+      fetcher: withComments(comments),
+      publish: true,
+    });
+    expect(report.counts.comments.created).toBe(4);
+    expect(report.notes.join(" ")).toContain("Turn comments on");
+    const id = String(broker.bySlug(owner, "post", "on-grace")?.id);
+    expect(broker.comments.forPage(id)).toBeNull();
+
+    broker.saveMail(owner, "secret", {
+      host: "smtp.example.com",
+      port: 465,
+      password: "pw",
+      fromAddress: "site@example.com",
+      topics: [],
+    });
+    broker.members.saveSettings(owner, { join: "anyone", helpAddress: "", waitDays: 3 });
+    broker.comments.saveSettings(owner, { types: ["post"], approve: "first" });
+    const shown = broker.comments.forPage(id);
+    expect(shown?.threads).toMatchObject([
+      {
+        name: "Ann",
+        text: "One\ntwo here\n\nThree 🙂",
+        at: "2024-03-05T15:00:00.000Z",
+        role: null,
+        replies: [
+          { name: "Ruth", role: "author" },
+          { name: "", role: null },
+        ],
+      },
+      { name: "A subscriber", role: null },
+    ]);
+    for (const kept of ["ann.example", "avatars", "ben@", "spam.example"])
+      expect(JSON.stringify(shown)).not.toContain(kept);
+    expect(broker.comments.isClosed(id)).toBe(false);
+    const closed = String(broker.bySlug(owner, "post", "on-peace")?.id);
+    expect(broker.comments.isClosed(closed)).toBe(true);
+
+    // Again: one that was removed here stays removed, and a new answer finds its place.
+    const gone = shown?.threads[1]?.id ?? "";
+    broker.comments.remove(owner, gone);
+    broker.comments.setClosed(owner, closed, false);
+    const again = await importWordPress(broker, owner, site, {
+      fetcher: withComments([...comments, said(8, { parent: 3 })]),
+      publish: true,
+    });
+    expect(again.counts.comments).toEqual({ created: 1, alreadyImported: 4, failed: 0 });
+    expect(broker.comments.forPage(id)?.threads).toHaveLength(1);
+    expect(broker.comments.forPage(id)?.threads[0]?.replies).toHaveLength(3);
+    expect(broker.comments.isClosed(closed)).toBe(false);
+  });
+
+  it("leaves comments there when asked", async () => {
+    const report = await importWordPress(broker, owner, site, {
+      fetcher: withComments([said(1)]),
+      comments: false,
+    });
+    expect(report.counts.comments.created).toBe(0);
+  });
+
   it("copies posts, pages, terms, images and the site title, and publishes them", async () => {
     const { fetcher } = fakeWordPress();
     const report = await importWordPress(broker, owner, "old.example/", { fetcher, publish: true });

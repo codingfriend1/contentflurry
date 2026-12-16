@@ -22,7 +22,7 @@ Work went in slices through the milestones (D-016), so most are partly done. Eac
 | M5 Plugins | Mostly | Sandbox, approval, own types, fragments, form routes, six built-in plugins with updates, one for each way to build, reacting to events and to each other, schedules, warnings before publishing, contacting outside services | — |
 | M6 Themes and design | Mostly | Two finished themes, theme settings with live preview, menus, themes from npm, places for plugins the owner fills, plugins' pieces in the text of a page, a theme's own blocks | Overrides, theme checks |
 | M7 AI and integrations | Mostly | Claude's tools, proposals, limits, review list, keys, webhooks, email, an address for other agents, image tools | Signing in for agents that can't use a key |
-| M8 Migration and launch | Partly | WordPress import, backups, static export, installer, npm packages, guides | Docker, WXR |
+| M8 Migration and launch | Partly | WordPress import with authors and comments, backups, static export, installer, npm packages, guides | Docker, WXR |
 | M9 Trust and control | Done | D-053 to D-061 | — |
 | M10 Privacy by default | Done | D-062 to D-066 | — |
 

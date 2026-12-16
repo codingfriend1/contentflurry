@@ -7,7 +7,7 @@ Commands:
   doctor   Check Node.js, your config, environment and data folder (add --production to check as a live site)
   dev      Run the site on this computer (add --open to open its admin in your browser)
   start    Run the site in production (listens on CONTENTFLURRY_HOST and PORT, no sign-in link printed)
-  import   Copy a WordPress site in: contentflurry import <address> [site-folder] [--drafts]
+  import   Copy a WordPress site in: contentflurry import <address> [site-folder] [--drafts] [--no-comments]
   export   Write the site as plain files for a static host: contentflurry export <public-address> [site-folder] [--out dist]
   deploy   Answer a few questions and get the settings and steps to put your site online
   recover  Put a lost site back from your backup storage, with your recovery key
@@ -82,7 +82,7 @@ Guide: https://contentflurry.com/guides/build-a-plugin`,
   importNeedsUrl:
     "Give the address of the WordPress site, e.g. `contentflurry import https://example.com`.",
   importDone:
-    "Imported {posts} posts, {pages} pages, {categories} categories, {tags} tags and {images} images. {published} items published, {redirects} old addresses redirected.",
+    "Imported {posts} posts, {pages} pages, {categories} categories, {tags} tags, {authors} authors, {images} images and {comments} comments. {published} items published, {redirects} old addresses redirected.",
   importNote: "  - {note}",
   exportNeedsUrl:
     "Give the address the site will live at, e.g. `contentflurry export https://example.com`. It's used for links in the sitemap, feed and page tags.",

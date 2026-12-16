@@ -246,6 +246,7 @@ export async function main(
           url,
           {
             publish: !argv.includes("--drafts"),
+            comments: !argv.includes("--no-comments"),
             log,
             progress: out,
           },
@@ -257,6 +258,8 @@ export async function main(
             pages: n("pages"),
             categories: n("categories"),
             tags: n("tags"),
+            authors: n("authors"),
+            comments: n("comments"),
             images: n("images"),
             published: report.published,
             redirects: report.redirects,

@@ -5,6 +5,7 @@ import {
   type Data,
   fromZoned,
   htmlToText,
+  type ImportedComment,
   isContentFlurryError,
   isTimeZone,
   type Logger,
@@ -20,6 +21,8 @@ import { type MenuItem, parseMainMenu } from "./menu.ts";
 export interface ImportOptions {
   /** Publish what is published on the old site. Without it everything arrives as drafts. */
   publish?: boolean;
+  /** Bring the comments along: the name each person gave, what they wrote and when. Default true. */
+  comments?: boolean;
   fetcher?: Fetcher;
   log?: Logger;
   /** Called with short progress messages, e.g. for a terminal. */
@@ -34,7 +37,10 @@ export interface ImportCount {
 
 export interface ImportReport {
   site: { title: string; tagline: string; url: string };
-  counts: Record<"posts" | "pages" | "categories" | "tags" | "images", ImportCount>;
+  counts: Record<
+    "posts" | "pages" | "categories" | "tags" | "authors" | "images" | "comments",
+    ImportCount
+  >;
   published: number;
   redirects: number;
   /** Plain-language notes for the owner, most important first. */
@@ -57,6 +63,28 @@ interface WpItem {
   categories?: number[];
   tags?: number[];
   parent?: number;
+  author?: number;
+  comment_status?: string;
+}
+
+interface WpUser {
+  id: number;
+  name?: string;
+  description?: string;
+}
+
+/** WordPress also gives away a website and profile pictures made from email addresses. Those stay there. */
+interface WpComment {
+  id: number;
+  post: number;
+  parent?: number;
+  author?: number;
+  author_name?: string;
+  date?: string;
+  date_gmt?: string;
+  content?: { rendered: string };
+  type?: string;
+  status?: string;
 }
 
 interface WpMedia {
@@ -105,7 +133,15 @@ export async function importWordPress(
   const count = (): ImportCount => ({ created: 0, alreadyImported: 0, failed: 0 });
   const report: ImportReport = {
     site: { title: "", tagline: "", url: root },
-    counts: { posts: count(), pages: count(), categories: count(), tags: count(), images: count() },
+    counts: {
+      posts: count(),
+      pages: count(),
+      categories: count(),
+      tags: count(),
+      authors: count(),
+      images: count(),
+      comments: count(),
+    },
     published: 0,
     redirects: 0,
     notes: [],
@@ -137,6 +173,16 @@ export async function importWordPress(
     return all;
   };
 
+  /** For what many sites keep to themselves: nothing instead of stopping the import. */
+  const listIfOpen = async <T>(endpoint: string): Promise<T[] | null> => {
+    try {
+      return await list<T>(endpoint);
+    } catch (err) {
+      if (isContentFlurryError(err) && err.code === "CF-IMP002") return null;
+      throw err;
+    }
+  };
+
   say("Reading the site…");
   const info = (
     await json<{
@@ -164,6 +210,7 @@ export async function importWordPress(
     await list<WpItem>("posts"),
     await list<WpMedia>("media"),
   ];
+  const users = await listIfOpen<WpUser>("users");
   say(`Found ${posts.length} posts, ${pages.length} pages and ${media.length} images.`);
 
   const done = broker.imported(p, source);
@@ -388,6 +435,50 @@ export async function importWordPress(
   const created: { id: string; type: string; key: string }[] = [];
   const idOf = (prefix: string, wpId: number | undefined) =>
     wpId ? done.get(`${prefix}:${wpId}`) : undefined;
+
+  // ---- Authors: the names the old site shows. Their usernames and accounts stay there.
+  const authorType = broker.types.post?.fields.author;
+  const takesAuthors = authorType?.kind === "reference" && authorType.to === "person";
+  const writers = new Set(posts.map((post) => post.author).filter(Boolean));
+  if (takesAuthors) {
+    const here = broker.query(p, "person", { drafts: true });
+    for (const user of (users ?? []).filter((u) => writers.has(u.id))) {
+      const key = `user:${user.id}`;
+      const name = htmlToText(user.name ?? "");
+      if (!name) continue;
+      if (done.has(key)) {
+        report.counts.authors.alreadyImported++;
+        continue;
+      }
+      const same = here.find((person) => person.data.name === name);
+      if (same) {
+        remember(key, same.id);
+        report.counts.authors.alreadyImported++;
+        continue;
+      }
+      try {
+        const bio = htmlToText(user.description ?? "");
+        const person = broker.createDraft(
+          p,
+          "person",
+          { name, ...(bio ? { bio } : {}) },
+          { message: `Imported from ${root}` },
+        );
+        remember(key, person.id);
+        created.push({ id: person.id, type: "person", key });
+        report.counts.authors.created++;
+      } catch (err) {
+        report.counts.authors.failed++;
+        notes.add(
+          `The author “${name}” couldn't be imported: ${isContentFlurryError(err) ? err.message : String(err)}`,
+        );
+      }
+    }
+    if (writers.size && !users?.length)
+      notes.add(
+        "The old site doesn't say who wrote its posts, so they have no author. Add people under Content → Authors, then choose one on each post.",
+      );
+  }
   say("Creating posts and pages…");
   for (const { type, item, key, slug } of plan) {
     const bucket =
@@ -420,6 +511,8 @@ export async function importWordPress(
         // `date` is what the old site shows. Some sites have a wrong `date_gmt` from an earlier move.
         if (item.date && oldZone) data.publishedAt = fromZoned(item.date, oldZone).toISOString();
         else if (item.date_gmt) data.publishedAt = `${item.date_gmt}Z`;
+        const by = takesAuthors ? idOf("user", item.author) : undefined;
+        if (by) data.author = by;
         const cats = (item.categories ?? []).map((id) => idOf("category", id)).filter(Boolean);
         const tagIds = (item.tags ?? []).map((id) => idOf("tag", id)).filter(Boolean);
         if (cats.length) data.categories = cats;
@@ -486,6 +579,73 @@ export async function importWordPress(
     }
   }
 
+  if (options.comments !== false) {
+    say("Copying comments…");
+    await importComments();
+  }
+  async function importComments() {
+    if (p.kind !== "user" || !can(p, "content:publish:*")) {
+      notes.add(
+        "Comments weren't copied. Someone who can publish everything on this site can run the import again to add them.",
+      );
+      return;
+    }
+    const found = await listIfOpen<WpComment>("comments");
+    if (!found) {
+      notes.add("The old site doesn't share its comments, so they weren't copied.");
+      return;
+    }
+    const names = new Set(users?.map((u) => u.id));
+    const writerOf = new Map([...posts, ...pages].map((item) => [item.id, item.author]));
+    const rows: ImportedComment[] = [];
+    // Pingbacks and trackbacks are other sites announcing a link, not people talking.
+    for (const c of found.filter((c) => (c.type ?? "comment") === "comment")) {
+      const on = idOf("post", c.post) ?? idOf("page", c.post);
+      if (!on || (c.status && c.status !== "approved")) continue;
+      const key = `comment:${c.id}`;
+      // Those already here go along too, so a new answer finds the comment it belongs to.
+      if (done.has(key)) report.counts.comments.alreadyImported++;
+      const at =
+        c.date && oldZone
+          ? fromZoned(c.date, oldZone).toISOString()
+          : c.date_gmt
+            ? new Date(`${c.date_gmt}Z`).toISOString()
+            : new Date().toISOString();
+      rows.push({
+        key,
+        on,
+        to: c.parent ? `comment:${c.parent}` : null,
+        name: htmlToText(c.author_name ?? ""),
+        text: commentText(c.content?.rendered ?? ""),
+        at,
+        // Readers can have an account there too, so only people who have written for the site count.
+        role: !c.author
+          ? null
+          : c.author === writerOf.get(c.post)
+            ? "author"
+            : names.has(c.author)
+              ? "team"
+              : null,
+      });
+    }
+    const fresh = new Set(created.map((d) => d.key));
+    const closed = [
+      ...posts.map((item) => ({ item, key: `post:${item.id}` })),
+      ...pages.map((item) => ({ item, key: `page:${item.id}` })),
+    ]
+      .filter(({ item, key }) => item.comment_status === "closed" && fresh.has(key))
+      .map(({ key }) => done.get(key) as string);
+    report.counts.comments.created = broker.comments.bringIn(p, source, rows, closed);
+    if (found.length >= maxPages * 100)
+      notes.add(
+        `The old site has a great many comments. The newest ${(maxPages * 100).toLocaleString("en")} were copied.`,
+      );
+    if (report.counts.comments.created && !broker.comments.settings())
+      notes.add(
+        "The comments are here but don't show yet. Turn comments on under Content → Comments.",
+      );
+  }
+
   // ---- The main menu, from the home page. Imported once; after that it's the owner's to edit.
   if (!done.has("menu:main")) {
     try {
@@ -539,7 +699,7 @@ export async function importWordPress(
       "Everything arrived as drafts. Publish them from the admin when you're happy with them.",
     );
   }
-  notes.add("Comments, widgets, plugins and user accounts aren't imported.");
+  notes.add("Widgets, plugins and user accounts aren't imported.");
   report.notes = [...notes].slice(0, 100);
   options.log?.info("WordPress import finished", {
     source,
@@ -547,6 +707,21 @@ export async function importWordPress(
     redirects: report.redirects,
   });
   return report;
+}
+
+/** A comment's HTML as plain text, with its lines and paragraphs. Emoji come as pictures there. */
+export function commentText(source: string): string {
+  return htmlToText(
+    source
+      .replace(/<img\b[^<>]*>/gi, (tag) =>
+        /\bemoji\b/.test(tag) ? (/\balt="([^"]*)"/.exec(tag)?.[1] ?? "") : "",
+      )
+      .replace(/<br\b[^<>]*>/gi, "\uE000")
+      .replace(/<\/(?:p|div|li|blockquote|pre|h[1-6])>/gi, "\uE001"),
+  )
+    .replace(/ ?\uE000 ?/g, "\n")
+    .replace(/ ?\uE001 ?/g, "\n\n")
+    .trim();
 }
 
 /** What comes before the last part in every one of these addresses, or null when they differ. */

@@ -51,6 +51,10 @@ Open the page, choose **Publish**, then **Stop new comments**. The ones already 
 
 To turn comments off everywhere, use **Content → Comments → Settings**. They disappear from your site and are kept, so you can turn them on again.
 
+## From WordPress
+
+The [importer](/guides/import-from-wordpress#comments) brings your old comments along, with the names people gave and nothing else about them.
+
 ## What's kept
 
 - What they wrote, the name they typed, when, and which member wrote it. Never an internet address, a website or a picture from elsewhere.
@@ -62,4 +66,4 @@ Restoring a [backup](/guides/backups) leaves comments as they are now, so one th
 
 ## Not built yet
 
-Email when someone answers you, and bringing in the comments of a WordPress site.
+Email when someone answers you.
