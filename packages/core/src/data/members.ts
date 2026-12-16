@@ -6,8 +6,8 @@ import {
   randomUUID,
   timingSafeEqual,
 } from "node:crypto";
+import type { Action } from "../access/action.ts";
 import type { Principal } from "../access/principal.ts";
-import type { Verb } from "../access/role.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import { atMost, empty, not, over, under } from "../query/compare.ts";
 import { plus } from "../query/query.ts";
@@ -148,9 +148,9 @@ type Purpose = "signin" | "confirm" | "address";
 export interface BrokerHost {
   db: Database;
   now(): string;
-  tx(fn: () => void): void;
-  require(p: Principal, verb: Verb, on: string, action: string): void;
-  confirmed(p: Principal, action: string): void;
+  allow(p: Principal, action: Action): void;
+  change<T>(run: () => T): T;
+  tx<T>(fn: () => T): T;
   audit(p: Principal, action: string, target: string, summary: string): void;
 }
 
@@ -272,7 +272,7 @@ export class Members {
   /** Turn members on, or change how they work. Codes and notices go by email, so email has to be on. */
   saveSettings(p: Principal, input: MemberSettings): void {
     this.manage(p, "set up members", true);
-    this.host.require(p, "manage", "settings", "set up members");
+    this.host.allow(p, { can: "manage", on: "settings", to: "set up members" });
     const helpAddress = input.helpAddress.trim();
     if (!this.host.mailIsOn())
       throw refused("email has to be set up first, because codes are sent by email");
@@ -281,7 +281,7 @@ export class Members {
     if (!(helpWaitChoices as readonly number[]).includes(input.waitDays))
       throw refused("choose one of the waiting times listed");
     const before = this.settings();
-    this.host.tx(() => {
+    this.host.change(() => {
       this.db.memberSettings.save({
         joinBy: input.join,
         helpAddress,
@@ -300,8 +300,8 @@ export class Members {
   /** Nobody can sign in while members are off. Accounts stay, so turning it on again brings them back. */
   turnOff(p: Principal): void {
     this.manage(p, "turn members off");
-    this.host.require(p, "manage", "settings", "turn members off");
-    this.host.tx(() => {
+    this.host.allow(p, { can: "manage", on: "settings", to: "turn members off" });
+    this.host.change(() => {
       this.db.memberSettings.remove();
       this.db.memberSessions.every().remove();
       this.db.memberCodes.every().remove();
@@ -678,7 +678,7 @@ export class Members {
     const email = this.address(address);
     if (this.byEmail(email)) throw refused("there's already a member with that address");
     const id = randomUUID();
-    this.host.tx(() => {
+    this.host.change(() => {
       this.db.members.add({ id, email, codes: true, addedAt: this.host.now() });
       this.tell(email, "added");
       this.host.audit(p, "member.add", memberPrefix + id, "Added a member");
@@ -719,7 +719,7 @@ export class Members {
         "the waiting time isn't over yet. It gives the member time to stop a request that isn't theirs",
       );
     if (member.bannedAt) throw refused("this member is banned. Lift the ban first");
-    this.host.tx(() => {
+    this.host.change(() => {
       this.db.members.find({ id }).set({ codes: true });
       this.db.memberHelp.find({ memberId: id }).remove();
       this.db.memberSessions.find({ memberId: id }).remove();
@@ -737,7 +737,7 @@ export class Members {
     this.manage(p, "refuse a request for help");
     const member = this.byId(id);
     if (!member.help) return;
-    this.host.tx(() => {
+    this.host.change(() => {
       this.db.memberHelp.find({ memberId: id }).remove();
       this.tell(member.email, "helpRefused");
       this.host.audit(
@@ -753,7 +753,7 @@ export class Members {
   removePasskeys(p: Principal, id: string, passkeyId?: string): void {
     this.manage(p, "remove a member's passkeys", true);
     const member = this.byId(id);
-    this.host.tx(() => {
+    this.host.change(() => {
       this.db.memberPasskeys
         .find({ memberId: id, ...(passkeyId ? { id: passkeyId } : {}) })
         .remove();
@@ -771,7 +771,7 @@ export class Members {
   signOutMember(p: Principal, id: string): void {
     this.manage(p, "sign a member out");
     const member = this.byId(id);
-    this.host.tx(() => {
+    this.host.change(() => {
       this.db.memberSessions.find({ memberId: id }).remove();
       this.tell(member.email, "signedOutByStaff");
       this.host.audit(p, "member.signOut", memberPrefix + id, "Signed a member out everywhere");
@@ -782,7 +782,7 @@ export class Members {
     this.manage(p, banned ? "ban a member" : "lift a member's ban", true);
     const member = this.byId(id);
     if (Boolean(member.bannedAt) === banned) return;
-    this.host.tx(() => {
+    this.host.change(() => {
       this.db.members.find({ id }).set({ bannedAt: banned ? this.host.now() : null });
       this.db.memberSessions.find({ memberId: id }).remove();
       this.db.memberCodes.find({ email: member.email }).remove();
@@ -801,7 +801,7 @@ export class Members {
   remove(p: Principal, id: string): void {
     this.manage(p, "delete a member's account", true);
     const member = this.byId(id);
-    this.host.tx(() => {
+    this.host.change(() => {
       this.forget(id);
       this.tell(member.email, "deletedByStaff");
       this.host.audit(p, "member.delete", memberPrefix + id, "Deleted a member's account");
@@ -852,14 +852,7 @@ export class Members {
 
   /** People only: no tool, plugin or Claude can see or change who the members are. */
   private manage(p: Principal, action: string, confirm = false): void {
-    this.host.require(p, "manage", "members", action);
-    if (p.kind !== "user")
-      throw new ContentFlurryError("CF-AUTH001", {
-        principal: p.name,
-        action,
-        permission: "a person's account",
-      });
-    if (confirm) this.host.confirmed(p, action);
+    this.host.allow(p, { can: "manage", on: "members", to: action, person: true, confirm });
   }
 
   private mustBeOn(): MemberSettings {

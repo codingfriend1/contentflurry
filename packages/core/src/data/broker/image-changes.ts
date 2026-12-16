@@ -76,7 +76,7 @@ export abstract class ImageChanges extends Documents {
 
   /** Store an image. The same bytes added twice give the same media item. */
   addMedia(p: Principal, input: NewMedia): Media {
-    this.require(p, "write", "images", "add images");
+    this.allow(p, { can: "write", on: "images", to: "add images" });
     const filename = safeFilename(input.filename);
     if (input.bytes.byteLength > maxMediaBytes) {
       throw new ContentFlurryError("CF-MED002", {
@@ -102,7 +102,7 @@ export abstract class ImageChanges extends Documents {
     const dir = join(this.mediaDir, id);
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, name), bytes, { flag: "wx" });
-    this.tx(() => {
+    this.change(() => {
       this.db.media.add({
         id,
         filename: name,
@@ -130,14 +130,8 @@ export abstract class ImageChanges extends Documents {
    */
   swapMedia(p: Principal, id: string, to: string | null): ImageSwap {
     const action = to ? "replace an image everywhere" : "remove an image everywhere";
-    this.require(p, "write", "images", action);
     // Like deleting, this reaches many pages at once, so an agent proposes it to a person instead.
-    if (p.kind !== "user")
-      throw new ContentFlurryError("CF-AUTH001", {
-        principal: p.name,
-        action,
-        permission: "a person's own sign-in",
-      });
+    this.allow(p, { can: "write", on: "images", to: action, person: true });
     const from = this.mediaById(id);
     const next = to ? this.mediaById(to) : null;
     if (next && (next.id === from.id || next.deletedAt)) throw new ContentFlurryError("CF-MED004");
@@ -194,7 +188,7 @@ export abstract class ImageChanges extends Documents {
       this.db
         .prepare("UPDATE redirects SET to_path = ? WHERE to_path LIKE ?")
         .run(next.url, `/media/${from.id}/%`);
-    this.tx(() =>
+    this.change(() =>
       this.audit(
         p,
         next ? "media.replace" : "media.remove",
@@ -253,7 +247,7 @@ export abstract class ImageChanges extends Documents {
     const m = this.mediaToDelete(p, id, "delete this image", false);
     const uses = this.itemsShowing(id).length;
     if (uses) throw new ContentFlurryError("CF-MED003", { filename: m.filename, count: uses });
-    this.tx(() => {
+    this.change(() => {
       this.db.media.find({ id }).set({ deletedAt: this.now() });
       this.audit(p, "media.trash", id, `Moved the image ${m.filename} to the trash`);
     });
@@ -275,7 +269,7 @@ export abstract class ImageChanges extends Documents {
   }
 
   private takeOutOfTrash(p: Principal, id: string): void {
-    this.tx(() => {
+    this.change(() => {
       this.db.media.find({ id }).set({ deletedAt: null });
       this.audit(p, "media.untrash", id, "Took an image out of the trash");
     });
@@ -286,7 +280,7 @@ export abstract class ImageChanges extends Documents {
   purgeMedia(p: Principal, ids: readonly string[]): void {
     const images = ids.map((id) => this.mediaToDelete(p, id, "delete this image forever", true));
     if (!images.length) return;
-    this.confirmed(p, "delete this forever");
+    this.allow(p, { can: "anyone", to: "delete this forever", confirm: true });
     for (const m of images) {
       const uses = this.itemsShowing(m.id).length;
       if (uses) throw new ContentFlurryError("CF-MED003", { filename: m.filename, count: uses });
@@ -295,7 +289,7 @@ export abstract class ImageChanges extends Documents {
   }
 
   private purgeImages(p: Principal, images: readonly Media[]): void {
-    this.tx(() => {
+    this.change(() => {
       for (const m of images) {
         this.db.media.find({ id: m.id }).remove();
         // So a second import from the old site fetches it again instead of looking for this one.
@@ -322,7 +316,7 @@ export abstract class ImageChanges extends Documents {
 
   /** Images whose resized copies haven't been tried yet, oldest first. */
   mediaWithoutSizes(p: Principal, limit = 50): Media[] {
-    this.require(p, "write", "images", "make resized copies of images");
+    this.allow(p, { can: "write", on: "images", to: "make resized copies of images" });
     const rows = this.db.media.find({ variants: empty }).oldest("createdAt").limit(limit).all();
     return rows.map((r) => this.mediaById(r.id));
   }
@@ -336,7 +330,7 @@ export abstract class ImageChanges extends Documents {
     id: string,
     input: { width: number; height: number; sizes: { width: number; bytes: Uint8Array }[] },
   ): Media {
-    this.require(p, "write", "images", "make resized copies of images");
+    this.allow(p, { can: "write", on: "images", to: "make resized copies of images" });
     const m = this.mediaById(id);
     if (!this.mediaDir) throw new Error("This site has no media folder configured.");
     const widths: number[] = [];

@@ -1,4 +1,5 @@
 import { builtInTypes, startingData, type TypeDef } from "@contentflurry/schema";
+import type { Action } from "../../access/action.ts";
 import { confirmMinutes, type Principal } from "../../access/principal.ts";
 import {
   about,
@@ -106,17 +107,6 @@ export abstract class Access extends Store {
   }
 
   // ---------- webhooks ----------
-
-  /** People only, even for an agent someone gave everything: webhooks and email send out news of the site. */
-  protected runsSite(p: Principal, action: string): void {
-    this.require(p, "manage", "settings", action);
-    if (p.kind !== "user")
-      throw new ContentFlurryError("CF-AUTH001", {
-        principal: p.name,
-        action,
-        permission: "a person's account",
-      });
-  }
 
   /** Whether whoever set a webhook up can still manage the site. Like a key, it doesn't outlast them. */
   protected makerManages(id: string): boolean {
@@ -568,11 +558,27 @@ export abstract class Access extends Store {
   /** `draftScope`, refusing someone who may see none. */
   protected requireDrafts(p: Principal, type: string): { sql: string; params: string[] } {
     const scope = this.draftScope(p, type);
-    if (!scope) this.require(p, "see", type, `see ${type} drafts`);
+    if (!scope) this.allow(p, { can: "see", on: type, to: `see ${type} drafts` });
     return scope ?? { sql: "1 = 0", params: [] };
   }
 
-  protected require(p: Principal, verb: Verb, on: string, action: string, doc?: Origin): void {
+  /**
+   * Refuse unless `p` may do this (see `Action`). It's checked here, behind every page, route and
+   * tool, so none of them can forget it. A sensitive action may also ask for a passkey.
+   */
+  protected allow(p: Principal, action: Action): void {
+    if (action.can !== "anyone") this.opened(p, action);
+    if (action.person && p.kind !== "user")
+      throw new ContentFlurryError("CF-AUTH001", {
+        principal: p.name,
+        action: action.to,
+        permission: "a person's account",
+      });
+    if (action.confirm) this.confirmed(p, action.to);
+  }
+
+  private opened(p: Principal, asked: Exclude<Action, { can: "anyone" }>): void {
+    const { can: verb, on, to: action, item: doc } = asked;
     const sensitive = this.isSensitive(verb, on);
     if (!this.holds(p, verb, on, doc)) {
       this.recordSecurity({
@@ -609,18 +615,7 @@ export abstract class Access extends Store {
     if (sensitive) this.confirmed(p, action);
   }
 
-  /**
-   * For changes to who has access, what code runs, or that can't be taken back: allowed, and the
-   * person proved who they are in the last few minutes. It's checked here, with the permission, so
-   * no page or route can forget it. Taking access away from a session or a plugin doesn't ask, so
-   * stopping trouble is never slower.
-   */
-  protected requireConfirmed(p: Principal, verb: Verb, on: string, action: string): void {
-    this.require(p, verb, on, action);
-    this.confirmed(p, action);
-  }
-
-  protected confirmed(p: Principal, action: string): void {
+  private confirmed(p: Principal, action: string): void {
     if (this.confirmChanges && p.confirmed === false)
       throw new ContentFlurryError("CF-AUTH008", { action });
   }
@@ -639,7 +634,7 @@ export abstract class Access extends Store {
    * turn that off.
    */
   sensitiveActions(p: Principal): { verb: Verb; on: string; asks: boolean }[] {
-    this.require(p, "manage", "people", "see which actions ask for a passkey");
+    this.allow(p, { can: "manage", on: "people", to: "see which actions ask for a passkey" });
     const one = (verb: Verb, on: string) => ({ verb, on, asks: this.isSensitive(verb, on) });
     return [
       ...Object.entries(this.types).flatMap(([type, def]) =>
@@ -656,14 +651,19 @@ export abstract class Access extends Store {
    * plugins can't confirm, so they leave it to someone who can.
    */
   setSensitiveActions(p: Principal, actions: readonly string[]): void {
-    this.requireConfirmed(p, "manage", "people", "choose which actions ask for a passkey");
+    this.allow(p, {
+      can: "manage",
+      on: "people",
+      to: "choose which actions ask for a passkey",
+      confirm: true,
+    });
     const now = this.sensitiveActions(p).map((a) => ({ ...a, action: `${a.verb} ${a.on}` }));
     const unknown = actions.find((a) => !now.some((n) => n.action === a));
     if (unknown) throw new ContentFlurryError("CF-DOC001", { what: "action", id: unknown });
     const on = now.filter((n) => !n.asks && actions.includes(n.action)).map((n) => n.action);
     const off = now.filter((n) => n.asks && !actions.includes(n.action)).map((n) => n.action);
     if (!on.length && !off.length) return;
-    this.tx(() => {
+    this.change(() => {
       for (const a of on) this.db.sensitiveActions.add({ action: a, decidedAt: this.now() });
       for (const a of off) this.db.sensitiveActions.find({ action: a }).remove();
       this.audit(

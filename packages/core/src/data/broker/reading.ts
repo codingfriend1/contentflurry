@@ -99,7 +99,7 @@ export abstract class Reading extends Images {
   protected trashedRow(p: Principal, id: string, action: string): DocRow {
     const row = this.db.documents.find({ id, deletedAt: filled }).first();
     if (!row) throw new ContentFlurryError("CF-DOC010");
-    this.require(p, "delete", row.type, `${action} this ${row.type}`, row);
+    this.allow(p, { can: "delete", on: row.type, to: `${action} this ${row.type}`, item: row });
     return row;
   }
 
@@ -134,10 +134,10 @@ export abstract class Reading extends Images {
   get(p: Principal, id: string, options: { draft?: boolean } = {}): Doc {
     const row = this.row(id);
     if (options.draft) {
-      this.require(p, "see", row.type, `see drafts of this ${row.type}`, row);
+      this.allow(p, { can: "see", on: row.type, to: `see drafts of this ${row.type}`, item: row });
       return this.view(p, this.load(id, "head"));
     }
-    this.require(p, "read", row.type, `read ${row.type}`, row);
+    this.allow(p, { can: "read", on: row.type, to: `read ${row.type}`, item: row });
     // The same answer for one that isn't live and one that only members can open.
     if (!row.publishedVersionId || !this.opens(p, row))
       throw new ContentFlurryError("CF-DOC001", { what: row.type, id });
@@ -146,7 +146,12 @@ export abstract class Reading extends Images {
 
   history(p: Principal, id: string): VersionInfo[] {
     const row = this.row(id);
-    this.require(p, "see", row.type, `see the history of this ${row.type}`, row);
+    this.allow(p, {
+      can: "see",
+      on: row.type,
+      to: `see the history of this ${row.type}`,
+      item: row,
+    });
     const head = row.draftVersionId ?? row.publishedVersionId;
     const rows = this.db.ask<{
       id: string;
@@ -170,7 +175,12 @@ export abstract class Reading extends Images {
   /** One version's fields, for comparing versions. Needs the same permission as the history. */
   versionContent(p: Principal, id: string, versionId: string): Data {
     const row = this.row(id);
-    this.require(p, "see", row.type, `see the history of this ${row.type}`, row);
+    this.allow(p, {
+      can: "see",
+      on: row.type,
+      to: `see the history of this ${row.type}`,
+      item: row,
+    });
     return this.visible(this.fieldsOf(p, row).read, this.versionData(versionId, id));
   }
 
@@ -207,7 +217,7 @@ export abstract class Reading extends Images {
   private matching(p: Principal, type: string, options: QueryOptions) {
     const def = this.typeDef(type);
     const scope = options.drafts ? this.requireDrafts(p, type) : null;
-    if (!scope) this.require(p, "read", type, `read ${type}`);
+    if (!scope) this.allow(p, { can: "read", on: type, to: `read ${type}` });
     const version = options.drafts
       ? "COALESCE(d.draft_version_id, d.published_version_id)"
       : "d.published_version_id";
@@ -382,7 +392,7 @@ export abstract class Reading extends Images {
         permission: `write ${row.type}`,
       });
     const wanted = new Set(people);
-    this.tx(() => {
+    this.change(() => {
       let changed = false;
       for (const person of options) {
         if (wanted.has(person.id) === person.shared) continue;

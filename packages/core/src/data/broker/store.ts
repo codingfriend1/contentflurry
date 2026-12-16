@@ -172,6 +172,7 @@ export abstract class Store {
       summary: event.summary.slice(0, 200),
       ip: event.ip ? shortIp(event.ip) : null,
     };
+    this.logged++;
     this.db.auditLog.add({
       id: uuidv7(),
       at: entry.at,
@@ -294,6 +295,7 @@ export abstract class Store {
     logged = summary,
   ): void {
     const at = this.now();
+    this.logged++;
     this.db.auditLog.add({
       id: uuidv7(),
       at,
@@ -330,6 +332,25 @@ export abstract class Store {
     }
   }
 
+  private logged = 0;
+
+  /**
+   * Make a change: all of it, or nothing. One without a line in the activity log (see `audit`) is a
+   * mistake in the code, so it isn't saved. What isn't worth a line, such as a list view someone
+   * keeps, and what the site does by itself use `tx`.
+   */
+  protected change<T>(run: () => T): T {
+    return this.tx(() => {
+      const rows = () => this.db.ask<{ n: number }>("SELECT total_changes() AS n")[0]?.n;
+      const [before, lines] = [rows(), this.logged];
+      const result = run();
+      if (this.logged === lines && rows() !== before)
+        throw new Error("This change has no line in the activity log. Call audit() in it.");
+      return result;
+    });
+  }
+
+  /** Save everything `fn` does, or nothing when it throws. */
   protected tx<T>(fn: () => T): T {
     this.db.exec("BEGIN IMMEDIATE");
     this.pendingActivity = [];

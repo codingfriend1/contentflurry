@@ -12,7 +12,7 @@ const anyId = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/g;
 /** Looking at images: the library, where each one is used, and who may open it. */
 export abstract class Images extends People {
   media(p: Principal, id: string): Media {
-    this.require(p, "read", "images", "see images");
+    this.allow(p, { can: "read", on: "images", to: "see images" });
     const m = this.mediaById(id);
     // The same answer as for one that doesn't exist, so nobody finds out what's being prepared.
     if (this.seesLiveImagesOnly(p) && !this.mediaIsPublic(id))
@@ -47,7 +47,7 @@ export abstract class Images extends People {
       after?: string;
     } = {},
   ): { items: Media[]; total: number } {
-    this.require(p, "read", "images", "see images");
+    this.allow(p, { can: "read", on: "images", to: "see images" });
     const where: string[] = ["deleted_at IS NULL"];
     const args: string[] = [];
     const search = options.search?.trim();
@@ -88,7 +88,7 @@ export abstract class Images extends People {
 
   /** The folders images are in, by name, with how many each has. "" is for the ones in none. */
   mediaFolders(p: Principal): { name: string; count: number }[] {
-    this.require(p, "see", "images", "see images");
+    this.allow(p, { can: "see", on: "images", to: "see images" });
     if (this.seesLiveImagesOnly(p)) return [];
     const rows = this.db.ask<{
       name: string;
@@ -106,10 +106,10 @@ export abstract class Images extends People {
    * people who work on the site see folders, so no page changes. Gives the folder's name as it's kept.
    */
   moveMedia(p: Principal, ids: readonly string[], to: string): string {
-    this.require(p, "write", "images", "put images in folders");
+    this.allow(p, { can: "write", on: "images", to: "put images in folders" });
     const moving = ids.map((id) => this.media(p, id)).filter((m) => !m.deletedAt);
     const folder = this.folderName(to);
-    this.tx(() => {
+    this.change(() => {
       const moved = moving.filter((m) => m.folder !== folder);
       for (const m of moved) this.db.media.find({ id: m.id }).set({ folder });
       const what = moved.length === 1 ? moved[0]?.filename : `${moved.length} images`;
@@ -126,10 +126,10 @@ export abstract class Images extends People {
 
   /** Give a folder another name. If there's one with that name already, they become one folder. */
   renameMediaFolder(p: Principal, from: string, to: string): string {
-    this.require(p, "write", "images", "rename a folder");
+    this.allow(p, { can: "write", on: "images", to: "rename a folder" });
     const folder = this.folderName(to, from);
     if (!from || !folder) throw new ContentFlurryError("CF-MED009");
-    this.tx(() => {
+    this.change(() => {
       const changes = this.db.media.find({ folder: from }).set({ folder });
       if (changes) this.audit(p, "media.folder", folder, `Renamed the folder ${from} to ${folder}`);
     });
@@ -169,8 +169,11 @@ export abstract class Images extends People {
     id: string,
     changes: { alt?: string; caption?: string; focus?: { x: number; y: number }; open?: boolean },
   ): Media {
-    this.require(p, "write", "images", "change images");
+    this.allow(p, { can: "write", on: "images", to: "change images" });
     const m = this.media(p, id);
+    // Opening an image to everyone is publishing it.
+    if (changes.open !== undefined && changes.open !== m.open)
+      this.allow(p, { can: "publish", on: "images", to: "choose who can open an image" });
     // A live page shows the new words at once, so an agent needs what it needs to publish that page.
     if (p.kind === "agent")
       for (const item of this.itemsShowing(id)) {
@@ -189,15 +192,13 @@ export abstract class Images extends People {
     };
     const focus = changes.focus ? { x: step(changes.focus.x), y: step(changes.focus.y) } : m.focus;
     const moved = focus.x !== m.focus.x || focus.y !== m.focus.y;
-    this.tx(() => {
+    this.change(() => {
       this.db.media.find({ id }).set({ alt, caption, focusX: focus.x, focusY: focus.y });
       if (moved)
         this.audit(p, "media.focus", id, `Changed which part of ${m.filename} stays in view`);
       if (!moved || alt !== m.alt || caption !== m.caption)
         this.audit(p, "media.update", id, `Changed the description of ${m.filename}`);
       if (changes.open !== undefined && changes.open !== m.open) {
-        // Opening an image to everyone is publishing it.
-        this.require(p, "publish", "images", "choose who can open an image");
         this.db.media.find({ id }).set({ open: changes.open });
         this.audit(
           p,
@@ -222,7 +223,7 @@ export abstract class Images extends People {
     p: Principal,
     id: string,
   ): { id: string; type: string; title: string; live: boolean; opens: boolean }[] {
-    this.require(p, "see", "images", "see images");
+    this.allow(p, { can: "see", on: "images", to: "see images" });
     const m = this.mediaById(id);
     return this.itemsShowing(m.id).map((item) => {
       const row = this.row(item);
@@ -303,7 +304,7 @@ export abstract class Images extends People {
   }
 
   protected mediaToDelete(p: Principal, id: string, action: string, inTrash: boolean): Media {
-    this.require(p, "write", "images", action);
+    this.allow(p, { can: "write", on: "images", to: action });
     const m = this.mediaById(id);
     if (!this.mayDeleteMedia(p, id))
       throw new ContentFlurryError("CF-AUTH001", {
