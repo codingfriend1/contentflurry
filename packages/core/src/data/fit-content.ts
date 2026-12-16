@@ -1,7 +1,6 @@
 import { type FieldDef, fieldToZod, type TypeDef } from "@contentflurry/schema";
 import { listed, type Sentence } from "../access/role.ts";
 import type { Rule } from "../checks/rules.ts";
-import { empty as isEmpty } from "../query/compare.ts";
 import type { Database } from "./database.ts";
 
 /**
@@ -175,7 +174,10 @@ export function misfits(
     if (before) before.items++;
     else found.set(key, { type, field, problem, items: 1, example });
   };
-  const gone = db.documents.find({ deletedAt: isEmpty }).oldest("id").all();
+  const gone = db.documents
+    .find({ deletedAt: { $exists: false } })
+    .oldest("id")
+    .all();
   for (const { id, type } of gone) if (!known.has(type)) note(type, null, "no type", id);
   for (const [type, def] of Object.entries(types)) {
     const checks = new Map(

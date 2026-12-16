@@ -4,7 +4,6 @@ import type { Principal } from "../../access/principal.ts";
 import { kindNameProblem, matches, type Where } from "../../access/role.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import type { ErrorLog } from "../../log/error-log.ts";
-import { empty } from "../../query/compare.ts";
 import { shortIp } from "../../security/short-ip.ts";
 import type { Database } from "../database.ts";
 import { sameData, uuidv7 } from "./helpers.ts";
@@ -266,7 +265,7 @@ export abstract class Store {
   }
 
   protected row(id: string): DocRow {
-    const row = this.db.documents.find({ id, deletedAt: empty }).first();
+    const row = this.db.documents.find({ id, deletedAt: { $exists: false } }).first();
     if (!row) throw new ContentFlurryError("CF-DOC001", { what: "document", id });
     return row;
   }

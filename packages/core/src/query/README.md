@@ -62,8 +62,8 @@ Every column needs a value, unless you add one of these:
 
 ```ts
 db.members.find({ email }).first();                     // a row, or null
-db.members.find({ bannedAt: filled }).all();            // a list
-db.members.find({ joinedAt: over(lastWeek) }).count();  // a number
+db.members.find({ bannedAt: { $exists: true } }).all();            // a list
+db.members.find({ joinedAt: { $gt: lastWeek } }).count();  // a number
 db.members.find({ email }).any();                       // true or false
 ```
 
@@ -77,16 +77,16 @@ db.savedViews.find({ principalId: id }, { shared: true });
 
 ### Compare
 
-A value on its own means "is". For anything else, use one of these. Roles use the same words.
+A value on its own means "is". For anything else, use MongoDB's words. [Roles](../access/README.md) use the same ones, and keep them as they are.
 
 | Write | It finds |
 | --- | --- |
-| `over(5)`, `under(5)` | more, or less. For times, later or earlier |
-| `atLeast(5)`, `atMost(5)` | the same, with 5 itself |
-| `between(1, 5)` | both ends included |
-| `oneOf(["a", "b"])` | any in the list. An empty list finds nothing |
-| `not("a")` | anything else, empty included |
-| `empty`, `filled` | without a value, or with one |
+| `{ $gt: 5 }`, `{ $lt: 5 }` | more, or less. For times, later or earlier |
+| `{ $gte: 5 }`, `{ $lte: 5 }` | the same, with 5 itself |
+| `{ $gte: 1, $lte: 5 }` | from 1 to 5: several in one must all be true |
+| `{ $in: ["a", "b"] }` | any in the list. An empty list finds nothing |
+| `{ $ne: "a" }` | anything else, empty included |
+| `{ $exists: true }`, `{ $exists: false }` | with a value, or without one |
 
 ### Sort, limit and narrow
 
@@ -107,7 +107,7 @@ db.shares.addOnce({ documentId, principalId });   // does nothing if it's there,
 db.addresses.put({ type: "post", prefix });       // adds it, or changes the one with that key
 db.members.find({ id }).set({ bannedAt: now });
 db.memberCodes.find({ id }).set({ tries: plus(1) });
-db.sessions.find({ expiresAt: under(now) }).remove();
+db.sessions.find({ expiresAt: { $lt: now } }).remove();
 ```
 
 `put` changes only what you name, so name what should be emptied too: `put({ name, theme, problem: null })`.
@@ -179,7 +179,7 @@ A list is also a table, so `find` and the rest work too. The server looks in eac
 ## What it protects you from
 
 - **Text from a visitor is always a value.** It's sent apart from the question, so it can't change it.
-- **A visitor can't bring a comparison.** If a form sends `{"over": ""}` where a code belongs, it's refused. Only `over()` and the others in this folder make one.
+- **A visitor can't bring a comparison.** If someone sends `{"$ne": ""}` where a code belongs, it would mean "anything". So JSON from outside goes through `onlyValues`, which refuses it: in the web API, for AI agents and in passkey sign-in. Use it wherever new JSON arrives.
 - **Nothing that went missing means "any".** `find({ email: undefined })` is an error.
 - **Mistakes are underlined.** A column that isn't there, or text where a number belongs, doesn't compile.
 

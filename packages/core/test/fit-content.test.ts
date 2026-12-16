@@ -142,7 +142,7 @@ describe("when a content type changes", () => {
     const { id } = save(before, { price: 5, secret: "shh" });
     const role = before.saveRole(owner, {
       name: "Helper",
-      sentences: [{ can: "see", on: "event", where: { price: { over: 1 } }, fields: ["price"] }],
+      sentences: [{ can: "see", on: "event", where: { price: { $gt: 1 } }, fields: ["price"] }],
     });
     const { principal } = before.acceptInvite(
       before.createInvite(owner, { name: "Sam", roles: [role] }),

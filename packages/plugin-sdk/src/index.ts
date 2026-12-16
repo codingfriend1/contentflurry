@@ -219,10 +219,13 @@ export type RuleCondition = { field: string } & (
   | { op: "filled" | "empty" }
   | { op: "is"; value?: string | number | boolean }
   | { op: "oneOf"; value?: (string | number)[] }
-  | { op: "more" | "less" | "shorter" | "longer" | "atLeast" | "atMost"; value?: number }
+  | {
+      op: "more" | "from" | "less" | "upTo" | "shorter" | "longer" | "atLeast" | "atMost";
+      value?: number;
+    }
   | { op: "contains" | "lacks" | "starts" | "ends" | "looks"; value?: string }
   | { op: "is" | "more" | "less" | "before" | "after"; than: string }
-  | { op: "before" | "after"; value?: string }
+  | { op: "before" | "after" | "from" | "upTo"; value?: string }
   | { op: "between"; value?: [number, number] | [string, string] }
 );
 

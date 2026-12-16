@@ -4,7 +4,6 @@ import type { Principal } from "../access/principal.ts";
 import { EmailCodes } from "../accounts/email-codes.ts";
 import { type Device, type PasskeyToCheck, SignIns } from "../accounts/sign-ins.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
-import { empty, under } from "../query/compare.ts";
 import type { NewPasskey, PasskeyInfo } from "./broker/types.ts";
 import type { Comments } from "./comments.ts";
 import type { Database } from "./database.ts";
@@ -762,9 +761,9 @@ export class Members {
       this.signIns.prune() +
       this.db.members
         .find({
-          joinedAt: empty,
-          bannedAt: empty,
-          addedAt: under(this.at(-unjoinedDays * 86_400_000)),
+          joinedAt: { $exists: false },
+          bannedAt: { $exists: false },
+          addedAt: { $lt: this.at(-unjoinedDays * 86_400_000) },
         })
         .remove()
     );

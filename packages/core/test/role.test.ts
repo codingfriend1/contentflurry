@@ -11,7 +11,6 @@ import {
   type Who,
 } from "../src/access/role.ts";
 import { fixedRoles, startingRoles } from "../src/access/starting-roles.ts";
-import { between, empty, oneOf, over, under } from "../src/query/compare.ts";
 
 const order = type.collection({
   fields: {
@@ -67,7 +66,7 @@ describe("a role", () => {
   });
 
   it("opens only items that match, and says no when it can't tell", () => {
-    const helper = who({ can: "publish", on: "order", where: { total: between(0, 200) } });
+    const helper = who({ can: "publish", on: "order", where: { total: { $gte: 0, $lte: 200 } } });
     expect(may(helper, "publish", "order", packing, order)).toBe(true);
     expect(may(helper, "publish", "order", { data: { total: 201 } }, order)).toBe(false);
     expect(may(helper, "publish", "order", {}, order)).toBe(false);
@@ -96,20 +95,20 @@ describe("where", () => {
   const data = { number: "7", status: "new", total: 10, due: "2026-12-16T01:00:00+02:00" };
   it.each([
     [{ status: "new" }, true],
-    [{ status: oneOf(["new", "sent"]) }, true],
-    [{ status: oneOf(["sent"]) }, false],
-    [{ total: over(10) }, false],
-    [{ total: { over: 5, under: 11 } }, true],
-    [{ note: empty }, true],
-    [{ total: empty }, false],
+    [{ status: { $in: ["new", "sent"] } }, true],
+    [{ status: { $in: ["sent"] } }, false],
+    [{ total: { $gt: 10 } }, false],
+    [{ total: { $gt: 5, $lt: 11 } }, true],
+    [{ note: { $exists: false } }, true],
+    [{ total: { $exists: false } }, false],
     // An unticked box that was never saved is a no.
     [{ paid: false }, true],
     [{ paid: true }, false],
     // The same moment, written in another time zone.
-    [{ due: under("2026-12-15T23:30:00Z") }, true],
-    [{ due: over("2026-12-15T23:30:00Z") }, false],
+    [{ due: { $lt: "2026-12-15T23:30:00Z" } }, true],
+    [{ due: { $gt: "2026-12-15T23:30:00Z" } }, false],
     [{ status: "new", total: 11 }, false],
-    [{ missing: empty }, false],
+    [{ missing: { $exists: false } }, false],
     [{ total: {} }, false],
     [{ total: { near: 10 } as never }, false],
   ])("%j", (where, expected) => {
@@ -124,7 +123,11 @@ describe("saving a role", () => {
   });
 
   it("keeps a sentence exactly as it was written", () => {
-    const s: Sentence = { can: "see", on: "order", where: { total: between(0, 200), note: empty } };
+    const s: Sentence = {
+      can: "see",
+      on: "order",
+      where: { total: { $gte: 0, $lte: 200 }, note: { $exists: false } },
+    };
     expect(JSON.parse(JSON.stringify(s))).toEqual(s);
   });
 
@@ -141,8 +144,9 @@ describe("saving a role", () => {
     [{ can: "see", on: "order", fields: ["secret"] }, /no field called secret/],
     [{ can: "see", on: "order", whose: "anyone" as never }, /isn't a way/],
     [{ can: "see", on: "order", where: { status: "lost" } }, /fits the field/],
-    [{ can: "see", on: "order", where: { status: over("a") } }, /compared that way/],
-    [{ can: "see", on: "order", where: { total: { between: [1] } as never } }, /needs a value/],
+    [{ can: "see", on: "order", where: { status: { $gt: "a" } } }, /compared that way/],
+    [{ can: "see", on: "order", where: { total: { $gte: "1" } } }, /fits the field/],
+    [{ can: "see", on: "order", where: { total: { $ne: 1 } } as never }, /compared that way/],
     [{ can: "see", on: "order", where: { total: {} } }, /needs a value/],
     [{ can: "see", on: "order", except: "post" } as never, /no part called except/],
   ])("refuses %j", (s, why) => {

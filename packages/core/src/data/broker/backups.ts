@@ -3,7 +3,6 @@ import { join } from "node:path";
 import type { Principal } from "../../access/principal.ts";
 import { olderVersion } from "../../content/design.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
-import { filled } from "../../query/compare.ts";
 import {
   type BackupInfo,
   type BackupReason,
@@ -179,7 +178,7 @@ export abstract class Backups extends Extensions {
       for (const f of [unpacked, `${unpacked}-wal`, `${unpacked}-shm`]) rmSync(f, { force: true });
     }
     // What was in the trash back then gets its full time again, instead of going within the hour.
-    this.db.documents.find({ deletedAt: filled }).set({ deletedAt: this.now() });
+    this.db.documents.find({ deletedAt: { $exists: true } }).set({ deletedAt: this.now() });
     this.prefixes = null;
     this.repeatErasures();
     this.setPluginTypes(Object.fromEntries(this.pluginDefs));

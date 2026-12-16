@@ -1,17 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { type Database, openDatabase } from "../src/data/database.ts";
 import { type Bound, bind, schemaOf } from "../src/query/bind.ts";
-import {
-  atLeast,
-  atMost,
-  between,
-  empty,
-  filled,
-  not,
-  oneOf,
-  over,
-  under,
-} from "../src/query/compare.ts";
+import { onlyValues } from "../src/query/compare.ts";
 import { ask, plus } from "../src/query/query.ts";
 import { queue } from "../src/query/queue.ts";
 import { choice, json, number, settings, table, text, time, yesNo } from "../src/query/table.ts";
@@ -90,22 +80,22 @@ describe("finding", () => {
   it("compares", () => {
     const found = (where: Parameters<typeof db.visits.find>[0]) => ids(db.visits.find(where).all());
     db.visits.find({ id: "v5" }).set({ endsAt: day(9) });
-    expect(found({ times: over(3) })).toBe("v4 v5");
-    expect(found({ seenAt: under(day(3)) })).toBe("v1 v2");
-    expect(found({ times: between(2, 3) })).toBe("v2 v3");
-    expect(found({ times: atLeast(4) })).toBe("v4 v5");
-    expect(found({ times: atMost(2) })).toBe("v1 v2");
-    expect(found({ id: oneOf(["v1", "v4", "x"]) })).toBe("v1 v4");
-    expect(found({ id: oneOf([]) })).toBe("");
-    expect(found({ person: not("bo"), times: under(5) })).toBe("v1 v3");
-    expect(found({ endsAt: filled })).toBe("v5");
-    expect(db.visits.find({ endsAt: empty }).count()).toBe(4);
+    expect(found({ times: { $gt: 3 } })).toBe("v4 v5");
+    expect(found({ seenAt: { $lt: day(3) } })).toBe("v1 v2");
+    expect(found({ times: { $gte: 2, $lte: 3 } })).toBe("v2 v3");
+    expect(found({ times: { $gte: 4 } })).toBe("v4 v5");
+    expect(found({ times: { $lte: 2 } })).toBe("v1 v2");
+    expect(found({ id: { $in: ["v1", "v4", "x"] } })).toBe("v1 v4");
+    expect(found({ id: { $in: [] } })).toBe("");
+    expect(found({ person: { $ne: "bo" }, times: { $lt: 5 } })).toBe("v1 v3");
+    expect(found({ endsAt: { $exists: true } })).toBe("v5");
+    expect(db.visits.find({ endsAt: { $exists: false } }).count()).toBe(4);
     // Something empty isn't that value either.
-    expect(db.visits.find({ endsAt: not(day(9)) }).count()).toBe(4);
+    expect(db.visits.find({ endsAt: { $ne: day(9) } }).count()).toBe(4);
   });
 
   it("finds rows where either is true", () => {
-    expect(ids(db.visits.find({ id: "v2" }, { person: "ann", times: over(3) }).all())).toBe(
+    expect(ids(db.visits.find({ id: "v2" }, { person: "ann", times: { $gt: 3 } }).all())).toBe(
       "v2 v5",
     );
   });
@@ -141,7 +131,7 @@ describe("changing", () => {
     expect(db.visits.find({ id: "v4" }).first()).toMatchObject({ times: 14, endsAt: day(9) });
     expect(db.visits.find({ id: "v4" }).set({ endsAt: null, person: undefined } as never)).toBe(1);
     expect(db.visits.find({ id: "v4" }).first()).toMatchObject({ person: "bo", endsAt: null });
-    expect(db.visits.find({ seenAt: under(day(3)) }).remove()).toBe(2);
+    expect(db.visits.find({ seenAt: { $lt: day(3) } }).remove()).toBe(2);
     expect(db.visits.count()).toBe(3);
     expect(db.visits.every().remove()).toBe(3);
   });
@@ -182,8 +172,19 @@ describe("what comes from outside", () => {
   });
 
   it("can't bring a comparison of its own", () => {
-    for (const sent of ['{"over":""}', '{"empty":false}', '["ann"]'])
+    for (const sent of ['{"over":""}', '["ann"]', "{}"])
       expect(() => db.visits.find({ person: JSON.parse(sent) })).toThrow(/can't be object/);
+    for (const sent of ['{"$ne":""}', '{"a":[{"b":{"$exists":true}}]}'])
+      expect(() => onlyValues(JSON.parse(sent))).toThrow(/start with \$/);
+    expect(onlyValues({ person: "$ann", tags: ["a", null] })).toBeTruthy();
+    // One that isn't known, or has nothing in it, finds nothing by accident.
+    expect(() => db.visits.find({ person: { $regex: "." } } as never)).toThrow(
+      /\$regex isn't a way/,
+    );
+    expect(() => db.visits.find({ person: { $gt: undefined } } as never)).toThrow(
+      /nothing to compare/,
+    );
+    expect(() => db.visits.find({ person: { $constructor: 1 } } as never)).toThrow(/isn't a way/);
     expect(() => db.visits.find({ person: undefined } as never)).toThrow(/Say what visits.person/);
     expect(() => db.visits.find({ person: null } as never)).toThrow(/Say what/);
     expect(() => db.visits.find({ times: "1" } as never)).toThrow(/can't be string/);
@@ -202,7 +203,7 @@ export function mistakes() {
   // @ts-expect-error there's no such column
   db.visits.find({ nope: 1 });
   // @ts-expect-error a number where text belongs
-  db.visits.find({ person: over(5) });
+  db.visits.find({ person: { $gt: 5 } });
   // @ts-expect-error a needed column is missing
   db.visits.add({ id: "v9" });
   // @ts-expect-error only numbers can be added to

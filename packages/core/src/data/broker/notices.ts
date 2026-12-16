@@ -1,7 +1,6 @@
 import type { Principal } from "../../access/principal.ts";
 import { isTimeZone } from "../../content/time-zones.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
-import { atLeast, atMost, empty, filled, oneOf } from "../../query/compare.ts";
 import {
   isMailAddress,
   type MailAccount,
@@ -139,7 +138,7 @@ export abstract class Notices extends Access {
       // What waited for the old settings to work is tried with the new ones.
       const now = this.now();
       for (const queue of [this.db.mailWaiting, this.db.memberMail])
-        queue.again(now, { at: atMost(now) });
+        queue.again(now, { at: { $lte: now } });
       // Addresses aren't logged: the log is kept longer than they are.
       this.audit(
         p,
@@ -152,7 +151,7 @@ export abstract class Notices extends Access {
 
   /** Nobody signs in by email any more, so there's no reason to keep their addresses. */
   protected forgetAddresses(): void {
-    this.db.principals.find({ email: filled }).set({ email: null });
+    this.db.principals.find({ email: { $exists: true } }).set({ email: null });
     this.db.signInCodes.every().remove();
   }
 
@@ -188,7 +187,7 @@ export abstract class Notices extends Access {
     const settings = this.readMail();
     if (!settings?.topics.includes(topic)) return false;
     const { mailWaiting } = this.db;
-    const waiting = mailWaiting.find({ nextAt: filled });
+    const waiting = mailWaiting.find({ nextAt: { $exists: true } });
     if (waiting.count() >= maxWaitingMail) return false;
     // With the others, or a while after the last one, so a busy hour is one email and not twenty.
     const now = this.now();
@@ -424,14 +423,16 @@ export abstract class Notices extends Access {
       const after = "status" in result ? result.retryAfter : 0;
       if (webhookDeliveries.failed(now, id, problem, { after, final: test || gone }))
         return { status: "waiting", stopped: false };
-      const arrivedSince = webhookDeliveries.find({ webhookId, doneAt: atLeast(message.at) }).any();
+      const arrivedSince = webhookDeliveries
+        .find({ webhookId, doneAt: { $gte: message.at } })
+        .any();
       const stopped =
         !test &&
         // Someone paused it while this was on its way.
         message.nextAt !== null &&
         (gone || !arrivedSince) &&
         this.db.webhooks
-          .find({ id: webhookId, stopped: empty })
+          .find({ id: webhookId, stopped: { $exists: false } })
           .set({ stopped: gone ? "gone" : "failing" }) > 0;
       if (stopped) {
         webhookDeliveries.stop(
@@ -606,7 +607,9 @@ export abstract class Notices extends Access {
         // One that's still waiting or being tried again does for this time too.
         if (
           due &&
-          !this.db.pluginJobs.find({ plugin, kind: "schedule", name, nextAt: filled }).any()
+          !this.db.pluginJobs
+            .find({ plugin, kind: "schedule", name, nextAt: { $exists: true } })
+            .any()
         )
           this.queueJob({ plugin, kind: "schedule", name, data: {}, depth: 0 });
       });
@@ -627,7 +630,7 @@ export abstract class Notices extends Access {
   /** Take the next job of one of these plugins. One that brings the whole site down isn't tried forever. */
   takePluginJob(plugins: readonly string[]): PluginJob | null {
     for (;;) {
-      const job = this.db.pluginJobs.take(this.now(), { plugin: oneOf(plugins) });
+      const job = this.db.pluginJobs.take(this.now(), { plugin: { $in: plugins } });
       if (!job || job.tries <= jobRetries.length + 1) return job as PluginJob | null;
       this.finishPluginJob(job.id, "The site stopped while it was running");
     }
@@ -674,7 +677,7 @@ export abstract class Notices extends Access {
       // A chain of plugins that set each other off starts from the beginning.
       if (again) pluginJobs.stuck({ plugin }).set({ depth: 0 });
       const changes = again
-        ? pluginJobs.again(this.now(), { plugin, nextAt: empty })
+        ? pluginJobs.again(this.now(), { plugin, nextAt: { $exists: false } })
         : pluginJobs.stuck({ plugin }).remove();
       if (checks + changes)
         this.audit(

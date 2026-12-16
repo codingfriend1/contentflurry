@@ -8,6 +8,7 @@ import {
   type Doc,
   type ExtensionKind,
   fromPlainFields,
+  holdsTest,
   isContentFlurryError,
   type Logger,
   type Media,
@@ -246,7 +247,10 @@ export function siteTools(ctx: McpContext): { instructions: string; tools: SiteT
       shape,
       annotations,
       async run(args) {
-        const read = z.object(shape).safeParse(args ?? {});
+        const read = z
+          .object(shape)
+          .refine((sent) => !holdsTest(sent), "Names that start with $ can't be sent here")
+          .safeParse(args ?? {});
         if (!read.success)
           return {
             content: [
@@ -692,7 +696,7 @@ export function siteTools(ctx: McpContext): { instructions: string; tools: SiteT
     "Suggest a rule for what has to be right before something is published, when the person asks for one. " +
       "When everything in `when` is so (leave it empty for always), everything in `must` has to be. " +
       "Give every field and its type from site_info. Ops: filled, empty; is (text, number, yes/no, date); oneOf (a list: choices, or the ids of referenced items from content_list); " +
-      "more, less, between (numbers; between also dates); before, after (ISO dates); shorter, longer (letters in a text); contains, lacks, starts, ends (text); looks (a pattern: # a digit, @ a letter, * anything, like ABC-###); atLeast, atMost (how many are chosen, in a field that takes several). " +
+      "more, less (numbers); before, after (ISO dates); from, upTo, between (either, with the ends included); shorter, longer (letters in a text); contains, lacks, starts, ends (text); looks (a pattern: # a digit, @ a letter, * anything, like ABC-###); atLeast, atMost (how many are chosen, in a field that takes several). " +
       "To compare with another field of the same item, give `than` (its name) instead of `value`, with is, more, less, before or after. " +
       "A field of the one item a field points to is written author.bio. Set `any` when one of `must` is enough. " +
       "Instead of a comparison, `must` can have a ready-made check: {check: pictures} (each has a description), links (they work), headings (none skips a level), title (not too long for search results) or summary (there is one). " +

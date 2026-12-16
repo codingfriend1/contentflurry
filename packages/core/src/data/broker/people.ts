@@ -2,7 +2,6 @@ import { isOwner, type Principal } from "../../access/principal.ts";
 import { covers, listed, problem, reserved, type Sentence, type Verb } from "../../access/role.ts";
 import { fixedRoles, isFixed } from "../../access/starting-roles.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
-import { empty, filled } from "../../query/compare.ts";
 import { keyIdPrefix } from "../api-keys.ts";
 import { dropViews, endKeys, keysMadeBy } from "../erase.ts";
 import { EmailSignIn } from "./email-sign-in.ts";
@@ -206,7 +205,7 @@ export abstract class People extends EmailSignIn {
   people(p: Principal): Person[] {
     this.allow(p, { can: "manage", on: "people", to: "see who can sign in" });
     const rows = this.db.principals
-      .find({ kind: "user", removedAt: empty })
+      .find({ kind: "user", removedAt: { $exists: false } })
       .oldest("createdAt")
       .all();
     return rows.map((r) => ({
@@ -242,7 +241,7 @@ export abstract class People extends EmailSignIn {
         const at = [
           this.db.sessions.find({ personId: principalId }).newest("lastSeenAt").first()?.lastSeenAt,
           this.db.passkeys
-            .find({ personId: principalId, lastUsedAt: filled })
+            .find({ personId: principalId, lastUsedAt: { $exists: true } })
             .newest("lastUsedAt")
             .first()?.lastUsedAt,
           this.db.auditLog.find({ principalId }).newest("at").first()?.at,
@@ -479,7 +478,7 @@ export abstract class People extends EmailSignIn {
       dropViews(this.db, principalId);
       this.db.roleHolders.find({ holder: principalId }).remove();
       this.db.groupMembers.find({ principalId }).remove();
-      this.db.invites.find({ principalId, usedAt: empty }).set({ usedAt: this.now() });
+      this.db.invites.find({ principalId, usedAt: { $exists: false } }).set({ usedAt: this.now() });
       this.audit(p, "person.remove", principalId, `Removed ${target.name}`, "Removed a person");
     });
   }

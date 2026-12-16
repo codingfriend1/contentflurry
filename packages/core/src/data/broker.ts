@@ -2,7 +2,6 @@ import { isOwner, type Principal } from "../access/principal.ts";
 import { startingRoles } from "../access/starting-roles.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import type { ErrorEntry } from "../log/error-log.ts";
-import { atMost, filled } from "../query/compare.ts";
 import { endedKeyDays } from "./api-keys.ts";
 import { Services } from "./broker/services.ts";
 import type { BrokerOptions } from "./broker/store.ts";
@@ -283,9 +282,11 @@ export class Broker extends Services {
   pruneSignIns(): number {
     const now = this.now();
     const sessions = this.signIns.prune() + this.emailCodes.prune();
-    const invites = this.db.invites.find({ usedAt: filled }, { expiresAt: atMost(now) }).remove();
+    const invites = this.db.invites
+      .find({ usedAt: { $exists: true } }, { expiresAt: { $lte: now } })
+      .remove();
     const old = new Date(Date.parse(now) - endedKeyDays * 86_400_000).toISOString();
-    const keys = this.db.apiKeys.find({ expiresAt: atMost(old) }).all();
+    const keys = this.db.apiKeys.find({ expiresAt: { $lte: old } }).all();
     this.tx(() =>
       endKeys(
         this.db,

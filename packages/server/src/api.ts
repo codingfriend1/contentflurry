@@ -11,6 +11,7 @@ import {
   matchEnd,
   matchStart,
   maxMediaBytes,
+  onlyValues,
   type Principal,
   problemFor,
   type QueryWhere,
@@ -121,7 +122,7 @@ export function siteApi(options: {
       throw new ContentFlurryError("CF-API006", { reason: "it isn't marked as JSON" });
     let body: unknown;
     try {
-      body = await c.req.json();
+      body = onlyValues(await c.req.json());
     } catch {
       throw new ContentFlurryError("CF-API006", { reason: "it isn't valid JSON" });
     }

@@ -1,7 +1,6 @@
 import type { TypeDef } from "@contentflurry/schema";
 import type { Principal } from "../../access/principal.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
-import { filled, oneOf, over, under } from "../../query/compare.ts";
 import { plus } from "../../query/query.ts";
 import { oneLine, openPassword, sealPassword } from "../mail.ts";
 import { keepCallDays, maxPluginCalls, type PluginCall } from "../plugin-jobs.ts";
@@ -266,7 +265,7 @@ export abstract class Extensions extends Leaving {
        GROUP BY name`,
     );
     return this.db.extensionVersions
-      .find({ id: oneOf(ids.map((r) => r.id)) })
+      .find({ id: { $in: ids.map((r) => r.id) } })
       .all()
       .map(toVersion);
   }
@@ -446,7 +445,7 @@ export abstract class Extensions extends Leaving {
     method: string;
   }): string | null {
     const hourAgo = new Date(Date.parse(this.now()) - 3_600_000).toISOString();
-    const n = this.db.pluginCalls.find({ plugin: call.plugin, at: over(hourAgo) }).count();
+    const n = this.db.pluginCalls.find({ plugin: call.plugin, at: { $gt: hourAgo } }).count();
     if (n >= maxPluginCalls) return null;
     const id = uuidv7();
     this.db.pluginCalls.add({
@@ -479,7 +478,7 @@ export abstract class Extensions extends Leaving {
 
   prunePluginCalls(): number {
     const cutoff = new Date(Date.parse(this.now()) - keepCallDays * 86_400_000).toISOString();
-    return this.db.pluginCalls.find({ at: under(cutoff) }).remove();
+    return this.db.pluginCalls.find({ at: { $lt: cutoff } }).remove();
   }
 
   disablePlugin(p: Principal, name: string, reason: string | null = null): void {
@@ -493,7 +492,7 @@ export abstract class Extensions extends Leaving {
         ...(reason ? { lastError: reason } : {}),
       });
       // While it's off it misses what happens, so nothing from now runs when it's back on.
-      this.db.pluginJobs.find({ plugin: name, nextAt: filled }).remove();
+      this.db.pluginJobs.find({ plugin: name, nextAt: { $exists: true } }).remove();
       this.db.pluginSchedules.find({ plugin: name }).remove();
       this.audit(
         p,
@@ -521,7 +520,7 @@ export abstract class Extensions extends Leaving {
   }
 
   recordPluginSuccess(name: string): void {
-    this.db.plugins.find({ name, failures: over(0) }).set({ failures: 0 });
+    this.db.plugins.find({ name, failures: { $gt: 0 } }).set({ failures: 0 });
   }
 
   /**

@@ -21,7 +21,6 @@ import { join, relative } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { constants, createZstdDecompress, zstdCompressSync } from "node:zlib";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
-import { oneOf } from "../query/compare.ts";
 import { inSql, type Restore } from "../query/table.ts";
 import { type Database, openDatabase } from "./database.ts";
 import { tables } from "./tables.ts";
@@ -172,7 +171,7 @@ export function restoreBackup(
       db.exec("DELETE FROM main.shares WHERE document_id NOT IN (SELECT id FROM main.documents)");
       // For the same reason, a page that only members can open now isn't opened to everyone by a backup
       // from before that. One the backup kept for members stays that way too.
-      db.documents.find({ id: oneOf(membersOnly.map((d) => d.id)) }).set({ audience: "members" });
+      db.documents.find({ id: { $in: membersOnly.map((d) => d.id) } }).set({ audience: "members" });
       db.exec("COMMIT");
     } catch (err) {
       db.exec("ROLLBACK");

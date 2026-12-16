@@ -7,7 +7,6 @@ import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { sizedName } from "../../media/sizes.ts";
 import { stripLocation } from "../../media/strip-location.ts";
 import { namesImage, swapImage } from "../../media/swap.ts";
-import { empty, under } from "../../query/compare.ts";
 import { Documents } from "./documents.ts";
 import { trashDays, uuidv7 } from "./helpers.ts";
 import type { Data, DocRow, ImageSwap, Media, NewMedia } from "./types.ts";
@@ -60,10 +59,10 @@ export abstract class ImageChanges extends Documents {
   /** Delete what has been in the trash for `trashDays`. Returns how many went. */
   pruneTrash(): number {
     const cutoff = new Date(Date.parse(this.now()) - trashDays * 86_400_000).toISOString();
-    const rows = this.db.documents.find({ deletedAt: under(cutoff) }).all();
+    const rows = this.db.documents.find({ deletedAt: { $lt: cutoff } }).all();
     if (rows.length) this.purgeRows(trashJob, rows);
     const old = this.db.media
-      .find({ deletedAt: under(cutoff) })
+      .find({ deletedAt: { $lt: cutoff } })
       .all()
       .map((r) => r.id);
     // A page that came back from the trash, or an earlier version of one, can show it again.
@@ -317,7 +316,11 @@ export abstract class ImageChanges extends Documents {
   /** Images whose resized copies haven't been tried yet, oldest first. */
   mediaWithoutSizes(p: Principal, limit = 50): Media[] {
     this.allow(p, { can: "write", on: "images", to: "make resized copies of images" });
-    const rows = this.db.media.find({ variants: empty }).oldest("createdAt").limit(limit).all();
+    const rows = this.db.media
+      .find({ variants: { $exists: false } })
+      .oldest("createdAt")
+      .limit(limit)
+      .all();
     return rows.map((r) => this.mediaById(r.id));
   }
 

@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { atMost, empty, filled, under } from "./compare.ts";
 import { type Connection, type Find, plus, Query } from "./query.ts";
 import { type Columns, type NewRow, number, type Row, type Table, text, time } from "./table.ts";
 
@@ -78,7 +77,7 @@ export class Queue<C extends Columns & Own> extends Query<C> {
    */
   take(now: string, where: Find<Row<C>> = {}): Row<C> | null {
     for (;;) {
-      const next = this.find(this.own({ ...where, nextAt: atMost(now) }))
+      const next = this.find(this.own({ ...where, nextAt: { $lte: now } }))
         .oldest("nextAt")
         .first();
       if (!next) return null;
@@ -125,15 +124,20 @@ export class Queue<C extends Columns & Own> extends Query<C> {
   }
   /** Give up on these, if they're still waiting. */
   stop(where: Find<Row<C>>, problem: string): number {
-    return this.find({ ...where, nextAt: filled }).set({ nextAt: null, problem } as never);
+    return this.find({ ...where, nextAt: { $exists: true } }).set({
+      nextAt: null,
+      problem,
+    } as never);
   }
   /** What was given up on. */
   stuck(where: Find<Row<C>> = {}): Query<C> {
-    return this.find(this.own({ ...where, nextAt: empty, doneAt: empty }));
+    return this.find(
+      this.own({ ...where, nextAt: { $exists: false }, doneAt: { $exists: false } }),
+    );
   }
   /** Forget what's older than the list keeps. Says how many went. */
   tidy(now: string): number {
-    return this.find(this.own({ at: under(later(now, -this.rules.days * 24 * hour)) })).remove();
+    return this.find(this.own({ at: { $lt: later(now, -this.rules.days * 24 * hour) } })).remove();
   }
 
   /** The columns every waiting list has, which TypeScript can't see through `C`. */

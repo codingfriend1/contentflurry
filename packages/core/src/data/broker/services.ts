@@ -1,6 +1,5 @@
 import type { Principal } from "../../access/principal.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
-import { oneOf, under } from "../../query/compare.ts";
 import { type AgeKeys, newAgeKeys, recipientOf } from "../../security/age.ts";
 import { backupPath, listBackups } from "../backups.ts";
 import { openPassword, sealPassword } from "../mail.ts";
@@ -320,7 +319,7 @@ export abstract class Services extends Backups {
   recordOffsite(folder: string, name: string, paths: readonly string[]): void {
     if (this.offsiteRow()?.folder !== folder) return;
     this.tx(() => {
-      this.db.offsiteFiles.find({ path: oneOf([...paths]) }).set({ lastIn: name });
+      this.db.offsiteFiles.find({ path: { $in: [...paths] } }).set({ lastIn: name });
       this.db.offsiteSettings.set({ sentName: name, sentAt: this.now(), problem: null });
     });
   }
@@ -342,7 +341,7 @@ export abstract class Services extends Backups {
   /** Images in storage that no backup from `oldest` on has in it, and forgetting one that was removed. */
   unusedOffsiteFiles(oldest: string): OffsiteFile[] {
     return this.db.offsiteFiles
-      .find({ lastIn: under(oldest) })
+      .find({ lastIn: { $lt: oldest } })
       .only("path", "object", "size", "sha256")
       .all();
   }

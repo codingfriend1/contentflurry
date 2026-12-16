@@ -1621,7 +1621,7 @@ describe("a role that opens some fields", () => {
       expect(made.status, await made.clone().text()).toBe(302);
     }
     const where = {
-      publishedAt: { between: ["2026-01-01T00:00:00.000Z", "2026-12-31T00:00:00.000Z"] },
+      publishedAt: { $gte: "2026-01-01T00:00:00.000Z", $lte: "2026-12-31T00:00:00.000Z" },
     };
     expect(broker.roles(ownerPrincipal).find((r) => r.id === role)?.sentences).toEqual([
       { can: ["see"], on: ["post"], where, fields: ["title", "slug", "excerpt"] },

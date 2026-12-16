@@ -3,7 +3,6 @@ import { isOwner, type Principal } from "../../access/principal.ts";
 import { isFixed } from "../../access/starting-roles.ts";
 import type { PasskeyToCheck } from "../../accounts/sign-ins.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
-import { empty, over, under } from "../../query/compare.ts";
 import { type ApiKey, keyIdPrefix, keyPrefix, maxKeyDays, type NewApiKey } from "../api-keys.ts";
 import { commentNameLength, plainName } from "../comments.ts";
 import { endKeys } from "../erase.ts";
@@ -276,7 +275,9 @@ export abstract class Accounts extends Notices {
     let id = row.principalId;
     let session = "";
     this.change(() => {
-      const used = this.db.invites.find({ id: row.id, usedAt: empty }).set({ usedAt: this.now() });
+      const used = this.db.invites
+        .find({ id: row.id, usedAt: { $exists: false } })
+        .set({ usedAt: this.now() });
       if (used !== 1) throw new ContentFlurryError("CF-AUTH002", {});
       if (!id) {
         id = `user:${uuidv7()}`;
@@ -339,7 +340,9 @@ export abstract class Accounts extends Notices {
     const found = this.signIns.find(token);
     const row =
       found &&
-      this.db.principals.find({ id: found.personId, kind: "user", removedAt: empty }).first();
+      this.db.principals
+        .find({ id: found.personId, kind: "user", removedAt: { $exists: false } })
+        .first();
     if (!row || this.stopped(row)) return null;
     this.signIns.seen(token);
     const p = this.principal({ id: row.id, kind: "user", name: row.name });
@@ -425,7 +428,7 @@ export abstract class Accounts extends Notices {
    */
   passkeyForSignIn(id: string): PasskeyToCheck | null {
     const key = this.signIns.passkey(id);
-    return key && this.db.principals.find({ id: key.personId, removedAt: empty }).any()
+    return key && this.db.principals.find({ id: key.personId, removedAt: { $exists: false } }).any()
       ? key
       : null;
   }
@@ -458,7 +461,7 @@ export abstract class Accounts extends Notices {
     const cutoff = new Date(
       Date.parse(this.now()) - this.keepActivityDays * 86_400_000,
     ).toISOString();
-    return this.db.auditLog.find({ at: under(cutoff) }).remove();
+    return this.db.auditLog.find({ at: { $lt: cutoff } }).remove();
   }
 
   /** Sign out this one browser. */
@@ -510,7 +513,7 @@ export abstract class Accounts extends Notices {
   private inviteRow(token: string) {
     if (!token) return undefined;
     const row = this.db.invites
-      .find({ id: hashToken(token), usedAt: empty, expiresAt: over(this.now()) })
+      .find({ id: hashToken(token), usedAt: { $exists: false }, expiresAt: { $gt: this.now() } })
       .first();
     // A link gives what its maker could give, so it ends with their access. Otherwise someone who got
     // into a manager's account could leave links behind that still work after it's closed.
@@ -519,7 +522,7 @@ export abstract class Accounts extends Notices {
 
   protected userRow(id: string): { id: string; name: string; roles: string[] } {
     const row = this.db.principals
-      .find({ id, kind: "user", removedAt: empty })
+      .find({ id, kind: "user", removedAt: { $exists: false } })
       .only("id", "name")
       .first();
     if (!row) throw new ContentFlurryError("CF-DOC001", { what: "person", id });
@@ -585,7 +588,9 @@ export abstract class Accounts extends Notices {
       to: "change what an AI agent can do",
       confirm: true,
     });
-    const agent = this.db.principals.find({ id, kind: "agent", removedAt: empty }).first();
+    const agent = this.db.principals
+      .find({ id, kind: "agent", removedAt: { $exists: false } })
+      .first();
     if (!agent) throw new ContentFlurryError("CF-DOC001", { what: "agent", id });
     const next = this.agentRoles(roles, agent.name);
     this.change(() => {
