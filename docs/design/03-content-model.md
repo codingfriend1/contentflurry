@@ -65,31 +65,7 @@ Media is not a document type. It has its own table because it carries file data 
 
 ## Storage
 
-All application data lives in SQLite through the data broker. Core tables:
-
-```
-documents        id (UUIDv7), type, locale, status, slug, published_version_id,
-                 draft_version_id, translation_group_id, created_by, created_at,
-                 updated_at, deleted_at
-versions         id, document_id, data (JSON), schema_version, created_by,
-                 created_at, message, parent_version_id
-refs             from_document_id, from_version_id, field_path, to_document_id | to_media_id
-routes           path, locale, document_id (unique per path + locale)
-redirects        from_path, to_path | to_document_id, status (301/302/410), source (auto|manual)
-media            id, filename, mime, size, width, height, focal_x, focal_y, alt (per locale JSON),
-                 hash, phash, created_by, created_at
-media_variants   media_id, format, width, path
-users, sessions, accounts, passkeys   (Better Auth tables)
-roles            name, capabilities (JSON)
-principals       id, kind (user|agent|plugin|system), name
-api_tokens       id, principal_id, scopes, expires_at, last_used_at, hash
-audit_log        id, at, principal_id, action, target, before_hash, after_hash, summary
-jobs             id, kind, payload, run_at, attempts, status, last_error
-plugin_installs  name, version, granted_permissions, status, settings_document_id
-plugin_kv        plugin, key, value
-schema_snapshots version, snapshot (JSON), applied_at
-search_index     FTS5 virtual table over extracted text per document version
-```
+All application data lives in SQLite through the data broker. Every table is described in [`tables.ts`](../../packages/core/src/data/tables.ts): its columns, what it keeps about people, and what restoring a backup does with it (D-146). An item is a row in `documents`, what it says is in `versions`, and what it points to is in `refs`.
 
 ### Indexing structured fields
 

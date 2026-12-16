@@ -1,5 +1,5 @@
-import { DatabaseSync } from "node:sqlite";
 import { beforeEach, describe, expect, it } from "vitest";
+import { openDatabase } from "../src/index.ts";
 import { between, empty, filled, not, oneOf, over, under } from "../src/query/compare.ts";
 import { type Bound, bind, plus, schemaOf } from "../src/query/query.ts";
 import { choice, json, number, table, text, time, yesNo } from "../src/query/table.ts";
@@ -32,9 +32,8 @@ const tables = {
 const day = (n: number) => new Date(Date.UTC(2026, 0, n)).toISOString();
 
 let db: Bound<typeof tables>;
-let sqlite: DatabaseSync;
 beforeEach(() => {
-  sqlite = new DatabaseSync(":memory:");
+  const sqlite = openDatabase(":memory:");
   sqlite.exec(schemaOf(tables));
   db = bind(sqlite, tables);
   for (let i = 1; i <= 5; i++)
