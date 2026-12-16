@@ -257,6 +257,7 @@ export default definePlugin({
 
 Use a type such as `post` or `page`, or `*` for all of them.
 
+- **For a full link**, put `ctx.siteUrl` before the path. It's null while the owner hasn't set the site's address.
 - **The plugin hears which item it was, not what it says.** To read it, ask for `content:read:<type>` and use `ctx.get(data.id)`. Pages only members can open, and what other plugins collect, are never mentioned.
 - **It runs a few seconds later.** A plugin can't stop or change what happened, so a broken one never keeps anyone from publishing.
 - **It doesn't hear about its own changes.** When plugins set each other off, the chain stops after five steps.
@@ -396,7 +397,7 @@ test("keeps a message", async () => {
 - **`stored(type)`**: what the plugin stored.
 - **`emails()`**: what it sent the owner.
 
-`testPlugin` takes options too: `approved` for the permissions the owner approved (all of them if you leave it out), `settings` for what the owner chose, `types` for content types of the site, `answer` for what outside services answer, and `now` for the time the plugin sees.
+`testPlugin` takes options too: `approved` for the permissions the owner approved (all of them if you leave it out), `settings` for what the owner chose, `types` for content types of the site, `answer` for what outside services answer, `now` for the time the plugin sees, and `siteUrl` for the site's address.
 
 ## Approving a plugin
 
@@ -423,4 +424,15 @@ A site takes only the `.ts` and `.js` files in your package, with `plugin.ts` at
 
 Each call gets a fresh sandbox, one second and 32 MB by default, and no file access. It can contact only the services the owner approved. A slow or broken plugin can never stop the site from saving, publishing or serving pages.
 
-The [newsletter](https://github.com/codingfriend1/contentflurry/tree/main/plugins/newsletter) and [contact form](https://github.com/codingfriend1/contentflurry/tree/main/plugins/contact) that [come with ContentFlurry](/guides/plugins) are complete ones to learn from. For a plugin that hears from another one and contacts a service, see [MailerLite](https://github.com/codingfriend1/contentflurry/tree/main/plugins/mailerlite). To connect a different email service, copy it and change `services` and the `add` handler.
+## Start from one like yours
+
+The plugins that [come with ContentFlurry](/guides/plugins) each show one way to build. Copy the folder of the one nearest to your idea.
+
+| To build | Look at |
+|---|---|
+| A piece of a page that shows your content | [Related posts](https://github.com/codingfriend1/contentflurry/tree/main/plugins/related-posts) |
+| A form, and a list of what people send | [Contact form](https://github.com/codingfriend1/contentflurry/tree/main/plugins/contact) |
+| The same, that tells other plugins about it | [Newsletter signup](https://github.com/codingfriend1/contentflurry/tree/main/plugins/newsletter) |
+| Something that hears from another plugin and contacts a service | [MailerLite](https://github.com/codingfriend1/contentflurry/tree/main/plugins/mailerlite) |
+| Something that reacts when content goes live | [Slack](https://github.com/codingfriend1/contentflurry/tree/main/plugins/slack) |
+| Something that runs by itself, every day or week | [Weekly summary](https://github.com/codingfriend1/contentflurry/tree/main/plugins/weekly-summary) |

@@ -16,6 +16,8 @@ Open **Plugins**. Under **Add a plugin** are the ones that come with ContentFlur
 | Contact form | Adds a form to your contact page. You get each message without showing your own address |
 | Newsletter signup | Adds a form at the bottom of every page and keeps the list of addresses. You send the newsletter yourself, with the email service you like |
 | MailerLite | Adds people who sign up to your list in MailerLite, a service that sends newsletters. See [below](#send-sign-ups-to-mailerlite) |
+| Weekly summary | Emails you every Monday at 8:00: the posts that went live last week, and ones that turned a year old. It needs [email](/guides/email), and sends nothing in a week with nothing to say |
+| Slack | Posts in a Slack channel when a post goes live. See [below](#announce-posts-in-slack) |
 
 Choose **Add** to see what the plugin may do, then **Add and turn on**. ContentFlurry asks for your passkey first, unless you used it in the last five minutes.
 
@@ -76,6 +78,19 @@ The Newsletter signup plugin collects addresses. To write to them, you need a se
 **People who signed up before** aren't sent. Choose **Download CSV** on the subscriber list and import the file in MailerLite.
 
 Say in your [privacy notice](/guides/security) that MailerLite gets people's addresses. When someone asks to be removed, remove them in both places. If MailerLite doesn't answer, your site tries again for about half an hour. If that doesn't work, Home tells you.
+
+## Announce posts in Slack
+
+1. Open [Create an app in Slack](https://api.slack.com/apps?new_app=1), choose to make it yourself instead of from a manifest, give it a name such as your site's, and pick your workspace.
+2. In the app, open **OAuth & Permissions**. Under **Bot Token Scopes**, add `chat:write`.
+3. At the top of the same page, choose **Install to Workspace** and allow it. Copy the bot token it shows, which starts with `xoxb-`.
+4. In Slack, open the channel and type `/invite @` and the app's name.
+5. On your site, open **Plugins** and add **Slack**. Choose **Add it**, paste the token and save.
+6. Under **Settings**, fill in the channel's ID. In Slack, choose the channel's name at the top: the ID is at the bottom of the window.
+
+From then on, each post that goes live is announced with its title, summary and link. Changes to a post that's already live aren't. If Slack refuses a message, Home tells you why.
+
+The link needs your site's address. If it's missing, [set it](/guides/publish-and-host).
 
 ## See what people sent
 

@@ -1,0 +1,18 @@
+{
+  "name": "@contentflurry/plugin-weekly-summary",
+  "version": "0.0.0",
+  "license": "Apache-2.0",
+  "private": true,
+  "type": "module",
+  "releases": [
+    {
+      "version": "1.0.0",
+      "changes": [
+        "A weekly email with what went live and what's worth another look."
+      ]
+    }
+  ],
+  "devDependencies": {
+    "@contentflurry/plugin-sdk": "workspace:*"
+  }
+}

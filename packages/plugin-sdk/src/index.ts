@@ -27,6 +27,11 @@ export interface QueryOptions {
 export interface PluginContext<S = Record<string, SettingValue>> {
   /** The time the call started (ISO 8601). Plugins have no clock of their own. */
   now: string;
+  /**
+   * The site's address without a slash at the end, such as `https://example.com`, to make a full link
+   * from an item's `url`. Null while the owner hasn't set one.
+   */
+  siteUrl: string | null;
   /** What the owner chose in the plugin's settings, or your defaults. */
   settings: Readonly<S>;
   query(type: string, options?: QueryOptions): PluginDoc[];

@@ -454,6 +454,12 @@ importers:
       '@contentflurry/plugin-related-posts':
         specifier: workspace:*
         version: link:../../plugins/related-posts
+      '@contentflurry/plugin-slack':
+        specifier: workspace:*
+        version: link:../../plugins/slack
+      '@contentflurry/plugin-weekly-summary':
+        specifier: workspace:*
+        version: link:../../plugins/weekly-summary
       '@contentflurry/plugins':
         specifier: workspace:*
         version: link:../plugins
@@ -523,6 +529,18 @@ importers:
         version: link:../../packages/plugin-sdk
 
   plugins/related-posts:
+    devDependencies:
+      '@contentflurry/plugin-sdk':
+        specifier: workspace:*
+        version: link:../../packages/plugin-sdk
+
+  plugins/slack:
+    devDependencies:
+      '@contentflurry/plugin-sdk':
+        specifier: workspace:*
+        version: link:../../packages/plugin-sdk
+
+  plugins/weekly-summary:
     devDependencies:
       '@contentflurry/plugin-sdk':
         specifier: workspace:*

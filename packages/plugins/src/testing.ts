@@ -18,6 +18,8 @@ export interface TestPluginOptions {
   settings?: Record<string, string | number | boolean | string[]>;
   /** The time the plugin sees as `ctx.now`. Default: the real time. */
   now?: string;
+  /** The site's address, as `ctx.siteUrl`. Default: `https://site.example`. */
+  siteUrl?: string | null;
   /** What outside services answer. Default: 200 and `{}`. Throw to act as one that's down. */
   answer?: (request: SentRequest) => { status?: number; body?: unknown };
 }
@@ -76,6 +78,8 @@ export async function testPlugin(
     broker,
     plugins: [plugin],
     keepOn: true,
+    siteUrl:
+      options.siteUrl === undefined ? "https://site.example" : (options.siteUrl ?? undefined),
     ...clock,
     outside: {
       secret: "test",
