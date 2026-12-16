@@ -24,6 +24,7 @@ import {
   ageEncrypt,
   type BackupInfo,
   type Broker,
+  backupDatabase,
   ContentFlurryError,
   errorFields,
   type Logger,
@@ -46,7 +47,7 @@ import { type S3, type S3Account, type S3Options, StorageError, s3 } from "./s3.
  * The first holds the size and SHA-256 of every other file, so storage can't swap one for another.
  */
 interface Contents {
-  format: 1;
+  format: 2;
   name: string;
   createdAt: string;
   documents: number;
@@ -149,10 +150,14 @@ async function sendBackup(options: {
     await allOrStop(Array.from({ length: atOnce }, worker), () => {
       waiting.length = 0;
     });
-    const database = await send(join(dir, "site.db"), "site.db", `${folder}/data/${name}.db.age`);
+    const database = await send(
+      join(dir, backupDatabase),
+      backupDatabase,
+      `${folder}/data/${name}.db.age`,
+    );
     const info = JSON.parse(readFileSync(join(dir, "backup.json"), "utf8")) as BackupInfo;
     const contents: Contents = {
-      format: 1,
+      format: 2,
       name,
       createdAt: info.createdAt,
       documents: info.documents,
@@ -213,14 +218,17 @@ export async function fetchBackup(options: {
     throw err;
   }
   const contents = JSON.parse(Buffer.concat(parts).toString("utf8")) as Contents;
-  if (contents.format !== 1 || contents.name !== name)
-    throw new StorageError("The backup was made by a newer ContentFlurry, or was changed");
+  if (contents.format !== 2 || contents.name !== name)
+    throw new StorageError(
+      "The backup was made by another version of ContentFlurry, or was changed",
+    );
 
   // It may still be here. One with the same name can also be another backup, made by another site in
   // the same second, so then this one gets the next free name.
   let info = readBackupName(name) as Pick<BackupInfo, "name" | "createdAt" | "reason">;
   while (existsSync(join(backupDir, info.name))) {
-    if (await isSame(join(backupDir, info.name, "site.db"), contents.database)) return info.name;
+    if (await isSame(join(backupDir, info.name, backupDatabase), contents.database))
+      return info.name;
     const createdAt = new Date(Date.parse(info.createdAt) + 1000).toISOString();
     info = {
       ...info,
@@ -244,7 +252,7 @@ export async function fetchBackup(options: {
     if (plain.size() !== file.size || plain.sha256() !== file.sha256) throw changed();
   };
   try {
-    await fetch(contents.database, join(partial, "site.db"));
+    await fetch(contents.database, join(partial, backupDatabase));
     const waiting = [...contents.media];
     const worker = async () => {
       for (let file = waiting.shift(); file; file = waiting.shift()) {
@@ -270,7 +278,6 @@ export async function fetchBackup(options: {
       ...info,
       documents: contents.documents,
       mediaFiles: contents.media.length,
-      bytes: 0,
     };
     writeFileSync(join(partial, "backup.json"), `${JSON.stringify(made, null, 2)}\n`);
     renameSync(partial, dir);

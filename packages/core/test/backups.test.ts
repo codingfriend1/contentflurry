@@ -1,8 +1,19 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  truncateSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { pruneBackups } from "../src/data/backups.ts";
+import { pruneBackups, recoverSite } from "../src/data/backups.ts";
 import { Broker, ContentFlurryError, openDatabase, type Principal } from "../src/index.ts";
 
 const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", role: "owner" };
@@ -80,6 +91,88 @@ describe("backups", () => {
     expect(daily.length).toBeLessThanOrEqual(11);
     expect(daily.length).toBeGreaterThanOrEqual(10);
     expect(pruneBackups(join(dir, "backups"))).toEqual([]);
+  });
+});
+
+describe("the space backups take", () => {
+  const packed = (dir: string, name: string) => join(dir, "backups", name, "site.db.zst");
+
+  it("compresses the database, also one larger than a single piece", async () => {
+    const { dir, broker } = site();
+    // Random letters hardly compress, so this one takes more than one 16 MB piece.
+    const text = randomBytes(15 * 1024 * 1024).toString("base64");
+    const a = broker.createDraft(owner, "post", { title: "Long", slug: "long", excerpt: text });
+    const { name } = broker.backup(owner);
+    expect(readdirSync(join(dir, "backups", name)).sort()).toEqual(["backup.json", "site.db.zst"]);
+
+    const fresh = mkdtempSync(join(tmpdir(), "cf-recover-"));
+    await recoverSite(fresh, join(dir, "backups", name));
+    const size = statSync(join(fresh, "site.db")).size;
+    expect(size).toBeGreaterThan(20 * 1024 * 1024);
+    expect(statSync(packed(dir, name)).size).toBeLessThan(size * 0.8);
+    const back = new Broker({ db: openDatabase(join(fresh, "site.db")) });
+    expect(back.get(owner, a.id, { draft: true }).data.excerpt === text).toBe(true);
+
+    // With its last piece gone, what's left is still valid Zstandard, but not a whole database.
+    const whole = readFileSync(packed(dir, name));
+    const lastPiece = whole.lastIndexOf(Buffer.from([0x28, 0xb5, 0x2f, 0xfd]));
+    expect(lastPiece).toBeGreaterThan(0);
+    truncateSync(packed(dir, name), lastPiece);
+    await expect(broker.restore(owner, name)).rejects.toMatchObject({ code: "CF-BAK005" });
+  });
+
+  it("counts an image once, however many backups have it", () => {
+    let now = new Date("2026-12-14T12:00:00Z");
+    const { dir, broker } = site(() => now);
+    mkdirSync(join(dir, "media", "m1"), { recursive: true });
+    const image = join(dir, "media", "m1", "a.bin");
+    writeFileSync(image, Buffer.alloc(1_000_000));
+    broker.backup(owner);
+    now = new Date("2026-12-15T12:00:00Z");
+    broker.backup(owner);
+    expect(broker.backupSpace(owner)).toBeLessThan(500_000);
+    // Once the site no longer has it, only the backups keep it.
+    rmSync(image);
+    const space = broker.backupSpace(owner);
+    expect(space).toBeGreaterThan(1_000_000);
+    expect(space).toBeLessThan(1_500_000);
+  });
+
+  it("refuses a damaged backup before it changes anything", async () => {
+    const { dir, broker } = site();
+    broker.createDraft(owner, "post", { title: "Then", slug: "then" });
+    const { name } = broker.backup(owner);
+    broker.createDraft(owner, "post", { title: "Now", slug: "now" });
+    const whole = readFileSync(packed(dir, name));
+    const changed = Buffer.from(whole);
+    const middle = Math.floor(changed.length / 2);
+    changed.writeUInt8(changed.readUInt8(middle) ^ 1, middle);
+    for (const damaged of [changed, whole.subarray(0, -20), Buffer.from("not a backup")]) {
+      writeFileSync(packed(dir, name), damaged);
+      await expect(broker.restore(owner, name)).rejects.toMatchObject({ code: "CF-BAK005" });
+    }
+    expect(broker.query(owner, "post", { drafts: true })).toHaveLength(2);
+    expect(readdirSync(join(dir, "backups"))).toEqual([name]);
+  });
+
+  it("does two restores asked for at once after each other", async () => {
+    const { broker } = site();
+    broker.createDraft(owner, "post", { title: "One", slug: "one" });
+    const one = broker.backup(owner).name;
+    broker.createDraft(owner, "post", { title: "Two", slug: "two" });
+    const two = broker.backup(owner).name;
+    const [, second] = await Promise.all([broker.restore(owner, one), broker.restore(owner, two)]);
+    expect(broker.query(owner, "post", { drafts: true })).toHaveLength(2);
+    expect(second.documents).toBe(1);
+  });
+
+  it("keeps the backup being restored while it clears out old ones", async () => {
+    let day = 1;
+    const { broker } = site(() => new Date(Date.UTC(2026, 11, day)));
+    const oldest = broker.backup(owner, "before-restore").name;
+    for (day = 2; day <= 5; day++) broker.backup(owner, "before-restore");
+    await broker.restore(owner, oldest);
+    expect(broker.backups(owner).map((b) => b.name)).toContain(oldest);
   });
 });
 

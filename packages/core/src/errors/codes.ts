@@ -156,6 +156,11 @@ export const errorCodes = {
     message: "The site can't be recovered here: {reason}.",
     fix: "Make a new site folder with `npx create-contentflurry my-site --no-start` and recover into that.",
   },
+  "CF-BAK005": {
+    message:
+      "This backup is damaged: part of its database is missing or changed. Nothing on your site was changed.",
+    fix: "Choose another backup. If you keep backups off the server, the same one may be whole there: open Backups, then Restore from storage.",
+  },
   "CF-AUTH002": {
     message: "This link has expired or was already used.",
     fix: "Ask the site owner for a new link.",

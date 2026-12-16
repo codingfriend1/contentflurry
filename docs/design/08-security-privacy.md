@@ -95,7 +95,7 @@
 
 ## Backups
 
-- Daily automatic backups (the database plus the media files), kept 7 daily and 4 weekly (D-038).
+- Daily automatic backups (the database, compressed, plus the media files), kept 7 daily and 4 weekly (D-038, D-144).
 - Optionally each is sent to the owner's S3-compatible storage, locked with a key whose other half only the owner has (D-093). Copies on the server itself aren't encrypted.
 - Restore is tested in CI: back up a fixture site, restore into an empty directory, run the full content check.
 

@@ -10,6 +10,7 @@ import type { Context, Hono } from "hono";
 import { html } from "hono/html";
 import { localTime, when } from "../dates.ts";
 import { formData } from "../session.ts";
+import { size } from "../size.ts";
 import { providerName, storageChoice, storageForm } from "../storage-form.ts";
 import type { Admin } from "../tools.ts";
 
@@ -381,13 +382,14 @@ export function backupRoutes(app: Hono, admin: Admin): void {
         ${awayCard(c)}
         <section class="card">
           <h2>Restore</h2>
+          ${list.length ? html`<p>Your ${list.length === 1 ? "backup takes" : `${list.length} backups take`} <strong>${size(broker.backupSpace(me()))}</strong> on this server. An image is stored once, however many backups have it.</p>` : ""}
           <p>Restoring puts the whole site back as it was at that time. Your site as it is now is backed up first, so you can undo a restore by restoring that copy.</p>
           ${
             list.length
               ? html`<ul class="list">
                 ${list.map(
                   (b) => html`<li>
-                    <span><strong>${when(b.createdAt)}</strong> · ${backupReasons[b.reason]}<br /><span class="muted">${b.documents} documents, ${b.mediaFiles} files, ${(b.bytes / 1_048_576).toFixed(1)} MB</span></span>
+                    <span><strong>${when(b.createdAt)}</strong> · ${backupReasons[b.reason]}<br /><span class="muted">${b.documents} documents, ${b.mediaFiles} files</span></span>
                     <form method="post" action="/admin/backups/restore" class="inline" data-confirm="Replace your whole site with the backup from ${when(b.createdAt)}? Your site as it is now is backed up first, so you can undo this." data-confirm-action="Restore this backup" data-danger data-busy="Restoring…">${hidden(c)}
                       <input type="hidden" name="name" value="${b.name}" />
                       <label><input type="checkbox" name="confirm" value="yes" required data-confirm-box /> Replace my site with this backup</label>

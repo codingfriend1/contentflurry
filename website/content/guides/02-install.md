@@ -54,7 +54,7 @@ The button needs npm, which comes with Node.js, and a server that can reach regi
 
 ### Update it yourself
 
-Download a backup first (in the admin, under **Site health → Backups**), because an update can change the database in a way an older version can't open. Then, in your site's folder:
+Make a backup first (in the admin, under **Site health → Backups**), because an update can change the database in a way an older version can't open. Then, in your site's folder:
 
 ```bash
 npm install --save-exact contentflurry@latest

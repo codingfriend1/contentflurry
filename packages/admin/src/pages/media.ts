@@ -13,6 +13,7 @@ import { html } from "hono/html";
 import { clockZone, shortDate } from "../dates.ts";
 import { icon, singular } from "../html.ts";
 import { formData, json, shownOf } from "../session.ts";
+import { size } from "../size.ts";
 import type { Admin } from "../tools.ts";
 import { imageKind } from "./trash.ts";
 
@@ -291,10 +292,6 @@ export function mediaRoutes(app: Hono, admin: Admin): void {
       : broker.mediaIsForMembers(m.id)
         ? "For members. A page only they can open uses it."
         : "Private. Only people who work on the site can open it.";
-    const size =
-      m.size < 1024 * 1024
-        ? `${Math.max(1, Math.round(m.size / 1024))} KB`
-        : `${(m.size / 1024 / 1024).toFixed(1)} MB`;
     const edits = mayAddImages();
     return page(
       c,
@@ -305,7 +302,7 @@ export function mediaRoutes(app: Hono, admin: Admin): void {
             <a class="image-stage" href="${m.url}" target="_blank" rel="noopener" aria-label="Open ${m.filename} in full size"><img src="${m.url}" ${m.srcset ? html`srcset="${m.srcset}" sizes="(min-width: 62rem) 44rem, 100vw"` : ""} ${m.width && m.height ? html`width="${m.width}" height="${m.height}"` : ""} alt="${m.alt}" /></a>
             <div class="image-info">
               <h1>${m.filename}</h1>
-              <p class="muted">${[m.width && m.height ? `${m.width} × ${m.height}` : "", size, (m.mime.split("/")[1] ?? "").toUpperCase(), `added ${shortDate(m.createdAt).replace(/^Today/, "today")}`].filter(Boolean).join(" · ")}</p>
+              <p class="muted">${[m.width && m.height ? `${m.width} × ${m.height}` : "", size(m.size), (m.mime.split("/")[1] ?? "").toUpperCase(), `added ${shortDate(m.createdAt).replace(/^Today/, "today")}`].filter(Boolean).join(" · ")}</p>
               <form method="post" action="/admin/media/${m.id}" data-image-form>
                 ${hidden(c)}
                 <div class="field"><label for="alt">Description</label>
