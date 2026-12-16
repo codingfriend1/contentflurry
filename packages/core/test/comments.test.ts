@@ -54,7 +54,7 @@ const page = (by: Principal, title: string, type = "post") => {
 };
 /** A member's session. */
 const join_ = (email: string) => {
-  const { handle, mail } = broker.members.askForCode(email, "local");
+  const { handle, mail } = broker.members.askToSignIn(email, "local");
   return broker.members.signInWithCode(handle, mail.data.code ?? "", "Chrome on a Mac", "local")
     .session;
 };

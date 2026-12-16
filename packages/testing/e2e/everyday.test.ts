@@ -850,8 +850,8 @@ describe("comments", () => {
     await fill(s);
     let code = "";
     // The code goes out by email, which nothing here sends.
-    const ask = broker.members.askForCode.bind(broker.members);
-    broker.members.askForCode = (address, ip) => {
+    const ask = broker.members.askToSignIn.bind(broker.members);
+    broker.members.askToSignIn = (address, ip) => {
       const asked = ask(address, ip);
       code = asked.mail.data.code ?? "";
       return asked;
@@ -869,7 +869,7 @@ describe("comments", () => {
     await reader.getByText("Your comment is ready").waitFor();
     await reader.getByLabel("Email").fill("cleo@example.com");
     await shot(reader, "comment-sign-in");
-    await reader.getByRole("button", { name: "Email me a code" }).click();
+    await reader.getByRole("button", { name: "Sign in by email" }).click();
     await reader.getByLabel("Code", { exact: true }).fill(code);
     await reader.getByRole("button", { name: "Continue" }).click();
     await reader.getByRole("heading", { name: "Post your comment?" }).waitFor();

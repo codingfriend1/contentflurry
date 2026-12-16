@@ -52,7 +52,7 @@ export function memberRoutes(app: Hono, admin: Admin): void {
           <label class="check"><input type="radio" name="join" value="added" ${!s || s.join === "added" ? "checked" : ""} /> <span><strong>Only people you add</strong> <span class="muted">You type in their address and they get an email. Anyone else is told, by email, to ask you.</span></span></label>
         </fieldset></section>
       <section class="card"><h2>When someone loses their passkey</h2>
-        <p class="muted">Members can turn off sign-in codes, so only a passkey lets them in. If they lose it, they ask you for help. The wait gives the real owner time to notice and stop a request that isn't theirs.</p>
+        <p class="muted">Members can turn off signing in by email, so only a passkey lets them in. If they lose it, they ask you for help. The wait gives the real owner time to notice and stop a request that isn't theirs.</p>
         <label>Wait before you can let them back in <select name="wait">${helpWaitChoices.map((n) => html`<option value="${n}" ${n === (s?.waitDays ?? 3) ? "selected" : ""}>${days(n)}</option>`)}</select></label>
         <label>Where their replies go <input name="help" type="email" maxlength="254" autocomplete="off" placeholder="The address your site sends from" value="${s?.helpAddress ?? ""}" /></label>
         <p class="muted">Members can answer any email they get, such as to say they lost their passkey. Use a mailbox someone reads.</p></section>
@@ -69,13 +69,13 @@ export function memberRoutes(app: Hono, admin: Admin): void {
           on
             ? ""
             : html`<section class="card"><h2>How it works</h2>
-              <p>Members sign in with a code sent to their email, or with a passkey. There are no passwords. Your site keeps their email address, and any comments they write, and nothing else about them.</p>
+              <p>Members sign in with an email that has a code and a link, or with a passkey. There are no passwords. Your site keeps their email address, and any comments they write, and nothing else about them.</p>
               <p>They look after their own account: they can change their address, add passkeys, download their data and delete it all. They can never open this admin.</p></section>`
         }
         ${
           broker.mailSettings(me())
             ? settingsForm(c, s, error)
-            : html`<section class="card"><h2>Set up email first</h2><p>Members get their sign-in codes by email, so your site needs a mail account to send from.</p>
+            : html`<section class="card"><h2>Set up email first</h2><p>Members can sign in by email, so your site needs a mail account to send from.</p>
               <div class="actions"><a class="button primary" href="/admin/email">Set up email</a></div></section>`
         }
         ${
@@ -249,16 +249,16 @@ export function memberRoutes(app: Hono, admin: Admin): void {
     if (!m.help) return "";
     const ready = Date.parse(m.help.readyAt) <= now();
     return html`<section class="card"><h2>${ready ? "They need your help to sign in" : "Waiting to be let back in"}</h2>
-      <p>${m.help.byMember ? "Someone with access to this mailbox" : "You or another manager"} said ${onDay(shortDate(m.help.askedAt))} that the passkey is lost. Codes are off for this member, so nothing else lets them in.</p>
+      <p>${m.help.byMember ? "Someone with access to this mailbox" : "You or another manager"} said ${onDay(shortDate(m.help.askedAt))} that the passkey is lost. Signing in by email is off for this member, so nothing else lets them in.</p>
       ${
         ready
           ? html`<p><strong>Are you sure it's really them?</strong> Whoever reads their email could have asked. Write to them and ask something only they would know. If you aren't sure, refuse.</p>
-            <p class="muted">Letting them in turns codes back on and signs them out everywhere. If you know the old device was stolen, remove its passkey below too.</p>`
+            <p class="muted">Letting them in turns signing in by email back on and signs them out everywhere. If you know the old device was stolen, remove its passkey below too.</p>`
           : html`<p>You can decide from <strong>${localTime(m.help.readyAt)}</strong>. We've emailed them. If they sign in with their passkey before then, this ends by itself.</p>
             <p class="muted">Use the time to write to them and check that it's really them.</p>`
       }
-      <div class="row-actions">${ready ? button(c, `/admin/members/${m.id}/accept`, "Let them use codes again", "primary", "Let them use codes again? Anyone who can read this person's email will be able to sign in as them.") : ""}
-        ${button(c, `/admin/members/${m.id}/refuse`, "Refuse", "", "Refuse this request? Codes stay off, and we email them to say so.")}</div></section>`;
+      <div class="row-actions">${ready ? button(c, `/admin/members/${m.id}/accept`, "Let them sign in by email", "primary", "Let them sign in by email again? Anyone who can read this person's email will be able to sign in as them.") : ""}
+        ${button(c, `/admin/members/${m.id}/refuse`, "Refuse", "", "Refuse this request? Signing in by email stays off, and we email them to say so.")}</div></section>`;
   };
 
   app.get("/admin/members/:id", (c) => {
@@ -274,14 +274,14 @@ export function memberRoutes(app: Hono, admin: Admin): void {
             <div class="grow"><h1>${m.email}</h1><p class="lede">${badges(m)} ${m.joinedAt ? `Joined ${inline(shortDate(m.joinedAt))}. ${seen(m)}` : seen(m)}</p></div></div>
           ${helpCard(c, m)}
           <section class="card"><h2>Signing in</h2>
-            <p>${m.codes ? "With a code sent to their email" : "Codes are off"}${m.keys.length ? (m.codes ? ", or with a passkey." : ". They use a passkey.") : m.codes ? "." : ", and they have no passkey, so they can't sign in."}</p>
+            <p>${m.byEmail ? "By email" : "Signing in by email is off"}${m.keys.length ? (m.byEmail ? ", or with a passkey." : ". They use a passkey.") : m.byEmail ? "." : ", and they have no passkey, so they can't sign in."}</p>
             ${
               m.keys.length
                 ? html`<ul class="choices-list">${m.keys.map((k) =>
                     choice(
                       k.name,
                       `Passkey added ${inline(shortDate(k.createdAt))}${k.lastUsedAt ? `, last used ${inline(shortDate(k.lastUsedAt))}` : ""}`,
-                      html`<form method="post" action="${at}/passkey" class="inline">${hidden(c)}<input type="hidden" name="key" value="${k.id}" /><button class="danger" data-confirm="Remove this passkey? It stops working, and they're signed out everywhere.${!m.codes && m.keys.length === 1 ? " It's their only way in: they'll have to ask for help and wait." : ""}" aria-label="Remove ${k.name}">Remove</button></form>`,
+                      html`<form method="post" action="${at}/passkey" class="inline">${hidden(c)}<input type="hidden" name="key" value="${k.id}" /><button class="danger" data-confirm="Remove this passkey? It stops working, and they're signed out everywhere.${!m.byEmail && m.keys.length === 1 ? " It's their only way in: they'll have to ask for help and wait." : ""}" aria-label="Remove ${k.name}">Remove</button></form>`,
                     ),
                   )}</ul>`
                 : ""
@@ -291,9 +291,9 @@ export function memberRoutes(app: Hono, admin: Admin): void {
           <section class="card"><h2>Manage this account</h2>
             <p class="muted">We email them about every change you make here.</p>
             <ul class="choices-list">
-              ${!m.codes && !m.help && !m.bannedAt ? choice("They lost their passkey", `Use this if they wrote to you instead of using the button in the email. The same ${days(members.settings()?.waitDays ?? 3)} wait applies.`, button(c, `${at}/help`, "Start the wait", "", "Start the wait? We email them, so they can stop it if it isn't them.")) : ""}
+              ${!m.byEmail && !m.help && !m.bannedAt ? choice("They lost their passkey", `Use this if they wrote to you instead of using the button in the email. The same ${days(members.settings()?.waitDays ?? 3)} wait applies.`, button(c, `${at}/help`, "Start the wait", "", "Start the wait? We email them, so they can stop it if it isn't them.")) : ""}
               ${m.devices.length ? choice("Sign out everywhere", "They can sign in again as usual.", button(c, `${at}/signout`, "Sign out", "", "Sign this member out on every device?")) : ""}
-              ${m.keys.length > 1 ? choice("Remove all passkeys", "Such as when several devices were stolen. Signs them out too.", button(c, `${at}/passkeys`, "Remove all", "danger", `Remove all their passkeys? They're signed out everywhere.${m.codes ? "" : " Codes are off, so they'll have to ask for help and wait."}`)) : ""}
+              ${m.keys.length > 1 ? choice("Remove all passkeys", "Such as when several devices were stolen. Signs them out too.", button(c, `${at}/passkeys`, "Remove all", "danger", `Remove all their passkeys? They're signed out everywhere.${m.byEmail ? "" : " Signing in by email is off, so they'll have to ask for help and wait."}`)) : ""}
               ${said ? choice("Remove their comments", `Takes ${said === 1 ? "the one comment" : `all ${said} comments`} they wrote off the site. Each can be put back for ${removedCommentDays} days.`, button(c, `${at}/comments`, "Remove", "danger", `Remove ${said === 1 ? "their comment" : `all ${said} of their comments`} from your site?`)) : ""}
               ${choice("Download their data", "For when they ask for it and can't sign in themselves.", button(c, `${at}/data`, "Download"))}
               ${

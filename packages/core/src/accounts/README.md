@@ -46,6 +46,27 @@ signIns.removePasskeys(id, passkeyId); // or all of them, without the second
 
 The requests a browser makes for them are the same for both lists too: `passkeyRequests` in [`passkey-requests.ts`](../../../admin/src/passkey-requests.ts). It takes where they go, who is signed in, and what to do once a passkey turned out to be right.
 
+## Codes and links by email
+
+```ts
+const codes = new EmailCodes({ codes: db.memberCodes, now, guessed });
+
+codes.limit(email, ip); // refuses when there were too many
+const { handle, code, link } = codes.make("signin", email);
+```
+
+`handle` goes to the browser that asked, in a cookie. `code` and `link` go in one email, and using either ends both. Asking again ends them too, so only the newest email works.
+
+```ts
+codes.useCode("signin", handle, typed, ip); // { email, personId }
+codes.readLink("signin", link); // the same, without using it
+codes.useLink("signin", link);
+```
+
+Mail programs open links to check them. So show a button on the page the link opens, and only call `useLink` when it's pressed. A link is also easily passed on: start the sign-in with `fresh: false`.
+
+The first word is what it's for. One made to sign in can't confirm a change, and the other way round.
+
 ## What's kept
 
-Tokens are random, and only a hash of each is stored, so a copy of the database can't be used to sign in. Sign-ins last 30 days and never come back with a backup.
+Tokens, codes and links are random, and only a hash of each is stored, so a copy of the database can't be used to sign in. Sign-ins last 30 days, codes and links 10 minutes, and none of them come back with a backup.

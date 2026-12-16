@@ -36,3 +36,20 @@ export const passkeyTable = (about: Purpose, restore: Restore) =>
       lastUsedAt: time().optional(),
     },
   });
+
+/** Codes and links sent by email, until they're used or run out. Both are kept as hashes. */
+export const codeTable = (about: Purpose) =>
+  table({
+    about,
+    restore: "never",
+    columns: {
+      id: text().key(),
+      link: text().unique(),
+      purpose: text().about("nothing"),
+      email: text(),
+      personId: text().optional(),
+      code: text(),
+      tries: number().about("nothing"),
+      expiresAt: time().about("nothing"),
+    },
+  });

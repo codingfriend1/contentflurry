@@ -43,7 +43,7 @@ interface Waiting {
 /** Only pages of this site, so a crafted link can't send someone elsewhere once they've signed in. */
 export function safeReturn(path: string | undefined): string {
   if (!path || path.length > 1000 || !/^\/(?![/\\])[^\\\s]*$/.test(path)) return "/account";
-  return /^\/account\/(sign-in|code|confirm|sign-out|help)/.test(path) ? "/account" : path;
+  return /^\/account\/(sign-in|code|link|confirm|sign-out|help)/.test(path) ? "/account" : path;
 }
 
 export const helpLink = (secret: string, siteUrl: string, id: string) =>
@@ -225,10 +225,11 @@ export function memberPages(
     const token = tokenOf(c);
     const { handle, mail } =
       purpose === "signin"
-        ? members.askForCode(email, from(c))
+        ? members.askToSignIn(email, from(c))
         : purpose === "confirm"
           ? members.askToConfirm(token, from(c))
           : members.askToChangeAddress(token, email, from(c));
+    if (mail.data.link) mail.data.next = next;
     const problem = await options.send(options.letter(mail));
     if (problem)
       throw new ContentFlurryError("CF-MEM009", {
@@ -250,12 +251,12 @@ export function memberPages(
           <input type="hidden" name="next" value="${next}" />
           <label for="email">Email</label>
           <input id="email" name="email" type="email" required maxlength="254" autocomplete="username webauthn" inputmode="email" autocapitalize="none" spellcheck="false" value="${email}" ${error ? html`aria-invalid="true"` : ""} autofocus />
-          <button class="main">Email me a code</button>
+          <button class="main">Sign in by email</button>
         </form>
         <p class="or" data-passkey-only hidden>or</p>
         <button type="button" data-passkey-signin data-passkey-autofill data-next="${next}" hidden>Use a passkey</button>
         <p class="soft status" data-passkey-status role="status"></p>
-        <p class="soft status">${anyone ? "New here? Do the same: your account is made when you type in the code. " : "Accounts here are for people who have been added. "}We keep your email address${talks() ? ", the comments you write," : ""} and nothing else about you.</p>
+        <p class="soft status">${anyone ? "New here? Do the same: your account is made when you sign in. " : "Accounts here are for people who have been added. "}We keep your email address${talks() ? ", the comments you write," : ""} and nothing else about you.</p>
       </section>`,
       { passkey: true, status },
     );
@@ -271,7 +272,7 @@ export function memberPages(
       title,
       html`<section class="card">
         <h1>${title}</h1>
-        <p>We sent an email to <span class="who">${w.email}</span>. Type in the code from it.</p>
+        <p>We sent an email to <span class="who">${w.email}</span>. Type in the code from it${w.purpose === "signin" ? ", or press the button in it" : ""}.</p>
         ${error ?? (again ? html`<p class="done" role="status">We sent a new one. Only the newest code works.</p>` : "")}
         <form method="post" action="/account/code/check">
           <label for="code">Code</label>
@@ -385,6 +386,47 @@ export function memberPages(
     }),
   );
 
+  // The link in the same email. Opening it only shows a button, because mail programs open links to
+  // check them, and using it ends the code too.
+  const linkEnded = (c: Context) =>
+    page(
+      c,
+      "Link expired",
+      html`<section class="card"><h1>This link has stopped working</h1><p>Each one works once, for ${codeMinutes} minutes, and only the one in the newest email.</p><a class="button" href="/account/sign-in">Sign in again</a></section>`,
+      { status: 410 },
+    );
+  app.get(
+    "/account/link",
+    on((c) => {
+      const token = c.req.query("token") ?? "";
+      const next = safeReturn(c.req.query("next"));
+      const email = members.linkFor(token);
+      if (!email) return sessionOf(c) ? c.redirect(next, 303) : linkEnded(c);
+      return page(
+        c,
+        "Sign in",
+        html`<section class="card"><h1>Sign in</h1>
+        <p>You'll be signed in on this device as <span class="who">${email}</span>.</p>
+        <form method="post" action="/account/link"><input type="hidden" name="token" value="${token}" /><input type="hidden" name="next" value="${next}" /><button class="main" autofocus>Sign in</button></form>
+        <div class="links"><a href="/">That's not me</a></div></section>`,
+      );
+    }),
+  );
+  app.post(
+    "/account/link",
+    form((c, body) => {
+      try {
+        keepSession(c, members.signInWithLink(body.token ?? "", deviceOf(c)).session);
+      } catch (err) {
+        if (!isContentFlurryError(err)) throw err;
+        return linkEnded(c);
+      }
+      deleteCookie(c, tryCookie, { path: "/account" });
+      options.flush();
+      return c.redirect(safeReturn(body.next), 303);
+    }),
+  );
+
   // ---------- passkeys ----------
 
   const passkeys = passkeyRequests({
@@ -425,7 +467,7 @@ export function memberPages(
       const to = safeReturn(next);
       return to === "/account" ? "/account?done=passkey" : to;
     },
-    unknown: "That passkey isn't for an account here. Use a code from your email instead.",
+    unknown: "That passkey isn't for an account here. Sign in by email instead.",
   });
   app.post("/account/passkey/signin/options", form(passkeys.askToSignIn));
   app.post("/account/passkey/signin", form(passkeys.signIn));
@@ -443,7 +485,7 @@ export function memberPages(
         "Set up a passkey",
         html`<section class="card" data-passkey-area>
         <h1>${s.member.passkeys ? "Add a passkey" : "Set up a passkey"}</h1>
-        <p>Next time, sign in with your face, fingerprint or device PIN instead of a code. It's quicker, and nobody can trick you out of it.</p>
+        <p>Next time, sign in with your face, fingerprint or device PIN instead of an email. It's quicker, and nobody can trick you out of it.</p>
         <p class="soft">Your face or fingerprint stays on your device. We never see it.</p>
         <form data-passkey-register hidden>${hidden(s, next)}
           <label for="name">Name for this passkey</label>
@@ -477,11 +519,11 @@ export function memberPages(
               <p class="soft status" data-passkey-status role="status"></p>`
             : ""
         }
-        ${s.member.passkeys && s.member.codes ? html`<p class="or">or</p>` : ""}
+        ${s.member.passkeys && s.member.byEmail ? html`<p class="or">or</p>` : ""}
         ${
-          s.member.codes
+          s.member.byEmail
             ? html`<form method="post" action="/account/confirm">${hidden(s, next)}<button class="${s.member.passkeys ? "" : "main"}">Email me a code</button></form>`
-            : html`<p class="soft status">Lost your passkey? <a href="/account/sign-out">Sign out</a>, then ask for a code. The email tells you how to get help.</p>`
+            : html`<p class="soft status">Lost your passkey? <a href="/account/sign-out">Sign out</a>, then sign in by email. The one you get tells you how to get help.</p>`
         }
         <div class="links"><a href="/account">Cancel</a></div>
       </section>`,
@@ -535,10 +577,10 @@ export function memberPages(
     passkey: "Your passkey was added.",
     renamed: "Your passkey has a new name.",
     removed: "The passkey was removed. If it's still on your device, you can delete it there too.",
-    "codes-off": "Codes are off. Only your passkeys can sign in now.",
-    "codes-on": "Codes are on. You can sign in with a code from your email again.",
+    "email-off": "Signing in by email is off. Only your passkeys can sign in now.",
+    "email-on": "Signing in by email is on again.",
     others: "You're signed out everywhere else.",
-    help: "We stopped the request. Codes stay off, and your passkeys still work.",
+    help: "We stopped the request. Signing in by email stays off, and your passkeys still work.",
   };
 
   app.get(
@@ -555,7 +597,7 @@ export function memberPages(
       ${
         member.help
           ? html`<section class="card"><h2>Someone asked for help getting in</h2>
-            <p>On ${day(member.help.askedAt)}, someone said they lost the passkey for this account. From ${day(member.help.readyAt)}, codes can be turned back on for it.</p>
+            <p>On ${day(member.help.askedAt)}, someone said they lost the passkey for this account. From ${day(member.help.readyAt)}, signing in by email can be turned back on for it.</p>
             <form method="post" action="/account/help/stop">${hidden(s)}<button class="danger">That wasn't me, stop it</button></form></section>`
           : ""
       }
@@ -578,15 +620,15 @@ export function memberPages(
         }
         <a class="button" href="/account/passkey">Add a passkey</a></section>
       <section class="card"><div class="row">
-        <div><h2>Codes by email <span class="state">${member.codes ? "On" : "Off"}</span></h2>
+        <div><h2>Sign in by email <span class="state">${member.byEmail ? "On" : "Off"}</span></h2>
           <p class="soft">${
-            member.codes
+            member.byEmail
               ? member.passkeys
-                ? "A code sent to your email can sign you in. Turn this off to make your account safer, so getting into your mailbox isn't enough to get in here."
-                : "A code sent to your email signs you in. Once you have a passkey, you can turn this off to make your account safer."
+                ? "An email with a code and a link can sign you in. Turn this off to make your account safer, so getting into your mailbox isn't enough to get in here."
+                : "An email with a code and a link signs you in. Once you have a passkey, you can turn this off to make your account safer."
               : "Only your passkeys can sign in. If you lose them, you'll have to ask for help and wait."
           }</p></div>
-        ${member.codes && !member.passkeys ? "" : html`<a class="button" href="/account/codes">${member.codes ? "Turn off" : "Turn on"}</a>`}</div></section>
+        ${member.byEmail && !member.passkeys ? "" : html`<a class="button" href="/account/by-email">${member.byEmail ? "Turn off" : "Turn on"}</a>`}</div></section>
       <section class="card"><h2>Where you're signed in</h2>
         <ul>${devices.map((d) => html`<li><strong>${d.device || "A browser"}${d.current ? html` <span class="state">This one</span>` : ""}</strong><span class="soft">Signed in ${day(d.createdAt)}, last here ${day(d.lastSeenAt)}</span></li>`)}</ul>
         <div class="acts">
@@ -658,7 +700,7 @@ export function memberPages(
     return step(
       c,
       "Remove this passkey?",
-      html`<p>“${key.name}” won't be able to sign in any more. ${s.member.codes ? "You can still use a code from your email." : ""}</p>
+      html`<p>“${key.name}” won't be able to sign in any more. ${s.member.byEmail ? "You can still sign in by email." : ""}</p>
       <form method="post" action="/account/passkey/remove">${hidden(s)}<input type="hidden" name="id" value="${id}" /><button class="main danger">Remove it</button></form>`,
       error,
     );
@@ -680,37 +722,37 @@ export function memberPages(
     }),
   );
 
-  const codesPage = (c: Context, s: MemberSession, error?: Html) =>
-    s.member.codes
+  const byEmailPage = (c: Context, s: MemberSession, error?: Html) =>
+    s.member.byEmail
       ? step(
           c,
-          "Turn off codes by email?",
+          "Turn off signing in by email?",
           html`<p>You'll sign in with a passkey only. Someone who gets into your email won't be able to get in here.</p>
           <p>If you lose every passkey, you'll have to ask for help, and it takes at least ${daysText(members.settings()?.waitDays ?? 0)} to get back in. ${s.member.passkeys < 2 ? html`You have one passkey, so think about <a href="/account/passkey">adding a second</a> first, such as on another device.` : ""}</p>
-          <form method="post" action="/account/codes">${hidden(s)}<input type="hidden" name="codes" value="off" /><button class="main">Turn off codes</button></form>`,
+          <form method="post" action="/account/by-email">${hidden(s)}<input type="hidden" name="by-email" value="off" /><button class="main">Turn it off</button></form>`,
           error,
         )
       : step(
           c,
-          "Turn codes back on?",
-          html`<p>A code sent to <span class="who">${s.member.email}</span> will be able to sign in again, as well as your passkeys.</p>
-          <form method="post" action="/account/codes">${hidden(s)}<input type="hidden" name="codes" value="on" /><button class="main">Turn on codes</button></form>`,
+          "Turn signing in by email back on?",
+          html`<p>An email to <span class="who">${s.member.email}</span> will be able to sign you in again, as well as your passkeys.</p>
+          <form method="post" action="/account/by-email">${hidden(s)}<input type="hidden" name="by-email" value="on" /><button class="main">Turn it on</button></form>`,
           error,
         );
   app.get(
-    "/account/codes",
-    mine((c, s) => codesPage(c, s), true),
+    "/account/by-email",
+    mine((c, s) => byEmailPage(c, s), true),
   );
   app.post(
-    "/account/codes",
-    change("/account/codes", (c, s, body) => {
-      const wanted = body.codes === "on";
+    "/account/by-email",
+    change("/account/by-email", (c, s, body) => {
+      const wanted = body["by-email"] === "on";
       try {
-        members.setCodes(tokenOf(c), wanted);
+        members.setByEmail(tokenOf(c), wanted);
         options.flush();
-        return c.redirect(`/account?done=codes-${wanted ? "on" : "off"}`, 303);
+        return c.redirect(`/account?done=email-${wanted ? "on" : "off"}`, 303);
       } catch (err) {
-        return codesPage(c, s, oops(err));
+        return byEmailPage(c, s, oops(err));
       }
     }),
   );
@@ -825,7 +867,7 @@ export function memberPages(
     page(
       c,
       "Link expired",
-      html`<section class="card"><h1>This link has expired</h1><p>Ask for a code again, and you'll get a new email with a new link.</p><a class="button" href="/account/sign-in">Go to sign in</a></section>`,
+      html`<section class="card"><h1>This link has expired</h1><p>Sign in by email again, and you'll get a new one with a new link.</p><a class="button" href="/account/sign-in">Go to sign in</a></section>`,
       { status: 410 },
     );
   app.get(
@@ -839,7 +881,7 @@ export function memberPages(
         "Lost your passkey?",
         html`<section class="card"><h1>Lost your passkey?</h1>
         <p>Passkeys are often saved to your Apple, Google or Microsoft account, so try another device you're signed in on first.</p>
-        <p>If it's really gone, ask us for help. Because it could be someone else asking, we wait ${daysText(members.settings()?.waitDays ?? 0)} and check that it's you. Then we turn codes back on and email you.</p>
+        <p>If it's really gone, ask us for help. Because it could be someone else asking, we wait ${daysText(members.settings()?.waitDays ?? 0)} and check that it's you. Then we turn signing in by email back on and tell you.</p>
         <form method="post" action="/account/help"><input type="hidden" name="m" value="${id}" /><input type="hidden" name="t" value="${token}" /><button class="main">Ask for help</button></form>
         <div class="links"><a href="/account/sign-in">I found it, sign in</a></div></section>`,
       );

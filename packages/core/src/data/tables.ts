@@ -1,5 +1,5 @@
 import type { Sentence } from "../access/role.ts";
-import { passkeyTable, sessionTable } from "../accounts/tables.ts";
+import { codeTable, passkeyTable, sessionTable } from "../accounts/tables.ts";
 import type { OwnRule } from "../content/own-rules.ts";
 import { forADay, queue } from "../query/queue.ts";
 import {
@@ -541,8 +541,8 @@ const members = table({
   columns: {
     id: text().key(),
     email: text().unique(),
-    /** Whether they can sign in with a code by email. */
-    codes: yesNo().default(true),
+    /** Whether an email with a code and a link can sign them in. */
+    byEmail: yesNo().default(true),
     addedAt: time(),
     joinedAt: time().optional(),
     bannedAt: time().optional(),
@@ -553,19 +553,7 @@ const memberPasskeys = passkeyTable("memberSignIns", "members");
 
 const memberSessions = sessionTable("memberSignIns");
 
-const memberCodes = table({
-  about: "memberMail",
-  restore: "never",
-  columns: {
-    id: text().key(),
-    purpose: text().about("nothing"),
-    email: text(),
-    memberId: text().optional(),
-    code: text(),
-    tries: number().about("nothing"),
-    expiresAt: time().about("nothing"),
-  },
-});
+const memberCodes = codeTable("memberMail");
 
 const memberHelp = table({
   about: "members",
