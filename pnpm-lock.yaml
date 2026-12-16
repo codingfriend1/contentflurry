@@ -466,6 +466,9 @@ importers:
       '@contentflurry/render':
         specifier: workspace:*
         version: link:../render
+      '@contentflurry/schema':
+        specifier: workspace:*
+        version: link:../schema
       '@contentflurry/theme-editorial':
         specifier: workspace:*
         version: link:../../themes/editorial

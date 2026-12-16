@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createLogger, type NewApiKey, type Principal, readEnv } from "@contentflurry/core";
 import { beforeEach, describe, expect, it } from "vitest";
-import { apiLimits } from "../src/api.ts";
+import { apiLimits, siteApi } from "../src/api.ts";
 import { createSite, type Site } from "../src/index.ts";
 
 const fixture = fileURLToPath(new URL("../../testing/fixtures/basic-site", import.meta.url));
@@ -359,5 +359,87 @@ describe("search", () => {
     expect(body.items.map((x) => x.fields.slug)).toEqual(["planting-garlic"]);
     expect(body.items[0]?.snippet).toContain("*garlic*");
     expect((await call(key(), "/search")).status).toBe(400);
+  });
+});
+
+describe("the description of the API", () => {
+  type Schema = { properties: Record<string, Record<string, unknown>> };
+  type Description = {
+    servers: { url: string }[];
+    paths: Record<string, Record<string, { operationId: string; responses: object }>>;
+    components: { schemas: Record<string, Schema> };
+  };
+  const describeFor = async (token: string) => {
+    const res = await call(token, "/openapi.json");
+    expect(res.status).toBe(200);
+    return (await res.json()) as Description;
+  };
+
+  it("has every address the API has, and nothing that isn't there", async () => {
+    const api = await describeFor(key({ publish: true }));
+    const routes = siteApi({ broker: site.broker, gate: async (_c, next) => next() })
+      .routes.filter((r) => r.method !== "ALL")
+      .map((r) => `${r.method} ${r.path.replace(":type", "post").replace(":id", "{id}")}`);
+    const described = Object.entries(api.paths)
+      .filter(([path]) => !path.startsWith("/content/") || /^\/content\/post(\/|$)/.test(path))
+      .flatMap(([path, methods]) => Object.keys(methods).map((m) => `${m.toUpperCase()} ${path}`));
+    expect(described.sort()).toEqual([...new Set(routes)].sort());
+    const ids = Object.values(api.paths).flatMap((m) => Object.values(m).map((o) => o.operationId));
+    expect(new Set(ids).size).toBe(ids.length);
+    // Every part it points to is there.
+    for (const [, name] of JSON.stringify(api).matchAll(/"#\/components\/schemas\/([^"]+)"/g))
+      expect(Object.keys(api.components.schemas)).toContain(name);
+    expect(api.servers).toEqual([{ url: "http://localhost/api/v1" }]);
+  });
+
+  it("says what each field holds, and matches what the API answers with", async () => {
+    const token = key();
+    const { paths, components } = await describeFor(token);
+    const fields = components.schemas["post.fields"]?.properties ?? {};
+    expect(fields.body?.anyOf).toEqual([
+      { type: "string", contentMediaType: "text/markdown" },
+      { type: "null" },
+    ]);
+    expect(fields.categories).toMatchObject({
+      anyOf: [{ type: "array", items: { type: "string", format: "uuid" } }, { type: "null" }],
+      description: expect.stringContaining("`category`"),
+    });
+    expect(JSON.stringify(paths["/content/post"]?.get)).toContain('"filter[slug]"');
+    const answer = await (await call(token, `/content/post/${post("hello", true).id}`)).json();
+    expect(Object.keys(answer).sort()).toEqual(
+      Object.keys(components.schemas.post?.properties ?? {}).sort(),
+    );
+    for (const name of Object.keys(answer.fields)) expect(fields).toHaveProperty(name);
+  });
+
+  it("holds only what the key can see and do", async () => {
+    const role = site.broker.saveRole(owner, {
+      name: "Titles",
+      permissions: [],
+      rules: [
+        {
+          type: "post",
+          reach: "all",
+          where: [],
+          read: ["title"],
+          edit: [],
+          publish: false,
+          delete: false,
+        },
+      ],
+    });
+    const api = await describeFor(key({ roles: [role] }));
+    const fields = Object.keys(api.components.schemas["post.fields"]?.properties ?? {});
+    expect(fields).toContain("title");
+    expect(fields).not.toContain("body");
+    expect(Object.keys(api.paths["/content/post"] ?? {})).toEqual(["get"]);
+    expect(api.paths["/content/post/{id}/publish"]).toBeUndefined();
+    expect((await call(null, "/openapi.json")).status).toBe(401);
+  });
+
+  it("gives the site's public address", async () => {
+    await open({ CONTENTFLURRY_PUBLIC_URL: "https://example.com" });
+    const res = await call(key(), "/openapi.json", { origin: "https://example.com" });
+    expect((await res.json()).servers).toEqual([{ url: "https://example.com/api/v1" }]);
   });
 });

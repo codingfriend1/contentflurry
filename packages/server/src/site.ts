@@ -616,7 +616,7 @@ export async function createSite(
       flush: () => void mail.flush(),
     });
   const gate = keyGate(broker, publicUrl);
-  app.route("/api/v1", siteApi({ broker, gate }));
+  app.route("/api/v1", siteApi({ broker, gate, publicUrl }));
   if (!options.staticSite)
     app.route(
       "/mcp",
