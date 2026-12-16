@@ -5,12 +5,11 @@ import { NotFound } from "./Page.tsx";
 
 export function Archive({ ctx, doc }: LayoutProps) {
   if (!doc) return NotFound({ ctx, doc });
-  const all = latestPosts(ctx);
-  const field = doc.type === "tag" ? "tags" : "categories";
-  // shortcut: filters on `many` references arrive with the `contains` operator; filter here until then.
-  const posts = all.filter(
-    (p) => Array.isArray(p.data[field]) && (p.data[field] as string[]).includes(doc.id),
-  );
+  const posts = ctx.query("post", {
+    where: { [doc.type === "tag" ? "tags" : "categories"]: doc.id },
+    orderBy: ["publishedAt", "desc"],
+    limit: 500,
+  });
   return (
     <>
       <section class="archive-head">
@@ -34,7 +33,12 @@ export function Archive({ ctx, doc }: LayoutProps) {
       </section>
       <section class="section">
         <div class="wrap">
-          <CardGrid ctx={ctx} posts={posts} counts={categoryCounts(all)} step={listStep(ctx)} />
+          <CardGrid
+            ctx={ctx}
+            posts={posts}
+            counts={categoryCounts(latestPosts(ctx))}
+            step={listStep(ctx)}
+          />
         </div>
       </section>
     </>

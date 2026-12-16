@@ -125,6 +125,12 @@ Under **Details → Search engines** you can give a post or page its own title a
 
 Hiding a page only asks search engines to leave it out. Anyone with the address can still open it. To keep a page private, use [members](/guides/members) or leave it as a draft.
 
+## Feeds and AI tools
+
+People can follow your site in a feed reader at `/feed.xml`. Each category and tag has its own, at its address plus `/feed.xml`. Your pages point to them, so most readers only need the page's address. The feeds WordPress had for them lead to these.
+
+AI tools can find a short list of your pages and newest posts at `/llms.txt`. It shows only what's public, and leaves out what you've kept out of search engines.
+
 ## Versions
 
 Every save is a version. **Publish → History** lists them with who made each one. Restore any version as a new draft, then publish it. The site keeps the last 30 versions of each document, and never deletes the live one, the current draft, or a scheduled one.

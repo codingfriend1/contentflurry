@@ -60,6 +60,8 @@ export interface PageMeta {
   icon?: string | null;
   /** Ask search engines not to list the page. */
   hidden?: boolean;
+  /** Feeds a reader app can find from this page. */
+  feeds?: { title: string; url: string }[];
 }
 
 /** Canonical link, Open Graph and JSON-LD. URLs are site paths; `originMarker` makes them absolute. */
@@ -109,6 +111,8 @@ export function ownerHead(html: string, meta: PageMeta): string {
     html = html.replace(/<title\b[^>]*>[^<]*<\/title>/i, () => title);
   }
   let tags = "";
+  for (const feed of /type=["']?application\/rss\+xml/i.test(html) ? [] : (meta.feeds ?? []))
+    tags += `<link rel="alternate" type="application/rss+xml" title="${escapeXml(feed.title)}" href="${escapeXml(feed.url)}">`;
   // Read by every search engine, and it also works on a static copy, unlike a header.
   if (meta.hidden) tags += '<meta name="robots" content="noindex">';
   if (meta.icon && !/<link[^>]+rel=["']?(?:shortcut )?icon/i.test(html))
@@ -135,12 +139,17 @@ export interface FeedItem {
   publishedAt: string;
 }
 
-export function rssFeed(site: { title: string; description: string }, items: FeedItem[]): string {
+/** `at` is the page the feed belongs to: the site's home page, or a category's. */
+export function rssFeed(
+  site: { title: string; description: string },
+  items: FeedItem[],
+  at = "/",
+): string {
   const o = originMarker;
   return `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel>
-<title>${escapeXml(site.title)}</title><link>${o}/</link><description>${escapeXml(site.description)}</description>
-<atom:link href="${o}/feed.xml" rel="self" type="application/rss+xml"/>
+<title>${escapeXml(site.title)}</title><link>${o}${escapeXml(at)}</link><description>${escapeXml(site.description)}</description>
+<atom:link href="${o}${escapeXml(feedUrl(at))}" rel="self" type="application/rss+xml"/>
 ${items
   .map(
     (i) =>
@@ -149,6 +158,33 @@ ${items
   .join("\n")}
 </channel></rss>
 `;
+}
+
+export const feedUrl = (at: string): string => `${at.replace(/\/$/, "")}/feed.xml`;
+
+/** A short guide to the site for AI tools, in the form llmstxt.org describes. */
+export function llmsTxt(
+  site: { title: string; description: string },
+  sections: { title: string; links: { title: string; url: string; about: string }[] }[],
+): string {
+  const line = (s: string) => s.replace(/\s+/g, " ").trim();
+  const name = (s: string) => line(s).replace(/[[\]\\]/g, "\\$&");
+  const address = (url: string) =>
+    `${originMarker}${url}`.replaceAll("(", "%28").replaceAll(")", "%29");
+  const parts = [`# ${line(site.title) || "Website"}`];
+  if (line(site.description)) parts.push(`> ${line(site.description)}`);
+  for (const { title, links } of sections)
+    if (links.length)
+      parts.push(
+        `## ${title}`,
+        links
+          .map(
+            (l) =>
+              `- [${name(l.title)}](${address(l.url)})${line(l.about) ? `: ${line(l.about)}` : ""}`,
+          )
+          .join("\n"),
+      );
+  return `${parts.join("\n\n")}\n`;
 }
 
 export function sitemap(entries: { url: string; updatedAt: string }[]): string {

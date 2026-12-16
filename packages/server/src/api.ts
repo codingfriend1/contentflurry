@@ -198,7 +198,7 @@ export function siteApi(options: { broker: Broker; gate: KeyGate }): Hono<Env> {
             ...(f.kind === "reference" ? { to: f.to } : {}),
             ...(f.kind === "enum" ? { values: f.values } : {}),
             required: Boolean(f.required),
-            filter: Boolean(f.indexed || f.unique),
+            filter: Boolean(f.indexed || f.unique || f.kind === "reference"),
           })),
       })),
     });

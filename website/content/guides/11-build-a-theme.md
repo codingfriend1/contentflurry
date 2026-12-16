@@ -54,7 +54,7 @@ export function Article({ ctx, doc }: LayoutProps) {
 
 Layouts get `ctx`, which reads the site's published content:
 
-- `ctx.query("post", { orderBy: ["publishedAt", "desc"], limit: 10 })` lists items.
+- `ctx.query("post", { orderBy: ["publishedAt", "desc"], limit: 10 })` lists items. Add `where: { categories: doc.id }` for the posts in a category.
 - `ctx.get(id)` and `ctx.bySlug("page", "about")` fetch one.
 - `ctx.media(doc.data.cover)` gives an image's address, size and alt text.
 - `ctx.site` holds site settings; `ctx.path` is the current address.

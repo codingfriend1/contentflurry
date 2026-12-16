@@ -37,7 +37,15 @@ import {
   PluginHost,
   pluginTypes,
 } from "@contentflurry/plugins";
-import { originMarker, Renderer, type RenderResult, rssFeed, sitemap } from "@contentflurry/render";
+import {
+  feedUrl,
+  llmsTxt,
+  originMarker,
+  Renderer,
+  type RenderResult,
+  rssFeed,
+  sitemap,
+} from "@contentflurry/render";
 import { type Context, Hono } from "hono";
 import { getCookie } from "hono/cookie";
 import { logActivity, logRequests } from "./access-log.ts";
@@ -727,6 +735,26 @@ export async function createSite(
   for (const old of ["/feed", "/feed/", "/rss", "/rss/"]) {
     app.get(old, (c) => c.redirect("/feed.xml", 301));
   }
+  // A feed for each category and tag, next to its page.
+  app.get("/:page{.+}/feed.xml", (c, next) => {
+    const page = new URL(c.req.url).pathname.slice(0, -"/feed.xml".length);
+    const feed = renderer.feedAt(page);
+    if (!feed) return next();
+    return c.body(withOrigin(rssFeed(feed, feed.items, feed.url), c), 200, {
+      "Content-Type": "application/rss+xml; charset=utf-8",
+    });
+  });
+  for (const old of ["/:page{.+}/feed", "/:page{.+}/feed/"]) {
+    app.get(old, (c, next) => {
+      const feed = renderer.feedAt(new URL(c.req.url).pathname.replace(/\/feed\/?$/, ""));
+      return feed ? c.redirect(feedUrl(feed.url), 301) : next();
+    });
+  }
+  app.get("/llms.txt", (c, next) => {
+    const sections = renderer.guideForAgents();
+    if (!sections) return next();
+    return c.text(withOrigin(llmsTxt(renderer.siteInfo(), sections), c));
+  });
   app.get("/search", async (c) => {
     const member = isMember(c);
     const result = await renderer.renderSearch(

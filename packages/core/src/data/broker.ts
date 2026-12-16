@@ -217,6 +217,7 @@ export interface VersionInfo {
 }
 
 export interface QueryOptions {
+  /** Indexed fields, or a reference with the id it has to have, such as `categories`. */
   where?: Record<string, string | number | boolean>;
   /** Go through everything in steps, newest first: the last id of the step before, or "" to start. */
   after?: string;
@@ -4931,8 +4932,14 @@ export class Broker {
       params.push(...scope.params);
     } else if (!this.seesMembersOnly(p, type)) clauses.push("d.audience = 'everyone'");
     for (const [field, value] of Object.entries(options.where ?? {})) {
-      clauses.push(`${this.indexedColumn(def, type, field)} = ?`);
-      params.push(typeof value === "boolean" ? Number(value) : value);
+      // One of them is enough, such as a post in this category and others.
+      if (Object.hasOwn(def.fields, field) && def.fields[field]?.kind === "reference") {
+        clauses.push("EXISTS (SELECT 1 FROM refs r WHERE r.to_id = ? AND r.from_version_id = v.id AND r.field_path = ?)");
+        params.push(String(value), field);
+      } else {
+        clauses.push(`${this.indexedColumn(def, type, field)} = ?`);
+        params.push(typeof value === "boolean" ? Number(value) : value);
+      }
       if (!this.sees(p, type, field)) clauses.push("0");
     }
     let order = "d.created_at DESC";

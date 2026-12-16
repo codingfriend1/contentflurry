@@ -39,7 +39,7 @@ export async function exportSite(
   mkdirSync(out, { recursive: true });
 
   const seen = new Set<string>();
-  const queue = ["/", "/sitemap.xml", "/robots.txt", "/feed.xml"];
+  const queue = ["/", "/sitemap.xml", "/robots.txt", "/feed.xml", "/llms.txt"];
   const redirects = new Map<string, string>();
   let pages = 0;
   let files = 0;

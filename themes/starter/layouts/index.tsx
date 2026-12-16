@@ -69,12 +69,11 @@ export function Page({ doc, ctx }: LayoutProps) {
 
 export function Category({ ctx, doc }: LayoutProps) {
   if (!doc) return NotFound({ ctx, doc });
-  // shortcut: filters on `many` references arrive with the `contains` operator; filter here until then.
-  const posts = ctx
-    .query("post", { orderBy: ["publishedAt", "desc"], limit: 200 })
-    .filter(
-      (p) => Array.isArray(p.data.categories) && (p.data.categories as string[]).includes(doc.id),
-    );
+  const posts = ctx.query("post", {
+    where: { categories: doc.id },
+    orderBy: ["publishedAt", "desc"],
+    limit: 500,
+  });
   return (
     <section class="list">
       <h1>{String(doc.data.name)}</h1>
