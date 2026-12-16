@@ -59,7 +59,13 @@ You get what's live. Add `?version=draft` for the latest drafts, if the key's ro
 
 A list holds up to 50 items, or as many as you ask for with `limit`, up to 100. When there are more, `next` holds an id. Send it back as `?after=ID` for the next ones, until `next` is `null`. Nothing is skipped or repeated if content changes in between.
 
-Narrow a list with `?filter[slug]=hello`. It works on the fields that `/api/v1/types` marks with `filter`. A field that points to other content takes an id, such as `?filter[categories]=<id>` for the posts in a category.
+Narrow a list with `?filter[slug]=hello`. It works on the fields that `/api/v1/types` marks with `filter`. A field that points to other content takes an id, such as `?filter[categories]=<id>` for the posts in a category. You can also name a field of that content: `?filter[categories.slug]=dinner`.
+
+Add `?with=author,categories` to get what those fields link to in the same answer. It's in `linked`, always as a list, and leaves out what isn't live:
+
+```json
+{ "id": "…", "fields": { "title": "Soup", "categories": ["…"] }, "linked": { "categories": [{ "id": "…", "fields": { "name": "Dinner" } }] } }
+```
 
 ### Write
 

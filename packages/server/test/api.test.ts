@@ -170,6 +170,37 @@ describe("reading", () => {
     expect(seen).toEqual(all.sort().reverse());
   });
 
+  it("finds through links, and answers with what they lead to", async () => {
+    const category = (slug: string, live: boolean) => {
+      const { id } = site.broker.createDraft(owner, "category", { name: slug, slug });
+      if (live) site.broker.publish(owner, id);
+      return id;
+    };
+    const [dinner, secret] = [category("dinner", true), category("secret", false)];
+    const { id } = site.broker.createDraft(owner, "post", {
+      title: "Soup",
+      slug: "soup",
+      categories: [dinner, secret],
+    });
+    site.broker.publish(owner, id);
+    post("other", true);
+    const token = key();
+    const found = async (query: string) =>
+      (await (await call(token, `/content/post?${query}`)).json()).items;
+    const [soup, ...more] = await found("filter[categories.slug]=dinner&with=categories,author");
+    expect(more).toEqual([]);
+    expect(soup).toMatchObject({ id, linked: { author: [], categories: [{ id: dinner }] } });
+    expect(soup.linked.categories).toHaveLength(1);
+    expect(await found("filter[categories.slug]=secret")).toEqual([]);
+    expect(await found("filter[categories.slug]=dinner")).not.toEqual([
+      expect.objectContaining({ linked: expect.anything() }),
+    ]);
+    const alone = await (await call(token, `/content/post/${id}?with=categories`)).json();
+    expect(alone.linked).toEqual({ categories: soup.linked.categories });
+    for (const bad of ["with=title", "with=constructor", "filter[title.slug]=x"])
+      expect((await call(token, `/content/post?${bad}`)).status, bad).toBe(400);
+  });
+
   it("filters by a field, and refuses what it doesn't understand", async () => {
     post("one", true);
     post("two", true);

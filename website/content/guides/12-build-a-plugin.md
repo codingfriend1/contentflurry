@@ -108,6 +108,8 @@ export default definePlugin({
 });
 ```
 
+To follow a link, such as from a post to its categories, use `ctx.linked(post, "categories")`. It gives a list, without what isn't live. To find through one, use `where: { categories: { slug: "dinner" } }`. Both need permission to read the other kind too, such as `content:read:category`.
+
 - **Pictures** are the site's own. Give `img` the id from an image field as `media`, and ContentFlurry adds the address, size and alt text. Without a picture, nothing shows. A picture from another site never loads.
 - **`fields`** keeps it fast: you get only those fields, not the whole text of each post.
 - **Pages are saved** and drawn again when something published that you read changes. Drafts don't do that, so show only what's published.

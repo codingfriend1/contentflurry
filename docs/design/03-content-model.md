@@ -120,21 +120,20 @@ Every document has a `locale`. A translated document is a separate document shar
 One API used by themes (through the render context), plugins (through host functions), the REST API and MCP tools, with permissions applied per principal.
 
 ```ts
-const posts = await ctx.query("post")
-  .where({ categories: { contains: categoryId }, publishedAt: { lte: now } })
-  .orderBy("publishedAt", "desc")
-  .limit(10)
-  .include(["author", "cover"])   // resolves references in one round trip
-  .all();
-
-const page = await ctx.query("page").bySlug("about");
-const site = await ctx.singleton("site");
+const posts = ctx.query("post", {
+  where: { categories: { slug: "dinner" } },
+  orderBy: ["publishedAt", "desc"],
+  limit: 10,
+});
+const categories = ctx.linked(posts[0], "categories"); // always a list
+const about = ctx.bySlug("page", "about");
 ```
 
-- **Operators:** `eq`, `ne`, `in`, `lt`, `lte`, `gt`, `gte`, `contains` (for `many` references and lists), `exists`, `search` (full text). Only indexed fields can be filtered or sorted; the API errors otherwise with a hint to add `indexed: true`.
-- **Pagination:** cursor-based. Offset is available for small lists only.
-- **Results are typed** from the generated schema types.
-- **Tags:** every query from a render context records tags (`doc:<id>` for each result, `type:<name>` for listings).
+- **Links come from the reference fields (D-147).** A new kind of content can be looked through, in both directions, as soon as it's described. `where` can go as deep as the links do.
+- **Links never open anything.** What someone can't open isn't in `linked`, and nothing is found through it.
+- Only indexed fields can be filtered or sorted. The error says how to add `indexed: true`.
+- **Going through everything** uses the last id of the step before.
+- **Tags:** a page records `doc:<id>` for each item it reads and `type:<name>` for each kind it lists or looks through.
 
 ## Schema migrations
 

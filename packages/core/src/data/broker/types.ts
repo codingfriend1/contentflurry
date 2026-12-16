@@ -176,9 +176,16 @@ export interface VersionInfo {
   current: boolean;
 }
 
+/**
+ * What items have to have: a value in an indexed field, the id of an item they link to, or what that
+ * item has to have, such as `{ categories: { slug: "dinner" } }`.
+ */
+export interface QueryWhere {
+  [field: string]: string | number | boolean | QueryWhere;
+}
+
 export interface QueryOptions {
-  /** Indexed fields, or a reference with the id it has to have, such as `categories`. */
-  where?: Record<string, string | number | boolean>;
+  where?: QueryWhere;
   /** Go through everything in steps, newest first: the last id of the step before, or "" to start. */
   after?: string;
   orderBy?: [field: string, direction: "asc" | "desc"];

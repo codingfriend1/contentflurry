@@ -21,6 +21,7 @@ import {
   placeId,
   placeLabel,
   prefixProblem,
+  type QueryWhere,
   type RuleCondition,
   ruleConditionSchema,
   type ThemePlace,
@@ -277,6 +278,8 @@ const ctx = Object.freeze({
   query: (type, options) => call("query", { type, options }),
   get: (id) => call("get", { id }),
   bySlug: (type, slug) => call("bySlug", { type, slug }),
+  linked: (doc, field) =>
+    [doc.data[field] ?? []].flat().map((id) => ctx.get(id)).filter(Boolean),
   create: (type, data) => call("create", { type, data }),
   publish: (id) => call("publish", { id }),
   emailOwner: (subject, text) => call("emailOwner", { subject, text }),
@@ -759,7 +762,7 @@ export class PluginHost {
       const out = await runInSandbox({
         ...this.setup(plugin, handler, payload, (principal, fn, args) => {
           stillOn();
-          if (tags) for (const tag of readTags(fn, args)) tags.add(tag);
+          if (tags) for (const tag of this.readTags(fn, args)) tags.add(tag);
           return this.broker.causedBy(name, job?.depth ?? 0, () => {
             if (fn !== "send") return this.hostCall(principal, fn, args);
             if (++sent > maxSends)
@@ -1026,6 +1029,15 @@ export class PluginHost {
     return null;
   }
 
+  /** The cache tags of what a plugin reads, so a page it's on is drawn again when that changes. */
+  private readTags(fn: string, args: unknown): string[] {
+    const { type, id, options } = isRecord(args) ? args : {};
+    if (fn === "get") return [`doc:${id}`];
+    if (fn !== "query" && fn !== "bySlug") return [];
+    const where = isRecord(options) && isRecord(options.where) ? options.where : {};
+    return this.broker.typesIn(String(type), where as QueryWhere).map((t) => `type:${t}`);
+  }
+
   private hostCall(p: Principal, fn: string, args: unknown): unknown {
     const a = (args ?? {}) as Record<string, unknown>;
     const str = (v: unknown) => (typeof v === "string" ? v : "");
@@ -1034,7 +1046,7 @@ export class PluginHost {
         const options = (a.options ?? {}) as Record<string, unknown>;
         return this.broker
           .query(p, str(a.type), {
-            ...(isRecord(options.where) ? { where: options.where as Record<string, string> } : {}),
+            ...(isRecord(options.where) ? { where: options.where as QueryWhere } : {}),
             ...(Array.isArray(options.orderBy)
               ? { orderBy: options.orderBy as [string, "asc" | "desc"] }
               : {}),
@@ -1108,13 +1120,6 @@ export class PluginHost {
         : d.data,
     };
   }
-}
-
-/** The cache tags of what a plugin reads, so a page it's on is drawn again when that changes. */
-function readTags(fn: string, args: unknown): string[] {
-  const { type, id } = isRecord(args) ? args : {};
-  if (fn === "query" || fn === "bySlug") return [`type:${type}`];
-  return fn === "get" ? [`doc:${id}`] : [];
 }
 
 /** Why a plugin says no. Anything but words (or nothing) is a mistake in the plugin. */

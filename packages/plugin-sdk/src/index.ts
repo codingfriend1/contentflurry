@@ -14,8 +14,16 @@ export interface PluginDoc {
   data: Record<string, unknown>;
 }
 
+/**
+ * What items have to have: a value in an indexed field, the id of an item they link to, or what that
+ * item has to have, such as `{ categories: { slug: "dinner" } }`.
+ */
+export interface QueryWhere {
+  [field: string]: string | number | boolean | QueryWhere;
+}
+
 export interface QueryOptions {
-  where?: Record<string, unknown>;
+  where?: QueryWhere;
   orderBy?: [string, "asc" | "desc"];
   limit?: number;
   drafts?: boolean;
@@ -41,6 +49,11 @@ export interface PluginContext<S = Record<string, SettingValue>> {
    */
   get(id: string): PluginDoc | null;
   bySlug(type: string, slug: string): PluginDoc | null;
+  /**
+   * The items a field links to, such as `ctx.linked(doc, "categories")`, without those that aren't
+   * live. With `fields` in your query, name this field there too.
+   */
+  linked(doc: PluginDoc, field: string): PluginDoc[];
   /** Create a draft; returns it. Your plugin's own types need no permission. */
   create(type: string, data: Record<string, unknown>): PluginDoc;
   publish(id: string): PluginDoc;

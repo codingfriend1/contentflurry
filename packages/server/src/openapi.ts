@@ -173,6 +173,37 @@ export function describeApi(broker: Broker, key: Principal, types: string[], ori
       ),
     };
     const required = fields.filter(([, f]) => f.required).map(([name]) => `\`${name}\``);
+    const links = fields.flatMap(([name, f]) =>
+      f.kind === "reference" && types.includes(f.to) ? [{ name, to: f.to }] : [],
+    );
+    const withLinks = links.length
+      ? [
+          inQuery(
+            "with",
+            `Add what these fields link to, as \`linked\`. Separate several with commas: ${links.map((l) => `\`${l.name}\``).join(", ")}.`,
+          ),
+        ]
+      : [];
+    const item = links.length
+      ? {
+          allOf: [
+            ref(type),
+            {
+              type: "object",
+              properties: {
+                linked: {
+                  type: "object",
+                  description:
+                    "Only there when you asked with `with`. What isn't live is left out.",
+                  properties: Object.fromEntries(
+                    links.map((l) => [l.name, { type: "array", items: ref(l.to) }]),
+                  ),
+                },
+              },
+            },
+          ],
+        }
+      : ref(type);
     schemas[type] = object({
       id: { type: "string" },
       type: { const: type },
@@ -213,6 +244,7 @@ export function describeApi(broker: Broker, key: Principal, types: string[], ori
         limit,
         after,
         locale,
+        ...withLinks,
         ...fields
           .filter(([, f]) => f.indexed || f.unique || f.kind === "reference")
           .map(([name, f]) =>
@@ -220,15 +252,18 @@ export function describeApi(broker: Broker, key: Principal, types: string[], ori
               type: f.kind === "boolean" || f.kind === "number" ? f.kind : "string",
             }),
           ),
+        ...links.map(({ name }) =>
+          inQuery(`filter[${name}.slug]`, `The same, by its slug instead of its id.`),
+        ),
       ],
-      responses: { "200": answer("A step of the list.", list(ref(type))) },
+      responses: { "200": answer("A step of the list.", list(item)) },
     });
     add(`${path}/{id}`, "get", {
       operationId: `get_${type}`,
       summary: `Read one of the type ${type}`,
       tags,
-      parameters: [idInPath, version],
-      responses: { "200": one("The item."), ...missing },
+      parameters: [idInPath, version, ...withLinks],
+      responses: { "200": answer("The item.", item, etag), ...missing },
     });
     if (broker.mayCreate(key, type))
       add(path, "post", {

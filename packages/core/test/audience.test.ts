@@ -2,7 +2,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
-import { Broker, openDatabase, type Principal } from "../src/index.ts";
+import { Broker, openDatabase, type Principal, type QueryWhere } from "../src/index.ts";
 
 const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] };
 const site: Principal = {
@@ -50,6 +50,59 @@ const live = (slug: string, more: Record<string, unknown> = {}, members = false)
 const slugs = (p: Principal) => broker.query(p, "post").map((d) => d.slug);
 const finds = (p: Principal, words: string) => broker.search(p, words).map((r) => r.doc.slug);
 const pathOf = (id: string) => `/blog/${broker.get(owner, id).slug}`;
+
+describe("finding through a link", () => {
+  const through = (p: Principal, where: QueryWhere, more = {}) =>
+    broker.query(p, "post", { where, ...more }).map((d) => d.slug);
+  const category = (slug: string, members = false) => {
+    const { id } = broker.createDraft(owner, "category", { name: slug, slug });
+    if (members) broker.setAudience(owner, id, "members");
+    broker.publish(owner, id);
+    return id;
+  };
+
+  it("takes what the other item has to have", () => {
+    const [dinner, lunch] = [category("dinner"), category("lunch")];
+    live("soup", { categories: [dinner, lunch] });
+    live("toast", { categories: [lunch] });
+    live("plain");
+    expect(through(site, { categories: { slug: "dinner" } })).toEqual(["soup"]);
+    expect(through(site, { categories: { slug: "lunch" } }).sort()).toEqual(["soup", "toast"]);
+    expect(through(site, { categories: { slug: "lunch" }, slug: "toast" })).toEqual(["toast"]);
+    expect(through(site, { categories: { slug: "nope" } })).toEqual([]);
+  });
+
+  it("goes as deep as the links do", () => {
+    const page = (slug: string, parent?: string) => {
+      const { id } = broker.createDraft(owner, "page", { title: slug, slug, parent });
+      broker.publish(owner, id);
+      return id;
+    };
+    page("c", page("b", page("a")));
+    const where = { parent: { parent: { slug: "a" } } };
+    expect(broker.query(site, "page", { where }).map((d) => d.slug)).toEqual(["c"]);
+    expect(broker.typesIn("post", { categories: { slug: "x" } })).toEqual(["post", "category"]);
+  });
+
+  it("finds nothing through what someone can't open", () => {
+    live("soup", { categories: [category("club", true)] });
+    const where = { categories: { slug: "club" } };
+    expect(through(site, where)).toEqual([]);
+    expect(through(member, where)).toEqual(["soup"]);
+    const { id } = broker.createDraft(owner, "category", { name: "Soon", slug: "soon" });
+    live("cake", { categories: [id] });
+    expect(through(site, { categories: { slug: "soon" } })).toEqual([]);
+    expect(through(owner, { categories: { slug: "soon" } }, { drafts: true })).toEqual(["cake"]);
+    const onlyPosts: Principal = { ...plugin, sentences: [{ can: "read", on: "post" }] };
+    expect(() => through(onlyPosts, where)).toThrow();
+  });
+
+  it("says when a field doesn't link to anything", () => {
+    expect(() => through(site, { slug: { slug: "x" } })).toThrow(
+      expect.objectContaining({ code: "CF-QRY002" }),
+    );
+  });
+});
 
 describe("a page only members can open", () => {
   it("is left out of every way to read live content, except for members and who works here", () => {
