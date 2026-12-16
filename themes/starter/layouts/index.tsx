@@ -4,52 +4,61 @@ import {
   type LayoutProps,
   type RenderContext,
   RichText,
+  readingTime,
   Slot,
 } from "@contentflurry/theme-sdk";
-import { PostCard } from "../components/PostCard.tsx";
+import { PostList } from "../components/PostList.tsx";
 
 export function Home({ ctx }: LayoutProps) {
-  const posts = ctx.query("post", { orderBy: ["publishedAt", "desc"], limit: 20 });
+  const posts = ctx.query("post", { orderBy: ["publishedAt", "desc"], limit: 500 });
   return (
-    <section class="list">
-      {posts.length ? posts.map((p) => <PostCard key={p.id} post={p} />) : <p>No posts yet.</p>}
+    <section>
+      <h1 class="visually-hidden">{String(ctx.site.title ?? "My site")}</h1>
+      {posts.length ? <PostList ctx={ctx} posts={posts} /> : <p>No posts yet.</p>}
     </section>
   );
 }
 
 export function Article({ ctx, doc }: LayoutProps) {
   if (!doc) return NotFound({ ctx, doc });
-  const categories = Array.isArray(doc.data.categories) ? (doc.data.categories as string[]) : [];
+  const filed = [doc.data.categories, doc.data.tags]
+    .flatMap((ids) => (Array.isArray(ids) ? (ids as string[]) : []))
+    .map((id) => ctx.get(id))
+    .filter((c) => c !== null);
   const cover = doc.data.cover ? ctx.media(doc.data.cover) : null;
   return (
     <article class="article">
-      <h1>{String(doc.data.title)}</h1>
-      {doc.data.publishedAt ? (
-        <time datetime={String(doc.data.publishedAt)}>{formatDate(doc.data.publishedAt)}</time>
-      ) : null}
+      <header class="article-head">
+        <h1>{String(doc.data.title)}</h1>
+        <p class="meta">
+          {doc.data.publishedAt ? (
+            <time datetime={String(doc.data.publishedAt)}>{formatDate(doc.data.publishedAt)}</time>
+          ) : null}
+          <span>{readingTime(doc.data.body)} min read</span>
+        </p>
+      </header>
       {cover ? (
         <img
           class="cover"
           src={cover.url}
           alt={cover.alt}
+          srcset={cover.srcset || undefined}
+          sizes={cover.srcset ? "(max-width: 54rem) 100vw, 51rem" : undefined}
           width={cover.width ?? undefined}
           height={cover.height ?? undefined}
         />
       ) : null}
       <Slot name="article.start" />
       <RichText value={doc.data.body} />
-      {categories.length ? (
-        <p class="meta">
+      {filed.length ? (
+        <p class="filed">
           Filed under{" "}
-          {categories
-            .map((id) => ctx.get(id))
-            .filter((c) => c !== null)
-            .map((c, i) => (
-              <>
-                {i ? ", " : ""}
-                <a href={c.url ?? "#"}>{String(c.data.name)}</a>
-              </>
-            ))}
+          {filed.map((c, i) => (
+            <>
+              {i ? ", " : ""}
+              <a href={c.url ?? "#"}>{String(c.data.name)}</a>
+            </>
+          ))}
         </p>
       ) : null}
       <Slot name="article.end" />
@@ -61,25 +70,25 @@ export function Page({ doc, ctx }: LayoutProps) {
   if (!doc) return NotFound({ ctx, doc });
   return (
     <article class="page">
-      <h1>{String(doc.data.title)}</h1>
+      <h1>{String(doc.data.title ?? doc.data.name ?? "")}</h1>
       <RichText value={doc.data.body} />
     </article>
   );
 }
 
-export function Category({ ctx, doc }: LayoutProps) {
+/** The posts in a category or with a tag. */
+export function Archive({ ctx, doc }: LayoutProps) {
   if (!doc) return NotFound({ ctx, doc });
   const posts = ctx.query("post", {
-    where: { categories: doc.id },
+    where: { [doc.type === "tag" ? "tags" : "categories"]: doc.id },
     orderBy: ["publishedAt", "desc"],
     limit: 500,
   });
   return (
-    <section class="list">
+    <section>
       <h1>{String(doc.data.name)}</h1>
-      {posts.map((p) => (
-        <PostCard key={p.id} post={p} />
-      ))}
+      {doc.data.description ? <p class="lede">{String(doc.data.description)}</p> : null}
+      <PostList ctx={ctx} posts={posts} />
     </section>
   );
 }
@@ -101,26 +110,34 @@ export function Search({ ctx }: LayoutProps) {
     <section class="page">
       <h1>Search</h1>
       <search>
-        <form method="get" action="/search">
+        <form class="search-form" method="get" action="/search">
           <input type="search" name="q" value={search.query} aria-label="Search" />
           <button type="submit">Search</button>
         </form>
       </search>
-      {search.query && !search.results.length ? <p>Nothing found.</p> : null}
+      {search.query && !search.results.length ? (
+        <p role="status">Nothing found for “{search.query}”. Try fewer or other words.</p>
+      ) : null}
       {search.close && search.results.length ? (
         <p>No page has exactly “{search.query}”. These are the closest.</p>
       ) : null}
-      <ol>
+      <ol class="results">
         {search.results.map((r, i) => (
           <li key={r.id} id={`result-${i + 1}`}>
-            <a href={r.url ?? "/"}>{String(r.data.title ?? r.data.name ?? "")}</a>
+            <h2>
+              <a href={r.url ?? "/"}>{String(r.data.title ?? r.data.name ?? "")}</a>
+            </h2>
             <p>
               <Highlight text={r.snippet} />
             </p>
           </li>
         ))}
       </ol>
-      {search.more ? <a href={search.more}>Show more</a> : null}
+      {search.more ? (
+        <a class="button" href={search.more}>
+          Show more
+        </a>
+      ) : null}
     </section>
   );
 }

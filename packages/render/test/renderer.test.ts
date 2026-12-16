@@ -79,6 +79,25 @@ describe("Renderer with the starter theme", () => {
     expect((await renderer.render("/category/faith")).html).toContain("On grace");
   });
 
+  it("lists a tag's posts, and keeps older posts behind Show more posts", async () => {
+    const tag = publish("tag", { name: "Soil", slug: "soil" });
+    for (let i = 1; i <= 12; i++)
+      publish("post", {
+        title: `Post ${i}.`,
+        slug: `post-${i}`,
+        publishedAt: `2026-01-${String(i).padStart(2, "0")}T00:00:00.000Z`,
+        ...(i === 3 ? { tags: [tag.id] } : {}),
+      });
+    const listed = (await renderer.render("/tag/soil")).html;
+    expect(listed).toContain("Post 3.");
+    expect(listed).not.toContain("Post 4.");
+    const [shown, behind] = (await renderer.render("/")).html?.split("Show more posts") ?? [];
+    expect(shown).toContain("Post 3.");
+    expect(shown).not.toContain("Post 2.");
+    expect(behind).toContain("Post 2.");
+    expect((await renderer.render("/blog/post-3")).html).toContain('<a href="/tag/soil">Soil</a>');
+  });
+
   it("renders footnotes, tables and video embeds from Markdown", async () => {
     publish("post", {
       title: "Notes",

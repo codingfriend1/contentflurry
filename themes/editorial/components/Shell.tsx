@@ -1,40 +1,7 @@
-import {
-  type DocData,
-  type DocumentProps,
-  type RenderContext,
-  Slot,
-} from "@contentflurry/theme-sdk";
-
-interface NavItem {
-  label: string;
-  url?: string;
-  children?: NavItem[];
-}
-
-function navItems(raw: unknown, depth = 0): NavItem[] {
-  if (!Array.isArray(raw) || depth > 1) return [];
-  return raw.flatMap((i: Partial<NavItem>) => {
-    if (typeof i?.label !== "string") return [];
-    const children = navItems(i.children, depth + 1);
-    const item: NavItem = { label: i.label };
-    if (typeof i.url === "string") item.url = i.url;
-    if (children.length) item.children = children;
-    return item.url || item.children ? [item] : [];
-  });
-}
-
-/** The `main` navigation menu if there is one, else the site's pages. */
-function menu(ctx: RenderContext): NavItem[] {
-  const nav = ctx.bySlug("navigation", "main");
-  if (nav && Array.isArray(nav.data.items)) return navItems(nav.data.items);
-  return ctx
-    .query("page", { limit: 8 })
-    .filter((p: DocData) => p.url)
-    .map((p) => ({ label: String(p.data.title), url: p.url as string }));
-}
+import { type DocumentProps, type MenuItem, mainMenu, Slot } from "@contentflurry/theme-sdk";
 
 /** A dropdown is a <details>: it opens with a click or the keyboard and needs no script. */
-function NavEntry({ item, path }: { item: NavItem; path: string }) {
+function NavEntry({ item, path }: { item: MenuItem; path: string }) {
   if (item.children) {
     return (
       <li class="has-sub">
@@ -67,7 +34,7 @@ export function Shell({ ctx, title, description, children }: DocumentProps) {
   const siteTitle = String(ctx.site.title ?? "My site");
   const tagline = ctx.site.tagline ? String(ctx.site.tagline) : "";
   const logo = ctx.site.logo ? ctx.media(ctx.site.logo) : null;
-  const items = menu(ctx);
+  const items = mainMenu(ctx);
   const oldest = ctx.query("post", { orderBy: ["publishedAt", "asc"], limit: 1 })[0];
   const since =
     typeof oldest?.data.publishedAt === "string" ? oldest.data.publishedAt.slice(0, 4) : "";
@@ -84,9 +51,7 @@ export function Shell({ ctx, title, description, children }: DocumentProps) {
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>{title}</title>
-        {description || tagline ? (
-          <meta name="description" content={description ?? tagline} />
-        ) : null}
+        {description ? <meta name="description" content={description} /> : null}
         <link
           rel="preload"
           href="/_theme/fonts/source-serif-4-latin-wght-normal.woff2"

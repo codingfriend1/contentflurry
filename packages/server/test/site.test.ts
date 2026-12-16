@@ -78,6 +78,9 @@ describe("site server", () => {
       "bodyFont",
       "showSummaries",
       "showDates",
+      "darkToo",
+      "showPictures",
+      "perPage",
     ]);
     expect(await (await app.request("/")).text()).not.toContain("opt-no-dates");
     const draft = broker.createDraft(owner, "design", {
