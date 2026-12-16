@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { Principal } from "../access/principal.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
-import type { DatabaseSync } from "./database.ts";
+import type { Database } from "./database.ts";
 import type { BrokerHost, Member, Members } from "./members.ts";
 
 /**
@@ -206,7 +206,7 @@ export class Comments {
     this.host = host;
   }
 
-  private get db(): DatabaseSync {
+  private get db(): Database {
     return this.host.db;
   }
 

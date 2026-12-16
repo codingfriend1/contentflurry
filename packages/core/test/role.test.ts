@@ -2,20 +2,16 @@ import { builtInTypes, f, type } from "@contentflurry/schema";
 import { describe, expect, it } from "vitest";
 import {
   about,
-  between,
-  empty,
   fieldsIn,
   matches,
   may,
-  oneOf,
   opening,
-  over,
   problem,
   type Sentence,
-  under,
   type Who,
 } from "../src/access/role.ts";
 import { fixedRoles, startingRoles } from "../src/access/starting-roles.ts";
+import { between, empty, oneOf, over, under } from "../src/query/compare.ts";
 
 const order = type.collection({
   fields: {
@@ -100,8 +96,8 @@ describe("where", () => {
   const data = { number: "7", status: "new", total: 10, due: "2026-12-16T01:00:00+02:00" };
   it.each([
     [{ status: "new" }, true],
-    [{ status: oneOf("new", "sent") }, true],
-    [{ status: oneOf("sent") }, false],
+    [{ status: oneOf(["new", "sent"]) }, true],
+    [{ status: oneOf(["sent"]) }, false],
     [{ total: over(10) }, false],
     [{ total: { over: 5, under: 11 } }, true],
     [{ note: empty }, true],

@@ -119,7 +119,7 @@ contentflurry/
 | HTTP | Hono | Portable; can move to other runtimes later |
 | Build/dev | Node's type stripping; sucrase for themes and plugins; Rolldown for admin scripts | No build in development (D-018, D-021) |
 | Database | SQLite via Node's built-in `node:sqlite`, WAL mode | One writer queue in the broker; Postgres in Phase 2 (D-019) |
-| ORM / SQL | Hand-written SQL in the broker | Field data is JSON per version; indexes via `json_extract` (D-019) |
+| Queries | A small library of our own, in the broker | Tables are described once, and SQL is left for questions about several (D-146) |
 | Validation | Own schema DSL → JSON Schema; Zod 4 internally; Standard Schema exposed | |
 | Rich text | Tiptap (MIT core only) on ProseMirror | Stored as ProseMirror JSON; Yjs-ready |
 | Admin UI | Server-rendered HTML with Hono's `html`, plus small scripts | Works without scripts where it can (D-025, D-047) |

@@ -1,0 +1,135 @@
+# Queries
+
+Describe a table once. Then ask it questions in code, without writing SQL.
+
+```ts
+db.sessions.find({ principalId: id }).newest("lastSeenAt").limit(10).all();
+```
+
+It runs on the SQLite that comes with Node, and has no dependencies.
+
+## Describe a table
+
+```ts
+const sessions = table({
+  about: "signIns",
+  restore: "never",
+  index: ["principalId"],
+  columns: {
+    id: text().key(),
+    principalId: text(),
+    lastSeenAt: time(),
+    verifiedAt: time().optional(),
+    device: text().default(""),
+  },
+});
+```
+
+Add it to `tables` in [`data/tables.ts`](../data/tables.ts), and it's `db.sessions`. Two lines have to be there, so nobody forgets them:
+
+- `about` says what it keeps about people. It's one of the entries in [`personal-data.ts`](../data/personal-data.ts), which fill the Privacy page, or `"nothing"`. A column that differs from the rest says so itself: `name: text().about("accounts")`.
+- `restore` says what restoring a backup does with it.
+
+| `restore` | When a backup is restored | On a new server |
+| --- | --- | --- |
+| `"replace"` | comes back as it was | comes along |
+| `"keep"` | stays as it is now | comes along |
+| `"members"` | stays, unless the site never had members | comes along |
+| `"never"` | stays as it is now | starts empty |
+
+### Columns
+
+| Column | In code |
+| --- | --- |
+| `text()` | a string |
+| `number()` | a whole number |
+| `yesNo()` | `true` or `false` |
+| `time()` | a moment, as `toISOString()` writes it |
+| `choice("draft", "live")` | one of these words |
+| `json<string[]>()` | anything JSON can say |
+
+Every column needs a value, unless you add one of these:
+
+| Add | What it does |
+| --- | --- |
+| `.optional()` | it can be empty, which reads as `null` |
+| `.default("")` | used when it's left out |
+| `.key()` | rows are found by it. With several, they're one key together |
+| `.unique()` | no two rows can have the same |
+| `.partOf("documents")` | the row goes when that one does |
+
+## Find rows
+
+```ts
+db.members.find({ email }).first();                     // a row, or null
+db.members.find({ bannedAt: filled }).all();            // a list
+db.members.find({ joinedAt: over(lastWeek) }).count();  // a number
+db.members.find({ email }).any();                       // true or false
+```
+
+Everything in one `find` must be true. Give it several, and any of them may be:
+
+```ts
+db.savedViews.find({ principalId: id }, { shared: true });
+```
+
+### Compare
+
+A value on its own means "is". For anything else, use one of these. Roles use the same words.
+
+| Write | It finds |
+| --- | --- |
+| `over(5)`, `under(5)` | more, or less. For times, later or earlier |
+| `between(1, 5)` | both ends included |
+| `oneOf(["a", "b"])` | any in the list. An empty list finds nothing |
+| `not("a")` | anything else, empty included |
+| `empty`, `filled` | without a value, or with one |
+
+### Sort, limit and narrow
+
+```ts
+db.auditLog.find({ target }).newest("at").limit(20).all();
+db.auditLog.newest("at").limit(20, 40).all();           // skip the first 40
+db.groups.oldest("name").all();                         // A to Z
+db.themeVersions.newest("id").only("id", "note").all(); // leave out the large columns
+```
+
+Each step gives a new query, so you can keep one and continue it in two ways.
+
+## Change rows
+
+```ts
+db.members.add({ id, email, addedAt: now });      // an error if the key is taken
+db.shares.addOnce({ documentId, principalId });   // does nothing if it's there, and says so
+db.addresses.put({ type: "post", prefix });       // adds it, or changes the one with that key
+db.members.find({ id }).set({ bannedAt: now });
+db.memberCodes.find({ id }).set({ tries: plus(1) });
+db.sessions.find({ expiresAt: under(now) }).remove();
+```
+
+`set` and `remove` say how many rows they changed. They refuse to run until you say which rows, so a forgotten `find` can't empty a table. When you do mean all of them, write `every()`:
+
+```ts
+db.offsiteFiles.every().remove();
+```
+
+## What it protects you from
+
+- **Text from a visitor is always a value.** It's sent apart from the question, so it can't change it.
+- **A visitor can't bring a comparison.** If a form sends `{"over": ""}` where a code belongs, it's refused. Only `over()` and the others in this folder make one.
+- **Nothing that went missing means "any".** `find({ email: undefined })` is an error.
+- **Mistakes are underlined.** A column that isn't there, or text where a number belongs, doesn't compile.
+
+## When you need SQL
+
+Some questions use several tables at once, such as search. Write those with `db.prepare`, in the [data broker](../data/broker), and keep the values apart:
+
+```ts
+db.prepare("SELECT … WHERE term = ?").all(word);
+```
+
+In SQL, names have underscores: `lastSeenAt` is `last_seen_at`.
+
+## Change a table
+
+Until people use a release with the new tables, change the description and raise `firstVersion` in [`schema.ts`](../data/schema.ts). A test tells you when you forgot. After that, add a statement to `upgrades` there, so existing sites get the change too.

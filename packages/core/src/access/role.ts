@@ -1,4 +1,5 @@
 import type { FieldDef, TypeDef } from "@contentflurry/schema";
+import type { Test as Compared, Plain } from "../query/compare.ts";
 
 /**
  * Who can do what. Everything is closed until a sentence in a role opens it, and a role is a list of
@@ -62,24 +63,9 @@ export function kindNameProblem(name: string): string | null {
     : null;
 }
 
-type Plain = string | number | boolean;
-export type Test = {
-  oneOf?: readonly Plain[];
-  over?: string | number;
-  under?: string | number;
-  /** Both ends are included. */
-  between?: readonly [string | number, string | number];
-  empty?: true;
-};
+/** A role compares in the same words as a query, except for `not`, which would open what nobody named. */
+export type Test = Omit<Compared, "not">;
 export type Where = Readonly<Record<string, Plain | Test>>;
-
-export const oneOf = (...values: Plain[]): Test => ({ oneOf: values });
-export const over = (value: string | number): Test => ({ over: value });
-export const under = (value: string | number): Test => ({ under: value });
-export const between = (from: string | number, to: string | number): Test => ({
-  between: [from, to],
-});
-export const empty: Test = { empty: true };
 
 export interface RoleDef {
   name: string;

@@ -1,6 +1,6 @@
 import { type FieldDef, fieldToZod, type TypeDef } from "@contentflurry/schema";
 import { listed, type Sentence } from "../access/role.ts";
-import type { DatabaseSync } from "./database.ts";
+import type { Database } from "./database.ts";
 
 /**
  * When someone changes a content type in the site's settings file, what's already saved still has
@@ -66,7 +66,7 @@ export function fitted(def: TypeDef, data: Data): Data | null {
 }
 
 /** Every version of a type that has to change, with what it becomes. */
-export function outdated(db: DatabaseSync, type: string, def: TypeDef) {
+export function outdated(db: Database, type: string, def: TypeDef) {
   const changes: { id: string; documentId: string; data: Data }[] = [];
   const rows = db
     .prepare(
@@ -84,7 +84,7 @@ export function outdated(db: DatabaseSync, type: string, def: TypeDef) {
  * Rules and saved views name fields too. A role that could see `price` sees `cost` once that's what
  * it's called, and nothing else: a field nobody named stays hidden.
  */
-export function renameInRules(db: DatabaseSync, type: string, names: Map<string, string>): number {
+export function renameInRules(db: Database, type: string, names: Map<string, string>): number {
   const to = (name: string) => names.get(name) ?? name;
   // `author.bio` is a field of what another one points to: only the first part is this type's.
   const path = (name: string) =>
@@ -153,7 +153,7 @@ export function renameInRules(db: DatabaseSync, type: string, names: Map<string,
 
 /** What's live or a draft and has no place in the types of today. `known` are those the site has. */
 export function misfits(
-  db: DatabaseSync,
+  db: Database,
   types: Record<string, TypeDef>,
   known: ReadonlySet<string>,
 ): Misfit[] {

@@ -1,0 +1,148 @@
+import type { Purpose } from "../data/personal-data.ts";
+
+// What SQLite keeps is text and numbers. A column says what code sees instead.
+type Stored = string | number | null;
+
+/** One column. Every column needs a value, unless it's `optional` or has a `default`. */
+export class Column<T, Needed extends boolean = true> {
+  declare readonly type: T;
+  declare readonly needed: Needed;
+  readonly kind: "TEXT" | "INTEGER";
+  readonly save: (value: T) => Stored;
+  readonly read: (stored: Stored) => T;
+  readonly extra: string;
+  readonly isKey: boolean;
+  readonly isOptional: boolean;
+  /** Whose business it is, when that differs from the rest of the table. */
+  readonly purpose: Purpose | undefined;
+
+  constructor(
+    from: Pick<Column<T>, "kind" | "save" | "read"> &
+      Partial<Pick<Column<T>, "extra" | "isKey" | "isOptional" | "purpose">>,
+  ) {
+    this.kind = from.kind;
+    this.save = from.save;
+    this.read = from.read;
+    this.extra = from.extra ?? "";
+    this.isKey = from.isKey ?? false;
+    this.isOptional = from.isOptional ?? false;
+    this.purpose = from.purpose;
+  }
+
+  private with<U, N extends boolean>(change: object): Column<U, N> {
+    return new Column({ ...this, ...change } as never) as unknown as Column<U, N>;
+  }
+  /** What a row is found by. Several key columns are one key together. */
+  key(): Column<T, Needed> {
+    return this.with({ isKey: true });
+  }
+  /** It can be empty, which reads as null. */
+  optional(): Column<T | null, false> {
+    return this.with({ isOptional: true });
+  }
+  default(value: T): Column<T, false> {
+    const stored = this.save(value);
+    const literal = typeof stored === "string" ? `'${stored.replaceAll("'", "''")}'` : stored;
+    return this.with({ extra: `${this.extra} DEFAULT ${literal}` });
+  }
+  unique(): Column<T, Needed> {
+    return this.with({ extra: `${this.extra} UNIQUE` });
+  }
+  /** The row goes when the row it belongs to does. */
+  partOf(table: string): Column<T, Needed> {
+    const extra = `${this.extra} REFERENCES ${table} (id) ON DELETE CASCADE`;
+    return this.with({ extra });
+  }
+  about(purpose: Purpose): Column<T, Needed> {
+    return this.with({ purpose });
+  }
+}
+
+const same = {
+  save: (value: unknown) => value as Stored,
+  read: (stored: Stored) => stored as never,
+};
+export const text = () => new Column<string>({ kind: "TEXT", ...same });
+/** A whole number. */
+export const number = () => new Column<number>({ kind: "INTEGER", ...same });
+/** A moment, as the text `toISOString()` gives, so sorting by it is sorting by time. */
+export const time = text;
+/** One of a few words. The database refuses any other. */
+export const choice = <const T extends string>(...words: readonly T[]) =>
+  new Column<T>({
+    kind: "TEXT",
+    ...same,
+    extra: ` CHECK (@ IN (${words.map((w) => `'${w}'`).join(", ")}))`,
+  });
+export const yesNo = () =>
+  new Column<boolean>({
+    kind: "INTEGER",
+    // Anything else is left as it is, and then refused for not being a number.
+    save: (value) => (typeof value === "boolean" ? Number(value) : value),
+    read: (stored) => stored === 1,
+  });
+/** Anything JSON can say. A query can't look inside it. */
+export const json = <T>() =>
+  new Column<T>({
+    kind: "TEXT",
+    save: (value) => JSON.stringify(value),
+    read: (stored) => JSON.parse(String(stored)) as T,
+  });
+
+// biome-ignore lint/suspicious/noExplicitAny: a table's columns are of any type.
+export type Columns = Readonly<Record<string, Column<any, boolean>>>;
+export type Row<C extends Columns> = { [K in keyof C]: C[K]["type"] };
+type NeededIn<C extends Columns> = {
+  [K in keyof C]: C[K]["needed"] extends true ? K : never;
+}[keyof C];
+/** A row to add: what has a default or can be empty may be left out. */
+export type NewRow<C extends Columns> = Pick<Row<C>, NeededIn<C>> & Partial<Row<C>>;
+
+/**
+ * What restoring a backup does with a table.
+ * - `replace`: it comes back as it was in the backup. For content.
+ * - `keep`: it stays as it is now, so nobody gets back access they lost. A new server gets it.
+ * - `members`: like `keep`, except that a site that never had members gets them from the backup.
+ * - `never`: it stays as it is now, and a new server starts without it. For sign-ins and waiting work.
+ */
+export type Restore = "replace" | "keep" | "members" | "never";
+
+export interface Table<C extends Columns = Columns> {
+  columns: C;
+  /** What it keeps about people, from the list on the Privacy page, or `nothing`. */
+  about: Purpose;
+  restore: Restore;
+  /** Columns to find rows by quickly. An entry with several is one index. */
+  index?: readonly (string | readonly string[])[];
+  /** Other statements it needs, such as an index on only some rows. */
+  sql?: readonly string[];
+}
+type On<C> = (keyof C & string) | readonly (keyof C & string)[];
+export const table = <C extends Columns>(
+  described: Omit<Table<C>, "index"> & { index?: readonly On<C>[] },
+): Table<C> => described;
+
+/** `lastUsedAt` in code is `last_used_at` in the database. */
+export const inSql = (name: string): string =>
+  name.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
+
+/** The statements that make a table. */
+export function createSql(name: string, { columns, index = [], sql = [] }: Table): string {
+  const called = inSql(name);
+  const lines = Object.entries(columns).map(([key, column]) => {
+    const extra = column.extra.replace("@", inSql(key));
+    return `${inSql(key)} ${column.kind}${column.isOptional ? "" : " NOT NULL"}${extra}`;
+  });
+  const keys = Object.keys(columns).filter((key) => columns[key]?.isKey);
+  if (keys.length) lines.push(`PRIMARY KEY (${keys.map(inSql).join(", ")})`);
+  return [
+    `CREATE TABLE ${called} (\n  ${lines.join(",\n  ")}\n)`,
+    ...index.map((entry) => {
+      const on = [entry].flat().map((key) => inSql(String(key)));
+      return `CREATE INDEX ${called}_by_${on.join("_")} ON ${called} (${on.join(", ")})`;
+    }),
+    ...sql,
+  ]
+    .map((statement) => `${statement};\n`)
+    .join("");
+}

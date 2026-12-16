@@ -3,7 +3,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { zstdDecompressSync } from "node:zlib";
 import { beforeEach, describe, expect, it } from "vitest";
-import { Broker, notPersonal, openDatabase, type Principal, personalData } from "../src/index.ts";
+import { tables } from "../src/data/tables.ts";
+import { Broker, openDatabase, type Principal, personalData } from "../src/index.ts";
+import type { Table } from "../src/query/table.ts";
 
 const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] };
 const agent: Principal = {
@@ -51,23 +53,15 @@ beforeEach(() => {
 });
 
 describe("what is kept", () => {
-  it("lists every column of the database, as personal with a purpose and lifetime, or not", () => {
-    const db = openDatabase(":memory:");
-    const tables = db
-      .prepare(
-        "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'search%'",
-      )
-      .all() as { name: string }[];
-    const actual = tables.flatMap((t) =>
-      (db.prepare(`PRAGMA table_info("${t.name}")`).all() as { name: string }[]).map(
-        (c) => `${t.name}.${c.name}`,
-      ),
+  it("shows everything the tables keep about people, and nothing they don't", () => {
+    const kept = Object.values<Table>(tables).flatMap((t) => [
+      t.about,
+      ...Object.values(t.columns).flatMap((c) => c.purpose ?? []),
+    ]);
+    // Errors are in a file of their own.
+    expect(new Set([...kept, "errors"])).toEqual(
+      new Set([...Object.keys(personalData), "nothing"]),
     );
-    const listed = [...personalData.flatMap((d) => d.columns), ...notPersonal];
-    const covered = (c: string) => listed.includes(c) || listed.includes(`${c.split(".")[0]}.*`);
-    expect(actual.filter((c) => !covered(c))).toEqual([]);
-    expect(listed.filter((c) => !c.endsWith(".*") && !actual.includes(c))).toEqual([]);
-    for (const d of personalData) expect(d.why && d.kept).toBeTruthy();
   });
 
   it("deletes ended sign-ins and used or expired links", () => {
