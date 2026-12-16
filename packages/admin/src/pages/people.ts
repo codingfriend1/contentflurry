@@ -5,7 +5,6 @@ import {
   isMailAddress,
   isOwner,
   typeName as label,
-  typeNames as plural,
 } from "@contentflurry/core";
 import type { Context, Hono } from "hono";
 import { deleteCookie } from "hono/cookie";

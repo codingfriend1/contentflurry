@@ -10,7 +10,6 @@ import type {
   Doc,
   DocRow,
   FieldAccess,
-  Origin,
   PathMatch,
   QueryOptions,
   TrashedItem,
@@ -525,7 +524,7 @@ export abstract class Reading extends Images {
   /**
    * Drafts someone has to look at before they go live: written by Claude, a plugin, or a person
    * who can't publish what they wrote, and not already scheduled. Newest first, only types `p` can
-   * see drafts of, and never agents' private types.
+   * see drafts of.
    */
   needsReview(p: Principal, limit = 20): { docs: { doc: Doc; by: string }[]; total: number } {
     // Plugin data (such as subscribers) isn't content to review.

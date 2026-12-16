@@ -90,6 +90,8 @@ export interface SavedRole {
   people: number;
   /** How many groups hold it. */
   groups: number;
+  /** Claude and the keys for outside tools that hold it. */
+  agents: { id: string; name: string }[];
 }
 
 /** A sentence, and the role it's in. */
@@ -181,7 +183,7 @@ export interface QueryOptions {
   orderBy?: [field: string, direction: "asc" | "desc"];
   limit?: number;
   locale?: string;
-  /** Return drafts where they exist (needs `content:readDrafts`). */
+  /** Return drafts where they exist (needs a role that sees them). */
   drafts?: boolean;
 }
 

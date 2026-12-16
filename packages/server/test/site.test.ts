@@ -258,8 +258,8 @@ export default definePlugin({
     );
     const owner = { id: "o", kind: "user", name: "Owner", roles: ["owner"] } as const;
     broker.principal(owner);
-    const join_ = (roles: ["editor"] | "writer") =>
-      broker.acceptInvite(broker.createInvite(owner, { name: role, role })).principal;
+    const join_ = (role: string) =>
+      broker.acceptInvite(broker.createInvite(owner, { name: role, roles: [role] })).principal;
     const eve = join_("editor");
     const draft = broker.createDraft(owner, "post", { title: "Embargoed", slug: "e" });
     const status = async (path: string) => (await app.request(path)).status;

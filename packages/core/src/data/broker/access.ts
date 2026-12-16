@@ -1,5 +1,5 @@
 import { builtInTypes, type TypeDef } from "@contentflurry/schema";
-import { confirmMinutes, isOwner, type Principal } from "../../access/principal.ts";
+import { confirmMinutes, type Principal } from "../../access/principal.ts";
 import {
   about,
   covers,
@@ -15,7 +15,7 @@ import {
 import { fixedRoles, isFixed } from "../../access/starting-roles.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { keyIdPrefix } from "../api-keys.ts";
-import { fixedFirst, hashToken, originOf, owns } from "./helpers.ts";
+import { fixedFirst, hashToken, originOf } from "./helpers.ts";
 import { Store } from "./store.ts";
 import type { Data, Doc, DocRow, FieldAccess, Origin } from "./types.ts";
 
@@ -186,9 +186,9 @@ export abstract class Access extends Store {
     return Object.keys(this.types).filter((t) => !(reserved as readonly string[]).includes(t));
   }
 
-  /** Whether what's live of this kind is for anyone to read: it has pages, or every page shows it. */
-  private isPublic(type: string): boolean {
-    return Boolean(this.types[type]?.route) || Object.hasOwn(builtInTypes, type);
+  /** Whether what's live of this kind is for anyone to read: it has pages, or pages show it. */
+  private isPublic(on: string): boolean {
+    return Boolean(this.types[on]?.route) || Object.hasOwn(builtInTypes, on) || on === "images";
   }
 
   protected groupsOf(principalId: string): { id: string; name: string }[] {
@@ -481,7 +481,7 @@ export abstract class Access extends Store {
       action: "request.denied",
       principalId: p.id,
       forId: p.for?.id,
-      target: `content:write:${type}`,
+      target: `write ${type}`,
       summary: `Not allowed to ${action}`,
     });
     throw new ContentFlurryError("CF-AUTH007", { principal: p.name, action, reason });

@@ -4,6 +4,7 @@ import {
   conditionOps,
   conditionsOf,
   confirmMinutes,
+  keyIdPrefix,
   typeName as label,
   listed,
   type SavedRole,
@@ -25,7 +26,7 @@ const lineOf = (role: string, which: Record<string, string> = {}) =>
 
 const contentVerbWords = [
   ["see", "See drafts", "And everything that's live."],
-  ["write", "Write", "Make new ones, and change the ones below. What they write waits as a draft."],
+  ["write", "Write", "Make new ones and change existing ones. What they write waits as a draft."],
   ["publish", "Publish", "And unpublish, and schedule."],
   ["delete", "Delete", "It goes to the trash first."],
 ] as const;
@@ -42,16 +43,24 @@ export function roleRoutes(app: Hono, admin: Admin): void {
     return role;
   };
 
+  const agentLink = (a: { id: string; name: string }) =>
+    a.id.startsWith(keyIdPrefix)
+      ? html`<a href="/admin/keys">${a.name}</a> (a key)`
+      : html`<a href="/admin/claude">Claude</a>`;
+
   app.get("/admin/roles", (c) => {
     const edit = c.req.query("edit");
     if (edit) return rolePage(c, savedRole(edit));
     if (c.req.query("new") !== undefined) return newRole(c);
     const closed = broker.unopened(me());
     const chosen = broker.sensitiveActions(me()).filter((x) => x.asks).length;
+    const countKeys = (r: SavedRole) => r.agents.filter((a) => a.id.startsWith(keyIdPrefix)).length;
     const held = (r: SavedRole) =>
       [
+        r.agents.some((a) => !a.id.startsWith(keyIdPrefix)) ? "Claude" : "",
         r.people ? countOf(r.people, "person", "people") : "",
         r.groups ? countOf(r.groups, "group") : "",
+        countKeys(r) ? countOf(countKeys(r), "key") : "",
       ]
         .filter(Boolean)
         .join(", ") || "Nobody";
@@ -144,18 +153,21 @@ export function roleRoutes(app: Hono, admin: Admin): void {
           ${hidden(c)}<input type="hidden" name="id" value="${role.id}" />
           <h2>The rest</h2>
           ${nameFields(role)}
-          <fieldset class="checks"><legend>It can also</legend>
+          <fieldset class="checks plain"><legend>It can also</legend>
             ${areaWords.map(([key, words]) => html`<label class="check"><input type="checkbox" name="also" value="${key}" ${opens(key) ? "checked" : ""} /> ${words.charAt(0).toUpperCase()}${words.slice(1)}</label>`)}
           </fieldset>
           <p class="muted">People, plugins, settings and backups stay with the owner and managers.</p>
           <div class="actions"><button class="primary">Save changes</button></div>
         </form>
         <section class="card"><h2>Who has it</h2>
+          ${role.agents.length ? html`<p>${role.agents.map((a, i) => html`${i ? ", " : ""}${agentLink(a)}`)}</p>` : ""}
           ${
             holders.length || groups.length
               ? html`<p>${holders.map((p, i) => html`${i ? ", " : ""}<a href="/admin/people/${p.id}">${p.name}</a>`)}${groups.length ? html`${holders.length ? ". " : ""}Given by ${groups.map((g, i) => html`${i ? ", " : ""}<a href="/admin/groups?edit=${encodeURIComponent(g.id)}">${g.name}</a>`)}` : ""}</p>
                 <p class="muted">You can delete this role once nobody has it.</p>`
-              : html`<p class="muted">No person or group. Give it to someone on their page under <a href="/admin/people">People</a>.</p>
+              : role.agents.length
+                ? ""
+                : html`<p class="muted">No person or group. Give it to someone on their page under <a href="/admin/people">People</a>.</p>
                 ${button(c, `/admin/roles/delete?id=${encodeURIComponent(role.id)}`, "Delete role", "danger", `Delete the role ${role.name}?`)}`
           }
         </section>`,
@@ -223,7 +235,6 @@ export function roleRoutes(app: Hono, admin: Admin): void {
     const now = new Map(conditionsOf(line?.where, def).map((w) => [w.field, w]));
     const fields = Object.entries(def?.fields ?? {});
     const name = one ? typeName(one) : "";
-    const lower = name.toLowerCase();
     const back = pageOf(role.id);
     return page(
       c,
@@ -239,7 +250,7 @@ export function roleRoutes(app: Hono, admin: Admin): void {
               ${
                 one
                   ? html`<input type="hidden" name="on" value="${one}" /><p><strong>${name}</strong> ${line ? "" : html`<a class="button small" href="${lineOf(role.id)}">Choose several kinds</a>`}</p>`
-                  : html`<fieldset class="checks kinds"><legend class="sr-only">Kinds of content</legend>${roleTypes().map(([t, words]) => html`<label class="inline"><input type="checkbox" name="on" value="${t}" ${kinds.includes(t) ? "checked" : ""} /> ${words}</label>`)}</fieldset>`
+                  : html`<fieldset class="checks plain kinds"><legend class="sr-only">Kinds of content</legend>${roleTypes().map(([t, words]) => html`<label class="inline"><input type="checkbox" name="on" value="${t}" ${kinds.includes(t) ? "checked" : ""} /> ${words}</label>`)}</fieldset>`
               }
               <label class="field">Whose <select name="whose">
                 <option value="">Anyone's</option>
@@ -257,18 +268,18 @@ export function roleRoutes(app: Hono, admin: Admin): void {
               }
             </section>
             <section class="card"><h2>What they can do</h2>
-              <fieldset class="checks choices"><legend class="sr-only">What they can do</legend>
+              <fieldset class="checks plain choices"><legend class="sr-only">What they can do</legend>
                 ${contentVerbWords.map(([v, words, help]) => html`<label class="check"><input type="checkbox" name="can" value="${v}" ${can.has(v) ? "checked" : ""} /> <span><strong>${words}</strong><span class="muted">${help}</span></span></label>`)}
               </fieldset>
             </section>
             ${
               one
                 ? html`<section class="card field-grid"><h2>Which fields</h2>
-                    <fieldset class="checks every"><legend class="sr-only">Which fields</legend>
+                    <fieldset class="checks plain every"><legend class="sr-only">Which fields</legend>
                       <label class="check"><input type="radio" name="every" value="all" ${line?.fields ? "" : "checked"} /> Every field, also ones added later</label>
                       <label class="check"><input type="radio" name="every" value="some" ${line?.fields ? "checked" : ""} /> Only these</label>
                     </fieldset>
-                    <fieldset class="checks levels"><legend class="sr-only">Fields</legend>${fields.map(([n]) => html`<label class="inline"><input type="checkbox" name="field" value="${n}" ${line?.fields?.includes(n) ? "checked" : ""} /> ${fieldName(one, n)}</label>`)}
+                    <fieldset class="checks plain levels"><legend class="sr-only">Fields</legend>${fields.map(([n]) => html`<label class="inline"><input type="checkbox" name="field" value="${n}" ${line?.fields?.includes(n) ? "checked" : ""} /> ${fieldName(one, n)}</label>`)}
                       <p class="muted">The title always shows, to tell items apart. To let them see more than they can change, add a second line that only sees.</p></fieldset>
                   </section>`
                 : html`<section class="card"><h2>Only some items or fields?</h2>

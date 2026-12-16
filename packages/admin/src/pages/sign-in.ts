@@ -1,10 +1,4 @@
-import {
-  checkToken,
-  isContentFlurryError,
-  isTimeZone,
-  typeName as label,
-  problemFor,
-} from "@contentflurry/core";
+import { checkToken, isContentFlurryError, isTimeZone, problemFor } from "@contentflurry/core";
 import type { Context, Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { html } from "hono/html";

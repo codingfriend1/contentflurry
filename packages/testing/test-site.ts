@@ -248,7 +248,7 @@ We're open on Saturdays from nine to noon.
     name: "Alexandria Montgomery-Featherstonehaugh",
     roles: ["writer"],
   });
-  broker.saveGroup(owner, { name: "News", roles: ["author"], members: [editor.principal.id] });
+  broker.saveGroup(owner, { name: "News", roles: ["writer"], members: [editor.principal.id] });
   broker.createApiKey(owner, { name: "Form", roles: ["editor"], days: 30 });
   broker.saveMail(owner, site.secret, {
     host: "smtp.example.com",

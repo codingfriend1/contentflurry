@@ -117,6 +117,33 @@ describe("plugin sandbox", () => {
     ).not.toContain("Spam");
   });
 
+  it("leaves other plugins' lists out of everything it may read, but not its own", async () => {
+    const all = "content:readDrafts:*";
+    const ask = (name: string, own: string) =>
+      manifest("return ctx.query(input, { drafts: true }).map((d) => d.type);")
+        .replace('"content:read:post"', `"${all}"`)
+        .replace('"probe"', `"${name}"`)
+        .replaceAll("probe_note", own);
+    const plugins = [
+      await loadPlugin(pluginDir(ask("probe", "probe_note"))),
+      await loadPlugin(pluginDir(ask("other", "other_note"))),
+    ];
+    const broker = new Broker({
+      db: openDatabase(":memory:"),
+      types: pluginTypes(plugins),
+      collectedTypes: ["probe_note", "other_note"],
+    });
+    const h = new PluginHost({ broker, plugins });
+    broker.approvePlugin(owner, "probe", [all]);
+    for (const type of ["post", "probe_note", "other_note"])
+      broker.createDraft(owner, type, type === "post" ? { title: "A" } : { text: "A" });
+    expect(await h.call("probe", "run", "post")).toEqual(["post"]);
+    expect(await h.call("probe", "run", "probe_note")).toEqual(["probe_note"]);
+    await expect(h.call("probe", "run", "other_note")).rejects.toThrow(
+      /permission|not allowed|can't/i,
+    );
+  });
+
   it("emails only the owner, and only with email:send", async () => {
     const plugin = await loadPlugin(
       pluginDir(

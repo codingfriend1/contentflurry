@@ -158,7 +158,7 @@ export class SitePlugins {
             version: info.version,
             permissions: info.permissions,
             asks: info.permissions.map((x) => this.host.describe(x)),
-            types: privateTypes(info.types),
+            types: ownLists(info.types),
           };
         }),
     );
@@ -273,7 +273,7 @@ export class SitePlugins {
       description: info.description,
       permissions: info.permissions,
       asks: info.permissions.map((x) => this.host.describe(x)),
-      types: privateTypes(info.types),
+      types: ownLists(info.types),
       problem: this.host.has(info.name)
         ? `your site already has a plugin called “${info.name}”`
         : this.shelf.some((e) => e.id === info.name)
@@ -581,7 +581,7 @@ export class SitePlugins {
 }
 
 /** What it keeps for itself. Types with pages are listed with what it may do. */
-const privateTypes = (types: LoadedPlugin["info"]["types"]): string[] =>
+const ownLists = (types: LoadedPlugin["info"]["types"]): string[] =>
   Object.keys(types).filter((t) => !types[t]?.route);
 
 /** How much a plugin has when that's more than it may, or null. */

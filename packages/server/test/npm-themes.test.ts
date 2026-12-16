@@ -5,7 +5,7 @@ import { memberCss } from "../src/member-styles.ts";
 import { openWithNpm } from "./npm-registry.ts";
 
 const pkg = "@ada/contentflurry-theme-harbor";
-const claude = { id: "agent:claude", kind: "agent", name: "Claude" } as const;
+const claude = { id: "agent:claude", kind: "agent", name: "Claude", roles: ["claude"] } as const;
 const font = Buffer.from("wOF2 harbor");
 
 interface Over {
@@ -212,7 +212,7 @@ describe("themes from npm", () => {
     const s = await open();
     s.publish("1.0.0");
     await s.ask();
-    expect(() => s.broker.mayLookForThemes(claude)).toThrow(/not allowed/);
+    expect(() => s.broker.mayLookForThemes(claude)).toThrow(/not allowed|role doesn't open/);
     const stale = { ...s.owner, confirmed: false };
     await expect(s.themes.useFromNpm(stale, pkg, "1.0.0")).rejects.toThrow(/CF-AUTH008|it's you/);
     const before = s.broker.themeVersions(s.owner).length;

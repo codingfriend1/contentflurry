@@ -55,7 +55,7 @@ To change it yourself, go to **Settings → Addresses** and type what comes firs
 
 ## HTML blocks
 
-An HTML block is cleaned every time it's shown: scripts, forms, styles and anything else that could harm a visitor are left out, and a frame from another site becomes a link. To change one, choose **Edit as Markdown instead** and edit the part marked `html-block`. Owners, admins and editors can add or change HTML blocks; other people, and Claude, can work on the rest of the page around them.
+An HTML block is cleaned every time it's shown: scripts, forms, styles and anything else that could harm a visitor are left out, and a frame from another site becomes a link. To change one, choose **Edit as Markdown instead** and edit the part marked `html-block`. The owner and managers can add or change HTML blocks, and so can a role with **Use raw HTML blocks** ticked. Everyone else, and Claude, can work on the rest of the page around them.
 
 ## Your menu
 

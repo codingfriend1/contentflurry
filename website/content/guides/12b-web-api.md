@@ -93,7 +93,7 @@ curl "https://example.com/api/v1/media?filename=garden.jpg&alt=Rows%20of%20garli
   --data-binary @garden.jpg
 ```
 
-JPEG, PNG, GIF, WebP and AVIF work, up to 25 MB. The key needs a role that can add images, such as Author or Editor. Keys made before images came to the web API can't add any: make a new one.
+JPEG, PNG, GIF, WebP and AVIF work, up to 25 MB. The key needs a role that can add images, such as Writer or Editor. Keys made before images came to the web API can't add any: make a new one.
 
 The answer has the image's `id` and `url`. Put the `id` in an image field, such as `cover`, or the `url` in Markdown: `![Rows of garlic](/media/…)`. A new image is private until a live page shows it, which `public` tells you. Sending a picture the site already has gives you that one.
 

@@ -131,12 +131,16 @@ describe("MCP tools for Claude", () => {
 
     const pub = await call("content_publish", { id });
     expect(pub.isError).toBe(true);
-    expect(pub.text).toContain("CF-AUTH001");
+    expect(pub.text).toContain("CF-AUTH011");
 
     expect((await call("content_schedule", { id, at: "2099-01-01T09:00:00Z" })).text).toContain(
-      "CF-AUTH001",
+      "CF-AUTH011",
     );
-    broker.setGrants(owner, "agent:claude", ["content:publish:post"]);
+    const publisher = broker.saveRole(owner, {
+      name: "Publishes posts",
+      sentences: [{ can: "publish", on: "post" }],
+    });
+    broker.setAgentRoles(owner, "agent:claude", ["claude", publisher]);
     expect(
       (await call("content_schedule", { id, at: "2099-01-01T09:00:00+01:00" })).value.scheduled,
     ).toBe("2099-01-01T08:00:00.000Z");

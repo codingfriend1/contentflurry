@@ -9,7 +9,7 @@ import { createSite } from "../src/index.ts";
 
 const newsletter = fileURLToPath(new URL("../../../plugins/newsletter", import.meta.url));
 const owner = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] } as const;
-const agent = { id: "agent:claude", kind: "agent", name: "Claude" } as const;
+const agent = { id: "agent:claude", kind: "agent", name: "Claude", roles: ["claude"] } as const;
 
 function siteDir() {
   const dir = mkdtempSync(join(tmpdir(), "cf-plugver-"));
@@ -58,7 +58,7 @@ describe("plugin versions", () => {
     // Proposed is not live, and an agent can't switch.
     expect(await (await site.app.request("/")).text()).toContain("Get new articles by email");
     await expect(site.broker.usePluginVersion(agent, "newsletter", id)).rejects.toThrow(
-      /not allowed/,
+      /not allowed|role doesn't open/,
     );
 
     await site.broker.usePluginVersion(owner, "newsletter", id);

@@ -198,7 +198,7 @@ describe("passkeys", () => {
     time += 11 * 60_000;
 
     const token = await csrf();
-    const invite = { _csrf: token, name: "Sam <b>", roles: ["manager"] };
+    const invite = { _csrf: token, name: "Sam <b>", role: "manager" };
     const asked = await send("/admin/people/invite", invite);
     expect(asked.status).toBe(403);
     const html = await asked.text();
@@ -297,13 +297,14 @@ describe("passkeys", () => {
     const _csrf = await csrf();
     const id = encodeURIComponent(sam.id);
     for (const [path, fields] of [
-      [`/admin/people/${id}/role`, { roles: ["manager"] }],
+      [`/admin/people/${id}/role`, { role: "manager" }],
       [`/admin/people/${id}/link`, {}],
       [`/admin/people/${id}/remove`, {}],
       [`/admin/people/${id}/data`, {}],
-      ["/admin/roles/save", { name: "Helper", p_write_post: "all" }],
-      ["/admin/roles/type/post", { choice: "chosen" }],
-      ["/admin/claude", { publish: "post" }],
+      ["/admin/roles/save", { name: "Helper" }],
+      ["/admin/roles/type/page", { like: "post" }],
+      ["/admin/roles/line", { role: "writer", on: "page", can: "write" }],
+      ["/admin/claude", { role: "editor" }],
       ["/admin/backups/restore", { confirm: "yes", name: "x" }],
     ] as [string, Record<string, string>][]) {
       const res = await send(path, { ...fields, _csrf });
@@ -311,20 +312,20 @@ describe("passkeys", () => {
       // Without a passkey, the page says how to go on instead of leaving someone stuck.
       expect(await res.text()).toContain("new sign-in link");
     }
-    expect(broker.people(owner).find((p) => p.id === sam.id)?.role).toBe("editor");
+    expect(broker.people(owner).find((p) => p.id === sam.id)?.roles).toEqual(["editor"]);
     expect((await send(`/admin/publish/${post.id}`, { _csrf })).status).toBe(302);
     expect((await send(`/admin/people/${id}/signout`, { _csrf })).status).toBe(303);
     // A new sign-in link is enough.
     await signInWithLink();
     expect(
-      (await send(`/admin/people/${id}/role`, { roles: ["manager"], _csrf: await csrf() })).status,
+      (await send(`/admin/people/${id}/role`, { role: "manager", _csrf: await csrf() })).status,
     ).toBe(303);
   });
 
   it("asks before the actions the owner chose, without losing what was typed", async () => {
     await signInWithLink();
     const owner = broker.principal(ownerPrincipal);
-    const set = { ask: "content:publish:post", _csrf: await csrf() };
+    const set = { ask: "publish post", _csrf: await csrf() };
     expect((await send("/admin/roles/confirm", set)).status).toBe(302);
     time += 4 * 60_000;
     const first = await send("/admin/save/post", {
@@ -376,17 +377,17 @@ describe("passkeys", () => {
       });
     const made = await post("/admin/groups/save", [
       ["name", "News"],
-      ["role", "author"],
+      ["role", "designer"],
       ["role", "writer"],
       ["member", sam.principal.id],
     ]);
     expect(made.headers.get("location")).toBe("/admin/groups?done=updated");
     const group = broker.groups(owner)[0];
-    expect(group).toMatchObject({ roles: ["writer", "writer"], members: [{ name: "Sam" }] });
+    expect(group).toMatchObject({ roles: ["designer", "writer"], members: [{ name: "Sam" }] });
     const form = await app.request(`/admin/people/${sam.principal.id}/access`, {
       headers: { cookie: session },
     });
-    expect(await form.text()).toContain("Gives: Author, Contributor");
+    expect(await form.text()).toContain("Gives: Designer, Writer");
 
     time += 6 * 60_000;
     const asked = await post(`/admin/people/${sam.principal.id}/role`, [

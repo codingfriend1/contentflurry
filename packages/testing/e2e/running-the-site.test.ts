@@ -86,6 +86,31 @@ it("changes the design with a preview beside it, and only visitors wait for publ
   await expect.poll(async () => (await visit("/_theme/tokens.css")).text).not.toBe(before);
 });
 
+it("makes a role by saying what it opens, in words that follow along", async () => {
+  const page = await (await s.signedIn()).newPage();
+  await page.goto("/admin/roles");
+  await page.getByRole("link", { name: "Make a role" }).click();
+  await page.getByLabel("Name", { exact: true }).fill("Tagger");
+  await page.getByRole("button", { name: "Make role" }).click();
+  await page.getByText("No content yet.").waitFor();
+  await page.getByRole("link", { name: "Open more content" }).click();
+  await page.getByRole("link", { name: "Posts", exact: true }).click();
+  await page.getByLabel("Only these").check();
+  await page.getByRole("checkbox", { name: "Tags", exact: true }).check();
+  await page.getByLabel("Add a condition").selectOption({ label: "Featured" });
+  const words = page.locator("[data-access-preview]");
+  await words
+    .getByText("Write posts, only when Featured is yes, only these fields: Tags.")
+    .waitFor();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page
+    .getByText("Write posts, only when Featured is yes, only these fields: Tags.")
+    .waitFor();
+  await page.getByLabel("Look after comments").check();
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.getByRole("link", { name: /^Tagger/ }).waitFor();
+});
+
 it("invites someone, who joins and writes but can't publish, and pauses them", async () => {
   const page = await (await s.signedIn()).newPage();
   await page.goto("/admin/people");
@@ -95,7 +120,7 @@ it("invites someone, who joins and writes but can't publish, and pauses them", a
     .click();
   await page.getByLabel("Who is it for?").fill("Robin");
   await page.getByRole("checkbox", { name: /^Editor/ }).uncheck();
-  await page.getByRole("checkbox", { name: /^Contributor/ }).check();
+  await page.getByRole("checkbox", { name: /^Writer/ }).check();
   await page.getByRole("button", { name: "Invite", exact: true }).click();
   const link = await page.locator(".copy-row input").inputValue();
 

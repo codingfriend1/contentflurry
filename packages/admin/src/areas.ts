@@ -1,4 +1,4 @@
-import { typeNames as plural, trashDays } from "@contentflurry/core";
+import { typeNames as plural, trashDays, type Verb } from "@contentflurry/core";
 import { html } from "hono/html";
 import type { Session } from "./tools.ts";
 
@@ -11,7 +11,7 @@ interface Area {
   types?: string[];
   pages: { label: string; href: string; blurb: string }[];
 }
-// People who can't manage the site see only the areas they can use; the broker refuses the rest anyway.
+// For who runs the site. Other people see only the pages they can use; the broker refuses the rest anyway.
 const adminOnly = new Set(["Plugins", "People", "Settings", "Site health"]);
 const membersPage = {
   label: "Members",
@@ -22,6 +22,26 @@ const commentsPage = {
   label: "Comments",
   href: "/admin/comments",
   blurb: "What readers write under your pages.",
+};
+const imagesPage = {
+  label: "Images",
+  href: "/admin/media",
+  blurb: "Upload images and describe them for readers who can't see them.",
+};
+const menusPage = {
+  label: "Menus",
+  href: "/admin/content/navigation",
+  blurb: "The links in your site's header and footer.",
+};
+const fixesPage = {
+  label: "Worth fixing",
+  href: "/admin/fixes",
+  blurb: "Live pages with links that go nowhere or pictures without a description.",
+};
+const themePage = {
+  label: "Theme",
+  href: "/admin/theme",
+  blurb: "Customize your theme, or switch to another.",
 };
 const placesPage = {
   label: "Plugin places",
@@ -43,10 +63,7 @@ export function adminAreas(admin: Session) {
       ([t, d]) => d.kind === "collection" && t !== "navigation" && !broker.isCollected(t),
     );
   // The ones this person works with: a kind of content kept to chosen roles stays out of sight.
-  const workTypes = () => {
-    const p = signedIn.getStore();
-    return contentTypes().filter(([t]) => !p || broker.may(p, "see", t));
-  };
+  const workTypes = () => contentTypes().filter(([t]) => opens("see", t));
   /** A removed plugin's data stays listed while there is some, so it can still be read and deleted. */
   const pluginDataShown = (type: string) => {
     const list = options.plugins?.list();
@@ -62,7 +79,7 @@ export function adminAreas(admin: Session) {
     const p = signedIn.getStore();
     return Boolean(p && options.sendMail && broker.may(p, "manage", "members"));
   };
-  // Off, it's only for who can turn it on. On, it's for whoever can publish a page that has them.
+  // Off, it's only for who can turn it on. On, it's for whoever looks after them.
   const seesComments = () => {
     const p = signedIn.getStore();
     if (!p || !options.sendMail) return false;
@@ -70,15 +87,17 @@ export function adminAreas(admin: Session) {
       ? broker.comments.looksAfter(p)
       : broker.may(p, "manage", "settings");
   };
-  const deletes = () => {
+  /** Whether this person's roles open some of it, or nobody is signed in yet. */
+  const opens = (verb: Verb, on: string) => {
     const p = signedIn.getStore();
-    return !p || Object.keys(broker.types).some((type) => broker.may(p, "delete", type));
+    return !p || broker.may(p, verb, on);
   };
+  const deletes = () => Object.keys(broker.types).some((type) => opens("delete", type));
   const areas = (): Area[] =>
     manages()
       ? allAreas()
       : [
-          ...allAreas().filter((a) => !adminOnly.has(a.label)),
+          ...allAreas().filter((a) => !adminOnly.has(a.label) && (!a.blurb || a.pages.length)),
           // Someone who only looks after members sees that and nothing else about people.
           ...(seesMembers()
             ? [{ label: "People", href: membersPage.href, pages: [membersPage] }]
@@ -96,22 +115,10 @@ export function adminAreas(admin: Session) {
           href: `/admin/content/${t}`,
           blurb: "",
         })),
-        {
-          label: "Images",
-          href: "/admin/media",
-          blurb: "Upload images and describe them for readers who can't see them.",
-        },
+        ...(opens("see", "images") ? [imagesPage] : []),
         ...(seesComments() ? [commentsPage] : []),
-        {
-          label: "Menus",
-          href: "/admin/content/navigation",
-          blurb: "The links in your site's header and footer.",
-        },
-        {
-          label: "Worth fixing",
-          href: "/admin/fixes",
-          blurb: "Live pages with links that go nowhere or pictures without a description.",
-        },
+        ...(opens("see", "navigation") ? [menusPage] : []),
+        ...(workTypes().length ? [fixesPage] : []),
         ...(deletes() ? [trashPage] : []),
       ],
     },
@@ -121,12 +128,10 @@ export function adminAreas(admin: Session) {
       blurb: "Your site's theme, its settings, and other themes to switch to.",
       types: ["design"],
       pages: [
-        {
-          label: "Theme",
-          href: "/admin/theme",
-          blurb: "Customize your theme, or switch to another.",
-        },
-        ...(manages() && options.plugins && options.site?.places ? [placesPage] : []),
+        ...(opens("manage", "themes") ? [themePage] : []),
+        ...(opens("manage", "themes") && options.plugins && options.site?.places
+          ? [placesPage]
+          : []),
       ],
     },
     {

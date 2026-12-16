@@ -245,7 +245,7 @@ describe("WordPress import", () => {
         at: "2024-03-05T15:00:00.000Z",
         role: null,
         replies: [
-          { name: "Ruth", roles: ["writer"] },
+          { name: "Ruth", role: "author" },
           { name: "", role: null },
         ],
       },
@@ -424,7 +424,7 @@ describe("WordPress import", () => {
   });
 
   it("needs permission to write content", async () => {
-    const agent: Principal = { id: "agent:x", kind: "agent", name: "Agent" };
+    const agent: Principal = { id: "agent:x", kind: "agent", name: "Agent", roles: ["claude"] };
     await expect(
       importWordPress(broker, agent, site, { fetcher: fakeWordPress().fetcher }),
     ).rejects.toThrow(/not allowed/);

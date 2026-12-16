@@ -135,8 +135,13 @@ describe("checking for new versions", () => {
     const { app, get, broker } = await start();
     expect(await get("/admin")).not.toContain("new versions");
     expect((await app.request("http://localhost/admin/updates")).status).toBe(401);
-    const claude = { id: "agent:claude", kind: "agent", name: "Claude" } as const;
-    expect(() => broker.setUpdateCheck(claude, true)).toThrow(/not allowed/);
+    const claude = {
+      id: "agent:claude",
+      kind: "agent",
+      name: "Claude",
+      roles: ["claude"],
+    } as const;
+    expect(() => broker.setUpdateCheck(claude, true)).toThrow(/not allowed|role doesn't open/);
   });
 
   it("only reads finished versions", () => {

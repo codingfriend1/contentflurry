@@ -23,7 +23,7 @@ Most WordPress sites that get hacked are hacked through a plugin, because every 
 - **No public sign-up for the admin.** People who help run the site join through a one-time invite link that works once, for 7 days. Only a hash of each link is stored.
 - **Sessions** last 30 days and can be ended everywhere at once. Only a hash of the session token is stored.
 - **Adding or removing a passkey** needs a recent sign-in, so a stolen cookie alone can't add an attacker's key.
-- **Giving someone access, changing what code runs, or undoing the whole site** asks for your passkey again, unless you used it in the last five minutes. That covers invitations, sign-in links for others, roles, Claude's permissions, approving plugins, restoring a backup, and removing people or downloading and erasing their data. Confirming also replaces the session, so a stolen copy of it stops working.
+- **Giving someone access, changing what code runs, or undoing the whole site** asks for your passkey again, unless you used it in the last five minutes. That covers invitations, sign-in links for others, roles, what Claude can do, approving plugins, restoring a backup, and removing people or downloading and erasing their data. Confirming also replaces the session, so a stolen copy of it stops working.
 - **You can add your own sensitive actions**, such as publishing pages or switching the theme. Claude and plugins can't do those at all, since nobody is there to confirm.
 - **Preview links belong to whoever made them.** A link stops working after a day, or as soon as that person, or Claude, can no longer open the draft.
 - **Images are private until a live page uses them.** Until then, only people who work on your site can open one, and a preview link opens only the images on its own pages.
@@ -31,7 +31,7 @@ Most WordPress sites that get hacked are hacked through a plugin, because every 
 
 ## Permissions
 
-One permission system covers people, Claude, plugins and the keys you give other tools, and every check happens in the broker. The built-in roles go from Owner to Viewer, and [you can make your own](/guides/people-and-sign-in), down to single fields. A key or Claude can never do more than the person it works for. Claude's default permissions don't include publishing or deleting. Nobody can make someone an owner, and a restore can't bring back someone you removed.
+One set of rules covers people, Claude, plugins and the keys you give other tools, and every check happens in the broker. Everything is closed until a line in a role opens it, including kinds of content you add later. Lines only add, so there's no order to get wrong. [You can make your own roles](/guides/people-and-sign-in#your-own-roles), down to single fields. A key or Claude can never do more than the person it works for. Claude's role doesn't publish unless you let it, and Claude can never delete. Nobody can make someone an owner, and a restore can't bring back someone you removed.
 
 ## On the web
 

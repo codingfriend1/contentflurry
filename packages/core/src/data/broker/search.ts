@@ -156,8 +156,8 @@ export abstract class Search extends Reading {
 
   /**
    * Search published pages that have an address, best matches first. Each result has a short
-   * snippet with matches between `matchStart` and `matchEnd`. Types the principal can't read, and
-   * private types for agents, are left out rather than refused.
+   * snippet with matches between `matchStart` and `matchEnd`. Types the principal can't read
+   * are left out rather than refused.
    *
    * When no page has every word, typos are forgiven, then pages with only some of the words count.
    * Those results are marked `close`, so whoever shows them can say so.

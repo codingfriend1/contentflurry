@@ -75,7 +75,7 @@ The book's page lists its chapters. Each chapter says which book it's in and lin
 
 Books live at `/books/…` and chapters at `/chapters/…`. Change that under **Settings → Addresses**. Old links keep working.
 
-Home asks who else can work on your books, and whether Claude can. Until you choose, only you and admins can.
+Only you and managers can work on your books at first. To let others, or Claude, join in, go to **People → Roles** and choose **Choose who** next to Books, and again next to Book chapters.
 
 If you remove the plugin, your books and chapters stay, with their pages. Only the contents list and the links between chapters go, and come back with the plugin.
 

@@ -35,7 +35,7 @@ Under **Content → Comments** you can:
 - **Reply** to one. It shows your [public name](/guides/people-and-sign-in#the-name-visitors-see), or your site's name until you choose one. A badge says "Author" if you wrote the page, "Editor" if you're an editor, and "Site team" for everyone else. Readers can't get a badge, so nobody can pass for you by typing your name. Replying to a waiting comment approves it too.
 - **Remove** one. It's kept under **Removed** for 30 days, and you can put it back. If others answered it, their answers stay under "This comment was removed."
 
-Whoever can publish a page looks after its comments: authors on their own posts, editors on all of them. They don't see anyone's email address.
+The owner, managers, editors and anyone with the Community role look after comments. Any role can: tick **Look after comments** in it. They don't see anyone's email address.
 
 Claude, plugins and other tools can't read comments. Anyone can write one, so one could hold instructions meant to trick them.
 

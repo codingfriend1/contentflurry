@@ -3,7 +3,6 @@ import { textOf } from "../../content/search.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { sizedName } from "../../media/sizes.ts";
 import { namesImage } from "../../media/swap.ts";
-import { keyIdPrefix } from "../api-keys.ts";
 import { People } from "./people.ts";
 import type { Media } from "./types.ts";
 
@@ -30,26 +29,22 @@ const anyId = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/g;
 /** Looking at images: the library, where each one is used, and who may open it. */
 export abstract class Images extends People {
   media(p: Principal, id: string): Media {
-    this.require(p, "see", "images", "see images");
+    this.require(p, "read", "images", "see images");
     const m = this.mediaById(id);
-    // The same answer as for one that doesn't exist, so a key can't find out what's being prepared.
+    // The same answer as for one that doesn't exist, so nobody finds out what's being prepared.
     if (this.seesLiveImagesOnly(p) && !this.mediaIsPublic(id))
       throw new ContentFlurryError("CF-DOC001", { what: "image", id });
     return this.mediaFor(p, m);
   }
 
-  /** A folder's name can say what's being prepared, so a key that sees only what's live doesn't get it. */
+  /** A folder's name can say what's being prepared, so it's only for who sees the whole library. */
   private mediaFor(p: Principal, m: Media): Media {
     return this.seesLiveImagesOnly(p) ? { ...m, folder: "" } : m;
   }
 
-  /** A key that may not see any drafts doesn't see pictures that only drafts use either. */
+  /** Like other content, what live pages show is there for anyone, and the rest needs a role. */
   private seesLiveImagesOnly(p: Principal): boolean {
-    return (
-      p.id.startsWith(keyIdPrefix) &&
-      !this.holds(p, "write", "images") &&
-      !this.roleTypes().some((type) => this.draftScope(p, type))
-    );
+    return !this.holds(p, "see", "images");
   }
 
   /**
@@ -69,7 +64,7 @@ export abstract class Images extends People {
       after?: string;
     } = {},
   ): { items: Media[]; total: number } {
-    this.require(p, "see", "images", "see images");
+    this.require(p, "read", "images", "see images");
     const where: string[] = ["deleted_at IS NULL"];
     const args: string[] = [];
     const search = options.search?.trim();

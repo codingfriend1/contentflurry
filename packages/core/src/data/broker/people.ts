@@ -60,7 +60,7 @@ export abstract class People extends Accounts {
     };
   }
 
-  /** Every role, with how many people hold each: the Owner and Manager, then the site's own by name. */
+  /** Every role, with who holds each: the Owner and Manager, then the site's own by name. */
   roles(p: Principal): SavedRole[] {
     this.require(p, "manage", "people", "see the site's roles");
     const holders = this.db.prepare(
@@ -70,6 +70,9 @@ export abstract class People extends Accounts {
            WHERE h.role = ?1 AND (m.principal_id IS NOT NULL
              OR h.holder IN (SELECT id FROM principals WHERE kind = 'user'))) AS people,
         (SELECT count(*) FROM role_holders WHERE role = ?1 AND holder LIKE 'group:%') AS groups`,
+    );
+    const agents = this.db.prepare(
+      "SELECT p.id, p.name FROM role_holders h JOIN principals p ON p.id = h.holder WHERE h.role = ? AND p.kind = 'agent' ORDER BY p.name",
     );
     const rows = this.db
       .prepare("SELECT id, name, description, sentences FROM roles ORDER BY name")
@@ -81,7 +84,11 @@ export abstract class People extends Accounts {
         sentences: JSON.parse(r.sentences) as Sentence[],
         fixed: false,
       })),
-    ].map((r) => ({ ...r, ...(holders.get(r.id) as { people: number; groups: number }) }));
+    ].map((r) => ({
+      ...r,
+      ...(holders.get(r.id) as { people: number; groups: number }),
+      agents: agents.all(r.id) as { id: string; name: string }[],
+    }));
   }
 
   /**
@@ -180,11 +187,7 @@ export abstract class People extends Accounts {
     this.requireConfirmed(p, "manage", "people", "delete roles");
     const role = this.roles(p).find((r) => r.id === id && !r.fixed);
     if (!role) throw new ContentFlurryError("CF-DOC001", { what: "role", id });
-    const agent = this.db
-      .prepare(
-        "SELECT p.id, p.name FROM role_holders h JOIN principals p ON p.id = h.holder WHERE h.role = ? AND p.kind = 'agent'",
-      )
-      .get(id) as { id: string; name: string } | undefined;
+    const [agent] = role.agents;
     if (agent)
       throw new ContentFlurryError("CF-AUTH004", {
         name: role.name,

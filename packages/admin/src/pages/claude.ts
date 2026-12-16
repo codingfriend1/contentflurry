@@ -36,7 +36,7 @@ export function claudeRoutes(app: Hono, admin: Admin): void {
             }
             <button class="primary">Save</button>
           </form>
-          <p>${roles.map((r) => html`<a class="button" href="/admin/roles?edit=${encodeURIComponent(r)}">Change what ${broker.roleLabel(r)} opens</a> `)}</p>
+          <p>${roles.map((r) => html`<a class="button" href="/admin/roles?edit=${encodeURIComponent(r)}">Change the ${broker.roleLabel(r)} role</a> `)}</p>
           <p class="muted">Whatever its roles say, Claude can never delete anything, manage people or roles, choose the theme or plugins that run, or do anything that asks for a passkey.</p>
           ${broker.ownerHasPasskey() ? "" : html`<p class="muted">While its role lets it open this admin already signed in, that's how you get in. <a href="/admin/account">Add a passkey</a> before you take that away.</p>`}
         </section>

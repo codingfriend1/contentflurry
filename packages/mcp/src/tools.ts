@@ -268,7 +268,9 @@ export function siteTools(ctx: McpContext): { instructions: string; tools: SiteT
       adminUrl: `${ctx.siteUrl}/admin`,
       types: Object.fromEntries(
         Object.entries(broker.types)
-          .filter(([name]) => broker.may(agent(), "read", name))
+          .filter(
+            ([name]) => broker.roleTypes().includes(name) && broker.may(agent(), "read", name),
+          )
           .map(([name, def]) => [
             name,
             {

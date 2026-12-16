@@ -479,7 +479,7 @@ export class Comments {
   /** How many wait for `p`, for the menu and the home page. */
   waitingFor(p: Principal): number {
     if (!this.looksAfter(p)) return 0;
-    return this.counts(p).waiting;
+    return this.counts().waiting;
   }
 
   /** The comments `p` looks after, newest first, but those waiting oldest first. */
@@ -510,7 +510,7 @@ export class Comments {
       if (chosen.length >= limit) break;
     }
     for (const row of chosen) comments.push(this.forReview(p, row));
-    return { comments, counts: this.counts(p, options.on) };
+    return { comments, counts: this.counts(options.on) };
   }
 
   /** Let a comment show. From then on, what its writer posts shows at once. */
@@ -824,7 +824,7 @@ export class Comments {
     };
   }
 
-  private counts(p: Principal, on?: string): Record<CommentStatus, number> {
+  private counts(on?: string): Record<CommentStatus, number> {
     const counts = { waiting: 0, shown: 0, removed: 0 };
     const may = this.pagesThere();
     const rows = this.db

@@ -33,7 +33,7 @@ What to know before you rely on it:
 - **Closing a page can't take back copies** that people or search engines already have.
 - **If anyone can join, anyone can read it.** For a chosen group, choose **Only people you add**.
 
-People who help run your site can open these pages when their role lets them read that kind of content, and so can Claude. Claude is told not to repeat them on open pages, and it can never change who opens a page. Plugins and keys for other tools can't read them unless you let them see drafts, and webhooks aren't sent about them.
+People who help run your site can open these pages, and so can Claude. Claude is told not to repeat them on open pages, and it can never change who opens a page. Plugins and keys for other tools can't read them unless you let them see drafts, and webhooks aren't sent about them.
 
 ## How members sign in
 
