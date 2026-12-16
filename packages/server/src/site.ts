@@ -24,6 +24,7 @@ import {
   type MemberMail,
   openDatabase,
   type Principal,
+  pagePolicy,
   problemFor,
   publicMessage,
   signedToken,
@@ -84,12 +85,8 @@ const escapeAttr = (text: string) =>
     (ch) => ({ "&": "&amp;", '"': "&quot;", "<": "&lt;", ">": "&gt;" })[ch] ?? ch,
   );
 
-// No third-party requests by default (invariant 10); themes can widen this later through their manifest.
-// No scripts at all: nothing we put on a page needs one, and a stranger's theme could otherwise load the
-// admin's own scripts around its markup, in the browser of someone who is signed in.
 export const publicHeaders: Record<string, string> = {
-  "Content-Security-Policy":
-    "default-src 'self'; script-src 'none'; img-src 'self' https: data:; media-src 'self' https:; frame-src https:; object-src 'none'; base-uri 'self'; form-action 'self'",
+  "Content-Security-Policy": pagePolicy("'self'"),
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "strict-origin-when-cross-origin",
 };
@@ -627,11 +624,24 @@ export async function createSite(
       "Cache-Control": "no-cache",
     }),
   );
+  app.get("/_theme/interactive/:name", (c) => {
+    const file = renderer.interactiveFile(c.req.param("name"));
+    if (!file) return c.notFound();
+    return c.body(file.body, 200, {
+      "Content-Type": file.type,
+      "Cache-Control": "public, max-age=31536000, immutable",
+      "X-Content-Type-Options": "nosniff",
+      "Referrer-Policy": "no-referrer",
+      ...file.headers,
+    });
+  });
   app.get("/_theme/fonts/:name", (c) => {
     const font = renderer.font(c.req.param("name"));
     if (!font) return c.notFound();
     return c.body(new Uint8Array(font), 200, {
       "Content-Type": "font/woff2",
+      // A theme's interactive parts count as another website, and browsers ask for this for fonts.
+      "Access-Control-Allow-Origin": "*",
       "Cache-Control": "public, max-age=86400",
       "X-Content-Type-Options": "nosniff",
     });

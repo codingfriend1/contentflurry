@@ -479,6 +479,47 @@ export function Highlight({ text }: { text: string }): VNode {
 }
 
 /**
+ * A small part of a page that reacts to the visitor, such as a calculator: the component that
+ * `interactive/<part>.tsx` exports by default. It's the only theme code that runs in the browser. It
+ * gets a frame of its own, with the theme's styles but cut off from the rest of the page, the
+ * visitor's cookies and other websites. Everything it needs to know goes in `props`, which has to
+ * survive JSON. What's inside shows to visitors without JavaScript.
+ */
+export function Interactive({
+  part,
+  title,
+  props = {},
+  height = 240,
+  children,
+}: {
+  part: string;
+  /** What it is, for people using a screen reader, such as "Savings calculator". */
+  title: string;
+  props?: Record<string, unknown>;
+  /** About how tall it is, so the page doesn't jump before it has measured itself. */
+  height?: number;
+  children?: ComponentChildren;
+}): VNode<{ class: string }> {
+  return h<{ class: string }>(
+    "div",
+    { class: "cf-interactive-part" },
+    h("iframe", {
+      class: "cf-interactive",
+      // Core swaps in the address of this version.
+      src: `/_theme/interactive/${part}`,
+      name: JSON.stringify(props),
+      title,
+      width: "100%",
+      height,
+      frameBorder: "0",
+      loading: "lazy",
+      sandbox: "allow-scripts allow-top-navigation-by-user-activation",
+    }),
+    children ? h("noscript", null, children) : null,
+  );
+}
+
+/**
  * A place where plugins can show, e.g. `<Slot name="footer" />`. The owner chooses what goes in it.
  * Core replaces it after rendering with safe HTML from approved plugins, and leaves nothing behind
  * when it's empty. Use the names themes share where they fit: `top`, `article.start`, `article.end`

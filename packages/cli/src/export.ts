@@ -43,6 +43,7 @@ export async function exportSite(
   const redirects = new Map<string, string>();
   let pages = 0;
   let files = 0;
+  const partScripts = new Set<string>();
 
   const enqueue = (ref: string) => {
     let url: URL;
@@ -87,10 +88,17 @@ export async function exportSite(
     const type = res.headers.get("content-type") ?? "";
     const isHtml = type.includes("text/html");
     const body = new Uint8Array(await res.arrayBuffer());
-    const file = fileFor(path, isHtml);
+    const file = fileFor(path, isHtml && !path.endsWith(".html"));
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, body);
-    if (isHtml) pages++;
+    const part = isHtml && path.startsWith("/_theme/interactive/");
+    // These rules cover every file, so they have to name what the interactive parts run. With no
+    // admin or sign-in here, there's nothing a theme's script could reach.
+    if (part)
+      partScripts.add(
+        /'sha256-[^']+'/.exec(res.headers.get("content-security-policy") ?? "")?.[0] ?? "",
+      );
+    if (isHtml && !part) pages++;
     else files++;
     if (isHtml || type.includes("css") || type.includes("xml")) {
       const text = new TextDecoder().decode(body);
@@ -101,6 +109,14 @@ export async function exportSite(
       for (const m of text.matchAll(/<loc>([^<]+)<\/loc>/g)) enqueue(m[1] as string);
     }
   }
+
+  const headers = {
+    ...publicHeaders,
+    "Content-Security-Policy": (publicHeaders["Content-Security-Policy"] as string).replace(
+      "script-src ",
+      () => `script-src ${[...partScripts, ""].join(" ")}`,
+    ),
+  };
 
   // The not-found page, which static hosts serve for unknown addresses.
   const missing = await site.app.request(new Request(`${base}/__contentflurry_not_found__`));
@@ -114,9 +130,9 @@ export async function exportSite(
   writeFileSync(join(out, "_redirects"), lines.length ? `${lines.join("\n")}\n` : "");
   writeFileSync(
     join(out, "_headers"),
-    `/*\n${Object.entries(publicHeaders)
+    `/*\n${Object.entries(headers)
       .map(([k, v]) => `  ${k}: ${v}`)
-      .join("\n")}\n`,
+      .join("\n")}\n/_theme/fonts/*\n  Access-Control-Allow-Origin: *\n`,
   );
   // The same rules for Apache and LiteSpeed hosts (Hostinger, most shared hosting), which read
   // .htaccess instead of _redirects and _headers.
@@ -135,7 +151,10 @@ export async function exportSite(
       "RewriteCond %{REQUEST_FILENAME}.html -f",
       "RewriteRule ^(.+?)/?$ $1.html [L]",
       "<IfModule mod_headers.c>",
-      ...Object.entries(publicHeaders).map(([k, v]) => `  Header always set ${k} ${quote(v)}`),
+      ...Object.entries(headers).map(([k, v]) => `  Header always set ${k} ${quote(v)}`),
+      '  <FilesMatch "\\.woff2$">',
+      '    Header set Access-Control-Allow-Origin "*"',
+      "  </FilesMatch>",
       "</IfModule>",
       "",
     ].join("\n"),

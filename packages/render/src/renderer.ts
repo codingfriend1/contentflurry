@@ -13,6 +13,7 @@ import {
   type Logger,
   newReference,
   type Principal,
+  pageScript,
   parseThemeId,
   parseThemeOptions,
   parseThemeRecommends,
@@ -27,6 +28,7 @@ import {
 } from "@contentflurry/core";
 import { routeParams } from "@contentflurry/schema";
 import { compileModule } from "./compile.ts";
+import { type InteractiveFile, interactiveFiles, placeParts } from "./interactive.ts";
 import { runInSandbox, SandboxError, type SandboxLimits } from "./sandbox.ts";
 import { type FeedItem, headTags, injectHead, ownerHead, type PageMeta, plainText } from "./seo.ts";
 
@@ -96,6 +98,8 @@ export interface LoadedTheme {
   places: ThemePlace[];
   /** Web fonts the theme ships in its `fonts/` folder, by file name. */
   fonts: Record<string, Buffer>;
+  /** What the browser loads for its interactive parts, by file name, and the file of each part. */
+  interactive: ReturnType<typeof interactiveFiles>;
 }
 
 /** The largest web font a theme can bring. */
@@ -183,7 +187,16 @@ export function compileTheme(
     "src/index.tsx",
   );
   modules["@contentflurry/theme-sdk"] = compileModule(readFileSync(sdkFile, "utf8"), "index.tsx");
-  return { modules, css, fonts, options, id, recommends, places: themePlaces(sources) };
+  return {
+    modules,
+    css,
+    fonts,
+    options,
+    id,
+    recommends,
+    places: themePlaces(sources),
+    interactive: interactiveFiles(modules, css),
+  };
 }
 
 /** Read and compile a theme folder. */
@@ -258,6 +271,7 @@ export class Renderer {
   private readonly missing = new Set<string>();
   private readonly cacheBytes: number;
   private cacheSize = 0;
+  private otherParts: ReadonlyMap<string, InteractiveFile>[] = [];
   private readonly inflight = new Map<string, Promise<RenderResult>>();
 
   /** Counts changes, to notice one that happens while a page is being drawn. */
@@ -300,6 +314,8 @@ export class Renderer {
 
   /** Switch to another version of the theme. Every cached page was made by the old one, so all go. */
   useTheme(theme: LoadedTheme): void {
+    // A page that's open now may still ask for the old one's parts.
+    this.keepParts(this.theme);
     this.theme = theme;
     this.purges++;
     this.inflight.clear();
@@ -308,6 +324,7 @@ export class Renderer {
 
   /** Render a page with a theme that isn't live yet, so the owner can look before switching. Never cached. */
   async renderWithTheme(theme: LoadedTheme, path: string): Promise<RenderResult> {
+    this.keepParts(theme);
     try {
       return await this.renderUncached(path, this.broker.defaultLocale, undefined, theme);
     } catch (err) {
@@ -364,6 +381,20 @@ export class Renderer {
         failure: err,
       };
     }
+  }
+
+  /** A file an interactive part needs, from the live theme or one shown lately. */
+  interactiveFile(name: string): InteractiveFile | undefined {
+    for (const files of [this.theme.interactive.files, ...this.otherParts]) {
+      const file = files.get(name);
+      if (file) return file;
+    }
+    return undefined;
+  }
+
+  private keepParts(theme: LoadedTheme): void {
+    if (theme.interactive.files.size)
+      this.otherParts = [theme.interactive.files, ...this.otherParts].slice(0, 10);
   }
 
   font(name: string): Buffer | undefined {
@@ -776,8 +807,9 @@ export class Renderer {
     });
     const parsed = JSON.parse(out) as { found: boolean; html: string };
     const found = parsed.found;
+    const withParts = placeParts(parsed.html, theme.interactive.parts);
     let html = await this.fillSlots(
-      parsed.html,
+      withParts ?? parsed.html,
       tags,
       found && status === 200 ? path.replace(/\?.*$/, "") : null,
       found && source ? { id: source.id, type: source.type } : null,
@@ -786,6 +818,8 @@ export class Renderer {
       const meta = this.pageMeta(source, path, site, tags);
       html = ownerHead(injectHead(html, headTags(meta)), meta);
     }
+    // Only a page with an interactive part carries a script.
+    if (withParts) html = html.replace(/<\/head>/i, () => `<script>${pageScript}</script></head>`);
     // A document whose type the theme can't show is a 404, not an empty 200.
     return {
       status: found ? status : 404,

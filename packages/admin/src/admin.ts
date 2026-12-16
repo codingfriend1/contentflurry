@@ -56,6 +56,7 @@ import {
   type Problem,
   type PublishRule,
   PublishStopped,
+  pagePolicy,
   personalData,
   placeLabel,
   previewPath,
@@ -351,8 +352,7 @@ export interface ThemePreviews {
 }
 
 // Theme output shown in the admin: same limits as the public site, and it can't submit forms.
-const previewCsp =
-  "default-src 'self'; script-src 'none'; img-src 'self' https: data:; media-src 'self' https:; frame-src https:; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'self'";
+const previewCsp = `${pagePolicy("'none'")}; frame-ancestors 'self'`;
 
 /** A one-time sign-in link. `next` is an admin path to land on, such as `/admin/import`. */
 export function createLoginLink(

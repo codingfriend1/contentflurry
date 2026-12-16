@@ -1,0 +1,115 @@
+import { createHash } from "node:crypto";
+import { scriptHash } from "@contentflurry/core";
+import { transform } from "sucrase";
+import { resolveModule, SandboxError } from "./sandbox.ts";
+import { vendorModules } from "./vendor.ts";
+
+/**
+ * A theme's interactive parts (D-127): the files in its `interactive` folder, each a component that
+ * runs in the visitor's browser. Anyone's theme can have them, and the admin is at the same address
+ * as the site, so a part gets a frame that the browser treats as another website: it can't read the
+ * page around it, cookies or the admin, and it can't send anything anywhere.
+ */
+export interface InteractiveFile {
+  type: string;
+  body: string;
+  headers: Record<string, string>;
+}
+
+const folder = "theme:interactive/";
+/** Where the browser finds them. Their names change with their content, so they can be kept for good. */
+const address = "/_theme/interactive/";
+
+// The theme's own styles still apply inside. These only make the frame fit in with the page around it.
+const start = `
+const { h, render } = require("preact");
+const Part = require(part).default;
+const box = document.getElementById("part");
+for (const [name, value] of Object.entries({ margin: "0", padding: "0", "min-height": "0", background: "transparent" }))
+  for (const el of [document.documentElement, document.body]) el.style.setProperty(name, value, "important");
+box.style.display = "flow-root";
+render(h(Part, JSON.parse(window.name || "{}")), box);
+new ResizeObserver(() => parent.postMessage({ cfHeight: box.getBoundingClientRect().height }, "*")).observe(box);
+`;
+
+/** One script with the part and only the modules it uses. */
+function bundle(entry: string, modules: Record<string, string>): string {
+  const known = new Set(Object.keys(modules));
+  const used = new Map<string, string>();
+  const add = (name: string) => {
+    if (used.has(name)) return;
+    used.set(name, "");
+    const needs = new Map<string, string>();
+    const code = transform(modules[name] as string, { transforms: ["imports"] }).code;
+    for (const [, spec = ""] of code.matchAll(/\brequire\(['"]([^'"]+)['"]\)/g))
+      needs.set(spec, resolveModule(name, spec, known));
+    used.set(
+      name,
+      `${JSON.stringify(name)}:[function(require,exports){${code}\n},${JSON.stringify(Object.fromEntries(needs))}]`,
+    );
+    for (const need of needs.values()) add(need);
+  };
+  add("preact");
+  add(entry);
+  const script = `(()=>{"use strict";const all={${[...used.values()].join(",")}},ready={};
+const load=(name)=>{if(!ready[name]){ready[name]={};all[name][0]((spec)=>load(all[name][1][spec]),ready[name])}return ready[name]};
+((require,part)=>{${start}})(load,${JSON.stringify(entry)})})()`;
+  // Inside a page, these would end the script or start a comment. In a string they mean the same.
+  return script.replaceAll("</script", "<\\/script").replaceAll("<!--", "<\\!--");
+}
+
+const named = (name: string, body: string, ending: string) =>
+  `${name}-${createHash("sha256").update(body).digest("hex").slice(0, 16)}.${ending}`;
+
+/** The files for every part, by file name, and which one belongs to each part. */
+export function interactiveFiles(
+  themeModules: Record<string, string>,
+  css: string,
+): { files: Map<string, InteractiveFile>; parts: Map<string, string> } {
+  const files = new Map<string, InteractiveFile>();
+  const parts = new Map<string, string>();
+  const entries = Object.keys(themeModules).filter((m) =>
+    /^theme:interactive\/[\w-]+\.[jt]sx$/.test(m),
+  );
+  if (!entries.length) return { files, parts };
+  const { "preact-render-to-string": _, ...vendor } = vendorModules();
+  const modules = { ...vendor, ...themeModules };
+  const styles = named("styles", css, "css");
+  files.set(styles, { type: "text/css; charset=utf-8", body: css, headers: {} });
+  for (const entry of entries) {
+    const name = entry.slice(folder.length).replace(/\.\w+$/, "");
+    const script = bundle(entry, modules);
+    const body = `<!doctype html><html><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>${name}</title><base target="_top"><link rel="stylesheet" href="${address}${styles}"><link rel="stylesheet" href="/_theme/tokens.css"></head><body><div id="part"></div><script>${script}</script></body></html>`;
+    const file = named(name, body, "html");
+    parts.set(name, file);
+    files.set(file, {
+      type: "text/html; charset=utf-8",
+      body,
+      headers: {
+        // `sandbox` here as well as on the frame, so opening the address by itself is no way round it.
+        "Content-Security-Policy": `sandbox allow-scripts allow-top-navigation-by-user-activation; default-src 'none'; script-src ${scriptHash(script)}; style-src 'self'; font-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'`,
+        "X-Robots-Tag": "noindex",
+      },
+    });
+  }
+  return { files, parts };
+}
+
+/** Points each frame the theme drew at its file. Throws for a part the theme doesn't have. */
+export function placeParts(html: string, parts: ReadonlyMap<string, string>): string | null {
+  let any = false;
+  const placed = html.replace(
+    /(<iframe class="cf-interactive") src="\/_theme\/interactive\/([\w-]+)"/g,
+    (_all, frame: string, name: string) => {
+      any = true;
+      const file = parts.get(name);
+      if (!file)
+        throw new SandboxError(
+          "error",
+          `The theme shows an interactive part called "${name}", but it has no interactive/${name}.tsx`,
+        );
+      return `${frame} src="${address}${file}"`;
+    },
+  );
+  return any ? placed : null;
+}

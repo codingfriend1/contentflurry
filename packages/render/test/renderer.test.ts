@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Broker, markdownToDoc, openDatabase, type Principal } from "@contentflurry/core";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { type LoadedTheme, loadTheme, Renderer } from "../src/index.ts";
+import { compileTheme, type LoadedTheme, loadTheme, Renderer } from "../src/index.ts";
 
 const owner: Principal = { id: "u-owner", kind: "user", name: "Owner", role: "owner" };
 const starter = fileURLToPath(new URL("../../../themes/starter", import.meta.url));
@@ -324,5 +324,73 @@ describe("Renderer with the starter theme", () => {
     const r = await new Renderer({ broker, theme: broken, clock }).render("/");
     expect(r.status).toBe(500);
     expect(r.html).toContain("This page could not be shown");
+  });
+});
+
+describe("interactive parts", () => {
+  const sources = (part = "savings") => ({
+    "index.tsx": `import { defineTheme, Interactive } from "@contentflurry/theme-sdk";
+export default defineTheme({
+  Document: ({ children }) => <html><head></head><body>{children}</body></html>,
+  layouts: {
+    home: () => <Interactive part="${part}" title="Savings" props={{ rate: 4, note: '"<b>' }}><p>Ask us</p></Interactive>,
+    notFound: () => <p>Nothing here</p>,
+  },
+});`,
+    "interactive/savings.tsx": `import { useState } from "preact/hooks";
+import { times } from "../lib/times.ts";
+export default function Savings({ rate }) {
+  const [n, set] = useState(1);
+  return <button onClick={() => set(n + 1)}>{times(n, rate)} {"</script>"}</button>;
+}`,
+    "lib/times.ts": "export const times = (a: number, b: number) => a * b;",
+    "lib/secret.ts": 'export const unused = "not for the browser";',
+    "styles.css": "button{color:red}",
+  });
+  const draw = (files: Record<string, string>) =>
+    new Renderer({ broker, theme: compileTheme(files), clock });
+
+  it("go in a frame cut off from the page, and only pages that have one carry a script", async () => {
+    const r = draw(sources());
+    const { html = "" } = await r.render("/");
+    const frame = /<iframe.*?<\/iframe>/.exec(html)?.[0] ?? "";
+    expect(frame).toContain('sandbox="allow-scripts allow-top-navigation-by-user-activation"');
+    expect(frame).not.toContain("<b>");
+    expect(html).toContain("<noscript><p>Ask us</p></noscript>");
+    expect(html.match(/<script/g)).toHaveLength(1);
+    expect((await r.render("/nope")).html).not.toContain("<script");
+
+    const name = /interactive\/(savings-[0-9a-f]{16}\.html)/.exec(frame)?.[1] ?? "";
+    const file = r.interactiveFile(name);
+    const policy = file?.headers["Content-Security-Policy"];
+    expect(policy).toMatch(
+      /^sandbox allow-scripts allow-top-navigation-by-user-activation; default-src 'none'/,
+    );
+    expect(policy).not.toContain("allow-same-origin");
+    // Only what the part uses, and text in it can't end the script early.
+    expect(file?.body).toContain("times");
+    expect(file?.body).not.toContain("not for the browser");
+    expect(file?.body.match(/<\/script/g)).toHaveLength(1);
+  });
+
+  it("stay available for pages that were open when the theme changed", async () => {
+    const r = draw(sources());
+    const at = async () =>
+      /interactive\/([\w-]+\.html)/.exec((await r.render("/")).html ?? "")?.[1] ?? "";
+    const before = await at();
+    r.useTheme(compileTheme({ ...sources(), "styles.css": "button{color:blue}" }));
+    expect(await at()).not.toBe(before);
+    expect(r.interactiveFile(before)).toBeDefined();
+  });
+
+  it("say what's wrong when one is missing or imports what it can't", async () => {
+    const result = await draw(sources()).renderWithTheme(compileTheme(sources("loans")), "/");
+    expect(result.error).toContain("interactive/loans.tsx");
+    expect(() =>
+      compileTheme({
+        ...sources(),
+        "interactive/savings.tsx": 'import x from "react"; export default x;',
+      }),
+    ).toThrow(/"react" is not allowed/);
   });
 });

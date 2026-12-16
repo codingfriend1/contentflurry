@@ -575,7 +575,8 @@ export function siteTools(ctx: McpContext): { instructions: string; tools: SiteT
       "Propose a change to the theme's code. Give only the files you change (full new text; null deletes a file) and a " +
         "short note the owner will read. It's checked to compile and render the home page, then saved as a version: " +
         "nothing changes on the site until the owner previews it and switches to it on the admin's Theme page. " +
-        "Themes run in a sandbox with no network, files or secrets. With `update`, your files go on top of the newer version " +
+        "Themes run in a sandbox with no network, files or secrets. For something visitors use, such as a calculator, export a Preact component " +
+        'from interactive/<name>.tsx and show it with <Interactive part="name" title="…" props={{…}} /> from the theme SDK: it runs in the browser in a frame of its own, with no network, storage or access to the page. With `update`, your files go on top of the newer version ' +
         "of the theme, which already has every change made here that fits; give the full combined text of each clashing file.",
       {
         files: z.record(z.string(), z.string().nullable()),
