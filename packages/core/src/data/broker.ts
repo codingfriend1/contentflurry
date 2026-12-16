@@ -10,6 +10,7 @@ import { builtInTypes, routeParams, type FieldDef, type TypeDef, typeToZod } fro
 import type { z } from "zod";
 import { ContentFlurryError, isContentFlurryError } from "../errors/content-flurry-error.ts";
 import type { DatabaseSync } from "./database.ts";
+import { type Misfit, misfits, outdated, renameInRules, renames } from "./fit-content.ts";
 import { endKeys, keysMadeBy, purgeDocuments, dropViews, scrubPerson } from "./erase.ts";
 import { isTimeZone } from "../content/time-zones.ts";
 import { jobRetries, keepCallDays, keepJobDays, maxChain, maxPluginCalls, nextRun, type PluginCall, type PluginJob, type PluginProblem, type PluginSchedule, type PublishItem, PublishStopped, type PublishVerdict, pluginEvents, saidBy } from "./plugin-jobs.ts";
@@ -309,6 +310,9 @@ export interface TrashedItem {
 /** Stops a webhook whose tool doesn't answer. */
 const webhookJob: Principal = { id: "system:webhooks", kind: "system", name: "Webhooks", grants: [] };
 
+/** Brings saved content along when a content type changes. */
+const fitJob: Principal = { id: "system:types", kind: "system", name: "Content types", grants: ["site:backup"] };
+
 /** Takes the daily automatic backup. */
 const backupJob: Principal = {
   id: "system:backups",
@@ -519,6 +523,8 @@ export class Broker {
   private readonly backupDir: string | undefined;
   private readonly errorLog: ErrorLog | undefined;
   private readonly clock: () => Date;
+  /** The types in the site's settings file. Its owner changes those; nobody else does. */
+  private readonly ownTypes: string[];
   private readonly validators = new Map<string, { full: z.ZodObject; draft: z.ZodObject }>();
   private readonly listeners = new Set<(tags: string[]) => void>();
 
@@ -567,6 +573,7 @@ export class Broker {
     this.db = options.db;
     this.mediaDir = options.mediaDir;
     this.types = { ...builtInTypes, ...options.types };
+    this.ownTypes = Object.keys(options.types ?? {});
     for (const [type, def] of Object.entries(this.types)) {
       const usual = def.kind === "collection" && type !== "page" ? prefixOf(def.route) : null;
       if (usual === null) continue;
@@ -687,13 +694,14 @@ export class Broker {
         latest: String(head),
       });
     }
-    // A field the type no longer has (its schema changed since this version was saved) is left
-    // behind, so an old document can still be edited; anything unknown in the patch still fails.
+    // An old document can still be edited when its type has lost a field since; anything unknown in
+    // the patch still fails. What was in that field stays if the site's owner took it out, because
+    // it may be a mistake (D-135). From a type that comes with ContentFlurry or a plugin, it goes.
     const fields = this.types[row.type]?.fields ?? {};
-    const current = Object.fromEntries(
-      Object.entries(head ? this.versionData(head) : {}).filter(([k]) => Object.hasOwn(fields, k)),
-    );
-    const clean = this.validate(row.type, { ...current, ...patch }, "draft");
+    const saved = head ? this.versionData(head) : {};
+    const current = this.known(row.type, saved);
+    const left = this.ownTypes.includes(row.type) ? Object.entries(saved).filter(([k]) => !Object.hasOwn(fields, k)) : [];
+    const clean = { ...this.validate(row.type, { ...current, ...patch }, "draft"), ...Object.fromEntries(left) };
     if (!this.holdsPlain(p, `content:write:${row.type}`, row)) this.checkEdit(p, row, current, clean, Object.keys(patch));
     this.checkHtml(p, current, clean);
     const now = this.now();
@@ -797,7 +805,7 @@ export class Broker {
       throw new ContentFlurryError("CF-DOC007", { action: "publish" });
     }
     const def = this.typeDef(row.type);
-    const data = this.validate(row.type, this.versionData(row.draft_version_id), "full");
+    const data = this.validate(row.type, this.known(row.type, this.versionData(row.draft_version_id)), "full");
     const path = def.route ? buildPath(def.route, data) : null;
     const said = this.askPlugins(row, data, path);
     const warnings = said.filter((s) => s.reasons.length);
@@ -1599,7 +1607,7 @@ export class Broker {
     const live = this.withoutImage(this.versionData(row.published_version_id as string), from, to);
     const later = waiting ? this.withoutImage(draft, from, to) : null;
     // Found out before anything is saved, such as a kind of page that has to have a picture.
-    this.validate(row.type, live, "full");
+    this.validate(row.type, this.known(row.type, live), "full");
     this.rewrite(p, row.id, live, message);
     try {
       this.publish(p, row.id);
@@ -4056,6 +4064,46 @@ export class Broker {
     return info;
   }
 
+  /**
+   * Bring what's saved in line with the types in the site's settings file: a field that says
+   * `renamedFrom` gets what was under its old name, and a value that only needs another shape gets
+   * it (D-135). It backs up the site first. Returns how many items changed. Called at start and
+   * after a restore, and does nothing when the types are the same as last time.
+   */
+  fitContent(): number {
+    const own = Object.fromEntries(this.ownTypes.map((t) => [t, this.typeDef(t)] as const));
+    const shape = JSON.stringify(
+      Object.entries(own).map(([t, def]) => [t, Object.entries(def.fields).map(([n, f]) => [n, f.kind, "many" in f && f.many, f.renamedFrom])]),
+    );
+    const seen = this.db.prepare("SELECT shape FROM fitted_types WHERE id = 1").get() as { shape: string } | undefined;
+    if (seen?.shape === shape) return 0;
+    const changes = Object.entries(own).flatMap(([t, def]) => outdated(this.db, t, def));
+    if (changes.length && this.backupDir) this.backup(fitJob, "before-change");
+    const items = new Set(changes.map((c) => c.documentId)).size;
+    this.tx(() => {
+      for (const { id, documentId, data } of changes) {
+        this.db.prepare("UPDATE versions SET data = ? WHERE id = ?").run(JSON.stringify(data), id);
+        this.db.prepare("DELETE FROM refs WHERE from_version_id = ?").run(id);
+        this.insertRefs(documentId, id, data);
+      }
+      for (const [t, def] of Object.entries(own)) {
+        const names = new Map(renames(def));
+        if (names.size) renameInRules(this.db, t, names);
+      }
+      this.db.prepare("INSERT OR REPLACE INTO fitted_types (id, shape) VALUES (1, ?)").run(shape);
+      if (items) this.audit(fitJob, "types.fit", "types", `Moved what ${items} ${items === 1 ? "item" : "items"} had to the content types' new fields`);
+    });
+    if (items) this.emitTags(["*"]);
+    return items;
+  }
+
+  /** What's saved and has no place in the site's types any more, for whoever manages the site. */
+  misfits(p: Principal): Misfit[] {
+    this.peopleManaging(p, "see what doesn't fit the site's content types");
+    const own = Object.fromEntries(this.ownTypes.map((t) => [t, this.typeDef(t)] as const));
+    return misfits(this.db, own, new Set(Object.keys(this.types)));
+  }
+
   backups(p: Principal): BackupInfo[] {
     this.require(p, "site:backup", "see the site's backups");
     return listBackups(this.backupDirs().backupDir);
@@ -4099,6 +4147,7 @@ export class Broker {
     this.prefixes = null;
     this.repeatErasures();
     this.settleOldMedia();
+    this.fitContent();
     this.db.exec("DELETE FROM search");
     this.indexAll();
     this.audit(p, "site.restore", `backup:${name}`, `Restored the backup from ${name}; the state before is backup ${safety.name}`);
@@ -6088,6 +6137,12 @@ export class Broker {
     if (htmlBlocksIn(after).some((html) => !had.has(html))) {
       this.require(p, "content:rawHtml", "add or change an HTML block");
     }
+  }
+
+  /** Only what the type has a field for today. */
+  private known(type: string, data: Data): Data {
+    const fields = this.types[type]?.fields ?? {};
+    return Object.fromEntries(Object.entries(data).filter(([k]) => Object.hasOwn(fields, k)));
   }
 
   private validate(type: string, data: Data, mode: "draft" | "full"): Data {

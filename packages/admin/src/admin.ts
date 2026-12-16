@@ -1266,6 +1266,32 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     return html`<section class="card"><h2>At a glance</h2><dl class="facts">${rows.map(([k, v]) => html`<dt>${k}</dt><dd>${v}</dd>`)}</dl></section>`;
   };
 
+  // What a changed content type left without a place. Nothing is lost, so it says how to get it back.
+  const misfits = () => {
+    if (!manages()) return "";
+    const list = broker.misfits(me());
+    if (!list.length) return "";
+    const items = (n: number) => (n === 1 ? "1 item has" : `${n} items have`);
+    return html`<section class="card"><h2>Saved content without a place</h2>
+      <p class="muted">A content type changed in your site's settings file, <code>contentflurry.config.ts</code>. What's below is still saved, but it doesn't show. Change the file as it says, then restart your site. If you took something out on purpose, there's nothing to do.</p>
+      <ul>${list.map(
+        ({
+          type,
+          field,
+          problem,
+          items: n,
+          example,
+        }) => html`<li><strong>${typeName(type)}${field ? html`: <code>${field}</code>` : ""}</strong><br />
+          ${
+            problem === "no type"
+              ? html`${n === 1 ? "1 item is" : `${n} items are`} of a type the site doesn't have. To get ${n === 1 ? "it" : "them"} back, add the type <code>${type}</code> again, or turn on the plugin it belongs to.`
+              : problem === "no field"
+                ? html`${items(n)} something in this field, which the type doesn't have. If it has a new name, add <code>renamedFrom: "${field ?? ""}"</code> to the new field. <a href="/admin/edit/${example}">Look at one</a>`
+                : html`${items(n)} something here that doesn't fit this kind of field. Put the field back the way it was, or <a href="/admin/edit/${example}">open one</a> and fill it in again.`
+          }</li>`,
+      )}</ul></section>`;
+  };
+
   app.get("/admin/area/:area", (c) => {
     const area = areas().find((a) => a.href === `/admin/area/${c.req.param("area")}`);
     if (!area) return c.notFound();
@@ -1274,7 +1300,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       area.label,
       html`<h1>${area.label}</h1>
         ${area.blurb ? html`<p class="muted">${area.blurb}</p>` : ""}
-        ${area.label === "Site health" ? health() : ""}
+        ${area.label === "Site health" ? html`${health()}${misfits()}` : ""}
         <ul class="tiles">
           ${area.pages.map(
             (p) =>
@@ -6011,6 +6037,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     daily: "Daily, automatic",
     "before-restore": "Taken before a restore",
     "before-update": "Taken before an update",
+    "before-change": "Taken before content moved to new fields",
   };
   const awayCard = (c: Context) => {
     const { offsite } = options;

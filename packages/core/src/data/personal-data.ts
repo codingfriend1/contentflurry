@@ -228,6 +228,8 @@ export const notPersonal: readonly string[] = [
   "offsite_settings.sent_at",
   "offsite_settings.problem",
   "update_check.*",
+  "fitted_types.id",
+  "fitted_types.shape",
   "saved_views.id",
   "saved_views.type",
   "saved_views.shared",

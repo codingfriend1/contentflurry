@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createLoginLink } from "@contentflurry/admin";
+import { createLoginLink, ownerPrincipal } from "@contentflurry/admin";
 import { createLogger, imageWorker, previewPath, readEnv } from "@contentflurry/core";
 import { describe, expect, it } from "vitest";
 import { createSite } from "../src/index.ts";
@@ -10,6 +10,40 @@ import { createSite } from "../src/index.ts";
 const fixture = fileURLToPath(new URL("../../testing/fixtures/basic-site", import.meta.url));
 
 describe("site server", () => {
+  it("moves content along when the settings file changes, and says in Site health what it couldn't", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "cf-fit-"));
+    const start = (fields: string) => {
+      // A folder of its own each time, because Node keeps the first version of a file it imports.
+      const site = mkdtempSync(join(tmpdir(), "cf-fit-site-"));
+      const types = `{ event: { kind: "collection", title: "title", fields: { title: { kind: "text" }, ${fields} } } }`;
+      writeFileSync(
+        join(site, "contentflurry.config.ts"),
+        `export default { theme: "@contentflurry/theme-starter", types: ${types} };\n`,
+      );
+      return createSite(
+        site,
+        readEnv({ CONTENTFLURRY_DATA_DIR: dir }),
+        createLogger({ sink: () => {} }),
+      );
+    };
+    const before = await start(`place: { kind: "text" }, note: { kind: "text" }`);
+    const owner = before.broker.principal(ownerPrincipal);
+    const data = { title: "Fair", place: "Barn", note: "Bring a coat" };
+    const { id } = before.broker.createDraft(owner, "event", data);
+    before.close();
+    const after = await start(`venue: { kind: "text", renamedFrom: "place" }`);
+    expect(after.broker.get(owner, id, { draft: true }).data.venue).toBe("Barn");
+    const link = new URL(createLoginLink(after.secret, "http://localhost"));
+    const signIn = await after.app.request(link.pathname + link.search);
+    const cookie = signIn.headers.get("set-cookie")?.split(";")[0] ?? "";
+    const look = await after.app.request("/admin/area/health", { headers: { cookie } });
+    const health = await look.text();
+    expect(health).toContain("Saved content without a place");
+    expect(health).toContain("<code>note</code>");
+    expect(health).not.toContain("<code>place</code>");
+    after.close();
+  });
+
   it("serves pages, config types, styles and redirects over HTTP", async () => {
     const env = readEnv({ CONTENTFLURRY_DATA_DIR: mkdtempSync(join(tmpdir(), "cf-site-")) });
     const { app, broker, secret } = await createSite(

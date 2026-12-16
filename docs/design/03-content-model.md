@@ -162,9 +162,11 @@ const site = await ctx.singleton("site");
 
 ## Schema migrations
 
-- On start-up and on `contentflurry migrate`, the current schema is compared to the latest `schema_snapshots` entry.
-- **Additive changes** (new type, new optional field, new index) apply automatically.
-- **Renames** use `renamedFrom` and are applied as data transforms.
-- **Destructive or ambiguous changes** (removing a field with data, changing a field's type, making a field required) refuse to apply until a migration file exists in `migrations/` describing the transform. `contentflurry migrate --plan` shows what will happen.
-- An automatic backup is taken before any migration that changes data.
-- Old versions are migrated lazily on read when their `schema_version` is older, and rewritten on next save. This keeps migrations fast on large sites.
+*Built differently (D-135).* Content is JSON, so a changed type needs no migration files:
+
+- At start-up and after a restore, the types in the settings file are compared with those of last time (`fitted_types`). If they're the same, nothing happens.
+- **Renames** use `renamedFrom`. The value moves in every version, so old versions never need a second format, and roles, rules and saved views follow.
+- **Changes of shape that lose nothing**, such as one reference becoming several, are made the same way.
+- **Anything else changes no content.** A value without a field, or that doesn't fit its field, stays saved, survives later edits, and is listed in Site health with how to get it back.
+- A backup is taken before any of it changes content. If that fails, the site starts with everything as it was and tries again next time.
+- Not built: removing what's left over, and renames in plugins' types, where going back to an older version of the plugin would need the old name again.

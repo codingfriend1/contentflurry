@@ -20,7 +20,7 @@ import { type DatabaseSync, openDatabase } from "./database.ts";
  * Only the broker calls these (invariant 1); it checks permissions first.
  */
 
-export type BackupReason = "manual" | "daily" | "before-restore" | "before-update";
+export type BackupReason = "manual" | "daily" | "before-restore" | "before-update" | "before-change";
 
 export interface BackupInfo {
   name: string;
@@ -31,7 +31,7 @@ export interface BackupInfo {
   bytes: number;
 }
 
-const namePattern = /^[0-9TZ-]+-(manual|daily|before-restore|before-update)$/;
+const namePattern = /^[0-9TZ-]+-(manual|daily|before-restore|before-update|before-change)$/;
 
 export function createBackup(
   db: DatabaseSync,
@@ -164,14 +164,14 @@ export function oldBackups(all: readonly Pick<BackupInfo, "name" | "createdAt" |
       keep.add(b.name);
     }
   }
-  for (const reason of ["before-restore", "before-update"])
+  for (const reason of ["before-restore", "before-update", "before-change"])
     for (const b of all.filter((b) => b.reason === reason).slice(0, 5)) keep.add(b.name);
   return all.filter((b) => b.reason !== "manual" && !keep.has(b.name)).map((b) => b.name);
 }
 
 /** When and why a backup was made, from its name, or null if it isn't one's name. */
 export function readBackupName(name: string): Pick<BackupInfo, "name" | "createdAt" | "reason"> | null {
-  const m = /^(\d{4}-\d\d-\d\d)T(\d\d)-(\d\d)-(\d\d)Z-(manual|daily|before-restore|before-update)$/.exec(name);
+  const m = /^(\d{4}-\d\d-\d\d)T(\d\d)-(\d\d)-(\d\d)Z-(manual|daily|before-restore|before-update|before-change)$/.exec(name);
   return m ? { name, createdAt: `${m[1]}T${m[2]}:${m[3]}:${m[4]}.000Z`, reason: m[5] as BackupReason } : null;
 }
 
