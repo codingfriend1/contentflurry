@@ -52,7 +52,7 @@ function toPluginState(r: RowOf<"plugins">): PluginState {
 export abstract class Extensions extends Leaving {
   /** State of every plugin the site has seen. Anyone who manages principals can see it. */
   plugins(p: Principal): PluginState[] {
-    this.require(p, "manage", "plugins", "see plugins");
+    this.allow(p, { can: "manage", on: "plugins", to: "see plugins" });
     return this.db.plugins.oldest("name").all().map(toPluginState);
   }
 
@@ -67,10 +67,10 @@ export abstract class Extensions extends Leaving {
       source?: PluginSource | undefined;
     } = {},
   ): ThemeVersion {
-    this.require(p, "suggest", "themes", "propose theme changes");
+    this.allow(p, { can: "suggest", on: "themes", to: "propose theme changes" });
     const id = uuidv7();
     const at = this.now();
-    this.tx(() => {
+    this.change(() => {
       this.db.themeVersions.add({
         id,
         files,
@@ -99,7 +99,7 @@ export abstract class Extensions extends Leaving {
 
   /** Theme versions, newest first, without their files. */
   themeVersions(p: Principal): Omit<ThemeVersion, "files" | "base" | "source">[] {
-    this.require(p, "suggest", "themes", "see theme versions");
+    this.allow(p, { can: "suggest", on: "themes", to: "see theme versions" });
     const rows = this.db.themeVersions
       .newest("id")
       .limit(100)
@@ -116,7 +116,7 @@ export abstract class Extensions extends Leaving {
   }
 
   themeVersion(p: Principal, id: string): ThemeVersion {
-    this.require(p, "suggest", "themes", "see theme versions");
+    this.allow(p, { can: "suggest", on: "themes", to: "see theme versions" });
     const row = this.db.themeVersions.find({ id }).first();
     if (!row) throw new ContentFlurryError("CF-DOC001", { what: "theme version", id });
     return toThemeVersion(row);
@@ -134,10 +134,10 @@ export abstract class Extensions extends Leaving {
    * The first time a version from npm is used, it's someone who manages the site, with their passkey.
    */
   useTheme(p: Principal, id: string | null): void {
-    this.require(p, "manage", "themes", "switch the site's theme");
+    this.allow(p, { can: "manage", on: "themes", to: "switch the site's theme" });
     const source = id ? this.themeVersion(p, id).source : null;
     if (source) this.mayUseNpmTheme(p, source);
-    this.tx(() => {
+    this.change(() => {
       if (source) {
         this.db.npmThemes.find({ package: source.package }).set({ listed: false });
         this.db.npmThemes
@@ -167,7 +167,7 @@ export abstract class Extensions extends Leaving {
 
   /** Refuse now if `p` may not look for themes on npm. Asking npm is for people, never for Claude. */
   mayLookForThemes(p: Principal): void {
-    this.runsSite(p, "look for themes on npm");
+    this.allow(p, { can: "manage", on: "settings", to: "look for themes on npm", person: true });
   }
 
   /**
@@ -175,14 +175,19 @@ export abstract class Extensions extends Leaving {
    * time, it's code from outside that nobody here agreed to yet, so it always asks for a passkey.
    */
   mayUseNpmTheme(p: Principal, source: PluginSource): void {
-    this.require(p, "manage", "themes", "switch the site's theme");
+    this.allow(p, { can: "manage", on: "themes", to: "switch the site's theme" });
     const row = this.db.npmThemes
       .find({ package: source.package, version: source.version })
       .only("approved")
       .first();
     if (row?.approved) return;
-    this.runsSite(p, "use a theme from npm");
-    this.confirmed(p, "use a theme from npm");
+    this.allow(p, {
+      can: "manage",
+      on: "settings",
+      to: "use a theme from npm",
+      person: true,
+      confirm: true,
+    });
   }
 
   /** Remember a version of a theme npm has, so what's used later is what was shown. */
@@ -222,10 +227,10 @@ export abstract class Extensions extends Leaving {
 
   /** Take a theme from npm off the Theme page. Its versions and settings stay, so it can come back. */
   removeNpmTheme(p: Principal, name: string): void {
-    this.require(p, "manage", "themes", "remove a theme");
+    this.allow(p, { can: "manage", on: "themes", to: "remove a theme" });
     if (this.activeTheme()?.source?.package === name)
       throw new ContentFlurryError("CF-THM011", { name });
-    this.tx(() => {
+    this.change(() => {
       const changes = this.db.npmThemes
         .find({ package: name, listed: true })
         .set({ listed: false });
@@ -235,7 +240,7 @@ export abstract class Extensions extends Leaving {
 
   /** Refuse now, before anything is stored, if `p` may not change plugins or hasn't just confirmed it's them. */
   mayChangePlugins(p: Principal, action: string): void {
-    this.requireConfirmed(p, "manage", "plugins", action);
+    this.allow(p, { can: "manage", on: "plugins", to: action, confirm: true });
   }
 
   /** Store a plugin's complete source as a new version. It changes nothing until the owner switches to it. */
@@ -250,10 +255,10 @@ export abstract class Extensions extends Leaving {
       source?: PluginSource | undefined;
     } = {},
   ): PluginVersion {
-    this.require(p, "suggest", "plugins", "propose plugin changes");
+    this.allow(p, { can: "suggest", on: "plugins", to: "propose plugin changes" });
     const id = uuidv7();
     const at = this.now();
-    this.tx(() => {
+    this.change(() => {
       this.db.pluginVersions.add({
         id,
         name,
@@ -289,7 +294,7 @@ export abstract class Extensions extends Leaving {
 
   /** Refuse now if `p` may not look for plugins on npm. Asking npm is for people, never for Claude. */
   mayLookForPlugins(p: Principal): void {
-    this.runsSite(p, "look for plugins on npm");
+    this.allow(p, { can: "manage", on: "settings", to: "look for plugins on npm", person: true });
   }
 
   /** Remember the newest version npm has of a plugin, so what's added later is what was shown. */
@@ -317,7 +322,7 @@ export abstract class Extensions extends Leaving {
 
   /** Plugin versions, newest first, without their files. */
   pluginVersions(p: Principal): Omit<PluginVersion, "files" | "base" | "source">[] {
-    this.require(p, "suggest", "plugins", "see plugin versions");
+    this.allow(p, { can: "suggest", on: "plugins", to: "see plugin versions" });
     const rows = this.db.pluginVersions
       .newest("id")
       .limit(200)
@@ -335,7 +340,7 @@ export abstract class Extensions extends Leaving {
   }
 
   pluginVersion(p: Principal, id: string): PluginVersion {
-    this.require(p, "suggest", "plugins", "see plugin versions");
+    this.allow(p, { can: "suggest", on: "plugins", to: "see plugin versions" });
     const row = this.db.pluginVersions.find({ id }).first();
     if (!row) throw new ContentFlurryError("CF-DOC001", { what: "plugin version", id });
     return toPluginVersion(row);
@@ -368,8 +373,8 @@ export abstract class Extensions extends Leaving {
    * forgotten, so adding it again asks again. Never asks for a passkey, like turning one off.
    */
   async removePlugin(p: Principal, name: string): Promise<void> {
-    this.require(p, "manage", "plugins", "remove plugins");
-    this.tx(() => {
+    this.allow(p, { can: "manage", on: "plugins", to: "remove plugins" });
+    this.change(() => {
       this.db.pluginVersions.find({ status: "active", name }).set({ status: "retired" });
       this.db.plugins.find({ name }).remove();
       this.db.pluginJobs.find({ plugin: name }).remove();
@@ -392,11 +397,11 @@ export abstract class Extensions extends Leaving {
    * plugins can (the owner). Earlier versions stay, so this is also the rollback.
    */
   async usePluginVersion(p: Principal, name: string, id: string | null): Promise<void> {
-    this.requireConfirmed(p, "manage", "plugins", "switch plugin versions");
+    this.allow(p, { can: "manage", on: "plugins", to: "switch plugin versions", confirm: true });
     if (id && this.pluginVersion(p, id).name !== name) {
       throw new ContentFlurryError("CF-DOC001", { what: `version of plugin ${name}`, id });
     }
-    this.tx(() => {
+    this.change(() => {
       this.db.pluginVersions.find({ status: "active", name }).set({ status: "retired" });
       if (id) this.db.pluginVersions.find({ id }).set({ status: "active" });
       this.audit(
@@ -435,9 +440,9 @@ export abstract class Extensions extends Leaving {
    * so the broker checks every call the plugin makes against what the owner approved.
    */
   approvePlugin(p: Principal, name: string, permissions: readonly string[]): void {
-    this.requireConfirmed(p, "manage", "plugins", "approve plugins");
+    this.allow(p, { can: "manage", on: "plugins", to: "approve plugins", confirm: true });
     this.pluginState(name);
-    this.tx(() => {
+    this.change(() => {
       this.db.plugins.find({ name }).set({
         status: "active",
         approved: permissions,
@@ -462,14 +467,14 @@ export abstract class Extensions extends Leaving {
 
   /** Store the owner's choices, checked by the plugin host. They show on the site straight away. */
   setPluginSettings(p: Principal, name: string, settings: Record<string, unknown>): void {
-    this.require(p, "manage", "plugins", "change a plugin's settings");
+    this.allow(p, { can: "manage", on: "plugins", to: "change a plugin's settings" });
     this.confirmBefore(p, [["publish", "site"]], "change a plugin's settings");
     const before = this.pluginSettings(name);
     const changed = [...new Set([...Object.keys(before), ...Object.keys(settings)])].filter(
       (key) => JSON.stringify(before[key]) !== JSON.stringify(settings[key]),
     );
     if (!changed.length) return;
-    this.tx(() => {
+    this.change(() => {
       this.db.pluginSettings.put({ name, settings, updatedAt: this.now() });
       this.audit(
         p,
@@ -490,9 +495,9 @@ export abstract class Extensions extends Leaving {
 
   /** Put pieces somewhere, checked by the plugin host. It shows on the site straight away. */
   setPluginPlaces(p: Principal, pieces: readonly PluginPlace[], summary: string): void {
-    this.require(p, "manage", "themes", "choose where plugins show");
+    this.allow(p, { can: "manage", on: "themes", to: "choose where plugins show" });
     this.confirmBefore(p, [["manage", "themes"]], "choose where plugins show");
-    this.tx(() => {
+    this.change(() => {
       for (const piece of pieces) this.db.pluginPlaces.put(piece);
       this.audit(p, "plugin.places", "plugin-places", summary);
     });
@@ -506,7 +511,7 @@ export abstract class Extensions extends Leaving {
     p: Principal,
     plugin: string,
   ): { service: string; host: string; hasKey: boolean }[] {
-    this.require(p, "manage", "plugins", "see plugins");
+    this.allow(p, { can: "manage", on: "plugins", to: "see plugins" });
     const rows = this.db.pluginServices.find({ plugin }).all();
     return rows.map((r) => ({ service: r.service, host: r.host, hasKey: r.secretKey !== null }));
   }
@@ -519,8 +524,18 @@ export abstract class Extensions extends Leaving {
     service: string,
     input: { host: string; key?: string },
   ): void {
-    this.requireConfirmed(p, "manage", "plugins", "change which services a plugin contacts");
-    this.runsSite(p, "change which services a plugin contacts");
+    this.allow(p, {
+      can: "manage",
+      on: "plugins",
+      to: "change which services a plugin contacts",
+      confirm: true,
+    });
+    this.allow(p, {
+      can: "manage",
+      on: "settings",
+      to: "change which services a plugin contacts",
+      person: true,
+    });
     if (serviceHost(input.host) !== input.host)
       throw new Error("The address wasn't checked first.");
     const before = this.db.pluginServices.find({ plugin, service }).first();
@@ -528,7 +543,7 @@ export abstract class Extensions extends Leaving {
     if (same && !input.key) return;
     // A key never follows to another address, or changing the address would give it away.
     const sealed = input.key ? sealPassword(siteSecret, input.key, "plugin-key") : null;
-    this.tx(() => {
+    this.change(() => {
       this.db.pluginServices.put({ plugin, service, host: input.host, secretKey: sealed });
       this.audit(
         p,
@@ -584,7 +599,7 @@ export abstract class Extensions extends Leaving {
 
   /** The latest requests a plugin made, newest first. */
   pluginCalls(p: Principal, plugin: string, limit = 50): PluginCall[] {
-    this.require(p, "manage", "plugins", "see plugins");
+    this.allow(p, { can: "manage", on: "plugins", to: "see plugins" });
     return this.db.pluginCalls
       .find({ plugin })
       .newest("at")
@@ -599,9 +614,10 @@ export abstract class Extensions extends Leaving {
   }
 
   disablePlugin(p: Principal, name: string, reason: string | null = null): void {
-    if (p.kind !== "system") this.require(p, "manage", "plugins", "turn off plugins");
+    if (p.kind !== "system")
+      this.allow(p, { can: "manage", on: "plugins", to: "turn off plugins" });
     this.pluginState(name);
-    this.tx(() => {
+    this.change(() => {
       this.db.plugins.find({ name }).set({
         status: "disabled",
         updatedAt: this.now(),

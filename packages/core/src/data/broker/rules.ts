@@ -43,21 +43,16 @@ export abstract class Rules extends Search {
     return p.kind === "user" && this.holds(p, "manage", "settings");
   }
 
-  private requireRules(p: Principal): void {
-    if (!this.maySetPublishRules(p))
-      this.refuse(
-        p,
-        "site",
-        "choose what has to be right before publishing",
-        "only people who manage the site can",
-      );
-  }
-
   /** Choose the rules for the types named. They count from the next time something is published. */
   setPublishRules(p: Principal, wanted: Record<string, readonly string[]>): void {
-    this.requireRules(p);
+    this.allow(p, {
+      can: "manage",
+      on: "settings",
+      to: "choose what has to be right before publishing",
+      person: true,
+    });
     const before = this.publishRules();
-    this.tx(() => {
+    this.change(() => {
       for (const [type, rules] of Object.entries(wanted)) {
         const next = rulesFor(this.typeDef(type)).filter((rule) => rules.includes(rule));
         const now = before[type] ?? [];
@@ -83,7 +78,7 @@ export abstract class Rules extends Search {
   /** What this draft still needs before it can be published. */
   unmetRules(p: Principal, id: string): UnmetRule[] {
     const row = this.row(id);
-    this.require(p, "see", row.type, `see drafts of this ${row.type}`, row);
+    this.allow(p, { can: "see", on: row.type, to: `see drafts of this ${row.type}`, item: row });
     return row.draftVersionId ? this.unmetIn(row.type, this.versionData(row.draftVersionId)) : [];
   }
 
@@ -152,7 +147,12 @@ export abstract class Rules extends Search {
    * plugin would like isn't stored until it's decided, so it goes when the plugin does.
    */
   ownRules(p: Principal): SavedRule[] {
-    this.requireRules(p);
+    this.allow(p, {
+      can: "manage",
+      on: "settings",
+      to: "choose what has to be right before publishing",
+      person: true,
+    });
     const saved = this.savedRules();
     const allowed = this.roleTypes();
     const ideas = this.ruleIdeas().flatMap(({ plugin, name, rule }): SavedRule[] => {
@@ -196,14 +196,19 @@ export abstract class Rules extends Search {
 
   /** Save a rule, new, changed or suggested, and turn it on. */
   saveOwnRule(p: Principal, rule: OwnRule, id?: string): string {
-    this.requireRules(p);
+    this.allow(p, {
+      can: "manage",
+      on: "settings",
+      to: "choose what has to be right before publishing",
+      person: true,
+    });
     if (id) this.ownRule(p, id);
     const reason =
       ownRuleProblem(rule, this.types, this.roleTypes()) ??
       (!id && this.savedRules().length >= 100 ? "a site can have 100 of these" : null);
     if (reason) throw new ContentFlurryError("CF-DOC013", { reason });
     let key = "";
-    this.tx(() => {
+    this.change(() => {
       key = this.putRule(rule, id, { on: true });
       this.audit(
         p,
@@ -220,7 +225,7 @@ export abstract class Rules extends Search {
     const rule = this.ownRule(p, id);
     if (to === "on" && rule.broken)
       throw new ContentFlurryError("CF-DOC013", { reason: rule.broken });
-    this.tx(() => {
+    this.change(() => {
       if (to === "deleted") this.db.ownRules.find({ id }).remove();
       else this.putRule(rule, id, { on: to === "on" });
       this.audit(
@@ -242,7 +247,7 @@ export abstract class Rules extends Search {
   ): { id: string; says: string; state: "waiting" | "on" | "off" } {
     const reason = ownRuleProblem(rule, this.types, this.roleTypes(), true);
     if (reason) throw new ContentFlurryError("CF-DOC013", { reason });
-    this.require(p, "write", rule.type, `suggest a rule for every ${rule.type}`);
+    this.allow(p, { can: "write", on: rule.type, to: `suggest a rule for every ${rule.type}` });
     const clean = cleanRule(rule);
     const says = ruleSentence(clean, { types: this.types, nameOf: this.liveName });
     const now = this.savedRules();
@@ -254,7 +259,7 @@ export abstract class Rules extends Search {
         reason: "there are too many already. Ask the owner to decide about those first",
       });
     let id = "";
-    this.tx(() => {
+    this.change(() => {
       id = this.putRule(clean, undefined, { on: false, waiting: true, origin: "agent" });
       this.audit(
         p,
@@ -292,7 +297,7 @@ export abstract class Rules extends Search {
   /** What plugins would say if this draft were published now. */
   publishWarnings(p: Principal, id: string): PublishVerdict[] {
     const row = this.row(id);
-    this.require(p, "see", row.type, `see drafts of this ${row.type}`, row);
+    this.allow(p, { can: "see", on: row.type, to: `see drafts of this ${row.type}`, item: row });
     if (!row.draftVersionId) return [];
     return this.askPlugins(row, this.versionData(row.draftVersionId), null, true).filter(
       (s) => s.reasons.length,

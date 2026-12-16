@@ -25,13 +25,23 @@ export abstract class Services extends Backups {
 
   /** People who manage the site, and only once they've confirmed it's them. */
   mayChangeCdn(p: Principal): void {
-    this.runsSite(p, "set up Cloudflare");
-    this.confirmed(p, "set up Cloudflare");
+    this.allow(p, {
+      can: "manage",
+      on: "settings",
+      to: "set up Cloudflare",
+      person: true,
+      confirm: true,
+    });
   }
 
   /** How Cloudflare is set up, without the token, or null while it's off. */
   cdn(p: Principal): { zone: string; problem: string | null } | null {
-    this.runsSite(p, "see how Cloudflare is set up");
+    this.allow(p, {
+      can: "manage",
+      on: "settings",
+      to: "see how Cloudflare is set up",
+      person: true,
+    });
     const row = this.cdnRow();
     return row ? { zone: row.zone, problem: row.problem } : null;
   }
@@ -58,7 +68,7 @@ export abstract class Services extends Backups {
   saveCdn(p: Principal, siteSecret: string, input: CdnAccount): void {
     const { zone, token } = this.cdnToTry(p, siteSecret, input);
     const before = this.cdnRow();
-    this.tx(() => {
+    this.change(() => {
       this.db.cdnSettings.save({
         zone,
         token: sealPassword(siteSecret, token, "cdn-token"),
@@ -73,8 +83,8 @@ export abstract class Services extends Backups {
   }
 
   removeCdn(p: Principal): void {
-    this.runsSite(p, "turn Cloudflare off");
-    this.tx(() => {
+    this.allow(p, { can: "manage", on: "settings", to: "turn Cloudflare off", person: true });
+    this.change(() => {
       this.db.cdnSettings.remove();
       this.audit(p, "cdn.remove", "cdn", "Stopped letting Cloudflare keep copies of pages");
     });
@@ -111,13 +121,18 @@ export abstract class Services extends Backups {
 
   /** People who manage the site, and only once they've confirmed it's them. */
   mayChangeOffsite(p: Principal): void {
-    this.runsSite(p, "set up backups off the server");
-    this.confirmed(p, "set up backups off the server");
+    this.allow(p, {
+      can: "manage",
+      on: "settings",
+      to: "set up backups off the server",
+      person: true,
+      confirm: true,
+    });
   }
 
   /** How backups off the server are set up, without any key that opens something, or null. */
   offsite(p: Principal): OffsiteSettings | null {
-    this.runsSite(p, "see where backups go");
+    this.allow(p, { can: "manage", on: "settings", to: "see where backups go", person: true });
     return this.readOffsite();
   }
 
@@ -170,7 +185,7 @@ export abstract class Services extends Backups {
     const before = this.offsiteRow();
     const samePlace = before?.endpoint === next.endpoint && before.bucket === next.bucket;
     const sealed = sealPassword(siteSecret, next.secretKey, "offsite-key");
-    this.tx(() => {
+    this.change(() => {
       if (samePlace)
         this.db.offsiteSettings.set({
           region: next.region,
@@ -235,7 +250,7 @@ export abstract class Services extends Backups {
       this.db.offsiteSettings.set({ pendingRecipient: null });
       return;
     }
-    this.tx(() => {
+    this.change(() => {
       this.db.offsiteFiles.every().remove();
       this.db.offsiteSettings.set({
         recipient,
@@ -257,7 +272,7 @@ export abstract class Services extends Backups {
   /** Stop sending backups. What's already in storage stays there. */
   removeOffsite(p: Principal): void {
     this.mayChangeOffsite(p);
-    this.tx(() => {
+    this.change(() => {
       this.db.offsiteSettings.remove();
       this.db.offsiteFiles.every().remove();
       this.audit(p, "offsite.remove", "offsite", "Stopped sending backups off the server");

@@ -33,19 +33,14 @@ export abstract class Accounts extends Notices {
 
   /** Choose your own. Anything goes, also an email address: it's theirs to show. Empty shows none. */
   setPublicName(p: Principal, raw: string): void {
-    if (p.kind !== "user")
-      throw new ContentFlurryError("CF-AUTH001", {
-        principal: p.name,
-        action: "choose a public name",
-        permission: "a person's account",
-      });
+    this.allow(p, { can: "anyone", to: "choose a public name", person: true });
     const name = plainName(raw);
     if (name.length > commentNameLength)
       throw new ContentFlurryError("CF-COM001", {
         reason: `the name is too long. The most is ${commentNameLength} characters`,
       });
     if (name === this.publicName(p.id)) return;
-    this.tx(() => {
+    this.change(() => {
       this.db.principals.find({ id: p.id }).set({ publicName: name || null });
       this.audit(
         p,
@@ -77,7 +72,7 @@ export abstract class Accounts extends Notices {
 
   /** Every key, newest first. Only its hash is kept, so a key can't be shown again. */
   apiKeys(p: Principal): ApiKey[] {
-    this.require(p, "manage", "people", "see the keys of outside tools");
+    this.allow(p, { can: "manage", on: "people", to: "see the keys of outside tools" });
     const rows = this.db.ask<{
       principalId: string;
       hint: string;
@@ -116,7 +111,12 @@ export abstract class Accounts extends Notices {
    * asks for their passkey, as giving a person access does. Returns the key, which is shown once.
    */
   createApiKey(p: Principal, input: NewApiKey): string {
-    this.requireConfirmed(p, "manage", "people", "make a key for an outside tool");
+    this.allow(p, {
+      can: "manage",
+      on: "people",
+      to: "make a key for an outside tool",
+      confirm: true,
+    });
     const name = input.name.trim().slice(0, 60);
     const stop = (reason: string) =>
       new ContentFlurryError("CF-API001", { name: name || "(unnamed)", reason });
@@ -126,7 +126,7 @@ export abstract class Accounts extends Notices {
       throw stop(`it has to end within ${maxKeyDays} days`);
     const id = `${keyIdPrefix}${uuidv7()}`;
     const token = `${keyPrefix}${randomBytes(32).toString("base64url")}`;
-    this.tx(() => {
+    this.change(() => {
       this.db.principals.add({ id, kind: "agent", name, createdAt: this.now() });
       this.holdRoles(id, this.agentRoles(input.roles, name));
       this.db.apiKeys.add({
@@ -150,10 +150,10 @@ export abstract class Accounts extends Notices {
 
   /** End a key at once. Like other ways to stop trouble, it doesn't ask for a passkey. */
   endApiKey(p: Principal, id: string): void {
-    this.require(p, "manage", "people", "end an outside tool's key");
+    this.allow(p, { can: "manage", on: "people", to: "end an outside tool's key" });
     const key = this.apiKeys(p).find((k) => k.id === id);
     if (!key) throw new ContentFlurryError("CF-DOC001", { what: "key", id });
-    this.tx(() => {
+    this.change(() => {
       endKeys(this.db, [id], this.now());
       this.audit(p, "key.end", id, `Ended the key ${key.name}`);
     });
@@ -190,7 +190,7 @@ export abstract class Accounts extends Notices {
       endsAt?: Date | null;
     },
   ): string {
-    this.requireConfirmed(p, "manage", "people", "invite people");
+    this.allow(p, { can: "manage", on: "people", to: "invite people", confirm: true });
     const name = input.name.trim().slice(0, 100);
     const roles = [...new Set(input.roles ?? [])];
     const groups = [...new Set(input.groups ?? [])];
@@ -204,7 +204,7 @@ export abstract class Accounts extends Notices {
     const as = this.describeAccess(roles, groups);
     const token = randomBytes(32).toString("base64url");
     const expires = new Date(Date.parse(this.now()) + 7 * 86_400_000).toISOString();
-    this.tx(() => {
+    this.change(() => {
       this.db.invites.add({
         id: hashToken(token),
         principalId: input.principalId ?? null,
@@ -277,7 +277,7 @@ export abstract class Accounts extends Notices {
     if (!row) throw new ContentFlurryError("CF-AUTH002", {});
     let id = row.principalId;
     let session = "";
-    this.tx(() => {
+    this.change(() => {
       const used = this.db.invites.find({ id: row.id, usedAt: empty }).set({ usedAt: this.now() });
       if (used !== 1) throw new ContentFlurryError("CF-AUTH002", {});
       if (!id) {
@@ -400,7 +400,8 @@ export abstract class Accounts extends Notices {
 
   /** The passkeys someone can sign in with. People see their own; managers see anyone's. */
   passkeys(p: Principal, principalId = p.id): PasskeyInfo[] {
-    if (principalId !== p.id) this.require(p, "manage", "people", "see other people's passkeys");
+    if (principalId !== p.id)
+      this.allow(p, { can: "manage", on: "people", to: "see other people's passkeys" });
     const rows = this.db.passkeys.find({ principalId }).oldest("createdAt").all();
     return rows.map((r) => ({
       id: r.id,
@@ -412,13 +413,8 @@ export abstract class Accounts extends Notices {
 
   /** Store a passkey the person just created. Only for themselves, and the admin checks freshness first. */
   addPasskey(p: Principal, key: NewPasskey): void {
-    if (p.kind !== "user")
-      throw new ContentFlurryError("CF-AUTH001", {
-        principal: p.name,
-        action: "add a passkey",
-        permission: "a person's account",
-      });
-    this.tx(() => {
+    this.allow(p, { can: "anyone", to: "add a passkey", person: true });
+    this.change(() => {
       this.db.passkeys.add({
         id: key.id,
         principalId: p.id,
@@ -443,10 +439,15 @@ export abstract class Accounts extends Notices {
     const row = this.db.passkeys.find({ id }).first();
     if (!row) throw new ContentFlurryError("CF-DOC001", { what: "passkey", id });
     if (row.principalId !== p.id) {
-      this.requireConfirmed(p, "manage", "people", "remove other people's passkeys");
+      this.allow(p, {
+        can: "manage",
+        on: "people",
+        to: "remove other people's passkeys",
+        confirm: true,
+      });
       this.guardOwner(p, this.userRow(row.principalId), row.principalId);
     }
-    this.tx(() => {
+    this.change(() => {
       this.db.passkeys.find({ id }).remove();
       this.audit(
         p,
@@ -535,10 +536,10 @@ export abstract class Accounts extends Notices {
   /** Sign someone out on every device. Anyone may do it for themselves. */
   signOutEverywhere(p: Principal, principalId: string): void {
     if (principalId !== p.id) {
-      this.require(p, "manage", "people", "sign other people out");
+      this.allow(p, { can: "manage", on: "people", to: "sign other people out" });
       this.guardOwner(p, this.userRow(principalId), principalId);
     }
-    this.tx(() => {
+    this.change(() => {
       this.db.sessions.find({ principalId }).remove();
       this.audit(p, "person.signOut", principalId, "Signed out everywhere");
     });
@@ -648,11 +649,16 @@ export abstract class Accounts extends Notices {
 
   /** Choose what Claude can do. It's always kept within what the person it works for can do. */
   setAgentRoles(p: Principal, id: string, roles: readonly string[]): void {
-    this.requireConfirmed(p, "manage", "people", "change what an AI agent can do");
+    this.allow(p, {
+      can: "manage",
+      on: "people",
+      to: "change what an AI agent can do",
+      confirm: true,
+    });
     const agent = this.db.principals.find({ id, kind: "agent", removedAt: empty }).first();
     if (!agent) throw new ContentFlurryError("CF-DOC001", { what: "agent", id });
     const next = this.agentRoles(roles, agent.name);
-    this.tx(() => {
+    this.change(() => {
       this.holdRoles(id, next);
       this.audit(
         p,
@@ -669,9 +675,9 @@ export abstract class Accounts extends Notices {
    */
   pauseAgent(p: Principal, principalId: string, paused: boolean): void {
     const action = paused ? "pause an AI agent" : "let an AI agent carry on";
-    if (paused) this.require(p, "manage", "people", action);
-    else this.requireConfirmed(p, "manage", "people", action);
-    this.tx(() => {
+    if (paused) this.allow(p, { can: "manage", on: "people", to: action });
+    else this.allow(p, { can: "manage", on: "people", to: action, confirm: true });
+    this.change(() => {
       const done = this.db.principals
         .find({ id: principalId, kind: "agent" })
         .set({ pausedAt: paused ? this.now() : null });

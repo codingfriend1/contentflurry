@@ -102,7 +102,9 @@ describe("rules before publishing", () => {
   it("are chosen only by people who manage the site, and only where they make sense", () => {
     const { broker } = site();
     for (const p of [editor, claude])
-      expect(() => broker.setPublishRules(p, { post: ["links"] })).toThrow(/manage the site/);
+      expect(() => broker.setPublishRules(p, { post: ["links"] })).toThrow(
+        /not allowed to choose what has to be right|role doesn't open/,
+      );
     broker.setPublishRules(owner, { post: ["filled:title", "filled:nope", "x"], site: ["links"] });
     expect(broker.publishRules()).toEqual({});
   });
@@ -191,8 +193,12 @@ describe("rules the owner puts together", () => {
 
   it("are only for people who manage the site", () => {
     for (const p of [editor, claude]) {
-      expect(() => shop().saveOwnRule(p, rule)).toThrow(/manage the site/);
-      expect(() => shop().ownRules(p)).toThrow(/manage the site/);
+      expect(() => shop().saveOwnRule(p, rule)).toThrow(
+        /not allowed to choose what has to be right|role doesn't open/,
+      );
+      expect(() => shop().ownRules(p)).toThrow(
+        /not allowed to choose what has to be right|role doesn't open/,
+      );
     }
   });
 

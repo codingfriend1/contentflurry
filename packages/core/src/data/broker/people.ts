@@ -63,7 +63,7 @@ export abstract class People extends Accounts {
 
   /** Every role, with who holds each: the Owner and Manager, then the site's own by name. */
   roles(p: Principal): SavedRole[] {
-    this.require(p, "manage", "people", "see the site's roles");
+    this.allow(p, { can: "manage", on: "people", to: "see the site's roles" });
     const rows = this.db.ask<{ role: string; people: number; groups: number }>(
       `SELECT h.role, count(DISTINCT p.id) AS people, count(DISTINCT g.id) AS "groups" FROM role_holders h
          LEFT JOIN "groups" g ON g.id = h.holder LEFT JOIN group_members m ON m.group_id = h.holder
@@ -101,7 +101,7 @@ export abstract class People extends Accounts {
       sentences: readonly Sentence[];
     },
   ): string {
-    this.requireConfirmed(p, "manage", "people", "make or change roles");
+    this.allow(p, { can: "manage", on: "people", to: "make or change roles", confirm: true });
     const name = input.name.trim().slice(0, 60);
     const stop = (reason: string) =>
       new ContentFlurryError("CF-AUTH004", { name: name || "(unnamed)", reason });
@@ -117,7 +117,7 @@ export abstract class People extends Accounts {
     const id = input.id ?? `role:${uuidv7()}`;
     if (input.id && !this.roleExists(input.id))
       throw new ContentFlurryError("CF-DOC001", { what: "role", id: input.id });
-    this.tx(() => this.writeRole(p, { ...input, id, name }, !input.id));
+    this.change(() => this.writeRole(p, { ...input, id, name }, !input.id));
     return id;
   }
 
@@ -148,14 +148,14 @@ export abstract class People extends Accounts {
 
   /** Let everyone who works with one kind of content do the same with another. */
   openLike(p: Principal, type: string, like: string): void {
-    this.requireConfirmed(p, "manage", "people", "make or change roles");
+    this.allow(p, { can: "manage", on: "people", to: "make or change roles", confirm: true });
     this.typeDef(type);
     if ((reserved as readonly string[]).includes(type))
       throw new ContentFlurryError("CF-AUTH004", {
         name: type,
         reason: "only the Owner and Manager can have it",
       });
-    this.tx(() => {
+    this.change(() => {
       for (const role of this.roles(p)) {
         if (role.fixed) continue;
         // One about some fields or items of the other kind doesn't say anything about this one.
@@ -172,7 +172,7 @@ export abstract class People extends Accounts {
 
   /** Delete a role nobody holds. */
   deleteRole(p: Principal, id: string): void {
-    this.requireConfirmed(p, "manage", "people", "delete roles");
+    this.allow(p, { can: "manage", on: "people", to: "delete roles", confirm: true });
     const role = this.roles(p).find((r) => r.id === id && !r.fixed);
     if (!role) throw new ContentFlurryError("CF-DOC001", { what: "role", id });
     const [agent] = role.agents;
@@ -193,7 +193,7 @@ export abstract class People extends Accounts {
         name: role.name,
         reason: `${role.people} ${role.people === 1 ? "person has" : "people have"} it; give them another role first`,
       });
-    this.tx(() => {
+    this.change(() => {
       this.db.roles.find({ id }).remove();
       this.audit(p, "role.delete", id, `Deleted the role ${role.name}`);
     });
@@ -204,7 +204,7 @@ export abstract class People extends Accounts {
 
   /** Everyone who can sign in to the admin, with their sessions. Needs to manage people. */
   people(p: Principal): Person[] {
-    this.require(p, "manage", "people", "see who can sign in");
+    this.allow(p, { can: "manage", on: "people", to: "see who can sign in" });
     const rows = this.db.principals
       .find({ kind: "user", removedAt: empty })
       .oldest("createdAt")
@@ -267,13 +267,13 @@ export abstract class People extends Accounts {
 
   /** Note in the activity log that someone went through who has access. */
   recordAccessReview(p: Principal): void {
-    this.require(p, "manage", "people", "review who has access");
+    this.allow(p, { can: "manage", on: "people", to: "review who has access" });
     this.audit(p, "access.review", "", "Reviewed who has access");
   }
 
   /** The site's groups, with their roles and who's in them. */
   groups(p: Principal): Group[] {
-    this.require(p, "manage", "people", "see the site's groups");
+    this.allow(p, { can: "manage", on: "people", to: "see the site's groups" });
     const rows = this.db.groups.oldest("name").all();
     return rows.map((g) => ({
       ...g,
@@ -305,7 +305,7 @@ export abstract class People extends Accounts {
       members: readonly string[];
     },
   ): string {
-    this.requireConfirmed(p, "manage", "people", "make or change groups");
+    this.allow(p, { can: "manage", on: "people", to: "make or change groups", confirm: true });
     const name = input.name.trim().slice(0, 60);
     const stop = (reason: string) =>
       new ContentFlurryError("CF-AUTH010", { name: name || "(unnamed)", reason });
@@ -333,7 +333,7 @@ export abstract class People extends Accounts {
     for (const person of [...joining, ...leaving]) this.guardOwner(p, person, person.name);
     const owner = joining.find((m) => m.roles.includes("owner"));
     if (owner) throw stop(`${owner.name} owns the site and can already do everything`);
-    this.tx(() => {
+    this.change(() => {
       const at = this.now();
       const said = {
         name,
@@ -376,11 +376,11 @@ export abstract class People extends Accounts {
 
   /** Delete a group. Its members lose the roles it gave them, and keep their own. */
   deleteGroup(p: Principal, id: string): void {
-    this.requireConfirmed(p, "manage", "people", "delete groups");
+    this.allow(p, { can: "manage", on: "people", to: "delete groups", confirm: true });
     const group = this.groups(p).find((g) => g.id === id);
     if (!group) throw new ContentFlurryError("CF-DOC001", { what: "group", id });
     this.guardGroup(p, group.roles, group.name);
-    this.tx(() => {
+    this.change(() => {
       this.holdRoles(id, []);
       this.db.groupMembers.find({ groupId: id }).remove();
       this.db.groups.find({ id }).remove();
@@ -397,7 +397,12 @@ export abstract class People extends Accounts {
     principalId: string,
     access: { roles: readonly string[]; groups?: readonly string[]; endsAt?: Date | null },
   ): void {
-    this.requireConfirmed(p, "manage", "people", "change people's roles and groups");
+    this.allow(p, {
+      can: "manage",
+      on: "people",
+      to: "change people's roles and groups",
+      confirm: true,
+    });
     const target = this.userRow(principalId);
     this.guardOwner(p, target, target.name);
     if (target.roles.includes("owner"))
@@ -415,7 +420,7 @@ export abstract class People extends Accounts {
       access.endsAt === undefined ||
       (access.endsAt?.getTime() ?? null) === (before ? Date.parse(before) : null);
     const ends = same ? before : this.endDate(access.endsAt, target.name);
-    this.tx(() => {
+    this.change(() => {
       this.db.principals.find({ id: principalId }).set({ endsAt: ends });
       this.holdRoles(principalId, roles);
       for (const g of now) if (!groups.includes(g)) this.leaveGroup(g, principalId);
@@ -438,15 +443,15 @@ export abstract class People extends Accounts {
    */
   pausePerson(p: Principal, principalId: string, paused: boolean): void {
     const action = paused ? "pause someone's access" : "open someone's access again";
-    if (paused) this.require(p, "manage", "people", action);
-    else this.requireConfirmed(p, "manage", "people", action);
+    if (paused) this.allow(p, { can: "manage", on: "people", to: action });
+    else this.allow(p, { can: "manage", on: "people", to: action, confirm: true });
     const target = this.userRow(principalId);
     this.guardOwner(p, target, target.name);
     const stop = (reason: string) =>
       new ContentFlurryError("CF-AUTH003", { name: target.name, reason });
     if (principalId === p.id) throw stop("you can't pause yourself");
     if (target.roles.includes("owner")) throw stop("a site always needs its owner");
-    this.tx(() => {
+    this.change(() => {
       this.db.principals.find({ id: principalId }).set({ pausedAt: paused ? this.now() : null });
       if (paused) this.db.sessions.find({ principalId }).remove();
       this.audit(
@@ -461,7 +466,7 @@ export abstract class People extends Accounts {
 
   /** Remove someone: they're signed out everywhere and their links stop working. Their work stays. */
   removePerson(p: Principal, principalId: string): void {
-    this.requireConfirmed(p, "manage", "people", "remove people");
+    this.allow(p, { can: "manage", on: "people", to: "remove people", confirm: true });
     const target = this.userRow(principalId);
     this.guardOwner(p, target, target.name);
     if (principalId === p.id)
@@ -469,7 +474,7 @@ export abstract class People extends Accounts {
         name: target.name,
         reason: "you can't remove yourself",
       });
-    this.tx(() => {
+    this.change(() => {
       this.db.principals.find({ id: principalId }).set({ removedAt: this.now() });
       this.db.sessions.find({ principalId }).remove();
       this.db.passkeys.find({ principalId }).remove();
@@ -516,12 +521,7 @@ export abstract class People extends Accounts {
     view: { name: string; query: string; shared: boolean },
   ): void {
     this.typeDef(type);
-    if (p.kind !== "user")
-      throw new ContentFlurryError("CF-AUTH001", {
-        principal: p.name,
-        action: "save a view",
-        permission: "a person's account",
-      });
+    this.allow(p, { can: "anyone", to: "save a view", person: true });
     this.requireDrafts(p, type);
     const name = view.name.replace(/\s+/g, " ").trim().slice(0, 60).trim();
     if (!name) throw new ContentFlurryError("CF-VIEW001");
@@ -547,7 +547,7 @@ export abstract class People extends Accounts {
     if (row.principalId !== p.id) {
       // Someone else's own view isn't anyone's business.
       if (!row.shared) return;
-      this.require(p, "manage", "people", "remove a view someone shared");
+      this.allow(p, { can: "manage", on: "people", to: "remove a view someone shared" });
     }
     this.db.savedViews.find({ id }).remove();
   }
@@ -556,7 +556,7 @@ export abstract class People extends Accounts {
   accessSubjects(
     p: Principal,
   ): { id: string; name: string; kind: "user" | "agent"; roles: string[] }[] {
-    this.require(p, "manage", "people", "check what people can do");
+    this.allow(p, { can: "manage", on: "people", to: "check what people can do" });
     const rows = this.db.ask<{ id: string; name: string; kind: "user" | "agent" }>(
       "SELECT id, name, kind FROM principals WHERE kind IN ('user', 'agent') AND removed_at IS NULL ORDER BY kind DESC, name",
     );
@@ -572,7 +572,7 @@ export abstract class People extends Accounts {
     who: { id: string } | { role: string } | { group: string },
     itemId: string,
   ): AccessCheck {
-    this.require(p, "manage", "people", "check what people can do");
+    this.allow(p, { can: "manage", on: "people", to: "check what people can do" });
     const subject = "id" in who ? this.accessSubjects(p).find((s) => s.id === who.id) : undefined;
     if ("id" in who && !subject)
       throw new ContentFlurryError("CF-DOC001", { what: "person", id: who.id });
@@ -676,7 +676,7 @@ export abstract class People extends Accounts {
     p: Principal,
     choice: { roles: readonly string[]; groups?: readonly string[] },
   ): AccessSummary {
-    this.require(p, "manage", "people", "check what people can do");
+    this.allow(p, { can: "manage", on: "people", to: "check what people can do" });
     const fromGroups = this.groups(p).flatMap((g) =>
       choice.groups?.includes(g.id) ? g.roles : [],
     );

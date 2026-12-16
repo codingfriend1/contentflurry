@@ -203,7 +203,7 @@ export class Comments {
 
   /** Turn comments on, or change how they work. People sign in to comment, so members have to be on. */
   saveSettings(p: Principal, input: CommentSettings): void {
-    this.runs(p, "set up comments");
+    this.host.allow(p, { can: "manage", on: "settings", to: "set up comments", person: true });
     if (!this.host.members().settings())
       throw stop(
         "turn members on first. People sign in with a code sent to their email before their comment shows",
@@ -213,7 +213,7 @@ export class Comments {
     if (!types.length) throw stop("choose at least one kind of page that takes comments");
     const approve = input.approve === "every" ? "every" : "first";
     const before = this.settings();
-    this.host.tx(() => {
+    this.host.change(() => {
       this.db.commentSettings.save({ types, approve });
       if (!before) this.host.hearAbout();
       this.host.audit(
@@ -228,8 +228,8 @@ export class Comments {
 
   /** Nobody sees comments or can write one. They're kept, so turning it on again brings them back. */
   turnOff(p: Principal): void {
-    this.runs(p, "turn comments off");
-    this.host.tx(() => {
+    this.host.allow(p, { can: "manage", on: "settings", to: "turn comments off", person: true });
+    this.host.change(() => {
       this.db.commentSettings.remove();
       this.host.audit(p, "comment.settings", "comments", "Turned comments off");
     });
@@ -485,7 +485,7 @@ export class Comments {
     if (row.status === "removed") throw stop("this comment was removed. Put it back first");
     const text = textOf(input.text);
     const reply = randomUUID();
-    this.host.tx(() => {
+    this.host.change(() => {
       if (row.status === "waiting") this.db.comments.find({ id }).set({ status: "shown" });
       this.db.comments.add({
         id: reply,
@@ -507,15 +507,19 @@ export class Comments {
 
   /** Take everything one member wrote off the site, such as after banning a spammer. */
   removeAllBy(p: Principal, memberId: string): number {
-    this.host.require(p, "manage", "members", "remove a member's comments");
-    this.people(p, "remove a member's comments");
-    this.host.confirmed(p, "remove a member's comments");
+    this.host.allow(p, {
+      can: "manage",
+      on: "members",
+      to: "remove a member's comments",
+      person: true,
+      confirm: true,
+    });
     const rows = this.db.ask<{ documentId: string }>(
       "SELECT DISTINCT document_id FROM comments WHERE member_id = ? AND status != 'removed'",
       memberId,
     );
     let n = 0;
-    this.host.tx(() => {
+    this.host.change(() => {
       n = this.db.comments
         .find({ memberId, status: not("removed") })
         .set({ status: "removed", removedAt: this.host.now() });
@@ -542,8 +546,7 @@ export class Comments {
     rows: readonly ImportedComment[],
     closed: readonly string[] = [],
   ): number {
-    this.host.require(p, "manage", "settings", "import comments");
-    this.people(p, "import comments");
+    this.host.allow(p, { can: "manage", on: "settings", to: "import comments", person: true });
     // Made from where it came from, so importing again after restoring a backup can't double it.
     const idOf = (key: string) => {
       const h = createHash("sha256").update(`${source} ${key}`).digest("hex");
@@ -564,7 +567,7 @@ export class Comments {
     };
     const pages = new Set<string>();
     let n = 0;
-    this.host.tx(() => {
+    this.host.change(() => {
       for (const row of rows) {
         const text = tidy(row.text).slice(0, importedLength);
         const before = this.db.imports.find({ source, externalId: row.key }).any();
@@ -588,15 +591,14 @@ export class Comments {
         this.db.imports.addOnce({ source, externalId: row.key, localId: id });
         pages.add(row.on);
       }
+      let shut = 0;
       for (const id of closed)
-        if (this.page(id)) this.db.commentsClosed.addOnce({ documentId: id });
-      if (n)
-        this.host.audit(
-          p,
-          "comment.import",
-          "comments",
-          `Imported ${n} comment${n === 1 ? "" : "s"}`,
-        );
+        if (this.page(id) && this.db.commentsClosed.addOnce({ documentId: id })) shut++;
+      const said = [
+        n && `Imported ${n} comment${n === 1 ? "" : "s"}`,
+        shut && `Closed comments on ${shut} imported page${shut === 1 ? "" : "s"}`,
+      ].filter(Boolean);
+      if (said.length) this.host.audit(p, "comment.import", "comments", said.join(". "));
     });
     if (pages.size || closed.length)
       this.host.changed([...new Set([...pages, ...closed])].map(tagOf));
@@ -604,7 +606,7 @@ export class Comments {
   }
 
   countBy(p: Principal, memberId: string): number {
-    this.host.require(p, "manage", "members", "see a member's comments");
+    this.host.allow(p, { can: "manage", on: "members", to: "see a member's comments" });
     return this.db.comments.find({ memberId, status: not("removed") }).count();
   }
 
@@ -616,15 +618,14 @@ export class Comments {
   setClosed(p: Principal, documentId: string, closed: boolean): void {
     const page = this.page(documentId);
     if (!page) throw new ContentFlurryError("CF-DOC001", { what: "document", id: documentId });
-    this.people(p, "choose whether a page takes comments");
-    if (!this.host.looksAfter(p))
-      throw new ContentFlurryError("CF-AUTH001", {
-        principal: p.name,
-        action: "choose whether this page takes comments",
-        permission: "manage comments",
-      });
+    this.host.allow(p, {
+      can: "manage",
+      on: "comments",
+      to: "choose whether a page takes comments",
+      person: true,
+    });
     if (this.isClosed(documentId) === closed) return;
-    this.host.tx(() => {
+    this.host.change(() => {
       if (closed) this.db.commentsClosed.add({ documentId });
       else this.db.commentsClosed.find({ documentId }).remove();
       this.host.audit(
@@ -646,20 +647,6 @@ export class Comments {
   }
 
   // ---------- inside ----------
-
-  private runs(p: Principal, action: string): void {
-    this.host.require(p, "manage", "settings", action);
-    this.people(p, action);
-  }
-
-  private people(p: Principal, action: string): void {
-    if (p.kind !== "user")
-      throw new ContentFlurryError("CF-AUTH001", {
-        principal: p.name,
-        action,
-        permission: "a person's account",
-      });
-  }
 
   private page(documentId: string): PageRow | null {
     return this.db.documents.find({ id: documentId, deletedAt: empty }).first();
@@ -694,7 +681,7 @@ export class Comments {
 
   /** A comment `p` looks after. The same answer for one that isn't there and one on a page that's gone. */
   private mine(p: Principal, id: string, action: string): Row {
-    this.people(p, action);
+    this.host.allow(p, { can: "anyone", to: action, person: true });
     const row = this.find(id);
     const page = row && this.page(row.documentId);
     if (!row || !page || !this.host.looksAfter(p))
@@ -711,7 +698,7 @@ export class Comments {
   ): void {
     const row = this.mine(p, id, action);
     if (row.status === status) return;
-    this.host.tx(() => {
+    this.host.change(() => {
       this.db.comments
         .find({ id })
         .set({ status, removedAt: status === "removed" ? this.host.now() : null });

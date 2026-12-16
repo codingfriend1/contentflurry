@@ -58,13 +58,18 @@ export abstract class Notices extends Access {
 
   /** People who manage the site, and only once they've confirmed it's them. */
   mayChangeMail(p: Principal): void {
-    this.runsSite(p, "set up email");
-    this.confirmed(p, "set up email");
+    this.allow(p, {
+      can: "manage",
+      on: "settings",
+      to: "set up email",
+      person: true,
+      confirm: true,
+    });
   }
 
   /** How email is set up, without the password, or null while it's off. */
   mailSettings(p: Principal): MailSettings | null {
-    this.runsSite(p, "see how email is set up");
+    this.allow(p, { can: "manage", on: "settings", to: "see how email is set up", person: true });
     return this.readMail();
   }
 
@@ -114,7 +119,7 @@ export abstract class Notices extends Access {
       );
     if ((input.password?.length ?? 0) > 1000) throw stop("the password is too long");
     const topics = Object.keys(mailTopics).filter((t) => input.topics.includes(t));
-    this.tx(() => {
+    this.change(() => {
       this.db.mailSettings.save({
         host,
         port: input.port,
@@ -158,7 +163,7 @@ export abstract class Notices extends Access {
 
   /** A message from a plugin to the owner. It needs `email:send`, and goes nowhere while email is off. */
   mailFromPlugin(p: Principal, subject: string, text: string): boolean {
-    this.require(p, "send", "email", "email the owner");
+    this.allow(p, { can: "send", on: "email", to: "email the owner" });
     return this.tellOwner("plugin", {
       subject: `${oneLine(p.name, 60)}: ${oneLine(subject, 200) || "a message for you"}`,
       text: text.slice(0, 10_000),
@@ -224,7 +229,7 @@ export abstract class Notices extends Access {
   }
 
   webhooks(p: Principal): Webhook[] {
-    this.runsSite(p, "see webhooks");
+    this.allow(p, { can: "manage", on: "settings", to: "see webhooks", person: true });
     const rows = this.db.ask<{
       id: string;
       name: string;
@@ -264,8 +269,13 @@ export abstract class Notices extends Access {
    * that address. Whoever saves it vouches for it, so saving one whose maker left starts it again.
    */
   saveWebhook(p: Principal, input: NewWebhook): string {
-    this.runsSite(p, "set up a webhook");
-    this.confirmed(p, "set up a webhook");
+    this.allow(p, {
+      can: "manage",
+      on: "settings",
+      to: "set up a webhook",
+      person: true,
+      confirm: true,
+    });
     const before = input.id ? this.webhook(p, input.id) : null;
     const name = input.name.trim().slice(0, 60);
     const url = input.url.trim();
@@ -280,7 +290,7 @@ export abstract class Notices extends Access {
     if (!before && count >= maxWebhooks)
       throw stop(`a site can have ${maxWebhooks}. Remove one you don't use first`);
     const id = before?.id ?? uuidv7();
-    this.tx(() => {
+    this.change(() => {
       if (before) this.db.webhooks.find({ id }).set({ name, url, events, madeBy: p.id });
       else this.db.webhooks.add({ id, name, url, events, madeBy: p.id, createdAt: this.now() });
       // Many tools put a password of sorts in the address, so only its site goes in the log.
@@ -297,7 +307,7 @@ export abstract class Notices extends Access {
   /** Stop sending for now, or start again. What happens while it's paused isn't sent later. */
   pauseWebhook(p: Principal, id: string, paused: boolean): void {
     const hook = this.webhook(p, id);
-    this.tx(() => {
+    this.change(() => {
       this.db.webhooks.find({ id }).set({ stopped: paused ? "paused" : null });
       if (paused) this.db.webhookDeliveries.stop({ webhookId: id }, "The webhook was paused");
       this.audit(
@@ -311,7 +321,7 @@ export abstract class Notices extends Access {
 
   removeWebhook(p: Principal, id: string): void {
     const hook = this.webhook(p, id);
-    this.tx(() => {
+    this.change(() => {
       this.db.webhookDeliveries.find({ webhookId: id }).remove();
       this.db.webhooks.find({ id }).remove();
       this.audit(p, "webhook.remove", id, `Removed the webhook ${hook.name}`);
@@ -598,7 +608,7 @@ export abstract class Notices extends Access {
 
   /** When each schedule of a plugin comes round next. */
   pluginNextRuns(p: Principal, plugin: string): { name: string; at: string }[] {
-    this.require(p, "manage", "plugins", "see plugins");
+    this.allow(p, { can: "manage", on: "plugins", to: "see plugins" });
     return this.db.ask<{ name: string; at: string }>(
       "SELECT name, next_at AS at FROM plugin_schedules WHERE plugin = ? ORDER BY next_at",
       plugin,
@@ -638,7 +648,7 @@ export abstract class Notices extends Access {
 
   /** What plugins gave up on, for each plugin. */
   pluginProblems(p: Principal): PluginProblem[] {
-    this.require(p, "manage", "plugins", "see plugins");
+    this.allow(p, { can: "manage", on: "plugins", to: "see plugins" });
     // SQLite takes `problem` from the row with the highest `at`.
     return this.db.ask<PluginProblem>(
       "SELECT plugin, count(*) AS count, max(at) AS last, problem FROM plugin_jobs WHERE next_at IS NULL GROUP BY plugin ORDER BY plugin",
@@ -647,17 +657,17 @@ export abstract class Notices extends Access {
 
   /** Try what a plugin gave up on once more, or forget about it. */
   settlePluginProblems(p: Principal, plugin: string, again: boolean): void {
-    this.require(p, "manage", "plugins", "manage plugins");
-    this.tx(() => {
+    this.allow(p, { can: "manage", on: "plugins", to: "manage plugins" });
+    this.change(() => {
       const { pluginJobs } = this.db;
       // A check belongs to the moment something was published, so there's nothing to try again.
-      if (again) pluginJobs.find({ plugin, kind: "check" }).remove();
+      const checks = again ? pluginJobs.find({ plugin, kind: "check" }).remove() : 0;
       // A chain of plugins that set each other off starts from the beginning.
       if (again) pluginJobs.stuck({ plugin }).set({ depth: 0 });
       const changes = again
         ? pluginJobs.again(this.now(), { plugin, nextAt: empty })
         : pluginJobs.stuck({ plugin }).remove();
-      if (changes)
+      if (checks + changes)
         this.audit(
           p,
           "plugin.retry",
