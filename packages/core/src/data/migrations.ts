@@ -576,4 +576,13 @@ export const migrations: readonly string[] = [
   `
   UPDATE principals SET switched_off = json_insert(switched_off, '$[#]', 'media:write') WHERE id LIKE 'agent:key-%';
   `,
+  // The content delivery network in front of the site (D-129). `token` is sealed.
+  `
+  CREATE TABLE cdn_settings (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    zone TEXT NOT NULL,
+    token TEXT NOT NULL,
+    problem TEXT
+  );
+  `,
 ];

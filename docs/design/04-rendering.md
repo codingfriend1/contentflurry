@@ -1,6 +1,6 @@
 # 04 — Rendering and caching
 
-> **Where this stands (2026-12-15).** Built: shared pages with cache tags, tested for cache on equals cache off; previews with signed links; a sitemap, a feed and `robots.txt`; and drafts checked at phone, tablet and full width. A theme's interactive parts (islands) run in frames cut off from the site, and pages without one carry no JavaScript (D-127). Guests and signed-in members get separately cached pages, the first segment (D-088). The owner can put a page first, write their own search titles, and hide pages from search engines (D-091). A part that changes by itself can be drawn again while its page stays cached (D-128). Still to come: segments a site declares, CDN adapters, `llms.txt` and `security.txt`. Themes map layouts by content type in `index.tsx`, not in a `routes.ts`. Decisions: [decisions.md](../decisions.md).
+> **Where this stands (2026-12-15).** Built: shared pages with cache tags, tested for cache on equals cache off; previews with signed links; a sitemap, a feed and `robots.txt`; and drafts checked at phone, tablet and full width. A theme's interactive parts (islands) run in frames cut off from the site, and pages without one carry no JavaScript (D-127). Guests and signed-in members get separately cached pages, the first segment (D-088). The owner can put a page first, write their own search titles, and hide pages from search engines (D-091). A part that changes by itself can be drawn again while its page stays cached (D-128). Cloudflare can keep pages, and is told what changed (D-129). Still to come: segments a site declares, `llms.txt` and `security.txt`. Themes map layouts by content type in `index.tsx`, not in a `routes.ts`. Decisions: [decisions.md](../decisions.md).
 
 Goal: static-site speed for every page, while still supporting logged-in users, per-segment content and live data. Correctness beats cleverness: a stale page is a worse bug than a slow one.
 
@@ -157,6 +157,8 @@ A core testing tool, used in CI and available to theme and plugin developers:
 - Developers see full stack traces in dev mode, with the source location in the theme, in a browser on the same computer (D-067).
 
 ## CDN adapters
+
+*As built (D-129):* Cloudflare only, set up in the admin. There's no adapter interface until a second one shows what they share. Pages carry `Cloudflare-CDN-Cache-Control` and `Cache-Tag`, and `packages/server/src/cdn.ts` clears by tag. A page with fresh parts may be kept until the first one is due, so it needs no script. Everything else says `CDN-Cache-Control: no-store`.
 
 An adapter implements: send `Cache-Tag`-style headers, purge by tags, purge everything, and vary on a segment cookie. MVP ships `none` and one real adapter (Cloudflare or Fastly, decided in M2). Without a CDN, `Cache-Control: no-cache` plus `ETag` lets browsers revalidate cheaply against the origin cache.
 

@@ -132,6 +132,10 @@ export const errorCodes = {
     message: "That isn't one email address, so nothing was made or sent.",
     fix: "Go back and correct it, or leave it empty to send the link yourself.",
   },
+  "CF-CDN001": {
+    message: "Cloudflare can't be set up: {reason}.",
+    fix: "Correct it and try again.",
+  },
   "CF-BAK001": {
     message: "Backups off your server can't be set up: {reason}.",
     fix: "Correct it and try again.",

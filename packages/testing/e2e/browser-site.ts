@@ -56,6 +56,11 @@ export async function browserSite(
       version: "0.0.1",
       askNpm: async () => Response.json({ name: "contentflurry", version: "0.0.1" }),
       sendMail: async () => null,
+      askCdn: async () => ({
+        status: 200,
+        headers: { "cf-ray": "1", "cf-cache-status": "DYNAMIC" },
+        body: '{"success":true}',
+      }),
       requestOutside: async () => ({ status: 200, headers: {}, body: "{}" }),
       ...options.site,
     },
@@ -114,6 +119,7 @@ export const npmTheme = "contentflurry-theme-harbor";
 
 /** A site with something on every admin page. */
 export async function fill({ site, owner }: BrowserSite): Promise<void> {
+  site.broker.saveCdn(owner, site.secret, { zone: "0".repeat(32), token: "x".repeat(40) });
   const { broker } = site;
   const publish = (type: string, data: Record<string, unknown>) =>
     broker.publish(owner, broker.createDraft(owner, type, data).id);

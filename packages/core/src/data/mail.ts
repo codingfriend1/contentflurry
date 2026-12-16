@@ -74,7 +74,7 @@ export const oneLine = (text: string, max: number): string =>
   text.replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, " ").trim().slice(0, max);
 
 /** What a saved password is for. Each has a key of its own, so one can't be put in another's place. */
-type Purpose = "mail-password" | "offsite-key" | "plugin-key";
+type Purpose = "mail-password" | "offsite-key" | "plugin-key" | "cdn-token";
 
 const keyFor = (siteSecret: string, purpose: Purpose) => Buffer.from(hkdfSync("sha256", siteSecret, "", `contentflurry:${purpose}`, 32));
 

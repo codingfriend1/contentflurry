@@ -205,7 +205,6 @@ Environment variables (all optional except the secret):
 | `CONTENTFLURRY_LOG_FORMAT` | `pretty` or `json` | by terminal |
 | `CONTENTFLURRY_DISK_ENCRYPTED` | Your answer about disk encryption, for `doctor` | asks |
 | `CONTENTFLURRY_LOG_LEVEL` | Log verbosity | `info` |
-| `CONTENTFLURRY_SMTP_URL`, `CONTENTFLURRY_CDN` | Planned | — |
 
 ## Performance design
 

@@ -93,6 +93,12 @@ export const personalData: readonly PersonalData[] = [
     columns: ["offsite_settings.access_key", "offsite_settings.secret_key", "offsite_files.path"],
   },
   {
+    what: "The Cloudflare token your site uses to tell Cloudflare what changed",
+    why: "So visitors see a change right away. The token is locked, and never shown again.",
+    kept: "Until you turn Cloudflare off",
+    columns: ["cdn_settings.token"],
+  },
+  {
     what: "Members: their email address, when they joined, and whether they're banned. Nothing else about them is asked for",
     why: "To let them sign in to see what's only for members, and tell them when their account changes.",
     kept: "Until they or you delete the account, and at most {unjoinedDays} days for someone you added who never signs in",
@@ -216,6 +222,9 @@ export const notPersonal: readonly string[] = [
   "offsite_settings.sent_at",
   "offsite_settings.problem",
   "update_check.*",
+  "cdn_settings.id",
+  "cdn_settings.zone",
+  "cdn_settings.problem",
   "offsite_files.object",
   "offsite_files.size",
   "offsite_files.sha256",

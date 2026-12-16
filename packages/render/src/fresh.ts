@@ -32,6 +32,11 @@ export class FreshParts {
     return `<cf-fresh-part n="${this.all.length - 1}"></cf-fresh-part>`;
   }
 
+  /** How many more seconds everything drawn last time may be shown. */
+  left(now: number): number {
+    return Math.floor(Math.min(...this.all.map((x) => (x.kept?.until ?? 0) - now)) / 1000);
+  }
+
   async fill(html: string, now: number, change: number): Promise<string> {
     const drawn = await Promise.all(
       this.all.map((x) => {
