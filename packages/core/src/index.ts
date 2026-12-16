@@ -12,6 +12,7 @@ export {
   type Where,
 } from "./access/role.ts";
 export { fixedRoles, isFixed, startingRoles } from "./access/starting-roles.ts";
+export { type Device, type PasskeyToCheck, sessionDays } from "./accounts/sign-ins.ts";
 export type { ContentFlurryConfig, ContentFlurryConfigInput } from "./config/config-schema.ts";
 export { configSchema, defineConfig } from "./config/config-schema.ts";
 export type { Env } from "./config/env.ts";
@@ -120,7 +121,6 @@ export {
   readBackupName,
   recoverSite,
 } from "./data/backups.ts";
-export { sessionDays } from "./data/broker/accounts.ts";
 export { autosaveMessage } from "./data/broker/documents.ts";
 export { trashDays, uuidv7 } from "./data/broker/helpers.ts";
 export { maxMediaBytes, sniffImage } from "./data/broker/image-changes.ts";
@@ -190,7 +190,6 @@ export {
   codeMinutes,
   helpWaitChoices,
   type Member,
-  type MemberDevice,
   type MemberExport,
   type MemberMail,
   type MemberMailKind,
@@ -199,7 +198,6 @@ export {
   Members,
   memberConfirmMinutes,
   memberPrefix,
-  memberSessionDays,
   unjoinedDays,
   type WaitingMemberMail,
 } from "./data/members.ts";

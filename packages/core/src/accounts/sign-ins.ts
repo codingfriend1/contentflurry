@@ -1,0 +1,191 @@
+import { randomBytes } from "node:crypto";
+import { hashToken } from "../data/broker/helpers.ts";
+import type { NewPasskey, PasskeyInfo } from "../data/broker/types.ts";
+import { atMost, not, over } from "../query/compare.ts";
+import type { Query } from "../query/query.ts";
+import type { passkeyTable, sessionTable } from "./tables.ts";
+
+/** How long a sign-in lasts. */
+export const sessionDays = 30;
+
+/** A sign-in that still works. */
+export interface SignIn {
+  personId: string;
+  /** Whether they proved who they are in the last few minutes. */
+  fresh: boolean;
+  /** Names it without giving away its token, and stays the same when the token changes. For checking forms. */
+  name: string;
+}
+
+export interface Device {
+  device: string;
+  createdAt: string;
+  lastSeenAt: string;
+  current: boolean;
+}
+
+/** What checking a passkey's signature needs. */
+export interface PasskeyToCheck {
+  personId: string;
+  publicKey: string;
+  counter: number;
+  transports: string[];
+}
+
+interface Options {
+  /** Where this list is kept. */
+  sessions: Query<ReturnType<typeof sessionTable>["columns"]>;
+  passkeys: Query<ReturnType<typeof passkeyTable>["columns"]>;
+  now: () => string;
+  /** How long proving who they are counts, before a sensitive change asks again. */
+  confirmMinutes: number;
+}
+
+/**
+ * Being signed in, and passkeys, for one list of people. The team and the members each have their
+ * own, so nobody in one list can get in as someone in the other.
+ *
+ * It knows nothing about who may sign in. Whoever uses it checks that first, and writes the line in
+ * the activity log.
+ */
+export class SignIns {
+  readonly #sessions: Options["sessions"];
+  readonly #passkeys: Options["passkeys"];
+  readonly #now: () => string;
+  readonly #confirmMinutes: number;
+
+  constructor({ sessions, passkeys, now, confirmMinutes }: Options) {
+    this.#sessions = sessions;
+    this.#passkeys = passkeys;
+    this.#now = now;
+    this.#confirmMinutes = confirmMinutes;
+  }
+
+  // ---------- being signed in ----------
+
+  /** Sign someone in. Returns the token for their cookie, which isn't kept here. */
+  start(personId: string, device: string, { fresh = true } = {}): string {
+    const token = randomBytes(32).toString("base64url");
+    const now = this.#now();
+    this.#sessions.add({
+      id: hashToken(token),
+      personId,
+      device: device.slice(0, 200),
+      createdAt: now,
+      lastSeenAt: now,
+      verifiedAt: fresh ? now : null,
+      expiresAt: new Date(Date.parse(now) + sessionDays * 86_400_000).toISOString(),
+    });
+    return token;
+  }
+
+  /** Whose token this is, or null when it's unknown or has ended. */
+  find(token: string): SignIn | null {
+    const row =
+      token && this.#sessions.find({ id: hashToken(token), expiresAt: over(this.#now()) }).first();
+    return row
+      ? {
+          personId: row.personId,
+          fresh: this.#since(row.verifiedAt) < this.#confirmMinutes * 60_000,
+          name: `${row.personId}:${row.createdAt}`,
+        }
+      : null;
+  }
+
+  /** Note that they're here. Every few minutes at most, so reading doesn't write on every request. */
+  seen(token: string): void {
+    const id = hashToken(token);
+    const row = this.#sessions.find({ id }).first();
+    if (row && this.#since(row.lastSeenAt) > 5 * 60_000)
+      this.#sessions.find({ id }).set({ lastSeenAt: this.#now() });
+  }
+
+  /**
+   * They just proved who they are again. Returns a new token: the old one stops working, so a copy
+   * someone stole earlier doesn't become confirmed too.
+   */
+  confirm(token: string): string {
+    const next = randomBytes(32).toString("base64url");
+    this.#sessions
+      .find({ id: hashToken(token) })
+      .set({ id: hashToken(next), verifiedAt: this.#now() });
+    return next;
+  }
+
+  end(token: string): void {
+    this.#sessions.find({ id: hashToken(token) }).remove();
+  }
+
+  /** Sign someone out on every device, or on every other one. */
+  endAll(personId: string, except?: string): void {
+    this.#sessions.find({ personId, ...(except ? { id: not(hashToken(except)) } : {}) }).remove();
+  }
+
+  /** Where they're signed in, the last used first. `token` marks the one that's asking. */
+  devices(personId: string, token = ""): Device[] {
+    const rows = this.#sessions
+      .find({ personId, expiresAt: over(this.#now()) })
+      .newest("lastSeenAt")
+      .all();
+    return rows.map(({ id, device, createdAt, lastSeenAt }) => ({
+      device,
+      createdAt,
+      lastSeenAt,
+      current: id === hashToken(token),
+    }));
+  }
+
+  /** Forget the ones that have ended. Returns how many. */
+  prune(): number {
+    return this.#sessions.find({ expiresAt: atMost(this.#now()) }).remove();
+  }
+
+  // ---------- passkeys ----------
+
+  passkeys(personId: string): PasskeyInfo[] {
+    return this.#passkeys
+      .find({ personId })
+      .oldest("createdAt")
+      .only("id", "name", "createdAt", "lastUsedAt")
+      .all();
+  }
+
+  passkey(id: string): PasskeyToCheck | null {
+    return (
+      this.#passkeys.find({ id }).only("personId", "publicKey", "counter", "transports").first() ??
+      null
+    );
+  }
+
+  addPasskey(personId: string, key: NewPasskey): void {
+    this.#passkeys.add({
+      id: key.id,
+      personId,
+      publicKey: key.publicKey,
+      counter: key.counter,
+      transports: key.transports ?? [],
+      name: nameOf(key.name),
+      createdAt: this.#now(),
+    });
+  }
+
+  /** Its signature was right, so keep its counter. */
+  usedPasskey(id: string, counter: number): void {
+    this.#passkeys.find({ id }).set({ counter, lastUsedAt: this.#now() });
+  }
+
+  renamePasskey(personId: string, id: string, name: string): void {
+    this.#passkeys.find({ id, personId }).set({ name: nameOf(name) });
+  }
+
+  /** Remove one of someone's passkeys, or all of them. */
+  removePasskeys(personId: string, id?: string): void {
+    this.#passkeys.find({ personId, ...(id ? { id } : {}) }).remove();
+  }
+
+  #since(time: string | null): number {
+    return time ? Date.parse(this.#now()) - Date.parse(time) : Number.POSITIVE_INFINITY;
+  }
+}
+
+const nameOf = (text: string) => text.trim().slice(0, 100) || "Passkey";

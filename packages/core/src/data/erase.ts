@@ -27,8 +27,8 @@ export function endKeys(db: Database, ids: readonly string[], now: string): void
 export function scrubPerson(db: Database, id: string, placeholder: string, now: string): void {
   db.principals.find({ id }).set({ name: placeholder, publicName: null });
   db.principals.find({ id, removedAt: empty }).set({ removedAt: now });
-  db.sessions.find({ principalId: id }).remove();
-  db.passkeys.find({ principalId: id }).remove();
+  db.sessions.find({ personId: id }).remove();
+  db.passkeys.find({ personId: id }).remove();
   endKeys(db, keysMadeBy(db, id), now);
   db.shares.find({ principalId: id }).remove();
   dropViews(db, id);

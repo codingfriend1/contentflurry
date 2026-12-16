@@ -1,6 +1,11 @@
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { Counter, type NewPasskey, type PasskeyInfo } from "@contentflurry/core";
+import {
+  Counter,
+  type NewPasskey,
+  type PasskeyInfo,
+  type PasskeyToCheck,
+} from "@contentflurry/core";
 import {
   type AuthenticationResponseJSON,
   type AuthenticatorTransport,
@@ -24,7 +29,7 @@ const unb64 = (text: string) => new Uint8Array(Buffer.from(text, "base64url"));
 interface Pending {
   challenge: string;
   purpose: "signin" | "confirm" | "register";
-  principalId?: string;
+  personId?: string;
   expires: number;
 }
 
@@ -38,9 +43,7 @@ export interface Relying {
 /** Where keys are kept: the broker for people who run the site, its members for everyone else. */
 export interface PasskeyStore {
   passkeys(owner: { id: string }): PasskeyInfo[];
-  passkeyForSignIn(
-    id: string,
-  ): { principalId: string; publicKey: string; counter: number; transports: string[] } | null;
+  passkeyForSignIn(id: string): PasskeyToCheck | null;
   recordFailedSignIn(reason: string, ip: string): void;
 }
 
@@ -99,7 +102,7 @@ export class Passkeys {
     const handle = this.remember({
       challenge: options.challenge,
       purpose,
-      ...(principal ? { principalId: principal.id } : {}),
+      ...(principal ? { personId: principal.id } : {}),
     });
     return { options, handle };
   }
@@ -113,12 +116,12 @@ export class Passkeys {
     handle: string,
     purpose: "signin" | "confirm",
     response: AuthenticationResponseJSON,
-  ): Promise<{ principalId: string; credentialId: string; counter: number } | null> {
+  ): Promise<{ personId: string; credentialId: string; counter: number } | null> {
     const pending = this.take(handle, purpose);
     if (!pending || typeof response?.id !== "string") return null;
     const key = this.store.passkeyForSignIn(response.id);
     if (!key) return null;
-    if (purpose === "confirm" && key.principalId !== pending.principalId) return null;
+    if (purpose === "confirm" && key.personId !== pending.personId) return null;
     try {
       const result = await verifyAuthenticationResponse({
         response,
@@ -135,7 +138,7 @@ export class Passkeys {
       });
       if (!result.verified) return null;
       return {
-        principalId: key.principalId,
+        personId: key.personId,
         credentialId: response.id,
         counter: result.authenticationInfo.newCounter,
       };
@@ -144,7 +147,7 @@ export class Passkeys {
     }
   }
 
-  async registrationOptions(rp: Relying, principal: PasskeyOwner, site = "ContentFlurry") {
+  async registrationOptions(rp: Relying, principal: PasskeyOwner, site: string) {
     const options = await generateRegistrationOptions({
       rpName: site,
       rpID: rp.rpID,
@@ -158,7 +161,7 @@ export class Passkeys {
     const handle = this.remember({
       challenge: options.challenge,
       purpose: "register",
-      principalId: principal.id,
+      personId: principal.id,
     });
     return { options, handle };
   }
@@ -173,7 +176,7 @@ export class Passkeys {
     save: (key: NewPasskey) => void,
   ): Promise<boolean> {
     const pending = this.take(handle, "register");
-    if (!pending || pending.principalId !== principal.id) return false;
+    if (!pending || pending.personId !== principal.id) return false;
     try {
       const result = await verifyRegistrationResponse({
         response,

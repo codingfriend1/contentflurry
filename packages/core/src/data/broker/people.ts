@@ -2,7 +2,7 @@ import { isOwner, type Principal } from "../../access/principal.ts";
 import { covers, listed, problem, reserved, type Sentence, type Verb } from "../../access/role.ts";
 import { fixedRoles, isFixed } from "../../access/starting-roles.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
-import { empty, filled, over } from "../../query/compare.ts";
+import { empty, filled } from "../../query/compare.ts";
 import { keyIdPrefix } from "../api-keys.ts";
 import { dropViews, endKeys, keysMadeBy } from "../erase.ts";
 import { Accounts } from "./accounts.ts";
@@ -209,10 +209,6 @@ export abstract class People extends Accounts {
       .find({ kind: "user", removedAt: empty })
       .oldest("createdAt")
       .all();
-    const sessions = this.db.sessions
-      .find({ expiresAt: over(this.now()) })
-      .newest("lastSeenAt")
-      .all();
     return rows.map((r) => ({
       id: r.id,
       name: r.name,
@@ -222,9 +218,7 @@ export abstract class People extends Accounts {
       createdAt: r.createdAt,
       endsAt: r.endsAt,
       stopped: this.stopped(r),
-      sessions: sessions
-        .filter((s) => s.principalId === r.id)
-        .map((s) => ({ startedAt: s.createdAt, lastSeenAt: s.lastSeenAt, device: s.device })),
+      sessions: this.signIns.devices(r.id),
     }));
   }
 
@@ -246,9 +240,11 @@ export abstract class People extends Accounts {
       people: people.map((person) => {
         const principalId = person.id;
         const at = [
-          this.db.sessions.find({ principalId }).newest("lastSeenAt").first()?.lastSeenAt,
-          this.db.passkeys.find({ principalId, lastUsedAt: filled }).newest("lastUsedAt").first()
-            ?.lastUsedAt,
+          this.db.sessions.find({ personId: principalId }).newest("lastSeenAt").first()?.lastSeenAt,
+          this.db.passkeys
+            .find({ personId: principalId, lastUsedAt: filled })
+            .newest("lastUsedAt")
+            .first()?.lastUsedAt,
           this.db.auditLog.find({ principalId }).newest("at").first()?.at,
         ].reduce<string | null>(
           (last, time) => (time && (!last || time > last) ? time : last),
@@ -453,7 +449,7 @@ export abstract class People extends Accounts {
     if (target.roles.includes("owner")) throw stop("a site always needs its owner");
     this.change(() => {
       this.db.principals.find({ id: principalId }).set({ pausedAt: paused ? this.now() : null });
-      if (paused) this.db.sessions.find({ principalId }).remove();
+      if (paused) this.signIns.endAll(principalId);
       this.audit(
         p,
         "person.pause",
@@ -476,8 +472,8 @@ export abstract class People extends Accounts {
       });
     this.change(() => {
       this.db.principals.find({ id: principalId }).set({ removedAt: this.now() });
-      this.db.sessions.find({ principalId }).remove();
-      this.db.passkeys.find({ principalId }).remove();
+      this.signIns.endAll(principalId);
+      this.signIns.removePasskeys(principalId);
       endKeys(this.db, keysMadeBy(this.db, principalId), this.now());
       this.db.shares.find({ principalId }).remove();
       dropViews(this.db, principalId);

@@ -1,4 +1,5 @@
 import type { Fields, Sentence } from "../../access/role.ts";
+import type { Device } from "../../accounts/sign-ins.ts";
 import type { RowOf } from "../tables.ts";
 import type { PluginSource } from "../updates.ts";
 
@@ -278,7 +279,7 @@ export interface Person {
   endsAt: string | null;
   /** Why they can't do anything for now, if so. Their roles are kept for when it's over. */
   stopped: "paused" | "ended" | null;
-  sessions: { startedAt: string; lastSeenAt: string; device: string }[];
+  sessions: Device[];
 }
 
 /** Someone with access, for the regular check of who still needs it. */

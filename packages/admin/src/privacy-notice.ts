@@ -10,8 +10,8 @@ export function privacyNotice(site: {
   sessionDays: number;
   /** Active plugins, which may collect things of their own, and the addresses they can send them to. */
   plugins: readonly { name: string; hosts: readonly string[] }[];
-  /** How long a member's sign-in lasts, or null when the site has no members. */
-  memberSessionDays: number | null;
+  /** Whether visitors can have an account. */
+  members: boolean;
   /** Whether readers can comment. */
   comments: boolean;
 }): string {
@@ -27,19 +27,19 @@ export function privacyNotice(site: {
 
 ## When you visit
 
-${site.memberSessionDays ? "We only set cookies when you sign in" : "We don't set cookies for visitors"}, and we don't track you or show ads.
+${site.members ? "We only set cookies when you sign in" : "We don't set cookies for visitors"}, and we don't track you or show ads.
 
 Our server notes each request, with a shortened version of your internet address, to keep the site working and safe. Our hosting company, [name of your host], may keep its own logs.
 
 [If your pages include videos, maps or other things from another company, say so here: that company can see that you opened the page. Otherwise delete this paragraph.]
 ${plugins.length ? `\n## Other features of this site\n\n${plugins.join("\n")}\n` : ""}
 ${
-  site.memberSessionDays
+  site.members
     ? `## If you're a member
 
 We keep your email address, so you can sign in and so we can tell you when your account changes. We also keep the public half of any passkey you add and the name you give it, and which devices you're signed in on. We never have a password of yours, or your fingerprint or face.
 
-- Sign-ins end after ${site.memberSessionDays} days. One cookie keeps you signed in, and it's used for nothing else.
+- Sign-ins end after ${site.sessionDays} days. One cookie keeps you signed in, and it's used for nothing else.
 - A company sends our emails for us, so it handles your address too: [name of your mail provider].
 - On your account page you can change your address, download everything we keep, or delete your account at any time. Backups made before then can hold it for about five weeks, or until we delete them.
 
@@ -57,7 +57,7 @@ We keep what you write, the name you type if you do, and which account it came f
 
 `
     : ""
-}## If you ${site.memberSessionDays ? "help run this site" : "have an account"}
+}## If you ${site.members ? "help run this site" : "have an account"}
 
 We keep the name you gave, the passkeys you add, which devices you're signed in on, and a record of what you change. We never have a password of yours, or your fingerprint or face.
 

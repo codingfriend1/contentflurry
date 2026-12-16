@@ -45,7 +45,7 @@
     let chosen = !quiet;
     if (!quiet) say(button, "Waiting for your passkey…");
     try {
-      const { options, handle } = await post(`${base}/${purpose}/options`, { _csrf: csrf });
+      const { options } = await post(`${base}/${purpose}/options`, { _csrf: csrf });
       const credential = await navigator.credentials.get({
         signal,
         ...(quiet ? { mediation: "conditional" } : {}),
@@ -71,7 +71,6 @@
       };
       const done = await post(`${base}/${purpose}`, {
         _csrf: csrf,
-        handle,
         next: button.dataset.next || "",
         credential: JSON.stringify(response),
       });
@@ -89,7 +88,7 @@
     const csrf = String(data.get("_csrf") || "");
     say(form, "Follow your device's prompt…");
     try {
-      const { options, handle } = await post(`${base}/register/options`, { _csrf: csrf });
+      const { options } = await post(`${base}/register/options`, { _csrf: csrf });
       const credential = await navigator.credentials.create({
         publicKey: {
           ...options,
@@ -112,7 +111,6 @@
       };
       const done = await post(`${base}/register`, {
         _csrf: csrf,
-        handle,
         name: String(data.get("name") || ""),
         next: String(data.get("next") || ""),
         credential: JSON.stringify(response),

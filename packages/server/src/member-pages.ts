@@ -1,4 +1,4 @@
-import { deviceOf, Passkeys, passkeyJs, type Relying } from "@contentflurry/admin";
+import { deviceOf, passkeyJs, passkeyRequests } from "@contentflurry/admin";
 import {
   type Broker,
   ContentFlurryError,
@@ -8,8 +8,8 @@ import {
   type MemberMail,
   type MemberSession,
   memberConfirmMinutes,
-  memberSessionDays,
   problemFor,
+  sessionDays,
   sign,
   signedToken,
   verify,
@@ -26,7 +26,6 @@ import { visitorOf } from "./visitors.ts";
 export const memberCookie = "cf_member";
 /** Remembers, in this browser only, which code is being waited for and where to go afterwards. */
 const tryCookie = "cf_member_code";
-const keyCookie = "cf_member_key";
 const helpPurpose = "member-help";
 const helpHours = 24;
 
@@ -75,7 +74,6 @@ export function memberPages(
 ): void {
   const { broker, secret } = options;
   const members = broker.members;
-  const now = () => Date.now();
   const publicOrigin = options.publicUrl ? new URL(options.publicUrl).origin : undefined;
   const originOf = (c: Context) => publicOrigin ?? new URL(c.req.url).origin;
   const secure = publicOrigin?.startsWith("https:") ?? false;
@@ -90,7 +88,7 @@ export function memberPages(
   const tokenOf = (c: Context) => getCookie(c, memberCookie) ?? "";
   const sessionOf = (c: Context) => members.session(tokenOf(c));
   const keepSession = (c: Context, token: string) =>
-    setCookie(c, memberCookie, token, cookie(memberSessionDays * 86_400, "/"));
+    setCookie(c, memberCookie, token, cookie(sessionDays * 86_400, "/"));
   const from = visitorOf;
 
   // ---------- the page around everything ----------
@@ -389,131 +387,52 @@ export function memberPages(
 
   // ---------- passkeys ----------
 
-  const keys = new Passkeys(
-    {
+  const passkeys = passkeyRequests({
+    path: "/account/passkey",
+    cookie: "cf_member_key",
+    store: {
       passkeys: (owner) => members.passkeys(owner),
       passkeyForSignIn: (id) => members.passkeyForSignIn(id),
       recordFailedSignIn: (reason, ip) => broker.recordFailedSignIn(reason, ip),
     },
-    now,
-  );
-  const rp = (c: Context): Relying => {
-    const url = new URL(originOf(c));
-    return { rpID: url.hostname, origin: url.origin };
-  };
-  const json = (c: Context, data: object, status = 200) =>
-    c.json(data, status as 200, { "Cache-Control": "no-store" });
-  const no = (c: Context, status: number, detail: string) =>
-    c.body(JSON.stringify(problemFor(status, detail)), status as 400, {
-      "Cache-Control": "no-store",
-      "Content-Type": "application/problem+json",
-    });
-  const keepHandle = (c: Context, handle: string) =>
-    setCookie(c, keyCookie, handle, { ...cookie(300, "/account/passkey"), sameSite: "Strict" });
-  const takeHandle = (c: Context) => {
-    const handle = getCookie(c, keyCookie) ?? "";
-    deleteCookie(c, keyCookie, { path: "/account/passkey" });
-    return handle;
-  };
-  const credential = (body: Record<string, string>) => {
-    try {
-      return JSON.parse(body.credential ?? "") as never;
-    } catch {
-      return undefined as never;
-    }
-  };
-  /** Without an address to tell visitors apart, one person's mistakes would lock everyone out. */
-  const limited = (c: Context) => from(c) !== "local" && keys.limited(from(c));
-
-  for (const purpose of ["signin", "confirm"] as const) {
-    app.post(
-      `/account/passkey/${purpose}/options`,
-      form(async (c) => {
-        const s = sessionOf(c);
-        if (purpose === "confirm" && !s) return no(c, 401, "Please sign in again.");
-        if (limited(c)) return no(c, 429, "Too many tries. Please wait ten minutes.");
-        const { options: ready, handle } = await keys.assertionOptions(
-          rp(c),
-          purpose,
-          purpose === "confirm" && s ? { id: s.member.id, name: s.member.email } : undefined,
-        );
-        keepHandle(c, handle);
-        return json(c, { options: ready });
-      }),
-    );
-  }
-  app.post(
-    "/account/passkey/signin",
-    form(async (c, body) => {
-      if (limited(c)) return no(c, 429, "Too many tries. Please wait ten minutes.");
-      const ok = await keys.verifyAssertion(rp(c), takeHandle(c), "signin", credential(body));
-      if (!ok) {
-        keys.failed(from(c), "A member's passkey sign-in didn't match a passkey on this site");
-        return no(
-          c,
-          401,
-          "That passkey isn't for an account here. Use a code from your email instead.",
-        );
-      }
+    now: () => Date.now(),
+    originOf,
+    site: options.siteName,
+    who(c) {
+      const s = sessionOf(c);
+      return s && { id: s.member.id, name: s.member.email, fresh: s.fresh };
+    },
+    signIn(c, key, next) {
       try {
-        keepSession(c, members.signInWithPasskey(ok.credentialId, ok.counter, deviceOf(c)));
+        keepSession(c, members.signInWithPasskey(key.credentialId, key.counter, deviceOf(c)));
       } catch (err) {
         if (!isContentFlurryError(err)) throw err;
-        return no(c, 403, `${err.message} ${err.fix}`);
+        return { refused: `${err.message} ${err.fix}` };
       }
       options.flush();
-      return json(c, { next: safeReturn(body.next) });
-    }),
-  );
-  app.post(
-    "/account/passkey/confirm",
-    form(async (c, body) => {
-      if (!sessionOf(c)) return no(c, 401, "Please sign in again.");
-      if (limited(c)) return no(c, 429, "Too many tries. Please wait ten minutes.");
-      const ok = await keys.verifyAssertion(rp(c), takeHandle(c), "confirm", credential(body));
-      if (!ok) {
-        keys.failed(from(c), "A member couldn't confirm with a passkey");
-        return no(c, 401, "That didn't match one of your passkeys.");
-      }
-      keepSession(c, members.confirmWithPasskey(tokenOf(c), ok.credentialId, ok.counter));
+      return safeReturn(next);
+    },
+    confirm(c, key, next) {
+      keepSession(c, members.confirmWithPasskey(tokenOf(c), key.credentialId, key.counter));
       options.flush();
-      return json(c, { next: safeReturn(body.next) });
-    }),
-  );
-  app.post(
-    "/account/passkey/register/options",
-    form(async (c) => {
-      const s = sessionOf(c);
-      if (!s?.fresh) return no(c, 403, "Confirm it's you first, then try again.");
-      const { options: ready, handle } = await keys.registrationOptions(
-        rp(c),
-        { id: s.member.id, name: s.member.email },
-        options.siteName(),
-      );
-      keepHandle(c, handle);
-      return json(c, { options: ready });
-    }),
-  );
-  app.post(
-    "/account/passkey/register",
-    form(async (c, body) => {
-      const s = sessionOf(c);
-      if (!s?.fresh) return no(c, 403, "Confirm it's you first, then try again.");
-      const token = tokenOf(c);
-      const ok = await keys.register(
-        rp(c),
-        takeHandle(c),
-        { id: s.member.id, name: s.member.email },
-        credential(body),
-        body.name ?? "",
-        (key) => members.addPasskey(token, key),
-      );
-      if (!ok) return no(c, 400, "That passkey couldn't be added. Please try again.");
+      return safeReturn(next);
+    },
+    add(c, key) {
+      members.addPasskey(tokenOf(c), key);
       options.flush();
-      const next = safeReturn(body.next);
-      return json(c, { next: next === "/account" ? "/account?done=passkey" : next });
-    }),
-  );
+    },
+    added(next) {
+      const to = safeReturn(next);
+      return to === "/account" ? "/account?done=passkey" : to;
+    },
+    unknown: "That passkey isn't for an account here. Use a code from your email instead.",
+  });
+  app.post("/account/passkey/signin/options", form(passkeys.askToSignIn));
+  app.post("/account/passkey/signin", form(passkeys.signIn));
+  app.post("/account/passkey/confirm/options", form(passkeys.askToConfirm));
+  app.post("/account/passkey/confirm", form(passkeys.confirm));
+  app.post("/account/passkey/register/options", form(passkeys.askToAdd));
+  app.post("/account/passkey/register", form(passkeys.add));
 
   app.get(
     "/account/passkey",

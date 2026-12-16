@@ -1,4 +1,5 @@
 import type { Sentence } from "../access/role.ts";
+import { passkeyTable, sessionTable } from "../accounts/tables.ts";
 import type { OwnRule } from "../content/own-rules.ts";
 import { forADay, queue } from "../query/queue.ts";
 import {
@@ -44,37 +45,9 @@ const principals = table({
   },
 });
 
-const sessions = table({
-  about: "signIns",
-  restore: "never",
-  index: ["principalId"],
-  columns: {
-    id: text().key(),
-    principalId: text(),
-    createdAt: time(),
-    lastSeenAt: time(),
-    /** When they last proved who they are, which sensitive changes need. */
-    verifiedAt: time().optional(),
-    expiresAt: time(),
-    device: text().default(""),
-  },
-});
+const sessions = sessionTable("signIns");
 
-const passkeys = table({
-  about: "passkeys",
-  restore: "keep",
-  index: ["principalId"],
-  columns: {
-    id: text().key(),
-    principalId: text(),
-    publicKey: text(),
-    counter: number().default(0),
-    transports: json<string[]>().default([]),
-    name: text(),
-    createdAt: time(),
-    lastUsedAt: time().optional(),
-  },
-});
+const passkeys = passkeyTable("passkeys", "keep");
 
 const invites = table({
   about: "invites",
@@ -576,36 +549,9 @@ const members = table({
   },
 });
 
-const memberPasskeys = table({
-  about: "memberSignIns",
-  restore: "members",
-  index: ["memberId"],
-  columns: {
-    id: text().key(),
-    memberId: text(),
-    publicKey: text(),
-    counter: number(),
-    transports: json<string[]>(),
-    name: text(),
-    createdAt: time(),
-    lastUsedAt: time().optional(),
-  },
-});
+const memberPasskeys = passkeyTable("memberSignIns", "members");
 
-const memberSessions = table({
-  about: "memberSignIns",
-  restore: "never",
-  index: ["memberId"],
-  columns: {
-    id: text().key(),
-    memberId: text(),
-    device: text(),
-    createdAt: time(),
-    lastSeenAt: time(),
-    verifiedAt: time(),
-    expiresAt: time(),
-  },
-});
+const memberSessions = sessionTable("memberSignIns");
 
 const memberCodes = table({
   about: "memberMail",
