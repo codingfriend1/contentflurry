@@ -1,4 +1,4 @@
-import type { Hono } from "hono";
+import { Hono } from "hono";
 import type { AdminOptions } from "./options.ts";
 import { accessRoutes } from "./pages/access.ts";
 import { accountRoutes } from "./pages/account.ts";
@@ -41,6 +41,13 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   const admin = adminTools(options);
   assetRoutes(app);
   signInRoutes(app, admin);
+  // Everything here may throw: what went wrong, and how to fix it, is shown as a page of its own.
+  // A script that asked for JSON gets it as JSON, from where the whole site's errors end up.
+  const pages = new Hono();
+  pages.onError((err, c) => {
+    if (c.req.header("accept") === "application/json") throw err;
+    return admin.fail(c, err);
+  });
   for (const routes of [
     homeRoutes,
     contentRoutes,
@@ -67,10 +74,11 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     accessRoutes,
     peopleRoutes,
   ])
-    routes(app, admin);
+    routes(pages, admin);
   // People sign in to the public site with a code by email, so without email there are no members.
   if (options.sendMail) {
-    memberRoutes(app, admin);
-    commentRoutes(app, admin);
+    memberRoutes(pages, admin);
+    commentRoutes(pages, admin);
   }
+  app.route("/", pages);
 }

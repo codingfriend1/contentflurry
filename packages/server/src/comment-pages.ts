@@ -29,7 +29,7 @@ interface Held {
 }
 
 /** Where a comment is written, as the address of its page. */
-export const commentAddress = (on: string, to = "") =>
+const commentAddress = (on: string, to = "") =>
   `/account/comment?${new URLSearchParams({ on, ...(to ? { to } : {}) })}`;
 
 /**

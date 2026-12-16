@@ -23,7 +23,7 @@ interface Installed {
   dir: string;
 }
 
-export interface VersionState {
+interface VersionState {
   /** The version to run instead of the one in the site's folder. */
   active: Installed | null;
   /** A switch that hasn't finished. Left over at a start, it means the new version stopped the site. */

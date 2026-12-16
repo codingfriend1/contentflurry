@@ -56,7 +56,7 @@ interface Contents {
 
 const atOnce = 4;
 
-export interface StoredBackup {
+interface StoredBackup {
   /** The site's folder in the bucket and the backup's name, such as `example-com-1a2b3c4d/2026-…`. */
   id: string;
   site: string;
@@ -66,7 +66,7 @@ export interface StoredBackup {
 }
 
 /** Try an account: write a small file, read it back, look at the list, and remove it. */
-export async function tryStorage(store: S3): Promise<StorageTrouble | null> {
+async function tryStorage(store: S3): Promise<StorageTrouble | null> {
   const key = `contentflurry/check-${randomUUID()}`;
   const text = "ContentFlurry was here to check that backups can be kept.";
   let step: StorageTrouble["step"] = "write";
@@ -96,7 +96,7 @@ export async function tryStorage(store: S3): Promise<StorageTrouble | null> {
 }
 
 /** Send one backup folder. `known` are the images already there. */
-export async function sendBackup(options: {
+async function sendBackup(options: {
   store: S3;
   folder: string;
   recipient: string;

@@ -42,7 +42,7 @@ export interface Cdn {
 }
 
 /** `keeps`: working. The rest say what isn't. */
-export type CdnLook =
+type CdnLook =
   | { found: "keeps" | "not-in-front" | "no-rule" | "not-kept" | "members-too" }
   | { found: "no-answer"; problem: string };
 

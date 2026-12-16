@@ -5,7 +5,6 @@ import {
   isContentFlurryError,
   type Media,
   makeMediaSizes,
-  toProblem,
   trashDays,
 } from "@contentflurry/core";
 import type { FieldDef } from "@contentflurry/schema";
@@ -13,7 +12,7 @@ import type { Context, Hono } from "hono";
 import { html } from "hono/html";
 import { clockZone, shortDate } from "../dates.ts";
 import { icon, singular } from "../html.ts";
-import { formData, json, problem } from "../session.ts";
+import { formData, json, shownOf } from "../session.ts";
 import type { Admin } from "../tools.ts";
 import { imageKind } from "./trash.ts";
 
@@ -49,7 +48,7 @@ const imagesAddress = (view: Record<string, string>) => {
 
 /** Images: adding, describing, sorting, replacing and deleting them. */
 export function mediaRoutes(app: Hono, admin: Admin): void {
-  const { me, broker, page, hidden, fail, mediaInput } = admin;
+  const { me, broker, page, hidden, mediaInput } = admin;
 
   // The image library. Works as plain links and forms; the page script (client/library.ts) turns
   // it into a photo wall with details beside it, uploads by dropping, and a chooser for the editor.
@@ -65,10 +64,7 @@ export function mediaRoutes(app: Hono, admin: Admin): void {
     const folder = named.find((f) => f.name === c.req.query("folder"))?.name ?? "";
     const loose = !folder && c.req.query("loose") === "1";
     const step = 60;
-    const shown = Math.min(
-      Math.max(Number.parseInt(c.req.query("shown") ?? "", 10) || step, step),
-      1000,
-    );
+    const shown = shownOf(c, step, 1000);
     const { items, total } = broker.listMedia(me(), {
       search: q,
       missingAlt: missing,
@@ -235,12 +231,8 @@ export function mediaRoutes(app: Hono, admin: Admin): void {
 
   app.post("/admin/media/folder", (c) => {
     const { from, to } = formData(c);
-    try {
-      const folder = broker.renameMediaFolder(me(), String(from ?? ""), String(to ?? ""));
-      return c.redirect(imagesAddress({ folder, done: "updated" }), 303);
-    } catch (err) {
-      return fail(c, err);
-    }
+    const folder = broker.renameMediaFolder(me(), String(from ?? ""), String(to ?? ""));
+    return c.redirect(imagesAddress({ folder, done: "updated" }), 303);
   });
 
   app.post("/admin/media/bulk", (c) => {
@@ -250,69 +242,64 @@ export function mediaRoutes(app: Hono, admin: Admin): void {
     const back = (with_: Record<string, string> = {}) =>
       c.redirect(imagesAddress({ ...view, ...with_ }), 303);
     if (!ids.length) return back({ done: "pickSome" });
-    try {
-      if (body.action === "out" || body.action === "move") {
-        const to = body.action === "move" ? String(body.folder ?? "") : "";
-        if (body.action === "move" && !to.trim()) throw new ContentFlurryError("CF-MED009");
-        broker.moveMedia(me(), ids, to);
-        return back({ done: to ? "imagesMoved" : "imagesOut" });
+    if (body.action === "out" || body.action === "move") {
+      const to = body.action === "move" ? String(body.folder ?? "") : "";
+      if (body.action === "move" && !to.trim()) throw new ContentFlurryError("CF-MED009");
+      broker.moveMedia(me(), ids, to);
+      return back({ done: to ? "imagesMoved" : "imagesOut" });
+    }
+    if (body.action !== "delete") return back();
+    const left: { m: Media; why: string }[] = [];
+    for (const id of ids) {
+      const m = broker.media(me(), id);
+      // One that went there meanwhile is where it should be.
+      if (m.deletedAt) continue;
+      try {
+        broker.trashMedia(me(), id);
+      } catch (err) {
+        if (!isContentFlurryError(err)) throw err;
+        left.push({
+          m,
+          why:
+            err.code === "CF-MED003"
+              ? "It's still on a page. Open it to see where, or to take it out everywhere."
+              : "You didn't add it, and your role can't delete other people's.",
+        });
       }
-      if (body.action !== "delete") return back();
-      const left: { m: Media; why: string }[] = [];
-      for (const id of ids) {
-        const m = broker.media(me(), id);
-        // One that went there meanwhile is where it should be.
-        if (m.deletedAt) continue;
-        try {
-          broker.trashMedia(me(), id);
-        } catch (err) {
-          if (!isContentFlurryError(err)) throw err;
-          left.push({
-            m,
-            why:
-              err.code === "CF-MED003"
-                ? "It's still on a page. Open it to see where, or to take it out everywhere."
-                : "You didn't add it, and your role can't delete other people's.",
-          });
-        }
-      }
-      if (!left.length) return back({ done: "imagesTrashed" });
-      const gone = ids.length - left.length;
-      const count = (n: number) => (n === 1 ? "1 image" : `${n} images`);
-      return page(
-        c,
-        "Some images stayed",
-        html`<h1>${count(left.length)} stayed</h1>
+    }
+    if (!left.length) return back({ done: "imagesTrashed" });
+    const gone = ids.length - left.length;
+    const count = (n: number) => (n === 1 ? "1 image" : `${n} images`);
+    return page(
+      c,
+      "Some images stayed",
+      html`<h1>${count(left.length)} stayed</h1>
           <section class="card"><p>${gone ? `${count(gone)} moved to the trash, where you can bring ${gone === 1 ? "it" : "them"} back for ${trashDays} days.` : "Nothing was deleted."}</p>
           <ul>${left.map(({ m, why }) => html`<li><a href="/admin/media/${m.id}/change">${m.alt.trim() || m.filename}</a>: ${why}</li>`)}</ul>
           <p><a href="${imagesAddress(view)}">Back to images</a></p></section>`,
-      );
-    } catch (err) {
-      return fail(c, err);
-    }
+    );
   });
 
   app.get("/admin/media/:id", (c) => {
-    try {
-      const m = broker.media(me(), c.req.param("id"));
-      const used = broker.mediaUsage(me(), m.id);
-      const isPublic = broker.mediaIsPublic(m.id);
-      const access = isPublic
-        ? m.open
-          ? "Public. Anyone with its address can open it."
-          : "Public. A live page uses it."
-        : broker.mediaIsForMembers(m.id)
-          ? "For members. A page only they can open uses it."
-          : "Private. Only people who work on the site can open it.";
-      const size =
-        m.size < 1024 * 1024
-          ? `${Math.max(1, Math.round(m.size / 1024))} KB`
-          : `${(m.size / 1024 / 1024).toFixed(1)} MB`;
-      const edits = mayAddImages();
-      return page(
-        c,
-        m.filename,
-        html`<p><a href="/admin/media">← Images</a></p>
+    const m = broker.media(me(), c.req.param("id"));
+    const used = broker.mediaUsage(me(), m.id);
+    const isPublic = broker.mediaIsPublic(m.id);
+    const access = isPublic
+      ? m.open
+        ? "Public. Anyone with its address can open it."
+        : "Public. A live page uses it."
+      : broker.mediaIsForMembers(m.id)
+        ? "For members. A page only they can open uses it."
+        : "Private. Only people who work on the site can open it.";
+    const size =
+      m.size < 1024 * 1024
+        ? `${Math.max(1, Math.round(m.size / 1024))} KB`
+        : `${(m.size / 1024 / 1024).toFixed(1)} MB`;
+    const edits = mayAddImages();
+    return page(
+      c,
+      m.filename,
+      html`<p><a href="/admin/media">← Images</a></p>
           ${c.req.query("added") ? html`<p class="notice">Added. Describe it below so readers who can't see it know what it shows.</p>` : ""}
           <div class="image-page" data-details>
             <a class="image-stage" href="${m.url}" target="_blank" rel="noopener" aria-label="Open ${m.filename} in full size"><img src="${m.url}" ${m.srcset ? html`srcset="${m.srcset}" sizes="(min-width: 62rem) 44rem, 100vw"` : ""} ${m.width && m.height ? html`width="${m.width}" height="${m.height}"` : ""} alt="${m.alt}" /></a>
@@ -371,29 +358,25 @@ export function mediaRoutes(app: Hono, admin: Admin): void {
               <div class="copy-row"><input readonly value="${m.url}" aria-label="Address of the image" /><button type="button" data-copy hidden>Copy</button></div>
             </div>
           </div>`,
-      );
-    } catch (err) {
-      return fail(c, err);
-    }
+    );
   });
 
   // Replacing and deleting share a page, since someone deleting a picture that's in use usually
   // wants one or the other everywhere it shows.
   app.get("/admin/media/:id/change", (c) => {
-    try {
-      const m = broker.media(me(), c.req.param("id"));
-      if (m.deletedAt || !mayAddImages()) return c.redirect(`/admin/media/${m.id}`, 303);
-      const used = broker.mediaUsage(me(), m.id);
-      const live = used.filter((u) => u.live).length;
-      const places = used.length === 1 ? "1 place" : `${used.length} places`;
-      const deletes = broker.mayDeleteMedia(me(), m.id);
-      const linked = m.open
-        ? html`<p class="muted">Anyone with its address can open this image, so an email or another site may link to it.</p>`
-        : "";
-      return page(
-        c,
-        deletes ? "Replace or delete" : "Replace",
-        html`<p><a href="/admin/media/${m.id}">← ${m.filename}</a></p>
+    const m = broker.media(me(), c.req.param("id"));
+    if (m.deletedAt || !mayAddImages()) return c.redirect(`/admin/media/${m.id}`, 303);
+    const used = broker.mediaUsage(me(), m.id);
+    const live = used.filter((u) => u.live).length;
+    const places = used.length === 1 ? "1 place" : `${used.length} places`;
+    const deletes = broker.mayDeleteMedia(me(), m.id);
+    const linked = m.open
+      ? html`<p class="muted">Anyone with its address can open this image, so an email or another site may link to it.</p>`
+      : "";
+    return page(
+      c,
+      deletes ? "Replace or delete" : "Replace",
+      html`<p><a href="/admin/media/${m.id}">← ${m.filename}</a></p>
           <div class="change-head"><img src="${m.url}" alt="${m.alt}" /><div><h1>${deletes ? "Replace or delete" : "Replace"} ${m.filename}</h1>
             <p class="lede">${used.length ? `It's used in ${places}${!live ? ", none of them live" : live === used.length ? (live === 1 ? ", which is live" : ", all live") : `, ${live} of them live`}.` : "Nothing uses it."}</p></div></div>
           ${
@@ -417,10 +400,7 @@ export function mediaRoutes(app: Hono, admin: Admin): void {
                   <div class="actions"><button class="danger" ${used.length ? html`data-confirm="Remove this image from ${places} and delete it?${live ? " Live pages change straight away." : ""}" data-danger` : ""}>${used.length ? "Remove everywhere and delete" : "Move to trash"}</button></div></form>`
               : ""
           }`,
-      );
-    } catch (err) {
-      return fail(c, err);
-    }
+    );
   });
 
   /** Where an image is still used, for someone to finish by hand. */
@@ -437,53 +417,39 @@ export function mediaRoutes(app: Hono, admin: Admin): void {
   app.post("/admin/media/:id/replace", (c) => {
     const to = formData(c).to;
     const id = c.req.param("id");
-    try {
-      if (typeof to !== "string" || !to)
-        return c.redirect(`/admin/media/${id}/change?done=pickImage`, 303);
-      const m = broker.media(me(), id);
-      const done = broker.swapMedia(me(), id, to);
-      if (done.left.length) return stillUsed(c, m, done, "Replaced");
-      if (!m.open && broker.mayDeleteMedia(me(), id)) broker.trashMedia(me(), id);
-      return c.redirect(`/admin/media/${encodeURIComponent(to)}?done=imageReplaced`, 303);
-    } catch (err) {
-      return fail(c, err);
-    }
+    if (typeof to !== "string" || !to)
+      return c.redirect(`/admin/media/${id}/change?done=pickImage`, 303);
+    const m = broker.media(me(), id);
+    const done = broker.swapMedia(me(), id, to);
+    if (done.left.length) return stillUsed(c, m, done, "Replaced");
+    if (!m.open && broker.mayDeleteMedia(me(), id)) broker.trashMedia(me(), id);
+    return c.redirect(`/admin/media/${encodeURIComponent(to)}?done=imageReplaced`, 303);
   });
 
   app.post("/admin/media/:id/delete", (c) => {
     const id = c.req.param("id");
-    try {
-      const m = broker.media(me(), id);
-      // Only what the page said: if it came into use meanwhile, the refusal says so.
-      if (formData(c).everywhere === "1" && broker.mayDeleteMedia(me(), id)) {
-        const done = broker.swapMedia(me(), id, null);
-        if (done.left.length) return stillUsed(c, m, done, "Removed");
-      }
-      broker.trashMedia(me(), id);
-      return c.redirect("/admin/media?done=imageTrashed", 303);
-    } catch (err) {
-      return fail(c, err);
+    const m = broker.media(me(), id);
+    // Only what the page said: if it came into use meanwhile, the refusal says so.
+    if (formData(c).everywhere === "1" && broker.mayDeleteMedia(me(), id)) {
+      const done = broker.swapMedia(me(), id, null);
+      if (done.left.length) return stillUsed(c, m, done, "Removed");
     }
+    broker.trashMedia(me(), id);
+    return c.redirect("/admin/media?done=imageTrashed", 303);
   });
 
   app.post("/admin/media/:id", (c) => {
     const body = formData(c);
-    try {
-      const m = broker.updateMedia(me(), c.req.param("id"), {
-        ...(typeof body.alt === "string" ? { alt: body.alt } : {}),
-        ...(typeof body.caption === "string" ? { caption: body.caption } : {}),
-        ...(body.focusX && body.focusY
-          ? { focus: { x: Number(body.focusX), y: Number(body.focusY) } }
-          : {}),
-        ...(typeof body.open === "string" ? { open: body.open === "1" } : {}),
-      });
-      if (typeof body.folder === "string") broker.moveMedia(me(), [m.id], body.folder);
-      if (c.req.header("accept") === "application/json") return json(c, imageJson(m));
-      return c.redirect(`/admin/media/${m.id}?done=updated`, 303);
-    } catch (err) {
-      if (c.req.header("accept") === "application/json" && isContentFlurryError(err))
-        return problem(c, toProblem(err));
-      return fail(c, err);
-    }
+    const m = broker.updateMedia(me(), c.req.param("id"), {
+      ...(typeof body.alt === "string" ? { alt: body.alt } : {}),
+      ...(typeof body.caption === "string" ? { caption: body.caption } : {}),
+      ...(body.focusX && body.focusY
+        ? { focus: { x: Number(body.focusX), y: Number(body.focusY) } }
+        : {}),
+      ...(typeof body.open === "string" ? { open: body.open === "1" } : {}),
+    });
+    if (typeof body.folder === "string") broker.moveMedia(me(), [m.id], body.folder);
+    if (c.req.header("accept") === "application/json") return json(c, imageJson(m));
+    return c.redirect(`/admin/media/${m.id}?done=updated`, 303);
   });
 }

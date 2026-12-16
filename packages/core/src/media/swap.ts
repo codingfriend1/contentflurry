@@ -1,7 +1,7 @@
 // Puts one image in another's place in a document's data, or takes it out. An image is named by its
 // id in image fields, theme settings and rich text, and by its address in links and old HTML.
 
-export interface SwapImage {
+interface SwapImage {
   id: string;
   url: string;
   alt: string;

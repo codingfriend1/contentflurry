@@ -81,7 +81,7 @@ export interface Webhook {
   last: { at: string; status: DeliveryStatus } | null;
 }
 
-export type DeliveryStatus = "waiting" | "sent" | "failed";
+type DeliveryStatus = "waiting" | "sent" | "failed";
 
 export interface Delivery {
   id: string;
@@ -115,7 +115,7 @@ export const keepDeliveryDays = 30;
 const minute = 60;
 const hour = 60 * minute;
 /** Seconds to wait after each failed try: nine tries over about a day. */
-export const retryDelays = [
+const retryDelays = [
   5,
   5 * minute,
   30 * minute,

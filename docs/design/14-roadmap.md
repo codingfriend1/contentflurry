@@ -157,7 +157,7 @@ Left out on purpose: sending a change to a share of visitors first (one small se
 In this order, so the tests catch anything the cleanup breaks.
 
 1. **A thorough test suite.** Tests for everything people rely on, including what today's suites leave out: [13-quality.md](13-quality.md) lists those. *Done 2026-12-15, except visual comparisons and other browsers.*
-2. **A major refactor.** Better organized, less repetition and fewer lines, easier to read and maintain. The largest files, the admin and the data broker, are split by area. Nothing changes for the people using a site, or for existing themes and plugins.
+2. **A major refactor.** Better organized, less repetition and fewer lines, easier to read and maintain. The largest files, the admin and the data broker, are split by area. Nothing changes for the people using a site, or for existing themes and plugins. *Done 2026-12-15 (D-142).*
 
 **Accept when:** the full suite passes before and after the refactor, with no test loosened to get there.
 

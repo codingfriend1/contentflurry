@@ -79,7 +79,7 @@ export const previewPrincipal: Principal = {
 };
 
 /** Draws what a plugin shows where someone put it in the text. `piece` says which it was, if any. */
-export type PieceFiller = (
+type PieceFiller = (
   plugin: string,
   slot: string | null,
   path: string | null,
@@ -152,8 +152,11 @@ const require = createRequire(import.meta.url);
 /** Limits on theme source an agent can propose; a real theme is far smaller. */
 export const themeSourceLimits = { files: 200, bytes: 1024 * 1024 } as const;
 
-/** The editable text files of a theme folder (code and styles, not fonts or tests), by relative path. */
-export function readThemeSources(dir: string): Record<string, string> {
+/** A folder's text files that `allowed` says yes to, by relative path. */
+export function readSources(
+  dir: string,
+  allowed: (path: string) => boolean,
+): Record<string, string> {
   const sources: Record<string, string> = {};
   const walk = (d: string) => {
     for (const entry of readdirSync(d, { withFileTypes: true })) {
@@ -163,12 +166,15 @@ export function readThemeSources(dir: string): Record<string, string> {
         continue;
       }
       const rel = relative(dir, full).split(sep).join("/");
-      if (isThemeSource(rel)) sources[rel] = readFileSync(full, "utf8");
+      if (allowed(rel)) sources[rel] = readFileSync(full, "utf8");
     }
   };
   walk(dir);
   return sources;
 }
+
+/** The editable text files of a theme folder (code and styles, not fonts or tests). */
+export const readThemeSources = (dir: string) => readSources(dir, isThemeSource);
 
 /** Whether a path may be part of a theme's source. Anything else is ignored or refused. */
 export function isThemeSource(path: string): boolean {

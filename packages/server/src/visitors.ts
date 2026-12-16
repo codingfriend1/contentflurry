@@ -4,7 +4,7 @@ import { bodyLimit } from "hono/body-limit";
 import { sendProblem } from "./errors.ts";
 
 /** The most a request may send: a form, or pictures from someone who is signed in to the admin. */
-export const bodyLimits = { form: 64 * 1024, signedIn: 110 * 1024 * 1024 };
+const bodyLimits = { form: 64 * 1024, signedIn: 110 * 1024 * 1024 };
 
 /** Works out where each request came from, before anything that logs or counts it. */
 export function noteVisitors(app: Hono, proxies: number): void {

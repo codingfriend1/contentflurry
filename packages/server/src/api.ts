@@ -403,6 +403,4 @@ export type KeyEnv = Env;
 
 /** A change based on an old version is a 412 here, since the caller sent `If-Match` (RFC 9110). */
 export const apiProblem = (err: unknown) =>
-  isContentFlurryError(err) && err.code === "CF-DOC003"
-    ? { ...toProblem(err), status: 412 }
-    : undefined;
+  isContentFlurryError(err, "CF-DOC003") ? { ...toProblem(err), status: 412 } : undefined;

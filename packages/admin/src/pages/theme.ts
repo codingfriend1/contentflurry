@@ -8,11 +8,45 @@ import type { Context, Hono } from "hono";
 import { html } from "hono/html";
 import { when } from "../dates.ts";
 import { previewCsp } from "../html.ts";
-import type { NpmThemeOffer, ThemePreviews } from "../options.ts";
 import { andList } from "../role-words.ts";
 import { formData } from "../session.ts";
 import { npmLink, whoMadeIt } from "../site-words.ts";
 import type { Admin } from "../tools.ts";
+
+/** The page of the site to preview. */
+const pathOf = (c: Context) => {
+  const path = c.req.query("path") ?? "/";
+  return path.startsWith("/") ? path : "/";
+};
+/** A stylesheet for one of those previews, or "not found" when there is none. */
+const showStyles = (c: Context, read: () => string | undefined) => {
+  try {
+    const css = read();
+    if (css === undefined) return c.notFound();
+    return c.body(css, 200, {
+      "Content-Type": "text/css; charset=utf-8",
+      "Cache-Control": "no-store",
+    });
+  } catch {
+    return c.notFound();
+  }
+};
+/** A page of the site as it would look, with the styles at `href` in place of the live theme's. */
+const showPreview = (
+  c: Context,
+  page: { status: number; html?: string },
+  sheet: "styles" | "tokens",
+  href: string,
+) =>
+  c.html(
+    (page.html ?? "").replaceAll(`href="/_theme/${sheet}.css"`, () => `href="${href}"`),
+    page.status as 200,
+    {
+      "Content-Security-Policy": previewCsp,
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+    },
+  );
 
 // Updating the theme in use: what's new, how it looks on this site, and what happens to changes
 // Claude made. Nothing changes for visitors until the button is pressed.
@@ -49,27 +83,23 @@ export function themeRoutes(app: Hono, admin: Admin): void {
   // away unless the design has unpublished changes, which keep waiting for the owner.
   app.post("/admin/theme/settings/:theme/erase", (c) => {
     const theme = c.req.param("theme");
-    try {
-      const doc = broker.query(me(), "design", { drafts: true, limit: 1 })[0];
-      const all = doc?.data.themeSettings;
-      if (doc && all && typeof all === "object" && Object.hasOwn(all, theme)) {
-        const next = { ...(all as Data) };
-        delete next[theme];
-        const pending = Boolean(doc.draftVersionId);
-        if (!pending)
-          broker.confirmBefore(me(), ["content:publish:design"], "change the live design");
-        broker.updateDraft(
-          me(),
-          doc.id,
-          { themeSettings: next },
-          { baseVersionId: doc.versionId, message: "Erased a theme's settings" },
-        );
-        if (!pending) broker.publish(me(), doc.id);
-      }
-      return c.redirect("/admin/theme?done=erased");
-    } catch (err) {
-      return fail(c, err);
+    const doc = broker.query(me(), "design", { drafts: true, limit: 1 })[0];
+    const all = doc?.data.themeSettings;
+    if (doc && all && typeof all === "object" && Object.hasOwn(all, theme)) {
+      const next = { ...(all as Data) };
+      delete next[theme];
+      const pending = Boolean(doc.draftVersionId);
+      if (!pending)
+        broker.confirmBefore(me(), ["content:publish:design"], "change the live design");
+      broker.updateDraft(
+        me(),
+        doc.id,
+        { themeSettings: next },
+        { baseVersionId: doc.versionId, message: "Erased a theme's settings" },
+      );
+      if (!pending) broker.publish(me(), doc.id);
     }
+    return c.redirect("/admin/theme?done=erased");
   });
 
   // What the live theme works best with, and whether the site has it. Nothing is added for the
@@ -256,7 +286,7 @@ export function themeRoutes(app: Hono, admin: Admin): void {
       const found = await themes.look(me(), typed);
       return c.redirect(`/admin/theme/npm/look?${new URLSearchParams({ ...found })}`, 303);
     } catch (err) {
-      if (!isContentFlurryError(err) || !err.code.startsWith("CF-THM")) return fail(c, err);
+      if (!isContentFlurryError(err, "CF-THM")) return fail(c, err);
       return page(
         c,
         "Get a theme from npm",
@@ -269,17 +299,12 @@ export function themeRoutes(app: Hono, admin: Admin): void {
   });
 
   app.get("/admin/theme/npm/look", (c) => {
-    let offer: NpmThemeOffer | null;
-    try {
-      offer =
-        options.themes?.npmOffer?.(
-          me(),
-          c.req.query("package") ?? "",
-          c.req.query("version") ?? "",
-        ) ?? null;
-    } catch (err) {
-      return fail(c, err);
-    }
+    const offer =
+      options.themes?.npmOffer?.(
+        me(),
+        c.req.query("package") ?? "",
+        c.req.query("version") ?? "",
+      ) ?? null;
     if (!offer) return c.redirect("/admin/theme");
     const { name, package: pkg, version } = offer;
     const preview = `/admin/theme/npm/preview?${new URLSearchParams({ package: pkg, version })}`;
@@ -327,76 +352,39 @@ export function themeRoutes(app: Hono, admin: Admin): void {
     const themes = options.themes;
     if (!themes?.offersNpm || !themes.useFromNpm) return c.notFound();
     const body = formData(c);
-    try {
-      await themes.useFromNpm(me(), String(body.package ?? ""), String(body.version ?? ""));
-    } catch (err) {
-      return fail(c, err);
-    }
+    await themes.useFromNpm(me(), String(body.package ?? ""), String(body.version ?? ""));
     return c.redirect("/admin/theme?done=theme", 303);
   });
 
   app.post("/admin/theme/npm/check", async (c) => {
     const themes = options.themes;
     if (!themes?.offersNpm || !themes.checkNpm) return c.notFound();
-    try {
-      await themes.checkNpm(me());
-    } catch (err) {
-      return fail(c, err);
-    }
+    await themes.checkNpm(me());
     return c.redirect("/admin/theme?done=theme-checked", 303);
   });
 
   app.post("/admin/theme/npm/remove", (c) => {
     if (!options.themes?.removeNpm) return c.notFound();
-    try {
-      options.themes.removeNpm(me(), String(formData(c).package ?? ""));
-    } catch (err) {
-      return fail(c, err);
-    }
+    options.themes.removeNpm(me(), String(formData(c).package ?? ""));
     return c.redirect("/admin/theme?done=theme-removed", 303);
   });
 
   app.get("/admin/theme/npm/preview", async (c) => {
     if (!options.themes?.previewNpm) return c.notFound();
     const at = { package: c.req.query("package") ?? "", version: c.req.query("version") ?? "" };
-    const path = c.req.query("path") ?? "/";
-    let result: { status: number; html?: string };
-    try {
-      result = await options.themes.previewNpm(
-        me(),
-        at.package,
-        at.version,
-        path.startsWith("/") ? path : "/",
-      );
-    } catch (err) {
-      return fail(c, err);
-    }
-    const body = (result.html ?? "").replaceAll(
-      'href="/_theme/styles.css"',
-      `href="/admin/theme/npm/styles.css?${new URLSearchParams(at).toString().replaceAll("&", "&amp;")}"`,
+    const result = await options.themes.previewNpm(me(), at.package, at.version, pathOf(c));
+    return showPreview(
+      c,
+      result,
+      "styles",
+      `/admin/theme/npm/styles.css?${new URLSearchParams(at).toString().replaceAll("&", "&amp;")}`,
     );
-    return c.html(body, result.status as 200, {
-      "Content-Security-Policy": previewCsp,
-      "Cache-Control": "no-store",
-      "X-Content-Type-Options": "nosniff",
-    });
   });
 
   app.get("/admin/theme/npm/styles.css", (c) => {
-    if (!options.themes?.npmCss) return c.notFound();
-    try {
-      const css = options.themes.npmCss(
-        me(),
-        c.req.query("package") ?? "",
-        c.req.query("version") ?? "",
-      );
-      return c.body(css, 200, {
-        "Content-Type": "text/css; charset=utf-8",
-        "Cache-Control": "no-store",
-      });
-    } catch {
-      return c.notFound();
-    }
+    return showStyles(c, () =>
+      options.themes?.npmCss?.(me(), c.req.query("package") ?? "", c.req.query("version") ?? ""),
+    );
   });
 
   app.get("/admin/theme/fonts/:from/:name", (c) => {
@@ -416,53 +404,27 @@ export function themeRoutes(app: Hono, admin: Admin): void {
 
   app.post("/admin/theme/gallery/:id", async (c) => {
     if (!options.themes?.switchTo) return c.notFound();
-    try {
-      await options.themes.switchTo(me(), c.req.param("id"));
-    } catch (err) {
-      return fail(c, err);
-    }
+    await options.themes.switchTo(me(), c.req.param("id"));
     return c.redirect("/admin/theme?done=theme");
   });
 
   app.get("/admin/theme/gallery/:id/preview", async (c) => {
     if (!options.themes?.previewEntry) return c.notFound();
     const id = c.req.param("id");
-    const path = c.req.query("path") ?? "/";
-    let result: { status: number; html?: string };
-    try {
-      result = await options.themes.previewEntry(me(), id, path.startsWith("/") ? path : "/");
-    } catch (err) {
-      return fail(c, err);
-    }
-    const body = (result.html ?? "").replaceAll(
-      'href="/_theme/styles.css"',
-      `href="/admin/theme/gallery/${encodeURIComponent(id)}/styles.css"`,
+    const result = await options.themes.previewEntry(me(), id, pathOf(c));
+    return showPreview(
+      c,
+      result,
+      "styles",
+      `/admin/theme/gallery/${encodeURIComponent(id)}/styles.css`,
     );
-    return c.html(body, result.status as 200, {
-      "Content-Security-Policy": previewCsp,
-      "Cache-Control": "no-store",
-      "X-Content-Type-Options": "nosniff",
-    });
   });
 
   app.get("/admin/theme/gallery/:id/styles.css", (c) => {
-    if (!options.themes?.entryCss) return c.notFound();
-    try {
-      return c.body(options.themes.entryCss(me(), c.req.param("id")), 200, {
-        "Content-Type": "text/css; charset=utf-8",
-        "Cache-Control": "no-store",
-      });
-    } catch {
-      return c.notFound();
-    }
+    return showStyles(c, () => options.themes?.entryCss?.(me(), c.req.param("id")));
   });
   app.get("/admin/theme/update", (c) => {
-    let u: ReturnType<NonNullable<ThemePreviews["update"]>>;
-    try {
-      u = options.themes?.update?.(me()) ?? null;
-    } catch (err) {
-      return fail(c, err);
-    }
+    const u = options.themes?.update?.(me()) ?? null;
     if (!u) return c.redirect("/admin/theme");
     const { name, from, to, releases, changed, clashes } = u;
     const stuck = clashes.length > 0;
@@ -531,89 +493,45 @@ export function themeRoutes(app: Hono, admin: Admin): void {
   app.post("/admin/theme/update", async (c) => {
     if (!options.themes?.applyUpdate) return c.notFound();
     const body = await c.req.parseBody();
-    try {
-      await options.themes.applyUpdate(
-        me(),
-        body.plain === "1",
-        typeof body.version === "string" ? body.version : undefined,
-      );
-    } catch (err) {
-      return fail(c, err);
-    }
+    await options.themes.applyUpdate(
+      me(),
+      body.plain === "1",
+      typeof body.version === "string" ? body.version : undefined,
+    );
     return c.redirect("/admin/theme?done=theme-updated");
   });
 
   app.get("/admin/theme/update/preview", async (c) => {
     if (!options.themes?.previewUpdate) return c.notFound();
     const plain = c.req.query("plain") === "1";
-    const path = c.req.query("path") ?? "/";
-    let result: { status: number; html?: string };
-    try {
-      result = await options.themes.previewUpdate(me(), plain, path.startsWith("/") ? path : "/");
-    } catch (err) {
-      return fail(c, err);
-    }
-    const body = (result.html ?? "").replaceAll(
-      'href="/_theme/styles.css"',
-      `href="/admin/theme/update/styles.css${plain ? "?plain=1" : ""}"`,
+    const result = await options.themes.previewUpdate(me(), plain, pathOf(c));
+    return showPreview(
+      c,
+      result,
+      "styles",
+      `/admin/theme/update/styles.css${plain ? "?plain=1" : ""}`,
     );
-    return c.html(body, result.status as 200, {
-      "Content-Security-Policy": previewCsp,
-      "Cache-Control": "no-store",
-      "X-Content-Type-Options": "nosniff",
-    });
   });
 
   app.get("/admin/theme/update/styles.css", (c) => {
-    if (!options.themes?.updateCss) return c.notFound();
-    try {
-      return c.body(options.themes.updateCss(me(), c.req.query("plain") === "1"), 200, {
-        "Content-Type": "text/css; charset=utf-8",
-        "Cache-Control": "no-store",
-      });
-    } catch {
-      return c.notFound();
-    }
+    return showStyles(c, () => options.themes?.updateCss?.(me(), c.req.query("plain") === "1"));
   });
 
   app.post("/admin/theme/original", (c) => {
-    try {
-      broker.useTheme(me(), null);
-    } catch (err) {
-      return fail(c, err);
-    }
+    broker.useTheme(me(), null);
     return c.redirect("/admin/theme?done=theme");
   });
 
   app.post("/admin/theme/:id", (c) => {
-    try {
-      broker.useTheme(me(), c.req.param("id"));
-    } catch (err) {
-      return fail(c, err);
-    }
+    broker.useTheme(me(), c.req.param("id"));
     return c.redirect("/admin/theme?done=theme");
   });
 
   app.get("/admin/theme/:id/preview", async (c) => {
     if (!options.themes) return c.notFound();
     const id = c.req.param("id");
-    const path = c.req.query("path") ?? "/";
-    let result: { status: number; html?: string };
-    try {
-      result = await options.themes.preview(me(), id, path.startsWith("/") ? path : "/");
-    } catch (err) {
-      return fail(c, err);
-    }
-    // Point the page at this version's styles instead of the live theme's.
-    const body = (result.html ?? "").replaceAll(
-      'href="/_theme/styles.css"',
-      `href="/admin/theme/${encodeURIComponent(id)}/styles.css"`,
-    );
-    return c.html(body, result.status as 200, {
-      "Content-Security-Policy": previewCsp,
-      "Cache-Control": "no-store",
-      "X-Content-Type-Options": "nosniff",
-    });
+    const result = await options.themes.preview(me(), id, pathOf(c));
+    return showPreview(c, result, "styles", `/admin/theme/${encodeURIComponent(id)}/styles.css`);
   });
   app.get("/admin/design/preview", async (c) => {
     if (!options.site) return c.notFound();
@@ -622,17 +540,14 @@ export function themeRoutes(app: Hono, admin: Admin): void {
     const result = options.site.renderWithDesign
       ? await options.site.renderWithDesign(path, { options: themeOptionsFrom(q) })
       : await options.site.render(path);
-    const body = (result.html ?? "").replaceAll(
-      'href="/_theme/tokens.css"',
-      `href="/admin/design/tokens.css?${optionQuery(q).toString().replaceAll("&", "&amp;")}"`,
+    // The address carries the form, so it must not be passed on to images the page loads.
+    c.header("Referrer-Policy", "no-referrer");
+    return showPreview(
+      c,
+      result,
+      "tokens",
+      `/admin/design/tokens.css?${optionQuery(q).toString().replaceAll("&", "&amp;")}`,
     );
-    return c.html(body, result.status as 200, {
-      "Content-Security-Policy": previewCsp,
-      "Cache-Control": "no-store",
-      "X-Content-Type-Options": "nosniff",
-      // The address carries the form, so it must not be passed on to images the page loads.
-      "Referrer-Policy": "no-referrer",
-    });
   });
   app.get("/admin/design/tokens.css", (c) =>
     c.body(designCss({ options: themeOptionsFrom(c.req.queries()) }, declaredOptions()), 200, {
@@ -642,14 +557,6 @@ export function themeRoutes(app: Hono, admin: Admin): void {
   );
 
   app.get("/admin/theme/:id/styles.css", (c) => {
-    if (!options.themes) return c.notFound();
-    try {
-      return c.body(options.themes.css(me(), c.req.param("id")), 200, {
-        "Content-Type": "text/css; charset=utf-8",
-        "Cache-Control": "no-store",
-      });
-    } catch {
-      return c.notFound();
-    }
+    return showStyles(c, () => options.themes?.css(me(), c.req.param("id")));
   });
 }

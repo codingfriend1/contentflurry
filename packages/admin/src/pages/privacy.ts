@@ -18,7 +18,7 @@ import type { Admin } from "../tools.ts";
 
 /** What this site keeps about people, and a notice that says so. */
 export function privacyRoutes(app: Hono, admin: Admin): void {
-  const { broker, me, pluginLabel, fail, options, page, button } = admin;
+  const { broker, me, pluginLabel, options, page, button } = admin;
 
   // The same entries as a spreadsheet, for keeping or for investigating a problem elsewhere.
   // Needs a page type with a rich text body, which a site can leave out of its config.
@@ -27,38 +27,34 @@ export function privacyRoutes(app: Hono, admin: Admin): void {
 
   app.post("/admin/privacy/notice", (c) => {
     if (!canStartNotice()) return c.notFound();
-    try {
-      const site = broker.query(me(), "site", { limit: 1 })[0]?.data;
-      const draft = broker.createDraft(
-        me(),
-        "page",
-        {
-          title: "Privacy",
-          body: markdownToDoc(
-            privacyNotice({
-              name: String(site?.title ?? ""),
-              activityDays: broker.keepActivityDays,
-              sessionDays,
-              memberSessionDays: broker.members.settings() ? memberSessionDays : null,
-              comments: broker.comments.settings() !== null,
-              plugins: can(me(), "principals:manage")
-                ? broker
-                    .plugins(me())
-                    .filter((p) => p.status === "active")
-                    .map(({ name }) => ({
-                      name,
-                      hosts: contacts().find((x) => x.plugin === pluginLabel(name))?.hosts ?? [],
-                    }))
-                : [],
-            }),
-          ),
-        },
-        { message: "Started from the privacy notice" },
-      );
-      return c.redirect(`/admin/edit/${draft.id}`, 303);
-    } catch (err) {
-      return fail(c, err);
-    }
+    const site = broker.query(me(), "site", { limit: 1 })[0]?.data;
+    const draft = broker.createDraft(
+      me(),
+      "page",
+      {
+        title: "Privacy",
+        body: markdownToDoc(
+          privacyNotice({
+            name: String(site?.title ?? ""),
+            activityDays: broker.keepActivityDays,
+            sessionDays,
+            memberSessionDays: broker.members.settings() ? memberSessionDays : null,
+            comments: broker.comments.settings() !== null,
+            plugins: can(me(), "principals:manage")
+              ? broker
+                  .plugins(me())
+                  .filter((p) => p.status === "active")
+                  .map(({ name }) => ({
+                    name,
+                    hosts: contacts().find((x) => x.plugin === pluginLabel(name))?.hosts ?? [],
+                  }))
+              : [],
+          }),
+        ),
+      },
+      { message: "Started from the privacy notice" },
+    );
+    return c.redirect(`/admin/edit/${draft.id}`, 303);
   });
 
   /** Plugins that are on and the addresses they can contact, for the privacy page. */

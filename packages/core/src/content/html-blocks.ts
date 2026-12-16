@@ -6,7 +6,7 @@ import { parseDocument } from "htmlparser2";
 // is copied through. It's parsed, and a new piece of HTML is written with only the elements and
 // attributes listed here, so anything not listed, or invented later, is left out.
 
-export interface HtmlRewrite {
+interface HtmlRewrite {
   /** A link's new address, e.g. an old-site address moved to its new path. */
   link?(href: string): string;
   /** An image's new address, or null to leave the image out. */

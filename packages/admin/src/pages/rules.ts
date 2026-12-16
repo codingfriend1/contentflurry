@@ -76,11 +76,7 @@ export function ruleRoutes(app: Hono, admin: Admin): void {
     );
   };
   app.get("/admin/addresses", (c) => {
-    try {
-      return addressesPage(c);
-    } catch (err) {
-      return fail(c, err);
-    }
+    return addressesPage(c);
   });
   app.post("/admin/addresses", (c) => {
     const body = formData(c);
@@ -95,8 +91,7 @@ export function ruleRoutes(app: Hono, admin: Admin): void {
       const { moved } = broker.setAddresses(me(), wanted);
       return c.redirect(`/admin/addresses?moved=${moved}`, 303);
     } catch (err) {
-      if (isContentFlurryError(err) && err.code.startsWith("CF-RED"))
-        return addressesPage(c, body, err);
+      if (isContentFlurryError(err, "CF-RED")) return addressesPage(c, body, err);
       return fail(c, err);
     }
   });
@@ -262,64 +257,44 @@ export function ruleRoutes(app: Hono, admin: Admin): void {
     );
   };
   app.get("/admin/rules/own", (c) => {
-    try {
-      const id = c.req.query("id");
-      const saved = broker.ownRules(me()).find((r) => r.id === id);
-      const type = saved?.type ?? c.req.query("type") ?? "";
-      if ((id && !saved) || !ruleTypes().some(([t]) => t === type)) return c.notFound();
-      return ownRulePage(c, saved ?? { type, when: [], must: [] }, saved?.id);
-    } catch (err) {
-      return fail(c, err);
-    }
+    const id = c.req.query("id");
+    const saved = broker.ownRules(me()).find((r) => r.id === id);
+    const type = saved?.type ?? c.req.query("type") ?? "";
+    if ((id && !saved) || !ruleTypes().some(([t]) => t === type)) return c.notFound();
+    return ownRulePage(c, saved ?? { type, when: [], must: [] }, saved?.id);
   });
   app.post("/admin/rules/own/preview", (c) => {
-    try {
-      broker.ownRules(me());
-      const rule = ownRuleFrom(formData(c));
-      return c.html(html`<div data-access-preview><p>${sayOwnRule(rule)}</p></div>`, 200, {
-        "Cache-Control": "no-store",
-      });
-    } catch (err) {
-      return fail(c, err);
-    }
+    broker.ownRules(me());
+    const rule = ownRuleFrom(formData(c));
+    return c.html(html`<div data-access-preview><p>${sayOwnRule(rule)}</p></div>`, 200, {
+      "Cache-Control": "no-store",
+    });
   });
   app.post("/admin/rules/own", (c) => {
     const body = formData(c);
     const id = typeof body.id === "string" ? body.id : undefined;
+    const rule = ownRuleFrom(body);
     try {
-      const rule = ownRuleFrom(body);
-      try {
-        broker.saveOwnRule(me(), rule, id);
-      } catch (err) {
-        // Stay on the page, with everything as it was chosen.
-        if (isContentFlurryError(err) && err.code === "CF-DOC013" && broker.types[rule.type])
-          return ownRulePage(c, rule, id, `${err.message} ${err.fix}`);
-        throw err;
-      }
-      return c.redirect("/admin/rules?done=1", 303);
+      broker.saveOwnRule(me(), rule, id);
     } catch (err) {
-      return fail(c, err);
+      // Stay on the page, with everything as it was chosen.
+      if (isContentFlurryError(err, "CF-DOC013") && broker.types[rule.type])
+        return ownRulePage(c, rule, id, `${err.message} ${err.fix}`);
+      throw err;
     }
+    return c.redirect("/admin/rules?done=1", 303);
   });
   app.post("/admin/rules/own/:id/:to{on|off|deleted}", (c) => {
-    try {
-      broker.setOwnRule(me(), c.req.param("id"), c.req.param("to") as "on" | "off" | "deleted");
-      return c.redirect("/admin/rules?done=1", 303);
-    } catch (err) {
-      return fail(c, err);
-    }
+    broker.setOwnRule(me(), c.req.param("id"), c.req.param("to") as "on" | "off" | "deleted");
+    return c.redirect("/admin/rules?done=1", 303);
   });
   app.post("/admin/rules", (c) => {
     const body = formData(c);
     const list = (v: unknown) => [v ?? []].flat().map(String);
-    try {
-      broker.setPublishRules(
-        me(),
-        Object.fromEntries(list(body._types).map((type) => [type, list(body[type])])),
-      );
-      return c.redirect("/admin/rules?done=1", 303);
-    } catch (err) {
-      return fail(c, err);
-    }
+    broker.setPublishRules(
+      me(),
+      Object.fromEntries(list(body._types).map((type) => [type, list(body[type])])),
+    );
+    return c.redirect("/admin/rules?done=1", 303);
   });
 }

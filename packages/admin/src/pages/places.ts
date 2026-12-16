@@ -6,18 +6,8 @@ import type { Admin } from "../tools.ts";
 
 /** Where plugins show on the site. */
 export function placeRoutes(app: Hono, admin: Admin): void {
-  const {
-    manages,
-    options,
-    themePlaces,
-    placed,
-    hidden,
-    broker,
-    me,
-    page,
-    designPreviewSrc,
-    fail,
-  } = admin;
+  const { manages, options, themePlaces, placed, hidden, broker, me, page, designPreviewSrc } =
+    admin;
 
   // Where plugins show (D-122): the theme says where the places are, the owner says what goes in each.
   app.get("/admin/places", (c) => {
@@ -99,16 +89,12 @@ export function placeRoutes(app: Hono, admin: Admin): void {
     if (!placed().some((x) => x.plugin === which.plugin && x.slot === which.slot))
       return c.notFound();
     const go = body.go === "up" || body.go === "down" ? body.go : null;
-    try {
-      options.plugins.movePiece(
-        me(),
-        which,
-        go ?? { place: String(body.place ?? "") || null },
-        themePlaces(),
-      );
-    } catch (err) {
-      return fail(c, err);
-    }
+    options.plugins.movePiece(
+      me(),
+      which,
+      go ?? { place: String(body.place ?? "") || null },
+      themePlaces(),
+    );
     return c.redirect(
       `/admin/places?moved=${encodeURIComponent(`${which.plugin}/${which.slot}`)}`,
       303,

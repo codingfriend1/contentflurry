@@ -184,9 +184,9 @@ export function adminFrame(admin: Session & Areas) {
       409,
     );
   };
-  const fail = (c: Context, err: unknown) => {
+  const fail = (c: Context, err: unknown, { hold = false } = {}) => {
     if (!isContentFlurryError(err)) throw err;
-    if (err.code === "CF-AUTH008") return confirmFirst(c, err);
+    if (err.code === "CF-AUTH008") return confirmFirst(c, err, { hold });
     if (err instanceof PublishStopped) return stopped(c, err);
     const p = toProblem(err);
     return page(

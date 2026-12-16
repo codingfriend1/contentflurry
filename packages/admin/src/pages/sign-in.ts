@@ -12,7 +12,6 @@ import { shortDate, siteZone } from "../dates.ts";
 import { deviceOf as device } from "../device.ts";
 import { heldMinutes } from "../frame.ts";
 import { loginPurpose, ownerPrincipal, sessionCookie } from "../login-link.ts";
-import { handleCookie } from "../passkey-tools.ts";
 import { roleHelp } from "../role-words.ts";
 import { from, json, problem, sameSite } from "../session.ts";
 import type { Admin } from "../tools.ts";
@@ -27,7 +26,9 @@ const stoppedHelp = "Your access is paused or has ended. Ask the site owner or a
 export function signInRoutes(app: Hono, admin: Admin): void {
   const {
     passkeys,
-    noteLimited,
+    tooMany,
+    askBrowser,
+    browserAnswer,
     rp,
     cookieOpts,
     broker,
@@ -44,39 +45,18 @@ export function signInRoutes(app: Hono, admin: Admin): void {
   app.post("/admin/passkey/signin/options", async (c) => {
     if (!sameSite(c))
       return problem(c, problemFor(403, "This form must be sent from the site itself."));
-    if (passkeys.limited(from(c))) {
-      noteLimited(c, "passkey sign-in");
-      return problem(c, problemFor(429, "Too many tries. Please wait ten minutes."));
-    }
-    const { options, handle } = await passkeys.assertionOptions(rp(c), "signin");
-    setCookie(c, handleCookie, handle, {
-      httpOnly: true,
-      secure: cookieOpts.secure,
-      sameSite: "Strict",
-      path: "/admin/passkey",
-      maxAge: 300,
-    });
-    return json(c, { options, handle: "" });
+    const refused = tooMany(c);
+    if (refused) return refused;
+    return askBrowser(c, await passkeys.assertionOptions(rp(c), "signin"));
   });
   app.post("/admin/passkey/signin", async (c) => {
     if (!sameSite(c))
       return problem(c, problemFor(403, "This form must be sent from the site itself."));
-    if (passkeys.limited(from(c))) {
-      noteLimited(c, "passkey sign-in");
-      return problem(c, problemFor(429, "Too many tries. Please wait ten minutes."));
-    }
+    const refused = tooMany(c);
+    if (refused) return refused;
     const body = await c.req.parseBody();
-    let response: unknown;
-    try {
-      response = JSON.parse(String(body.credential ?? ""));
-    } catch {}
-    const ok = await passkeys.verifyAssertion(
-      rp(c),
-      getCookie(c, handleCookie) ?? "",
-      "signin",
-      response as never,
-    );
-    deleteCookie(c, handleCookie, { path: "/admin/passkey" });
+    const { handle, response } = browserAnswer(c, body.credential);
+    const ok = await passkeys.verifyAssertion(rp(c), handle, "signin", response);
     if (!ok) {
       passkeys.failed(from(c), "A passkey sign-in didn't match a passkey on this site");
       return json(
@@ -89,7 +69,7 @@ export function signInRoutes(app: Hono, admin: Admin): void {
     try {
       session = broker.signInWithPasskey(ok.credentialId, ok.counter, device(c), from(c));
     } catch (err) {
-      if (!isContentFlurryError(err) || err.code !== "CF-AUTH012") throw err;
+      if (!isContentFlurryError(err, "CF-AUTH012")) throw err;
       broker.recordFailedSignIn(
         "Someone whose access is paused or has ended tried to sign in",
         from(c),
@@ -175,7 +155,7 @@ export function signInRoutes(app: Hono, admin: Admin): void {
       setCookie(c, sessionCookie, session, cookieOpts);
       return c.redirect("/admin/account?welcome=1", 303);
     } catch (err) {
-      if (isContentFlurryError(err) && err.code === "CF-AUTH012") {
+      if (isContentFlurryError(err, "CF-AUTH012")) {
         broker.recordFailedSignIn(
           "Someone whose access is paused or has ended tried to sign in",
           from(c),

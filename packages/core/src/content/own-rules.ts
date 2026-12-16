@@ -40,7 +40,7 @@ export interface SavedRule extends OwnRule {
   broken: string | null;
 }
 
-export const maxConditions = 10;
+const maxConditions = 10;
 
 const one = z.union([z.string().max(500), z.number(), z.boolean()]);
 /** The shape of a condition from a plugin or an agent. Whether it fits the field is checked later. */
@@ -253,7 +253,7 @@ export function looksLike(pattern: string, text: string): boolean {
 }
 
 /** What a rule needs to know about the rest of the site. */
-export interface RuleWorld {
+interface RuleWorld {
   types: Types;
   /** The names of chosen items, such as a category. One that can't be named is said not to be live. */
   nameOf: NameOf;

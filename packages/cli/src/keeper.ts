@@ -33,7 +33,7 @@ export interface OpenSite {
   close(): void;
 }
 
-export type OpenOptions = Pick<SiteOptions, "showErrors" | "onPluginChange" | "updater" | "askNpm">;
+type OpenOptions = Pick<SiteOptions, "showErrors" | "onPluginChange" | "updater" | "askNpm">;
 
 const openedBy = (site: Site): OpenSite => ({
   fetch: (request, env) => site.app.fetch(request, env as object),

@@ -35,7 +35,7 @@ export function commentRoutes(app: Hono, admin: Admin): void {
 
   /** Something typed wrong: say why above the form, with what was typed still there. */
   const problem = (err: unknown): Html => {
-    if (!isContentFlurryError(err) || err.code !== "CF-COM001") throw err;
+    if (!isContentFlurryError(err, "CF-COM001")) throw err;
     const said = (err as ContentFlurryError).message.replace(/^That can't be done: /, "");
     return html`<p class="warning" role="alert">${said[0]?.toUpperCase()}${said.slice(1)}</p>`;
   };
@@ -117,12 +117,8 @@ export function commentRoutes(app: Hono, admin: Admin): void {
     }
   });
   app.post("/admin/comments/off", (c) => {
-    try {
-      comments.turnOff(me());
-      return c.redirect("/admin/comments?done=comments-off", 303);
-    } catch (err) {
-      return fail(c, err);
-    }
+    comments.turnOff(me());
+    return c.redirect("/admin/comments?done=comments-off", 303);
   });
 
   // ---------- the comments ----------
@@ -217,11 +213,7 @@ export function commentRoutes(app: Hono, admin: Admin): void {
   });
 
   app.get("/admin/comments", (c) => {
-    try {
-      return listPage(c, viewOf(c.req.query()));
-    } catch (err) {
-      return fail(c, err);
-    }
+    return listPage(c, viewOf(c.req.query()));
   });
 
   // The page in the editor: whether it takes comments.
@@ -229,15 +221,8 @@ export function commentRoutes(app: Hono, admin: Admin): void {
     const id = c.req.param("id");
     const close = c.req.param("what") === "close";
     if (!close && c.req.param("what") !== "open") return c.notFound();
-    try {
-      comments.setClosed(me(), id, close);
-      return c.redirect(
-        `/admin/edit/${id}?done=${close ? "comments-closed" : "comments-open"}`,
-        303,
-      );
-    } catch (err) {
-      return fail(c, err);
-    }
+    comments.setClosed(me(), id, close);
+    return c.redirect(`/admin/edit/${id}?done=${close ? "comments-closed" : "comments-open"}`, 303);
   });
 
   app.post("/admin/comments/:id/:action", (c) => {
@@ -252,31 +237,27 @@ export function commentRoutes(app: Hono, admin: Admin): void {
       });
       return c.redirect(`/admin/comments?${params}`, 303);
     };
-    try {
-      switch (c.req.param("action")) {
-        case "approve":
-          comments.approve(me(), id);
-          return done("comment-approved");
-        case "remove":
-          comments.remove(me(), id);
-          return done("comment-removed");
-        case "restore":
-          comments.restore(me(), id);
-          return done("comment-restored");
-        case "reply": {
-          const typed = { text: String(body.text ?? "") };
-          try {
-            comments.reply(me(), id, typed);
-            return done("comment-replied");
-          } catch (err) {
-            return listPage(c, view, { id, ...typed, error: problem(err) });
-          }
+    switch (c.req.param("action")) {
+      case "approve":
+        comments.approve(me(), id);
+        return done("comment-approved");
+      case "remove":
+        comments.remove(me(), id);
+        return done("comment-removed");
+      case "restore":
+        comments.restore(me(), id);
+        return done("comment-restored");
+      case "reply": {
+        const typed = { text: String(body.text ?? "") };
+        try {
+          comments.reply(me(), id, typed);
+          return done("comment-replied");
+        } catch (err) {
+          return listPage(c, view, { id, ...typed, error: problem(err) });
         }
-        default:
-          return c.notFound();
       }
-    } catch (err) {
-      return fail(c, err);
+      default:
+        return c.notFound();
     }
   });
 }

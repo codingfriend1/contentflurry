@@ -3,7 +3,7 @@ import type { PluginHost } from "@contentflurry/plugins";
 import type { Context, Hono } from "hono";
 import { html } from "hono/html";
 import { localTime, when } from "../dates.ts";
-import type { NpmOffer, PluginShelf } from "../options.ts";
+import type { PluginShelf } from "../options.ts";
 import { andList } from "../role-words.ts";
 import { formData } from "../session.ts";
 import { npmLink, sentOptions, whoMadeIt } from "../site-words.ts";
@@ -53,12 +53,7 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
       : "";
 
   app.get("/admin/plugins/versions/:id", (c) => {
-    let version: ReturnType<typeof broker.pluginVersion>;
-    try {
-      version = broker.pluginVersion(me(), c.req.param("id"));
-    } catch (err) {
-      return fail(c, err);
-    }
+    const version = broker.pluginVersion(me(), c.req.param("id"));
     return page(
       c,
       `Plugin ${version.name}`,
@@ -70,15 +65,7 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
 
   app.post("/admin/plugins/:name/use", async (c) => {
     const choice = String(formData(c).version ?? "");
-    try {
-      await broker.usePluginVersion(
-        me(),
-        c.req.param("name"),
-        choice === "original" ? null : choice,
-      );
-    } catch (err) {
-      return fail(c, err);
-    }
+    await broker.usePluginVersion(me(), c.req.param("name"), choice === "original" ? null : choice);
     return c.redirect("/admin/plugins");
   });
 
@@ -99,14 +86,8 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
     const shelf = options.pluginShelf;
     const list = options.plugins?.list() ?? [];
     const errors = options.pluginErrors?.() ?? [];
-    let versions: ReturnType<typeof broker.pluginVersions>;
-    let offers: Awaited<ReturnType<PluginShelf["offers"]>>;
-    try {
-      versions = broker.pluginVersions(me());
-      offers = (await shelf?.offers(me())) ?? [];
-    } catch (err) {
-      return fail(c, err);
-    }
+    const versions = broker.pluginVersions(me());
+    const offers = (await shelf?.offers(me())) ?? [];
     const installed = new Set(list.map((p) => p.plugin.info.name));
     // A built-in plugin that was removed is offered again below instead.
     const newPlugins = [...new Set(versions.map((v) => v.name))].filter(
@@ -248,7 +229,7 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
       const name = await shelf.look(me(), typed);
       return c.redirect(`/admin/plugins/npm/look?package=${encodeURIComponent(name)}`, 303);
     } catch (err) {
-      if (!isContentFlurryError(err) || !err.code.startsWith("CF-PLG")) return fail(c, err);
+      if (!isContentFlurryError(err, "CF-PLG")) return fail(c, err);
       return page(
         c,
         "Add a plugin from npm",
@@ -261,12 +242,7 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
   });
 
   app.get("/admin/plugins/npm/look", async (c) => {
-    let offer: NpmOffer | null;
-    try {
-      offer = (await options.pluginShelf?.npmOffer(me(), c.req.query("package") ?? "")) ?? null;
-    } catch (err) {
-      return fail(c, err);
-    }
+    const offer = (await options.pluginShelf?.npmOffer(me(), c.req.query("package") ?? "")) ?? null;
     if (!offer) return c.redirect("/admin/plugins");
     const keeps = offer.types.map((t) => t.replaceAll("_", " "));
     return page(
@@ -295,39 +271,28 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
     const shelf = options.pluginShelf;
     if (!shelf?.offersNpm) return c.notFound();
     const body = formData(c);
-    try {
-      const name = await shelf.addFromNpm(
-        me(),
-        String(body.package ?? ""),
-        String(body.version ?? ""),
-        shown(c),
-      );
-      return c.redirect(`/admin/plugins?done=added&plugin=${encodeURIComponent(name)}`, 303);
-    } catch (err) {
-      return fail(c, err);
-    }
+    const name = await shelf.addFromNpm(
+      me(),
+      String(body.package ?? ""),
+      String(body.version ?? ""),
+      shown(c),
+    );
+    return c.redirect(`/admin/plugins?done=added&plugin=${encodeURIComponent(name)}`, 303);
   });
 
   app.post("/admin/plugins/npm/check", async (c) => {
     const shelf = options.pluginShelf;
     if (!shelf?.offersNpm) return c.notFound();
     const name = String(formData(c).plugin ?? "");
-    try {
-      await shelf.checkNpm(me(), name);
-    } catch (err) {
-      return fail(c, err);
-    }
+    await shelf.checkNpm(me(), name);
     return c.redirect(`/admin/plugins?done=checked&plugin=${encodeURIComponent(name)}`, 303);
   });
 
   // What a plugin does and may do, before anything happens.
   app.get("/admin/plugins/add/:name", async (c) => {
-    let offer: Awaited<ReturnType<PluginShelf["offers"]>>[number] | undefined;
-    try {
-      offer = (await options.pluginShelf?.offers(me()))?.find((o) => o.id === c.req.param("name"));
-    } catch (err) {
-      return fail(c, err);
-    }
+    const offer = (await options.pluginShelf?.offers(me()))?.find(
+      (o) => o.id === c.req.param("name"),
+    );
     if (!offer) return c.redirect("/admin/plugins");
     const keeps = offer.types.map((t) => plural(t).toLowerCase());
     return page(
@@ -350,11 +315,7 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
   app.post("/admin/plugins/add/:name", async (c) => {
     const name = c.req.param("name");
     if (!options.pluginShelf) return c.notFound();
-    try {
-      await options.pluginShelf.add(me(), name, shown(c));
-    } catch (err) {
-      return fail(c, err);
-    }
+    await options.pluginShelf.add(me(), name, shown(c));
     return c.redirect(`/admin/plugins?done=added&plugin=${encodeURIComponent(name)}`, 303);
   });
 
@@ -363,13 +324,9 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
     const shelf = options.pluginShelf;
     let u: ReturnType<PluginShelf["update"]>;
     let asks: { permission: string; asks: string }[];
-    try {
-      u = shelf?.update(me(), name) ?? null;
-      if (!shelf || !u) return c.redirect("/admin/plugins");
-      asks = await shelf.newPermissions(me(), name, u.clash);
-    } catch (err) {
-      return fail(c, err);
-    }
+    u = shelf?.update(me(), name) ?? null;
+    if (!shelf || !u) return c.redirect("/admin/plugins");
+    asks = await shelf.newPermissions(me(), name, u.clash);
     const form = (text: string, kind: string, plain: boolean, ask = "") =>
       html`<form method="post" action="/admin/plugins/update/${name}" class="inline" ${ask ? html`data-confirm="${ask}" data-confirm-action="${text}"` : ""}>${hidden(c)}${permissionFields(asks.map((a) => a.permission))}<input type="hidden" name="version" value="${u.to ?? ""}" />${plain ? html`<input type="hidden" name="plain" value="1" />` : ""}<button class="${kind}">${text}</button></form>`;
     const without = form(
@@ -413,22 +370,14 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
     if (!options.pluginShelf) return c.notFound();
     const body = formData(c);
     const version = typeof body.version === "string" ? body.version : undefined;
-    try {
-      await options.pluginShelf.applyUpdate(me(), name, body.plain === "1", shown(c), version);
-    } catch (err) {
-      return fail(c, err);
-    }
+    await options.pluginShelf.applyUpdate(me(), name, body.plain === "1", shown(c), version);
     return c.redirect(`/admin/plugins?done=updated&plugin=${encodeURIComponent(name)}`, 303);
   });
 
   app.post("/admin/plugins/:name/remove", async (c) => {
     const name = c.req.param("name");
     if (!options.pluginShelf) return c.notFound();
-    try {
-      await options.pluginShelf.remove(me(), name);
-    } catch (err) {
-      return fail(c, err);
-    }
+    await options.pluginShelf.remove(me(), name);
     return c.redirect(`/admin/plugins?done=removed&plugin=${encodeURIComponent(name)}`, 303);
   });
 
@@ -516,25 +465,17 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
   app.get("/admin/plugins/:name/settings", (c) => {
     const name = c.req.param("name");
     if (!hasSettings(name) && !hasServices(name)) return c.notFound();
-    try {
-      return pluginSettingsPage(c, name);
-    } catch (err) {
-      return fail(c, err);
-    }
+    return pluginSettingsPage(c, name);
   });
   app.post("/admin/plugins/:name/settings", (c) => {
     const name = c.req.param("name");
     if (!options.plugins || !hasSettings(name)) return c.notFound();
     const body = formData(c);
     const reset = body.reset === "1";
-    try {
-      const declared = options.plugins.status(name).plugin.info.settings;
-      const sent = reset ? {} : sentOptions(declared, body);
-      const problems = options.plugins.saveSettings(me(), name, sent);
-      if (problems.length) return pluginSettingsPage(c, name, { sent, problems });
-    } catch (err) {
-      return fail(c, err);
-    }
+    const declared = options.plugins.status(name).plugin.info.settings;
+    const sent = reset ? {} : sentOptions(declared, body);
+    const problems = options.plugins.saveSettings(me(), name, sent);
+    if (problems.length) return pluginSettingsPage(c, name, { sent, problems });
     return c.redirect(
       `/admin/plugins/${name}/settings?done=${reset ? "original" : "settings"}`,
       303,
@@ -545,25 +486,17 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
     const { name, service } = c.req.param();
     if (!options.plugins || !hasServices(name)) return c.notFound();
     const body = formData(c);
-    try {
-      const [text] = options.plugins.saveService(me(), name, service, {
-        host: String(body.host ?? ""),
-        key: String(body.key ?? ""),
-      });
-      if (text) return pluginSettingsPage(c, name, { service: { service, text } });
-    } catch (err) {
-      return fail(c, err);
-    }
+    const [text] = options.plugins.saveService(me(), name, service, {
+      host: String(body.host ?? ""),
+      key: String(body.key ?? ""),
+    });
+    if (text) return pluginSettingsPage(c, name, { service: { service, text } });
     return c.redirect(`/admin/plugins/${name}/settings?done=service`, 303);
   });
 
   app.post("/admin/plugins/:name/problems", (c) => {
     const again = formData(c).action === "again";
-    try {
-      broker.settlePluginProblems(me(), c.req.param("name"), again);
-    } catch (err) {
-      return fail(c, err);
-    }
+    broker.settlePluginProblems(me(), c.req.param("name"), again);
     return c.redirect(`/admin/plugins?done=${again ? "tryingAgain" : "dismissed"}`, 303);
   });
 
@@ -572,13 +505,9 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
     if (!options.plugins?.has(name)) return c.notFound();
     const status = options.plugins.status(name);
     const action = String(formData(c).action ?? "");
-    try {
-      if (action === "approve")
-        broker.approvePlugin(me(), status.plugin.info.name, status.plugin.info.permissions);
-      else if (action === "off") broker.disablePlugin(me(), status.plugin.info.name);
-    } catch (err) {
-      return fail(c, err);
-    }
+    if (action === "approve")
+      broker.approvePlugin(me(), status.plugin.info.name, status.plugin.info.permissions);
+    else if (action === "off") broker.disablePlugin(me(), status.plugin.info.name);
     return c.redirect("/admin/plugins");
   });
 }

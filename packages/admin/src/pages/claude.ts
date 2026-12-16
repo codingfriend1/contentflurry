@@ -7,7 +7,7 @@ import type { Admin } from "../tools.ts";
 
 /** What Claude may do. */
 export function claudeRoutes(app: Hono, admin: Admin): void {
-  const { broker, options, me, page, hidden, roleName, roleHelpOf, fail } = admin;
+  const { broker, options, me, page, hidden, roleName, roleHelpOf } = admin;
 
   app.get("/admin/claude", (c) => {
     const agent = broker.principal({
@@ -79,32 +79,24 @@ export function claudeRoutes(app: Hono, admin: Admin): void {
   app.post("/admin/claude", (c) => {
     const body = formData(c);
     const allowed = listOf(body.allow);
-    try {
-      broker.setGrants(
-        me(),
-        options.agentId,
-        listOf(body.publish)
-          .filter((t) => broker.types[t])
-          .map((t) => `content:publish:${t}`),
-        body.reach
-          ? {
-              roles: body.reach === "roles" ? (listOf(body.role) as Role[]) : null,
-              off: agentSwitches.filter((s) => !allowed.includes(s)),
-            }
-          : undefined,
-      );
-    } catch (err) {
-      return fail(c, err);
-    }
+    broker.setGrants(
+      me(),
+      options.agentId,
+      listOf(body.publish)
+        .filter((t) => broker.types[t])
+        .map((t) => `content:publish:${t}`),
+      body.reach
+        ? {
+            roles: body.reach === "roles" ? (listOf(body.role) as Role[]) : null,
+            off: agentSwitches.filter((s) => !allowed.includes(s)),
+          }
+        : undefined,
+    );
     return c.redirect("/admin/claude");
   });
 
   app.post("/admin/claude/pause", (c) => {
-    try {
-      broker.pauseAgent(me(), options.agentId, formData(c).paused !== "no");
-    } catch (err) {
-      return fail(c, err);
-    }
+    broker.pauseAgent(me(), options.agentId, formData(c).paused !== "no");
     return c.redirect("/admin/claude");
   });
 }

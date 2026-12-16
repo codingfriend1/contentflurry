@@ -28,7 +28,7 @@ import type { Permission, Principal } from "./permissions.ts";
 
 /** How long a code works, and how many wrong tries it allows. */
 export const codeMinutes = 10;
-export const codeTries = 5;
+const codeTries = 5;
 /** Eight digits: with the limits on tries and on codes, guessing one isn't practical. */
 export const codeLength = 8;
 /** How recently a member must have proved who they are before changing how they sign in. */
@@ -143,13 +143,17 @@ export interface MemberExport {
 type Purpose = "signin" | "confirm" | "address";
 
 /** What the broker lends: its database, clock, permission checks and activity log. */
-export interface MemberHost {
+export interface BrokerHost {
   db: DatabaseSync;
   now(): string;
   tx(fn: () => void): void;
   require(p: Principal, permission: Permission, action: string): void;
   confirmed(p: Principal, action: string): void;
   audit(p: Principal, action: string, target: string, summary: string): void;
+}
+
+/** What members need from the broker besides. */
+export interface MemberHost extends BrokerHost {
   record(event: {
     action: string;
     summary: string;
@@ -172,7 +176,7 @@ const hashCode = (handle: string, code: string) =>
 const same = (a: string, b: string) =>
   a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 /** One address, one account: capital letters don't make a different mailbox. */
-export const cleanAddress = (text: string): string => text.trim().toLowerCase();
+const cleanAddress = (text: string): string => text.trim().toLowerCase();
 /** How members are named in the activity log. Never by their address, which the log would outlive. */
 export const memberPrefix = "member:";
 

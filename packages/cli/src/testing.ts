@@ -17,7 +17,7 @@ type Thrown = RegExp | Error | ((err: unknown) => boolean);
  * The checks tests need most, from Node.js's own `node:assert`. They're spelled out so that a code
  * editor knows them without Node.js's types, which a site doesn't install.
  */
-export interface Assert {
+interface Assert {
   ok(value: unknown, message?: string): asserts value;
   equal<T>(actual: unknown, expected: T, message?: string): asserts actual is T;
   notEqual(actual: unknown, expected: unknown, message?: string): void;

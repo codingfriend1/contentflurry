@@ -1,6 +1,6 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { basename, dirname, join, relative, sep } from "node:path";
+import { basename, dirname, join } from "node:path";
 import {
   type Broker,
   ContentFlurryError,
@@ -32,6 +32,7 @@ import {
   type FreshPart,
   freshAt,
   freshSeconds,
+  readSources,
   runInSandbox,
   runInSandboxNow,
   SandboxError,
@@ -305,23 +306,8 @@ export function isPluginSource(path: string): boolean {
   );
 }
 
-/** A plugin folder's source files, by relative path. */
-export function readPluginSources(dir: string): Record<string, string> {
-  const sources: Record<string, string> = {};
-  const walk = (d: string) => {
-    for (const entry of readdirSync(d, { withFileTypes: true })) {
-      const full = join(d, entry.name);
-      if (entry.isDirectory()) {
-        if (entry.name !== "node_modules") walk(full);
-        continue;
-      }
-      const rel = relative(dir, full).split(sep).join("/");
-      if (isPluginSource(rel)) sources[rel] = readFileSync(full, "utf8");
-    }
-  };
-  walk(dir);
-  return sources;
-}
+/** A plugin folder's source files. */
+export const readPluginSources = (dir: string) => readSources(dir, isPluginSource);
 
 /** Read, compile and describe a plugin folder. Runs the plugin once, in the sandbox, to read its manifest. */
 export async function loadPlugin(dir: string): Promise<LoadedPlugin> {
@@ -1053,7 +1039,7 @@ export class PluginHost {
         try {
           return this.toPluginDoc(this.broker.get(p, str(a.id)));
         } catch (err) {
-          if (isContentFlurryError(err) && err.code === "CF-DOC001") return null;
+          if (isContentFlurryError(err, "CF-DOC001")) return null;
           throw err;
         }
       case "bySlug": {

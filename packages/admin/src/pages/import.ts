@@ -152,25 +152,21 @@ export function importRoutes(app: Hono, admin: Admin): void {
     const p = me();
     const def = broker.types.site;
     if (!def) return c.notFound();
-    try {
-      const body = formData(c);
-      const all = readFields(def, body);
-      const data = Object.fromEntries(
-        ["title", "tagline", "timezone", "hideFromSearch"].map((n) => [n, all[n]]),
-      );
-      const now = broker.query(p, "site", { drafts: true, limit: 1 })[0];
-      const saved = now
-        ? broker.updateDraft(p, now.id, data, { baseVersionId: now.versionId })
-        : broker.createDraft(p, "site", data);
-      if (saved.draftVersionId) broker.publish(p, saved.id);
-      if (options.updates && body.updatesAsked === "1") {
-        broker.setUpdateCheck(p, body.updates === "1");
-        if (body.updates === "1") void options.updates.check();
-      }
-      return c.redirect("/admin/welcome?step=4", 303);
-    } catch (err) {
-      return fail(c, err);
+    const body = formData(c);
+    const all = readFields(def, body);
+    const data = Object.fromEntries(
+      ["title", "tagline", "timezone", "hideFromSearch"].map((n) => [n, all[n]]),
+    );
+    const now = broker.query(p, "site", { drafts: true, limit: 1 })[0];
+    const saved = now
+      ? broker.updateDraft(p, now.id, data, { baseVersionId: now.versionId })
+      : broker.createDraft(p, "site", data);
+    if (saved.draftVersionId) broker.publish(p, saved.id);
+    if (options.updates && body.updatesAsked === "1") {
+      broker.setUpdateCheck(p, body.updates === "1");
+      if (body.updates === "1") void options.updates.check();
     }
+    return c.redirect("/admin/welcome?step=4", 303);
   });
 
   app.post("/admin/import", async (c) => {
@@ -190,8 +186,7 @@ export function importRoutes(app: Hono, admin: Admin): void {
         comments: body.comments === "1",
       });
     } catch (err) {
-      if (welcome && isContentFlurryError(err) && err.code.startsWith("CF-IMP"))
-        return moveIn(c, url, err);
+      if (welcome && isContentFlurryError(err, "CF-IMP")) return moveIn(c, url, err);
       return fail(c, err);
     }
     const rows = (

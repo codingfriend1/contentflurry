@@ -13,7 +13,7 @@ import type { Admin } from "../tools.ts";
 
 /** Things worth fixing in what's already live. */
 export function fixRoutes(app: Hono, admin: Admin): void {
-  const { broker, workTypes, me, options, fail, pluginLabel, page } = admin;
+  const { broker, workTypes, me, options, pluginLabel, page } = admin;
 
   // The same checks as the Publish tab, over everything that's live.
   app.get("/admin/fixes", async (c) => {
@@ -24,27 +24,23 @@ export function fixRoutes(app: Hono, admin: Admin): void {
       String(doc.data[broker.types[doc.type]?.title ?? "title"] ?? doc.slug ?? "") || "Untitled";
     // shortcut: every live page is read each time, up to this many. Past it, keep results instead.
     const most = 2000;
-    try {
-      for (const [type, def] of workTypes()) {
-        if (!def.route) continue;
-        const access = broker.fieldAccess(me(), { type });
-        for (let after = ""; looked < most; ) {
-          const docs = broker.query(me(), type, { after, limit: 200 });
-          looked += docs.length;
-          for (const doc of docs) {
-            const checks = checkContent(broker, me(), doc, options.publicUrl, states).filter(
-              (k) => gettingInTheWay(k) && (!("field" in k) || covers(access.read, k.field)),
-            );
-            if (checks.length) found.push({ doc, checks });
-          }
-          after = docs.at(-1)?.id ?? "";
-          if (docs.length < 200) break;
-          // Let visitors' pages through in between.
-          await new Promise((next) => setImmediate(next));
+    for (const [type, def] of workTypes()) {
+      if (!def.route) continue;
+      const access = broker.fieldAccess(me(), { type });
+      for (let after = ""; looked < most; ) {
+        const docs = broker.query(me(), type, { after, limit: 200 });
+        looked += docs.length;
+        for (const doc of docs) {
+          const checks = checkContent(broker, me(), doc, options.publicUrl, states).filter(
+            (k) => gettingInTheWay(k) && (!("field" in k) || covers(access.read, k.field)),
+          );
+          if (checks.length) found.push({ doc, checks });
         }
+        after = docs.at(-1)?.id ?? "";
+        if (docs.length < 200) break;
+        // Let visitors' pages through in between.
+        await new Promise((next) => setImmediate(next));
       }
-    } catch (err) {
-      return fail(c, err);
     }
     const step = 50;
     const show = Math.min(Math.max(Number(c.req.query("show")) || step, step), most);

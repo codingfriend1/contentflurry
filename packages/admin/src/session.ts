@@ -27,6 +27,10 @@ export const problem = (c: Context, p: Problem) =>
     "Content-Type": "application/problem+json",
   });
 
+/** How many rows a list shows: a step more each time "Show more" is pressed. */
+export const shownOf = (c: Context, step: number, most = Number.POSITIVE_INFINITY) =>
+  Math.min(Math.max(Number.parseInt(c.req.query("shown") ?? "", 10) || step, step), most);
+
 export const formData = (c: Context) =>
   c.get("body" as never) as Record<string, string | string[] | File>;
 

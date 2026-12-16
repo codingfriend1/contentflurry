@@ -50,7 +50,7 @@ export interface NpmThemeOffer {
  * so switching back to it (or to any earlier version) is the rollback.
  */
 /** A theme the owner can switch to from the admin: the site's own, or one that ships with ContentFlurry. */
-export interface GalleryEntry {
+interface GalleryEntry {
   id: string;
   name: string;
   blurb: string;
@@ -58,7 +58,7 @@ export interface GalleryEntry {
 }
 
 /** A newer version of the theme in use, and whether the changes made to it here can come along. */
-export interface ThemeUpdate {
+interface ThemeUpdate {
   name: string;
   /** The version in use and the new one, when the theme says. */
   from: string | null;

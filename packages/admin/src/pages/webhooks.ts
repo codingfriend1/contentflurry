@@ -28,7 +28,7 @@ const eventName = (event: string) =>
 
 /** Outside tools: telling them when something happens here. */
 export function webhookRoutes(app: Hono, admin: Admin): void {
-  const { hidden, broker, me, who, page, secret, fail, options } = admin;
+  const { hidden, broker, me, who, page, secret, options } = admin;
 
   const hookForm = (c: Context, w?: Webhook) => {
     const chosen = w?.events ?? ["content.published"];
@@ -104,71 +104,55 @@ export function webhookRoutes(app: Hono, admin: Admin): void {
   };
 
   app.get("/admin/webhooks/new", (c) => {
-    try {
-      broker.webhooks(me());
-      return page(
-        c,
-        "Add a webhook",
-        html`<p class="crumb"><a href="/admin/keys">← Outside tools</a></p>
+    broker.webhooks(me());
+    return page(
+      c,
+      "Add a webhook",
+      html`<p class="crumb"><a href="/admin/keys">← Outside tools</a></p>
         <div class="page-head"><div><h1>Add a webhook</h1>
           <p class="lede">Your site sends a short message to the tool each time something you choose happens. <a href="https://contentflurry.com/guides/webhooks">Read the guide to webhooks</a></p></div></div>
         ${hookForm(c)}`,
-      );
-    } catch (err) {
-      return fail(c, err);
-    }
+    );
   });
 
   app.get("/admin/webhooks/:id", (c) => {
-    try {
-      return hookPage(c, c.req.param("id"));
-    } catch (err) {
-      return fail(c, err);
-    }
+    return hookPage(c, c.req.param("id"));
   });
 
   app.post("/admin/webhooks", (c) => {
     const body = formData(c);
     const id = body.id ? String(body.id) : undefined;
-    try {
-      const saved = broker.saveWebhook(me(), {
-        ...(id ? { id } : {}),
-        name: String(body.name ?? ""),
-        url: String(body.url ?? ""),
-        events: listOf(body.event),
-      });
-      if (id) return c.redirect(`/admin/webhooks/${saved}`);
-      c.header("Cache-Control", "no-store");
-      return hookPage(c, saved, true);
-    } catch (err) {
-      return fail(c, err);
-    }
+    const saved = broker.saveWebhook(me(), {
+      ...(id ? { id } : {}),
+      name: String(body.name ?? ""),
+      url: String(body.url ?? ""),
+      events: listOf(body.event),
+    });
+    if (id) return c.redirect(`/admin/webhooks/${saved}`);
+    c.header("Cache-Control", "no-store");
+    return hookPage(c, saved, true);
   });
 
   app.post("/admin/webhooks/:id/:action", async (c) => {
     const id = c.req.param("id");
     const body = formData(c);
-    try {
-      switch (c.req.param("action")) {
-        case "test":
-          broker.testWebhook(me(), id);
-          await options.sendWebhook?.(id);
-          break;
-        case "resend":
-          broker.resendDelivery(me(), id, String(body.message ?? ""));
-          await options.sendWebhook?.(id);
-          break;
-        case "pause":
-          broker.pauseWebhook(me(), id, body.paused !== "no");
-          break;
-        case "remove":
-          broker.removeWebhook(me(), id);
-          return c.redirect("/admin/keys");
-        default:
-          return c.notFound();
-      }
-    } catch (err) {
-      return fail(c, err);
+    switch (c.req.param("action")) {
+      case "test":
+        broker.testWebhook(me(), id);
+        await options.sendWebhook?.(id);
+        break;
+      case "resend":
+        broker.resendDelivery(me(), id, String(body.message ?? ""));
+        await options.sendWebhook?.(id);
+        break;
+      case "pause":
+        broker.pauseWebhook(me(), id, body.paused !== "no");
+        break;
+      case "remove":
+        broker.removeWebhook(me(), id);
+        return c.redirect("/admin/keys");
+      default:
+        return c.notFound();
     }
     return c.redirect(`/admin/webhooks/${id}`);
   });

@@ -12,7 +12,7 @@ function placeOf(err: unknown): { file: string; line: number } | null {
  * "plugin.ts, line 12: return title.trim();". Compiling a plugin keeps every line where it was, so
  * this is the line its author wrote.
  */
-export function placeText(file: string, line: number, sources: Record<string, string>): string {
+function placeText(file: string, line: number, sources: Record<string, string>): string {
   const code = sources[file]?.split("\n")[line - 1]?.trim() ?? "";
   return `${file}, line ${line}${code ? `: ${code.length > 100 ? `${code.slice(0, 99)}…` : code}` : ""}`;
 }

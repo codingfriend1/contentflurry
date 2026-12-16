@@ -123,3 +123,25 @@ it("answers any form, empty or full of nonsense", async () => {
   expect(broken).toEqual([]);
   expect(await token(), "still signed in at the end").toBe(csrf);
 }, 120_000);
+
+it("says what went wrong inside the admin, and as data to a script that asked for data", async () => {
+  const send = async (accept: string) => {
+    const home = await test.site.app.request("/admin/account", { headers: { cookie } });
+    const token = /name="_csrf" value="([^"]+)"/.exec(await home.text())?.[1] ?? "";
+    return test.site.app.request("/admin/media/none", {
+      method: "POST",
+      headers: { cookie, host: "localhost", origin: "http://localhost", accept },
+      body: new URLSearchParams({ _csrf: token, alt: "A field" }),
+    });
+  };
+  const page = await send("text/html");
+  expect(page.status).toBe(404);
+  expect(await page.text()).toContain("Back to the admin");
+  const data = await send("application/json");
+  expect(data.status).toBe(404);
+  expect(data.headers.get("content-type")).toContain("application/problem+json");
+  expect(await data.json()).toMatchObject({
+    code: expect.stringMatching(/^CF-/),
+    fix: expect.any(String),
+  });
+});

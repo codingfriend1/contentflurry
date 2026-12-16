@@ -1,4 +1,4 @@
-import { olderVersion, type UpdateCheck } from "@contentflurry/core";
+import { olderVersion } from "@contentflurry/core";
 import type { Hono } from "hono";
 import { html } from "hono/html";
 import { when } from "../dates.ts";
@@ -7,17 +7,12 @@ import type { Admin } from "../tools.ts";
 
 /** New versions of ContentFlurry. */
 export function updateRoutes(app: Hono, admin: Admin): void {
-  const { options, broker, me, fail, newRelease, page, hidden } = admin;
+  const { options, broker, me, newRelease, page, hidden } = admin;
 
   app.get("/admin/updates", (c) => {
     if (!options.updates) return c.notFound();
     const { version, install, updater } = options.updates;
-    let now: UpdateCheck;
-    try {
-      now = broker.updateCheck(me());
-    } catch (err) {
-      return fail(c, err);
-    }
+    const now = broker.updateCheck(me());
     const next = newRelease();
     const oldNode = next?.node && olderVersion(process.versions.node, next.node) ? next.node : null;
     const { doing, last } = updater?.status() ?? { doing: null, last: null };
@@ -102,13 +97,9 @@ export function updateRoutes(app: Hono, admin: Admin): void {
     const updater = options.updates?.updater;
     if (!options.updates || !updater) return c.notFound();
     const version = String(formData(c).version ?? "");
-    try {
-      if (!updater.status().doing) {
-        broker.mayUpdate(me(), version, options.updates.version);
-        updater.start(me(), version);
-      }
-    } catch (err) {
-      return fail(c, err);
+    if (!updater.status().doing) {
+      broker.mayUpdate(me(), version, options.updates.version);
+      updater.start(me(), version);
     }
     return c.redirect("/admin/updates", 303);
   });
@@ -116,11 +107,7 @@ export function updateRoutes(app: Hono, admin: Admin): void {
     if (!options.updates) return c.notFound();
     const body = formData(c);
     const on = body.on === "1";
-    try {
-      broker.setUpdateCheck(me(), on);
-    } catch (err) {
-      return fail(c, err);
-    }
+    broker.setUpdateCheck(me(), on);
     if (on) await options.updates.check();
     return c.redirect(
       body.from === "home" && !newRelease() ? "/admin?done=updated" : "/admin/updates",
@@ -129,11 +116,7 @@ export function updateRoutes(app: Hono, admin: Admin): void {
   });
   app.post("/admin/updates/now", async (c) => {
     if (!options.updates) return c.notFound();
-    try {
-      broker.updateCheck(me());
-    } catch (err) {
-      return fail(c, err);
-    }
+    broker.updateCheck(me());
     await options.updates.check();
     return c.redirect("/admin/updates", 303);
   });

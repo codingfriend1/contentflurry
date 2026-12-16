@@ -2,7 +2,7 @@ import { codeMinutes, type MemberMail } from "@contentflurry/core";
 import type { Letter } from "./mail.ts";
 
 /** What a letter needs to know about the site it's from. */
-export interface LetterSite {
+interface LetterSite {
   name: string;
   url: string;
   /** Where replies go, if not to the address it's sent from. */

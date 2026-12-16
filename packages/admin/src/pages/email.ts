@@ -1,4 +1,4 @@
-import { isContentFlurryError, keepMailDays, mailTopics } from "@contentflurry/core";
+import { keepMailDays, mailTopics } from "@contentflurry/core";
 import type { Context, Hono } from "hono";
 import { html } from "hono/html";
 import { localTime } from "../dates.ts";
@@ -45,20 +45,8 @@ const mailProviders = [
 
 /** The account this site sends email through. */
 export function emailRoutes(app: Hono, admin: Admin): void {
-  const {
-    broker,
-    me,
-    hidden,
-    siteTitle,
-    options,
-    siteName,
-    originOf,
-    page,
-    button,
-    fail,
-    secret,
-    confirmFirst,
-  } = admin;
+  const { broker, me, hidden, siteTitle, options, siteName, originOf, page, button, fail, secret } =
+    admin;
 
   const mailForm = (c: Context) => {
     const m = broker.mailSettings(me());
@@ -110,26 +98,25 @@ export function emailRoutes(app: Hono, admin: Admin): void {
 
   app.get("/admin/email", (c) => {
     if (!options.sendMail) return c.notFound();
-    try {
-      const m = broker.mailSettings(me());
-      if (!m)
-        return page(
-          c,
-          "Email",
-          html`<div class="page-head"><div><h1>Email</h1>
+    const m = broker.mailSettings(me());
+    if (!m)
+      return page(
+        c,
+        "Email",
+        html`<div class="page-head"><div><h1>Email</h1>
             <p class="lede">Your site doesn't send email yet. Everything else works without it.</p></div></div>
             <section class="card"><h2>What it adds</h2>
               <ul><li>Invites and sign-in links can go straight to the person, instead of you copying the link.</li>
               <li>You hear when a draft is waiting, a plugin has a message, someone gets access, or something stops working.</li></ul>
               <p class="muted">It sends through a mail account you already have. ContentFlurry never sees your mail, and messages have no tracking. <a href="https://contentflurry.com/guides/email">Read the guide to email</a></p>
               <div class="actions"><a class="button primary" href="/admin/email/edit">Set up email</a></div></section>`,
-        );
-      const tested = c.req.query("tested") !== undefined;
-      const topics = Object.entries(mailTopics).filter(([id]) => m.topics.some((t) => t === id));
-      return page(
-        c,
-        "Email",
-        html`<div class="page-head"><div><h1>Email ${m.problem ? html`<span class="badge low">Not working</span>` : ""}</h1>
+      );
+    const tested = c.req.query("tested") !== undefined;
+    const topics = Object.entries(mailTopics).filter(([id]) => m.topics.some((t) => t === id));
+    return page(
+      c,
+      "Email",
+      html`<div class="page-head"><div><h1>Email ${m.problem ? html`<span class="badge low">Not working</span>` : ""}</h1>
           <p class="lede">Your site sends as ${m.fromName ? `${m.fromName}, ` : ""}${m.fromAddress}.</p></div>
           <form method="post" action="/admin/email/test">${hidden(c)}<button>Send a test</button></form></div>
         ${
@@ -149,28 +136,21 @@ export function emailRoutes(app: Hono, admin: Admin): void {
         <section class="card"><h2>Turn it off</h2>
           <p class="muted">Deletes the saved account and anything waiting to be sent. You can still copy invite links yourself.</p>
           <div class="actions">${button(c, "/admin/email/off", "Turn email off", "danger", "Turn email off? The saved mail account is deleted from your site.")}</div></section>`,
-      );
-    } catch (err) {
-      return fail(c, err);
-    }
+    );
   });
 
   // Confirming comes before the form. If it runs out while someone fills it in, `hold` keeps it.
   const editMail = (c: Context) => {
     if (!options.sendMail) return c.notFound();
-    try {
-      broker.mayChangeMail(me());
-      const m = broker.mailSettings(me());
-      return page(
-        c,
-        "Set up email",
-        html`<p class="crumb"><a href="/admin/email">← Email</a></p>
+    broker.mayChangeMail(me());
+    const m = broker.mailSettings(me());
+    return page(
+      c,
+      "Set up email",
+      html`<p class="crumb"><a href="/admin/email">← Email</a></p>
           <div class="page-head"><div><h1>${m ? "Change email" : "Set up email"}</h1></div></div>
           ${mailForm(c)}`,
-      );
-    } catch (err) {
-      return fail(c, err);
-    }
+    );
   };
   app.get("/admin/email/edit", editMail);
   app.post("/admin/email/edit", editMail);
@@ -194,26 +174,20 @@ export function emailRoutes(app: Hono, admin: Admin): void {
       await testMail(c, broker.mailSettings(me())?.notifyTo ?? "");
       return c.redirect("/admin/email?tested", 303);
     } catch (err) {
-      if (isContentFlurryError(err) && err.code === "CF-AUTH008")
-        return confirmFirst(c, err, { hold: true });
-      return fail(c, err);
+      return fail(c, err, { hold: true });
     }
   });
 
   app.post("/admin/email/:action", async (c) => {
     if (!options.sendMail) return c.notFound();
-    try {
-      const m = broker.mailSettings(me());
-      if (!m) return c.redirect("/admin/email", 303);
-      if (c.req.param("action") === "off") {
-        broker.removeMail(me());
-        return c.redirect("/admin/email", 303);
-      }
-      if (c.req.param("action") !== "test") return c.notFound();
-      await testMail(c, m.notifyTo);
-      return c.redirect("/admin/email?tested", 303);
-    } catch (err) {
-      return fail(c, err);
+    const m = broker.mailSettings(me());
+    if (!m) return c.redirect("/admin/email", 303);
+    if (c.req.param("action") === "off") {
+      broker.removeMail(me());
+      return c.redirect("/admin/email", 303);
     }
+    if (c.req.param("action") !== "test") return c.notFound();
+    await testMail(c, m.notifyTo);
+    return c.redirect("/admin/email?tested", 303);
   });
 }

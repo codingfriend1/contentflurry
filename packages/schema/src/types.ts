@@ -44,6 +44,24 @@ export const dateStyles = [
 ] as const;
 
 const seo = { group: "Search engines" };
+const seoFields = {
+  searchTitle: f.text({
+    ...seo,
+    label: "Title in search results",
+    help: "Leave empty to use the title.",
+  }),
+  searchDescription: f.text({
+    ...seo,
+    multiline: true,
+    label: "Description in search results",
+    help: "One or two sentences, about 150 letters. Leave empty to use the excerpt, or the start of the text.",
+  }),
+  hideFromSearch: f.boolean({
+    ...seo,
+    label: "Keep this out of search engines",
+    help: "Anyone with the address can still open it. It can take search engines a few weeks to notice.",
+  }),
+};
 const dates = { group: "Dates" };
 
 export const builtInTypes: Record<string, TypeDef> = {
@@ -57,22 +75,7 @@ export const builtInTypes: Record<string, TypeDef> = {
       parent: f.reference("page"),
       excerpt: f.text({ multiline: true }),
       cover: f.media({ accept: ["image/*"] }),
-      searchTitle: f.text({
-        ...seo,
-        label: "Title in search results",
-        help: "Leave empty to use the title.",
-      }),
-      searchDescription: f.text({
-        ...seo,
-        multiline: true,
-        label: "Description in search results",
-        help: "One or two sentences, about 150 letters. Leave empty to use the excerpt, or the start of the text.",
-      }),
-      hideFromSearch: f.boolean({
-        ...seo,
-        label: "Keep this out of search engines",
-        help: "Anyone with the address can still open it. It can take search engines a few weeks to notice.",
-      }),
+      ...seoFields,
     },
   }),
   post: type.collection({
@@ -92,22 +95,7 @@ export const builtInTypes: Record<string, TypeDef> = {
         help: "The date readers see. Leave it empty to use the moment it goes live.",
       }),
       featured: f.boolean(),
-      searchTitle: f.text({
-        ...seo,
-        label: "Title in search results",
-        help: "Leave empty to use the title.",
-      }),
-      searchDescription: f.text({
-        ...seo,
-        multiline: true,
-        label: "Description in search results",
-        help: "One or two sentences, about 150 letters. Leave empty to use the excerpt, or the start of the text.",
-      }),
-      hideFromSearch: f.boolean({
-        ...seo,
-        label: "Keep this out of search engines",
-        help: "Anyone with the address can still open it. It can take search engines a few weeks to notice.",
-      }),
+      ...seoFields,
     },
   }),
   person: type.collection({
