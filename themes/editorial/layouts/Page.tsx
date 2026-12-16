@@ -1,4 +1,4 @@
-import { type LayoutProps, RichText } from "@contentflurry/theme-sdk";
+import { Comments, type LayoutProps, RichText } from "@contentflurry/theme-sdk";
 
 export function Page({ ctx, doc }: LayoutProps) {
   if (!doc) return NotFound({ ctx, doc });
@@ -9,6 +9,9 @@ export function Page({ ctx, doc }: LayoutProps) {
       </header>
       <div class="wrap narrow article-body">
         <RichText value={doc.data.body} />
+      </div>
+      <div class="wrap narrow">
+        <Comments ctx={ctx} doc={doc} />
       </div>
     </article>
   );

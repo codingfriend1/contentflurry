@@ -82,6 +82,10 @@ To look into a report, paste its reference into the search on **Site health → 
 
 The secret part of an invite link is hidden, and people appear by id rather than by name, because logs often end up with your host or in other tools, where erasing someone can't reach. Your host or a proxy in front of the site may keep its own access log, which can include full addresses and queries; ask them what it holds and for how long.
 
+## Comments
+
+Anyone can write a comment, so we treat each as hostile. It's plain text, escaped wherever it shows, and web addresses in it aren't links. Posting one takes a confirmed email address, works only from your own site's pages, and has limits. AI agents, plugins and API keys can't read comments at all, because a comment could hold instructions aimed at them.
+
 ## Privacy
 
 No telemetry, no third-party requests unless you set up a webhook, email or a plugin that contacts a service, no cookies for visitors, and plugin data that holds personal details (like a subscriber list) is seen only by people who manage the site, and hidden from AI and other plugins unless you grant it by name.

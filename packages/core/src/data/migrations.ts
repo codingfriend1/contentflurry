@@ -605,4 +605,29 @@ export const migrations: readonly string[] = [
   `,
   // The content types as they were when everything saved was last brought in line with them (D-135).
   "CREATE TABLE fitted_types (id INTEGER PRIMARY KEY CHECK (id = 1), shape TEXT NOT NULL);",
+  // Comments by members, and answers from people who run the site (D-137). `parent_id` can point to
+  // one that's gone: a page then shows that there was one.
+  `
+  CREATE TABLE comment_settings (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    types TEXT NOT NULL,
+    approve TEXT NOT NULL
+  );
+  CREATE TABLE comments (
+    id TEXT PRIMARY KEY,
+    document_id TEXT NOT NULL,
+    parent_id TEXT,
+    member_id TEXT,
+    principal_id TEXT,
+    staff INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    body TEXT NOT NULL,
+    status TEXT NOT NULL,
+    at TEXT NOT NULL,
+    removed_at TEXT
+  );
+  CREATE INDEX comments_on ON comments (document_id, status);
+  CREATE INDEX comments_by ON comments (member_id);
+  CREATE TABLE comments_closed (document_id TEXT PRIMARY KEY);
+  `,
 ];

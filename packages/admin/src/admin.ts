@@ -67,6 +67,7 @@ import {
   type Role,
   type RoleRule,
   type RuleCondition,
+  removedCommentDays,
   resolveThemeOptions,
   rolePermissions,
   ruleAllows,
@@ -111,6 +112,7 @@ import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { html, raw } from "hono/html";
 import { normalizeDoc } from "../editor/normalize.ts";
 import { cdnForm, cdnIntro, cdnPage } from "./cdn-page.ts";
+import { commentRoutes } from "./comments-page.ts";
 import { deviceOf as device } from "./device.ts";
 import { diffText } from "./diff.ts";
 import { memberRoutes } from "./members-page.ts";
@@ -240,6 +242,8 @@ export interface AdminOptions {
     recommends?(): ThemeRecommendations;
     /** Where plugins can show in the live theme. */
     places?(): readonly ThemePlace[];
+    /** Whether the theme shows comments under a page. */
+    showsComments?(): boolean;
     /** Blocks of the live theme's own, for the text of a page. */
     blocks?(): readonly ThemeBlock[];
     renderWithDesign?(path: string, data: Data): Promise<{ status: number; html?: string }>;
@@ -564,6 +568,17 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     href: "/admin/members",
     blurb: "People with an account on your public site.",
   };
+  // Off, it's only for who can turn it on. On, it's for whoever can publish a page that has them.
+  const seesComments = () => {
+    const p = signedIn.getStore();
+    if (!p || !options.sendMail) return false;
+    return broker.comments.settings() ? broker.comments.looksAfter(p) : can(p, "principals:manage");
+  };
+  const commentsPage = {
+    label: "Comments",
+    href: "/admin/comments",
+    blurb: "What readers write under your pages.",
+  };
   const placesPage = {
     label: "Plugin places",
     href: "/admin/places",
@@ -605,6 +620,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           href: "/admin/media",
           blurb: "Upload images and describe them for readers who can't see them.",
         },
+        ...(seesComments() ? [commentsPage] : []),
         {
           label: "Menus",
           href: "/admin/content/navigation",
@@ -1430,6 +1446,11 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           html`<li><div><strong>${last ? `The last backup is ${Math.floor(days)} days old.` : "There's no backup yet."}</strong> <span class="muted">Backups run daily while the site is running.</span></div>${button(c, "/admin/backups/now", "Back up now", "primary")}</li>`,
         );
     }
+    const talking = options.sendMail ? broker.comments.waitingFor(p) : 0;
+    if (talking)
+      todo.push(
+        html`<li><div><strong>${talking === 1 ? "A comment is" : `${talking} comments are`} waiting.</strong> <span class="muted">Nobody sees ${talking === 1 ? "it" : "them"} until you approve ${talking === 1 ? "it" : "them"}.</span></div><a class="button" href="/admin/comments">Read ${talking === 1 ? "it" : "them"}</a></li>`,
+      );
     const helping = seesMembers() ? broker.members.waitingForHelp() : 0;
     if (helping)
       todo.push(
@@ -5250,6 +5271,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
               activityDays: broker.keepActivityDays,
               sessionDays,
               memberSessionDays: broker.members.settings() ? memberSessionDays : null,
+              comments: broker.comments.settings() !== null,
               plugins: can(me(), "principals:manage")
                 ? broker
                     .plugins(me())
@@ -5426,6 +5448,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         .replace("{endedKeyDays}", String(endedKeyDays))
         .replace("{mailDays}", String(keepMailDays))
         .replace("{jobDays}", String(keepJobDays))
+        .replace("{removedCommentDays}", String(removedCommentDays))
         .replace("{unjoinedDays}", String(unjoinedDays))
         .replace("{memberSessionDays}", String(memberSessionDays))
         .replace("{codeMinutes}", String(codeMinutes))
@@ -8250,8 +8273,8 @@ ${accessPreview("What they'll be able to do", start)}
     }
   });
 
-  if (options.sendMail)
-    memberRoutes(app, {
+  if (options.sendMail) {
+    const tools = {
       broker,
       me,
       now,
@@ -8259,11 +8282,19 @@ ${accessPreview("What they'll be able to do", start)}
       hidden,
       button,
       fail,
-      formData: (c) => formData(c) ?? {},
+      formData: (c: Context) => formData(c) ?? {},
       shortDate,
       localTime,
       originOf,
+    };
+    memberRoutes(app, tools);
+    commentRoutes(app, {
+      ...tools,
+      plural,
+      themeShows: () => options.site?.showsComments?.() ?? true,
+      siteName: () => siteTitle() || "This site",
     });
+  }
 
   app.post("/admin/logout", (c) => {
     broker.endSession(getCookie(c, sessionCookie) ?? "", from(c));
@@ -8589,6 +8620,7 @@ ${accessPreview("What they'll be able to do", start)}
           ${mayPublish ? html`<button name="_then" value="publish" class="primary big">${doc?.publishedVersionId ? "Save and update the live page" : "Save and publish now"}</button>` : html`<p class="muted">Your role can't publish this. Save your draft, and someone who can publish will take it from there.</p>`}`,
         )}
         ${audience && doc?.publishedVersionId ? section("Who can open it", audience) : ""}
+        ${doc && mayPublish && options.sendMail && broker.comments.isOn(type) ? section("Comments", commentChoice(doc, act)) : ""}
         ${dateFields.length ? section("Publish date", dateFields.map(field)) : ""}
         ${
           doc
@@ -8729,6 +8761,21 @@ ${accessPreview("What they'll be able to do", start)}
           : html`<p class="checks-fine">${icon("Check")} Nothing gets in your readers' way.</p>`
     }${others.length ? html`<details class="checks-more"><summary>${others.length === 1 ? "One more idea" : `${others.length} more ideas`}</summary><ul class="checks">${others.map(show)}</ul></details>` : ""}
     ${first.length || warnings.length || others.length || !stuck ? html`<p class="muted">${stuck ? "The rest are suggestions." : "These are suggestions. You can publish either way."}</p>` : ""}`;
+  }
+
+  // Whether this page takes comments, and a way to the ones it has.
+  function commentChoice(
+    doc: Doc,
+    act: (action: string, text: string, kind?: string, confirm?: string) => Html,
+  ): Html {
+    const closed = broker.comments.isClosed(doc.id);
+    const { counts } = broker.comments.list(me(), { on: doc.id, limit: 1 });
+    const link = (show: string, text: string) =>
+      html`<a href="/admin/comments?${new URLSearchParams({ show, on: doc.id })}">${text}</a>`;
+    const n = (count: number) => `${count} comment${count === 1 ? "" : "s"}`;
+    return html`<p>${closed ? html`<strong>Closed.</strong> Nobody can write a new one${counts.shown ? ", and those already here still show" : ""}.` : html`<strong>Open.</strong> Readers can write one once this is live.`}
+        ${counts.shown ? html` ${link("shown", n(counts.shown))}.` : ""}${counts.waiting ? html` ${link("waiting", `${counts.waiting} waiting`)}.` : ""}</p>
+      ${closed ? act(`/admin/comments-on/${doc.id}/open`, "Take comments again") : act(`/admin/comments-on/${doc.id}/close`, "Stop new comments")}`;
   }
 
   // Everyone or only members. Shown once the site has members, and for any page that's already private.

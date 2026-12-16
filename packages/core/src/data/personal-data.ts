@@ -187,6 +187,12 @@ export const personalData: readonly PersonalData[] = [
     columns: ["versions.data", "versions.message", "media.filename", "media.alt", "media.caption", "media.folder"],
   },
   {
+    what: "Comments: what someone wrote, the name they typed if they did, when, and which member it was",
+    why: "To show them under the page, and to let people delete their own. Nobody but you and those who look after members can see whose account one is from.",
+    kept: "Until they delete it or their account, or the page is deleted for good. One you remove is kept {removedCommentDays} more days, in case it was a mistake",
+    columns: ["comments.id", "comments.parent_id", "comments.member_id", "comments.principal_id", "comments.staff", "comments.name", "comments.body", "comments.at"],
+  },
+  {
     what: "A record that someone was erased, without their name",
     why: "So restoring an older backup erases them again.",
     kept: "For as long as the site exists",
@@ -205,6 +211,11 @@ export const personalData: readonly PersonalData[] = [
 export const notPersonal: readonly string[] = [
   "roles.rules",
   "member_settings.*",
+  "comment_settings.*",
+  "comments_closed.*",
+  "comments.document_id",
+  "comments.status",
+  "comments.removed_at",
   "member_codes.purpose",
   "member_codes.tries",
   "member_codes.expires_at",

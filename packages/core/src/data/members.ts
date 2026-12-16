@@ -1,6 +1,7 @@
 import { createHash, createHmac, randomBytes, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import type { NewPasskey, PasskeyInfo } from "./broker.ts";
+import type { Comments } from "./comments.ts";
 import type { DatabaseSync } from "./database.ts";
 import { isMailAddress, keepMailDays } from "./mail.ts";
 import type { Permission, Principal } from "./permissions.ts";
@@ -115,6 +116,7 @@ export interface MemberExport {
   passkeys: { name: string; createdAt: string; lastUsedAt: string | null }[];
   signIns: { device: string; createdAt: string; lastSeenAt: string; expiresAt: string }[];
   helpRequest: { askedAt: string; readyAt: string } | null;
+  comments: { at: string; name: string; text: string; status: string; page: string }[];
   activity: { at: string; summary: string }[];
 }
 
@@ -131,6 +133,8 @@ export interface MemberHost {
   record(event: { action: string; summary: string; principalId?: string; target?: string; ip?: string }): void;
   tellOwner(message: { subject: string; text: string; path: string }): void;
   mailIsOn(): boolean;
+  /** What members wrote under pages. */
+  comments(): Comments;
   /** Members were turned on or off, so pages that offer signing in have to be drawn again. */
   changed(): void;
 }
@@ -627,6 +631,7 @@ export class Members {
       this.db.prepare("DELETE FROM member_sessions WHERE member_id = ?").run(id);
       this.db.prepare("DELETE FROM member_codes WHERE email = ?").run(member.email);
       this.db.prepare("DELETE FROM member_help WHERE member_id = ?").run(id);
+      if (banned) this.host.comments().banned(id);
       this.tell(member.email, banned ? "bannedNow" : "unbanned");
       this.host.audit(p, banned ? "member.ban" : "member.unban", memberPrefix + id, banned ? "Banned a member" : "Lifted a member's ban");
     });
@@ -811,6 +816,7 @@ export class Members {
         "SELECT device, created_at, last_seen_at, expires_at FROM member_sessions WHERE member_id = ? ORDER BY created_at",
       ).map((s) => ({ device: s.device, createdAt: s.created_at, lastSeenAt: s.last_seen_at, expiresAt: s.expires_at })),
       helpRequest: member.help ? { askedAt: member.help.askedAt, readyAt: member.help.readyAt } : null,
+      comments: this.host.comments().exported(member.id),
       activity: this.db.prepare("SELECT at, summary FROM audit_log WHERE principal_id = ?1 OR target = ?1 ORDER BY at").all(key) as { at: string; summary: string }[],
     };
   }
@@ -821,6 +827,7 @@ export class Members {
     this.db.prepare("DELETE FROM member_codes WHERE email = ?1 OR member_id = ?2").run(email, id);
     this.db.prepare("DELETE FROM member_mail WHERE email = ?").run(email);
     for (const table of ["member_passkeys", "member_sessions", "member_help"]) this.db.prepare(`DELETE FROM ${table} WHERE member_id = ?`).run(id);
+    this.host.comments().forget(id);
     this.db.prepare("DELETE FROM members WHERE id = ?").run(id);
   }
 

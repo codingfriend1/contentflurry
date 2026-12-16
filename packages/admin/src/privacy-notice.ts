@@ -1,3 +1,5 @@
+import { removedCommentDays } from "@contentflurry/core";
+
 /**
  * A first draft of a privacy notice for the public site, in Markdown. It says only what the site
  * really does. What ContentFlurry can't know is left in [square brackets] for the owner.
@@ -10,6 +12,8 @@ export function privacyNotice(site: {
   plugins: readonly { name: string; hosts: readonly string[] }[];
   /** How long a member's sign-in lasts, or null when the site has no members. */
   memberSessionDays: number | null;
+  /** Whether readers can comment. */
+  comments: boolean;
 }): string {
   const plugins = site.plugins.map(
     ({ name, hosts }) =>
@@ -38,6 +42,18 @@ We keep your email address, so you can sign in and so we can tell you when your 
 - Sign-ins end after ${site.memberSessionDays} days. One cookie keeps you signed in, and it's used for nothing else.
 - A company sends our emails for us, so it handles your address too: [name of your mail provider].
 - On your account page you can change your address, download everything we keep, or delete your account at any time. Backups made before then can hold it for about five weeks, or until we delete them.
+
+`
+    : ""
+}${
+  site.comments
+    ? `## If you comment
+
+We keep what you write, the name you type if you do, and which account it came from. Everyone can see the comment and the name. Only we can see whose account it is, and we never show your email address.
+
+- You confirm your email address first. That keeps spam out, and lets you delete what you wrote.
+- You can delete a comment on your account page at any time. Deleting your account deletes all of them.
+- If we remove a comment, we keep it ${removedCommentDays} days in case that was a mistake.
 
 `
     : ""

@@ -68,6 +68,7 @@ import {
   sealPassword,
 } from "./mail.ts";
 import { type MemberHost, Members } from "./members.ts";
+import { type CommentHost, Comments } from "./comments.ts";
 import { type ApiKey, endedKeyDays, keyIdPrefix, keyPrefix, maxKeyDays, type NewApiKey } from "./api-keys.ts";
 import { htmlBlocksIn } from "../content/html-blocks.ts";
 import { cleanRule, type NameOf, type OwnRule, ownRuleFixes, ownRuleProblem, ruleSentence, type SavedRule } from "../content/own-rules.ts";
@@ -606,6 +607,44 @@ export class Broker {
   /** Visitors with an account on the public site. */
   readonly members = new Members(this.memberHost());
 
+  /** What members write under pages. */
+  readonly comments = new Comments(this.commentHost());
+
+  private commentHost(): CommentHost {
+    const db = () => this.db;
+    return {
+      get db() {
+        return db();
+      },
+      now: () => this.now(),
+      tx: (fn) => this.tx(fn),
+      require: (p, permission, action) => this.require(p, permission, action),
+      confirmed: (p, action) => this.confirmed(p, action),
+      audit: (p, action, target, summary) => this.audit(p, action, target, summary),
+      members: () => this.members,
+      publishes: (p, page) => this.holds(p, `content:publish:${page.type}`, page),
+      seesMembers: (p) => this.holds(p, "members:manage"),
+      pageTypes: () => Object.entries(this.types).flatMap(([type, def]) => (def.route && !this.privateTypes.has(type) ? [type] : [])),
+      titleOf: (id) => this.commentedTitle(id),
+      pathOf: (id) => this.livePath(id),
+      tellOwner: (message) => void this.tellOwner("comment", message),
+      hearAbout: () => {
+        const topics = this.readMail()?.topics;
+        if (topics && !topics.includes("comment")) this.db.prepare("UPDATE mail_settings SET topics = ?").run(JSON.stringify([...topics, "comment"]));
+      },
+      changed: (tags) => this.emitTags(tags),
+    };
+  }
+
+  /** The live title of a page with comments, or of its draft when it isn't live. */
+  private commentedTitle(id: string): string {
+    const row = this.db
+      .prepare("SELECT d.type, v.data FROM documents d JOIN versions v ON v.id = COALESCE(d.published_version_id, d.draft_version_id) WHERE d.id = ?")
+      .get(id) as { type: string; data: string } | undefined;
+    const title = row && (JSON.parse(row.data) as Data)[this.titleOf(row.type) ?? "title"];
+    return typeof title === "string" && title ? title : "A page without a title";
+  }
+
   // Functions, because the database isn't set yet when this runs.
   private memberHost(): MemberHost {
     const db = () => this.db;
@@ -621,6 +660,7 @@ export class Broker {
       record: (event) => this.recordSecurity(event),
       tellOwner: (message) => void this.tellOwner("access", message),
       mailIsOn: () => this.readMail() !== null,
+      comments: () => this.comments,
       changed: () => this.emitTags(["members"]),
     };
   }
@@ -3231,7 +3271,7 @@ export class Broker {
     const old = new Date(Date.parse(now) - endedKeyDays * 86_400_000).toISOString();
     const keys = this.db.prepare("SELECT principal_id FROM api_keys WHERE expires_at <= ?").all(old) as { principal_id: string }[];
     this.tx(() => endKeys(this.db, keys.map((k) => k.principal_id), now));
-    return Number(sessions) + Number(invites) + keys.length + this.members.prune();
+    return Number(sessions) + Number(invites) + keys.length + this.members.prune() + this.comments.prune();
   }
 
   /** Sign out this one browser. */

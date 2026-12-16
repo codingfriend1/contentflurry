@@ -21,6 +21,27 @@ export interface MediaData {
   srcset: string;
 }
 
+/** A comment under a page. Show `text` as text: it's whatever a reader typed. */
+export interface CommentData {
+  id: string;
+  /** What its writer chose to be called, or "" when they didn't say. */
+  name: string;
+  text: string;
+  at: string;
+  /** From someone who runs the site. */
+  staff: boolean;
+  /** Gone, and only here because others answered it. */
+  removed: boolean;
+}
+
+export interface CommentsData {
+  count: number;
+  /** Whether new ones can be written. False on a site exported as files. */
+  open: boolean;
+  /** Oldest first, each with its answers. */
+  threads: (CommentData & { replies: CommentData[] })[];
+}
+
 export interface QueryOptions {
   where?: Record<string, string | number | boolean>;
   orderBy?: [string, "asc" | "desc"];
@@ -40,6 +61,8 @@ export interface RenderContext {
   bySlug(type: string, slug: string): DocData | null;
   /** An image from a media field, e.g. `ctx.media(doc.data.cover)`. */
   media(id: unknown): MediaData | null;
+  /** The comments under a page, or null when it doesn't take any. `<Comments>` shows them. */
+  comments(id: string): CommentsData | null;
   /** On the search page (layout `search`): the visitor's words and the matching pages, best first. */
   search?: {
     query: string;
@@ -513,6 +536,113 @@ export function formatDate(iso: unknown): string {
     default:
       return `${month} ${day}, ${year}`;
   }
+}
+
+/** How many conversations show before "Show more comments". */
+const commentStep = 25;
+
+/**
+ * The comments under a page and the form to write one, or nothing where the owner has them off. Put
+ * it at the end of a layout, and style `.comments` and what's in it. The form works without scripts:
+ * whoever isn't signed in writes first, then confirms their email address.
+ */
+export function Comments({
+  ctx,
+  doc,
+  title = "Comments",
+}: {
+  ctx: RenderContext;
+  doc: DocData | null;
+  title?: string;
+}): VNode | null {
+  const all = doc ? ctx.comments(doc.id) : null;
+  if (!doc || !all || (!all.open && !all.count)) return null;
+  const site = String(ctx.site.title ?? "") || "This site";
+  const one = (c: CommentData, replies: CommentData[] = []): VNode => {
+    const name = c.name || (c.staff ? site : "Reader");
+    return (
+      <li key={c.id} id={`comment-${c.id}`} class={c.staff ? "comment comment-staff" : "comment"}>
+        {c.removed ? (
+          <p class="comment-gone">This comment was removed.</p>
+        ) : (
+          <>
+            <p class="comment-head">
+              <strong class="comment-name">{name}</strong>
+              {c.staff ? <span class="comment-badge">Site team</span> : null}
+              <a class="comment-date" href={`#comment-${c.id}`}>
+                <time datetime={c.at}>{formatDate(c.at)}</time>
+              </a>
+            </p>
+            <div class="comment-text">
+              {c.text.split("\n\n").map((p, i) => (
+                <p key={i}>
+                  {p.split("\n").flatMap((line, j) => (j ? [<br key={j} />, line] : [line]))}
+                </p>
+              ))}
+            </div>
+            {all.open ? (
+              <a
+                class="comment-reply"
+                rel="nofollow"
+                href={`/account/comment?on=${doc.id}&to=${c.id}`}
+                aria-label={`Reply to ${name}`}
+              >
+                Reply
+              </a>
+            ) : null}
+          </>
+        )}
+        {replies.length ? <ol class="comment-replies">{replies.map((r) => one(r))}</ol> : null}
+      </li>
+    );
+  };
+  // Each step opens the next, so a long conversation starts short and needs no scripts.
+  const from = (start: number): ComponentChildren => {
+    const rest = all.threads.length - start - commentStep;
+    return (
+      <>
+        <ol class="comment-list">
+          {all.threads.slice(start, start + commentStep).map((t) => one(t, t.replies))}
+        </ol>
+        {rest > 0 ? (
+          <details class="comments-more">
+            <summary>Show more comments</summary>
+            {from(start + commentStep)}
+          </details>
+        ) : null}
+      </>
+    );
+  };
+  return (
+    <section class="comments" id="comments" aria-labelledby="comments-title">
+      <h2 class="comments-title" id="comments-title">
+        {title}
+        {all.count ? <span class="comments-count"> {all.count}</span> : null}
+      </h2>
+      {all.count ? from(0) : null}
+      {all.open ? (
+        <form class="comment-form" method="post" action="/account/comment">
+          <input type="hidden" name="on" value={doc.id} />
+          <label for="comment-text">
+            {all.count ? "Add a comment" : "Write the first comment"}
+          </label>
+          <textarea id="comment-text" name="text" rows={4} maxLength={5000} required />
+          <label for="comment-name">
+            Name to show <span class="comment-optional">(you can leave it empty)</span>
+          </label>
+          <input id="comment-name" name="name" maxLength={60} autocomplete="nickname" />
+          <button type="submit">Post comment</button>
+          <p class="comment-hint">
+            {ctx.member === "member"
+              ? "Your email address is never shown."
+              : "We'll ask for your email address to send you a code. It's never shown."}
+          </p>
+        </form>
+      ) : (
+        <p class="comments-closed">Comments are closed.</p>
+      )}
+    </section>
+  );
 }
 
 /** A search snippet with its matching words in <mark>. Everything else stays plain, escaped text. */

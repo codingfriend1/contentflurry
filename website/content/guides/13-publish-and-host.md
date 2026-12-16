@@ -1,7 +1,7 @@
 ---
 title: Publish and host
 section: Host
-order: 23
+order: 24
 summary: Run it on a small server, or export plain files to a free static host.
 ---
 There are two ways to put your site online.

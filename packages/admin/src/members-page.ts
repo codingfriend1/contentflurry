@@ -7,6 +7,7 @@ import {
   type Member,
   type MemberSettings,
   type Principal,
+  removedCommentDays,
   unjoinedDays,
 } from "@contentflurry/core";
 import type { Context, Hono } from "hono";
@@ -89,7 +90,7 @@ export function memberRoutes(app: Hono, tools: AdminTools): void {
           on
             ? ""
             : html`<section class="card"><h2>How it works</h2>
-              <p>Members sign in with a code sent to their email, or with a passkey. There are no passwords. Your site keeps their email address and nothing else about them.</p>
+              <p>Members sign in with a code sent to their email, or with a passkey. There are no passwords. Your site keeps their email address, and any comments they write, and nothing else about them.</p>
               <p>They look after their own account: they can change their address, add passkeys, download their data and delete it all. They can never open this admin.</p></section>`
         }
         ${
@@ -304,6 +305,7 @@ export function memberRoutes(app: Hono, tools: AdminTools): void {
     try {
       const m = members.member(me(), c.req.param("id"));
       const at = `/admin/members/${m.id}`;
+      const said = broker.comments.countBy(me(), m.id);
       const choice = (title: string, text: string, control: Html) =>
         html`<li><div><strong>${title}</strong><span class="muted">${text}</span></div>${control}</li>`;
       return page(
@@ -333,6 +335,7 @@ export function memberRoutes(app: Hono, tools: AdminTools): void {
               ${!m.codes && !m.help && !m.bannedAt ? choice("They lost their passkey", `Use this if they wrote to you instead of using the button in the email. The same ${days(members.settings()?.waitDays ?? 3)} wait applies.`, button(c, `${at}/help`, "Start the wait", "", "Start the wait? We email them, so they can stop it if it isn't them.")) : ""}
               ${m.devices.length ? choice("Sign out everywhere", "They can sign in again as usual.", button(c, `${at}/signout`, "Sign out", "", "Sign this member out on every device?")) : ""}
               ${m.keys.length > 1 ? choice("Remove all passkeys", "Such as when several devices were stolen. Signs them out too.", button(c, `${at}/passkeys`, "Remove all", "danger", `Remove all their passkeys? They're signed out everywhere.${m.codes ? "" : " Codes are off, so they'll have to ask for help and wait."}`)) : ""}
+              ${said ? choice("Remove their comments", `Takes ${said === 1 ? "the one comment" : `all ${said} comments`} they wrote off the site. Each can be put back for ${removedCommentDays} days.`, button(c, `${at}/comments`, "Remove", "danger", `Remove ${said === 1 ? "their comment" : `all ${said} of their comments`} from your site?`)) : ""}
               ${choice("Download their data", "For when they ask for it and can't sign in themselves.", button(c, `${at}/data`, "Download"))}
               ${
                 m.bannedAt
@@ -343,7 +346,7 @@ export function memberRoutes(app: Hono, tools: AdminTools): void {
                     )
                   : choice(
                       "Ban",
-                      "Signs them out and keeps this address out. Nothing is deleted.",
+                      "Signs them out and keeps this address out. Comments still waiting are removed, and those on the site stay.",
                       button(
                         c,
                         `${at}/ban`,
@@ -353,7 +356,7 @@ export function memberRoutes(app: Hono, tools: AdminTools): void {
                       ),
                     )
               }
-              ${choice("Delete the account", m.bannedAt ? "This also forgets the ban, so they could join again." : "Their address, passkeys and sign-ins are gone for good.", button(c, `${at}/delete`, "Delete", "danger", `Delete this account for good? This can't be undone.${m.bannedAt ? " The ban is forgotten too, so the same address could join again." : ""}`))}
+              ${choice("Delete the account", m.bannedAt ? "This also forgets the ban, so they could join again." : "Their address, passkeys, sign-ins and comments are gone for good.", button(c, `${at}/delete`, "Delete", "danger", `Delete this account for good? This can't be undone.${m.bannedAt ? " The ban is forgotten too, so the same address could join again." : ""}`))}
             </ul></section>`,
       );
     } catch (err) {
@@ -397,6 +400,9 @@ export function memberRoutes(app: Hono, tools: AdminTools): void {
         case "delete":
           members.remove(p, id);
           return c.redirect("/admin/members?done=memberdeleted", 303);
+        case "comments":
+          broker.comments.removeAllBy(p, id);
+          return done("comments-gone");
         case "data": {
           const data = members.exportFor(p, id);
           return c.body(`${JSON.stringify(data, null, 2)}\n`, 200, {

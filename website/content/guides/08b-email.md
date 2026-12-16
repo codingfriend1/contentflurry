@@ -34,6 +34,7 @@ Tick what you want to hear about:
 
 - **A draft is waiting for you**, from Claude, a tool, a plugin or someone who can't publish.
 - **A plugin has a message for you**, such as a newsletter sign-up. Only plugins you've allowed to email you can, and only you: a plugin can't choose who gets its message.
+- **A comment is waiting for you.** Added for you when you turn on [comments](/guides/comments).
 - **Someone gets access:** they join, or someone makes them a new sign-in link. If you didn't expect it, you'll know right away.
 - **Something stops working:** the daily backup, a webhook, or a plugin.
 

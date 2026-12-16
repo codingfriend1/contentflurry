@@ -34,6 +34,8 @@ export function scrubPerson(db: DatabaseSync, id: string, placeholder: string, n
   endKeys(db, keysMadeBy(db, id), now);
   db.prepare("DELETE FROM shares WHERE principal_id = ?").run(id);
   dropViews(db, id);
+  // Their answers to comments stay, as the site's.
+  db.prepare("UPDATE comments SET principal_id = NULL, name = '' WHERE principal_id = ?").run(id);
   db.prepare("DELETE FROM role_holders WHERE holder = ?").run(id);
   db.prepare("DELETE FROM group_members WHERE principal_id = ?").run(id);
   // Used and expired invites hold the name they were made for and have no further purpose.
@@ -72,6 +74,8 @@ export function purgeDocuments(db: DatabaseSync, ids: readonly string[]): void {
       "DELETE FROM refs WHERE from_document_id = ?",
       "DELETE FROM refs WHERE to_id = ?",
       "DELETE FROM search WHERE doc_id = ?",
+      "DELETE FROM comments WHERE document_id = ?",
+      "DELETE FROM comments_closed WHERE document_id = ?",
       "DELETE FROM webhook_deliveries WHERE json_extract(data, '$.id') = ?",
       "DELETE FROM plugin_jobs WHERE json_extract(data, '$.id') = ?",
       "DELETE FROM imports WHERE local_id = ?",

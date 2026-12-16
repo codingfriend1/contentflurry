@@ -1,7 +1,7 @@
 ---
 title: Build a theme
 section: Build
-order: 19
+order: 20
 summary: Layouts in JSX, data from the site, and a sandbox that keeps visitors safe.
 ---
 A theme decides how your site looks. It's a folder of TSX files (JSX with TypeScript), written like React components, plus a stylesheet. Start from a copy of a built-in theme. In your site's folder:
@@ -63,6 +63,18 @@ Layouts get `ctx`, which reads the site's published content:
 `formatDate` follows the time zone and date style the owner chose, so use it instead of formatting dates yourself. If the owner puts a page first, your `home` layout draws the list of posts at `/blog` (or wherever posts live) instead of `/`.
 
 The SDK also has `RichText`, `headings` (for a table of contents), `readingTime`, `plainText`, `formatDate`, `Video` and `Highlight`.
+
+## Comments
+
+Put this where [comments](/guides/comments) belong, usually after the article:
+
+```tsx
+<Comments ctx={ctx} doc={doc} />
+```
+
+It comes from the SDK and draws nothing until the owner turns comments on for that kind of page. It draws the comments, the answers and the form, all as plain HTML with no script. Style it with its classes, such as `.comments`, `.comment`, `.comment-replies`, `.comment-badge` and `.comment-form`; the end of `styles.css` in either built-in theme has all of them. Pass `title` for another heading.
+
+To draw them yourself, `ctx.comments(doc.id)` gives `{ count, open, threads }`, or `null` when there's nothing to show. Post the form to `/account/comment` with `on` (the page's id), `name` and `text`. Comments are text that anyone can write: show them as text.
 
 ## Styles and fonts
 

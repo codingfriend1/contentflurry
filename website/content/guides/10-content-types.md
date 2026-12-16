@@ -1,7 +1,7 @@
 ---
 title: Your own content types
 section: Build
-order: 18
+order: 19
 summary: Add types like events, recipes or books, with their own fields and addresses.
 ---
 Besides posts, pages, categories and tags, a site can have its own types. Add them to `types` in `contentflurry.config.ts`:

@@ -1,4 +1,5 @@
 import {
+  Comments,
   formatDate,
   Highlight,
   type LayoutProps,
@@ -62,6 +63,7 @@ export function Article({ ctx, doc }: LayoutProps) {
         </p>
       ) : null}
       <Slot name="article.end" />
+      <Comments ctx={ctx} doc={doc} />
     </article>
   );
 }
@@ -72,6 +74,7 @@ export function Page({ doc, ctx }: LayoutProps) {
     <article class="page">
       <h1>{String(doc.data.title ?? doc.data.name ?? "")}</h1>
       <RichText value={doc.data.body} />
+      <Comments ctx={ctx} doc={doc} />
     </article>
   );
 }

@@ -25,7 +25,11 @@ form{margin:0}
 h1+form{margin-top:1rem}
 label{display:block;font-weight:600;margin-bottom:.35rem}
 input:not([type=hidden]){width:100%;min-height:48px;padding:.6rem .8rem;border:1px solid var(--edge);border-radius:10px;background:var(--page);color:inherit;font:inherit}
-input[aria-invalid=true]{border-color:var(--danger)}
+textarea{width:100%;padding:.6rem .8rem;border:1px solid var(--edge);border-radius:10px;background:var(--page);color:inherit;font:inherit;resize:vertical;margin-bottom:1rem}
+label .soft{font-weight:400}
+blockquote{margin:0 0 1rem;padding:.1rem 0 .1rem 1rem;border-left:3px solid var(--line);overflow-wrap:anywhere}
+blockquote p,.said{margin:.25rem 0 0;white-space:pre-line}
+:is(input,textarea)[aria-invalid=true]{border-color:var(--danger)}
 input.code{font-size:1.5rem;letter-spacing:.18em;font-variant-numeric:tabular-nums;text-align:center}
 .hint{margin:.35rem 0 0}
 button,.button{display:flex;width:100%;min-height:48px;align-items:center;justify-content:center;padding:.6rem 1rem;border:1px solid var(--edge);border-radius:10px;background:var(--page);color:var(--text);font:inherit;font-weight:600;line-height:1.2;text-align:center;text-decoration:none;cursor:pointer}
