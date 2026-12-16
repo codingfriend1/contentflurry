@@ -944,7 +944,7 @@ describe("a theme's interactive parts", () => {
     try {
       const { broker, themes } = b.site;
       const sources = themes.sources();
-      broker.keepNpmTheme({
+      broker.keepPackage("theme", {
         package: npmTheme,
         version: "1.0.0",
         files: {

@@ -17,7 +17,8 @@ import {
 } from "../backups.ts";
 import { type Misfit, misfits, outdated, renameInRules, renames } from "../fit-content.ts";
 import type { NewRelease, UpdateCheck } from "../updates.ts";
-import { Extensions } from "./extensions.ts";
+import { Extensions, siteTheme } from "./extensions.ts";
+import type { ExtensionVersion } from "./types.ts";
 
 /** Brings saved content along when a content type changes. */
 const fitJob: Principal = {
@@ -166,13 +167,13 @@ export abstract class Backups extends Extensions {
     const dirs = this.backupDirs();
     const unpacked = join(dirs.backupDir, ".restoring.db");
     let safety: BackupInfo;
-    let pluginsBefore: Set<string>;
+    let before: ExtensionVersion[];
     try {
       // First, because it takes a moment in which the site can still change. The rest happens at once,
       // so the copy of the site as it was misses nothing.
       await unpackDatabase(backupPath(dirs.backupDir, name), unpacked);
       safety = this.backup(p, "before-restore", name);
-      pluginsBefore = new Set(this.activePluginVersions().map((v) => v.name));
+      before = this.activeVersions("plugin");
       restoreBackup(this.db, dirs, name, unpacked);
     } finally {
       for (const f of [unpacked, `${unpacked}-wal`, `${unpacked}-shm`]) rmSync(f, { force: true });
@@ -191,12 +192,9 @@ export abstract class Backups extends Extensions {
       `backup:${name}`,
       `Restored the backup from ${name}; the state before is backup ${safety.name}`,
     );
-    for (const listener of this.themeListeners) listener(this.activeTheme());
-    const active = this.activePluginVersions();
-    for (const name of new Set([...pluginsBefore, ...active.map((v) => v.name)])) {
-      const version = active.find((v) => v.name === name) ?? null;
-      for (const listener of this.pluginListeners) await listener(name, version);
-    }
+    await this.versionChanged("theme", siteTheme);
+    for (const name of new Set([...before, ...this.activeVersions("plugin")].map((v) => v.name)))
+      await this.versionChanged("plugin", name);
     this.emitTags(["*"]);
     return safety;
   }

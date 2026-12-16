@@ -3,14 +3,16 @@ import type {
   Broker,
   CdnAccount,
   Data,
+  ExtensionUpdate,
   NewOffsiteSettings,
+  NpmPackage,
+  PackageVersion,
   Principal,
   StorageTrouble,
   ThemeBlock,
   ThemeOption,
   ThemePlace,
   ThemeRecommendations,
-  ThemeRelease,
 } from "@contentflurry/core";
 import type { PluginHost } from "@contentflurry/plugins";
 
@@ -24,6 +26,9 @@ interface ShelfPlugin {
 }
 
 /** A plugin on npm, as the site last saw it, with what it would do here. */
+/** What its publisher says about a package. */
+export type NpmAbout = NpmPackage["about"];
+
 export interface NpmOffer {
   package: string;
   version: string;
@@ -33,19 +38,29 @@ export interface NpmOffer {
   asks: string[];
   types: string[];
   problem: string | null;
-  about: {
-    publisher: string | null;
-    license: string | null;
-    repository: string | null;
-    deprecated: string | null;
-  };
+  about: NpmAbout;
 }
 
-export interface PluginShelf {
-  /** Whether this site can get plugins from npm. */
+/** What themes and plugins have in common. `name` is the plugin's, or `siteTheme`. */
+export interface Extensions {
+  /** Whether this site can look on npm. */
   offersNpm: boolean;
-  /** Asks npm for a package, by whatever was typed, and returns its name. */
-  look(p: Principal, typed: string): Promise<string>;
+  /** Asks npm for a package, by whatever was typed. */
+  look(p: Principal, typed: string): Promise<PackageVersion>;
+  checkNpm(p: Principal, name: string): Promise<void>;
+  /** The package the one in use came from. */
+  npmSource(name: string): PackageVersion | null;
+  /** A newer version of the one in use, when there is one. */
+  update(p: Principal, name: string): ExtensionUpdate | null;
+  /** `plain` is the new version as it comes, without Claude's changes. `version` is the one shown. */
+  applyUpdate(
+    p: Principal,
+    name: string,
+    choice: { plain?: boolean; version?: string | undefined; permissions?: readonly string[] },
+  ): Promise<void>;
+}
+
+export interface PluginShelf extends Extensions {
   npmOffer(p: Principal, name: string): Promise<NpmOffer | null>;
   addFromNpm(
     p: Principal,
@@ -53,8 +68,6 @@ export interface PluginShelf {
     version: string,
     permissions: readonly string[],
   ): Promise<string>;
-  npmSource(name: string): { package: string; version: string } | null;
-  checkNpm(p: Principal, name: string): Promise<void>;
   entry(name: string): ShelfPlugin | null;
   /** Those the site doesn't have yet. */
   offers(
@@ -64,29 +77,11 @@ export interface PluginShelf {
   >;
   add(p: Principal, name: string, permissions: readonly string[]): Promise<void>;
   remove(p: Principal, name: string): Promise<void>;
-  update(
-    p: Principal,
-    name: string,
-  ): {
-    label: string;
-    from: string | null;
-    to: string | null;
-    releases: ThemeRelease[];
-    changed: boolean;
-    clash: boolean;
-  } | null;
   newPermissions(
     p: Principal,
     name: string,
     plain: boolean,
   ): Promise<{ permission: string; asks: string }[]>;
-  applyUpdate(
-    p: Principal,
-    name: string,
-    plain: boolean,
-    permissions: readonly string[],
-    version?: string,
-  ): Promise<void>;
 }
 
 export interface AdminOptions {
@@ -185,11 +180,11 @@ export interface NpmThemeOffer extends Pick<NpmOffer, "package" | "version" | "n
   problem: string | null;
 }
 
-export interface ThemePreviews {
+export interface ThemePreviews extends Extensions {
   preview(p: Principal, id: string, path: string): Promise<{ status: number; html?: string }>;
   css(p: Principal, id: string): string;
   /** Themes to switch to from the admin: the site's original and the ones ContentFlurry ships. */
-  gallery?(p: Principal): {
+  gallery(p: Principal): {
     id: string;
     name: string;
     blurb: string;
@@ -199,43 +194,26 @@ export interface ThemePreviews {
     /** The package it came from, for one from npm. */
     npm?: { package: string; version: string };
   }[];
-  /** Whether this site can look for themes on npm. */
-  offersNpm?: boolean;
-  /** Asks npm for a theme, by whatever was typed. */
-  look?(p: Principal, typed: string): Promise<{ package: string; version: string }>;
-  npmOffer?(p: Principal, name: string, version: string): NpmThemeOffer | null;
-  useFromNpm?(p: Principal, name: string, version: string): Promise<void>;
-  previewNpm?(
+  npmOffer(p: Principal, name: string, version: string): NpmThemeOffer | null;
+  useFromNpm(p: Principal, name: string, version: string): Promise<void>;
+  previewNpm(
     p: Principal,
     name: string,
     version: string,
     path: string,
   ): Promise<{ status: number; html?: string }>;
-  npmCss?(p: Principal, name: string, version: string): string;
-  checkNpm?(p: Principal): Promise<void>;
-  removeNpm?(p: Principal, name: string): void;
+  npmCss(p: Principal, name: string, version: string): string;
+  removeNpm(p: Principal, name: string): void;
   /** A font of the theme a preview shows. */
-  previewFont?(p: Principal, from: string, name: string): Buffer | undefined;
-  switchTo?(p: Principal, id: string): Promise<void>;
-  /** A newer version of the theme in use, when there is one. */
-  update?(p: Principal): {
-    name: string;
-    from: string | null;
-    to: string | null;
-    releases: { version: string; changes: string[] }[];
-    /** Claude changed the theme in use. */
-    changed: boolean;
-    /** Files where those changes and the new version can't be combined without someone deciding. */
-    clashes: string[];
-  } | null;
+  previewFont(p: Principal, from: string, name: string): Buffer | undefined;
+  switchTo(p: Principal, id: string): Promise<void>;
   /** `plain` is the new version as it comes, without Claude's changes. */
-  previewUpdate?(
+  previewUpdate(
     p: Principal,
     plain: boolean,
     path: string,
   ): Promise<{ status: number; html?: string }>;
-  updateCss?(p: Principal, plain: boolean): string;
-  applyUpdate?(p: Principal, plain: boolean, version?: string): Promise<void>;
-  previewEntry?(p: Principal, id: string, path: string): Promise<{ status: number; html?: string }>;
-  entryCss?(p: Principal, id: string): string;
+  updateCss(p: Principal, plain: boolean): string;
+  previewEntry(p: Principal, id: string, path: string): Promise<{ status: number; html?: string }>;
+  entryCss(p: Principal, id: string): string;
 }

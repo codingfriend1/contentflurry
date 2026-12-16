@@ -121,7 +121,7 @@ New versions of the built-in plugins come with new versions of ContentFlurry. Fo
 
 If something looks wrong afterwards, choose **Go back** on the Plugins page.
 
-If Claude changed the plugin for you, those changes come along when they're in different places from what's new. When they aren't, you can update without them and ask Claude to make them again. The version you had is kept.
+If Claude changed the plugin for you, those changes come along when they're in different places from what's new. When they aren't, you can ask Claude to combine them, with words to copy on the page, or update without Claude's changes. The version you had is kept.
 
 ## Turn off or remove one
 

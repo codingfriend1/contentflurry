@@ -1,3 +1,6 @@
+/** Source by path. */
+export type Files = Record<string, string>;
+
 /**
  * Combine two sets of changes to the same text: `mine` and `theirs`, both made from `base`. Returns
  * null when both changed the same lines (or lines next to each other) in different ways. Nothing is
@@ -57,3 +60,41 @@ function matches(a: string[], b: string[]): number[] | null {
   }
   return found;
 }
+
+export const sameFiles = (a: Files, b: Files) =>
+  JSON.stringify(sortKeys(a)) === JSON.stringify(sortKeys(b));
+
+/** A new version (`theirs`) with the changes made here (`mine`) since `old`. */
+export function combine(
+  old: Files,
+  mine: Files,
+  theirs: Files,
+): { merged: Files; clashes: string[] } {
+  const merged: Files = {};
+  const clashes: string[] = [];
+  for (const path of [...new Set([...Object.keys(mine), ...Object.keys(theirs)])].sort()) {
+    const [was, ours, next] = [old[path], mine[path], theirs[path]];
+    let text: string | null | undefined;
+    if (ours === next) text = ours;
+    else if (next === was) text = ours;
+    else if (ours === was) text = next;
+    else if (was === undefined || ours === undefined || next === undefined) text = null;
+    else text = mergeText(was, ours, next);
+    if (text && path.endsWith(".json") && !isJson(text)) text = null;
+    if (text === null) clashes.push(path);
+    else if (text !== undefined) merged[path] = text;
+  }
+  return { merged, clashes };
+}
+
+function isJson(text: string): boolean {
+  try {
+    JSON.parse(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const sortKeys = (o: Record<string, string>) =>
+  Object.fromEntries(Object.entries(o).sort(([a], [b]) => a.localeCompare(b)));

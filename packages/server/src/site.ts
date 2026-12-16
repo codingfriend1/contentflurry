@@ -50,6 +50,8 @@ import { logActivity, logRequests } from "./access-log.ts";
 import { apiProblem, keyGate, siteApi } from "./api.ts";
 import { type Cdn, type CdnRequest, cdnSeconds, startCdn } from "./cdn.ts";
 import { developerPage, handleErrors, mayShowDetails, sendProblem } from "./errors.ts";
+import { SitePlugins } from "./extensions/plugins.ts";
+import { SiteThemes } from "./extensions/themes.ts";
 import { type Mailer, type SendMail, startMail } from "./mail.ts";
 import { agentAddress } from "./mcp.ts";
 import { memberLetter } from "./member-letters.ts";
@@ -58,10 +60,8 @@ import { memberCss } from "./member-styles.ts";
 import { type Offsite, startOffsite } from "./offsite.ts";
 import { sendOutside } from "./outbound.ts";
 import { startPluginJobs } from "./plugin-jobs.ts";
-import { SitePlugins } from "./plugin-versions.ts";
 import { type PluginChange, watchPlugins } from "./plugin-watch.ts";
 import type { S3Options } from "./s3.ts";
-import { SiteThemes } from "./themes.ts";
 import { hours, seconds, startTimers } from "./timers.ts";
 import { startUpdates, type Updater } from "./updates.ts";
 import { limitBodies, noteVisitors, visitorOf } from "./visitors.ts";
@@ -309,7 +309,7 @@ export async function createSite(
   }
   // Only a plugin added in the admin has a base; a new version of a folder's plugin doesn't.
   const added = () =>
-    broker.activePluginVersions().flatMap((v) => {
+    broker.activeVersions("plugin").flatMap((v) => {
       const from = v.source
         ? `${v.source.package} from npm`
         : "a plugin that comes with ContentFlurry";
@@ -449,7 +449,7 @@ export async function createSite(
         ...(options.askNpm ? { fetch: options.askNpm } : {}),
         also: async () => {
           await pluginVersions.checkAllNpm();
-          await themes.checkNpmDaily();
+          await themes.checkAllNpm();
         },
       })
     : undefined;

@@ -1,7 +1,7 @@
 import type { Fields, Sentence } from "../../access/role.ts";
 import type { Device } from "../../accounts/sign-ins.ts";
 import type { RowOf } from "../tables.ts";
-import type { PluginSource } from "../updates.ts";
+import type { PackageVersion } from "../updates.ts";
 
 export type DocStatus = "draft" | "published" | "published_with_changes" | "archived";
 export type Data = Record<string, unknown>;
@@ -324,28 +324,47 @@ export interface Origin {
   agentId?: string | null;
 }
 
-/** The theme a version was made from: which one, and its files at that moment. */
-export interface ThemeBase {
-  theme: string;
+/** Themes and plugins: code that's added to a site, and can be updated and undone (D-156). */
+export type ExtensionKind = "theme" | "plugin";
+
+/** What a version was made from: its name, and its files at that moment. */
+export interface ExtensionBase {
+  name: string;
   files: Record<string, string>;
 }
 
-export interface ThemeVersion {
+/** The complete source of a theme or plugin. Every change to one is a new version. */
+export interface ExtensionVersion {
   id: string;
+  /** The plugin's name. A site has one theme at a time, so a theme's versions are all `site`. */
+  name: string;
   /** What changed and why, in the proposer's words. */
   note: string;
-  /** Proposed: waiting for the owner. Active: live. Retired: was live before. */
+  /** Proposed: waiting for the owner. Active: in use. Retired: was in use before. */
   status: "proposed" | "active" | "retired";
   createdBy: string;
   createdAt: string;
-  /** Every source file of the theme, by path. */
+  /** Every source file, by path. */
   files: Record<string, string>;
   /** Null for one made from nothing that came with ContentFlurry or from npm. */
-  base: ThemeBase | null;
+  base: ExtensionBase | null;
   /** The version this one updated, to go back to. */
   replaces: string | null;
   /** The npm package it came from, also when Claude changed it since. */
-  source: PluginSource | null;
+  source: PackageVersion | null;
+}
+
+/** Told the plugin's name (`site` for the theme) and the version now in use. Null: its folder, or nothing. */
+export type VersionListener = (
+  name: string,
+  version: ExtensionVersion | null,
+) => void | Promise<void>;
+
+/** What's needed for a new version. The rest is filled in. */
+export interface NewVersion extends Pick<ExtensionVersion, "name" | "note" | "files"> {
+  base?: ExtensionBase | null | undefined;
+  replaces?: string | null | undefined;
+  source?: PackageVersion | null | undefined;
 }
 
 /** Where a piece of a plugin shows: `slot` says which piece, `place` is where, empty when hidden. */
@@ -354,12 +373,6 @@ export interface PluginPlace {
   slot: string;
   place: string;
   position: number;
-}
-
-/** `base` is the built-in plugin it was made from, by name; null for one Claude wrote. */
-export interface PluginVersion extends ThemeVersion {
-  /** The plugin's name, from its manifest. */
-  name: string;
 }
 
 export interface PluginState {

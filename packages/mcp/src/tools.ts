@@ -6,6 +6,7 @@ import {
   checkContent,
   type Data,
   type Doc,
+  type ExtensionKind,
   fromPlainFields,
   isContentFlurryError,
   type Logger,
@@ -19,6 +20,7 @@ import {
   publicMessage,
   type Rule,
   ruleConditionSchema,
+  siteTheme,
   toPlainFields,
   type Unmet,
 } from "@contentflurry/core";
@@ -26,6 +28,21 @@ import { z } from "zod";
 
 export const adminPages = ["home", "import", "compare", "theme", "plugins", "rules"] as const;
 export type AdminPage = (typeof adminPages)[number];
+
+/** What the tools need of themes and plugins alike. `name` is the plugin's, or `siteTheme`. */
+interface Extensions {
+  sources(name: string): Record<string, string>;
+  /** A newer version of the one in use, if there is one, and its source as it comes. */
+  update(p: Principal, name: string): { label: string; clashes: string[] } | null;
+  newSources(p: Principal, name: string): Record<string, string>;
+  propose(
+    p: Principal,
+    name: string,
+    changes: Record<string, string | null>,
+    note: string,
+    update?: boolean,
+  ): Promise<{ id: string; permissions: readonly string[] }>;
+}
 
 export interface McpContext {
   broker: Broker;
@@ -41,32 +58,14 @@ export interface McpContext {
   openAdmin?: (page: AdminPage) => Promise<string>;
   /** Reads a picture from the computer the person is at. Only where the site runs on it. */
   readPicture?: (path: string) => Promise<{ bytes: Uint8Array; filename: string }>;
-  /** The site's plugin versions; without it the plugin tools aren't offered. */
-  plugins?: {
+  /** The site's plugins; without them the plugin tools aren't offered. */
+  plugins?: Extensions & {
     list(): { name: string; version: string; description: string; inText?: string[] }[];
-    sources(name: string): Record<string, string>;
-    propose(
-      p: Principal,
-      name: string,
-      changes: Record<string, string | null>,
-      note: string,
-    ): Promise<{ id: string; permissions: string[] }>;
   };
   /** The blocks the live theme brings, so an agent can write them. */
   blocks?: () => readonly { name: string }[];
-  /** The site's theme versions; without it the theme tools aren't offered. */
-  themes?: {
-    sources(): Record<string, string>;
-    propose(
-      p: Principal,
-      changes: Record<string, string | null>,
-      note: string,
-      update?: boolean,
-    ): Promise<{ id: string }>;
-    /** A newer version of the theme in use, if there is one, and its source as it comes. */
-    update?(p: Principal): { name: string; clashes: string[] } | null;
-    newSources?(p: Principal): Record<string, string>;
-  };
+  /** The site's theme; without it the theme tools aren't offered. */
+  themes?: Extensions;
   clock?: () => number;
   /** Where unexpected errors go in full; Claude gets only a reference. */
   log?: Logger;
@@ -580,6 +579,34 @@ export function siteTools(ctx: McpContext): { instructions: string; tools: SiteT
     );
   }
 
+  /** The list of files of a theme or plugin, or one of them. `version` is the one in use, or `new`. */
+  const readSource = (
+    kind: ExtensionKind,
+    from: Extensions,
+    name: string,
+    path: string | undefined,
+    version: "current" | "new" = "current",
+  ) => {
+    const files = version === "new" ? from.newSources(agent(), name) : from.sources(name);
+    if (path === undefined) {
+      const update = broker.may(agent(), "suggest", `${kind}s`) ? from.update(agent(), name) : null;
+      return [
+        ...Object.entries(files).map(([p, text]) => ({ path: p, bytes: Buffer.byteLength(text) })),
+        ...(update ? [{ update: { of: update.label, clashes: update.clashes } }] : []),
+      ];
+    }
+    if (!Object.hasOwn(files, path))
+      throw new ContentFlurryError("CF-DOC001", { what: `${kind} file`, id: path });
+    return untrusted(files[path] ?? "");
+  };
+  const updateHelp = (kind: ExtensionKind) =>
+    `If the list ends with \`update\`, there's a newer version of this ${kind}: \`clashes\` names the files where it and the ` +
+    `changes made here touch the same places. Read those with \`version\` set to \`new\` as well, then use ${kind}_propose with \`update\`.`;
+  const proposeHelp = (kind: ExtensionKind) =>
+    ` With \`update\`, your files go on top of the newer version of the ${kind}, which already has every change made here that fits; ` +
+    "give the full combined text of each clashing file.";
+  const sourceVersion = z.enum(["current", "new"]).optional();
+
   if (ctx.themes) {
     const themes = ctx.themes;
     tool(
@@ -588,26 +615,9 @@ export function siteTools(ctx: McpContext): { instructions: string; tools: SiteT
         "Themes are Preact TSX using @contentflurry/theme-sdk, plus one styles.css and an optional theme.json. theme.json " +
         "declares `options` the owner sets in the admin (each with a `kind`: boolean, choice, text, number, media, color, font or palette); colors and fonts set CSS " +
         "variables, and layouts read every value as ctx.options. Keep text and links at 4.5 to 1 contrast in any palette. " +
-        "If the list ends with `update`, there's a newer version of this theme: `clashes` names the files where it and the " +
-        "changes made here touch the same places. Read those with `version` set to `new` as well, then use theme_propose with `update`.",
-      { path: z.string().optional(), version: z.enum(["current", "new"]).optional() },
-      ({ path, version }) => {
-        const files =
-          version === "new" && themes.newSources ? themes.newSources(agent()) : themes.sources();
-        if (path === undefined) {
-          const update = broker.may(agent(), "suggest", "themes") ? themes.update?.(agent()) : null;
-          return [
-            ...Object.entries(files).map(([p, text]) => ({
-              path: p,
-              bytes: Buffer.byteLength(text),
-            })),
-            ...(update ? [{ update: { theme: update.name, clashes: update.clashes } }] : []),
-          ];
-        }
-        if (!Object.hasOwn(files, path))
-          throw new ContentFlurryError("CF-DOC001", { what: "theme file", id: path });
-        return untrusted(files[path] ?? "");
-      },
+        updateHelp("theme"),
+      { path: z.string().optional(), version: sourceVersion },
+      ({ path, version }) => readSource("theme", themes, siteTheme, path, version),
       { readOnlyHint: true },
     );
 
@@ -617,15 +627,15 @@ export function siteTools(ctx: McpContext): { instructions: string; tools: SiteT
         "short note the owner will read. It's checked to compile and render the home page, then saved as a version: " +
         "nothing changes on the site until the owner previews it and switches to it on the admin's Theme page. " +
         "Themes run in a sandbox with no network, files or secrets. For something visitors use, such as a calculator, export a Preact component " +
-        'from interactive/<name>.tsx and show it with <Interactive part="name" title="…" props={{…}} /> from the theme SDK: it runs in the browser in a frame of its own, with no network, storage or access to the page. With `update`, your files go on top of the newer version ' +
-        "of the theme, which already has every change made here that fits; give the full combined text of each clashing file.",
+        'from interactive/<name>.tsx and show it with <Interactive part="name" title="…" props={{…}} /> from the theme SDK: it runs in the browser in a frame of its own, with no network, storage or access to the page.' +
+        proposeHelp("theme"),
       {
         files: z.record(z.string(), z.string().nullable()),
         note: z.string().min(3).max(200),
         update: z.boolean().optional(),
       },
       async ({ files, note, update }) => {
-        const { id } = await themes.propose(agent(), files, note, update);
+        const { id } = await themes.propose(agent(), siteTheme, files, note, update);
         return {
           id,
           status: `Saved as a new theme version. Ask the owner to review it on the Theme page (${at("theme")}).`,
@@ -645,21 +655,11 @@ export function siteTools(ctx: McpContext): { instructions: string; tools: SiteT
         "content.trashed and media.added); its input is { id, event, at, data: { id, type, path } }. To run by itself: " +
         'schedules: { digest: { every: "day", at: "08:00", run: "handler" } } (or "hour", or "week" with on: "monday"). ' +
         'To warn about something before it goes live: before: { "publish:post": "handler" }; return what is wrong as text, or nothing. It never stops publishing; only the owner\'s own rules do. To tell other plugins something: sends: { "order-paid": { when: "an order is paid", data: { email: "the buyer\'s email" } } } ' +
-        'and ctx.send("order-paid", { email }); they hear it with on: { "shop:order-paid": "handler" }.',
-      { name: z.string().optional(), path: z.string().optional() },
-      ({ name, path }) => {
-        if (name === undefined) return plugins.list();
-        const files = plugins.sources(name);
-        if (path === undefined) {
-          return Object.entries(files).map(([p, text]) => ({
-            path: p,
-            bytes: Buffer.byteLength(text),
-          }));
-        }
-        if (!Object.hasOwn(files, path))
-          throw new ContentFlurryError("CF-DOC001", { what: `${name} plugin file`, id: path });
-        return untrusted(files[path] ?? "");
-      },
+        'and ctx.send("order-paid", { email }); they hear it with on: { "shop:order-paid": "handler" }. ' +
+        updateHelp("plugin"),
+      { name: z.string().optional(), path: z.string().optional(), version: sourceVersion },
+      ({ name, path, version }) =>
+        name === undefined ? plugins.list() : readSource("plugin", plugins, name, path, version),
       { readOnlyHint: true },
     );
 
@@ -668,14 +668,16 @@ export function siteTools(ctx: McpContext): { instructions: string; tools: SiteT
       "Propose a change to a plugin, or a new plugin. Give only the files you change (full new text; null deletes a file; " +
         "a new plugin needs plugin.ts) and a short note the owner will read. It's checked to load, then saved as a version: " +
         "nothing runs until the owner switches to it on the admin's Plugins page and approves its permissions. " +
-        "Plugins run in a sandbox and may only use the permissions the owner approves; their own types are private to you.",
+        "Plugins run in a sandbox and may only use the permissions the owner approves; their own types are private to you." +
+        proposeHelp("plugin"),
       {
         name: z.string().regex(/^[a-z][a-z0-9-]{0,39}$/),
         files: z.record(z.string(), z.string().nullable()),
         note: z.string().min(3).max(200),
+        update: z.boolean().optional(),
       },
-      async ({ name, files, note }) => {
-        const { id, permissions } = await plugins.propose(agent(), name, files, note);
+      async ({ name, files, note, update }) => {
+        const { id, permissions } = await plugins.propose(agent(), name, files, note, update);
         return {
           id,
           asksFor: permissions,

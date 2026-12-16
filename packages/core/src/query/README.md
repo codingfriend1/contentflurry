@@ -94,7 +94,7 @@ A value on its own means "is". For anything else, use one of these. Roles use th
 db.auditLog.find({ target }).newest("at").limit(20).all();
 db.auditLog.newest("at").limit(20, 40).all();           // skip the first 40
 db.groups.oldest("name").all();                         // A to Z
-db.themeVersions.newest("id").only("id", "note").all(); // leave out the large columns
+db.media.newest("id").only("id", "filename").all();     // leave out the large columns
 ```
 
 Rows come in the order they were added, unless you choose another. Each step gives a new query, so you can keep one and continue it in two ways.

@@ -2,7 +2,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
-import { Broker, openDatabase, type Principal, type Sentence } from "../src/index.ts";
+import { Broker, openDatabase, type Principal, type Sentence, siteTheme } from "../src/index.ts";
 
 const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] };
 const claudeId = "agent:claude";
@@ -156,23 +156,33 @@ describe("Claude's own limits hold even when the owner asks", () => {
     expect(broker.browse(claude, "post").docs.map((d) => d.id)).toEqual([made.id]);
   });
 
-  it("publishes when its role says so, and never deletes or runs the site", () => {
+  it("publishes when its role says so, and never deletes or runs the site", async () => {
     const all = ["write", "publish", "delete"] as const;
     limit(role({ can: all, on: "post" }, { can: "manage", on: "themes" }));
     const claude = claudeFor(owner);
     const made = post(claude, "made");
     expect(broker.publish(claude, made.id).status).toBe("published");
     expect(() => broker.trash(claude, made.id)).toThrow(limited);
-    expect(() => broker.useTheme(claude, null)).toThrow(limited);
+    await expect(broker.useVersion(claude, "theme", siteTheme, null)).rejects.toThrow(limited);
     expect(() => broker.people(claude)).toThrow(limited);
   });
 
   it("suggests themes and opens the admin only while a role says so", () => {
     const files = { "x.ts": "" };
     expect(broker.mayOpenAdmin(claudeFor(owner))).toBe(true);
-    broker.proposeTheme(claudeFor(owner), files, "one");
+    broker.proposeVersion(claudeFor(owner), "theme", {
+      name: siteTheme,
+      files: files,
+      note: "one",
+    });
     limit("editor");
-    expect(() => broker.proposeTheme(claudeFor(owner), files, "two")).toThrow(limited);
+    expect(() =>
+      broker.proposeVersion(claudeFor(owner), "theme", {
+        name: siteTheme,
+        files: files,
+        note: "two",
+      }),
+    ).toThrow(limited);
     expect(broker.mayOpenAdmin(claudeFor(owner))).toBe(false);
   });
 
@@ -189,7 +199,9 @@ describe("Claude's own limits hold even when the owner asks", () => {
     const paused = claudeFor(owner);
     expect(() => broker.get(paused, item.id, { draft: true })).toThrow(/paused/);
     expect(() => broker.createDraft(paused, "post", { title: "New" })).toThrow(/paused/);
-    expect(() => broker.proposeTheme(paused, { "x.ts": "" }, "x")).toThrow(/paused/);
+    expect(() =>
+      broker.proposeVersion(paused, "theme", { name: siteTheme, files: { "x.ts": "" }, note: "x" }),
+    ).toThrow(/paused/);
     expect(broker.mayOpenAdmin(paused)).toBe(false);
     expect(() => broker.pauseAgent({ ...owner, confirmed: false }, claudeId, false)).toThrow(
       expect.objectContaining({ code: "CF-AUTH008" }),

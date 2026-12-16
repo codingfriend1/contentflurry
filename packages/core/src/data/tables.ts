@@ -14,11 +14,11 @@ import {
   time,
   yesNo,
 } from "../query/table.ts";
-import type { ThemeBase } from "./broker/types.ts";
+import type { ExtensionBase } from "./broker/types.ts";
 import { keepMailDays, mailRetries } from "./mail.ts";
 import type { MemberMail } from "./members.ts";
 import { jobRetries, keepJobDays } from "./plugin-jobs.ts";
-import type { NpmPlugin, NpmTheme } from "./updates.ts";
+import type { NpmPackage, PackageVersion } from "./updates.ts";
 import { keepDeliveryDays } from "./webhooks.ts";
 
 /*
@@ -352,65 +352,48 @@ const media = table({
 
 // Themes and plugins ---------------------------------------------------------------------------------
 
-const version = {
-  id: text().key(),
-  files: json<Record<string, string>>(),
-  note: text(),
-  status: choice("proposed", "active", "retired"),
-  createdBy: text().about("authorship"),
-  createdAt: time(),
-  /** What it was made from, as it was then, so a newer one can be told apart from changes made here. */
-  base: json<ThemeBase>().optional(),
-  /** The version an update took the place of. */
-  replaces: text().optional(),
-  /** Its npm package. */
-  source: json<{ package: string; version: string }>().optional(),
-};
-const themeVersions = table({
+/** Every version of the site's theme and of each plugin (D-156). */
+const extensionVersions = table({
   about: "nothing",
   restore: "replace",
   sql: [
-    "CREATE UNIQUE INDEX theme_versions_active ON theme_versions (status) WHERE status = 'active'",
+    "CREATE UNIQUE INDEX extension_versions_active ON extension_versions (kind, name) WHERE status = 'active'",
   ],
-  columns: version,
-});
-const pluginVersions = table({
-  about: "nothing",
-  restore: "replace",
-  sql: [
-    "CREATE UNIQUE INDEX plugin_versions_active ON plugin_versions (name) WHERE status = 'active'",
-  ],
-  columns: { ...version, name: text() },
-});
-
-/** What npm last had of each package someone looked at, so what's added is what was shown (D-105). */
-const npmPlugins = table({
-  about: "nothing",
-  restore: "replace",
   columns: {
-    package: text().key(),
-    version: text(),
-    files: json<NpmPlugin["files"]>(),
-    about: json<NpmPlugin["about"]>(),
-    lookedAt: time(),
+    id: text().key(),
+    kind: choice("theme", "plugin"),
+    /** A plugin's name. Always `site` for a theme. */
+    name: text(),
+    files: json<Record<string, string>>(),
+    note: text(),
+    status: choice("proposed", "active", "retired"),
+    createdBy: text().about("authorship"),
+    createdAt: time(),
+    /** What it was made from, as it was then, so a newer one can be told apart from changes made here. */
+    base: json<ExtensionBase>().optional(),
+    /** The version an update took the place of. */
+    replaces: text().optional(),
+    /** Its npm package. */
+    source: json<PackageVersion>().optional(),
   },
 });
 
 /**
- * The same for themes (D-121). Versions of a theme point here for their fonts, so a row stays while
- * one does.
+ * Versions npm had when someone looked, so what's added is what was shown (D-105, D-121). A theme's
+ * versions point here for their fonts, so a row stays while one does.
  */
-const npmThemes = table({
+const npmPackages = table({
   about: "nothing",
   restore: "replace",
   columns: {
+    kind: choice("theme", "plugin").key(),
     package: text().key(),
     version: text().key(),
-    files: json<NpmTheme["files"]>(),
-    fonts: json<NpmTheme["fonts"]>(),
-    about: json<NpmTheme["about"]>(),
+    files: json<NpmPackage["files"]>(),
+    fonts: json<NpmPackage["fonts"]>(),
+    about: json<NpmPackage["about"]>(),
     lookedAt: time(),
-    /** Someone chose to run this version. */
+    /** Someone chose to run this version of a theme. A plugin's permissions are approved instead. */
     approved: yesNo().default(false),
     /** The version the Theme page offers. */
     listed: yesNo().default(false),
@@ -749,10 +732,8 @@ export const tables = {
   savedViews,
   rules,
   media,
-  themeVersions,
-  pluginVersions,
-  npmPlugins,
-  npmThemes,
+  extensionVersions,
+  npmPackages,
   plugins,
   pluginSettings,
   pluginPlaces,

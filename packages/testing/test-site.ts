@@ -9,6 +9,7 @@ import {
   maxChain,
   type Principal,
   readEnv,
+  siteTheme,
 } from "@contentflurry/core";
 import { createSite, type Site, type SiteOptions } from "@contentflurry/server";
 
@@ -87,20 +88,19 @@ export async function fill({ site, owner }: Pick<TestSite, "site" | "owner">): P
   const form = readFileSync(join(repo, "plugins/contact/plugin.ts"), "utf8")
     .replace(/version: "[\d.]+"/, 'version: "0.9.0"')
     .replace('permissions: ["email:send"]', "permissions: []");
-  const { id } = broker.proposePlugin(
-    owner,
-    "contact",
-    { "plugin.ts": form },
-    "Added Contact form",
-    { base: { theme: "contact", files: { "plugin.ts": form } } },
-  );
-  await broker.usePluginVersion(owner, "contact", id);
+  const { id } = broker.proposeVersion(owner, "plugin", {
+    name: "contact",
+    files: { "plugin.ts": form },
+    note: "Added Contact form",
+    base: { name: "contact", files: { "plugin.ts": form } },
+  });
+  await broker.useVersion(owner, "plugin", "contact", id);
   broker.approvePlugin(owner, "contact", []);
   // One that does things by itself, and couldn't finish something.
-  const digest = await broker.proposePlugin(
-    owner,
-    "digest",
-    {
+  const digest = broker.proposeVersion(owner, "plugin", {
+    name: "digest",
+    note: "Added Digest",
+    files: {
       "plugin.ts": `import { definePlugin } from "@contentflurry/plugin-sdk";
 export default definePlugin({
   name: "digest",
@@ -121,14 +121,13 @@ export default definePlugin({
 });
 `,
     },
-    "Added Digest",
-  );
-  await broker.usePluginVersion(owner, "digest", digest.id);
+  });
+  await broker.useVersion(owner, "plugin", "digest", digest.id);
   broker.approvePlugin(owner, "digest", site.plugins.status("digest").plugin.info.permissions);
   broker.causedBy("contact", maxChain, () => publish("post", { title: "Loop", slug: "loop" }));
   await site.runPluginJobs?.();
   // As if someone had looked it up, because nothing here asks npm.
-  broker.keepNpmPlugin({
+  broker.keepPackage("plugin", {
     package: npmPlugin,
     version: "1.2.0",
     files: {
@@ -144,7 +143,9 @@ export default definePlugin({
 });
 `,
     },
+    fonts: {},
     about: {
+      description: null,
       publisher: "ada",
       license: "MIT",
       repository: "https://github.com/ada/opening-hours",
@@ -155,7 +156,7 @@ export default definePlugin({
   // A theme from npm the site used for a while, so it's one to switch to.
   const files = site.themes.sources();
   const json = JSON.parse(files["theme.json"] ?? "") as object;
-  broker.keepNpmTheme({
+  broker.keepPackage("theme", {
     package: npmTheme,
     version: "1.0.0",
     files: {
@@ -173,7 +174,7 @@ export default definePlugin({
     },
   });
   await site.themes.useFromNpm(owner, npmTheme, "1.0.0");
-  broker.useTheme(owner, null);
+  await broker.useVersion(owner, "theme", siteTheme, null);
   broker.createDraft(site.plugins.principalOf("contact"), "contact_message", {
     email: "someone.with.a.rather.long.address@example.com",
     message: "Do you sell seeds?",

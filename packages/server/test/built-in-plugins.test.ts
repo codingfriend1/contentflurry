@@ -3,7 +3,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createLoginLink, ownerPrincipal } from "@contentflurry/admin";
-import { createLogger, markdownToDoc, parseThemeReleases, readEnv } from "@contentflurry/core";
+import {
+  createLogger,
+  markdownToDoc,
+  parseThemeReleases,
+  readEnv,
+  siteTheme,
+} from "@contentflurry/core";
 import { loadPlugin, readPluginSources, testPlugin } from "@contentflurry/plugins";
 import { describe, expect, it } from "vitest";
 import { createSite, type SiteOptions } from "../src/index.ts";
@@ -90,14 +96,13 @@ const older = () => {
 };
 async function withOlder(s: Awaited<ReturnType<typeof open>>, change = (t: string) => t) {
   const files = older();
-  const { id } = s.broker.proposePlugin(
-    s.owner,
-    "newsletter",
-    { "plugin.ts": change(files["plugin.ts"]) },
-    "Added Newsletter signup",
-    { base: { theme: "newsletter", files } },
-  );
-  await s.broker.usePluginVersion(s.owner, "newsletter", id);
+  const { id } = s.broker.proposeVersion(s.owner, "plugin", {
+    name: "newsletter",
+    files: { "plugin.ts": change(files["plugin.ts"]) },
+    note: "Added Newsletter signup",
+    base: { name: "newsletter", files },
+  });
+  await s.broker.useVersion(s.owner, "plugin", "newsletter", id);
   s.broker.approvePlugin(s.owner, "newsletter", []);
   return id;
 }
@@ -145,8 +150,12 @@ describe("plugins that come with ContentFlurry", () => {
     const s = await open(newDir());
     for (const name of ["newsletter", "contact"]) {
       const { info } = await loadPlugin(folder(name));
-      const { id } = s.broker.proposePlugin(s.owner, name, readPluginSources(folder(name)), "Add");
-      await s.broker.usePluginVersion(s.owner, name, id);
+      const { id } = s.broker.proposeVersion(s.owner, "plugin", {
+        name,
+        files: readPluginSources(folder(name)),
+        note: "Add",
+      });
+      await s.broker.useVersion(s.owner, "plugin", name, id);
       s.broker.approvePlugin(s.owner, name, info.permissions);
     }
     const said = async (action: string, fields: Record<string, string>) => {
@@ -216,9 +225,9 @@ describe("plugins that come with ContentFlurry", () => {
       s.pluginVersions.add({ ...s.owner, confirmed: false }, "contact", ["email:send"]),
     ).rejects.toMatchObject({ code: "CF-AUTH008" });
     expect(s.plugins.has("contact")).toBe(false);
-    expect(s.broker.pluginVersions(s.owner)).toHaveLength(0);
+    expect(s.broker.extensionVersions(s.owner, "plugin")).toHaveLength(0);
     await expect(s.pluginVersions.add(s.owner, "nope", [])).rejects.toMatchObject({
-      code: "CF-PLG005",
+      code: "CF-EXT005",
     });
   });
 
@@ -242,7 +251,9 @@ describe("plugins that come with ContentFlurry", () => {
     expect(s.broker.pluginState("newsletter").approved).toEqual(asks);
     expect(s.pluginVersions.update(s.owner, "newsletter")).toBeNull();
 
-    const old = s.broker.pluginVersions(s.owner).find((v) => v.status === "active")?.replaces;
+    const old = s.broker
+      .extensionVersions(s.owner, "plugin")
+      .find((v) => v.status === "active")?.replaces;
     await s.press("/admin/plugins", "/admin/plugins/newsletter/use", { version: old ?? "" });
     expect(await s.publicPage("/")).toContain("Old heading");
     expect(s.pluginVersions.update(s.owner, "newsletter")?.to).toBe(newest);
@@ -252,7 +263,7 @@ describe("plugins that come with ContentFlurry", () => {
     const s = await open(newDir());
     await withOlder(s);
     s.broker.disablePlugin(s.owner, "newsletter");
-    await s.pluginVersions.applyUpdate(s.owner, "newsletter", false, asks);
+    await s.pluginVersions.applyUpdate(s.owner, "newsletter", { permissions: asks });
     expect(s.plugins.isActive("newsletter")).toBe(false);
     expect(s.broker.pluginState("newsletter").status).toBe("disabled");
   });
@@ -262,9 +273,9 @@ describe("plugins that come with ContentFlurry", () => {
     await withOlder(s, (t) => t.replace('"Subscribe"', '"Join"'));
     expect(s.pluginVersions.update(s.owner, "newsletter")).toMatchObject({
       changed: true,
-      clash: false,
+      clashes: [],
     });
-    await s.pluginVersions.applyUpdate(s.owner, "newsletter", false, asks);
+    await s.pluginVersions.applyUpdate(s.owner, "newsletter", { permissions: asks });
     const home = await s.publicPage("/");
     expect(home).toContain("Get new articles by email");
     expect(home).toContain(">Join<");
@@ -272,12 +283,26 @@ describe("plugins that come with ContentFlurry", () => {
     const t = await open(newDir());
     await withOlder(t, (x) => x.replace("Old heading", "My heading"));
     expect(await t.look("/admin/plugins/update/newsletter")).toContain(
-      "Claude's changes don't fit",
+      "Claude's changes need a hand",
     );
-    await expect(
-      t.pluginVersions.applyUpdate(t.owner, "newsletter", false, []),
-    ).rejects.toMatchObject({ code: "CF-PLG008" });
-    await t.pluginVersions.applyUpdate(t.owner, "newsletter", true, asks);
+    await expect(t.pluginVersions.applyUpdate(t.owner, "newsletter")).rejects.toMatchObject({
+      code: "CF-EXT007",
+    });
+    // Claude can combine them, the same way as for a theme.
+    const agent = { ...t.owner, id: "agent:claude", kind: "agent", roles: ["claude"] } as const;
+    await expect(t.pluginVersions.propose(agent, "newsletter", {}, "Update", true)).rejects.toThrow(
+      /plugin\.ts/,
+    );
+    const both = t.pluginVersions.newSources(agent, "newsletter")["plugin.ts"] ?? "";
+    const made = await t.pluginVersions.propose(
+      agent,
+      "newsletter",
+      { "plugin.ts": both.replace("Get new articles by email", "My heading") },
+      "Update",
+      true,
+    );
+    expect(made.permissions).toEqual(asks);
+    await t.pluginVersions.applyUpdate(t.owner, "newsletter", { plain: true, permissions: asks });
     expect(await t.publicPage("/")).toContain("Get new articles by email");
   });
 
@@ -291,7 +316,7 @@ describe("plugins that come with ContentFlurry", () => {
       { "plugin.ts": text.replace("Send a message", "Write to us") },
       "Friendlier",
     );
-    expect(s.broker.pluginVersion(s.owner, id).base?.theme).toBe("contact");
+    expect(s.broker.extensionVersion(s.owner, "plugin", id).base?.name).toBe("contact");
   });
 });
 
@@ -503,10 +528,11 @@ describe("where plugins show", () => {
     const layout = s.themes.sources()["layouts/index.tsx"] ?? "";
     const { id } = await s.themes.propose(
       agent,
+      siteTheme,
       { "layouts/index.tsx": layout.replaceAll('<Slot name="article.end" />', "<i />") },
       "No place at the end",
     );
-    s.broker.useTheme(s.owner, id);
+    await s.broker.useVersion(s.owner, "theme", siteTheme, id);
     expect(await s.order()).toEqual(["header", "words", "footer"]);
     for (const page of ["/admin", "/admin/theme"])
       expect(await s.look(page)).toMatch(/Newsletter signup.*showing/);
@@ -514,7 +540,7 @@ describe("where plugins show", () => {
     expect(places).toContain("Your theme has no “End of every article”");
     expect(places.split("<h2>Not showing</h2>")[1]).toContain("Newsletter signup");
 
-    s.broker.useTheme(s.owner, null);
+    await s.broker.useVersion(s.owner, "theme", siteTheme, null);
     expect(await s.order()).toEqual(["header", "words", "related", "newsletter", "footer"]);
     expect(await s.look("/admin/theme")).not.toContain("aren't showing");
   });

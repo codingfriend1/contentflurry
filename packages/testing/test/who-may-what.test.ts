@@ -51,8 +51,9 @@ beforeAll(async () => {
   ids.trashed = broker.trashed(owner)[0]?.id as string;
   ids.person = person("Someone", "writer").principal.id;
   ids.key = broker.apiKeys(owner)[0]?.id as string;
-  ids.theme = broker.themeVersions(owner)[0]?.id as string;
-  ids.plugin = broker.pluginVersions(owner).find((v) => v.name === "contact")?.id as string;
+  ids.theme = broker.extensionVersions(owner, "theme")[0]?.id as string;
+  ids.plugin = broker.extensionVersions(owner, "plugin").find((v) => v.name === "contact")
+    ?.id as string;
   ids.webhook = broker.saveWebhook(owner, {
     name: "Hook",
     url: "https://example.com/hook",

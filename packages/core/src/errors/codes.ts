@@ -351,6 +351,40 @@ export const errorCodes = {
     message: "{url} is larger than the {max} MB the importer accepts.",
     fix: "Skip this file, or make it smaller on the old site and run the import again.",
   },
+  // Themes and plugins alike. {what} is which of the two.
+  "CF-EXT001": {
+    message: "“{name}” isn't the name of an npm package.",
+    fix: "Copy the name from the {what}'s page on npm, such as contentflurry-{what}-harbor.",
+  },
+  "CF-EXT002": {
+    message: "npm couldn't give us “{name}”: {reason}.",
+    fix: "Check the name, and that your server can open registry.npmjs.org, then try again. Nothing on your site changed.",
+  },
+  "CF-EXT003": {
+    message: "“{name}” can't be used from npm: {reason}.",
+    fix: "Tell the people who make it, or choose another {what}. Nothing on your site changed.",
+  },
+  "CF-EXT004": {
+    message: "“{name}” isn't the version you were looking at any more.",
+    fix: "Open it again to see the newest version, then decide. Nothing on your site changed.",
+  },
+  "CF-EXT005": {
+    message: "There's no {what} called “{name}” to use.",
+    fix: "Pick one of those listed on the {page} page.",
+  },
+  "CF-EXT006": {
+    message: "There's no newer version of “{name}” to update to.",
+    fix: "Open the {page} page to see what your site uses now.",
+  },
+  "CF-EXT007": {
+    message:
+      "The new version of “{name}” and the changes made to it here touch the same places: {files}.",
+    fix: "Ask Claude to combine them, or update without the changes. What you have now is kept either way.",
+  },
+  "CF-EXT008": {
+    message: "The {what} is too large: {detail}.",
+    fix: "Keep a {what} under {files} files and {bytes} bytes of source.",
+  },
   "CF-PLG001": {
     message: "The plugin in {dir} can't be loaded: {reason}",
     fix: "Fix that in the plugin's folder, or remove it from `plugins` in contentflurry.config.ts. `contentflurry plugin test` checks it again.",
@@ -363,45 +397,13 @@ export const errorCodes = {
     message: "“{path}” can't be part of a plugin.",
     fix: "Use .ts or .js files in the plugin folder or its subfolders, starting from plugin.ts.",
   },
-  "CF-PLG004": {
-    message: "The plugin is too large: {detail}.",
-    fix: "Keep a plugin under {files} files and {bytes} bytes of source.",
-  },
-  "CF-PLG005": {
-    message: "There's no plugin called “{name}” to add.",
-    fix: "Open Plugins and pick one of those listed under “Add a plugin”.",
-  },
   "CF-PLG006": {
-    message: "“{name}” can't be added: {reason}.",
+    message: "“{name}” can't be used here: {reason}.",
     fix: "Open Plugins to see what your site has. A content type with the same name has to be renamed in contentflurry.config.ts first.",
-  },
-  "CF-PLG007": {
-    message: "There's no newer version of “{name}” to update to.",
-    fix: "Open Plugins to see the version your site uses now.",
-  },
-  "CF-PLG008": {
-    message: "The new version of “{name}” and the changes Claude made to it touch the same places.",
-    fix: "Update without Claude's changes, then ask Claude to make them again. The version you have now is kept.",
   },
   "CF-PLG009": {
     message: "“{name}” can't be removed here, because it's in your site's own folder.",
     fix: "Turn it off, or take it out of `plugins` in contentflurry.config.ts and restart the site.",
-  },
-  "CF-PLG010": {
-    message: "“{name}” isn't the name of an npm package.",
-    fix: "Copy the name from the plugin's page on npm, such as contentflurry-plugin-guestbook.",
-  },
-  "CF-PLG011": {
-    message: "npm couldn't give us “{name}”: {reason}.",
-    fix: "Check the name, and that your server can open registry.npmjs.org, then try again. Nothing was added.",
-  },
-  "CF-PLG012": {
-    message: "“{name}” can't be used from npm: {reason}.",
-    fix: "Tell the people who make it, or choose another plugin. Nothing on your site changed.",
-  },
-  "CF-PLG013": {
-    message: "“{name}” isn't the version you were looking at any more.",
-    fix: "Open it again to see what the newest version does, then decide. Nothing on your site changed.",
   },
   "CF-PLG014": {
     message: "“{title}” isn't published yet, because there's a warning. {reasons}",
@@ -419,42 +421,9 @@ export const errorCodes = {
     message: "“{path}” can't be part of a theme.",
     fix: "Use .tsx, .ts, .jsx or .js files in the theme folder or its subfolders, plus one styles.css and one theme.json.",
   },
-  "CF-THM002": {
-    message: "The theme is too large: {detail}.",
-    fix: "Keep a theme under {files} files and {bytes} bytes of source.",
-  },
   "CF-THM003": {
     message: "The proposed theme doesn't work: {reason}",
     fix: "Fix the problem and propose it again. Nothing was changed on the site.",
-  },
-  "CF-THM004": {
-    message: "There's no theme called “{theme}” to switch to.",
-    fix: "Pick one of the themes listed on the Theme page.",
-  },
-  "CF-THM005": {
-    message:
-      "The new version of the theme and the changes made to it here touch the same places: {files}.",
-    fix: "Combine them by hand: give the full new text of each of those files, with the new version's work and the changes made here. Or use the new version without the changes.",
-  },
-  "CF-THM006": {
-    message: "There's no newer version of the theme to update to.",
-    fix: "Open the Theme page to see what your site uses now.",
-  },
-  "CF-THM007": {
-    message: "“{name}” isn't the name of an npm package.",
-    fix: "Copy the name from the theme's page on npm, such as contentflurry-theme-harbor.",
-  },
-  "CF-THM008": {
-    message: "npm couldn't give us “{name}”: {reason}.",
-    fix: "Check the name, and that your server can open registry.npmjs.org, then try again. Nothing on your site changed.",
-  },
-  "CF-THM009": {
-    message: "“{name}” can't be used from npm: {reason}.",
-    fix: "Tell the people who make it, or choose another theme. Nothing on your site changed.",
-  },
-  "CF-THM010": {
-    message: "“{name}” isn't the version you were looking at any more.",
-    fix: "Open it again to see the newest version, then decide. Nothing on your site changed.",
   },
   "CF-THM011": {
     message: "Your site uses “{name}” now, so it can't be removed.",

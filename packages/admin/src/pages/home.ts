@@ -1,4 +1,4 @@
-import { isOwner, type Principal } from "@contentflurry/core";
+import { isOwner, type Principal, siteTheme } from "@contentflurry/core";
 import type { Hono } from "hono";
 import { html } from "hono/html";
 import { localTime, shortDate, when } from "../dates.ts";
@@ -184,10 +184,10 @@ export function homeRoutes(app: Hono, admin: Admin): void {
         todo.push(
           html`<li><div><strong>${andList(lost.map((x) => x.label))} ${lost.length === 1 ? "isn't" : "aren't"} showing.</strong> <span class="muted">${missingPlaces(lost)}</span></div><a class="button" href="/admin/places">Choose a place</a></li>`,
         );
-      const newer = options.themes?.update?.(p);
+      const newer = options.themes?.update(p, siteTheme);
       if (newer)
         todo.push(
-          html`<li><div><strong>${newer.name}${newer.to ? ` ${newer.to}` : ""} is ready.</strong> <span class="muted">There's a newer version of your theme. Look at it before you use it.</span></div><a class="button" href="/admin/theme/update">See the update</a></li>`,
+          html`<li><div><strong>${newer.label}${newer.to ? ` ${newer.to}` : ""} is ready.</strong> <span class="muted">There's a newer version of your theme. Look at it before you use it.</span></div><a class="button" href="/admin/theme/update">See the update</a></li>`,
         );
       for (const w of broker.webhooks(p))
         if (w.stopped && w.stopped !== "paused")

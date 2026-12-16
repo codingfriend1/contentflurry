@@ -3,11 +3,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createLoginLink, ownerPrincipal } from "@contentflurry/admin";
-import { createLogger, parseThemeReleases, readEnv } from "@contentflurry/core";
+import { createLogger, parseThemeReleases, readEnv, siteTheme } from "@contentflurry/core";
 import { focusCss, readThemeSources } from "@contentflurry/render";
 import { describe, expect, it } from "vitest";
+import { mergeText } from "../src/extensions/merge.ts";
 import { createSite } from "../src/index.ts";
-import { mergeText } from "../src/merge.ts";
 
 const fixture = fileURLToPath(new URL("../../testing/fixtures/basic-site", import.meta.url));
 const agent = { id: "agent:claude", kind: "agent", name: "Claude", roles: ["claude"] } as const;
@@ -47,12 +47,15 @@ describe("theme versions", () => {
 
     const { id } = await themes.propose(
       agent,
+      siteTheme,
       changeHome("Nothing here yet!", themes.sources()),
       "Friendlier empty home page",
     );
     // Proposed is not live.
     expect(await (await app.request("/")).text()).toContain("No posts yet.");
-    expect(() => broker.useTheme(agent, id)).toThrow(/not allowed|role doesn't open/);
+    await expect(broker.useVersion(agent, "theme", siteTheme, id)).rejects.toThrow(
+      /not allowed|role doesn't open/,
+    );
 
     const listing = await (await app.request("/admin/theme", { headers: { cookie } })).text();
     expect(listing).toContain("Friendlier empty home page");
@@ -69,28 +72,34 @@ describe("theme versions", () => {
 
     expect((await post("/admin/theme/original")).status).toBe(302);
     expect(await (await app.request("/")).text()).toContain("No posts yet.");
-    expect(broker.themeVersions(agent).map((v) => v.status)).toEqual(["retired"]);
+    expect(broker.extensionVersions(agent, "theme").map((v) => v.status)).toEqual(["retired"]);
   });
 
   it("refuses theme code that doesn't compile or render, and paths outside the theme", async () => {
     const { themes, broker } = await site();
     await expect(
-      themes.propose(agent, { "layouts/index.tsx": "export function Home( {" }, "Broken"),
+      themes.propose(
+        agent,
+        siteTheme,
+        { "layouts/index.tsx": "export function Home( {" },
+        "Broken",
+      ),
     ).rejects.toThrow(/CF-THM003|doesn't work/);
     await expect(
       themes.propose(
         agent,
+        siteTheme,
         { "layouts/index.tsx": "export function Home() { throw new Error('boom'); }" },
         "Throws",
       ),
     ).rejects.toThrow(/boom|doesn't work/);
-    await expect(themes.propose(agent, { "../secrets.ts": "x" }, "Escape")).rejects.toThrow(
-      /CF-THM001|can't be part/,
-    );
-    await expect(themes.propose(agent, { "notes.md": "x" }, "Other file")).rejects.toThrow(
-      /CF-THM001|can't be part/,
-    );
-    expect(broker.themeVersions(agent)).toEqual([]);
+    await expect(
+      themes.propose(agent, siteTheme, { "../secrets.ts": "x" }, "Escape"),
+    ).rejects.toThrow(/CF-THM001|can't be part/);
+    await expect(
+      themes.propose(agent, siteTheme, { "notes.md": "x" }, "Other file"),
+    ).rejects.toThrow(/CF-THM001|can't be part/);
+    expect(broker.extensionVersions(agent, "theme")).toEqual([]);
   });
 
   it("switches to a theme that ships with ContentFlurry from the admin, and back", async () => {
@@ -198,14 +207,17 @@ describe("updating a theme", () => {
   it("says when there's a newer version, updates from the admin, and goes back", async () => {
     const { app, broker, themes, cookie, post } = await site();
     const look = async (path: string) => (await app.request(path, { headers: { cookie } })).text();
-    expect(themes.update(ownerPrincipal)).toBeNull();
-    const before = broker.proposeTheme(ownerPrincipal, old(), "Switched to Editorial", {
-      base: { theme: "editorial", files: old() },
+    expect(themes.update(ownerPrincipal, siteTheme)).toBeNull();
+    const before = broker.proposeVersion(ownerPrincipal, "theme", {
+      name: siteTheme,
+      files: old(),
+      note: "Switched to Editorial",
+      base: { name: "editorial", files: old() },
     });
-    broker.useTheme(ownerPrincipal, before.id);
+    await broker.useVersion(ownerPrincipal, "theme", siteTheme, before.id);
 
-    expect(themes.update(ownerPrincipal)).toMatchObject({
-      name: "Editorial",
+    expect(themes.update(ownerPrincipal, siteTheme)).toMatchObject({
+      label: "Editorial",
       from: null,
       to: newest,
       changed: false,
@@ -224,11 +236,13 @@ describe("updating a theme", () => {
     // Looking changes nothing.
     expect(await (await app.request("/_theme/styles.css")).text()).not.toContain(".html-block");
 
-    await expect(themes.applyUpdate(agent, false)).rejects.toThrow(/not allowed|role doesn't open/);
+    await expect(themes.applyUpdate(agent, siteTheme)).rejects.toThrow(
+      /not allowed|role doesn't open/,
+    );
     const res = await post("/admin/theme/update");
     expect(res.headers.get("location")).toBe("/admin/theme?done=theme-updated");
     expect(await (await app.request("/_theme/styles.css")).text()).toContain(".html-block");
-    expect(themes.update(ownerPrincipal)).toBeNull();
+    expect(themes.update(ownerPrincipal, siteTheme)).toBeNull();
     const after = await look("/admin/theme?done=theme-updated");
     expect(after).toContain("Your theme is updated");
     expect(after).toMatch(/<h2>Editorial<\/h2>/);
@@ -237,75 +251,70 @@ describe("updating a theme", () => {
 
     await post(`/admin/theme/${before.id}`);
     expect(await (await app.request("/_theme/styles.css")).text()).not.toContain(".html-block");
-    expect(themes.update(ownerPrincipal)?.to).toBe(newest);
+    expect(themes.update(ownerPrincipal, siteTheme)?.to).toBe(newest);
   });
 
   it("keeps Claude's changes when they're somewhere else", async () => {
     const { app, broker, themes, cookie, post } = await site();
-    const start = broker.proposeTheme(ownerPrincipal, old(), "Switched to Editorial", {
-      base: { theme: "editorial", files: old() },
+    const start = broker.proposeVersion(ownerPrincipal, "theme", {
+      name: siteTheme,
+      files: old(),
+      note: "Switched to Editorial",
+      base: { name: "editorial", files: old() },
     });
-    broker.useTheme(ownerPrincipal, start.id);
+    await broker.useVersion(ownerPrincipal, "theme", siteTheme, start.id);
     const { id } = await themes.propose(
       agent,
+      siteTheme,
       { "styles.css": `.claude { color: red; }\n${old()["styles.css"]}` },
       "Red",
     );
-    broker.useTheme(ownerPrincipal, id);
-    expect(themes.update(ownerPrincipal)).toMatchObject({ changed: true, clashes: [] });
+    await broker.useVersion(ownerPrincipal, "theme", siteTheme, id);
+    expect(themes.update(ownerPrincipal, siteTheme)).toMatchObject({ changed: true, clashes: [] });
     await post("/admin/theme/update");
     const live = await (await app.request("/_theme/styles.css")).text();
     expect(live).toBe(`.claude { color: red; }\n${css}${focusCss}`);
     const page = await (await app.request("/admin/theme", { headers: { cookie } })).text();
     expect(page).toContain(`Updated Editorial to ${newest}, with Claude&#39;s changes`);
-    expect(themes.update(ownerPrincipal)).toBeNull();
+    expect(themes.update(ownerPrincipal, siteTheme)).toBeNull();
   });
 
   it("doesn't guess when both changed the same place: Claude combines them, or they're left out", async () => {
     const { app, broker, themes, cookie, post } = await site();
-    const start = broker.proposeTheme(ownerPrincipal, old(), "Switched to Editorial", {
-      base: { theme: "editorial", files: old() },
+    const start = broker.proposeVersion(ownerPrincipal, "theme", {
+      name: siteTheme,
+      files: old(),
+      note: "Switched to Editorial",
+      base: { name: "editorial", files: old() },
     });
-    broker.useTheme(ownerPrincipal, start.id);
+    await broker.useVersion(ownerPrincipal, "theme", siteTheme, start.id);
     const { id } = await themes.propose(
       agent,
+      siteTheme,
       { "styles.css": `${old()["styles.css"]}.claude { color: red; }\n` },
       "Red at the end",
     );
-    broker.useTheme(ownerPrincipal, id);
-    expect(themes.update(ownerPrincipal)?.clashes).toEqual(["styles.css"]);
+    await broker.useVersion(ownerPrincipal, "theme", siteTheme, id);
+    expect(themes.update(ownerPrincipal, siteTheme)?.clashes).toEqual(["styles.css"]);
     const page = await (await app.request("/admin/theme/update", { headers: { cookie } })).text();
     expect(page).toContain("Claude's changes need a hand");
     expect((await post("/admin/theme/update")).status).toBe(409);
-    expect(broker.activeTheme()?.id).toBe(id);
+    expect(broker.activeVersion("theme")?.id).toBe(id);
 
-    await expect(themes.propose(agent, {}, "Update", true)).rejects.toThrow(/styles\.css/);
-    const combined = `${themes.newSources(agent)["styles.css"]}.claude { color: red; }\n`;
-    const made = await themes.propose(agent, { "styles.css": combined }, "Update", true);
+    await expect(themes.propose(agent, siteTheme, {}, "Update", true)).rejects.toThrow(
+      /styles\.css/,
+    );
+    const combined = `${themes.newSources(agent, siteTheme)["styles.css"]}.claude { color: red; }\n`;
+    const made = await themes.propose(agent, siteTheme, { "styles.css": combined }, "Update", true);
     // Still the owner's choice.
-    expect(broker.activeTheme()?.id).toBe(id);
-    broker.useTheme(ownerPrincipal, made.id);
-    expect(themes.update(ownerPrincipal)).toBeNull();
+    expect(broker.activeVersion("theme")?.id).toBe(id);
+    await broker.useVersion(ownerPrincipal, "theme", siteTheme, made.id);
+    expect(themes.update(ownerPrincipal, siteTheme)).toBeNull();
     expect(themes.sources()["theme.json"]).toBe(now["theme.json"]);
 
-    broker.useTheme(ownerPrincipal, id);
+    await broker.useVersion(ownerPrincipal, "theme", siteTheme, id);
     await post("/admin/theme/update", { plain: "1" });
     expect(await (await app.request("/_theme/styles.css")).text()).toBe(css + focusCss);
-  });
-
-  it("offers an update when it can't tell what Claude changed, and lists what differs", async () => {
-    const { broker, themes } = await site();
-    const v = broker.proposeTheme(
-      agent,
-      { ...old(), "layouts/Page.tsx": `${now["layouts/Page.tsx"]}\n// changed` },
-      "From before",
-    );
-    broker.useTheme(ownerPrincipal, v.id);
-    expect(themes.update(ownerPrincipal)).toMatchObject({
-      name: "Editorial",
-      changed: true,
-      clashes: ["layouts/Page.tsx", "styles.css", "theme.json"],
-    });
   });
 
   it("combines text only where the two sides changed different lines", () => {

@@ -123,6 +123,7 @@ export {
   recoverSite,
 } from "./data/backups.ts";
 export { autosaveMessage } from "./data/broker/documents.ts";
+export { siteTheme } from "./data/broker/extensions.ts";
 export { trashDays, uuidv7 } from "./data/broker/helpers.ts";
 export { maxMediaBytes, sniffImage } from "./data/broker/image-changes.ts";
 export type {
@@ -135,12 +136,16 @@ export type {
   Doc,
   DocStatus,
   EraseChoice,
+  ExtensionBase,
+  ExtensionKind,
+  ExtensionVersion,
   Group,
   HeldSentence,
   ImageSwap,
   Media,
   NewMedia,
   NewPasskey,
+  NewVersion,
   PasskeyInfo,
   PathMatch,
   Person,
@@ -148,14 +153,11 @@ export type {
   PersonWork,
   PluginPlace,
   PluginState,
-  PluginVersion,
   QueryOptions,
   QueryWhere,
   ReviewedPerson,
   SavedRole,
   Schedule,
-  ThemeBase,
-  ThemeVersion,
   TrashedItem,
   VersionInfo,
 } from "./data/broker/types.ts";
@@ -238,10 +240,10 @@ export {
   storageProviders,
 } from "./data/storage-providers.ts";
 export {
+  type ExtensionUpdate,
   type NewRelease,
-  type NpmPlugin,
-  type NpmTheme,
-  type PluginSource,
+  type NpmPackage,
+  type PackageVersion,
   readNewRelease,
   type UpdateCheck,
 } from "./data/updates.ts";

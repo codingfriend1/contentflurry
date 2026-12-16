@@ -1,4 +1,5 @@
 import { ownerPrincipal } from "@contentflurry/admin";
+import { siteTheme } from "@contentflurry/core";
 import { describe, expect, it } from "vitest";
 import type { SiteOptions } from "../src/index.ts";
 import { memberCss } from "../src/member-styles.ts";
@@ -114,10 +115,11 @@ describe("themes from npm", () => {
     const index = s.themes.sources()["index.tsx"] ?? "";
     const { id } = await s.themes.propose(
       claude,
+      siteTheme,
       { "index.tsx": index.replace("Boats", "Ships") },
       "Ships",
     );
-    s.broker.useTheme(s.owner, id);
+    await s.broker.useVersion(s.owner, "theme", siteTheme, id);
     s.publish("1.1.0", { text: "Land ahoy", changes: ["A louder welcome."] });
     expect(await check()).toContain("Harbor 1.1.0 is ready");
     expect(await s.look("/admin/theme/update")).toContain("A louder welcome.");
@@ -125,12 +127,12 @@ describe("themes from npm", () => {
 
     // npm moved on while the page was open.
     expect(await s.text(s.post("/admin/theme/update", { version: "1.0.5" }))).toContain(
-      "CF-THM010",
+      "CF-EXT004",
     );
     await s.post("/admin/theme/update", { version: "1.1.0" });
     expect(await s.home()).toMatch(/Land ahoy.*Ships/);
     expect((await s.app.request("http://localhost/_theme/fonts/harbor.woff2")).status).toBe(200);
-    s.broker.useTheme(s.owner, id);
+    await s.broker.useVersion(s.owner, "theme", siteTheme, id);
     expect(await s.home()).toMatch(/Ahoy.*Ships/);
   });
 
@@ -185,7 +187,7 @@ describe("themes from npm", () => {
     const page = await s.text(res);
     expect(page).toMatch(says);
     expect(page).toContain(`value="${pkg}"`);
-    expect(s.broker.npmTheme(pkg)).toBeNull();
+    expect(s.broker.npmPackage("theme", pkg)).toBeNull();
   });
 
   it("can't take the settings of another theme", async () => {
@@ -195,7 +197,7 @@ describe("themes from npm", () => {
       s.npm.set(`copy-${id}`, { version: "1.0.0", files: theme("1.0.0", { id }) });
       const at = (await s.ask(`copy-${id}`)).headers.get("location") ?? "";
       expect(await s.look(at)).toContain("has the same id");
-      expect(await s.text(s.use("1.0.0", `copy-${id}`))).toContain("CF-THM009");
+      expect(await s.text(s.use("1.0.0", `copy-${id}`))).toContain("CF-EXT003");
     }
     s.publish("1.0.0");
     await s.add();
@@ -212,12 +214,12 @@ describe("themes from npm", () => {
     const s = await open();
     s.publish("1.0.0");
     await s.ask();
-    expect(() => s.broker.mayLookForThemes(claude)).toThrow(/not allowed|role doesn't open/);
+    expect(() => s.broker.mayLookOnNpm(claude, "theme")).toThrow(/not allowed|role doesn't open/);
     const stale = { ...s.owner, confirmed: false };
     await expect(s.themes.useFromNpm(stale, pkg, "1.0.0")).rejects.toThrow(/CF-AUTH008|it's you/);
-    const before = s.broker.themeVersions(s.owner).length;
+    const before = s.broker.extensionVersions(s.owner, "theme").length;
     await expect(s.themes.useFromNpm(stale, pkg, "1.0.0")).rejects.toThrow();
-    expect(s.broker.themeVersions(s.owner)).toHaveLength(before);
+    expect(s.broker.extensionVersions(s.owner, "theme")).toHaveLength(before);
 
     const designer = {
       ...claude,
@@ -234,12 +236,13 @@ describe("themes from npm", () => {
     await s.post("/admin/theme/npm/check", {});
     const { id } = await s.themes.propose(
       claude,
+      siteTheme,
       { "words.ts": `export const words = "Mix";` },
       "Mix",
       true,
     );
-    expect(() => s.broker.useTheme(stale, id)).toThrow();
-    s.broker.useTheme(s.owner, id);
+    await expect(s.broker.useVersion(stale, "theme", siteTheme, id)).rejects.toThrow();
+    await s.broker.useVersion(s.owner, "theme", siteTheme, id);
     expect(await s.home()).toContain("Mix");
   });
 
