@@ -68,7 +68,9 @@ export function fitted(def: TypeDef, data: Data): Data | null {
 export function outdated(db: DatabaseSync, type: string, def: TypeDef) {
   const changes: { id: string; documentId: string; data: Data }[] = [];
   const rows = db
-    .prepare("SELECT v.id, v.document_id, v.data FROM versions v JOIN documents d ON d.id = v.document_id WHERE d.type = ?")
+    .prepare(
+      "SELECT v.id, v.document_id, v.data FROM versions v JOIN documents d ON d.id = v.document_id WHERE d.type = ?",
+    )
     .iterate(type) as Iterable<{ id: string; document_id: string; data: string }>;
   for (const row of rows) {
     const data = fitted(def, JSON.parse(row.data) as Data);
@@ -84,21 +86,41 @@ export function outdated(db: DatabaseSync, type: string, def: TypeDef) {
 export function renameInRules(db: DatabaseSync, type: string, names: Map<string, string>): number {
   const to = (name: string) => names.get(name) ?? name;
   // `author.bio` is a field of what another one points to: only the first part is this type's.
-  const path = (name: string) => [to(name.split(".")[0] ?? ""), ...name.split(".").slice(1)].join(".");
+  const path = (name: string) =>
+    [to(name.split(".")[0] ?? ""), ...name.split(".").slice(1)].join(".");
   type Condition = { field: string; than?: string };
   const conditions = (list: Condition[] = []) =>
     list.map((c) => ({ ...c, field: path(c.field), ...(c.than ? { than: to(c.than) } : {}) }));
   let changed = 0;
-  const rewrite = (table: string, key: string, column: string, change: (text: string) => string) => {
-    const rows = db.prepare(`SELECT "${key}" AS id, "${column}" AS text FROM "${table}"`).all() as { id: string; text: string }[];
+  const rewrite = (
+    table: string,
+    key: string,
+    column: string,
+    change: (text: string) => string,
+  ) => {
+    const rows = db.prepare(`SELECT "${key}" AS id, "${column}" AS text FROM "${table}"`).all() as {
+      id: string;
+      text: string;
+    }[];
     for (const { id, text } of rows) {
       const next = change(text);
-      if (next !== text) changed += Number(db.prepare(`UPDATE "${table}" SET "${column}" = ? WHERE "${key}" = ?`).run(next, id).changes);
+      if (next !== text)
+        changed += Number(
+          db.prepare(`UPDATE "${table}" SET "${column}" = ? WHERE "${key}" = ?`).run(next, id)
+            .changes,
+        );
     }
   };
   rewrite("roles", "id", "rules", (text) =>
     JSON.stringify(
-      (JSON.parse(text) as { type: string; where: Condition[]; read: "all" | string[]; edit: "all" | string[] }[]).map((r) =>
+      (
+        JSON.parse(text) as {
+          type: string;
+          where: Condition[];
+          read: "all" | string[];
+          edit: "all" | string[];
+        }[]
+      ).map((r) =>
         r.type === type
           ? {
               ...r,
@@ -112,28 +134,50 @@ export function renameInRules(db: DatabaseSync, type: string, names: Map<string,
   );
   rewrite("own_rules", "id", "rule", (text) => {
     const rule = JSON.parse(text) as { type: string; when: Condition[]; must: Condition[] };
-    return rule.type === type ? JSON.stringify({ ...rule, when: conditions(rule.when), must: conditions(rule.must) }) : text;
+    return rule.type === type
+      ? JSON.stringify({ ...rule, when: conditions(rule.when), must: conditions(rule.must) })
+      : text;
   });
   for (const [old, name] of names)
     changed += Number(
-      db.prepare("UPDATE saved_views SET query = substr(replace('&' || query, ?, ?), 2) WHERE type = ?").run(`&in_${old}=`, `&in_${name}=`, type).changes,
+      db
+        .prepare(
+          "UPDATE saved_views SET query = substr(replace('&' || query, ?, ?), 2) WHERE type = ?",
+        )
+        .run(`&in_${old}=`, `&in_${name}=`, type).changes,
     );
   return changed;
 }
 
 /** What's live or a draft and has no place in the types of today. `known` are those the site has. */
-export function misfits(db: DatabaseSync, types: Record<string, TypeDef>, known: ReadonlySet<string>): Misfit[] {
+export function misfits(
+  db: DatabaseSync,
+  types: Record<string, TypeDef>,
+  known: ReadonlySet<string>,
+): Misfit[] {
   const found = new Map<string, Misfit>();
-  const note = (type: string, field: string | null, problem: Misfit["problem"], example: string) => {
+  const note = (
+    type: string,
+    field: string | null,
+    problem: Misfit["problem"],
+    example: string,
+  ) => {
     const key = JSON.stringify([type, field, problem]);
     const before = found.get(key);
     if (before) before.items++;
     else found.set(key, { type, field, problem, items: 1, example });
   };
-  const gone = db.prepare("SELECT id, type FROM documents WHERE deleted_at IS NULL ORDER BY id").all() as { id: string; type: string }[];
+  const gone = db
+    .prepare("SELECT id, type FROM documents WHERE deleted_at IS NULL ORDER BY id")
+    .all() as { id: string; type: string }[];
   for (const { id, type } of gone) if (!known.has(type)) note(type, null, "no type", id);
   for (const [type, def] of Object.entries(types)) {
-    const checks = new Map(Object.entries(def.fields).map(([name, field]) => [name, fieldToZod({ ...field, required: false })]));
+    const checks = new Map(
+      Object.entries(def.fields).map(([name, field]) => [
+        name,
+        fieldToZod({ ...field, required: false }),
+      ]),
+    );
     const rows = db
       .prepare(
         "SELECT d.id, v.data FROM documents d JOIN versions v ON v.id IN (d.draft_version_id, d.published_version_id) WHERE d.type = ? AND d.deleted_at IS NULL ORDER BY d.id",

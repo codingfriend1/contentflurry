@@ -1,4 +1,4 @@
-import type { Data } from "../data/broker.ts";
+import type { Data } from "../data/broker/types.ts";
 import { placeLabel } from "./places.ts";
 
 // Turns the published `design` settings into CSS variables. Core writes this CSS, not the theme,

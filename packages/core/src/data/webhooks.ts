@@ -9,16 +9,52 @@ import type { DatabaseSync } from "./database.ts";
  * a tool that's broken into gives nothing away (D-084).
  */
 export const webhookEvents = {
-  "content.published": { area: "Content", label: "Something goes live", help: "The first time, or again after it was unpublished." },
-  "content.updated": { area: "Content", label: "Something live changes", help: "New changes to it were published." },
-  "content.unpublished": { area: "Content", label: "Something is unpublished", help: "It's no longer on the site." },
-  "content.scheduled": { area: "Content", label: "Something is scheduled", help: "It has a time to go live. The time can still change." },
-  "content.trashed": { area: "Content", label: "Something moves to the trash", help: "Live or not." },
-  "review.waiting": { area: "Review", label: "A draft is waiting for review", help: "From Claude, a tool, a plugin or someone who can't publish." },
+  "content.published": {
+    area: "Content",
+    label: "Something goes live",
+    help: "The first time, or again after it was unpublished.",
+  },
+  "content.updated": {
+    area: "Content",
+    label: "Something live changes",
+    help: "New changes to it were published.",
+  },
+  "content.unpublished": {
+    area: "Content",
+    label: "Something is unpublished",
+    help: "It's no longer on the site.",
+  },
+  "content.scheduled": {
+    area: "Content",
+    label: "Something is scheduled",
+    help: "It has a time to go live. The time can still change.",
+  },
+  "content.trashed": {
+    area: "Content",
+    label: "Something moves to the trash",
+    help: "Live or not.",
+  },
+  "review.waiting": {
+    area: "Review",
+    label: "A draft is waiting for review",
+    help: "From Claude, a tool, a plugin or someone who can't publish.",
+  },
   "media.added": { area: "Images", label: "An image is added", help: "" },
-  "form.received": { area: "Forms", label: "Someone fills in a form", help: "Such as a newsletter sign-up. What they wrote isn't sent." },
-  "site.theme_changed": { area: "Site", label: "The theme is switched", help: "To another version, or back to the original." },
-  "site.backup_failed": { area: "Site", label: "The daily backup fails", help: "Told once, until one works again." },
+  "form.received": {
+    area: "Forms",
+    label: "Someone fills in a form",
+    help: "Such as a newsletter sign-up. What they wrote isn't sent.",
+  },
+  "site.theme_changed": {
+    area: "Site",
+    label: "The theme is switched",
+    help: "To another version, or back to the original.",
+  },
+  "site.backup_failed": {
+    area: "Site",
+    label: "The daily backup fails",
+    help: "Told once, until one works again.",
+  },
 } as const;
 
 export type WebhookEvent = keyof typeof webhookEvents;
@@ -79,7 +115,16 @@ export const keepDeliveryDays = 30;
 const minute = 60;
 const hour = 60 * minute;
 /** Seconds to wait after each failed try: nine tries over about a day. */
-export const retryDelays = [5, 5 * minute, 30 * minute, hour, 2 * hour, 4 * hour, 6 * hour, 10 * hour] as const;
+export const retryDelays = [
+  5,
+  5 * minute,
+  30 * minute,
+  hour,
+  2 * hour,
+  4 * hour,
+  6 * hour,
+  10 * hour,
+] as const;
 
 /** When to try again after `attempts` failures, or null to give up. */
 export function nextTry(now: string, attempts: number, retryAfter = 0): string | null {
@@ -106,7 +151,8 @@ export function webhookUrlProblem(raw: string): string | null {
   } catch {
     return "the address isn't a web address. Copy it from the tool, starting with https://";
   }
-  if (url.protocol !== "https:") return "the address has to start with https://, so nobody on the way can read or change what's sent";
+  if (url.protocol !== "https:")
+    return "the address has to start with https://, so nobody on the way can read or change what's sent";
   if (url.username || url.password) return "the address can't have a user name or password in it";
   if (raw.length > 2000) return "the address is too long";
   const host = url.hostname.replace(/^\[|\]$/g, "").replace(/\.$/, "");
@@ -122,19 +168,40 @@ export function serviceHost(typed: string): string | null {
   if (webhookUrlProblem(address)) return null;
   const { hostname, port } = new URL(address);
   // A name with a dot, and an ending that isn't a number: never an IP address or a bare local name.
-  return !port && hostname.length <= 253 && /^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]$/.test(hostname) && !/\.(local|internal|home|lan)$/.test(hostname)
+  return !port &&
+    hostname.length <= 253 &&
+    /^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]$/.test(hostname) &&
+    !/\.(local|internal|home|lan)$/.test(hostname)
     ? hostname
     : null;
 }
 
 /** Record a message for one webhook. The server sends it soon after. */
-export function queueMessage(db: DatabaseSync, message: { id: string; webhookId: string; event: DeliveryEvent; data: Record<string, unknown>; at: string }): void {
+export function queueMessage(
+  db: DatabaseSync,
+  message: {
+    id: string;
+    webhookId: string;
+    event: DeliveryEvent;
+    data: Record<string, unknown>;
+    at: string;
+  },
+): void {
   db.prepare(
     "INSERT INTO webhook_deliveries (id, webhook_id, event, data, at, status, attempts, next_at) VALUES (?, ?, ?, ?, ?, 'waiting', 0, ?)",
-  ).run(message.id, message.webhookId, message.event, JSON.stringify(message.data), message.at, message.at);
+  ).run(
+    message.id,
+    message.webhookId,
+    message.event,
+    JSON.stringify(message.data),
+    message.at,
+    message.at,
+  );
 }
 
 /** Stop trying to send what a webhook still has waiting. */
 export function dropWaiting(db: DatabaseSync, webhookId: string, problem: string): void {
-  db.prepare("UPDATE webhook_deliveries SET status = 'failed', next_at = NULL, problem = ? WHERE webhook_id = ? AND status = 'waiting'").run(problem, webhookId);
+  db.prepare(
+    "UPDATE webhook_deliveries SET status = 'failed', next_at = NULL, problem = ? WHERE webhook_id = ? AND status = 'waiting'",
+  ).run(problem, webhookId);
 }

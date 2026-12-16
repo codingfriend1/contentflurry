@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
-import type { Broker, Media } from "../data/broker.ts";
+import type { Media } from "../data/broker/types.ts";
+import type { Broker } from "../data/broker.ts";
 import type { Principal } from "../data/permissions.ts";
 import { canResize, makeSizes } from "./sizes.ts";
 

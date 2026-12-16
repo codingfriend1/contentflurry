@@ -1,0 +1,363 @@
+import { builtInTypes, type TypeDef, typeToZod } from "@contentflurry/schema";
+import type { z } from "zod";
+import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
+import type { ErrorLog } from "../../log/error-log.ts";
+import { shortIp } from "../../security/short-ip.ts";
+import type { DatabaseSync } from "../database.ts";
+import type { Principal } from "../permissions.ts";
+import { type Condition, meets } from "../role-rules.ts";
+import { sameData, uuidv7 } from "./helpers.ts";
+import type {
+  ActivityEntry,
+  Data,
+  DocRow,
+  FieldAccess,
+  PluginVersion,
+  ThemeVersion,
+} from "./types.ts";
+
+/** What comes before the slug in a pattern like `/blog/:slug`, or null when it's another shape. */
+function prefixOf(route: string | undefined): string | null {
+  return route?.match(/^\/(?:([^:]+)\/)?:slug$/)
+    ? route.slice(1, -":slug".length).replace(/\/$/, "")
+    : null;
+}
+
+const routeUnder = (prefix: string) => (prefix ? `/${prefix}/:slug` : "/:slug");
+
+export interface BrokerOptions {
+  db: DatabaseSync;
+  types?: Record<string, TypeDef>;
+  defaultLocale?: string;
+  /** Where uploaded files are stored. Without it, media can be read but not added. */
+  mediaDir?: string;
+  /**
+   * Types that hold people's personal data, such as a plugin's newsletter subscribers. AI agents
+   * can't touch them through their defaults or wildcards, only with a grant that names the type.
+   */
+  privateTypes?: readonly string[];
+  /** How many versions of each document to keep (the live one and the draft are always kept). */
+  keepVersions?: number;
+  /** How many days of activity (sign-ins, refused requests, changes) to keep. */
+  keepActivityDays?: number;
+  /**
+   * Told about every activity entry once it's saved, so the server log carries the same trail as
+   * the Activity page (for log collectors and auditors).
+   */
+  onActivity?: (entry: ActivityEntry) => void;
+  /** Where backups are kept. Without it, backups aren't available. */
+  backupDir?: string;
+  /** Recent errors, for the owner. Without it, none are kept. */
+  errorLog?: ErrorLog;
+  /** False: don't ask people to confirm it's them first (a demo sandbox has no passkeys). */
+  confirmChanges?: boolean;
+  clock?: () => Date;
+  /** The site's own address, so a full link to it counts as one to the site itself. */
+  siteUrl?: string | undefined;
+}
+
+/** What every part of the broker stands on: the database, the site's content types, the activity log, and telling the rest of the site that something changed. */
+export abstract class Store {
+  readonly types: Record<string, TypeDef>;
+  protected readonly privateTypes: Set<string>;
+  /** The types plugins own, as they describe them. */
+  protected readonly pluginDefs = new Map<string, TypeDef>();
+  protected readonly pluginListeners = new Set<
+    (name: string, version: PluginVersion | null) => void | Promise<void>
+  >();
+  protected readonly themeListeners = new Set<(version: ThemeVersion | null) => void>();
+  readonly defaultLocale: string;
+  protected readonly db: DatabaseSync;
+  protected readonly mediaDir: string | undefined;
+  protected readonly keepVersions: number;
+  /** How many days of activity are kept. */
+  readonly keepActivityDays: number;
+  /** Where each kind of page lives unless the owner chose otherwise (see `addresses`). */
+  protected readonly usualPrefixes = new Map<string, string>();
+  protected prefixes: { version: number; chosen: Map<string, string> } | null = null;
+  private readonly onActivity: ((entry: ActivityEntry) => void) | undefined;
+  protected readonly backupDir: string | undefined;
+  protected readonly errorLog: ErrorLog | undefined;
+  protected readonly clock: () => Date;
+  /** The types in the site's settings file. Its owner changes those; nobody else does. */
+  protected readonly ownTypes: string[];
+  protected readonly validators = new Map<string, { full: z.ZodObject; draft: z.ZodObject }>();
+  protected readonly listeners = new Set<(tags: string[]) => void>();
+
+  protected readonly confirmChanges: boolean;
+  protected backupFailing = false;
+  protected liveMedia: { version: number; everyone: Set<string>; members: Set<string> } | null =
+    null;
+
+  constructor(options: BrokerOptions) {
+    this.siteUrl = options.siteUrl;
+    this.confirmChanges = options.confirmChanges ?? true;
+    this.backupDir = options.backupDir;
+    this.errorLog = options.errorLog;
+    this.keepVersions = Math.max(2, options.keepVersions ?? 30);
+    this.keepActivityDays = Math.max(7, options.keepActivityDays ?? 90);
+    this.onActivity = options.onActivity;
+    this.privateTypes = new Set(options.privateTypes ?? []);
+    this.db = options.db;
+    this.mediaDir = options.mediaDir;
+    // No prototype, so an address like /admin/new/constructor finds nothing.
+    this.types = Object.assign(Object.create(null), builtInTypes, options.types);
+    this.ownTypes = Object.keys(options.types ?? {});
+    for (const [type, def] of Object.entries(this.types))
+      this.types[type] = this.addressed(type, def);
+    this.defaultLocale = options.defaultLocale ?? "en";
+    this.clock = options.clock ?? (() => new Date());
+    // Lists ask the same question as a single item, so they can't disagree about a condition.
+    this.db.function("cf_meets", { deterministic: false }, (type, where, data) =>
+      typeof data === "string" &&
+      meets(
+        JSON.parse(String(where)) as Condition[],
+        JSON.parse(data) as Data,
+        this.types[String(type)],
+      )
+        ? 1
+        : 0,
+    );
+  }
+
+  /** Called after a change to live content commits, with the cache tags it invalidates. */
+  onPublicChange(listener: (tags: string[]) => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  /** A number that changes when another process, such as an import in a terminal, changes the database. */
+  dataVersion(): number {
+    return (this.db.prepare("PRAGMA data_version").get() as { data_version: number }).data_version;
+  }
+
+  /** The owner's choices, read again when another process (such as an import in a terminal) changed the database. */
+  protected chosenPrefixes(): Map<string, string> {
+    const version = this.dataVersion();
+    if (this.prefixes?.version !== version) {
+      const rows = this.db.prepare("SELECT type, prefix FROM addresses").all() as {
+        type: string;
+        prefix: string;
+      }[];
+      this.prefixes = { version, chosen: new Map(rows.map((r) => [r.type, r.prefix])) };
+    }
+    return this.prefixes.chosen;
+  }
+
+  /**
+   * Record something that matters for security but isn't a change to content: a sign-in, a
+   * sign-out, a refused or rate-limited request. Called by trusted core code only; nothing the
+   * request sent is stored, and the address is shortened so it isn't personal data on its own.
+   */
+  recordSecurity(event: {
+    action: string;
+    summary: string;
+    principalId?: string;
+    forId?: string | undefined;
+    target?: string;
+    ip?: string;
+  }): void {
+    const entry: ActivityEntry = {
+      at: this.now(),
+      principalId: event.principalId ?? "system:signin",
+      ...(event.forId ? { forId: event.forId } : {}),
+      action: event.action,
+      target: (event.target ?? "").slice(0, 200),
+      summary: event.summary.slice(0, 200),
+      ip: event.ip ? shortIp(event.ip) : null,
+    };
+    this.db
+      .prepare(
+        "INSERT INTO audit_log (id, at, principal_id, for_id, action, target, summary, ip) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+      )
+      .run(
+        uuidv7(),
+        entry.at,
+        entry.principalId,
+        entry.forId ?? null,
+        entry.action,
+        entry.target,
+        entry.summary,
+        entry.ip,
+      );
+    this.announce(entry);
+  }
+
+  // ---------- what has to be right before publishing (D-112) ----------
+
+  protected readonly siteUrl: string | undefined;
+
+  /** A type whose address the owner can change. Others come back as they are. */
+  protected addressed(type: string, def: TypeDef): TypeDef {
+    const usual = def.kind === "collection" && type !== "page" ? prefixOf(def.route) : null;
+    if (usual === null) {
+      this.usualPrefixes.delete(type);
+      return def;
+    }
+    this.usualPrefixes.set(type, usual);
+    // Read through, so every part of the site follows the owner's choice as soon as it's made.
+    return Object.defineProperty({ ...def }, "route", {
+      enumerable: true,
+      get: () => routeUnder(this.chosenPrefixes().get(type) ?? usual),
+    });
+  }
+
+  protected headData(id: string): Data {
+    // Rules also decide about what's in the trash.
+    const row = this.db
+      .prepare(
+        "SELECT COALESCE(draft_version_id, published_version_id) AS head FROM documents WHERE id = ?",
+      )
+      .get(id) as { head: string | null } | undefined;
+    return row?.head ? this.versionData(row.head) : {};
+  }
+
+  protected titleOf(type: string): string {
+    return this.types[type]?.title ?? "title";
+  }
+
+  protected visible(read: FieldAccess["read"], data: Data): Data {
+    return read === "all"
+      ? data
+      : Object.fromEntries(Object.entries(data).filter(([name]) => read.includes(name)));
+  }
+
+  /** The fields that differ between two versions. */
+  protected changed(type: string, a: Data, b: Data): string[] {
+    const fields = this.types[type]?.fields ?? {};
+    return Object.keys(fields).filter((k) => !sameData({ [k]: a[k] }, { [k]: b[k] }, fields));
+  }
+
+  protected isShared(documentId: string, principalId: string): boolean {
+    return Boolean(
+      this.db
+        .prepare("SELECT 1 FROM shares WHERE document_id = ? AND principal_id = ?")
+        .get(documentId, principalId),
+    );
+  }
+
+  protected typeDef(type: string): TypeDef {
+    const def = this.types[type];
+    if (!def)
+      throw new ContentFlurryError("CF-DOC005", {
+        type,
+        known: Object.keys(this.types).join(", "),
+      });
+    return def;
+  }
+
+  /** Only what the type has a field for today. */
+  protected known(type: string, data: Data): Data {
+    const fields = this.types[type]?.fields ?? {};
+    return Object.fromEntries(Object.entries(data).filter(([k]) => Object.hasOwn(fields, k)));
+  }
+
+  protected validate(type: string, data: Data, mode: "draft" | "full"): Data {
+    let v = this.validators.get(type);
+    if (!v) {
+      const full = typeToZod(this.typeDef(type));
+      v = { full, draft: full.partial() };
+      this.validators.set(type, v);
+    }
+    const result = (mode === "full" ? v.full : v.draft).safeParse(data);
+    if (result.success) return result.data as Data;
+    const issues = result.error.issues
+      .map((i) => `${i.path.join(".") || "(fields)"}: ${i.message}`)
+      .join("; ");
+    throw new ContentFlurryError("CF-DOC002", { type, issues });
+  }
+
+  protected row(id: string): DocRow {
+    const row = this.db
+      .prepare("SELECT * FROM documents WHERE id = ? AND deleted_at IS NULL")
+      .get(id) as DocRow | undefined;
+    if (!row) throw new ContentFlurryError("CF-DOC001", { what: "document", id });
+    return row;
+  }
+
+  protected versionData(versionId: string, documentId?: string): Data {
+    const row = this.db
+      .prepare("SELECT document_id, data FROM versions WHERE id = ?")
+      .get(versionId) as { document_id: string; data: string } | undefined;
+    if (!row || (documentId && row.document_id !== documentId)) {
+      throw new ContentFlurryError("CF-DOC001", { what: "version", id: versionId });
+    }
+    return JSON.parse(row.data) as Data;
+  }
+
+  protected versionCreatedAt(versionId: string): string {
+    const row = this.db.prepare("SELECT created_at FROM versions WHERE id = ?").get(versionId) as {
+      created_at: string;
+    };
+    return row.created_at;
+  }
+
+  /**
+   * `logged` is what the server log says when the summary names a person: that log leaves the site
+   * (to the host, or an auditor's tools), where erasing someone can't reach. The ids are there too.
+   */
+  protected audit(
+    p: Principal,
+    action: string,
+    target: string,
+    summary: string,
+    logged = summary,
+  ): void {
+    const at = this.now();
+    this.db
+      .prepare(
+        "INSERT INTO audit_log (id, at, principal_id, for_id, action, target, summary) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      )
+      .run(uuidv7(), at, p.id, p.for?.id ?? null, action, target, summary);
+    this.announce({
+      at,
+      principalId: p.id,
+      ...(p.for ? { forId: p.for.id } : {}),
+      action,
+      target,
+      summary: logged,
+      ip: null,
+    });
+  }
+
+  // Entries written inside a transaction are announced only once it commits, so the log never
+  // shows a change that was rolled back.
+  private pendingActivity: ActivityEntry[] | null = null;
+  private announce(entry: ActivityEntry): void {
+    if (!this.onActivity) return;
+    if (this.pendingActivity) this.pendingActivity.push(entry);
+    else this.safeAnnounce(entry);
+  }
+  private safeAnnounce(entry: ActivityEntry): void {
+    try {
+      this.onActivity?.(entry);
+    } catch {
+      // Logging must never stop a save.
+    }
+  }
+
+  protected tx(fn: () => void): void {
+    this.db.exec("BEGIN IMMEDIATE");
+    this.pendingActivity = [];
+    try {
+      fn();
+      this.db.exec("COMMIT");
+      const done = this.pendingActivity;
+      this.pendingActivity = null;
+      for (const entry of done) this.safeAnnounce(entry);
+    } catch (err) {
+      this.pendingActivity = null;
+      this.db.exec("ROLLBACK");
+      throw err;
+    }
+  }
+
+  protected emitTags(tags: string[]): void {
+    this.liveMedia = null;
+    for (const listener of this.listeners) listener(tags);
+  }
+
+  protected now(): string {
+    return this.clock().toISOString();
+  }
+}

@@ -51,10 +51,18 @@ export interface UpdateCheck {
 
 /** Reads a package's description from npm. Null when it isn't one; everything else in it is ignored. */
 export function readNewRelease(manifest: unknown): NewRelease | null {
-  const m = manifest as { name?: unknown; version?: unknown; releases?: unknown; engines?: { node?: unknown } } | null;
+  const m = manifest as {
+    name?: unknown;
+    version?: unknown;
+    releases?: unknown;
+    engines?: { node?: unknown };
+  } | null;
   if (typeof m !== "object" || m?.name !== "contentflurry") return null;
   // Finished versions only: 0.5.0, never 0.5.0-beta.1.
   if (typeof m.version !== "string" || !/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(m.version)) return null;
-  const node = typeof m.engines?.node === "string" ? /^>=\s*(\d{1,3}(?:\.\d{1,3}){0,2})$/.exec(m.engines.node)?.[1] : null;
+  const node =
+    typeof m.engines?.node === "string"
+      ? /^>=\s*(\d{1,3}(?:\.\d{1,3}){0,2})$/.exec(m.engines.node)?.[1]
+      : null;
   return { version: m.version, releases: releasesIn(m.releases), node: node ?? null };
 }

@@ -20,7 +20,8 @@ import { type DatabaseSync, openDatabase } from "./database.ts";
  * Only the broker calls these (invariant 1); it checks permissions first.
  */
 
-export type BackupReason = "manual" | "daily" | "before-restore" | "before-update" | "before-change";
+export type BackupReason =
+  "manual" | "daily" | "before-restore" | "before-update" | "before-change";
 
 export interface BackupInfo {
   name: string;
@@ -76,7 +77,9 @@ export function listBackups(backupDir: string): BackupInfo[] {
   return readdirSync(backupDir)
     .filter((name) => namePattern.test(name) && existsSync(join(backupDir, name, "backup.json")))
     .map((name) => {
-      const info = JSON.parse(readFileSync(join(backupDir, name, "backup.json"), "utf8")) as BackupInfo;
+      const info = JSON.parse(
+        readFileSync(join(backupDir, name, "backup.json"), "utf8"),
+      ) as BackupInfo;
       return { ...info, name, bytes: sizeOf(join(backupDir, name)) };
     })
     .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
@@ -111,18 +114,39 @@ export function restoreBackup(
     // Members stay as they are now too: a restore can't bring back someone who deleted their account,
     // lift a ban or undo a change to how someone signs in. Only a site that never had any, such as a
     // new server, gets them from the backup. Sign-ins, codes and waiting emails never come back.
-    const unused = db.prepare("SELECT NOT EXISTS (SELECT 1 FROM main.members) AND NOT EXISTS (SELECT 1 FROM main.member_settings) AS yes").get() as { yes: number };
-    if (unused.yes) tables.push("member_settings", "members", "member_passkeys", "member_help", "comment_settings", "comments", "comments_closed");
-    const membersOnly = db.prepare("SELECT id FROM main.documents WHERE audience = 'members'").all() as { id: string }[];
+    const unused = db
+      .prepare(
+        "SELECT NOT EXISTS (SELECT 1 FROM main.members) AND NOT EXISTS (SELECT 1 FROM main.member_settings) AS yes",
+      )
+      .get() as { yes: number };
+    if (unused.yes)
+      tables.push(
+        "member_settings",
+        "members",
+        "member_passkeys",
+        "member_help",
+        "comment_settings",
+        "comments",
+        "comments_closed",
+      );
+    const membersOnly = db
+      .prepare("SELECT id FROM main.documents WHERE audience = 'members'")
+      .all() as { id: string }[];
     db.exec("BEGIN IMMEDIATE");
     try {
       db.exec("PRAGMA defer_foreign_keys = ON");
       for (const table of tables) {
         const mine = columns(db, "main", table);
         const theirs = new Set(columns(db, "backup", table));
-        const shared = mine.filter((c) => theirs.has(c)).map((c) => `"${c}"`).join(", ");
+        const shared = mine
+          .filter((c) => theirs.has(c))
+          .map((c) => `"${c}"`)
+          .join(", ");
         db.exec(`DELETE FROM main."${table}"`);
-        if (shared) db.exec(`INSERT INTO main."${table}" (${shared}) SELECT ${shared} FROM backup."${table}"`);
+        if (shared)
+          db.exec(
+            `INSERT INTO main."${table}" (${shared}) SELECT ${shared} FROM backup."${table}"`,
+          );
       }
       // Who can open what stays as it is now, so a restore can't bring back access someone lost.
       db.exec("DELETE FROM main.shares WHERE document_id NOT IN (SELECT id FROM main.documents)");
@@ -139,7 +163,8 @@ export function restoreBackup(
     db.exec("DETACH DATABASE backup");
     for (const f of [temp, `${temp}-wal`, `${temp}-shm`]) rmSync(f, { force: true });
   }
-  if (dirs.mediaDir && existsSync(join(dir, "media"))) copyTree(join(dir, "media"), dirs.mediaDir, false);
+  if (dirs.mediaDir && existsSync(join(dir, "media")))
+    copyTree(join(dir, "media"), dirs.mediaDir, false);
 }
 
 /**
@@ -153,7 +178,9 @@ export function pruneBackups(backupDir: string): string[] {
 }
 
 /** Which backups are old enough to go, newest first in `all`. The same rule holds off the server. */
-export function oldBackups(all: readonly Pick<BackupInfo, "name" | "createdAt" | "reason">[]): string[] {
+export function oldBackups(
+  all: readonly Pick<BackupInfo, "name" | "createdAt" | "reason">[],
+): string[] {
   const keep = new Set<string>();
   const daily = all.filter((b) => b.reason === "daily");
   for (const b of daily.slice(0, 7)) keep.add(b.name);
@@ -171,9 +198,16 @@ export function oldBackups(all: readonly Pick<BackupInfo, "name" | "createdAt" |
 }
 
 /** When and why a backup was made, from its name, or null if it isn't one's name. */
-export function readBackupName(name: string): Pick<BackupInfo, "name" | "createdAt" | "reason"> | null {
-  const m = /^(\d{4}-\d\d-\d\d)T(\d\d)-(\d\d)-(\d\d)Z-(manual|daily|before-restore|before-update|before-change)$/.exec(name);
-  return m ? { name, createdAt: `${m[1]}T${m[2]}:${m[3]}:${m[4]}.000Z`, reason: m[5] as BackupReason } : null;
+export function readBackupName(
+  name: string,
+): Pick<BackupInfo, "name" | "createdAt" | "reason"> | null {
+  const m =
+    /^(\d{4}-\d\d-\d\d)T(\d\d)-(\d\d)-(\d\d)Z-(manual|daily|before-restore|before-update|before-change)$/.exec(
+      name,
+    );
+  return m
+    ? { name, createdAt: `${m[1]}T${m[2]}:${m[3]}:${m[4]}.000Z`, reason: m[5] as BackupReason }
+    : null;
 }
 
 /**
@@ -187,7 +221,9 @@ export function recoverSite(dataDir: string, backup: string): void {
     const db = openDatabase(site);
     try {
       if ((db.prepare("SELECT count(*) AS n FROM documents").get() as { n: number }).n)
-        throw new ContentFlurryError("CF-BAK004", { reason: "it already has content, which would be lost" });
+        throw new ContentFlurryError("CF-BAK004", {
+          reason: "it already has content, which would be lost",
+        });
       try {
         // Fails while anything else has the database open.
         db.exec("PRAGMA journal_mode = DELETE");
@@ -230,7 +266,11 @@ export function putBackDatabase(dataDir: string, name: string): void {
 /** The folder of a named backup, refusing anything that isn't one (so a name can't point elsewhere). */
 export function backupPath(backupDir: string, name: string): string {
   const dir = join(backupDir, name);
-  if (!namePattern.test(name) || !existsSync(join(dir, "backup.json")) || !existsSync(join(dir, "site.db"))) {
+  if (
+    !namePattern.test(name) ||
+    !existsSync(join(dir, "backup.json")) ||
+    !existsSync(join(dir, "site.db"))
+  ) {
     throw new ContentFlurryError("CF-DOC001", { what: "backup", id: name });
   }
   return dir;
@@ -241,7 +281,9 @@ function folderName(at: Date, reason: BackupReason): string {
 }
 
 function columns(db: DatabaseSync, schema: string, table: string): string[] {
-  return (db.prepare(`PRAGMA ${schema}.table_info("${table}")`).all() as { name: string }[]).map((c) => c.name);
+  return (db.prepare(`PRAGMA ${schema}.table_info("${table}")`).all() as { name: string }[]).map(
+    (c) => c.name,
+  );
 }
 
 /** Copy every file under `from` into `to`, hard-linking when possible. Returns the number of files. */
@@ -277,6 +319,8 @@ function sizeOf(dir: string): number {
 
 function weekOf(iso: string): string {
   const d = new Date(iso);
-  const monday = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - ((d.getUTCDay() + 6) % 7)));
+  const monday = new Date(
+    Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - ((d.getUTCDay() + 6) % 7)),
+  );
   return monday.toISOString().slice(0, 10);
 }

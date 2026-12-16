@@ -1,5 +1,5 @@
-import { fromZoned, toZoned } from "../content/time-zones.ts";
 import type { UnmetRule } from "../content/publish-rules.ts";
+import { fromZoned, toZoned } from "../content/time-zones.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 
 /**
@@ -18,7 +18,15 @@ export const pluginEvents = {
 
 export type PluginEventName = keyof typeof pluginEvents;
 
-export const weekdays = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"] as const;
+export const weekdays = [
+  "sunday",
+  "monday",
+  "tuesday",
+  "wednesday",
+  "thursday",
+  "friday",
+  "saturday",
+] as const;
 
 /** When a plugin runs by itself. Times are the site's own, 24-hour, such as `08:00`. */
 export type PluginSchedule =
@@ -64,8 +72,15 @@ export class PublishStopped extends ContentFlurryError {
   readonly stops: readonly PublishVerdict[];
   /** What the site's own rules ask for. Nobody can publish past these, only turn the rule off. */
   readonly unmet: readonly UnmetRule[];
-  constructor(id: string, title: string, stops: readonly PublishVerdict[], unmet: readonly UnmetRule[] = []) {
-    const reasons = [...unmet.map((u) => u.fix), ...(stops.length ? [saidBy(stops)] : [])].join(" ");
+  constructor(
+    id: string,
+    title: string,
+    stops: readonly PublishVerdict[],
+    unmet: readonly UnmetRule[] = [],
+  ) {
+    const reasons = [...unmet.map((u) => u.fix), ...(stops.length ? [saidBy(stops)] : [])].join(
+      " ",
+    );
     super(unmet.length ? "CF-DOC012" : "CF-PLG014", { title, reasons });
     this.unmet = unmet;
     this.id = id;
@@ -113,7 +128,8 @@ const dayMs = 86_400_000;
 /** The first time after `after` that a schedule comes round, by the clock in `zone`. */
 export function nextRun(schedule: PluginSchedule, after: string, zone: string): string {
   const from = Date.parse(after);
-  if (schedule.every === "hour") return new Date((Math.floor(from / 3_600_000) + 1) * 3_600_000).toISOString();
+  if (schedule.every === "hour")
+    return new Date((Math.floor(from / 3_600_000) + 1) * 3_600_000).toISOString();
   const today = Date.parse(`${toZoned(after, zone).slice(0, 10)}T00:00Z`);
   for (let day = 0; day <= 8; day++) {
     const date = new Date(today + day * dayMs);

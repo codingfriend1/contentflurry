@@ -1,7 +1,12 @@
 import { randomBytes } from "node:crypto";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import { oneLine } from "./mail.ts";
-import { checkStorage, type StorageField, storageProviderOf, storageProviders } from "./storage-providers.ts";
+import {
+  checkStorage,
+  type StorageField,
+  storageProviderOf,
+  storageProviders,
+} from "./storage-providers.ts";
 
 /**
  * Backups kept off the server (D-093), in S3-compatible storage the owner has an account with. The
@@ -55,13 +60,19 @@ export function checkOffsite(input: NewOffsiteSettings): Required<NewOffsiteSett
   const [wrong] = Object.entries(problems) as [StorageField, string][];
   if (wrong) {
     const label = storageProviders[storageProviderOf(settings.endpoint)].labels[wrong[0]];
-    throw new ContentFlurryError("CF-BAK001", { reason: `${label}: ${wrong[1].replace(/\.$/, "")}` });
+    throw new ContentFlurryError("CF-BAK001", {
+      reason: `${label}: ${wrong[1].replace(/\.$/, "")}`,
+    });
   }
   return settings;
 }
 
 /** A folder of its own, so several sites, or a site and the one before it, can share a bucket. */
 export const newOffsiteFolder = (label: string): string => {
-  const name = oneLine(label, 200).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
+  const name = oneLine(label, 200)
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "")
+    .slice(0, 40);
   return `contentflurry/${name || "site"}-${randomBytes(4).toString("hex")}`;
 };

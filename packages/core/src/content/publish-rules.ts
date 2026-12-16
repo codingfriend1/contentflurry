@@ -1,5 +1,6 @@
 import type { FieldDef, TypeDef } from "@contentflurry/schema";
-import type { Broker, Doc } from "../data/broker.ts";
+import type { Reading } from "../data/broker/reading.ts";
+import type { Doc } from "../data/broker/types.ts";
 import type { Principal } from "../data/permissions.ts";
 import { type ContentCheck, checkContent, summaryFields } from "./checks.ts";
 import { textOf } from "./search.ts";
@@ -95,7 +96,7 @@ export const isEmptyField = (f: FieldDef | undefined, value: unknown): boolean =
   f?.kind === "richText" ? isEmptyText(value) : isEmpty(value);
 
 export function unmetRules(
-  broker: Broker,
+  broker: Reading,
   doc: Pick<Doc, "type" | "data">,
   rules: readonly PublishRule[],
   siteUrl?: string,
