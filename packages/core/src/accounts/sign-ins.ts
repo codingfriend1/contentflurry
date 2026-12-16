@@ -1,7 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { hashToken } from "../data/broker/helpers.ts";
 import type { NewPasskey, PasskeyInfo } from "../data/broker/types.ts";
-import { atMost, not, over } from "../query/compare.ts";
 import type { Query } from "../query/query.ts";
 import type { passkeyTable, sessionTable } from "./tables.ts";
 
@@ -82,7 +81,8 @@ export class SignIns {
   /** Whose token this is, or null when it's unknown or has ended. */
   find(token: string): SignIn | null {
     const row =
-      token && this.#sessions.find({ id: hashToken(token), expiresAt: over(this.#now()) }).first();
+      token &&
+      this.#sessions.find({ id: hashToken(token), expiresAt: { $gt: this.#now() } }).first();
     return row
       ? {
           personId: row.personId,
@@ -118,13 +118,15 @@ export class SignIns {
 
   /** Sign someone out on every device, or on every other one. */
   endAll(personId: string, except?: string): void {
-    this.#sessions.find({ personId, ...(except ? { id: not(hashToken(except)) } : {}) }).remove();
+    this.#sessions
+      .find({ personId, ...(except ? { id: { $ne: hashToken(except) } } : {}) })
+      .remove();
   }
 
   /** Where they're signed in, the last used first. `token` marks the one that's asking. */
   devices(personId: string, token = ""): Device[] {
     const rows = this.#sessions
-      .find({ personId, expiresAt: over(this.#now()) })
+      .find({ personId, expiresAt: { $gt: this.#now() } })
       .newest("lastSeenAt")
       .all();
     return rows.map(({ id, device, createdAt, lastSeenAt }) => ({
@@ -137,7 +139,7 @@ export class SignIns {
 
   /** Forget the ones that have ended. Returns how many. */
   prune(): number {
-    return this.#sessions.find({ expiresAt: atMost(this.#now()) }).remove();
+    return this.#sessions.find({ expiresAt: { $lte: this.#now() } }).remove();
   }
 
   // ---------- passkeys ----------

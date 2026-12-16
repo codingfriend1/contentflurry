@@ -1,4 +1,4 @@
-import { Compare, type Test } from "./compare.ts";
+import { isTest, type Test } from "./compare.ts";
 import { type Columns, inCode, inSql, type NewRow, type Row } from "./table.ts";
 
 type Value = string | number | null;
@@ -13,8 +13,8 @@ export interface Connection {
   };
 }
 
-/** What to look for: a value for each column, or a way to compare it, such as `over(5)`. */
-export type Find<R> = { [K in keyof R]?: NonNullable<R[K]> | Compare<NonNullable<R[K]>> };
+/** What to look for: a value for each column, or a way to compare it, such as `{ $gt: 5 }`. */
+export type Find<R> = { [K in keyof R]?: NonNullable<R[K]> | Test<NonNullable<R[K]>> };
 
 /** A number to add to what's there, such as `plus(1)`. */
 export class Plus {
@@ -25,6 +25,9 @@ export class Plus {
 }
 export const plus = (amount: number) => new Plus(amount);
 type Change<R> = { [K in keyof R]?: R[K] | (R[K] extends number ? Plus : never) };
+
+/** `IS NOT` also finds rows without a value, as `$ne` should. */
+const signs = { $gt: ">", $gte: ">=", $lt: "<", $lte: "<=", $ne: "IS NOT" };
 
 interface Parts {
   /** Any of these, each a list of tests that must all be true. */
@@ -217,23 +220,24 @@ export class Query<C extends Columns, R = Row<C>> {
       };
       // Something that went missing must not turn into "any".
       if (wanted === undefined || wanted === null)
-        throw new Error(`Say what ${this.name}.${key} should be, or use \`empty\`.`);
-      if (!(wanted instanceof Compare)) {
+        throw new Error(`Say what ${this.name}.${key} should be, or { $exists: false }.`);
+      if (!isTest(wanted)) {
         add("= ?", wanted);
         continue;
       }
-      const test = wanted as Test<unknown>;
-      if (test.empty !== undefined) add(test.empty ? "IS NULL" : "IS NOT NULL");
-      if (test.not !== undefined) add("IS NOT ?", test.not);
-      if (test.over !== undefined) add("> ?", test.over);
-      if (test.under !== undefined) add("< ?", test.under);
-      if (test.atLeast !== undefined) add(">= ?", test.atLeast);
-      if (test.atMost !== undefined) add("<= ?", test.atMost);
-      if (test.between) add("BETWEEN ? AND ?", ...test.between);
-      if (test.oneOf) {
-        // One value however long the list is, since a statement can have only so many.
-        tests.push(`${column} IN (SELECT value FROM json_each(?))`);
-        values.push(JSON.stringify(test.oneOf.map((value) => this.stored(key, value))));
+      for (const [test, than] of Object.entries(wanted)) {
+        // Left out on purpose or by mistake, it must not turn into "any" either.
+        if (than === undefined) throw new Error(`${this.name}.${key} has nothing to compare with.`);
+        if (test === "$exists") add(than ? "IS NOT NULL" : "IS NULL");
+        else if (test === "$in") {
+          // One value however long the list is, since a statement can have only so many.
+          tests.push(`${column} IN (SELECT value FROM json_each(?))`);
+          values.push(JSON.stringify((than as unknown[]).map((value) => this.stored(key, value))));
+        } else {
+          const sign = Object.hasOwn(signs, test) && signs[test as keyof typeof signs];
+          if (!sign) throw new Error(`${test} isn't a way to compare ${this.name}.${key}.`);
+          add(`${sign} ?`, than);
+        }
       }
     }
     if (!tests.length) throw new Error(`Say what to find in ${this.name}, or use every().`);

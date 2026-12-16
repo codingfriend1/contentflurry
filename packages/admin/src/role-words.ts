@@ -51,12 +51,17 @@ const opWords: Record<RuleCondition["op"], string> = {
   is: "is",
   oneOf: "is one of",
   more: "is more than",
+  from: "is at least",
   less: "is less than",
+  upTo: "is at most",
   before: "is before",
   after: "is after",
   between: "is between",
   empty: "is empty",
 };
+const dayWords: Partial<typeof opWords> = { from: "is on or after", upTo: "is on or before" };
+const opWord = (op: RuleCondition["op"], f: FieldDef | undefined) =>
+  (f?.kind === "datetime" && dayWords[op]) || opWords[op];
 export const andList = (words: string[]) =>
   words.length < 2 ? (words[0] ?? "") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
 export const countOf = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -143,8 +148,8 @@ export function roleWords(admin: Session & Areas & Frame & SiteWords) {
     broker.types[type]?.fields[name]?.label ?? label(name);
   const describeCondition = (type: string, w: Condition): string => {
     const field = broker.types[type]?.fields[w.field];
-    const start = `${fieldName(type, w.field)} ${opWords[w.op]}`;
-    if (w.op === "empty") return start;
+    const start = `${fieldName(type, w.field)} ${opWord(w.op, field)}`;
+    if (!("value" in w)) return start;
     const values = (Array.isArray(w.value) ? w.value : [w.value]) as unknown[];
     const names =
       field?.kind === "reference"
@@ -272,7 +277,7 @@ export function roleWords(admin: Session & Areas & Frame & SiteWords) {
       ${
         f.kind === "boolean"
           ? html`<select name="${pre}op_${name}" aria-label="${title}"><option value="">${none}</option><option value="yes" ${now && values[0] === true ? "selected" : ""}>is yes</option><option value="no" ${now && values[0] === false ? "selected" : ""}>is no</option></select>`
-          : html`<select name="${pre}op_${name}" aria-label="${title}"><option value="">${none}</option>${ops.map((o) => html`<option value="${o}" ${o === op ? "selected" : ""}>${opWords[o]}</option>`)}</select>
+          : html`<select name="${pre}op_${name}" aria-label="${title}"><option value="">${none}</option>${ops.map((o) => html`<option value="${o}" ${o === op ? "selected" : ""}>${opWord(o, f)}</option>`)}</select>
             <span class="values">${counts ? html`<span class="count"><input type="number" min="1" step="1" name="${pre}n_${name}" value="${counted ? values[0] : ""}" aria-label="${title}: how many" /></span>` : ""}${
               countOnly
                 ? ""

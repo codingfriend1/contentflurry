@@ -82,6 +82,11 @@ describe("MCP tools for Claude", () => {
     });
     expect(wrong.isError).toBe(true);
     expect(wrong.text).toContain("no field called x");
+    const any = await call("content_create_draft", {
+      type: "post",
+      fields: { title: { $ne: "" } },
+    });
+    expect(any.text).toContain("start with $");
   });
 
   it("lists the tools", async () => {

@@ -7,7 +7,6 @@ export {
   kindNameProblem,
   listed,
   type Sentence,
-  type Test,
   type Verb,
   type Where,
 } from "./access/role.ts";
@@ -288,6 +287,7 @@ export { Counter } from "./net/counter.ts";
 export { pagePolicy, pageScript, scriptHash } from "./net/page-policy.ts";
 export { isPublicAddress } from "./net/public-address.ts";
 export { visitorAddress } from "./net/visitor-address.ts";
+export { holdsTest, onlyValues } from "./query/compare.ts";
 export { AgeError, ageDecrypt, ageEncrypt, recipientOf } from "./security/age.ts";
 export { shortIp } from "./security/short-ip.ts";
 export {

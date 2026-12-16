@@ -2,7 +2,6 @@ import type { TypeDef } from "@contentflurry/schema";
 import type { Principal } from "../../access/principal.ts";
 import { textOf } from "../../content/search.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
-import { empty, filled, not } from "../../query/compare.ts";
 import { keyIdPrefix } from "../api-keys.ts";
 import { dateField, originOf, trashDays } from "./helpers.ts";
 import { Images } from "./images.ts";
@@ -97,7 +96,7 @@ export abstract class Reading extends Images {
   }
 
   protected trashedRow(p: Principal, id: string, action: string): DocRow {
-    const row = this.db.documents.find({ id, deletedAt: filled }).first();
+    const row = this.db.documents.find({ id, deletedAt: { $exists: true } }).first();
     if (!row) throw new ContentFlurryError("CF-DOC010");
     this.allow(p, { can: "delete", on: row.type, to: `${action} this ${row.type}`, item: row });
     return row;
@@ -109,8 +108,8 @@ export abstract class Reading extends Images {
    */
   mayPreview(by: string, id: string): boolean {
     const [makerId = "", forId] = by.split("+");
-    const maker = this.db.principals.find({ id: makerId, removedAt: empty }).first();
-    const item = this.db.documents.find({ id, deletedAt: empty }).any();
+    const maker = this.db.principals.find({ id: makerId, removedAt: { $exists: false } }).first();
+    const item = this.db.documents.find({ id, deletedAt: { $exists: false } }).any();
     if (!maker || !item) return false;
     const p = this.principal({
       id: makerId,
@@ -364,7 +363,7 @@ export abstract class Reading extends Images {
     );
     const someone = { ...row, createdBy: "", agentId: null };
     const people = this.db.principals
-      .find({ kind: "user", removedAt: empty, id: not(row.createdBy) })
+      .find({ kind: "user", removedAt: { $exists: false }, id: { $ne: row.createdBy } })
       .oldest("name")
       .only("id", "name")
       .all();
@@ -560,7 +559,7 @@ export abstract class Reading extends Images {
       (t) => !this.collectedTypes.has(t) && this.holds(p, "see", t),
     );
     if (!types.length) return { docs: [], total: 0 };
-    const people = this.db.principals.find({ kind: "user", removedAt: empty }).all();
+    const people = this.db.principals.find({ kind: "user", removedAt: { $exists: false } }).all();
     const cannot = people.flatMap(({ id }) => {
       // Their roles, even while they're paused: what they left waiting still needs a look.
       const them: Principal = { id, kind: "user", name: "", ...this.withRoles(this.rolesOf(id)) };

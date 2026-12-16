@@ -8,7 +8,6 @@ import {
   textOf,
   wordsOf,
 } from "../../content/search.ts";
-import { empty, filled } from "../../query/compare.ts";
 import { Reading } from "./reading.ts";
 import type { Doc } from "./types.ts";
 
@@ -29,7 +28,7 @@ export abstract class Search extends Reading {
   private index(id: string): void {
     this.db.prepare("DELETE FROM search WHERE doc_id = ?").run(id);
     const row = this.db.documents
-      .find({ id, deletedAt: empty, publishedVersionId: filled })
+      .find({ id, deletedAt: { $exists: false }, publishedVersionId: { $exists: true } })
       .first();
     const def = row ? this.types[row.type] : undefined;
     if (!row || !def?.route) return;
@@ -134,7 +133,9 @@ export abstract class Search extends Reading {
 
   /** Index everything published. Runs when the index is empty, e.g. after the upgrade that adds it. */
   protected indexAll(): void {
-    const ids = this.db.documents.find({ deletedAt: empty, publishedVersionId: filled }).all();
+    const ids = this.db.documents
+      .find({ deletedAt: { $exists: false }, publishedVersionId: { $exists: true } })
+      .all();
     this.tx(() => {
       for (const { id } of ids) this.index(id);
     });

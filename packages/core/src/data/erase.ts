@@ -1,4 +1,3 @@
-import { empty, filled, under } from "../query/compare.ts";
 import type { Database } from "./database.ts";
 
 /**
@@ -26,7 +25,7 @@ export function endKeys(db: Database, ids: readonly string[], now: string): void
 /** Remove everything that says who someone was, leaving `placeholder` where their name stood. */
 export function scrubPerson(db: Database, id: string, placeholder: string, now: string): void {
   db.principals.find({ id }).set({ name: placeholder, publicName: null, email: null });
-  db.principals.find({ id, removedAt: empty }).set({ removedAt: now });
+  db.principals.find({ id, removedAt: { $exists: false } }).set({ removedAt: now });
   db.sessions.find({ personId: id }).remove();
   db.passkeys.find({ personId: id }).remove();
   endKeys(db, keysMadeBy(db, id), now);
@@ -37,7 +36,9 @@ export function scrubPerson(db: Database, id: string, placeholder: string, now: 
   db.roleHolders.find({ holder: id }).remove();
   db.groupMembers.find({ principalId: id }).remove();
   // Used and expired invites hold the name they were made for and have no further purpose.
-  db.invites.find({ principalId: id }, { usedAt: filled }, { expiresAt: under(now) }).remove();
+  db.invites
+    .find({ principalId: id }, { usedAt: { $exists: true } }, { expiresAt: { $lt: now } })
+    .remove();
 
   db.auditLog.find({ principalId: id }, { target: id }).set({ ip: null });
   const about = (action: string, summary: string) =>

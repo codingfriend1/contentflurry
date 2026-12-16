@@ -33,7 +33,7 @@
 ```ts
 role("Recipe tagger", [
   { can: "see", on: "recipe" },
-  { can: "write", on: "recipe", where: { course: { oneOf: ["dinner"] } }, fields: ["tags"] },
+  { can: "write", on: "recipe", where: { course: { $in: ["dinner"] } }, fields: ["tags"] },
 ])
 ```
 

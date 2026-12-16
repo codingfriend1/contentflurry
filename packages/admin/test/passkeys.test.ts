@@ -115,6 +115,10 @@ describe("passkeys", () => {
     const { options } = (await first.json()) as { options: { challenge: string } };
     const handle = cookieOf(first, "cf_passkey");
     const answer = JSON.stringify(auth.get(options));
+    // "Any passkey but this one" isn't a passkey, and asking that way uses the challenge up.
+    const any = JSON.stringify({ ...auth.get(options), id: { $ne: "" } });
+    const other = cookieOf(await send("/admin/passkey/signin/options", {}), "cf_passkey");
+    expect((await send("/admin/passkey/signin", { credential: any }, other)).status).toBe(401);
     expect((await send("/admin/passkey/signin", { credential: answer }, handle)).status).toBe(200);
     expect((await send("/admin/passkey/signin", { credential: answer }, handle)).status).toBe(401);
 

@@ -1,7 +1,6 @@
 import type { Principal } from "../../access/principal.ts";
 import { EmailCodes } from "../../accounts/email-codes.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
-import { empty } from "../../query/compare.ts";
 import { isMailAddress } from "../mail.ts";
 import { Accounts } from "./accounts.ts";
 
@@ -87,7 +86,7 @@ export abstract class EmailSignIn extends Accounts {
     this.mustBeOn();
     const to = tidy(typed);
     if (!isMailAddress(to)) throw new ContentFlurryError("CF-MAIL004", {});
-    const person = this.db.principals.find({ email: to, removedAt: empty }).first();
+    const person = this.db.principals.find({ email: to, removedAt: { $exists: false } }).first();
     this.emailCodes.limit(to, ip, !person);
     const { handle, ...sent } = this.emailCodes.make("signin", to, person?.id);
     return { handle, mail: person && !this.stopped(person) ? { to, ...sent } : null };
@@ -111,7 +110,7 @@ export abstract class EmailSignIn extends Accounts {
 
   private arrive(email: string, device: string, ip: string): string {
     // Their address may have changed since the email was sent.
-    const person = this.db.principals.find({ email, removedAt: empty }).first();
+    const person = this.db.principals.find({ email, removedAt: { $exists: false } }).first();
     if (!person) throw new ContentFlurryError("CF-MEM002", {});
     return this.tx(() => {
       const session = this.insertSession(person.id, device, false);

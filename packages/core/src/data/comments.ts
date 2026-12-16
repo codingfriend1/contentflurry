@@ -1,7 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { Principal } from "../access/principal.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
-import { empty, not, over, under } from "../query/compare.ts";
 import type { Database } from "./database.ts";
 import type { BrokerHost, Member, Members } from "./members.ts";
 import type { RowOf } from "./tables.ts";
@@ -323,8 +322,8 @@ export class Comments {
         memberId: member.id,
         documentId: input.on,
         body: text,
-        status: not("removed"),
-        at: over(new Date(this.ms() - 10 * 60_000).toISOString()),
+        status: { $ne: "removed" },
+        at: { $gt: new Date(this.ms() - 10 * 60_000).toISOString() },
       })
       .first();
     if (twice)
@@ -369,7 +368,7 @@ export class Comments {
 
   own(member: { id: string }): OwnComment[] {
     const rows = this.db.comments
-      .find({ memberId: member.id, status: not("removed") })
+      .find({ memberId: member.id, status: { $ne: "removed" } })
       .newest("at")
       .all();
     return rows.map((r) => ({
@@ -521,7 +520,7 @@ export class Comments {
     let n = 0;
     this.host.change(() => {
       n = this.db.comments
-        .find({ memberId, status: not("removed") })
+        .find({ memberId, status: { $ne: "removed" } })
         .set({ status: "removed", removedAt: this.host.now() });
       if (n)
         this.host.audit(
@@ -607,7 +606,7 @@ export class Comments {
 
   countBy(p: Principal, memberId: string): number {
     this.host.allow(p, { can: "manage", on: "members", to: "see a member's comments" });
-    return this.db.comments.find({ memberId, status: not("removed") }).count();
+    return this.db.comments.find({ memberId, status: { $ne: "removed" } }).count();
   }
 
   isClosed(documentId: string): boolean {
@@ -641,7 +640,7 @@ export class Comments {
   /** Delete what was removed long ago. Returns how many went. */
   prune(): number {
     const cutoff = new Date(this.ms() - removedCommentDays * 86_400_000).toISOString();
-    const rows = this.db.comments.find({ status: "removed", removedAt: under(cutoff) }).all();
+    const rows = this.db.comments.find({ status: "removed", removedAt: { $lt: cutoff } }).all();
     if (rows.length) this.host.tx(() => this.drop(rows));
     return rows.length;
   }
@@ -649,7 +648,7 @@ export class Comments {
   // ---------- inside ----------
 
   private page(documentId: string): PageRow | null {
-    return this.db.documents.find({ id: documentId, deletedAt: empty }).first();
+    return this.db.documents.find({ id: documentId, deletedAt: { $exists: false } }).first();
   }
 
   /** A live page that takes comments now. */

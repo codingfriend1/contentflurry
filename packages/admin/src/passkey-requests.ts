@@ -1,4 +1,4 @@
-import { Counter, type NewPasskey, problemFor } from "@contentflurry/core";
+import { Counter, type NewPasskey, onlyValues, problemFor } from "@contentflurry/core";
 import type { Context } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { type PasskeyStore, Passkeys } from "./passkeys.ts";
@@ -79,7 +79,7 @@ export function passkeyRequests(options: PasskeyRequestOptions) {
     const text = (name: string) => (typeof body[name] === "string" ? body[name] : "");
     let response: unknown;
     try {
-      response = JSON.parse(text("credential"));
+      response = onlyValues(JSON.parse(text("credential")));
     } catch {}
     return { handle, response: response as never, name: text("name"), next: text("next") };
   };

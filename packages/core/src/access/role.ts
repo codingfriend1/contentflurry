@@ -1,5 +1,5 @@
 import type { FieldDef, TypeDef } from "@contentflurry/schema";
-import type { Test as Compared, Plain } from "../query/compare.ts";
+import type { Plain, Test } from "../query/compare.ts";
 
 /**
  * Who can do what. Everything is closed until a sentence in a role opens it, and a role is a list of
@@ -63,8 +63,6 @@ export function kindNameProblem(name: string): string | null {
     : null;
 }
 
-/** The words of a query that a role can use. `not` would open what nobody named. */
-export type Test = Pick<Compared, "oneOf" | "over" | "under" | "between" | "empty">;
 export type Where = Readonly<Record<string, Plain | Test>>;
 
 export interface RoleDef {
@@ -95,16 +93,19 @@ export const listed = <T>(x: T | readonly T[]): readonly T[] => (Array.isArray(x
 const isEmpty = (v: unknown) =>
   v === undefined || v === null || v === "" || (Array.isArray(v) && !v.length);
 
-/** What each kind of field can be compared with. Anything not listed can't be in a `where`. */
+/**
+ * What each kind of field can be compared with. Anything else can't be in a `where`: `$ne` would open
+ * what nobody named.
+ */
 export const testsFor: Partial<Record<FieldDef["kind"], readonly ("is" | keyof Test)[]>> = {
-  text: ["is", "oneOf", "empty"],
-  slug: ["is", "oneOf", "empty"],
-  url: ["is", "oneOf", "empty"],
-  choice: ["is", "oneOf", "empty"],
-  reference: ["is", "oneOf", "empty"],
+  text: ["is", "$in", "$exists"],
+  slug: ["is", "$in", "$exists"],
+  url: ["is", "$in", "$exists"],
+  choice: ["is", "$in", "$exists"],
+  reference: ["is", "$in", "$exists"],
   boolean: ["is"],
-  number: ["is", "oneOf", "over", "under", "between", "empty"],
-  datetime: ["over", "under", "between", "empty"],
+  number: ["is", "$in", "$gt", "$gte", "$lt", "$lte", "$exists"],
+  datetime: ["$gt", "$gte", "$lt", "$lte", "$exists"],
 };
 
 const testsIn = (wanted: Plain | Test): [string, unknown][] =>
@@ -129,16 +130,17 @@ export function matches(
       field.kind === "datetime" ? Date.parse(String(v)) : typeof v === "number" ? v : Number.NaN;
     return tests.every(([test, than]) => {
       if (!(testsFor[field.kind] as readonly string[] | undefined)?.includes(test)) return false;
-      if (test === "empty") return than === true && isEmpty(value);
+      if (test === "$exists") return than === !isEmpty(value);
       if (field.kind === "boolean") return (value ?? false) === than;
       if (isEmpty(value)) return false;
       const values = listed(value);
       if (test === "is") return values.includes(than);
-      if (test === "oneOf") return Array.isArray(than) && values.some((v) => than.includes(v));
-      const at = amount(value);
-      if (test === "between")
-        return Array.isArray(than) && at >= amount(than[0]) && at <= amount(than[1]);
-      return test === "over" ? at > amount(than) : at < amount(than);
+      if (test === "$in") return Array.isArray(than) && values.some((v) => than.includes(v));
+      const [is, other] = [amount(value), amount(than)];
+      if (test === "$gt") return is > other;
+      if (test === "$gte") return is >= other;
+      if (test === "$lt") return is < other;
+      return test === "$lte" && is <= other;
     });
   });
 }
@@ -252,14 +254,13 @@ export function testProblem(wanted: Plain | Test, field: FieldDef): string | nul
   for (const [test, value] of tests) {
     if (!(testsFor[field.kind] as readonly string[] | undefined)?.includes(test))
       return "can't be compared that way";
-    if (test === "empty") {
-      if (value !== true) return "needs a value";
+    if (test === "$exists") {
+      if (typeof value !== "boolean") return "needs a value";
       continue;
     }
-    const many = test === "oneOf" || test === "between";
-    if (many !== Array.isArray(value)) return "needs a value";
+    if ((test === "$in") !== Array.isArray(value)) return "needs a value";
     const values = listed(value);
-    if (!values.length || (test === "between" && values.length !== 2)) return "needs a value";
+    if (!values.length) return "needs a value";
     if (!values.every(fits)) return "needs a value that fits the field";
   }
   return null;

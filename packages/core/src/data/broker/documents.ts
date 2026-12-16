@@ -2,7 +2,6 @@ import { routeParams, startingData, type TypeDef } from "@contentflurry/schema";
 import type { Principal } from "../../access/principal.ts";
 import { htmlBlocksIn } from "../../content/html-blocks.ts";
 import { ContentFlurryError, isContentFlurryError } from "../../errors/content-flurry-error.ts";
-import { atMost, empty, oneOf } from "../../query/compare.ts";
 import { purgeDocuments } from "../erase.ts";
 import { oneLine } from "../mail.ts";
 import { allSaid, PublishStopped } from "../plugin-jobs.ts";
@@ -377,7 +376,7 @@ export abstract class Documents extends Rules {
    */
   publishDue(): { id: string; published: boolean; reason?: string; error?: unknown }[] {
     const due = this.db.schedules
-      .find({ publishAt: atMost(this.now()) })
+      .find({ publishAt: { $lte: this.now() } })
       .oldest("publishAt")
       .all();
     const results: { id: string; published: boolean; reason?: string; error?: unknown }[] = [];
@@ -573,13 +572,15 @@ export abstract class Documents extends Rules {
     const def = this.typeDef(row.type);
     if (
       def.kind === "singleton" &&
-      this.db.documents.find({ type: row.type, locale: row.locale, deletedAt: empty }).any()
+      this.db.documents
+        .find({ type: row.type, locale: row.locale, deletedAt: { $exists: false } })
+        .any()
     )
       throw new ContentFlurryError("CF-DOC011", { type: row.type });
     const head = (row.draftVersionId ?? row.publishedVersionId) as string;
     const { type, locale } = row;
     const taken = (slug: string) =>
-      this.db.documents.find({ type, locale, slug, deletedAt: empty }).any();
+      this.db.documents.find({ type, locale, slug, deletedAt: { $exists: false } }).any();
     let slug = row.slug;
     for (let n = 2; slug && taken(slug); n++) slug = `${row.slug}-${n}`;
     const moved = slug !== row.slug;
@@ -702,8 +703,8 @@ export abstract class Documents extends Rules {
       this.keepVersions,
     );
     const ids = old.map((v) => v.id);
-    this.db.refs.find({ fromVersionId: oneOf(ids) }).remove();
-    this.db.versions.find({ id: oneOf(ids) }).remove();
+    this.db.refs.find({ fromVersionId: { $in: ids } }).remove();
+    this.db.versions.find({ id: { $in: ids } }).remove();
   }
 
   /** Apply the version limit to every document, e.g. after it's lowered or on the upgrade that adds it. */

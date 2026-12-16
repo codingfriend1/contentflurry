@@ -1,6 +1,6 @@
 import type { FieldDef, TypeDef } from "@contentflurry/schema";
 import { z } from "zod";
-import { matches, type Test, testProblem, type Where } from "../access/role.ts";
+import { matches, testProblem, type Where } from "../access/role.ts";
 import { textOf } from "../content/search.ts";
 import { fieldLabel, isEmptyField } from "./fields.ts";
 import { checksFor, type ReadyCheck, readyChecks } from "./ready.ts";
@@ -11,10 +11,10 @@ import { checksFor, type ReadyCheck, readyChecks } from "./ready.ts";
 
 /** A comparison a role can make too, in the words of a form: its `where` says the same as an object. */
 export type Condition =
-  | { field: string; op: "empty" }
+  | { field: string; op: "filled" | "empty" }
   | {
       field: string;
-      op: "is" | "more" | "less" | "before" | "after";
+      op: "is" | "more" | "from" | "less" | "upTo" | "before" | "after";
       value: string | number | boolean;
     }
   | { field: string; op: "oneOf"; value: (string | number)[] }
@@ -23,28 +23,30 @@ export type Condition =
 
 /** What each kind of field can be compared with, in the order it's offered. */
 export const conditionOps: Partial<Record<FieldDef["kind"], readonly Condition["op"][]>> = {
-  text: ["is", "oneOf", "empty"],
-  slug: ["is", "oneOf", "empty"],
-  url: ["is", "oneOf", "empty"],
-  choice: ["is", "oneOf", "empty"],
-  reference: ["is", "oneOf", "empty"],
+  text: ["is", "oneOf", "filled", "empty"],
+  slug: ["is", "oneOf", "filled", "empty"],
+  url: ["is", "oneOf", "filled", "empty"],
+  choice: ["is", "oneOf", "filled", "empty"],
+  reference: ["is", "oneOf", "filled", "empty"],
   boolean: ["is"],
-  number: ["is", "more", "less", "between", "empty"],
-  datetime: ["before", "after", "between", "empty"],
+  number: ["is", "more", "from", "less", "upTo", "between", "filled", "empty"],
+  datetime: ["before", "upTo", "after", "from", "between", "filled", "empty"],
 };
 
+const tests = {
+  oneOf: "$in",
+  more: "$gt",
+  after: "$gt",
+  from: "$gte",
+  less: "$lt",
+  before: "$lt",
+  upTo: "$lte",
+} as const;
 const testOf = (c: Condition): Where[string] => {
-  if (c.op === "empty") return { empty: true };
+  if (!("value" in c)) return { $exists: c.op === "filled" };
   if (c.op === "is") return c.value;
-  const name = {
-    oneOf: "oneOf",
-    between: "between",
-    more: "over",
-    after: "over",
-    less: "under",
-    before: "under",
-  };
-  return { [name[c.op]]: c.value } as Test;
+  if (c.op === "between") return { $gte: c.value[0], $lte: c.value[1] };
+  return { [tests[c.op]]: c.value };
 };
 
 /** Conditions as a role keeps them. Two on one field both have to be so. */
@@ -64,21 +66,24 @@ export const conditionsOf = (where: Where | undefined, def: TypeDef | undefined)
   Object.entries(where ?? {}).flatMap(([field, wanted]) => {
     if (typeof wanted !== "object") return [{ field, op: "is" as const, value: wanted }];
     const dates = def?.fields[field]?.kind === "datetime";
+    const { $gte, $lte, ...rest } = wanted;
+    const both = $gte !== undefined && $lte !== undefined;
     const op = {
-      oneOf: "oneOf",
-      between: "between",
-      empty: "empty",
-      over: dates ? "after" : "more",
-      under: dates ? "before" : "less",
+      $in: "oneOf",
+      $gt: dates ? "after" : "more",
+      $gte: "from",
+      $lt: dates ? "before" : "less",
+      $lte: "upTo",
     };
-    return Object.entries(wanted).map(
-      ([test, value]) =>
-        ({
-          field,
-          op: op[test as keyof Test],
-          ...(test === "empty" ? {} : { value }),
-        }) as Condition,
-    );
+    return [
+      ...(both ? [{ field, op: "between", value: [$gte, $lte] } as Condition] : []),
+      ...Object.entries(both ? rest : wanted).map(
+        ([test, value]) =>
+          (test === "$exists"
+            ? { field, op: value ? "filled" : "empty" }
+            : { field, op: op[test as keyof typeof op], value }) as Condition,
+      ),
+    ];
   });
 
 /**
@@ -87,7 +92,6 @@ export const conditionsOf = (where: Where | undefined, def: TypeDef | undefined)
  */
 export type RuleCondition =
   | Condition
-  | { field: string; op: "filled" }
   | { field: string; op: "shorter" | "longer" | "atLeast" | "atMost"; value: number }
   | { field: string; op: "contains" | "lacks" | "starts" | "ends" | "looks"; value: string }
   /** Compared with another field of the same item. */
@@ -143,7 +147,9 @@ export const ruleConditionSchema = z.strictObject({
     "is",
     "oneOf",
     "more",
+    "from",
     "less",
+    "upTo",
     "between",
     "before",
     "after",
@@ -181,7 +187,7 @@ export function ruleOps(f: FieldDef): RuleCondition["op"][] {
   const short = f.kind === "text" || f.kind === "url";
   return [
     "filled",
-    ...(conditionOps[f.kind] ?? []).filter((op) => op !== "empty"),
+    ...(conditionOps[f.kind] ?? []).filter((op) => op !== "filled" && op !== "empty"),
     ...(written || short ? (["contains", "lacks"] as const) : []),
     ...(short ? (["starts", "ends", "looks"] as const) : []),
     ...(written ? (["shorter", "longer"] as const) : []),
@@ -416,7 +422,9 @@ const opWords: Record<RuleCondition["op"], readonly [is: string, must: string]> 
   filled: ["is filled in", "must be filled in"],
   empty: ["is empty", "must be empty"],
   more: ["is more than", "must be more than"],
+  from: ["is at least", "must be at least"],
   less: ["is less than", "must be less than"],
+  upTo: ["is at most", "must be at most"],
   before: ["is before", "must be before"],
   after: ["is after", "must be after"],
   between: ["is between", "must be between"],
@@ -429,6 +437,11 @@ const opWords: Record<RuleCondition["op"], readonly [is: string, must: string]> 
   starts: ["starts with", "must start with"],
   ends: ["ends with", "must end with"],
   looks: ["looks like", "must look like"],
+};
+
+const dayWords: Partial<typeof opWords> = {
+  from: ["is on or after", "must be on or after"],
+  upTo: ["is on or before", "must be on or before"],
 };
 
 const checkWords: Record<ReadyCheck, string> = {
@@ -445,7 +458,8 @@ type Words = Pick<RuleWorld, "types" | "nameOf">;
 function say(c: Need, type: string, { types, nameOf }: Words, as: "is" | "must"): string {
   if ("check" in c) return checkWords[c.check];
   const found = find(types, type, c.field);
-  const start = `${found?.label ?? `“${c.field}”`} ${opWords[c.op][as === "is" ? 0 : 1]}`;
+  const words = (found?.field.kind === "datetime" && dayWords[c.op]) || opWords[c.op];
+  const start = `${found?.label ?? `“${c.field}”`} ${words[as === "is" ? 0 : 1]}`;
   if (c.op === "filled" || c.op === "empty") return start;
   if ("than" in c && c.than !== undefined)
     return `${start} ${find(types, type, c.than)?.label ?? `“${c.than}”`}`;

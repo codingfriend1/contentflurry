@@ -268,7 +268,14 @@ describe("writing", () => {
       type: "doc",
       content: [{ type: "legacyHtml", attrs: { sanitizedHtml: "<b>x</b>" } }],
     };
-    for (const body of ["{", "[]", { title: "x" }, { fields: [] }, { fields: { body: html } }])
+    for (const body of [
+      "{",
+      "[]",
+      { title: "x" },
+      { fields: [] },
+      { fields: { body: html } },
+      { fields: { title: { $ne: "" } } },
+    ])
       expect((await call(token, "/content/post", { body })).status).toBe(400);
     const form = { headers: { "Content-Type": "text/plain" } };
     expect((await call(token, "/content/post", { body: "{}", ...form })).status).toBe(400);

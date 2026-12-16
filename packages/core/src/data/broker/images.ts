@@ -3,7 +3,6 @@ import { textOf } from "../../content/search.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { sizedName } from "../../media/sizes.ts";
 import { namesImage } from "../../media/swap.ts";
-import { filled } from "../../query/compare.ts";
 import { People } from "./people.ts";
 import type { Media } from "./types.ts";
 
@@ -286,7 +285,11 @@ export abstract class Images extends People {
       for (const { toPath } of this.db.ask<{ toPath: string }>(
         "SELECT to_path FROM redirects WHERE to_path LIKE '/media/%'",
       ))
-        if (!this.db.media.find({ id: toPath.split("/")[2] ?? "", deletedAt: filled }).any())
+        if (
+          !this.db.media
+            .find({ id: toPath.split("/")[2] ?? "", deletedAt: { $exists: true } })
+            .any()
+        )
           add(toPath);
     }
     return ids;

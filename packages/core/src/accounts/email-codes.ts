@@ -2,7 +2,6 @@ import { createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto
 import { hashToken } from "../data/broker/helpers.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import { Counter } from "../net/counter.ts";
-import { atMost, over } from "../query/compare.ts";
 import { plus, type Query } from "../query/query.ts";
 import type { codeTable } from "./tables.ts";
 
@@ -136,7 +135,7 @@ export class EmailCodes {
 
   /** Remove the ones that have run out. Returns how many. */
   prune(): number {
-    return this.#codes.find({ expiresAt: atMost(this.#now()) }).remove();
+    return this.#codes.find({ expiresAt: { $lte: this.#now() } }).remove();
   }
 
   #byLink(purpose: string, link: string) {
@@ -144,7 +143,7 @@ export class EmailCodes {
   }
 
   #open() {
-    return over(this.#now());
+    return { $gt: this.#now() };
   }
 }
 
