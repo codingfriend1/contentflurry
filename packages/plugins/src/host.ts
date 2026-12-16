@@ -28,6 +28,9 @@ import {
 import type { FragmentRequest, PluginDoc } from "@contentflurry/plugin-sdk";
 import {
   compileModule,
+  type FreshPart,
+  freshAt,
+  freshSeconds,
   runInSandbox,
   runInSandboxNow,
   SandboxError,
@@ -76,6 +79,8 @@ export interface PluginPiece {
   places?: string[] | undefined;
   /** It's shown in place of what the theme puts there itself. */
   instead: boolean;
+  /** Drawn again once it's this many seconds old, while its page is kept. */
+  fresh?: number | undefined;
 }
 
 /** A piece and where it shows now. */
@@ -162,12 +167,16 @@ const manifestSchema = z.strictObject({
       place,
       z.union([
         z.string().transform((run) => ({ run, instead: false })),
-        z.strictObject({
-          run: z.string(),
-          label: z.string().min(1).max(60).optional(),
-          places: z.array(place).max(20).optional(),
-          instead: z.boolean().default(false),
-        }),
+        z
+          .strictObject({
+            run: z.string(),
+            label: z.string().min(1).max(60).optional(),
+            places: z.array(place).max(20).optional(),
+            instead: z.boolean().default(false),
+            fresh: z.number().int().min(freshSeconds.least).max(freshSeconds.most).optional(),
+          })
+          // Whether the theme's own version shows is decided once, when the page is drawn.
+          .refine((f) => !(f.instead && f.fresh), "`fresh` and `instead` don't go together"),
       ]),
     )
     .default({}),
@@ -796,17 +805,23 @@ export class PluginHost {
     page: { id: string; type: string } | null = null,
     /** Pieces someone put in the text of this page, as `plugin/slot`. They don't show a second time. */
     inText: ReadonlySet<string> = new Set(),
-  ): Promise<{ html: string; tags: string[]; instead: boolean }> {
+  ): Promise<{ html: string; tags: string[]; instead: boolean; fresh: FreshPart[] }> {
     // Pages drawn before a plugin is added or moved here carry no tag of its own, so that refreshes this.
     const tags = new Set(["plugins"]);
     let html = "";
     let instead = false;
+    const fresh: FreshPart[] = [];
     for (const { plugin: name, slot: own, piece, place } of this.pieces()) {
       if (place !== slot) continue;
       tags.add(`plugin:${name}`);
       if (!this.isActive(name)) continue;
       if (inText.has(`${name}/${own}`)) {
         if (piece.instead) instead = true;
+        continue;
+      }
+      if (piece.fresh) {
+        html += freshAt(fresh.length);
+        fresh.push(this.freshPiece(name, piece.run, piece.fresh, { slot, path, page }));
         continue;
       }
       try {
@@ -817,7 +832,22 @@ export class PluginHost {
         // Already logged and counted by `call`.
       }
     }
-    return { html, tags: [...tags], instead };
+    return { html, tags: [...tags], instead, fresh };
+  }
+
+  /** A piece drawn again while its page is kept. What it reads needs no tags: any change redraws it. */
+  private freshPiece(
+    name: string,
+    run: string,
+    seconds: number,
+    request: { slot: string; path: string | null; page: { id: string; type: string } | null },
+  ): FreshPart {
+    return {
+      seconds,
+      // A failure is already logged and counted by `call`.
+      draw: async () =>
+        this.isActive(name) ? this.fragment(name, run, request, new Set()).catch(() => "") : "",
+    };
   }
 
   /** What can be put in the text of a page, whether its plugin is on or not. */
@@ -836,13 +866,24 @@ export class PluginHost {
     slot: string | null,
     path: string | null = null,
     page: { id: string; type: string } | null = null,
-  ): Promise<{ html: string; tags: string[]; piece: string | null }> {
+  ): Promise<{ html: string; tags: string[]; piece: string | null; fresh?: FreshPart }> {
     const tags = new Set(["plugins", `plugin:${plugin}`]);
     const nothing = () => ({ html: "", tags: [...tags], piece: null });
     const it = this.textPieces().find(
       (x) => x.plugin === plugin && (slot === null || x.slot === slot),
     );
     if (!it || !this.isActive(plugin)) return nothing();
+    if (it.piece.fresh)
+      return {
+        html: "",
+        tags: [...tags],
+        piece: `${plugin}/${it.slot}`,
+        fresh: this.freshPiece(plugin, it.piece.run, it.piece.fresh, {
+          slot: inTheText,
+          path,
+          page,
+        }),
+      };
     try {
       const html = await this.fragment(plugin, it.piece.run, { slot: inTheText, path, page }, tags);
       return html ? { html, tags: [...tags], piece: `${plugin}/${it.slot}` } : nothing();

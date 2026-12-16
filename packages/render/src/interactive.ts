@@ -95,13 +95,14 @@ export function interactiveFiles(
   return { files, parts };
 }
 
+/** How the SDK's `Interactive` starts. */
+export const interactiveFrame = '<iframe class="cf-interactive" src="';
+
 /** Points each frame the theme drew at its file. Throws for a part the theme doesn't have. */
-export function placeParts(html: string, parts: ReadonlyMap<string, string>): string | null {
-  let any = false;
-  const placed = html.replace(
+export const placeParts = (html: string, parts: ReadonlyMap<string, string>): string =>
+  html.replace(
     /(<iframe class="cf-interactive") src="\/_theme\/interactive\/([\w-]+)"/g,
     (_all, frame: string, name: string) => {
-      any = true;
       const file = parts.get(name);
       if (!file)
         throw new SandboxError(
@@ -111,5 +112,3 @@ export function placeParts(html: string, parts: ReadonlyMap<string, string>): st
       return `${frame} src="${address}${file}"`;
     },
   );
-  return any ? placed : null;
-}

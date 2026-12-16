@@ -28,7 +28,13 @@ import {
 } from "@contentflurry/core";
 import { routeParams } from "@contentflurry/schema";
 import { compileModule } from "./compile.ts";
-import { type InteractiveFile, interactiveFiles, placeParts } from "./interactive.ts";
+import { type FreshPart, FreshParts, freshSeconds, mostFresh } from "./fresh.ts";
+import {
+  type InteractiveFile,
+  interactiveFiles,
+  interactiveFrame,
+  placeParts,
+} from "./interactive.ts";
 import { runInSandbox, SandboxError, type SandboxLimits } from "./sandbox.ts";
 import { type FeedItem, headTags, injectHead, ownerHead, type PageMeta, plainText } from "./seo.ts";
 
@@ -66,7 +72,7 @@ export type PieceFiller = (
   slot: string | null,
   path: string | null,
   page: { id: string; type: string } | null,
-) => Promise<{ html: string; tags: string[]; piece: string | null }>;
+) => Promise<{ html: string; tags: string[]; piece: string | null; fresh?: FreshPart }>;
 
 /** Most different plugin pieces in the text of one page. */
 const mostPieces = 20;
@@ -83,7 +89,12 @@ export type SlotFiller = (
   tags: string[];
   /** A plugin shows this in place of what the theme put there itself. */
   instead?: boolean;
+  /** Parts drawn again while the page is kept. Each goes where `html` has `freshAt` with its number. */
+  fresh?: FreshPart[];
 }>;
+
+/** See `fresh` in `SlotFiller`. */
+export const freshAt = (n: number): string => `<cf-fresh-here n="${n}"></cf-fresh-here>`;
 
 export interface LoadedTheme {
   modules: Record<string, string>;
@@ -116,6 +127,8 @@ export interface RenderResult {
   error?: string;
   /** The error itself, for the developer's error page. Never sent to a visitor. */
   failure?: unknown;
+  /** Parts still to be filled in, which happens each time the page is asked for. */
+  fresh?: FreshParts;
 }
 
 const require = createRequire(import.meta.url);
@@ -204,10 +217,10 @@ export function loadTheme(dir: string): LoadedTheme {
   return compileTheme(readThemeSources(dir), readThemeFonts(dir));
 }
 
-const entry = `
-import { h } from "preact";
+/** What every piece of theme code gets: the visitor's page, the site, and ways to read content. */
+const start = `
+import { Fragment, h } from "preact";
 import { renderToString } from "preact-render-to-string";
-import theme from "theme:index.tsx";
 const input = JSON.parse(globalThis.__cf_input);
 globalThis.__cf_dates = input.dates;
 const call = (name, args) => {
@@ -222,6 +235,10 @@ const ctx = Object.freeze({
   bySlug: (type, slug) => call("bySlug", { type, slug }),
   media: (id) => call("media", { id }),
 });
+`;
+
+const entry = `${start}
+import theme from "theme:index.tsx";
 const layout = theme.layouts[input.layout] ?? (input.doc ? theme.layouts.default : undefined);
 const body = await (layout ?? theme.layouts.notFound)({ ctx, doc: layout ? input.doc : null });
 const title = theme.title ? theme.title(layout ? input.doc : null, ctx) : String(input.site.title ?? "");
@@ -229,6 +246,12 @@ globalThis.__cf_result = JSON.stringify({
   found: Boolean(layout),
   html: "<!doctype html>" + renderToString(h(theme.Document, { ctx, title }, body)),
 });
+`;
+
+/** Draws one of the theme's fresh parts. `module` is a name of ours, checked against the theme's files. */
+const freshEntry = (module: string) => `${start}
+import Part from ${JSON.stringify(module)};
+globalThis.__cf_result = renderToString(h(Fragment, null, await Part({ ...input.props, ctx })));
 `;
 
 // Rendered by core, not the theme, so it works even when the theme is broken.
@@ -326,7 +349,7 @@ export class Renderer {
   async renderWithTheme(theme: LoadedTheme, path: string): Promise<RenderResult> {
     this.keepParts(theme);
     try {
-      return await this.renderUncached(path, this.broker.defaultLocale, undefined, theme);
+      return await this.drawWhole(path, this.broker.defaultLocale, undefined, theme);
     } catch (err) {
       return {
         status: 500,
@@ -371,7 +394,7 @@ export class Renderer {
       data,
     } as unknown as Doc;
     try {
-      return await this.renderUncached(path, this.broker.defaultLocale, stand, this.theme);
+      return await this.drawWhole(path, this.broker.defaultLocale, stand, this.theme);
     } catch (err) {
       return {
         status: 500,
@@ -418,10 +441,10 @@ export class Renderer {
         // Put back at the end, so the first one is always the one nobody asked for longest.
         this.cache.delete(key);
         this.cache.set(key, hit);
-        return hit;
+        return this.complete(hit);
       }
       const pending = this.inflight.get(key);
-      if (pending) return pending;
+      if (pending) return await this.complete(await pending);
     }
     // Coalesce: concurrent requests for one key share a single render.
     const started = this.purges;
@@ -442,7 +465,7 @@ export class Renderer {
       // Something changed while this was drawn, so it may show what was just made private.
       if (this.cacheEnabled && result.status < 500 && this.purges === started)
         this.store(key, result);
-      return result;
+      return await this.complete(result);
     } catch (err) {
       // No stale fallback: a purged page may have been unpublished, and serving it would leak it.
       return this.failed("Theme render failed", err, { path });
@@ -457,7 +480,7 @@ export class Renderer {
     member = false,
   ): Promise<RenderResult> {
     try {
-      return await this.renderUncached(
+      return await this.drawWhole(
         "/search",
         locale,
         undefined,
@@ -483,7 +506,7 @@ export class Renderer {
       const at = path ?? this.urlOf(doc) ?? "/";
       // A draft that was never published has no address to find it by: show it directly there.
       const direct = at === this.urlOf(doc) || (!path && !this.urlOf(doc));
-      return await this.renderUncached(at, doc.locale, doc, this.theme, undefined, direct);
+      return await this.drawWhole(at, doc.locale, doc, this.theme, undefined, direct);
     } catch (err) {
       return this.failed("Preview render failed", err, { documentId });
     }
@@ -510,8 +533,9 @@ export class Renderer {
     tags: Set<string>,
     path: string | null,
     page: { id: string; type: string } | null,
+    fresh: FreshParts,
   ): Promise<string> {
-    const { html, inText } = await this.fillPieces(drawn, tags, path, page);
+    const { html, inText } = await this.fillPieces(drawn, tags, path, page, fresh);
     const marker = /<cf-slot name="([a-z][a-z0-9.-]*)">([\s\S]*?)<\/cf-slot>/g;
     const names = new Set([...html.matchAll(marker)].map((m) => m[1] as string));
     if (!names.size) return html;
@@ -522,7 +546,13 @@ export class Renderer {
         ? await this.slots(name, path, page, inText)
         : { html: "", tags: [] };
       for (const t of result.tags) tags.add(t);
-      filled.set(name, result);
+      // A theme can have a place twice. Its parts are the same ones, so they're taken once.
+      const parts = (result.fresh ?? []).map((part) => fresh.add(part));
+      const html = result.html.replace(
+        /<cf-fresh-here n="(\d+)"><\/cf-fresh-here>/g,
+        (_, n: string) => parts[Number(n)] ?? "",
+      );
+      filled.set(name, { ...result, html });
     }
     return html.replace(marker, (_, name: string, own: string) => {
       const { html, instead } = filled.get(name) ?? { html: "" };
@@ -539,6 +569,7 @@ export class Renderer {
     tags: Set<string>,
     path: string | null,
     page: { id: string; type: string } | null,
+    fresh: FreshParts,
   ): Promise<{ html: string; inText: Set<string> }> {
     const marker = /<cf-piece name="([a-z][a-z0-9-]*)(?:\/([a-z][a-z0-9.-]*))?"><\/cf-piece>/g;
     const inText = new Set<string>();
@@ -551,7 +582,8 @@ export class Renderer {
         const result = await this.pieces(plugin, slot ?? null, path, page);
         for (const t of result.tags) tags.add(t);
         const again = result.piece === null || inText.has(result.piece);
-        filled.set(key, again ? "" : `<div class="cf-piece">${result.html}</div>`);
+        const drawn = result.fresh ? fresh.add(result.fresh) : result.html;
+        filled.set(key, again ? "" : `<div class="cf-piece">${drawn}</div>`);
         if (result.piece !== null) inText.add(result.piece);
       }
     return {
@@ -618,6 +650,23 @@ export class Renderer {
     this.missing.clear();
     this.byTag.clear();
     this.cacheSize = 0;
+  }
+
+  /** A page that isn't kept, with everything in it. */
+  private async drawWhole(...args: Parameters<Renderer["renderUncached"]>): Promise<RenderResult> {
+    return this.complete(await this.renderUncached(...args));
+  }
+
+  /** The page as a visitor gets it: its fresh parts filled in, and our script if it needs one. */
+  private async complete(result: RenderResult): Promise<RenderResult> {
+    if (result.html === undefined) return result;
+    let html = result.fresh
+      ? await result.fresh.fill(result.html, this.clock().getTime(), this.purges)
+      : result.html;
+    // Only a page with an interactive part carries a script.
+    if (html.includes(interactiveFrame))
+      html = html.replace(/<\/head>/i, () => `<script>${pageScript}</script></head>`);
+    return html === result.html ? result : { ...result, html };
   }
 
   private async renderUncached(
@@ -780,53 +829,100 @@ export class Renderer {
           throw new SandboxError("error", `Unknown host function ${name}`);
       }
     };
+    const input = {
+      path,
+      locale,
+      site: site ? toData(site).data : {},
+      options,
+      member:
+        this.staticSite || !this.broker.members.settings() ? null : member ? "member" : "guest",
+      static: this.staticSite,
+    };
+    const time = () => ({
+      now: this.clock().toISOString(),
+      dates: {
+        style: site?.data.dateStyle,
+        changes: isTimeZone(site?.data.timezone)
+          ? zoneChanges(site.data.timezone, this.clock().getTime())
+          : [],
+      },
+    });
     const out = await runInSandbox({
       entry,
       modules: theme.modules,
       host,
       limits: this.limits,
-      input: {
-        path,
-        locale,
-        layout,
-        doc,
-        search,
-        site: site ? toData(site).data : {},
-        options,
-        member:
-          this.staticSite || !this.broker.members.settings() ? null : member ? "member" : "guest",
-        now: this.clock().toISOString(),
-        dates: {
-          style: site?.data.dateStyle,
-          changes: isTimeZone(site?.data.timezone)
-            ? zoneChanges(site.data.timezone, this.clock().getTime())
-            : [],
-        },
-        static: this.staticSite,
-      },
+      input: { ...input, ...time(), layout, doc, search },
     });
     const parsed = JSON.parse(out) as { found: boolean; html: string };
     const found = parsed.found;
-    const withParts = placeParts(parsed.html, theme.interactive.parts);
+    const fresh = new FreshParts();
+    const drawFresh = async (module: string, props: unknown, instead: string): Promise<string> => {
+      try {
+        const html = await runInSandbox({
+          entry: freshEntry(module),
+          modules: theme.modules,
+          host,
+          limits: { ...this.limits, timeoutMs: Math.min(this.limits.timeoutMs ?? 500, 500) },
+          input: { ...input, ...time(), props },
+        });
+        return placeParts(html, theme.interactive.parts);
+      } catch (err) {
+        // Someone checking a theme that isn't live yet has to hear about it.
+        if (theme !== this.theme) throw err;
+        // The page is fine without it, so what the theme put there for this shows.
+        this.log?.error("Part of a page failed", { part: module, path, ...errorFields(err) });
+        return instead;
+      }
+    };
     let html = await this.fillSlots(
-      withParts ?? parsed.html,
+      this.takeFresh(placeParts(parsed.html, theme.interactive.parts), theme, fresh, drawFresh),
       tags,
       found && status === 200 ? path.replace(/\?.*$/, "") : null,
       found && source ? { id: source.id, type: source.type } : null,
+      fresh,
     );
     if (found && status === 200) {
       const meta = this.pageMeta(source, path, site, tags);
       html = ownerHead(injectHead(html, headTags(meta)), meta);
     }
-    // Only a page with an interactive part carries a script.
-    if (withParts) html = html.replace(/<\/head>/i, () => `<script>${pageScript}</script></head>`);
     // A document whose type the theme can't show is a 404, not an empty 200.
     return {
       status: found ? status : 404,
       html,
       tags: [...tags],
       ...(closed ? { private: true } : {}),
+      ...(fresh.size ? { fresh } : {}),
     };
+  }
+
+  /** Takes out each `<cf-fresh>` the theme drew, to be filled in whenever the page is asked for. */
+  private takeFresh(
+    html: string,
+    theme: LoadedTheme,
+    fresh: FreshParts,
+    draw: (module: string, props: unknown, instead: string) => Promise<string>,
+  ): string {
+    return html.replace(
+      /<cf-fresh part="([\w-]+)" seconds="(\d+)" data="([^"]*)">([\s\S]*?)<\/cf-fresh>/g,
+      (_, name: string, seconds: string, data: string, instead: string) => {
+        const module = [`theme:fresh/${name}.tsx`, `theme:fresh/${name}.jsx`].find((m) =>
+          Object.hasOwn(theme.modules, m),
+        );
+        if (!module)
+          throw new SandboxError(
+            "error",
+            `The theme shows a fresh part called "${name}", but it has no fresh/${name}.tsx`,
+          );
+        // Files on their own can't change, so what's there for that shows.
+        if (this.staticSite || fresh.size >= mostFresh) return instead;
+        const props: unknown = JSON.parse(decodeURIComponent(data));
+        return fresh.add({
+          seconds: Math.min(Math.max(Number(seconds), freshSeconds.least), freshSeconds.most),
+          draw: () => draw(module, props, instead),
+        });
+      },
+    );
   }
 
   private pageMeta(

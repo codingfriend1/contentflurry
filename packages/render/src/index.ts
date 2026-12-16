@@ -1,7 +1,9 @@
 export { compileModule } from "./compile.ts";
+export { type FreshPart, freshSeconds } from "./fresh.ts";
 export type { LoadedTheme, RenderResult, SlotFiller } from "./renderer.ts";
 export {
   compileTheme,
+  freshAt,
   isThemeSource,
   loadTheme,
   maxFontBytes,

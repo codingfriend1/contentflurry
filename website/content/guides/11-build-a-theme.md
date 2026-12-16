@@ -120,6 +120,32 @@ Editorial shows one way to offer them. Each color set in its `theme.json` also h
 
 Put older articles in a `<details>` with "Show more articles" as its `<summary>`, as Editorial's `components/Card.tsx` does. It needs no script, works in an exported site, and pictures with `loading="lazy"` wait until it's opened.
 
+### Parts that change by themselves
+
+Pages are kept ready and drawn again only when your content changes. So "Open now" or "3 days to go", written in a layout, would go stale. Put it in `theme/fresh/`, one file for each:
+
+```tsx
+// theme/fresh/open-now.tsx
+export default function OpenNow({ ctx, from, until }) {
+  const hour = Number(ctx.now.slice(11, 13));
+  return <p>{hour >= from && hour < until ? "Open now" : "Closed"}</p>;
+}
+```
+
+Then show it in a layout:
+
+```tsx
+import { Fresh } from "@contentflurry/theme-sdk";
+
+<Fresh part="open-now" seconds={60} props={{ from: 9, until: 17 }}>
+  <p>Open from 9 to 5</p>
+</Fresh>
+```
+
+The page stays kept, and this part is drawn again once it's `seconds` old: from 1 to 86400, or 60 if you leave it out. It's drawn on the server, so the page needs no script. It gets your `props` and the same `ctx` as a layout, and `ctx.now` is the time in UTC. Like all theme code, it's never told who is visiting: everyone sees the same one.
+
+What you put inside shows if the part fails, and in an exported site, where nothing can be drawn again.
+
 ### Interactive parts
 
 A calculator, a quiz or a list people can sort needs code in the visitor's browser. Put it in `theme/interactive/`, one file for each, with a [Preact](https://preactjs.com/guide/v10/hooks) component as its default export:

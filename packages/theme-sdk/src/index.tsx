@@ -520,6 +520,35 @@ export function Interactive({
 }
 
 /**
+ * A part of a page that changes by itself, such as "Open now": the component that `fresh/<part>.tsx`
+ * exports by default, which gets `props` and `ctx`. The page around it stays cached, and this is
+ * drawn again once it's `seconds` old. Everyone sees the same one. It's drawn on the server, so the
+ * page needs no script. What's inside shows if it can't be drawn, and in an exported site.
+ */
+export function Fresh({
+  part,
+  props = {},
+  seconds = 60,
+  children,
+}: {
+  part: string;
+  props?: Record<string, unknown>;
+  /** How old it may get: from 1 to a day's worth. */
+  seconds?: number;
+  children?: ComponentChildren;
+}): VNode<{ part: string }> {
+  return h<{ part: string }>(
+    "cf-fresh",
+    {
+      part,
+      seconds: Math.round(seconds) || 60,
+      data: encodeURIComponent(JSON.stringify(props)).replace(/'/g, "%27"),
+    } as { part: string },
+    children,
+  );
+}
+
+/**
  * A place where plugins can show, e.g. `<Slot name="footer" />`. The owner chooses what goes in it.
  * Core replaces it after rendering with safe HTML from approved plugins, and leaves nothing behind
  * when it's empty. Use the names themes share where they fit: `top`, `article.start`, `article.end`

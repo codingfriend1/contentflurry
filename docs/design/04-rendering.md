@@ -1,6 +1,6 @@
 # 04 — Rendering and caching
 
-> **Where this stands (2026-12-15).** Built: shared pages with cache tags, tested for cache on equals cache off; previews with signed links; a sitemap, a feed and `robots.txt`; and drafts checked at phone, tablet and full width. A theme's interactive parts (islands) run in frames cut off from the site, and pages without one carry no JavaScript (D-127). Guests and signed-in members get separately cached pages, the first segment (D-088). The owner can put a page first, write their own search titles, and hide pages from search engines (D-091). Still to come: holes, segments a site declares, CDN adapters, `llms.txt` and `security.txt`. Themes map layouts by content type in `index.tsx`, not in a `routes.ts`. Decisions: [decisions.md](../decisions.md).
+> **Where this stands (2026-12-15).** Built: shared pages with cache tags, tested for cache on equals cache off; previews with signed links; a sitemap, a feed and `robots.txt`; and drafts checked at phone, tablet and full width. A theme's interactive parts (islands) run in frames cut off from the site, and pages without one carry no JavaScript (D-127). Guests and signed-in members get separately cached pages, the first segment (D-088). The owner can put a page first, write their own search titles, and hide pages from search engines (D-091). A part that changes by itself can be drawn again while its page stays cached (D-128). Still to come: segments a site declares, CDN adapters, `llms.txt` and `security.txt`. Themes map layouts by content type in `index.tsx`, not in a `routes.ts`. Decisions: [decisions.md](../decisions.md).
 
 Goal: static-site speed for every page, while still supporting logged-in users, per-segment content and live data. Correctness beats cleverness: a stale page is a worse bug than a slow one.
 
@@ -58,6 +58,8 @@ interface PersonalContext extends SegmentContext { user: PublicUser | null }
 - Reading cookies, headers or the clock directly isn't possible in render workers. `ctx.now` is provided and is fixed per render; pages that depend on time (scheduled content) are invalidated by the scheduler.
 
 ## Holes
+
+*As built (D-128):* called fresh parts, and nobody's own. A theme's `fresh/` folder or a plugin's piece is drawn again once it's a chosen number of seconds old, or anything on the site changes. Themes are still told only whether someone is a member, so there is nothing personal to draw yet: what's below waits for a feature that needs it.
 
 A personal part of a page is declared as a hole:
 

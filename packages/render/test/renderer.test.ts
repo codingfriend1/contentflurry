@@ -394,3 +394,56 @@ export default function Savings({ rate }) {
     ).toThrow(/"react" is not allowed/);
   });
 });
+
+describe("fresh parts", () => {
+  const at = (seconds: number) => new Date(Date.UTC(2026, 11, 14, 0, 0, seconds));
+  const sources = (
+    component = "({ ctx, word }) => <b>{word} {ctx.now.slice(17, 19)} {ctx.query('post').length}</b>",
+  ) => ({
+    "index.tsx": `import { defineTheme, Fresh } from "@contentflurry/theme-sdk";
+export default defineTheme({
+  Document: ({ ctx, children }) => <html><head></head><body data-drawn={ctx.now.slice(17, 19)}>{children}</body></html>,
+  layouts: {
+    home: () => <Fresh part="now" props={{ word: "it's \\"<i>" }} seconds={10}><p>Ask us</p></Fresh>,
+    notFound: () => <p>Nothing here</p>,
+  },
+});`,
+    "fresh/now.tsx": `export default ${component};`,
+  });
+  let now = 0;
+  const draw = (files: Record<string, string>, more = {}) => {
+    now = 0;
+    return new Renderer({ broker, theme: compileTheme(files), clock: () => at(now), ...more });
+  };
+  const home = async (r: Renderer) => (await r.render("/")).html ?? "";
+
+  it("are drawn again when they're old enough, and the page around them isn't", async () => {
+    const r = draw(sources());
+    expect(await home(r)).toContain('<body data-drawn="00"><b>it\'s &quot;&lt;i> 00 0</b></body>');
+    now = 9;
+    expect(await home(r)).toContain(" 00 0</b>");
+    now = 10;
+    const both = await Promise.all([home(r), home(r)]);
+    for (const html of both)
+      expect(html).toContain('<body data-drawn="00"><b>it\'s &quot;&lt;i> 10 0</b>');
+  });
+
+  it("show a change to the site at once, like the page does", async () => {
+    const r = draw(sources());
+    expect(await home(r)).toContain(" 00 0</b>");
+    now = 1;
+    publish("post", { title: "New", slug: "new" });
+    expect(await home(r)).toContain(" 01 1</b>");
+  });
+
+  it("give way to what the theme has for that when they fail, or in an exported site", async () => {
+    const broken = sources('() => { throw new Error("no"); }');
+    expect(await home(draw(broken))).toContain('<body data-drawn="00"><p>Ask us</p></body>');
+    expect(await home(draw(sources(), { staticSite: true }))).toContain("<p>Ask us</p>");
+    // Checking a theme before it's used says what's wrong instead.
+    expect((await draw(sources()).renderWithTheme(compileTheme(broken), "/")).status).toBe(500);
+    const { "fresh/now.tsx": _, ...without } = sources();
+    const missing = await draw(sources()).renderWithTheme(compileTheme(without), "/");
+    expect(missing.error).toContain("fresh/now.tsx");
+  });
+});

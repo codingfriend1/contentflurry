@@ -1,7 +1,9 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Broker, openDatabase, type Principal } from "@contentflurry/core";
+import { fileURLToPath } from "node:url";
+import { Broker, markdownToDoc, openDatabase, type Principal } from "@contentflurry/core";
+import { loadTheme, Renderer } from "@contentflurry/render";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   describePermission,
@@ -171,5 +173,62 @@ describe("plugin folders", () => {
     expect(await new PluginHost({ broker, plugins: [plugin] }).call("probe", "run", null)).toBe(
       "from helper",
     );
+  });
+});
+
+describe("a piece that changes by itself", () => {
+  const source = (fragments: string) => `
+import { definePlugin, el } from "@contentflurry/plugin-sdk";
+export default definePlugin({
+  name: "hours",
+  version: "1.0.0",
+  description: "Says whether you're open.",
+  fragments: ${fragments},
+  handlers: { show: (_, ctx) => el("p", null, "It is " + ctx.now.slice(14, 19)) },
+});
+`;
+
+  it("is drawn again while its page is kept, until the plugin is turned off", async () => {
+    let now = new Date("2026-12-14T00:00:00Z");
+    const clock = () => now;
+    const plugin = await loadPlugin(pluginDir(source('{ footer: { run: "show", fresh: 30 } }')));
+    const broker = new Broker({
+      db: openDatabase(":memory:"),
+      types: pluginTypes([plugin]),
+      clock,
+    });
+    const plugins = new PluginHost({ broker, plugins: [plugin], clock });
+    const renderer = new Renderer({
+      broker,
+      clock,
+      theme: loadTheme(fileURLToPath(new URL("../../../themes/starter", import.meta.url))),
+      slots: (...args) => plugins.renderSlot(...args),
+      pieces: (...args) => plugins.renderInText(...args),
+    });
+    broker.approvePlugin(owner, "hours", []);
+    const home = async () => (await renderer.render("/")).html;
+    expect(await home()).toContain("<p>It is 00:00</p>");
+    now = new Date("2026-12-14T00:00:29Z");
+    expect(await home()).toContain("<p>It is 00:00</p>");
+    now = new Date("2026-12-14T00:00:30Z");
+    expect(await home()).toContain("<p>It is 00:30</p>");
+    const page = broker.createDraft(owner, "page", {
+      title: "Visit",
+      slug: "visit",
+      body: markdownToDoc("::plugin hours"),
+    });
+    broker.publish(owner, page.id);
+    const visit = async () => (await renderer.render("/visit")).html ?? "";
+    expect((await visit()).match(/It is 00:30/g)).toHaveLength(1);
+    now = new Date("2026-12-14T00:01:00Z");
+    expect((await visit()).match(/It is 01:00/g)).toHaveLength(1);
+    broker.disablePlugin(owner, "hours");
+    expect(await home()).not.toContain("It is");
+    expect(await visit()).not.toContain("It is");
+  });
+
+  it("can't also take the place of what the theme shows", async () => {
+    const both = '{ "article.end": { run: "show", fresh: 30, instead: true } }';
+    await expect(loadPlugin(pluginDir(source(both)))).rejects.toThrow(/don't go together/);
   });
 });
