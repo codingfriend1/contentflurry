@@ -12,9 +12,9 @@ import type {
   ActivityEntry,
   Data,
   DocRow,
+  ExtensionKind,
   FieldAccess,
-  PluginVersion,
-  ThemeVersion,
+  VersionListener,
 } from "./types.ts";
 
 /** What comes before the slug in a pattern like `/blog/:slug`, or null when it's another shape. */
@@ -63,10 +63,10 @@ export abstract class Store {
   protected readonly collectedTypes: Set<string>;
   /** The types plugins own, as they describe them. */
   protected readonly pluginDefs = new Map<string, TypeDef>();
-  protected readonly pluginListeners = new Set<
-    (name: string, version: PluginVersion | null) => void | Promise<void>
-  >();
-  protected readonly themeListeners = new Set<(version: ThemeVersion | null) => void>();
+  protected readonly versionListeners: Record<ExtensionKind, Set<VersionListener>> = {
+    theme: new Set(),
+    plugin: new Set(),
+  };
   readonly defaultLocale: string;
   protected readonly db: Database;
   protected readonly mediaDir: string | undefined;

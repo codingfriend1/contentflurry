@@ -11,25 +11,8 @@ import {
 } from "@contentflurry/core";
 import type { Context } from "hono";
 import { html } from "hono/html";
-import type { NpmOffer } from "./options.ts";
 import { andList } from "./role-words.ts";
 import type { Areas, Frame, Session } from "./tools.ts";
-
-export const npmLink = (name: string) =>
-  html`<a href="https://www.npmjs.com/package/${name}" target="_blank" rel="noopener noreferrer">${name}</a>`;
-export const whoMadeIt = (
-  offer: { package: string; version: string; about: NpmOffer["about"] },
-  what: string,
-) => html`${offer.about.deprecated ? html`<section class="card must-choose"><h2>Its maker says not to use it any more</h2><p>${offer.about.deprecated}</p></section>` : ""}
-      <section class="card"><h2>Who made it</h2>
-        <ul>
-          <li>${npmLink(offer.package)}, version ${offer.version}</li>
-          ${offer.about.publisher ? html`<li>Published by <strong>${offer.about.publisher}</strong> on npm</li>` : ""}
-          ${offer.about.license ? html`<li>License: ${offer.about.license}</li>` : ""}
-          <li>${offer.about.repository ? html`<a href="${offer.about.repository}" target="_blank" rel="noopener noreferrer">Its source code</a>` : "It doesn't say where its source code is"}</li>
-        </ul>
-        <p class="warning"><strong>ContentFlurry didn't check this ${what}.</strong> Add it only if you trust the people who made it.</p>
-      </section>`;
 
 // The same before they're checked: what was typed or picked for each setting.
 export function sentOptions(
@@ -111,7 +94,7 @@ export function siteWords(admin: Session & Areas & Frame) {
   const declaredOptions = () => options.site?.options?.() ?? {};
   const currentThemeId = () => options.site?.themeId?.() ?? "site";
   const currentThemeName = () =>
-    options.themes?.gallery?.(me()).find((t) => t.inUse)?.name ?? "your theme";
+    options.themes?.gallery(me()).find((t) => t.inUse)?.name ?? "your theme";
   const nameOf = (id: string, people: { id: string; name: string }[]) =>
     people.find((p) => p.id === id)?.name ?? who(id);
 

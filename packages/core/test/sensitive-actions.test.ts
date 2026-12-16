@@ -2,7 +2,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
-import { Broker, openDatabase, type Principal } from "../src/index.ts";
+import { Broker, openDatabase, type Principal, siteTheme } from "../src/index.ts";
 
 const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] };
 // The same people in a session that hasn't confirmed lately.
@@ -35,14 +35,14 @@ const draft = (type: "page" | "post", slug: string) =>
   broker.createDraft(owner, type, { title: slug, slug });
 
 describe("actions that ask for a passkey", () => {
-  it("asks only before the chosen ones, however they're reached", () => {
+  it("asks only before the chosen ones, however they're reached", async () => {
     const [a, b, post] = [draft("page", "a"), draft("page", "b"), draft("post", "c")];
     broker.publish(stale, a.id);
     broker.setSensitiveActions(owner, ["publish page", "manage themes"]);
     expect(() => broker.publish(stale, b.id)).toThrow(asks);
     expect(() => broker.unpublish(stale, a.id)).toThrow(asks);
     expect(() => broker.schedulePublish(stale, b.id, new Date(time + 60_000))).toThrow(asks);
-    expect(() => broker.useTheme(stale, null)).toThrow(asks);
+    await expect(broker.useVersion(stale, "theme", siteTheme, null)).rejects.toThrow(asks);
     // Everything else goes on as before, and so do these once confirmed.
     broker.publish(stale, post.id);
     broker.updateDraft(stale, b.id, { title: "B" }, { baseVersionId: b.versionId });

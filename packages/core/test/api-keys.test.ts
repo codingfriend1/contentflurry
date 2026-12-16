@@ -10,6 +10,7 @@ import {
   type Principal,
   redactText,
   type Sentence,
+  siteTheme,
 } from "../src/index.ts";
 
 const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] };
@@ -94,7 +95,9 @@ describe("a key for an outside tool", () => {
     expect(() => broker.people(key)).toThrow(refused);
     expect(() => broker.apiKeys(key)).toThrow(refused);
     expect(() => make(key, ["reviewer"])).toThrow(refused);
-    expect(() => broker.proposeTheme(key, {}, "")).toThrow(refused);
+    expect(() =>
+      broker.proposeVersion(key, "theme", { name: siteTheme, files: {}, note: "" }),
+    ).toThrow(refused);
     expect(broker.mayOpenAdmin(key)).toBe(false);
     expect(broker.sessionPrincipal(make(owner, ["reviewer"]))).toBeNull();
   });

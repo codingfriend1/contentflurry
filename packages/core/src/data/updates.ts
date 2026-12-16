@@ -9,14 +9,21 @@ export interface NewRelease {
   node: string | null;
 }
 
-/** The newest version of a plugin on npm, as the site last saw it. */
-export interface NpmPlugin {
+/** A version of a package on npm. */
+export interface PackageVersion {
   package: string;
   version: string;
-  /** Its source, by path. Nothing else in the package is kept. */
+}
+
+/** A theme or plugin on npm, as the site saw it when someone looked. */
+export interface NpmPackage extends PackageVersion {
+  /** Its source, by path. Nothing else in the package is kept, except a theme's fonts. */
   files: Record<string, string>;
+  /** A theme's web fonts as base64, by file name. */
+  fonts: Record<string, string>;
   /** What its publisher says about it. */
   about: {
+    description: string | null;
     publisher: string | null;
     license: string | null;
     repository: string | null;
@@ -26,17 +33,18 @@ export interface NpmPlugin {
   };
 }
 
-/** A version of a theme on npm, as the site saw it when someone looked. */
-export interface NpmTheme extends NpmPlugin {
-  /** Its web fonts as base64, by file name. */
-  fonts: Record<string, string>;
-  about: NpmPlugin["about"] & { description: string | null };
-}
-
-/** The npm package a plugin or theme version came from. */
-export interface PluginSource {
-  package: string;
-  version: string;
+/** A newer version of the theme or a plugin in use, and whether the changes made to it here can come along. */
+export interface ExtensionUpdate {
+  label: string;
+  /** The version in use and the new one, when it says. */
+  from: string | null;
+  to: string | null;
+  /** What's new since the version in use. */
+  releases: ThemeRelease[];
+  /** Whether the one in use was changed here, by Claude. */
+  changed: boolean;
+  /** Files the new version and the changes made here both touched in the same places. */
+  clashes: string[];
 }
 
 /** What the site knows about newer versions. */

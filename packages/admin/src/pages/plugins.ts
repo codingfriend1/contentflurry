@@ -1,12 +1,12 @@
-import { isContentFlurryError, keepCallDays, typeNames as plural } from "@contentflurry/core";
+import { keepCallDays, typeNames as plural } from "@contentflurry/core";
 import type { PluginHost } from "@contentflurry/plugins";
 import type { Context, Hono } from "hono";
 import { html } from "hono/html";
 import { localTime, when } from "../dates.ts";
-import type { PluginShelf } from "../options.ts";
+import { npmCard, npmLink, npmLookup, updateParts, whoMadeIt } from "../extensions.ts";
 import { andList } from "../role-words.ts";
 import { formData } from "../session.ts";
-import { npmLink, sentOptions, whoMadeIt } from "../site-words.ts";
+import { sentOptions } from "../site-words.ts";
 import type { Admin } from "../tools.ts";
 
 const shown = (c: Context) => [formData(c).permission ?? []].flat().map(String);
@@ -20,7 +20,6 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
     who,
     hidden,
     me,
-    fail,
     page,
     options,
     pluginLabel,
@@ -34,7 +33,7 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
   const versionList = (
     c: Context,
     name: string,
-    list: ReturnType<typeof broker.pluginVersions>,
+    list: ReturnType<typeof broker.extensionVersions>,
     canGoBack: boolean,
   ) =>
     list.length || canGoBack
@@ -53,7 +52,7 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
       : "";
 
   app.get("/admin/plugins/versions/:id", (c) => {
-    const version = broker.pluginVersion(me(), c.req.param("id"));
+    const version = broker.extensionVersion(me(), "plugin", c.req.param("id"));
     return page(c, {
       title: `Plugin ${version.name}`,
       heading: html`${version.name}: ${version.note}`,
@@ -64,7 +63,12 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
 
   app.post("/admin/plugins/:name/use", async (c) => {
     const choice = String(formData(c).version ?? "");
-    await broker.usePluginVersion(me(), c.req.param("name"), choice === "original" ? null : choice);
+    await broker.useVersion(
+      me(),
+      "plugin",
+      c.req.param("name"),
+      choice === "original" ? null : choice,
+    );
     return c.redirect("/admin/plugins");
   });
 
@@ -85,7 +89,7 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
     const shelf = options.pluginShelf;
     const list = options.plugins?.list() ?? [];
     const errors = options.pluginErrors?.() ?? [];
-    const versions = broker.pluginVersions(me());
+    const versions = broker.extensionVersions(me(), "plugin");
     const offers = (await shelf?.offers(me())) ?? [];
     const installed = new Set(list.map((p) => p.plugin.info.name));
     // A built-in plugin that was removed is offered again below instead.
@@ -202,40 +206,11 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
               )}</ul>`
             : ""
         }
-        ${
-          shelf?.offersNpm
-            ? html`<section class="card"><h2>Add a plugin from npm</h2>
-              <p>Anyone can publish a plugin on npm, a public library of code. <a href="https://www.npmjs.com/search?q=keywords:contentflurry-plugin" target="_blank" rel="noopener noreferrer">Browse ContentFlurry plugins on npm</a>, then copy the name of the one you want.</p>
-              ${npmForm(c)}</section>`
-            : ""
-        }`,
+        ${shelf?.offersNpm ? npmCard("plugin", hidden(c)) : ""}`,
     });
   });
-  const npmForm = (c: Context, typed = "") =>
-    html`<form method="post" action="/admin/plugins/npm/look" data-busy="Asking npm…">${hidden(c)}
-      <label for="npm-package">Name on npm</label>
-      <div class="copy-row"><input id="npm-package" name="package" value="${typed}" required maxlength="300" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="contentflurry-plugin-guestbook" /><button class="primary">Look it up</button></div>
-      <p class="muted">You see what it does and may do before anything is added. npm sees your server's address, and nothing about you or your visitors.</p></form>`;
-
   // A plugin from npm: look it up, see what it does, then add exactly that version (D-105).
-  app.post("/admin/plugins/npm/look", async (c) => {
-    const shelf = options.pluginShelf;
-    if (!shelf?.offersNpm) return c.notFound();
-    const typed = String(formData(c).package ?? "");
-    try {
-      const name = await shelf.look(me(), typed);
-      return c.redirect(`/admin/plugins/npm/look?package=${encodeURIComponent(name)}`, 303);
-    } catch (err) {
-      if (!isContentFlurryError(err, "CF-PLG")) return fail(c, err);
-      return page(c, {
-        title: "Add a plugin from npm",
-        back: ["Plugins", "/admin/plugins"],
-        status: 400,
-        body: html`<section class="card error" role="alert"><h2>${err.message}</h2><p>${err.fix}</p><p class="muted">Code ${err.code}</p></section>
-          <section class="card">${npmForm(c, typed)}</section>`,
-      });
-    }
-  });
+  npmLookup(app, admin, "plugin", options.pluginShelf);
 
   app.get("/admin/plugins/npm/look", async (c) => {
     const offer = (await options.pluginShelf?.npmOffer(me(), c.req.query("package") ?? "")) ?? null;
@@ -246,7 +221,7 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
       back: ["Plugins", "/admin/plugins"],
       lede: offer.description,
       body: html`${offer.problem ? html`<section class="card error" role="alert"><h2>It can't be added to your site</h2><p>It can't be added because ${offer.problem}. Nothing on your site changed.</p></section>` : ""}
-        ${whoMadeIt(offer, "plugin")}
+        ${whoMadeIt("plugin", offer)}
         <section class="card"><h2>What it may do</h2>
           <ul>${offer.asks.map((a) => html`<li>${a}</li>`)}
             ${keeps.length ? html`<li>Keep its own list of ${andList(keeps)} on your site. You find it under Plugins. Claude can't see it unless you allow that.</li>` : ""}
@@ -316,44 +291,25 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
   app.get("/admin/plugins/update/:name", async (c) => {
     const name = c.req.param("name");
     const shelf = options.pluginShelf;
-    let u: ReturnType<PluginShelf["update"]>;
-    let asks: { permission: string; asks: string }[];
-    u = shelf?.update(me(), name) ?? null;
+    const u = shelf?.update(me(), name) ?? null;
     if (!shelf || !u) return c.redirect("/admin/plugins");
-    asks = await shelf.newPermissions(me(), name, u.clash);
-    const form = (text: string, kind: string, plain: boolean, ask = "") =>
-      html`<form method="post" action="/admin/plugins/update/${name}" class="inline" ${ask ? html`data-confirm="${ask}" data-confirm-action="${text}"` : ""}>${hidden(c)}${permissionFields(asks.map((a) => a.permission))}<input type="hidden" name="version" value="${u.to ?? ""}" />${plain ? html`<input type="hidden" name="plain" value="1" />` : ""}<button class="${kind}">${text}</button></form>`;
-    const without = form(
-      "Update without Claude's changes",
-      "",
-      true,
-      "Use the new version without Claude's changes? The plugin as it is now is kept, so you can go back.",
+    const asks = await shelf.newPermissions(me(), name, u.clashes.length > 0);
+    const { versions, news, claudes, button } = updateParts(
+      "plugin",
+      u,
+      `/admin/plugins/update/${name}`,
+      html`${hidden(c)}${permissionFields(asks.map((a) => a.permission))}`,
     );
     return page(c, {
       title: `Update ${u.label}`,
       back: ["Plugins", "/admin/plugins"],
-      lede: html`${u.to ? `${u.from ? `From version ${u.from} to ${u.to}` : `The new version is ${u.to}`}. ` : ""}What it collected stays, and you can go back at any time.`,
-      body: html`<section class="card"><h2>What's new</h2>
-          ${
-            u.releases.length
-              ? u.releases.map(
-                  (r) =>
-                    html`${u.releases.length > 1 ? html`<h3>${r.version}</h3>` : ""}<ul>${r.changes.map((x) => html`<li>${x}</li>`)}</ul>`,
-                )
-              : html`<p>The plugin doesn't say what changed.</p>`
-          }
-        </section>
+      lede: `${versions}What it collected stays, and you can go back at any time.`,
+      body: html`${news}
         <section class="card ${asks.length ? "must-choose" : ""}"><h2>What it may do</h2>
           ${asks.length ? html`<p>The new version also asks to:</p><ul>${asks.map((a) => html`<li><strong>${a.asks}</strong></li>`)}</ul><p class="muted">Updating allows this too.</p>` : html`<p>The same as now. It asks for nothing new.</p>`}
         </section>
-        ${
-          u.clash
-            ? html`<section class="card must-choose"><h2>Claude's changes don't fit the new version</h2><p>Claude changed this plugin for you, in the same places as the new version. You can update without those changes, then ask Claude to make them again. The plugin as it is now is kept, so you can go back to it.</p></section>`
-            : u.changed
-              ? html`<section class="card"><h2>Claude's changes come along</h2><p>Claude changed this plugin for you. Those changes and what's new are in different places, so you keep both.</p></section>`
-              : ""
-        }
-        <div class="actions">${u.clash ? without : html`${form(asks.length ? "Allow and update" : "Update", "primary", false)}${u.changed ? without : ""}`}<a class="button" href="/admin/plugins">Not now</a></div>`,
+        ${claudes}
+        <div class="actions">${button(asks.length ? "Allow and update" : "Update")}<a class="button" href="/admin/plugins">Not now</a></div>`,
     });
   });
 
@@ -362,7 +318,11 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
     if (!options.pluginShelf) return c.notFound();
     const body = formData(c);
     const version = typeof body.version === "string" ? body.version : undefined;
-    await options.pluginShelf.applyUpdate(me(), name, body.plain === "1", shown(c), version);
+    await options.pluginShelf.applyUpdate(me(), name, {
+      plain: body.plain === "1",
+      version,
+      permissions: shown(c),
+    });
     return c.redirect(`/admin/plugins?done=updated&plugin=${encodeURIComponent(name)}`, 303);
   });
 
@@ -421,7 +381,7 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
     } = {},
   ) => {
     // Asks the broker first: only people who manage plugins see this.
-    broker.pluginVersions(me());
+    broker.extensionVersions(me(), "plugin");
     const { plugin } = (options.plugins as PluginHost).status(name);
     const declared = plugin.info.settings;
     const saved = broker.pluginSettings(name);

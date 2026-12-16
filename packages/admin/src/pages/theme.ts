@@ -1,16 +1,11 @@
-import {
-  type Data,
-  designCss,
-  isContentFlurryError,
-  themesWithSettings,
-} from "@contentflurry/core";
+import { type Data, designCss, siteTheme, themesWithSettings } from "@contentflurry/core";
 import type { Context, Hono } from "hono";
 import { html } from "hono/html";
 import { when } from "../dates.ts";
+import { npmCard, npmLink, npmLookup, updateParts, whoMadeIt } from "../extensions.ts";
 import { previewCsp } from "../html.ts";
 import { andList } from "../role-words.ts";
 import { formData } from "../session.ts";
-import { npmLink, whoMadeIt } from "../site-words.ts";
 import type { Admin } from "../tools.ts";
 
 /** The page of the site to preview. */
@@ -50,8 +45,6 @@ const showPreview = (
 
 // Updating the theme in use: what's new, how it looks on this site, and what happens to changes
 // Claude made. Nothing changes for visitors until the button is pressed.
-const askClaude =
-  "My site's theme has a newer version. Please update it and keep the changes you made, then tell me how to look at it.";
 // Only the theme's own settings (`opt_<name>`) travel in the preview's address.
 const optionQuery = (q: Record<string, string[] | undefined>) =>
   new URLSearchParams(
@@ -65,7 +58,6 @@ export function themeRoutes(app: Hono, admin: Admin): void {
   const {
     broker,
     me,
-    fail,
     options,
     declaredOptions,
     page,
@@ -147,13 +139,13 @@ export function themeRoutes(app: Hono, admin: Admin): void {
   };
 
   app.get("/admin/theme", (c) => {
-    const versions = broker.themeVersions(me());
+    const versions = broker.extensionVersions(me(), "theme");
     const live = versions.find((v) => v.status === "active");
-    const gallery = options.themes?.gallery?.(me()) ?? [];
+    const gallery = options.themes?.gallery(me()) ?? [];
     const current = gallery.find((t) => t.inUse);
     const custom = Boolean(live) && !current;
-    const fromNpm = Boolean(broker.activeTheme()?.source);
-    const newer = options.themes?.update?.(me()) ?? null;
+    const fromNpm = Boolean(broker.activeVersion("theme")?.source);
+    const newer = options.themes?.update(me(), siteTheme) ?? null;
     // Versions with nothing of Claude's in them are the theme as it comes, which is in the gallery.
     const asItComes = (v: (typeof versions)[number]) =>
       v.note.startsWith("Switched to ") ||
@@ -188,7 +180,7 @@ export function themeRoutes(app: Hono, admin: Admin): void {
         ${
           newer
             ? html`<section class="card theme-update">
-                <div class="grow"><h2>${newer.name}${newer.to ? ` ${newer.to}` : ""} is ready</h2>
+                <div class="grow"><h2>${newer.label}${newer.to ? ` ${newer.to}` : ""} is ready</h2>
                 <p>${newer.releases[0]?.changes[0] ?? "There's a newer version of the theme your site uses."}</p></div>
                 <a class="button primary" href="/admin/theme/update">See the update</a>
               </section>`
@@ -240,13 +232,7 @@ export function themeRoutes(app: Hono, admin: Admin): void {
             </ul>`
             : ""
         }
-        ${
-          options.themes?.offersNpm && manages()
-            ? html`<section class="card"><h2>Get a theme from npm</h2>
-              <p>Anyone can publish a theme on npm, a public library of code. <a href="https://www.npmjs.com/search?q=keywords:contentflurry-theme" target="_blank" rel="noopener noreferrer">Browse ContentFlurry themes on npm</a>, then copy the name of the one you want.</p>
-              ${npmThemeForm(c)}</section>`
-            : ""
-        }
+        ${options.themes?.offersNpm && manages() ? npmCard("theme", hidden(c)) : ""}
         ${custom ? html`<p class="notice">Your site is using a version of its theme that Claude changed: ${live?.note}.</p>` : ""}
         <section class="card">
           <h2>Changes from Claude</h2>
@@ -267,39 +253,13 @@ export function themeRoutes(app: Hono, admin: Admin): void {
     });
   });
 
-  const npmThemeForm = (c: Context, typed = "") =>
-    html`<form method="post" action="/admin/theme/npm/look" data-busy="Asking npm…">${hidden(c)}
-      <label for="npm-theme">Name on npm</label>
-      <div class="copy-row"><input id="npm-theme" name="package" value="${typed}" required maxlength="300" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="contentflurry-theme-harbor" /><button class="primary">Look it up</button></div>
-      <p class="muted">You see your own site in it before anything changes for visitors. npm sees your server's address, and nothing about you or your visitors.</p></form>`;
-
   // A theme from npm: look it up, see the site in it, then use exactly that version (D-121).
-  app.post("/admin/theme/npm/look", async (c) => {
-    const themes = options.themes;
-    if (!themes?.offersNpm || !themes.look) return c.notFound();
-    const typed = String(formData(c).package ?? "");
-    try {
-      const found = await themes.look(me(), typed);
-      return c.redirect(`/admin/theme/npm/look?${new URLSearchParams({ ...found })}`, 303);
-    } catch (err) {
-      if (!isContentFlurryError(err, "CF-THM")) return fail(c, err);
-      return page(c, {
-        title: "Get a theme from npm",
-        back: ["Theme", "/admin/theme"],
-        status: 400,
-        body: html`<section class="card error" role="alert"><h2>${err.message}</h2><p>${err.fix}</p><p class="muted">Code ${err.code}</p></section>
-          <section class="card">${npmThemeForm(c, typed)}</section>`,
-      });
-    }
-  });
+  npmLookup(app, admin, "theme", options.themes);
 
   app.get("/admin/theme/npm/look", (c) => {
     const offer =
-      options.themes?.npmOffer?.(
-        me(),
-        c.req.query("package") ?? "",
-        c.req.query("version") ?? "",
-      ) ?? null;
+      options.themes?.npmOffer(me(), c.req.query("package") ?? "", c.req.query("version") ?? "") ??
+      null;
     if (!offer) return c.redirect("/admin/theme");
     const { name, package: pkg, version } = offer;
     const preview = `/admin/theme/npm/preview?${new URLSearchParams({ package: pkg, version })}`;
@@ -323,7 +283,7 @@ export function themeRoutes(app: Hono, admin: Admin): void {
             <div class="actions"><a class="button" href="${preview}" target="_blank" rel="noopener">Open preview</a></div>
           </div>
         </section>
-        ${whoMadeIt(offer, "theme")}
+        ${whoMadeIt("theme", offer)}
         <section class="card"><h2>What it can do</h2>
           <ul>
             <li>Decide everything visitors see on your pages, words and links included</li>
@@ -344,7 +304,7 @@ export function themeRoutes(app: Hono, admin: Admin): void {
 
   app.post("/admin/theme/npm/use", async (c) => {
     const themes = options.themes;
-    if (!themes?.offersNpm || !themes.useFromNpm) return c.notFound();
+    if (!themes?.offersNpm) return c.notFound();
     const body = formData(c);
     await themes.useFromNpm(me(), String(body.package ?? ""), String(body.version ?? ""));
     return c.redirect("/admin/theme?done=theme", 303);
@@ -352,19 +312,19 @@ export function themeRoutes(app: Hono, admin: Admin): void {
 
   app.post("/admin/theme/npm/check", async (c) => {
     const themes = options.themes;
-    if (!themes?.offersNpm || !themes.checkNpm) return c.notFound();
-    await themes.checkNpm(me());
+    if (!themes?.offersNpm) return c.notFound();
+    await themes.checkNpm(me(), siteTheme);
     return c.redirect("/admin/theme?done=theme-checked", 303);
   });
 
   app.post("/admin/theme/npm/remove", (c) => {
-    if (!options.themes?.removeNpm) return c.notFound();
+    if (!options.themes) return c.notFound();
     options.themes.removeNpm(me(), String(formData(c).package ?? ""));
     return c.redirect("/admin/theme?done=theme-removed", 303);
   });
 
   app.get("/admin/theme/npm/preview", async (c) => {
-    if (!options.themes?.previewNpm) return c.notFound();
+    if (!options.themes) return c.notFound();
     const at = { package: c.req.query("package") ?? "", version: c.req.query("version") ?? "" };
     const result = await options.themes.previewNpm(me(), at.package, at.version, pathOf(c));
     return showPreview(
@@ -377,14 +337,14 @@ export function themeRoutes(app: Hono, admin: Admin): void {
 
   app.get("/admin/theme/npm/styles.css", (c) => {
     return showStyles(c, () =>
-      options.themes?.npmCss?.(me(), c.req.query("package") ?? "", c.req.query("version") ?? ""),
+      options.themes?.npmCss(me(), c.req.query("package") ?? "", c.req.query("version") ?? ""),
     );
   });
 
   app.get("/admin/theme/fonts/:from/:name", (c) => {
     let font: Buffer | undefined;
     try {
-      font = options.themes?.previewFont?.(me(), c.req.param("from"), c.req.param("name"));
+      font = options.themes?.previewFont(me(), c.req.param("from"), c.req.param("name"));
     } catch {
       return c.notFound();
     }
@@ -397,13 +357,13 @@ export function themeRoutes(app: Hono, admin: Admin): void {
   });
 
   app.post("/admin/theme/gallery/:id", async (c) => {
-    if (!options.themes?.switchTo) return c.notFound();
+    if (!options.themes) return c.notFound();
     await options.themes.switchTo(me(), c.req.param("id"));
     return c.redirect("/admin/theme?done=theme");
   });
 
   app.get("/admin/theme/gallery/:id/preview", async (c) => {
-    if (!options.themes?.previewEntry) return c.notFound();
+    if (!options.themes) return c.notFound();
     const id = c.req.param("id");
     const result = await options.themes.previewEntry(me(), id, pathOf(c));
     return showPreview(
@@ -415,65 +375,35 @@ export function themeRoutes(app: Hono, admin: Admin): void {
   });
 
   app.get("/admin/theme/gallery/:id/styles.css", (c) => {
-    return showStyles(c, () => options.themes?.entryCss?.(me(), c.req.param("id")));
+    return showStyles(c, () => options.themes?.entryCss(me(), c.req.param("id")));
   });
   app.get("/admin/theme/update", (c) => {
-    const u = options.themes?.update?.(me()) ?? null;
+    const u = options.themes?.update(me(), siteTheme) ?? null;
     if (!u) return c.redirect("/admin/theme");
-    const { name, from, to, releases, changed, clashes } = u;
-    const stuck = clashes.length > 0;
-    const preview = `/admin/theme/update/preview${stuck ? "?plain=1" : ""}`;
-    const form = (label: string, kind: string, plain: boolean, ask = "") =>
-      html`<form method="post" action="/admin/theme/update" class="inline" data-busy="Updating your theme…" ${ask ? html`data-confirm="${ask}" data-confirm-action="${label}"` : ""}>${hidden(c)}<input type="hidden" name="version" value="${to ?? ""}" />${plain ? html`<input type="hidden" name="plain" value="1" />` : ""}<button class="${kind}">${label}</button></form>`;
-    const without = form(
-      "Update without Claude's changes",
-      "",
-      true,
-      "Use the new version without Claude's changes? Your theme as it is now is kept, so you can go back.",
+    const { label, to } = u;
+    const { stuck, versions, news, claudes, button } = updateParts(
+      "theme",
+      u,
+      "/admin/theme/update",
+      hidden(c),
     );
+    const preview = `/admin/theme/update/preview${stuck ? "?plain=1" : ""}`;
     return page(c, {
-      title: `Update ${name}`,
+      title: `Update ${label}`,
       back: ["Theme", "/admin/theme"],
-      lede: html`${to ? `${from ? `From version ${from} to ${to}` : `The new version is ${to}`}. ` : ""}Your posts, pages, menus and theme settings stay as they are, and you can go back at any time.`,
+      lede: `${versions}Your posts, pages, menus and theme settings stay as they are, and you can go back at any time.`,
       frames: true,
-      body: html`<section class="card"><h2>What's new</h2>
-          ${
-            releases.length
-              ? releases.map(
-                  (r) =>
-                    html`${releases.length > 1 ? html`<h3>${r.version}</h3>` : ""}<ul>${r.changes.map((x) => html`<li>${x}</li>`)}</ul>`,
-                )
-              : html`<p>The theme doesn't say what changed. Look at the preview to compare it with your site.</p>`
-          }
-        </section>
-        ${
-          changed && !stuck
-            ? html`<section class="card"><h2>Claude's changes come along</h2><p>Claude changed this theme for you. Those changes and what's new are in different places, so you keep both. The preview shows them together.</p><div class="actions"><span class="muted">Something not right in the preview?</span> ${without}</div></section>`
-            : ""
-        }
-        ${
-          stuck
-            ? html`<section class="card must-choose"><h2>Claude's changes need a hand</h2>
-              <p>Claude changed this theme for you, and those changes can't be combined with the new version automatically. This is about ${clashes.length === 1 ? "one file" : `${clashes.length} files`}: ${clashes.map((f, i) => html`${i ? ", " : ""}<code>${f}</code>`)}.</p>
-              <h3>To keep Claude's changes</h3>
-              <p>Ask Claude to combine them. Copy this into Claude:</p>
-              <p class="copy-row"><input readonly value="${askClaude}" aria-label="What to ask Claude" /><button type="button" class="primary" data-copy hidden>Copy</button></p>
-              <p class="muted">The result shows up on the <a href="/admin/theme">Theme</a> page under “Changes from Claude”, where you can preview it and choose <strong>Use this version</strong>.</p>
-              <h3>To go on without them</h3>
-              <p>Use the new version as it comes, shown below. Your theme with Claude's changes is kept, so you can go back to it.</p>
-            </section>`
-            : ""
-        }
+      body: html`${news}${claudes}
         <section class="card current-theme">
           <a class="theme-shot" href="${preview}" target="_blank" rel="noopener" aria-label="Preview the new version on your site">
             <iframe src="${preview}" title="The new version on your home page" loading="lazy" tabindex="-1" aria-hidden="true"></iframe>
           </a>
           <div class="theme-info">
             <p class="eyebrow">Preview</p>
-            <h2>Your site with ${name}${to ? ` ${to}` : ""}</h2>
+            <h2>Your site with ${label}${to ? ` ${to}` : ""}</h2>
             <p class="muted">${stuck ? "Without Claude's changes. " : ""}Visitors still see your site as it is now.</p>
             <div class="actions">
-              ${stuck ? without : form("Update theme", "primary", false)}
+              ${button("Update theme")}
               <a class="button" href="${preview}" target="_blank" rel="noopener">Open preview</a>
             </div>
           </div>
@@ -482,18 +412,17 @@ export function themeRoutes(app: Hono, admin: Admin): void {
   });
 
   app.post("/admin/theme/update", async (c) => {
-    if (!options.themes?.applyUpdate) return c.notFound();
+    if (!options.themes) return c.notFound();
     const body = await c.req.parseBody();
-    await options.themes.applyUpdate(
-      me(),
-      body.plain === "1",
-      typeof body.version === "string" ? body.version : undefined,
-    );
+    await options.themes.applyUpdate(me(), siteTheme, {
+      plain: body.plain === "1",
+      version: typeof body.version === "string" ? body.version : undefined,
+    });
     return c.redirect("/admin/theme?done=theme-updated");
   });
 
   app.get("/admin/theme/update/preview", async (c) => {
-    if (!options.themes?.previewUpdate) return c.notFound();
+    if (!options.themes) return c.notFound();
     const plain = c.req.query("plain") === "1";
     const result = await options.themes.previewUpdate(me(), plain, pathOf(c));
     return showPreview(
@@ -505,16 +434,16 @@ export function themeRoutes(app: Hono, admin: Admin): void {
   });
 
   app.get("/admin/theme/update/styles.css", (c) => {
-    return showStyles(c, () => options.themes?.updateCss?.(me(), c.req.query("plain") === "1"));
+    return showStyles(c, () => options.themes?.updateCss(me(), c.req.query("plain") === "1"));
   });
 
-  app.post("/admin/theme/original", (c) => {
-    broker.useTheme(me(), null);
+  app.post("/admin/theme/original", async (c) => {
+    await broker.useVersion(me(), "theme", siteTheme, null);
     return c.redirect("/admin/theme?done=theme");
   });
 
-  app.post("/admin/theme/:id", (c) => {
-    broker.useTheme(me(), c.req.param("id"));
+  app.post("/admin/theme/:id", async (c) => {
+    await broker.useVersion(me(), "theme", siteTheme, c.req.param("id"));
     return c.redirect("/admin/theme?done=theme");
   });
 

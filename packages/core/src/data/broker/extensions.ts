@@ -6,13 +6,23 @@ import { plus } from "../../query/query.ts";
 import { oneLine, openPassword, sealPassword } from "../mail.ts";
 import { keepCallDays, maxPluginCalls, type PluginCall } from "../plugin-jobs.ts";
 import type { RowOf } from "../tables.ts";
-import type { NpmPlugin, NpmTheme, PluginSource } from "../updates.ts";
+import type { NpmPackage, PackageVersion } from "../updates.ts";
 import { serviceHost } from "../webhooks.ts";
 import { uuidv7 } from "./helpers.ts";
 import { Leaving } from "./leaving.ts";
-import type { PluginPlace, PluginState, PluginVersion, ThemeBase, ThemeVersion } from "./types.ts";
+import type {
+  ExtensionKind,
+  ExtensionVersion,
+  NewVersion,
+  PluginPlace,
+  PluginState,
+  VersionListener,
+} from "./types.ts";
 
-const toNpmTheme = (r: RowOf<"npmThemes">): NpmTheme => ({
+/** A site has one theme at a time, so its versions share one name. */
+export const siteTheme = "site";
+
+const toPackage = (r: RowOf<"npmPackages">): NpmPackage => ({
   package: r.package,
   version: r.version,
   files: r.files,
@@ -20,23 +30,7 @@ const toNpmTheme = (r: RowOf<"npmThemes">): NpmTheme => ({
   about: r.about,
 });
 
-function toThemeVersion(r: RowOf<"themeVersions">): ThemeVersion {
-  return {
-    id: r.id,
-    note: r.note,
-    status: r.status,
-    createdBy: r.createdBy,
-    createdAt: r.createdAt,
-    files: r.files,
-    base: r.base,
-    replaces: r.replaces,
-    source: r.source,
-  };
-}
-
-function toPluginVersion(r: RowOf<"pluginVersions">): PluginVersion {
-  return { ...toThemeVersion(r), name: r.name };
-}
+const toVersion = ({ kind: _, ...row }: RowOf<"extensionVersions">): ExtensionVersion => row;
 
 function toPluginState(r: RowOf<"plugins">): PluginState {
   return {
@@ -56,131 +50,124 @@ export abstract class Extensions extends Leaving {
     return this.db.plugins.oldest("name").all().map(toPluginState);
   }
 
-  /** Store a complete set of theme files as a new version. It changes nothing until the owner switches to it. */
-  proposeTheme(
-    p: Principal,
-    files: Record<string, string>,
-    note: string,
-    from: {
-      base?: ThemeBase | undefined;
-      replaces?: string | undefined;
-      source?: PluginSource | undefined;
-    } = {},
-  ): ThemeVersion {
-    this.allow(p, { can: "suggest", on: "themes", to: "propose theme changes" });
-    const id = uuidv7();
-    const at = this.now();
-    this.change(() => {
-      this.db.themeVersions.add({
-        id,
-        files,
-        note,
-        status: "proposed",
-        createdBy: p.id,
-        createdAt: at,
-        base: from.base ?? null,
-        replaces: from.replaces ?? null,
-        source: from.source ?? null,
-      });
-      this.audit(p, "theme.propose", `theme:${id}`, `Proposed a theme change: ${note}`);
-    });
-    return {
-      id,
-      note,
+  // ---------- versions, the same for themes and plugins (D-156) ----------
+
+  /** Store the complete source of a theme or plugin as a new version. It isn't used until a person says so. */
+  proposeVersion(p: Principal, kind: ExtensionKind, made: NewVersion): ExtensionVersion {
+    this.allow(p, { can: "suggest", on: `${kind}s`, to: `propose ${kind} changes` });
+    const version: ExtensionVersion = {
+      id: uuidv7(),
+      name: made.name,
+      note: made.note,
       status: "proposed",
       createdBy: p.id,
-      createdAt: at,
-      files,
-      base: from.base ?? null,
-      replaces: from.replaces ?? null,
-      source: from.source ?? null,
+      createdAt: this.now(),
+      files: made.files,
+      base: made.base ?? null,
+      replaces: made.replaces ?? null,
+      source: made.source ?? null,
     };
-  }
-
-  /** Theme versions, newest first, without their files. */
-  themeVersions(p: Principal): Omit<ThemeVersion, "files" | "base" | "source">[] {
-    this.allow(p, { can: "suggest", on: "themes", to: "see theme versions" });
-    const rows = this.db.themeVersions
-      .newest("id")
-      .limit(100)
-      .only("id", "note", "status", "createdBy", "createdAt", "replaces")
-      .all();
-    return rows.map((r) => ({
-      id: r.id,
-      note: r.note,
-      status: r.status,
-      createdBy: r.createdBy,
-      createdAt: r.createdAt,
-      replaces: r.replaces,
-    }));
-  }
-
-  themeVersion(p: Principal, id: string): ThemeVersion {
-    this.allow(p, { can: "suggest", on: "themes", to: "see theme versions" });
-    const row = this.db.themeVersions.find({ id }).first();
-    if (!row) throw new ContentFlurryError("CF-DOC001", { what: "theme version", id });
-    return toThemeVersion(row);
-  }
-
-  /** The theme version in use, or null for the theme folder named in the config. For the site itself. */
-  activeTheme(): ThemeVersion | null {
-    const row = this.db.themeVersions.find({ status: "active" }).first();
-    return row ? toThemeVersion(row) : null;
-  }
-
-  /**
-   * Switch the live site to a theme version, or back to the theme folder with `null`. Only the owner
-   * can: agents propose, people decide (invariant 9). Earlier versions stay, so this is also the rollback.
-   * The first time a version from npm is used, it's someone who manages the site, with their passkey.
-   */
-  useTheme(p: Principal, id: string | null): void {
-    this.allow(p, { can: "manage", on: "themes", to: "switch the site's theme" });
-    const source = id ? this.themeVersion(p, id).source : null;
-    if (source) this.mayUseNpmTheme(p, source);
     this.change(() => {
-      if (source) {
-        this.db.npmThemes.find({ package: source.package }).set({ listed: false });
-        this.db.npmThemes
-          .find({ package: source.package, version: source.version })
-          .set({ approved: true, listed: true });
-      }
-      this.db.themeVersions.find({ status: "active" }).set({ status: "retired" });
-      if (id) this.db.themeVersions.find({ id }).set({ status: "active" });
+      this.db.extensionVersions.add({ kind, ...version });
       this.audit(
         p,
-        "theme.use",
-        `theme:${id ?? "original"}`,
-        id
-          ? `Switched the site to theme version ${id}`
-          : "Switched the site back to its original theme",
+        `${kind}.propose`,
+        `${kind}:${kind === "theme" ? version.id : made.name}`,
+        `Proposed a change to ${kind === "theme" ? "the theme" : `plugin ${made.name}`}: ${made.note}`,
       );
-      this.notify("site.theme_changed", { version: id });
     });
-    for (const listener of this.themeListeners) listener(this.activeTheme());
+    return version;
   }
 
-  /** Called after the owner switches theme versions, with the version now in use (null: the theme folder). */
-  onThemeChange(listener: (version: ThemeVersion | null) => void): () => void {
-    this.themeListeners.add(listener);
-    return () => this.themeListeners.delete(listener);
+  /** Newest first, without their files. */
+  extensionVersions(
+    p: Principal,
+    kind: ExtensionKind,
+  ): Omit<ExtensionVersion, "files" | "base" | "source">[] {
+    this.allow(p, { can: "suggest", on: `${kind}s`, to: `see ${kind} versions` });
+    return this.db.extensionVersions
+      .find({ kind })
+      .newest("id")
+      .limit(200)
+      .only("id", "name", "note", "status", "createdBy", "createdAt", "replaces")
+      .all();
   }
 
-  /** Refuse now if `p` may not look for themes on npm. Asking npm is for people, never for Claude. */
-  mayLookForThemes(p: Principal): void {
-    this.allow(p, { can: "manage", on: "settings", to: "look for themes on npm", person: true });
+  extensionVersion(p: Principal, kind: ExtensionKind, id: string): ExtensionVersion {
+    this.allow(p, { can: "suggest", on: `${kind}s`, to: `see ${kind} versions` });
+    const row = this.db.extensionVersions.find({ kind, id }).first();
+    if (!row) throw new ContentFlurryError("CF-DOC001", { what: `${kind} version`, id });
+    return toVersion(row);
+  }
+
+  /** The version in use. Null when it's the folder named in the config, or there's none. For the site itself. */
+  activeVersion(kind: ExtensionKind, name = siteTheme): ExtensionVersion | null {
+    const row = this.db.extensionVersions.find({ kind, name, status: "active" }).first();
+    return row ? toVersion(row) : null;
+  }
+
+  activeVersions(kind: ExtensionKind): ExtensionVersion[] {
+    return this.db.extensionVersions.find({ kind, status: "active" }).all().map(toVersion);
   }
 
   /**
-   * Refuse now, before anything is stored, if `p` may not put this version from npm in use. The first
-   * time, it's code from outside that nobody here agreed to yet, so it always asks for a passkey.
+   * Switch to a version, or back to the folder with `null`. Agents propose, people decide
+   * (invariant 9). Earlier versions stay, so this is also how to go back.
    */
-  mayUseNpmTheme(p: Principal, source: PluginSource): void {
-    this.allow(p, { can: "manage", on: "themes", to: "switch the site's theme" });
-    const row = this.db.npmThemes
-      .find({ package: source.package, version: source.version })
-      .only("approved")
-      .first();
-    if (row?.approved) return;
+  async useVersion(
+    p: Principal,
+    kind: ExtensionKind,
+    name: string,
+    id: string | null,
+  ): Promise<void> {
+    const version = id ? this.extensionVersion(p, kind, id) : null;
+    this.mayChange(p, kind, version?.source);
+    if (version && version.name !== name)
+      throw new ContentFlurryError("CF-DOC001", {
+        what: `version of ${kind} ${name}`,
+        id: version.id,
+      });
+    this.change(() => {
+      if (kind === "theme" && version?.source) this.listTheme(version.source);
+      this.db.extensionVersions.find({ kind, name, status: "active" }).set({ status: "retired" });
+      if (id) this.db.extensionVersions.find({ id }).set({ status: "active" });
+      const what = kind === "theme" ? "the theme" : `plugin ${name}`;
+      this.audit(
+        p,
+        `${kind}.use`,
+        `${kind}:${kind === "theme" ? (id ?? "original") : name}`,
+        id ? `Switched ${what} to version ${id}` : `Switched ${what} back to its folder`,
+      );
+      if (kind === "theme") this.notify("site.theme_changed", { version: id });
+    });
+    await this.versionChanged(kind, name);
+  }
+
+  /** Called after another version came into use, with that version. Null: its folder, or it was removed. */
+  onVersionChange(kind: ExtensionKind, listener: VersionListener): () => void {
+    this.versionListeners[kind].add(listener);
+    return () => this.versionListeners[kind].delete(listener);
+  }
+
+  protected async versionChanged(kind: ExtensionKind, name: string): Promise<void> {
+    const version = this.activeVersion(kind, name);
+    for (const listener of this.versionListeners[kind]) await listener(name, version);
+    // After the swap, so no page is cached with the old version's output.
+    if (kind === "plugin") this.emitTags([`plugin:${name}`, "plugins"]);
+  }
+
+  /**
+   * Refuse now, before anything is stored, if `p` may not use another version. A plugin always asks
+   * for a passkey. A theme asks the first time a version from npm is used, because that's code from
+   * outside that nobody here agreed to yet, and it has no permissions to approve.
+   */
+  mayChange(p: Principal, kind: ExtensionKind, source: PackageVersion | null = null): void {
+    const to = kind === "theme" ? "switch the site's theme" : "change plugins";
+    this.allow(p, { can: "manage", on: `${kind}s`, to, confirm: kind === "plugin" });
+    if (kind === "plugin" || !source) return;
+    const { package: name, version } = source;
+    const known = this.db.npmPackages.find({ kind, package: name, version });
+    if (known.only("approved").first()?.approved) return;
     this.allow(p, {
       can: "manage",
       on: "settings",
@@ -190,166 +177,81 @@ export abstract class Extensions extends Leaving {
     });
   }
 
-  /** Remember a version of a theme npm has, so what's used later is what was shown. */
-  keepNpmTheme(found: NpmTheme): void {
+  // ---------- from npm ----------
+
+  /** Refuse now if `p` may not look on npm. Asking npm is for people, never for Claude. */
+  mayLookOnNpm(p: Principal, kind: ExtensionKind): void {
+    this.allow(p, { can: "manage", on: "settings", to: `look for ${kind}s on npm`, person: true });
+  }
+
+  /** Remember a version npm has, so what's used later is what was shown. */
+  keepPackage(kind: ExtensionKind, found: NpmPackage): void {
     this.tx(() => {
       const { package: name, version, about } = found;
-      const known = this.db.npmThemes.find({ package: name, version });
+      const known = this.db.npmPackages.find({ kind, package: name, version });
       const lookedAt = this.now();
       // A version the site already has keeps its files, because those are the ones someone agreed to.
       if (known.any()) known.set({ about, lookedAt });
-      else this.db.npmThemes.add({ ...found, lookedAt });
-      // Ones that were only looked at are forgotten after a day, except the newest of a theme the site has.
+      else this.db.npmPackages.add({ kind, ...found, lookedAt });
+      // Ones that were only looked at are forgotten after a day, except the newest of one the site has.
       const dayAgo = new Date(this.clock().getTime() - 86_400_000).toISOString();
       this.db
         .prepare(
-          `DELETE FROM npm_themes AS t WHERE looked_at < ? AND listed = 0
-           AND NOT EXISTS (SELECT 1 FROM theme_versions v WHERE v.source IS NOT NULL
+          `DELETE FROM npm_packages AS t WHERE looked_at < ? AND listed = 0
+           AND NOT EXISTS (SELECT 1 FROM extension_versions v WHERE v.kind = t.kind
              AND json_extract(v.source, '$.package') = t.package AND json_extract(v.source, '$.version') = t.version)
-           AND NOT (EXISTS (SELECT 1 FROM npm_themes l WHERE l.package = t.package AND l.listed = 1)
-             AND t.looked_at = (SELECT max(looked_at) FROM npm_themes n WHERE n.package = t.package))`,
+           AND NOT (t.looked_at = (SELECT max(looked_at) FROM npm_packages n WHERE n.kind = t.kind AND n.package = t.package)
+             AND (EXISTS (SELECT 1 FROM npm_packages l WHERE l.kind = t.kind AND l.package = t.package AND l.listed = 1)
+               OR EXISTS (SELECT 1 FROM extension_versions a WHERE a.kind = t.kind AND a.status = 'active'
+                 AND json_extract(a.source, '$.package') = t.package)))`,
         )
         .run(dayAgo);
     });
   }
 
-  /** A theme from npm: one version of it, or the one npm had when someone last looked. */
-  npmTheme(name: string, version?: string): NpmTheme | null {
-    const found = this.db.npmThemes.find({ package: name, ...(version ? { version } : {}) });
-    const row = found.newest("lookedAt").first();
-    return row ? toNpmTheme(row) : null;
+  /** One version of a package, or the one npm had when someone last looked. */
+  npmPackage(kind: ExtensionKind, name: string, version?: string): NpmPackage | null {
+    const row = this.db.npmPackages
+      .find({ kind, package: name, ...(version ? { version } : {}) })
+      .newest("lookedAt")
+      .first();
+    return row ? toPackage(row) : null;
+  }
+
+  // ---------- only themes ----------
+
+  private listTheme(source: PackageVersion): void {
+    const kind = "theme";
+    this.db.npmPackages.find({ kind, package: source.package }).set({ listed: false });
+    this.db.npmPackages
+      .find({ kind, package: source.package, version: source.version })
+      .set({ approved: true, listed: true });
   }
 
   /** The themes from npm this site has, each in the version it last used. */
-  npmThemes(): NpmTheme[] {
-    return this.db.npmThemes.find({ listed: true }).oldest("package").all().map(toNpmTheme);
+  npmThemes(): NpmPackage[] {
+    const listed = this.db.npmPackages.find({ kind: "theme", listed: true });
+    return listed.oldest("package").all().map(toPackage);
   }
 
   /** Take a theme from npm off the Theme page. Its versions and settings stay, so it can come back. */
   removeNpmTheme(p: Principal, name: string): void {
     this.allow(p, { can: "manage", on: "themes", to: "remove a theme" });
-    if (this.activeTheme()?.source?.package === name)
+    if (this.activeVersion("theme")?.source?.package === name)
       throw new ContentFlurryError("CF-THM011", { name });
     this.change(() => {
-      const changes = this.db.npmThemes
-        .find({ package: name, listed: true })
+      const changes = this.db.npmPackages
+        .find({ kind: "theme", package: name, listed: true })
         .set({ listed: false });
       if (changes) this.audit(p, "theme.remove", `theme:${name}`, `Removed the theme ${name}`);
     });
   }
 
-  /** Refuse now, before anything is stored, if `p` may not change plugins or hasn't just confirmed it's them. */
-  mayChangePlugins(p: Principal, action: string): void {
-    this.allow(p, { can: "manage", on: "plugins", to: action, confirm: true });
-  }
-
-  /** Store a plugin's complete source as a new version. It changes nothing until the owner switches to it. */
-  proposePlugin(
-    p: Principal,
-    name: string,
-    files: Record<string, string>,
-    note: string,
-    from: {
-      base?: ThemeBase | undefined;
-      replaces?: string | undefined;
-      source?: PluginSource | undefined;
-    } = {},
-  ): PluginVersion {
-    this.allow(p, { can: "suggest", on: "plugins", to: "propose plugin changes" });
-    const id = uuidv7();
-    const at = this.now();
-    this.change(() => {
-      this.db.pluginVersions.add({
-        id,
-        name,
-        files,
-        note,
-        status: "proposed",
-        createdBy: p.id,
-        createdAt: at,
-        base: from.base ?? null,
-        replaces: from.replaces ?? null,
-        source: from.source ?? null,
-      });
-      this.audit(
-        p,
-        "plugin.propose",
-        `plugin:${name}`,
-        `Proposed a change to plugin ${name}: ${note}`,
-      );
-    });
-    return {
-      id,
-      name,
-      note,
-      status: "proposed",
-      createdBy: p.id,
-      createdAt: at,
-      files,
-      base: from.base ?? null,
-      replaces: from.replaces ?? null,
-      source: from.source ?? null,
-    };
-  }
-
-  /** Refuse now if `p` may not look for plugins on npm. Asking npm is for people, never for Claude. */
-  mayLookForPlugins(p: Principal): void {
-    this.allow(p, { can: "manage", on: "settings", to: "look for plugins on npm", person: true });
-  }
-
-  /** Remember the newest version npm has of a plugin, so what's added later is what was shown. */
-  keepNpmPlugin(found: NpmPlugin): void {
-    // Ones that were only looked at are forgotten after a day.
-    const inUse = new Set(this.activePluginVersions().flatMap((v) => v.source?.package ?? []));
-    const dayAgo = new Date(this.clock().getTime() - 86_400_000).toISOString();
-    const old = this.db.npmPlugins
-      .find({ lookedAt: under(dayAgo) })
-      .only("package")
-      .all();
-    for (const row of old)
-      if (!inUse.has(row.package)) this.db.npmPlugins.find({ package: row.package }).remove();
-    this.db.npmPlugins.put({ ...found, lookedAt: this.now() });
-  }
-
-  npmPlugin(name: string): (NpmPlugin & { lookedAt: string }) | null {
-    return this.db.npmPlugins.find({ package: name }).first();
-  }
+  // ---------- only plugins ----------
 
   /** Whether anything of a type is stored, even when nothing on the site knows the type any more. */
   holdsAny(type: string): boolean {
     return this.db.documents.find({ type }).any();
-  }
-
-  /** Plugin versions, newest first, without their files. */
-  pluginVersions(p: Principal): Omit<PluginVersion, "files" | "base" | "source">[] {
-    this.allow(p, { can: "suggest", on: "plugins", to: "see plugin versions" });
-    const rows = this.db.pluginVersions
-      .newest("id")
-      .limit(200)
-      .only("id", "name", "note", "status", "createdBy", "createdAt", "replaces")
-      .all();
-    return rows.map((r) => ({
-      id: r.id,
-      name: r.name,
-      note: r.note,
-      status: r.status,
-      createdBy: r.createdBy,
-      createdAt: r.createdAt,
-      replaces: r.replaces,
-    }));
-  }
-
-  pluginVersion(p: Principal, id: string): PluginVersion {
-    this.allow(p, { can: "suggest", on: "plugins", to: "see plugin versions" });
-    const row = this.db.pluginVersions.find({ id }).first();
-    if (!row) throw new ContentFlurryError("CF-DOC001", { what: "plugin version", id });
-    return toPluginVersion(row);
-  }
-
-  /** The versions in use, one per plugin at most. For the site itself, at start. */
-  activePluginVersions(): PluginVersion[] {
-    const rows = this.db.pluginVersions.find({ status: "active" }).all();
-    return rows.map(toPluginVersion);
   }
 
   /**
@@ -357,15 +259,16 @@ export abstract class Extensions extends Leaving {
    * ones back on their folder. For the site itself, which still needs a removed plugin's types to
    * keep what it stored readable for the owner and away from AI agents.
    */
-  removedPluginVersions(): PluginVersion[] {
+  removedPlugins(): ExtensionVersion[] {
     const ids = this.db.ask<{ id: string }>(
-      `SELECT max(id) AS id FROM plugin_versions WHERE status = 'retired'
-         AND name NOT IN (SELECT name FROM plugin_versions WHERE status = 'active') GROUP BY name`,
+      `SELECT max(id) AS id FROM extension_versions WHERE kind = 'plugin' AND status = 'retired'
+         AND name NOT IN (SELECT name FROM extension_versions WHERE kind = 'plugin' AND status = 'active')
+       GROUP BY name`,
     );
-    return this.db.pluginVersions
+    return this.db.extensionVersions
       .find({ id: oneOf(ids.map((r) => r.id)) })
       .all()
-      .map(toPluginVersion);
+      .map(toVersion);
   }
 
   /**
@@ -375,7 +278,9 @@ export abstract class Extensions extends Leaving {
   async removePlugin(p: Principal, name: string): Promise<void> {
     this.allow(p, { can: "manage", on: "plugins", to: "remove plugins" });
     this.change(() => {
-      this.db.pluginVersions.find({ status: "active", name }).set({ status: "retired" });
+      this.db.extensionVersions
+        .find({ kind: "plugin", name, status: "active" })
+        .set({ status: "retired" });
       this.db.plugins.find({ name }).remove();
       this.db.pluginJobs.find({ plugin: name }).remove();
       this.db.pluginSchedules.find({ plugin: name }).remove();
@@ -388,43 +293,7 @@ export abstract class Extensions extends Leaving {
         `Removed plugin ${name}. What it stored is kept`,
       );
     });
-    for (const listener of this.pluginListeners) await listener(name, null);
-    this.emitTags([`plugin:${name}`, "plugins"]);
-  }
-
-  /**
-   * Switch a plugin to a version, or back to its folder with `null`. Only someone who manages
-   * plugins can (the owner). Earlier versions stay, so this is also the rollback.
-   */
-  async usePluginVersion(p: Principal, name: string, id: string | null): Promise<void> {
-    this.allow(p, { can: "manage", on: "plugins", to: "switch plugin versions", confirm: true });
-    if (id && this.pluginVersion(p, id).name !== name) {
-      throw new ContentFlurryError("CF-DOC001", { what: `version of plugin ${name}`, id });
-    }
-    this.change(() => {
-      this.db.pluginVersions.find({ status: "active", name }).set({ status: "retired" });
-      if (id) this.db.pluginVersions.find({ id }).set({ status: "active" });
-      this.audit(
-        p,
-        "plugin.use",
-        `plugin:${name}`,
-        id
-          ? `Switched plugin ${name} to version ${id}`
-          : `Switched plugin ${name} back to its folder`,
-      );
-    });
-    const version = id ? this.pluginVersion(p, id) : null;
-    for (const listener of this.pluginListeners) await listener(name, version);
-    // After the swap, so no page is cached with the old version's output.
-    this.emitTags([`plugin:${name}`, "plugins"]);
-  }
-
-  /** Called after the owner switches a plugin's version (null: back to its folder). */
-  onPluginVersionChange(
-    listener: (name: string, version: PluginVersion | null) => void | Promise<void>,
-  ): () => void {
-    this.pluginListeners.add(listener);
-    return () => this.pluginListeners.delete(listener);
+    await this.versionChanged("plugin", name);
   }
 
   /** State of one plugin, for the plugin host (a system principal). New plugins start pending. */

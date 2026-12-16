@@ -2,10 +2,13 @@ import { createHash } from "node:crypto";
 import { gunzipSync } from "node:zlib";
 import {
   ContentFlurryError,
-  type ErrorCode,
-  type NpmPlugin,
+  type ExtensionKind,
+  type NpmPackage,
   releasesIn,
 } from "@contentflurry/core";
+import { isPluginSource } from "@contentflurry/plugins";
+import { isThemeSource, maxFontBytes } from "@contentflurry/render";
+import type { Files } from "./merge.ts";
 import { readTar } from "./tar.ts";
 
 /** The only place this ever asks. */
@@ -15,37 +18,15 @@ const maxManifest = 512 * 1024;
 /** What npm allows as a package's name, with or without a scope. */
 const packageName = /^(?:@[a-z0-9][a-z0-9._-]{0,100}\/)?[a-z0-9][a-z0-9._-]{0,150}$/;
 
-/** What's being fetched: its limits, and the errors that talk about it. */
-interface PackageKind {
-  what: "plugin" | "theme";
-  download: number;
-  unpacked: number;
-  badName: ErrorCode;
-  noAnswer: ErrorCode;
-  unusable: ErrorCode;
-}
-
-export const pluginPackage: PackageKind = {
-  what: "plugin",
-  download: 2 * 1024 * 1024,
-  unpacked: 10 * 1024 * 1024,
-  badName: "CF-PLG010",
-  noAnswer: "CF-PLG011",
-  unusable: "CF-PLG012",
+/** The largest download, and the largest it may be once it's unpacked. Themes bring fonts and pictures. */
+const limits: Record<ExtensionKind, { download: number; unpacked: number }> = {
+  plugin: { download: 2 * 1024 * 1024, unpacked: 10 * 1024 * 1024 },
+  theme: { download: 8 * 1024 * 1024, unpacked: 20 * 1024 * 1024 },
 };
-
-export const themePackage: PackageKind = {
-  what: "theme",
-  // Themes bring fonts and often pictures of themselves.
-  download: 8 * 1024 * 1024,
-  unpacked: 20 * 1024 * 1024,
-  badName: "CF-THM007",
-  noAnswer: "CF-THM008",
-  unusable: "CF-THM009",
-};
+const maxFonts = 12;
 
 /** The package someone means, from its name, its page on npm or the command that installs it. */
-export function packageFrom(typed: string, kind: PackageKind = pluginPackage): string {
+export function packageFrom(typed: string, kind: ExtensionKind): string {
   const name = typed
     .trim()
     .replace(/^(?:npm|pnpm|yarn)\s+(?:i|install|add)\s+/, "")
@@ -55,28 +36,25 @@ export function packageFrom(typed: string, kind: PackageKind = pluginPackage): s
     .replace(/(?<=.)@[^/@]*$/, "")
     .replace(/\/$/, "");
   if (!packageName.test(name) || name.includes(".."))
-    throw new ContentFlurryError(kind.badName, { name: typed.trim().slice(0, 100) || "That" });
+    throw new ContentFlurryError("CF-EXT001", {
+      name: typed.trim().slice(0, 100) || "That",
+      what: kind,
+    });
   return name;
 }
 
-interface NpmPackage {
-  version: string;
-  /** Every plain file in it, by path inside the package. */
-  files: Map<string, Buffer>;
-  about: NpmPlugin["about"];
-  description: string | null;
-}
-
 /**
- * Fetches the newest version of a package from npm, into memory. Nothing in it runs here, none of
- * its dependencies is fetched, and what arrives has to match npm's checksum.
+ * Fetches the newest version of a theme or plugin from npm, into memory. Nothing in it runs here,
+ * none of its dependencies is fetched, and what arrives has to match npm's checksum. Only its
+ * source is kept, and a theme's fonts.
  */
 export async function fetchPackage(
+  kind: ExtensionKind,
   name: string,
   ask: typeof fetch,
-  kind: PackageKind,
 ): Promise<NpmPackage> {
-  const cant = (reason: string) => new ContentFlurryError(kind.unusable, { name, reason });
+  const cant = (reason: string) =>
+    new ContentFlurryError("CF-EXT003", { name, reason, what: kind });
   const get = (url: string, max: number) => download(ask, url, max, name, kind);
   const at = `${registry}/${name.replace("/", "%2f")}`;
   let manifest: Record<string, unknown> = {};
@@ -91,7 +69,7 @@ export async function fetchPackage(
     dist?: { integrity?: unknown };
   };
   if (manifest.name !== name)
-    throw new ContentFlurryError(kind.noAnswer, {
+    throw new ContentFlurryError("CF-EXT002", {
       name,
       reason: "its answer wasn't about that package",
     });
@@ -101,23 +79,24 @@ export async function fetchPackage(
   if (!sha512) throw cant("npm gives no checksum to compare it with");
 
   const file = `${name.split("/").at(-1)}-${version}.tgz`;
-  const packed = await get(`${at}/-/${file}`, kind.download);
+  const packed = await get(`${at}/-/${file}`, limits[kind].download);
   if (createHash("sha512").update(packed).digest("base64") !== sha512)
     throw cant("what arrived isn't what npm says it should be");
 
-  const files = new Map<string, Buffer>();
+  const inside = new Map<string, Buffer>();
   try {
-    const all = readTar(gunzipSync(packed, { maxOutputLength: kind.unpacked }));
+    const all = readTar(gunzipSync(packed, { maxOutputLength: limits[kind].unpacked }));
     // npm puts everything under one folder, usually called "package".
-    for (const [path, bytes] of all) files.set(path.replace(/^[^/]+\//, ""), bytes);
+    for (const [path, bytes] of all) inside.set(path.replace(/^[^/]+\//, ""), bytes);
   } catch {
     throw cant("its files can't be read");
   }
   return {
+    package: name,
     version,
-    files,
-    description: short(manifest.description, 300),
+    ...(kind === "theme" ? themeIn(inside, cant) : { files: pluginIn(inside, cant), fonts: {} }),
     about: {
+      description: short(manifest.description, 300),
       publisher: short((manifest._npmUser as { name?: unknown } | undefined)?.name, 60),
       license: short(manifest.license, 60),
       repository: webAddress(manifest.repository),
@@ -125,6 +104,38 @@ export async function fetchPackage(
       releases: releasesIn(manifest.releases),
     },
   };
+}
+
+type Cant = (reason: string) => ContentFlurryError;
+
+const sourceIn = (inside: Map<string, Buffer>, isSource: (path: string) => boolean): Files =>
+  Object.fromEntries(
+    [...inside]
+      .filter(([path]) => isSource(path) && !path.includes("node_modules/"))
+      .map(([path, bytes]) => [path, bytes.toString("utf8")]),
+  );
+
+function pluginIn(inside: Map<string, Buffer>, cant: Cant): Files {
+  const files = sourceIn(inside, isPluginSource);
+  if (!files["plugin.ts"])
+    throw cant("it isn't a ContentFlurry plugin, because it has no plugin.ts");
+  return files;
+}
+
+function themeIn(inside: Map<string, Buffer>, cant: Cant): { files: Files; fonts: Files } {
+  const files = sourceIn(inside, isThemeSource);
+  const fonts: Files = {};
+  for (const [path, bytes] of inside) {
+    const font = /^fonts\/([\w.-]+\.woff2)$/.exec(path)?.[1];
+    if (!font) continue;
+    if (bytes.toString("latin1", 0, 4) !== "wOF2") throw cant(`its font ${font} isn't a font`);
+    if (bytes.byteLength > maxFontBytes) throw cant(`its font ${font} is larger than 512 KB`);
+    fonts[font] = bytes.toString("base64");
+  }
+  if (Object.keys(fonts).length > maxFonts) throw cant(`it has more than ${maxFonts} fonts`);
+  for (const path of ["index.tsx", "theme.json"])
+    if (!files[path]) throw cant(`it isn't a ContentFlurry theme, because it has no ${path}`);
+  return { files, fonts };
 }
 
 const short = (v: unknown, max: number) =>
@@ -147,9 +158,9 @@ async function download(
   url: string,
   max: number,
   name: string,
-  kind: PackageKind,
+  kind: ExtensionKind,
 ): Promise<Buffer> {
-  const no = (reason: string) => new ContentFlurryError(kind.noAnswer, { name, reason });
+  const no = (reason: string) => new ContentFlurryError("CF-EXT002", { name, reason });
   let res: Response;
   try {
     res = await ask(url, {
@@ -168,9 +179,10 @@ async function download(
     for await (const chunk of res.body ?? []) {
       size += chunk.byteLength;
       if (size > max)
-        throw new ContentFlurryError(kind.unusable, {
+        throw new ContentFlurryError("CF-EXT003", {
           name,
-          reason: `it's too large for a ${kind.what}`,
+          reason: `it's too large for a ${kind}`,
+          what: kind,
         });
       chunks.push(chunk);
     }

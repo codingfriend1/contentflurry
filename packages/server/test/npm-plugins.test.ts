@@ -1,8 +1,8 @@
 import { ownerPrincipal } from "@contentflurry/admin";
 import { describe, expect, it } from "vitest";
+import { packageFrom } from "../src/extensions/npm.ts";
+import { readTar } from "../src/extensions/tar.ts";
 import type { SiteOptions } from "../src/index.ts";
-import { packageFrom } from "../src/npm.ts";
-import { readTar } from "../src/tar.ts";
 import { entry, openWithNpm } from "./npm-registry.ts";
 
 const pkg = "contentflurry-plugin-waves";
@@ -67,7 +67,7 @@ describe("plugins from npm", () => {
     const s = await open();
     s.publish("1.0.0");
     const res = await s.add("0.9.0");
-    expect(await res.text()).toContain("CF-PLG013");
+    expect(await res.text()).toContain("CF-EXT004");
     expect(await s.home()).not.toContain("A friendly wave");
   });
 
@@ -90,7 +90,7 @@ describe("plugins from npm", () => {
 
     // npm moved on while the page was open.
     const stale = await s.post("/admin/plugins/update/waves", { version: "1.0.5" });
-    expect(await stale.text()).toContain("CF-PLG013");
+    expect(await stale.text()).toContain("CF-EXT004");
     await s.post("/admin/plugins/update/waves", { version: "1.1.0", permission: "email:send" });
     expect(await s.home()).toContain("A bigger wave");
 
@@ -133,7 +133,7 @@ describe("plugins from npm", () => {
     const page = (await res.text()).replaceAll("&#39;", "'");
     expect(page).toMatch(says);
     expect(page).toContain(`value="${pkg}"`);
-    expect(s.broker.npmPlugin(pkg)).toBeNull();
+    expect(s.broker.npmPackage("plugin", pkg)).toBeNull();
   });
 
   it("says when there's no such package, or the name can't be one", async () => {
@@ -143,7 +143,7 @@ describe("plugins from npm", () => {
     );
     const asked = s.asked.length;
     const bad = await s.post("/admin/plugins/npm/look", { package: "../../etc/passwd" });
-    expect(await bad.text()).toContain("CF-PLG010");
+    expect(await bad.text()).toContain("CF-EXT001");
     expect(s.asked.length).toBe(asked);
   });
 
@@ -186,7 +186,7 @@ describe("plugins from npm", () => {
       name: "Claude",
       roles: ["claude"],
     } as const;
-    expect(() => s.broker.mayLookForPlugins(claude)).toThrow(/not allowed|role doesn't open/);
+    expect(() => s.broker.mayLookOnNpm(claude, "plugin")).toThrow(/not allowed|role doesn't open/);
     expect(await s.look("/admin/plugins")).toContain("Add a plugin from npm");
     const demo = await open({});
     expect(await demo.look("/admin/plugins")).not.toContain("Add a plugin from npm");
@@ -202,9 +202,9 @@ describe("a package's name", () => {
     ["@ada/waves@1.2.0", "@ada/waves"],
     ["waves@latest", "waves"],
     ["https://www.npmjs.com/package/@ada/waves/v/1.2.0?x=1", "@ada/waves"],
-  ])("reads %s", (typed, name) => expect(packageFrom(typed)).toBe(name));
+  ])("reads %s", (typed, name) => expect(packageFrom(typed, "plugin")).toBe(name));
   it.each(["", "..", "a/b/c", "Waves!", "https://evil.example/x", "@ada"])("refuses %j", (typed) =>
-    expect(() => packageFrom(typed)).toThrow(/npm package/),
+    expect(() => packageFrom(typed, "plugin")).toThrow(/npm package/),
   );
 });
 
