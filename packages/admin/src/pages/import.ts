@@ -35,23 +35,22 @@ export function importRoutes(app: Hono, admin: Admin): void {
 
   app.get("/admin/import", (c) =>
     broker.may(me(), "manage", "settings")
-      ? page(c, "Import", html`<h1>Import from WordPress</h1>${importForm(c)}`)
+      ? page(c, { title: "Import", heading: "Import from WordPress", body: importForm(c) })
       : notFor(c, "import a site", "manage settings"),
   );
   const welcomePage = (c: Context, step: number, body: Html, status = 200) =>
-    page(
-      c,
-      welcomeSteps[step - 1] ?? "Welcome",
-      html`<div class="welcome">
+    page(c, {
+      title: welcomeSteps[step - 1] ?? "Welcome",
+      heading: false,
+      status,
+      script: step === 1 ? "passkey" : false,
+      menu: false,
+      body: html`<div class="welcome">
         <p class="welcome-mark"><span class="mark" aria-hidden="true"></span>ContentFlurry</p>
         <ol class="welcome-steps" aria-label="Setting up">${welcomeSteps.map((s, i) => html`<li ${i + 1 === step ? html`aria-current="step"` : ""} class="${i + 1 < step ? "done" : ""}">${s}</li>`)}</ol>
         ${body}
       </div>`,
-      status,
-      false,
-      step === 1 ? "passkey" : false,
-      false,
-    );
+    });
   const moveIn = (c: Context, url = "", problem?: unknown) =>
     welcomePage(
       c,
@@ -134,11 +133,10 @@ export function importRoutes(app: Hono, admin: Admin): void {
     const posts = broker.browse(p, "post", { pageSize: 1 }).total;
     const next = (href: string, name: string, text: string) =>
       html`<li><div><strong>${name}</strong> <span class="muted">${text}</span></div><a class="button" href="${href}">Open</a></li>`;
-    return page(
-      c,
-      site ? "You're set up" : "Finding your way around",
-      html`<div class="page-head"><div><h1>${site ? "You're set up" : "Finding your way around"}</h1><p class="lede">Here's where things are. Everything stays a draft until you publish it, and you can undo any change from its history.</p></div></div>
-        <section class="card"><h2>Good places to start</h2><ul class="list attention">
+    return page(c, {
+      title: site ? "You're set up" : "Finding your way around",
+      lede: "Here's where things are. Everything stays a draft until you publish it, and you can undo any change from its history.",
+      body: html`<section class="card"><h2>Good places to start</h2><ul class="list attention">
           ${posts ? next("/admin/compare", "Compare with your old site", "See each old page beside its new one.") : next("/admin/new/post", "Write your first post", "Under Content, with your pages, images and menus.")}
           ${next("/admin/theme", "Choose how it looks", "Under Design: themes, colors and fonts, with a live preview.")}
           ${next("/admin/singleton/navigation", posts ? "Check your menu" : "Make a menu", "The links at the top of your site.")}
@@ -146,7 +144,7 @@ export function importRoutes(app: Hono, admin: Admin): void {
           ${next("/admin/area/settings", "Look through the settings", "Addresses, search engines, email and more.")}
         </ul></section>
         <p><a class="button primary" href="/admin">Go to your site's Home</a> <a class="button" href="/" target="_blank" rel="noopener">View your site</a></p>`,
-    );
+    });
   });
   app.post("/admin/welcome", (c) => {
     const p = me();
@@ -195,11 +193,10 @@ export function importRoutes(app: Hono, admin: Admin): void {
       const n = report.counts[k];
       return html`<li><span>${label(k)}</span><span class="muted">${n.created} added${n.alreadyImported ? `, ${n.alreadyImported} already here` : ""}${n.failed ? `, ${n.failed} failed` : ""}</span></li>`;
     });
-    return page(
-      c,
-      "Import finished",
-      html`<h1>Imported ${report.site.title || report.site.url}</h1>
-        <section class="card">
+    return page(c, {
+      title: "Import finished",
+      heading: html`Imported ${report.site.title || report.site.url}`,
+      body: html`<section class="card">
           <ul class="list">${rows}</ul>
           <p>${report.published} items published. ${report.redirects} old addresses now redirect to the new ones.</p>
           ${welcome ? html`<p><a class="button primary" href="/admin/welcome?step=3">Next: check your site's details</a></p>` : ""}
@@ -210,7 +207,7 @@ export function importRoutes(app: Hono, admin: Admin): void {
             ? html`<section class="card"><h2>Worth knowing</h2><ul>${report.notes.map((n) => html`<li>${n}</li>`)}</ul></section>`
             : ""
         }`,
-    );
+    });
   });
 
   // Side by side: the old site on the left, this site on the right. Old addresses redirect here,
@@ -219,13 +216,12 @@ export function importRoutes(app: Hono, admin: Admin): void {
     const p = me();
     const source = broker.importSources(p).find((s) => s.startsWith("wordpress:"));
     if (!source) {
-      return page(
-        c,
-        "Compare",
-        html`<h1>Compare with your old site</h1>
-          <section class="card"><p>Import a site first, then compare its pages with this one here.</p>
+      return page(c, {
+        title: "Compare",
+        heading: "Compare with your old site",
+        body: html`<section class="card"><p>Import a site first, then compare its pages with this one here.</p>
           <p><a class="button" href="/admin/import">Import from WordPress</a></p></section>`,
-      );
+      });
     }
     const oldBase = `https://${source.slice("wordpress:".length)}`;
     const oldPathOf = new Map<string, string>();
@@ -248,11 +244,11 @@ export function importRoutes(app: Hono, admin: Admin): void {
     const asked = c.req.query("path");
     const path = asked && /^\/(?!\/)[^\s]*$/.test(asked) ? asked : "/";
     const oldPath = oldPathOf.get(path) ?? path;
-    return page(
-      c,
-      "Compare",
-      html`<h1>Compare with your old site</h1>
-        <nav class="tabs" aria-label="Pages to compare">
+    return page(c, {
+      title: "Compare",
+      heading: "Compare with your old site",
+      frames: true,
+      body: html`<nav class="tabs" aria-label="Pages to compare">
           ${choices.map((ch) => html`<a href="/admin/compare?path=${encodeURIComponent(ch.path)}" ${ch.path === path ? html`aria-current="page"` : ""}>${ch.label}</a>`)}
           <form method="get" action="/admin/compare" class="inline"><input name="path" value="${path}" aria-label="Address on this site" /><button>Compare</button></form>
         </nav>
@@ -262,8 +258,6 @@ export function importRoutes(app: Hono, admin: Admin): void {
           <figure><figcaption>New site · <a href="${path}" target="_blank" rel="noopener">${path}</a></figcaption>
             <iframe src="${path}" title="New site"></iframe></figure>
         </div>`,
-      200,
-      true,
-    );
+    });
   });
 }

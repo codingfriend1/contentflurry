@@ -2,6 +2,7 @@ import { isContentFlurryError, typeNames as plural, trashDays } from "@contentfl
 import type { Hono } from "hono";
 import { html } from "hono/html";
 import { localTime } from "../dates.ts";
+import { loadMore } from "../frame.ts";
 import { singular } from "../html.ts";
 import { formData, shownOf } from "../session.ts";
 import type { Admin } from "../tools.ts";
@@ -42,19 +43,17 @@ export function trashRoutes(app: Hono, admin: Admin): void {
       const days = Math.ceil((Date.parse(iso) - Date.now()) / 86_400_000);
       return days > 1 ? `${days} days left` : "Goes today";
     };
-    return page(
-      c,
-      "Trash",
-      html`<div class="page-head"><div><h1>Trash</h1>
-            <p class="lede">What you delete stays here for ${trashDays} days, then it's deleted forever. Bringing a page or post back makes it a draft, so you choose when it goes live again. An image comes back to your library.</p></div></div>
-          ${
-            types.length > 1
-              ? html`<nav class="chips" aria-label="Show"><a href="/admin/trash" ${type ? "" : html`aria-current="true"`}>All <b>${all.length}</b></a>${types.map(
-                  (t) =>
-                    html`<a href="/admin/trash?type=${t}" ${t === type ? html`aria-current="true"` : ""}>${kindsOf(t)} <b>${all.filter((item) => item.type === t).length}</b></a>`,
-                )}</nav>`
-              : ""
-          }
+    return page(c, {
+      title: "Trash",
+      lede: html`What you delete stays here for ${trashDays} days, then it's deleted forever. Bringing a page or post back makes it a draft, so you choose when it goes live again. An image comes back to your library.`,
+      body: html`${
+        types.length > 1
+          ? html`<nav class="chips" aria-label="Show"><a href="/admin/trash" ${type ? "" : html`aria-current="true"`}>All <b>${all.length}</b></a>${types.map(
+              (t) =>
+                html`<a href="/admin/trash?type=${t}" ${t === type ? html`aria-current="true"` : ""}>${kindsOf(t)} <b>${all.filter((item) => item.type === t).length}</b></a>`,
+            )}</nav>`
+          : ""
+      }
           ${
             items.length
               ? html`<form method="post" action="/admin/trash" class="card flush">${hidden(c)}
@@ -75,12 +74,12 @@ export function trashRoutes(app: Hono, admin: Admin): void {
                     <span class="muted" role="status">${found.length === 1 ? "1 item" : `${found.length} items`}${items.length < found.length ? `, showing ${items.length}` : ""}</span></div></form>`
               : html`<section class="card empty"><p><strong>The trash is empty.</strong></p><p class="muted">When you delete a page, post or anything else, you can bring it back from here.</p></section>`
           }
-          ${
-            items.length < found.length
-              ? html`<p class="pager"><a class="button" href="/admin/trash?${new URLSearchParams({ ...(type ? { type } : {}), shown: String(shown + step) }).toString()}#n${items.length + 1}">Load ${Math.min(step, found.length - items.length)} more</a></p>`
-              : ""
-          }`,
-    );
+          ${loadMore(
+            `/admin/trash?${new URLSearchParams({ ...(type ? { type } : {}), shown: String(shown + step) })}#n${items.length + 1}`,
+            step,
+            found.length - items.length,
+          )}`,
+    });
   });
   app.post("/admin/trash", (c) => {
     const body = formData(c);
@@ -90,7 +89,7 @@ export function trashRoutes(app: Hono, admin: Admin): void {
     const items = inTrash().filter((item) => wanted.has(item.id));
     const [first] = items;
     if (!first) return c.redirect("/admin/trash", 303);
-    const back = html`<p class="crumb"><a href="/admin/trash">← Trash</a></p>`;
+    const back = ["Trash", "/admin/trash"] as const;
     if (verb === "restore") {
       const notes: string[] = [];
       let done = 0;
@@ -124,25 +123,25 @@ export function trashRoutes(app: Hono, admin: Admin): void {
                 : "/admin/trash?done=imageBack",
           303,
         );
-      return page(
-        c,
-        "Trash",
-        html`${back}<h1>${done === 1 ? "1 item is back" : `${done} items are back`}</h1>
-            <section class="card"><p>Good to know:</p><ul>${notes.map((n) => html`<li>${n}</li>`)}</ul></section>`,
-      );
+      return page(c, {
+        title: "Trash",
+        heading: done === 1 ? "1 item is back" : `${done} items are back`,
+        back,
+        body: html`<section class="card"><p>Good to know:</p><ul>${notes.map((n) => html`<li>${n}</li>`)}</ul></section>`,
+      });
     }
     if (body.confirm !== "yes") {
       const what = items.length === 1 ? "this" : `these ${items.length} items`;
-      return page(
-        c,
-        "Delete forever",
-        html`${back}<h1>Delete ${what} forever?</h1>
-            <section class="card"><ul>${items.map((item) => html`<li>${item.title || "(untitled)"} <span class="muted">${kindOf(item.type)}</span></li>`)}</ul>
+      return page(c, {
+        title: "Delete forever",
+        heading: `Delete ${what} forever?`,
+        back,
+        body: html`<section class="card"><ul>${items.map((item) => html`<li>${item.title || "(untitled)"} <span class="muted">${kindOf(item.type)}</span></li>`)}</ul>
               <p>Every version goes too, and this can't be undone.${items.some((item) => item.type === imageKind) ? " Earlier versions of pages that showed a deleted image have a gap there." : " Images stay in your library."} Backups made before now still have ${items.length === 1 ? "it" : "them"} until they're cleared out.</p>
               <form method="post" action="/admin/trash">${hidden(c)}<input type="hidden" name="confirm" value="yes" /><input type="hidden" name="forever" value="selected" />
                 ${items.map((item) => html`<input type="hidden" name="ids" value="${item.id}" />`)}
                 <div class="actions"><button class="danger">Delete forever</button><a class="button quiet" href="/admin/trash">Cancel</a></div></form></section>`,
-      );
+      });
     }
     const ids = (images: boolean) =>
       items.filter((item) => (item.type === imageKind) === images).map((item) => item.id);

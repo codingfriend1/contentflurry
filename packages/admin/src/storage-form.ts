@@ -20,12 +20,10 @@ const about: Record<StorageProviderId, string> = {
 };
 
 export function storageChoice(using: StorageProviderId | null | undefined): Html {
-  return html`<div class="page-head"><div><h1>Where will you keep your backups?</h1>
-      <p class="lede">Pick the company whose storage you use, and you'll get its own steps. They all keep your backups equally safe, since each one is locked before it leaves. The company may charge you for the space.</p></div></div>
-    <ul class="provider-list">${Object.values(storageProviders).map(
-      (p) =>
-        html`<li><a href="/admin/backups/storage?with=${p.id}"><strong>${p.id === "other" ? "Another company" : p.name}${p.id === using ? html` <span class="badge">In use</span>` : ""}</strong><span>${about[p.id]}</span></a></li>`,
-    )}</ul>`;
+  return html`<ul class="provider-list">${Object.values(storageProviders).map(
+    (p) =>
+      html`<li><a href="/admin/backups/storage?with=${p.id}"><strong>${p.id === "other" ? "Another company" : p.name}${p.id === using ? html` <span class="badge">In use</span>` : ""}</strong><span>${about[p.id]}</span></a></li>`,
+  )}</ul>`;
 }
 
 const out = (href: string, text: string) =>
@@ -178,17 +176,15 @@ export function storageForm(view: {
       )}`,
   };
 
-  return html`<div class="page-head"><div><h1>${provider === "other" ? "Set up your storage" : `Set up ${name}`}</h1>
-      <p class="lede">Keep this page open next to your provider's. Nothing is saved until we've tried it and it works. <a href="/admin/backups/storage?with=choose">Use another company</a></p></div></div>
-    ${
-      wrong.length || view.trouble
-        ? html`<section class="card storage-problem" role="alert"><h2>${view.trouble ? `We tried it, and ${provider === "other" ? "your storage" : name} said no` : "Not saved yet"}</h2>
+  return html`${
+    wrong.length || view.trouble
+      ? html`<section class="card storage-problem" role="alert"><h2>${view.trouble ? `We tried it, and ${provider === "other" ? "your storage" : name} said no` : "Not saved yet"}</h2>
           ${view.trouble && view.trouble !== "marked" ? html`<p>${view.trouble}</p>` : ""}
           ${wrong.length ? html`<ul class="problem-list">${wrong.map((id) => html`<li><a href="#away-${id}">${labels[id]}</a>: ${problems[id]}</li>`)}</ul>` : ""}
           ${view.kept ? html`<p class="muted">We've kept the ${labels.secretKey} you pasted for 15 minutes, so you don't need it again unless it's the one that's wrong.</p>` : ""}
           ${view.working ? html`<p class="muted">Backups carry on with the settings you had.</p>` : ""}</section>`
-        : ""
-    }
+      : ""
+  }
     <form method="post" action="/admin/backups/storage/save" class="storage-form" data-busy="Trying it with a small test file…">${view.hidden}
       <input type="hidden" name="provider" value="${provider}" />
       ${view.kept ? html`<input type="hidden" name="_kept" value="${view.kept}" />` : ""}

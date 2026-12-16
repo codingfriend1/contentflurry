@@ -76,12 +76,10 @@ export function privacyRoutes(app: Hono, admin: Admin): void {
         .replace("{sessionDays}", String(sessionDays))
         .replace("{codeMinutes}", String(codeMinutes))
         .replace("{activityDays}", String(broker.keepActivityDays));
-    return page(
-      c,
-      "Privacy",
-      html`<div class="page-head"><div><h1>Privacy</h1>
-          <p class="lede">Everything this site keeps about people, why, and for how long.</p></div></div>
-        <section class="card">
+    return page(c, {
+      title: "Privacy",
+      lede: "Everything this site keeps about people, why, and for how long.",
+      body: html`<section class="card">
           <h2>People who sign in</h2>
           <ul class="list">${Object.values(personalData).map(
             (d) =>
@@ -114,6 +112,6 @@ export function privacyRoutes(app: Hono, admin: Admin): void {
             <li><div><strong>Server logs</strong><div>Each request, with a shortened address and the id of who was signed in.</div><div class="muted">Kept: as long as your hosting company keeps them</div></div></li>
           </ul>
         </section>`,
-    );
+    });
   });
 }

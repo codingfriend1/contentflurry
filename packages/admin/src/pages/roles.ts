@@ -67,19 +67,17 @@ export function roleRoutes(app: Hono, admin: Admin): void {
     const about = (r: SavedRole) =>
       html`<span class="grow"><strong>${r.name}</strong><span class="muted">${roleHelpOf(r)}</span></span>
         <span class="muted nowrap">${held(r)}</span>`;
-    return page(
-      c,
-      "Roles",
-      html`<div class="page-head"><div><h1>Roles</h1>
-            <p class="lede">A role says what someone can do. Everything is closed until a role opens it, and someone with several roles has what each of them opens.</p></div>
-            <a class="button primary" href="/admin/roles?new">Make a role</a></div>
-          <section class="card"><ul class="rows">${broker
-            .roles(me())
-            .map((r) =>
-              r.fixed
-                ? html`<li><div class="row-fixed">${about(r)}</div></li>`
-                : html`<li><a href="${pageOf(r.id)}">${about(r)}</a></li>`,
-            )}</ul>
+    return page(c, {
+      title: "Roles",
+      lede: "A role says what someone can do. Everything is closed until a role opens it, and someone with several roles has what each of them opens.",
+      actions: html`<a class="button primary" href="/admin/roles?new">Make a role</a>`,
+      body: html`<section class="card"><ul class="rows">${broker
+        .roles(me())
+        .map((r) =>
+          r.fixed
+            ? html`<li><div class="row-fixed">${about(r)}</div></li>`
+            : html`<li><a href="${pageOf(r.id)}">${about(r)}</a></li>`,
+        )}</ul>
             <p class="muted">Owner and Manager always open everything. The others are yours to change or remove.</p></section>
           ${
             closed.length
@@ -93,7 +91,7 @@ export function roleRoutes(app: Hono, admin: Admin): void {
           }
           <section class="card"><ul class="rows"><li><a href="/admin/roles/confirm">
               <span class="grow"><strong>Actions that ask for a passkey</strong><span class="muted">Giving someone access always asks. ${chosen ? `You also chose ${countOf(chosen, "action")}.` : "You can add others, such as publishing pages."}</span></span></a></li></ul></section>`,
-    );
+    });
   });
 
   const nameFields = (role?: SavedRole) => html`<div class="filters">
@@ -102,19 +100,17 @@ export function roleRoutes(app: Hono, admin: Admin): void {
     </div>`;
 
   const newRole = (c: Context) =>
-    page(
-      c,
-      "Make a role",
-      html`<p class="crumb"><a href="/admin/roles">← Roles</a></p>
-        <h1>Make a role</h1>
-        <form method="post" action="/admin/roles/save" class="card role-form">
+    page(c, {
+      title: "Make a role",
+      back: ["Roles", "/admin/roles"],
+      body: html`<form method="post" action="/admin/roles/save" class="card role-form">
           ${hidden(c)}
           ${nameFields()}
           <label class="field">Start from <select name="from"><option value="">Nothing open</option>${savedRoles().map((r) => html`<option value="${r.id}">${r.name}</option>`)}</select></label>
           <p class="muted">Next, choose what it opens.</p>
           <div class="actions"><button class="primary">Make role</button><a class="button quiet" href="/admin/roles">Cancel</a></div>
         </form>`,
-    );
+    });
 
   function rolePage(c: Context, role: SavedRole) {
     const holders = broker.people(me()).filter((p) => p.roles.includes(role.id));
@@ -129,14 +125,14 @@ export function roleRoutes(app: Hono, admin: Admin): void {
       const on = contentOf(s);
       return on.length ? [{ i, words: describeSentence({ ...s, on }), mark: markOf(s) }] : [];
     });
-    return page(
-      c,
-      role.name,
-      html`<p class="crumb"><a href="/admin/roles">← Roles</a></p>
-        <div class="page-head"><div><h1>${role.name}</h1>
-          ${role.people ? html`<p class="lede">${countOf(role.people, "person has", "people have")} this role. Changes apply to them straight away.</p>` : ""}</div>
-          <a class="button" href="${addressOf(`role:${role.id}`)}">Check access</a></div>
-        <section class="card"><h2>Content</h2>
+    return page(c, {
+      title: role.name,
+      back: ["Roles", "/admin/roles"],
+      lede: role.people
+        ? `${countOf(role.people, "person has", "people have")} this role. Changes apply to them straight away.`
+        : "",
+      actions: html`<a class="button" href="${addressOf(`role:${role.id}`)}">Check access</a>`,
+      body: html`<section class="card"><h2>Content</h2>
           ${
             lines.length
               ? html`<ul class="list role-lines">${lines.map(
@@ -171,7 +167,7 @@ export function roleRoutes(app: Hono, admin: Admin): void {
                 ${button(c, `/admin/roles/delete?id=${encodeURIComponent(role.id)}`, "Delete role", "danger", `Delete the role ${role.name}?`)}`
           }
         </section>`,
-    );
+    });
   }
 
   app.post("/admin/roles/save", (c) => {
@@ -236,12 +232,11 @@ export function roleRoutes(app: Hono, admin: Admin): void {
     const fields = Object.entries(def?.fields ?? {});
     const name = one ? typeName(one) : "";
     const back = pageOf(role.id);
-    return page(
-      c,
-      `What ${role.name} opens`,
-      html`<p class="crumb"><a href="${back}">← ${role.name}</a></p>
-          <h1>${line ? "Change" : "Add"} what ${role.name} opens</h1>
-          <form method="post" action="/admin/roles/line" class="some-form with-preview" data-rule-form="/admin/roles/line/preview">
+    return page(c, {
+      title: `What ${role.name} opens`,
+      heading: html`${line ? "Change" : "Add"} what ${role.name} opens`,
+      back: [role.name, back],
+      body: html`<form method="post" action="/admin/roles/line" class="some-form with-preview" data-rule-form="/admin/roles/line/preview">
             ${hidden(c)}
             <input type="hidden" name="role" value="${role.id}" />
             ${line ? html`<input type="hidden" name="n" value="${index}" /><input type="hidden" name="was" value="${markOf(line)}" />` : ""}
@@ -291,7 +286,7 @@ export function roleRoutes(app: Hono, admin: Admin): void {
               <p class="muted">The published site is the same for everyone. This is about the admin.</p></aside>
             <div class="actions"><button class="primary">Save</button><a class="button quiet" href="${back}">Cancel</a></div>
           </form>`,
-    );
+    });
   });
 
   // What the choices on the page would open, in words, before they're saved.
@@ -348,12 +343,10 @@ export function roleRoutes(app: Hono, admin: Admin): void {
     const lower = name.toLowerCase();
     const about = (r: SavedRole) =>
       r.sentences.filter((s) => listed(s.on).includes(type)).map((s) => ({ ...s, on: type }));
-    return page(
-      c,
-      `Who works with ${lower}?`,
-      html`<p class="crumb"><a href="/admin/roles">← Roles</a></p>
-        <h1>Who works with ${lower}?</h1>
-        <form method="post" action="/admin/roles/type/${type}" class="card">
+    return page(c, {
+      title: `Who works with ${lower}?`,
+      back: ["Roles", "/admin/roles"],
+      body: html`<form method="post" action="/admin/roles/type/${type}" class="card">
           ${hidden(c)}
           <h2>The quick way</h2>
           <label class="field">The same people as <select name="like">${roleTypes()
@@ -372,7 +365,7 @@ export function roleRoutes(app: Hono, admin: Admin): void {
                 <a class="button" href="${about(r).length ? pageOf(r.id) : lineOf(r.id, { type })}" aria-label="${about(r).length ? "Change" : "Open"} ${lower} for ${r.name}">${about(r).length ? "Change" : "Open"}</a></li>`,
           )}</ul>
           <p class="muted">The owner and managers always can. Anything published can still be seen by everyone who can see your site.</p></section>`,
-    );
+    });
   });
 
   app.post("/admin/roles/type/:type", (c) => {
@@ -397,13 +390,11 @@ export function roleRoutes(app: Hono, admin: Admin): void {
     // What there's only one of, such as the menus, is under the whole site.
     const single = (action: string) =>
       broker.types[action.split(" ")[1] ?? ""]?.kind !== "collection";
-    return page(
-      c,
-      "Actions that ask for a passkey",
-      html`<p class="crumb"><a href="/admin/roles">← Roles</a></p>
-        <div class="page-head"><div><h1>Actions that ask for a passkey</h1>
-        <p class="lede">Before these, people touch their passkey again, unless they did in the last ${confirmMinutes} minutes. It protects your site if someone gets hold of a browser that's signed in.</p></div></div>
-        <section class="card">
+    return page(c, {
+      title: "Actions that ask for a passkey",
+      back: ["Roles", "/admin/roles"],
+      lede: html`Before these, people touch their passkey again, unless they did in the last ${confirmMinutes} minutes. It protects your site if someone gets hold of a browser that's signed in.`,
+      body: html`<section class="card">
           <h2>Always</h2>
           <p>Inviting, changing or removing people. Making or changing roles. Changing what Claude can do. Approving a plugin or switching its version. Restoring a backup. Downloading or erasing someone's data.</p>
           <p class="muted">These can't be turned off, because someone who stole a signed-in browser would turn them off first.</p>
@@ -427,7 +418,7 @@ export function roleRoutes(app: Hono, admin: Admin): void {
           <p class="muted">Publishing includes unpublishing and scheduling. <strong>Claude and plugins can't do anything ticked here</strong>, even if a role lets them publish, because nobody is there to confirm. Their work waits as a draft.</p>
           <div class="actions"><button class="primary">Save</button><a class="button quiet" href="/admin/roles">Cancel</a></div>
         </form>`,
-    );
+    });
   });
   app.post("/admin/roles/confirm", (c) => {
     broker.setSensitiveActions(me(), listOf(formData(c).ask));

@@ -29,18 +29,16 @@ export function keyRoutes(app: Hono, admin: Admin): void {
   const keysPage = (c: Context, made?: { token: string; name: string }) => {
     const keys = broker.apiKeys(me());
     const hooks = broker.webhooks(me());
-    return page(
-      c,
-      "Outside tools",
-      html`${
+    return page(c, {
+      title: "Outside tools",
+      lede: html`Connect other apps and scripts to your site. A <strong>key</strong> lets a tool read and write here. A <strong>webhook</strong> tells a tool when something happens here.`,
+      body: html`${
         made
           ? html`<section class="card fresh-link"><h2>Copy the key for ${made.name}</h2>
             <p class="copy-row"><input readonly class="mono" value="${made.token}" aria-label="The key for ${made.name}" autocomplete="off" /><button type="button" class="primary" data-copy hidden>Copy key</button></p>
             <p class="muted">This is the only time it's shown. Paste it into the tool now. Anyone who has it can do what the key allows, so treat it like a password.</p></section>`
           : ""
       }
-      <div class="page-head"><div><h1>Outside tools</h1>
-        <p class="lede">Connect other apps and scripts to your site. A <strong>key</strong> lets a tool read and write here. A <strong>webhook</strong> tells a tool when something happens here.</p></div></div>
       <div class="tools-head"><h2>Keys</h2><a class="button" href="/admin/keys/new">Make a key</a></div>
       ${
         keys.length
@@ -73,7 +71,7 @@ export function keyRoutes(app: Hono, admin: Admin): void {
         <p>Claude Code, Codex, VS Code and others can work on your site with a key of their own. Give them this address and the key. In Claude Code:</p>
         <pre tabindex="0"><code>claude mcp add --transport http my-site ${originOf(c)}/mcp --header "Authorization: Bearer YOUR_KEY"</code></pre>
         <p class="muted"><a href="https://contentflurry.com/guides/ai-agents">How to connect each one</a></p></section>`,
-    );
+    });
   };
 
   app.get("/admin/keys", (c) => {
@@ -86,13 +84,11 @@ export function keyRoutes(app: Hono, admin: Admin): void {
       roles: roles.filter((r) => r.id === "writer").map((r) => r.id),
       publish: false,
     };
-    return page(
-      c,
-      "Make a key",
-      html`<p class="crumb"><a href="/admin/keys">← Outside tools</a></p>
-        <div class="page-head"><div><h1>Make a key</h1>
-          <p class="lede">Use one key for each tool, so you can end one without stopping the rest.</p></div></div>
-        <form method="post" action="/admin/keys" class="access-form with-preview" data-key-form><div class="card">
+    return page(c, {
+      title: "Make a key",
+      back: ["Outside tools", "/admin/keys"],
+      lede: "Use one key for each tool, so you can end one without stopping the rest.",
+      body: html`<form method="post" action="/admin/keys" class="access-form with-preview" data-key-form><div class="card">
             ${hidden(c)}
             <label>Which tool is it for? <input name="name" required maxlength="60" placeholder="Sign-up form" /></label>
             <fieldset class="checks described choices"><legend>What it can work with</legend>
@@ -108,7 +104,7 @@ export function keyRoutes(app: Hono, admin: Admin): void {
 <aside class="card can-preview"><h2>What this key can do</h2>${keyPreview(start)}<p class="muted">It can never do more than you can, and it stops if you lose your access.</p></aside>
 <div class="actions"><button class="primary">Make key</button><a class="button quiet" href="/admin/keys">Cancel</a></div>
 </form>`,
-    );
+    });
   });
 
   app.post("/admin/keys/preview", (c) => {

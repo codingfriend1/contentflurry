@@ -9,6 +9,7 @@ import {
 import type { Context, Hono } from "hono";
 import { html } from "hono/html";
 import { localTime, shortDate, when } from "../dates.ts";
+import { loadMore } from "../frame.ts";
 import { type Html, icon, singular, statusLabel } from "../html.ts";
 import { formData, json, shownOf } from "../session.ts";
 import type { Admin } from "../tools.ts";
@@ -85,19 +86,19 @@ export function contentRoutes(app: Hono, admin: Admin): void {
     const { title, rest, name } = collectedFields(type);
     const many = plural(type).toLowerCase();
     const view = new URLSearchParams(q ? { q } : {}).toString();
-    return page(
-      c,
-      plural(type),
-      html`<div class="page-head"><div><h1>${plural(type)}</h1>
-            <p class="lede">${total === 1 ? `1 ${singular(type)}` : `${total} ${many}`}${q ? ` for “${q}”` : ""}. Only people who manage the site can see ${total === 1 ? "it" : "them"}.</p></div>
-            ${total ? html`<a class="button" href="/admin/collected/${type}.csv" download>Download CSV</a>` : ""}</div>
-          ${
-            total || q
-              ? html`<form method="get" class="toolbar" role="search" aria-label="Find ${many}">
+    return page(c, {
+      title: plural(type),
+      lede: html`${total === 1 ? `1 ${singular(type)}` : `${total} ${many}`}${q ? ` for “${q}”` : ""}. Only people who manage the site can see ${total === 1 ? "it" : "them"}.`,
+      actions: total
+        ? html`<a class="button" href="/admin/collected/${type}.csv" download>Download CSV</a>`
+        : "",
+      body: html`${
+        total || q
+          ? html`<form method="get" class="toolbar" role="search" aria-label="Find ${many}">
                   <label class="search">${icon("Search")}<span class="visually-hidden">Search by ${name(title).toLowerCase()}</span><input type="search" name="q" value="${q}" placeholder="Search by ${name(title).toLowerCase()}" /></label>
                   <button>Search</button>${q ? html`<a class="clear" href="/admin/content/${type}">Clear</a>` : ""}</form>`
-              : ""
-          }
+          : ""
+      }
           ${
             docs.length
               ? html`<form method="post" action="/admin/bulk/${type}" class="card flush">${hidden(c)}<input type="hidden" name="view" value="${view}" />
@@ -113,7 +114,7 @@ export function contentRoutes(app: Hono, admin: Admin): void {
                 ${docs.length < total ? html`<p><a class="button" href="/admin/content/${type}?${new URLSearchParams({ ...(q ? { q } : {}), shown: String(shown + step) }).toString()}">Load more</a></p>` : ""}`
               : html`<section class="card empty"><p><strong>${q ? "Nothing matches." : `No ${many} yet.`}</strong></p><p class="muted">${q ? "Try another search, or clear it to see all." : "They show up here as soon as someone fills in the form on your site."}</p></section>`
           }`,
-    );
+    });
   };
 
   // Searches and filters people kept for this list, and a way to keep the one that's open.
@@ -259,15 +260,13 @@ export function contentRoutes(app: Hono, admin: Admin): void {
             : html`<span class="muted" aria-hidden="true">–</span><span class="visually-hidden">None</span>`
         }</td>`;
       });
-    return page(
-      c,
-      plural(type),
-      html`<div class="page-head">
-            <div><h1>${plural(type)}</h1>
-            <p class="lede">${counts[""] === 1 ? `1 ${singular(type).toLowerCase()}` : `${counts[""]} ${plural(type).toLowerCase()}`}${counts.draft ? ` · ${counts.draft} draft${counts.draft === 1 ? "" : "s"}` : ""}${counts.scheduled ? ` · ${counts.scheduled} scheduled` : ""}</p></div>
-            ${broker.mayCreate(me(), type) ? html`<a class="button primary" href="/admin/new/${type}">${icon("Add")}New ${singular(type).toLowerCase()}</a>` : ""}
-          </div>
-          <form method="get" class="toolbar" role="search" data-instant aria-label="Find ${plural(type).toLowerCase()}">
+    return page(c, {
+      title: plural(type),
+      lede: html`${counts[""] === 1 ? `1 ${singular(type).toLowerCase()}` : `${counts[""]} ${plural(type).toLowerCase()}`}${counts.draft ? ` · ${counts.draft} draft${counts.draft === 1 ? "" : "s"}` : ""}${counts.scheduled ? ` · ${counts.scheduled} scheduled` : ""}`,
+      actions: broker.mayCreate(me(), type)
+        ? html`<a class="button primary" href="/admin/new/${type}">${icon("Add")}New ${singular(type).toLowerCase()}</a>`
+        : "",
+      body: html`<form method="get" class="toolbar" role="search" data-instant aria-label="Find ${plural(type).toLowerCase()}">
             <label class="search">${icon("Search")}<span class="visually-hidden">Search</span><input type="search" name="q" value="${q}" placeholder="Search ${plural(type).toLowerCase()}" /></label>
             <input type="hidden" name="status" value="${status}" />
             ${filters.map(
@@ -335,12 +334,16 @@ export function contentRoutes(app: Hono, admin: Admin): void {
               : html`<section class="card empty"><p><strong>${filtered ? "Nothing matches." : `No ${plural(type).toLowerCase()} yet.`}</strong></p><p class="muted">${filtered ? "Try another search or show all." : html`Write one yourself, or ask Claude to draft one for you.`}</p>${filtered ? html`<a class="button" href="/admin/content/${type}">Show all</a>` : broker.mayCreate(me(), type) ? html`<a class="button primary" href="/admin/new/${type}">New ${singular(type).toLowerCase()}</a>` : ""}</section>`
           }
           ${
-            docs.length < total && shown < 1000
-              ? html`<p class="pager"><a class="button" data-swap href="${link({ shown: shown + step })}#n${docs.length + 1}">Load ${Math.min(step, total - docs.length)} more</a></p>`
+            shown < 1000
+              ? loadMore(
+                  `${link({ shown: shown + step })}#n${docs.length + 1}`,
+                  step,
+                  total - docs.length,
+                )
               : ""
           }
           </div>`,
-    );
+    });
   });
 
   // The fields that group items, such as categories and tags, with what can be picked for each.
@@ -413,11 +416,10 @@ export function contentRoutes(app: Hono, admin: Admin): void {
       const ask = target
         ? `${way === "add" ? "Add" : "Remove"} ${target.name} ${way === "add" ? "to" : "from"} ${what}`
         : `${bulkVerbs[action]} ${what}`;
-      return page(
-        c,
-        "Confirm",
-        html`<h1>${ask}?</h1>
-          <section class="card stack">
+      return page(c, {
+        title: "Confirm",
+        heading: html`${ask}?`,
+        body: html`<section class="card stack">
             <ul>${docs.map((d) => html`<li>${String(d.data[broker.types[type]?.title ?? "title"] ?? d.data.name ?? "(untitled)")}</li>`)}</ul>
             ${action === "trash" ? html`<p class="muted">You can bring them back from the trash for ${trashDays} days.</p>` : ""}
             ${target ? html`<p class="muted">${organizeNote}</p>` : ""}
@@ -428,7 +430,7 @@ export function contentRoutes(app: Hono, admin: Admin): void {
             </form>
             <p><a href="${list()}">Cancel</a></p>
           </section>`,
-      );
+      });
     }
     const failed: string[] = [];
     let waiting = false;
@@ -450,14 +452,12 @@ export function contentRoutes(app: Hono, admin: Admin): void {
     }
     if (!failed.length)
       return c.redirect(list(action === "trash" ? "trashed" : waiting ? "bulkWaiting" : "bulk"));
-    return page(
-      c,
-      "Some changes failed",
-      html`<h1>Some changes failed</h1>
-        <section class="card"><p>The others were done. These weren't:</p><ul>${failed.map((f) => html`<li>${f}</li>`)}</ul>
+    return page(c, {
+      title: "Some changes failed",
+      status: 400,
+      body: html`<section class="card"><p>The others were done. These weren't:</p><ul>${failed.map((f) => html`<li>${f}</li>`)}</ul>
         <p><a href="${list()}">Back to ${plural(type).toLowerCase()}</a></p></section>`,
-      400,
-    );
+    });
   });
 
   // The command palette's search: actions you can take and documents whose title matches.

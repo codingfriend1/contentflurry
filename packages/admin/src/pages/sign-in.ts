@@ -36,13 +36,13 @@ export function signInRoutes(app: Hono, admin: Admin): void {
       !(byAgent || checkToken(secret, loginPurpose.owner, n, t, now()))
     ) {
       broker.recordFailedSignIn("An expired, used or altered sign-in link was opened", from(c));
-      return page(
-        c,
-        "Sign-in link expired",
-        html`<section class="card"><h1>This sign-in link has expired or was already used</h1>
+      return page(c, {
+        title: "Sign-in link expired",
+        heading: false,
+        status: 403,
+        body: html`<section class="card"><h1>This sign-in link has expired or was already used</h1>
         <p>Ask Claude to “open the ContentFlurry admin” for a new one.</p></section>`,
-        403,
-      );
+      });
     }
     usedNonces.add(n);
     // The link is the owner's (only Claude and the command line can make one).
@@ -68,10 +68,11 @@ export function signInRoutes(app: Hono, admin: Admin): void {
   app.get("/admin/invite/:token", (c) => {
     const info = broker.inviteInfo(c.req.param("token"));
     if (!info) return expiredLink(c);
-    return page(
-      c,
-      info.existing ? "Sign in" : "Join this site",
-      html`<section class="card narrow">
+    return page(c, {
+      title: info.existing ? "Sign in" : "Join this site",
+      heading: false,
+      menu: false,
+      body: html`<section class="card narrow">
         <h1>${info.existing ? `Sign in as ${info.name}` : "You're invited"}</h1>
         ${
           info.existing
@@ -83,11 +84,7 @@ export function signInRoutes(app: Hono, admin: Admin): void {
           <button class="primary">${info.existing ? "Sign in" : "Join"}</button>
         </form>
       </section>`,
-      200,
-      false,
-      false,
-      false,
-    );
+    });
   });
   app.post("/admin/invite/:token", async (c) => {
     if (!sameSite(c)) return expiredLink(c);
@@ -106,25 +103,25 @@ export function signInRoutes(app: Hono, admin: Admin): void {
           "Someone whose access is paused or has ended tried to sign in",
           from(c),
         );
-        return page(
-          c,
-          "Sign in",
-          html`<section class="card narrow"><h1>You can't sign in right now</h1><p>${stoppedHelp}</p></section>`,
-          403,
-        );
+        return page(c, {
+          title: "Sign in",
+          heading: false,
+          status: 403,
+          body: html`<section class="card narrow"><h1>You can't sign in right now</h1><p>${stoppedHelp}</p></section>`,
+        });
       }
       broker.recordFailedSignIn("An expired or used invite link was sent", from(c));
       return expiredLink(c);
     }
   });
   const expiredLink = (c: Context) =>
-    page(
-      c,
-      "Link expired",
-      html`<section class="card narrow"><h1>This link has expired or was already used</h1>
+    page(c, {
+      title: "Link expired",
+      heading: false,
+      status: 403,
+      body: html`<section class="card narrow"><h1>This link has expired or was already used</h1>
       <p>Ask the person who sent it for a new one.</p></section>`,
-      403,
-    );
+    });
 
   // Everything below needs a session; every change also needs the CSRF token and a same-origin request.
   app.use("/admin/*", async (c, next) => {
@@ -132,19 +129,18 @@ export function signInRoutes(app: Hono, admin: Admin): void {
     if (/%([01][0-9a-f]|7f)/i.test(new URL(c.req.url).pathname)) return c.notFound();
     const principal = broker.sessionPrincipal(getCookie(c, sessionCookie) ?? "");
     if (!principal) {
-      return page(
-        c,
-        "Sign in",
-        html`<section class="card narrow" data-passkey-area><h1>Sign in to your site</h1>
+      return page(c, {
+        title: "Sign in",
+        heading: false,
+        status: 401,
+        script: "passkey",
+        body: html`<section class="card narrow" data-passkey-area><h1>Sign in to your site</h1>
         <p><button class="primary" data-passkey-signin hidden>Sign in with a passkey</button></p>
         <p class="muted" data-passkey-status role="status"></p>
         ${emailSignInForm(admin)}
         <p>Lost your passkey? Ask the site owner or a manager for a new sign-in link, then add a new passkey.</p>
         <p class="muted">Site owner: run <code>contentflurry setup-link</code> in a terminal where your site runs, or ask Claude to “open the ContentFlurry admin”.</p></section>`,
-        401,
-        false,
-        "passkey",
-      );
+      });
     }
     // For the server's request log: who made this request, refused or not.
     c.set("actor" as never, principal.id as never);
@@ -161,29 +157,29 @@ export function signInRoutes(app: Hono, admin: Admin): void {
             : "A form was sent from another site",
           ip: from(c),
         });
-        return page(
-          c,
-          "This form expired",
-          html`<section class="card error" role="alert">
+        return page(c, {
+          title: "This form expired",
+          heading: false,
+          status: 403,
+          body: html`<section class="card error" role="alert">
             <p class="eyebrow">Error 403</p>
             <h1>This form expired</h1>
             <p>Go back, reload the page and try again.</p>
           </section>`,
-          403,
-        );
+        });
       }
       const kept = typeof body._held === "string" ? takeHeld(c, body._held) : body;
       if (!kept)
-        return page(
-          c,
-          "Fill this in again",
-          html`<section class="card error" role="alert">
+        return page(c, {
+          title: "Fill this in again",
+          heading: false,
+          status: 410,
+          body: html`<section class="card error" role="alert">
             <h1>Please fill this in again</h1>
             <p>What you typed was kept for ${heldMinutes} minutes, and that has passed, or your site was restarted. Nothing was changed.</p>
             <div class="actions"><a class="button primary" href="${c.req.path.split("/").slice(0, 3).join("/")}">Start again</a></div>
           </section>`,
-          410,
-        );
+        });
       c.set("body" as never, kept as never);
     }
     const zone = broker.query(principal, "site", { limit: 1 })[0]?.data.timezone;

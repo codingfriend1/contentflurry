@@ -88,13 +88,20 @@ export function backupRoutes(app: Hono, admin: Admin): void {
       const using = saved && storageProviderOf(saved.endpoint);
       const asked = again?.provider ?? c.req.query("with") ?? using ?? "";
       const id = Object.hasOwn(storageProviders, asked) ? (asked as StorageProviderId) : null;
-      const back = html`<p class="crumb"><a href="/admin/backups">← Backups</a></p>`;
+      const back = ["Backups", "/admin/backups"] as const;
       if (!id || c.req.query("with") === "choose")
-        return page(c, "Backup storage", html`${back}${storageChoice(using)}`);
-      return page(
-        c,
-        id === "other" ? "Set up your storage" : `Set up ${storageProviders[id].name}`,
-        html`${back}${storageForm({
+        return page(c, {
+          title: "Where will you keep your backups?",
+          back,
+          lede: "Pick the company whose storage you use, and you'll get its own steps. They all keep your backups equally safe, since each one is locked before it leaves. The company may charge you for the space.",
+          body: storageChoice(using),
+        });
+      return page(c, {
+        title: id === "other" ? "Set up your storage" : `Set up ${storageProviders[id].name}`,
+        back,
+        lede: html`Keep this page open next to your provider's. Nothing is saved until we've tried it and it works. <a href="/admin/backups/storage?with=choose">Use another company</a>`,
+        status: again ? 400 : 200,
+        body: storageForm({
           values: saved && using === id ? saved : {},
           problems: {},
           hasSecret: Boolean(saved && using === id),
@@ -102,9 +109,8 @@ export function backupRoutes(app: Hono, admin: Admin): void {
           provider: id,
           hidden: hidden(c),
           working: Boolean(saved?.on && !saved.problem),
-        })}`,
-        again ? 400 : 200,
-      );
+        }),
+      });
     } catch (err) {
       return fail(c, err, { hold: Boolean(again) });
     }
@@ -182,21 +188,20 @@ export function backupRoutes(app: Hono, admin: Admin): void {
       <div class="actions"><button class="primary">I've saved it. Start sending backups</button></div></form>`;
   // A key from before, so someone who sets this up again has one key to keep instead of two.
   const ownKeyPage = (c: Context, wrong = "") =>
-    page(
-      c,
-      "Use your recovery key",
-      html`<p class="crumb"><a href="/admin/backups">← Backups</a></p>
-        <div class="page-head"><div><h1>Use a recovery key you already have</h1>
-          <p class="lede">Paste the key you saved when you set up backups before, here or on another ContentFlurry site. Then one key opens both the older backups and the new ones.</p></div></div>
-        ${wrong ? html`<section class="card storage-problem" role="alert"><h2>That key can't be used</h2><p>${wrong}</p></section>` : ""}
+    page(c, {
+      title: "Use your recovery key",
+      heading: "Use a recovery key you already have",
+      back: ["Backups", "/admin/backups"],
+      lede: "Paste the key you saved when you set up backups before, here or on another ContentFlurry site. Then one key opens both the older backups and the new ones.",
+      status: wrong ? 400 : 200,
+      body: html`${wrong ? html`<section class="card storage-problem" role="alert"><h2>That key can't be used</h2><p>${wrong}</p></section>` : ""}
         <form method="post" action="/admin/backups/key/own" class="setup-step card">${hidden(c)}
           <div class="field ${wrong ? "wrong" : ""}"><label for="own-key">Recovery key</label>
             <input id="own-key" name="key" type="password" required maxlength="200" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="own-key-help" ${wrong ? html`aria-invalid="true" autofocus` : ""} />
             <p class="muted" id="own-key-help">It starts with AGE-SECRET-KEY-1. This server uses it once to work out the half that locks backups, and doesn't keep it.</p></div>
           <p class="muted">If someone else may have seen this key, make a new one instead.</p>
           <div class="actions"><button class="primary">Use this key</button><a class="button quiet" href="/admin/backups">Cancel</a></div></form>`,
-      wrong ? 400 : 200,
-    );
+    });
   app.get("/admin/backups/key/own", (c) => {
     if (!options.offsite) return c.notFound();
     broker.mayChangeOffsite(me());
@@ -227,18 +232,17 @@ export function backupRoutes(app: Hono, admin: Admin): void {
   app.post("/admin/backups/key", (c) => {
     if (!options.offsite) return c.notFound();
     const key = broker.newRecoveryKey(me());
-    return page(
-      c,
-      "Your recovery key",
-      html`<p class="crumb"><a href="/admin/backups">← Backups</a></p>
-          <div class="page-head"><div><h1>Save your recovery key</h1>
-            <p class="lede">This opens your backups if this server is ever lost. It's shown only now, and this server doesn't keep it.</p></div></div>
-          <section class="card"><h2>1. Save it somewhere that isn't this server</h2>
+    return page(c, {
+      title: "Your recovery key",
+      heading: "Save your recovery key",
+      back: ["Backups", "/admin/backups"],
+      lede: "This opens your backups if this server is ever lost. It's shown only now, and this server doesn't keep it.",
+      body: html`<section class="card"><h2>1. Save it somewhere that isn't this server</h2>
             <p class="copy-row"><input readonly class="mono" value="${key}" aria-label="Your recovery key" autocomplete="off" /><button type="button" class="primary" data-copy hidden>Copy key</button></p>
             <p>Your password manager is a good place. Printing it works too.</p>
             <p class="muted"><strong>If you lose both this server and this key, nobody can open your backups.</strong> Anyone who has the key and gets into your storage can read them, so treat it like a password.</p></section>
           <section class="card"><h2>2. Show that you have it</h2>${keyForm(c)}</section>`,
-    );
+    });
   });
   app.post("/admin/backups/key/confirm", (c) => {
     const { offsite } = options;
@@ -251,15 +255,15 @@ export function backupRoutes(app: Hono, admin: Admin): void {
       return c.redirect("/admin/backups", 303);
     } catch (err) {
       if (!isContentFlurryError(err, "CF-BAK001")) return fail(c, err, { hold: true });
-      return page(
-        c,
-        "Your recovery key",
-        html`<p class="crumb"><a href="/admin/backups">← Backups</a></p>
-          <section class="card"><h1>Show that you have your recovery key</h1>${keyForm(c, true)}</section>
+      return page(c, {
+        title: "Your recovery key",
+        heading: false,
+        back: ["Backups", "/admin/backups"],
+        status: 400,
+        body: html`<section class="card"><h1>Show that you have your recovery key</h1>${keyForm(c, true)}</section>
           <section class="card"><h2>Didn't save it?</h2><p class="muted">Nothing has been locked with it yet, so you can simply make another.</p>
             <div class="actions">${button(c, "/admin/backups/key", "Make a new key")}</div></section>`,
-        400,
-      );
+      });
     }
   });
   app.post("/admin/backups/send", (c) => {
@@ -284,23 +288,22 @@ export function backupRoutes(app: Hono, admin: Admin): void {
     const mine = broker.offsite(me())?.folder.split("/")[1];
     const others = list.some((b) => b.site !== mine);
     const unsure = again && !again.sure;
-    return page(
-      c,
-      "Restore from storage",
-      html`<p class="crumb"><a href="/admin/backups">← Backups</a></p>
-          <div class="page-head"><div><h1>Restore from storage</h1>
-            <p class="lede">The backup is brought back here and opened with your recovery key. Your site as it is now is backed up first, so you can undo this.</p></div></div>
-          ${
-            again
-              ? html`<section class="card storage-problem" role="alert"><h2>Nothing was restored yet</h2>
+    return page(c, {
+      title: "Restore from storage",
+      back: ["Backups", "/admin/backups"],
+      lede: "The backup is brought back here and opened with your recovery key. Your site as it is now is backed up first, so you can undo this.",
+      status: again ? 400 : 200,
+      body: html`${
+        again
+          ? html`<section class="card storage-problem" role="alert"><h2>Nothing was restored yet</h2>
                   ${again.other ? html`<p>${again.other}</p>` : ""}
                   ${
                     again.key || unsure
                       ? html`<ul class="problem-list">${again.key ? html`<li><a href="#away-recovery">Recovery key</a>: ${again.key}</li>` : ""}${unsure ? html`<li><a href="#away-sure">Confirm</a>: tick the box to say your site may be replaced.</li>` : ""}</ul>`
                       : ""
                   }<p class="muted">Your site hasn't changed.</p></section>`
-              : ""
-          }
+          : ""
+      }
           ${
             list.length
               ? html`<form method="post" action="/admin/backups/stored/restore" class="storage-form restore-form" data-busy="Bringing the backup back. This can take a few minutes. Keep this page open…">${hidden(c)}
@@ -318,8 +321,7 @@ export function backupRoutes(app: Hono, admin: Admin): void {
                 <div class="actions"><button class="primary">Restore this backup</button><a class="button quiet" href="/admin/backups">Cancel</a><span class="tick-first">Tick the box in step 3 first.</span></div></form>`
               : html`<section class="card"><p>${options.offsite.sending() ? "The first backup is still on its way. Come back in a few minutes." : "There are no backups in your storage yet."}</p></section>`
           }`,
-      again ? 400 : 200,
-    );
+    });
   };
   app.get("/admin/backups/stored", (c) => storedPage(c));
   app.post("/admin/backups/stored", (c) => storedPage(c));
@@ -347,10 +349,10 @@ export function backupRoutes(app: Hono, admin: Admin): void {
     const now = list.find((b) => b.name === c.req.query("name"));
     const before = list.find((b) => b.name === c.req.query("undo"));
     if (!now) return c.redirect("/admin/backups");
-    return page(
-      c,
-      "Your site is restored",
-      html`<section class="card restored" role="status">
+    return page(c, {
+      title: "Your site is restored",
+      heading: false,
+      body: html`<section class="card restored" role="status">
             <span class="restored-mark" aria-hidden="true">✓</span>
             <h1>Your site is restored</h1>
             <p class="lede">It's now as it was on <strong>${localTime(now.createdAt)}</strong>.</p>
@@ -365,16 +367,14 @@ export function backupRoutes(app: Hono, admin: Admin): void {
                     <button>Undo this restore</button></form></section>`
               : ""
           }`,
-    );
+    });
   });
 
   app.get("/admin/backups", (c) => {
     const list = broker.backups(me());
-    return page(
-      c,
-      "Backups",
-      html`<h1>Backups</h1>
-        <section class="card stack">
+    return page(c, {
+      title: "Backups",
+      body: html`<section class="card stack">
           <p>A backup is a copy of all your content, settings, theme and plugin versions, and images. One is made automatically every day; daily ones are kept for a week, then one a week for a month. Backups you make yourself are kept until you delete the folder.</p>
           <p class="muted">They're stored in the <code>backups</code> folder inside your site's data folder. Your own theme and plugin folders and <code>contentflurry.config.ts</code> aren't in them, so keep a copy of your site's folder too, such as in Git.</p>
           <div class="actions">${button(c, "/admin/backups/now", "Back up now", "primary")}</div>
@@ -401,7 +401,7 @@ export function backupRoutes(app: Hono, admin: Admin): void {
               : html`<p class="muted">No backups yet.</p>`
           }
         </section>`,
-    );
+    });
   });
 
   app.post("/admin/backups/now", (c) => {

@@ -10,6 +10,7 @@ import {
 import type { Context, Hono } from "hono";
 import { html } from "hono/html";
 import { localTime, shortDate } from "../dates.ts";
+import { loadMore } from "../frame.ts";
 import type { Html } from "../html.ts";
 import { formData, shownOf } from "../session.ts";
 import type { Admin } from "../tools.ts";
@@ -33,7 +34,7 @@ export function memberRoutes(app: Hono, admin: Admin): void {
   const { broker, me, now, page, hidden, button, fail, originOf } = admin;
   const members = broker.members;
   const runsSite = () => broker.may(me(), "manage", "settings");
-  const crumb = html`<p class="crumb"><a href="/admin/members">← Members</a></p>`;
+  const back = ["Members", "/admin/members"] as const;
 
   /** A form that can be wrong: say why above it, with what was typed still there. */
   const problem = (err: unknown): Html => {
@@ -60,18 +61,19 @@ export function memberRoutes(app: Hono, admin: Admin): void {
 
   const settingsPage = (c: Context, s: MemberSettings | null, error?: Html) => {
     const on = Boolean(members.settings());
-    return page(
-      c,
-      on ? "How members work" : "Members",
-      html`${on ? crumb : ""}<div class="page-head"><div><h1>${on ? "How members work" : "Members"}</h1>
-          ${on ? "" : html`<p class="lede">Give visitors an account on your site, so you can keep some pages for them.</p>`}</div></div>
-        ${
-          on
-            ? ""
-            : html`<section class="card"><h2>How it works</h2>
+    return page(c, {
+      title: on ? "How members work" : "Members",
+      ...(on
+        ? { back }
+        : { lede: "Give visitors an account on your site, so you can keep some pages for them." }),
+      status: error ? 422 : 200,
+      body: html`${
+        on
+          ? ""
+          : html`<section class="card"><h2>How it works</h2>
               <p>Members sign in with an email that has a code and a link, or with a passkey. There are no passwords. Your site keeps their email address, and any comments they write, and nothing else about them.</p>
               <p>They look after their own account: they can change their address, add passkeys, download their data and delete it all. They can never open this admin.</p></section>`
-        }
+      }
         ${
           broker.mailSettings(me())
             ? settingsForm(c, s, error)
@@ -84,8 +86,7 @@ export function memberRoutes(app: Hono, admin: Admin): void {
               ${button(c, "/admin/members/off", "Turn members off", "danger", "Turn members off? Everyone is signed out and can't sign in until you turn it on again. Their accounts are kept.")}</section>`
             : ""
         }`,
-      error ? 422 : 200,
-    );
+    });
   };
 
   app.get("/admin/members/settings", (c) => {
@@ -142,11 +143,10 @@ export function memberRoutes(app: Hono, admin: Admin): void {
     );
     if (!settings && !counts[""] && !q) {
       if (runsSite()) return settingsPage(c, null);
-      return page(
-        c,
-        "Members",
-        html`<h1>Members</h1><section class="card empty"><p><strong>Members are off.</strong></p><p class="muted">The site's owner or a manager can turn them on here.</p></section>`,
-      );
+      return page(c, {
+        title: "Members",
+        body: html`<section class="card empty"><p><strong>Members are off.</strong></p><p class="muted">The site's owner or a manager can turn them on here.</p></section>`,
+      });
     }
     const link = (changes: Record<string, string | number>) => {
       const all = { q, show, shown, ...changes };
@@ -155,14 +155,11 @@ export function memberRoutes(app: Hono, admin: Admin): void {
         if (v && !(k === "shown" && v === step)) params.set(k, String(v));
       return `/admin/members${params.size ? `?${params}` : ""}`;
     };
-    return page(
-      c,
-      "Members",
-      html`<div class="page-head"><div><h1>Members</h1>
-            <p class="lede">People with an account on your public site. They can't open this admin.</p></div>
-            <div class="row-actions">${runsSite() ? html`<a class="button" href="/admin/members/settings">Settings</a>` : ""}
-              ${settings ? html`<a class="button primary" href="/admin/members/add">Add a member</a>` : ""}</div></div>
-          ${settings ? "" : html`<p class="warning" role="status"><strong>Members are off.</strong> Nobody can sign in. Their accounts are kept until you delete them or turn members on again.</p>`}
+    return page(c, {
+      title: "Members",
+      lede: "People with an account on your public site. They can't open this admin.",
+      actions: html`<div class="row-actions">${runsSite() ? html`<a class="button" href="/admin/members/settings">Settings</a>` : ""} ${settings ? html`<a class="button primary" href="/admin/members/add">Add a member</a>` : ""}</div>`,
+      body: html`${settings ? "" : html`<p class="warning" role="status"><strong>Members are off.</strong> Nobody can sign in. Their accounts are kept until you delete them or turn members on again.</p>`}
           ${
             counts[""] || q
               ? html`<form method="get" action="/admin/members" class="toolbar" role="search" data-instant aria-label="Find members">
@@ -201,31 +198,34 @@ export function memberRoutes(app: Hono, admin: Admin): void {
                   }</p></section>`
             }
             ${
-              rows.length < total
-                ? shown < 500
-                  ? html`<p class="pager"><a class="button" data-swap href="${link({ shown: shown + step })}#n${rows.length + 1}">Load ${Math.min(step, total - rows.length)} more</a></p>`
-                  : html`<p class="muted">Search for an address to find the rest.</p>`
-                : ""
+              shown < 500
+                ? loadMore(
+                    `${link({ shown: shown + step })}#n${rows.length + 1}`,
+                    step,
+                    total - rows.length,
+                  )
+                : rows.length < total
+                  ? html`<p class="muted">Search for an address to find the rest.</p>`
+                  : ""
             }
           </div>`,
-    );
+    });
   });
 
   // ---------- adding someone ----------
 
   const addPage = (c: Context, email = "", error?: Html) =>
-    page(
-      c,
-      "Add a member",
-      html`${crumb}<div class="page-head"><div><h1>Add a member</h1>
-          <p class="lede">We email them that they can sign in. Only add people who know about it.</p></div></div>
-        ${error ?? ""}
+    page(c, {
+      title: "Add a member",
+      back,
+      lede: "We email them that they can sign in. Only add people who know about it.",
+      status: error ? 422 : 200,
+      body: html`${error ?? ""}
         <form method="post" action="/admin/members/add" class="hook-form"><div class="card">${hidden(c)}
           <label>Their email address <input name="email" type="email" required maxlength="254" autocomplete="off" value="${email}" /></label>
           <p class="muted">If they never sign in, their address is deleted after ${unjoinedDays} days.</p></div>
           <div class="actions"><button class="primary">Add them</button><a class="button quiet" href="/admin/members">Cancel</a></div></form>`,
-      error ? 422 : 200,
-    );
+    });
   app.get("/admin/members/add", (c) => {
     members.list(me(), { limit: 1 }); // Refuses anyone who can't manage members.
     return members.settings() ? addPage(c) : c.redirect("/admin/members", 303);
@@ -267,12 +267,12 @@ export function memberRoutes(app: Hono, admin: Admin): void {
     const said = broker.comments.countBy(me(), m.id);
     const choice = (title: string, text: string, control: Html) =>
       html`<li><div><strong>${title}</strong><span class="muted">${text}</span></div>${control}</li>`;
-    return page(
-      c,
-      m.email,
-      html`${crumb}<div class="page-head person-head"><span class="avatar big" aria-hidden="true">${m.email[0]?.toUpperCase()}</span>
-            <div class="grow"><h1>${m.email}</h1><p class="lede">${badges(m)} ${m.joinedAt ? `Joined ${inline(shortDate(m.joinedAt))}. ${seen(m)}` : seen(m)}</p></div></div>
-          ${helpCard(c, m)}
+    return page(c, {
+      title: m.email,
+      back,
+      avatar: m.email[0]?.toUpperCase() ?? "",
+      lede: html`${badges(m)} ${m.joinedAt ? `Joined ${inline(shortDate(m.joinedAt))}. ${seen(m)}` : seen(m)}`,
+      body: html`${helpCard(c, m)}
           <section class="card"><h2>Signing in</h2>
             <p>${m.byEmail ? "By email" : "Signing in by email is off"}${m.keys.length ? (m.byEmail ? ", or with a passkey." : ". They use a passkey.") : m.byEmail ? "." : ", and they have no passkey, so they can't sign in."}</p>
             ${
@@ -317,7 +317,7 @@ export function memberRoutes(app: Hono, admin: Admin): void {
               }
               ${choice("Delete the account", m.bannedAt ? "This also forgets the ban, so they could join again." : "Their address, passkeys, sign-ins and comments are gone for good.", button(c, `${at}/delete`, "Delete", "danger", `Delete this account for good? This can't be undone.${m.bannedAt ? " The ban is forgotten too, so the same address could join again." : ""}`))}
             </ul></section>`,
-    );
+    });
   });
 
   app.post("/admin/members/:id/:action", (c) => {

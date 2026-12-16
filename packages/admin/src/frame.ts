@@ -20,20 +20,54 @@ const adminCssVersion = createHash("sha256").update(adminCss).digest("hex").slic
 
 export const heldMinutes = 15;
 
+/** A page of the admin. Only `title` and `body` are needed. */
+export interface Page {
+  /** In the browser's tab, and the heading unless `heading` says something else. */
+  title: string;
+  /** Longer than the title, or `false` when the body starts with a heading of its own. */
+  heading?: Html | string | false;
+  /** One or two sentences under the heading. */
+  lede?: Html | string;
+  /** Where this page came from: what it's called, and its address. */
+  back?: readonly [name: string, href: string];
+  /** Letters to show in a circle before the heading, for a page about one person. */
+  avatar?: string;
+  /** Buttons next to the heading. */
+  actions?: Html | string;
+  body: Html | string;
+  /** 200 unless something went wrong. */
+  status?: number;
+  /** Lets it show other pages in a frame, such as a preview. */
+  frames?: boolean;
+  /** Another script it needs. */
+  script?: "editor" | "passkey" | false;
+  /** `false` leaves the menu out. Nobody sees it before they've signed in. */
+  menu?: boolean;
+}
+
+const pageHead = ({ title, heading = title, lede, back, avatar, actions }: Page) =>
+  html`${back ? html`<p class="crumb"><a href="${back[1]}">← ${back[0]}</a></p>` : ""}${
+    heading === false
+      ? ""
+      : html`<div class="page-head${avatar ? " person-head" : ""}">${avatar ? html`<span class="avatar big" aria-hidden="true">${avatar}</span>` : ""}<div><h1>${heading}</h1>${lede ? html`<p class="lede">${lede}</p>` : ""}</div>${actions ?? ""}</div>`
+  }`;
+
+/** The button under a list that isn't all shown. It opens the same page with more of it. */
+export const loadMore = (href: string, step: number, left: number) =>
+  left > 0
+    ? html`<p class="pager"><a class="button" data-swap href="${href}">Load ${Math.min(step, left)} more</a></p>`
+    : "";
+
 /** What every page has around it, and the pages for when something can't be done. */
 export function adminFrame(admin: Session & Areas) {
   const { signedIn, areas, areaOf, subnav, csrf, broker, me, now } = admin;
 
-  const page = (
-    c: Context,
-    title: string,
-    body: Html | Html[],
-    status = 200,
-    frames = false,
-    script: boolean | "passkey" = false,
-    chrome = Boolean(signedIn.getStore()),
-  ) => {
-    const scripts = chrome || Boolean(signedIn.getStore());
+  /** Draw a page: what's around it, its heading, and then what it says it shows. */
+  const page = (c: Context, p: Page) => {
+    const { title, body, frames, script } = p;
+    const known = Boolean(signedIn.getStore());
+    const menu = p.menu ?? known;
+    const scripts = menu || known;
     return c.html(
       html`<!doctype html>
 <html lang="en">
@@ -47,7 +81,7 @@ export function adminFrame(admin: Session & Areas) {
   </head>
   <body>
     ${
-      chrome
+      menu
         ? html`<header class="bar">
       <a class="logo" href="/admin"><span class="mark" aria-hidden="true"></span>ContentFlurry</a>
       ${/* Phones: ☰ slides the sidebar in over the page; a checkbox, so no script is needed. */ ""}
@@ -76,10 +110,10 @@ export function adminFrame(admin: Session & Areas) {
     </header>`
         : ""
     }
-    <main>${body}</main>
+    <main>${pageHead(p)}${body}</main>
   </body>
 </html>`,
-      status as 200,
+      (p.status ?? 200) as 200,
       {
         "Content-Security-Policy": `default-src 'none'; style-src 'self'; img-src 'self' https: data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'${frames ? "; frame-src 'self' https:" : ""}${script || scripts ? "; script-src 'self'; connect-src 'self'" : ""}`,
         "Cache-Control": "no-store",
@@ -135,10 +169,12 @@ export function adminFrame(admin: Session & Areas) {
           Object.entries(formData(c) ?? {}).flatMap(([name, value]) =>
             name === "_csrf" ? [] : [value].flat().map((v) => [name, v] as const),
           );
-    return page(
-      c,
-      "Confirm it's you",
-      html`<section class="card narrow" data-passkey-area>
+    return page(c, {
+      title: "Confirm it's you",
+      heading: false,
+      status: 403,
+      script: "passkey",
+      body: html`<section class="card narrow" data-passkey-area>
         <h1>Confirm it's you</h1>
         <p>${err.message} This keeps your site safe if someone gets hold of a browser you're signed in on.</p>
         ${
@@ -155,18 +191,16 @@ export function adminFrame(admin: Session & Areas) {
         <p class="muted" data-passkey-status role="status"></p>
         <p><a href="/admin">Cancel</a></p>
       </section>`,
-      403,
-      false,
-      "passkey",
-    );
+    });
   };
 
   /** A rule isn't met, or a plugin has a warning to read first. What was written is safe in the draft. */
   const stopped = (c: Context, err: PublishStopped) => {
-    return page(
-      c,
-      "Not published yet",
-      html`<section class="card narrow" role="alert">
+    return page(c, {
+      title: "Not published yet",
+      heading: false,
+      status: 409,
+      body: html`<section class="card narrow" role="alert">
         <h1>“${err.title}” isn't published yet</h1>
         ${err.unmet.length ? html`<p>Your site asks for this before anything goes live:</p><ul>${err.unmet.map((u) => html`<li>${u.fix}</li>`)}</ul>` : ""}
         ${err.stops.map((s) => html`<p>The <strong>${s.plugin}</strong> plugin says:</p><ul>${s.reasons.map((r) => html`<li>${r}</li>`)}</ul>`)}
@@ -181,26 +215,25 @@ export function adminFrame(admin: Session & Areas) {
             : ""
         }
       </section>`,
-      409,
-    );
+    });
   };
   const fail = (c: Context, err: unknown, { hold = false } = {}) => {
     if (!isContentFlurryError(err)) throw err;
     if (err.code === "CF-AUTH008") return confirmFirst(c, err, { hold });
     if (err instanceof PublishStopped) return stopped(c, err);
     const p = toProblem(err);
-    return page(
-      c,
-      p.title,
-      html`<section class="card error" role="alert">
+    return page(c, {
+      title: p.title,
+      heading: false,
+      status: p.status,
+      body: html`<section class="card error" role="alert">
         <p class="eyebrow">${p.title}</p>
         <h1>${p.detail}</h1>
         <p>${p.fix}</p>
         <p class="muted">Code ${p.code}</p>
         <p><a href="/admin">Back to the admin</a></p>
       </section>`,
-      p.status,
-    );
+    });
   };
 
   /** Said before a form is filled in, not after it's sent. */

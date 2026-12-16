@@ -57,7 +57,7 @@ export function emailSignInRoutes(app: Hono, admin: Admin): void {
   const home = options.publicUrl ? new URL(options.publicUrl) : null;
 
   const show = (c: Context, body: Html, status = 200) =>
-    page(c, "Sign in", body, status, false, false, false);
+    page(c, { title: "Sign in", heading: false, status, menu: false, body });
 
   /** For pages that only work while this is on, and forms only this site may send. */
   const route =
@@ -213,24 +213,28 @@ export function accountEmailRoutes(app: Hono, admin: Admin): void {
   const { broker, me, options, page, fail, hidden, siteName } = admin;
 
   const enterCode = (c: Context, asked: Asked, error: Html | string = "") =>
-    page(
-      c,
-      "Enter your code",
-      codeForm(
+    page(c, {
+      title: "Enter your code",
+      heading: false,
+      status: error ? 422 : 200,
+      body: codeForm(
         "/admin/account/email/check",
         asked,
         html`<p>We sent an email to ${asked.email}.</p>`,
         error,
         hidden(c),
       ),
-      error ? 422 : 200,
-    );
+    });
 
   app.post("/admin/account/email", async (c) => {
     if (!options.sendMail) return c.notFound();
     const email = textOf(formData(c), "email").trim();
     const again = (error: Html) =>
-      page(c, "Your account", emailSignInCard(admin, c, email, error), 422);
+      page(c, {
+        title: "Your account",
+        status: 422,
+        body: emailSignInCard(admin, c, email, error),
+      });
     try {
       const { handle, mail } = broker.askToAddAddress(me(), email, from(c));
       const problem = await options.sendMail({
