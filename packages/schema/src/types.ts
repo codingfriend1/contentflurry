@@ -87,7 +87,10 @@ export const builtInTypes: Record<string, TypeDef> = {
       author: f.reference("person"),
       categories: f.reference("category", { many: true }),
       tags: f.reference("tag", { many: true }),
-      publishedAt: f.datetime({ indexed: true }),
+      publishedAt: f.datetime({
+        indexed: true,
+        help: "The date readers see. Leave it empty to use the moment it goes live.",
+      }),
       featured: f.boolean(),
       searchTitle: f.text({
         ...seo,
