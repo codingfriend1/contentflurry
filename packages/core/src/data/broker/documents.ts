@@ -1,4 +1,4 @@
-import { routeParams, type TypeDef } from "@contentflurry/schema";
+import { routeParams, startingData, type TypeDef } from "@contentflurry/schema";
 import type { Principal } from "../../access/principal.ts";
 import { htmlBlocksIn } from "../../content/html-blocks.ts";
 import { ContentFlurryError, isContentFlurryError } from "../../errors/content-flurry-error.ts";
@@ -40,7 +40,7 @@ export abstract class Documents extends Rules {
     const def = this.typeDef(type);
     // Which of them it fits is checked below, once it's known what's in it.
     if (!this.may(p, "write", type)) this.require(p, "write", type, `create ${type} drafts`);
-    const clean = this.validate(type, data, "draft");
+    const clean = this.validate(type, { ...startingData(def), ...data }, "draft");
     this.checkCreate(p, type, clean);
     this.checkHtml(p, {}, clean);
     const now = this.now();

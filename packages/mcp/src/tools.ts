@@ -576,7 +576,7 @@ export function siteTools(ctx: McpContext): { instructions: string; tools: SiteT
       "theme_files",
       "Read the site's theme: without `path`, the list of its files; with `path`, that file's source. " +
         "Themes are Preact TSX using @contentflurry/theme-sdk, plus one styles.css and an optional theme.json. theme.json " +
-        "declares `options` the owner sets in the admin (boolean, choice, color, font, palette, text, number, select, multiselect, image); colors and fonts set CSS " +
+        "declares `options` the owner sets in the admin (each with a `kind`: boolean, choice, text, number, media, color, font or palette); colors and fonts set CSS " +
         "variables, and layouts read every value as ctx.options. Keep text and links at 4.5 to 1 contrast in any palette. " +
         "If the list ends with `update`, there's a newer version of this theme: `clashes` names the files where it and the " +
         "changes made here touch the same places. Read those with `version` set to `new` as well, then use theme_propose with `update`.",

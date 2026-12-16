@@ -742,17 +742,17 @@ button.quiet:hover { color:var(--danger); border-color:transparent; background:v
 .kit:has(input:checked) { border-color:var(--accent); box-shadow:0 0 0 2px var(--accent); }
 .kit:has(input:checked) .kit-name::after { content:"✓"; color:var(--accent); }
 .kit:has(input:focus-visible) { box-shadow:var(--ring); }
-/* Theme options: switches and segmented choices under the styles. */
+/* Theme options, and choices shown side by side in any form. */
 .theme-options { border:0; padding:0; margin:1.5rem 0 1.25rem; min-width:0; }
 .theme-options legend { font-weight:600; padding:0; margin-bottom:.25rem; }
 .theme-options .field { margin:.75rem 0 0; }
-.theme-options .label { display:block; font-weight:550; margin-bottom:.35rem; }
-.theme-options .segmented { display:inline-flex; flex-wrap:wrap; gap:.25rem; padding:.25rem; border-radius:999px; background:var(--soft); border:1px solid var(--line); }
-.theme-options .segmented label { position:relative; cursor:pointer; }
-.theme-options .segmented input { position:absolute; opacity:0; inset:0; margin:0; cursor:pointer; }
-.theme-options .segmented span { display:block; padding:.35rem .85rem; border-radius:999px; font-size:.9rem; color:var(--muted); transition:background .15s, color .15s; }
-.theme-options .segmented input:checked + span { background:var(--card); color:var(--text); box-shadow:var(--shadow-sm); font-weight:600; }
-.theme-options .segmented input:focus-visible + span { box-shadow:var(--ring); }
+.field > .label { display:block; font-weight:550; margin-bottom:.35rem; }
+.field .segmented { display:inline-flex; flex-wrap:wrap; gap:.25rem; padding:.25rem; border-radius:999px; background:var(--soft); border:1px solid var(--line); }
+.field .segmented label { position:relative; cursor:pointer; }
+.field .segmented input { position:absolute; opacity:0; inset:0; margin:0; cursor:pointer; }
+.field .segmented span { display:block; padding:.35rem .85rem; border-radius:999px; font-size:.9rem; color:var(--muted); transition:background .15s, color .15s; }
+.field .segmented input:checked + span { background:var(--card); color:var(--text); box-shadow:var(--shadow-sm); font-weight:600; }
+.field .segmented input:focus-visible + span { box-shadow:var(--ring); }
 .notice { border:1px solid color-mix(in srgb, var(--accent) 25%, transparent); }
 .table-wrap { overflow-x:auto; }
 .activity td { vertical-align:top; }

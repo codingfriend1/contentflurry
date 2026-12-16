@@ -17,7 +17,7 @@ import {
   themeSettingsFor,
   toProblem,
 } from "@contentflurry/core";
-import type { FieldDef, TypeDef } from "@contentflurry/schema";
+import { type FieldDef, startingData, type TypeDef } from "@contentflurry/schema";
 import type { Context, Hono } from "hono";
 import { html } from "hono/html";
 import { clockZone, localTime, when } from "../dates.ts";
@@ -369,7 +369,10 @@ export function editorRoutes(app: Hono, admin: Admin): void {
           ? settingsPicker(settings, themeSettingsFor(doc?.data, currentThemeId()))
           : type === "navigation" && name === "items"
             ? menuInput(doc?.data[name])
-            : fieldInput(name, field, doc?.data[name], visual, split);
+            : fieldInput(name, field, (doc?.data ?? startingData(def))[name], {
+                visual,
+                focus: split,
+              });
     // The Write / Details / Publish tabs are for things you write: a type with a body to fill in.
     // Settings, menus and the design form stay one plain form.
     const split = Object.values(def.fields).some((f) => f.kind === "richText");
@@ -504,7 +507,7 @@ export function editorRoutes(app: Hono, admin: Admin): void {
     const sharing = shareField(type, doc);
     const mayPublish = broker.may(me(), "publish", doc ? { id: doc.id } : type);
     const fields = Object.entries(def.fields).filter(([n]) => covers(access.read, n));
-    const value = (n: string) => doc?.data[n];
+    const value = (n: string) => (doc?.data ?? startingData(def))[n];
     const titleName = def.title ?? (def.fields.title ? "title" : def.fields.name ? "name" : null);
     const isSummary = (n: string, f: FieldDef) =>
       f.kind === "text" &&
@@ -523,7 +526,7 @@ export function editorRoutes(app: Hono, admin: Admin): void {
     );
     const field = ([n, f]: [string, FieldDef]) =>
       covers(access.edit, n)
-        ? fieldInput(n, f, value(n), visual, true)
+        ? fieldInput(n, f, value(n), { visual, focus: true })
         : fieldShown(n, f, value(n));
     const slug = typeof value("slug") === "string" ? String(value("slug")) : "";
     const path = def.route && slug ? def.route.replace(":slug", slug) : null;

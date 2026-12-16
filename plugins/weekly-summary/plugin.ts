@@ -1,9 +1,4 @@
-import {
-  definePlugin,
-  type PluginDoc,
-  type ScheduledRun,
-  setting,
-} from "@contentflurry/plugin-sdk";
+import { definePlugin, f, type PluginDoc, type ScheduledRun } from "@contentflurry/plugin-sdk";
 
 // Emails the owner once a week. It shows how to do something on a schedule.
 
@@ -12,12 +7,12 @@ const before = (at: string, days: number) => new Date(Date.parse(at) - days * da
 
 export default definePlugin({
   name: "weekly-summary",
-  version: "1.0.0",
+  version: "1.0.1",
   description:
     "Emails you every Monday morning: the posts that went live last week, and older ones worth another look.",
   permissions: ["content:read:post", "email:send"],
   settings: {
-    old: setting.boolean({
+    old: f.boolean({
       label: "Remind me of posts that turned a year old",
       help: "They may need an update, or be worth sharing again.",
       default: true,

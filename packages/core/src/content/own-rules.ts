@@ -24,7 +24,7 @@ export const conditionOps: Partial<Record<FieldDef["kind"], readonly Condition["
   text: ["is", "oneOf", "empty"],
   slug: ["is", "oneOf", "empty"],
   url: ["is", "oneOf", "empty"],
-  enum: ["is", "oneOf", "empty"],
+  choice: ["is", "oneOf", "empty"],
   reference: ["is", "oneOf", "empty"],
   boolean: ["is"],
   number: ["is", "more", "less", "between", "empty"],
@@ -429,7 +429,8 @@ function say(c: RuleCondition, type: string, { types, nameOf }: Words, as: "is" 
       return nameOf(field.to, String(v)) ?? "something that isn't live";
     if (field?.kind === "datetime") return `${String(v).slice(0, 16).replace("T", " ")} UTC`;
     // A value can come from a plugin, so it's kept too short to pass for a message of ours.
-    const text = String(v).replace(/\s+/g, " ");
+    const words = field?.kind === "choice" ? (field.choices[String(v)] ?? v) : v;
+    const text = String(words).replace(/\s+/g, " ");
     return `“${text.length > 40 ? `${text.slice(0, 40)}…` : text}”`;
   };
   const values = ([value].flat() as unknown[]).map(one);

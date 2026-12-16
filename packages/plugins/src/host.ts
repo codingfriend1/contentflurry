@@ -4,6 +4,7 @@ import { basename, dirname, join } from "node:path";
 import {
   type Broker,
   ContentFlurryError,
+  checkSettings,
   contentVerbs,
   type Doc,
   errorFields,
@@ -24,6 +25,10 @@ import {
   type QueryWhere,
   type RuleCondition,
   ruleConditionSchema,
+  type SettingField,
+  settingField,
+  settingName,
+  settingValues,
   type ThemePlace,
   weekdays,
 } from "@contentflurry/core";
@@ -60,7 +65,6 @@ import {
   Services,
   servicesSchema,
 } from "./services.ts";
-import { checkSettings, type PluginSetting, settingsSchema, settingValues } from "./settings.ts";
 import { explain, explainSyntax } from "./where.ts";
 
 const require = createRequire(import.meta.url);
@@ -110,7 +114,7 @@ export interface PluginInfo {
   /** What the owner approves: the permissions it lists, what it reacts to and how often it runs. */
   permissions: string[];
   types: Record<string, TypeDef>;
-  settings: Record<string, PluginSetting>;
+  settings: Record<string, SettingField>;
   /** What it shows on pages, by the place each piece starts in. */
   fragments: Record<string, PluginPiece>;
   routes: Record<string, string>;
@@ -175,7 +179,10 @@ const manifestSchema = z.strictObject({
     )
     .default({}),
   /** What the owner can change in the admin; handlers read it as `ctx.settings`. */
-  settings: settingsSchema.default({}),
+  settings: z
+    .record(settingName, settingField)
+    .refine((all) => Object.keys(all).length <= 30, "a plugin can have up to 30 settings")
+    .default({}),
   /** Place → handler that returns a fragment, e.g. `{ footer: "signupForm" }`, or more about it. */
   fragments: z
     .record(
@@ -345,7 +352,7 @@ export async function loadPluginFiles(
     }
   }
   if (!modules["plugin:plugin.ts"]) fail(dir, "there is no plugin.ts");
-  modules["@contentflurry/plugin-sdk"] = sdkModule();
+  Object.assign(modules, sdkModules());
 
   let raw: unknown;
   try {
@@ -412,15 +419,19 @@ export async function loadPluginFiles(
   return { dir, info: info as PluginInfo, modules, sources, ...(version ? { version } : {}) };
 }
 
-// Source in development; the desktop extension ships it already compiled to .js.
-let sdkSource: string | undefined;
-function sdkModule(): string {
-  if (sdkSource === undefined) {
-    const root = join(dirname(require.resolve("@contentflurry/plugin-sdk/package.json")), "src");
-    const file = existsSync(join(root, "index.ts")) ? "index.ts" : "index.js";
-    sdkSource = compileModule(readFileSync(join(root, file), "utf8"), file);
-  }
-  return sdkSource;
+// What a plugin imports. Source in development; the desktop extension ships it already compiled to .js.
+let sdk: Record<string, string> | undefined;
+function sdkModules(): Record<string, string> {
+  const read = (pkg: string, name: string) => {
+    const root = join(dirname(require.resolve(`${pkg}/package.json`)), "src");
+    const file = existsSync(join(root, `${name}.ts`)) ? `${name}.ts` : `${name}.js`;
+    return compileModule(readFileSync(join(root, file), "utf8"), file);
+  };
+  sdk ??= {
+    "@contentflurry/plugin-sdk": read("@contentflurry/plugin-sdk", "index"),
+    "@contentflurry/schema/f": read("@contentflurry/schema", "f"),
+  };
+  return sdk;
 }
 
 const noHost = () => {

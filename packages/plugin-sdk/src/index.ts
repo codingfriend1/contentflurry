@@ -1,8 +1,9 @@
-// The plugin SDK runs inside the plugin sandbox (QuickJS in WebAssembly), so it imports nothing at
-// runtime: field builders here make the same plain objects as @contentflurry/schema.
-import type { FieldDef, TypeDef } from "@contentflurry/schema";
+// The plugin SDK runs inside the plugin sandbox (QuickJS in WebAssembly), where the only thing it can
+// import is `f`.
+import type { Field, Holds, TypeDef } from "@contentflurry/schema";
 
-export type { FieldDef, TypeDef };
+export type { Field, FieldDef, TypeDef } from "@contentflurry/schema";
+export { f } from "@contentflurry/schema/f";
 
 /** Published (or, with permission, draft) content as a plugin sees it. */
 export interface PluginDoc {
@@ -123,50 +124,6 @@ export type Handler<S = Record<string, SettingValue>> = (
 
 export type SettingValue = string | number | boolean | string[];
 
-interface SettingText {
-  /** What the owner sees beside it. */
-  label: string;
-  /** A short explanation under it. */
-  help?: string;
-}
-
-/** A setting, made with `setting.text(...)` and the others. */
-export interface Setting<V extends SettingValue = SettingValue> extends SettingText {
-  type: "text" | "number" | "boolean" | "choice" | "multiselect";
-  default: V;
-}
-
-/**
- * Settings the owner changes in the admin. Each needs a default, so a plugin works before anyone
- * has changed anything.
- */
-export const setting = {
-  text: (
-    o: SettingText & {
-      default?: string;
-      /** Default 200, at most 2000. */
-      maxLength?: number;
-      multiline?: boolean;
-      placeholder?: string;
-      /** The owner can't leave it empty. */
-      required?: boolean;
-    },
-  ): Setting<string> => ({ type: "text", default: "", ...o }),
-  number: (
-    o: SettingText & { default: number; min?: number; max?: number; step?: number },
-  ): Setting<number> => ({ type: "number", ...o }),
-  /** A switch. */
-  boolean: (o: SettingText & { default: boolean }): Setting<boolean> => ({ type: "boolean", ...o }),
-  /** One of a few: `choices` is each value with the words the owner sees. */
-  choice: <C extends string>(
-    o: SettingText & { choices: Record<C, string>; default: NoInfer<C> },
-  ): Setting<C> => ({ type: "choice", ...o }),
-  /** Any number of them. */
-  choices: <C extends string>(
-    o: SettingText & { choices: Record<C, string>; default?: NoInfer<C>[] },
-  ): Setting<C[]> => ({ type: "multiselect", default: [], ...o }),
-};
-
 /** More about a piece a plugin shows, when its handler's name isn't enough. */
 export interface PluginPiece {
   /** The handler that draws it. */
@@ -186,8 +143,9 @@ export interface PluginPiece {
   fresh?: number;
 }
 
-type Settings = Record<string, Setting>;
-export type SettingValues<S extends Settings> = { [K in keyof S]: S[K]["default"] };
+/** What the owner can change, each with a `label`: `f.text`, `number`, `int`, `boolean`, `choice` or `media`. */
+type Settings = Record<string, Field<SettingValue>>;
+export type SettingValues<S extends Settings> = { [K in keyof S]: Holds<S[K]> };
 
 export interface PluginManifest<S extends Settings = Settings> {
   /** Lowercase letters, digits and dashes, e.g. `newsletter`. */
@@ -381,47 +339,6 @@ export function definePlugin<S extends Settings = Record<never, never>>(
 ): PluginManifest<S> {
   return manifest;
 }
-
-type Common = Omit<Extract<FieldDef, { kind: "text" }>, "kind" | "multiline" | "maxLength">;
-
-export const f = {
-  text: (o: Omit<Extract<FieldDef, { kind: "text" }>, "kind"> = {}): FieldDef => ({
-    kind: "text",
-    ...o,
-  }),
-  email: (o: Common = {}): FieldDef => ({ kind: "text", maxLength: 254, ...o }),
-  boolean: (o: Common = {}): FieldDef => ({ kind: "boolean", ...o }),
-  datetime: (o: Common = {}): FieldDef => ({ kind: "datetime", ...o }),
-  int: (o: Omit<Extract<FieldDef, { kind: "number" }>, "kind"> = {}): FieldDef => ({
-    kind: "number",
-    int: true,
-    ...o,
-  }),
-  number: (o: Omit<Extract<FieldDef, { kind: "number" }>, "kind"> = {}): FieldDef => ({
-    kind: "number",
-    ...o,
-  }),
-  /** Formatted text, written in the visual editor. */
-  richText: (o: Common = {}): FieldDef => ({ kind: "richText", ...o }),
-  /** The last part of the address. A type with a `route` needs one that's `unique` and `required`. */
-  slug: (o: Omit<Extract<FieldDef, { kind: "slug" }>, "kind"> = {}): FieldDef => ({
-    kind: "slug",
-    indexed: true,
-    ...o,
-  }),
-  /** An image of the site. */
-  media: (o: Omit<Extract<FieldDef, { kind: "media" }>, "kind"> = {}): FieldDef => ({
-    kind: "media",
-    ...o,
-  }),
-  /** Another item, by its type. */
-  reference: (
-    to: string,
-    o: Omit<Extract<FieldDef, { kind: "reference" }>, "kind" | "to"> = {},
-  ): FieldDef => ({ kind: "reference", to, ...o }),
-  enum: (values: readonly string[], o: Common = {}): FieldDef => ({ kind: "enum", values, ...o }),
-  json: (o: Common = {}): FieldDef => ({ kind: "json", ...o }),
-};
 
 export const type = {
   collection: (def: Omit<TypeDef, "kind">): TypeDef => ({ kind: "collection", ...def }),

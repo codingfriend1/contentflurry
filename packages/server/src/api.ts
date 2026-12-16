@@ -243,7 +243,7 @@ export function siteApi(options: {
             kind: f.kind,
             ...(f.kind === "richText" ? { format: "markdown" } : {}),
             ...(f.kind === "reference" ? { to: f.to } : {}),
-            ...(f.kind === "enum" ? { values: f.values } : {}),
+            ...(f.kind === "choice" ? { choices: f.choices, many: Boolean(f.many) } : {}),
             required: Boolean(f.required),
             filter: Boolean(f.indexed || f.unique || f.kind === "reference"),
           })),

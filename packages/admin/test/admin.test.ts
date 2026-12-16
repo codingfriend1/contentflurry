@@ -385,12 +385,12 @@ describe("admin", () => {
     expect(page).toContain('name="opt_colors" value="classic" checked');
     expect(page).toMatch(/<span class="kit-name">Night<\/span>/);
     expect(page).toContain('name="opt_header" value="split" checked');
-    expect(page).toContain('name="opt_showTopics" value="1" checked');
+    expect(page).toContain('name="opt_showTopics" value="true" checked');
 
     await post("/admin/save/design", {
       opt_colors: "night",
       opt_header: "centered",
-      opt_showTopics: "0",
+      opt_showTopics: "",
       opt_bogus: "1",
     });
     const saved = broker.query(ownerPrincipal, "design", { drafts: true, limit: 1 })[0];
@@ -887,11 +887,11 @@ describe("admin", () => {
     const page = (await get("/admin/new/design")).text;
     expect(page).toContain('name="opt_latestTitle" value="Latest articles"');
     expect(page).toMatch(
-      /type="number" name="opt_latestCount" value="9" min="3" max="24" step="3"/,
+      /type="number" id="f-opt_latestCount" name="opt_latestCount" value="9" min="3" max="24" step="3"/,
     );
-    expect(page).toContain('<select id="opt_topicsOrder" name="opt_topicsOrder">');
+    expect(page).toContain('type="radio" name="opt_topicsOrder" value="count" checked');
     expect(page).toContain('name="opt_footerShows" value="menu" checked');
-    expect(page).toContain('<textarea id="opt_footerNote" name="opt_footerNote"');
+    expect(page).toContain('<textarea id="f-opt_footerNote" name="opt_footerNote"');
     expect(page).toContain("<legend>Image for a lead story without one</legend>");
 
     await post("/admin/save/design", {

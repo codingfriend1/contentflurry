@@ -37,7 +37,7 @@ const paragraphs = (text: string) => ({
 
 /** The value as the field wants it now, when that loses nothing. Otherwise as it was. */
 function converted(field: FieldDef, value: unknown): unknown {
-  if (field.kind === "reference" || field.kind === "media") {
+  if (field.kind === "reference" || field.kind === "media" || field.kind === "choice") {
     if (field.many && typeof value === "string") return [value];
     if (!field.many && Array.isArray(value) && value.length < 2) return value[0] ?? null;
   }

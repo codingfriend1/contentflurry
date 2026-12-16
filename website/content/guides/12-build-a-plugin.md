@@ -166,18 +166,18 @@ The place you name also tells the pieces of your plugin apart. If a new version 
 
 ## Let the owner change things
 
-Give each setting a label and a default. ContentFlurry draws the form under **Plugins**, checks what's typed and hands your plugin the result as `ctx.settings`:
+Describe each setting with a [field](/guides/content-types#field-kinds), the same way as in a content type, with a `label`. ContentFlurry draws the form under **Plugins**, checks what's typed and hands your plugin the result as `ctx.settings`:
 
 ```ts
-import { definePlugin, el, setting } from "@contentflurry/plugin-sdk";
+import { definePlugin, el, f } from "@contentflurry/plugin-sdk";
 
 export default definePlugin({
   name: "hello",
   version: "1.0.0",
   description: "Says hello at the bottom of every page.",
   settings: {
-    greeting: setting.text({ label: "Greeting", default: "Hello!", required: true }),
-    big: setting.boolean({ label: "Show it large", default: false }),
+    greeting: f.text({ label: "Greeting", default: "Hello!", required: true }),
+    big: f.boolean({ label: "Show it large", default: false }),
   },
   fragments: { footer: "show" },
   handlers: {
@@ -188,13 +188,13 @@ export default definePlugin({
 
 | Setting | What the owner gets |
 |---|---|
-| `setting.text` | A line of text. `multiline` makes the box larger, `maxLength` limits it, and `required` means it can't be empty |
-| `setting.number` | A number, with `min`, `max` and `step` |
-| `setting.boolean` | A switch |
-| `setting.choice` | One of a few `choices`, such as `{ left: "Left", right: "Right" }` |
-| `setting.choices` | Any number of them |
+| `f.text` | A line of text. `multiline` makes the box larger, `maxLength` limits it, and `required` means it can't be empty |
+| `f.number`, `f.int` | A number, with `min`, `max` and `step` |
+| `f.boolean` | A switch |
+| `f.choice` | One of a few, such as `f.choice({ left: "Left", right: "Right" }, { label: "Side" })`, or any number with `many: true` |
+| `f.media` | An image from the library. You get its id |
 
-Only what the owner changed is stored. If a new version of your plugin has a better default, everyone who kept the old one gets it. Don't use a setting for a password or key: everyone who manages the site can read it.
+A setting always has a value: what the owner chose or your `default`. Without one, text is empty, a switch is off, a number is the smallest allowed and a choice is the first. Only what the owner changed is stored. If a new version of your plugin has a better default, everyone who kept the old one gets it. Don't use a setting for a password or key: everyone who manages the site can read it.
 
 ## Check before publishing
 

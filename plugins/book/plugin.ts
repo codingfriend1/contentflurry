@@ -5,7 +5,6 @@ import {
   f,
   type PluginContext,
   type PluginDoc,
-  setting,
   type,
 } from "@contentflurry/plugin-sdk";
 
@@ -36,7 +35,7 @@ const link = ({ url, data }: PluginDoc, attrs: Record<string, string> = {}) =>
 
 export default definePlugin({
   name: "book",
-  version: "1.0.0",
+  version: "1.0.1",
   description: "Adds books: chapters in order, a contents list, and links from one to the next.",
   types: {
     book: type.collection({
@@ -71,12 +70,12 @@ export default definePlugin({
     }),
   },
   settings: {
-    contents: setting.text({
+    contents: f.text({
       label: "Heading above the chapters",
       default: "Contents",
       required: true,
     }),
-    books: setting.text({
+    books: f.text({
       label: "Heading above the list of books",
       help: "The list shows where you add Book to the text of a page.",
     }),

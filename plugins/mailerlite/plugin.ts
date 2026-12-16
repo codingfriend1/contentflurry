@@ -1,4 +1,4 @@
-import { definePlugin, type PluginEvent, setting } from "@contentflurry/plugin-sdk";
+import { definePlugin, f, type PluginEvent } from "@contentflurry/plugin-sdk";
 
 // Adds people who sign up with the newsletter plugin to the owner's MailerLite list. It has no form
 // and reads nothing on the site: the newsletter plugin tells it about each new address.
@@ -7,7 +7,7 @@ import { definePlugin, type PluginEvent, setting } from "@contentflurry/plugin-s
 
 export default definePlugin({
   name: "mailerlite",
-  version: "1.0.0",
+  version: "1.0.1",
   description: "Adds people who sign up for your newsletter to your MailerLite account.",
   services: {
     mailerlite: {
@@ -21,7 +21,7 @@ export default definePlugin({
     },
   },
   settings: {
-    group: setting.text({
+    group: f.text({
       label: "Group ID",
       help: "To put new people in a MailerLite group. The IDs are on the same page in MailerLite as your API token, under Groups. Leave it empty for no group.",
       maxLength: 30,

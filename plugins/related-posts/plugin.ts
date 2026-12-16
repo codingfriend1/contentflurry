@@ -2,8 +2,8 @@ import {
   definePlugin,
   el,
   type FragmentRequest,
+  f,
   type PluginDoc,
-  setting,
 } from "@contentflurry/plugin-sdk";
 
 // Shows posts about the same things under a post. It's an example of a plugin that adds something to
@@ -15,14 +15,14 @@ const topics = ({ data }: PluginDoc): string[] =>
 
 export default definePlugin({
   name: "related-posts",
-  version: "1.2.0",
+  version: "1.2.1",
   description: "Shows a few posts about the same things under each post.",
   permissions: ["content:read:post"],
   settings: {
-    heading: setting.text({ label: "Heading", default: "You might also like", required: true }),
-    count: setting.number({ label: "How many posts", default: 3, min: 1, max: 6 }),
-    pictures: setting.boolean({ label: "Show their cover pictures", default: true }),
-    summaries: setting.boolean({ label: "Show their summaries", default: true }),
+    heading: f.text({ label: "Heading", default: "You might also like", required: true }),
+    count: f.number({ label: "How many posts", default: 3, min: 1, max: 6 }),
+    pictures: f.boolean({ label: "Show their cover pictures", default: true }),
+    summaries: f.boolean({ label: "Show their summaries", default: true }),
   },
   // It needs a post to compare with, and takes the place of the theme's own list, if it has one.
   fragments: {

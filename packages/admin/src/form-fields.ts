@@ -52,6 +52,14 @@ export function formFields(admin: Session & Areas & Frame & SiteWords & RoleWord
     }));
   };
 
+  const segmented = (name: string, title: string, choices: [string, string][], value: unknown) =>
+    html`<div class="segmented" role="radiogroup" aria-label="${title}">
+      ${choices.map(
+        ([id, words]) =>
+          html`<label><input type="radio" name="${name}" value="${id}" ${value === id ? "checked" : ""} /><span>${words}</span></label>`,
+      )}
+    </div>`;
+
   // The theme's own colors, which apply wherever a design setting is left empty.
   // A control for each setting the theme declares in theme.json: palettes as cards drawn in their
   // own colors, single colors as pickers (with a readability check when the theme names a pair),
@@ -61,15 +69,8 @@ export function formFields(admin: Session & Areas & Frame & SiteWords & RoleWord
       return html`<p class="notice">This theme doesn't offer any settings. Ask Claude to add some, or try another theme on the Theme page.</p>`;
     const values = resolveThemeOptions(declared, saved);
     const help = (o: ThemeOption) => (o.help ? html`<small class="muted">${o.help}</small>` : "");
-    const segmented = (key: string, label: string, choices: [string, string][]) =>
-      html`<div class="segmented" role="radiogroup" aria-label="${label}">
-        ${choices.map(
-          ([id, name]) =>
-            html`<label><input type="radio" name="opt_${key}" value="${id}" ${values[key] === id ? "checked" : ""} /><span>${name}</span></label>`,
-        )}
-      </div>`;
     const control = ([key, o]: [string, ThemeOption]): Html => {
-      switch (o.type) {
+      switch (o.kind) {
         case "palette":
           return html`<fieldset class="kits">
             <legend>${o.label}</legend>${help(o)}
@@ -98,7 +99,7 @@ export function formFields(admin: Session & Areas & Frame & SiteWords & RoleWord
         case "color": {
           const other = o.contrastWith ? declared[o.contrastWith] : undefined;
           const ratio =
-            other?.type === "color"
+            other?.kind === "color"
               ? contrastRatio(String(values[key]), String(values[o.contrastWith as string]))
               : null;
           return html`<div class="field color-setting">
@@ -114,47 +115,13 @@ export function formFields(admin: Session & Areas & Frame & SiteWords & RoleWord
         }
         case "font":
           return html`<div class="field"><span class="label">${o.label}</span>${segmented(
-            key,
+            `opt_${key}`,
             o.label,
             Object.keys(o.choices).map((n) => [n, n]),
-          )}${help(o)}</div>`;
-        case "choice":
-          return html`<div class="field"><span class="label">${o.label}</span>${segmented(key, o.label, Object.entries(o.choices))}${help(o)}</div>`;
-        case "text":
-          return html`<div class="field"><label for="opt_${key}">${o.label}</label>${
-            o.multiline
-              ? html`<textarea id="opt_${key}" name="opt_${key}" rows="3" maxlength="${o.maxLength}" placeholder="${o.placeholder ?? ""}">${String(values[key])}</textarea>`
-              : html`<input id="opt_${key}" type="text" name="opt_${key}" value="${String(values[key])}" maxlength="${o.maxLength}" placeholder="${o.placeholder ?? ""}" />`
-          }${help(o)}</div>`;
-        case "number":
-          return html`<div class="field"><label for="opt_${key}">${o.label}</label><input id="opt_${key}" class="number" type="number" name="opt_${key}" value="${String(values[key])}" ${o.min !== undefined ? html`min="${o.min}"` : ""} ${o.max !== undefined ? html`max="${o.max}"` : ""} step="${o.step ?? "any"}" />${help(o)}</div>`;
-        case "select":
-          return html`<div class="field"><label for="opt_${key}">${o.label}</label><select id="opt_${key}" name="opt_${key}">${Object.entries(
-            o.choices,
-          ).map(
-            ([id, name]) =>
-              html`<option value="${id}" ${values[key] === id ? "selected" : ""}>${name}</option>`,
-          )}</select>${help(o)}</div>`;
-        case "multiselect": {
-          const picked = new Set(values[key] as string[]);
-          return html`<fieldset class="field checks"><legend>${o.label}</legend>${help(o)}<input type="hidden" name="opt_${key}" value="" />${Object.entries(
-            o.choices,
-          ).map(
-            ([id, name]) =>
-              html`<label class="check"><input type="checkbox" name="opt_${key}" value="${id}" ${picked.has(id) ? "checked" : ""} /> ${name}</label>`,
-          )}</fieldset>`;
-        }
-        case "image":
-          return mediaInput(
-            `opt-${key}`,
-            `opt_${key}`,
-            { kind: "media", label: o.label, accept: ["image/*"] } as FieldDef & { kind: "media" },
             values[key],
-            help(o),
-          );
-        case "boolean":
-          return html`<div class="field"><input type="hidden" name="opt_${key}" value="0" />
-            <label class="toggle"><input type="checkbox" name="opt_${key}" value="1" ${values[key] ? "checked" : ""} /> ${o.label}</label>${help(o)}</div>`;
+          )}${help(o)}</div>`;
+        default:
+          return fieldInput(`opt_${key}`, o, values[key], { setting: true });
       }
     };
     return html`<div class="theme-options">${Object.entries(declared).map(control)}</div>`;
@@ -297,13 +264,15 @@ export function formFields(admin: Session & Areas & Frame & SiteWords & RoleWord
     name: string,
     field: FieldDef,
     value: unknown,
-    visual = false,
-    focus = false,
+    { visual = false, focus = false, setting = false } = {},
   ): Html {
     const id = `f-${name}`;
     const req = field.required ? "required" : "";
     const lbl = html`<label for="${id}">${field.label ?? label(name)}${field.required ? " *" : ""}</label>`;
+    const title = field.label ?? label(name);
     const help = field.help ? html`<p class="muted">${field.help}</p>` : "";
+    // A setting always has a value, and so does a field that has to be filled in once it is.
+    const settled = setting || Boolean(field.required && value);
     switch (field.kind) {
       case "richText":
         // With the visual editor, the box carries the document as JSON for the script to load;
@@ -325,9 +294,30 @@ export function formFields(admin: Session & Areas & Frame & SiteWords & RoleWord
               : html`<a href="?">Use the visual editor</a> (save first: unsaved changes are lost)`
           }</p>${help}</div>`;
       case "boolean":
-        return html`<div class="field"><label class="check"><input type="checkbox" id="${id}" name="${name}" value="true" ${value ? "checked" : ""} /> ${field.label ?? label(name)}</label>${help}</div>`;
-      case "enum":
-        return html`<div class="field">${lbl}<select id="${id}" name="${name}"><option value=""></option>${field.values.map((v) => html`<option ${v === value ? "selected" : ""}>${v}</option>`)}</select>${help}</div>`;
+        // The empty one is sent too, so leaving it off still says "no".
+        return html`<div class="field"><input type="hidden" name="${name}" value="" /><label class="toggle"><input type="checkbox" id="${id}" name="${name}" value="true" ${value ? "checked" : ""} /> ${title}</label>${help}</div>`;
+      case "choice": {
+        const choices = Object.entries(field.choices);
+        if (field.many) {
+          const picked: unknown[] = Array.isArray(value) ? value : [];
+          return html`<fieldset class="field checks"><legend>${title}</legend>${help}<input type="hidden" name="${name}" value="" />${choices.map(
+            ([id, words]) =>
+              html`<label class="check"><input type="checkbox" name="${name}" value="${id}" ${picked.includes(id) ? "checked" : ""} /> ${words}</label>`,
+          )}</fieldset>`;
+        }
+        // A few are shown side by side, when one of them is always chosen.
+        if (
+          typeof value === "string" &&
+          choices.length <= 4 &&
+          Object.hasOwn(field.choices, value) &&
+          settled
+        )
+          return html`<div class="field"><span class="label">${title}</span>${segmented(name, title, choices, value)}${help}</div>`;
+        return html`<div class="field">${lbl}<select id="${id}" name="${name}">${settled ? "" : html`<option value=""></option>`}${choices.map(
+          ([id, words]) =>
+            html`<option value="${id}" ${id === value ? "selected" : ""}>${words}</option>`,
+        )}</select>${help}</div>`;
+      }
       case "reference": {
         const picked: unknown[] = Array.isArray(value) ? value : value ? [value] : [];
         const chosen = new Set(picked);
@@ -366,18 +356,22 @@ export function formFields(admin: Session & Areas & Frame & SiteWords & RoleWord
       case "datetime":
         return html`<div class="field">${lbl}<input type="datetime-local" id="${id}" name="${name}" value="${typeof value === "string" ? toZoned(value, siteZone.getStore() ?? "UTC") : ""}" /><input type="hidden" name="${name}__was" value="${typeof value === "string" ? value : ""}" />${help}</div>`;
       case "number":
-        return html`<div class="field">${lbl}<input type="number" id="${id}" name="${name}" value="${value ?? ""}" ${req} />${help}</div>`;
+        return html`<div class="field">${lbl}<input type="number" id="${id}" name="${name}" value="${value ?? ""}" ${field.min === undefined ? "" : html`min="${field.min}"`} ${field.max === undefined ? "" : html`max="${field.max}"`} step="${field.step ?? (field.int ? 1 : "any")}" ${req} />${help}</div>`;
       case "media":
         if (!field.many) return mediaInput(id, name, field, value, help);
         return html`<div class="field">${lbl}<textarea id="${id}" name="${name}" rows="4" class="mono">${value === undefined || value === null ? "" : JSON.stringify(value, null, 2)}</textarea>${help}</div>`;
       case "json":
         return html`<div class="field">${lbl}<textarea id="${id}" name="${name}" rows="4" class="mono">${value === undefined || value === null ? "" : JSON.stringify(value, null, 2)}</textarea>${help}</div>`;
-      default:
+      default: {
         if (field.kind === "text" && field.format === "timeZone")
           return html`<div class="field">${lbl}${zonePicker(id, name, value)}${help}</div>`;
-        return field.kind === "text" && field.multiline
-          ? html`<div class="field">${lbl}<textarea id="${id}" name="${name}" rows="3" ${req}>${String(value ?? "")}</textarea>${help}</div>`
-          : html`<div class="field">${lbl}<input id="${id}" name="${name}" value="${String(value ?? "")}" ${req} />${help}</div>`;
+        if (field.kind !== "text")
+          return html`<div class="field">${lbl}<input id="${id}" name="${name}" value="${String(value ?? "")}" ${req} />${help}</div>`;
+        const box = html`${field.maxLength ? html`maxlength="${field.maxLength}"` : ""} placeholder="${field.placeholder ?? ""}" ${req}`;
+        return field.multiline
+          ? html`<div class="field">${lbl}<textarea id="${id}" name="${name}" rows="3" ${box}>${String(value ?? "")}</textarea>${help}</div>`
+          : html`<div class="field">${lbl}<input id="${id}" name="${name}" value="${String(value ?? "")}" ${box} />${help}</div>`;
+      }
     }
   }
 

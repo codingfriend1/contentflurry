@@ -95,24 +95,27 @@ When Claude has changed your theme and you later change the files in your theme 
 }
 ```
 
-These are the kinds of settings:
+Describe what the owner can change under `options`. Each has a `kind` and a `label`, and may have a `help` text and a `default`. Layouts read the choice as `ctx.options`.
 
-- `boolean`: a switch, such as "Show reading time".
-- `choice`: a few named layouts, such as a centered header.
-- `color`: one color that sets a CSS variable. Add `contrastWith` (another color setting) to show a readability check.
-- `font`: one of a few font stacks for a CSS variable.
-- `palette`: a whole set of CSS variables picked as one, such as three tested color sets.
-- `text`: a line of text, or a few paragraphs with `"multiline": true`, up to `maxLength` characters.
-- `number`: a number between `min` and `max`, in steps of `step`.
-- `select`: one of many named values, as a dropdown. `multiselect`: any number of them, as checkboxes.
-- `image`: an image from the media library. Layouts get its id; call `ctx.media(id)` for its address and alt text.
+| Kind | What the owner gets |
+|---|---|
+| `text` | A line of text, or a few with `"multiline": true`, up to `maxLength` characters |
+| `number` | A number between `min` and `max`, in steps of `step` |
+| `boolean` | A switch |
+| `choice` | One of a few named `choices`, or any number with `"many": true` |
+| `media` | An image from the library. Layouts get its id; `ctx.media(id)` gives its address and alt text |
+| `color` | A color for a CSS variable. Add `contrastWith` (another color setting) to show a readability check |
+| `font` | One of a few font stacks for a CSS variable |
+| `palette` | A whole set of CSS variables picked as one, such as three tested color sets |
+
+The first five are the same [fields](/guides/content-types#field-kinds) that content types and plugins use.
 
 ```json
 {
   "options": {
-    "accent": { "type": "color", "label": "Links", "cssVar": "--cf-color-accent", "default": "#1f5fbf", "contrastWith": "background" },
-    "header": { "type": "choice", "label": "Header", "choices": { "split": "Name left, menu right", "centered": "Centered" }, "default": "split" },
-    "showReadingTime": { "type": "boolean", "label": "Show reading time", "default": true }
+    "accent": { "kind": "color", "label": "Links", "cssVar": "--cf-color-accent", "default": "#1f5fbf", "contrastWith": "background" },
+    "header": { "kind": "choice", "label": "Header", "choices": { "split": "Name left, menu right", "centered": "Centered" } },
+    "showReadingTime": { "kind": "boolean", "label": "Show reading time", "default": true }
   }
 }
 ```

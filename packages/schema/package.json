@@ -5,7 +5,9 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./f": "./src/f.ts",
+    "./package.json": "./package.json"
   },
   "dependencies": {
     "zod": "4.6.7"

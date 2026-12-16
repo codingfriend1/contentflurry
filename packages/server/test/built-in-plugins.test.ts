@@ -767,7 +767,7 @@ describe("the contact form", () => {
     const wrong = await s.press(path, path, { ...words, opt_button: " " });
     expect(wrong.status).toBe(400);
     const again = await wrong.text();
-    expect(again).toContain("Write something for “Button”.");
+    expect(again).toContain("“Button” can&#39;t be empty.");
     expect(again).toContain("We only write in spring.");
     expect(await s.publicPage("/")).toContain("Get new articles by email");
 

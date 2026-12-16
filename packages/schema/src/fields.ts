@@ -1,56 +1,5 @@
 import { z } from "zod";
-
-interface Common {
-  required?: boolean;
-  indexed?: boolean;
-  unique?: boolean;
-  localized?: boolean;
-  label?: string;
-  help?: string;
-  /** A heading the admin shows this field under, with others of the same group. */
-  group?: string;
-  /** What this field was called before, so what's already saved moves along to the new name. */
-  renamedFrom?: string;
-}
-
-export type FieldDef =
-  | ({ kind: "text"; multiline?: boolean; maxLength?: number; format?: "timeZone" } & Common)
-  | ({ kind: "richText" } & Common)
-  | ({ kind: "slug"; from?: string } & Common)
-  | ({ kind: "number"; min?: number; max?: number; int?: boolean } & Common)
-  | ({ kind: "boolean" } & Common)
-  | ({ kind: "datetime" } & Common)
-  | ({ kind: "enum"; values: readonly string[] } & Common)
-  | ({ kind: "url" } & Common)
-  | ({ kind: "media"; many?: boolean; accept?: readonly string[] } & Common)
-  | ({ kind: "reference"; to: string; many?: boolean; onDelete?: "restrict" | "nullify" } & Common)
-  | ({ kind: "json" } & Common);
-
-type Opts<K extends FieldDef["kind"]> = Omit<Extract<FieldDef, { kind: K }>, "kind">;
-
-export const f = {
-  text: (o: Opts<"text"> = {}): FieldDef => ({ kind: "text", ...o }),
-  richText: (o: Opts<"richText"> = {}): FieldDef => ({ kind: "richText", ...o }),
-  // Slugs are always indexed: routes and bySlug lookups depend on them.
-  slug: (o: Opts<"slug"> = {}): FieldDef => ({ kind: "slug", indexed: true, ...o }),
-  number: (o: Opts<"number"> = {}): FieldDef => ({ kind: "number", ...o }),
-  int: (o: Opts<"number"> = {}): FieldDef => ({ kind: "number", int: true, ...o }),
-  boolean: (o: Opts<"boolean"> = {}): FieldDef => ({ kind: "boolean", ...o }),
-  datetime: (o: Opts<"datetime"> = {}): FieldDef => ({ kind: "datetime", ...o }),
-  enum: (values: readonly string[], o: Omit<Opts<"enum">, "values"> = {}): FieldDef => ({
-    kind: "enum",
-    values,
-    ...o,
-  }),
-  url: (o: Opts<"url"> = {}): FieldDef => ({ kind: "url", ...o }),
-  media: (o: Opts<"media"> = {}): FieldDef => ({ kind: "media", ...o }),
-  reference: (to: string, o: Omit<Opts<"reference">, "to"> = {}): FieldDef => ({
-    kind: "reference",
-    to,
-    ...o,
-  }),
-  json: (o: Opts<"json"> = {}): FieldDef => ({ kind: "json", ...o }),
-};
+import type { FieldDef } from "./f.ts";
 
 const id = z.uuid();
 // ProseMirror JSON: a typed node tree. Node-level validation lands with the editor (step 4).
@@ -112,9 +61,11 @@ export function fieldToZod(def: FieldDef): z.ZodType {
     case "datetime":
       s = z.iso.datetime({ offset: true });
       break;
-    case "enum":
-      s = z.enum(def.values as [string, ...string[]]);
+    case "choice": {
+      const one = z.enum(Object.keys(def.choices) as [string, ...string[]]);
+      s = def.many ? z.array(one) : one;
       break;
+    }
     case "url":
       s = safeUrl;
       break;

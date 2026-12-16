@@ -1,0 +1,112 @@
+/*
+ * Every way to describe something a person fills in: a field of content, a setting of a plugin, or a
+ * setting of a theme. Plugins load this file inside their sandbox, so it imports nothing.
+ */
+
+interface Common {
+  label?: string;
+  help?: string;
+  required?: boolean;
+  /** Content can be filtered and sorted by it. */
+  indexed?: boolean;
+  unique?: boolean;
+  localized?: boolean;
+  /** A heading the admin shows this field under, with others of the same group. */
+  group?: string;
+  /** What this field was called before, so what's already saved moves along to the new name. */
+  renamedFrom?: string;
+}
+
+export type FieldDef =
+  | ({
+      kind: "text";
+      multiline?: boolean;
+      maxLength?: number;
+      format?: "timeZone";
+      /** An example, shown while it's empty. */
+      placeholder?: string;
+      default?: string;
+    } & Common)
+  | ({ kind: "richText" } & Common)
+  | ({ kind: "slug"; from?: string } & Common)
+  | ({
+      kind: "number";
+      min?: number;
+      max?: number;
+      step?: number;
+      int?: boolean;
+      default?: number;
+    } & Common)
+  | ({ kind: "boolean"; default?: boolean } & Common)
+  | ({ kind: "datetime" } & Common)
+  | ({
+      kind: "choice";
+      /** Each value, with the words people see. */
+      choices: Readonly<Record<string, string>>;
+      many?: boolean;
+      default?: string | readonly string[];
+    } & Common)
+  | ({ kind: "url" } & Common)
+  | ({ kind: "media"; many?: boolean; accept?: readonly string[] } & Common)
+  | ({ kind: "reference"; to: string; many?: boolean; onDelete?: "restrict" | "nullify" } & Common)
+  | ({ kind: "json" } & Common);
+
+declare const holds: unique symbol;
+/** A field that remembers what it holds, so code that reads it is checked. */
+export type Field<T> = FieldDef & { readonly [holds]?: T };
+/** What a field holds: `Holds<typeof count>` is `number`. */
+export type Holds<F> = F extends { readonly [holds]?: infer T } ? Exclude<T, undefined> : unknown;
+
+type Options<K extends FieldDef["kind"], Given extends string = never> = Omit<
+  Extract<FieldDef, { kind: K }>,
+  "kind" | Given
+>;
+/** An id, or a list of them with `many`. */
+type One<O> = O extends { many: true } ? string[] : string;
+type Choices<C extends string> = Readonly<Record<C, string>> | readonly C[];
+
+function choice<const C extends string>(
+  choices: Choices<C>,
+  o: Options<"choice", "choices" | "many" | "default"> & {
+    many: true;
+    default?: readonly NoInfer<C>[];
+  },
+): Field<C[]>;
+function choice<const C extends string>(
+  choices: Choices<C>,
+  o?: Options<"choice", "choices" | "many" | "default"> & { many?: false; default?: NoInfer<C> },
+): Field<C>;
+function choice(
+  choices: Choices<string>,
+  o: Options<"choice", "choices"> = {},
+): Field<string | string[]> {
+  const named = Array.isArray(choices) ? Object.fromEntries(choices.map((c) => [c, c])) : choices;
+  return { kind: "choice", choices: named as Record<string, string>, ...o };
+}
+
+export const f = {
+  /** Plain text: one line, or more with `multiline`. */
+  text: (o: Options<"text"> = {}): Field<string> => ({ kind: "text", ...o }),
+  email: (o: Options<"text"> = {}): Field<string> => ({ kind: "text", maxLength: 254, ...o }),
+  /** Formatted text, written in the visual editor. */
+  richText: (o: Options<"richText"> = {}): Field<object> => ({ kind: "richText", ...o }),
+  /** The last part of the address. A type with a `route` needs one that's `unique` and `required`. */
+  slug: (o: Options<"slug"> = {}): Field<string> => ({ kind: "slug", indexed: true, ...o }),
+  number: (o: Options<"number"> = {}): Field<number> => ({ kind: "number", ...o }),
+  /** A whole number. */
+  int: (o: Options<"number"> = {}): Field<number> => ({ kind: "number", int: true, ...o }),
+  boolean: (o: Options<"boolean"> = {}): Field<boolean> => ({ kind: "boolean", ...o }),
+  datetime: (o: Options<"datetime"> = {}): Field<string> => ({ kind: "datetime", ...o }),
+  /** One of a few, or with `many` any number of them: `f.choice({ left: "Left", right: "Right" })`. */
+  choice,
+  url: (o: Options<"url"> = {}): Field<string> => ({ kind: "url", ...o }),
+  /** An image of the site. */
+  media: <const O extends Options<"media">>(o?: O): Field<One<O>> => ({ kind: "media", ...o }),
+  /** Another item, by its type. */
+  reference: <const O extends Options<"reference", "to">>(to: string, o?: O): Field<One<O>> => ({
+    kind: "reference",
+    to,
+    ...o,
+  }),
+  json: (o: Options<"json"> = {}): Field<unknown> => ({ kind: "json", ...o }),
+};

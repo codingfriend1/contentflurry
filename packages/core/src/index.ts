@@ -39,7 +39,6 @@ export {
   resolveThemeOptions,
   type ThemeBlock,
   type ThemeOption,
-  type ThemeOptionValue,
   type ThemeRecommendation,
   type ThemeRecommendations,
   type ThemeRelease,
@@ -88,6 +87,14 @@ export {
   type UnmetRule,
 } from "./content/publish-rules.ts";
 export { ftsQuery, matchEnd, matchStart, textOf } from "./content/search.ts";
+export {
+  checkSettings,
+  type SettingField,
+  type SettingValue,
+  settingField,
+  settingName,
+  settingValues,
+} from "./content/settings.ts";
 export {
   fromZoned,
   isTimeZone,

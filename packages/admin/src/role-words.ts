@@ -92,7 +92,7 @@ export function readCondition(
       : op === "oneOf"
         ? (Array.isArray(raw)
             ? raw
-            : f.kind === "enum" || f.kind === "reference"
+            : f.kind === "choice" || f.kind === "reference"
               ? [raw ?? ""]
               : String(raw ?? "").split(",")
           )
@@ -161,7 +161,9 @@ export function roleWords(admin: Session & Areas & Frame & SiteWords) {
             : "no"
           : field?.kind === "datetime"
             ? localTime(String(v))
-            : String(v),
+            : field?.kind === "choice"
+              ? (field.choices[String(v)] ?? String(v))
+              : String(v),
     );
     return `${start} ${w.op === "between" ? words.join(" and ") : words.length > 1 ? `${words.slice(0, -1).join(", ")} or ${words.at(-1)}` : words[0]}`;
   };
@@ -246,7 +248,7 @@ export function roleWords(admin: Session & Areas & Frame & SiteWords) {
   ): Html {
     const { pre = "", none = "Anything", than = [] } = as;
     const other = now && "than" in now ? now.than : undefined;
-    const pick = f.kind === "reference" || f.kind === "enum";
+    const pick = f.kind === "reference" || f.kind === "choice";
     const ops = (as.ops ?? conditionOps[f.kind] ?? []).filter((op) => !(pick && op === "is"));
     const counts = ops.includes("atLeast");
     const counted = now?.op === "atLeast" || now?.op === "atMost";
@@ -259,8 +261,8 @@ export function roleWords(admin: Session & Areas & Frame & SiteWords) {
         ? html`<input type="datetime-local" name="${n}" value="${typeof v === "string" ? new Date(v).toISOString().slice(0, 16) : ""}" aria-label="${text}" />`
         : html`<input ${f.kind === "number" ? html`type="number" step="any"` : ""} name="${n}" value="${v === undefined ? "" : String(v)}" aria-label="${text}" />`;
     const options =
-      f.kind === "enum"
-        ? f.values.map((v) => ({ id: v, name: v }))
+      f.kind === "choice"
+        ? Object.entries(f.choices).map(([id, name]) => ({ id, name }))
         : f.kind === "reference"
           ? broker.choices(me(), f.to).sort((a, b) => a.name.localeCompare(b.name))
           : [];

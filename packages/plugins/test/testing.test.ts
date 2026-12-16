@@ -112,7 +112,7 @@ describe("settings", () => {
   const withSettings = (settings: string) =>
     folder({
       "plugin.ts": `
-import { definePlugin, setting } from "@contentflurry/plugin-sdk";
+import { definePlugin, f } from "@contentflurry/plugin-sdk";
 export default definePlugin({
   name: "probe",
   version: "1.0.0",
@@ -123,11 +123,11 @@ export default definePlugin({
 `,
     });
   const all = `
-    title: setting.text({ label: "Title", default: "Hi", maxLength: 5, required: true }),
-    many: setting.number({ label: "How many", default: 3, min: 1, max: 9 }),
-    on: setting.boolean({ label: "On", default: true }),
-    side: setting.choice({ label: "Side", choices: { left: "Left", right: "Right" }, default: "left" }),
-    days: setting.choices({ label: "Days", choices: { mon: "Monday", tue: "Tuesday" } }),`;
+    title: f.text({ label: "Title", default: "Hi", maxLength: 5, required: true }),
+    many: f.number({ label: "How many", default: 3, min: 1, max: 9 }),
+    on: f.boolean({ label: "On", default: true }),
+    side: f.choice({ left: "Left", right: "Right" }, { label: "Side", default: "left" }),
+    days: f.choice({ mon: "Monday", tue: "Tuesday" }, { label: "Days", many: true }),`;
 
   it("reach handlers as the owner's choices over the defaults", async () => {
     const dir = withSettings(all);
@@ -149,16 +149,16 @@ export default definePlugin({
   });
 
   it.each([
-    ['a: setting.text({ label: "" })', /settings\.a\.label/],
+    ['a: f.text({ label: "" })', /settings\.a\.label/],
     [
-      'a: setting.number({ label: "A", default: 5, max: 3 })',
-      /settings\.a\.default: must be 3 or less/,
+      'a: f.number({ label: "A", default: 5, max: 3 })',
+      /settings\.a\.default: has to be 3 or less/,
     ],
     [
-      'a: setting.choice({ label: "A", choices: { x: "X", y: "Y" }, default: "z" as any })',
-      /must be one of its choices: x, y/,
+      'a: f.choice({ x: "X", y: "Y" }, { label: "A", default: "z" as any })',
+      /has to be one of its choices: x, y/,
     ],
-    ['"a-b": setting.boolean({ label: "A", default: true })', /settings\.a-b/],
+    ['"a-b": f.boolean({ label: "A", default: true })', /settings\.a-b/],
   ])("are refused when they can't work: %s", async (settings, message) => {
     await expect(loadPlugin(withSettings(settings))).rejects.toThrow(message);
   });

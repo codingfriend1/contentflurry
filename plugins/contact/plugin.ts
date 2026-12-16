@@ -4,7 +4,6 @@ import {
   type FragmentRequest,
   f,
   type RouteRequest,
-  setting,
   type,
 } from "@contentflurry/plugin-sdk";
 
@@ -19,7 +18,7 @@ const maxMessage = 2000;
 
 export default definePlugin({
   name: "contact",
-  version: "1.3.1",
+  version: "1.3.2",
   description:
     "Adds a contact form to your contact page, keeps the messages on your site and tells you about each one.",
   permissions: ["email:send"],
@@ -34,27 +33,27 @@ export default definePlugin({
     }),
   },
   settings: {
-    heading: setting.text({ label: "Heading", default: "Send a message" }),
-    intro: setting.text({
+    heading: f.text({ label: "Heading", default: "Send a message" }),
+    intro: f.text({
       label: "Text under the heading",
       help: "For example, when people can expect an answer.",
       maxLength: 500,
       multiline: true,
     }),
-    askName: setting.boolean({ label: "Ask for a name", default: true }),
-    button: setting.text({
+    askName: f.boolean({ label: "Ask for a name", default: true }),
+    button: f.text({
       label: "Button",
       default: "Send message",
       maxLength: 40,
       required: true,
     }),
-    note: setting.text({
+    note: f.text({
       label: "Small text under the form",
       default: "Your address is only used to answer you.",
       maxLength: 500,
       multiline: true,
     }),
-    thanks: setting.text({
+    thanks: f.text({
       label: "Message after someone writes",
       default: "Thanks! Your message is on its way. We'll answer by email.",
       required: true,

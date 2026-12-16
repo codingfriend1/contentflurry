@@ -19,7 +19,9 @@ const types = {
       notes: f.text(),
       price: f.number(),
       out: f.datetime({ indexed: true }),
-      stage: f.enum(["idea", "ready"], { indexed: true }),
+      stage: f.choice(["idea", "ready"], { indexed: true }),
+      days: f.choice({ mon: "Monday", tue: "Tuesday" }, { many: true, indexed: true }),
+      format: f.choice({ paper: "Paper", ebook: "E-book" }, { default: "paper" }),
       tags: f.reference("tag", { many: true }),
       signed: f.boolean(),
     },
@@ -360,5 +362,30 @@ describe("checking access with rules", () => {
     expect(check("idea").fields).toContainEqual({ name: "notes", access: "hidden" });
     expect(check("idea").fields).toContainEqual({ name: "title", access: "read" });
     expect(check("ready").fields.every((x) => x.access === "hidden")).toBe(true);
+  });
+});
+
+describe("fields with choices", () => {
+  const titles = (where: Record<string, string>) =>
+    broker.query(owner, "book", { where, drafts: true }).map((d) => d.data.title);
+
+  it("hold one, or several", () => {
+    book({ title: "A", days: ["mon", "tue"] });
+    book({ title: "B", days: ["tue"] });
+    expect(titles({ days: "tue" }).sort()).toEqual(["A", "B"]);
+    expect(titles({ days: "mon" })).toEqual(["A"]);
+    for (const wrong of [{ days: "mon" }, { days: ["wed"] }, { stage: "later" }])
+      expect(() => book(wrong)).toThrow(expect.objectContaining({ code: "CF-DOC002" }));
+  });
+
+  it("can start out chosen, also for someone who can't choose", () => {
+    expect(book().data.format).toBe("paper");
+    expect(book({ format: "ebook" }).data.format).toBe("ebook");
+    expect(book({ format: null }).data.format).toBeNull();
+    const p = holder(rule({ see: "all", write: ["title"] }));
+    expect(broker.createDraft(p, "book", { title: "Mine" }).data.format).toBe("paper");
+    expect(() => broker.createDraft(p, "book", { title: "Mine", format: "ebook" })).toThrow(
+      limited,
+    );
   });
 });

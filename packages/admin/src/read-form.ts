@@ -55,7 +55,7 @@ export function readFields(def: TypeDef, body: Record<string, string | string[] 
         break;
       }
       case "boolean":
-        data[name] = str === "true";
+        data[name] = [raw].flat().at(-1) === "true";
         break;
       case "number":
         data[name] = str ? Number(str) : null;
@@ -71,6 +71,7 @@ export function readFields(def: TypeDef, body: Record<string, string | string[] 
         data[name] = str ? fromZoned(str, zone).toISOString() : null;
         break;
       }
+      case "choice":
       case "reference":
         data[name] = field.many
           ? ([] as unknown[])

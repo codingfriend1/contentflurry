@@ -16,7 +16,7 @@ import { between, empty, oneOf, over, under } from "../src/query/compare.ts";
 const order = type.collection({
   fields: {
     number: f.text(),
-    status: f.enum(["new", "packing", "sent"]),
+    status: f.choice(["new", "packing", "sent"]),
     total: f.number(),
     note: f.text(),
     due: f.datetime(),

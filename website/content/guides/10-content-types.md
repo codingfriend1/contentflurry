@@ -47,11 +47,13 @@ A plugin can bring types too. For books, add the [Books](/guides/plugins#write-a
 | `f.richText()` | Formatted text with the visual editor |
 | `f.slug()` | The address part, filled from another field with `{ from: "title" }` |
 | `f.number()`, `f.int()`, `f.boolean()` | Numbers and yes/no |
-| `f.enum(["draft", "final"])` | One of a fixed list |
+| `f.choice({ draft: "Draft", final: "Final" })` | One of a few, with the words people see. `f.choice(["S", "M"])` works when those are the same. Add `many: true` for any number of them |
 | `f.datetime()` | A date and time |
 | `f.url()` | A checked web address |
 | `f.media()` | An image or file from the media library |
 | `f.reference("category", { many: true })` | Links to other items |
+
+Every field takes a `label` and a `help` text for the form. Text, numbers, yes/no and choices take a `default`, which new items start with. [Plugins](/guides/build-a-plugin#let-the-owner-change-things) and [themes](/guides/build-a-theme) describe their settings with the same fields.
 
 Add `{ indexed: true }` to fields you sort or filter by, and `{ required: true }` or `{ unique: true }` where needed.
 
