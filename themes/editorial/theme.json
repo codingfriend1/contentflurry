@@ -4,7 +4,9 @@
   "releases": [
     {
       "version": "2.1.1",
-      "changes": ["Simpler code for categories and tags. Nothing looks different."]
+      "changes": [
+        "Simpler code for categories and tags, and settings described in the new, shorter way. Nothing looks different."
+      ]
     },
     {
       "version": "2.1.0",
@@ -52,7 +54,7 @@
   },
   "options": {
     "colors": {
-      "type": "palette",
+      "kind": "palette",
       "label": "Colors",
       "help": "Each set of colors and fonts is made for this theme and checked for readability.",
       "choices": {
@@ -126,13 +128,13 @@
       "default": "classic"
     },
     "darkToo": {
-      "type": "boolean",
+      "kind": "boolean",
       "label": "Switch to dark colors for visitors who prefer them",
       "help": "Their phone or computer says which they like. Check that your logo shows on both.",
       "default": false
     },
     "header": {
-      "type": "choice",
+      "kind": "choice",
       "label": "Header",
       "choices": {
         "split": "Name left, menu right",
@@ -141,22 +143,22 @@
       "default": "split"
     },
     "stickyHeader": {
-      "type": "boolean",
+      "kind": "boolean",
       "label": "Keep the header at the top while scrolling",
       "default": true
     },
     "showTopics": {
-      "type": "boolean",
+      "kind": "boolean",
       "label": "Show topics on the home page",
       "default": true
     },
     "showReadingTime": {
-      "type": "boolean",
+      "kind": "boolean",
       "label": "Show reading time",
       "default": true
     },
     "articleWidth": {
-      "type": "choice",
+      "kind": "choice",
       "label": "Article width",
       "choices": {
         "narrow": "Narrow",
@@ -165,18 +167,18 @@
       "default": "narrow"
     },
     "fallbackImage": {
-      "type": "image",
+      "kind": "media",
       "label": "Image for a lead story without one",
       "help": "Shown on the home page when the newest post has no picture or video."
     },
     "latestTitle": {
-      "type": "text",
+      "kind": "text",
       "label": "Heading above the latest articles",
       "default": "Latest articles",
       "maxLength": 60
     },
     "latestCount": {
-      "type": "number",
+      "kind": "number",
       "label": "Articles to show before \"Show more articles\"",
       "default": 9,
       "min": 3,
@@ -184,7 +186,7 @@
       "step": 3
     },
     "topicsOrder": {
-      "type": "select",
+      "kind": "choice",
       "label": "Order of topics",
       "choices": {
         "count": "Most articles first",
@@ -193,7 +195,8 @@
       "default": "count"
     },
     "footerShows": {
-      "type": "multiselect",
+      "kind": "choice",
+      "many": true,
       "label": "In the footer",
       "choices": {
         "tagline": "Tagline",
@@ -203,7 +206,7 @@
       "default": ["tagline", "menu", "copyright"]
     },
     "footerNote": {
-      "type": "text",
+      "kind": "text",
       "label": "Note at the bottom of every page",
       "multiline": true,
       "maxLength": 300,

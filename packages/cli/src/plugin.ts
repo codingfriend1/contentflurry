@@ -20,7 +20,7 @@ const configName = "contentflurry.config.ts";
 const starter = (name: string) => {
   const type = `${name.replaceAll("-", "_")}_note`;
   return {
-    "plugin.ts": `import { definePlugin, el, f, type RouteRequest, setting, type } from "@contentflurry/plugin-sdk";
+    "plugin.ts": `import { definePlugin, el, f, type RouteRequest, type } from "@contentflurry/plugin-sdk";
 
 // Guide: https://contentflurry.com/guides/build-a-plugin
 export default definePlugin({
@@ -39,7 +39,7 @@ export default definePlugin({
 
   // What the owner can change under Plugins in the admin. Handlers read it as ctx.settings.
   settings: {
-    label: setting.text({ label: "Text above the box", default: "Leave a note", required: true }),
+    label: f.text({ label: "Text above the box", default: "Leave a note", required: true }),
   },
 
   // Where it shows on a page, and where its form is sent. Each names a handler below.

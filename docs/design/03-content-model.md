@@ -30,7 +30,7 @@ The schema DSL (`@contentflurry/schema`) is the single source of truth. From it 
 | `f.number()`, `f.int()` | number | `min`, `max`, `step` |
 | `f.boolean()` | boolean | |
 | `f.date()`, `f.datetime()` | ISO 8601 string | Stored in UTC; displayed in site timezone |
-| `f.enum([...])` | string | |
+| `f.choice({...})` | string | One of a few, with the words people see; a list with `many` (D-148) |
 | `f.url()`, `f.email()` | string | Validated |
 | `f.color()` | string | CSS color; may reference a design token |
 | `f.media()` | media id | `accept`, `many` |

@@ -114,7 +114,7 @@ describe("rules the owner puts together", () => {
     fields: {
       title: f.text({ required: true }),
       slug: f.slug({ required: true, unique: true }),
-      kind: f.enum(["book", "pen"]),
+      kind: f.choice(["book", "pen"]),
       price: f.number(),
       onSale: f.boolean(),
       body: f.richText(),

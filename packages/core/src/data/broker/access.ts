@@ -1,4 +1,4 @@
-import { builtInTypes, type TypeDef } from "@contentflurry/schema";
+import { builtInTypes, startingData, type TypeDef } from "@contentflurry/schema";
 import { confirmMinutes, type Principal } from "../../access/principal.ts";
 import {
   about,
@@ -488,7 +488,9 @@ export abstract class Access extends Store {
     const { edit } = this.fieldsOf(p, { type, ...originOf(p) }, data);
     for (const q of this.everyone(p)) {
       const possible = this.sentencesAbout(q, "write", type);
-      for (const field of new Set([this.titleOf(type), ...this.changed(type, {}, data)])) {
+      // What every new item starts with isn't something they wrote.
+      const started = startingData(this.typeDef(type));
+      for (const field of new Set([this.titleOf(type), ...this.changed(type, started, data)])) {
         if (!covers(fieldsIn(possible, "write"), field))
           refuse("it needs a field your role doesn't open");
         if (!covers(edit, field))

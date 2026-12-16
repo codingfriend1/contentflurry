@@ -136,7 +136,7 @@ describe("theme versions", () => {
       });
     const tokens = async () => (await app.request("/_theme/tokens.css")).text();
 
-    await saveSettings({ opt_accent: "#aa3300", opt_showSummaries: "0" });
+    await saveSettings({ opt_accent: "#aa3300", opt_showSummaries: "" });
     expect(await tokens()).toContain("#aa3300");
 
     await post("/admin/theme/gallery/editorial");

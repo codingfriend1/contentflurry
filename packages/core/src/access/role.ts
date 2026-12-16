@@ -100,7 +100,7 @@ export const testsFor: Partial<Record<FieldDef["kind"], readonly ("is" | keyof T
   text: ["is", "oneOf", "empty"],
   slug: ["is", "oneOf", "empty"],
   url: ["is", "oneOf", "empty"],
-  enum: ["is", "oneOf", "empty"],
+  choice: ["is", "oneOf", "empty"],
   reference: ["is", "oneOf", "empty"],
   boolean: ["is"],
   number: ["is", "oneOf", "over", "under", "between", "empty"],
@@ -248,7 +248,7 @@ export function testProblem(wanted: Plain | Test, field: FieldDef): string | nul
           ? typeof v === "string" && !Number.isNaN(Date.parse(v))
           : typeof v === "string" &&
             v !== "" &&
-            (field.kind !== "enum" || field.values.includes(v));
+            (field.kind !== "choice" || Object.hasOwn(field.choices, v));
   for (const [test, value] of tests) {
     if (!(testsFor[field.kind] as readonly string[] | undefined)?.includes(test))
       return "can't be compared that way";

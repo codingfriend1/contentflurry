@@ -1,7 +1,11 @@
 {
   "id": "starter",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "releases": [
+    {
+      "version": "1.4.1",
+      "changes": ["Its settings are described in the new, shorter way. Nothing looks different."]
+    },
     {
       "version": "1.4.0",
       "changes": [
@@ -37,27 +41,27 @@
   ],
   "options": {
     "background": {
-      "type": "color",
+      "kind": "color",
       "label": "Background",
       "cssVar": "--cf-color-background",
       "default": "#ffffff"
     },
     "text": {
-      "type": "color",
+      "kind": "color",
       "label": "Text",
       "cssVar": "--cf-color-text",
       "default": "#1d1d1f",
       "contrastWith": "background"
     },
     "accent": {
-      "type": "color",
+      "kind": "color",
       "label": "Links",
       "cssVar": "--cf-color-accent",
       "default": "#1f5fbf",
       "contrastWith": "background"
     },
     "bodyFont": {
-      "type": "font",
+      "kind": "font",
       "label": "Body font",
       "cssVar": "--cf-font-article",
       "choices": {
@@ -67,28 +71,28 @@
       "default": "Serif"
     },
     "showSummaries": {
-      "type": "boolean",
+      "kind": "boolean",
       "label": "Show a summary under each post in lists",
       "default": true
     },
     "showDates": {
-      "type": "boolean",
+      "kind": "boolean",
       "label": "Show dates",
       "default": true
     },
     "darkToo": {
-      "type": "boolean",
+      "kind": "boolean",
       "label": "Switch to dark colors for visitors who prefer them",
       "help": "Their phone or computer says which they like. Your own colors show to everyone else. Check that your logo shows on both.",
       "default": false
     },
     "showPictures": {
-      "type": "boolean",
+      "kind": "boolean",
       "label": "Show pictures in lists",
       "default": true
     },
     "perPage": {
-      "type": "number",
+      "kind": "number",
       "label": "Posts to show before \"Show more posts\"",
       "default": 10,
       "min": 5,

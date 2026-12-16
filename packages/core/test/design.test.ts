@@ -12,8 +12,8 @@ describe("designCss", () => {
   const declared = parseThemeOptions(
     JSON.stringify({
       options: {
-        accent: { type: "color", label: "Links", cssVar: "--cf-color-accent", default: "#2459a6" },
-        dates: { type: "boolean", label: "Show dates", default: true },
+        accent: { kind: "color", label: "Links", cssVar: "--cf-color-accent", default: "#2459a6" },
+        dates: { kind: "boolean", label: "Show dates", default: true },
       },
     }),
   );
@@ -47,23 +47,47 @@ describe("theme options", () => {
     JSON.stringify({
       options: {
         header: {
-          type: "choice",
+          kind: "choice",
           label: "Header",
           choices: { left: "Left", center: "Centered" },
           default: "center",
         },
-        dates: { type: "boolean", label: "Show dates", default: true },
-        "bad key": { type: "boolean", label: "x" },
-        lonely: { type: "choice", label: "One choice", choices: { a: "A" } },
-        nolabel: { type: "boolean" },
+        dates: { kind: "boolean", label: "Show dates", default: true },
       },
     }),
   );
 
-  it("keeps well-formed options and drops the rest", () => {
+  it("are read from theme.json, if it has any", () => {
     expect(Object.keys(declared)).toEqual(["header", "dates"]);
-    expect(parseThemeOptions("{not json")).toEqual({});
+    expect(parseThemeOptions("{}")).toEqual({});
     expect(parseThemeOptions(undefined)).toEqual({});
+  });
+
+  it.each([
+    ["bad key", { kind: "boolean", label: "x" }, "options.bad key: use letters and digits"],
+    ["a", { kind: "boolean" }, "options.a.label"],
+    ["a", { kind: "choice", label: "A", choices: { x: "X" } }, "choices: give at least two"],
+    ["a", { kind: "choice", label: "A", choices: { x: "X", y: "Y" }, default: "z" }, "x, y"],
+    ["a", { kind: "richText", label: "A" }, "options.a.kind: use a kind that works"],
+    ["a", { kind: "text", label: "A", maxLength: 5, default: "too long" }, "up to 5 characters"],
+    ["a", { kind: "number", label: "A", min: 5, max: 1 }, "between 5 and 1"],
+    [
+      "a",
+      { kind: "color", label: "A", cssVar: "color; x", default: "#000" },
+      "a.cssVar: use a name",
+    ],
+    ["a", { kind: "color", label: "A", cssVar: "--x", default: "red;}" }, "use a color like"],
+    [
+      "a",
+      { kind: "font", label: "A", cssVar: "--x", choices: { A: "x;}", B: "serif" } },
+      "font names",
+    ],
+  ])("say where a mistake is: %s %j", (name, option, message) => {
+    const json = JSON.stringify({ options: { [name]: option } });
+    expect(() => parseThemeOptions(json)).toThrow(message);
+  });
+  it("say when theme.json can't be read", () => {
+    expect(() => parseThemeOptions("{not json")).toThrow("theme.json isn't valid JSON");
   });
 
   it("uses saved values only when they fit, otherwise the theme's defaults", () => {
@@ -84,45 +108,32 @@ describe("theme settings that set CSS", () => {
     JSON.stringify({
       options: {
         colors: {
-          type: "palette",
+          kind: "palette",
           label: "Colors",
           choices: {
             day: {
               name: "Day",
               vars: { "--cf-color-accent": "#2459A6", "--cf-font-ui": "Georgia, serif" },
             },
-            bad: {
-              name: "Bad",
-              vars: { "--cf-color-accent": "red; } body {", "--cf-font-ui": "url(x)" },
-            },
+            night: { name: "Night", vars: { "--cf-color-accent": "#fff" } },
           },
         },
         text: {
-          type: "color",
+          kind: "color",
           label: "Text",
           cssVar: "--cf-color-text",
           default: "#222222",
           contrastWith: "colors",
         },
         body: {
-          type: "font",
+          kind: "font",
           label: "Body",
           cssVar: "--cf-font-body",
-          choices: { Serif: "Georgia, serif", Evil: "x;}", Sans: "system-ui, sans-serif" },
+          choices: { Serif: "Georgia, serif", Sans: "system-ui, sans-serif" },
         },
-        sneaky: { type: "color", label: "Sneaky", cssVar: "color; x", default: "#000000" },
       },
     }),
   );
-
-  it("keeps only plain colors, font names and safe variable names", () => {
-    expect(Object.keys(declared)).toEqual(["colors", "text", "body"]);
-    expect(declared.colors?.type === "palette" && declared.colors.choices.bad?.vars).toEqual({});
-    expect(declared.body?.type === "font" && Object.keys(declared.body.choices)).toEqual([
-      "Serif",
-      "Sans",
-    ]);
-  });
 
   it("writes the chosen palette, then single colors and fonts on top", () => {
     expect(themeOptionVars(declared, { colors: "day", text: "#ABCDEF", body: "Sans" })).toEqual({
@@ -141,10 +152,10 @@ describe("theme settings that set CSS", () => {
       const opts = parseThemeOptions(
         readFileSync(new URL(`../../../themes/${theme}/theme.json`, import.meta.url), "utf8"),
       );
-      const palettes = Object.values(opts).filter((o) => o.type === "palette");
+      const palettes = Object.values(opts).filter((o) => o.kind === "palette");
       expect(palettes.length).toBeGreaterThan(0);
       for (const p of palettes) {
-        if (p.type !== "palette") continue;
+        if (p.kind !== "palette") continue;
         expect(Object.keys(p.choices)).toHaveLength(3);
         for (const [id, c] of Object.entries(p.choices)) {
           const v = (n: string) => c.vars[`--cf-color-${n}`] as string;
@@ -167,22 +178,22 @@ describe("text, number, list and image settings", () => {
   const declared = parseThemeOptions(
     JSON.stringify({
       options: {
-        note: { type: "text", label: "Note", maxLength: 5, default: "hello world" },
-        count: { type: "number", label: "Count", min: 3, max: 24, step: 3, default: 9 },
-        badRange: { type: "number", label: "Bad", min: 5, max: 1 },
-        order: { type: "select", label: "Order", choices: { a: "A", b: "B" }, default: "b" },
+        note: { kind: "text", label: "Note", maxLength: 5, default: "hello" },
+        count: { kind: "number", label: "Count", min: 3, max: 24, step: 3, default: 9 },
+        order: { kind: "choice", label: "Order", choices: { a: "A", b: "B" }, default: "b" },
         shows: {
-          type: "multiselect",
+          kind: "choice",
+          many: true,
           label: "Shows",
           choices: { x: "X", y: "Y", z: "Z" },
-          default: ["z", "x", "nope"],
+          default: ["z", "x"],
         },
-        hero: { type: "image", label: "Hero" },
+        hero: { kind: "media", label: "Hero" },
       },
     }),
   );
 
-  it("reads each kind and fixes defaults to fit", () => {
+  it("has each kind start at its default", () => {
     expect(Object.keys(declared)).toEqual(["note", "count", "order", "shows", "hero"]);
     expect(resolveThemeOptions(declared, {})).toEqual({
       note: "hello",

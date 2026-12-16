@@ -240,7 +240,8 @@ export abstract class Reading extends Images {
         const column = this.indexedColumn(def, type, name);
         if (typeof value === "object")
           throw new ContentFlurryError("CF-QRY002", { field: name, type });
-        clauses.push(`${column} = ?`);
+        const many = field?.kind === "choice" && field.many;
+        clauses.push(many ? `? IN (SELECT value FROM json_each(${column}))` : `${column} = ?`);
         params.push(typeof value === "boolean" ? Number(value) : value);
       }
       if (!this.sees(p, type, name)) clauses.push("0");

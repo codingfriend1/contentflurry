@@ -1,4 +1,4 @@
-import { definePlugin, type SiteEvent, setting } from "@contentflurry/plugin-sdk";
+import { definePlugin, f, type SiteEvent } from "@contentflurry/plugin-sdk";
 
 // Posts in a Slack channel when a post goes live. It shows how to react to what happens on the site.
 //
@@ -25,7 +25,7 @@ const fixes: Record<string, string> = {
 
 export default definePlugin({
   name: "slack",
-  version: "1.0.0",
+  version: "1.0.1",
   description: "Posts in a Slack channel when a post goes live, with its title, summary and link.",
   // The event says which post it was. Reading it needs the owner's permission.
   permissions: ["content:read:post"],
@@ -37,12 +37,12 @@ export default definePlugin({
     },
   },
   settings: {
-    channel: setting.text({
+    channel: f.text({
       label: "Channel ID",
       help: "Such as C0123456789. In Slack, open the channel and choose its name. The ID is at the bottom of the window.",
       maxLength: 80,
     }),
-    words: setting.text({ label: "Words before the title", default: "New on our site:" }),
+    words: f.text({ label: "Words before the title", default: "New on our site:" }),
   },
   on: { "content.published:post": "tell" },
   handlers: {

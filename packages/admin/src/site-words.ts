@@ -5,8 +5,8 @@ import {
   olderVersion,
   placeLabel,
   resolveThemeOptions,
+  type SettingValue,
   type ThemeOption,
-  type ThemeOptionValue,
   themeSettingsFor,
 } from "@contentflurry/core";
 import type { Context } from "hono";
@@ -42,9 +42,9 @@ export function sentOptions(
     const all = (Array.isArray(v) ? v : [v]).filter((x): x is string => typeof x === "string");
     const last = all[all.length - 1];
     // A list of checkboxes sends an empty marker too, so ticking none still saves "none".
-    if (o.type === "multiselect") {
+    if (o.kind === "choice" && o.many) {
       if (all.length) raw[key] = all.filter(Boolean);
-    } else if (o.type === "boolean" && last !== undefined) raw[key] = last === "1";
+    } else if (o.kind === "boolean" && last !== undefined) raw[key] = last === "true";
     else if (last !== undefined) raw[key] = last;
   }
   return raw;
@@ -136,7 +136,7 @@ export function siteWords(admin: Session & Areas & Frame) {
   }
 
   // The values from `opt_<name>` form fields, kept only for options the theme declares.
-  function themeOptionsFrom(body: Record<string, unknown>): Record<string, ThemeOptionValue> {
+  function themeOptionsFrom(body: Record<string, unknown>): Record<string, SettingValue> {
     const declared = declaredOptions();
     return resolveThemeOptions(declared, sentOptions(declared, body));
   }
@@ -150,7 +150,7 @@ export function siteWords(admin: Session & Areas & Frame) {
       ).flatMap(([k, v]): [string, string][] =>
         Array.isArray(v)
           ? [[`opt_${k}`, ""], ...v.map((x): [string, string] => [`opt_${k}`, x])]
-          : [[`opt_${k}`, typeof v === "boolean" ? (v ? "1" : "0") : String(v)]],
+          : [[`opt_${k}`, typeof v === "boolean" ? (v ? "true" : "") : String(v)]],
       ),
     );
     return `/admin/design/preview?${query.toString()}`;

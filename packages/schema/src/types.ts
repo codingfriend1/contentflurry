@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { type FieldDef, f, fieldToZod } from "./fields.ts";
+import { type FieldDef, f } from "./f.ts";
+import { fieldToZod } from "./fields.ts";
 
 export interface TypeDef {
   kind: "collection" | "singleton";
@@ -19,6 +20,15 @@ export function typeToZod(def: TypeDef): z.ZodObject {
   const shape: Record<string, z.ZodType> = {};
   for (const [name, field] of Object.entries(def.fields)) shape[name] = fieldToZod(field);
   return z.strictObject(shape);
+}
+
+/** What a new item starts with, before anyone writes in it. */
+export function startingData(def: TypeDef): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(def.fields).flatMap(([name, field]) =>
+      "default" in field && field.default !== undefined ? [[name, field.default]] : [],
+    ),
+  );
 }
 
 /** Field names a route pattern needs, e.g. `/blog/:slug` → ["slug"]. */
@@ -141,7 +151,7 @@ export const builtInTypes: Record<string, TypeDef> = {
         label: "Time zone",
         help: "Decides the day shown on a post, and when scheduled posts go live.",
       }),
-      dateStyle: f.enum(dateStyles, { ...dates, label: "How dates look" }),
+      dateStyle: f.choice(dateStyles, { ...dates, label: "How dates look" }),
       homePage: f.reference("page", {
         group: "Home page",
         label: "Show this page first",

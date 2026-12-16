@@ -106,7 +106,7 @@ describe("editorial theme", () => {
 
   it("has readable colors in every set, light and dark", () => {
     const palette = theme.options.colors;
-    if (palette?.type !== "palette") throw new Error("no palette");
+    if (palette?.kind !== "palette") throw new Error("no palette");
     for (const id of Object.keys(palette.choices)) {
       const v = themeOptionVars(theme.options, { colors: id });
       for (const set of ["--cf-color", "--dark"])

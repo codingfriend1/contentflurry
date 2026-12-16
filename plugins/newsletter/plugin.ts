@@ -1,4 +1,4 @@
-import { definePlugin, el, f, type RouteRequest, setting, type } from "@contentflurry/plugin-sdk";
+import { definePlugin, el, f, type RouteRequest, type } from "@contentflurry/plugin-sdk";
 
 // Collects email signups from a form at the bottom of every page. Subscribers are stored on the
 // site (newsletter_subscriber), and the owner is told about each one. Other plugins the owner adds can
@@ -9,7 +9,7 @@ const looksLikeEmail = (s: string) =>
 
 export default definePlugin({
   name: "newsletter",
-  version: "1.2.1",
+  version: "1.2.2",
   description:
     "Adds an email signup form to your pages, keeps the list on your site and tells you about each new subscriber.",
   permissions: ["email:send"],
@@ -23,15 +23,15 @@ export default definePlugin({
     }),
   },
   settings: {
-    heading: setting.text({ label: "Heading", default: "Get new articles by email" }),
-    intro: setting.text({
+    heading: f.text({ label: "Heading", default: "Get new articles by email" }),
+    intro: f.text({
       label: "Text under the heading",
       default: "Leave your address, and we'll write when there's something new to read.",
       maxLength: 500,
       multiline: true,
     }),
-    button: setting.text({ label: "Button", default: "Subscribe", maxLength: 40, required: true }),
-    note: setting.text({
+    button: f.text({ label: "Button", default: "Subscribe", maxLength: 40, required: true }),
+    note: f.text({
       label: "Small text under the form",
       help: "A good place to say what you do with people's addresses.",
       default:
@@ -39,7 +39,7 @@ export default definePlugin({
       maxLength: 500,
       multiline: true,
     }),
-    thanks: setting.text({
+    thanks: f.text({
       label: "Message after someone signs up",
       default: "Thanks! You're subscribed.",
       required: true,
