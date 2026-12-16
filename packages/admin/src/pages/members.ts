@@ -1,39 +1,19 @@
 import {
-  type Broker,
   type ContentFlurryError,
   can,
   helpWaitChoices,
   isContentFlurryError,
   type Member,
   type MemberSettings,
-  type Principal,
   removedCommentDays,
   unjoinedDays,
 } from "@contentflurry/core";
 import type { Context, Hono } from "hono";
 import { html } from "hono/html";
-
-type Html = ReturnType<typeof html>;
-
-/** What these pages share with the rest of the admin. */
-export interface AdminTools {
-  broker: Broker;
-  me: () => Principal;
-  now: () => number;
-  page: (
-    c: Context,
-    title: string,
-    body: Html | Html[],
-    status?: number,
-  ) => Response | Promise<Response>;
-  hidden: (c: Context) => Html;
-  button: (c: Context, action: string, text: string, kind?: string, confirm?: string) => Html;
-  fail: (c: Context, err: unknown) => Response | Promise<Response>;
-  formData: (c: Context) => Record<string, unknown>;
-  shortDate: (iso: string) => string;
-  localTime: (iso: string) => string;
-  originOf: (c: Context) => string;
-}
+import { localTime, shortDate } from "../dates.ts";
+import type { Html } from "../html.ts";
+import { formData } from "../session.ts";
+import type { Admin } from "../tools.ts";
 
 /** "Today 4:45 PM" starts a line; in the middle of one it's "today". */
 const inline = (text: string) => text.replace("Today", "today");
@@ -50,8 +30,8 @@ const filters = [
  * back in who lost their passkey. Every change here is checked again by the broker, and the member is
  * told about it by email.
  */
-export function memberRoutes(app: Hono, tools: AdminTools): void {
-  const { broker, me, page, hidden, button, fail, shortDate, localTime } = tools;
+export function memberRoutes(app: Hono, admin: Admin): void {
+  const { broker, me, now, page, hidden, button, fail, originOf } = admin;
   const members = broker.members;
   const runsSite = () => can(me(), "principals:manage");
   const crumb = html`<p class="crumb"><a href="/admin/members">← Members</a></p>`;
@@ -118,7 +98,7 @@ export function memberRoutes(app: Hono, tools: AdminTools): void {
     }
   });
   app.post("/admin/members/settings", (c) => {
-    const body = tools.formData(c);
+    const body = formData(c);
     const s: MemberSettings = {
       join: body.join === "anyone" ? "anyone" : "added",
       helpAddress: String(body.help ?? ""),
@@ -149,7 +129,7 @@ export function memberRoutes(app: Hono, tools: AdminTools): void {
   const badges = (m: Member) =>
     html`${m.bannedAt ? html`<span class="badge low">Banned</span> ` : ""}${
       m.help
-        ? html`<span class="badge waiting">${Date.parse(m.help.readyAt) <= tools.now() ? "Help them now" : "Waiting for help"}</span> `
+        ? html`<span class="badge waiting">${Date.parse(m.help.readyAt) <= now() ? "Help them now" : "Waiting for help"}</span> `
         : ""
     }${m.joinedAt ? "" : html`<span class="badge">Not signed in yet</span> `}`;
   const seen = (m: Member) =>
@@ -229,7 +209,7 @@ export function memberRoutes(app: Hono, tools: AdminTools): void {
                     q || show
                       ? "Try another address, or show everyone."
                       : settings?.join === "anyone"
-                        ? html`They join by signing in at <a href="/account/sign-in">${tools.originOf(c)}/account/sign-in</a>. Put that link in a menu.`
+                        ? html`They join by signing in at <a href="/account/sign-in">${originOf(c)}/account/sign-in</a>. Put that link in a menu.`
                         : "Add someone, and they get an email telling them how to sign in."
                   }</p></section>`
             }
@@ -271,7 +251,7 @@ export function memberRoutes(app: Hono, tools: AdminTools): void {
     }
   });
   app.post("/admin/members/add", (c) => {
-    const email = String(tools.formData(c).email ?? "").slice(0, 254);
+    const email = String(formData(c).email ?? "").slice(0, 254);
     try {
       return c.redirect(`/admin/members/${members.add(me(), email).id}?done=memberadded`, 303);
     } catch (err) {
@@ -287,7 +267,7 @@ export function memberRoutes(app: Hono, tools: AdminTools): void {
 
   const helpCard = (c: Context, m: Member) => {
     if (!m.help) return "";
-    const ready = Date.parse(m.help.readyAt) <= tools.now();
+    const ready = Date.parse(m.help.readyAt) <= now();
     return html`<section class="card"><h2>${ready ? "They need your help to sign in" : "Waiting to be let back in"}</h2>
       <p>${m.help.byMember ? "Someone with access to this mailbox" : "You or another manager"} said ${onDay(shortDate(m.help.askedAt))} that the passkey is lost. Codes are off for this member, so nothing else lets them in.</p>
       ${
@@ -380,7 +360,7 @@ export function memberRoutes(app: Hono, tools: AdminTools): void {
           members.refuseHelp(p, id);
           return done("helprefused");
         case "passkey": {
-          const key = String(tools.formData(c).key ?? "");
+          const key = String(formData(c).key ?? "");
           if (!key) return c.notFound();
           members.removePasskeys(p, id, key);
           return done("removed");

@@ -1,0 +1,274 @@
+import { can, isContentFlurryError, typeName as label } from "@contentflurry/core";
+import { type ImportReport, importWordPress } from "@contentflurry/import-wordpress";
+import type { FieldDef } from "@contentflurry/schema";
+import type { Context, Hono } from "hono";
+import { html } from "hono/html";
+import { deviceOf as device } from "../device.ts";
+import { zonePicker } from "../form-fields.ts";
+import type { Html } from "../html.ts";
+import { readFields } from "../read-form.ts";
+import { formData } from "../session.ts";
+import type { Admin } from "../tools.ts";
+
+// The owner's first visit: a passkey, then moving in, then the site's name. Each step can be skipped,
+// and nothing is kept about which were: Home offers whatever is still missing.
+const welcomeSteps = ["Your passkey", "Your content", "Your site"];
+
+/** The first visit, moving in from WordPress, and comparing with the old site. */
+export function importRoutes(app: Hono, admin: Admin): void {
+  const { hidden, me, page, notFor, broker, fieldInput, options, fail } = admin;
+
+  const importForm = (c: Context, url = "") => html`<section class="card">
+      <form method="post" action="/admin/import" data-busy="Copying the site. This can take a minute or two…">
+        ${hidden(c)}
+        <label for="url">Address of your WordPress site</label>
+        <input id="url" name="url" type="url" required placeholder="https://example.com" value="${url}" />
+        <label class="check"><input type="checkbox" name="publish" value="1" checked /> Publish what's published on the old site</label>
+        <label class="check"><input type="checkbox" name="comments" value="1" checked /> Bring its comments: the name each person gave, what they wrote and when. No email addresses or profile pictures</label>
+        <p class="muted">Copies posts, pages, categories, tags, authors, images and the site title through WordPress's public API.
+          A new site keeps your old addresses, like /articles/my-post. Any that change redirect to the new ones.
+          Running it again only adds what's new.
+          It can take a minute for a large site.</p>
+        <button class="primary">Import</button>
+      </form>
+    </section>`;
+
+  app.get("/admin/import", (c) =>
+    can(me(), "content:write:*") && can(me(), "media:write") && can(me(), "redirects:write")
+      ? page(c, "Import", html`<h1>Import from WordPress</h1>${importForm(c)}`)
+      : notFor(c, "import a site", "content:write:*"),
+  );
+  const welcomePage = (c: Context, step: number, body: Html, status = 200) =>
+    page(
+      c,
+      welcomeSteps[step - 1] ?? "Welcome",
+      html`<div class="welcome">
+        <p class="welcome-mark"><span class="mark" aria-hidden="true"></span>ContentFlurry</p>
+        <ol class="welcome-steps" aria-label="Setting up">${welcomeSteps.map((s, i) => html`<li ${i + 1 === step ? html`aria-current="step"` : ""} class="${i + 1 < step ? "done" : ""}">${s}</li>`)}</ol>
+        ${body}
+      </div>`,
+      status,
+      false,
+      step === 1 ? "passkey" : false,
+      false,
+    );
+  const moveIn = (c: Context, url = "", problem?: unknown) =>
+    welcomePage(
+      c,
+      2,
+      html`<section class="card">
+        <h1>Are you moving from WordPress?</h1>
+        <p>ContentFlurry can copy your posts, pages, images and menu. It only reads your old site, so nothing there changes, and your pages keep their addresses.</p>
+        ${problem ? html`<p class="warning" role="alert">${isContentFlurryError(problem) ? `${problem.message} ${problem.fix}` : "That didn't work. Try again."}</p>` : ""}
+        <form method="post" action="/admin/import" data-busy="Copying your site. This can take a minute or two…">
+          ${hidden(c)}
+          <input type="hidden" name="welcome" value="1" />
+          <label for="url">Address of your WordPress site</label>
+          <input id="url" name="url" type="url" required placeholder="https://example.com" value="${url}" />
+          <label class="check"><input type="checkbox" name="publish" value="1" checked /> Publish what's published there. Leave it out to check everything as drafts first.</label>
+          <label class="check"><input type="checkbox" name="comments" value="1" checked /> Bring its comments, with the names people gave. No email addresses.</label>
+          <button class="primary">Copy my site</button>
+        </form>
+      </section>
+      <p class="welcome-skip"><a class="button" href="/admin/welcome?step=3">No, start with an empty site</a></p>`,
+      problem ? 400 : 200,
+    );
+
+  app.get("/admin/welcome", (c) => {
+    const p = me();
+    if (p.role !== "owner") return c.redirect("/admin");
+    const site = broker.query(p, "site", { drafts: true, limit: 1 })[0];
+    const hasKey = broker.passkeys(p).length > 0;
+    // Someone coming back to a site that's set up, such as after losing a passkey, goes straight there.
+    if (!c.req.query("step") && site)
+      return c.redirect(hasKey ? "/admin" : "/admin/account?welcome=1");
+    const step = Number(c.req.query("step")) || (hasKey ? 2 : 1);
+    if (step === 1)
+      return welcomePage(
+        c,
+        1,
+        html`<section class="card" data-passkey-area>
+          <h1>Welcome. First, let's make sure you can get back in.</h1>
+          <p>A passkey signs you in with your fingerprint, your face or this device's PIN. There's no password to remember, and nothing that can be stolen from your site.</p>
+          ${
+            hasKey
+              ? html`<p class="notice">You have a passkey. You can go on.</p>`
+              : html`<form data-passkey-register hidden>
+                ${hidden(c)}
+                <input type="hidden" name="next" value="/admin/welcome" />
+                <input type="hidden" name="name" value="${device(c) || "This device"}" />
+                <button class="primary">Add a passkey</button>
+              </form>
+              <p class="muted" data-passkey-status role="status"></p>`
+          }
+        </section>
+        <p class="welcome-skip"><a class="button" href="/admin/welcome?step=2">${hasKey ? "Next" : "Do this later"}</a></p>`,
+      );
+    if (step === 2) return moveIn(c);
+    if (step === 3) {
+      const field = (name: string) => broker.types.site?.fields[name] as FieldDef;
+      return welcomePage(
+        c,
+        3,
+        html`<section class="card">
+          <h1>${site ? "Check your site's details" : "What's your site called?"}</h1>
+          <form method="post" action="/admin/welcome">
+            ${hidden(c)}
+            ${fieldInput("title", field("title"), site?.data.title)}
+            ${fieldInput("tagline", field("tagline"), site?.data.tagline)}
+            <div class="field"><label for="f-timezone">Time zone</label>${zonePicker("f-timezone", "timezone", site?.data.timezone, true)}
+              <p class="muted">${String(site?.data.timezone ?? "").startsWith("Etc/") ? "From your old site. Search for your city instead, so daylight saving is right." : "Decides the day shown on a post, and the times you see here."}</p></div>
+            ${fieldInput("hideFromSearch", field("hideFromSearch"), site?.data.hideFromSearch)}
+            ${
+              options.updates
+                ? html`<input type="hidden" name="updatesAsked" value="1" /><label class="check"><input type="checkbox" name="updates" value="1" ${broker.updateCheck(p).wanted ? "checked" : ""} /> Tell me when there's a new version of ContentFlurry</label>
+                  <p class="muted">We recommend it, because security fixes arrive this way. Once a day your site asks npm, where ContentFlurry is published, for the newest version number. Nothing about you or your visitors is sent, but npm sees your server's address.</p>`
+                : ""
+            }
+            <button class="primary">Finish</button>
+          </form>
+        </section>
+        <p class="welcome-skip"><a class="button" href="/admin/welcome?step=4">Do this later</a></p>`,
+      );
+    }
+    const posts = broker.browse(p, "post", { pageSize: 1 }).total;
+    const next = (href: string, name: string, text: string) =>
+      html`<li><div><strong>${name}</strong> <span class="muted">${text}</span></div><a class="button" href="${href}">Open</a></li>`;
+    return page(
+      c,
+      site ? "You're set up" : "Finding your way around",
+      html`<div class="page-head"><div><h1>${site ? "You're set up" : "Finding your way around"}</h1><p class="lede">Here's where things are. Everything stays a draft until you publish it, and you can undo any change from its history.</p></div></div>
+        <section class="card"><h2>Good places to start</h2><ul class="list attention">
+          ${posts ? next("/admin/compare", "Compare with your old site", "See each old page beside its new one.") : next("/admin/new/post", "Write your first post", "Under Content, with your pages, images and menus.")}
+          ${next("/admin/theme", "Choose how it looks", "Under Design: themes, colors and fonts, with a live preview.")}
+          ${next("/admin/singleton/navigation", posts ? "Check your menu" : "Make a menu", "The links at the top of your site.")}
+          ${next("/admin/claude", "Decide what Claude can do", "It can only make drafts until you say otherwise.")}
+          ${next("/admin/area/settings", "Look through the settings", "Addresses, search engines, email and more.")}
+        </ul></section>
+        <p><a class="button primary" href="/admin">Go to your site's Home</a> <a class="button" href="/" target="_blank" rel="noopener">View your site</a></p>`,
+    );
+  });
+  app.post("/admin/welcome", (c) => {
+    const p = me();
+    const def = broker.types.site;
+    if (!def) return c.notFound();
+    try {
+      const body = formData(c);
+      const all = readFields(def, body);
+      const data = Object.fromEntries(
+        ["title", "tagline", "timezone", "hideFromSearch"].map((n) => [n, all[n]]),
+      );
+      const now = broker.query(p, "site", { drafts: true, limit: 1 })[0];
+      const saved = now
+        ? broker.updateDraft(p, now.id, data, { baseVersionId: now.versionId })
+        : broker.createDraft(p, "site", data);
+      if (saved.draftVersionId) broker.publish(p, saved.id);
+      if (options.updates && body.updatesAsked === "1") {
+        broker.setUpdateCheck(p, body.updates === "1");
+        if (body.updates === "1") void options.updates.check();
+      }
+      return c.redirect("/admin/welcome?step=4", 303);
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+
+  app.post("/admin/import", async (c) => {
+    const body = formData(c);
+    const welcome = body.welcome === "1";
+    const url = String(body.url ?? "");
+    let report: ImportReport;
+    try {
+      if (body.publish === "1")
+        broker.confirmBefore(
+          me(),
+          Object.keys(broker.types).map((t) => `content:publish:${t}`),
+          "publish what's imported",
+        );
+      report = await importWordPress(broker, me(), url, {
+        publish: body.publish === "1",
+        comments: body.comments === "1",
+      });
+    } catch (err) {
+      if (welcome && isContentFlurryError(err) && err.code.startsWith("CF-IMP"))
+        return moveIn(c, url, err);
+      return fail(c, err);
+    }
+    const rows = (
+      ["posts", "pages", "comments", "authors", "categories", "tags", "images"] as const
+    ).map((k) => {
+      const n = report.counts[k];
+      return html`<li><span>${label(k)}</span><span class="muted">${n.created} added${n.alreadyImported ? `, ${n.alreadyImported} already here` : ""}${n.failed ? `, ${n.failed} failed` : ""}</span></li>`;
+    });
+    return page(
+      c,
+      "Import finished",
+      html`<h1>Imported ${report.site.title || report.site.url}</h1>
+        <section class="card">
+          <ul class="list">${rows}</ul>
+          <p>${report.published} items published. ${report.redirects} old addresses now redirect to the new ones.</p>
+          ${welcome ? html`<p><a class="button primary" href="/admin/welcome?step=3">Next: check your site's details</a></p>` : ""}
+          <p><a href="/" target="_blank" rel="noopener">View your site</a> · <a href="/admin/compare">Compare it with the old site</a> · <a href="/admin">Review drafts</a></p>
+        </section>
+        ${
+          report.notes.length
+            ? html`<section class="card"><h2>Worth knowing</h2><ul>${report.notes.map((n) => html`<li>${n}</li>`)}</ul></section>`
+            : ""
+        }`,
+    );
+  });
+
+  // Side by side: the old site on the left, this site on the right. Old addresses redirect here,
+  // so both frames load the same old path.
+  app.get("/admin/compare", (c) => {
+    const p = me();
+    const source = broker.importSources(p).find((s) => s.startsWith("wordpress:"));
+    if (!source) {
+      return page(
+        c,
+        "Compare",
+        html`<h1>Compare with your old site</h1>
+          <section class="card"><p>Import a site first, then compare its pages with this one here.</p>
+          <p><a class="button" href="/admin/import">Import from WordPress</a></p></section>`,
+      );
+    }
+    const oldBase = `https://${source.slice("wordpress:".length)}`;
+    const oldPathOf = new Map<string, string>();
+    for (const r of broker.redirects(p)) if (!oldPathOf.has(r.to)) oldPathOf.set(r.to, r.from);
+    const latest = broker.query(p, "post", { orderBy: ["publishedAt", "desc"], limit: 1 })[0];
+    const category = broker.query(p, "category", { limit: 1 })[0];
+    const about =
+      broker.query(p, "page", { limit: 20 }).find((d) => d.slug === "about") ??
+      broker.query(p, "page", { limit: 1 })[0];
+    const urlOf = (type: string, slug: string | null) =>
+      (broker.types[type]?.route ?? "").replace(":slug", slug ?? "");
+    const choices = [
+      { label: "Home", path: "/" },
+      ...(latest ? [{ label: "Newest post", path: urlOf("post", latest.slug) }] : []),
+      ...(category ? [{ label: "A category", path: urlOf("category", category.slug) }] : []),
+      ...(about
+        ? [{ label: String(about.data.title ?? "A page"), path: urlOf("page", about.slug) }]
+        : []),
+    ];
+    const asked = c.req.query("path");
+    const path = asked && /^\/(?!\/)[^\s]*$/.test(asked) ? asked : "/";
+    const oldPath = oldPathOf.get(path) ?? path;
+    return page(
+      c,
+      "Compare",
+      html`<h1>Compare with your old site</h1>
+        <nav class="tabs" aria-label="Pages to compare">
+          ${choices.map((ch) => html`<a href="/admin/compare?path=${encodeURIComponent(ch.path)}" ${ch.path === path ? html`aria-current="page"` : ""}>${ch.label}</a>`)}
+          <form method="get" action="/admin/compare" class="inline"><input name="path" value="${path}" aria-label="Address on this site" /><button>Compare</button></form>
+        </nav>
+        <div class="compare">
+          <figure><figcaption>Old site · <a href="${oldBase}${oldPath}" target="_blank" rel="noopener noreferrer">${oldBase}${oldPath}</a></figcaption>
+            <iframe src="${oldBase}${oldPath}" title="Old site" referrerpolicy="no-referrer" sandbox="allow-same-origin allow-scripts"></iframe></figure>
+          <figure><figcaption>New site · <a href="${path}" target="_blank" rel="noopener">${path}</a></figcaption>
+            <iframe src="${path}" title="New site"></iframe></figure>
+        </div>`,
+      200,
+      true,
+    );
+  });
+}

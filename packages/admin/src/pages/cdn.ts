@@ -1,10 +1,13 @@
+import { isContentFlurryError } from "@contentflurry/core";
+import type { Context, Hono } from "hono";
 import { html } from "hono/html";
-
 /**
  * Letting Cloudflare keep copies of pages (D-129). First the two values it needs, then the rule that
  * switches it on, then a look at the site from outside to see that it works.
  */
-type Html = ReturnType<typeof html>;
+import type { Html } from "../html.ts";
+import { formData } from "../session.ts";
+import type { Admin } from "../tools.ts";
 
 const pages = {
   zone: "https://dash.cloudflare.com/?to=/:account/:zone",
@@ -18,10 +21,10 @@ const step = (n: number, title: string, body: Html) =>
   html`<section class="card setup-step"><h2><span>${n}</span> ${title}</h2>${body}</section>`;
 
 /** Pages for people who are signed in never come from a copy, and neither does anything private. */
-export const cdnRule = (host: string): string =>
+const cdnRule = (host: string): string =>
   `(http.host eq "${host}" and not http.cookie contains "cf_member=" and not http.cookie contains "cf_session=" and not starts_with(http.request.uri.path, "/admin") and not starts_with(http.request.uri.path, "/account"))`;
 
-export const cdnIntro = html`<div class="page-head"><div><h1>Cloudflare</h1>
+const cdnIntro = html`<div class="page-head"><div><h1>Cloudflare</h1>
     <p class="lede">If your site already goes through Cloudflare, it can keep copies of your pages near your visitors.</p></div></div>
   <section class="card"><h2>What it adds</h2>
     <ul><li>Pages open faster for people far from your server.</li>
@@ -30,7 +33,7 @@ export const cdnIntro = html`<div class="page-head"><div><h1>Cloudflare</h1>
     <p class="muted">Cloudflare's free plan is enough. Drafts, your admin and pages for signed-in members are never kept there. <a href="https://contentflurry.com/guides/publish-and-host#let-cloudflare-keep-your-pages">Read the guide</a></p>
     <div class="actions"><a class="button primary" href="/admin/cdn/edit">Set it up</a></div></section>`;
 
-export function cdnForm(view: {
+function cdnForm(view: {
   zone: string;
   saved: boolean;
   problem?: string | undefined;
@@ -93,7 +96,7 @@ const looks: Record<string, { good?: boolean; title: string; body: (host: string
   },
 };
 
-export function cdnPage(view: {
+function cdnPage(view: {
   host: string;
   problem: string | null;
   look?: string | undefined;
@@ -124,4 +127,117 @@ export function cdnPage(view: {
     <section class="card"><h2>Other things you can do</h2>
       <div class="actions"><form method="post" action="/admin/cdn/clear" class="inline">${view.hidden}<button>Clear every copy</button></form><a class="button" href="/admin/cdn/edit">Change the settings</a>${view.off}</div>
       <p class="muted">You don't need to clear copies after a change. It's there in case a page ever looks old.</p></section>`;
+}
+
+/** Copies of pages kept by Cloudflare. */
+export function cdnRoutes(app: Hono, admin: Admin): void {
+  const { page, originOf, broker, me, hidden, button, options, fail, secret, confirmFirst } = admin;
+
+  // Cloudflare: copies of pages near visitors (D-129).
+  const showCdn = (c: Context, look?: string) =>
+    page(
+      c,
+      "Cloudflare",
+      cdnPage({
+        host: new URL(originOf(c)).host,
+        problem: broker.cdn(me())?.problem ?? null,
+        look,
+        hidden: hidden(c),
+        off: button(
+          c,
+          "/admin/cdn/off",
+          "Turn it off",
+          "danger",
+          "Turn it off? Every copy Cloudflare has is cleared, and the saved token is deleted from your site.",
+        ),
+      }),
+    );
+  app.get("/admin/cdn", (c) => {
+    if (!options.cdn) return c.notFound();
+    try {
+      return broker.cdn(me()) ? showCdn(c) : page(c, "Cloudflare", cdnIntro);
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+  const editCdn = (c: Context, problem?: string, zone?: string) => {
+    if (!options.cdn) return c.notFound();
+    try {
+      broker.mayChangeCdn(me());
+      const now = broker.cdn(me());
+      return page(
+        c,
+        "Set up Cloudflare",
+        cdnForm({
+          zone: zone ?? now?.zone ?? "",
+          saved: now !== null,
+          problem,
+          hidden: hidden(c),
+        }),
+        problem ? 400 : 200,
+      );
+    } catch (err) {
+      return fail(c, err);
+    }
+  };
+  app.get("/admin/cdn/edit", (c) => editCdn(c));
+  app.post("/admin/cdn/edit", (c) => editCdn(c));
+  app.post("/admin/cdn", async (c) => {
+    if (!options.cdn) return c.notFound();
+    const body = formData(c);
+    const typed = { zone: String(body.zone ?? ""), token: String(body.token ?? "") };
+    try {
+      const account = broker.cdnToTry(me(), secret, typed);
+      const problem = await options.cdn.clear(account);
+      if (problem) return editCdn(c, `${problem}.`, typed.zone);
+      broker.saveCdn(me(), secret, account);
+      return c.redirect("/admin/cdn", 303);
+    } catch (err) {
+      if (isContentFlurryError(err) && err.code === "CF-AUTH008")
+        return confirmFirst(c, err, { hold: true });
+      if (isContentFlurryError(err) && err.code === "CF-CDN001")
+        return editCdn(c, err.message, typed.zone);
+      return fail(c, err);
+    }
+  });
+  app.post("/admin/cdn/:action", async (c) => {
+    const { cdn } = options;
+    if (!cdn) return c.notFound();
+    try {
+      if (!broker.cdn(me())) return c.redirect("/admin/cdn", 303);
+      const action = c.req.param("action");
+      if (action === "check") {
+        const look = await cdn.look(`${originOf(c)}/`);
+        return look.problem
+          ? page(
+              c,
+              "Cloudflare",
+              html`<p class="crumb"><a href="/admin/cdn">← Cloudflare</a></p><section class="card error" role="alert"><h1>We couldn't open your site from outside</h1><p>${look.problem}.</p>
+                <p>We tried ${originOf(c)}. This works only once your site is online, at the address visitors use.</p></section>`,
+              400,
+            )
+          : showCdn(c, look.found);
+      }
+      if (action !== "off" && action !== "clear") return c.notFound();
+      // It reads the token at once. With the settings gone before it asks, no page is kept after that.
+      const clearing = cdn.clear();
+      if (action === "off") broker.removeCdn(me());
+      const problem = await clearing;
+      const title = action === "off" ? "Cloudflare is off" : "Every copy was cleared";
+      return page(
+        c,
+        "Cloudflare",
+        html`<p class="crumb"><a href="/admin/cdn">← Cloudflare</a></p><section class="card" role="status"><h1>${problem && action === "clear" ? "The copies weren't cleared" : title}</h1>
+          ${
+            problem
+              ? html`<p>${problem}. Copies that Cloudflare already has are gone within an hour by themselves.</p>`
+              : action === "off"
+                ? html`<p>Visitors get every page from your own server again. You can delete the rule and the token in Cloudflare.</p>`
+                : html`<p>The next visitor to each page gets it fresh from your server.</p>`
+          }</section>`,
+      );
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
 }

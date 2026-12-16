@@ -6,13 +6,15 @@ import {
   can,
   commentLength,
   isContentFlurryError,
+  typeNames as plural,
   removedCommentDays,
 } from "@contentflurry/core";
 import type { Context, Hono } from "hono";
 import { html } from "hono/html";
-import type { AdminTools } from "./members-page.ts";
-
-type Html = ReturnType<typeof html>;
+import { shortDate } from "../dates.ts";
+import type { Html } from "../html.ts";
+import { formData } from "../session.ts";
+import type { Admin } from "../tools.ts";
 
 const views = [
   ["waiting", "Waiting"],
@@ -25,17 +27,9 @@ const step = 50;
  * Content → Comments (D-137): what readers wrote, for whoever can publish the page it's on. What's
  * waiting comes first, since that's what needs someone.
  */
-export function commentRoutes(
-  app: Hono,
-  tools: AdminTools & {
-    /** A plain name for a content type, such as "Posts". */
-    plural: (type: string) => string;
-    /** Whether the theme in use shows comments. */
-    themeShows: () => boolean;
-    siteName: () => string;
-  },
-): void {
-  const { broker, me, page, hidden, fail, shortDate, formData } = tools;
+export function commentRoutes(app: Hono, admin: Admin): void {
+  const { broker, me, page, hidden, button, fail, options, siteTitle } = admin;
+  const siteName = () => siteTitle() || "This site";
   const comments = broker.comments;
   const runsSite = () => can(me(), "principals:manage");
 
@@ -78,7 +72,7 @@ export function commentRoutes(
             ? html`${error ?? ""}<form method="post" action="/admin/comments/settings" class="hook-form">${hidden(c)}
               <section class="card"><h2>Where readers can comment</h2>
                 <fieldset class="checks"><legend class="visually-hidden">Where readers can comment</legend>
-                  ${types.map((t) => html`<label class="check"><input type="checkbox" name="type" value="${t}" ${ticked.includes(t) ? "checked" : ""} /> <span>${tools.plural(t)}</span></label>`)}</fieldset>
+                  ${types.map((t) => html`<label class="check"><input type="checkbox" name="type" value="${t}" ${ticked.includes(t) ? "checked" : ""} /> <span>${plural(t)}</span></label>`)}</fieldset>
                 <p class="muted">You can stop new comments on a single page under its <strong>Publish</strong> tab.</p></section>
               <section class="card"><h2>What waits for you</h2>
                 <fieldset class="checks described"><legend class="visually-hidden">What waits for you</legend>
@@ -93,7 +87,7 @@ export function commentRoutes(
         ${
           on
             ? html`<section class="card"><h2>Turn comments off</h2><p class="muted">Comments disappear from your site and nobody can write one. They're kept, so you can turn it on again.</p>
-              ${tools.button(c, "/admin/comments/off", "Turn comments off", "danger", "Turn comments off? They disappear from every page until you turn it on again.")}</section>`
+              ${button(c, "/admin/comments/off", "Turn comments off", "danger", "Turn comments off? They disappear from every page until you turn it on again.")}</section>`
             : ""
         }`,
       error ? 422 : 200,
@@ -167,7 +161,7 @@ export function commentRoutes(
     const act = (id: string, what: string, text: string, kind: string, name: string) =>
       html`<form method="post" action="/admin/comments/${id}/${what}" class="inline">${hidden(c)}<input type="hidden" name="show" value="${at.show}" /><input type="hidden" name="on" value="${at.on}" /><button class="${kind}" aria-label="${text}: the comment by ${name}">${text}</button></form>`;
     const nameOf = (who: { name: string; staff: boolean }) =>
-      who.name || (who.staff ? tools.siteName() : "Reader");
+      who.name || (who.staff ? siteName() : "Reader");
     const one = (r: CommentForReview) => {
       const name = nameOf(r);
       const off = wrong?.id === r.id ? wrong : undefined;
@@ -188,7 +182,7 @@ export function commentRoutes(
               ${off?.error ?? ""}
               <form method="post" action="/admin/comments/${r.id}/reply" class="hook-form">${hidden(c)}<input type="hidden" name="show" value="${at.show}" /><input type="hidden" name="on" value="${at.on}" />
                 <label>Your reply <textarea name="text" rows="3" maxlength="${commentLength}" required>${off?.text ?? ""}</textarea></label>
-                <p class="muted">Shows as <strong>${broker.publicName(me().id) || tools.siteName()}</strong>. <a href="/admin/account#public-name">Change the name</a></p>
+                <p class="muted">Shows as <strong>${broker.publicName(me().id) || siteName()}</strong>. <a href="/admin/account#public-name">Change the name</a></p>
                 <div class="actions"><button class="primary">${r.status === "waiting" ? "Approve and reply" : "Reply"}</button></div></form></details>`
         }</li>`;
     };
@@ -199,7 +193,7 @@ export function commentRoutes(
       html`<div class="page-head"><div><h1>Comments</h1>
           <p class="lede">${at.on ? html`${on ? html`On <strong>${on}</strong>. ` : ""}<a href="/admin/comments">Show every page</a>` : "What readers write under your pages."}</p></div>
           ${runsSite() ? html`<a class="button" href="/admin/comments/settings">Settings</a>` : ""}</div>
-        ${tools.themeShows() ? "" : html`<p class="warning" role="status"><strong>Your theme doesn't show comments yet.</strong> Readers can't see them or write one. Whoever made it can add them with one line: <a href="https://contentflurry.com/guides/build-a-theme#comments">how</a>. The two themes that come with ContentFlurry have it.</p>`}
+        ${(options.site?.showsComments?.() ?? true) ? "" : html`<p class="warning" role="status"><strong>Your theme doesn't show comments yet.</strong> Readers can't see them or write one. Whoever made it can add them with one line: <a href="https://contentflurry.com/guides/build-a-theme#comments">how</a>. The two themes that come with ContentFlurry have it.</p>`}
         ${broker.members.settings() ? "" : html`<p class="warning" role="status"><strong>Members are off, so nobody can write a comment.</strong> ${runsSite() ? html`<a href="/admin/members">Turn them on</a>` : ""}</p>`}
         <nav class="chips" aria-label="Show">${views.map(
           ([v, label]) =>
