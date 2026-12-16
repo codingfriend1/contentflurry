@@ -1,3 +1,16 @@
+export { confirmMinutes, isOwner, type Principal } from "./access/principal.ts";
+export {
+  areas,
+  contentVerbs,
+  covers,
+  everything,
+  listed,
+  type Sentence,
+  type Test,
+  type Verb,
+  type Where,
+} from "./access/role.ts";
+export { fixedRoles, isFixed, startingRoles } from "./access/starting-roles.ts";
 export type { ContentFlurryConfig, ContentFlurryConfigInput } from "./config/config-schema.ts";
 export { configSchema, defineConfig } from "./config/config-schema.ts";
 export type { Env } from "./config/env.ts";
@@ -43,6 +56,9 @@ export {
   videoEmbed,
 } from "./content/markdown.ts";
 export {
+  type Condition,
+  conditionOps,
+  conditionsOf,
   type OwnRule,
   ownRuleProblem,
   type RuleCondition,
@@ -52,6 +68,7 @@ export {
   ruleSentence,
   ruleThan,
   type SavedRule,
+  whereOf,
 } from "./content/own-rules.ts";
 export {
   inTheText,
@@ -105,12 +122,12 @@ export type {
   ActivityEntry,
   Audience,
   CdnAccount,
-  CustomRole,
   Data,
   Doc,
   DocStatus,
   EraseChoice,
   Group,
+  HeldSentence,
   ImageSwap,
   Media,
   NewMedia,
@@ -125,6 +142,7 @@ export type {
   PluginVersion,
   QueryOptions,
   ReviewedPerson,
+  SavedRole,
   Schedule,
   ThemeBase,
   ThemeVersion,
@@ -183,19 +201,6 @@ export {
   type OffsiteFile,
   type OffsiteSettings,
 } from "./data/offsite.ts";
-export type { BuiltInRole, Decision, Permission, Principal, Role } from "./data/permissions.ts";
-export {
-  agentDefaults,
-  agentSwitches,
-  builtInRoles,
-  can,
-  confirmMinutes,
-  decide,
-  isBuiltInRole,
-  isCustomRolePermission,
-  permissionsOf,
-  rolePermissions,
-} from "./data/permissions.ts";
 export { notPersonal, type PersonalData, personalData } from "./data/personal-data.ts";
 export {
   jobRetries,
@@ -215,14 +220,6 @@ export {
   pluginEvents,
   weekdays,
 } from "./data/plugin-jobs.ts";
-export {
-  type Condition,
-  conditionOps,
-  covers,
-  meets,
-  type RoleRule,
-  ruleAllows,
-} from "./data/role-rules.ts";
 export {
   checkStorage,
   explainTrouble,

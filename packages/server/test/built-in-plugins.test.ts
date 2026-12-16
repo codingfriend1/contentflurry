@@ -205,9 +205,13 @@ describe("plugins that come with ContentFlurry", () => {
     expect(listed(again)).toHaveLength(1);
     expect(await again.look("/admin/plugins")).toContain("/admin/content/newsletter_subscriber");
     expect(() =>
-      again.broker.query({ ...agent, grants: ["content:readDrafts:*"] }, "newsletter_subscriber", {
-        drafts: true,
-      }),
+      again.broker.query(
+        { ...agent, sentences: [{ can: "see", on: "everything" }] },
+        "newsletter_subscriber",
+        {
+          drafts: true,
+        },
+      ),
     ).toThrow();
     // Adding it again asks again, and finds its list.
     await again.press("/admin/plugins/add/newsletter", "/admin/plugins/add/newsletter");
@@ -721,7 +725,12 @@ describe("the contact form", () => {
       expect(() => s.broker.browse(principal, "contact_message")).toThrow();
       expect(() => s.broker.exportCollected(principal, "contact_message")).toThrow();
       // Nor does another plugin get them along with "all your content".
-      const other = { id: "plugin:x", kind: "plugin", name: "x", grants: ["content:readDrafts:*"] };
+      const other = {
+        id: "plugin:x",
+        kind: "plugin",
+        name: "x",
+        sentences: [{ can: "see", on: "everything" }],
+      };
       expect(() => s.broker.browse(other as Principal, "contact_message")).toThrow();
     },
   );

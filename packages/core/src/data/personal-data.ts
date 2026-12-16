@@ -21,7 +21,6 @@ export const personalData: readonly PersonalData[] = [
       "principals.id",
       "principals.name",
       "principals.public_name",
-      "principals.grants",
       "principals.created_at",
       "principals.removed_at",
       "principals.ends_at",
@@ -74,6 +73,7 @@ export const personalData: readonly PersonalData[] = [
       "api_keys.created_at",
       "api_keys.expires_at",
       "api_keys.last_used_at",
+      "api_keys.publishes",
     ],
   },
   {
@@ -282,7 +282,6 @@ export const personalData: readonly PersonalData[] = [
 
 /** Columns that say nothing about a person. `table.*` covers a whole table. */
 export const notPersonal: readonly string[] = [
-  "roles.rules",
   "member_settings.*",
   "comment_settings.*",
   "comments_closed.*",
@@ -340,15 +339,9 @@ export const notPersonal: readonly string[] = [
   "mail_waiting.at",
   "addresses.type",
   "addresses.prefix",
-  "type_access.type",
-  "type_access.choice",
-  "type_access.agents",
-  "type_access.decided_at",
   "sensitive_actions.action",
   "sensitive_actions.decided_at",
   "principals.kind",
-  "principals.reach",
-  "principals.switched_off",
   "audit_log.id",
   "documents.id",
   "documents.type",

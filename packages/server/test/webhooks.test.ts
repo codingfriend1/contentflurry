@@ -14,7 +14,7 @@ import {
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { postWebhook, signedMessage, startWebhooks } from "../src/webhooks.ts";
 
-const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", role: "owner" };
+const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] };
 const anywhere = { allowed: () => true };
 const message = { headers: { "webhook-id": "m1" }, body: "{}" };
 

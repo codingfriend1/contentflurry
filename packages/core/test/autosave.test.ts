@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { Broker, openDatabase, type Principal } from "../src/index.ts";
 
-const owner: Principal = { id: "u-owner", kind: "user", name: "Owner", role: "owner" };
-const editor: Principal = { id: "u-editor", kind: "user", name: "Editor", role: "editor" };
+const owner: Principal = { id: "u-owner", kind: "user", name: "Owner", roles: ["owner"] };
+const editor: Principal = { id: "u-editor", kind: "user", name: "Editor", roles: ["editor"] };
 
 function setup() {
   let now = Date.UTC(2026, 11, 14, 9, 0, 0);

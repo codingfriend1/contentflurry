@@ -1,5 +1,6 @@
 import { rmSync } from "node:fs";
 import { join } from "node:path";
+import type { Principal } from "../../access/principal.ts";
 import { olderVersion } from "../../content/design.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import {
@@ -14,7 +15,6 @@ import {
   unpackDatabase,
 } from "../backups.ts";
 import { type Misfit, misfits, outdated, renameInRules, renames } from "../fit-content.ts";
-import type { Principal } from "../permissions.ts";
 import type { NewRelease, UpdateCheck } from "../updates.ts";
 import { Extensions } from "./extensions.ts";
 
@@ -23,7 +23,7 @@ const fitJob: Principal = {
   id: "system:types",
   kind: "system",
   name: "Content types",
-  grants: ["site:backup"],
+  sentences: [{ can: "manage", on: "backups" }],
 };
 
 /** Takes the daily automatic backup. */
@@ -31,7 +31,7 @@ const backupJob: Principal = {
   id: "system:backups",
   kind: "system",
   name: "Automatic backups",
-  grants: ["site:backup"],
+  sentences: [{ can: "manage", on: "backups" }],
 };
 
 /** Backups and restoring, fitting content to changed types, and looking for new versions. */
@@ -41,7 +41,7 @@ export abstract class Backups extends Extensions {
    * ones are cleared out, except `inUse`.
    */
   backup(p: Principal, reason: BackupReason = "manual", inUse?: string): BackupInfo {
-    this.require(p, "site:backup", "back up the site");
+    this.require(p, "manage", "backups", "back up the site");
     const info = createBackup(this.db, this.backupDirs(), reason, this.clock());
     this.audit(
       p,
@@ -104,19 +104,19 @@ export abstract class Backups extends Extensions {
 
   /** What's saved and has no place in the site's types any more, for whoever manages the site. */
   misfits(p: Principal): Misfit[] {
-    this.peopleManaging(p, "see what doesn't fit the site's content types");
+    this.runsSite(p, "see what doesn't fit the site's content types");
     const own = Object.fromEntries(this.ownTypes.map((t) => [t, this.typeDef(t)] as const));
     return misfits(this.db, own, new Set(Object.keys(this.types)));
   }
 
   backups(p: Principal): BackupInfo[] {
-    this.require(p, "site:backup", "see the site's backups");
+    this.require(p, "manage", "backups", "see the site's backups");
     return listBackups(this.backupDirs().backupDir);
   }
 
   /** The disk space all backups add, in bytes. */
   backupSpace(p: Principal): number {
-    this.require(p, "site:backup", "see the site's backups");
+    this.require(p, "manage", "backups", "see the site's backups");
     return backupSpace(this.backupDirs());
   }
 
@@ -146,7 +146,7 @@ export abstract class Backups extends Extensions {
 
   /**
    * Put the site back as it was in a backup. A backup of the current state is taken first, so a
-   * restore can itself be undone. Never available to AI agents, whatever their grants.
+   * restore can itself be undone. Never available to AI agents, whatever their roles say.
    */
   restore(p: Principal, name: string): Promise<BackupInfo> {
     // One at a time: a second one waits, so each has its own copy to go back to.
@@ -158,7 +158,7 @@ export abstract class Backups extends Extensions {
   private restoring: Promise<unknown> = Promise.resolve();
 
   private async restoreNow(p: Principal, name: string): Promise<BackupInfo> {
-    this.requireConfirmed(p, "site:restore", "restore a backup");
+    this.requireConfirmed(p, "manage", "backups", "restore a backup");
     const dirs = this.backupDirs();
     const unpacked = join(dirs.backupDir, ".restoring.db");
     let safety: BackupInfo;
@@ -203,7 +203,7 @@ export abstract class Backups extends Extensions {
 
   /** Whether the site looks for new versions, and what it found last. */
   updateCheck(p: Principal): UpdateCheck {
-    this.peopleManaging(p, "see updates");
+    this.runsSite(p, "see updates");
     const row = this.db
       .prepare("SELECT wanted, checked_at, latest, problem FROM update_check WHERE id = 1")
       .get() as
@@ -223,7 +223,7 @@ export abstract class Backups extends Extensions {
   }
 
   setUpdateCheck(p: Principal, wanted: boolean): void {
-    this.peopleManaging(p, "choose whether to check for new versions");
+    this.runsSite(p, "choose whether to check for new versions");
     this.tx(() => {
       this.db
         .prepare(
@@ -241,8 +241,8 @@ export abstract class Backups extends Extensions {
 
   /** Whether this person may install `version`, which has to be the one npm last offered. */
   mayUpdate(p: Principal, version: string, running: string): void {
-    this.peopleManaging(p, "update ContentFlurry");
-    this.require(p, "site:backup", "update ContentFlurry");
+    this.runsSite(p, "update ContentFlurry");
+    this.require(p, "manage", "backups", "update ContentFlurry");
     this.confirmed(p, "update ContentFlurry");
     const latest = this.updateCheck(p).latest;
     if (latest?.version !== version || !olderVersion(running, version))
@@ -282,7 +282,7 @@ export abstract class Backups extends Extensions {
 
   /** Where a backup fetched from storage goes, for someone who may restore it. */
   backupFolder(p: Principal): { backupDir: string; mediaDir: string | undefined } {
-    this.requireConfirmed(p, "site:restore", "restore a backup");
+    this.requireConfirmed(p, "manage", "backups", "restore a backup");
     return this.backupDirs();
   }
 

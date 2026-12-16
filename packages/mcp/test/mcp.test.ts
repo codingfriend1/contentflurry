@@ -11,7 +11,7 @@ import type { JSONRPCMessage } from "@modelcontextprotocol/sdk/types.js";
 import { beforeEach, describe, expect, it } from "vitest";
 import { answerMcp, type McpContext, siteTools } from "../src/index.ts";
 
-const owner: Principal = { id: "u-owner", kind: "user", name: "Owner", role: "owner" };
+const owner: Principal = { id: "u-owner", kind: "user", name: "Owner", roles: ["owner"] };
 const agent = {
   id: "agent:claude",
   kind: "agent",

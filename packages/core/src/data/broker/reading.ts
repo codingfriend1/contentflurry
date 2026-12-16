@@ -1,9 +1,8 @@
 import type { TypeDef } from "@contentflurry/schema";
+import type { Principal } from "../../access/principal.ts";
 import { textOf } from "../../content/search.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { keyIdPrefix } from "../api-keys.ts";
-import type { Principal } from "../permissions.ts";
-import { covers, ruleAllows } from "../role-rules.ts";
 import { dateField, originOf, trashDays } from "./helpers.ts";
 import { Images } from "./images.ts";
 import type {
@@ -81,7 +80,7 @@ export abstract class Reading extends Images {
           data: string;
         })[];
         return rows
-          .filter((row) => this.holds(p, `content:delete:${type}`, row))
+          .filter((row) => this.holds(p, "delete", type, row))
           .map((row) => {
             const data = JSON.parse(row.data) as Data;
             return {
@@ -102,7 +101,7 @@ export abstract class Reading extends Images {
       .prepare("SELECT * FROM documents WHERE id = ? AND deleted_at IS NOT NULL")
       .get(id) as DocRow | undefined;
     if (!row) throw new ContentFlurryError("CF-DOC010");
-    this.require(p, `content:delete:${row.type}`, `${action} this ${row.type}`, row);
+    this.require(p, "delete", row.type, `${action} this ${row.type}`, row);
     return row;
   }
 
@@ -125,7 +124,7 @@ export abstract class Reading extends Images {
       name: "",
       ...(forId ? { for: { id: forId } } : {}),
     });
-    return this.may(p, "readDrafts", { id }) && this.fieldAccess(p, { id }).read === "all";
+    return this.may(p, "see", { id }) && this.fieldAccess(p, { id }).read === "all";
   }
 
   /** Who a preview link is made by. One an agent makes for someone stops working when either loses access. */
@@ -143,10 +142,10 @@ export abstract class Reading extends Images {
   get(p: Principal, id: string, options: { draft?: boolean } = {}): Doc {
     const row = this.row(id);
     if (options.draft) {
-      this.require(p, `content:readDrafts:${row.type}`, `see drafts of this ${row.type}`, row);
+      this.require(p, "see", row.type, `see drafts of this ${row.type}`, row);
       return this.view(p, this.load(id, "head"));
     }
-    this.require(p, `content:read:${row.type}`, `read ${row.type}`);
+    this.require(p, "read", row.type, `read ${row.type}`, row);
     // The same answer for one that isn't live and one that only members can open.
     if (!row.published_version_id || !this.opens(p, row))
       throw new ContentFlurryError("CF-DOC001", { what: row.type, id });
@@ -155,7 +154,7 @@ export abstract class Reading extends Images {
 
   history(p: Principal, id: string): VersionInfo[] {
     const row = this.row(id);
-    this.require(p, `content:readDrafts:${row.type}`, `see the history of this ${row.type}`, row);
+    this.require(p, "see", row.type, `see the history of this ${row.type}`, row);
     const head = row.draft_version_id ?? row.published_version_id;
     const rows = this.db
       .prepare(
@@ -175,14 +174,14 @@ export abstract class Reading extends Images {
   /** One version's fields, for comparing versions. Needs the same permission as the history. */
   versionContent(p: Principal, id: string, versionId: string): Data {
     const row = this.row(id);
-    this.require(p, `content:readDrafts:${row.type}`, `see the history of this ${row.type}`, row);
+    this.require(p, "see", row.type, `see the history of this ${row.type}`, row);
     return this.visible(this.fieldsOf(p, row).read, this.versionData(versionId, id));
   }
 
   query(p: Principal, type: string, options: QueryOptions = {}): Doc[] {
     const def = this.typeDef(type);
     const scope = options.drafts ? this.requireDrafts(p, type) : null;
-    if (!scope) this.require(p, `content:read:${type}`, `read ${type}`);
+    if (!scope) this.require(p, "read", type, `read ${type}`);
     const version = options.drafts
       ? "COALESCE(d.draft_version_id, d.published_version_id)"
       : "d.published_version_id";
@@ -289,7 +288,7 @@ export abstract class Reading extends Images {
   ): { id: string; name: string }[] {
     const def = this.typeDef(type);
     const scope = this.draftScope(p, type) ?? { sql: "1 = 0", params: [] };
-    const live = !this.holds(p, `content:read:${type}`)
+    const live = !this.holds(p, "read", type)
       ? "NULL"
       : this.seesMembersOnly(p, type)
         ? "d.published_version_id"
@@ -315,16 +314,16 @@ export abstract class Reading extends Images {
 
   /**
    * Who an item can be shared with, and whether it is. Someone can be given an item when their role
-   * says "Shared with them" for its type; `can` lists what that lets them do. Anyone it's already
+   * opens what's shared with them; `can` lists what that lets them do. Anyone it's already
    * shared with is listed even if their role no longer allows it, so it can be undone. Give a type
    * for an item that isn't saved yet. `null` when `p` can't share it.
    */
   sharing(
     p: Principal,
-    item: { id: string } | { type: string },
+    on: string | { id: string },
   ): { id: string; name: string; shared: boolean; can: string[] }[] | null {
-    const id = "id" in item ? item.id : "";
-    const row = "id" in item ? this.row(item.id) : { type: item.type, created_by: p.id };
+    const id = typeof on === "string" ? "" : on.id;
+    const row = typeof on === "string" ? { type: on, created_by: p.id } : this.row(id);
     if (!this.mayShare(p, row)) return null;
     const shared = new Set(
       (
@@ -333,6 +332,7 @@ export abstract class Reading extends Images {
         }[]
       ).map((r) => r.principal_id),
     );
+    const someone = { ...row, created_by: "", agent_id: null };
     const people = this.db
       .prepare(
         "SELECT id, name FROM principals WHERE kind = 'user' AND removed_at IS NULL AND id != ? ORDER BY name",
@@ -341,12 +341,10 @@ export abstract class Reading extends Images {
     return people
       .map((person) => {
         const them = this.principal({ id: person.id, kind: "user", name: person.name });
-        const verbs = ["readDrafts", "write", "publish", "delete"].filter((verb) => {
-          const wanted = `content:${verb}:${row.type}`;
-          const reaches = (shared: boolean) =>
-            this.decide(them, wanted, false, shared).allowed ||
-            this.rulesFor(them, row, { own: false, shared }).some((r) => ruleAllows(r, verb));
-          return !reaches(false) && reaches(true);
+        const verbs = (["see", "write", "publish", "delete"] as const).filter((verb) => {
+          const now = this.sentencesFor(them, verb, someone, { sharedWith: [] });
+          const then = this.sentencesFor(them, verb, someone, { sharedWith: [person.id] });
+          return !now.length && then.length;
         });
         return { ...person, shared: shared.has(person.id), can: verbs };
       })
@@ -361,7 +359,7 @@ export abstract class Reading extends Images {
       throw new ContentFlurryError("CF-AUTH001", {
         principal: p.name,
         action: `share this ${row.type}`,
-        permission: `content:write:${row.type}`,
+        permission: `write ${row.type}`,
       });
     const wanted = new Set(people);
     this.tx(() => {
@@ -394,36 +392,12 @@ export abstract class Reading extends Images {
     });
   }
 
-  /**
-   * Whether `p` may do this to an item, so a page can leave out what would be refused. Give a type
-   * for an item that isn't saved yet. The action itself checks again.
-   */
-  may(
-    p: Principal,
-    verb: "create" | "readDrafts" | "write" | "publish" | "delete",
-    item: { id: string } | { type: string },
-  ): boolean {
-    const row = "id" in item ? this.row(item.id) : undefined;
-    const it: Origin & { type: string } = row ?? {
-      ...originOf(p),
-      type: "type" in item ? item.type : "",
-    };
-    if (verb === "create") {
-      const opens = (q: Principal): boolean =>
-        (q.limits ?? []).every(opens) &&
-        (this.plainAlone(q, `content:write:${it.type}`, it) ||
-          this.rulesFor(q, it).some((r) => covers(r.edit, this.titleOf(it.type))));
-      return opens(p);
-    }
-    return (
-      this.holds(p, `content:${verb}:${it.type}`, it) &&
-      (verb !== "publish" || !row || this.othersWaiting(p, row) === null)
-    );
-  }
-
   /** The fields of an item, or of a new one of a type, that `p` can see and change. */
-  fieldAccess(p: Principal, item: { id: string } | { type: string }): FieldAccess {
-    return this.fieldsOf(p, "id" in item ? this.row(item.id) : { type: item.type, ...originOf(p) });
+  fieldAccess(p: Principal, on: string | { id: string }): FieldAccess {
+    return this.fieldsOf(
+      p,
+      typeof on === "string" ? { type: on, ...originOf(p) } : this.row(on.id),
+    );
   }
 
   /**
@@ -533,8 +507,11 @@ export abstract class Reading extends Images {
 
   /** Everything a plugin collected in one of its types, to take somewhere else. Kept in the activity log. */
   exportCollected(p: Principal, type: string): Doc[] {
-    if (!this.privateTypes.has(type))
-      throw new ContentFlurryError("CF-DOC005", { type, known: [...this.privateTypes].join(", ") });
+    if (!this.collectedTypes.has(type))
+      throw new ContentFlurryError("CF-DOC005", {
+        type,
+        known: [...this.collectedTypes].join(", "),
+      });
     const docs: Doc[] = [];
     for (let page = 1; ; page++) {
       const found = this.browse(p, type, { sort: "created", page, pageSize: 1000 });
@@ -553,7 +530,7 @@ export abstract class Reading extends Images {
   needsReview(p: Principal, limit = 20): { docs: { doc: Doc; by: string }[]; total: number } {
     // Plugin data (such as subscribers) isn't content to review.
     const types = Object.keys(this.types).filter(
-      (t) => !this.privateTypes.has(t) && this.allowed(p, `content:readDrafts:${t}`),
+      (t) => !this.collectedTypes.has(t) && this.holds(p, "see", t),
     );
     if (!types.length) return { docs: [], total: 0 };
     const people = this.db
@@ -564,11 +541,7 @@ export abstract class Reading extends Images {
       const them: Principal = { id, kind: "user", name: "", ...this.withRoles(this.rolesOf(id)) };
       const own = { created_by: id };
       return types
-        .filter(
-          (t) =>
-            this.holds(them, `content:write:${t}`, own) &&
-            !this.holds(them, `content:publish:${t}`, own),
-        )
+        .filter((t) => this.holds(them, "write", t, own) && !this.holds(them, "publish", t, own))
         .map((t) => `${id} ${t}`);
     });
     const from = `FROM documents d JOIN versions v ON v.id = d.draft_version_id
@@ -606,8 +579,8 @@ export abstract class Reading extends Images {
     for (const r of rows) {
       const doc = this.load(r.document_id, "head");
       if (
-        this.privateTypes.has(doc.type) ||
-        !this.holds(p, `content:readDrafts:${doc.type}`, this.row(r.document_id))
+        this.collectedTypes.has(doc.type) ||
+        !this.holds(p, "see", doc.type, this.row(r.document_id))
       )
         continue;
       out.push({ doc: this.view(p, doc), at: r.publish_at });

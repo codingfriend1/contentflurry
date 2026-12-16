@@ -1,11 +1,83 @@
 import type { FieldDef, TypeDef } from "@contentflurry/schema";
 import { z } from "zod";
-import { type Condition, conditionOps, conditionProblem, meets } from "../data/role-rules.ts";
+import { matches, type Test, testProblem, type Where } from "../access/role.ts";
 import { fieldLabel, isEmptyField } from "./publish-rules.ts";
 import { textOf } from "./search.ts";
 
 // Rules the owner puts together: "when this, that must be so" (D-114). They're data, never code, and
 // the sentence people read is made here, so a rule says what it does whoever wrote it.
+
+/** A comparison a role can make too, in the words of a form: its `where` says the same as an object. */
+export type Condition =
+  | { field: string; op: "empty" }
+  | {
+      field: string;
+      op: "is" | "more" | "less" | "before" | "after";
+      value: string | number | boolean;
+    }
+  | { field: string; op: "oneOf"; value: (string | number)[] }
+  /** Both ends are included. */
+  | { field: string; op: "between"; value: [string | number, string | number] };
+
+/** What each kind of field can be compared with, in the order it's offered. */
+export const conditionOps: Partial<Record<FieldDef["kind"], readonly Condition["op"][]>> = {
+  text: ["is", "oneOf", "empty"],
+  slug: ["is", "oneOf", "empty"],
+  url: ["is", "oneOf", "empty"],
+  enum: ["is", "oneOf", "empty"],
+  reference: ["is", "oneOf", "empty"],
+  boolean: ["is"],
+  number: ["is", "more", "less", "between", "empty"],
+  datetime: ["before", "after", "between", "empty"],
+};
+
+const testOf = (c: Condition): Where[string] => {
+  if (c.op === "empty") return { empty: true };
+  if (c.op === "is") return c.value;
+  const name = {
+    oneOf: "oneOf",
+    between: "between",
+    more: "over",
+    after: "over",
+    less: "under",
+    before: "under",
+  };
+  return { [name[c.op]]: c.value } as Test;
+};
+
+/** Conditions as a role keeps them. Two on one field both have to be so. */
+export function whereOf(conditions: readonly Condition[]): Where {
+  const where: Record<string, Where[string]> = {};
+  for (const c of conditions) {
+    const before = where[c.field];
+    const test = testOf(c);
+    where[c.field] =
+      typeof before === "object" && typeof test === "object" ? { ...before, ...test } : test;
+  }
+  return where;
+}
+
+/** And back, for a form or a sentence. */
+export const conditionsOf = (where: Where | undefined, def: TypeDef | undefined): Condition[] =>
+  Object.entries(where ?? {}).flatMap(([field, wanted]) => {
+    if (typeof wanted !== "object") return [{ field, op: "is" as const, value: wanted }];
+    const dates = def?.fields[field]?.kind === "datetime";
+    const op = {
+      oneOf: "oneOf",
+      between: "between",
+      empty: "empty",
+      over: dates ? "after" : "more",
+      under: dates ? "before" : "less",
+    };
+    return Object.entries(wanted).map(
+      ([test, value]) =>
+        ({
+          field,
+          op: op[test as keyof Test],
+          ...(test === "empty" ? {} : { value }),
+        }) as Condition,
+    );
+  });
 
 /**
  * `field` is one of the item's own, or one of an item it points to: `author.bio`. Only one step, and
@@ -71,7 +143,7 @@ export const ruleConditionSchema = z.strictObject({
 });
 
 const numbers: readonly string[] = ["shorter", "longer", "atLeast", "atMost"];
-const matches: readonly string[] = ["contains", "lacks", "starts", "ends", "looks"];
+const texts: readonly string[] = ["contains", "lacks", "starts", "ends", "looks"];
 /** What a field can be compared with another field by, for each kind that can. */
 const thanOps: Partial<Record<FieldDef["kind"], readonly RuleCondition["op"][]>> = {
   number: ["is", "more", "less"],
@@ -186,11 +258,11 @@ export function ownRuleProblem(
     if (numbers.includes(c.op)) {
       if (!Number.isInteger(value) || (value as number) < 1 || (value as number) > 1_000_000)
         return `${label} needs a whole number`;
-    } else if (matches.includes(c.op)) {
+    } else if (texts.includes(c.op)) {
       if (typeof value !== "string" || !value.trim() || value.length > 200)
         return `${label} needs a text of 200 letters at most`;
     } else {
-      const problem = conditionProblem(c as Condition, field);
+      const problem = testProblem(testOf(c as Condition), field);
       if (problem) return `${label} ${problem}`;
     }
   }
@@ -279,7 +351,11 @@ function holds(
   if ("than" in c && c.than !== undefined) {
     const other = data[c.than];
     if (isEmptyField(field, value) || isEmptyField(field, other)) return false;
-    return meets([{ field: name, op: c.op, value: other } as Condition], data, def);
+    return matches(
+      { [name]: testOf({ field: name, op: c.op, value: other } as Condition) },
+      data,
+      def,
+    );
   }
   const want = "value" in c ? c.value : undefined;
   const text = () => plain(textOf(value));
@@ -303,7 +379,7 @@ function holds(
     case "looks":
       return looksLike(String(want), textOf(value));
     default:
-      return meets([{ ...c, field: name } as Condition], data, def);
+      return matches({ [name]: testOf(c as Condition) }, data, def);
   }
 }
 

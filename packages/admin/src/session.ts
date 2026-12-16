@@ -1,7 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import {
   ContentFlurryError,
-  can,
   type Principal,
   type Problem,
   sessionDays,
@@ -53,7 +52,7 @@ export function adminSession(options: AdminOptions) {
   };
   const manages = () => {
     const p = signedIn.getStore();
-    return Boolean(p && can(p, "principals:manage"));
+    return Boolean(p && broker.may(p, "manage", "settings"));
   };
   const publicOrigin = options.publicUrl ? new URL(options.publicUrl).origin : undefined;
   const originOf = (c: Context) => publicOrigin ?? new URL(c.req.url).origin;

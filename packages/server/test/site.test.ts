@@ -51,7 +51,7 @@ describe("site server", () => {
       env,
       createLogger({ sink: () => {} }),
     );
-    const owner = { id: "o", kind: "user", name: "Owner", role: "owner" } as const;
+    const owner = { id: "o", kind: "user", name: "Owner", roles: ["owner"] } as const;
     broker.principal(owner);
     const s = broker.createDraft(owner, "sermon", { title: "Grace", slug: "grace" });
     broker.publish(owner, s.id);
@@ -104,7 +104,7 @@ describe("site server", () => {
       env,
       createLogger({ sink: () => {} }),
     );
-    const owner = { id: "o", kind: "user", name: "Owner", role: "owner" } as const;
+    const owner = { id: "o", kind: "user", name: "Owner", roles: ["owner"] } as const;
     expect(Object.keys(renderer.options)).toEqual([
       "background",
       "text",
@@ -143,7 +143,7 @@ describe("site server", () => {
       env,
       createLogger({ sink: () => {} }),
     );
-    const owner = { id: "o", kind: "user", name: "Owner", role: "owner" } as const;
+    const owner = { id: "o", kind: "user", name: "Owner", roles: ["owner"] } as const;
     expect(await (await app.request("/_theme/tokens.css")).text()).toBe("");
     const draft = broker.createDraft(owner, "design", {
       themeSettings: { [renderer.themeId]: { accent: "#123456" } },
@@ -218,7 +218,7 @@ export default definePlugin({
     );
     const env = readEnv({ CONTENTFLURRY_DATA_DIR: join(dir, "data") });
     const { app, broker, plugins } = await createSite(dir, env, createLogger({ sink: () => {} }));
-    const owner = { id: "o", kind: "user", name: "Owner", role: "owner" } as const;
+    const owner = { id: "o", kind: "user", name: "Owner", roles: ["owner"] } as const;
     expect(await (await app.request("/")).text()).not.toContain("cf-newsletter");
     const post = (body: Record<string, string>, origin = "http://localhost") =>
       app.request("/_p/newsletter/subscribe", {
@@ -256,9 +256,9 @@ export default definePlugin({
       env,
       createLogger({ sink: () => {} }),
     );
-    const owner = { id: "o", kind: "user", name: "Owner", role: "owner" } as const;
+    const owner = { id: "o", kind: "user", name: "Owner", roles: ["owner"] } as const;
     broker.principal(owner);
-    const join_ = (role: "editor" | "contributor") =>
+    const join_ = (roles: ["editor"] | "writer") =>
       broker.acceptInvite(broker.createInvite(owner, { name: role, role })).principal;
     const eve = join_("editor");
     const draft = broker.createDraft(owner, "post", { title: "Embargoed", slug: "e" });
@@ -267,7 +267,7 @@ export default definePlugin({
     expect(await status(link)).toBe(200);
     // Nobody can claim someone else made it.
     expect(await status(link.replace(encodeURIComponent(eve.id), owner.id))).toBe(403);
-    broker.setAccess(owner, eve.id, { roles: ["contributor"] });
+    broker.setAccess(owner, eve.id, { roles: ["writer"] });
     expect(await status(link)).toBe(403);
     broker.setAccess(owner, eve.id, { roles: ["editor"] });
     expect(await status(link)).toBe(200);
@@ -285,7 +285,7 @@ export default definePlugin({
       env,
       createLogger({ sink: () => {} }),
     );
-    const owner = { id: "o", kind: "user", name: "Owner", role: "owner" } as const;
+    const owner = { id: "o", kind: "user", name: "Owner", roles: ["owner"] } as const;
     broker.principal(owner);
     const m = broker.addMedia(owner, {
       bytes: Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 9, 9]),
@@ -302,7 +302,7 @@ export default definePlugin({
 
     // Someone signed in sees it, and nothing between them and the site may keep a copy.
     const { session } = broker.acceptInvite(
-      broker.createInvite(owner, { name: "Eve", role: "editor" }),
+      broker.createInvite(owner, { name: "Eve", roles: ["editor"] }),
     );
     const signedIn = await visit(m.url, `cf_session=${session}`);
     expect(signedIn.status).toBe(200);
@@ -330,7 +330,7 @@ export default definePlugin({
 
     // Opening it to everyone is publishing it, so it takes someone who can publish everything.
     const ann = broker.acceptInvite(
-      broker.createInvite(owner, { name: "Ann", role: "author" }),
+      broker.createInvite(owner, { name: "Ann", roles: ["writer"] }),
     ).principal;
     expect(() => broker.updateMedia(ann, m.id, { open: true })).toThrow();
     expect((await visit(m.url)).status).toBe(404);
@@ -341,7 +341,7 @@ export default definePlugin({
   it("serves images safely and redirects old addresses to them", async () => {
     const env = readEnv({ CONTENTFLURRY_DATA_DIR: mkdtempSync(join(tmpdir(), "cf-site-")) });
     const { app, broker } = await createSite(fixture, env, createLogger({ sink: () => {} }));
-    const owner = { id: "o", kind: "user", name: "Owner", role: "owner" } as const;
+    const owner = { id: "o", kind: "user", name: "Owner", roles: ["owner"] } as const;
     const bytes = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
     const m = broker.addMedia(owner, { bytes, filename: "coin.jpg" });
     broker.updateMedia(owner, m.id, { open: true });

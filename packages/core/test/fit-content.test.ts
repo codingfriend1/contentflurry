@@ -5,7 +5,7 @@ import { f, type TypeDef, type } from "@contentflurry/schema";
 import { describe, expect, it } from "vitest";
 import { Broker, openDatabase, type Principal } from "../src/index.ts";
 
-const owner = { id: "user:owner", kind: "user", name: "Owner", role: "owner" } as const;
+const owner = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] } as const;
 
 const event = (fields: TypeDef["fields"]) => ({
   event: type.collection({
@@ -142,22 +142,14 @@ describe("when a content type changes", () => {
     const { id } = save(before, { price: 5, secret: "shh" });
     const role = before.saveRole(owner, {
       name: "Helper",
-      permissions: [],
-      rules: [
-        {
-          type: "event",
-          reach: "all",
-          where: [{ field: "price", op: "more", value: 1 }],
-          read: ["price"],
-          edit: [],
-          publish: false,
-          delete: false,
-        },
-      ],
+      sentences: [{ can: "see", on: "event", where: { price: { over: 1 } }, fields: ["price"] }],
     });
-    const { principal } = before.acceptInvite(before.createInvite(owner, { name: "Sam", role }), {
-      name: "Sam",
-    });
+    const { principal } = before.acceptInvite(
+      before.createInvite(owner, { name: "Sam", roles: [role] }),
+      {
+        name: "Sam",
+      },
+    );
     before.saveView(owner, "event", {
       name: "Cheap",
       query: "in_price=1&sort=title",

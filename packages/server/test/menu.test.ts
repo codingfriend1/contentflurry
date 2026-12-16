@@ -15,7 +15,7 @@ it.each(["editorial", "starter"])(
     );
     const env = readEnv({ CONTENTFLURRY_DATA_DIR: join(dir, "data") });
     const { app, broker } = await createSite(dir, env, createLogger({ sink: () => {} }));
-    const owner = { id: "user:owner", kind: "user", name: "Owner", role: "owner" } as const;
+    const owner = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] } as const;
     const nav = broker.createDraft(owner, "navigation", {
       name: "Main menu",
       slug: "main",

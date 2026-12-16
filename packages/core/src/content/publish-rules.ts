@@ -1,7 +1,8 @@
 import type { FieldDef, TypeDef } from "@contentflurry/schema";
+import type { Principal } from "../access/principal.ts";
+import { everything } from "../access/role.ts";
 import type { Reading } from "../data/broker/reading.ts";
 import type { Doc } from "../data/broker/types.ts";
-import type { Principal } from "../data/permissions.ts";
 import { type ContentCheck, checkContent, summaryFields } from "./checks.ts";
 import { textOf } from "./search.ts";
 
@@ -71,7 +72,10 @@ const reader: Principal = {
   id: "system:publish-rules",
   kind: "system",
   name: "Publishing rules",
-  grants: ["content:read:*", "media:read"],
+  sentences: [
+    { can: "read", on: everything },
+    { can: "see", on: "images" },
+  ],
 };
 
 const isEmpty = (value: unknown): boolean =>

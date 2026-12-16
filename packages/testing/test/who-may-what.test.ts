@@ -8,7 +8,7 @@ import { fill, npmPlugin, npmTheme, type TestSite, testSite } from "../test-site
 // site itself, so a new page shows up here by itself, and a change in who may do what shows in the
 // review of `who-may-what.md`. Update that file with `pnpm test who-may-what -u`, and read the change.
 
-const roles = ["owner", "admin", "editor", "author", "contributor", "viewer"] as const;
+const roles = ["owner", "admin", "editor", "author", "writer", "reviewer"] as const;
 type Role = (typeof roles)[number];
 
 interface Route {
@@ -41,7 +41,7 @@ beforeAll(async () => {
   ids.member = broker.members.list(owner).members[0]?.id as string;
   ids.comment = broker.comments.list(owner, { show: "waiting" }).comments[0]?.id as string;
   ids.trashed = broker.trashed(owner)[0]?.id as string;
-  ids.person = person("Someone", "author").principal.id;
+  ids.person = person("Someone", "writer").principal.id;
   ids.key = broker.apiKeys(owner)[0]?.id as string;
   ids.theme = broker.themeVersions(owner)[0]?.id as string;
   ids.plugin = broker.pluginVersions(owner).find((v) => v.name === "contact")?.id as string;
@@ -65,9 +65,9 @@ beforeAll(async () => {
     filename: "other.webp",
   }).id;
   broker.moveMedia(owner, [ids.other], "Old");
-  ids.former = person("Former", "author").principal.id;
+  ids.former = person("Former", "writer").principal.id;
   broker.removePerson(owner, ids.former);
-  ids.group = broker.saveGroup(owner, { name: "Empty", roles: ["author"], members: [] });
+  ids.group = broker.saveGroup(owner, { name: "Empty", roles: ["writer"], members: [] });
   ids.partRole = broker.saveRole(owner, {
     name: "Parts",
     permissions: [],
@@ -214,9 +214,9 @@ function fillForms(): void {
       },
     },
     "/admin/groups/delete": { to: `/admin/groups/delete?id=${ids.group}` },
-    "/admin/groups/save": { fields: { name: "Cooks", role: "author" } },
-    "/admin/keys": { fields: { name: "Form", role: "author", days: "30" } },
-    "/admin/keys/preview": { fields: { role: "author" } },
+    "/admin/groups/save": { fields: { name: "Cooks", roles: ["writer"] } },
+    "/admin/keys": { fields: { name: "Form", roles: ["writer"], days: "30" } },
+    "/admin/keys/preview": { fields: { roles: ["writer"] } },
     "/admin/media/:id": { fields: { alt: "Rows of plants" } },
     "/admin/media/:id/delete": { fields: { everywhere: "1" } },
     "/admin/media/:id/replace": { fields: { to: ids.other as string } },
@@ -231,8 +231,8 @@ function fillForms(): void {
       to: `/admin/people/${ids.former}/erase`,
       fields: { confirm: "yes", choice: "agreed" },
     },
-    "/admin/people/invite": { fields: { name: "New", role: "author" } },
-    "/admin/people/preview": { fields: { role: "author" } },
+    "/admin/people/invite": { fields: { name: "New", roles: ["writer"] } },
+    "/admin/people/preview": { fields: { roles: ["writer"] } },
     "/admin/places": { fields: { ...contact, go: "move", place: "" } },
     "/admin/plugins/:name": { fields: { action: "off" } },
     "/admin/plugins/:name/problems": { to: "/admin/plugins/digest/problems" },

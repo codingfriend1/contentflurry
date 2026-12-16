@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Broker, checkContent, markdownToDoc, openDatabase, type Principal } from "../src/index.ts";
 
-const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", role: "owner" };
+const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] };
 
 function site() {
   const broker = new Broker({ db: openDatabase(":memory:") });
@@ -58,11 +58,9 @@ describe("checks before publishing", () => {
       link("/soon", "draft"),
       link("https://garden.example/gone", "nowhere"),
     ]);
-    const visitor: Principal = { id: "user:v", kind: "user", name: "V", role: "viewer" };
+    const visitor: Principal = { id: "user:v", kind: "user", name: "V", roles: ["reviewer"] };
     const seen = check("[x](/soon)", {}, visitor);
-    expect(seen).toEqual([
-      link("/soon", broker.may(visitor, "readDrafts", { type: "page" }) ? "draft" : "nowhere"),
-    ]);
+    expect(seen).toEqual([link("/soon", broker.may(visitor, "see", "page") ? "draft" : "nowhere")]);
   });
 
   it("follows an address that moved, and knows /blog only once posts are listed there", () => {

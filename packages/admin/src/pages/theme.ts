@@ -89,8 +89,7 @@ export function themeRoutes(app: Hono, admin: Admin): void {
       const next = { ...(all as Data) };
       delete next[theme];
       const pending = Boolean(doc.draftVersionId);
-      if (!pending)
-        broker.confirmBefore(me(), ["content:publish:design"], "change the live design");
+      if (!pending) broker.confirmBefore(me(), [["publish", "design"]], "change the live design");
       broker.updateDraft(
         me(),
         doc.id,

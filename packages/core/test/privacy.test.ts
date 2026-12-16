@@ -5,8 +5,13 @@ import { zstdDecompressSync } from "node:zlib";
 import { beforeEach, describe, expect, it } from "vitest";
 import { Broker, notPersonal, openDatabase, type Principal, personalData } from "../src/index.ts";
 
-const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", role: "owner" };
-const agent: Principal = { id: "agent:claude", kind: "agent", name: "Claude", grants: ["*"] };
+const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] };
+const agent: Principal = {
+  id: "agent:claude",
+  kind: "agent",
+  name: "Claude",
+  sentences: [{ can: "manage", on: "everything" }],
+};
 const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
 // Distinctive, so finding either anywhere in a file means it was left behind.
 const name = "zebedee@example.test";
@@ -35,7 +40,7 @@ beforeEach(() => {
     clock: () => time,
   });
   broker.principal(owner);
-  const token = broker.createInvite(owner, { name, role: "editor" });
+  const token = broker.createInvite(owner, { name, roles: ["editor"] });
   person = broker.acceptInvite(token, {
     name,
     device: "Safari on Mac",
@@ -66,7 +71,7 @@ describe("what is kept", () => {
   });
 
   it("deletes ended sign-ins and used or expired links", () => {
-    broker.createInvite(owner, { name: "Someone", role: "viewer" });
+    broker.createInvite(owner, { name: "Someone", roles: ["reviewer"] });
     expect(broker.pruneSignIns()).toBe(1); // the link used in beforeEach; the new one still works
     time = new Date("2027-02-01T12:00:00Z");
     expect(broker.pruneSignIns()).toBe(2); // the unused link and the sign-in, both run out
@@ -76,7 +81,7 @@ describe("what is kept", () => {
 describe("a person's data", () => {
   it("exports what is held about them and nothing about anyone else", () => {
     const other = broker.acceptInvite(
-      broker.createInvite(owner, { name: "Other Person", role: "editor" }),
+      broker.createInvite(owner, { name: "Other Person", roles: ["editor"] }),
       {
         name: "Other Person",
       },

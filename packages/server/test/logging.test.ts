@@ -66,13 +66,13 @@ describe("server logs", () => {
 
   it("never logs an invite's secret or anyone's name", async () => {
     const { app, broker, lines } = await site();
-    const owner = { id: "user:owner", kind: "user", name: "Owner", role: "owner" } as const;
+    const owner = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] } as const;
     broker.principal(owner);
-    const token = broker.createInvite(owner, { name: "Zebedee", role: "editor" });
+    const token = broker.createInvite(owner, { name: "Zebedee", roles: ["editor"] });
     expect((await app.request(`/admin/invite/${token}`)).status).toBe(200);
     const { principal } = broker.acceptInvite(token, { name: "Zebedee" });
     broker.createInvite(owner, { name: "Zebedee", principalId: principal.id });
-    broker.setAccess(owner, principal.id, { roles: ["author"] });
+    broker.setAccess(owner, principal.id, { roles: ["writer"] });
     broker.removePerson(owner, principal.id);
 
     const text = JSON.stringify(lines);

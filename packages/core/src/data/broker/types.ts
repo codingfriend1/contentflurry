@@ -1,5 +1,4 @@
-import type { Decision, Permission, Role } from "../permissions.ts";
-import type { RoleRule } from "../role-rules.ts";
+import type { Fields, Sentence } from "../../access/role.ts";
 import type { PluginSource } from "../updates.ts";
 
 export type DocStatus = "draft" | "published" | "published_with_changes" | "archived";
@@ -80,26 +79,33 @@ export interface SavedView {
   mine: boolean;
 }
 
-export interface CustomRole {
-  id: Role;
+/** A role as it's saved, with who holds it. The Owner and Manager come first, and can't be changed. */
+export interface SavedRole {
+  id: string;
   name: string;
   description: string;
-  permissions: Permission[];
-  /** Its "Some" rules: which items and fields of a type, added to `permissions`. */
-  rules: RoleRule[];
+  sentences: readonly Sentence[];
+  fixed: boolean;
   /** How many people hold it, directly or through a group. */
   people: number;
   /** How many groups hold it. */
   groups: number;
 }
 
-/** What one person, agent or role can do with one item, and how far their permissions reach. */
+/** A sentence, and the role it's in. */
+export interface HeldSentence {
+  role: string;
+  sentence: Sentence;
+}
+
+/** What one person, agent or role can do with one item, and the sentences that decide it. */
 export interface AccessCheck {
   who: {
     name: string;
-    kind: "user" | "agent" /** A key for an outside tool. */;
+    kind: "user" | "agent";
+    /** A key for an outside tool. */
     key?: true;
-    roles: Role[];
+    roles: string[];
     group?: string;
     stopped?: "paused" | "ended";
   };
@@ -107,41 +113,35 @@ export interface AccessCheck {
   /** Whether they made the item, and whether it's shared with them. Never, for a role. */
   mine: boolean;
   shared: boolean;
-  can: (Decision & {
-    verb: "read" | "readDrafts" | "write" | "publish" | "delete" | "share";
-    /** The role's "Some" rules for this action, and whether one of them covers the item. */
-    rules: { rule: RoleRule; applies: boolean }[];
+  can: {
+    verb: "read" | "see" | "write" | "publish" | "delete" | "share";
+    allowed: boolean;
+    /** What their roles say about this, and whether it covers the item. */
+    sentences: (HeldSentence & { applies: boolean })[];
     /** Their role would allow it, but changes to other fields are waiting to be published too. */
     othersWaiting?: boolean;
     /** It asks for a passkey first, so Claude can't do it. */
     asks?: boolean;
-    /** For Claude, when one of its limits is what stops it. */
-    limit?: "paused" | "reach" | "person";
-    /** Which of their roles allow it, for someone with more than one. */
-    from?: Role[];
-  })[];
+    /** For Claude or a key: what stops it. */
+    stoppedBy?: "paused" | "role" | "person";
+  }[];
   /** Each field of the item, and what they can do with it. */
   fields: { name: string; access: "hidden" | "read" | "edit" }[];
 }
 
-/** What someone with a set of roles can do with each kind of content, before any one item is picked. */
+/** What a choice of roles and groups adds up to, before it's saved. */
 export interface AccessSummary {
   /** Every role that counts, given directly or through a group. */
-  roles: Role[];
-  /** Owners and admins: all content, and people, plugins, settings and backups too. */
+  roles: string[];
+  /** Owners and managers: people, plugins, settings and backups too. */
   everything: boolean;
-  types: ({ type: string; rules: RoleRule[] } & Record<
-    "readDrafts" | "write" | "publish" | "delete",
-    Decision["reach"]
-  >)[];
-  /** Which of the permissions that aren't about one kind of content they have. */
-  also: Permission[];
+  sentences: HeldSentence[];
 }
 
 /** The fields someone can see and change. */
 export interface FieldAccess {
-  read: "all" | string[];
-  edit: "all" | string[];
+  read: Fields;
+  edit: Fields;
 }
 
 /** Who can open a live page: everyone, or only members who are signed in. */
@@ -258,10 +258,10 @@ export interface NewPasskey {
 export interface Person {
   id: string;
   name: string;
-  /** Their strongest role, from any source. Null for someone whose last role was taken away. */
-  role: Role | null;
+  /** Every role that counts for them, also the ones their groups have. */
+  held: string[];
   /** The roles given to them, not counting the ones their groups have. */
-  roles: Role[];
+  roles: string[];
   groups: { id: string; name: string }[];
   createdAt: string;
   /** When their access ends, or ended. Null for no end. */
@@ -284,7 +284,7 @@ export interface Group {
   id: string;
   name: string;
   description: string;
-  roles: Role[];
+  roles: string[];
   members: { id: string; name: string }[];
 }
 
@@ -368,7 +368,7 @@ export interface PluginState {
   name: string;
   status: "pending" | "active" | "disabled";
   /** Permissions the owner approved; the plugin may use these and nothing else. */
-  approved: Permission[];
+  approved: string[];
   /** Failed calls in a row; the host turns a plugin off after a few. */
   failures: number;
   lastError: string | null;

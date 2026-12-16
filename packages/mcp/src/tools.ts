@@ -3,7 +3,6 @@ import {
   type Broker,
   type ContentCheck,
   ContentFlurryError,
-  can,
   checkContent,
   type Data,
   type Doc,
@@ -269,7 +268,7 @@ export function siteTools(ctx: McpContext): { instructions: string; tools: SiteT
       adminUrl: `${ctx.siteUrl}/admin`,
       types: Object.fromEntries(
         Object.entries(broker.types)
-          .filter(([name]) => broker.agentMaySee(agent(), name))
+          .filter(([name]) => broker.may(agent(), "read", name))
           .map(([name, def]) => [
             name,
             {
@@ -286,18 +285,17 @@ export function siteTools(ctx: McpContext): { instructions: string; tools: SiteT
       ),
       // What the owner decided has to be right before something of this type is published.
       beforePublishing: Object.fromEntries(
-        Object.entries(broker.publishRules()).filter(([name]) => broker.agentMaySee(agent(), name)),
+        Object.entries(broker.publishRules()).filter(([name]) => broker.may(agent(), "read", name)),
       ),
       ...(ctx.readPicture
         ? {}
         : {
             addingImages: `Send the file itself, not through a tool: POST it to ${ctx.siteUrl}/api/v1/media?filename=photo.jpg with the key you connect with and its Content-Type, such as image/jpeg.`,
           }),
-      yourPermissions: agent().grants?.length ? agent().grants : "drafts only (default)",
-      yourLimits: {
+      yourAccess: {
         paused: Boolean(agent().paused),
-        switchedOff: agent().switchedOff ?? [],
-        note: "Roles chosen by the owner, and what the person you're working for can do, may narrow this further.",
+        opens: agent().sentences,
+        note: "Everything not listed is closed, apart from reading what's live. What the person you're working for can do may narrow it further. You can never delete, or do what asks for a passkey.",
       },
     }),
     { readOnlyHint: true },
@@ -585,7 +583,7 @@ export function siteTools(ctx: McpContext): { instructions: string; tools: SiteT
         const files =
           version === "new" && themes.newSources ? themes.newSources(agent()) : themes.sources();
         if (path === undefined) {
-          const update = can(agent(), "theme:propose") ? themes.update?.(agent()) : null;
+          const update = broker.may(agent(), "suggest", "themes") ? themes.update?.(agent()) : null;
           return [
             ...Object.entries(files).map(([p, text]) => ({
               path: p,

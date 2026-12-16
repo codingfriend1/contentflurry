@@ -66,10 +66,20 @@ describe("the Errors page", () => {
     const s = await site();
     await failOnce(s, "Private detail");
     const others: Principal[] = [
-      { id: "user:a", kind: "user", name: "A", role: "admin" },
-      { id: "user:e", kind: "user", name: "E", role: "editor" },
-      { id: "agent:claude", kind: "agent", name: "Claude", grants: ["*"] },
-      { id: "plugin:x", kind: "plugin", name: "X", grants: ["*"] },
+      { id: "user:a", kind: "user", name: "A", roles: ["manager"] },
+      { id: "user:e", kind: "user", name: "E", roles: ["editor"] },
+      {
+        id: "agent:claude",
+        kind: "agent",
+        name: "Claude",
+        sentences: [{ can: "manage", on: "everything" }],
+      },
+      {
+        id: "plugin:x",
+        kind: "plugin",
+        name: "X",
+        sentences: [{ can: "manage", on: "everything" }],
+      },
     ];
     for (const p of others) {
       expect(() => s.broker.errors(p), p.id).toThrow(/Not allowed|not allowed|can't/i);

@@ -1,4 +1,4 @@
-import { can, isContentFlurryError, typeName as label } from "@contentflurry/core";
+import { isContentFlurryError, isOwner, typeName as label } from "@contentflurry/core";
 import { type ImportReport, importWordPress } from "@contentflurry/import-wordpress";
 import type { FieldDef } from "@contentflurry/schema";
 import type { Context, Hono } from "hono";
@@ -34,9 +34,9 @@ export function importRoutes(app: Hono, admin: Admin): void {
     </section>`;
 
   app.get("/admin/import", (c) =>
-    can(me(), "content:write:*") && can(me(), "media:write") && can(me(), "redirects:write")
+    broker.may(me(), "manage", "settings")
       ? page(c, "Import", html`<h1>Import from WordPress</h1>${importForm(c)}`)
-      : notFor(c, "import a site", "content:write:*"),
+      : notFor(c, "import a site", "manage settings"),
   );
   const welcomePage = (c: Context, step: number, body: Html, status = 200) =>
     page(
@@ -76,7 +76,7 @@ export function importRoutes(app: Hono, admin: Admin): void {
 
   app.get("/admin/welcome", (c) => {
     const p = me();
-    if (p.role !== "owner") return c.redirect("/admin");
+    if (!isOwner(p)) return c.redirect("/admin");
     const site = broker.query(p, "site", { drafts: true, limit: 1 })[0];
     const hasKey = broker.passkeys(p).length > 0;
     // Someone coming back to a site that's set up, such as after losing a passkey, goes straight there.
@@ -178,7 +178,7 @@ export function importRoutes(app: Hono, admin: Admin): void {
       if (body.publish === "1")
         broker.confirmBefore(
           me(),
-          Object.keys(broker.types).map((t) => `content:publish:${t}`),
+          Object.keys(broker.types).map((t) => ["publish", t] as const),
           "publish what's imported",
         );
       report = await importWordPress(broker, me(), url, {

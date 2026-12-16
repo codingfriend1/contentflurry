@@ -10,7 +10,7 @@ import {
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { type LoadedTheme, loadTheme, Renderer } from "../src/index.ts";
 
-const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", role: "owner" };
+const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] };
 const dir = fileURLToPath(new URL("../../../themes/editorial", import.meta.url));
 const clock = () => new Date("2026-12-14T00:00:00.000Z");
 

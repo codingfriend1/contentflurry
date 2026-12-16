@@ -7,7 +7,7 @@ export const ownerPrincipal: Principal = {
   id: "user:owner",
   kind: "user",
   name: "Site owner",
-  role: "owner",
+  roles: ["owner"],
 };
 
 export const sessionCookie = "cf_session";

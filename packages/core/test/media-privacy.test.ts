@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { expect, it } from "vitest";
 import { Broker, openDatabase } from "../src/index.ts";
 
-const owner = { id: "o", kind: "user", name: "Owner", role: "owner" } as const;
+const owner = { id: "o", kind: "user", name: "Owner", roles: ["owner"] } as const;
 
 it("opens an image only once a live page shows it, and follows another program's changes", () => {
   const dir = mkdtempSync(join(tmpdir(), "cf-media-"));

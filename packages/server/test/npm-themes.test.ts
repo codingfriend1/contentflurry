@@ -219,7 +219,12 @@ describe("themes from npm", () => {
     await expect(s.themes.useFromNpm(stale, pkg, "1.0.0")).rejects.toThrow();
     expect(s.broker.themeVersions(s.owner)).toHaveLength(before);
 
-    const designer = { ...claude, id: "user:d", kind: "user", grants: ["theme:*"] } as never;
+    const designer = {
+      ...claude,
+      id: "user:d",
+      kind: "user",
+      sentences: [{ can: "manage", on: "themes" }],
+    } as never;
     await expect(s.themes.useFromNpm(designer, pkg, "1.0.0")).rejects.toThrow();
     await s.use();
     expect(await s.home()).toContain("Ahoy");

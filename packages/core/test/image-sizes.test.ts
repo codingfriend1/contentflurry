@@ -13,7 +13,7 @@ import {
   sniffImage,
 } from "../src/index.ts";
 
-const owner: Principal = { id: "u-owner", kind: "user", name: "Owner", role: "owner" };
+const owner: Principal = { id: "u-owner", kind: "user", name: "Owner", roles: ["owner"] };
 
 /** A real 1200×300 PNG, made with the same codecs. */
 async function photo(): Promise<Uint8Array> {

@@ -4,19 +4,22 @@ import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { Broker, openDatabase, type Principal } from "../src/index.ts";
 
-const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", role: "owner" };
+const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] };
 const site: Principal = {
   id: "system:render",
   kind: "system",
   name: "Site",
-  grants: ["content:read:*", "media:read"],
+  sentences: [
+    { can: "read", on: "everything" },
+    { can: "see", on: "images" },
+  ],
 };
 const member: Principal = { ...site, id: "system:render-member", members: true };
 const plugin: Principal = {
   id: "plugin:x",
   kind: "plugin",
   name: "X",
-  grants: ["content:read:*"],
+  sentences: [{ can: "read", on: "everything" }],
 };
 const missing = expect.objectContaining({ code: "CF-DOC001" });
 const refused = expect.objectContaining({ code: "CF-MEM009" });
@@ -53,9 +56,14 @@ describe("a page only members can open", () => {
     live("open");
     const id = live("hidden", { excerpt: "zanzibar" }, true);
     const key = broker.keyPrincipal(
-      broker.createApiKey(owner, { name: "K", roles: ["contributor"], publish: false, days: 30 }),
+      broker.createApiKey(owner, { name: "K", roles: ["writer"], publish: false, days: 30 }),
     ) as Principal;
-    const claude = broker.principal({ id: "agent:claude", kind: "agent", name: "Claude" });
+    const claude = broker.principal({
+      id: "agent:claude",
+      kind: "agent",
+      name: "Claude",
+      roles: ["claude"],
+    });
     for (const p of [site, plugin, key]) {
       expect(() => broker.get(p, id)).toThrow(missing);
       expect(slugs(p)).toEqual(["open"]);
@@ -76,7 +84,7 @@ describe("a page only members can open", () => {
   it("can be read by a key that may see drafts anyway", () => {
     const id = live("hidden", {}, true);
     const key = broker.keyPrincipal(
-      broker.createApiKey(owner, { name: "K", roles: ["viewer"], publish: false, days: 30 }),
+      broker.createApiKey(owner, { name: "K", roles: ["reviewer"], publish: false, days: 30 }),
     ) as Principal;
     expect(broker.get(key, id).slug).toBe("hidden");
     expect(slugs(key)).toEqual(["hidden"]);
@@ -117,7 +125,7 @@ describe("a page only members can open", () => {
     expect(broker.auditLog(owner).some((e) => e.action === "content.audience")).toBe(true);
 
     const writer = broker.acceptInvite(
-      broker.createInvite(owner, { name: "Wren", roles: ["contributor"] }),
+      broker.createInvite(owner, { name: "Wren", roles: ["writer"] }),
     ).principal;
     broker.share(owner, id, [writer.id]);
     expect(() => broker.setAudience(writer, id, "everyone")).toThrow(notAllowed);
@@ -125,8 +133,13 @@ describe("a page only members can open", () => {
 
   it("is never opened by an agent, whatever it's allowed, nor set on something without a page", () => {
     const id = live("page", {}, true);
-    const claude = broker.principal({ id: "agent:claude", kind: "agent", name: "Claude" });
-    const strong = { ...claude, grants: ["content:publish:*", "content:write:*"] };
+    const claude = broker.principal({
+      id: "agent:claude",
+      kind: "agent",
+      name: "Claude",
+      roles: ["claude"],
+    });
+    const strong: Principal = { ...claude, sentences: [{ can: "manage", on: "everything" }] };
     expect(() => broker.setAudience(strong, id, "everyone")).toThrow(refused);
     const menu = broker.createDraft(owner, "navigation", { name: "main", slug: "main", items: [] });
     expect(() => broker.setAudience(owner, menu.id, "members")).toThrow(refused);

@@ -193,8 +193,6 @@ select[multiple] { min-height:8rem; }
 .access-form fieldset { border:0; padding:0; margin:1.1rem 0 1rem; }
 .access-form legend { padding:0; font-weight:600; }
 .described .check { align-items:flex-start; margin:.5rem 0; }
-.limit-roles { display:none; margin-left:1.6rem; }
-.access-form:has([name="reach"][value="roles"]:checked) .limit-roles { display:block; }
 .described .check input { margin-top:.3rem; flex:none; }
 .theme-options .checks { border:0; padding:0; margin:0; }
 .theme-options .checks legend { font-weight:600; padding:0; margin-bottom:.25rem; }
@@ -296,13 +294,6 @@ pre { overflow:auto; max-height:70vh; padding:.75rem; background:var(--line); bo
 .visually-hidden { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
 .page-head { display:flex; align-items:flex-end; justify-content:space-between; gap:1rem; margin-bottom:1.25rem; }
 .page-head h1 { margin:0; }
-.type-access { display:grid; gap:1rem; }
-.type-access .choice { display:flex; gap:.7rem; align-items:flex-start; cursor:pointer; }
-.type-access .choice input { margin-top:.3rem; flex:none; }
-.type-access .choice span > * { display:block; }
-/* Claude follows the usual roles, so it's only a choice when you pick the roles yourself. */
-.type-access .choice.extra { display:none; margin-left:1.75rem; }
-.type-access:has([value=chosen]:checked) .choice.extra { display:flex; }
 .access-pick { display:grid; gap:1rem; }
 .access-pick form { display:flex; flex-wrap:wrap; gap:.6rem; align-items:flex-end; }
 .access-pick label { flex:1 1 16rem; max-width:26rem; }
@@ -326,10 +317,7 @@ pre { overflow:auto; max-height:70vh; padding:.75rem; background:var(--line); bo
 .condition .values input { width:auto; flex:0 1 15rem; }
 .condition .to { display:flex; gap:.4rem; align-items:center; }
 .condition .values > select { min-width:15rem; }
-.field-grid .level { display:flex; flex-wrap:wrap; gap:.35rem 1rem; align-items:center; justify-content:space-between; margin:0; padding:.5rem 0; border:0; border-top:1px solid var(--line); }
-.field-grid .level legend { float:left; flex:1; padding:0; font-weight:600; }
-.field-grid .level .theme-options { margin:0; }
-.field-grid:has([name=every][value=edit]:checked) .levels, .field-grid:has([name=every][value=read]:checked) .hide-it { display:none; }
+.field-grid:has([name=every][value=all]:checked) .levels { display:none; }
 .read-only > div { white-space:pre-wrap; overflow-wrap:anywhere; }
 @media (max-width: 50rem) { .condition { grid-template-columns:1fr; } }
 .access-list { margin:0; padding:0; list-style:none; }
@@ -769,44 +757,12 @@ button.quiet:hover { color:var(--danger); border-color:transparent; background:v
 .table-wrap { overflow-x:auto; }
 .activity td { vertical-align:top; }
 .activity .nowrap { white-space:nowrap; }
-.role-grid select { width:100%; min-width:7rem; padding-left:.5rem; padding-right:1.5rem; font-size:.85rem; background-position:right .4rem center; }
 .role-form .filters .grow { flex:1 1 16rem; }
-@media (max-width: 50rem) {
-  /* On phones each type becomes a small card: its name, then four labelled choices. */
-  .table.role-grid tr { display:grid; grid-template-columns:1fr 1fr; gap:.5rem .7rem; padding:.8rem .2rem; }
-  .table.role-grid th[scope=row] { grid-column:1 / -1; background:none; padding:0; font-size:.85rem; }
-  .table.role-grid td { padding:0; border:0; }
-  .table.role-grid td::before { content:attr(data-label); display:block; font-size:.75rem; color:var(--muted); margin-bottom:.2rem; }
-}
-
-/* Who can do what: one table everywhere. Full, half and empty marks say how far each step reaches. */
-.can { width:100%; border-collapse:collapse; }
-.can th, .can td { text-align:left; padding:.6rem .75rem .6rem 0; border-bottom:1px solid var(--line); vertical-align:top; font-size:.92rem; }
-.can thead th { font-size:.85rem; font-weight:550; color:var(--muted); padding-top:0; }
-.can tbody tr:last-child > * { border-bottom:0; }
-.can tbody th { font-weight:600; max-width:15rem; }
-.can tbody th .muted { display:block; font-weight:400; font-size:.85rem; }
-.can .also { color:var(--muted); }
-.reach { display:inline-flex; gap:.45rem; align-items:flex-start; }
-.reach svg { width:.95rem; height:.95rem; flex:none; margin-top:.2rem; fill:none; stroke:var(--accent); stroke-width:1.5; stroke-linecap:round; }
-.reach .fill { fill:var(--accent); stroke:none; }
-.reach.none { color:var(--muted); }
-.reach.none svg { stroke:var(--muted); }
+/* What roles add up to: one line for each thing that's open. */
 .can-all { margin:.25rem 0 .75rem; }
 .can-also { margin:.75rem 0 0; font-size:.92rem; color:var(--muted); }
-.can-rules { margin:.3rem 0 0; padding-left:1.1rem; font-size:.92rem; }
-.card:has(.can) { container-type:inline-size; }
-@container (max-width: 38rem) {
-  /* Where there isn't room, each row of the table is a small block: its name, then the steps two by two. */
-  .can, .can tbody, .can th[scope=row] { display:block; max-width:none; }
-  .can thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
-  .can tbody tr { display:grid; grid-template-columns:1fr 1fr; gap:.45rem .75rem; padding:.75rem 0; border-bottom:1px solid var(--line); }
-  .can tbody tr:last-child { border-bottom:0; }
-  .can tbody th[scope=row] { grid-column:1 / -1; }
-  .can tbody th, .can tbody td { border:0; padding:0; }
-  .can td.also { grid-column:1 / -1; }
-  .can td::before { content:attr(data-label); display:block; font-size:.8rem; color:var(--muted); }
-}
+.can-do { margin:.3rem 0 0; padding-left:1.1rem; }
+.can-do li + li { margin-top:.4rem; }
 /* A form with what it adds up to beside it, which stays in view while choosing. On narrower screens
    it comes after the choices and before Save, so it's read on the way there. */
 .with-preview { display:grid; grid-template-columns:minmax(0, 1fr); gap:1rem; align-items:start; }
@@ -962,27 +918,12 @@ label.spaced { display:block; margin-top:.9rem; }
 .choices .check:has(input:checked) .muted { color:color-mix(in srgb, var(--text) 78%, var(--accent)); }
 .people-checks { display:flex; flex-wrap:wrap; gap:.2rem 1.4rem; }
 .people-checks legend { margin-bottom:.35rem; }
-/* Making a role: each kind of content is one line that reads as a sentence. */
-.start-from { display:flex; flex-wrap:wrap; gap:.35rem; align-items:center; margin-bottom:1rem; }
-.start-from span { margin-right:.35rem; color:var(--muted); }
-.start-from a { padding:.35rem .85rem; border:1px solid var(--line-strong); border-radius:999px; color:var(--text); text-decoration:none; background:var(--card); font-size:.92rem; }
-.start-from a:hover { border-color:var(--muted); }
-.start-from a[aria-current] { border-color:var(--accent); background:var(--accent-soft); font-weight:600; }
-.role-form > h2 { margin-top:1.5rem; }
-.step { display:grid; grid-template-columns:9rem minmax(0, 1fr) minmax(0, 1fr); gap:.5rem .75rem; align-items:center; margin:0; padding:.6rem 0; border:0; border-top:1px solid var(--line); min-width:0; }
-.step legend { float:left; padding:0; font-weight:600; }
-.step:has([name^=step_] option:is([value=none], [value=custom]):checked) .whose { visibility:hidden; }
-.step:has([name^=step_] option[value=some]:checked) .whose { visibility:hidden; }
-.steps-help { max-width:46rem; }
-.step .selective, .step .dropped { display:none; grid-column:2 / -1; }
-.step:has([name^=step_] option[value=some]:checked) .selective, .step .selective.has-rules { display:block; }
-.step:has([name^=step_] option[value=some]:checked) .plus, .step:has([name^=step_] option[value=none]:checked) .selective { display:none; }
-.step:has([name^=step_] option[value=none]:checked) .dropped { display:block; }
-.step .selective p, .step .dropped { margin:0 0 .5rem; font-size:.92rem; }
-.one-rule { display:flex; gap:.75rem; align-items:center; justify-content:space-between; margin-bottom:.5rem; padding:.55rem .75rem; border-radius:var(--radius-sm); background:var(--soft); font-size:.92rem; }
+/* A role: a list of lines that read as sentences. */
+.role-lines .row-actions { display:flex; gap:.4rem; }
+.rows .row-fixed { display:flex; gap:.85rem; align-items:center; min-height:3.25rem; padding:.65rem .75rem; }
+.kinds { display:flex; flex-wrap:wrap; gap:.4rem 1.25rem; }
+.kind-links .button { margin:0 .25rem .4rem 0; }
 button.small { padding:.3rem .7rem; font-size:.85rem; }
-.combine { margin:.5rem 0 1rem; }
-.combine > summary { cursor:pointer; padding:.3rem 0; }
 .some-parts { display:grid; gap:1rem; min-width:0; }
 .some-parts > .card { margin:0; }
 .field-grid .every { border:0; padding:0; margin:0 0 .75rem; }
@@ -990,23 +931,12 @@ button.small { padding:.3rem .7rem; font-size:.85rem; }
 .rule-ideas, .conditions h3 { margin:1.25rem 0 .2rem; font-size:1rem; }
 .conditions .add-condition { max-width:18rem; margin-top:.75rem; }
 .conditions .condition[hidden] { display:none; }
-.remove-rule { margin-top:1rem; }
 .sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
-.step .each { display:none; grid-column:2 / -1; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:.6rem; }
-.step:has([name^=step_] option[value=custom]:checked) .each { display:grid; }
-.step .each label { font-size:.85rem; color:var(--muted); }
-.step .each select { color:var(--text); }
 @media (max-width: 50rem) {
   .people-rows a { align-items:flex-start; }
   .people-rows a::after { align-self:center; }
   .people-rows .grow { flex-direction:column; align-items:flex-start; gap:.2rem; }
   .people-rows .seen { font-size:.85rem; text-align:right; max-width:6rem; }
-  .step { grid-template-columns:minmax(0, 1fr); border-top:0; padding:.5rem 0 .7rem; }
-  .step legend { float:none; margin-bottom:.35rem; }
-  .step .each { grid-column:1; grid-template-columns:1fr 1fr; }
-  .step .selective, .step .dropped { grid-column:1; }
-  .step:has([name^=step_] option[value=some]:checked) .whose { display:none; }
-  .step:has([name^=step_] option:is([value=none], [value=custom]):checked) .whose { display:none; }
   .choices-list li { flex-wrap:wrap; }
   .page-head:has(> .button) { flex-wrap:wrap; }
 }

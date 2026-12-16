@@ -1,11 +1,11 @@
 import { builtInTypes, type TypeDef, typeToZod } from "@contentflurry/schema";
 import type { z } from "zod";
+import type { Principal } from "../../access/principal.ts";
+import { matches, type Where } from "../../access/role.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import type { ErrorLog } from "../../log/error-log.ts";
 import { shortIp } from "../../security/short-ip.ts";
 import type { DatabaseSync } from "../database.ts";
-import type { Principal } from "../permissions.ts";
-import { type Condition, meets } from "../role-rules.ts";
 import { sameData, uuidv7 } from "./helpers.ts";
 import type {
   ActivityEntry,
@@ -35,7 +35,7 @@ export interface BrokerOptions {
    * Types that hold people's personal data, such as a plugin's newsletter subscribers. AI agents
    * can't touch them through their defaults or wildcards, only with a grant that names the type.
    */
-  privateTypes?: readonly string[];
+  collectedTypes?: readonly string[];
   /** How many versions of each document to keep (the live one and the draft are always kept). */
   keepVersions?: number;
   /** How many days of activity (sign-ins, refused requests, changes) to keep. */
@@ -59,7 +59,7 @@ export interface BrokerOptions {
 /** What every part of the broker stands on: the database, the site's content types, the activity log, and telling the rest of the site that something changed. */
 export abstract class Store {
   readonly types: Record<string, TypeDef>;
-  protected readonly privateTypes: Set<string>;
+  protected readonly collectedTypes: Set<string>;
   /** The types plugins own, as they describe them. */
   protected readonly pluginDefs = new Map<string, TypeDef>();
   protected readonly pluginListeners = new Set<
@@ -97,7 +97,7 @@ export abstract class Store {
     this.keepVersions = Math.max(2, options.keepVersions ?? 30);
     this.keepActivityDays = Math.max(7, options.keepActivityDays ?? 90);
     this.onActivity = options.onActivity;
-    this.privateTypes = new Set(options.privateTypes ?? []);
+    this.collectedTypes = new Set(options.collectedTypes ?? []);
     this.db = options.db;
     this.mediaDir = options.mediaDir;
     // No prototype, so an address like /admin/new/constructor finds nothing.
@@ -108,10 +108,10 @@ export abstract class Store {
     this.defaultLocale = options.defaultLocale ?? "en";
     this.clock = options.clock ?? (() => new Date());
     // Lists ask the same question as a single item, so they can't disagree about a condition.
-    this.db.function("cf_meets", { deterministic: false }, (type, where, data) =>
+    this.db.function("cf_matches", { deterministic: false }, (type, where, data) =>
       typeof data === "string" &&
-      meets(
-        JSON.parse(String(where)) as Condition[],
+      matches(
+        JSON.parse(String(where)) as Where,
         JSON.parse(data) as Data,
         this.types[String(type)],
       )

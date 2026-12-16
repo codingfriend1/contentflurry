@@ -6,7 +6,7 @@ import { Broker, markdownToDoc, openDatabase, type Principal } from "@contentflu
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { compileTheme, type LoadedTheme, loadTheme, Renderer } from "../src/index.ts";
 
-const owner: Principal = { id: "u-owner", kind: "user", name: "Owner", role: "owner" };
+const owner: Principal = { id: "u-owner", kind: "user", name: "Owner", roles: ["owner"] };
 const starter = fileURLToPath(new URL("../../../themes/starter", import.meta.url));
 const para = (text: string) => ({
   type: "doc",

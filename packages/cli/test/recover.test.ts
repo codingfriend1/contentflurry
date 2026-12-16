@@ -9,7 +9,7 @@ import { fakeStorage } from "../../server/test/fake-storage.ts";
 import { runRecover } from "../src/recover.ts";
 
 const fixture = fileURLToPath(new URL("../../testing/fixtures/basic-site", import.meta.url));
-const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", role: "owner" };
+const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] };
 const log = createLogger({ sink: () => {} });
 
 describe("contentflurry recover", () => {
@@ -26,7 +26,7 @@ describe("contentflurry recover", () => {
       filename: "a.png",
       bytes: Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 7]),
     });
-    const invite = broker.createInvite(owner, { name: "Sam", role: "editor" });
+    const invite = broker.createInvite(owner, { name: "Sam", roles: ["editor"] });
     const { session } = broker.acceptInvite(invite);
     expect(broker.sessionPrincipal(session)).not.toBeNull();
     broker.saveOffsite(

@@ -1,4 +1,3 @@
-import type { Role } from "@contentflurry/core";
 import type { Context, Hono } from "hono";
 import { html } from "hono/html";
 import { shortDate, when } from "../dates.ts";
@@ -15,15 +14,16 @@ const keyDays = [
   ["365", "One year"],
 ] as const;
 const keyChoice = (body: Record<string, unknown>) => ({
-  roles: listOf(body.role) as Role[],
+  roles: listOf(body.role),
   publish: body.publish === "yes",
 });
 
 /** Outside tools: the keys they use to read and write here. */
 export function keyRoutes(app: Hono, admin: Admin): void {
-  const { accessTable, broker, me, page, roleName, who, hidden, originOf, roleHelpOf } = admin;
+  const { accessTable, broker, me, page, roleName, who, hidden, originOf, roleHelpOf, savedRoles } =
+    admin;
 
-  const keyPreview = (choice: { roles: readonly Role[]; publish: boolean }) =>
+  const keyPreview = (choice: { roles: readonly string[]; publish: boolean }) =>
     html`<div data-access-preview aria-live="polite">${accessTable(broker.apiKeySummary(me(), choice), "this key")}</div>`;
 
   const keysPage = (c: Context, made?: { token: string; name: string }) => {
@@ -81,11 +81,11 @@ export function keyRoutes(app: Hono, admin: Admin): void {
   });
 
   app.get("/admin/keys/new", (c) => {
-    const start = { roles: ["contributor"] as Role[], publish: false };
-    const roles = [
-      ...(["editor", "author", "contributor", "viewer"] as Role[]),
-      ...broker.customRoles(me()).map((r) => r.id),
-    ];
+    const roles = savedRoles();
+    const start = {
+      roles: roles.filter((r) => r.id === "writer").map((r) => r.id),
+      publish: false,
+    };
     return page(
       c,
       "Make a key",
@@ -96,8 +96,8 @@ export function keyRoutes(app: Hono, admin: Admin): void {
             ${hidden(c)}
             <label>Which tool is it for? <input name="name" required maxlength="60" placeholder="Sign-up form" /></label>
             <fieldset class="checks described choices"><legend>What it can work with</legend>
-              ${roles.map((r) => html`<label class="check"><input type="checkbox" name="role" value="${r}" ${start.roles.includes(r) ? "checked" : ""} /> <span><strong>${roleName(r)}</strong> <span class="muted">${roleHelpOf(r)}</span></span></label>`)}
-              <p class="muted">Whatever its roles say, a key never deletes, and it publishes only if you allow that below. “Their own” means things this key made. To open only some items or fields, <a href="/admin/roles?new">make a role for it</a>.</p>
+              ${roles.map((r) => html`<label class="check"><input type="checkbox" name="role" value="${r.id}" ${start.roles.includes(r.id) ? "checked" : ""} /> <span><strong>${r.name}</strong> <span class="muted">${roleHelpOf(r)}</span></span></label>`)}
+              <p class="muted">Whatever its roles say, a key never deletes, and it publishes only if you allow that below. What “they made” means things this key made. To open only some items or fields, <a href="/admin/roles?new">make a role for it</a>.</p>
             </fieldset>
             <fieldset class="checks described"><legend>Publishing</legend>
               <label class="check"><input type="checkbox" name="publish" value="yes" /> <span><strong>Let it publish without asking</strong> <span class="muted">Off, what it writes waits as a draft for someone to look at. On, it publishes where its roles allow.</span></span></label>

@@ -209,7 +209,7 @@ export class SiteThemes {
   }
 
   private async use(p: Principal, e: Offered): Promise<void> {
-    this.broker.confirmBefore(p, ["theme:activate"], "switch the site's theme");
+    this.broker.confirmBefore(p, [["manage", "themes"]], "switch the site's theme");
     if (e.source) this.broker.mayUseNpmTheme(p, e.source);
     const files = e.files();
     const version = await this.store(p, files, `Switched to ${e.name}`, {
@@ -443,7 +443,7 @@ export class SiteThemes {
     // npm may have had a newer one since the page was opened.
     if (shown !== undefined && shown !== (update.to ?? ""))
       throw new ContentFlurryError("CF-THM010", { name: update.name });
-    this.broker.confirmBefore(p, ["theme:activate"], "update the site's theme");
+    this.broker.confirmBefore(p, [["manage", "themes"]], "update the site's theme");
     if (update.source) this.broker.mayUseNpmTheme(p, update.source);
     const kept = update.changed ? `, ${plain ? "without" : "with"} Claude's changes` : "";
     const version = await this.store(

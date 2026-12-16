@@ -13,7 +13,7 @@ import {
   pluginTypes,
 } from "../src/index.ts";
 
-const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", role: "owner" };
+const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] };
 
 function pluginDir(source: string): string {
   const dir = mkdtempSync(join(tmpdir(), "cf-plugin-"));

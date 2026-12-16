@@ -113,8 +113,8 @@ describe("cleaning old HTML", () => {
 });
 
 describe("HTML blocks in documents", () => {
-  const owner: Principal = { id: "u1", kind: "user", name: "Owner", role: "owner" };
-  const author: Principal = { id: "u2", kind: "user", name: "Author", role: "author" };
+  const owner: Principal = { id: "u1", kind: "user", name: "Owner", roles: ["owner"] };
+  const author: Principal = { id: "u2", kind: "user", name: "Author", roles: ["writer"] };
   const block = (html: string): PMNode => ({ type: "legacyHtml", attrs: { html } });
   const doc = (...content: PMNode[]): PMNode => ({ type: "doc", content });
 

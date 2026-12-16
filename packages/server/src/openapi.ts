@@ -230,7 +230,7 @@ export function describeApi(broker: Broker, key: Principal, types: string[], ori
       parameters: [idInPath, version],
       responses: { "200": one("The item."), ...missing },
     });
-    if (broker.may(key, "create", { type }))
+    if (broker.mayCreate(key, type))
       add(path, "post", {
         operationId: `create_${type}`,
         summary: `Make a draft of the type ${type}`,
@@ -241,7 +241,7 @@ export function describeApi(broker: Broker, key: Principal, types: string[], ori
         requestBody: body({ locale: { type: "string" } }),
         responses: { "201": one("The new draft.") },
       });
-    if (broker.may(key, "write", { type }))
+    if (broker.may(key, "write", type))
       add(`${path}/{id}`, "patch", {
         operationId: `update_${type}`,
         summary: "Change some fields of the draft",
@@ -251,7 +251,7 @@ export function describeApi(broker: Broker, key: Principal, types: string[], ori
         requestBody: body(),
         responses: { "200": one("The draft as it is now."), ...changed },
       });
-    if (broker.may(key, "publish", { type }))
+    if (broker.may(key, "publish", type))
       add(`${path}/{id}/publish`, "post", {
         operationId: `publish_${type}`,
         summary: "Publish the draft",

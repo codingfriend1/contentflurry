@@ -4,14 +4,13 @@ import { basename, dirname, join } from "node:path";
 import {
   type Broker,
   ContentFlurryError,
-  can,
+  contentVerbs,
   type Doc,
   errorFields,
   inTheText,
   isContentFlurryError,
   type Logger,
   type OwnRule,
-  type Permission,
   type PluginJob,
   type PluginSchedule,
   type PluginState,
@@ -48,8 +47,8 @@ import {
   eventProblem,
   isAsk,
   isSupportedPermission,
-  ownTypePermissions,
   type SentEvent,
+  sentencesOf,
 } from "./permissions.ts";
 import {
   type OutsideRequest,
@@ -107,7 +106,7 @@ export interface PluginInfo {
   version: string;
   description: string;
   /** What the owner approves: the permissions it lists, what it reacts to and how often it runs. */
-  permissions: Permission[];
+  permissions: string[];
   types: Record<string, TypeDef>;
   settings: Record<string, PluginSetting>;
   /** What it shows on pages, by the place each piece starts in. */
@@ -426,7 +425,7 @@ export interface PluginStatus {
   plugin: LoadedPlugin;
   state: PluginState;
   /** Permissions the plugin asks for that the owner hasn't approved (yet). */
-  unapproved: Permission[];
+  unapproved: string[];
   /** Plain-language list of what the plugin asks for. */
   asks: string[];
 }
@@ -443,12 +442,12 @@ const systemPrincipal: Principal = {
   id: "system:plugin-host",
   kind: "system",
   name: "Plugin host",
-  grants: ["media:read"],
+  sentences: [{ can: "see", on: "images" }],
 };
 
 /**
  * Runs plugin handlers in the sandbox. Each call gets a fresh runtime, the plugin's own principal
- * (grants = what the owner approved, plus its own types), and a time and memory budget. Failures are
+ * (what the owner approved, plus its own types), and a time and memory budget. Failures are
  * counted; after `maxFailures` in a row the plugin is turned off and the site carries on without it.
  */
 export class PluginHost {
@@ -514,7 +513,7 @@ export class PluginHost {
   }
 
   /** What the owner reads about something a plugin asks for, with what other plugins here say they send. */
-  describe(permission: Permission): string {
+  describe(permission: string): string {
     return describePermission(permission, (plugin, event) => {
       const sends = this.plugins.get(plugin)?.info.sends ?? {};
       return Object.hasOwn(sends, event) ? sends[event] : undefined;
@@ -547,7 +546,13 @@ export class PluginHost {
       id: `plugin:${name}`,
       kind: "plugin",
       name,
-      grants: [...approved, ...ownTypePermissions(Object.keys(plugin.info.types))],
+      sentences: [
+        ...sentencesOf(
+          approved,
+          this.broker.roleTypes().filter((t) => !this.broker.isCollected(t)),
+        ),
+        { can: contentVerbs, on: Object.keys(plugin.info.types) },
+      ],
     };
   }
 
@@ -1055,7 +1060,7 @@ export class PluginHost {
       case "publish":
         return this.toPluginDoc(this.broker.publish(p, str(a.id)));
       case "emailOwner": {
-        if (!can(p, "email:send")) {
+        if (!this.broker.may(p, "send", "email")) {
           throw new SandboxError(
             "error",
             `The ${p.name} plugin can't send email: the owner hasn't approved email:send.`,

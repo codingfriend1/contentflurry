@@ -1,4 +1,4 @@
-import { can, keepErrorDays } from "@contentflurry/core";
+import { keepErrorDays } from "@contentflurry/core";
 import type { Context, Hono } from "hono";
 import { html } from "hono/html";
 import { when } from "../dates.ts";
@@ -39,7 +39,7 @@ const kindLabel = (action: string) =>
 export function activityRoutes(app: Hono, admin: Admin): void {
   const { broker, me, page, button, now, nameOf, options, csv } = admin;
 
-  // For the owner only: the broker refuses everyone else, admins included.
+  // For the owner only: the broker refuses everyone else, managers included.
   app.get("/admin/errors", (c) => {
     const all = broker.errors(me());
     if (!all) return c.notFound();
@@ -91,7 +91,7 @@ export function activityRoutes(app: Hono, admin: Admin): void {
     const step = 100;
     const shown = shownOf(c, step, 5000);
     const { entries, total } = broker.activity(me(), { ...filter, limit: shown });
-    const people = can(me(), "principals:manage") ? broker.people(me()) : [];
+    const people = broker.may(me(), "manage", "settings") ? broker.people(me()) : [];
     const params = (more: Record<string, string>) => {
       const q = new URLSearchParams({ ...query, ...more });
       for (const [k, v] of [...q]) if (!v) q.delete(k);
@@ -158,7 +158,7 @@ export function activityRoutes(app: Hono, admin: Admin): void {
   app.get("/admin/activity.csv", (c) => {
     const { filter } = activityFilter(c);
     const { entries } = broker.activity(me(), { ...filter, limit: 10_000 });
-    const people = can(me(), "principals:manage") ? broker.people(me()) : [];
+    const people = broker.may(me(), "manage", "settings") ? broker.people(me()) : [];
     const rows = [
       ["time", "person", "for", "action", "summary", "target", "address"],
       ...entries.map((e) => [

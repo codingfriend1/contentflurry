@@ -167,7 +167,7 @@ export function formFields(admin: Session & Areas & Frame & SiteWords & RoleWord
     const blank = { label: "", url: "", level: 0 };
     const all = [...rows, blank, blank, blank];
     const targets = Object.entries(broker.types).flatMap(([t, d]) =>
-      d.route && !broker.isPrivateType(t)
+      d.route && !broker.isCollected(t)
         ? broker
             .query(me(), t, { limit: 500 })
             .filter((doc) => doc.slug)
@@ -353,7 +353,7 @@ export function formFields(admin: Session & Areas & Frame & SiteWords & RoleWord
           return html`<div class="field"><span class="label">${field.label ?? label(name)}${field.required ? " *" : ""}</span>${
             field.many ? "" : html`<input type="hidden" name="${name}" value="" />`
           }<small class="muted">No ${what[0]} to pick from yet. ${
-            broker.may(me(), "create", { type: field.to })
+            broker.mayCreate(me(), field.to)
               ? html`<a href="/admin/new/${field.to}">Add ${what[1]}</a>, then choose it here.`
               : "Someone who manages the site can add one."
           }</small></div>`;

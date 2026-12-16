@@ -1,110 +1,84 @@
-import type { TypeDef } from "@contentflurry/schema";
+import { builtInTypes, type TypeDef } from "@contentflurry/schema";
+import { confirmMinutes, isOwner, type Principal } from "../../access/principal.ts";
+import {
+  about,
+  covers,
+  type Fields,
+  fieldsIn,
+  type Item,
+  may,
+  opening,
+  reserved,
+  type Sentence,
+  type Verb,
+} from "../../access/role.ts";
+import { fixedRoles, isFixed } from "../../access/starting-roles.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { keyIdPrefix } from "../api-keys.ts";
-import {
-  agentSwitches,
-  confirmMinutes,
-  type Decision,
-  decide,
-  isBuiltInRole,
-  ownSwitches,
-  type Permission,
-  type Principal,
-  type Role,
-} from "../permissions.ts";
-import { covers, meets, type RoleRule, readRules, ruleAllows } from "../role-rules.ts";
-import { byStrength, hashToken, originOf, owns } from "./helpers.ts";
+import { fixedFirst, hashToken, originOf, owns } from "./helpers.ts";
 import { Store } from "./store.ts";
 import type { Data, Doc, DocRow, FieldAccess, Origin } from "./types.ts";
 
 /** Says which fields decide what a role covers, so someone knows what to fill in. */
-function conditionFields(rules: readonly RoleRule[], def: TypeDef | undefined): string {
-  const names = [...new Set(rules.flatMap((r) => r.where.map((c) => c.field)))].map(
+function conditionFields(sentences: readonly Sentence[], def: TypeDef | undefined): string {
+  const names = [...new Set(sentences.flatMap((s) => Object.keys(s.where ?? {})))].map(
     (f) => `“${def?.fields[f]?.label ?? f}”`,
   );
   return names.length ? ` (check ${names.join(" and ")})` : "";
 }
 
+/** What both lists open. */
+const inBoth = (a: Fields, b: Fields): Fields =>
+  a === "all" ? b : b === "all" ? a : a.filter((field) => b.includes(field));
+
 /** Who may do what. Every public method of the broker asks here first (invariant 2). */
 export abstract class Access extends Store {
-  /** Load a stored principal (agents and their grants), creating it on first use. */
+  /** Load a stored principal with its roles, creating it on first use. */
   principal(defaults: Principal): Principal {
+    const { id } = defaults;
     const row = this.db
-      .prepare(
-        "SELECT kind, name, grants, removed_at, reach, switched_off, paused_at, ends_at FROM principals WHERE id = ?",
-      )
-      .get(defaults.id) as
+      .prepare("SELECT kind, name, removed_at, paused_at, ends_at FROM principals WHERE id = ?")
+      .get(id) as
       | {
           kind: Principal["kind"];
           name: string;
-          grants: string;
           removed_at: string | null;
-          reach: string;
-          switched_off: string;
           paused_at: string | null;
           ends_at: string | null;
         }
       | undefined;
     if (!row) {
       this.db
-        .prepare(
-          "INSERT INTO principals (id, kind, name, grants, created_at) VALUES (?, ?, ?, ?, ?)",
-        )
-        .run(
-          defaults.id,
-          defaults.kind,
-          defaults.name,
-          JSON.stringify(defaults.grants ?? []),
-          this.now(),
-        );
-      if (defaults.role) this.holdRoles(defaults.id, [defaults.role]);
-      return defaults.kind === "agent"
-        ? this.principal(defaults)
-        : { ...defaults, grants: defaults.grants ?? [] };
+        .prepare("INSERT INTO principals (id, kind, name, created_at) VALUES (?, ?, ?, ?)")
+        .run(id, defaults.kind, defaults.name, this.now());
+      const roles = defaults.roles ?? (defaults.kind === "agent" ? ["claude"] : []);
+      this.holdRoles(id, roles);
+      return this.principal(defaults);
     }
+    const base = { id, kind: row.kind, name: row.name };
     // Someone who was removed keeps their name (for the activity log) and nothing else.
-    if (row.removed_at)
-      return {
-        id: defaults.id,
-        kind: row.kind,
-        name: row.name,
-        grants: [],
-        ...(row.kind === "agent" ? { paused: true, limits: [] } : {}),
-      };
+    const nothing = { ...base, roles: [], sentences: [], paused: true };
+    if (row.removed_at) return nothing;
     if (row.kind === "agent") {
-      const base = { id: defaults.id, name: row.name };
       // A key always works for whoever made it. That's looked up here, whatever the caller says, so
-      // nothing can use one without its maker's limits.
-      const isKey = defaults.id.startsWith(keyIdPrefix);
-      const key = isKey ? this.keyRow(defaults.id) : undefined;
-      const worksFor = isKey ? key?.made_by : defaults.for?.id;
-      const over = isKey && (!key || key.expires_at <= this.now());
+      // nothing can use one without staying within its maker's access.
+      const key = id.startsWith(keyIdPrefix) ? this.keyRow(id) : undefined;
+      if (id.startsWith(keyIdPrefix) && (!key || key.expires_at <= this.now())) return nothing;
+      const worksFor = key ? key.made_by : defaults.for?.id;
       return {
         ...base,
-        kind: "agent",
-        grants: JSON.parse(row.grants) as Permission[],
-        switchedOff: JSON.parse(row.switched_off) as Permission[],
-        paused: row.paused_at !== null || over,
-        ...(worksFor ? { for: { id: worksFor } } : {}),
-        limits: [
-          // Checked as a person holding those roles, so a role means the same for Claude as for anyone.
-          ...(row.reach === "roles"
-            ? [{ ...base, kind: "user" as const, ...this.withRoles(this.rolesHeldBy(defaults.id)) }]
-            : []),
-          ...(worksFor ? [this.knownPerson(worksFor)] : []),
-        ],
+        ...this.withRoles(this.rolesHeldBy(id)),
+        paused: row.paused_at !== null,
+        ...(key && !key.publishes ? { draftsOnly: true } : {}),
+        ...(worksFor
+          ? { for: { id: worksFor }, within: [this.knownPerson(worksFor)] }
+          : { within: [] }),
       };
     }
+    if (row.kind !== "user") return { ...defaults, ...base };
     // Looked up each time, so it takes effect at once and nothing has to run when an end date comes.
-    if (row.kind === "user" && this.stopped(row))
-      return { id: defaults.id, kind: row.kind, name: row.name, grants: [] };
-    return {
-      id: defaults.id,
-      kind: row.kind,
-      name: row.name,
-      ...(row.kind === "user" ? this.withRoles(this.rolesOf(defaults.id)) : {}),
-      grants: JSON.parse(row.grants) as Permission[],
-    };
+    if (this.stopped(row)) return nothing;
+    return { ...base, ...this.withRoles(this.rolesOf(id)) };
   }
 
   /** Whether someone's access is paused or has ended. Their roles stay, for when it's opened again. */
@@ -130,22 +104,22 @@ export abstract class Access extends Store {
       .get(id);
     return known
       ? this.principal({ id, kind: "user", name: "" })
-      : { id, kind: "user", name: "", roles: [], grants: [] };
+      : { id, kind: "user", name: "", roles: [], sentences: [] };
   }
 
   // ---------- keys for outside tools ----------
 
-  private keyRow(id: string): { made_by: string; expires_at: string } | undefined {
+  private keyRow(id: string) {
     return this.db
-      .prepare("SELECT made_by, expires_at FROM api_keys WHERE principal_id = ?")
-      .get(id) as { made_by: string; expires_at: string } | undefined;
+      .prepare("SELECT made_by, expires_at, publishes FROM api_keys WHERE principal_id = ?")
+      .get(id) as { made_by: string; expires_at: string; publishes: number } | undefined;
   }
 
   // ---------- webhooks ----------
 
   /** People only, even for an agent someone gave everything: webhooks and email send out news of the site. */
-  protected peopleManaging(p: Principal, action: string): void {
-    this.require(p, "principals:manage", action);
+  protected runsSite(p: Principal, action: string): void {
+    this.require(p, "manage", "settings", action);
     if (p.kind !== "user")
       throw new ContentFlurryError("CF-AUTH001", {
         principal: p.name,
@@ -156,139 +130,65 @@ export abstract class Access extends Store {
 
   /** Whether whoever set a webhook up can still manage the site. Like a key, it doesn't outlast them. */
   protected makerManages(id: string): boolean {
-    return !this.stoppedPerson(id) && this.holds(this.knownPerson(id), "principals:manage");
+    return !this.stoppedPerson(id) && this.holds(this.knownPerson(id), "manage", "settings");
   }
 
-  // ---------- custom roles ----------
+  // ---------- roles ----------
 
-  /** Every role someone holds, directly or through a group, strongest first. */
-  protected rolesOf(id: string): Role[] {
+  /** Every role someone holds, directly or through a group. */
+  protected rolesOf(id: string): string[] {
     const rows = this.db
       .prepare(
         `SELECT DISTINCT role FROM role_holders
          WHERE holder = ?1 OR holder IN (SELECT group_id FROM group_members WHERE principal_id = ?1)`,
       )
-      .all(id) as { role: Role }[];
-    return byStrength(rows.map((r) => r.role));
+      .all(id) as { role: string }[];
+    return fixedFirst(rows.map((r) => r.role));
   }
 
-  /** The roles given to one person or group itself. */
-  protected rolesHeldBy(holder: string): Role[] {
+  /** The roles given to one person, agent or group itself. */
+  protected rolesHeldBy(holder: string): string[] {
     const rows = this.db.prepare("SELECT role FROM role_holders WHERE holder = ?").all(holder) as {
-      role: Role;
+      role: string;
     }[];
-    return byStrength(rows.map((r) => r.role));
+    return fixedFirst(rows.map((r) => r.role));
   }
 
-  protected holdRoles(holder: string, roles: readonly Role[]): void {
+  protected holdRoles(holder: string, roles: readonly string[]): void {
     this.db.prepare("DELETE FROM role_holders WHERE holder = ?").run(holder);
     for (const role of new Set(roles))
       this.db.prepare("INSERT INTO role_holders (holder, role) VALUES (?, ?)").run(holder, role);
   }
 
   /** What holding these roles adds up to. */
-  protected withRoles(
-    roles: readonly Role[],
-  ): Pick<Principal, "role" | "roles" | "rolePermissions" | "roleRules"> {
-    const custom = roles.filter((r) => !isBuiltInRole(r)).map((r) => this.customRole(r));
-    return {
-      ...(roles[0] ? { role: roles[0] } : {}),
-      roles,
-      rolePermissions: custom.flatMap((r) => r.rolePermissions),
-      roleRules: custom.flatMap((r) => r.roleRules),
-    };
+  protected withRoles(roles: readonly string[]): {
+    roles: readonly string[];
+    sentences: Sentence[];
+  } {
+    return { roles, sentences: roles.flatMap((role) => this.sentencesOf(role)) };
   }
 
-  private customRole(role: string): { rolePermissions: Permission[]; roleRules: RoleRule[] } {
-    const row = this.db.prepare("SELECT permissions, rules FROM roles WHERE id = ?").get(role) as
-      | { permissions: string; rules: string }
+  /** A role that was deleted opens nothing, so nobody keeps access by accident. */
+  protected sentencesOf(role: string): readonly Sentence[] {
+    if (isFixed(role)) return fixedRoles[role]?.sentences ?? [];
+    const row = this.db.prepare("SELECT sentences FROM roles WHERE id = ?").get(role) as
+      | { sentences: string }
       | undefined;
-    // A role that was deleted grants nothing, so nobody keeps access by accident.
-    return row
-      ? {
-          rolePermissions: JSON.parse(row.permissions) as Permission[],
-          roleRules: readRules(row.rules),
-        }
-      : { rolePermissions: [], roleRules: [] };
+    return row ? (JSON.parse(row.sentences) as Sentence[]) : [];
   }
 
-  /**
-   * Content types a role can be given. Site-wide singletons (settings, design) stay with the owner
-   * and admins, and types a plugin keeps to itself stay out.
-   */
+  private who(p: Principal): { id: string; sentences: readonly Sentence[] } {
+    return { id: p.id, sentences: p.sentences ?? this.withRoles(p.roles ?? []).sentences };
+  }
+
+  /** The kinds of content a role can open: all of them, except the site's own settings. */
   roleTypes(): string[] {
-    return Object.entries(this.types)
-      .filter(([t, def]) => def.kind === "collection" && !this.privateTypes.has(t))
-      .map(([t]) => t);
+    return Object.keys(this.types).filter((t) => !(reserved as readonly string[]).includes(t));
   }
 
-  /** Who works with each kind of content. `new` ones are closed to everyone but the owner and admins. */
-  typeAccess(
-    p: Principal,
-  ): { type: string; choice: "usual" | "chosen" | "new"; agents: boolean }[] {
-    this.require(p, "principals:manage", "see who can work with each kind of content");
-    return this.roleTypes().map((type) => {
-      const row = this.typeChoice(type);
-      return { type, choice: row?.choice ?? "new", agents: Boolean(row?.agents) };
-    });
-  }
-
-  /**
-   * Choose who works with a kind of content: everyone whose role covers it (`usual`), or only the
-   * owner, admins and roles that name it (`chosen`), with or without AI agents.
-   */
-  setTypeAccess(p: Principal, type: string, choice: "usual" | "chosen", agents = true): void {
-    this.requireConfirmed(p, "roles:manage", "choose who can work with each kind of content");
-    if (!this.roleTypes().includes(type))
-      throw new ContentFlurryError("CF-DOC005", { type, known: this.roleTypes().join(", ") });
-    const claude = choice === "usual" || agents;
-    this.tx(() => {
-      this.db
-        .prepare(
-          `INSERT INTO type_access (type, choice, agents, decided_at) VALUES (?, ?, ?, ?)
-           ON CONFLICT (type) DO UPDATE SET choice = excluded.choice, agents = excluded.agents, decided_at = excluded.decided_at`,
-        )
-        .run(type, choice, claude ? 1 : 0, this.now());
-      this.audit(
-        p,
-        "type.access",
-        type,
-        choice === "usual"
-          ? `The usual roles can work with ${type}`
-          : `Only chosen roles can work with ${type}${claude ? ", and Claude can draft" : ""}`,
-      );
-    });
-  }
-
-  private typeChoice(type: string): { choice: "usual" | "chosen"; agents: number } | undefined {
-    return this.db.prepare("SELECT choice, agents FROM type_access WHERE type = ?").get(type) as
-      | { choice: "usual" | "chosen"; agents: number }
-      | undefined;
-  }
-
-  /** Whether only permissions that name this type reach it, for `p`. What's live stays readable. */
-  private namedOnly(p: Principal, permission: Permission): boolean {
-    const [area, verb, type] = permission.split(":");
-    // The site itself renders previews and publishes on schedule.
-    if (
-      p.kind === "system" ||
-      area !== "content" ||
-      verb === "read" ||
-      !type ||
-      !this.roleTypes().includes(type)
-    )
-      return false;
-    const row = this.typeChoice(type);
-    return !row || (row.choice === "chosen" && !(p.kind === "agent" && row.agents));
-  }
-
-  protected decide(
-    p: Principal,
-    permission: Permission,
-    isOwner = false,
-    isShared = false,
-  ): Decision {
-    return decide(p, permission, isOwner, isShared, this.namedOnly(p, permission));
+  /** Whether what's live of this kind is for anyone to read: it has pages, or every page shows it. */
+  private isPublic(type: string): boolean {
+    return Boolean(this.types[type]?.route) || Object.hasOwn(builtInTypes, type);
   }
 
   protected groupsOf(principalId: string): { id: string; name: string }[] {
@@ -323,21 +223,30 @@ export abstract class Access extends Store {
       .run(group, principalId);
   }
 
-  protected roleLabel(role: Role): string {
-    if (isBuiltInRole(role)) return role;
-    return (
-      (
-        this.db.prepare("SELECT name FROM roles WHERE id = ?").get(role) as
-          | { name: string }
-          | undefined
-      )?.name ?? "a deleted role"
-    );
+  private roleRow(id: string): { name: string; description: string } | undefined {
+    if (isFixed(id)) return fixedRoles[id];
+    return this.db.prepare("SELECT name, description FROM roles WHERE id = ?").get(id) as
+      | { name: string; description: string }
+      | undefined;
   }
 
-  protected describeAccess(roles: readonly Role[], groups: readonly string[]): string {
+  protected roleExists(id: string): boolean {
+    return this.roleRow(id) !== undefined;
+  }
+
+  /** What a role is called. Names of roles aren't secret, so anyone's page can show them. */
+  roleLabel(id: string): string {
+    return this.roleRow(id)?.name ?? "a deleted role";
+  }
+
+  roleAbout(id: string): string {
+    return this.roleRow(id)?.description ?? "";
+  }
+
+  protected describeAccess(roles: readonly string[], groups: readonly string[]): string {
     return (
       [
-        ...byStrength(roles).map((r) => this.roleLabel(r)),
+        ...fixedFirst(roles).map((r) => this.roleLabel(r)),
         ...groups.map((g) => `the group ${this.groupName(g)}`),
       ].join(", ") || "no role"
     );
@@ -357,75 +266,6 @@ export abstract class Access extends Store {
     );
   }
 
-  /** Change what another principal (usually an agent) may do. Only principals with `principals:manage` can. */
-  setGrants(
-    p: Principal,
-    principalId: string,
-    grants: readonly Permission[],
-    limits?: {
-      /** Keep it within these roles, as a person holding them would be. Null for its usual reach. */
-      roles: readonly Role[] | null;
-      /** Which of `agentSwitches` are off. */
-      off: readonly Permission[];
-    },
-  ): void {
-    this.requireConfirmed(p, "principals:manage", "change what an AI agent is allowed to do");
-    if (limits) this.checkLimits(principalId, limits);
-    this.tx(() => {
-      this.db
-        .prepare("UPDATE principals SET grants = ? WHERE id = ?")
-        .run(JSON.stringify(grants), principalId);
-      if (limits) {
-        this.db
-          .prepare("UPDATE principals SET reach = ?, switched_off = ? WHERE id = ?")
-          .run(limits.roles ? "roles" : "usual", JSON.stringify(limits.off), principalId);
-        this.holdRoles(principalId, limits.roles ?? []);
-        const roles = limits.roles
-          ? `Limited to ${this.describeAccess(limits.roles, [])}`
-          : "Not limited to roles";
-        this.audit(
-          p,
-          "principal.limits",
-          principalId,
-          `${roles}${limits.off.length ? `; switched off ${limits.off.join(", ")}` : ""}`,
-        );
-      }
-      // Its scheduled publishes were allowed under the old permissions, so they don't carry over.
-      this.db.prepare("DELETE FROM schedules WHERE created_by = ?").run(principalId);
-      this.audit(
-        p,
-        "principal.grants",
-        principalId,
-        `Set permissions to ${grants.join(", ") || "defaults"}`,
-      );
-    });
-  }
-
-  protected checkLimits(
-    principalId: string,
-    limits: { roles: readonly Role[] | null; off: readonly Permission[] },
-  ): void {
-    const row = this.db
-      .prepare("SELECT name FROM principals WHERE id = ? AND kind = 'agent'")
-      .get(principalId) as { name: string } | undefined;
-    if (!row) throw new ContentFlurryError("CF-DOC001", { what: "agent", id: principalId });
-    const stop = (reason: string) =>
-      new ContentFlurryError("CF-AUTH003", { name: row.name, reason });
-    if (limits.roles && !limits.roles.length) throw stop("choose at least one role to limit it to");
-    for (const role of limits.roles ?? []) {
-      const known = isBuiltInRole(role)
-        ? role !== "owner" && role !== "admin"
-        : this.db.prepare("SELECT 1 FROM roles WHERE id = ?").get(role);
-      if (!known) throw stop("that isn't a role it can be limited to");
-    }
-    if (limits.off.some((o) => !agentSwitches.includes(o)))
-      throw stop("that can't be switched off here");
-    if (limits.off.includes("admin:open") && !this.ownerHasPasskey())
-      throw stop(
-        "add a passkey on your account page before you stop Claude opening the admin, or you could be locked out",
-      );
-  }
-
   /** Whether the owner can sign in without a link. */
   ownerHasPasskey(): boolean {
     return Boolean(
@@ -440,7 +280,9 @@ export abstract class Access extends Store {
   /** Whether an agent may open the admin signed in as the owner: only when it's the owner it works for. */
   mayOpenAdmin(p: Principal): boolean {
     return (
-      p.for !== undefined && this.holds(p, "admin:open") && this.rolesOf(p.for.id)[0] === "owner"
+      p.for !== undefined &&
+      this.holds(p, "open", "admin") &&
+      this.rolesOf(p.for.id).includes("owner")
     );
   }
 
@@ -452,7 +294,7 @@ export abstract class Access extends Store {
   protected seesMembersOnly(p: Principal, type: string, doc?: Origin): boolean {
     if (p.members || p.kind === "user" || (p.kind === "agent" && !p.id.startsWith(keyIdPrefix)))
       return true;
-    return this.holds(p, `content:readDrafts:${type}`, doc);
+    return this.holds(p, "see", type, doc);
   }
 
   protected opens(p: Principal, row: DocRow): boolean {
@@ -461,153 +303,177 @@ export abstract class Access extends Store {
 
   /** Whether `p` can see a field on every item they can open, so a list can show it or filter by it. */
   sees(p: Principal, type: string, field: string): boolean {
-    if (
+    return (
       field === this.titleOf(type) ||
       field === "slug" ||
-      this.holdsPlain(p, `content:readDrafts:${type}`)
-    )
-      return true;
-    if (p.limits?.length) return p.limits.every((limit) => this.sees(limit, type, field));
-    return this.typeRules(p, type).every((r) => covers(r.read, field) || covers(r.edit, field));
+      this.everyone(p).every((q) =>
+        about(this.who(q), "see", type).every((s) => covers(fieldsIn([s], "see"), field)),
+      )
+    );
   }
 
   /** Sharing is for people, and for whoever the item belongs to: a share can't be passed on. */
   protected mayShare(p: Principal, row: { type: string; created_by: string }): boolean {
+    if (p.kind !== "user" || this.types[row.type]?.kind !== "collection") return false;
+    const others = { created_by: "", type: row.type };
     return (
-      p.kind === "user" &&
-      this.roleTypes().includes(row.type) &&
-      (this.holdsPlain(p, `content:write:${row.type}`, { created_by: row.created_by }) ||
-        // Someone limited to some fields or items can pass on only what they made.
-        (row.created_by === p.id &&
-          this.holds(p, `content:write:${row.type}`, { created_by: row.created_by })))
+      (row.created_by === p.id && this.holds(p, "write", row.type, row)) ||
+      // Someone limited to some fields or items can pass on only what they made.
+      (this.holds(p, "write", row.type) && this.fieldsOf(p, others).edit === "all")
     );
   }
 
-  /** Whether a type holds people's personal data (a plugin's), kept away from AI agents by default. */
-  isPrivateType(type: string): boolean {
-    return this.privateTypes.has(type);
+  /** Whether a plugin keeps this kind to itself, such as the messages its form collects. */
+  isCollected(type: string): boolean {
+    return this.collectedTypes.has(type);
   }
 
-  /** Whether an AI agent may see this type at all (see `privateTypes`). */
-  agentMaySee(p: Principal, type: string): boolean {
-    if (p.kind !== "agent") return true;
-    if (this.beyondKeys(p, type)) return false;
-    if (p.paused || (p.limits ?? []).some((limit) => !this.holds(limit, `content:read:${type}`)))
-      return false;
-    if (!this.privateTypes.has(type)) return true;
-    return (p.grants ?? []).some((g) => g.startsWith("content:") && g.endsWith(`:${type}`));
+  /** `p`, and everyone whose access it has to stay within. */
+  private everyone(p: Principal): Principal[] {
+    // Only `principal` fills that in, so one that skipped it is a mistake, not a way round it.
+    if (p.for && !p.within)
+      throw new Error("An agent working for someone has to come from broker.principal().");
+    return [p, ...(p.within ?? [])];
   }
 
-  /** The same check as `require`, as a yes or no. */
-  protected allowed(p: Principal, permission: Permission): boolean {
-    return this.holds(p, permission);
+  /**
+   * One item, as a role looks at it, or with parts of it as they would be. What has to be looked up
+   * is only looked up when a sentence asks for it.
+   */
+  private item(row: Origin, as: Partial<Item> = {}): Item {
+    const { id = "" } = row;
+    const shares = () =>
+      (
+        this.db.prepare("SELECT principal_id AS id FROM shares WHERE document_id = ?").all(id) as {
+          id: string;
+        }[]
+      ).map((s) => s.id);
+    const saved = () => (id ? this.headData(id) : undefined);
+    return {
+      by: row.agent_id ? [row.created_by, row.agent_id] : [row.created_by],
+      get sharedWith() {
+        return as.sharedWith ?? shares();
+      },
+      get data() {
+        return as.data ?? saved();
+      },
+    } as Item;
   }
 
-  /** Whether `p` has a permission, for everything of its kind or for one document. */
-  protected holds(p: Principal, permission: Permission, doc?: Origin): boolean {
+  /** Whether `p` can do this to a document. Without one, to everything of its kind. */
+  protected holds(p: Principal, verb: Verb, on: string, doc?: Origin): boolean {
+    return this.everyone(p).every((q) => this.holdsAlone(q, verb, on, doc));
+  }
+
+  private holdsAlone(p: Principal, verb: Verb, on: string, doc?: Origin): boolean {
+    if (this.never(p, verb, on)) return false;
+    // What's live on the site is there for anyone, except that a plugin asks before it reads it.
+    if (verb === "read" && p.kind !== "plugin" && this.isPublic(on)) return true;
+    return may(this.who(p), verb, on, doc && this.item(doc), this.types[on]);
+  }
+
+  /** What's closed to someone whatever their roles say. */
+  private never(p: Principal, verb: Verb, on: string): boolean {
+    if (p.paused) return true;
+    if (p.kind !== "agent" && p.kind !== "plugin") return false;
+    // Nobody is there to confirm, so a sensitive action is for people only.
+    if (this.isSensitive(verb, on)) return true;
+    if (p.kind === "plugin") return false;
     return (
-      this.holdsAlone(p, permission, doc) &&
-      this.limitsOn(p, permission).every((limit) => this.holds(limit, permission, doc))
+      verb === "delete" ||
+      (verb === "publish" && Boolean(p.draftsOnly)) ||
+      // Themes and plugins are code, so a person decides which ones run.
+      (verb === "manage" && (on === "themes" || on === "plugins")) ||
+      (verb !== "read" && (reserved as readonly string[]).includes(on))
     );
   }
 
   /**
-   * Whose access an agent has to stay within for this. The roles it's limited to are about content;
-   * whether it may suggest theme or plugin changes has its own switch.
+   * Whether `p` may do this, so a page can leave out what would be refused. `on` is one item, or a
+   * kind of content or part of the site, where it's enough that a role opens some of it. The action
+   * itself checks again.
    */
-  private limitsOn(p: Principal, permission: Permission): readonly Principal[] {
-    // Only `principal` fills in the limits, so one that skipped it is a mistake, not a way round them.
-    if (p.for && !p.limits)
-      throw new Error("An agent working for someone has to come from broker.principal().");
-    const limits = p.limits ?? [];
-    return ownSwitches.includes(permission) ? limits.filter((limit) => limit.id !== p.id) : limits;
+  may(p: Principal, verb: Verb, on: string | { id: string }): boolean {
+    if (typeof on === "string")
+      return this.everyone(p).every(
+        (q) =>
+          !this.never(q, verb, on) &&
+          (about(this.who(q), verb, on).length > 0 || this.holdsAlone(q, verb, on)),
+      );
+    const row = this.row(on.id);
+    return (
+      this.holds(p, verb, row.type, row) &&
+      (verb !== "publish" || this.othersWaiting(p, row) === null)
+    );
   }
 
-  /** Which of an agent's limits stops it doing something it could otherwise do. */
-  protected limitOn(
+  /** Whether `p` could make a new item of this kind, before anything is written in it. */
+  mayCreate(p: Principal, type: string): boolean {
+    return this.everyone(p).every(
+      (q) =>
+        !this.never(q, "write", type) &&
+        covers(fieldsIn(this.sentencesAbout(q, "write", type), "write"), this.titleOf(type)),
+    );
+  }
+
+  /** Who stops an agent doing something: its own role, or the person it works for. */
+  protected stoppedBy(
     p: Principal,
-    permission: Permission,
+    verb: Verb,
+    on: string,
     doc?: Origin,
-  ): "paused" | "reach" | "person" | undefined {
+  ): "paused" | "role" | "person" | undefined {
     if (p.kind !== "agent") return undefined;
     if (p.paused) return "paused";
-    if (!this.holdsAlone(p, permission, doc)) return undefined;
-    const limit = this.limitsOn(p, permission).find((l) => !this.holds(l, permission, doc));
-    return limit && (limit.id === p.id ? "reach" : "person");
+    if (!this.holdsAlone(p, verb, on, doc)) return "role";
+    return this.holds(p, verb, on, doc) ? undefined : "person";
   }
 
-  /** `holds`, without an agent's limits. */
-  private holdsAlone(p: Principal, permission: Permission, doc?: Origin): boolean {
-    // Nobody is there to confirm, so a sensitive action isn't open to them whatever they were granted.
-    if ((p.kind === "agent" || p.kind === "plugin") && this.isSensitive(permission)) return false;
-    const [area, verb, type] = permission.split(":");
-    if (area === "content" && type && this.beyondKeys(p, type)) return false;
-    if (this.plainAlone(p, permission, doc)) return true;
-    if (!doc || area !== "content" || !verb || !type) return false;
-    return this.rulesFor(p, { ...doc, type }).some((r) => ruleAllows(r, verb));
+  /** The sentences of their roles that are about doing this to a kind of content. */
+  protected sentencesAbout(p: Principal, verb: Verb, type: string): Sentence[] {
+    return about(this.who(p), verb, type);
   }
 
-  /** Outside tools only reach what a role can be given: not the site's settings, its design or what plugins keep. */
-  private beyondKeys(p: Principal, type: string): boolean {
-    return p.id.startsWith(keyIdPrefix) && type !== "*" && !this.roleTypes().includes(type);
+  /** The ones that open this item, as it is now or as `data`. */
+  protected sentencesFor(
+    p: Principal,
+    verb: Verb,
+    item: Origin & { type: string },
+    as: Partial<Item> = {},
+  ): Sentence[] {
+    return opening(this.who(p), verb, item.type, this.item(item, as), this.types[item.type]);
   }
 
-  /** The "Some" rules a person's role has for a type. */
-  protected typeRules(p: Principal, type: string): RoleRule[] {
-    if (p.kind !== "user" || !p.roleRules?.length || !this.roleTypes().includes(type)) return [];
-    return p.roleRules.filter((r) => r.type === type);
+  /** Fields someone can see and change on an item. Its title and address always show, to tell it apart. */
+  protected fieldsOf(p: Principal, item: Origin & { type: string }, data?: Data): FieldAccess {
+    const as = data ? { data } : {};
+    const always = [this.titleOf(item.type), "slug"];
+    return this.everyone(p)
+      .map((q) => {
+        const read = fieldsIn(this.sentencesFor(q, "see", item, as), "see");
+        return {
+          read: read === "all" ? read : ([...new Set([...always, ...read])] as Fields),
+          edit: fieldsIn(this.sentencesFor(q, "write", item, as), "write"),
+        };
+      })
+      .reduce((a, b) => ({ read: inBoth(a.read, b.read), edit: inBoth(a.edit, b.edit) }));
   }
 
   /**
-   * The "Some" rules that cover an item as it is now, or as `data`. For one that isn't saved yet,
-   * the conditions are left for when it is.
+   * The fields of an item that `p` can read. Someone who can't see drafts of its kind only gets
+   * what's live, which hides nothing.
    */
-  protected rulesFor(
-    p: Principal,
-    item: Origin & { type: string },
-    as: { data?: Data; own?: boolean; shared?: boolean } = {},
-  ): RoleRule[] {
-    const rules = this.typeRules(p, item.type);
-    if (!rules.length) return [];
-    const own = as.own ?? owns(p, item);
-    const shared = as.shared ?? Boolean(item.id && this.isShared(item.id, p.id));
-    const data = as.data ?? (item.id ? this.headData(item.id) : null);
-    return rules.filter(
-      (r) =>
-        (r.reach === "all" || own || (r.reach === "shared" && shared)) &&
-        (!data || meets(r.where, data, this.types[item.type])),
+  protected readable(p: Principal, item: Origin & { type: string }): Fields {
+    const hides = this.everyone(p).some((q) =>
+      about(this.who(q), "see", item.type).some((s) => fieldsIn([s], "see") !== "all"),
     );
+    return hides ? this.fieldsOf(p, item).read : "all";
   }
 
-  /** Fields someone can see and change on an item. Plain permissions cover them all. */
-  protected fieldsOf(p: Principal, item: Origin & { type: string }): FieldAccess {
-    if (p.limits?.length) {
-      const within = p.limits.map((limit) => this.fieldsOf(limit, item));
-      const shared = (lists: ("all" | string[])[]) =>
-        lists.reduce(
-          (a, b) => (a === "all" ? b : b === "all" ? a : a.filter((field) => b.includes(field))),
-          "all",
-        );
-      return { read: shared(within.map((w) => w.read)), edit: shared(within.map((w) => w.edit)) };
-    }
-    if (!this.typeRules(p, item.type).length) return { read: "all", edit: "all" };
-    const full = (verb: string) => this.holdsPlain(p, `content:${verb}:${item.type}`, item);
-    const rules = this.rulesFor(p, item);
-    const union = (lists: ("all" | string[])[]) =>
-      lists.includes("all") ? ("all" as const) : [...new Set(lists.flat())];
-    const edit = full("write") ? "all" : union(rules.map((r) => r.edit));
-    const read =
-      edit === "all" || full("readDrafts")
-        ? "all"
-        : union([[this.titleOf(item.type), "slug"], edit, ...rules.map((r) => r.read)]);
-    return { read, edit };
-  }
-
-  /** A document with only the fields `p` can see. Everything that leaves the broker goes through here. */
+  /** A document with only the fields `p` can read. Everything that leaves the broker goes through here. */
   protected view(p: Principal, doc: Doc): Doc {
-    if (![p, ...(p.limits ?? [])].some((q) => this.typeRules(q, doc.type).length)) return doc;
-    const { read } = this.fieldsOf(p, this.row(doc.id));
-    return { ...doc, data: this.visible(read, doc.data) };
+    const read = this.readable(p, this.row(doc.id));
+    return read === "all" ? doc : { ...doc, data: this.visible(read, doc.data) };
   }
 
   protected refuse(p: Principal, type: string, action: string, reason: string): never {
@@ -622,9 +488,8 @@ export abstract class Access extends Store {
   }
 
   /**
-   * A change by someone whose role opens only some fields or items. Each changed field needs a rule
-   * that opens it and covers the item both before and after, so a change can't pull an item into
-   * reach or push it out.
+   * A change to an item. Each changed field needs a sentence that opens it and covers the item both
+   * before and after, so a change can't pull an item into reach or push it out.
    */
   protected checkEdit(
     p: Principal,
@@ -632,68 +497,38 @@ export abstract class Access extends Store {
     before: Data,
     after: Data,
     sent: readonly string[] = [],
-    actor = p,
   ): void {
-    if (p.kind === "agent") {
-      for (const limit of p.limits ?? [])
-        if (!this.holdsPlain(limit, `content:write:${row.type}`, row))
-          this.checkEdit(limit, row, before, after, sent, actor);
-      return;
-    }
-    const action = `save this ${row.type}`;
-    const { read } = this.fieldsOf(p, row);
-    const rules = this.rulesFor(p, row);
-    // Two rules mean "or", so a change may leave one as long as another opens the same field.
-    const then = this.rulesFor(p, row, { data: after });
-    const opening = (field: string) => rules.filter((r) => covers(r.edit, field));
+    const refuse = (reason: string) => this.refuse(p, row.type, `save this ${row.type}`, reason);
     const label = (field: string) => `“${this.types[row.type]?.fields[field]?.label ?? field}”`;
+    const now = this.fieldsOf(p, row);
+    const then = this.fieldsOf(p, row, after);
     // Refused even when nothing changed, or sending guesses would reveal what a hidden field holds.
-    if (sent.some((field) => !covers(read, field) && !opening(field).length))
-      this.refuse(actor, row.type, action, "it includes a field your role doesn't open");
+    if (sent.some((field) => !covers(now.read, field) && !covers(now.edit, field)))
+      refuse("it includes a field your role doesn't open");
     for (const field of this.changed(row.type, before, after)) {
-      const open = opening(field);
-      if (!open.length)
-        this.refuse(
-          actor,
-          row.type,
-          action,
-          covers(read, field)
+      if (!covers(now.edit, field))
+        refuse(
+          covers(now.read, field)
             ? `your role can't change ${label(field)}`
             : "it changes a field your role doesn't open",
         );
-      if (!then.some((r) => covers(r.edit, field)))
-        this.refuse(
-          actor,
-          row.type,
-          action,
-          `changing ${label(field)} would take it outside what your role covers`,
-        );
+      if (!covers(then.edit, field))
+        refuse(`changing ${label(field)} would take it outside what your role covers`);
     }
   }
 
-  /** A new item by someone whose role opens only some fields or items. */
-  protected checkCreate(p: Principal, type: string, data: Data, actor = p): void {
-    const action = `create this ${type}`;
-    const own = { type, ...originOf(actor) };
-    if (p.kind === "agent") {
-      for (const limit of p.limits ?? [])
-        if (!this.holdsPlain(limit, `content:write:${type}`, own))
-          this.checkCreate(limit, type, data, actor);
-      return;
-    }
-    const possible = this.rulesFor(p, own);
-    const now = this.rulesFor(p, own, { data });
-    // Without a title nobody could tell it apart, so a role that can't write one can't start items.
-    for (const field of new Set([this.titleOf(type), ...this.changed(type, {}, data)])) {
-      if (!possible.some((r) => covers(r.edit, field)))
-        this.refuse(actor, type, action, "it needs a field your role doesn't open");
-      if (!now.some((r) => covers(r.edit, field)))
-        this.refuse(
-          actor,
-          type,
-          action,
-          `it isn't one your role covers yet${conditionFields(possible, this.types[type])}`,
-        );
+  /** A new item. Without a title nobody could tell it apart, so a role that can't write one can't start items. */
+  protected checkCreate(p: Principal, type: string, data: Data): void {
+    const refuse = (reason: string) => this.refuse(p, type, `create this ${type}`, reason);
+    const { edit } = this.fieldsOf(p, { type, ...originOf(p) }, data);
+    for (const q of this.everyone(p)) {
+      const possible = this.sentencesAbout(q, "write", type);
+      for (const field of new Set([this.titleOf(type), ...this.changed(type, {}, data)])) {
+        if (!covers(fieldsIn(possible, "write"), field))
+          refuse("it needs a field your role doesn't open");
+        if (!covers(edit, field))
+          refuse(`it isn't one your role covers yet${conditionFields(possible, this.types[type])}`);
+      }
     }
   }
 
@@ -702,14 +537,11 @@ export abstract class Access extends Store {
    * publish another person's changes to the rest. Says what's in the way, or null.
    */
   protected othersWaiting(p: Principal, row: DocRow): string | null {
-    for (const limit of p.limits ?? []) {
-      const reason = this.othersWaiting(limit, row);
-      if (reason) return reason;
-    }
-    if (!row.draft_version_id || !this.typeRules(p, row.type).length) return null;
+    if (!row.draft_version_id) return null;
     const { read, edit } = this.fieldsOf(p, row);
-    const writes = this.typeRules(p, row.type).some((r) => ruleAllows(r, "write"));
-    const open = writes || edit === "all" ? edit : read;
+    const writes = this.everyone(p).every((q) => this.sentencesAbout(q, "write", row.type).length);
+    const open = writes ? edit : read;
+    if (open === "all") return null;
     const live = row.published_version_id ? this.versionData(row.published_version_id) : {};
     const others = this.changed(row.type, live, this.versionData(row.draft_version_id)).filter(
       (field) => !covers(open, field),
@@ -724,72 +556,42 @@ export abstract class Access extends Store {
     if (reason) this.refuse(p, row.type, `publish this ${row.type}`, reason);
   }
 
-  /** `holds`, from the role's plain permissions alone: everything about the item, or nothing. */
-  protected holdsPlain(p: Principal, permission: Permission, doc?: Origin): boolean {
-    return (
-      this.plainAlone(p, permission, doc) &&
-      this.limitsOn(p, permission).every((limit) => this.holdsPlain(limit, permission, doc))
-    );
-  }
-
-  protected plainAlone(p: Principal, permission: Permission, doc?: Origin): boolean {
-    const [area, verb, target] = permission.split(":");
-    // What a plugin keeps about people isn't part of "all content": a role, agent or other plugin
-    // needs it by name. People who manage the site have it, since they chose the plugin.
-    if (area === "content" && target !== undefined && this.privateTypes.has(target)) {
-      const named = (p.grants ?? []).includes(`content:${verb}:${target}`);
-      if (p.kind === "agent" || p.kind === "plugin") return !p.paused && named;
-      if (p.kind === "user" && !named && !this.decide(p, "principals:manage", false).allowed)
-        return false;
-    }
-    const own = doc !== undefined && owns(p, doc);
-    if (this.decide(p, permission, own).allowed) return true;
-    // Only look for a share when it could matter.
-    return Boolean(
-      doc?.id && this.decide(p, permission, false, true).allowed && this.isShared(doc.id, p.id),
-    );
-  }
-
   /**
    * Which drafts of a type `p` may see, as a condition on `documents d` for a list: all of them, or
-   * only their own, or also those shared with them. `null` when none. A type with a single document
-   * (the site's settings, the design) isn't anyone's own, so it needs the full permission.
+   * the ones its sentences open. `null` when none. A type with a single document (the site's
+   * settings, the design) isn't anyone's own, so it has to be open as a whole.
    */
   protected draftScope(p: Principal, type: string): { sql: string; params: string[] } | null {
-    const permission = `content:readDrafts:${type}`;
-    if (this.holds(p, permission)) return { sql: "1 = 1", params: [] };
-    if (p.limits?.length) {
-      const within = [
-        this.draftScope({ ...p, limits: [] }, type),
-        ...p.limits.map((limit) => this.draftScope(limit, type)),
-      ];
-      const scopes = within.flatMap((scope) => (scope ? [scope] : []));
-      if (scopes.length < within.length) return null;
-      return {
-        sql: `(${scopes.map((scope) => scope.sql).join(" AND ")})`,
-        params: scopes.flatMap((scope) => scope.params),
-      };
-    }
-    if (this.types[type]?.kind === "singleton" || !this.holds(p, permission, originOf(p)))
+    const scopes = this.everyone(p).map((q) => this.draftsOf(q, type));
+    return scopes.some((scope) => !scope)
+      ? null
+      : {
+          sql: `(${scopes.map((scope) => scope?.sql).join(" AND ")})`,
+          params: scopes.flatMap((scope) => scope?.params ?? []),
+        };
+  }
+
+  private draftsOf(p: Principal, type: string): { sql: string; params: string[] } | null {
+    if (this.holdsAlone(p, "see", type)) return { sql: "1 = 1", params: [] };
+    const sentences = this.sentencesAbout(p, "see", type);
+    if (!sentences.length || this.never(p, "see", type) || this.types[type]?.kind === "singleton")
       return null;
-    const reaching = (reach: "all" | "shared" | "own") =>
-      reach === "shared"
-        ? {
-            sql: "(d.created_by = ? OR d.agent_id = ? OR d.id IN (SELECT document_id FROM shares WHERE principal_id = ?))",
-            params: [p.id, p.id, p.id],
-          }
-        : reach === "own"
-          ? { sql: "(d.created_by = ? OR d.agent_id = ?)", params: [p.id, p.id] }
-          : { sql: "1 = 1", params: [] };
-    const plain = this.decide(p, permission, true).reach;
-    const parts = plain === "none" ? [] : [reaching(plain)];
-    for (const rule of this.typeRules(p, type)) {
-      const { sql, params } = reaching(rule.reach);
-      parts.push({
-        sql: `(${sql} AND cf_meets(?, ?, (SELECT data FROM versions WHERE id = COALESCE(d.draft_version_id, d.published_version_id))))`,
-        params: [...params, type, JSON.stringify(rule.where)],
-      });
-    }
+    const parts = sentences.map(({ whose, where }) => {
+      const sql: string[] = [];
+      const params: string[] = [];
+      if (whose) {
+        const shared = " OR d.id IN (SELECT document_id FROM shares WHERE principal_id = ?)";
+        sql.push(`(d.created_by = ? OR d.agent_id = ?${whose === "shared" ? shared : ""})`);
+        params.push(p.id, p.id, ...(whose === "shared" ? [p.id] : []));
+      }
+      if (where) {
+        sql.push(
+          "cf_matches(?, ?, (SELECT data FROM versions WHERE id = COALESCE(d.draft_version_id, d.published_version_id)))",
+        );
+        params.push(type, JSON.stringify(where));
+      }
+      return { sql: `(${sql.join(" AND ")})`, params };
+    });
     return {
       sql: `(${parts.map((part) => part.sql).join(" OR ")})`,
       params: parts.flatMap((part) => part.params),
@@ -799,50 +601,45 @@ export abstract class Access extends Store {
   /** `draftScope`, refusing someone who may see none. */
   protected requireDrafts(p: Principal, type: string): { sql: string; params: string[] } {
     const scope = this.draftScope(p, type);
-    if (!scope) this.require(p, `content:readDrafts:${type}`, `see ${type} drafts`);
+    if (!scope) this.require(p, "see", type, `see ${type} drafts`);
     return scope ?? { sql: "1 = 0", params: [] };
   }
 
-  protected require(p: Principal, permission: Permission, action: string, doc?: Origin): void {
-    if (!this.holds(p, permission, doc)) {
-      const unattended =
-        (p.kind === "agent" || p.kind === "plugin") && this.isSensitive(permission);
+  protected require(p: Principal, verb: Verb, on: string, action: string, doc?: Origin): void {
+    const sensitive = this.isSensitive(verb, on);
+    if (!this.holds(p, verb, on, doc)) {
       this.recordSecurity({
         action: "request.denied",
         principalId: p.id,
         forId: p.for?.id,
-        target: permission,
+        target: `${verb} ${on}`,
         summary: `Not allowed to ${action}`,
       });
-      if (unattended) throw new ContentFlurryError("CF-AUTH009", { principal: p.name, action });
-      const limit = this.limitOn(p, permission, doc);
-      if (p.id.startsWith(keyIdPrefix))
-        throw new ContentFlurryError("CF-API002", {
+      if (sensitive && (p.kind === "agent" || p.kind === "plugin"))
+        throw new ContentFlurryError("CF-AUTH009", { principal: p.name, action });
+      const stoppedBy = this.stoppedBy(p, verb, on, doc);
+      if (stoppedBy) {
+        const key = p.id.startsWith(keyIdPrefix);
+        const reason = {
+          paused: key ? "it has ended" : "it's paused",
+          role: key ? "it isn't something this key allows" : "Claude's role doesn't open that",
+          person: key
+            ? "the person who made it can't do that either"
+            : "the person it's working for can't do that either",
+        }[stoppedBy];
+        throw new ContentFlurryError(key ? "CF-API002" : "CF-AUTH011", {
           principal: p.name,
           action,
-          reason:
-            limit === "person"
-              ? "the person who made it can't do that either"
-              : limit === "paused"
-                ? "it has ended"
-                : "it isn't something this key allows",
+          reason,
         });
-      if (limit)
-        throw new ContentFlurryError("CF-AUTH011", {
-          principal: p.name,
-          action,
-          reason: {
-            paused: "it's paused",
-            reach: "it's outside the roles Claude is limited to on this site",
-            person: "the person it's working for can't do that either",
-          }[limit],
-        });
-      const [area, , type] = permission.split(":");
-      if (area === "content" && type && this.roleTypes().includes(type) && !this.typeChoice(type))
-        throw new ContentFlurryError("CF-AUTH006", { principal: p.name, action, type });
-      throw new ContentFlurryError("CF-AUTH001", { principal: p.name, action, permission });
+      }
+      throw new ContentFlurryError("CF-AUTH001", {
+        principal: p.name,
+        action,
+        permission: `${verb} ${on}`,
+      });
     }
-    if (this.isSensitive(permission)) this.confirmed(p, action);
+    if (sensitive) this.confirmed(p, action);
   }
 
   /**
@@ -851,8 +648,8 @@ export abstract class Access extends Store {
    * no page or route can forget it. Taking access away from a session or a plugin doesn't ask, so
    * stopping trouble is never slower.
    */
-  protected requireConfirmed(p: Principal, permission: Permission, action: string): void {
-    this.require(p, permission, action);
+  protected requireConfirmed(p: Principal, verb: Verb, on: string, action: string): void {
+    this.require(p, verb, on, action);
     this.confirmed(p, action);
   }
 
@@ -861,38 +658,41 @@ export abstract class Access extends Store {
       throw new ContentFlurryError("CF-AUTH008", { action });
   }
 
-  /** Whether the owner or an admin chose to ask for a passkey before this. */
-  protected isSensitive(permission: Permission): boolean {
-    if (!/^(content:(publish|delete):|theme:activate$)/.test(permission)) return false;
+  /** Whether someone who runs the site chose to ask for a passkey before this. */
+  protected isSensitive(verb: Verb, on: string): boolean {
+    if (verb !== "publish" && verb !== "delete" && !(verb === "manage" && on === "themes"))
+      return false;
     return Boolean(
-      this.db.prepare("SELECT 1 FROM sensitive_actions WHERE action = ?").get(permission),
+      this.db.prepare("SELECT 1 FROM sensitive_actions WHERE action = ?").get(`${verb} ${on}`),
     );
   }
 
   /**
-   * The actions that can be made to ask for a passkey: publishing and trashing each kind of content,
-   * changing the design or site settings, and switching the theme. Changes to people, roles,
-   * plugins, Claude and backups always ask, and aren't here, so nobody can turn that off.
+   * The actions that can be made to ask for a passkey, such as `publish post`: publishing and
+   * trashing each kind of content, changing the design or site settings, and switching the theme.
+   * Changes to people, roles, plugins, Claude and backups always ask, and aren't here, so nobody can
+   * turn that off.
    */
-  sensitiveActions(p: Principal): { action: Permission; asks: boolean }[] {
-    this.require(p, "principals:manage", "see which actions ask for a passkey");
-    const singletons = Object.keys(this.types).filter(
-      (t) => this.types[t]?.kind === "singleton" && !this.privateTypes.has(t),
-    );
+  sensitiveActions(p: Principal): { verb: Verb; on: string; asks: boolean }[] {
+    this.require(p, "manage", "people", "see which actions ask for a passkey");
+    const one = (verb: Verb, on: string) => ({ verb, on, asks: this.isSensitive(verb, on) });
     return [
-      ...this.roleTypes().flatMap((t) => [`content:publish:${t}`, `content:delete:${t}`]),
-      ...singletons.map((t) => `content:publish:${t}`),
-      "theme:activate",
-    ].map((action) => ({ action, asks: this.isSensitive(action) }));
+      ...Object.entries(this.types).flatMap(([type, def]) =>
+        this.isCollected(type)
+          ? []
+          : [one("publish", type), ...(def.kind === "collection" ? [one("delete", type)] : [])],
+      ),
+      one("manage", "themes"),
+    ];
   }
 
   /**
    * Choose which of those ask for a passkey. An action that does is for people only: Claude and
    * plugins can't confirm, so they leave it to someone who can.
    */
-  setSensitiveActions(p: Principal, actions: readonly Permission[]): void {
-    this.requireConfirmed(p, "roles:manage", "choose which actions ask for a passkey");
-    const now = this.sensitiveActions(p);
+  setSensitiveActions(p: Principal, actions: readonly string[]): void {
+    this.requireConfirmed(p, "manage", "people", "choose which actions ask for a passkey");
+    const now = this.sensitiveActions(p).map((a) => ({ ...a, action: `${a.verb} ${a.on}` }));
     const unknown = actions.find((a) => !now.some((n) => n.action === a));
     if (unknown) throw new ContentFlurryError("CF-DOC001", { what: "action", id: unknown });
     const on = now.filter((n) => !n.asks && actions.includes(n.action)).map((n) => n.action);
@@ -922,8 +722,8 @@ export abstract class Access extends Store {
    * Stop now if any of these would ask for a passkey partway through, for work done in several
    * steps. Without it, the first steps would be saved and the last one refused.
    */
-  confirmBefore(p: Principal, permissions: readonly Permission[], action: string): void {
-    if (permissions.some((x) => this.isSensitive(x))) this.confirmed(p, action);
+  confirmBefore(p: Principal, steps: readonly (readonly [Verb, string])[], action: string): void {
+    if (steps.some(([verb, on]) => this.isSensitive(verb, on))) this.confirmed(p, action);
   }
 
   protected load(id: string, which: "head" | "published"): Doc {

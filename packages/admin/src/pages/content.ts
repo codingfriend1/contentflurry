@@ -1,5 +1,4 @@
 import {
-  can,
   covers,
   type Doc,
   isContentFlurryError,
@@ -63,7 +62,7 @@ export function contentRoutes(app: Hono, admin: Admin): void {
 
   app.get("/admin/collected/:type", (c) => {
     const type = c.req.param("type").replace(/\.csv$/, "");
-    if (!broker.isPrivateType(type)) return c.notFound();
+    if (!broker.isCollected(type)) return c.notFound();
     const { title, rest, name } = collectedFields(type);
     const fields = [title, ...rest];
     return csv(c, type.replaceAll("_", "-"), [
@@ -161,7 +160,7 @@ export function contentRoutes(app: Hono, admin: Admin): void {
 
   app.get("/admin/content/:type", (c) => {
     const type = c.req.param("type");
-    if (broker.isPrivateType(type)) return collected(c, type);
+    if (broker.isCollected(type)) return collected(c, type);
     const q = c.req.query("q") ?? "";
     const status = statuses.find(([v]) => v === c.req.query("status"))?.[0] ?? "";
     const sort = sorts.find(([v]) => v === c.req.query("sort"))?.[0] ?? "updated";
@@ -266,7 +265,7 @@ export function contentRoutes(app: Hono, admin: Admin): void {
       html`<div class="page-head">
             <div><h1>${plural(type)}</h1>
             <p class="lede">${counts[""] === 1 ? `1 ${singular(type).toLowerCase()}` : `${counts[""]} ${plural(type).toLowerCase()}`}${counts.draft ? ` · ${counts.draft} draft${counts.draft === 1 ? "" : "s"}` : ""}${counts.scheduled ? ` · ${counts.scheduled} scheduled` : ""}</p></div>
-            ${broker.may(me(), "create", { type }) ? html`<a class="button primary" href="/admin/new/${type}">${icon("Add")}New ${singular(type).toLowerCase()}</a>` : ""}
+            ${broker.mayCreate(me(), type) ? html`<a class="button primary" href="/admin/new/${type}">${icon("Add")}New ${singular(type).toLowerCase()}</a>` : ""}
           </div>
           <form method="get" class="toolbar" role="search" data-instant aria-label="Find ${plural(type).toLowerCase()}">
             <label class="search">${icon("Search")}<span class="visually-hidden">Search</span><input type="search" name="q" value="${q}" placeholder="Search ${plural(type).toLowerCase()}" /></label>
@@ -333,7 +332,7 @@ export function contentRoutes(app: Hono, admin: Admin): void {
                     <span class="muted" role="status">${total === 1 ? "1 item" : `${total} items`}${docs.length < total ? `, showing ${docs.length}` : ""}</span>
                   </div>
                 </form>`
-              : html`<section class="card empty"><p><strong>${filtered ? "Nothing matches." : `No ${plural(type).toLowerCase()} yet.`}</strong></p><p class="muted">${filtered ? "Try another search or show all." : html`Write one yourself, or ask Claude to draft one for you.`}</p>${filtered ? html`<a class="button" href="/admin/content/${type}">Show all</a>` : broker.may(me(), "create", { type }) ? html`<a class="button primary" href="/admin/new/${type}">New ${singular(type).toLowerCase()}</a>` : ""}</section>`
+              : html`<section class="card empty"><p><strong>${filtered ? "Nothing matches." : `No ${plural(type).toLowerCase()} yet.`}</strong></p><p class="muted">${filtered ? "Try another search or show all." : html`Write one yourself, or ask Claude to draft one for you.`}</p>${filtered ? html`<a class="button" href="/admin/content/${type}">Show all</a>` : broker.mayCreate(me(), type) ? html`<a class="button primary" href="/admin/new/${type}">New ${singular(type).toLowerCase()}</a>` : ""}</section>`
           }
           ${
             docs.length < total && shown < 1000
@@ -346,8 +345,8 @@ export function contentRoutes(app: Hono, admin: Admin): void {
 
   // The fields that group items, such as categories and tags, with what can be picked for each.
   const organizers = (type: string) => {
-    if (!broker.may(me(), "write", { type })) return [];
-    const { edit } = broker.fieldAccess(me(), { type });
+    if (!broker.may(me(), "write", type)) return [];
+    const { edit } = broker.fieldAccess(me(), type);
     return Object.entries(broker.types[type]?.fields ?? {}).flatMap(([field, f]) => {
       if (f.kind !== "reference" || !f.many || !covers(edit, field)) return [];
       const options = broker.choices(me(), f.to).sort((a, b) => a.name.localeCompare(b.name));
@@ -363,7 +362,7 @@ export function contentRoutes(app: Hono, admin: Admin): void {
     if (had.includes(target) === add) return false;
     const next = add ? [...had, target] : had.filter((x) => x !== target);
     if (d.publishedVersionId && !d.draftVersionId && broker.may(me(), "publish", { id: d.id }))
-      broker.confirmBefore(me(), [`content:publish:${d.type}`], "change live items");
+      broker.confirmBefore(me(), [["publish", d.type]], "change live items");
     broker.updateDraft(
       me(),
       d.id,
@@ -465,16 +464,16 @@ export function contentRoutes(app: Hono, admin: Admin): void {
   app.get("/admin/find.json", (c) => {
     const q = (c.req.query("q") ?? "").trim().slice(0, 100);
     const actions = contentTypes()
-      .filter(([t]) => broker.may(me(), "create", { type: t }))
+      .filter(([t]) => broker.mayCreate(me(), t))
       .map(([t]) => ({
         label: `New ${singular(t)}`,
         url: `/admin/new/${t}`,
         group: "Create",
       }));
-    if (can(me(), "content:write:design") && options.site)
+    if (broker.may(me(), "write", "design") && options.site)
       actions.push({ label: "Customize theme", url: "/admin/singleton/design", group: "Create" });
     // Menus are few, so they're always listed and matched as you type, like screens.
-    if (can(me(), "content:read:navigation")) {
+    if (broker.may(me(), "read", "navigation")) {
       actions.push({ label: "Menus", url: "/admin/content/navigation", group: "Menus" });
       try {
         for (const menu of broker.browse(me(), "navigation", { pageSize: 20 }).docs)
@@ -486,13 +485,13 @@ export function contentRoutes(app: Hono, admin: Admin): void {
       } catch {
         // Left out if this person can't browse menus.
       }
-      if (can(me(), "content:write:navigation"))
+      if (broker.may(me(), "write", "navigation"))
         actions.push({ label: "New menu", url: "/admin/new/navigation", group: "Menus" });
     }
     const docs: { label: string; hint: string; url: string; group: string }[] = [];
     if (q)
       for (const [t, d] of contentTypes()) {
-        if (!broker.may(me(), "readDrafts", { type: t })) continue;
+        if (!broker.may(me(), "see", t)) continue;
         try {
           for (const doc of broker.browse(me(), t, { search: q, pageSize: 5 }).docs) {
             const title = String(doc.data[d.title ?? "title"] ?? doc.slug ?? label(t));
@@ -513,8 +512,7 @@ export function contentRoutes(app: Hono, admin: Admin): void {
       for (const { doc, close } of broker.search(me(), q, { limit: 12 })) {
         const url = `/admin/edit/${doc.id}`;
         if (close || docs.length >= 12) break;
-        if (docs.some((d) => d.url === url) || !broker.may(me(), "readDrafts", { type: doc.type }))
-          continue;
+        if (docs.some((d) => d.url === url) || !broker.may(me(), "see", doc.type)) continue;
         docs.push({
           label: String(doc.data[broker.types[doc.type]?.title ?? "title"] ?? "") || "Untitled",
           hint: `${label(doc.type)}, in the text`,

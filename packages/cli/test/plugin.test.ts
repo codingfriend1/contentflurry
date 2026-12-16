@@ -9,7 +9,7 @@ import { siteFiles } from "../../create-contentflurry/index.js";
 import { main } from "../src/index.ts";
 import { withPlugin } from "../src/plugin.ts";
 
-const owner = { id: "user:owner", kind: "user", name: "Owner", role: "owner" } as const;
+const owner = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] } as const;
 
 function siteDir(): string {
   const dir = mkdtempSync(join(tmpdir(), "cf-new-plugin-"));

@@ -3,9 +3,9 @@ import {
   type EraseChoice,
   fromZoned,
   isMailAddress,
+  isOwner,
   typeName as label,
   typeNames as plural,
-  type Role,
 } from "@contentflurry/core";
 import type { Context, Hono } from "hono";
 import { deleteCookie } from "hono/cookie";
@@ -18,7 +18,7 @@ import { formData } from "../session.ts";
 import type { Admin } from "../tools.ts";
 
 const accessFrom = (body: Record<string, unknown>) => ({
-  roles: listOf(body.role) as Role[],
+  roles: listOf(body.role),
   groups: listOf(body.group),
   // The last day they can work, so it runs to the end of that day where the site is.
   ...(typeof body.ends === "string"
@@ -53,6 +53,7 @@ export function peopleRoutes(app: Hono, admin: Admin): void {
 
     roleName,
     roleHelpOf,
+    describeRole,
     page,
     hidden,
     accessPreview,
@@ -68,7 +69,7 @@ export function peopleRoutes(app: Hono, admin: Admin): void {
   app.post("/admin/people/preview", (c) => {
     const body = formData(c);
     const summary = broker.accessSummary(me(), {
-      roles: listOf(body.role) as Role[],
+      roles: listOf(body.role),
       groups: listOf(body.group),
     });
     return c.html(html`<div data-access-preview>${accessTable(summary)}</div>`, 200, {
@@ -76,24 +77,19 @@ export function peopleRoutes(app: Hono, admin: Admin): void {
     });
   });
 
-  // Only the owner can give out the admin role, alone or through a group.
+  // Only the owner can give out the manager role, alone or through a group.
   const givableRoles = () =>
-    [
-      ...(["admin", "editor", "author", "contributor", "viewer"] as Role[]),
-      ...broker.customRoles(me()).map((r) => r.id),
-    ].filter((r) => r !== "admin" || me().role === "owner");
-  const roleChecks = (held: readonly Role[]) =>
+    broker.roles(me()).filter((r) => r.id !== "owner" && (r.id !== "manager" || isOwner(me())));
+  const roleChecks = (held: readonly string[]) =>
     html`<fieldset class="checks described choices"><legend>Roles</legend>
       ${givableRoles().map(
         (r) =>
-          html`<label class="check"><input type="checkbox" name="role" value="${r}" ${held.includes(r) ? "checked" : ""} /> <span><strong>${roleName(r)}</strong> <span class="muted">${roleHelpOf(r)}</span></span></label>`,
+          html`<label class="check"><input type="checkbox" name="role" value="${r.id}" ${held.includes(r.id) ? "checked" : ""} /> <span><strong>${r.name}</strong> <span class="muted">${roleHelpOf(r)}</span></span></label>`,
       )}
       <p class="muted">Someone with several roles can do everything any of them allows. <a href="/admin/roles">Compare the roles, or make your own</a></p>
     </fieldset>`;
-  const accessFields = (now: { roles: readonly Role[]; groups: readonly string[] }) => {
-    const groups = broker
-      .groups(me())
-      .filter((g) => me().role === "owner" || !g.roles.includes("admin"));
+  const accessFields = (now: { roles: readonly string[]; groups: readonly string[] }) => {
+    const groups = broker.groups(me()).filter((g) => isOwner(me()) || !g.roles.includes("manager"));
     return html`${roleChecks(now.roles)}
       ${
         groups.length
@@ -126,13 +122,16 @@ ${accessPreview(`What ${person.name} will be able to do`, { roles: person.roles,
   app.get("/admin/groups", (c) => {
     const groups = broker.groups(me());
     const editing = groups.find((g) => g.id === c.req.query("edit"));
-    const isOwner = me().role === "owner";
-    // A group of admins, like an admin, is only the owner's to change.
-    const open = (g: (typeof groups)[number]) => isOwner || !g.roles.includes("admin");
+    const owner = isOwner(me());
+    // A group of managers, like a manager, is only the owner's to change.
+    const open = (g: (typeof groups)[number]) => owner || !g.roles.includes("manager");
     const inIt = new Set(editing?.members.map((m) => m.id));
     const people = broker
       .people(me())
-      .filter((p) => p.role !== "owner" && (isOwner || p.role !== "admin" || p.id === me().id));
+      .filter(
+        (p) =>
+          !p.held.includes("owner") && (owner || !p.held.includes("manager") || p.id === me().id),
+      );
     const shown = new Set(people.map((p) => p.id));
     const form = !editing || open(editing);
     const making = c.req.query("new") !== undefined;
@@ -163,7 +162,7 @@ ${accessPreview("What everyone in it can do", { roles: editing?.roles ?? [] })}
 <div class="actions"><button class="primary">${editing ? "Save changes" : "Make group"}</button><a class="button quiet" href="/admin/groups">Cancel</a></div>
 </form>
                   ${editing ? html`<section class="card"><h2>Delete this group</h2><p class="muted">The people in it lose the roles it gives them, and keep their own.</p>${button(c, `/admin/groups/delete?id=${encodeURIComponent(editing.id)}`, "Delete group", "danger", `Delete the group ${editing.name}? The people in it lose the roles it gives them.`)}</section>` : ""}`
-                : html`<section class="card"><p>Only the owner can change a group of admins.</p></section>`
+                : html`<section class="card"><p>Only the owner can change a group of managers.</p></section>`
             }`
         : html`<div class="page-head"><div><h1>Groups</h1>
               <p class="lede">Give people who do the same work the same roles. Change the group, and everyone in it changes with it.</p></div>
@@ -185,7 +184,7 @@ ${accessPreview("What everyone in it can do", { roles: editing?.roles ?? [] })}
       ...(body.id ? { id: String(body.id) } : {}),
       name: String(body.name ?? ""),
       description: String(body.description ?? ""),
-      roles: listOf(body.role) as Role[],
+      roles: listOf(body.role),
       members: listOf(body.member),
     });
     return c.redirect("/admin/groups?done=updated");
@@ -200,21 +199,20 @@ ${accessPreview("What everyone in it can do", { roles: editing?.roles ?? [] })}
     const soon = new Date(now() + 30 * 86_400_000).toISOString();
     const closed = people.filter((p) => p.stopped);
     const open = people.filter((p) => !p.stopped);
-    const look = open.filter((p) => p.quiet || (p.endsAt && p.endsAt < soon) || !p.role);
+    const look = open.filter((p) => p.quiet || (p.endsAt && p.endsAt < soon) || !p.held.length);
     const rest = open.filter((p) => !look.includes(p));
     const claude = broker.principal({
       id: options.agentId,
       kind: "agent",
       name: "Claude (desktop app)",
     });
-    const publishes = (claude.grants ?? [])
-      .filter((g) => g.startsWith("content:publish:"))
-      .map((g) => plural(g.slice("content:publish:".length)).toLowerCase());
     const line = (p: (typeof people)[number]) => html`<li>
         <div><strong><a href="/admin/people/${p.id}">${p.name}</a></strong>${p.id === me().id ? " (you)" : ""} ${badgesOf(p)}
           <div class="muted">${p.lastActiveAt ? `Last active ${shortDate(p.lastActiveAt).replace("Today", "today")}` : `No sign of them in the last ${broker.keepActivityDays} days`}${p.quiet ? ". Do they still need this?" : ""}</div></div>
         ${
-          p.id === me().id || p.role === "owner" || (p.role === "admin" && me().role !== "owner")
+          p.id === me().id ||
+          p.held.includes("owner") ||
+          (p.held.includes("manager") && !isOwner(me()))
             ? ""
             : html`<div class="row-actions"><a class="button" href="/admin/people/${p.id}/access">Change access</a></div>`
         }
@@ -233,7 +231,7 @@ ${accessPreview("What everyone in it can do", { roles: editing?.roles ?? [] })}
           ${list("Everyone else with access", "Is each role still the right one?", rest)}
           ${list("Can't get in now", "Paused, or past their last day. Remove anyone who isn't coming back on the People page.", closed)}
           <section class="card"><h2>Claude</h2>
-            <p>${claude.paused ? "Paused." : `${claude.limits?.length ? "Limited to the roles you chose" : "Can read your content and write drafts"}. ${publishes.length ? `Can publish ${publishes.join(", ")} without asking.` : "Can't publish."}`} <a href="/admin/claude">Change what Claude can do</a></p></section>
+            <p>${claude.paused ? "Paused." : describeRole(claude.sentences ?? [])} <a href="/admin/claude">Change what Claude can do</a></p></section>
           <form method="post" action="/admin/review">${hidden(c)}<button class="primary">I've checked everyone</button>
             <p class="muted">This notes today's date in the activity log.</p></form>`,
     );
@@ -278,7 +276,7 @@ ${accessPreview("What everyone in it can do", { roles: editing?.roles ?? [] })}
       <p class="copy-row"><input readonly class="mono" value="${originOf(c)}/admin/invite/${token}" aria-label="Copy this link and send it" /><button type="button" class="primary" data-copy hidden>Copy link</button></p>
       <p class="muted">Copy this link now: it isn't shown again. It works once, within 7 days. Send it by a private message, not in public.</p></section>`;
   const badgesOf = (p: ReturnType<typeof broker.people>[number]) =>
-    html`${p.roles.map((r) => html`<span class="badge">${roleName(r)}</span> `)}${p.groups.map((g) => html`<span class="badge">In ${g.name}</span> `)}${p.role ? "" : html`<span class="badge low">No role</span> `}${accessState(p)}`;
+    html`${p.roles.map((r) => html`<span class="badge">${roleName(r)}</span> `)}${p.groups.map((g) => html`<span class="badge">In ${g.name}</span> `)}${p.held.length ? "" : html`<span class="badge low">No role</span> `}${accessState(p)}`;
   const lastSeen = (at: string | null) =>
     at
       ? `Active ${shortDate(at).replace("Today", "today")}`
@@ -334,7 +332,7 @@ ${accessPreview("What everyone in it can do", { roles: editing?.roles ?? [] })}
   });
 
   app.get("/admin/people/invite", (c) => {
-    const start = { roles: ["editor"] as Role[], groups: [] };
+    const start = { roles: ["editor"], groups: [] };
     return page(
       c,
       "Invite someone",
@@ -364,9 +362,10 @@ ${accessPreview("What they'll be able to do", start)}
     const person = broker.accessReview(me()).people.find((p) => p.id === id);
     if (!person) return c.notFound();
     const self = id === me().id;
-    const isOwner = me().role === "owner";
-    const locked = !self && (person.role === "owner" || (person.role === "admin" && !isOwner));
-    const fixed = self || locked || person.role === "owner";
+    const owner = isOwner(me());
+    const locked =
+      !self && (person.held.includes("owner") || (person.held.includes("manager") && !owner));
+    const fixed = self || locked || person.held.includes("owner");
     const keys = broker.passkeys(me(), id).length;
     const groupRoles = broker.groups(me()).filter((g) => person.groups.some((x) => x.id === g.id));
     // Where their access comes from, once there's more than one place.
@@ -396,7 +395,7 @@ ${accessPreview("What they'll be able to do", start)}
               ${fixed ? "" : html`<a class="button primary" href="/admin/people/${id}/access">Change access</a>`}</div></div>
           ${accessTable(broker.accessSummary(me(), { roles: person.roles, groups: person.groups.map((g) => g.id) }))}
           ${sources.length > 1 ? html`<p class="muted">Added together from ${andList(sources)}.</p>` : ""}
-          ${locked ? html`<p class="muted">${person.role === "owner" ? "The owner's access can't be changed." : "Only the owner can change an admin."}</p>` : ""}
+          ${locked ? html`<p class="muted">${person.held.includes("owner") ? "The owner's access can't be changed." : "Only the owner can change a manager."}</p>` : ""}
         </section>
         <section class="card">
           <h2>Signing in</h2>

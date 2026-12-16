@@ -1,4 +1,4 @@
-import { type Principal, typeNames as plural } from "@contentflurry/core";
+import { isOwner, type Principal, typeNames as plural } from "@contentflurry/core";
 import type { Hono } from "hono";
 import { html } from "hono/html";
 import { localTime, shortDate, when } from "../dates.ts";
@@ -127,15 +127,11 @@ export function homeRoutes(app: Hono, admin: Admin): void {
       todo.push(
         html`<li><div><strong>You have no passkey yet.</strong> <span class="muted">Without one you need a new sign-in link each time.</span></div><a class="button" href="/admin/account">Add a passkey</a></li>`,
       );
-    if (p.role === "owner" && !broker.query(p, "site", { limit: 1 }).length)
+    if (isOwner(p) && !broker.query(p, "site", { limit: 1 }).length)
       todo.unshift(
         html`<li><div><strong>Finish setting up your site.</strong> <span class="muted">Bring in a WordPress site, or name a new one.</span></div><a class="button primary" href="/admin/welcome?step=2">Carry on</a></li>`,
       );
     if (manages()) {
-      for (const { type } of broker.typeAccess(p).filter((t) => t.choice === "new"))
-        todo.push(
-          html`<li><div><strong>${plural(type)} are a new kind of content.</strong> <span class="muted">Only you and admins can work with them, until you choose who else can.</span></div><a class="button" href="/admin/roles/type/${type}">Choose</a></li>`,
-        );
       for (const err of options.pluginErrors?.() ?? [])
         todo.push(
           html`<li><div><strong>A plugin couldn't load.</strong> <span class="muted">${err}</span></div><a class="button" href="/admin/plugins">Open plugins</a></li>`,
@@ -303,7 +299,7 @@ export function homeRoutes(app: Hono, admin: Admin): void {
     return page(
       c,
       "Home",
-      html`<div class="page-head"><h1>Your site</h1>${count("post") !== null && broker.may(p, "create", { type: "post" }) ? html`<a class="button primary" href="/admin/new/post">${icon("Add")}New post</a>` : ""}</div>
+      html`<div class="page-head"><h1>Your site</h1>${count("post") !== null && broker.mayCreate(p, "post") ? html`<a class="button primary" href="/admin/new/post">${icon("Add")}New post</a>` : ""}</div>
         <div class="stats">${stats}</div>
         <section class="card">
           <h2>Needs your attention</h2>

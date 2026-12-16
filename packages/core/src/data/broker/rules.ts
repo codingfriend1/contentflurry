@@ -1,3 +1,4 @@
+import type { Principal } from "../../access/principal.ts";
 import {
   cleanRule,
   type NameOf,
@@ -16,7 +17,6 @@ import {
 import { textOf } from "../../content/search.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { oneLine } from "../mail.ts";
-import type { Principal } from "../permissions.ts";
 import type { PublishItem, PublishVerdict } from "../plugin-jobs.ts";
 import { scheduler, uuidv7 } from "./helpers.ts";
 import { Search } from "./search.ts";
@@ -43,7 +43,7 @@ export abstract class Rules extends Search {
 
   /** Whether this person may choose the rules. Only people can, never an agent, a key or a plugin. */
   maySetPublishRules(p: Principal): boolean {
-    return p.kind === "user" && this.holds(p, "principals:manage");
+    return p.kind === "user" && this.holds(p, "manage", "settings");
   }
 
   private requireRules(p: Principal): void {
@@ -87,7 +87,7 @@ export abstract class Rules extends Search {
   /** What this draft still needs before it can be published. */
   unmetRules(p: Principal, id: string): UnmetRule[] {
     const row = this.row(id);
-    this.require(p, `content:readDrafts:${row.type}`, `see drafts of this ${row.type}`, row);
+    this.require(p, "see", row.type, `see drafts of this ${row.type}`, row);
     return row.draft_version_id
       ? this.unmetIn(row.type, this.versionData(row.draft_version_id))
       : [];
@@ -264,7 +264,7 @@ export abstract class Rules extends Search {
   ): { id: string; says: string; state: "waiting" | "on" | "off" } {
     const reason = ownRuleProblem(rule, this.types, this.roleTypes(), true);
     if (reason) throw new ContentFlurryError("CF-DOC013", { reason });
-    this.require(p, `content:write:${rule.type}`, `suggest a rule for every ${rule.type}`);
+    this.require(p, "write", rule.type, `suggest a rule for every ${rule.type}`);
     const clean = cleanRule(rule);
     const says = ruleSentence(clean, { types: this.types, nameOf: this.liveName });
     const now = this.savedRules();
@@ -304,7 +304,7 @@ export abstract class Rules extends Search {
     path: string | null,
     ahead = false,
   ): PublishVerdict[] {
-    if (!this.typeDef(row.type).route || this.privateTypes.has(row.type)) return [];
+    if (!this.typeDef(row.type).route || this.collectedTypes.has(row.type)) return [];
     return this.publishCheck(
       { id: row.id, type: row.type, path, live: Boolean(row.published_version_id), data },
       ahead,
@@ -314,7 +314,7 @@ export abstract class Rules extends Search {
   /** What plugins would say if this draft were published now. */
   publishWarnings(p: Principal, id: string): PublishVerdict[] {
     const row = this.row(id);
-    this.require(p, `content:readDrafts:${row.type}`, `see drafts of this ${row.type}`, row);
+    this.require(p, "see", row.type, `see drafts of this ${row.type}`, row);
     if (!row.draft_version_id) return [];
     return this.askPlugins(row, this.versionData(row.draft_version_id), null, true).filter(
       (s) => s.reasons.length,
@@ -373,7 +373,7 @@ export abstract class Rules extends Search {
       .all(since, week) as { id: string; summary: string }[];
     return rows.flatMap(({ id, summary }) => {
       const row = this.row(id);
-      if (!this.holds(p, `content:readDrafts:${row.type}`, row)) return [];
+      if (!this.holds(p, "see", row.type, row)) return [];
       const live = !row.draft_version_id;
       const data = this.versionData((row.draft_version_id ?? row.published_version_id) as string);
       return [

@@ -12,7 +12,6 @@ import { shortDate, siteZone } from "../dates.ts";
 import { deviceOf as device } from "../device.ts";
 import { heldMinutes } from "../frame.ts";
 import { loginPurpose, ownerPrincipal, sessionCookie } from "../login-link.ts";
-import { roleHelp } from "../role-words.ts";
 import { from, json, problem, sameSite } from "../session.ts";
 import type { Admin } from "../tools.ts";
 
@@ -20,7 +19,7 @@ import type { Admin } from "../tools.ts";
 export const safeNext = (next: string | undefined) =>
   next && /^\/admin(\/[\w-]+)*$/.test(next) ? next : "/admin";
 
-const stoppedHelp = "Your access is paused or has ended. Ask the site owner or an admin.";
+const stoppedHelp = "Your access is paused or has ended. Ask the site owner or a manager.";
 
 /** Getting in: a passkey, a one-time link, or an invite. Then the check every other page goes through. */
 export function signInRoutes(app: Hono, admin: Admin): void {
@@ -131,7 +130,7 @@ export function signInRoutes(app: Hono, admin: Admin): void {
           info.existing
             ? ""
             : html`<p>You'll be able to work on this site${info.groups.length ? ` in the ${info.groups.length === 1 ? "group" : "groups"} ${info.groups.join(", ")}` : ""}, with:</p>
-              <dl class="roles">${info.roles.map((r) => html`<dt>${r.name ?? label(r.id)}</dt><dd>${r.name ? r.description : (roleHelp[r.id] ?? "")}</dd>`)}</dl>${info.endsAt ? html`<p>Your access ends after ${shortDate(info.endsAt)}.</p>` : ""}`
+              <dl class="roles">${info.roles.map((r) => html`<dt>${r.name}</dt><dd>${r.description}</dd>`)}</dl>${info.endsAt ? html`<p>Your access ends after ${shortDate(info.endsAt)}.</p>` : ""}`
         }
         <form method="post">
           <button class="primary">${info.existing ? "Sign in" : "Join"}</button>
@@ -192,7 +191,7 @@ export function signInRoutes(app: Hono, admin: Admin): void {
         html`<section class="card narrow" data-passkey-area><h1>Sign in to your site</h1>
         <p><button class="primary" data-passkey-signin hidden>Sign in with a passkey</button></p>
         <p class="muted" data-passkey-status role="status"></p>
-        <p>Lost your passkey? Ask the site owner or an admin for a new sign-in link, then add a new passkey.</p>
+        <p>Lost your passkey? Ask the site owner or a manager for a new sign-in link, then add a new passkey.</p>
         <p class="muted">Site owner: run <code>contentflurry setup-link</code> in a terminal where your site runs, or ask Claude to “open the ContentFlurry admin”.</p></section>`,
         401,
         false,

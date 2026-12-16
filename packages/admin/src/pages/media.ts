@@ -1,6 +1,5 @@
 import {
   ContentFlurryError,
-  can,
   type ImageSwap,
   isContentFlurryError,
   type Media,
@@ -53,7 +52,7 @@ export function mediaRoutes(app: Hono, admin: Admin): void {
 
   // The image library. Works as plain links and forms; the page script (client/library.ts) turns
   // it into a photo wall with details beside it, uploads by dropping, and a chooser for the editor.
-  const mayAddImages = () => can(me(), "media:write");
+  const mayAddImages = () => broker.may(me(), "write", "images");
 
   app.get("/admin/media", (c) => {
     const q = c.req.query("q") ?? "";
@@ -327,7 +326,7 @@ export function mediaRoutes(app: Hono, admin: Admin): void {
                     : ""
                 }
                 ${
-                  can(me(), "content:publish:*")
+                  broker.may(me(), "publish", "images")
                     ? html`<div class="field"><label for="open">Who can open it</label>
                   <select id="open" name="open">
                     <option value="0" ${m.open ? "" : "selected"}>Your team, until a live page uses it</option>

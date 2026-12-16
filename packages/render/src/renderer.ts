@@ -7,6 +7,7 @@ import {
   cleanHtml,
   type Doc,
   errorFields,
+  everything,
   htmlToText,
   isContentFlurryError,
   isTimeZone,
@@ -55,7 +56,10 @@ export const renderPrincipal: Principal = {
   id: "system:render",
   kind: "system",
   name: "Page renderer",
-  grants: ["content:read:*", "media:read"],
+  sentences: [
+    { can: "read", on: everything },
+    { can: "see", on: "images" },
+  ],
 };
 
 /**
@@ -66,7 +70,10 @@ const memberPrincipal: Principal = {
   id: "system:render-member",
   kind: "system",
   name: "Page renderer for members",
-  grants: ["content:read:*", "media:read"],
+  sentences: [
+    { can: "read", on: everything },
+    { can: "see", on: "images" },
+  ],
   members: true,
 };
 
@@ -75,7 +82,7 @@ export const previewPrincipal: Principal = {
   id: "system:preview",
   kind: "system",
   name: "Preview renderer",
-  grants: ["content:read:*", "content:readDrafts:*", "media:read"],
+  sentences: [{ can: "see", on: everything }],
 };
 
 /** Draws what a plugin shows where someone put it in the text. `piece` says which it was, if any. */

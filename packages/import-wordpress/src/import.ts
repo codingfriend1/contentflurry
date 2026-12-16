@@ -1,7 +1,6 @@
 import {
   type Broker,
   ContentFlurryError,
-  can,
   type Data,
   fromZoned,
   htmlToText,
@@ -114,15 +113,12 @@ export async function importWordPress(
   options: ImportOptions = {},
 ): Promise<ImportReport> {
   // An import fetches from the internet and changes the whole site, so it needs more than drafting.
-  for (const permission of ["content:write:*", "media:write", "redirects:write"]) {
-    if (!can(p, permission)) {
-      throw new ContentFlurryError("CF-AUTH001", {
-        principal: p.name,
-        action: "import a site",
-        permission,
-      });
-    }
-  }
+  if (!broker.may(p, "manage", "settings"))
+    throw new ContentFlurryError("CF-AUTH001", {
+      principal: p.name,
+      action: "import a site",
+      permission: "manage settings",
+    });
   const get = options.fetcher ?? createFetcher();
   const say = options.progress ?? (() => {});
   const base = siteUrl.trim().replace(/\/+$/, "");
@@ -409,7 +405,7 @@ export async function importWordPress(
       }
       return { src };
     },
-    html: can(p, "content:rawHtml"),
+    html: broker.may(p, "write", "html"),
     warn(message: string) {
       notes.add(`“${title}”: ${message}`);
     },
@@ -590,10 +586,8 @@ export async function importWordPress(
     await importComments();
   }
   async function importComments() {
-    if (p.kind !== "user" || !can(p, "content:publish:*")) {
-      notes.add(
-        "Comments weren't copied. Someone who can publish everything on this site can run the import again to add them.",
-      );
+    if (p.kind !== "user") {
+      notes.add("Comments weren't copied. Only a person can bring them in.");
       return;
     }
     const found = await listIfOpen<WpComment>("comments");

@@ -6,12 +6,13 @@ import {
   randomUUID,
   timingSafeEqual,
 } from "node:crypto";
+import type { Principal } from "../access/principal.ts";
+import type { Verb } from "../access/role.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import type { NewPasskey, PasskeyInfo } from "./broker/types.ts";
 import type { Comments } from "./comments.ts";
 import type { DatabaseSync } from "./database.ts";
 import { isMailAddress, keepMailDays } from "./mail.ts";
-import type { Permission, Principal } from "./permissions.ts";
 
 /**
  * Members (D-087): visitors with an account on the public site. They're kept apart from the people
@@ -147,7 +148,7 @@ export interface BrokerHost {
   db: DatabaseSync;
   now(): string;
   tx(fn: () => void): void;
-  require(p: Principal, permission: Permission, action: string): void;
+  require(p: Principal, verb: Verb, on: string, action: string): void;
   confirmed(p: Principal, action: string): void;
   audit(p: Principal, action: string, target: string, summary: string): void;
 }
@@ -272,7 +273,7 @@ export class Members {
   /** Turn members on, or change how they work. Codes and notices go by email, so email has to be on. */
   saveSettings(p: Principal, input: MemberSettings): void {
     this.manage(p, "set up members", true);
-    this.host.require(p, "principals:manage", "set up members");
+    this.host.require(p, "manage", "settings", "set up members");
     const helpAddress = input.helpAddress.trim();
     if (!this.host.mailIsOn())
       throw refused("email has to be set up first, because codes are sent by email");
@@ -300,7 +301,7 @@ export class Members {
   /** Nobody can sign in while members are off. Accounts stay, so turning it on again brings them back. */
   turnOff(p: Principal): void {
     this.manage(p, "turn members off");
-    this.host.require(p, "principals:manage", "turn members off");
+    this.host.require(p, "manage", "settings", "turn members off");
     this.host.tx(() => {
       this.db.exec(
         "DELETE FROM member_settings; DELETE FROM member_sessions; DELETE FROM member_codes",
@@ -923,7 +924,7 @@ export class Members {
 
   /** People only: no tool, plugin or Claude can see or change who the members are. */
   private manage(p: Principal, action: string, confirm = false): void {
-    this.host.require(p, "members:manage", action);
+    this.host.require(p, "manage", "members", action);
     if (p.kind !== "user")
       throw new ContentFlurryError("CF-AUTH001", {
         principal: p.name,

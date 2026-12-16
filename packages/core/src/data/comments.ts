@@ -1,8 +1,8 @@
 import { createHash, randomUUID } from "node:crypto";
+import type { Principal } from "../access/principal.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import type { DatabaseSync } from "./database.ts";
 import type { BrokerHost, Member, Members } from "./members.ts";
-import type { Principal } from "./permissions.ts";
 
 /**
  * Comments (D-137): what members write under a page. A comment is plain text with the name its writer
@@ -116,11 +116,8 @@ interface PageRow {
 /** What comments need from the broker, besides what it lends everyone. */
 export interface CommentHost extends BrokerHost {
   members(): Members;
-  /** Whether `p` can publish this page, and so look after its comments. */
-  publishes(
-    p: Principal,
-    page: { type: string; created_by: string; agent_id: string | null },
-  ): boolean;
+  /** Whether `p` looks after comments. */
+  looksAfter(p: Principal): boolean;
   /** Whether `p` looks after members, and so can know whose a comment is. */
   seesMembers(p: Principal): boolean;
   /** The name someone who runs the site shows on it, or "". */
@@ -474,11 +471,9 @@ export class Comments {
 
   // ---------- looking after them ----------
 
-  /** Whether `p` looks after comments on any kind of page. */
+  /** Whether `p` looks after comments. Only people do: they decide what others read here. */
   looksAfter(p: Principal): boolean {
-    const types = this.settings()?.types ?? [];
-    const own = { created_by: p.id, agent_id: null };
-    return p.kind === "user" && types.some((type) => this.host.publishes(p, { type, ...own }));
+    return p.kind === "user" && this.host.looksAfter(p);
   }
 
   /** How many wait for `p`, for the menu and the home page. */
@@ -496,11 +491,11 @@ export class Comments {
       throw new ContentFlurryError("CF-AUTH001", {
         principal: p.name,
         action: "look after comments",
-        permission: "content:publish",
+        permission: "manage comments",
       });
     const show = options.show ?? "waiting";
     const limit = Math.min(Math.max(options.limit ?? 50, 1), 500);
-    const mayPage = this.pagesFor(p);
+    const there = this.pagesThere();
     const comments: CommentForReview[] = [];
     const rows = this.db
       .prepare(
@@ -510,7 +505,7 @@ export class Comments {
     const chosen: Row[] = [];
     for (const r of rows) {
       const row = r as Row;
-      if (!mayPage(row.document_id)) continue;
+      if (!there(row.document_id)) continue;
       chosen.push(row);
       if (chosen.length >= limit) break;
     }
@@ -563,7 +558,7 @@ export class Comments {
 
   /** Take everything one member wrote off the site, such as after banning a spammer. */
   removeAllBy(p: Principal, memberId: string): number {
-    this.host.require(p, "members:manage", "remove a member's comments");
+    this.host.require(p, "manage", "members", "remove a member's comments");
     this.people(p, "remove a member's comments");
     this.host.confirmed(p, "remove a member's comments");
     const rows = this.db
@@ -603,7 +598,7 @@ export class Comments {
     rows: readonly ImportedComment[],
     closed: readonly string[] = [],
   ): number {
-    this.host.require(p, "content:publish:*", "import comments");
+    this.host.require(p, "manage", "settings", "import comments");
     this.people(p, "import comments");
     // Made from where it came from, so importing again after restoring a backup can't double it.
     const idOf = (key: string) => {
@@ -671,7 +666,7 @@ export class Comments {
   }
 
   countBy(p: Principal, memberId: string): number {
-    this.host.require(p, "members:manage", "see a member's comments");
+    this.host.require(p, "manage", "members", "see a member's comments");
     return (
       this.db
         .prepare("SELECT count(*) AS n FROM comments WHERE member_id = ? AND status != 'removed'")
@@ -691,11 +686,11 @@ export class Comments {
     const page = this.page(documentId);
     if (!page) throw new ContentFlurryError("CF-DOC001", { what: "document", id: documentId });
     this.people(p, "choose whether a page takes comments");
-    if (!this.host.publishes(p, page))
+    if (!this.host.looksAfter(p))
       throw new ContentFlurryError("CF-AUTH001", {
         principal: p.name,
         action: "choose whether this page takes comments",
-        permission: `content:publish:${page.type}`,
+        permission: "manage comments",
       });
     if (this.isClosed(documentId) === closed) return;
     this.host.tx(() => {
@@ -729,7 +724,7 @@ export class Comments {
   // ---------- inside ----------
 
   private runs(p: Principal, action: string): void {
-    this.host.require(p, "principals:manage", action);
+    this.host.require(p, "manage", "settings", action);
     this.people(p, action);
   }
 
@@ -786,12 +781,12 @@ export class Comments {
     return row;
   }
 
-  /** A comment `p` looks after. The same answer for one that isn't there and one on a page they can't publish. */
+  /** A comment `p` looks after. The same answer for one that isn't there and one on a page that's gone. */
   private mine(p: Principal, id: string, action: string): Row {
     this.people(p, action);
     const row = this.find(id);
     const page = row && this.page(row.document_id);
-    if (!row || !page || !this.host.publishes(p, page))
+    if (!row || !page || !this.host.looksAfter(p))
       throw new ContentFlurryError("CF-DOC001", { what: "comment", id });
     return row;
   }
@@ -819,22 +814,19 @@ export class Comments {
     this.host.changed([tagOf(row.document_id)]);
   }
 
-  /** Remembers the answer for each page, since many comments are on the same few. */
-  private pagesFor(p: Principal): (documentId: string) => boolean {
+  /** Whether a page is still there. It remembers, since many comments are on the same few. */
+  private pagesThere(): (documentId: string) => boolean {
     const known = new Map<string, boolean>();
     return (id) => {
-      const before = known.get(id);
-      if (before !== undefined) return before;
-      const page = this.page(id);
-      const may = page !== null && this.host.publishes(p, page);
-      known.set(id, may);
-      return may;
+      const there = known.get(id) ?? this.page(id) !== null;
+      known.set(id, there);
+      return there;
     };
   }
 
   private counts(p: Principal, on?: string): Record<CommentStatus, number> {
     const counts = { waiting: 0, shown: 0, removed: 0 };
-    const may = this.pagesFor(p);
+    const may = this.pagesThere();
     const rows = this.db
       .prepare(
         "SELECT document_id, status, count(*) AS n FROM comments WHERE (?1 IS NULL OR document_id = ?1) GROUP BY document_id, status",

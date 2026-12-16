@@ -1,16 +1,19 @@
 import { describe, expect, it } from "vitest";
 import { Broker, openDatabase, type Principal } from "../src/index.ts";
 
-const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", role: "owner" };
+const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] };
 const reader: Principal = { id: "user:r", kind: "user", name: "Reader" };
 
 describe("browse", () => {
   it("filters by author: the one chosen on the item, or else whoever made it", () => {
     const broker = new Broker({ db: openDatabase(":memory:") });
     broker.principal(owner);
-    const sam = broker.acceptInvite(broker.createInvite(owner, { name: "Sam", role: "author" }), {
-      name: "Sam",
-    }).principal;
+    const sam = broker.acceptInvite(
+      broker.createInvite(owner, { name: "Sam", roles: ["writer"] }),
+      {
+        name: "Sam",
+      },
+    ).principal;
     const jane = broker.createDraft(owner, "person", { name: "Jane", slug: "jane" }).id;
     broker.createDraft(owner, "post", { title: "Mine", slug: "mine" });
     broker.createDraft(owner, "post", { title: "Hers", slug: "hers", author: jane });
@@ -32,7 +35,8 @@ describe("browse", () => {
     const broker = new Broker({ db: openDatabase(":memory:") });
     broker.principal(owner);
     const join = (name: string) =>
-      broker.acceptInvite(broker.createInvite(owner, { name, role: "editor" }), { name }).principal;
+      broker.acceptInvite(broker.createInvite(owner, { name, roles: ["editor"] }), { name })
+        .principal;
     const [sam, kim] = [join("Sam"), join("Kim")];
     const save = (who: Principal, name: string, shared = false, query = "status=draft") =>
       broker.saveView(who, "post", { name, query, shared });

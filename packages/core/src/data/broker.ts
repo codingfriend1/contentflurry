@@ -1,3 +1,5 @@
+import { isOwner, type Principal } from "../access/principal.ts";
+import { startingRoles } from "../access/starting-roles.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import type { ErrorEntry } from "../log/error-log.ts";
 import { endedKeyDays } from "./api-keys.ts";
@@ -7,7 +9,6 @@ import type { ActivityEntry } from "./broker/types.ts";
 import { type CommentHost, Comments } from "./comments.ts";
 import { endKeys } from "./erase.ts";
 import { type BrokerHost, type MemberHost, Members } from "./members.ts";
-import type { Principal } from "./permissions.ts";
 
 /** First parts of an address the server answers itself. */
 const reservedPrefixes = ["admin", "account", "api", "feed", "media", "rss", "search"];
@@ -37,14 +38,17 @@ export class Broker extends Services {
     super(options);
     const indexed = this.db.prepare("SELECT count(*) AS n FROM search").get() as { n: number };
     if (indexed.n === 0) this.indexAll();
-    // The types a site starts with work the usual way; only ones added later need a choice.
-    const chosen = this.db.prepare("SELECT count(*) AS n FROM type_access").get() as { n: number };
-    if (chosen.n === 0) {
+    // A new site starts with some roles. They're the site's own from then on.
+    const started = this.db
+      .prepare("SELECT EXISTS (SELECT 1 FROM principals) OR EXISTS (SELECT 1 FROM roles) AS yes")
+      .get() as { yes: number };
+    if (!started.yes) {
       const add = this.db.prepare(
-        "INSERT OR IGNORE INTO type_access (type, choice, decided_at) VALUES (?, 'usual', ?)",
+        "INSERT INTO roles (id, name, description, sentences, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?5)",
       );
       this.tx(() => {
-        for (const type of this.roleTypes()) add.run(type, this.now());
+        for (const [id, { name, description, sentences }] of Object.entries(startingRoles))
+          add.run(id, name, description, JSON.stringify(sentences), this.now());
       });
     }
   }
@@ -60,7 +64,7 @@ export class Broker extends Services {
       db: this.db,
       now: () => this.now(),
       tx: (fn) => this.tx(fn),
-      require: (p, permission, action) => this.require(p, permission, action),
+      require: (p, verb, on, action) => this.require(p, verb, on, action),
       confirmed: (p, action) => this.confirmed(p, action),
       audit: (p, action, target, summary) => this.audit(p, action, target, summary),
     };
@@ -70,19 +74,19 @@ export class Broker extends Services {
     return {
       ...this.lent(),
       members: () => this.members,
-      publishes: (p, page) => this.holds(p, `content:publish:${page.type}`, page),
-      seesMembers: (p) => this.holds(p, "members:manage"),
+      looksAfter: (p) => this.holds(p, "manage", "comments"),
+      seesMembers: (p) => this.holds(p, "manage", "members"),
       publicName: (id) => this.publicName(id),
       roleOn: (p, id) => {
         if (this.bylineOf(id)?.by === p.id) return "author";
         const roles = this.rolesOf(p.id);
-        return roles.includes("editor") && !roles.includes("owner") && !roles.includes("admin")
+        return roles.includes("editor") && !roles.includes("owner") && !roles.includes("manager")
           ? "editor"
           : "team";
       },
       pageTypes: () =>
         Object.entries(this.types).flatMap(([type, def]) =>
-          def.route && !this.privateTypes.has(type) ? [type] : [],
+          def.route && !this.collectedTypes.has(type) ? [type] : [],
         ),
       titleOf: (id) => this.commentedTitle(id),
       pathOf: (id) => this.livePath(id),
@@ -113,7 +117,7 @@ export class Broker extends Services {
 
   /** Where each kind of page lives, e.g. posts under `blog`. Pages themselves are always at the top. */
   addresses(p: Principal): { type: string; prefix: string; chosen: boolean }[] {
-    this.require(p, "redirects:write", "see where each kind of page lives");
+    this.runsSite(p, "see where each kind of page lives");
     const chosen = this.chosenPrefixes();
     return [...this.usualPrefixes].map(([type, usual]) => ({
       type,
@@ -127,8 +131,7 @@ export class Broker extends Services {
    * and their old addresses redirect. An empty prefix puts them at the top, like pages.
    */
   setAddresses(p: Principal, prefixes: Record<string, string>): { moved: number } {
-    this.require(p, "redirects:write", "change where pages live");
-    this.require(p, "content:publish:site", "change the site's settings");
+    this.runsSite(p, "change where pages live");
     const changes: { type: string; prefix: string }[] = [];
     for (const { type, prefix: now } of this.addresses(p)) {
       if (prefixes[type] === undefined) continue;
@@ -147,8 +150,7 @@ export class Broker extends Services {
         known: [...this.usualPrefixes.keys()].join(", "),
       });
     if (!changes.length) return { moved: 0 };
-    for (const { type } of changes)
-      this.require(p, `content:publish:${type}`, `move every ${type}`);
+    for (const { type } of changes) this.require(p, "publish", type, `move every ${type}`);
 
     const moves: { id: string; locale: string; from: string; to: string }[] = [];
     this.tx(() => {
@@ -224,7 +226,7 @@ export class Broker extends Services {
 
   /** Send visitors of `from` to `to`, e.g. an address from an old site. */
   setRedirect(p: Principal, from: string, to: string, status: 301 | 302 = 301): void {
-    this.require(p, "redirects:write", "add redirects");
+    this.require(p, "manage", "redirects", "add redirects");
     const bad = (reason: string) => new ContentFlurryError("CF-RED001", { from, to, reason });
     const isPath = (path: string) => /^\/(?!\/)/.test(path) && !/[\s\\]/.test(path);
     if (!isPath(from) || !isPath(to)) throw bad("both must be paths on this site");
@@ -254,7 +256,7 @@ export class Broker extends Services {
 
   /** All redirects, e.g. to find a page's old address. */
   redirects(p: Principal): { from: string; to: string; status: number }[] {
-    this.require(p, "content:read:*", "see redirects");
+    this.require(p, "manage", "redirects", "see redirects");
     const rows = this.db
       .prepare(
         "SELECT from_path, to_path, status FROM redirects WHERE locale = ? ORDER BY from_path LIMIT 10000",
@@ -265,7 +267,7 @@ export class Broker extends Services {
 
   /** Sources content was imported from, e.g. `wordpress:example.com`. */
   importSources(p: Principal): string[] {
-    this.require(p, "content:readDrafts:*", "see what was imported");
+    this.require(p, "manage", "settings", "see what was imported");
     const rows = this.db.prepare("SELECT DISTINCT source FROM imports ORDER BY source").all() as {
       source: string;
     }[];
@@ -274,7 +276,7 @@ export class Broker extends Services {
 
   /** What was already imported from `source`: external id → local id. Lets an import run again safely. */
   imported(p: Principal, source: string): Map<string, string> {
-    this.require(p, "content:readDrafts:*", "see what was imported");
+    this.require(p, "manage", "settings", "see what was imported");
     const rows = this.db
       .prepare("SELECT external_id, local_id FROM imports WHERE source = ?")
       .all(source) as {
@@ -285,7 +287,7 @@ export class Broker extends Services {
   }
 
   recordImport(p: Principal, source: string, externalId: string, localId: string): void {
-    this.require(p, "content:write:*", "import content");
+    this.require(p, "manage", "settings", "import content");
     this.db
       .prepare(
         `INSERT INTO imports (source, external_id, local_id) VALUES (?, ?, ?)
@@ -296,7 +298,7 @@ export class Broker extends Services {
 
   /** Turn email off: the account and everything waiting are deleted. */
   removeMail(p: Principal): void {
-    this.peopleManaging(p, "turn email off");
+    this.runsSite(p, "turn email off");
     if (this.members.settings())
       throw new ContentFlurryError("CF-MAIL001", {
         reason: "members sign in with codes sent by email. Turn members off first",
@@ -339,7 +341,7 @@ export class Broker extends Services {
   }
 
   /**
-   * Recent errors with their stack traces, newest first: for the owner only, not admins or agents,
+   * Recent errors with their stack traces, newest first: for the owner only, not managers or agents,
    * because a trace shows how the server is laid out. `null` when this site doesn't keep them.
    */
   errors(p: Principal): ErrorEntry[] | null {
@@ -355,21 +357,21 @@ export class Broker extends Services {
 
   /** Whether `p` has an Errors page to open. */
   hasErrors(p: Principal): boolean {
-    return Boolean(this.errorLog) && p.kind === "user" && p.role === "owner";
+    return Boolean(this.errorLog) && p.kind === "user" && isOwner(p);
   }
 
   private requireOwner(p: Principal, action: string): void {
-    if (p.kind === "user" && p.role === "owner") return;
+    if (p.kind === "user" && isOwner(p)) return;
     this.recordSecurity({
       action: "request.denied",
       principalId: p.id,
-      target: "site:errors",
+      target: "errors",
       summary: `Not allowed to ${action}`,
     });
     throw new ContentFlurryError("CF-AUTH001", {
       principal: p.name,
       action,
-      permission: "site:errors",
+      permission: "the owner's account",
     });
   }
 
@@ -388,7 +390,7 @@ export class Broker extends Services {
       offset?: number;
     } = {},
   ): { entries: ActivityEntry[]; total: number } {
-    this.require(p, "audit:read", "read the audit log");
+    this.require(p, "see", "activity", "read the audit log");
     const where: string[] = [];
     const args: (string | number)[] = [];
     if (filter.principalId) {

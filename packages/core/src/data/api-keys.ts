@@ -1,5 +1,3 @@
-import type { Role } from "./permissions.ts";
-
 /**
  * Keys for outside tools. A key is an agent with its own way in: it's limited to the roles chosen
  * for it and to whoever made it, proposes drafts unless it was allowed to publish, and can never
@@ -9,7 +7,7 @@ export interface ApiKey {
   /** The agent it acts as. */
   id: string;
   name: string;
-  roles: Role[];
+  roles: string[];
   /** Whether it may publish, within its roles. */
   publish: boolean;
   madeBy: { id: string; name: string };
@@ -24,7 +22,7 @@ export interface ApiKey {
 
 export interface NewApiKey {
   name: string;
-  roles: readonly Role[];
+  roles: readonly string[];
   publish?: boolean;
   /** How long it works, at most `maxKeyDays`. */
   days: number;

@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
+import type { Principal } from "../access/principal.ts";
 import type { Media } from "../data/broker/types.ts";
 import type { Broker } from "../data/broker.ts";
-import type { Principal } from "../data/permissions.ts";
 import { canResize, makeSizes } from "./sizes.ts";
 
 /** Makes resized copies of images; it can't read drafts or change content. */
@@ -9,7 +9,7 @@ export const imageWorker: Principal = {
   id: "system:images",
   kind: "system",
   name: "Image sizes",
-  grants: ["media:read", "media:write"],
+  sentences: [{ can: ["see", "write"], on: "images" }],
 };
 
 /** Makes and stores the resized copies of one image. A failure records "none", so it isn't retried. */

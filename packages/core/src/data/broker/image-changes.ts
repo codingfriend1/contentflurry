@@ -1,17 +1,17 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import type { Principal } from "../../access/principal.ts";
 import { textOf } from "../../content/search.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { sizedName } from "../../media/sizes.ts";
 import { stripLocation } from "../../media/strip-location.ts";
 import { namesImage, swapImage } from "../../media/swap.ts";
-import type { Permission, Principal } from "../permissions.ts";
 import { Documents } from "./documents.ts";
 import { trashDays, uuidv7 } from "./helpers.ts";
 import type { Data, DocRow, ImageSwap, Media, NewMedia } from "./types.ts";
 
-const trashJob: Principal = { id: "system:trash", kind: "system", name: "Trash", grants: [] };
+const trashJob: Principal = { id: "system:trash", kind: "system", name: "Trash", sentences: [] };
 
 export const maxMediaBytes = 25 * 1024 * 1024;
 
@@ -76,7 +76,7 @@ export abstract class ImageChanges extends Documents {
 
   /** Store an image. The same bytes added twice give the same media item. */
   addMedia(p: Principal, input: NewMedia): Media {
-    this.require(p, "media:write", "add images");
+    this.require(p, "write", "images", "add images");
     const filename = safeFilename(input.filename);
     if (input.bytes.byteLength > maxMediaBytes) {
       throw new ContentFlurryError("CF-MED002", {
@@ -136,7 +136,7 @@ export abstract class ImageChanges extends Documents {
    */
   swapMedia(p: Principal, id: string, to: string | null): ImageSwap {
     const action = to ? "replace an image everywhere" : "remove an image everywhere";
-    this.require(p, "media:write", action);
+    this.require(p, "write", "images", action);
     // Like deleting, this reaches many pages at once, so an agent proposes it to a person instead.
     if (p.kind !== "user")
       throw new ContentFlurryError("CF-AUTH001", {
@@ -157,7 +157,7 @@ export abstract class ImageChanges extends Documents {
     // Asked before the first one changes, so it never stops halfway for a passkey.
     this.confirmBefore(
       p,
-      [...live, ...scheduled].map((row) => `content:publish:${row.type}` as Permission),
+      [...live, ...scheduled].map((row) => ["publish", row.type] as const),
       action,
     );
 
@@ -166,7 +166,7 @@ export abstract class ImageChanges extends Documents {
       ? `Replaced the image ${from.filename}`
       : `Removed the image ${from.filename}`;
     for (const row of items) {
-      const seen = this.holds(p, `content:readDrafts:${row.type}`, row);
+      const seen = this.holds(p, "see", row.type, row);
       const head = this.versionData((row.draft_version_id ?? row.published_version_id) as string);
       const leave = (why: string) =>
         result.left.push({
@@ -183,7 +183,7 @@ export abstract class ImageChanges extends Documents {
           "It's live, and you can't publish it, or someone's changes to it are waiting for review.",
         );
       // Their change would cancel the schedule.
-      else if (scheduled.includes(row) && !this.holds(p, `content:publish:${row.type}`, row))
+      else if (scheduled.includes(row) && !this.holds(p, "publish", row.type, row))
         leave("It's scheduled to publish, and you can't publish it.");
       else {
         try {
@@ -198,7 +198,7 @@ export abstract class ImageChanges extends Documents {
       }
     }
     // Old addresses that led to the picture, such as ones from WordPress, lead to the new one.
-    if (next && !result.left.length && this.holds(p, "redirects:write"))
+    if (next && !result.left.length && this.holds(p, "manage", "redirects"))
       this.db
         .prepare("UPDATE redirects SET to_path = ? WHERE to_path LIKE ?")
         .run(next.url, `/media/${from.id}/%`);
@@ -270,7 +270,7 @@ export abstract class ImageChanges extends Documents {
 
   /** Images in the trash that `p` could have put there, last deleted first. */
   trashedMedia(p: Principal): Media[] {
-    if (!this.holds(p, "media:write")) return [];
+    if (!this.holds(p, "write", "images")) return [];
     const rows = this.db
       .prepare(
         "SELECT id FROM media WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC, id DESC",
@@ -332,7 +332,7 @@ export abstract class ImageChanges extends Documents {
 
   /** Images whose resized copies haven't been tried yet, oldest first. */
   mediaWithoutSizes(p: Principal, limit = 50): Media[] {
-    this.require(p, "media:write", "make resized copies of images");
+    this.require(p, "write", "images", "make resized copies of images");
     const rows = this.db
       .prepare("SELECT id FROM media WHERE variants IS NULL ORDER BY created_at LIMIT ?")
       .all(limit) as { id: string }[];
@@ -348,7 +348,7 @@ export abstract class ImageChanges extends Documents {
     id: string,
     input: { width: number; height: number; sizes: { width: number; bytes: Uint8Array }[] },
   ): Media {
-    this.require(p, "media:write", "make resized copies of images");
+    this.require(p, "write", "images", "make resized copies of images");
     const m = this.mediaById(id);
     if (!this.mediaDir) throw new Error("This site has no media folder configured.");
     const widths: number[] = [];

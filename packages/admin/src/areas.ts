@@ -1,4 +1,4 @@
-import { can, typeNames as plural, trashDays } from "@contentflurry/core";
+import { typeNames as plural, trashDays } from "@contentflurry/core";
 import { html } from "hono/html";
 import type { Session } from "./tools.ts";
 
@@ -40,12 +40,12 @@ export function adminAreas(admin: Session) {
 
   const contentTypes = () =>
     Object.entries(broker.types).filter(
-      ([t, d]) => d.kind === "collection" && t !== "navigation" && !broker.isPrivateType(t),
+      ([t, d]) => d.kind === "collection" && t !== "navigation" && !broker.isCollected(t),
     );
   // The ones this person works with: a kind of content kept to chosen roles stays out of sight.
   const workTypes = () => {
     const p = signedIn.getStore();
-    return contentTypes().filter(([t]) => !p || broker.may(p, "readDrafts", { type: t }));
+    return contentTypes().filter(([t]) => !p || broker.may(p, "see", t));
   };
   /** A removed plugin's data stays listed while there is some, so it can still be read and deleted. */
   const pluginDataShown = (type: string) => {
@@ -54,23 +54,25 @@ export function adminAreas(admin: Session) {
       return true;
     const p = signedIn.getStore();
     return Boolean(
-      p && broker.may(p, "readDrafts", { type }) && broker.browse(p, type, { pageSize: 1 }).total,
+      p && broker.may(p, "see", type) && broker.browse(p, type, { pageSize: 1 }).total,
     );
   };
   // Members need email, which some sites (such as the demo's private copies) can't have.
   const seesMembers = () => {
     const p = signedIn.getStore();
-    return Boolean(p && options.sendMail && can(p, "members:manage"));
+    return Boolean(p && options.sendMail && broker.may(p, "manage", "members"));
   };
   // Off, it's only for who can turn it on. On, it's for whoever can publish a page that has them.
   const seesComments = () => {
     const p = signedIn.getStore();
     if (!p || !options.sendMail) return false;
-    return broker.comments.settings() ? broker.comments.looksAfter(p) : can(p, "principals:manage");
+    return broker.comments.settings()
+      ? broker.comments.looksAfter(p)
+      : broker.may(p, "manage", "settings");
   };
   const deletes = () => {
     const p = signedIn.getStore();
-    return !p || Object.keys(broker.types).some((type) => broker.may(p, "delete", { type }));
+    return !p || Object.keys(broker.types).some((type) => broker.may(p, "delete", type));
   };
   const areas = (): Area[] =>
     manages()
@@ -137,7 +139,7 @@ export function adminAreas(admin: Session) {
           blurb: "What each plugin may do, and its versions.",
         },
         ...Object.keys(broker.types)
-          .filter((t) => broker.isPrivateType(t) && pluginDataShown(t))
+          .filter((t) => broker.isCollected(t) && pluginDataShown(t))
           .map((t) => ({
             label: plural(t),
             href: `/admin/content/${t}`,
@@ -198,7 +200,7 @@ export function adminAreas(admin: Session) {
           href: "/admin/singleton/site",
           blurb: "Name, time zone, home page and how search engines see your site.",
         },
-        ...(can(me(), "redirects:write") && can(me(), "content:publish:site")
+        ...(broker.may(me(), "manage", "redirects") && broker.may(me(), "publish", "site")
           ? [
               {
                 label: "Addresses",

@@ -1,14 +1,17 @@
 import {
   type AccessSummary,
+  areas,
   type Condition,
   conditionOps,
-  covers,
+  conditionsOf,
+  contentVerbs,
   typeName as label,
+  listed,
   typeNames as plural,
-  type Role,
-  type RoleRule,
   type RuleCondition,
-  ruleAllows,
+  type Sentence,
+  type Verb,
+  whereOf,
 } from "@contentflurry/core";
 import type { FieldDef, TypeDef } from "@contentflurry/schema";
 import { html } from "hono/html";
@@ -17,41 +20,23 @@ import type { Html } from "./html.ts";
 import type { formData } from "./session.ts";
 import type { Areas, Frame, Session, SiteWords } from "./tools.ts";
 
-export const roleHelp: Record<string, string> = {
-  admin: "Everything, including people, plugins, Claude's permissions, settings and backups.",
-  editor: "Write, publish and delete anything, and manage images and redirects.",
-  author:
-    "Write, publish and delete their own posts and pages, edit and publish ones shared with them, and add images.",
-  contributor:
-    "Write drafts of their own, and edit ones shared with them, for someone else to publish.",
-  viewer: "Read everything, drafts included, without changing anything.",
-};
-export const levels = [
-  ["", "No"],
-  ["own", "Their own"],
-  ["shared", "Shared with them"],
-  ["all", "All"],
+/** What a role can open besides content, in words that follow "can". */
+export const areaWords = [
+  ["see images", "see images that aren't live"],
+  ["write images", "add and edit images"],
+  ["publish images", "let anyone open an image before a live page shows it"],
+  ["delete images", "delete images"],
+  ["manage comments", "look after comments"],
+  ["manage members", "look after members of the public site"],
+  ["manage redirects", "manage redirects"],
+  ["manage themes", "choose and change the theme"],
+  ["write html", "use raw HTML blocks"],
+  ["suggest themes", "suggest design changes"],
+  ["suggest plugins", "suggest plugins"],
+  ["open admin", "open this admin already signed in, for Claude"],
 ] as const;
-export const verbs = [
-  ["readDrafts", "See drafts"],
-  ["write", "Write"],
-  ["publish", "Publish"],
-  ["delete", "Delete"],
-] as const;
-export const extras = [
-  ["media:write", "Upload and edit images"],
-  ["redirects:write", "Manage redirects"],
-  ["content:rawHtml", "Use raw HTML blocks"],
-  ["members:manage", "Look after members of the public site"],
-] as const;
-export const levelOf = (perms: readonly string[], verb: string, type: string) =>
-  perms.includes(`content:${verb}:*`) || perms.includes(`content:${verb}:${type}`)
-    ? "all"
-    : perms.includes(`content:${verb}:own`) || perms.includes(`content:${verb}:${type}.own`)
-      ? "own"
-      : perms.includes(`content:${verb}:shared`) || perms.includes(`content:${verb}:${type}.shared`)
-        ? "shared"
-        : "";
+const isArea = (on: string) => Object.hasOwn(areas, on);
+
 const opWords: Record<RuleCondition["op"], string> = {
   filled: "is filled in",
   contains: "contains",
@@ -74,60 +59,6 @@ const opWords: Record<RuleCondition["op"], string> = {
 };
 export const andList = (words: string[]) =>
   words.length < 2 ? (words[0] ?? "") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
-const reachWords = { all: "All", shared: "Their own and shared", own: "Their own" } as const;
-
-// One table, the same everywhere: kinds of content down the side, the four steps across.
-
-type Reach = AccessSummary["types"][number]["write"] | "some";
-const reachText: Record<Reach, string> = {
-  all: "Everyone’s",
-  shared: "Own and shared",
-  own: "Own only",
-  some: "Only some",
-  none: "No",
-};
-export const reachCell = (heading: string, reach: Reach) =>
-  html`<td data-label="${heading}"><span class="reach ${reach}"><svg viewBox="0 0 16 16" aria-hidden="true">${
-    reach === "none"
-      ? html`<path d="M5 8h6" />`
-      : html`<circle cx="8" cy="8" r="6" />${
-          reach === "some"
-            ? html`<circle class="fill" cx="8" cy="8" r="2.2" />`
-            : reach === "all"
-              ? html`<circle class="fill" cx="8" cy="8" r="6" />`
-              : html`<path class="fill" d="M8 2a6 6 0 0 0 0 12z" />`
-        }`
-  }</svg>${reachText[reach]}</span></td>`;
-const extraWords: Record<string, string> = {
-  "media:write": "upload and edit images",
-  "redirects:write": "manage redirects",
-  "content:rawHtml": "use raw HTML blocks",
-  "members:manage": "look after members of the public site",
-};
-
-// A role's access to one kind of content as a single step, since each step nearly always includes
-// the ones before it. Deleting what others made is only for roles that reach everyone's. Anything
-// that doesn't fit is "custom", and shows the four choices.
-export const steps = [
-  ["none", "No access"],
-  ["see", "See drafts"],
-  ["write", "Write drafts"],
-  ["publish", "Write and publish"],
-  ["delete", "Write, publish and delete"],
-] as const;
-export const stepReaches = (step: string, reach: string): string[] => {
-  const n = steps.findIndex(([v]) => v === step);
-  return verbs.map(([v], i) =>
-    i >= n ? "" : v === "delete" && reach === "shared" ? "own" : reach,
-  );
-};
-export const stepOf = (perms: readonly string[], type: string) => {
-  const now = verbs.map(([v]) => levelOf(perms, v, type));
-  const reach = now[0] || "own";
-  const step = steps.find(([v]) => stepReaches(v, reach).join() === now.join());
-  return { step: step?.[0] ?? "custom", reach };
-};
-
 export const countOf = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 export const addressOf = (who: string) => `/admin/access?who=${encodeURIComponent(who)}`;
 
@@ -171,43 +102,36 @@ export function readCondition(
   return [{ field: name, op, value } as Condition];
 }
 
-export const ruleFrom = (
-  type: string,
-  def: TypeDef,
+/** One line of a role as the form has it. The broker checks it. */
+export function sentenceFrom(
+  types: Readonly<Record<string, TypeDef>>,
   body: ReturnType<typeof formData>,
-): RoleRule => {
-  const level = (want: string) => Object.keys(def.fields).filter((n) => body[`f_${n}`] === want);
+): Sentence {
+  const on = listOf(body.on);
+  const def = on.length === 1 ? types[on[0] ?? ""] : undefined;
+  const where = whereOf(
+    Object.entries(def?.fields ?? {}).flatMap(([n, f]) =>
+      conditionOps[f.kind] ? (readCondition(n, f, body) as Condition[]) : [],
+    ),
+  );
   return {
-    type,
-    reach: (typeof body.reach === "string" ? body.reach : "own") as RoleRule["reach"],
-    where: [
-      ...Object.entries(def.fields).flatMap(([n, f]) =>
-        conditionOps[f.kind] ? (readCondition(n, f, body) as Condition[]) : [],
-      ),
-      ...[body.more ?? []].flat().map((w) => JSON.parse(String(w)) as Condition),
-    ],
-    read: body.every === "read" ? "all" : level("read"),
-    edit: body.every === "edit" ? "all" : level("edit"),
-    publish: body.publish === "1",
-    delete: body.delete === "1",
+    can: listOf(body.can) as Verb[],
+    on,
+    ...(body.whose ? { whose: String(body.whose) as "own" | "shared" } : {}),
+    ...(Object.keys(where).length ? { where } : {}),
+    ...(def && body.every === "some" ? { fields: listOf(body.field) } : {}),
   };
-};
+}
 export const listOf = (v: unknown) => [v ?? []].flat().map(String);
 
-/** Roles and rules in plain words (D-077), and the controls that make a rule. */
+/** Roles in plain words, and the controls that make a line of one. */
 export function roleWords(admin: Session & Areas & Frame & SiteWords) {
   const { broker, me } = admin;
 
-  // Names and summaries for built-in and custom roles alike.
-  const roleName = (r: string) =>
-    r.startsWith("custom:")
-      ? (broker.customRoles(me()).find((x) => x.id === r)?.name ?? "A deleted role")
-      : label(r);
-  const roleHelpOf = (r: string) => {
-    if (!r.startsWith("custom:")) return roleHelp[r] ?? "";
-    const role = broker.customRoles(me()).find((x) => x.id === r);
-    return role ? role.description || describeRole(role.permissions, role.rules) : "";
-  };
+  const roleName = (r: string) => broker.roleLabel(r);
+  /** The roles that can be given to a person, a group, Claude or a key: all but the fixed two. */
+  const savedRoles = () => broker.roles(me()).filter((r) => !r.fixed);
+
   // Types a role can be given, in the order they appear in the admin; plugin data stays out.
   const roleTypes = () =>
     broker
@@ -241,85 +165,67 @@ export function roleWords(admin: Session & Areas & Frame & SiteWords) {
     );
     return `${start} ${w.op === "between" ? words.join(" and ") : words.length > 1 ? `${words.slice(0, -1).join(", ")} or ${words.at(-1)}` : words[0]}`;
   };
-  // A "Some" rule as one sentence.
-  const describeRule = (r: RoleRule): string => {
-    const named = (list: "all" | string[]) =>
-      list === "all" ? "every field" : andList(list.map((n) => fieldName(r.type, n)));
-    const readOnly = r.read === "all" ? r.read : r.read.filter((n) => !covers(r.edit, n));
-    const can = [
-      r.edit.length ? `change ${named(r.edit)}` : "",
-      r.edit !== "all" && readOnly.length ? `see ${named(readOnly)}` : "",
-      r.publish ? "publish" : "",
-      r.delete ? "move to trash" : "",
-    ].filter(Boolean);
-    const when = r.where.length
-      ? `, only when ${andList(r.where.map((w) => describeCondition(r.type, w)))}`
-      : "";
-    const items = typeName(r.type);
-    const start =
-      r.reach === "all" && when ? items : `${reachWords[r.reach]} ${items.toLowerCase()}`;
-    return `${start}${when}: can ${andList(can) || "see the title"}.`;
+  /** One line of a role in words: "Write and publish posts and pages they made." */
+  const describeSentence = (s: Sentence): string => {
+    const can = new Set(listed(s.can));
+    const kinds = listed(s.on).filter((on) => !isArea(on));
+    const said: string[] = [];
+    if (kinds.length) {
+      // Doing something to an item includes seeing it, so only the most is said.
+      const strong = contentVerbs.filter((v) => can.has(v) && v !== "read" && v !== "see");
+      const verbs = strong.length
+        ? strong
+        : [can.has("see") ? ("see" as const) : ("read" as const)];
+      const words = verbs.map((v) =>
+        v === "see" ? "see drafts of" : v === "read" ? "read live" : v,
+      );
+      const whose = { own: " they made", shared: " they made or that are shared with them" };
+      const type = kinds[0] ?? "";
+      const when = conditionsOf(s.where, broker.types[type]).map((w) => describeCondition(type, w));
+      said.push(
+        `${andList(words)} ${andList(kinds.map((t) => typeName(t).toLowerCase()))}${s.whose ? whose[s.whose] : ""}${when.length ? `, only when ${andList(when)}` : ""}${s.fields ? `, only these fields: ${andList(s.fields.map((n) => fieldName(type, n)))}` : ""}`,
+      );
+    }
+    for (const on of listed(s.on).filter(isArea))
+      said.push(
+        ...areaWords.flatMap(([key, words]) => {
+          const [verb, area] = key.split(" ");
+          // Seeing images is part of adding them.
+          if (area !== on || !can.has(verb as Verb)) return [];
+          return verb === "see" && can.size > 1 ? [] : [words];
+        }),
+      );
+    const text = andList(said);
+    return `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
   };
-  // "Tags: write, publish and delete, everyone's." Kinds that work the same way are named together.
-  const describeRole = (perms: readonly string[], rules: readonly RoleRule[] = []) => {
-    const whose: Record<string, string> = {
-      all: "everyone’s",
-      shared: "their own and shared",
-      own: "only their own",
-    };
-    const said = Map.groupBy(roleTypes(), ([t]) => {
-      const { step, reach } = stepOf(perms, t);
-      if (step === "none") return "";
-      if (step !== "custom")
-        return `${steps.find(([v]) => v === step)?.[1].toLowerCase()}, ${whose[reach]}`;
-      return verbs
-        .flatMap(([v, l]) => {
-          const now = levelOf(perms, v, t);
-          return now ? [`${l.toLowerCase()} (${whose[now]})`] : [];
-        })
-        .join(", ");
-    });
-    said.delete("");
-    const parts = [...said].map(
-      ([what, types]) => `${andList(types.map(([, n], i) => (i ? n.toLowerCase() : n)))}: ${what}.`,
-    );
-    const all = [...parts, ...rules.map(describeRule)];
-    return all.length ? all.join(" ") : "Can read the site and see images.";
-  };
+  const describeRole = (sentences: readonly Sentence[]) =>
+    sentences.map(describeSentence).join(" ") || "Nothing yet.";
+  const roleHelpOf = (r: { description: string; sentences: readonly Sentence[] }) =>
+    r.description || describeRole(r.sentences);
 
-  // Kinds of content that work the same way share a row, so most people's access is one or two rows.
+  // Every line of every role someone has, each once, and which role it's from when there are several.
   const accessTable = (s: AccessSummary, who = "they"): Html => {
     if (s.everything)
       return html`<p class="can-all"><strong>Everything.</strong> All content, and also people, plugins, design, settings and backups.</p>`;
     if (!s.roles.length)
       return html`<p class="can-all"><strong>Nothing yet.</strong> ${who === "they" ? "They need" : "It needs"} a role first.</p>`;
-    // Where only a "some" rule opens a step, the table says so rather than "No".
-    const reachOf = (t: (typeof s.types)[number], verb: (typeof verbs)[number][0]): Reach =>
-      t[verb] === "none" && t.rules.some((r) => ruleAllows(r, verb)) ? "some" : t[verb];
-    const rows = [
-      ...Map.groupBy(s.types, (t) => verbs.map(([v]) => reachOf(t, v)).join()).values(),
-    ];
-    const names = (types: typeof s.types) =>
-      rows.length === 1
-        ? "All content"
-        : andList(types.map((t, i) => (i ? typeName(t.type).toLowerCase() : typeName(t.type))));
-    const rules = s.types.flatMap((t) => t.rules);
-    return html`<table class="can">
-        <thead><tr><th scope="col">Content</th>${verbs.map(([, l]) => html`<th scope="col">${l}</th>`)}</tr></thead>
-        <tbody>${rows.map(
-          (types) =>
-            html`<tr><th scope="row">${names(types)}</th>${verbs.map(([v, l]) => reachCell(l, types[0] ? reachOf(types[0], v) : "none"))}</tr>`,
-        )}</tbody>
-      </table>
-      ${rules.length ? html`<p class="can-also"><strong>Only some items or fields:</strong></p><ul class="can-rules">${rules.map((r) => html`<li>${describeRule(r)}</li>`)}</ul>` : ""}
-      <p class="can-also">${s.also.length ? `Can also ${andList(s.also.map((x) => extraWords[x] ?? x))}. ` : ""}Can’t manage people, plugins or settings.</p>`;
+    const lines = [...Map.groupBy(s.sentences, (x) => describeSentence(x.sentence))];
+    return html`${
+      lines.length
+        ? html`<ul class="can-do">${lines.map(
+            ([text, from]) =>
+              html`<li>${text}${s.roles.length > 1 ? html` <span class="muted">${andList(from.map((x) => roleName(x.role)))}</span>` : ""}</li>`,
+          )}</ul>`
+        : html`<p class="can-all"><strong>Nothing yet.</strong> No line of ${who === "they" ? "their" : "its"} roles opens anything.</p>`
+    }
+      <p class="can-also">Everything else is closed.</p>`;
   };
 
   // The panel beside a form that says what the ticked roles add up to, before anything is saved.
   // The page script asks for it again at each change; without the script it shows what's saved now.
   const accessPreview = (
     title: string,
-    choice: { roles: readonly Role[]; groups?: readonly string[] },
+    choice: { roles: readonly string[]; groups?: readonly string[] },
   ) =>
     html`<aside class="card can-preview"><h2>${title}</h2><div data-access-preview aria-live="polite">${accessTable(broker.accessSummary(me(), choice))}</div></aside>`;
 
@@ -383,13 +289,13 @@ export function roleWords(admin: Session & Areas & Frame & SiteWords) {
     typeName,
     roleName,
     roleHelpOf,
+    savedRoles,
     accessTable,
     roleTypes,
     fieldName,
     conditionInput,
     describeRole,
-    describeRule,
-    describeCondition,
+    describeSentence,
     accessPreview,
   };
 }

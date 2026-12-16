@@ -1,4 +1,4 @@
-import { type Permission, type PluginSchedule, pluginEvents } from "@contentflurry/core";
+import { type PluginSchedule, pluginEvents, type Sentence, type Verb } from "@contentflurry/core";
 
 // The permissions a plugin may ask for in this release. Outside services
 // aren't among them: they're worked out from the plugin's `services` (D-117).
@@ -32,7 +32,7 @@ const serviceAsk = (name: string, host = "", why: string, reads: readonly string
 
 /** Everything a plugin can get hold of, and so could send to a service. */
 function canSend(info: {
-  permissions: readonly Permission[];
+  permissions: readonly string[];
   on: Record<string, string>;
   types: Record<string, unknown>;
   routes: Record<string, unknown>;
@@ -67,10 +67,10 @@ export function asksOf(info: {
   sends: Record<string, SentEvent>;
   schedules: Record<string, PluginSchedule>;
   services: Record<string, { host?: string | undefined; why: string }>;
-  permissions: readonly Permission[];
+  permissions: readonly string[];
   types: Record<string, { route?: string | undefined }>;
   routes: Record<string, unknown>;
-}): Permission[] {
+}): string[] {
   return [
     ...openTypes(info.types).map((type) => `pages:${type}`),
     // First, since it reads what's about to be published.
@@ -85,8 +85,7 @@ export function asksOf(info: {
 }
 
 /** Whether something approved is one of those, and so gives no right to read or change anything. */
-export const isAsk = (p: Permission): boolean =>
-  /^(event|schedule|send|check|service|pages):/.test(p);
+export const isAsk = (p: string): boolean => /^(event|schedule|send|check|service|pages):/.test(p);
 
 /** Another plugin's event, such as `shop:order-paid`. The site's own have a dot in their first part. */
 const pluginEvent = /^(?!media:)[a-z][a-z0-9-]{0,39}:[a-z][a-z0-9-]{0,39}$/;
@@ -113,7 +112,7 @@ export function eventProblem(name: string): string | null {
  * plugin on the site says about an event it sends.
  */
 export function describePermission(
-  p: Permission,
+  p: string,
   sentBy: (plugin: string, event: string) => SentEvent | undefined = () => undefined,
 ): string {
   if (p.startsWith("send:")) {
@@ -168,9 +167,18 @@ export function describePermission(
   return p;
 }
 
-/** What a plugin may always do with the content types it owns. */
-export function ownTypePermissions(types: readonly string[]): Permission[] {
-  return types.flatMap((t) =>
-    ["read", "readDrafts", "write", "publish", "delete"].map((a) => `content:${a}:${t}`),
-  );
+/**
+ * What was approved, as a role says it. `*` is every kind of content in `types`, and nothing else on
+ * the site.
+ */
+export function sentencesOf(approved: readonly string[], types: readonly string[]): Sentence[] {
+  return approved.map((permission) => {
+    const [area, action = "", target = ""] = permission.split(":");
+    if (area === "email") return { can: "send", on: "email" };
+    if (area === "media") return { can: action === "read" ? "see" : "write", on: "images" };
+    return {
+      can: (action === "readDrafts" ? "see" : action) as Verb,
+      on: target === "*" ? types : target,
+    };
+  });
 }

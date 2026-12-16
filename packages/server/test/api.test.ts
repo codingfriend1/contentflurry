@@ -8,7 +8,7 @@ import { apiLimits, siteApi } from "../src/api.ts";
 import { createSite, type Site } from "../src/index.ts";
 
 const fixture = fileURLToPath(new URL("../../testing/fixtures/basic-site", import.meta.url));
-const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", role: "owner" };
+const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] };
 
 let site: Site;
 let lines: string[];
@@ -115,7 +115,7 @@ describe("the way in", () => {
 
 describe("reading", () => {
   it("says what the key can do, and what content looks like", async () => {
-    const me = await (await call(key({ roles: ["contributor"] }), "/me")).json();
+    const me = await (await call(key({ roles: ["writer"] }), "/me")).json();
     expect(me.name).toBe("Form");
     expect(me.content.find((x: { type: string }) => x.type === "post")).toEqual({
       type: "post",
@@ -140,7 +140,7 @@ describe("reading", () => {
     const live = post("live", true);
     post("secret");
     site.broker.updateDraft(owner, live.id, { title: "Next" }, { baseVersionId: live.versionId });
-    const viewer = key({ roles: ["author"] });
+    const viewer = key({ roles: ["writer"] });
     const list = await (await call(viewer, "/content/post")).json();
     expect(list.items).toHaveLength(1);
     expect(list.items[0]).toMatchObject({ status: "published", fields: { title: "live" } });
@@ -326,7 +326,7 @@ describe("images", () => {
 
   it("stay out of reach where the key's roles don't allow them", async () => {
     const { id } = (await (await add(key())).json()) as { id: string };
-    const viewer = key({ roles: ["viewer"] });
+    const viewer = key({ roles: ["reviewer"] });
     expect((await call(viewer, `/media/${id}`)).status).toBe(200);
     expect((await add(viewer)).status).toBe(403);
     // This one only reads what's live, so it isn't told about a picture nobody can see yet.

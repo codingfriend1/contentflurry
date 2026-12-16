@@ -1,3 +1,4 @@
+import type { Principal } from "../../access/principal.ts";
 import {
   forgiven,
   ftsQuery,
@@ -7,7 +8,6 @@ import {
   textOf,
   wordsOf,
 } from "../../content/search.ts";
-import type { Principal } from "../permissions.ts";
 import { Reading } from "./reading.ts";
 import type { Doc } from "./types.ts";
 
@@ -81,7 +81,7 @@ export abstract class Search extends Reading {
       )
       .all(id) as { id: string; type: string }[];
     return linked
-      .filter((t) => this.types[t.type]?.route && !this.privateTypes.has(t.type))
+      .filter((t) => this.types[t.type]?.route && !this.collectedTypes.has(t.type))
       .map((t) => textOf(this.load(t.id, "published").data[this.titleOf(t.type)]))
       .join("\n");
   }
@@ -170,7 +170,7 @@ export abstract class Search extends Reading {
     const match = ftsQuery(input);
     if (!match) return [];
     const types = (options.types ?? Object.keys(this.types)).filter(
-      (t) => this.types[t]?.route && this.holds(p, `content:read:${t}`) && this.agentMaySee(p, t),
+      (t) => this.types[t]?.route && this.holds(p, "read", t),
     );
     if (!types.length) return [];
     const limit = Math.min(Math.max(options.limit ?? 20, 1), 200);
@@ -199,7 +199,7 @@ export abstract class Search extends Reading {
       }[];
       return rows.flatMap((r) => {
         const doc = this.load(r.doc_id, "published");
-        if (this.fieldsOf(p, this.row(r.doc_id)).read === "all")
+        if (this.readable(p, this.row(r.doc_id)) === "all")
           return [{ doc, snippet: r.snippet.trim(), close }];
         // The match could be in a field they can't see, so only a match in the title counts.
         const title = String(doc.data[this.titleOf(doc.type)] ?? "").toLowerCase();

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Broker, openDatabase, type Principal } from "../src/index.ts";
 
-const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", role: "owner" };
+const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] };
 const start = new Date("2026-12-14T10:00:00Z");
 
 function site() {
@@ -28,7 +28,12 @@ describe("scheduled publishing", () => {
 
   it("publishes the owner's later edits, but an agent's edit cancels the schedule", () => {
     const { broker, tick } = site();
-    const agent: Principal = { id: "agent:claude", kind: "agent", name: "Claude" };
+    const agent: Principal = {
+      id: "agent:claude",
+      kind: "agent",
+      name: "Claude",
+      roles: ["claude"],
+    };
     const d = broker.createDraft(owner, "post", { title: "Soon", slug: "soon" });
     broker.schedulePublish(owner, d.id, new Date(start.getTime() + 60_000));
     const edited = broker.updateDraft(
@@ -58,22 +63,43 @@ describe("scheduled publishing", () => {
     ]);
   });
 
-  it("needs publish rights, a draft and a future time; agents lose schedules when their rights change", () => {
+  it("needs publish rights and a future time", () => {
     const { broker } = site();
-    const agent: Principal = { id: "agent:claude", kind: "agent", name: "Claude" };
+    const agent: Principal = {
+      id: "agent:claude",
+      kind: "agent",
+      name: "Claude",
+      roles: ["claude"],
+    };
     const d = broker.createDraft(owner, "post", { title: "Soon", slug: "soon" });
     const later = new Date(start.getTime() + 60_000);
-    expect(() => broker.schedulePublish(agent, d.id, later)).toThrow(/allowed/);
+    expect(() => broker.schedulePublish(agent, d.id, later)).toThrow(/can't/);
     expect(() => broker.schedulePublish(owner, d.id, start)).toThrow(/CF-DOC008|future/);
     expect(() => broker.schedulePublish(owner, d.id, new Date("nope"))).toThrow(/CF-DOC008|future/);
-
-    const granted: Principal = { ...agent, grants: ["content:publish:post"] };
-    broker.schedulePublish(granted, d.id, later);
-    broker.setGrants(owner, agent.id, []);
-    expect(broker.scheduleOf(owner, d.id)).toBeNull();
 
     broker.schedulePublish(owner, d.id, later);
     broker.cancelSchedule(owner, d.id);
     expect(broker.scheduleOf(owner, d.id)).toBeNull();
+  });
+
+  it("leaves what Claude scheduled a draft when its role no longer lets it publish", () => {
+    const { broker, tick } = site();
+    broker.principal(owner);
+    const claude = () => broker.principal({ id: "agent:claude", kind: "agent", name: "Claude" });
+    claude();
+    const role = { name: "Claude's posts", sentences: [{ can: "publish", on: "post" }] } as const;
+    const id = broker.saveRole(owner, role);
+    broker.setAgentRoles(owner, "agent:claude", ["claude", id]);
+    const draft = (slug: string) => broker.createDraft(owner, "post", { title: slug, slug });
+    const [a, b] = [draft("a"), draft("b")];
+    broker.schedulePublish(claude(), a.id, new Date(start.getTime() + 60_000));
+    broker.schedulePublish(claude(), b.id, new Date(start.getTime() + 120_000));
+    tick(60_000);
+    expect(broker.publishDue()).toMatchObject([{ id: a.id, published: true }]);
+    broker.saveRole(owner, { ...role, id, sentences: [{ can: "see", on: "post" }] });
+    tick(60_000);
+    expect(broker.publishDue()).toMatchObject([
+      { id: b.id, published: false, reason: "Claude can't publish it any more" },
+    ]);
   });
 });

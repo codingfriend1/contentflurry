@@ -26,7 +26,7 @@ export function fixRoutes(app: Hono, admin: Admin): void {
     const most = 2000;
     for (const [type, def] of workTypes()) {
       if (!def.route) continue;
-      const access = broker.fieldAccess(me(), { type });
+      const access = broker.fieldAccess(me(), type);
       for (let after = ""; looked < most; ) {
         const docs = broker.query(me(), type, { after, limit: 200 });
         looked += docs.length;

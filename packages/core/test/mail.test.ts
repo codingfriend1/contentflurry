@@ -11,13 +11,18 @@ import {
   type Principal,
 } from "../src/index.ts";
 
-const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", role: "owner" };
-const claude: Principal = { id: "agent:claude", kind: "agent", name: "Claude", grants: ["*"] };
+const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] };
+const claude: Principal = {
+  id: "agent:claude",
+  kind: "agent",
+  name: "Claude",
+  sentences: [{ can: "manage", on: "everything" }],
+};
 const plugin: Principal = {
   id: "plugin:news",
   kind: "plugin",
   name: "news",
-  grants: ["email:send"],
+  sentences: [{ can: "send", on: "email" }],
 };
 const secret = "the-site-secret";
 const settings = {
@@ -83,7 +88,7 @@ describe("the mail account", () => {
   });
 
   it("belongs to people who manage the site and have confirmed it's them", () => {
-    const editor: Principal = { id: "user:e", kind: "user", name: "E", role: "editor" };
+    const editor: Principal = { id: "user:e", kind: "user", name: "E", roles: ["editor"] };
     for (const p of [editor, claude, plugin]) {
       expect(() => broker.saveMail(p, secret, settings)).toThrow();
       expect(() => broker.mailSettings(p)).toThrow();
@@ -154,7 +159,7 @@ describe("messages for the owner", () => {
     broker.createDraft(owner, "post", { title: "Mine", slug: "mine" });
     broker.mailFromPlugin(plugin, "New\r\nBcc: x@y.example signup", "a@b.example subscribed.");
     const person = broker.acceptInvite(
-      broker.createInvite(owner, { name: "Sam Example", role: "author" }),
+      broker.createInvite(owner, { name: "Sam Example", roles: ["writer"] }),
     );
     broker.createInvite(owner, { name: "Sam Example", principalId: person.principal.id });
     const sent = broker.takeOwnerMail();
@@ -178,7 +183,7 @@ describe("messages for the owner", () => {
 
   it("only lets a plugin write with permission", () => {
     on();
-    expect(() => broker.mailFromPlugin({ ...plugin, grants: [] }, "Hi", "There")).toThrow();
+    expect(() => broker.mailFromPlugin({ ...plugin, sentences: [] }, "Hi", "There")).toThrow();
     expect(broker.takeOwnerMail()).toEqual([]);
   });
 

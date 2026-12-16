@@ -55,16 +55,11 @@ export const errorCodes = {
   },
   "CF-AUTH004": {
     message: "The role “{name}” can't be saved: {reason}.",
-    fix: "Correct it and save again. Roles can only hold content, image, redirect and raw HTML permissions.",
+    fix: "Correct it and save again. People, settings, backups and activity are only for the Owner and Manager roles.",
   },
   "CF-AUTH001": {
     message: "{principal} is not allowed to {action}.",
-    fix: "Ask the site owner for the `{permission}` permission, or use an account that has it.",
-  },
-  "CF-AUTH006": {
-    message:
-      "{principal} can't {action} yet: “{type}” is a new kind of content, and nobody has chosen who can work with it.",
-    fix: "The owner or an admin chooses in the admin, on the Home page or under People → Roles. Then try again.",
+    fix: "Ask whoever runs the site for a role that opens it (`{permission}`), or use an account that has one.",
   },
   "CF-AUTH007": {
     message: "{principal} can't {action}: {reason}.",
@@ -76,11 +71,11 @@ export const errorCodes = {
   },
   "CF-AUTH011": {
     message: "{principal} can't {action}: {reason}.",
-    fix: "Tell the person you're working for, and don't look for another way to do it. The owner or an admin can change Claude's limits in the admin, under People and then Claude.",
+    fix: "Tell the person you're working for, and don't look for another way to do it. The owner or a manager can give Claude another role in the admin, under People and then Claude.",
   },
   "CF-AUTH012": {
     message: "{name} can't sign in: {reason}.",
-    fix: "Ask the site owner or an admin to open the account again on the People page.",
+    fix: "Ask the site owner or a manager to open the account again on the People page.",
   },
   "CF-AUTH008": {
     message: "To {action}, first confirm it's you.",
@@ -101,7 +96,7 @@ export const errorCodes = {
   },
   "CF-API003": {
     message: "This request needs a key that works. The one sent is missing, unknown or has ended.",
-    fix: "Send `Authorization: Bearer <key>`. The owner or an admin makes keys in the admin, under People and then Outside tools.",
+    fix: "Send `Authorization: Bearer <key>`. The owner or a manager makes keys in the admin, under People and then Outside tools.",
   },
   "CF-API004": {
     message: "Keys only work over a secure (https) address, so nobody on the way can copy them.",

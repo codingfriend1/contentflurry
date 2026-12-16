@@ -9,7 +9,7 @@ import {
   type Principal,
 } from "../src/index.ts";
 
-const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", role: "owner" };
+const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] };
 const body = (text: string) => ({
   type: "doc",
   content: [{ type: "paragraph", content: [{ type: "text", text }] }],
@@ -128,16 +128,22 @@ describe("search", () => {
   });
 
   it("doesn't give away words from pages the searcher can't read", () => {
-    const broker = new Broker({ db: openDatabase(":memory:"), privateTypes: ["post"] });
+    const broker = new Broker({ db: openDatabase(":memory:") });
     const d = broker.createDraft(owner, "post", {
       title: "Plan",
       slug: "plan",
       body: body("The zeppelin launch."),
     });
     broker.publish(owner, d.id);
-    const agent: Principal = { id: "agent:a", kind: "agent", name: "A", grants: ["*"] };
-    expect(broker.search(agent, "zeppelin")).toEqual([]);
-    expect(broker.search(agent, "zepelin")).toEqual([]);
+    // A plugin reads only what its own approval opens.
+    const plugin: Principal = {
+      id: "plugin:a",
+      kind: "plugin",
+      name: "A",
+      sentences: [{ can: "read", on: "page" }],
+    };
+    expect(broker.search(plugin, "zeppelin")).toEqual([]);
+    expect(broker.search(plugin, "zepelin")).toEqual([]);
   });
 });
 

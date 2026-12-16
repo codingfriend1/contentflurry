@@ -100,7 +100,7 @@ describe("admin", () => {
 
   it("invites an editor who can publish but can't manage people or Claude", async () => {
     const invite = await (
-      await post("/admin/people/invite", { name: "sam@example.com", role: "editor" })
+      await post("/admin/people/invite", { name: "sam@example.com", roles: ["editor"] })
     ).text();
     expect(invite).toContain("Copy this link");
     const token = /\/admin\/invite\/([\w-]+)/.exec(invite)?.[1] ?? "";
@@ -465,13 +465,13 @@ describe("admin", () => {
 
   it("limits Claude, pauses it, and leaves its limits alone when only publishing is sent", async () => {
     const claude = () => broker.principal({ id: agent.id, kind: "agent", name: "Claude" });
-    await post("/admin/claude", { reach: "roles", role: ["contributor"], allow: ["admin:open"] });
-    expect(claude().limits?.[0]?.roles).toEqual(["contributor"]);
+    await post("/admin/claude", { reach: "roles", role: ["writer"], allow: ["admin:open"] });
+    expect(claude().limits?.[0]?.roles).toEqual(["writer"]);
     expect(claude().switchedOff).toEqual(["media:write", "theme:propose", "plugin:propose"]);
     await post("/admin/claude", { publish: "post" });
     expect(claude().limits).toHaveLength(1);
     const page = (await get("/admin/claude")).text;
-    expect(page).toMatch(/value="contributor" checked/);
+    expect(page).toMatch(/value="writer" checked/);
     expect(page).not.toMatch(/value="theme:propose" checked/);
     await post("/admin/claude/pause", { paused: "yes" });
     expect(claude().paused).toBe(true);
@@ -487,11 +487,11 @@ describe("admin", () => {
 
   it("sets a last day, pauses someone, and shows both in the access review", async () => {
     const { principal: sam } = broker.acceptInvite(
-      broker.createInvite(ownerPrincipal, { name: "Sam", role: "editor" }),
+      broker.createInvite(ownerPrincipal, { name: "Sam", roles: ["editor"] }),
     );
     const page = `/admin/people/${sam.id}`;
     const year = new Date().getFullYear() + 1;
-    await post(`${page}/role`, { role: "editor", ends: `${year}-03-31` });
+    await post(`${page}/role`, { roles: ["editor"], ends: `${year}-03-31` });
     const ends = () => broker.people(ownerPrincipal).find((p) => p.id === sam.id)?.endsAt;
     // They can work to the end of that day, where the site is.
     expect(ends()).toBe(new Date(`${year}-03-31T23:59:59.999`).toISOString());
@@ -501,7 +501,7 @@ describe("admin", () => {
     expect((await get("/admin/people")).text).toContain("Paused");
     expect((await get("/admin/review")).text).toMatch(/Can.{1,6}t get in now/);
     await post(`${page}/unpause`, {});
-    await post(`${page}/role`, { role: "editor", ends: "" });
+    await post(`${page}/role`, { roles: ["editor"], ends: "" });
     expect(ends()).toBeNull();
     await post("/admin/review", {});
     expect((await get("/admin/review")).text).toContain("Last reviewed");
@@ -1305,14 +1305,14 @@ describe("seeing what someone can do", () => {
       expect(form).not.toContain(`name="role" value="${role}"`);
 
     const preview = async (fields: Record<string, string>) =>
-      (await post("/admin/keys/preview", { role: "editor", ...fields })).text();
+      (await post("/admin/keys/preview", { roles: ["editor"], ...fields })).text();
     const no = /data-label="Publish"><span class="reach none"/;
     expect(await preview({})).toMatch(no);
     expect(await preview({ publish: "yes" })).not.toMatch(no);
 
     const made = await post("/admin/keys", {
       name: "Sign-up form",
-      role: "contributor",
+      roles: ["writer"],
       days: "30",
     });
     expect(made.headers.get("cache-control")).toBe("no-store");
@@ -1329,9 +1329,9 @@ describe("seeing what someone can do", () => {
     );
     expect((await get("/admin/activity")).text).toContain("Sign-up form");
 
-    expect((await post("/admin/keys", { name: "X", role: "admin", days: "30" })).status).not.toBe(
-      200,
-    );
+    expect(
+      (await post("/admin/keys", { name: "X", roles: ["manager"], days: "30" })).status,
+    ).not.toBe(200);
     await post(`/admin/keys/${key.id}/end`, {});
     expect(broker.keyPrincipal(token)).toBeNull();
     expect((await get("/admin/keys")).text).toContain("No keys.");
@@ -1364,16 +1364,16 @@ describe("seeing what someone can do", () => {
   });
 
   it("shows what the ticked roles add up to, only to people who manage people", async () => {
-    const all = await (await post("/admin/people/preview", { role: "editor" })).text();
+    const all = await (await post("/admin/people/preview", { roles: ["editor"] })).text();
     expect(all).toContain("All content");
     expect(all).toContain("Everyone’s");
-    expect(await (await post("/admin/people/preview", { role: "admin" })).text()).toContain(
+    expect(await (await post("/admin/people/preview", { roles: ["manager"] })).text()).toContain(
       "Everything.",
     );
     expect(await (await post("/admin/people/preview", {})).text()).toContain("Nothing yet.");
 
     const { principal: kai, session } = broker.acceptInvite(
-      broker.createInvite(ownerPrincipal, { name: "Kai <b>", role: "author" }),
+      broker.createInvite(ownerPrincipal, { name: "Kai <b>", roles: ["writer"] }),
     );
     const page = await get(`/admin/people/${kai.id}`);
     expect(page.text).toContain("Kai &lt;b&gt;");
@@ -1455,7 +1455,7 @@ describe("privacy page", () => {
 describe("sharing", () => {
   it("opens items shared with an author or contributor, offering only what they can do", async () => {
     const doc = broker.createDraft(ownerPrincipal, "post", { title: "Joint", slug: "joint" });
-    for (const role of ["author", "contributor"] as const) {
+    for (const role of ["author", "writer"] as const) {
       const invite = broker.createInvite(ownerPrincipal, { name: role, role });
       const who = broker.acceptInvite(invite, { name: role });
       const see = async (path: string) => {
@@ -1532,7 +1532,7 @@ describe("sharing", () => {
 
 describe("a person's data", () => {
   it("downloads it, and erases someone who was removed with a choice about their work", async () => {
-    const token = broker.createInvite(ownerPrincipal, { name: "Wren", role: "editor" });
+    const token = broker.createInvite(ownerPrincipal, { name: "Wren", roles: ["editor"] });
     const wren = broker.acceptInvite(token, { name: "Wren" }).principal;
     const draft = broker.createDraft(wren, "post", { title: "Wren's post", slug: "wrens-post" });
     broker.publish(wren, draft.id);
@@ -1591,7 +1591,7 @@ describe("theme suggestions", () => {
 
 describe("check access", () => {
   it("shows what a person or role can do with an item, and why", async () => {
-    const token = broker.createInvite(ownerPrincipal, { name: "Robin", role: "author" });
+    const token = broker.createInvite(ownerPrincipal, { name: "Robin", roles: ["writer"] });
     const { principal: robin, session } = broker.acceptInvite(token, { name: "Robin" });
     const doc = broker.createDraft(ownerPrincipal, "post", {
       title: "Winter <soup>",
@@ -1628,7 +1628,7 @@ describe("a new kind of content", () => {
       title: "title",
       fields: { title: { kind: "text", required: true } },
     };
-    const token = broker.createInvite(ownerPrincipal, { name: "Ash", role: "editor" });
+    const token = broker.createInvite(ownerPrincipal, { name: "Ash", roles: ["editor"] });
     const { session } = broker.acceptInvite(token, { name: "Ash" });
     const asAsh = async (path: string) => {
       const res = await app.request(path, { headers: { cookie: `cf_session=${session}` } });
