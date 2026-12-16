@@ -83,6 +83,10 @@ export function emailRoutes(app: Hono, admin: Admin): void {
         </fieldset>
         <p class="muted">If a lot happens at once, you get one email about all of it.</p>
       </div>
+      <div class="card"><h2>Signing in</h2>
+        <fieldset class="checks described"><legend class="visually-hidden">Signing in</legend><label class="check"><input type="checkbox" name="signIn" value="on" ${m?.signIn ? "checked" : ""} /> <span><strong>Let people who run the site sign in by email</strong> <span class="muted">Each person can then add an address under Your account. Passkeys keep working, and are still asked for before anything sensitive.</span></span></label></fieldset>
+        ${m?.signIn ? html`<p class="muted">Turning this off deletes the addresses people added.</p>` : ""}
+      </div>
       <div class="actions"><button class="primary">Save and send a test</button><a class="button quiet" href="/admin/email">Cancel</a></div></form>`;
   };
 
@@ -132,7 +136,8 @@ export function emailRoutes(app: Hono, admin: Admin): void {
           <dl class="facts mail-facts"><dt>Mail server</dt><dd>${m.host}</dd>
             <dt>Last sent</dt><dd>${m.sentAt ? localTime(m.sentAt) : "Nothing yet"}</dd>
             <dt>Messages for you go to</dt><dd>${m.notifyTo}</dd>
-            <dt>You hear when</dt><dd>${topics.length ? html`<ul>${topics.map(([, t]) => html`<li>${t.label}</li>`)}</ul>` : "Never. Nothing is ticked."}</dd></dl></section>
+            <dt>You hear when</dt><dd>${topics.length ? html`<ul>${topics.map(([, t]) => html`<li>${t.label}</li>`)}</ul>` : "Never. Nothing is ticked."}</dd>
+            <dt>Signing in by email</dt><dd>${m.signIn ? html`On for people who add an address under <a href="/admin/account#email">Your account</a>` : "Off"}</dd></dl></section>
         <section class="card"><h2>Turn it off</h2>
           <p class="muted">Deletes the saved account and anything waiting to be sent. You can still copy invite links yourself.</p>
           <div class="actions">${button(c, "/admin/email/off", "Turn email off", "danger", "Turn email off? The saved mail account is deleted from your site.")}</div></section>`,
@@ -170,6 +175,7 @@ export function emailRoutes(app: Hono, admin: Admin): void {
         fromName: text("name"),
         notifyTo: text("to"),
         topics: listOf(body.topic),
+        signIn: body.signIn === "on",
       });
       await testMail(c, broker.mailSettings(me())?.notifyTo ?? "");
       return c.redirect("/admin/email?tested", 303);

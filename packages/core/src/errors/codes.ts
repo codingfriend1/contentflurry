@@ -77,6 +77,10 @@ export const errorCodes = {
     message: "{name} can't sign in: {reason}.",
     fix: "Ask the site owner or a manager to open the account again on the People page.",
   },
+  "CF-AUTH013": {
+    message: "Someone else here already signs in with that address.",
+    fix: "Use another address, or stop using it on the other account first.",
+  },
   "CF-AUTH008": {
     message: "To {action}, first confirm it's you.",
     fix: "Use your passkey, or sign in again with a new link, then try again within five minutes.",
@@ -130,6 +134,14 @@ export const errorCodes = {
   "CF-MAIL003": {
     message: "That isn't one email address, so nothing was made or sent.",
     fix: "Go back and correct it, or leave it empty to send the link yourself.",
+  },
+  "CF-MAIL004": {
+    message: "That doesn't look like an email address.",
+    fix: "It should be like name@example.com.",
+  },
+  "CF-MAIL005": {
+    message: "People can't sign in to this admin by email.",
+    fix: "Use a passkey, or ask the owner to turn it on under Settings → Email.",
   },
   "CF-CDN001": {
     message: "Cloudflare can't be set up: {reason}.",

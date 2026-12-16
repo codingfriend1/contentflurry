@@ -55,7 +55,7 @@ codes.limit(email, ip); // refuses when there were too many
 const { handle, code, link } = codes.make("signin", email);
 ```
 
-`handle` goes to the browser that asked, in a cookie. `code` and `link` go in one email, and using either ends both. Asking again ends them too, so only the newest email works.
+`handle` goes to the browser that asked, in a cookie or a form. `code` and `link` go in one email, and using either ends both. Asking again ends them too, so only the newest email works.
 
 ```ts
 codes.useCode("signin", handle, typed, ip); // { email, personId }

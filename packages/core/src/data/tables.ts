@@ -38,6 +38,8 @@ const principals = table({
     name: text(),
     /** The name shown on the site, when they chose one (D-138). */
     publicName: text().optional(),
+    /** Only for someone who chose to sign in by email (D-153). */
+    email: text().unique().optional(),
     createdAt: time(),
     pausedAt: time().optional(),
     endsAt: time().optional(),
@@ -48,6 +50,8 @@ const principals = table({
 const sessions = sessionTable("signIns");
 
 const passkeys = passkeyTable("passkeys", "keep");
+
+const signInCodes = codeTable("signInCodes");
 
 const invites = table({
   about: "invites",
@@ -649,6 +653,8 @@ const mailSettings = settings({
     fromName: text().about("mailSettings"),
     notifyTo: text().about("mailSettings"),
     topics: json<string[]>(),
+    /** Whether people who run the site can sign in by email. */
+    signIn: yesNo().default(false),
     problem: text().optional(),
     sentAt: time().optional(),
   },
@@ -728,6 +734,7 @@ export const tables = {
   principals,
   sessions,
   passkeys,
+  signInCodes,
   invites,
   apiKeys,
   erasures,

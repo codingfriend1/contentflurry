@@ -53,6 +53,7 @@ export class EmailCodes {
   // Counted in memory, and only by hash, so what people typed isn't kept just to limit them.
   readonly #sent = perAddress.map((l) => ({ ...l, counter: new Counter(l.most, l.within) }));
   readonly #asked = new Counter(30, 60 * minute);
+  readonly #strangers = new Counter(200, 60 * minute);
 
   constructor({ codes, now, guessed }: Options) {
     this.#codes = codes;
@@ -60,16 +61,23 @@ export class EmailCodes {
     this.#guessed = guessed;
   }
 
-  /** Refuse when this address, or whoever is asking, has had too many. Otherwise count one more. */
-  limit(email: string, ip: string): void {
+  /**
+   * Refuse when this address, or whoever is asking, has had too many. Otherwise count one more.
+   * Addresses without an account share a limit too, so a flood of made-up ones ends.
+   */
+  limit(email: string, ip: string, stranger = false): void {
     const now = Date.parse(this.#now());
     const key = hashToken(email);
     const full = this.#sent.find((l) => l.counter.full(key, now));
     // Without a visitor's address, everyone would share one limit, so there's none.
-    const wait = full?.wait ?? (ip !== "local" && this.#asked.full(ip, now) ? "an hour" : null);
+    const many =
+      (ip !== "local" && this.#asked.full(ip, now)) ||
+      (stranger && this.#strangers.full("all", now));
+    const wait = full?.wait ?? (many ? "an hour" : null);
     if (wait) throw new ContentFlurryError("CF-MEM003", { wait });
     for (const { counter } of this.#sent) counter.add(key, now);
     this.#asked.add(ip, now);
+    if (stranger) this.#strangers.add("all", now);
   }
 
   /** A new code and link for an address. The ones before stop working, so only the latest email counts. */

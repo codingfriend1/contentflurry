@@ -273,6 +273,7 @@ export class Broker extends Services {
       });
     this.change(() => {
       this.db.mailSettings.remove();
+      this.forgetAddresses();
       this.db.mailWaiting.every().remove();
       this.audit(p, "mail.remove", "mail", "Turned email off");
     });
@@ -281,7 +282,7 @@ export class Broker extends Services {
   /** Delete sign-ins that have ended and links that were used or ran out. Returns how many went. */
   pruneSignIns(): number {
     const now = this.now();
-    const sessions = this.signIns.prune();
+    const sessions = this.signIns.prune() + this.emailCodes.prune();
     const invites = this.db.invites.find({ usedAt: filled }, { expiresAt: atMost(now) }).remove();
     const old = new Date(Date.parse(now) - endedKeyDays * 86_400_000).toISOString();
     const keys = this.db.apiKeys.find({ expiresAt: atMost(old) }).all();

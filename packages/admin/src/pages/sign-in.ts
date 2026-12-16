@@ -9,6 +9,7 @@ import { heldMinutes } from "../frame.ts";
 import { loginPurpose, ownerPrincipal, sessionCookie } from "../login-link.ts";
 import { from, problem, sameSite } from "../session.ts";
 import type { Admin } from "../tools.ts";
+import { emailSignInForm, emailSignInRoutes } from "./email-sign-in.ts";
 
 /** Getting in: a passkey, a one-time link, or an invite. Then the check every other page goes through. */
 export function signInRoutes(app: Hono, admin: Admin): void {
@@ -22,6 +23,8 @@ export function signInRoutes(app: Hono, admin: Admin): void {
       : problem(c, problemFor(403, "This form must be sent from the site itself."));
   app.post("/admin/passkey/signin/options", fromHere(passkeys.askToSignIn));
   app.post("/admin/passkey/signin", fromHere(passkeys.signIn));
+
+  emailSignInRoutes(app, admin);
 
   app.get("/admin/login", (c) => {
     const n = c.req.query("n") ?? "";
@@ -135,6 +138,7 @@ export function signInRoutes(app: Hono, admin: Admin): void {
         html`<section class="card narrow" data-passkey-area><h1>Sign in to your site</h1>
         <p><button class="primary" data-passkey-signin hidden>Sign in with a passkey</button></p>
         <p class="muted" data-passkey-status role="status"></p>
+        ${emailSignInForm(admin)}
         <p>Lost your passkey? Ask the site owner or a manager for a new sign-in link, then add a new passkey.</p>
         <p class="muted">Site owner: run <code>contentflurry setup-link</code> in a terminal where your site runs, or ask Claude to “open the ContentFlurry admin”.</p></section>`,
         401,

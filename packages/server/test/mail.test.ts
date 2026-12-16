@@ -111,6 +111,7 @@ const account = (port: number, change: Partial<MailAccount> = {}): MailAccount =
   fromName: "My site",
   notifyTo: "me@site.example",
   topics: [],
+  signIn: false,
   problem: null,
   sentAt: null,
   ...change,

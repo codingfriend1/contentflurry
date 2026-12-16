@@ -84,6 +84,7 @@ export abstract class Notices extends Access {
           fromName: row.fromName,
           notifyTo: row.notifyTo,
           topics: row.topics.filter((t): t is MailTopic => Object.hasOwn(mailTopics, t)),
+          signIn: row.signIn,
           problem: row.problem,
           sentAt: row.sentAt,
         }
@@ -131,8 +132,10 @@ export abstract class Notices extends Access {
         fromName: oneLine(input.fromName ?? "", 100),
         notifyTo,
         topics,
+        signIn: input.signIn ?? false,
         sentAt: before?.sentAt ?? null,
       });
+      if (!input.signIn) this.forgetAddresses();
       // What waited for the old settings to work is tried with the new ones.
       const now = this.now();
       for (const queue of [this.db.mailWaiting, this.db.memberMail])
@@ -145,6 +148,12 @@ export abstract class Notices extends Access {
         `${before ? "Changed how email is sent" : "Set up email"}, through ${host}`,
       );
     });
+  }
+
+  /** Nobody signs in by email any more, so there's no reason to keep their addresses. */
+  protected forgetAddresses(): void {
+    this.db.principals.find({ email: filled }).set({ email: null });
+    this.db.signInCodes.every().remove();
   }
 
   /** The account to send through, with its password. For the sender only, never for a page. */
