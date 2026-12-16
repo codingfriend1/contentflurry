@@ -44,6 +44,7 @@ import {
   keepMailDays,
   keyIdPrefix,
   type LinkStates,
+  typeName as label,
   type Media,
   mailTopics,
   makeMediaSizes,
@@ -60,6 +61,7 @@ import {
   pagePolicy,
   personalData,
   placeLabel,
+  typeNames as plural,
   previewPath,
   problemFor,
   type Role,
@@ -9104,18 +9106,6 @@ function slugify(text: string): string {
     .replace(/-+$/, "");
 }
 
-const plural = (s: string) => {
-  const one = label(s === "person" ? "author" : s);
-  if (/[^aeiou]y$/.test(one)) return `${one.slice(0, -1)}ies`;
-  if (/(s|x|ch|sh)$/.test(one)) return `${one}es`;
-  return `${one}s`;
-};
-
-const label = (s: string) =>
-  s
-    .replace(/[_-]/g, " ")
-    .replace(/^\w/, (m) => m.toUpperCase())
-    .replace(/([a-z])([A-Z])/g, "$1 $2");
 // "People" in the admin means who works on the site, so the built-in `person` type reads as an author.
 const singular = (s: string) => label(s === "person" ? "author" : s).toLowerCase();
 const statusLabel = (s: string) =>

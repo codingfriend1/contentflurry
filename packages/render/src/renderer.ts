@@ -24,6 +24,7 @@ import {
   type ThemeRecommendations,
   themePlaces,
   themeSettingsFor,
+  typeNames,
   zoneChanges,
 } from "@contentflurry/core";
 import { routeParams } from "@contentflurry/schema";
@@ -36,7 +37,15 @@ import {
   placeParts,
 } from "./interactive.ts";
 import { runInSandbox, SandboxError, type SandboxLimits } from "./sandbox.ts";
-import { type FeedItem, headTags, injectHead, ownerHead, type PageMeta, plainText } from "./seo.ts";
+import {
+  type FeedItem,
+  feedUrl,
+  headTags,
+  injectHead,
+  ownerHead,
+  type PageMeta,
+  plainText,
+} from "./seo.ts";
 
 /** Shared renders read published content only and carry no user (invariant 4). */
 export const renderPrincipal: Principal = {
@@ -966,6 +975,8 @@ export class Renderer {
       }
     };
     const home = path === "/";
+    const feed = { title: siteTitle, url: "/feed.xml" };
+    const feeds = this.broker.types.post ? [feed] : [];
     const homeTitle = home ? String(s.homeTitle ?? "") : "";
     const homeDescription = home ? String(s.homeDescription ?? "") : "";
     const icon = picture(s.icon)?.url ?? null;
@@ -978,6 +989,7 @@ export class Renderer {
         image: picture(s.shareImage),
         ownTitle: homeTitle,
         icon,
+        feeds,
         hidden: s.hideFromSearch === true,
       };
     }
@@ -988,6 +1000,7 @@ export class Renderer {
       homeDescription ||
       plainText(d.searchDescription || d.excerpt || d.description || d.body || "", 200);
     const image = picture(d.cover) ?? picture(s.shareImage);
+    const own = this.postsBy(doc.type) ? this.urlOf(doc) : null;
     const isArticle = "publishedAt" in (this.broker.types[doc.type]?.fields ?? {});
     return {
       title,
@@ -997,6 +1010,8 @@ export class Renderer {
       image,
       ownTitle,
       icon,
+      // Its own feed comes first, since some readers take only that one.
+      feeds: own ? [{ title: `${title} · ${siteTitle}`, url: feedUrl(own) }, ...feeds] : feeds,
       hidden: s.hideFromSearch === true || d.hideFromSearch === true,
       article: isArticle
         ? { publishedAt: (d.publishedAt as string | undefined) ?? null, updatedAt: doc.updatedAt }
@@ -1077,11 +1092,76 @@ export class Renderer {
     return entries;
   }
 
+  /** What the site has, for AI tools, or null when the owner doesn't want it found by searching. */
+  guideForAgents():
+    | { title: string; links: { title: string; url: string; about: string }[] }[]
+    | null {
+    const site = this.broker.query(renderPrincipal, "site", { limit: 1 })[0];
+    if (site?.data.hideFromSearch === true) return null;
+    const front = this.homePage(renderPrincipal);
+    // Pages say what the site is about, so they come first.
+    const types = Object.entries(this.broker.types).sort(
+      ([a], [b]) => Number(b === "page") - Number(a === "page"),
+    );
+    return types.flatMap(([type, def]) => {
+      if (!def.route) return [];
+      const newest = "publishedAt" in def.fields;
+      const docs = this.broker.query(renderPrincipal, type, {
+        limit: 100,
+        ...(newest ? { orderBy: ["publishedAt", "desc"] } : {}),
+      });
+      const links = docs.flatMap((doc) => {
+        const url = doc.id === front?.id ? "/" : this.urlOf(doc);
+        const d = doc.data;
+        if (!url || d.hideFromSearch === true) return [];
+        const about = plainText(d.searchDescription || d.excerpt || d.description || d.body, 160);
+        return [{ title: String(d.title ?? d.name ?? url), url, about }];
+      });
+      return [{ title: typeNames(type), links }];
+    });
+  }
+
+  /** Which field of a post points to this type, such as `categories`. */
+  private postsBy(type: string): string | undefined {
+    const fields = Object.entries(this.broker.types.post?.fields ?? {});
+    return fields.find(([, f]) => f.kind === "reference" && f.to === type)?.[0];
+  }
+
+  /** The feed of a page that lists posts, such as a category's. Also at an address it had before. */
+  feedAt(
+    path: string,
+  ): { title: string; description: string; url: string; items: FeedItem[] } | null {
+    let at: string;
+    try {
+      at = decodeURI(path);
+    } catch {
+      return null;
+    }
+    let match = this.broker.resolvePath(renderPrincipal, at);
+    if (match.kind === "none") match = this.broker.resolvePath(renderPrincipal, `${at}/`);
+    if (match.kind === "redirect") match = this.broker.resolvePath(renderPrincipal, match.to);
+    if (match.kind !== "document") return null;
+    const { doc } = match;
+    const field = this.postsBy(doc.type);
+    const url = this.urlOf(doc);
+    if (!field || !url) return null;
+    return {
+      title: `${String(doc.data.name ?? doc.data.title ?? "")} · ${this.siteInfo().title}`,
+      description: plainText(doc.data.description ?? "", 300),
+      url,
+      items: this.feedItems(20, { [field]: doc.id }),
+    };
+  }
+
   /** The newest posts, for the RSS feed. */
-  feedItems(limit = 20): FeedItem[] {
+  feedItems(limit = 20, where?: Record<string, string>): FeedItem[] {
     if (!this.broker.types.post) return [];
     return this.broker
-      .query(renderPrincipal, "post", { orderBy: ["publishedAt", "desc"], limit })
+      .query(renderPrincipal, "post", {
+        orderBy: ["publishedAt", "desc"],
+        limit,
+        ...(where ? { where } : {}),
+      })
       .flatMap((doc) => {
         const url = this.urlOf(doc);
         return url

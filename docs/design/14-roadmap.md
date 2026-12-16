@@ -16,7 +16,7 @@ Work went in slices through the milestones (D-016), so most are partly done. Eac
 |---|---|---|---|
 | M0 Foundations | Done | Monorepo, CI, errors, logging, `doctor` | — |
 | M1 Content core | Mostly | Types, broker, permissions, versions, scheduling, search, activity log, web API | Schema migrations, OpenAPI |
-| M2 Rendering | Partly | Theme sandbox, cache tags, previews, sitemap, feed, head tags, interactive parts, fresh parts, Cloudflare in front | Segments, `llms.txt` |
+| M2 Rendering | Partly | Theme sandbox, cache tags, previews, sitemap, feed, head tags, interactive parts, fresh parts, Cloudflare in front, `llms.txt` | Segments |
 | M3 Admin and lists | Mostly | Seven areas, filters, bulk changes, command palette, people, groups, roles, members, pages only members can open | Saved views, inline edits |
 | M4 Editor and media | Mostly | Visual editor, callouts, banners, buttons and rows of features, autosave, compare, scheduling, image library with replacing and deleting everywhere, resized images, checks before publishing | Focal point, folders |
 | M5 Plugins | Partly | Sandbox, approval, own types, fragments, form routes, four built-in plugins with updates, reacting to events and to each other, schedules, warnings before publishing, contacting outside services | One example of each kind |

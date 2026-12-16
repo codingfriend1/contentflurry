@@ -177,6 +177,63 @@ describe("public-site basics", () => {
     );
   });
 
+  it("has a feed for each category, which its page points to", async () => {
+    const { app, broker } = await site();
+    const get = (path: string) => app.request(`http://localhost${path}`);
+    const category = broker.createDraft(owner, "category", { name: "Soup & bread", slug: "soup" });
+    broker.publish(owner, category.id);
+    const post = { title: "Leek soup", slug: "leek", categories: [category.id] };
+    broker.publish(owner, broker.createDraft(owner, "post", post).id);
+    const draft = { title: "Not yet", slug: "not-yet", categories: [category.id] };
+    broker.createDraft(owner, "post", draft);
+    const page = await (await get("/category/soup")).text();
+    const feeds = [...page.matchAll(/rss\+xml" title="([^"]+)" href="([^"]+)"/g)];
+    expect(feeds.map((m) => [m[1], m[2]])).toEqual([
+      ["Soup &amp; bread · Fixture &amp; Co", "/category/soup/feed.xml"],
+      ["Fixture &amp; Co", "/feed.xml"],
+    ]);
+    const xml = await (await get("/category/soup/feed.xml")).text();
+    expect(xml).toContain("<title>Leek soup</title>");
+    expect(xml).toContain('href="http://localhost/category/soup/feed.xml" rel="self"');
+    expect(xml).not.toMatch(/Grace|Not yet/);
+    // Where WordPress had it, also after the category moved.
+    broker.setRedirect(owner, "/old-category/soup/", "/category/soup");
+    for (const old of ["/category/soup/feed/", "/category/soup/feed", "/old-category/soup/feed/"])
+      expect((await get(old)).headers.get("location"), old).toBe("/category/soup/feed.xml");
+    for (const none of ["/blog/leek/feed.xml", "/nothing/feed/", "/%E0%A4%A/feed.xml"])
+      expect((await get(none)).status, none).toBe(404);
+  });
+
+  it("tells AI tools what's on the site in llms.txt, unless it's hidden from searching", async () => {
+    const { app, broker } = await site();
+    const read = () => app.request("http://localhost/llms.txt");
+    const page = { title: "About [us]\n## Not a heading", slug: "about" };
+    broker.publish(owner, broker.createDraft(owner, "page", page).id);
+    const quiet = { title: "Quiet", slug: "quiet", hideFromSearch: true };
+    broker.publish(owner, broker.createDraft(owner, "page", quiet).id);
+    expect(await (await read()).text()).toBe(`# Fixture & Co
+
+> Notes
+
+## Pages
+
+- [About \\[us\\] ## Not a heading](http://localhost/about)
+
+## Posts
+
+- [Grace <today>](http://localhost/blog/grace): A short note on grace.
+`);
+    const info = broker.query(owner, "site", { limit: 1 })[0];
+    broker.updateDraft(
+      owner,
+      info?.id ?? "",
+      { hideFromSearch: true },
+      { baseVersionId: info?.versionId ?? "" },
+    );
+    broker.publish(owner, info?.id ?? "");
+    expect((await read()).status).toBe(404);
+  });
+
   it("uses the configured address, and reaches old addresses with or without the slash", async () => {
     const dir = mkdtempSync(join(tmpdir(), "cf-public-site-"));
     writeFileSync(

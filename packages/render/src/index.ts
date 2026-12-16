@@ -19,8 +19,10 @@ export { resolveModule, runInSandbox, runInSandboxNow, SandboxError } from "./sa
 export type { FeedItem, PageMeta } from "./seo.ts";
 export {
   escapeXml,
+  feedUrl,
   headTags,
   injectHead,
+  llmsTxt,
   originMarker,
   plainText,
   rssFeed,
