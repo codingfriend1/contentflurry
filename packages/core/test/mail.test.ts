@@ -239,7 +239,7 @@ describe("messages for the owner", () => {
     }
     expect(broker.mailSettings(owner)?.problem).toBe("The mail server didn't answer");
     later(keepMailDays * 86_400);
-    expect(broker.pruneMail()).toBe(1);
+    expect(broker.tidyQueues()).toBe(1);
     broker.recordMail(null);
     expect(broker.mailSettings(owner)).toMatchObject({
       problem: null,

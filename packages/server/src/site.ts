@@ -57,11 +57,12 @@ import { helpLink, memberCookie, memberPages } from "./member-pages.ts";
 import { memberCss } from "./member-styles.ts";
 import { type Offsite, startOffsite } from "./offsite.ts";
 import { sendOutside } from "./outbound.ts";
-import { type PluginJobs, startPluginJobs } from "./plugin-jobs.ts";
+import { startPluginJobs } from "./plugin-jobs.ts";
 import { SitePlugins } from "./plugin-versions.ts";
 import { type PluginChange, watchPlugins } from "./plugin-watch.ts";
 import type { S3Options } from "./s3.ts";
 import { SiteThemes } from "./themes.ts";
+import { hours, seconds, startTimers } from "./timers.ts";
 import { startUpdates, type Updater } from "./updates.ts";
 import { limitBodies, noteVisitors, visitorOf } from "./visitors.ts";
 import { startWebhooks } from "./webhooks.ts";
@@ -78,7 +79,7 @@ export interface Site {
   themes: SiteThemes;
   pluginVersions: SitePlugins;
   /** Absent in a static copy, where nothing runs by itself. */
-  pluginJobs?: PluginJobs;
+  runPluginJobs?: () => Promise<void>;
   /** The public address from CONTENTFLURRY_PUBLIC_URL or the config, if either is set. */
   publicUrl: string | undefined;
   /** Stops the site's timers and closes its database, for hosts that start and stop sites. */
@@ -422,11 +423,14 @@ export async function createSite(
           `${m}<div class="cf-preview-bar" role="status">You're previewing a draft. Links keep you in preview. <a href="${escapeAttr(path ?? "/")}">Leave preview</a></div>`,
       );
 
-  const pluginJobs = options.staticSite ? undefined : startPluginJobs({ broker, plugins, log });
+  const timers = startTimers(log);
+  const runPluginJobs = options.staticSite
+    ? undefined
+    : startPluginJobs({ broker, plugins, log, timers });
   const webhooks =
     options.staticSite || options.noWebhooks
       ? undefined
-      : startWebhooks({ broker, secret, siteUrl: publicUrl, log });
+      : startWebhooks({ broker, secret, siteUrl: publicUrl, log, timers });
   const offsite: Offsite | undefined =
     options.staticSite || options.noBackups
       ? undefined
@@ -441,6 +445,7 @@ export async function createSite(
         broker,
         version: options.version,
         log,
+        timers,
         ...(options.askNpm ? { fetch: options.askNpm } : {}),
         also: async () => {
           await pluginVersions.checkAllNpm();
@@ -470,6 +475,7 @@ export async function createSite(
           siteName,
           memberLetter: letterTo,
           log,
+          timers,
           ...(options.sendMail ? { sender: options.sendMail } : {}),
         });
   const chosenDesign = () => {
@@ -843,9 +849,11 @@ export async function createSite(
       ...pageHeaders(forMember),
     });
   });
-  // Scheduled publishing: check every 30 seconds, and once now for anything due while the site was off.
-  const publishDue = () => {
-    try {
+  // The first time at once, for what came due while the site was off.
+  timers.every(
+    30 * seconds,
+    "Publishing on schedule",
+    () => {
       // With pages kept elsewhere, nobody may ask for one, which is when this is noticed otherwise.
       if (broker.cdnOn()) renderer.checkOutside();
       for (const r of broker.publishDue()) {
@@ -854,62 +862,43 @@ export async function createSite(
           log.error("Didn't publish on schedule", { id: r.id, ...errorFields(r.error) });
         else log.warn("Didn't publish on schedule", { id: r.id, reason: r.reason });
       }
-    } catch (err) {
-      log.error("Scheduled publishing failed", {
-        ...errorFields(err),
-      });
-    }
-  };
-  publishDue();
-  // unref: the timer alone never keeps the process (or a test) running.
-  const publishTimer = setInterval(publishDue, 30_000).unref();
-
-  // A daily backup: checked hourly, and at start for a site that was off when one was due.
-  const backupIfDue = () => {
-    try {
-      const b = broker.backupIfDue();
-      if (b) log.info("Backed up the site", { backup: b.name });
-      // Also when none was due: the last one may not have arrived yet. A little later, so a command
-      // that only opens the site for a moment doesn't send anything.
-      setTimeout(() => void offsite?.send(), 10_000).unref();
-    } catch (err) {
-      log.error("Automatic backup failed", {
-        ...errorFields(err),
-      });
-    }
-  };
+    },
+    { after: 0 },
+  );
   // Personal data past its stated lifetime (see the Privacy page) goes before the backup is taken,
   // and whether or not backups are on or work.
-  const tidy = () => {
-    try {
-      const activity = broker.pruneActivity();
-      if (activity) log.info("Removed old activity", { count: activity });
-      const signIns = broker.pruneSignIns();
-      if (signIns) log.info("Removed ended sign-ins and used links", { count: signIns });
-      const trash = broker.pruneTrash();
-      if (trash) log.info("Deleted what was in the trash for 30 days", { count: trash });
-      const messages = broker.pruneDeliveries();
-      if (messages) log.info("Removed old webhook messages", { count: messages });
-      const jobs = broker.prunePluginJobs();
-      if (jobs) log.info("Forgot what plugins couldn't finish a month ago", { count: jobs });
-      const calls = broker.prunePluginCalls();
-      if (calls) log.info("Removed the week-old list of plugins' requests", { count: calls });
-      const unsent = broker.pruneMail();
-      if (unsent)
-        log.warn("Gave up on messages to the owner that couldn't be sent", { count: unsent });
-    } catch (err) {
-      log.error("Couldn't remove old activity and sign-ins", {
-        ...errorFields(err),
-      });
-    }
-  };
-  tidy();
-  const tidyTimer = setInterval(tidy, 3_600_000).unref();
-  let backupTimer: ReturnType<typeof setInterval> | undefined;
-  if (!options.noBackups) {
-    backupIfDue();
-    backupTimer = setInterval(backupIfDue, 3_600_000).unref();
-  }
+  timers.every(
+    1 * hours,
+    "Removing what's old",
+    () => {
+      const removed = {
+        activity: broker.pruneActivity(),
+        "sign-ins and links": broker.pruneSignIns(),
+        trash: broker.pruneTrash(),
+        "messages and jobs": broker.tidyQueues(),
+        "plugins' requests": broker.prunePluginCalls(),
+      };
+      for (const [what, count] of Object.entries(removed))
+        if (count) log.info(`Removed old ${what}`, { count });
+    },
+    { after: 0 },
+  );
+  if (!options.noBackups)
+    timers.every(
+      1 * hours,
+      "The daily backup",
+      () => {
+        const b = broker.backupIfDue();
+        if (b) log.info("Backed up the site", { backup: b.name });
+      },
+      { after: 0 },
+    );
+  // Also when no backup was due: the last one may not have arrived yet. A little later, so a command
+  // that only opens the site for a moment doesn't send anything.
+  if (offsite)
+    timers.every(1 * hours, "Sending backups", async () => void (await offsite.send()), {
+      after: 10 * seconds,
+    });
 
   // Smaller copies of images that don't have them yet (older uploads and imports), in the background.
   if (!options.staticSite) {
@@ -925,19 +914,13 @@ export async function createSite(
   }
 
   const close = () => {
-    webhooks?.stop();
-    pluginJobs?.stop();
+    timers.stop();
     plugins.stop();
-    mail?.stop();
     offsite?.stop();
     cdn?.stop();
-    updates?.stop();
-    clearInterval(publishTimer);
     stopWatching?.();
     stopPlugins?.();
     errors?.flush();
-    clearInterval(tidyTimer);
-    if (backupTimer) clearInterval(backupTimer);
     db.close();
   };
   return {
@@ -949,7 +932,7 @@ export async function createSite(
     plugins,
     themes,
     pluginVersions,
-    ...(pluginJobs ? { pluginJobs } : {}),
+    ...(runPluginJobs ? { runPluginJobs } : {}),
     publicUrl,
     close,
   };

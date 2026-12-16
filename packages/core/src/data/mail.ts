@@ -1,4 +1,5 @@
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from "node:crypto";
+import { forADay } from "../query/queue.ts";
 
 /**
  * Email (D-085). The site sends through a mail account the owner already has. It's off until they set
@@ -71,6 +72,8 @@ export interface MailAccount extends MailSettings {
 
 /** Messages that wait longer than this are dropped. */
 export const keepMailDays = 3;
+/** Seconds between tries, until then. */
+export const mailRetries = [...forADay, 86_400, 86_400];
 /** The most that can wait at once, so a flooded form can't fill the database. */
 export const maxWaitingMail = 200;
 /** After one goes out, others wait this long and then go together. */

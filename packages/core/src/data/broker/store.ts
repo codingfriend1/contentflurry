@@ -330,15 +330,16 @@ export abstract class Store {
     }
   }
 
-  protected tx(fn: () => void): void {
+  protected tx<T>(fn: () => T): T {
     this.db.exec("BEGIN IMMEDIATE");
     this.pendingActivity = [];
     try {
-      fn();
+      const result = fn();
       this.db.exec("COMMIT");
       const done = this.pendingActivity;
       this.pendingActivity = null;
       for (const entry of done) this.safeAnnounce(entry);
+      return result;
     } catch (err) {
       this.pendingActivity = null;
       this.db.exec("ROLLBACK");

@@ -612,7 +612,7 @@ describe("the MailerLite plugin", () => {
     await s.send("/_p/newsletter/subscribe", { email: "Ann@example.com" });
     await s.send("/_p/newsletter/subscribe", { email: "ann@example.com" });
     expect(asked).toEqual([]);
-    await s.pluginJobs?.run();
+    await s.runPluginJobs?.();
     expect(asked).toMatchObject([
       {
         url: "https://connect.mailerlite.com/api/subscribers",

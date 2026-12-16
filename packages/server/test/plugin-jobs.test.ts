@@ -34,11 +34,11 @@ export default definePlugin({
     s.broker.publish(owner, s.broker.createDraft(owner, "post", { title: slug, slug }).id);
   publish("one");
   publish("two");
-  await s.pluginJobs?.run();
+  await s.runPluginJobs?.();
   const notes = s.broker.query(owner, "herald_note", { drafts: true });
   expect(notes.map((n) => n.data.text).sort()).toEqual(["one", "two"]);
   s.close();
   const copy = await open(true);
-  expect(copy.pluginJobs).toBeUndefined();
+  expect(copy.runPluginJobs).toBeUndefined();
   copy.close();
 });

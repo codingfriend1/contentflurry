@@ -16,7 +16,6 @@ import {
 } from "../../content/publish-rules.ts";
 import { textOf } from "../../content/search.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
-import { empty } from "../../query/compare.ts";
 import { oneLine } from "../mail.ts";
 import type { PublishItem, PublishVerdict } from "../plugin-jobs.ts";
 import { scheduler, uuidv7 } from "./helpers.ts";
@@ -316,7 +315,7 @@ export abstract class Rules extends Search {
   }
 
   protected checkFailed(plugin: string, problem: string): void {
-    const first = !this.db.pluginJobs.find({ plugin, nextAt: empty }).any();
+    const first = !this.db.pluginJobs.stuck({ plugin }).any();
     this.queueJob(
       { plugin, kind: "check", name: "publish", data: {}, depth: 0 },
       problem.slice(0, 500),

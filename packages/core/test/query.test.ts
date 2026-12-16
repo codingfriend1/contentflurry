@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { type Database, openDatabase } from "../src/data/database.ts";
+import { type Bound, bind, schemaOf } from "../src/query/bind.ts";
 import {
   atLeast,
   atMost,
@@ -11,7 +12,8 @@ import {
   over,
   under,
 } from "../src/query/compare.ts";
-import { ask, type Bound, bind, plus, schemaOf } from "../src/query/query.ts";
+import { ask, plus } from "../src/query/query.ts";
+import { queue } from "../src/query/queue.ts";
 import { choice, json, number, settings, table, text, time, yesNo } from "../src/query/table.ts";
 
 const about = "nothing";
@@ -42,6 +44,8 @@ const tables = {
     restore,
     columns: { color: text(), dark: yesNo().default(false), problem: text().optional() },
   }),
+  letters: queue({ about, restore, retry: [60, 600], days: 3, columns: { who: text() } }),
+  calls: queue({ about, restore, retry: [60], days: 3, keepDone: true, columns: { who: text() } }),
   parts: table({ about, restore, columns: { id: text().key(), visit: text().partOf("visits") } }),
 };
 const day = (n: number) => new Date(Date.UTC(2026, 0, n)).toISOString();
@@ -225,5 +229,84 @@ describe("settings", () => {
     db.look.save({ color: "red", dark: true, problem: "too bright" });
     db.look.save({ color: "green" });
     expect(db.look.get()).toEqual({ color: "green", dark: false, problem: null });
+  });
+});
+
+describe("waiting lists", () => {
+  let now = day(1);
+  const later = (seconds: number) => {
+    now = new Date(Date.parse(now) + seconds * 1000).toISOString();
+  };
+  const take = () => db.letters.take(now)?.who ?? null;
+  beforeEach(() => {
+    now = day(1);
+  });
+
+  it("give what's due, oldest first, to one at a time", () => {
+    db.letters.wait(now, { who: "ann" });
+    db.letters.wait(now, { who: "bo" });
+    db.letters.wait(now, { who: "later", nextAt: day(2) });
+    expect([take(), take(), take()]).toEqual(["ann", "bo", null]);
+    now = day(2);
+    expect(db.letters.take(now, { who: "later" })).toMatchObject({ who: "later", tries: 1 });
+  });
+
+  it("give it again when nobody said how it went", () => {
+    const id = db.letters.wait(now, { who: "ann" });
+    db.letters.take(now);
+    later(119);
+    expect(take()).toBeNull();
+    later(1);
+    expect(db.letters.take(now)).toMatchObject({ id, tries: 2 });
+  });
+
+  it("wait longer after each failure, then give up", () => {
+    const id = db.letters.wait(now, { who: "ann" });
+    for (const wait of [60, 600]) {
+      db.letters.take(now);
+      const next = db.letters.failed(now, id, "no answer") ?? "";
+      const waited = (Date.parse(next) - Date.parse(now)) / 1000;
+      expect(waited).toBeGreaterThanOrEqual(wait);
+      expect(waited).toBeLessThanOrEqual(wait * 1.1);
+      later(wait * 1.1);
+    }
+    db.letters.take(now);
+    expect(db.letters.failed(now, id, "no answer")).toBeNull();
+    expect(db.letters.stuck().all()).toMatchObject([{ id, tries: 3, problem: "no answer" }]);
+    expect(db.letters.again(now, { id })).toBe(1);
+    expect(db.letters.take(now)).toMatchObject({ id, tries: 1, problem: null });
+  });
+
+  it("listen to how long the other side asks to wait, and to a final no", () => {
+    const [slow, no] = [db.letters.wait(now, { who: "slow" }), db.letters.wait(now, { who: "no" })];
+    db.letters.take(now);
+    db.letters.take(now);
+    expect(db.letters.failed(now, slow, "busy", { after: 3600 })).toBe(
+      new Date(Date.parse(now) + 3_600_000).toISOString(),
+    );
+    expect(db.letters.failed(now, no, "gone", { final: true })).toBeNull();
+  });
+
+  it("don't bring back what was stopped while it was on its way", () => {
+    const id = db.letters.wait(now, { who: "ann" });
+    db.letters.take(now);
+    expect(db.letters.stop({ who: "ann" }, "paused")).toBe(1);
+    expect(db.letters.failed(now, id, "no answer")).toBeNull();
+  });
+
+  it("forget what's finished, or keep it for a while when asked", () => {
+    const [letter, call] = [
+      db.letters.wait(now, { who: "ann" }),
+      db.calls.wait(now, { who: "ann" }),
+    ];
+    db.letters.done(now, letter);
+    db.calls.done(now, call);
+    expect(db.letters.count()).toBe(0);
+    expect(db.calls.all()).toMatchObject([{ doneAt: now, nextAt: null }]);
+    expect(db.calls.stuck().any()).toBe(false);
+    now = day(4);
+    expect(db.calls.tidy(now)).toBe(0);
+    later(1);
+    expect(db.calls.tidy(now)).toBe(1);
   });
 });

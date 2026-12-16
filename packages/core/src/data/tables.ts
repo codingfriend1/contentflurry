@@ -1,5 +1,6 @@
 import type { Sentence } from "../access/role.ts";
 import type { OwnRule } from "../content/own-rules.ts";
+import { forADay, queue } from "../query/queue.ts";
 import {
   choice,
   json,
@@ -13,8 +14,11 @@ import {
   yesNo,
 } from "../query/table.ts";
 import type { ThemeBase } from "./broker/types.ts";
+import { keepMailDays, mailRetries } from "./mail.ts";
 import type { MemberMail } from "./members.ts";
+import { jobRetries, keepJobDays } from "./plugin-jobs.ts";
 import type { NpmPlugin, NpmTheme } from "./updates.ts";
+import { keepDeliveryDays } from "./webhooks.ts";
 
 /*
  * Every table of the site's database (see ../query/README.md). Each says what it keeps about people,
@@ -485,24 +489,18 @@ const openPluginTypes = table({
   columns: { type: text().key() },
 });
 
-/**
- * What plugins do by themselves (D-109). A job that worked is deleted, and one without nextAt is one
- * the plugin gave up on.
- */
-const pluginJobs = table({
+/** What plugins do by themselves (D-109). */
+const pluginJobs = queue({
   about: "nothing",
   restore: "never",
-  sql: ["CREATE INDEX plugin_jobs_due ON plugin_jobs (next_at) WHERE next_at IS NOT NULL"],
+  retry: jobRetries,
+  days: keepJobDays,
   columns: {
-    id: text().key(),
     plugin: text(),
     kind: text(),
     name: text(),
     data: json<unknown>().about("pluginMessages"),
-    at: time(),
     depth: number(),
-    attempts: number().default(0),
-    nextAt: time().optional(),
     problem: text().optional().about("pluginMessages"),
   },
 });
@@ -629,17 +627,15 @@ const memberHelp = table({
   columns: { memberId: text().key(), askedAt: time(), readyAt: time(), byMember: yesNo() },
 });
 
-const memberMail = table({
+const memberMail = queue({
   about: "nothing",
   restore: "never",
+  retry: mailRetries,
+  days: keepMailDays,
   columns: {
-    id: text().key(),
     email: text().about("memberMail"),
     kind: text(),
     data: json<MemberMail["data"]>().about("memberMail"),
-    at: time(),
-    attempts: number(),
-    nextAt: time(),
   },
 });
 
@@ -696,32 +692,17 @@ const webhooks = table({
   },
 });
 
-/**
- * A message is saved with the change it's about and sent afterwards, so a restart in between doesn't
- * lose it. nextAt is empty once it's done with.
- */
-const webhookDeliveries = table({
+const webhookDeliveries = queue({
   about: "nothing",
   restore: "never",
+  retry: forADay,
+  days: keepDeliveryDays,
+  keepDone: true,
   index: ["webhookId"],
-  sql: [
-    "CREATE INDEX webhook_deliveries_due ON webhook_deliveries (next_at) WHERE next_at IS NOT NULL",
-  ],
-  columns: {
-    id: text().key(),
-    webhookId: text(),
-    event: text(),
-    data: json<unknown>(),
-    at: time(),
-    status: choice("waiting", "sent", "failed"),
-    attempts: number(),
-    nextAt: time().optional(),
-    sentAt: time().optional(),
-    problem: text().optional(),
-  },
+  columns: { webhookId: text(), event: text(), data: json<Record<string, unknown>>() },
 });
 
-/** The account the site sends email through, its password locked. nextAt is when it may try again. */
+/** The account the site sends email through, its password locked. */
 const mailSettings = settings({
   about: "nothing",
   restore: "keep",
@@ -736,22 +717,20 @@ const mailSettings = settings({
     topics: json<string[]>(),
     problem: text().optional(),
     sentAt: time().optional(),
-    attempts: number().default(0),
-    nextAt: time().optional(),
   },
 });
 
 /** Messages to the owner that haven't gone out yet. */
-const mailWaiting = table({
+const mailWaiting = queue({
   about: "nothing",
   restore: "never",
+  retry: mailRetries,
+  days: keepMailDays,
   columns: {
-    id: text().key(),
     topic: text(),
     subject: text().about("mailWaiting"),
     text: text().about("mailWaiting"),
     path: text(),
-    at: time(),
   },
 });
 

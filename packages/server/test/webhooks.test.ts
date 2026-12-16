@@ -12,6 +12,7 @@ import {
   webhookSecret,
 } from "@contentflurry/core";
 import { afterEach, beforeEach, expect, it } from "vitest";
+import { startTimers } from "../src/timers.ts";
 import { postWebhook, signedMessage, startWebhooks } from "../src/webhooks.ts";
 
 const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] };
@@ -123,10 +124,13 @@ it("sends what's waiting in order, stops at a failure, and one slow tool doesn't
   const held = new Promise<void>((done) => {
     release = done;
   });
+  const log = createLogger({ sink: () => {} });
+  const timers = startTimers(log);
   const sender = startWebhooks({
     broker,
     secret: "site",
-    log: createLogger({ sink: () => {} }),
+    log,
+    timers,
     post: async (url) => {
       calls.push(url);
       if (url.includes("slow")) await held;
@@ -141,5 +145,5 @@ it("sends what's waiting in order, stops at a failure, and one slow tool doesn't
   release();
   await waiting;
   expect(calls.filter((u) => u.includes("slow"))).toHaveLength(1);
-  sender.stop();
+  timers.stop();
 });

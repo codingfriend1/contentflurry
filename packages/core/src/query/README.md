@@ -137,6 +137,45 @@ db.cdnSettings.set({ problem });     // only this, if there's something saved
 db.cdnSettings.remove();
 ```
 
+## Waiting lists
+
+Work that's done a little later, such as an email or a message to another tool, waits in a list. It's saved in the same transaction as the change that caused it, so it happens if, and only if, the change was saved. A restart loses nothing. Describe one with `queue`:
+
+```ts
+const webhookDeliveries = queue({
+  about: "nothing",
+  restore: "never",
+  retry: forADay,    // seconds to wait after each failed try, then give up
+  days: 30,          // how long anything stays in the list
+  keepDone: true,    // also what worked, to show what happened
+  columns: { webhookId: text(), event: text(), data: json() },
+});
+```
+
+Every list also has `id`, `at`, `tries`, `nextAt`, `doneAt` and `problem`, and takes turns the same way:
+
+```ts
+db.webhookDeliveries.wait(now, { webhookId, event, data }); // add it
+const message = db.webhookDeliveries.take(now);             // the next one that's due, or null
+db.webhookDeliveries.done(now, message.id);                 // it worked
+db.webhookDeliveries.failed(now, message.id, "No answer");  // when it's tried again, or null
+```
+
+Say how it went within two minutes. After that someone else may take it, which is also how work comes back when the site stops halfway.
+
+| Write | It does |
+| --- | --- |
+| `take(now, { webhookId })` | takes only from these |
+| `wait(now, { …, nextAt })` | adds it for later |
+| `failed(now, id, why, { after: 60 })` | waits at least as long as the other side asked |
+| `failed(now, id, why, { final: true })` | gives up at once |
+| `stop({ webhookId }, why)` | gives up on what's still waiting |
+| `stuck({ plugin })` | finds what was given up on |
+| `again(now, { id })` | starts over |
+| `tidy(now)` | forgets what's older than `days` |
+
+A list is also a table, so `find` and the rest work too. The server looks in each list every few seconds, with one of its [timers](../../../server/src/timers.ts).
+
 ## What it protects you from
 
 - **Text from a visitor is always a value.** It's sent apart from the question, so it can't change it.

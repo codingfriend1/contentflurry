@@ -104,6 +104,7 @@ export interface PluginProblem {
 export const jobRetries = [60, 5 * 60, 30 * 60] as const;
 /** A change made by a plugin can set off another, and so on, this many times. */
 export const maxChain = 5;
+
 /** Days what a plugin gave up on stays listed. */
 export const keepJobDays = 30;
 

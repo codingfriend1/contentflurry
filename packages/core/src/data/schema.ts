@@ -1,4 +1,4 @@
-import { schemaOf } from "../query/query.ts";
+import { schemaOf } from "../query/bind.ts";
 import { tables } from "./tables.ts";
 
 // The site's database. A new site starts with `schema`. A change to it once people use a release that
@@ -8,7 +8,7 @@ import { tables } from "./tables.ts";
  * A database with a lower number was made before this schema, and can't be opened. Until people use a
  * release that has it, changing the schema means raising this; a test says when it was forgotten.
  */
-export const firstVersion = 61;
+export const firstVersion = 62;
 
 /** Statements that bring an existing site up to date, oldest first. A new site runs them too. */
 export const upgrades: readonly string[] = [];

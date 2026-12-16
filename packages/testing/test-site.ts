@@ -126,7 +126,7 @@ export default definePlugin({
   await broker.usePluginVersion(owner, "digest", digest.id);
   broker.approvePlugin(owner, "digest", site.plugins.status("digest").plugin.info.permissions);
   broker.causedBy("contact", maxChain, () => publish("post", { title: "Loop", slug: "loop" }));
-  await site.pluginJobs?.run();
+  await site.runPluginJobs?.();
   // As if someone had looked it up, because nothing here asks npm.
   broker.keepNpmPlugin({
     package: npmPlugin,

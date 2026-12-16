@@ -1,7 +1,6 @@
 import { createHmac } from "node:crypto";
 import { isIP } from "node:net";
 import { isPublicAddress } from "../net/public-address.ts";
-import type { Database } from "./database.ts";
 
 /**
  * Webhooks: the site tells another tool that something happened. A message says what happened and to
@@ -88,7 +87,7 @@ export interface Delivery {
   event: DeliveryEvent;
   at: string;
   status: DeliveryStatus;
-  attempts: number;
+  tries: number;
   /** When it's tried again, while it's waiting. */
   nextAt: string | null;
   /** Why the last try didn't work. */
@@ -109,32 +108,8 @@ export interface OutgoingMessage {
 export type SendResult = { status: number; retryAfter?: number } | { problem: string };
 
 export const maxWebhooks = 20;
-/** Days a finished message stays in the list, for finding out what happened. */
+/** Days a message stays in the list, for finding out what happened. */
 export const keepDeliveryDays = 30;
-
-const minute = 60;
-const hour = 60 * minute;
-/** Seconds to wait after each failed try: nine tries over about a day. */
-const retryDelays = [
-  5,
-  5 * minute,
-  30 * minute,
-  hour,
-  2 * hour,
-  4 * hour,
-  6 * hour,
-  10 * hour,
-] as const;
-
-/** When to try again after `attempts` failures, or null to give up. */
-export function nextTry(now: string, attempts: number, retryAfter = 0): string | null {
-  const delay = retryDelays[attempts - 1];
-  if (delay === undefined) return null;
-  // A little randomness, so messages that failed together don't all come back together.
-  const wait = Math.max(delay * (1 + Math.random() * 0.1), Math.min(retryAfter, 24 * hour));
-  return new Date(Date.parse(now) + wait * 1000).toISOString();
-}
-
 /**
  * The secret a webhook signs with. It's worked out from the site's own secret rather than stored, so
  * neither the database nor a backup holds it.
@@ -174,34 +149,4 @@ export function serviceHost(typed: string): string | null {
     !/\.(local|internal|home|lan)$/.test(hostname)
     ? hostname
     : null;
-}
-
-/** Record a message for one webhook. The server sends it soon after. */
-export function queueMessage(
-  db: Database,
-  message: {
-    id: string;
-    webhookId: string;
-    event: DeliveryEvent;
-    data: Record<string, unknown>;
-    at: string;
-  },
-): void {
-  db.webhookDeliveries.add({
-    id: message.id,
-    webhookId: message.webhookId,
-    event: message.event,
-    data: message.data,
-    at: message.at,
-    status: "waiting",
-    attempts: 0,
-    nextAt: message.at,
-  });
-}
-
-/** Stop trying to send what a webhook still has waiting. */
-export function dropWaiting(db: Database, webhookId: string, problem: string): void {
-  db.webhookDeliveries
-    .find({ webhookId, status: "waiting" })
-    .set({ status: "failed", nextAt: null, problem });
 }

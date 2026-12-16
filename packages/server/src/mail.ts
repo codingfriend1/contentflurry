@@ -3,7 +3,6 @@ import { isIP } from "node:net";
 import {
   type Broker,
   ContentFlurryError,
-  errorFields,
   isMailAddress,
   isPublicAddress,
   type Logger,
@@ -13,8 +12,8 @@ import {
   oneLine,
 } from "@contentflurry/core";
 import nodemailer from "nodemailer";
+import { seconds, type Timers } from "./timers.ts";
 
-const everyMs = 10_000;
 const limitMs = 20_000;
 
 /** A message in plain parts. The same words make the text and the HTML version. */
@@ -149,7 +148,6 @@ export interface Mailer {
   send(letter: Letter): Promise<string | null>;
   /** Send what's waiting for the owner, if it's time. */
   flush(): Promise<void>;
-  stop(): void;
 }
 
 /** One message to the owner from everything waiting, so a busy hour is one email and not twenty. */
@@ -180,35 +178,39 @@ export function startMail(options: {
   siteUrl: () => string;
   siteName: () => string;
   log: Logger;
+  timers: Timers;
   sender?: SendMail;
   /** Writes a notice to a member. */
   memberLetter: (mail: MemberMail) => Letter;
 }): Mailer {
-  const { broker, log } = options;
+  const { broker, log, timers } = options;
   const post = options.sender ?? smtpSender({ log });
-  let stopped = false;
-  let busy: Promise<void> | undefined;
 
   const send = async (letter: Letter) => {
     const account = broker.mailAccount(options.secret);
     if (!account) throw new ContentFlurryError("CF-MAIL002", {});
     const problem = "password" in account ? await post(account, letter) : account.problem;
     // A mistyped invite address isn't a fault with the site's email, and whoever sent it is told at once.
-    if (!stopped && (!problem || !("password" in account) || letter.to === account.notifyTo))
+    if (
+      !timers.closing.aborted &&
+      (!problem || !("password" in account) || letter.to === account.notifyTo)
+    )
       broker.recordMail(problem);
     return problem;
   };
   // Notices to members go one at a time, each to one person.
   const tellMembers = async () => {
     if (!broker.mailAccount(options.secret)) return;
-    for (const mail of broker.members.takeMail()) {
+    while (!timers.closing.aborted) {
+      const mail = broker.members.takeMail();
+      if (!mail) return;
       const problem = await send(options.memberLetter(mail));
-      if (stopped) return;
-      if (!problem) broker.members.sentMail(mail.id);
-      else log.warn("Couldn't email a member; it's tried again later", { why: problem });
+      if (timers.closing.aborted) return;
+      broker.members.recordMail(mail.id, problem);
+      if (problem) log.warn("Couldn't email a member; it's tried again later", { why: problem });
     }
   };
-  const flushNow = async () => {
+  const tellOwner = async () => {
     const waiting = broker.takeOwnerMail();
     const account = waiting.length ? broker.mailAccount(options.secret) : null;
     if (!account) return;
@@ -223,30 +225,16 @@ export function startMail(options: {
           )
         : account.problem;
     // The database may be closed by now. They're taken again after the restart.
-    if (stopped) return;
+    if (timers.closing.aborted) return;
     broker.recordOwnerMail(
       waiting.map((m) => m.id),
       problem,
     );
     if (problem) log.warn("Couldn't email the owner; it's tried again later", { why: problem });
   };
-  const flush = () => {
-    busy ??= tellMembers()
-      .catch((err: unknown) => log.error("Emailing members failed", errorFields(err)))
-      .then(() => (stopped ? undefined : flushNow()))
-      .catch((err: unknown) => log.error("Sending email failed", errorFields(err)))
-      .finally(() => {
-        busy = undefined;
-      });
-    return busy;
-  };
-  const timer = setInterval(() => void flush(), everyMs).unref();
-  return {
-    send,
-    flush,
-    stop() {
-      stopped = true;
-      clearInterval(timer);
-    },
-  };
+  const now = [
+    timers.every(10 * seconds, "Emailing members", tellMembers),
+    timers.every(10 * seconds, "Emailing the owner", tellOwner),
+  ];
+  return { send, flush: async () => void (await Promise.all(now.map((tell) => tell()))) };
 }

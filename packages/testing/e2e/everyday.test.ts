@@ -443,7 +443,7 @@ describe("what plugins do by themselves", () => {
     await shot(page, "plugin-jobs");
     await card.getByRole("button", { name: /Try again/ }).click();
     await page.getByText("Trying again now").waitFor();
-    await s.site.pluginJobs?.run();
+    await s.site.runPluginJobs?.();
     await page.reload();
     expect(await card.getByText("couldn't finish").count()).toBe(0);
   });
