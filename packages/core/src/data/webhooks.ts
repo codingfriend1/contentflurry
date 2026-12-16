@@ -1,7 +1,7 @@
 import { createHmac } from "node:crypto";
 import { isIP } from "node:net";
 import { isPublicAddress } from "../net/public-address.ts";
-import type { DatabaseSync } from "./database.ts";
+import type { Database } from "./database.ts";
 
 /**
  * Webhooks: the site tells another tool that something happened. A message says what happened and to
@@ -178,7 +178,7 @@ export function serviceHost(typed: string): string | null {
 
 /** Record a message for one webhook. The server sends it soon after. */
 export function queueMessage(
-  db: DatabaseSync,
+  db: Database,
   message: {
     id: string;
     webhookId: string;
@@ -200,7 +200,7 @@ export function queueMessage(
 }
 
 /** Stop trying to send what a webhook still has waiting. */
-export function dropWaiting(db: DatabaseSync, webhookId: string, problem: string): void {
+export function dropWaiting(db: Database, webhookId: string, problem: string): void {
   db.prepare(
     "UPDATE webhook_deliveries SET status = 'failed', next_at = NULL, problem = ? WHERE webhook_id = ? AND status = 'waiting'",
   ).run(problem, webhookId);

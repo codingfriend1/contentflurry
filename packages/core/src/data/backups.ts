@@ -21,7 +21,10 @@ import { join, relative } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { constants, createZstdDecompress, zstdCompressSync } from "node:zlib";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
-import { type DatabaseSync, openDatabase } from "./database.ts";
+import { oneOf } from "../query/compare.ts";
+import { inSql, type Restore } from "../query/table.ts";
+import { type Database, openDatabase } from "./database.ts";
+import { tables } from "./tables.ts";
 
 /**
  * Backups are folders in the data directory: a consistent copy of the database (`VACUUM INTO`),
@@ -47,7 +50,7 @@ export const backupDatabase = "site.db.zst";
 const namePattern = /^[0-9TZ-]+-(manual|daily|before-restore|before-update|before-change)$/;
 
 export function createBackup(
-  db: DatabaseSync,
+  db: Database,
   dirs: { backupDir: string; mediaDir?: string | undefined },
   reason: BackupReason,
   now: Date,
@@ -67,7 +70,7 @@ export function createBackup(
     compress(plain, join(partial, backupDatabase));
     rmSync(plain);
     const mediaFiles = dirs.mediaDir ? copyTree(dirs.mediaDir, join(partial, "media")) : 0;
-    const documents = (db.prepare("SELECT count(*) AS n FROM documents").get() as { n: number }).n;
+    const documents = db.documents.count();
     const info: BackupInfo = {
       name,
       createdAt: at.toISOString(),
@@ -142,7 +145,7 @@ export async function unpackDatabase(backup: string, to: string): Promise<void> 
  * unused). Search is rebuilt by the caller.
  */
 export function restoreBackup(
-  db: DatabaseSync,
+  db: Database,
   dirs: { backupDir: string; mediaDir?: string | undefined },
   name: string,
   unpacked: string,
@@ -152,57 +155,24 @@ export function restoreBackup(
 
   db.prepare("ATTACH DATABASE ? AS backup").run(unpacked);
   try {
-    const tables = (
-      db
-        .prepare(
-          "SELECT name FROM main.sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name != 'search' AND name NOT LIKE 'search_%' AND name NOT IN ('principals', 'sessions', 'invites', 'passkeys', 'api_keys', 'webhooks', 'webhook_deliveries', 'plugin_jobs', 'plugin_schedules', 'plugin_services', 'plugin_calls', 'mail_settings', 'mail_waiting', 'cdn_settings', 'saved_views', 'offsite_settings', 'offsite_files', 'update_check', 'member_settings', 'members', 'member_passkeys', 'member_sessions', 'member_codes', 'member_help', 'member_mail', 'comment_settings', 'comments', 'comments_closed', 'roles', 'erasures', 'shares', 'sensitive_actions', 'groups', 'group_members', 'role_holders')",
-        )
-        .all() as { name: string }[]
-    ).map((t) => t.name);
-    // Comments belong to members, so the same goes for them: one that was deleted doesn't come back.
-    // Members stay as they are now too: a restore can't bring back someone who deleted their account,
-    // lift a ban or undo a change to how someone signs in. Only a site that never had any, such as a
-    // new server, gets them from the backup. Sign-ins, codes and waiting emails never come back.
-    const unused = db
-      .prepare(
-        "SELECT NOT EXISTS (SELECT 1 FROM main.members) AND NOT EXISTS (SELECT 1 FROM main.member_settings) AS yes",
-      )
-      .get() as { yes: number };
-    if (unused.yes)
-      tables.push(
-        "member_settings",
-        "members",
-        "member_passkeys",
-        "member_help",
-        "comment_settings",
-        "comments",
-        "comments_closed",
-      );
-    const membersOnly = db
-      .prepare("SELECT id FROM main.documents WHERE audience = 'members'")
-      .all() as { id: string }[];
+    // Members stay as they are now: a restore can't bring back someone who deleted their account, lift
+    // a ban or undo a change to how someone signs in. Only a site that never had any, such as a new
+    // server, gets them from the backup. Comments belong to members, so the same goes for them.
+    const unused = !db.members.any() && !db.memberSettings.any();
+    const restored = tablesThat("replace", ...(unused ? (["members"] as const) : []));
+    const membersOnly = db.documents.find({ audience: "members" }).only("id").all();
     db.exec("BEGIN IMMEDIATE");
     try {
       db.exec("PRAGMA defer_foreign_keys = ON");
-      for (const table of tables) {
-        const mine = columns(db, "main", table);
-        const theirs = new Set(columns(db, "backup", table));
-        const shared = mine
-          .filter((c) => theirs.has(c))
-          .map((c) => `"${c}"`)
-          .join(", ");
-        db.exec(`DELETE FROM main."${table}"`);
-        if (shared)
-          db.exec(
-            `INSERT INTO main."${table}" (${shared}) SELECT ${shared} FROM backup."${table}"`,
-          );
-      }
+      // All of them are emptied first, because deleting an item also deletes its versions.
+      for (const { name } of restored) db.exec(`DELETE FROM main.${name}`);
+      for (const { name, columns } of restored)
+        db.exec(`INSERT INTO main.${name} (${columns}) SELECT ${columns} FROM backup.${name}`);
       // Who can open what stays as it is now, so a restore can't bring back access someone lost.
       db.exec("DELETE FROM main.shares WHERE document_id NOT IN (SELECT id FROM main.documents)");
       // For the same reason, a page that only members can open now isn't opened to everyone by a backup
       // from before that. One the backup kept for members stays that way too.
-      const keep = db.prepare("UPDATE main.documents SET audience = 'members' WHERE id = ?");
-      for (const { id } of membersOnly) keep.run(id);
+      db.documents.find({ id: oneOf(membersOnly.map((d) => d.id)) }).set({ audience: "members" });
       db.exec("COMMIT");
     } catch (err) {
       db.exec("ROLLBACK");
@@ -269,7 +239,7 @@ export async function recoverSite(dataDir: string, backup: string): Promise<void
   if (existsSync(site)) {
     const db = openDatabase(site);
     try {
-      if ((db.prepare("SELECT count(*) AS n FROM documents").get() as { n: number }).n)
+      if (db.documents.any())
         throw new ContentFlurryError("CF-BAK004", {
           reason: "it already has content, which would be lost",
         });
@@ -287,9 +257,8 @@ export async function recoverSite(dataDir: string, backup: string): Promise<void
   await unpackDatabase(backup, temp);
   const db = openDatabase(temp);
   try {
-    db.exec(
-      "DELETE FROM sessions; DELETE FROM invites; DELETE FROM api_keys; DELETE FROM member_sessions; DELETE FROM member_codes; DELETE FROM mail_waiting; DELETE FROM member_mail; DELETE FROM webhook_deliveries; DELETE FROM plugin_jobs; DELETE FROM plugin_schedules; DELETE FROM plugin_calls; DELETE FROM offsite_settings; DELETE FROM offsite_files; PRAGMA journal_mode = DELETE;",
-    );
+    for (const { name } of tablesThat("never")) db.exec(`DELETE FROM ${name}`);
+    db.exec("PRAGMA journal_mode = DELETE");
   } finally {
     db.close();
   }
@@ -365,11 +334,14 @@ function folderName(at: Date, reason: BackupReason): string {
   return `${at.toISOString().slice(0, 19).replaceAll(":", "-")}Z-${reason}`;
 }
 
-function columns(db: DatabaseSync, schema: string, table: string): string[] {
-  return (db.prepare(`PRAGMA ${schema}.table_info("${table}")`).all() as { name: string }[]).map(
-    (c) => c.name,
-  );
-}
+/** The tables that a restore treats in one of these ways. */
+const tablesThat = (...ways: Restore[]) =>
+  Object.entries(tables)
+    .filter(([, { restore }]) => ways.includes(restore))
+    .map(([name, { columns }]) => ({
+      name: inSql(name),
+      columns: Object.keys(columns).map(inSql).join(", "),
+    }));
 
 /** Copy every file under `from` into `to`, hard-linking when possible. Returns the number of files. */
 function copyTree(from: string, to: string, overwrite = true): number {

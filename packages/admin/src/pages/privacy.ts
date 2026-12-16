@@ -85,7 +85,7 @@ export function privacyRoutes(app: Hono, admin: Admin): void {
           <p class="lede">Everything this site keeps about people, why, and for how long.</p></div></div>
         <section class="card">
           <h2>People who sign in</h2>
-          <ul class="list">${personalData.map(
+          <ul class="list">${Object.values(personalData).map(
             (d) =>
               html`<li><div><strong>${d.what}</strong><div>${d.why}</div><div class="muted">Kept: ${kept(d.kept)}</div></div></li>`,
           )}</ul>

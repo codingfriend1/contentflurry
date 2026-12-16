@@ -1,421 +1,129 @@
-/**
- * Everything the database keeps that is about a person, why, and for how long. The admin's Privacy
- * page shows this list, and a test compares it with the real schema: a new column has to be listed
- * here, or in `notPersonal`, before it can ship.
- */
-export interface PersonalData {
+/** What the site keeps about people for one reason. */
+interface PersonalData {
   /** Plain name for what is kept. */
   what: string;
   why: string;
   /** `activityDays` and `sessionDays` are filled in with the site's own values. */
   kept: string;
-  columns: readonly string[];
 }
 
-export const personalData: readonly PersonalData[] = [
-  {
+/**
+ * Everything the site keeps about people, why, and for how long. The admin's Privacy page shows this
+ * list. Every table, or one of its columns, says which of these it's for (see tables.ts), or that it
+ * has nothing to do with a person.
+ */
+export const personalData = {
+  accounts: {
     what: "Name, public name, roles and groups of each person who can sign in, and whether their access ends or is paused",
     why: "To show who did what, and decide what they can do. The name can be a nickname or an email address. Visitors see only the public name, if someone sets one.",
     kept: "Until you erase the person",
-    columns: [
-      "principals.id",
-      "principals.name",
-      "principals.public_name",
-      "principals.created_at",
-      "principals.removed_at",
-      "principals.ends_at",
-      "principals.paused_at",
-      "role_holders.holder",
-      "role_holders.role",
-      "group_members.group_id",
-      "group_members.principal_id",
-      "group_members.added_at",
-    ],
   },
-  {
+  passkeys: {
     what: "Passkeys: a public key, a name such as “My phone”, and when it was last used",
     why: "To sign in without a password. Fingerprints and faces never leave the person's device.",
     kept: "Until the passkey or the person is removed",
-    columns: [
-      "passkeys.id",
-      "passkeys.principal_id",
-      "passkeys.public_key",
-      "passkeys.counter",
-      "passkeys.transports",
-      "passkeys.name",
-      "passkeys.created_at",
-      "passkeys.last_used_at",
-    ],
   },
-  {
+  signIns: {
     what: "Sign-ins: the kind of browser and device, and when it was last active",
     why: "To keep people signed in, and let them spot and end a sign-in that isn't theirs.",
     kept: "{sessionDays} days, or until they sign out",
-    columns: [
-      "sessions.id",
-      "sessions.principal_id",
-      "sessions.created_at",
-      "sessions.last_seen_at",
-      "sessions.expires_at",
-      "sessions.device",
-      "sessions.verified_at",
-    ],
   },
-  {
+  apiKeys: {
     what: "Keys for outside tools: who made each one, its name, and when it was last used",
     why: "So a tool can never do more than the person who connected it, and a forgotten key is easy to spot.",
     kept: "Until the key is ended or the person is removed, and at most {endedKeyDays} days after its last day",
-    columns: [
-      "api_keys.id",
-      "api_keys.principal_id",
-      "api_keys.hint",
-      "api_keys.made_by",
-      "api_keys.created_at",
-      "api_keys.expires_at",
-      "api_keys.last_used_at",
-      "api_keys.publishes",
-    ],
   },
-  {
+  savedViews: {
     what: "Saved views: a search and filters someone kept for a list, and the name they gave it",
     why: "So they can open the same list again with one click.",
     kept: "Until they remove it. When a person is removed, their own go too, and ones they shared stay without saying whose they were",
-    columns: ["saved_views.principal_id", "saved_views.name", "saved_views.query"],
   },
-  {
+  webhooks: {
     what: "Webhooks: who set each one up, its name and its address",
     why: "So it stops when they can no longer manage the site. What it sends never says who did something.",
     kept: "Until the webhook is removed",
-    columns: ["webhooks.name", "webhooks.url", "webhooks.made_by", "webhooks.created_at"],
   },
-  {
+  mailSettings: {
     what: "Email: the account your site sends from, and the address that gets messages for you",
     why: "To send invites and tell you when something needs you. The password is locked with your site's secret. Addresses you send invites to aren't kept.",
     kept: "Until you turn email off",
-    columns: [
-      "mail_settings.username",
-      "mail_settings.password",
-      "mail_settings.from_address",
-      "mail_settings.from_name",
-      "mail_settings.notify_to",
-    ],
   },
-  {
+  mailWaiting: {
     what: "Messages waiting to be emailed to you, such as a plugin telling you who signed up",
     why: "So they arrive even if your mail provider is down for a while.",
     kept: "Until they're sent, and at most {mailDays} days",
-    columns: ["mail_waiting.subject", "mail_waiting.text"],
   },
-  {
+  pluginMessages: {
     what: "What plugins tell each other, such as who placed an order, and why one couldn't finish something",
     why: "So one plugin can do something about it, such as send a receipt, even if its first try fails.",
     kept: "Until it's done, usually within seconds. If the plugin gives up, until you dismiss it, and at most {jobDays} days",
-    columns: ["plugin_jobs.data", "plugin_jobs.problem"],
   },
-  {
+  offsite: {
     what: "The storage account for backups kept off the server, and the file names of images already there",
     why: "So the site can send its backups. The account's secret is locked, and never shown again. Backups are locked before they leave, and only the owner's recovery key opens them.",
     kept: "Until backups off the server are turned off. Backups in the storage are kept like the site's own: 7 days, then one a week for 4 weeks",
-    columns: ["offsite_settings.access_key", "offsite_settings.secret_key", "offsite_files.path"],
   },
-  {
+  cdnToken: {
     what: "The Cloudflare token your site uses to tell Cloudflare what changed",
     why: "So visitors see a change right away. The token is locked, and never shown again.",
     kept: "Until you turn Cloudflare off",
-    columns: ["cdn_settings.token"],
   },
-  {
+  members: {
     what: "Members: their email address, when they joined, and whether they're banned. Nothing else about them is asked for",
     why: "To let them sign in to see what's only for members, and tell them when their account changes.",
     kept: "Until they or you delete the account, and at most {unjoinedDays} days for someone you added who never signs in",
-    columns: [
-      "members.id",
-      "members.email",
-      "members.codes",
-      "members.added_at",
-      "members.joined_at",
-      "members.banned_at",
-      "member_help.member_id",
-      "member_help.asked_at",
-      "member_help.ready_at",
-      "member_help.by_member",
-    ],
   },
-  {
+  memberSignIns: {
     what: "Members' passkeys and sign-ins: a public key and its name, and the kind of browser and device",
     why: "To sign in without a password, and let them spot a sign-in that isn't theirs.",
     kept: "Passkeys until they're removed, sign-ins for {memberSessionDays} days",
-    columns: [
-      "member_passkeys.id",
-      "member_passkeys.member_id",
-      "member_passkeys.public_key",
-      "member_passkeys.counter",
-      "member_passkeys.transports",
-      "member_passkeys.name",
-      "member_passkeys.created_at",
-      "member_passkeys.last_used_at",
-      "member_sessions.id",
-      "member_sessions.member_id",
-      "member_sessions.device",
-      "member_sessions.created_at",
-      "member_sessions.last_seen_at",
-      "member_sessions.verified_at",
-      "member_sessions.expires_at",
-    ],
   },
-  {
+  memberMail: {
     what: "Sign-in codes and emails on their way to members: the address they're for. Codes are stored scrambled",
     why: "So a code works once, for the right person, and a notice arrives even if your mail provider is down for a while.",
     kept: "Codes for {codeMinutes} minutes, then deleted within an hour. Emails until they're sent, and at most {mailDays} days",
-    columns: [
-      "member_codes.id",
-      "member_codes.email",
-      "member_codes.member_id",
-      "member_codes.code",
-      "member_mail.email",
-      "member_mail.data",
-    ],
   },
-  {
+  invites: {
     what: "Invites and sign-in links: who they're for",
     why: "So a link works once, for the right person.",
     kept: "7 days, then deleted within a day",
-    columns: [
-      "invites.id",
-      "invites.principal_id",
-      "invites.name",
-      "invites.roles",
-      "invites.group_ids",
-      "invites.created_by",
-      "invites.created_at",
-      "invites.expires_at",
-      "invites.used_at",
-      "invites.access_ends_at",
-    ],
   },
-  {
+  activity: {
     what: "Activity: who changed what, sign-ins, failed sign-ins and refused requests, with a shortened address",
     why: "To find out what happened when something goes wrong. The last part of each address is dropped.",
     kept: "{activityDays} days",
-    columns: [
-      "audit_log.at",
-      "audit_log.principal_id",
-      "audit_log.for_id",
-      "audit_log.action",
-      "audit_log.target",
-      "audit_log.summary",
-      "audit_log.ip",
-    ],
   },
-  {
+  authorship: {
     what: "Authorship: who wrote, edited, uploaded or scheduled something",
     why: "So authors can manage their own work, and changes can be traced.",
     kept: "As long as the item, under a placeholder name once the person is erased",
-    columns: [
-      "documents.created_by",
-      "versions.created_by",
-      "media.created_by",
-      "schedules.created_by",
-      "theme_versions.created_by",
-      "plugin_versions.created_by",
-    ],
   },
-  {
+  shares: {
     what: "Sharing: which items are shared with someone, and who shared them",
     why: "So people can work on an item together without opening up everyone's.",
     kept: "Until it's no longer shared, or the item or person is removed",
-    columns: [
-      "shares.document_id",
-      "shares.principal_id",
-      "shares.created_by",
-      "shares.created_at",
-    ],
   },
-  {
+  writing: {
     what: "Anything personal that people write into pages or image descriptions",
     why: "It's your site's content. Location details are removed from photos when they're uploaded.",
     kept: "Until you delete it, and then up to 30 days in the trash. Earlier versions of a page are kept up to the site's limit",
-    columns: [
-      "versions.data",
-      "versions.message",
-      "media.filename",
-      "media.alt",
-      "media.caption",
-      "media.folder",
-    ],
   },
-  {
+  comments: {
     what: "Comments: what someone wrote, the name they typed if they did, when, and which member it was",
     why: "To show them under the page, and to let people delete their own. Nobody but you and those who look after members can see whose account one is from.",
     kept: "Until they delete it or their account, or the page is deleted for good. One you remove is kept {removedCommentDays} more days, in case it was a mistake",
-    columns: [
-      "comments.id",
-      "comments.parent_id",
-      "comments.member_id",
-      "comments.principal_id",
-      "comments.staff",
-      "comments.name",
-      "comments.body",
-      "comments.at",
-    ],
   },
-  {
+  erasures: {
     what: "A record that someone was erased, without their name",
     why: "So restoring an older backup erases them again.",
     kept: "For as long as the site exists",
-    columns: [
-      "erasures.principal_id",
-      "erasures.placeholder",
-      "erasures.at",
-      "erasures.documents",
-      "erasures.media",
-    ],
   },
-  {
+  // In a file beside the database: see log/error-log.ts.
+  errors: {
     what: "Recent errors: what failed and on which page, never who was signed in or their address",
     why: "So the owner can find and fix a problem. An error's own message can quote a little of what was being saved. Only the owner sees them.",
     kept: "30 days after the error last happened, or until the owner clears them",
-    // In a file beside the database: see log/error-log.ts.
-    columns: [],
   },
-];
+} satisfies Record<string, PersonalData>;
 
-/** Columns that say nothing about a person. `table.*` covers a whole table. */
-export const notPersonal: readonly string[] = [
-  "member_settings.*",
-  "comment_settings.*",
-  "comments_closed.*",
-  "comments.document_id",
-  "comments.status",
-  "comments.staff_role",
-  "comments.removed_at",
-  "member_codes.purpose",
-  "member_codes.tries",
-  "member_codes.expires_at",
-  "member_mail.id",
-  "member_mail.kind",
-  "member_mail.at",
-  "member_mail.attempts",
-  "member_mail.next_at",
-  "webhooks.id",
-  "webhooks.events",
-  "webhooks.stopped",
-  "webhook_deliveries.*",
-  "offsite_settings.id",
-  "offsite_settings.endpoint",
-  "offsite_settings.region",
-  "offsite_settings.bucket",
-  "offsite_settings.folder",
-  "offsite_settings.recipient",
-  "offsite_settings.pending_recipient",
-  "offsite_settings.sent_name",
-  "offsite_settings.sent_at",
-  "offsite_settings.problem",
-  "update_check.*",
-  "open_plugin_types.type",
-  "fitted_types.id",
-  "fitted_types.shape",
-  "saved_views.id",
-  "saved_views.type",
-  "saved_views.shared",
-  "cdn_settings.id",
-  "cdn_settings.zone",
-  "cdn_settings.problem",
-  "offsite_files.object",
-  "offsite_files.size",
-  "offsite_files.sha256",
-  "offsite_files.last_in",
-  "mail_settings.id",
-  "mail_settings.host",
-  "mail_settings.port",
-  "mail_settings.topics",
-  "mail_settings.problem",
-  "mail_settings.sent_at",
-  "mail_settings.attempts",
-  "mail_settings.next_at",
-  "mail_waiting.id",
-  "mail_waiting.topic",
-  "mail_waiting.path",
-  "mail_waiting.at",
-  "addresses.type",
-  "addresses.prefix",
-  "sensitive_actions.action",
-  "sensitive_actions.decided_at",
-  "principals.kind",
-  "audit_log.id",
-  "documents.id",
-  "documents.type",
-  "documents.locale",
-  "documents.status",
-  "documents.audience",
-  "documents.slug",
-  "documents.published_version_id",
-  "documents.draft_version_id",
-  "documents.created_at",
-  "documents.updated_at",
-  "documents.deleted_at",
-  "documents.agent_id",
-  "versions.id",
-  "versions.document_id",
-  "versions.created_at",
-  "versions.parent_version_id",
-  "media.id",
-  "media.mime",
-  "media.size",
-  "media.width",
-  "media.height",
-  "media.hash",
-  "media.created_at",
-  "media.variants",
-  "media.focus_x",
-  "media.focus_y",
-  "media.open",
-  "media.deleted_at",
-  "schedules.document_id",
-  "schedules.version_id",
-  "schedules.publish_at",
-  "schedules.created_at",
-  "theme_versions.id",
-  "theme_versions.files",
-  "theme_versions.note",
-  "theme_versions.base",
-  "theme_versions.replaces",
-  "theme_versions.source",
-  "theme_versions.status",
-  "theme_versions.created_at",
-  "plugin_versions.id",
-  "plugin_versions.name",
-  "plugin_versions.files",
-  "plugin_versions.note",
-  "plugin_versions.base",
-  "plugin_versions.replaces",
-  "plugin_versions.source",
-  "plugin_versions.status",
-  "plugin_versions.created_at",
-  "refs.*",
-  "routes.*",
-  "redirects.*",
-  "imports.*",
-  "plugins.*",
-  "plugin_settings.*",
-  "plugin_places.*",
-  "plugin_jobs.id",
-  "plugin_jobs.plugin",
-  "plugin_jobs.kind",
-  "plugin_jobs.name",
-  "plugin_jobs.at",
-  "plugin_jobs.depth",
-  "plugin_jobs.attempts",
-  "plugin_jobs.next_at",
-  "plugin_schedules.*",
-  // Where and when, never the path or what was sent, which could be about someone.
-  "plugin_calls.*",
-  "plugin_services.*",
-  "publish_rules.*",
-  "own_rules.*",
-  // What anyone can read on npm, the publisher's name there included.
-  "npm_plugins.*",
-  "npm_themes.*",
-  "roles.*",
-  "groups.*",
-];
+export type Purpose = keyof typeof personalData | "nothing";

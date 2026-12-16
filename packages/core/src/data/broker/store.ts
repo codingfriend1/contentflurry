@@ -5,7 +5,7 @@ import { kindNameProblem, matches, type Where } from "../../access/role.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import type { ErrorLog } from "../../log/error-log.ts";
 import { shortIp } from "../../security/short-ip.ts";
-import type { DatabaseSync } from "../database.ts";
+import type { Database } from "../database.ts";
 import { sameData, uuidv7 } from "./helpers.ts";
 import type {
   ActivityEntry,
@@ -26,7 +26,7 @@ function prefixOf(route: string | undefined): string | null {
 const routeUnder = (prefix: string) => (prefix ? `/${prefix}/:slug` : "/:slug");
 
 export interface BrokerOptions {
-  db: DatabaseSync;
+  db: Database;
   types?: Record<string, TypeDef>;
   defaultLocale?: string;
   /** Where uploaded files are stored. Without it, media can be read but not added. */
@@ -67,7 +67,7 @@ export abstract class Store {
   >();
   protected readonly themeListeners = new Set<(version: ThemeVersion | null) => void>();
   readonly defaultLocale: string;
-  protected readonly db: DatabaseSync;
+  protected readonly db: Database;
   protected readonly mediaDir: string | undefined;
   protected readonly keepVersions: number;
   /** How many days of activity are kept. */

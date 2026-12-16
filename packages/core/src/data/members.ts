@@ -11,7 +11,7 @@ import type { Verb } from "../access/role.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import type { NewPasskey, PasskeyInfo } from "./broker/types.ts";
 import type { Comments } from "./comments.ts";
-import type { DatabaseSync } from "./database.ts";
+import type { Database } from "./database.ts";
 import { isMailAddress, keepMailDays } from "./mail.ts";
 
 /**
@@ -145,7 +145,7 @@ type Purpose = "signin" | "confirm" | "address";
 
 /** What the broker lends: its database, clock, permission checks and activity log. */
 export interface BrokerHost {
-  db: DatabaseSync;
+  db: Database;
   now(): string;
   tx(fn: () => void): void;
   require(p: Principal, verb: Verb, on: string, action: string): void;
@@ -250,7 +250,7 @@ export class Members {
     this.host = host;
   }
 
-  private get db(): DatabaseSync {
+  private get db(): Database {
     return this.host.db;
   }
 

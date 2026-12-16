@@ -202,7 +202,7 @@ export {
   type OffsiteFile,
   type OffsiteSettings,
 } from "./data/offsite.ts";
-export { notPersonal, type PersonalData, personalData } from "./data/personal-data.ts";
+export { personalData } from "./data/personal-data.ts";
 export {
   jobRetries,
   keepCallDays,

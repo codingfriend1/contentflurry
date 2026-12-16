@@ -1,4 +1,4 @@
-import type { DatabaseSync } from "./database.ts";
+import type { Database } from "./database.ts";
 
 /**
  * The database side of erasing a person. Only the broker calls these (invariant 1), inside its own
@@ -7,7 +7,7 @@ import type { DatabaseSync } from "./database.ts";
  */
 
 /** The keys for outside tools someone made. */
-export function keysMadeBy(db: DatabaseSync, id: string): string[] {
+export function keysMadeBy(db: Database, id: string): string[] {
   const rows = db.prepare("SELECT principal_id FROM api_keys WHERE made_by = ?").all(id) as {
     principal_id: string;
   }[];
@@ -15,7 +15,7 @@ export function keysMadeBy(db: DatabaseSync, id: string): string[] {
 }
 
 /** End keys for good. Their names stay, so the activity log still says what did what. */
-export function endKeys(db: DatabaseSync, ids: readonly string[], now: string): void {
+export function endKeys(db: Database, ids: readonly string[], now: string): void {
   for (const id of ids) {
     db.prepare("DELETE FROM api_keys WHERE principal_id = ?").run(id);
     db.prepare("DELETE FROM role_holders WHERE holder = ?").run(id);
@@ -25,7 +25,7 @@ export function endKeys(db: DatabaseSync, ids: readonly string[], now: string): 
 }
 
 /** Remove everything that says who someone was, leaving `placeholder` where their name stood. */
-export function scrubPerson(db: DatabaseSync, id: string, placeholder: string, now: string): void {
+export function scrubPerson(db: Database, id: string, placeholder: string, now: string): void {
   db.prepare(
     "UPDATE principals SET name = ?, public_name = NULL, removed_at = COALESCE(removed_at, ?) WHERE id = ?",
   ).run(placeholder, now, id);
@@ -63,7 +63,7 @@ export function scrubPerson(db: DatabaseSync, id: string, placeholder: string, n
 }
 
 /** Delete documents completely: every version, address, schedule and link from them. */
-export function purgeDocuments(db: DatabaseSync, ids: readonly string[]): void {
+export function purgeDocuments(db: Database, ids: readonly string[]): void {
   for (const id of ids) {
     db.prepare(
       "DELETE FROM redirects WHERE EXISTS (SELECT 1 FROM routes r WHERE r.document_id = ? AND r.locale = redirects.locale AND r.path = redirects.to_path)",
@@ -88,7 +88,7 @@ export function purgeDocuments(db: DatabaseSync, ids: readonly string[]): void {
 }
 
 /** Someone is gone: their own views go too, and the ones they shared stay, without them. */
-export const dropViews = (db: DatabaseSync, principalId: string): void => {
+export const dropViews = (db: Database, principalId: string): void => {
   db.prepare("DELETE FROM saved_views WHERE principal_id = ? AND shared = 0").run(principalId);
   db.prepare("UPDATE saved_views SET principal_id = '' WHERE principal_id = ?").run(principalId);
 };
