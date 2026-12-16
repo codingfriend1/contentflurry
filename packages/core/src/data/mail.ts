@@ -38,6 +38,7 @@ export interface MailSettings {
   /** Where messages for the owner go. */
   notifyTo: string;
   topics: MailTopic[];
+  signIn: boolean;
   /** Why the last message didn't go out, or null when it did. */
   problem: string | null;
   sentAt: string | null;
@@ -53,6 +54,8 @@ export interface NewMailSettings {
   fromName?: string;
   notifyTo?: string;
   topics: readonly string[];
+  /** Let people who run the site sign in by email. */
+  signIn?: boolean;
 }
 
 /** A message waiting to go to the owner. `path` is the admin page to open. */

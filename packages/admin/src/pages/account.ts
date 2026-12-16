@@ -12,6 +12,7 @@ import { deviceOf as device } from "../device.ts";
 import { sessionCookie } from "../login-link.ts";
 import { formData } from "../session.ts";
 import type { Admin } from "../tools.ts";
+import { accountEmailRoutes, emailSignInCard } from "./email-sign-in.ts";
 
 const mySession = (c: Context) => getCookie(c, sessionCookie) ?? "";
 
@@ -39,6 +40,8 @@ export function accountRoutes(app: Hono, admin: Admin): void {
       return page(c, "Your account", publicNameCard(c, typed, err.message), 422);
     }
   });
+
+  accountEmailRoutes(app, admin);
 
   app.get("/admin/account", (c) => {
     const keys = broker.passkeys(me());
@@ -80,6 +83,7 @@ export function accountRoutes(app: Hono, admin: Admin): void {
           }
           <p class="muted" data-passkey-status role="status"></p>
         </section>
+        ${emailSignInCard(admin, c)}
         ${publicNameCard(c)}
         <section class="card">
           <h2>Your data</h2>

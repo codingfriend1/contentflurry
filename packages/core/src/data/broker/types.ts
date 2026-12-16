@@ -40,6 +40,7 @@ export interface PersonExport {
     id: string;
     name: string;
     publicName: string;
+    signInEmail: string | null;
     roles: string[];
     groups: string[];
     createdAt: string;

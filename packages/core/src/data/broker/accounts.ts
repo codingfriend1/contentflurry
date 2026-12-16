@@ -497,7 +497,7 @@ export abstract class Accounts extends Notices {
     return date.toISOString();
   }
 
-  private insertSession(principalId: string, device: string, fresh = true): string {
+  protected insertSession(principalId: string, device: string, fresh = true): string {
     const stopped = this.stoppedPerson(principalId);
     if (stopped)
       throw new ContentFlurryError("CF-AUTH012", {

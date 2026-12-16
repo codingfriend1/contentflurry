@@ -22,9 +22,9 @@ Every significant decision is recorded in the project's decision log with the re
 
 **Chose:** Claude as its own account with draft-only defaults. **Over:** giving AI the owner's access, or keeping it outside the site. **Why:** AI is most useful working inside the site, but it can be misled by what it reads. Drafts, permissions and rollback make mistakes cheap.
 
-## Passkeys and links, no passwords or email
+## Passkeys first, and no passwords
 
-**Chose:** passkeys, with one-time links for invites and lost keys. **Over:** passwords, email codes, or an auth framework. **Why:** nothing to phish or reset, no email setup, and no personal data required. Email-based recovery can come later for sites that offer public sign-up.
+**Chose:** passkeys, with one-time links for invites and lost keys. Signing in by email is there for sites that turn it on, but it never opens sensitive changes. **Over:** passwords, or an auth framework. **Why:** nothing to phish or reset, no email setup, and no personal data required.
 
 ## Roles that only add
 

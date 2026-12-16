@@ -25,7 +25,7 @@ export function endKeys(db: Database, ids: readonly string[], now: string): void
 
 /** Remove everything that says who someone was, leaving `placeholder` where their name stood. */
 export function scrubPerson(db: Database, id: string, placeholder: string, now: string): void {
-  db.principals.find({ id }).set({ name: placeholder, publicName: null });
+  db.principals.find({ id }).set({ name: placeholder, publicName: null, email: null });
   db.principals.find({ id, removedAt: empty }).set({ removedAt: now });
   db.sessions.find({ personId: id }).remove();
   db.passkeys.find({ personId: id }).remove();

@@ -21,6 +21,7 @@
 - **One-time links** for invites, a new device, and the owner's first sign-in or recovery from the server's terminal (D-041). Only a hash is stored.
 - **No passwords, ever** (D-062): nothing to phish, reuse or leak, and less personal data.
 - **Sessions:** 30 days, `httpOnly`, `SameSite=Strict`, `Secure` on https; only a hash is stored. People can be signed out everywhere, and confirming it's you replaces the session.
+- **Email, if the site turns it on:** a code and a link in one email, for people who added an address of their own. It works once, for ten minutes, and never counts as confirming it's you (D-152, D-153).
 - **Confirm it's you:** giving access, changing what code runs, restoring the site and handling other people's data need a passkey used in the last five minutes (D-075, D-076).
 - **Rate limiting** on sign-in and passkey attempts, with failures in the activity log.
 

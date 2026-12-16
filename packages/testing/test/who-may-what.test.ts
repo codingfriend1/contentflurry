@@ -361,7 +361,14 @@ ${rows.join("\n")}
 }, 240_000);
 
 it("refuses every form that didn't come from the admin's own pages", async () => {
-  const signIn = ["/admin/passkey/signin", "/admin/passkey/signin/options", "/admin/invite/:token"];
+  const signIn = [
+    "/admin/passkey/signin",
+    "/admin/passkey/signin/options",
+    "/admin/invite/:token",
+    "/admin/sign-in/email",
+    "/admin/sign-in/code",
+    "/admin/sign-in/link",
+  ];
   const home = await now.site.app.request("/admin/account", { headers: { cookie: cookies.owner } });
   const token = /name="_csrf" value="([^"]+)"/.exec(await home.text())?.[1] as string;
   const send = async (route: Route, origin: string, _csrf?: string) => {

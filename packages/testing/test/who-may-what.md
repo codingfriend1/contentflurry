@@ -15,6 +15,9 @@ Made by `who-may-what.test.ts`, which opens every page and sends every form as e
 | GET /admin/access | yes | yes | no | no | no | no | no | sign in |
 | GET /admin/account | yes | yes | yes | yes | yes | yes | yes | sign in |
 | POST /admin/account/data | yes | yes | yes | yes | yes | yes | yes | sign in |
+| POST /admin/account/email | asks | asks | asks | asks | asks | asks | asks | sign in |
+| POST /admin/account/email/check | asks | asks | asks | asks | asks | asks | asks | sign in |
+| POST /admin/account/email/stop | nothing | nothing | nothing | nothing | nothing | nothing | nothing | sign in |
 | POST /admin/account/name | yes | yes | yes | yes | yes | yes | yes | sign in |
 | GET /admin/activity | yes | yes | no | no | no | no | no | sign in |
 | GET /admin/activity.csv | yes | yes | no | no | no | no | no | sign in |
@@ -170,6 +173,10 @@ Made by `who-may-what.test.ts`, which opens every page and sends every form as e
 | POST /admin/rules/own/preview | nothing | nothing | no | no | no | no | no | sign in |
 | POST /admin/save/:type | yes | yes | yes | yes | no | no | no | sign in |
 | POST /admin/schedule/:id | yes | yes | yes | no | no | no | no | sign in |
+| POST /admin/sign-in/code | not there | not there | not there | not there | not there | not there | not there | not there |
+| POST /admin/sign-in/email | not there | not there | not there | not there | not there | not there | not there | not there |
+| GET /admin/sign-in/link | not there | not there | not there | not there | not there | not there | not there | not there |
+| POST /admin/sign-in/link | not there | not there | not there | not there | not there | not there | not there | not there |
 | GET /admin/singleton/:type | sent on | sent on | no | no | no | no | no | sign in |
 | GET /admin/theme | yes | yes | no | no | yes | no | no | sign in |
 | POST /admin/theme/:id | yes | yes | no | no | yes | no | no | sign in |

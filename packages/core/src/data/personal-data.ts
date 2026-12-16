@@ -14,7 +14,7 @@ interface PersonalData {
  */
 export const personalData = {
   accounts: {
-    what: "Name, public name, roles and groups of each person who can sign in, and whether their access ends or is paused",
+    what: "Name, public name, the email address of someone who chose to sign in with one, roles and groups of each person who can sign in, and whether their access ends or is paused",
     why: "To show who did what, and decide what they can do. The name can be a nickname or an email address. Visitors see only the public name, if someone sets one.",
     kept: "Until you erase the person",
   },
@@ -27,6 +27,11 @@ export const personalData = {
     what: "Sign-ins: the kind of browser and device, and when it was last active",
     why: "To keep people signed in, and let them spot and end a sign-in that isn't theirs.",
     kept: "{sessionDays} days, or until they sign out",
+  },
+  signInCodes: {
+    what: "Codes and links emailed to people who sign in by email: the address they're for. They're stored scrambled",
+    why: "So each works once, for the right person.",
+    kept: "{codeMinutes} minutes, then deleted within an hour",
   },
   apiKeys: {
     what: "Keys for outside tools: who made each one, its name, and when it was last used",

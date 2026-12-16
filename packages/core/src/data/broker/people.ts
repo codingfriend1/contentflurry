@@ -5,7 +5,7 @@ import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { empty, filled } from "../../query/compare.ts";
 import { keyIdPrefix } from "../api-keys.ts";
 import { dropViews, endKeys, keysMadeBy } from "../erase.ts";
-import { Accounts } from "./accounts.ts";
+import { EmailSignIn } from "./email-sign-in.ts";
 import { fixedFirst, owns, uuidv7 } from "./helpers.ts";
 import type {
   AccessCheck,
@@ -34,7 +34,7 @@ function summary(s: Sentence): string {
 }
 
 /** Roles, groups and what they add up to, for people and for one item. */
-export abstract class People extends Accounts {
+export abstract class People extends EmailSignIn {
   /** What a key with these choices could do, to look at before it's made. */
   apiKeySummary(
     p: Principal,
@@ -471,7 +471,7 @@ export abstract class People extends Accounts {
         reason: "you can't remove yourself",
       });
     this.change(() => {
-      this.db.principals.find({ id: principalId }).set({ removedAt: this.now() });
+      this.db.principals.find({ id: principalId }).set({ removedAt: this.now(), email: null });
       this.signIns.endAll(principalId);
       this.signIns.removePasskeys(principalId);
       endKeys(this.db, keysMadeBy(this.db, principalId), this.now());

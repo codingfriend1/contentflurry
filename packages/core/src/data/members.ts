@@ -4,7 +4,6 @@ import type { Principal } from "../access/principal.ts";
 import { EmailCodes } from "../accounts/email-codes.ts";
 import { type Device, type PasskeyToCheck, SignIns } from "../accounts/sign-ins.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
-import { Counter } from "../net/counter.ts";
 import { empty, under } from "../query/compare.ts";
 import type { NewPasskey, PasskeyInfo } from "./broker/types.ts";
 import type { Comments } from "./comments.ts";
@@ -200,8 +199,6 @@ const toMember = (r: MemberRow): Member => ({
 });
 
 export class Members {
-  /** New addresses that asked to join in the last hour, so a flood of them can't send endless mail. */
-  private readonly strangers = new Counter(200, 3_600_000);
   private readonly host: MemberHost;
 
   private readonly signIns: SignIns;
@@ -295,13 +292,8 @@ export class Members {
   askToSignIn(address: string, ip: string): { handle: string; mail: MemberMail } {
     const settings = this.mustBeOn();
     const email = this.address(address);
-    this.codes.limit(email, ip);
     const member = this.byEmail(email);
-    if (!member) {
-      if (this.strangers.full("new", this.ms()))
-        throw new ContentFlurryError("CF-MEM003", { wait: "an hour" });
-      this.strangers.add("new", this.ms());
-    }
+    this.codes.limit(email, ip, !member);
     const { handle, code, link } = this.codes.make("signin", email);
     const mail = (
       kind: MemberMailKind,

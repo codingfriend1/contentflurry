@@ -8,6 +8,16 @@ summary: Passkeys, invitations, roles and getting back in.
 
 People sign in with a passkey: Face ID, Touch ID, Windows Hello, a phone or a security key. There are no passwords to forget or leak, and no email setup is needed. Add a passkey for each device on your account page (click your avatar). Every sign-in checks your face, fingerprint or device PIN as well as the device itself, so a passkey counts as two factors. A security key with no PIN or fingerprint set up won't be accepted.
 
+### Signing in by email, if you want it
+
+When your site can [send email](/guides/email), people can also sign in with that. It's off until you turn it on: go to **Settings → Email → Change** and tick **Let people who run the site sign in by email**. Each person then adds an address of their own under **Your account**, and types in a code sent there to show it's theirs.
+
+On the sign-in page, they type in that address and get an email with an 8-digit code and a **Sign in** button. The code goes in the browser that asked, and the button works on any device. Either one works once, for 10 minutes.
+
+An email is easier to get hold of than a passkey, so signing in with one doesn't count as [confirming it's you](#when-youre-asked-to-confirm-its-you). Giving someone access, changing a plugin or restoring a backup still needs the passkey. Keep one, and use email for when you don't have it with you.
+
+Your site keeps an address only for someone who adds one, and deletes it when they stop, when they're removed, or when you turn this off. The sign-in page says the same to everyone, so it never shows who runs your site.
+
 ## Inviting someone
 
 Go to **People**, choose **Invite someone**, type something that identifies them (a name, username or email; nothing is checked) and pick a role. As you pick, the page shows what they'll be able to do. Copy the one-time link and send it to them however you like, or have your site [email it](/guides/email). It works once, for 7 days. When they open it, they add a passkey and they're in.
