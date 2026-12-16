@@ -123,7 +123,10 @@ export interface CommentHost {
   audit(p: Principal, action: string, target: string, summary: string): void;
   members(): Members;
   /** Whether `p` can publish this page, and so look after its comments. */
-  publishes(p: Principal, page: { type: string; created_by: string; agent_id: string | null }): boolean;
+  publishes(
+    p: Principal,
+    page: { type: string; created_by: string; agent_id: string | null },
+  ): boolean;
   /** Whether `p` looks after members, and so can know whose a comment is. */
   seesMembers(p: Principal): boolean;
   /** The name someone who runs the site shows on it, or "". */
@@ -155,12 +158,16 @@ interface Row {
 
 const stop = (reason: string) => new ContentFlurryError("CF-COM001", { reason });
 const tagOf = (documentId: string) => `comments:${documentId}`;
-const hasAddress = (text: string) => /https?:\/\/|\bwww\.|\b[a-z0-9-]{2,63}\.(com|net|org|info|biz|io|co|shop|xyz|online|site|ru|cn|top)\b/i.test(text);
+const hasAddress = (text: string) =>
+  /https?:\/\/|\bwww\.|\b[a-z0-9-]{2,63}\.(com|net|org|info|biz|io|co|shop|xyz|online|site|ru|cn|top)\b/i.test(
+    text,
+  );
 
 // Characters that can't be seen, or that turn the direction of text around and so hide what it says.
 // Two that join letters and emoji stay.
 const unseen = /(?![\n\u200c\u200d])[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu;
-const clean = (text: string) => text.replace(/\r\n?/g, "\n").replace(/\t/g, " ").replace(unseen, "");
+const clean = (text: string) =>
+  text.replace(/\r\n?/g, "\n").replace(/\t/g, " ").replace(unseen, "");
 
 /** A name on one line, without characters that can't be seen. */
 export const plainName = (raw: string): string => clean(raw).replace(/\s+/g, " ").trim();
@@ -179,16 +186,23 @@ function textOf(raw: string): string {
   const text = tidy(raw);
   if (!text) throw stop("write something first");
   if (text.length > commentLength)
-    throw stop(`it's ${text.length.toLocaleString("en")} characters long, and the most is ${commentLength.toLocaleString("en")}. Make it shorter`);
+    throw stop(
+      `it's ${text.length.toLocaleString("en")} characters long, and the most is ${commentLength.toLocaleString("en")}. Make it shorter`,
+    );
   return text;
 }
 
 function nameOf(raw: string): string {
   const name = plainName(raw);
-  if (name.length > commentNameLength) throw stop(`the name is too long. The most is ${commentNameLength} characters`);
+  if (name.length > commentNameLength)
+    throw stop(`the name is too long. The most is ${commentNameLength} characters`);
   // Everyone would see it, and it's easily typed into the wrong box.
-  if (/\S@\S/.test(name)) throw stop("the name looks like an email address, and everyone would see it. Type a name, or leave it empty");
-  if (hasAddress(name)) throw stop("the name can't be a web address. Type a name, or leave it empty");
+  if (/\S@\S/.test(name))
+    throw stop(
+      "the name looks like an email address, and everyone would see it. Type a name, or leave it empty",
+    );
+  if (hasAddress(name))
+    throw stop("the name can't be a web address. Type a name, or leave it empty");
   return name;
 }
 
@@ -209,21 +223,33 @@ export class Comments {
 
   /** How comments work here, or null while they're off. */
   settings(): CommentSettings | null {
-    const row = this.db.prepare("SELECT types, approve FROM comment_settings WHERE id = 1").get() as { types: string; approve: string } | undefined;
-    return row ? { types: JSON.parse(row.types) as string[], approve: row.approve === "every" ? "every" : "first" } : null;
+    const row = this.db.prepare("SELECT types, approve FROM comment_settings WHERE id = 1").get() as
+      | { types: string; approve: string }
+      | undefined;
+    return row
+      ? {
+          types: JSON.parse(row.types) as string[],
+          approve: row.approve === "every" ? "every" : "first",
+        }
+      : null;
   }
 
   /** Turn comments on, or change how they work. People sign in to comment, so members have to be on. */
   saveSettings(p: Principal, input: CommentSettings): void {
     this.runs(p, "set up comments");
-    if (!this.host.members().settings()) throw stop("turn members on first. People sign in with a code sent to their email before their comment shows");
+    if (!this.host.members().settings())
+      throw stop(
+        "turn members on first. People sign in with a code sent to their email before their comment shows",
+      );
     const can = this.host.pageTypes();
     const types = can.filter((t) => input.types.includes(t));
     if (!types.length) throw stop("choose at least one kind of page that takes comments");
     const approve = input.approve === "every" ? "every" : "first";
     const before = this.settings();
     this.host.tx(() => {
-      this.db.prepare("INSERT OR REPLACE INTO comment_settings (id, types, approve) VALUES (1, ?, ?)").run(JSON.stringify(types), approve);
+      this.db
+        .prepare("INSERT OR REPLACE INTO comment_settings (id, types, approve) VALUES (1, ?, ?)")
+        .run(JSON.stringify(types), approve);
       if (!before) this.host.hearAbout();
       this.host.audit(
         p,
@@ -258,18 +284,26 @@ export class Comments {
     if (!page || !this.isOn(page.type)) return null;
     const rows = (
       this.db
-        .prepare("SELECT * FROM comments WHERE document_id = ? AND status = 'shown' ORDER BY at DESC, rowid DESC LIMIT ?")
+        .prepare(
+          "SELECT * FROM comments WHERE document_id = ? AND status = 'shown' ORDER BY at DESC, rowid DESC LIMIT ?",
+        )
         .all(documentId, mostShown) as unknown as Row[]
     ).reverse();
     const threads = new Map<string, PageComments["threads"][number]>();
-    for (const row of rows) if (!row.parent_id) threads.set(row.id, { ...this.shown(row), replies: [] });
+    for (const row of rows)
+      if (!row.parent_id) threads.set(row.id, { ...this.shown(row), replies: [] });
     for (const row of rows) {
       if (!row.parent_id) continue;
       let thread = threads.get(row.parent_id);
       if (!thread) {
         // What it answers is gone, or too old to be listed. A line stands in for it, so this still makes sense.
         const parent = this.find(row.parent_id);
-        thread = { ...(parent?.status === "shown" ? this.shown(parent) : gone(row.parent_id, parent?.at ?? row.at)), replies: [] };
+        thread = {
+          ...(parent?.status === "shown"
+            ? this.shown(parent)
+            : gone(row.parent_id, parent?.at ?? row.at)),
+          replies: [],
+        };
         threads.set(row.parent_id, thread);
       }
       thread.replies.push(this.shown(row));
@@ -282,16 +316,30 @@ export class Comments {
   }
 
   /** What the page for writing a comment needs: the page it's for, and the comment it answers. */
-  writing(documentId: string, to?: string): { title: string; path: string; membersOnly: boolean; to: ShownComment | null } {
+  writing(
+    documentId: string,
+    to?: string,
+  ): { title: string; path: string; membersOnly: boolean; to: ShownComment | null } {
     const { page, path } = this.openPage(documentId);
     const answered = to ? this.answered(documentId, to) : null;
-    return { title: this.host.titleOf(documentId), path, membersOnly: page.audience === "members", to: answered ? this.shown(answered) : null };
+    return {
+      title: this.host.titleOf(documentId),
+      path,
+      membersOnly: page.audience === "members",
+      to: answered ? this.shown(answered) : null,
+    };
   }
 
   /** The name a member last used, to fill in for them. */
   lastName(member: Member): string {
     return (
-      (this.db.prepare("SELECT name FROM comments WHERE member_id = ? ORDER BY at DESC, rowid DESC LIMIT 1").get(member.id) as { name: string } | undefined)?.name ?? ""
+      (
+        this.db
+          .prepare(
+            "SELECT name FROM comments WHERE member_id = ? ORDER BY at DESC, rowid DESC LIMIT 1",
+          )
+          .get(member.id) as { name: string } | undefined
+      )?.name ?? ""
     );
   }
 
@@ -302,7 +350,10 @@ export class Comments {
   }
 
   /** Post a comment as the member whose session this is. */
-  post(session: string, input: { on: string; to?: string; name: string; text: string }): { id: string; status: "waiting" | "shown"; path: string } {
+  post(
+    session: string,
+    input: { on: string; to?: string; name: string; text: string },
+  ): { id: string; status: "waiting" | "shown"; path: string } {
     const signedIn = this.host.members().session(session);
     if (!signedIn) throw new ContentFlurryError("CF-MEM007", {});
     const { member } = signedIn;
@@ -312,20 +363,45 @@ export class Comments {
     const to = input.to ? this.answered(input.on, input.to) : null;
     // Pressing the button twice isn't two comments.
     const twice = this.db
-      .prepare("SELECT id, status FROM comments WHERE member_id = ? AND document_id = ? AND body = ? AND status != 'removed' AND at > ?")
-      .get(member.id, input.on, text, new Date(this.ms() - 10 * 60_000).toISOString()) as { id: string; status: "waiting" | "shown" } | undefined;
+      .prepare(
+        "SELECT id, status FROM comments WHERE member_id = ? AND document_id = ? AND body = ? AND status != 'removed' AND at > ?",
+      )
+      .get(member.id, input.on, text, new Date(this.ms() - 10 * 60_000).toISOString()) as
+      | { id: string; status: "waiting" | "shown" }
+      | undefined;
     if (twice) return { ...twice, path };
-    const { n } = this.db.prepare("SELECT count(*) AS n FROM comments WHERE member_id = ? AND status = 'waiting'").get(member.id) as { n: number };
-    if (n >= mostWaiting) throw new ContentFlurryError("CF-COM002", { reason: `${n} of your comments are waiting to be approved`, wait: "Once they are, you can write more" });
+    const { n } = this.db
+      .prepare("SELECT count(*) AS n FROM comments WHERE member_id = ? AND status = 'waiting'")
+      .get(member.id) as { n: number };
+    if (n >= mostWaiting)
+      throw new ContentFlurryError("CF-COM002", {
+        reason: `${n} of your comments are waiting to be approved`,
+        wait: "Once they are, you can write more",
+      });
     this.pace(member.id);
-    const known = this.db.prepare("SELECT 1 FROM comments WHERE member_id = ? AND status = 'shown' LIMIT 1").get(member.id) !== undefined;
-    const status = known && this.settings()?.approve === "first" && !hasAddress(text) ? "shown" : "waiting";
+    const known =
+      this.db
+        .prepare("SELECT 1 FROM comments WHERE member_id = ? AND status = 'shown' LIMIT 1")
+        .get(member.id) !== undefined;
+    const status =
+      known && this.settings()?.approve === "first" && !hasAddress(text) ? "shown" : "waiting";
     const id = randomUUID();
     this.host.tx(() => {
       const before = this.count("waiting");
       this.db
-        .prepare("INSERT INTO comments (id, document_id, parent_id, member_id, staff, name, body, status, at) VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?)")
-        .run(id, input.on, to ? (to.parent_id ?? to.id) : null, member.id, name, text, status, this.host.now());
+        .prepare(
+          "INSERT INTO comments (id, document_id, parent_id, member_id, staff, name, body, status, at) VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?)",
+        )
+        .run(
+          id,
+          input.on,
+          to ? (to.parent_id ?? to.id) : null,
+          member.id,
+          name,
+          text,
+          status,
+          this.host.now(),
+        );
       // Once, not for each: the next email comes after someone has looked.
       if (status === "waiting" && !before)
         this.host.tellOwner({
@@ -341,7 +417,11 @@ export class Comments {
   // ---------- a member's own ----------
 
   own(member: { id: string }): OwnComment[] {
-    const rows = this.db.prepare("SELECT * FROM comments WHERE member_id = ? AND status != 'removed' ORDER BY at DESC, rowid DESC").all(member.id) as unknown as Row[];
+    const rows = this.db
+      .prepare(
+        "SELECT * FROM comments WHERE member_id = ? AND status != 'removed' ORDER BY at DESC, rowid DESC",
+      )
+      .all(member.id) as unknown as Row[];
     return rows.map((r) => ({
       id: r.id,
       name: r.name,
@@ -357,20 +437,33 @@ export class Comments {
     const signedIn = this.host.members().session(session);
     if (!signedIn) throw new ContentFlurryError("CF-MEM007", {});
     const row = this.find(id);
-    if (!row || row.member_id !== signedIn.member.id) throw new ContentFlurryError("CF-DOC001", { what: "comment", id });
+    if (!row || row.member_id !== signedIn.member.id)
+      throw new ContentFlurryError("CF-DOC001", { what: "comment", id });
     this.host.tx(() => this.drop([row]));
     this.host.changed([tagOf(row.document_id)]);
   }
 
   /** Everything a member wrote, also what was removed, for a copy of their data. */
-  exported(memberId: string): { at: string; name: string; text: string; status: CommentStatus; page: string }[] {
-    const rows = this.db.prepare("SELECT * FROM comments WHERE member_id = ? ORDER BY at, rowid").all(memberId) as unknown as Row[];
-    return rows.map((r) => ({ at: r.at, name: r.name, text: r.body, status: r.status, page: this.host.titleOf(r.document_id) }));
+  exported(
+    memberId: string,
+  ): { at: string; name: string; text: string; status: CommentStatus; page: string }[] {
+    const rows = this.db
+      .prepare("SELECT * FROM comments WHERE member_id = ? ORDER BY at, rowid")
+      .all(memberId) as unknown as Row[];
+    return rows.map((r) => ({
+      at: r.at,
+      name: r.name,
+      text: r.body,
+      status: r.status,
+      page: this.host.titleOf(r.document_id),
+    }));
   }
 
   /** A member is gone, and so is all they wrote. Called inside the step that deletes them. */
   forget(memberId: string): void {
-    const rows = this.db.prepare("SELECT * FROM comments WHERE member_id = ?").all(memberId) as unknown as Row[];
+    const rows = this.db
+      .prepare("SELECT * FROM comments WHERE member_id = ?")
+      .all(memberId) as unknown as Row[];
     this.drop(rows);
     this.wrote.delete(memberId);
     this.host.changed([...new Set(rows.map((r) => tagOf(r.document_id)))]);
@@ -378,7 +471,11 @@ export class Comments {
 
   /** Someone was banned: what they have waiting won't be looked at. What's shown stays. */
   banned(memberId: string): void {
-    this.db.prepare("UPDATE comments SET status = 'removed', removed_at = ? WHERE member_id = ? AND status = 'waiting'").run(this.host.now(), memberId);
+    this.db
+      .prepare(
+        "UPDATE comments SET status = 'removed', removed_at = ? WHERE member_id = ? AND status = 'waiting'",
+      )
+      .run(this.host.now(), memberId);
   }
 
   // ---------- looking after them ----------
@@ -397,14 +494,24 @@ export class Comments {
   }
 
   /** The comments `p` looks after, newest first, but those waiting oldest first. */
-  list(p: Principal, options: { show?: CommentStatus; on?: string; limit?: number } = {}): { comments: CommentForReview[]; counts: Record<CommentStatus, number> } {
-    if (!this.looksAfter(p)) throw new ContentFlurryError("CF-AUTH001", { principal: p.name, action: "look after comments", permission: "content:publish" });
+  list(
+    p: Principal,
+    options: { show?: CommentStatus; on?: string; limit?: number } = {},
+  ): { comments: CommentForReview[]; counts: Record<CommentStatus, number> } {
+    if (!this.looksAfter(p))
+      throw new ContentFlurryError("CF-AUTH001", {
+        principal: p.name,
+        action: "look after comments",
+        permission: "content:publish",
+      });
     const show = options.show ?? "waiting";
     const limit = Math.min(Math.max(options.limit ?? 50, 1), 500);
     const mayPage = this.pagesFor(p);
     const comments: CommentForReview[] = [];
     const rows = this.db
-      .prepare(`SELECT * FROM comments WHERE status = ?1 AND (?2 IS NULL OR document_id = ?2) ORDER BY at ${show === "waiting" ? "ASC" : "DESC"}, rowid`)
+      .prepare(
+        `SELECT * FROM comments WHERE status = ?1 AND (?2 IS NULL OR document_id = ?2) ORDER BY at ${show === "waiting" ? "ASC" : "DESC"}, rowid`,
+      )
       .iterate(show, options.on ?? null) as Iterable<unknown>;
     const chosen: Row[] = [];
     for (const r of rows) {
@@ -439,10 +546,21 @@ export class Comments {
     const text = textOf(input.text);
     const reply = randomUUID();
     this.host.tx(() => {
-      if (row.status === "waiting") this.db.prepare("UPDATE comments SET status = 'shown' WHERE id = ?").run(id);
+      if (row.status === "waiting")
+        this.db.prepare("UPDATE comments SET status = 'shown' WHERE id = ?").run(id);
       this.db
-        .prepare("INSERT INTO comments (id, document_id, parent_id, principal_id, staff, staff_role, name, body, status, at) VALUES (?, ?, ?, ?, 1, ?, '', ?, 'shown', ?)")
-        .run(reply, row.document_id, row.parent_id ?? row.id, p.id, this.host.roleOn(p, row.document_id), text, this.host.now());
+        .prepare(
+          "INSERT INTO comments (id, document_id, parent_id, principal_id, staff, staff_role, name, body, status, at) VALUES (?, ?, ?, ?, 1, ?, '', ?, 'shown', ?)",
+        )
+        .run(
+          reply,
+          row.document_id,
+          row.parent_id ?? row.id,
+          p.id,
+          this.host.roleOn(p, row.document_id),
+          text,
+          this.host.now(),
+        );
       this.host.audit(p, "comment.reply", row.document_id, "Answered a comment");
     });
     this.host.changed([tagOf(row.document_id)]);
@@ -454,11 +572,27 @@ export class Comments {
     this.host.require(p, "members:manage", "remove a member's comments");
     this.people(p, "remove a member's comments");
     this.host.confirmed(p, "remove a member's comments");
-    const rows = this.db.prepare("SELECT DISTINCT document_id FROM comments WHERE member_id = ? AND status != 'removed'").all(memberId) as { document_id: string }[];
+    const rows = this.db
+      .prepare(
+        "SELECT DISTINCT document_id FROM comments WHERE member_id = ? AND status != 'removed'",
+      )
+      .all(memberId) as { document_id: string }[];
     let n = 0;
     this.host.tx(() => {
-      n = Number(this.db.prepare("UPDATE comments SET status = 'removed', removed_at = ? WHERE member_id = ? AND status != 'removed'").run(this.host.now(), memberId).changes);
-      if (n) this.host.audit(p, "comment.remove", `member:${memberId}`, `Removed ${n === 1 ? "a comment" : `all ${n} comments`} by a member`);
+      n = Number(
+        this.db
+          .prepare(
+            "UPDATE comments SET status = 'removed', removed_at = ? WHERE member_id = ? AND status != 'removed'",
+          )
+          .run(this.host.now(), memberId).changes,
+      );
+      if (n)
+        this.host.audit(
+          p,
+          "comment.remove",
+          `member:${memberId}`,
+          `Removed ${n === 1 ? "a comment" : `all ${n} comments`} by a member`,
+        );
     });
     this.host.changed(rows.map((r) => tagOf(r.document_id)));
     return n;
@@ -469,7 +603,12 @@ export class Comments {
    * their writers can't be asked or told anything: only a name, the text and the date are kept.
    * `closed` are pages that took no new ones there. Returns how many are new.
    */
-  bringIn(p: Principal, source: string, rows: readonly ImportedComment[], closed: readonly string[] = []): number {
+  bringIn(
+    p: Principal,
+    source: string,
+    rows: readonly ImportedComment[],
+    closed: readonly string[] = [],
+  ): number {
     this.host.require(p, "content:publish:*", "import comments");
     this.people(p, "import comments");
     // Made from where it came from, so importing again after restoring a backup can't double it.
@@ -491,7 +630,9 @@ export class Comments {
       return found === row.key ? null : found;
     };
     const was = this.db.prepare("SELECT 1 FROM imports WHERE source = ? AND external_id = ?");
-    const note = this.db.prepare("INSERT OR IGNORE INTO imports (source, external_id, local_id) VALUES (?, ?, ?)");
+    const note = this.db.prepare(
+      "INSERT OR IGNORE INTO imports (source, external_id, local_id) VALUES (?, ?, ?)",
+    );
     const add = this.db.prepare(
       "INSERT OR IGNORE INTO comments (id, document_id, parent_id, staff, staff_role, name, body, status, at) VALUES (?, ?, ?, ?, ?, ?, ?, 'shown', ?)",
     );
@@ -504,24 +645,51 @@ export class Comments {
         const typed = plainName(row.name).slice(0, commentNameLength);
         const name = /\S@\S/.test(typed) || hasAddress(typed) ? "" : typed;
         const parent = root(row);
-        n += Number(add.run(idOf(row.key), row.on, parent && idOf(parent), row.role ? 1 : 0, row.role, name, text, row.at).changes);
+        n += Number(
+          add.run(
+            idOf(row.key),
+            row.on,
+            parent && idOf(parent),
+            row.role ? 1 : 0,
+            row.role,
+            name,
+            text,
+            row.at,
+          ).changes,
+        );
         note.run(source, row.key, idOf(row.key));
         pages.add(row.on);
       }
-      for (const id of closed) if (this.page(id)) this.db.prepare("INSERT OR IGNORE INTO comments_closed (document_id) VALUES (?)").run(id);
-      if (n) this.host.audit(p, "comment.import", "comments", `Imported ${n} comment${n === 1 ? "" : "s"}`);
+      for (const id of closed)
+        if (this.page(id))
+          this.db.prepare("INSERT OR IGNORE INTO comments_closed (document_id) VALUES (?)").run(id);
+      if (n)
+        this.host.audit(
+          p,
+          "comment.import",
+          "comments",
+          `Imported ${n} comment${n === 1 ? "" : "s"}`,
+        );
     });
-    if (pages.size || closed.length) this.host.changed([...new Set([...pages, ...closed])].map(tagOf));
+    if (pages.size || closed.length)
+      this.host.changed([...new Set([...pages, ...closed])].map(tagOf));
     return n;
   }
 
   countBy(p: Principal, memberId: string): number {
     this.host.require(p, "members:manage", "see a member's comments");
-    return (this.db.prepare("SELECT count(*) AS n FROM comments WHERE member_id = ? AND status != 'removed'").get(memberId) as { n: number }).n;
+    return (
+      this.db
+        .prepare("SELECT count(*) AS n FROM comments WHERE member_id = ? AND status != 'removed'")
+        .get(memberId) as { n: number }
+    ).n;
   }
 
   isClosed(documentId: string): boolean {
-    return this.db.prepare("SELECT 1 FROM comments_closed WHERE document_id = ?").get(documentId) !== undefined;
+    return (
+      this.db.prepare("SELECT 1 FROM comments_closed WHERE document_id = ?").get(documentId) !==
+      undefined
+    );
   }
 
   /** Stop new comments on one page, or take them again. Those already there stay. */
@@ -530,11 +698,26 @@ export class Comments {
     if (!page) throw new ContentFlurryError("CF-DOC001", { what: "document", id: documentId });
     this.people(p, "choose whether a page takes comments");
     if (!this.host.publishes(p, page))
-      throw new ContentFlurryError("CF-AUTH001", { principal: p.name, action: "choose whether this page takes comments", permission: `content:publish:${page.type}` });
+      throw new ContentFlurryError("CF-AUTH001", {
+        principal: p.name,
+        action: "choose whether this page takes comments",
+        permission: `content:publish:${page.type}`,
+      });
     if (this.isClosed(documentId) === closed) return;
     this.host.tx(() => {
-      this.db.prepare(closed ? "INSERT INTO comments_closed (document_id) VALUES (?)" : "DELETE FROM comments_closed WHERE document_id = ?").run(documentId);
-      this.host.audit(p, "comment.close", documentId, closed ? `Closed comments on this ${page.type}` : `Opened comments on this ${page.type}`);
+      this.db
+        .prepare(
+          closed
+            ? "INSERT INTO comments_closed (document_id) VALUES (?)"
+            : "DELETE FROM comments_closed WHERE document_id = ?",
+        )
+        .run(documentId);
+      this.host.audit(
+        p,
+        "comment.close",
+        documentId,
+        closed ? `Closed comments on this ${page.type}` : `Opened comments on this ${page.type}`,
+      );
     });
     this.host.changed([tagOf(documentId)]);
   }
@@ -542,7 +725,9 @@ export class Comments {
   /** Delete what was removed long ago. Returns how many went. */
   prune(): number {
     const cutoff = new Date(this.ms() - removedCommentDays * 86_400_000).toISOString();
-    const rows = this.db.prepare("SELECT * FROM comments WHERE status = 'removed' AND removed_at < ?").all(cutoff) as unknown as Row[];
+    const rows = this.db
+      .prepare("SELECT * FROM comments WHERE status = 'removed' AND removed_at < ?")
+      .all(cutoff) as unknown as Row[];
     if (rows.length) this.host.tx(() => this.drop(rows));
     return rows.length;
   }
@@ -555,14 +740,21 @@ export class Comments {
   }
 
   private people(p: Principal, action: string): void {
-    if (p.kind !== "user") throw new ContentFlurryError("CF-AUTH001", { principal: p.name, action, permission: "a person's account" });
+    if (p.kind !== "user")
+      throw new ContentFlurryError("CF-AUTH001", {
+        principal: p.name,
+        action,
+        permission: "a person's account",
+      });
   }
 
   private page(documentId: string): PageRow | null {
     return (
-      (this.db.prepare("SELECT id, type, created_by, agent_id, audience FROM documents WHERE id = ? AND deleted_at IS NULL").get(documentId) as unknown as
-        | PageRow
-        | undefined) ?? null
+      (this.db
+        .prepare(
+          "SELECT id, type, created_by, agent_id, audience FROM documents WHERE id = ? AND deleted_at IS NULL",
+        )
+        .get(documentId) as unknown as PageRow | undefined) ?? null
     );
   }
 
@@ -570,19 +762,33 @@ export class Comments {
   private openPage(documentId: string): { page: PageRow; path: string } {
     const page = this.page(documentId);
     const path = this.host.pathOf(documentId);
-    const live = this.db.prepare("SELECT published_version_id AS v FROM documents WHERE id = ?").get(documentId) as { v: string | null } | undefined;
-    if (!page || !path || !live?.v || !this.isOn(page.type) || this.isClosed(documentId) || !this.host.members().settings())
+    const live = this.db
+      .prepare("SELECT published_version_id AS v FROM documents WHERE id = ?")
+      .get(documentId) as { v: string | null } | undefined;
+    if (
+      !page ||
+      !path ||
+      !live?.v ||
+      !this.isOn(page.type) ||
+      this.isClosed(documentId) ||
+      !this.host.members().settings()
+    )
       throw stop("this page doesn't take comments any more");
     return { page, path };
   }
 
   private find(id: string): Row | null {
-    return (this.db.prepare("SELECT * FROM comments WHERE id = ?").get(id) as unknown as Row | undefined) ?? null;
+    return (
+      (this.db.prepare("SELECT * FROM comments WHERE id = ?").get(id) as unknown as
+        | Row
+        | undefined) ?? null
+    );
   }
 
   private answered(documentId: string, id: string): Row {
     const row = this.find(id);
-    if (!row || row.document_id !== documentId || row.status !== "shown") throw stop("the comment you're answering is gone. Write a new one instead");
+    if (!row || row.document_id !== documentId || row.status !== "shown")
+      throw stop("the comment you're answering is gone. Write a new one instead");
     return row;
   }
 
@@ -591,16 +797,30 @@ export class Comments {
     this.people(p, action);
     const row = this.find(id);
     const page = row && this.page(row.document_id);
-    if (!row || !page || !this.host.publishes(p, page)) throw new ContentFlurryError("CF-DOC001", { what: "comment", id });
+    if (!row || !page || !this.host.publishes(p, page))
+      throw new ContentFlurryError("CF-DOC001", { what: "comment", id });
     return row;
   }
 
-  private move(p: Principal, id: string, status: "shown" | "removed", action: string, summary: string): void {
+  private move(
+    p: Principal,
+    id: string,
+    status: "shown" | "removed",
+    action: string,
+    summary: string,
+  ): void {
     const row = this.mine(p, id, action);
     if (row.status === status) return;
     this.host.tx(() => {
-      this.db.prepare("UPDATE comments SET status = ?, removed_at = ? WHERE id = ?").run(status, status === "removed" ? this.host.now() : null, id);
-      this.host.audit(p, status === "removed" ? "comment.remove" : "comment.approve", row.document_id, summary);
+      this.db
+        .prepare("UPDATE comments SET status = ?, removed_at = ? WHERE id = ?")
+        .run(status, status === "removed" ? this.host.now() : null, id);
+      this.host.audit(
+        p,
+        status === "removed" ? "comment.remove" : "comment.approve",
+        row.document_id,
+        summary,
+      );
     });
     this.host.changed([tagOf(row.document_id)]);
   }
@@ -622,14 +842,20 @@ export class Comments {
     const counts = { waiting: 0, shown: 0, removed: 0 };
     const may = this.pagesFor(p);
     const rows = this.db
-      .prepare("SELECT document_id, status, count(*) AS n FROM comments WHERE (?1 IS NULL OR document_id = ?1) GROUP BY document_id, status")
+      .prepare(
+        "SELECT document_id, status, count(*) AS n FROM comments WHERE (?1 IS NULL OR document_id = ?1) GROUP BY document_id, status",
+      )
       .all(on ?? null) as { document_id: string; status: CommentStatus; n: number }[];
     for (const r of rows) if (may(r.document_id)) counts[r.status] += r.n;
     return counts;
   }
 
   private count(status: CommentStatus): number {
-    return (this.db.prepare("SELECT count(*) AS n FROM comments WHERE status = ?").get(status) as { n: number }).n;
+    return (
+      this.db.prepare("SELECT count(*) AS n FROM comments WHERE status = ?").get(status) as {
+        n: number;
+      }
+    ).n;
   }
 
   private forReview(p: Principal, row: Row): CommentForReview {
@@ -642,11 +868,20 @@ export class Comments {
       staff: row.staff === 1,
       role: roleOf(row),
       status: row.status,
-      on: { id: row.document_id, title: this.host.titleOf(row.document_id), path: this.host.pathOf(row.document_id) },
-      to: parent ? { name: this.nameOn(parent), text: parent.body, staff: parent.staff === 1 } : null,
+      on: {
+        id: row.document_id,
+        title: this.host.titleOf(row.document_id),
+        path: this.host.pathOf(row.document_id),
+      },
+      to: parent
+        ? { name: this.nameOn(parent), text: parent.body, staff: parent.staff === 1 }
+        : null,
       memberId: this.host.seesMembers(p) ? row.member_id : null,
       first:
-        row.member_id !== null && this.db.prepare("SELECT 1 FROM comments WHERE member_id = ? AND status = 'shown' LIMIT 1").get(row.member_id) === undefined,
+        row.member_id !== null &&
+        this.db
+          .prepare("SELECT 1 FROM comments WHERE member_id = ? AND status = 'shown' LIMIT 1")
+          .get(row.member_id) === undefined,
     };
   }
 
@@ -656,7 +891,15 @@ export class Comments {
   }
 
   private shown(r: Row): ShownComment {
-    return { id: r.id, name: this.nameOn(r), text: r.body, at: r.at, staff: r.staff === 1, role: roleOf(r), removed: false };
+    return {
+      id: r.id,
+      name: this.nameOn(r),
+      text: r.body,
+      at: r.at,
+      staff: r.staff === 1,
+      role: roleOf(r),
+      removed: false,
+    };
   }
 
   /** Delete comments for good. Answers to them stay; a page shows that what they answer is gone. */
@@ -668,8 +911,16 @@ export class Comments {
     const now = this.ms();
     const recent = (this.wrote.get(memberId) ?? []).filter((t) => now - t < 86_400_000);
     const within = (minutes: number) => recent.filter((t) => now - t < minutes * 60_000).length;
-    if (within(10) >= 5) throw new ContentFlurryError("CF-COM002", { reason: "you've written several comments in a short time", wait: "Wait ten minutes, then post it" });
-    if (recent.length >= 50) throw new ContentFlurryError("CF-COM002", { reason: "you've written 50 comments today", wait: "Post it tomorrow" });
+    if (within(10) >= 5)
+      throw new ContentFlurryError("CF-COM002", {
+        reason: "you've written several comments in a short time",
+        wait: "Wait ten minutes, then post it",
+      });
+    if (recent.length >= 50)
+      throw new ContentFlurryError("CF-COM002", {
+        reason: "you've written 50 comments today",
+        wait: "Post it tomorrow",
+      });
     if (this.wrote.size > 10_000) this.wrote.clear();
     this.wrote.set(memberId, [...recent, now]);
   }
@@ -680,4 +931,12 @@ export class Comments {
 }
 
 const roleOf = (r: Row): StaffRole | null => (r.staff ? (r.staff_role ?? "team") : null);
-const gone = (id: string, at: string): ShownComment => ({ id, name: "", text: "", at, staff: false, role: null, removed: true });
+const gone = (id: string, at: string): ShownComment => ({
+  id,
+  name: "",
+  text: "",
+  at,
+  staff: false,
+  role: null,
+  removed: true,
+});

@@ -21,7 +21,11 @@ export interface RoleRule {
 
 export type Condition =
   | { field: string; op: "empty" }
-  | { field: string; op: "is" | "more" | "less" | "before" | "after"; value: string | number | boolean }
+  | {
+      field: string;
+      op: "is" | "more" | "less" | "before" | "after";
+      value: string | number | boolean;
+    }
   | { field: string; op: "oneOf"; value: (string | number)[] }
   /** Both ends are included. */
   | { field: string; op: "between"; value: [string | number, string | number] };
@@ -38,10 +42,15 @@ export const conditionOps: Partial<Record<FieldDef["kind"], readonly Condition["
   datetime: ["before", "after", "between", "empty"],
 };
 
-const isEmpty = (v: unknown) => v === undefined || v === null || v === "" || (Array.isArray(v) && !v.length);
+const isEmpty = (v: unknown) =>
+  v === undefined || v === null || v === "" || (Array.isArray(v) && !v.length);
 
 /** Whether data meets every condition. Anything it doesn't understand is a no, never a yes. */
-export function meets(where: readonly Condition[], data: Record<string, unknown>, def: TypeDef | undefined): boolean {
+export function meets(
+  where: readonly Condition[],
+  data: Record<string, unknown>,
+  def: TypeDef | undefined,
+): boolean {
   return where.every((c) => {
     const field = def && Object.hasOwn(def.fields, c.field) ? def.fields[c.field] : undefined;
     if (!field || !conditionOps[field.kind]?.includes(c.op)) return false;
@@ -51,11 +60,14 @@ export function meets(where: readonly Condition[], data: Record<string, unknown>
     if (isEmpty(value)) return false;
     const values: unknown[] = Array.isArray(value) ? value : [value];
     if (c.op === "is") return values.includes(c.value);
-    if (c.op === "oneOf") return Array.isArray(c.value) && values.some((v) => (c.value as unknown[]).includes(v));
+    if (c.op === "oneOf")
+      return Array.isArray(c.value) && values.some((v) => (c.value as unknown[]).includes(v));
     // Dates are compared as moments, because the same one can be written in several time zones.
-    const amount = (v: unknown) => (field.kind === "datetime" ? Date.parse(String(v)) : typeof v === "number" ? v : Number.NaN);
+    const amount = (v: unknown) =>
+      field.kind === "datetime" ? Date.parse(String(v)) : typeof v === "number" ? v : Number.NaN;
     const at = amount(value);
-    if (c.op === "between") return Array.isArray(c.value) && at >= amount(c.value[0]) && at <= amount(c.value[1]);
+    if (c.op === "between")
+      return Array.isArray(c.value) && at >= amount(c.value[0]) && at <= amount(c.value[1]);
     const than = amount(c.value);
     return c.op === "more" || c.op === "after" ? at > than : at < than;
   });
@@ -74,7 +86,8 @@ export function ruleAllows(rule: RoleRule, verb: string): boolean {
 /** Why a condition's value doesn't fit its field, or null. */
 export function conditionProblem(c: Condition, field: FieldDef): string | null {
   if (c.op === "empty") return null;
-  const list: unknown[] = c.op === "oneOf" || c.op === "between" ? (Array.isArray(c.value) ? c.value : []) : [c.value];
+  const list: unknown[] =
+    c.op === "oneOf" || c.op === "between" ? (Array.isArray(c.value) ? c.value : []) : [c.value];
   if (!list.length || (c.op === "between" && list.length !== 2)) return "needs a value";
   const fits = (v: unknown) =>
     field.kind === "number"
@@ -83,19 +96,28 @@ export function conditionProblem(c: Condition, field: FieldDef): string | null {
         ? typeof v === "boolean"
         : field.kind === "datetime"
           ? typeof v === "string" && !Number.isNaN(Date.parse(v))
-          : typeof v === "string" && v !== "" && (field.kind !== "enum" || field.values.includes(v));
+          : typeof v === "string" &&
+            v !== "" &&
+            (field.kind !== "enum" || field.values.includes(v));
   return list.every(fits) ? null : "needs a value that fits the field";
 }
 
 const ruleKeys = ["delete", "edit", "publish", "reach", "read", "type", "where"];
 
 /** Why a rule can't be saved, or null. */
-export function ruleProblem(rule: RoleRule, types: Record<string, TypeDef>, allowed: readonly string[]): string | null {
+export function ruleProblem(
+  rule: RoleRule,
+  types: Record<string, TypeDef>,
+  allowed: readonly string[],
+): string | null {
   const def = allowed.includes(rule.type) ? types[rule.type] : undefined;
   if (!def) return `${rule.type} isn't a kind of content a role can hold`;
-  if (Object.keys(rule).some((k) => !ruleKeys.includes(k))) return "it has a part this version doesn't know";
-  if (!["all", "shared", "own"].includes(rule.reach)) return `${rule.reach} isn't a way to pick items`;
-  if (typeof rule.publish !== "boolean" || typeof rule.delete !== "boolean") return "publish and delete must be yes or no";
+  if (Object.keys(rule).some((k) => !ruleKeys.includes(k)))
+    return "it has a part this version doesn't know";
+  if (!["all", "shared", "own"].includes(rule.reach))
+    return `${rule.reach} isn't a way to pick items`;
+  if (typeof rule.publish !== "boolean" || typeof rule.delete !== "boolean")
+    return "publish and delete must be yes or no";
   for (const list of [rule.read, rule.edit]) {
     if (list === "all") continue;
     if (!Array.isArray(list)) return "its fields must be a list";

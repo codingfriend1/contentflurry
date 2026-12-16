@@ -1,0 +1,79 @@
+import { createHash, randomBytes } from "node:crypto";
+import type { FieldDef } from "@contentflurry/schema";
+import { builtInRoles, isBuiltInRole, type Principal, type Role } from "../permissions.ts";
+import type { Data, Origin } from "./types.ts";
+
+/** Publishes what someone with publish rights scheduled; it never decides what to publish itself. */
+export const scheduler: Principal = {
+  id: "system:scheduler",
+  kind: "system",
+  name: "Scheduled publishing",
+  grants: ["content:publish:*"],
+};
+
+/** How long something stays in the trash before it's deleted for good. */
+export const trashDays = 30;
+
+/** Owner, admin, editor and so on, then the site's own roles. */
+export const byStrength = (roles: readonly Role[]): Role[] => {
+  const rank = (r: Role) => (isBuiltInRole(r) ? builtInRoles.indexOf(r) : builtInRoles.length);
+  return [...roles].sort((a, b) => rank(a) - rank(b));
+};
+export const hashToken = (token: string) =>
+  createHash("sha256").update(`cf-session:${token}`).digest("hex");
+
+/** What an item `p` makes looks like. One an agent makes for someone is theirs. */
+export const originOf = (p: Principal): Origin => ({
+  created_by: p.for?.id ?? p.id,
+  agent_id: p.kind === "agent" ? p.id : null,
+});
+export const owns = (p: Principal, item: Origin): boolean =>
+  item.created_by === p.id || item.agent_id === p.id;
+
+/** The date a post shows and is sorted by. Filled in when it goes live, unless someone chose one. */
+export const dateField = "publishedAt";
+
+/** UUIDv7: time-sortable ids (docs/design/03-content-model.md#ids). */
+export function uuidv7(now = Date.now()): string {
+  const b = randomBytes(16);
+  b.writeUIntBE(now, 0, 6);
+  b[6] = ((b[6] as number) & 0x0f) | 0x70;
+  b[8] = ((b[8] as number) & 0x3f) | 0x80;
+  const h = b.toString("hex");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
+/**
+ * Whether two versions say the same thing, whatever order or form they were written in. Imports
+ * and agents leave unset fields out, while the edit page sends every field, so "not there", null
+ * and an unticked box are the same, and so are an empty rich text box and one empty paragraph.
+ */
+export function sameData(a: Data, b: Data, fields: Record<string, FieldDef>): boolean {
+  const canon = (v: unknown): unknown => {
+    if (Array.isArray(v)) return v.map(canon);
+    if (!v || typeof v !== "object") return v;
+    const entries = Object.entries(v)
+      .filter(
+        ([k, x]) =>
+          x !== undefined && x !== null && !(k === "content" && Array.isArray(x) && !x.length),
+      )
+      .sort(([x], [y]) => (x < y ? -1 : 1))
+      .map(([k, x]) => [k, canon(x)] as const);
+    return Object.fromEntries(entries);
+  };
+  const emptyText = new Set(['{"type":"doc"}', '{"content":[{"type":"paragraph"}],"type":"doc"}']);
+  const of = (data: Data) =>
+    JSON.stringify(
+      canon(
+        Object.fromEntries(
+          Object.entries(data).filter(([name, v]) => {
+            const kind = fields[name]?.kind;
+            if (kind === "boolean") return v !== false;
+            if (kind === "richText") return !emptyText.has(JSON.stringify(canon(v)));
+            return !(Array.isArray(v) && !v.length && (kind === "reference" || kind === "media"));
+          }),
+        ),
+      ),
+    );
+  return of(a) === of(b);
+}

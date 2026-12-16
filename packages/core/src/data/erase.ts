@@ -8,7 +8,9 @@ import type { DatabaseSync } from "./database.ts";
 
 /** The keys for outside tools someone made. */
 export function keysMadeBy(db: DatabaseSync, id: string): string[] {
-  const rows = db.prepare("SELECT principal_id FROM api_keys WHERE made_by = ?").all(id) as { principal_id: string }[];
+  const rows = db.prepare("SELECT principal_id FROM api_keys WHERE made_by = ?").all(id) as {
+    principal_id: string;
+  }[];
   return rows.map((r) => r.principal_id);
 }
 
@@ -24,11 +26,9 @@ export function endKeys(db: DatabaseSync, ids: readonly string[], now: string): 
 
 /** Remove everything that says who someone was, leaving `placeholder` where their name stood. */
 export function scrubPerson(db: DatabaseSync, id: string, placeholder: string, now: string): void {
-  db.prepare("UPDATE principals SET name = ?, public_name = NULL, grants = '[]', removed_at = COALESCE(removed_at, ?) WHERE id = ?").run(
-    placeholder,
-    now,
-    id,
-  );
+  db.prepare(
+    "UPDATE principals SET name = ?, public_name = NULL, grants = '[]', removed_at = COALESCE(removed_at, ?) WHERE id = ?",
+  ).run(placeholder, now, id);
   db.prepare("DELETE FROM sessions WHERE principal_id = ?").run(id);
   db.prepare("DELETE FROM passkeys WHERE principal_id = ?").run(id);
   endKeys(db, keysMadeBy(db, id), now);
@@ -39,13 +39,19 @@ export function scrubPerson(db: DatabaseSync, id: string, placeholder: string, n
   db.prepare("DELETE FROM role_holders WHERE holder = ?").run(id);
   db.prepare("DELETE FROM group_members WHERE principal_id = ?").run(id);
   // Used and expired invites hold the name they were made for and have no further purpose.
-  db.prepare("DELETE FROM invites WHERE principal_id = ? OR used_at IS NOT NULL OR expires_at < ?").run(id, now);
+  db.prepare(
+    "DELETE FROM invites WHERE principal_id = ? OR used_at IS NOT NULL OR expires_at < ?",
+  ).run(id, now);
 
   db.prepare("UPDATE audit_log SET ip = NULL WHERE principal_id = ? OR target = ?").run(id, id);
   const about = (action: string, summary: string) =>
-    db.prepare("UPDATE audit_log SET summary = ? WHERE action = ? AND target = ?").run(summary, action, id);
+    db
+      .prepare("UPDATE audit_log SET summary = ? WHERE action = ? AND target = ?")
+      .run(summary, action, id);
   const by = (action: string, summary: string) =>
-    db.prepare("UPDATE audit_log SET summary = ? WHERE action = ? AND principal_id = ?").run(summary, action, id);
+    db
+      .prepare("UPDATE audit_log SET summary = ? WHERE action = ? AND principal_id = ?")
+      .run(summary, action, id);
   about("person.join", `${placeholder} accepted an invite`);
   about("person.role", `Changed the role of ${placeholder}`);
   about("person.remove", `Removed ${placeholder}`);

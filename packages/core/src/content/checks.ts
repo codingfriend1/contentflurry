@@ -1,5 +1,6 @@
 import type { TypeDef } from "@contentflurry/schema";
-import type { Broker, Doc } from "../data/broker.ts";
+import type { Reading } from "../data/broker/reading.ts";
+import type { Doc } from "../data/broker/types.ts";
 import type { Principal } from "../data/permissions.ts";
 import { textOf } from "./search.ts";
 
@@ -44,7 +45,7 @@ const blank = (value: unknown) => !textOf(value).trim();
 
 /** Look through one document, as `p` sees it. `siteUrl` tells the site's own full addresses from others. */
 export function checkContent(
-  broker: Broker,
+  broker: Reading,
   p: Principal,
   doc: Pick<Doc, "type" | "data">,
   siteUrl?: string,
@@ -127,7 +128,7 @@ export function checkContent(
 export const summaryFields = (def: TypeDef): string[] =>
   ["searchDescription", "excerpt", "description"].filter((name) => def.fields[name]);
 
-function mediaOf(broker: Broker, p: Principal, id: string) {
+function mediaOf(broker: Reading, p: Principal, id: string) {
   try {
     return broker.media(p, id);
   } catch {
@@ -153,7 +154,7 @@ function ownPath(href: string, siteUrl: string | undefined): string | null {
 const always =
   /^\/(?:$|search$|(?:feed|sitemap)\.xml$|(?:robots|llms)\.txt$|(?:feed|rss)\/?$|(?:admin|account|media|api)(?:\/|$)|_)/;
 
-function whereTo(broker: Broker, p: Principal, path: string): "opens" | "draft" | "nowhere" {
+function whereTo(broker: Reading, p: Principal, path: string): "opens" | "draft" | "nowhere" {
   if (always.test(path)) return "opens";
   const bare = path.replace(/\/+$/, "");
   try {
@@ -172,7 +173,7 @@ function whereTo(broker: Broker, p: Principal, path: string): "opens" | "draft" 
 }
 
 /** Whether an address belongs to something `p` may see that isn't published. */
-function isDraft(broker: Broker, p: Principal, type: string, def: TypeDef, path: string): boolean {
+function isDraft(broker: Reading, p: Principal, type: string, def: TypeDef, path: string): boolean {
   const [before, after] = def.route?.split(":slug") ?? [];
   if (before === undefined || after === undefined || !path.startsWith(before)) return false;
   const slug = path.slice(before.length, path.length - after.length);

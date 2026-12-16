@@ -1,6 +1,13 @@
-import { createHash, createHmac, randomBytes, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
+import {
+  createHash,
+  createHmac,
+  randomBytes,
+  randomInt,
+  randomUUID,
+  timingSafeEqual,
+} from "node:crypto";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
-import type { NewPasskey, PasskeyInfo } from "./broker.ts";
+import type { NewPasskey, PasskeyInfo } from "./broker/types.ts";
 import type { Comments } from "./comments.ts";
 import type { DatabaseSync } from "./database.ts";
 import { isMailAddress, keepMailDays } from "./mail.ts";
@@ -101,7 +108,13 @@ export type MemberMailKind =
 export interface MemberMail {
   to: string;
   kind: MemberMailKind;
-  data: { code?: string; memberId?: string; newAddress?: string; readyAt?: string; byStaff?: boolean };
+  data: {
+    code?: string;
+    memberId?: string;
+    newAddress?: string;
+    readyAt?: string;
+    byStaff?: boolean;
+  };
 }
 
 /** A notice waiting to go out. */
@@ -112,7 +125,14 @@ export interface WaitingMemberMail extends MemberMail {
 
 export interface MemberExport {
   exportedAt: string;
-  account: { id: string; email: string; signInWithCodes: boolean; addedAt: string; joinedAt: string | null; bannedAt: string | null };
+  account: {
+    id: string;
+    email: string;
+    signInWithCodes: boolean;
+    addedAt: string;
+    joinedAt: string | null;
+    bannedAt: string | null;
+  };
   passkeys: { name: string; createdAt: string; lastUsedAt: string | null }[];
   signIns: { device: string; createdAt: string; lastSeenAt: string; expiresAt: string }[];
   helpRequest: { askedAt: string; readyAt: string } | null;
@@ -130,7 +150,13 @@ export interface MemberHost {
   require(p: Principal, permission: Permission, action: string): void;
   confirmed(p: Principal, action: string): void;
   audit(p: Principal, action: string, target: string, summary: string): void;
-  record(event: { action: string; summary: string; principalId?: string; target?: string; ip?: string }): void;
+  record(event: {
+    action: string;
+    summary: string;
+    principalId?: string;
+    target?: string;
+    ip?: string;
+  }): void;
   tellOwner(message: { subject: string; text: string; path: string }): void;
   mailIsOn(): boolean;
   /** What members wrote under pages. */
@@ -141,8 +167,10 @@ export interface MemberHost {
 
 const hash = (text: string) => createHash("sha256").update(text).digest("hex");
 /** Codes are short, so they're hashed with the browser's own secret, which the database doesn't hold. */
-const hashCode = (handle: string, code: string) => createHmac("sha256", handle).update(code).digest("hex");
-const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+const hashCode = (handle: string, code: string) =>
+  createHmac("sha256", handle).update(code).digest("hex");
+const same = (a: string, b: string) =>
+  a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 /** One address, one account: capital letters don't make a different mailbox. */
 export const cleanAddress = (text: string): string => text.trim().toLowerCase();
 /** How members are named in the activity log. Never by their address, which the log would outlive. */
@@ -175,7 +203,10 @@ const toMember = (r: MemberRow): Member => ({
   joinedAt: r.joined_at,
   bannedAt: r.banned_at,
   passkeys: r.passkeys,
-  help: r.asked_at && r.ready_at ? { askedAt: r.asked_at, readyAt: r.ready_at, byMember: r.by_member === 1 } : null,
+  help:
+    r.asked_at && r.ready_at
+      ? { askedAt: r.asked_at, readyAt: r.ready_at, byMember: r.by_member === 1 }
+      : null,
   lastSeenAt: r.last_seen_at,
 });
 
@@ -201,7 +232,8 @@ class Limits {
   }
 
   private tidy(now: number): void {
-    for (const [key, times] of this.seen) if (!times.some((t) => now - t < 86_400_000)) this.seen.delete(key);
+    for (const [key, times] of this.seen)
+      if (!times.some((t) => now - t < 86_400_000)) this.seen.delete(key);
   }
 }
 
@@ -221,10 +253,16 @@ export class Members {
 
   /** How members work on this site, or null while they're off. */
   settings(): MemberSettings | null {
-    const row = this.db.prepare("SELECT join_by, help_address, wait_days FROM member_settings WHERE id = 1").get() as
-      | { join_by: string; help_address: string; wait_days: number }
-      | undefined;
-    return row ? { join: row.join_by === "anyone" ? "anyone" : "added", helpAddress: row.help_address, waitDays: row.wait_days } : null;
+    const row = this.db
+      .prepare("SELECT join_by, help_address, wait_days FROM member_settings WHERE id = 1")
+      .get() as { join_by: string; help_address: string; wait_days: number } | undefined;
+    return row
+      ? {
+          join: row.join_by === "anyone" ? "anyone" : "added",
+          helpAddress: row.help_address,
+          waitDays: row.wait_days,
+        }
+      : null;
   }
 
   /** Turn members on, or change how they work. Codes and notices go by email, so email has to be on. */
@@ -232,13 +270,18 @@ export class Members {
     this.manage(p, "set up members", true);
     this.host.require(p, "principals:manage", "set up members");
     const helpAddress = input.helpAddress.trim();
-    if (!this.host.mailIsOn()) throw refused("email has to be set up first, because codes are sent by email");
-    if (helpAddress && !isMailAddress(helpAddress)) throw refused("the address for replies isn't an email address");
-    if (!(helpWaitChoices as readonly number[]).includes(input.waitDays)) throw refused("choose one of the waiting times listed");
+    if (!this.host.mailIsOn())
+      throw refused("email has to be set up first, because codes are sent by email");
+    if (helpAddress && !isMailAddress(helpAddress))
+      throw refused("the address for replies isn't an email address");
+    if (!(helpWaitChoices as readonly number[]).includes(input.waitDays))
+      throw refused("choose one of the waiting times listed");
     const before = this.settings();
     this.host.tx(() => {
       this.db
-        .prepare("INSERT OR REPLACE INTO member_settings (id, join_by, help_address, wait_days) VALUES (1, ?, ?, ?)")
+        .prepare(
+          "INSERT OR REPLACE INTO member_settings (id, join_by, help_address, wait_days) VALUES (1, ?, ?, ?)",
+        )
         .run(input.join, helpAddress, input.waitDays);
       this.host.audit(
         p,
@@ -255,7 +298,9 @@ export class Members {
     this.manage(p, "turn members off");
     this.host.require(p, "principals:manage", "turn members off");
     this.host.tx(() => {
-      this.db.exec("DELETE FROM member_settings; DELETE FROM member_sessions; DELETE FROM member_codes");
+      this.db.exec(
+        "DELETE FROM member_settings; DELETE FROM member_sessions; DELETE FROM member_codes",
+      );
       this.host.audit(p, "member.settings", "members", "Turned members off");
     });
     this.host.changed();
@@ -273,9 +318,13 @@ export class Members {
     const email = this.address(address);
     this.limitCodes(email, ip);
     const member = this.byEmail(email);
-    if (!member && !this.limits.take("new", 200, 60, this.ms())) throw new ContentFlurryError("CF-MEM003", { wait: "an hour" });
+    if (!member && !this.limits.take("new", 200, 60, this.ms()))
+      throw new ContentFlurryError("CF-MEM003", { wait: "an hour" });
     const { handle, code } = this.newCode("signin", email, null);
-    const mail = (kind: MemberMailKind, data: MemberMail["data"] = {}): { handle: string; mail: MemberMail } => ({ handle, mail: { to: email, kind, data } });
+    const mail = (
+      kind: MemberMailKind,
+      data: MemberMail["data"] = {},
+    ): { handle: string; mail: MemberMail } => ({ handle, mail: { to: email, kind, data } });
     // In the other cases nobody is told the code, so it can't sign anyone in.
     if (member?.bannedAt) return mail("banned");
     if (member && !member.codes) return mail("help", { memberId: member.id });
@@ -284,12 +333,18 @@ export class Members {
   }
 
   /** Check a code. A new address becomes a member here, once they've shown that it's theirs. */
-  signInWithCode(handle: string, code: string, device: string, ip: string): { session: string; member: Member; isNew: boolean } {
+  signInWithCode(
+    handle: string,
+    code: string,
+    device: string,
+    ip: string,
+  ): { session: string; member: Member; isNew: boolean } {
     const settings = this.mustBeOn();
     const row = this.useCode(handle, code, "signin", ip);
     let member = this.byEmail(row.email);
     // Their account may have changed since the code was sent.
-    if (member?.bannedAt || (member && !member.codes) || (!member && settings.join !== "anyone")) throw new ContentFlurryError("CF-MEM002", {});
+    if (member?.bannedAt || (member && !member.codes) || (!member && settings.join !== "anyone"))
+      throw new ContentFlurryError("CF-MEM002", {});
     const isNew = !member?.joinedAt;
     let session = "";
     this.host.tx(() => {
@@ -297,9 +352,14 @@ export class Members {
       if (!member) {
         // Random, because it's shared with their passkey provider and shouldn't say when they joined.
         const id = randomUUID();
-        this.db.prepare("INSERT INTO members (id, email, codes, added_at, joined_at) VALUES (?, ?, 1, ?, ?)").run(id, row.email, now, now);
+        this.db
+          .prepare(
+            "INSERT INTO members (id, email, codes, added_at, joined_at) VALUES (?, ?, 1, ?, ?)",
+          )
+          .run(id, row.email, now, now);
         member = this.byId(id);
-      } else if (isNew) this.db.prepare("UPDATE members SET joined_at = ? WHERE id = ?").run(now, member.id);
+      } else if (isNew)
+        this.db.prepare("UPDATE members SET joined_at = ? WHERE id = ?").run(now, member.id);
       session = this.startSession(member.id, device);
       if (isNew) this.did(member.id, "member.join", "A member joined");
     });
@@ -307,11 +367,24 @@ export class Members {
   }
 
   /** The stored key for a sign-in attempt, with only what checking its signature needs. */
-  passkeyForSignIn(id: string): { principalId: string; publicKey: string; counter: number; transports: string[] } | null {
-    const row = this.db.prepare("SELECT member_id, public_key, counter, transports FROM member_passkeys WHERE id = ?").get(id) as
+  passkeyForSignIn(
+    id: string,
+  ): { principalId: string; publicKey: string; counter: number; transports: string[] } | null {
+    const row = this.db
+      .prepare(
+        "SELECT member_id, public_key, counter, transports FROM member_passkeys WHERE id = ?",
+      )
+      .get(id) as
       | { member_id: string; public_key: string; counter: number; transports: string }
       | undefined;
-    return row ? { principalId: row.member_id, publicKey: row.public_key, counter: row.counter, transports: JSON.parse(row.transports) as string[] } : null;
+    return row
+      ? {
+          principalId: row.member_id,
+          publicKey: row.public_key,
+          counter: row.counter,
+          transports: JSON.parse(row.transports) as string[],
+        }
+      : null;
   }
 
   /**
@@ -326,7 +399,11 @@ export class Members {
     this.host.tx(() => {
       this.usedPasskey(id, counter);
       session = this.startSession(member.id, device);
-      this.endHelp(member, "helpCancelled", "A request for help ended, because they signed in with a passkey");
+      this.endHelp(
+        member,
+        "helpCancelled",
+        "A request for help ended, because they signed in with a passkey",
+      );
     });
     return session;
   }
@@ -335,15 +412,25 @@ export class Members {
   session(token: string): MemberSession | null {
     if (!token || !this.settings()) return null;
     const row = this.db
-      .prepare("SELECT id, member_id, created_at, last_seen_at, verified_at FROM member_sessions WHERE id = ? AND expires_at > ?")
+      .prepare(
+        "SELECT id, member_id, created_at, last_seen_at, verified_at FROM member_sessions WHERE id = ? AND expires_at > ?",
+      )
       .get(hash(token), this.host.now()) as
-      | { id: string; member_id: string; created_at: string; last_seen_at: string; verified_at: string }
+      | {
+          id: string;
+          member_id: string;
+          created_at: string;
+          last_seen_at: string;
+          verified_at: string;
+        }
       | undefined;
     if (!row) return null;
     const member = this.byId(row.member_id);
     if (member.bannedAt) return null;
     if (this.ms() - Date.parse(row.last_seen_at) > 5 * 60_000)
-      this.db.prepare("UPDATE member_sessions SET last_seen_at = ? WHERE id = ?").run(this.host.now(), row.id);
+      this.db
+        .prepare("UPDATE member_sessions SET last_seen_at = ? WHERE id = ?")
+        .run(this.host.now(), row.id);
     return {
       member,
       fresh: this.ms() - Date.parse(row.verified_at) < memberConfirmMinutes * 60_000,
@@ -358,15 +445,29 @@ export class Members {
   /** Sign out on every other device. */
   signOutOthers(token: string): void {
     const { member } = this.mine(token);
-    this.db.prepare("DELETE FROM member_sessions WHERE member_id = ? AND id != ?").run(member.id, hash(token));
+    this.db
+      .prepare("DELETE FROM member_sessions WHERE member_id = ? AND id != ?")
+      .run(member.id, hash(token));
   }
 
   devices(token: string): MemberDevice[] {
     const { member } = this.mine(token);
     const rows = this.db
-      .prepare("SELECT id, device, created_at, last_seen_at FROM member_sessions WHERE member_id = ? AND expires_at > ? ORDER BY last_seen_at DESC")
-      .all(member.id, this.host.now()) as { id: string; device: string; created_at: string; last_seen_at: string }[];
-    return rows.map((r) => ({ device: r.device, createdAt: r.created_at, lastSeenAt: r.last_seen_at, current: r.id === hash(token) }));
+      .prepare(
+        "SELECT id, device, created_at, last_seen_at FROM member_sessions WHERE member_id = ? AND expires_at > ? ORDER BY last_seen_at DESC",
+      )
+      .all(member.id, this.host.now()) as {
+      id: string;
+      device: string;
+      created_at: string;
+      last_seen_at: string;
+    }[];
+    return rows.map((r) => ({
+      device: r.device,
+      createdAt: r.created_at,
+      lastSeenAt: r.last_seen_at,
+      current: r.id === hash(token),
+    }));
   }
 
   // ---------- proving it's you again ----------
@@ -395,7 +496,11 @@ export class Members {
     this.host.tx(() => {
       this.usedPasskey(passkeyId, counter);
       next = this.refresh(token);
-      this.endHelp(member, "helpCancelled", "A request for help ended, because they used a passkey");
+      this.endHelp(
+        member,
+        "helpCancelled",
+        "A request for help ended, because they used a passkey",
+      );
     });
     return next;
   }
@@ -404,18 +509,41 @@ export class Members {
 
   passkeys(member: { id: string }): PasskeyInfo[] {
     const rows = this.db
-      .prepare("SELECT id, name, created_at, last_used_at FROM member_passkeys WHERE member_id = ? ORDER BY created_at")
-      .all(member.id) as { id: string; name: string; created_at: string; last_used_at: string | null }[];
-    return rows.map((r) => ({ id: r.id, name: r.name, createdAt: r.created_at, lastUsedAt: r.last_used_at }));
+      .prepare(
+        "SELECT id, name, created_at, last_used_at FROM member_passkeys WHERE member_id = ? ORDER BY created_at",
+      )
+      .all(member.id) as {
+      id: string;
+      name: string;
+      created_at: string;
+      last_used_at: string | null;
+    }[];
+    return rows.map((r) => ({
+      id: r.id,
+      name: r.name,
+      createdAt: r.created_at,
+      lastUsedAt: r.last_used_at,
+    }));
   }
 
   addPasskey(token: string, key: NewPasskey): void {
     const member = this.sure(token);
-    if (member.passkeys >= maxPasskeys) throw refused(`an account can have ${maxPasskeys} passkeys. Remove one you don't use first`);
+    if (member.passkeys >= maxPasskeys)
+      throw refused(`an account can have ${maxPasskeys} passkeys. Remove one you don't use first`);
     this.host.tx(() => {
       this.db
-        .prepare("INSERT INTO member_passkeys (id, member_id, public_key, counter, transports, name, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
-        .run(key.id, member.id, key.publicKey, key.counter, JSON.stringify(key.transports ?? []), nameOf(key.name), this.host.now());
+        .prepare(
+          "INSERT INTO member_passkeys (id, member_id, public_key, counter, transports, name, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        )
+        .run(
+          key.id,
+          member.id,
+          key.publicKey,
+          key.counter,
+          JSON.stringify(key.transports ?? []),
+          nameOf(key.name),
+          this.host.now(),
+        );
       this.tell(member.email, "passkeyAdded");
       this.did(member.id, "member.passkey.add", "A member added a passkey");
     });
@@ -423,14 +551,19 @@ export class Members {
 
   renamePasskey(token: string, id: string, name: string): void {
     const { member } = this.mine(token);
-    this.db.prepare("UPDATE member_passkeys SET name = ? WHERE id = ? AND member_id = ?").run(nameOf(name), id, member.id);
+    this.db
+      .prepare("UPDATE member_passkeys SET name = ? WHERE id = ? AND member_id = ?")
+      .run(nameOf(name), id, member.id);
   }
 
   removePasskey(token: string, id: string): void {
     const member = this.sure(token);
-    if (this.ownerOf(id).id !== member.id) throw new ContentFlurryError("CF-DOC001", { what: "passkey", id });
+    if (this.ownerOf(id).id !== member.id)
+      throw new ContentFlurryError("CF-DOC001", { what: "passkey", id });
     if (!member.codes && member.passkeys <= 1)
-      throw refused("this is your only passkey, and codes are turned off, so you couldn't sign in again. Add another passkey first, or turn codes back on");
+      throw refused(
+        "this is your only passkey, and codes are turned off, so you couldn't sign in again. Add another passkey first, or turn codes back on",
+      );
     this.host.tx(() => {
       this.db.prepare("DELETE FROM member_passkeys WHERE id = ?").run(id);
       this.tell(member.email, "passkeyRemoved");
@@ -453,24 +586,36 @@ export class Members {
   }
 
   /** A code to the new address, to show that it's theirs. Nothing changes until it's typed in. */
-  askToChangeAddress(token: string, address: string, ip: string): { handle: string; mail: MemberMail } {
+  askToChangeAddress(
+    token: string,
+    address: string,
+    ip: string,
+  ): { handle: string; mail: MemberMail } {
     const member = this.sure(token);
     const email = this.address(address);
     if (email === member.email) throw refused("that's already your address");
     this.limitCodes(email, ip);
     const { handle, code } = this.newCode("address", email, member.id);
     // Whoever has that account is told, rather than whoever is asking.
-    return { handle, mail: this.byEmail(email) ? { to: email, kind: "addressTaken", data: {} } : { to: email, kind: "newAddress", data: { code } } };
+    return {
+      handle,
+      mail: this.byEmail(email)
+        ? { to: email, kind: "addressTaken", data: {} }
+        : { to: email, kind: "newAddress", data: { code } },
+    };
   }
 
   changeAddress(token: string, handle: string, code: string, ip: string): string {
     const member = this.sure(token);
     const row = this.useCode(handle, code, "address", ip);
-    if (row.member_id !== member.id || this.byEmail(row.email)) throw new ContentFlurryError("CF-MEM002", {});
+    if (row.member_id !== member.id || this.byEmail(row.email))
+      throw new ContentFlurryError("CF-MEM002", {});
     this.host.tx(() => {
       this.db.prepare("UPDATE members SET email = ? WHERE id = ?").run(row.email, member.id);
       this.db.prepare("DELETE FROM member_codes WHERE email = ?").run(member.email);
-      this.db.prepare("DELETE FROM member_sessions WHERE member_id = ? AND id != ?").run(member.id, hash(token));
+      this.db
+        .prepare("DELETE FROM member_sessions WHERE member_id = ? AND id != ?")
+        .run(member.id, hash(token));
       // The old address hears about it, in case this wasn't them.
       this.tell(member.email, "addressChanged", { newAddress: row.email });
       this.did(member.id, "member.address", "A member changed their email address");
@@ -499,19 +644,27 @@ export class Members {
     this.mustBeOn();
     const member = this.find(id);
     if (!member || member.bannedAt || member.codes) throw new ContentFlurryError("CF-MEM005", {});
-    if (!member.help) this.openHelp(member, true, () => this.did(member.id, "member.help", "A member asked for help with a lost passkey"));
+    if (!member.help)
+      this.openHelp(member, true, () =>
+        this.did(member.id, "member.help", "A member asked for help with a lost passkey"),
+      );
     return this.byId(id).help;
   }
 
   /** The member says it wasn't them. */
   cancelHelp(token: string): void {
     const { member } = this.mine(token);
-    this.host.tx(() => this.endHelp(member, "helpCancelled", "A member cancelled a request for help"));
+    this.host.tx(() =>
+      this.endHelp(member, "helpCancelled", "A member cancelled a request for help"),
+    );
   }
 
   // ---------- managing members ----------
 
-  list(p: Principal, options: { q?: string; show?: "all" | "help" | "banned"; limit?: number; skip?: number } = {}): { members: Member[]; total: number } {
+  list(
+    p: Principal,
+    options: { q?: string; show?: "all" | "help" | "banned"; limit?: number; skip?: number } = {},
+  ): { members: Member[]; total: number } {
     this.manage(p, "see members");
     const where = ["1 = 1"];
     const params: string[] = [];
@@ -524,21 +677,38 @@ export class Members {
     if (options.show === "banned") where.push("m.banned_at IS NOT NULL");
     const limit = Math.min(Math.max(options.limit ?? 50, 1), 500);
     const rows = this.db
-      .prepare(`${select} WHERE ${where.join(" AND ")} ORDER BY h.asked_at IS NULL, m.added_at DESC, m.id LIMIT ? OFFSET ?`)
+      .prepare(
+        `${select} WHERE ${where.join(" AND ")} ORDER BY h.asked_at IS NULL, m.added_at DESC, m.id LIMIT ? OFFSET ?`,
+      )
       .all(...params, limit, Math.max(options.skip ?? 0, 0)) as unknown as MemberRow[];
     const { n } = this.db
-      .prepare(`SELECT count(*) AS n FROM members m LEFT JOIN member_help h ON h.member_id = m.id WHERE ${where.join(" AND ")}`)
+      .prepare(
+        `SELECT count(*) AS n FROM members m LEFT JOIN member_help h ON h.member_id = m.id WHERE ${where.join(" AND ")}`,
+      )
       .get(...params) as { n: number };
     return { members: rows.map(toMember), total: n };
   }
 
-  member(p: Principal, id: string): Member & { keys: PasskeyInfo[]; devices: Omit<MemberDevice, "current">[] } {
+  member(
+    p: Principal,
+    id: string,
+  ): Member & { keys: PasskeyInfo[]; devices: Omit<MemberDevice, "current">[] } {
     this.manage(p, "see members");
     const member = this.byId(id);
     const devices = this.db
-      .prepare("SELECT device, created_at, last_seen_at FROM member_sessions WHERE member_id = ? AND expires_at > ? ORDER BY last_seen_at DESC")
+      .prepare(
+        "SELECT device, created_at, last_seen_at FROM member_sessions WHERE member_id = ? AND expires_at > ? ORDER BY last_seen_at DESC",
+      )
       .all(id, this.host.now()) as { device: string; created_at: string; last_seen_at: string }[];
-    return { ...member, keys: this.passkeys(member), devices: devices.map((d) => ({ device: d.device, createdAt: d.created_at, lastSeenAt: d.last_seen_at })) };
+    return {
+      ...member,
+      keys: this.passkeys(member),
+      devices: devices.map((d) => ({
+        device: d.device,
+        createdAt: d.created_at,
+        lastSeenAt: d.last_seen_at,
+      })),
+    };
   }
 
   /** How many wait for an answer, for the menu. Zero for anyone who can't see members. */
@@ -554,7 +724,9 @@ export class Members {
     if (this.byEmail(email)) throw refused("there's already a member with that address");
     const id = randomUUID();
     this.host.tx(() => {
-      this.db.prepare("INSERT INTO members (id, email, codes, added_at) VALUES (?, ?, 1, ?)").run(id, email, this.host.now());
+      this.db
+        .prepare("INSERT INTO members (id, email, codes, added_at) VALUES (?, ?, 1, ?)")
+        .run(id, email, this.host.now());
       this.tell(email, "added");
       this.host.audit(p, "member.add", memberPrefix + id, "Added a member");
     });
@@ -565,9 +737,20 @@ export class Members {
   startHelp(p: Principal, id: string): void {
     this.manage(p, "start helping a member back in", true);
     const member = this.byId(id);
-    if (member.codes) throw refused("codes already work for this member, so they can sign in with their email address");
+    if (member.codes)
+      throw refused(
+        "codes already work for this member, so they can sign in with their email address",
+      );
     if (member.bannedAt) throw refused("this member is banned. Lift the ban first");
-    if (!member.help) this.openHelp(member, false, () => this.host.audit(p, "member.help", memberPrefix + id, "Started helping a member who lost their passkey"));
+    if (!member.help)
+      this.openHelp(member, false, () =>
+        this.host.audit(
+          p,
+          "member.help",
+          memberPrefix + id,
+          "Started helping a member who lost their passkey",
+        ),
+      );
   }
 
   /**
@@ -578,14 +761,22 @@ export class Members {
     this.manage(p, "let a member sign in with codes again", true);
     const member = this.byId(id);
     if (!member.help) throw new ContentFlurryError("CF-MEM005", {});
-    if (member.help.readyAt > this.host.now()) throw refused("the waiting time isn't over yet. It gives the member time to stop a request that isn't theirs");
+    if (member.help.readyAt > this.host.now())
+      throw refused(
+        "the waiting time isn't over yet. It gives the member time to stop a request that isn't theirs",
+      );
     if (member.bannedAt) throw refused("this member is banned. Lift the ban first");
     this.host.tx(() => {
       this.db.prepare("UPDATE members SET codes = 1 WHERE id = ?").run(id);
       this.db.prepare("DELETE FROM member_help WHERE member_id = ?").run(id);
       this.db.prepare("DELETE FROM member_sessions WHERE member_id = ?").run(id);
       this.tell(member.email, "helpAccepted");
-      this.host.audit(p, "member.help.accept", memberPrefix + id, "Let a member sign in with codes again");
+      this.host.audit(
+        p,
+        "member.help.accept",
+        memberPrefix + id,
+        "Let a member sign in with codes again",
+      );
     });
   }
 
@@ -596,7 +787,12 @@ export class Members {
     this.host.tx(() => {
       this.db.prepare("DELETE FROM member_help WHERE member_id = ?").run(id);
       this.tell(member.email, "helpRefused");
-      this.host.audit(p, "member.help.refuse", memberPrefix + id, "Refused a member's request for help");
+      this.host.audit(
+        p,
+        "member.help.refuse",
+        memberPrefix + id,
+        "Refused a member's request for help",
+      );
     });
   }
 
@@ -605,10 +801,17 @@ export class Members {
     this.manage(p, "remove a member's passkeys", true);
     const member = this.byId(id);
     this.host.tx(() => {
-      this.db.prepare("DELETE FROM member_passkeys WHERE member_id = ?1 AND (?2 IS NULL OR id = ?2)").run(id, passkeyId ?? null);
+      this.db
+        .prepare("DELETE FROM member_passkeys WHERE member_id = ?1 AND (?2 IS NULL OR id = ?2)")
+        .run(id, passkeyId ?? null);
       this.db.prepare("DELETE FROM member_sessions WHERE member_id = ?").run(id);
       this.tell(member.email, "passkeysRemovedByStaff");
-      this.host.audit(p, "member.passkey.remove", memberPrefix + id, `Removed ${passkeyId ? "a member's passkey" : "all of a member's passkeys"}`);
+      this.host.audit(
+        p,
+        "member.passkey.remove",
+        memberPrefix + id,
+        `Removed ${passkeyId ? "a member's passkey" : "all of a member's passkeys"}`,
+      );
     });
   }
 
@@ -627,13 +830,20 @@ export class Members {
     const member = this.byId(id);
     if (Boolean(member.bannedAt) === banned) return;
     this.host.tx(() => {
-      this.db.prepare("UPDATE members SET banned_at = ? WHERE id = ?").run(banned ? this.host.now() : null, id);
+      this.db
+        .prepare("UPDATE members SET banned_at = ? WHERE id = ?")
+        .run(banned ? this.host.now() : null, id);
       this.db.prepare("DELETE FROM member_sessions WHERE member_id = ?").run(id);
       this.db.prepare("DELETE FROM member_codes WHERE email = ?").run(member.email);
       this.db.prepare("DELETE FROM member_help WHERE member_id = ?").run(id);
       if (banned) this.host.comments().banned(id);
       this.tell(member.email, banned ? "bannedNow" : "unbanned");
-      this.host.audit(p, banned ? "member.ban" : "member.unban", memberPrefix + id, banned ? "Banned a member" : "Lifted a member's ban");
+      this.host.audit(
+        p,
+        banned ? "member.ban" : "member.unban",
+        memberPrefix + id,
+        banned ? "Banned a member" : "Lifted a member's ban",
+      );
     });
   }
 
@@ -660,13 +870,29 @@ export class Members {
   takeMail(limit = 10): WaitingMemberMail[] {
     const now = this.host.now();
     const rows = this.db
-      .prepare("SELECT id, email, kind, data, attempts FROM member_mail WHERE next_at <= ? ORDER BY rowid LIMIT ?")
-      .all(now, limit) as { id: string; email: string; kind: MemberMailKind; data: string; attempts: number }[];
+      .prepare(
+        "SELECT id, email, kind, data, attempts FROM member_mail WHERE next_at <= ? ORDER BY rowid LIMIT ?",
+      )
+      .all(now, limit) as {
+      id: string;
+      email: string;
+      kind: MemberMailKind;
+      data: string;
+      attempts: number;
+    }[];
     return rows.map((r) => {
       // Two minutes, ten, fifty, then every four hours until it's too old.
       const wait = Math.min(2 * 5 ** r.attempts, 240);
-      this.db.prepare("UPDATE member_mail SET attempts = attempts + 1, next_at = ? WHERE id = ?").run(this.at(wait * 60_000), r.id);
-      return { id: r.id, to: r.email, kind: r.kind, data: JSON.parse(r.data) as MemberMail["data"], attempts: r.attempts };
+      this.db
+        .prepare("UPDATE member_mail SET attempts = attempts + 1, next_at = ? WHERE id = ?")
+        .run(this.at(wait * 60_000), r.id);
+      return {
+        id: r.id,
+        to: r.email,
+        kind: r.kind,
+        data: JSON.parse(r.data) as MemberMail["data"],
+        attempts: r.attempts,
+      };
     });
   }
 
@@ -682,7 +908,10 @@ export class Members {
       gone("DELETE FROM member_codes WHERE expires_at <= ?", now) +
       gone("DELETE FROM member_sessions WHERE expires_at <= ?", now) +
       gone("DELETE FROM member_mail WHERE at < ?", this.at(-keepMailDays * 86_400_000)) +
-      gone("DELETE FROM members WHERE joined_at IS NULL AND banned_at IS NULL AND added_at < ?", this.at(-unjoinedDays * 86_400_000))
+      gone(
+        "DELETE FROM members WHERE joined_at IS NULL AND banned_at IS NULL AND added_at < ?",
+        this.at(-unjoinedDays * 86_400_000),
+      )
     );
   }
 
@@ -691,7 +920,12 @@ export class Members {
   /** People only: no tool, plugin or Claude can see or change who the members are. */
   private manage(p: Principal, action: string, confirm = false): void {
     this.host.require(p, "members:manage", action);
-    if (p.kind !== "user") throw new ContentFlurryError("CF-AUTH001", { principal: p.name, action, permission: "a person's account" });
+    if (p.kind !== "user")
+      throw new ContentFlurryError("CF-AUTH001", {
+        principal: p.name,
+        action,
+        permission: "a person's account",
+      });
     if (confirm) this.host.confirmed(p, action);
   }
 
@@ -703,7 +937,8 @@ export class Members {
 
   private address(text: string): string {
     const email = cleanAddress(text);
-    if (!isMailAddress(email)) throw refused("that doesn't look like an email address. It should be like name@example.com");
+    if (!isMailAddress(email))
+      throw refused("that doesn't look like an email address. It should be like name@example.com");
     return email;
   }
 
@@ -712,39 +947,69 @@ export class Members {
     const now = this.ms();
     // Only its hash, so what people typed isn't kept even in memory.
     const key = `to:${hash(email)}`;
-    if (this.limits.full(`${key}:minute`, 1, 1, now)) throw new ContentFlurryError("CF-MEM003", { wait: "a minute" });
-    if (this.limits.full(key, 5, 60, now)) throw new ContentFlurryError("CF-MEM003", { wait: "an hour" });
-    if (this.limits.full(`${key}:day`, 15, 1440, now)) throw new ContentFlurryError("CF-MEM003", { wait: "a day" });
+    if (this.limits.full(`${key}:minute`, 1, 1, now))
+      throw new ContentFlurryError("CF-MEM003", { wait: "a minute" });
+    if (this.limits.full(key, 5, 60, now))
+      throw new ContentFlurryError("CF-MEM003", { wait: "an hour" });
+    if (this.limits.full(`${key}:day`, 15, 1440, now))
+      throw new ContentFlurryError("CF-MEM003", { wait: "a day" });
     // Without a visitor's address, everyone would share one limit, so there's none.
-    if (ip !== "local" && !this.limits.take(`from:${ip}`, 30, 60, now)) throw new ContentFlurryError("CF-MEM003", { wait: "an hour" });
+    if (ip !== "local" && !this.limits.take(`from:${ip}`, 30, 60, now))
+      throw new ContentFlurryError("CF-MEM003", { wait: "an hour" });
     this.limits.take(`${key}:minute`, 1, 1, now);
     this.limits.take(key, 5, 60, now);
     this.limits.take(`${key}:day`, 15, 1440, now);
   }
 
-  private newCode(purpose: Purpose, email: string, memberId: string | null): { handle: string; code: string } {
+  private newCode(
+    purpose: Purpose,
+    email: string,
+    memberId: string | null,
+  ): { handle: string; code: string } {
     const handle = randomBytes(32).toString("base64url");
     const code = String(randomInt(10 ** codeLength)).padStart(codeLength, "0");
     // A new code replaces the one before, so only the latest email works.
     this.db.prepare("DELETE FROM member_codes WHERE email = ? AND purpose = ?").run(email, purpose);
     this.db
-      .prepare("INSERT INTO member_codes (id, purpose, email, member_id, code, tries, expires_at) VALUES (?, ?, ?, ?, ?, 0, ?)")
-      .run(hash(handle), purpose, email, memberId, hashCode(handle, code), this.at(codeMinutes * 60_000));
+      .prepare(
+        "INSERT INTO member_codes (id, purpose, email, member_id, code, tries, expires_at) VALUES (?, ?, ?, ?, ?, 0, ?)",
+      )
+      .run(
+        hash(handle),
+        purpose,
+        email,
+        memberId,
+        hashCode(handle, code),
+        this.at(codeMinutes * 60_000),
+      );
     return { handle, code };
   }
 
   /** Check a code and use it up. Wrong ones count, and the last one allowed ends it. */
-  private useCode(handle: string, typed: string, purpose: Purpose, ip: string): { email: string; member_id: string | null } {
+  private useCode(
+    handle: string,
+    typed: string,
+    purpose: Purpose,
+    ip: string,
+  ): { email: string; member_id: string | null } {
     const code = typed.replace(/\D/g, "");
     const id = hash(handle);
     const row = this.db
-      .prepare("SELECT email, member_id, code, tries FROM member_codes WHERE id = ? AND purpose = ? AND expires_at > ?")
-      .get(id, purpose, this.host.now()) as { email: string; member_id: string | null; code: string; tries: number } | undefined;
+      .prepare(
+        "SELECT email, member_id, code, tries FROM member_codes WHERE id = ? AND purpose = ? AND expires_at > ?",
+      )
+      .get(id, purpose, this.host.now()) as
+      | { email: string; member_id: string | null; code: string; tries: number }
+      | undefined;
     if (!row) throw new ContentFlurryError("CF-MEM002", {});
     if (!same(row.code, hashCode(handle, code))) {
       if (row.tries + 1 >= codeTries) {
         this.db.prepare("DELETE FROM member_codes WHERE id = ?").run(id);
-        this.host.record({ action: "member.codes.wrong", summary: "Too many wrong sign-in codes in a row", ip });
+        this.host.record({
+          action: "member.codes.wrong",
+          summary: "Too many wrong sign-in codes in a row",
+          ip,
+        });
         throw new ContentFlurryError("CF-MEM002", {});
       }
       this.db.prepare("UPDATE member_codes SET tries = tries + 1 WHERE id = ?").run(id);
@@ -758,14 +1023,26 @@ export class Members {
     const token = randomBytes(32).toString("base64url");
     const now = this.host.now();
     this.db
-      .prepare("INSERT INTO member_sessions (id, member_id, device, created_at, last_seen_at, verified_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
-      .run(hash(token), memberId, device.slice(0, 200), now, now, now, this.at(memberSessionDays * 86_400_000));
+      .prepare(
+        "INSERT INTO member_sessions (id, member_id, device, created_at, last_seen_at, verified_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      )
+      .run(
+        hash(token),
+        memberId,
+        device.slice(0, 200),
+        now,
+        now,
+        now,
+        this.at(memberSessionDays * 86_400_000),
+      );
     return token;
   }
 
   private refresh(token: string): string {
     const next = randomBytes(32).toString("base64url");
-    this.db.prepare("UPDATE member_sessions SET id = ?, verified_at = ? WHERE id = ?").run(hash(next), this.host.now(), hash(token));
+    this.db
+      .prepare("UPDATE member_sessions SET id = ?, verified_at = ? WHERE id = ?")
+      .run(hash(next), this.host.now(), hash(token));
     return next;
   }
 
@@ -786,7 +1063,11 @@ export class Members {
     const days = this.settings()?.waitDays ?? 3;
     const readyAt = this.at(days * 86_400_000);
     this.host.tx(() => {
-      this.db.prepare("INSERT INTO member_help (member_id, asked_at, ready_at, by_member) VALUES (?, ?, ?, ?)").run(member.id, this.host.now(), readyAt, byMember ? 1 : 0);
+      this.db
+        .prepare(
+          "INSERT INTO member_help (member_id, asked_at, ready_at, by_member) VALUES (?, ?, ?, ?)",
+        )
+        .run(member.id, this.host.now(), readyAt, byMember ? 1 : 0);
       this.tell(member.email, "helpAsked", { readyAt, byStaff: !byMember });
       log();
       if (byMember)
@@ -810,14 +1091,41 @@ export class Members {
     const key = memberPrefix + member.id;
     return {
       exportedAt: this.host.now(),
-      account: { id: member.id, email: member.email, signInWithCodes: member.codes, addedAt: member.addedAt, joinedAt: member.joinedAt, bannedAt: member.bannedAt },
-      passkeys: this.passkeys(member).map(({ name, createdAt, lastUsedAt }) => ({ name, createdAt, lastUsedAt })),
-      signIns: all<{ device: string; created_at: string; last_seen_at: string; expires_at: string }>(
+      account: {
+        id: member.id,
+        email: member.email,
+        signInWithCodes: member.codes,
+        addedAt: member.addedAt,
+        joinedAt: member.joinedAt,
+        bannedAt: member.bannedAt,
+      },
+      passkeys: this.passkeys(member).map(({ name, createdAt, lastUsedAt }) => ({
+        name,
+        createdAt,
+        lastUsedAt,
+      })),
+      signIns: all<{
+        device: string;
+        created_at: string;
+        last_seen_at: string;
+        expires_at: string;
+      }>(
         "SELECT device, created_at, last_seen_at, expires_at FROM member_sessions WHERE member_id = ? ORDER BY created_at",
-      ).map((s) => ({ device: s.device, createdAt: s.created_at, lastSeenAt: s.last_seen_at, expiresAt: s.expires_at })),
-      helpRequest: member.help ? { askedAt: member.help.askedAt, readyAt: member.help.readyAt } : null,
+      ).map((s) => ({
+        device: s.device,
+        createdAt: s.created_at,
+        lastSeenAt: s.last_seen_at,
+        expiresAt: s.expires_at,
+      })),
+      helpRequest: member.help
+        ? { askedAt: member.help.askedAt, readyAt: member.help.readyAt }
+        : null,
       comments: this.host.comments().exported(member.id),
-      activity: this.db.prepare("SELECT at, summary FROM audit_log WHERE principal_id = ?1 OR target = ?1 ORDER BY at").all(key) as { at: string; summary: string }[],
+      activity: this.db
+        .prepare(
+          "SELECT at, summary FROM audit_log WHERE principal_id = ?1 OR target = ?1 ORDER BY at",
+        )
+        .all(key) as { at: string; summary: string }[],
     };
   }
 
@@ -826,32 +1134,48 @@ export class Members {
     const { email } = this.byId(id);
     this.db.prepare("DELETE FROM member_codes WHERE email = ?1 OR member_id = ?2").run(email, id);
     this.db.prepare("DELETE FROM member_mail WHERE email = ?").run(email);
-    for (const table of ["member_passkeys", "member_sessions", "member_help"]) this.db.prepare(`DELETE FROM ${table} WHERE member_id = ?`).run(id);
+    for (const table of ["member_passkeys", "member_sessions", "member_help"])
+      this.db.prepare(`DELETE FROM ${table} WHERE member_id = ?`).run(id);
     this.host.comments().forget(id);
     this.db.prepare("DELETE FROM members WHERE id = ?").run(id);
   }
 
   private tell(email: string, kind: MemberMailKind, data: MemberMail["data"] = {}): void {
     const now = this.host.now();
-    this.db.prepare("INSERT INTO member_mail (id, email, kind, data, at, attempts, next_at) VALUES (?, ?, ?, ?, ?, 0, ?)").run(randomUUID(), email, kind, JSON.stringify(data), now, now);
+    this.db
+      .prepare(
+        "INSERT INTO member_mail (id, email, kind, data, at, attempts, next_at) VALUES (?, ?, ?, ?, ?, 0, ?)",
+      )
+      .run(randomUUID(), email, kind, JSON.stringify(data), now, now);
   }
 
   private did(id: string, action: string, summary: string): void {
-    this.host.record({ action, summary, principalId: memberPrefix + id, target: memberPrefix + id });
+    this.host.record({
+      action,
+      summary,
+      principalId: memberPrefix + id,
+      target: memberPrefix + id,
+    });
   }
 
   private usedPasskey(id: string, counter: number): void {
-    this.db.prepare("UPDATE member_passkeys SET counter = ?, last_used_at = ? WHERE id = ?").run(counter, this.host.now(), id);
+    this.db
+      .prepare("UPDATE member_passkeys SET counter = ?, last_used_at = ? WHERE id = ?")
+      .run(counter, this.host.now(), id);
   }
 
   private ownerOf(passkeyId: string): Member {
-    const row = this.db.prepare("SELECT member_id FROM member_passkeys WHERE id = ?").get(passkeyId) as { member_id: string } | undefined;
+    const row = this.db
+      .prepare("SELECT member_id FROM member_passkeys WHERE id = ?")
+      .get(passkeyId) as { member_id: string } | undefined;
     if (!row) throw new ContentFlurryError("CF-MEM002", {});
     return this.byId(row.member_id);
   }
 
   private find(id: string): Member | null {
-    const row = this.db.prepare(`${select} WHERE m.id = ?`).get(id) as unknown as MemberRow | undefined;
+    const row = this.db.prepare(`${select} WHERE m.id = ?`).get(id) as unknown as
+      | MemberRow
+      | undefined;
     return row ? toMember(row) : null;
   }
 
@@ -862,7 +1186,9 @@ export class Members {
   }
 
   private byEmail(email: string): Member | null {
-    const row = this.db.prepare(`${select} WHERE m.email = ?`).get(email) as unknown as MemberRow | undefined;
+    const row = this.db.prepare(`${select} WHERE m.email = ?`).get(email) as unknown as
+      | MemberRow
+      | undefined;
     return row ? toMember(row) : null;
   }
 

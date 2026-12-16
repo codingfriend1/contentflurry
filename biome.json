@@ -6,7 +6,7 @@
       "**/*.tsx",
       "**/*.json",
       "!**/node_modules",
-      "!**/data",
+      "!**/data/*.db*",
       "!**/dist",
       "!build"
     ]

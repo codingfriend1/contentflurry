@@ -7,7 +7,14 @@ export type BuiltInRole = "owner" | "admin" | "editor" | "author" | "contributor
 /** A built-in role, or one the owner made (`custom:<id>`) from the permissions below. */
 export type Role = BuiltInRole | `custom:${string}`;
 
-export const builtInRoles: readonly BuiltInRole[] = ["owner", "admin", "editor", "author", "contributor", "viewer"];
+export const builtInRoles: readonly BuiltInRole[] = [
+  "owner",
+  "admin",
+  "editor",
+  "author",
+  "contributor",
+  "viewer",
+];
 export const isBuiltInRole = (role: string): role is BuiltInRole =>
   (builtInRoles as readonly string[]).includes(role);
 
@@ -50,7 +57,12 @@ export interface Principal {
  * the owner and admins, so a custom role can never grant its way to more power.
  */
 export function isCustomRolePermission(perm: Permission, types: readonly string[]): boolean {
-  if (["media:read", "media:write", "redirects:write", "content:rawHtml", "members:manage"].includes(perm)) return true;
+  if (
+    ["media:read", "media:write", "redirects:write", "content:rawHtml", "members:manage"].includes(
+      perm,
+    )
+  )
+    return true;
   const [area, verb, target, ...rest] = perm.split(":");
   if (area !== "content" || rest.length || !verb || !target) return false;
   if (!["read", "readDrafts", "write", "publish", "delete"].includes(verb)) return false;
@@ -84,7 +96,12 @@ export const rolePermissions: Record<Role, readonly Permission[]> = {
     "media:read",
     "media:write",
   ],
-  contributor: ["content:read:*", "content:readDrafts:shared", "content:write:shared", "media:read"],
+  contributor: [
+    "content:read:*",
+    "content:readDrafts:shared",
+    "content:write:shared",
+    "media:read",
+  ],
   viewer: ["content:read:*", "content:readDrafts:*", "media:read"],
 };
 
@@ -105,7 +122,12 @@ export const agentDefaults: readonly Permission[] = [
 ];
 
 /** The defaults that can be switched off one by one. */
-export const agentSwitches: readonly Permission[] = ["media:write", "theme:propose", "plugin:propose", "admin:open"];
+export const agentSwitches: readonly Permission[] = [
+  "media:write",
+  "theme:propose",
+  "plugin:propose",
+  "admin:open",
+];
 
 /** The ones no role holds, so the roles an agent is limited to say nothing about them. */
 export const ownSwitches: readonly Permission[] = agentSwitches.filter((s) => s !== "media:write");
@@ -125,7 +147,9 @@ export function permissionsOf(p: Principal): Permission[] {
       ? [...agentDefaults]
       : [
           // Roles only ever add, so holding several means holding everything any of them allows.
-          ...(p.roles ?? (p.role ? [p.role] : [])).flatMap((r) => (isBuiltInRole(r) ? rolePermissions[r] : [])),
+          ...(p.roles ?? (p.role ? [p.role] : [])).flatMap((r) =>
+            isBuiltInRole(r) ? rolePermissions[r] : [],
+          ),
           ...(p.rolePermissions ?? []),
         ];
   const all = [...base, ...(p.grants ?? [])];
@@ -177,12 +201,20 @@ export function decide(
   isShared = false,
   namedOnly = false,
 ): Decision {
-  if (principal.kind === "agent" && (principal.paused || principal.switchedOff?.includes(wanted) || agentForbidden.test(wanted))) return { allowed: false, reach: "none" };
+  if (
+    principal.kind === "agent" &&
+    (principal.paused || principal.switchedOff?.includes(wanted) || agentForbidden.test(wanted))
+  )
+    return { allowed: false, reach: "none" };
   const { action, on } = readRule(wanted);
   const reaches = new Set(
     permissionsOf(principal)
       .map(readRule)
-      .filter((r) => r.action === "*" || (r.action === action && (r.on === on || (r.on === "*" && !namedOnly))))
+      .filter(
+        (r) =>
+          r.action === "*" ||
+          (r.action === action && (r.on === on || (r.on === "*" && !namedOnly))),
+      )
       .map((r) => r.reach),
   );
   if (reaches.has("all")) return { allowed: true, reach: "all" };
@@ -192,6 +224,11 @@ export function decide(
 }
 
 /** The same as `decide`, as a yes or no. */
-export function can(principal: Principal, wanted: Permission, isOwner = false, isShared = false): boolean {
+export function can(
+  principal: Principal,
+  wanted: Permission,
+  isOwner = false,
+  isShared = false,
+): boolean {
   return decide(principal, wanted, isOwner, isShared).allowed;
 }

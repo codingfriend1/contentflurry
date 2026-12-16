@@ -7,7 +7,9 @@ import { migrations } from "./migrations.ts";
 export function openDatabase(file: string): DatabaseSync {
   const db = new DatabaseSync(file);
   db.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON;");
-  const current = Number((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version);
+  const current = Number(
+    (db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version,
+  );
   if (current > migrations.length) {
     db.close();
     throw new ContentFlurryError("CF-UPD001", {});
