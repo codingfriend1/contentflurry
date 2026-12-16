@@ -2,7 +2,7 @@
 title: Plugins
 section: Use your site
 order: 17
-summary: Add a contact form or newsletter signup, update them, and see what people sent.
+summary: Add a contact form, a newsletter signup or books, update them, and see what people sent.
 ---
 A plugin adds something to your site, such as a form. It can only do what you allow, and it runs in a sandbox with no access to your files or passwords. It can only contact the outside services you approve.
 
@@ -13,6 +13,7 @@ Open **Plugins**. Under **Add a plugin** are the ones that come with ContentFlur
 | Plugin | What it does |
 |---|---|
 | Related posts | Shows a few posts about the same things under each post. See [below](#show-related-posts) |
+| Books | Books made of chapters, with a contents list and links from one chapter to the next. See [below](#write-a-book) |
 | Contact form | Adds a form to your contact page. You get each message without showing your own address |
 | Newsletter signup | Adds a form at the bottom of every page and keeps the list of addresses. You send the newsletter yourself, with the email service you like |
 | MailerLite | Adds people who sign up to your list in MailerLite, a service that sends newsletters. See [below](#send-sign-ups-to-mailerlite) |
@@ -61,6 +62,22 @@ The Related posts plugin picks posts that share a tag or category with the one s
 Nothing in common means nothing to show, so give your posts tags or categories. In the Editorial theme, which already lists more from the same category, that list comes back when the plugin finds nothing.
 
 Under **Settings** you can change the heading, how many posts show, and whether they have pictures and summaries. A page only members can open is never listed.
+
+## Write a book
+
+Add the **Books** plugin, and **Books** and **Book chapters** appear under **Content**. You write them in the same editor as posts, with drafts, previews, versions and scheduling.
+
+1. Under **Content → Books**, write the book: its title, who wrote it, a summary, a cover and an introduction. Publish it.
+2. Under **Content → Book chapters**, write each chapter. Choose its book, and give it a number for its place. To put one between 2 and 3, use 2.5.
+3. To show all your books on one page, open that page, press **+ Block** and choose **Book**.
+
+The book's page lists its chapters. Each chapter says which book it's in and links to the one before and after. Only published chapters are listed and counted, so you can put a book out one chapter at a time.
+
+Books live at `/books/…` and chapters at `/chapters/…`. Change that under **Settings → Addresses**. Old links keep working.
+
+Home asks who else can work on your books, and whether Claude can. Until you choose, only you and admins can.
+
+If you remove the plugin, your books and chapters stay, with their pages. Only the contents list and the links between chapters go, and come back with the plugin.
 
 ## Send sign-ups to MailerLite
 

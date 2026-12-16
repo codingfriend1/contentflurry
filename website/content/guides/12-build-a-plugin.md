@@ -67,7 +67,7 @@ A plugin's name is its own: it decides whose data and events are whose. If two p
 
 ## The parts
 
-- **`types`**: content the plugin owns. Names start with the plugin's name. They show up in the admin, and they're private: only people who manage the site can read them, and Claude or another plugin can't unless you grant that type by name.
+- **`types`**: content the plugin owns, named after it: `guestbook_entry`, or just `guestbook`. They show up in the admin, and they're private: only people who manage the site can read them, and Claude or another plugin can't unless you grant that type by name. For content that visitors read, [give them pages](#bring-a-kind-of-content).
 - **`settings`**: what the owner can change in the admin, such as a heading. See [below](#let-the-owner-change-things).
 - **`fragments`**: pieces of page, by the place in the theme each starts in, like `footer`. The owner can move or hide them. See [below](#choose-where-it-starts). Build them with `el(...)`; the site turns them into safe HTML. The handler gets the page's address as `path`, so it can show on some pages only, and `page` with the `id` and `type` of the post or page it is. See [below](#show-something-from-the-site).
 - **`routes`**: form handlers, served at `POST /_p/<plugin>/<route>`. The site checks that the form came from itself and limits how often it's sent.
@@ -114,6 +114,35 @@ export default definePlugin({
 - **Looks** are the theme's job. Give your piece a class, such as `cf-newest`, and say in your plugin's description how to style it.
 
 The [Related posts](https://github.com/codingfriend1/contentflurry/tree/main/plugins/related-posts) plugin is a complete example.
+
+## Bring a kind of content
+
+Give a type a `route`, and it's content like posts are, under **Content** in the admin. Each item gets a page, and it's in search, the sitemap and the web API once it's published.
+
+```ts
+types: {
+  recipe: type.collection({
+    route: "/recipes/:slug",
+    title: "title",
+    fields: {
+      title: f.text({ required: true }),
+      slug: f.slug({ from: "title", unique: true, required: true }),
+      excerpt: f.text({ multiline: true, label: "Summary" }),
+      cover: f.media({ accept: ["image/*"] }),
+      minutes: f.int({ min: 1, label: "Minutes it takes" }),
+      body: f.richText(),
+    },
+  }),
+},
+```
+
+- **The owner is told** before adding the plugin that it brings content with pages for everyone. They then choose who can work with it.
+- **The theme draws the page**, with its layout for that type if it has one, and its ordinary page if not. The built-in themes show the title, the text and the pieces plugins put at `article.start` and `article.end`. So add what's special, such as the minutes, as a piece. Look at `page.type` first: your piece is asked about every page.
+- **Use `excerpt` and `cover`** for a summary and a picture. Search results and link previews pick those up.
+- **Decide before anyone uses it.** A type that stored things in private stays private, even if a later version gives it a `route`, since what's there may be about people. Use a new type instead. Taking a `route` away takes the pages down.
+- **What people wrote outlives the plugin.** When it's removed, its content and pages stay.
+
+The [Books](https://github.com/codingfriend1/contentflurry/tree/main/plugins/book) plugin is a complete example, with two types that belong together.
 
 ## Choose where it starts
 
@@ -431,6 +460,7 @@ The plugins that [come with ContentFlurry](/guides/plugins) each show one way to
 | To build | Look at |
 |---|---|
 | A piece of a page that shows your content | [Related posts](https://github.com/codingfriend1/contentflurry/tree/main/plugins/related-posts) |
+| A kind of content with its own pages | [Books](https://github.com/codingfriend1/contentflurry/tree/main/plugins/book) |
 | A form, and a list of what people send | [Contact form](https://github.com/codingfriend1/contentflurry/tree/main/plugins/contact) |
 | The same, that tells other plugins about it | [Newsletter signup](https://github.com/codingfriend1/contentflurry/tree/main/plugins/newsletter) |
 | Something that hears from another plugin and contacts a service | [MailerLite](https://github.com/codingfriend1/contentflurry/tree/main/plugins/mailerlite) |

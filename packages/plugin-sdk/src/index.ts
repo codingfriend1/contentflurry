@@ -35,7 +35,10 @@ export interface PluginContext<S = Record<string, SettingValue>> {
   /** What the owner chose in the plugin's settings, or your defaults. */
   settings: Readonly<S>;
   query(type: string, options?: QueryOptions): PluginDoc[];
-  /** Null when there's no such item, or none your plugin may see. */
+  /**
+   * Null when there's no such item. It throws for a kind your plugin has no permission to read, so on
+   * a page look at `page.type` first.
+   */
   get(id: string): PluginDoc | null;
   bySlug(type: string, slug: string): PluginDoc | null;
   /** Create a draft; returns it. Your plugin's own types need no permission. */
@@ -181,7 +184,11 @@ export interface PluginManifest<S extends Settings = Settings> {
   description: string;
   /** What the plugin may do, e.g. `content:read:post` or `email:send`. Own types need none. */
   permissions?: string[];
-  /** Content types the plugin owns. Names must start with the plugin's name, e.g. `newsletter_subscriber`. */
+  /**
+   * Content types the plugin owns, named after it: `book` and `book_chapter` for a plugin called `book`.
+   * With a `route`, such as `/books/:slug`, each item has a page that anyone can read, and people and
+   * agents work with it like any content. Without one it's private, for what visitors send.
+   */
   types?: Record<string, TypeDef>;
   /** What the owner can change in the admin, made with `setting`. Handlers read it as `ctx.settings`. */
   settings?: S;
@@ -377,6 +384,28 @@ export const f = {
     int: true,
     ...o,
   }),
+  number: (o: Omit<Extract<FieldDef, { kind: "number" }>, "kind"> = {}): FieldDef => ({
+    kind: "number",
+    ...o,
+  }),
+  /** Formatted text, written in the visual editor. */
+  richText: (o: Common = {}): FieldDef => ({ kind: "richText", ...o }),
+  /** The last part of the address. A type with a `route` needs one that's `unique` and `required`. */
+  slug: (o: Omit<Extract<FieldDef, { kind: "slug" }>, "kind"> = {}): FieldDef => ({
+    kind: "slug",
+    indexed: true,
+    ...o,
+  }),
+  /** An image of the site. */
+  media: (o: Omit<Extract<FieldDef, { kind: "media" }>, "kind"> = {}): FieldDef => ({
+    kind: "media",
+    ...o,
+  }),
+  /** Another item, by its type. */
+  reference: (
+    to: string,
+    o: Omit<Extract<FieldDef, { kind: "reference" }>, "kind" | "to"> = {},
+  ): FieldDef => ({ kind: "reference", to, ...o }),
   enum: (values: readonly string[], o: Common = {}): FieldDef => ({ kind: "enum", values, ...o }),
   json: (o: Common = {}): FieldDef => ({ kind: "json", ...o }),
 };

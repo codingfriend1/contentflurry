@@ -32,6 +32,8 @@ export default {
 
 Restart the site and **Event** appears under **Content**, with a form built from its fields. Claude can read and draft events too.
 
+A plugin can bring types too. For books, add the [Books](/guides/plugins#write-a-book) plugin.
+
 ## Collections and singletons
 
 - `type.collection` is for many items (events, recipes). Give it a `route` so each item gets its own address, or leave it out for items that only appear inside other pages.

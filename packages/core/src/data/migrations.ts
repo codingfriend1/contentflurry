@@ -635,4 +635,6 @@ export const migrations: readonly string[] = [
   ALTER TABLE principals ADD COLUMN public_name TEXT;
   ALTER TABLE comments ADD COLUMN staff_role TEXT;
   `,
+  // Types of plugins that have had pages from the start, so one that stored things in private can't get them (D-140).
+  "CREATE TABLE open_plugin_types (type TEXT PRIMARY KEY);",
 ];

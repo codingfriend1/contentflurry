@@ -57,6 +57,10 @@ function sentWords(what: string): string {
 const list = new Intl.ListFormat("en", { type: "conjunction" });
 const including = (data: readonly string[]) => (data.length ? `, with ${list.format(data)}` : "");
 
+/** The types with pages of their own. The rest is private. */
+const openTypes = (types: Record<string, { route?: string | undefined }>) =>
+  Object.keys(types).filter((t) => types[t]?.route);
+
 export function asksOf(info: {
   before: Record<string, string>;
   on: Record<string, string>;
@@ -64,10 +68,11 @@ export function asksOf(info: {
   schedules: Record<string, PluginSchedule>;
   services: Record<string, { host?: string | undefined; why: string }>;
   permissions: readonly Permission[];
-  types: Record<string, unknown>;
+  types: Record<string, { route?: string | undefined }>;
   routes: Record<string, unknown>;
 }): Permission[] {
   return [
+    ...openTypes(info.types).map((type) => `pages:${type}`),
     // First, since it reads what's about to be published.
     ...Object.keys(info.before).map((name) => `check:${name}`),
     ...Object.keys(info.on).map(eventAsk),
@@ -80,7 +85,8 @@ export function asksOf(info: {
 }
 
 /** Whether something approved is one of those, and so gives no right to read or change anything. */
-export const isAsk = (p: Permission): boolean => /^(event|schedule|send|check|service):/.test(p);
+export const isAsk = (p: Permission): boolean =>
+  /^(event|schedule|send|check|service|pages):/.test(p);
 
 /** Another plugin's event, such as `shop:order-paid`. The site's own have a dot in their first part. */
 const pluginEvent = /^(?!media:)[a-z][a-z0-9-]{0,39}:[a-z][a-z0-9-]{0,39}$/;
@@ -144,6 +150,8 @@ export function describePermission(
         return `Move ${things(target)} to the trash`;
     }
   }
+  if (area === "pages")
+    return `Add ${String(action).replaceAll("_", " ")}s to your content, each with a page that anyone can read once it's published`;
   if (area === "check")
     return `Check ${target === "*" ? "everything with its own page" : things(target)} before publishing, and warn you when something's wrong. It can't stop you`;
   if (area === "schedule") return `Run by itself every ${action}`;

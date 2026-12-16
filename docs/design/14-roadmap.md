@@ -165,7 +165,7 @@ In this order, so the tests catch anything the cleanup breaks.
 
 ## Later: a real site, moved over in full
 
-Port the whole theme of an established WordPress site, as the test of whether ContentFlurry can replace WordPress for a real one. Comments are done (D-137). It still needs books and the site's other content types. The theme belongs to that site, so it stays on its owner's computer: nothing of it goes into this repository, and whatever every site would need goes into core.
+Port the whole theme of an established WordPress site, as the test of whether ContentFlurry can replace WordPress for a real one. Comments are done (D-137). Books are a plugin (D-140). It still needs the site's other content types. The theme belongs to that site, so it stays on its owner's computer: nothing of it goes into this repository, and whatever every site would need goes into core.
 
 **Accept when:** the owner compares the two side by side and would switch.
 
