@@ -1,7 +1,22 @@
 {
   "name": "@contentflurry/cli",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "releases": [
+    {
+      "version": "0.5.0",
+      "security": true,
+      "changes": [
+        "Security fixes: firm limits on what a site takes in, and tighter rules for what pages may run. Please update.",
+        "Comments for members, with approval. They're off until you turn them on.",
+        "A new image library with folders, a chosen focus point, and replacing or deleting an image everywhere it's used.",
+        "Plugins you add and update from the admin, from a built-in set or from npm, and places to put what they show.",
+        "Themes from npm, a redesigned Editorial theme and a refreshed Starter.",
+        "Callouts, banners, buttons and rows of features in the text of a page.",
+        "Checks before you publish, rules of your own, and a list of what's worth fixing.",
+        "Cloudflare support, an llms.txt page for AI tools, and a feed for each category.",
+        "Posts published without a date get the date they went live."
+      ]
+    },
     {
       "version": "0.4.1",
       "changes": [
