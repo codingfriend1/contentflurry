@@ -1,6 +1,6 @@
 import type { Sentence } from "../access/role.ts";
 import { codeTable, passkeyTable, sessionTable } from "../accounts/tables.ts";
-import type { OwnRule } from "../content/own-rules.ts";
+import { type Rule, ruleLevels } from "../checks/rules.ts";
 import { forADay, queue } from "../query/queue.ts";
 import {
   choice,
@@ -307,24 +307,16 @@ const savedViews = table({
   },
 });
 
-/** What has to be right before something is published (D-112). */
-const publishRules = table({
-  about: "nothing",
-  restore: "replace",
-  columns: { type: text().key(), rule: text().key() },
-});
-
-/** Rules the owner puts together (D-114). */
-const ownRules = table({
+/** What has to be right before something is published (D-155). */
+const rules = table({
   about: "nothing",
   restore: "replace",
   columns: {
     id: text().key(),
-    rule: json<OwnRule>(),
-    isOn: yesNo(),
+    rule: json<Rule>(),
+    level: choice("waiting", ...ruleLevels),
     /** Who suggested it: "agent", or "plugin:<name>:<rule>" (D-115). */
     origin: text().optional(),
-    waiting: yesNo().default(false),
   },
 });
 
@@ -755,8 +747,7 @@ export const tables = {
   fittedTypes,
   imports,
   savedViews,
-  publishRules,
-  ownRules,
+  rules,
   media,
   themeVersions,
   pluginVersions,

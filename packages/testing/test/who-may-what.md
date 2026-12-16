@@ -167,10 +167,10 @@ Made by `who-may-what.test.ts`, which opens every page and sends every form as e
 | POST /admin/roles/type/:type | yes | yes | no | no | no | no | no | sign in |
 | GET /admin/rules | yes | yes | no | no | no | no | no | sign in |
 | POST /admin/rules | yes | yes | no | no | no | no | no | sign in |
-| GET /admin/rules/own | yes | yes | no | no | no | no | no | sign in |
-| POST /admin/rules/own | yes | yes | no | no | no | no | no | sign in |
-| POST /admin/rules/own/:id/:to{on\|off\|deleted} | yes | yes | no | no | no | no | no | sign in |
-| POST /admin/rules/own/preview | nothing | nothing | no | no | no | no | no | sign in |
+| GET /admin/rules/one | yes | yes | no | no | no | no | no | sign in |
+| POST /admin/rules/one | yes | yes | no | no | no | no | no | sign in |
+| POST /admin/rules/one/preview | nothing | nothing | no | no | no | no | no | sign in |
+| POST /admin/rules/remove | yes | yes | no | no | no | no | no | sign in |
 | POST /admin/save/:type | yes | yes | yes | yes | no | no | no | sign in |
 | POST /admin/schedule/:id | yes | yes | yes | no | no | no | no | sign in |
 | POST /admin/sign-in/code | not there | not there | not there | not there | not there | not there | not there | not there |

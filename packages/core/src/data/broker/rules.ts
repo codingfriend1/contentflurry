@@ -1,19 +1,16 @@
 import type { Principal } from "../../access/principal.ts";
+import { checksFor, type readyChecks, readyFixes } from "../../checks/ready.ts";
 import {
   cleanRule,
   type NameOf,
-  type OwnRule,
-  ownRuleFixes,
-  ownRuleProblem,
+  type Rule,
+  type RuleLevel,
+  ruleFixes,
+  ruleProblem,
   ruleSentence,
   type SavedRule,
-} from "../../content/own-rules.ts";
-import {
-  type PublishRule,
-  rulesFor,
-  type UnmetRule,
-  unmetRules,
-} from "../../content/publish-rules.ts";
+  type Unmet,
+} from "../../checks/rules.ts";
 import { textOf } from "../../content/search.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { oneLine } from "../mail.ts";
@@ -22,77 +19,69 @@ import { scheduler, uuidv7 } from "./helpers.ts";
 import { Search } from "./search.ts";
 import type { Data, DocRow } from "./types.ts";
 
-/** What a site asks for before something goes live: its own rules, and warnings from plugins (D-112, D-113). */
-export abstract class Rules extends Search {
-  /** The rules that are on, by type. Anyone who writes may know them; they're shown beside a draft. */
-  publishRules(): Record<string, PublishRule[]> {
-    const rows = this.db.publishRules.all();
-    const on: Record<string, PublishRule[]> = {};
-    for (const [type, def] of Object.entries(this.types)) {
-      // In the order they're shown. A rule about a field that's gone counts for nothing.
-      const rules = rulesFor(def).filter((rule) =>
-        rows.some((r) => r.type === type && r.rule === rule),
-      );
-      if (rules.length) on[type] = rules;
-    }
-    return on;
-  }
+/** The rule a site starts with for each ready-made check, off until someone sets it. */
+const readyRule = (type: string, check: (typeof readyChecks)[number]) => ({
+  id: `ready:${type}:${check}`,
+  rule: { type, when: [], must: [{ check }] } satisfies Rule,
+});
 
+/** What has to be right before something goes live, and warnings from plugins (D-155, D-113). */
+export abstract class Rules extends Search {
   /** Whether this person may choose the rules. Only people can, never an agent, a key or a plugin. */
-  maySetPublishRules(p: Principal): boolean {
+  maySetRules(p: Principal): boolean {
     return p.kind === "user" && this.holds(p, "manage", "settings");
   }
 
-  /** Choose the rules for the types named. They count from the next time something is published. */
-  setPublishRules(p: Principal, wanted: Record<string, readonly string[]>): void {
+  private allowRules(p: Principal): void {
     this.allow(p, {
       can: "manage",
       on: "settings",
       to: "choose what has to be right before publishing",
       person: true,
     });
-    const before = this.publishRules();
-    this.change(() => {
-      for (const [type, rules] of Object.entries(wanted)) {
-        const next = rulesFor(this.typeDef(type)).filter((rule) => rules.includes(rule));
-        const now = before[type] ?? [];
-        const added = next.filter((rule) => !now.includes(rule));
-        const dropped = now.filter((rule) => !next.includes(rule));
-        if (!added.length && !dropped.length) continue;
-        this.db.publishRules.find({ type }).remove();
-        for (const rule of next) this.db.publishRules.add({ type, rule });
-        const said = [
-          added.length ? `now has to have: ${added.join(", ")}` : "",
-          dropped.length ? `no longer has to have: ${dropped.join(", ")}` : "",
-        ];
-        this.audit(
-          p,
-          "publish-rules.set",
-          `type:${type}`,
-          `Before publishing, every ${type} ${said.filter(Boolean).join("; ")}`,
-        );
-      }
-    });
   }
 
-  /** What this draft still needs before it can be published. */
-  unmetRules(p: Principal, id: string): UnmetRule[] {
+  /** The rules that count for a kind of content, in words. Anyone who writes may know them. */
+  rulesInWords(type: string): string[] {
+    const words = { types: this.types, nameOf: this.liveName };
+    return this.rulesOn(type).map(
+      (r) => `${ruleSentence(r, words)}${r.level === "warn" ? " (Only a warning.)" : ""}`,
+    );
+  }
+
+  private rulesOn(type: string): (Rule & { level: Unmet["level"] })[] {
+    return this.savedRules().flatMap((r) =>
+      r.type === type && (r.level === "warn" || r.level === "stop") && !r.broken
+        ? [{ ...r, level: r.level }]
+        : [],
+    );
+  }
+
+  /** What this draft still needs before it can be published, and what's only a warning. */
+  unmetRules(p: Principal, id: string): Unmet[] {
     const row = this.row(id);
     this.allow(p, { can: "see", on: row.type, to: `see drafts of this ${row.type}`, item: row });
     return row.draftVersionId ? this.unmetIn(row.type, this.versionData(row.draftVersionId)) : [];
   }
 
-  protected unmetIn(type: string, data: Data): UnmetRule[] {
-    const own = this.savedRules()
-      .filter((r) => r.type === type && r.on && !r.broken)
-      .flatMap((r) =>
-        ownRuleFixes(r, data, { types: this.types, nameOf: this.liveName, live: this.liveData }),
-      )
-      .map((fix) => ({ rule: "own" as const, fix }));
-    return [
-      ...unmetRules(this, { type, data }, this.publishRules()[type] ?? [], this.siteUrl),
-      ...own,
-    ];
+  protected unmetIn(type: string, data: Data): Unmet[] {
+    // Looking through a whole page takes a while, so it's done once, and only when a rule needs it.
+    let found: ReturnType<typeof readyFixes> | undefined;
+    const world = {
+      types: this.types,
+      nameOf: this.liveName,
+      live: this.liveData,
+      found: () => (found ??= readyFixes(this, { type, data }, this.siteUrl)),
+    };
+    const all = this.rulesOn(type).flatMap((r) =>
+      ruleFixes(r, data, world).map((fix): Unmet => ({ ...fix, level: r.level })),
+    );
+    // Two rules can ask for the same thing. It's said once, and the strict one counts.
+    const said = new Map<string, Unmet>();
+    for (const u of all) if (u.level === "stop" || !said.has(u.fix)) said.set(u.fix, u);
+    return [...said.values()].sort(
+      (a, b) => Number(b.level === "stop") - Number(a.level === "stop"),
+    );
   }
 
   /**
@@ -118,121 +107,133 @@ export abstract class Rules extends Search {
     return row && (JSON.parse(row.data) as Data);
   };
 
-  private ruleIdeas: () => { plugin: string; name: string; rule: OwnRule }[] = () => [];
+  private ruleIdeas: () => { plugin: string; name: string; rule: Rule }[] = () => [];
 
   /** The plugin host says which rules the plugins that are on would like. */
-  setRuleIdeas(ideas: () => { plugin: string; name: string; rule: OwnRule }[]): void {
+  setRuleIdeas(ideas: () => { plugin: string; name: string; rule: Rule }[]): void {
     this.ruleIdeas = ideas;
   }
 
-  private savedRules(): (SavedRule & { origin: string | null })[] {
-    const rows = this.db.ownRules.all();
-    return rows.map((row) => {
-      const rule = row.rule;
-      return {
-        ...rule,
-        id: row.id,
-        on: row.isOn,
-        waiting: row.waiting,
-        origin: row.origin,
-        from: row.origin?.startsWith("plugin:") ? (row.origin.split(":")[1] ?? null) : row.origin,
-        // A rule about something that's gone could never be met, so it counts for nothing and says so.
-        broken: ownRuleProblem(rule, this.types, this.roleTypes()),
-      };
-    });
+  private savedRules(): SavedRule[] {
+    return this.db.rules.all().map((row) => ({
+      ...row.rule,
+      id: row.id,
+      level: row.level,
+      ready: row.id.startsWith("ready:"),
+      from: row.origin?.startsWith("plugin:") ? (row.origin.split(":")[1] ?? null) : row.origin,
+      // A rule about something that's gone could never be met, so it counts for nothing and says so.
+      broken: ruleProblem(row.rule, this.types, this.roleTypes()),
+    }));
   }
 
   /**
-   * The rules people on this site put together, and what's suggested to them (D-114, D-115). What a
-   * plugin would like isn't stored until it's decided, so it goes when the plugin does.
+   * Every rule there is: the ready-made ones first, then those people on this site put together, and
+   * what's suggested to them (D-115). A ready-made one or a plugin's idea isn't stored until someone
+   * decides about it, so a plugin's goes when the plugin does.
    */
-  ownRules(p: Principal): SavedRule[] {
-    this.allow(p, {
-      can: "manage",
-      on: "settings",
-      to: "choose what has to be right before publishing",
-      person: true,
-    });
+  rules(p: Principal): SavedRule[] {
+    this.allowRules(p);
     const saved = this.savedRules();
     const allowed = this.roleTypes();
+    const ready = allowed.flatMap((type) =>
+      checksFor(this.typeDef(type)).map((check): SavedRule => {
+        const { id, rule } = readyRule(type, check);
+        const known = saved.find((r) => r.id === id);
+        return known ?? { ...rule, id, level: "off", ready: true, from: null, broken: null };
+      }),
+    );
+    const decided = new Set(this.db.rules.all().map((row) => row.origin));
     const ideas = this.ruleIdeas().flatMap(({ plugin, name, rule }): SavedRule[] => {
       const id = `plugin:${plugin}:${name}`;
       // One about content this site doesn't have is of no use here.
-      if (saved.some((r) => r.origin === id) || ownRuleProblem(rule, this.types, allowed, true))
-        return [];
-      return [
-        {
-          ...cleanRule(rule),
-          id,
-          on: false,
-          waiting: true,
-          from: plugin,
-          broken: ownRuleProblem(rule, this.types, allowed),
-        },
-      ];
+      if (decided.has(id) || ruleProblem(rule, this.types, allowed, true)) return [];
+      const broken = ruleProblem(rule, this.types, allowed);
+      return [{ ...cleanRule(rule), id, level: "waiting", ready: false, from: plugin, broken }];
     });
-    return [...saved.map(({ origin: _, ...r }) => r), ...ideas];
+    return [...ready, ...saved.filter((r) => !r.ready), ...ideas];
   }
 
-  private ownRule(p: Principal, id: string): SavedRule {
-    const rule = this.ownRules(p).find((r) => r.id === id);
+  private oneRule(p: Principal, id: string): SavedRule {
+    const rule = this.rules(p).find((r) => r.id === id);
     if (!rule) throw new ContentFlurryError("CF-DOC001", { what: "rule", id });
     return rule;
   }
 
   private putRule(
-    rule: OwnRule,
+    rule: Rule,
     id: string | undefined,
-    state: { on: boolean; waiting?: boolean; origin?: string | null },
+    level: SavedRule["level"],
+    origin: string | null = null,
   ): string {
     const idea = id?.startsWith("plugin:") ? id : null;
     const key = id && !idea ? id : uuidv7();
-    const said = { rule: cleanRule(rule), isOn: state.on, waiting: state.waiting ?? false };
-    const known = this.db.ownRules.find({ id: key });
+    const said = { rule: cleanRule(rule), level };
+    const known = this.db.rules.find({ id: key });
     if (known.any()) known.set(said);
-    else this.db.ownRules.add({ id: key, ...said, origin: idea ?? state.origin ?? null });
+    else this.db.rules.add({ id: key, ...said, origin: idea ?? origin });
     return key;
   }
 
-  /** Save a rule, new, changed or suggested, and turn it on. */
-  saveOwnRule(p: Principal, rule: OwnRule, id?: string): string {
-    this.allow(p, {
-      can: "manage",
-      on: "settings",
-      to: "choose what has to be right before publishing",
-      person: true,
-    });
-    if (id) this.ownRule(p, id);
+  /** Save a rule, new, changed or suggested. It counts from the next time something is published. */
+  saveRule(p: Principal, rule: Rule, level: RuleLevel = "stop", id?: string): string {
+    this.allowRules(p);
+    const ready = id && this.oneRule(p, id).ready;
     const reason =
-      ownRuleProblem(rule, this.types, this.roleTypes()) ??
-      (!id && this.savedRules().length >= 100 ? "a site can have 100 of these" : null);
+      (ready ? "a ready-made one can only be turned on or off" : null) ??
+      ruleProblem(rule, this.types, this.roleTypes()) ??
+      (!id && this.savedRules().filter((r) => !r.ready).length >= 100
+        ? "a site can have 100 of these"
+        : null);
     if (reason) throw new ContentFlurryError("CF-DOC013", { reason });
-    let key = "";
-    this.change(() => {
-      key = this.putRule(rule, id, { on: true });
+    return this.change(() => {
       this.audit(
         p,
-        "own-rule.save",
+        "rule.save",
         `type:${rule.type}`,
-        `${id ? "Changed" : "Made"} a rule for publishing every ${rule.type}`,
+        `${id ? "Changed" : "Made"} a rule for publishing every ${rule.type}, set to ${level}`,
       );
+      return this.putRule(rule, id, level);
     });
-    return key;
   }
 
-  /** Turn a rule on or off, or delete it. Turning a suggestion off turns it down. */
-  setOwnRule(p: Principal, id: string, to: "on" | "off" | "deleted"): void {
-    const rule = this.ownRule(p, id);
-    if (to === "on" && rule.broken)
-      throw new ContentFlurryError("CF-DOC013", { reason: rule.broken });
+  /** Set rules to off, warn or stop. Setting a suggestion to off turns it down. */
+  setRules(p: Principal, levels: Record<string, RuleLevel>): void {
+    const all = this.rules(p);
+    const changes = Object.entries(levels).flatMap(([id, level]) => {
+      const rule = all.find((r) => r.id === id);
+      if (!rule) throw new ContentFlurryError("CF-DOC001", { what: "rule", id });
+      if (rule.level === level) return [];
+      if (level !== "off" && rule.broken)
+        throw new ContentFlurryError("CF-DOC013", { reason: rule.broken });
+      return [{ rule, level }];
+    });
+    if (!changes.length) return;
     this.change(() => {
-      if (to === "deleted") this.db.ownRules.find({ id }).remove();
-      else this.putRule(rule, id, { on: to === "on" });
+      for (const { rule, level } of changes) {
+        this.putRule(rule, rule.id, level);
+        this.audit(
+          p,
+          "rule.set",
+          `type:${rule.type}`,
+          `Set ${rule.ready ? `the rule about ${rule.id.split(":")[2]}` : "a rule"} for publishing every ${rule.type} to ${level}`,
+        );
+      }
+    });
+  }
+
+  removeRule(p: Principal, id: string): void {
+    const rule = this.oneRule(p, id);
+    if (rule.ready || id.startsWith("plugin:"))
+      throw new ContentFlurryError("CF-DOC013", {
+        reason: "this one can be turned off, but not deleted",
+      });
+    this.change(() => {
+      this.db.rules.find({ id }).remove();
       this.audit(
         p,
-        "own-rule.set",
+        "rule.remove",
         `type:${rule.type}`,
-        `${to === "deleted" ? "Deleted" : `Turned ${to}`} a rule for publishing every ${rule.type}`,
+        `Deleted a rule for publishing every ${rule.type}`,
       );
     });
   }
@@ -241,34 +242,32 @@ export abstract class Rules extends Search {
    * An agent suggests a rule. It counts for nothing until someone who manages the site turns it on.
    * The answer is the rule in our words, so the agent can check it says what was meant.
    */
-  suggestOwnRule(
-    p: Principal,
-    rule: OwnRule,
-  ): { id: string; says: string; state: "waiting" | "on" | "off" } {
-    const reason = ownRuleProblem(rule, this.types, this.roleTypes(), true);
+  suggestRule(p: Principal, rule: Rule): { id: string; says: string; level: SavedRule["level"] } {
+    const reason = ruleProblem(rule, this.types, this.roleTypes(), true);
     if (reason) throw new ContentFlurryError("CF-DOC013", { reason });
     this.allow(p, { can: "write", on: rule.type, to: `suggest a rule for every ${rule.type}` });
     const clean = cleanRule(rule);
     const says = ruleSentence(clean, { types: this.types, nameOf: this.liveName });
     const now = this.savedRules();
     const same = now.find((r) => JSON.stringify(cleanRule(r)) === JSON.stringify(clean));
-    if (same)
-      return { id: same.id, says, state: same.waiting ? "waiting" : same.on ? "on" : "off" };
-    if (now.filter((r) => r.waiting).length >= 20 || now.length >= 100)
+    if (same) return { id: same.id, says, level: same.level };
+    if (
+      now.filter((r) => r.level === "waiting").length >= 20 ||
+      now.filter((r) => !r.ready).length >= 100
+    )
       throw new ContentFlurryError("CF-DOC013", {
         reason: "there are too many already. Ask the owner to decide about those first",
       });
-    let id = "";
-    this.change(() => {
-      id = this.putRule(clean, undefined, { on: false, waiting: true, origin: "agent" });
+    const id = this.change(() => {
       this.audit(
         p,
-        "own-rule.suggest",
+        "rule.suggest",
         `type:${rule.type}`,
         `Suggested a rule for publishing every ${rule.type}`,
       );
+      return this.putRule(clean, undefined, "waiting", "agent");
     });
-    return { id, says, state: "waiting" };
+    return { id, says, level: "waiting" };
   }
 
   // ---------- plugins that check before publishing (D-111, D-113) ----------

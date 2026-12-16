@@ -159,8 +159,8 @@ export function homeRoutes(app: Hono, admin: Admin): void {
         todo.push(
           html`<li><div><strong>“${x.title}” ${x.live ? "went live on schedule with a warning" : "didn't go live on schedule"}.</strong> <span class="muted">${x.why}</span></div><a class="button" href="/admin/edit/${x.id}">Open it</a></li>`,
         );
-      const ideas = broker.maySetPublishRules(p)
-        ? broker.ownRules(p).filter((r) => r.waiting).length
+      const ideas = broker.maySetRules(p)
+        ? broker.rules(p).filter((r) => r.level === "waiting").length
         : 0;
       if (ideas)
         todo.push(

@@ -3,6 +3,7 @@ import {
   type ContentCheck,
   ContentFlurryError,
   checkContent,
+  checkOf,
   covers,
   type Data,
   type Doc,
@@ -13,9 +14,9 @@ import {
   typeName as label,
   typeNames as plural,
   previewPath,
-  ruleOf,
   themeSettingsFor,
   toProblem,
+  type Unmet,
 } from "@contentflurry/core";
 import { type FieldDef, startingData, type TypeDef } from "@contentflurry/schema";
 import type { Context, Hono } from "hono";
@@ -735,21 +736,29 @@ export function editorRoutes(app: Hono, admin: Admin): void {
     };
     const warnings = broker.publishWarnings(me(), doc.id);
     const unmet = broker.unmetRules(me(), doc.id);
-    const must = checks.filter((k) => unmet.some((u) => u.rule === ruleOf(k)));
     // The same thing isn't said twice when there's already a place to fix it here.
-    const alsoMust = unmet.filter((u) => !must.some((k) => ruleOf(k) === u.rule));
-    const rest = checks.filter((k) => !must.includes(k));
+    const same = (k: ContentCheck, u: Unmet) =>
+      u.check ? u.check === checkOf(k) : k.what === "no-cover" && u.field === k.field;
+    const asked = (level: Unmet["level"]) => {
+      const now = unmet.filter((u) => u.level === level);
+      const known = checks.filter((k) => now.some((u) => same(k, u)));
+      const others = now.filter((u) => !known.some((k) => same(k, u)));
+      return { known, others };
+    };
+    const must = asked("stop");
+    const should = asked("warn");
+    const rest = checks.filter((k) => !must.known.includes(k) && !should.known.includes(k));
     const first = rest.filter(gettingInTheWay);
     const others = rest.filter((k) => !gettingInTheWay(k));
-    const stuck = must.length + alsoMust.length > 0;
-    return html`${
-      stuck
-        ? html`<p><strong>Fix before publishing</strong></p><ul class="checks">${must.map(show)}${alsoMust.map((u) => item(u.fix, "Your site asks for this before publishing."))}</ul>`
-        : ""
-    }${
+    const stuck = must.known.length + must.others.length > 0;
+    const askedList = (title: string, why: string, { known, others }: typeof must) =>
+      known.length + others.length
+        ? html`<p><strong>${title}</strong></p><ul class="checks">${known.map(show)}${others.map((u) => item(u.fix, why))}</ul>`
+        : "";
+    return html`${askedList("Fix before publishing", "Your site asks for this before publishing.", must)}${askedList("Look at this first", "Your site warns about this. You can publish anyway.", should)}${
       first.length || warnings.length
         ? html`<ul class="checks">${first.map(show)}${warnings.flatMap((s) => s.reasons.map((r) => item(r, `The ${s.plugin} plugin suggests this.`)))}</ul>`
-        : stuck
+        : stuck || should.known.length + should.others.length
           ? ""
           : html`<p class="checks-fine">${icon("Check")} Nothing gets in your readers' way.</p>`
     }${others.length ? html`<details class="checks-more"><summary>${others.length === 1 ? "One more idea" : `${others.length} more ideas`}</summary><ul class="checks">${others.map(show)}</ul></details>` : ""}

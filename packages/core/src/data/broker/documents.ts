@@ -5,7 +5,7 @@ import { ContentFlurryError, isContentFlurryError } from "../../errors/content-f
 import { atMost, empty, oneOf } from "../../query/compare.ts";
 import { purgeDocuments } from "../erase.ts";
 import { oneLine } from "../mail.ts";
-import { PublishStopped, saidBy } from "../plugin-jobs.ts";
+import { allSaid, PublishStopped } from "../plugin-jobs.ts";
 import { dateField, originOf, sameData, scheduler, uuidv7 } from "./helpers.ts";
 import { Rules } from "./rules.ts";
 import type { Audience, Data, Doc, DocRow, Schedule } from "./types.ts";
@@ -213,8 +213,8 @@ export abstract class Documents extends Rules {
   }
 
   /**
-   * The site's own rules stop it (D-112). A plugin can only warn (D-113): with `heed`, a warning is
-   * thrown first, so a person can read it and decide. Otherwise it's published and the warning noted.
+   * A rule of the site can stop it, or only warn (D-155). A plugin can only warn (D-113). With `heed`,
+   * a warning is thrown first, so a person can read it and decide. Otherwise it's published and noted.
    */
   publish(p: Principal, id: string, options: { heed?: boolean } = {}): Doc {
     const row = this.row(id);
@@ -232,11 +232,12 @@ export abstract class Documents extends Rules {
     if (dated) data[dateField] = dated;
     const path = def.route ? buildPath(def.route, data) : null;
     const said = this.askPlugins(row, data, path);
-    const warnings = said.filter((s) => s.reasons.length);
+    const verdicts = said.filter((s) => s.reasons.length);
     const title = oneLine(String(data[this.titleOf(row.type)] ?? ""), 80) || "Untitled";
     const unmet = this.unmetIn(row.type, data);
-    if (unmet.length || (warnings.length && options.heed))
-      throw new PublishStopped(id, title, warnings, unmet);
+    const warned = allSaid(unmet, verdicts);
+    if (unmet.some((u) => u.level === "stop") || (warned && options.heed))
+      throw new PublishStopped(id, title, unmet, verdicts);
     this.change(() => {
       if (dated)
         this.db.versions
@@ -272,10 +273,9 @@ export abstract class Documents extends Rules {
         p,
         "content.publish",
         id,
-        `Published ${row.type}${path ? ` at ${path}` : ""}${warnings.length ? `. ${saidBy(warnings)}` : ""}`,
+        `Published ${row.type}${path ? ` at ${path}` : ""}${warned ? `. ${warned}` : ""}`,
       );
-      if (warnings.length && p.id === scheduler.id)
-        this.warnedOnSchedule(id, title, saidBy(warnings));
+      if (warned && p.id === scheduler.id) this.warnedOnSchedule(id, title, warned);
       this.notifyContent(
         row.publishedVersionId ? "content.updated" : "content.published",
         row,

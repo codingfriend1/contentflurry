@@ -12,7 +12,8 @@ import {
   isContentFlurryError,
   kindNameProblem,
   type Logger,
-  type OwnRule,
+  type Need,
+  needSchema,
   type PluginJob,
   type PluginSchedule,
   type PluginState,
@@ -23,6 +24,7 @@ import {
   placeLabel,
   prefixProblem,
   type QueryWhere,
+  type Rule,
   type RuleCondition,
   ruleConditionSchema,
   type SettingField,
@@ -124,7 +126,7 @@ export interface PluginInfo {
   on: Record<string, string>;
   schedules: Record<string, PluginSchedule & { run: string }>;
   /** Rules for publishing it would like, for the owner to turn on. */
-  suggests: Record<string, OwnRule>;
+  suggests: Record<string, Rule>;
   /** What it tells other plugins. */
   sends: Record<string, SentEvent>;
   /** Outside services it contacts. */
@@ -151,6 +153,7 @@ const clockTime = z
   .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "use a 24-hour time like 08:00 or 17:30");
 const field = z.looseObject({ kind: z.string() });
 const condition = ruleConditionSchema as unknown as z.ZodType<RuleCondition>;
+const need = needSchema as unknown as z.ZodType<Need>;
 const manifestSchema = z.strictObject({
   name,
   version: z.string().regex(/^\d+\.\d+\.\d+$/, "use a version like 1.0.0"),
@@ -225,7 +228,7 @@ const manifestSchema = z.strictObject({
       z.strictObject({
         type: z.string(),
         when: z.array(condition).max(10).default([]),
-        must: z.array(condition).min(1).max(10),
+        must: z.array(need).min(1).max(10),
         any: z.boolean().optional(),
       }),
     )

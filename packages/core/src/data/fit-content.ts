@@ -1,5 +1,6 @@
 import { type FieldDef, fieldToZod, type TypeDef } from "@contentflurry/schema";
 import { listed, type Sentence } from "../access/role.ts";
+import type { Rule } from "../checks/rules.ts";
 import { empty as isEmpty } from "../query/compare.ts";
 import type { Database } from "./database.ts";
 
@@ -135,10 +136,14 @@ export function renameInRules(db: Database, type: string, names: Map<string, str
       }),
     ),
   );
-  rewrite("own_rules", "id", "rule", (text) => {
-    const rule = JSON.parse(text) as { type: string; when: Condition[]; must: Condition[] };
+  rewrite("rules", "id", "rule", (text) => {
+    const rule = JSON.parse(text) as Rule;
     return rule.type === type
-      ? JSON.stringify({ ...rule, when: conditions(rule.when), must: conditions(rule.must) })
+      ? JSON.stringify({
+          ...rule,
+          when: conditions(rule.when),
+          must: rule.must.flatMap((n): object[] => ("check" in n ? [n] : conditions([n]))),
+        })
       : text;
   });
   for (const [old, name] of names)

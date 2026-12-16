@@ -13,12 +13,14 @@ import {
   makeMediaSizes,
   matchEnd,
   matchStart,
-  type OwnRule,
+  needSchema,
   type Principal,
   previewPath,
   publicMessage,
+  type Rule,
   ruleConditionSchema,
   toPlainFields,
+  type Unmet,
 } from "@contentflurry/core";
 import { z } from "zod";
 
@@ -200,9 +202,14 @@ export function siteTools(ctx: McpContext): { instructions: string; tools: SiteT
     const found = checkContent(broker, agent(), d, ctx.siteUrl).map(advice);
     // Kept apart from our own advice: these are a plugin's words.
     const warnings = d.draftVersionId ? broker.publishWarnings(agent(), d.id) : [];
-    const must = d.draftVersionId ? broker.unmetRules(agent(), d.id).map((u) => u.fix) : [];
+    const unmet = d.draftVersionId ? broker.unmetRules(agent(), d.id) : [];
+    const asked = (level: Unmet["level"]) =>
+      unmet.filter((u) => u.level === level).map((u) => u.fix);
+    const must = asked("stop");
+    const should = asked("warn");
     return {
       ...(must.length ? { mustFixBeforePublishing: must } : {}),
+      ...(should.length ? { askedForBeforePublishing: should } : {}),
       ...(found.length ? { worthFixing: found } : {}),
       ...(warnings.length
         ? { pluginWarnings: warnings.map(({ plugin, reasons }) => ({ plugin, reasons })) }
@@ -287,7 +294,10 @@ export function siteTools(ctx: McpContext): { instructions: string; tools: SiteT
       ),
       // What the owner decided has to be right before something of this type is published.
       beforePublishing: Object.fromEntries(
-        Object.entries(broker.publishRules()).filter(([name]) => broker.may(agent(), "read", name)),
+        broker.roleTypes().flatMap((name) => {
+          const rules = broker.may(agent(), "read", name) ? broker.rulesInWords(name) : [];
+          return rules.length ? [[name, rules]] : [];
+        }),
       ),
       ...(ctx.readPicture
         ? {}
@@ -683,23 +693,24 @@ export function siteTools(ctx: McpContext): { instructions: string; tools: SiteT
       "more, less, between (numbers; between also dates); before, after (ISO dates); shorter, longer (letters in a text); contains, lacks, starts, ends (text); looks (a pattern: # a digit, @ a letter, * anything, like ABC-###); atLeast, atMost (how many are chosen, in a field that takes several). " +
       "To compare with another field of the same item, give `than` (its name) instead of `value`, with is, more, less, before or after. " +
       "A field of the one item a field points to is written author.bio. Set `any` when one of `must` is enough. " +
+      "Instead of a comparison, `must` can have a ready-made check: {check: pictures} (each has a description), links (they work), headings (none skips a level), title (not too long for search results) or summary (there is one). " +
       "Leave out `value` if you don't know it. It counts for nothing until the owner turns it on. Tell them what `says` says, so they can check it's what they meant.",
     {
       type: z.string(),
       when: z.array(ruleConditionSchema).max(10).default([]),
-      must: z.array(ruleConditionSchema).min(1).max(10),
+      must: z.array(needSchema).min(1).max(10),
       any: z.boolean().optional(),
     },
     (rule) => {
-      const { id, says, state } = broker.suggestOwnRule(agent(), rule as OwnRule);
+      const { id, says, level } = broker.suggestRule(agent(), rule as Rule);
       return {
         id,
         says,
         status:
-          state === "on"
-            ? "The site already has this rule, and it's on."
-            : state === "off"
-              ? "The owner already turned this one off or down. They can turn it on under Settings, then Before publishing."
+          level === "off"
+            ? "The owner already turned this one off or down. They can turn it on under Settings, then Before publishing."
+            : level !== "waiting"
+              ? `The site already has this rule, and it's set to ${level}.`
               : `Suggested. Ask the owner to turn it on under Settings, then Before publishing (${at("rules")}).`,
       };
     },

@@ -204,7 +204,8 @@ export interface PluginManifest<S extends Settings = Settings> {
 export interface SuggestedRule {
   type: string;
   when?: RuleCondition[];
-  must: RuleCondition[];
+  /** Comparisons, or ready-made checks such as `{ check: "pictures" }`: every one is described. */
+  must: (RuleCondition | { check: "pictures" | "links" | "headings" | "title" | "summary" })[];
   /** One of `must` is enough. */
   any?: boolean;
 }

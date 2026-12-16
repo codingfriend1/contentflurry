@@ -312,7 +312,7 @@ describe("checking before something is published", () => {
     expect(host.status("rule").asks.join()).toMatch(/Check your posts before publishing, and warn/);
     const doc = post("bad");
     expect(() => broker.publish(owner, doc.id, { heed: true })).toThrow(
-      /“bad” isn't published yet, because a plugin has a warning. The rule plugin says: Call it Good/,
+      /“bad” isn't published yet, because there's a warning. The rule plugin says: Call it Good/,
     );
     expect(broker.get(owner, doc.id, { draft: true }).publishedVersionId).toBeNull();
     // Not a fault of the server, to a tool that uses the API.
@@ -412,21 +412,21 @@ describe("suggesting rules for publishing", () => {
        }, handlers: {}`,
     );
     const { broker, post } = await site(plugin);
-    expect(broker.ownRules(owner)).toMatchObject([
-      { id: "plugin:helper:titled", waiting: true, from: "helper", broken: null },
-      { id: "plugin:helper:topic", waiting: true, broken: "“Categories” needs a value" },
+    const rules = () => broker.rules(owner).filter((r) => !r.ready);
+    expect(rules()).toMatchObject([
+      { id: "plugin:helper:titled", level: "waiting", from: "helper", broken: null },
+      { id: "plugin:helper:topic", level: "waiting", broken: "“Categories” needs a value" },
     ]);
     const long = post("long-title");
     broker.publish(owner, long.id);
 
-    broker.setOwnRule(owner, "plugin:helper:titled", "on");
-    broker.setOwnRule(owner, "plugin:helper:topic", "off");
-    expect(broker.ownRules(owner)).toMatchObject([
-      { on: true, waiting: false, from: "helper" },
-      { on: false, waiting: false },
+    broker.setRules(owner, { "plugin:helper:titled": "stop", "plugin:helper:topic": "off" });
+    expect(rules()).toMatchObject([
+      { level: "stop", from: "helper" },
+      { level: "off", from: "helper" },
     ]);
     broker.disablePlugin(owner, "helper");
-    expect(broker.ownRules(owner)).toHaveLength(2);
+    expect(rules()).toHaveLength(2);
     expect(() => broker.publish(owner, post("another").id)).toThrow(/shorter than 5 letters/);
   });
 

@@ -84,7 +84,7 @@ beforeAll(async () => {
     ],
   });
   ids.role = broker.saveRole(owner, { name: "Helper", sentences: [] });
-  ids.rule = broker.saveOwnRule(owner, {
+  ids.rule = broker.saveRule(owner, {
     type: "post",
     when: [],
     must: [{ field: "title", op: "shorter", value: 60 }],
@@ -168,7 +168,7 @@ const pages: Record<string, () => string> = {
   "/admin/people/:id/erase": () => `/admin/people/${ids.former}/erase`,
   "/admin/roles/line": () =>
     `/admin/roles/line?${new URLSearchParams({ role: ids.partRole as string, n: "0", was: ids.mark as string })}`,
-  "/admin/rules/own": () => "/admin/rules/own?type=post",
+  "/admin/rules/one": () => "/admin/rules/one?type=post",
   "/admin/backups/restored": () =>
     `/admin/backups/restored?${new URLSearchParams({ name: ids.backup as string, undo: "" })}`,
 };
@@ -177,7 +177,7 @@ const pages: Record<string, () => string> = {
 const forms: Record<string, { to?: string; fields?: Fields }> = {};
 function fillForms(): void {
   const contact = { plugin: "contact", slot: "footer" };
-  const ownRule = { type: "post", must_op_title: "shorter", must_v_title: "60" };
+  const oneRule = { type: "post", must_op_title: "shorter", must_v_title: "60" };
   Object.assign(forms, {
     "/admin/account/name": { fields: { publicName: "Riley" } },
     "/admin/addresses": { fields: { post: "stories" } },
@@ -256,10 +256,10 @@ function fillForms(): void {
     },
     "/admin/roles/line/preview": { fields: { on: "post", can: "write", whose: "own" } },
     "/admin/roles/type/:type": { fields: { like: "navigation" } },
-    "/admin/rules": { fields: { _types: "post", post: "filled:cover" } },
-    "/admin/rules/own": { fields: ownRule },
-    "/admin/rules/own/preview": { fields: ownRule },
-    "/admin/rules/own/:id/:to{on|off|deleted}": { to: `/admin/rules/own/${ids.rule}/off` },
+    "/admin/rules": { fields: { "ready:post:pictures": "warn" } },
+    "/admin/rules/one": { fields: oneRule },
+    "/admin/rules/one/preview": { fields: oneRule },
+    "/admin/rules/remove": { to: `/admin/rules/remove?id=${ids.rule}` },
     "/admin/updates/check": { fields: { on: "1" } },
     "/admin/views/:type": { fields: { name: "Mine", query: "q=garlic" } },
     "/admin/views/remove/:type": { fields: { id: ids.view as string } },
