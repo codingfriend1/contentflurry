@@ -109,7 +109,7 @@ async function withOlder(s: Awaited<ReturnType<typeof open>>, change = (t: strin
 }
 
 describe("plugins that come with ContentFlurry", () => {
-  it.each(["newsletter", "contact", "mailerlite", "related-posts"])(
+  it.each(["newsletter", "contact", "mailerlite", "related-posts", "slack", "weekly-summary"])(
     "%s says what's new in the version it has",
     async (name) => {
       const { info } = await loadPlugin(folder(name));
@@ -571,6 +571,57 @@ describe("the MailerLite plugin", () => {
     );
     // Someone who unsubscribed there isn't signed up again, and it isn't tried again.
     expect(await hear(422, { errors: { status: ["Unsubscribed"] } })).toHaveLength(1);
+  });
+});
+
+describe("the Slack plugin", () => {
+  const publish = async (body: unknown, settings: object = { channel: " C01 " }, status = 200) => {
+    const plugin = await testPlugin(folder("slack"), {
+      settings: settings as Record<string, string>,
+      answer: () => ({ status, body }),
+    });
+    const post = { title: "Soup <& bread>", slug: "soup", excerpt: "Warm." };
+    await plugin.happen("content.published:post", plugin.add("post", post));
+    return plugin.requests();
+  };
+  it("posts the title, link and summary, and says what to fix when Slack won't", async () => {
+    const [sent] = await publish({ ok: true });
+    expect(sent?.path).toBe("/api/chat.postMessage");
+    expect(JSON.parse(sent?.body ?? "")).toEqual({
+      channel: "C01",
+      text: "New on our site: <https://site.example/blog/soup|Soup &lt;&amp; bread&gt;>\nWarm.",
+    });
+    await expect(publish({ ok: true }, {})).rejects.toThrow(/Choose a channel/);
+    await expect(publish({ ok: false, error: "not_in_channel" })).rejects.toThrow(/Invite it/);
+    await expect(publish({ ok: false, error: "odd" })).rejects.toThrow(/“odd”/);
+    await expect(publish({}, { channel: "C01" }, 503)).rejects.toThrow(/answered 503/);
+  });
+});
+
+describe("the weekly summary", () => {
+  it("lists last week's posts and year-old ones, and says nothing when there are none", async () => {
+    const now = "2026-12-14T08:00:00.000Z";
+    const write = async (settings = {}) => {
+      const plugin = await testPlugin(folder("weekly-summary"), { now, settings });
+      for (const [title, publishedAt] of [
+        ["New", "2026-12-10T09:00:00.000Z"],
+        ["Before", "2026-12-01T09:00:00.000Z"],
+        ["Old", "2025-12-12T09:00:00.000Z"],
+      ])
+        plugin.add("post", { title, slug: title?.toLowerCase(), publishedAt });
+      await plugin.run("monday");
+      return plugin.emails();
+    };
+    expect(await write()).toEqual([
+      {
+        subject: "Your week",
+        text: "Went live last week\n- New\n  https://site.example/blog/new\n\nA year old, worth another look\n- Old\n  https://site.example/blog/old",
+      },
+    ]);
+    expect((await write({ old: false }))[0]?.text).not.toContain("Old");
+    const quiet = await testPlugin(folder("weekly-summary"), { now });
+    await quiet.run("monday");
+    expect(quiet.emails()).toEqual([]);
   });
 });
 

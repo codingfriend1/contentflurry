@@ -258,6 +258,7 @@ const call = (name, args) => {
 };
 const ctx = Object.freeze({
   now: input.now,
+  siteUrl: input.siteUrl,
   settings: Object.freeze(input.settings),
   query: (type, options) => call("query", { type, options }),
   get: (id) => call("get", { id }),
@@ -444,6 +445,7 @@ const systemPrincipal: Principal = {
  */
 export class PluginHost {
   private readonly plugins: Map<string, LoadedPlugin>;
+  private readonly siteUrl: string | null;
   readonly outbox: OwnerMessage[] = [];
   private readonly broker: Broker;
   private readonly log: Logger | undefined;
@@ -465,7 +467,10 @@ export class PluginHost {
     keepOn?: boolean;
     /** How plugins reach other services, and what locks the owner's keys. Without it, they can't. */
     outside?: { secret: string; request: OutsideRequest } | undefined;
+    /** The site's public address, if the owner set one. */
+    siteUrl?: string | undefined;
   }) {
+    this.siteUrl = options.siteUrl?.replace(/\/+$/, "") || null;
     this.broker = options.broker;
     this.plugins = new Map(options.plugins.map((p) => [p.info.name, p]));
     this.log = options.log;
@@ -655,6 +660,7 @@ export class PluginHost {
         handler,
         payload,
         now: this.clock().toISOString(),
+        siteUrl: this.siteUrl,
         settings: this.settings(plugin.info.name),
       },
       limits: this.limits,

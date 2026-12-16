@@ -146,6 +146,19 @@ const builtInPlugins = [
     blurb: "A form on your contact page, so people can write to you without seeing your address.",
     page: { title: "Contact", slugs: ["contact", "contact-us"] },
   },
+  {
+    id: "weekly-summary",
+    pkg: "@contentflurry/plugin-weekly-summary",
+    label: "Weekly summary",
+    blurb:
+      "An email every Monday with the posts that went live last week, and ones that turned a year old. Your site needs email for it.",
+  },
+  {
+    id: "slack",
+    pkg: "@contentflurry/plugin-slack",
+    label: "Slack",
+    blurb: "Posts in a Slack channel when a post goes live, so your team knows.",
+  },
 ];
 
 export function themeDir(siteDir: string, theme: string): string {
@@ -307,6 +320,7 @@ export async function createSite(
     plugins: loaded,
     log,
     keepOn: Boolean(options.onPluginChange),
+    siteUrl: env.publicUrl ?? config.site.url,
     outside:
       options.staticSite || options.noPluginRequests
         ? undefined
