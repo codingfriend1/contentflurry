@@ -19,6 +19,7 @@ import {
 import { type Context, Hono, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { sendProblem } from "./errors.ts";
+import { describeApi } from "./openapi.ts";
 import { visitorOf } from "./visitors.ts";
 
 /** How many requests a key can make in a minute, and how many wrong keys one address can try. */
@@ -74,8 +75,12 @@ export function keyGate(broker: Broker, publicUrl: string | undefined): KeyGate 
  * in, because a key doesn't belong in a web page. Every answer comes from the broker, which checks
  * the key as it checks Claude.
  */
-export function siteApi(options: { broker: Broker; gate: KeyGate }): Hono<Env> {
-  const { broker, gate } = options;
+export function siteApi(options: {
+  broker: Broker;
+  gate: KeyGate;
+  publicUrl?: string | undefined;
+}): Hono<Env> {
+  const { broker, gate, publicUrl } = options;
   const api = new Hono<Env>();
   api.use(gate);
   const limited = (maxSize: number) =>
@@ -202,6 +207,12 @@ export function siteApi(options: { broker: Broker; gate: KeyGate }): Hono<Env> {
           })),
       })),
     });
+  });
+
+  api.get("/openapi.json", (c) => {
+    const { key } = c.var;
+    const { origin } = new URL(publicUrl ?? c.req.url);
+    return c.json(describeApi(broker, key, types(key), origin));
   });
 
   api.get("/content/:type", (c) => {

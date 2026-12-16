@@ -128,3 +128,38 @@ export function fieldToZod(def: FieldDef): z.ZodType {
   }
   return def.required ? s : s.nullable().optional();
 }
+
+/**
+ * JSON Schema for what a field holds in the web API: formatted text is Markdown, everything else is as it's saved.
+ */
+export function plainFieldSchema(field: FieldDef): Record<string, unknown> {
+  const note = [field.label, field.help].filter(Boolean).join(". ");
+  const about: Record<string, string> = {
+    richText: "Markdown.",
+    media: field.kind === "media" && field.many ? "Ids of images." : "The id of an image.",
+    reference:
+      field.kind === "reference"
+        ? `${field.many ? "Ids" : "The id"} of content of the type \`${field.to}\`.`
+        : "",
+  };
+  const description = [note, about[field.kind]].filter(Boolean).join(" ");
+  let value: Record<string, unknown> = {};
+  if (field.kind === "richText") value = { type: "string", contentMediaType: "text/markdown" };
+  // Anything that can be written as JSON is what an empty schema means.
+  else if (field.kind !== "json") {
+    value = z.toJSONSchema(fieldToZod({ ...field, required: true }), {
+      // A format such as date-time says it all, without Zod's long pattern for the same thing.
+      override: ({ jsonSchema }) => {
+        if (jsonSchema.format) delete jsonSchema.pattern;
+      },
+    });
+    delete value.$schema;
+    // Empty text is fine in a draft too.
+    delete value.minLength;
+  }
+  // A draft can be saved without a field that publishing asks for.
+  return {
+    ...(field.kind === "json" ? {} : { anyOf: [value, { type: "null" }] }),
+    ...(description ? { description } : {}),
+  };
+}

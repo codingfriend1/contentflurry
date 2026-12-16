@@ -2,7 +2,7 @@
 
 ## REST API
 
-> **Built so far (D-082):** keys for outside tools, `/me`, `/types`, and listing, reading, creating, updating and publishing content, images, and search (D-126). Only a key gets in: the admin doesn't use this API, so cookies are ignored. Deleting and unpublishing aren't offered to keys. Still to come: the OpenAPI document, versions, singletons and public read access.
+> **Built so far (D-082):** keys for outside tools, `/me`, `/types`, and listing, reading, creating, updating and publishing content, images, search (D-126), and the OpenAPI document, made for each key from what it can see and do. A test compares it with the API's routes, so neither can be forgotten. Only a key gets in: the admin doesn't use this API, so cookies are ignored. Deleting and unpublishing aren't offered to keys. Still to come: versions, singletons and public read access.
 
 - Base path `/api/v1`. JSON only. An OpenAPI 3.1 document is generated per site from the schema at `/api/v1/openapi.json`, so clients and agents get exact types.
 - **Authentication:** session cookie + CSRF token (admin SPA), or `Authorization: Bearer <token>` (API tokens and agent tokens).

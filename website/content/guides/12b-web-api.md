@@ -38,6 +38,7 @@ That answers with the key's name and what it can do with each kind of content. K
 |---|---|
 | `GET /api/v1/me` | What this key can do |
 | `GET /api/v1/types` | Each kind of content and its fields |
+| `GET /api/v1/openapi.json` | This whole API described for tools, see [below](#let-a-tool-read-the-api) |
 | `GET /api/v1/content/post` | A list of posts, newest first |
 | `GET /api/v1/content/post/ID` | One post |
 | `POST /api/v1/content/post` | Make a draft |
@@ -97,6 +98,16 @@ JPEG, PNG, GIF, WebP and AVIF work, up to 25 MB. The key needs a role that can a
 The answer has the image's `id` and `url`. Put the `id` in an image field, such as `cover`, or the `url` in Markdown: `![Rows of garlic](/media/…)`. A new image is private until a live page shows it, which `public` tells you. Sending a picture the site already has gives you that one.
 
 Narrow the list with `?q=` for words in the name, description or caption, or `?missing=alt` for images without a description. A new description shows at once where the image is live, so for those the key has to be allowed to publish.
+
+### Let a tool read the API
+
+`/api/v1/openapi.json` describes every request, field and answer in [OpenAPI](https://www.openapis.org/) 3.1, a format many tools read. An API tester can list the requests for you, a code generator can write a client with exact types, and an AI assistant can work from it without guessing. Save it with your key:
+
+```bash
+curl -H "Authorization: Bearer YOUR_KEY" https://example.com/api/v1/openapi.json -o contentflurry.json
+```
+
+It's made for the key that asks, from your site's own content types. It leaves out what the key can't see or do, so get a new copy after you change a type, a role or the key.
 
 ### Hear about changes
 
