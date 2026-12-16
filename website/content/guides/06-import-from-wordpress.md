@@ -15,11 +15,14 @@ Go to **Settings → Import from WordPress**, enter the site's address, and choo
 ```bash
 npx contentflurry import https://example.com
 npx contentflurry import https://example.com --drafts
+npx contentflurry import https://example.com --no-comments
 ```
 
 ## What comes across
 
 - Posts, pages, categories and tags, with their dates and addresses.
+- Authors: the name your old site shows and what it says about them, if it shares that. Many sites hide it, and then the report says so. Usernames and accounts stay behind.
+- [Comments](#comments), if you leave that ticked.
 - Images, in every size WordPress made, stored in your site.
 - The site's name, tagline, logo, browser icon, time zone and main menu, if you haven't set your own. Every post shows the same day as before.
 - Formatting, turned into structured content: headings, lists, quotes, tables, video embeds and footnotes.
@@ -29,6 +32,16 @@ npx contentflurry import https://example.com --drafts
 Scripts, forms and hidden elements are left out, and the import report lists anything it couldn't bring across. You can run the import again: only what's new is added, and what's already here stays as it is.
 
 If the old site's clock was set as hours from UTC instead of a city, the report says so. Choose your city under **Settings → Site** to follow daylight saving.
+
+## Comments
+
+Comments arrive as they showed on the old site: the name each person gave, what they wrote and when, with answers under what they answer. Your own answers get a badge. WordPress never gives email addresses to the importer, and we leave behind the rest it offers: websites and profile pictures. A name that was really an email address is left out too.
+
+They're stored, but hidden until you turn on [comments](/guides/comments). Pages that were closed to new comments stay closed.
+
+Nobody's account is attached to an imported comment, so its writer can't delete it here. If someone asks you to, remove it under **Content → Comments**. Importing again won't bring it back.
+
+Already imported your posts with an older version? Run the import again and only the comments are added.
 
 ## Check the result
 

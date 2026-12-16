@@ -145,10 +145,12 @@ export {
   Comments,
   commentLength,
   commentNameLength,
+  type ImportedComment,
   type OwnComment,
   type PageComments,
   removedCommentDays,
   type ShownComment,
+  type StaffRole,
 } from "./data/comments.ts";
 export { openDatabase } from "./data/database.ts";
 export {

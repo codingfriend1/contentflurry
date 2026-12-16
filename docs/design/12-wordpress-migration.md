@@ -1,6 +1,6 @@
 # 12 — Migrating from WordPress
 
-> **Where this stands (2026-12-15).** Built: importing through WordPress's public API (D-028), listed as Phase 2 below, because it needs only the site's address. It brings in posts, pages, categories, tags, the main menu, images, and the site's time zone, logo and icon, keeps the old site's address pattern on a new site (D-090), redirects addresses that change, reports what it couldn't convert, and can be run again without making copies. Players, details boxes, definition lists and tables with merged cells or pictures are kept as HTML blocks (D-089); other HTML it doesn't understand keeps its text and loses its markup. Sound and video files stay on the old site. Still to come: authors, export files (WXR), custom post types and fields, shortcodes, comments and SEO plugin data. Decisions: [decisions.md](../decisions.md).
+> **Where this stands (2026-12-15).** Built: importing through WordPress's public API (D-028), listed as Phase 2 below, because it needs only the site's address. It brings in posts, pages, categories, tags, authors, comments (D-139), the main menu, images, and the site's time zone, logo and icon, keeps the old site's address pattern on a new site (D-090), redirects addresses that change, reports what it couldn't convert, and can be run again without making copies. Players, details boxes, definition lists and tables with merged cells or pictures are kept as HTML blocks (D-089); other HTML it doesn't understand keeps its text and loses its markup. Sound and video files stay on the old site. Still to come: export files (WXR), custom post types and fields, shortcodes and SEO plugin data. Decisions: [decisions.md](../decisions.md).
 
 Most early users will arrive from WordPress. The importer is an MVP feature with measurable targets: a 1,000-post site in under 10 minutes, with at least 95% of posts needing no manual fixes.
 
@@ -26,7 +26,7 @@ Most early users will arrive from WordPress. The importer is an MVP feature with
 | Status: publish / draft / pending / future / private | published / draft / draft (flag "was pending") / scheduled / draft (flag "was private") |
 | Sticky post | `featured` boolean |
 | Menus (classic) | `navigation` documents |
-| Comments | Stored in a `wordpress_comment` type for later display (comments are Phase 2) |
+| Comments | Comments, with the writer's name, the text and the date (D-139) |
 | Yoast / Rank Math SEO meta | SEO title, description, canonical, noindex, share image |
 | Permalinks | Routes preserving the original paths where possible |
 

@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import type { DatabaseSync } from "./database.ts";
 import type { Member, Members } from "./members.ts";
@@ -17,6 +17,8 @@ import type { Permission, Principal } from "./permissions.ts";
 
 export const commentLength = 5000;
 export const commentNameLength = 60;
+/** One from an old site keeps its length, within reason. */
+const importedLength = 20_000;
 /** How long a removed comment can be put back. */
 export const removedCommentDays = 30;
 /** The most shown on one page, newest kept. */
@@ -89,6 +91,20 @@ export interface OwnComment {
   on: { title: string; path: string | null };
 }
 
+/** A comment from another system, already public there. */
+export interface ImportedComment {
+  /** Its id there, so a second import skips it. */
+  key: string;
+  on: string;
+  /** The key of what it answers, if that came along too. */
+  to: string | null;
+  name: string;
+  text: string;
+  at: string;
+  /** Set when one of the old site's own people wrote it. */
+  role: StaffRole | null;
+}
+
 interface PageRow {
   id: string;
   type: string;
@@ -149,15 +165,18 @@ const clean = (text: string) => text.replace(/\r\n?/g, "\n").replace(/\t/g, " ")
 /** A name on one line, without characters that can't be seen. */
 export const plainName = (raw: string): string => clean(raw).replace(/\s+/g, " ").trim();
 
-/** The text of a comment, tidied, or why it can't be one. */
-function textOf(raw: string): string {
-  // Line by line: a pattern that looks for spaces before a line's end takes seconds on many of them.
-  const text = clean(raw)
+// Line by line: a pattern that looks for spaces before a line's end takes seconds on many of them.
+const tidy = (raw: string): string =>
+  clean(raw)
     .split("\n")
     .map((line) => line.trimEnd())
     .join("\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
+
+/** The text of a comment, tidied, or why it can't be one. */
+function textOf(raw: string): string {
+  const text = tidy(raw);
   if (!text) throw stop("write something first");
   if (text.length > commentLength)
     throw stop(`it's ${text.length.toLocaleString("en")} characters long, and the most is ${commentLength.toLocaleString("en")}. Make it shorter`);
@@ -442,6 +461,57 @@ export class Comments {
       if (n) this.host.audit(p, "comment.remove", `member:${memberId}`, `Removed ${n === 1 ? "a comment" : `all ${n} comments`} by a member`);
     });
     this.host.changed(rows.map((r) => tagOf(r.document_id)));
+    return n;
+  }
+
+  /**
+   * Bring comments in from another system, as they showed there. They belong to no account here, so
+   * their writers can't be asked or told anything: only a name, the text and the date are kept.
+   * `closed` are pages that took no new ones there. Returns how many are new.
+   */
+  bringIn(p: Principal, source: string, rows: readonly ImportedComment[], closed: readonly string[] = []): number {
+    this.host.require(p, "content:publish:*", "import comments");
+    this.people(p, "import comments");
+    // Made from where it came from, so importing again after restoring a backup can't double it.
+    const idOf = (key: string) => {
+      const h = createHash("sha256").update(`${source} ${key}`).digest("hex");
+      return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20, 32)}`;
+    };
+    const byKey = new Map(rows.map((r) => [r.key, r]));
+    // One level of answers here, so an answer to an answer goes under the comment that began it.
+    const root = (row: ImportedComment): string | null => {
+      let at: ImportedComment | undefined = row;
+      const seen = new Set<string>();
+      let found: string | null = null;
+      while (at?.to && !seen.has(at.to)) {
+        seen.add(at.to);
+        at = byKey.get(at.to);
+        if (at && at.on === row.on) found = at.key;
+      }
+      return found === row.key ? null : found;
+    };
+    const was = this.db.prepare("SELECT 1 FROM imports WHERE source = ? AND external_id = ?");
+    const note = this.db.prepare("INSERT OR IGNORE INTO imports (source, external_id, local_id) VALUES (?, ?, ?)");
+    const add = this.db.prepare(
+      "INSERT OR IGNORE INTO comments (id, document_id, parent_id, staff, staff_role, name, body, status, at) VALUES (?, ?, ?, ?, ?, ?, ?, 'shown', ?)",
+    );
+    const pages = new Set<string>();
+    let n = 0;
+    this.host.tx(() => {
+      for (const row of rows) {
+        const text = tidy(row.text).slice(0, importedLength);
+        if (!text || was.get(source, row.key) || !this.page(row.on)) continue;
+        const typed = plainName(row.name).slice(0, commentNameLength);
+        const name = /\S@\S/.test(typed) || hasAddress(typed) ? "" : typed;
+        const parent = root(row);
+        n += Number(add.run(idOf(row.key), row.on, parent && idOf(parent), row.role ? 1 : 0, row.role, name, text, row.at).changes);
+        note.run(source, row.key, idOf(row.key));
+        pages.add(row.on);
+      }
+      for (const id of closed) if (this.page(id)) this.db.prepare("INSERT OR IGNORE INTO comments_closed (document_id) VALUES (?)").run(id);
+      if (n) this.host.audit(p, "comment.import", "comments", `Imported ${n} comment${n === 1 ? "" : "s"}`);
+    });
+    if (pages.size || closed.length) this.host.changed([...new Set([...pages, ...closed])].map(tagOf));
     return n;
   }
 

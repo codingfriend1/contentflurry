@@ -4851,7 +4851,8 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         <label for="url">Address of your WordPress site</label>
         <input id="url" name="url" type="url" required placeholder="https://example.com" value="${url}" />
         <label class="check"><input type="checkbox" name="publish" value="1" checked /> Publish what's published on the old site</label>
-        <p class="muted">Copies posts, pages, categories, tags, images and the site title through WordPress's public API.
+        <label class="check"><input type="checkbox" name="comments" value="1" checked /> Bring its comments: the name each person gave, what they wrote and when. No email addresses or profile pictures</label>
+        <p class="muted">Copies posts, pages, categories, tags, authors, images and the site title through WordPress's public API.
           A new site keeps your old addresses, like /articles/my-post. Any that change redirect to the new ones.
           Running it again only adds what's new.
           It can take a minute for a large site.</p>
@@ -4894,6 +4895,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           <label for="url">Address of your WordPress site</label>
           <input id="url" name="url" type="url" required placeholder="https://example.com" value="${url}" />
           <label class="check"><input type="checkbox" name="publish" value="1" checked /> Publish what's published there. Leave it out to check everything as drafts first.</label>
+          <label class="check"><input type="checkbox" name="comments" value="1" checked /> Bring its comments, with the names people gave. No email addresses.</label>
           <button class="primary">Copy my site</button>
         </form>
       </section>
@@ -5012,13 +5014,18 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           Object.keys(broker.types).map((t) => `content:publish:${t}`),
           "publish what's imported",
         );
-      report = await importWordPress(broker, me(), url, { publish: body.publish === "1" });
+      report = await importWordPress(broker, me(), url, {
+        publish: body.publish === "1",
+        comments: body.comments === "1",
+      });
     } catch (err) {
       if (welcome && isContentFlurryError(err) && err.code.startsWith("CF-IMP"))
         return moveIn(c, url, err);
       return fail(c, err);
     }
-    const rows = (["posts", "pages", "categories", "tags", "images"] as const).map((k) => {
+    const rows = (
+      ["posts", "pages", "comments", "authors", "categories", "tags", "images"] as const
+    ).map((k) => {
       const n = report.counts[k];
       return html`<li><span>${label(k)}</span><span class="muted">${n.created} added${n.alreadyImported ? `, ${n.alreadyImported} already here` : ""}${n.failed ? `, ${n.failed} failed` : ""}</span></li>`;
     });
