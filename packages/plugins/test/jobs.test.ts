@@ -166,7 +166,8 @@ describe("reacting to what happens", () => {
     expect(await work()).toBe(0);
     for (const minutes of [1, 5, 30]) {
       expect(broker.pluginProblems(owner)).toEqual([]);
-      later(minutes);
+      // Tries come back up to a tenth later.
+      later(minutes * 1.1);
       expect(await work()).toBe(1);
     }
     expect(broker.pluginProblems(owner)).toMatchObject([

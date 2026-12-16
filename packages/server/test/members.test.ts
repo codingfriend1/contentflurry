@@ -485,7 +485,12 @@ describe("managing members in the admin", () => {
     return v;
   };
   /** Emails waiting for the next round of sending. */
-  const told = () => site.broker.members.takeMail().map((m) => m.kind);
+  const told = () => {
+    const kinds: string[] = [];
+    const { members } = site.broker;
+    for (let m = members.takeMail(); m; m = members.takeMail()) kinds.push(m.kind);
+    return kinds;
+  };
   const memberId = () => site.broker.members.list(owner).members[0]?.id ?? "";
 
   it("turns members on and changes how they work", async () => {

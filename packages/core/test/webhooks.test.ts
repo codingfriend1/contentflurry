@@ -227,7 +227,7 @@ describe("sending", () => {
     expect(broker.webhooksDue()).toEqual([id]);
     const first = broker.takeMessage(id);
     expect(broker.takeMessage(id)).toBeNull();
-    later(61);
+    later(121);
     expect(broker.takeMessage(id)?.id).toBe(first?.id);
   });
 
@@ -291,9 +291,9 @@ describe("sending", () => {
   it("forgets finished messages after a while", () => {
     const id = published();
     broker.recordSend(broker.takeMessage(id)?.id as string, { status: 200 });
-    expect(broker.pruneDeliveries()).toBe(0);
+    expect(broker.tidyQueues()).toBe(0);
     later((keepDeliveryDays + 1) * 86_400);
-    expect(broker.pruneDeliveries()).toBe(1);
+    expect(broker.tidyQueues()).toBe(1);
   });
 });
 

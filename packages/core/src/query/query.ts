@@ -1,14 +1,5 @@
 import { Compare, type Test } from "./compare.ts";
-import {
-  type Columns,
-  createSql,
-  inCode,
-  inSql,
-  type NewRow,
-  type Row,
-  type Settings,
-  type Table,
-} from "./table.ts";
+import { type Columns, inCode, inSql, type NewRow, type Row } from "./table.ts";
 
 type Value = string | number | null;
 
@@ -288,26 +279,6 @@ export class Saved<C extends Columns> {
   }
 }
 
-type Tables = Readonly<Record<string, Table>>;
-/** Every table, ready to ask: `db.sessions.find({ … })`, and settings: `db.mailSettings.get()`. */
-export type Bound<T extends Tables> = {
-  readonly [K in keyof T]: T[K] extends Settings<infer C>
-    ? Saved<C>
-    : T[K] extends Table<infer C>
-      ? Query<C>
-      : never;
-};
-export function bind<T extends Tables>(db: Connection, tables: T): Bound<T> {
-  return Object.fromEntries(
-    Object.entries(tables).map(([name, described]) => [
-      name,
-      "once" in described
-        ? new Saved(db, name, described.columns)
-        : new Query(db, name, described.columns),
-    ]),
-  ) as Bound<T>;
-}
-
 /**
  * Rows for a question in SQL, about several tables. Names come back as code writes them, and values
  * as they're stored: 1 for yes, and JSON as text.
@@ -318,8 +289,3 @@ export const ask =
     (db.prepare(sql).all(...values) as Record<string, Value>[]).map(
       (row) => Object.fromEntries(Object.entries(row).map(([k, v]) => [inCode(k), v])) as R,
     );
-
-export const schemaOf = (tables: Tables): string =>
-  Object.entries(tables)
-    .map(([name, described]) => createSql(name, described))
-    .join("\n");

@@ -8,9 +8,9 @@ import {
   webhookSecret,
 } from "@contentflurry/core";
 import { type OutboundOptions, sendOutside } from "./outbound.ts";
+import { seconds, type Timers } from "./timers.ts";
 
 const timeoutMs = 15_000;
-const everyMs = 5_000;
 
 /** The headers and body of a message, signed the way standardwebhooks.com describes. */
 export function signedMessage(
@@ -62,7 +62,6 @@ export async function postWebhook(
 export interface Webhooks {
   /** Send what's waiting for one webhook now, and wait until it has been tried. */
   send(webhookId: string): Promise<void>;
-  stop(): void;
 }
 
 /** Sends what the broker has waiting, in order for each webhook, so a slow tool only delays itself. */
@@ -71,24 +70,24 @@ export function startWebhooks(options: {
   secret: string;
   siteUrl?: string | undefined;
   log: Logger;
+  timers: Timers;
   post?: typeof postWebhook;
 }): Webhooks {
-  const { broker, log } = options;
+  const { broker, log, timers } = options;
   const post = options.post ?? postWebhook;
-  const stopping = new AbortController();
   const busy = new Map<string, Promise<void>>();
 
   const drain = async (id: string) => {
-    while (!stopping.signal.aborted) {
+    while (!timers.closing.aborted) {
       const message = broker.takeMessage(id);
       if (!message) return;
       const result = await post(
         message.url,
         signedMessage(message, { siteSecret: options.secret, siteUrl: options.siteUrl }),
-        { signal: stopping.signal },
+        { signal: timers.closing },
       );
       // The database may be closed by now. The message is taken again after the restart.
-      if (stopping.signal.aborted) return;
+      if (timers.closing.aborted) return;
       const sent = broker.recordSend(message.id, result);
       if (sent?.status === "sent") continue;
       const why = "status" in result ? String(result.status) : result.problem;
@@ -107,23 +106,14 @@ export function startWebhooks(options: {
     busy.set(id, job);
     return job;
   };
-  const tick = () => {
-    try {
-      for (const id of broker.webhooksDue()) void start(id);
-    } catch (err) {
-      log.error("Sending webhooks failed", errorFields(err));
-    }
-  };
-  const timer = setInterval(tick, everyMs).unref();
+  timers.every(5 * seconds, "Sending webhooks", () => {
+    for (const id of broker.webhooksDue()) void start(id);
+  });
 
   return {
     async send(id) {
       await busy.get(id);
       await start(id);
-    },
-    stop() {
-      stopping.abort();
-      clearInterval(timer);
     },
   };
 }

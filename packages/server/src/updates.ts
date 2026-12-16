@@ -6,10 +6,10 @@ import {
   type Principal,
   readNewRelease,
 } from "@contentflurry/core";
+import { hours, minutes, type Timers } from "./timers.ts";
 
 /** The only address this ever asks. The question is the same for every site and says nothing about it. */
 const newest = "https://registry.npmjs.org/contentflurry/latest";
-const dayMs = 24 * 60 * 60 * 1000;
 const maxBytes = 512 * 1024;
 
 /** How an update from the admin ended. */
@@ -41,7 +41,6 @@ export interface Updates {
   version: string;
   /** Look now, and remember the answer or why there was none. */
   check(): Promise<void>;
-  stop(): void;
 }
 
 /** Looks on npm for a newer ContentFlurry once a day, if the owner turned that on (D-098). */
@@ -49,22 +48,21 @@ export function startUpdates(options: {
   broker: Broker;
   version: string;
   log: Logger;
+  timers: Timers;
   fetch?: typeof fetch;
   /** What else to look up at the same time: the plugins and the theme that came from npm. */
   also?: () => Promise<void>;
 }): Updates {
-  const { broker, version, log } = options;
+  const { broker, version, log, timers } = options;
   const ask = options.fetch ?? fetch;
   let looking: Promise<void> | null = null;
-  // After a stop the database is closed, so an answer that's still on its way is dropped.
-  let stopped = false;
 
   const look = async () => {
     try {
       const found = await latest(ask);
-      if (!stopped) broker.keepUpdateCheck(found);
+      if (!timers.closing.aborted) broker.keepUpdateCheck(found);
     } catch (err) {
-      if (stopped) return;
+      if (timers.closing.aborted) return;
       log.warn("Couldn't check for a new version", errorFields(err));
       broker.keepUpdateCheck({
         problem:
@@ -76,28 +74,23 @@ export function startUpdates(options: {
   };
   const check = () => {
     looking ??= look()
-      .then(() => (stopped ? undefined : options.also?.()))
+      .then(() => (timers.closing.aborted ? undefined : options.also?.()))
       .finally(() => {
         looking = null;
       });
     return looking;
   };
-  const ifDue = () => {
-    const last = broker.updateCheckDue();
-    if (last !== null && Date.now() - last >= dayMs) void check();
-  };
-  // A little after the start, so a site that only opens for a moment doesn't ask.
-  const first = setTimeout(ifDue, 60_000).unref();
-  const timer = setInterval(ifDue, 3_600_000).unref();
-  return {
-    version,
-    check,
-    stop: () => {
-      stopped = true;
-      clearTimeout(first);
-      clearInterval(timer);
+  timers.every(
+    1 * hours,
+    "Looking for a new version",
+    async () => {
+      const last = broker.updateCheckDue();
+      if (last !== null && Date.now() - last >= 24 * hours) await check();
     },
-  };
+    // A little after the start, so a site that only opens for a moment doesn't ask.
+    { after: 1 * minutes },
+  );
+  return { version, check };
 }
 
 /** npm answered, but not with something that can be used. */

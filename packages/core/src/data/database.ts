@@ -1,6 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
-import { ask, type Bound, bind } from "../query/query.ts";
+import { type Bound, bind } from "../query/bind.ts";
+import { ask } from "../query/query.ts";
 import { firstVersion, schema, upgrades } from "./schema.ts";
 import { tables } from "./tables.ts";
 

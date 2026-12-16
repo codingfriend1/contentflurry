@@ -1,10 +1,9 @@
 import type { Principal } from "../../access/principal.ts";
 import { isTimeZone } from "../../content/time-zones.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
-import { atLeast, empty, filled, not, under } from "../../query/compare.ts";
+import { atLeast, atMost, empty, filled, oneOf } from "../../query/compare.ts";
 import {
   isMailAddress,
-  keepMailDays,
   type MailAccount,
   type MailSettings,
   type MailTopic,
@@ -20,7 +19,6 @@ import {
 } from "../mail.ts";
 import {
   jobRetries,
-  keepJobDays,
   maxChain,
   nextRun,
   type PluginJob,
@@ -31,13 +29,9 @@ import {
 import {
   type Delivery,
   type DeliveryEvent,
-  dropWaiting,
-  keepDeliveryDays,
   maxWebhooks,
   type NewWebhook,
-  nextTry,
   type OutgoingMessage,
-  queueMessage,
   type SendResult,
   type Webhook,
   type WebhookEvent,
@@ -134,6 +128,10 @@ export abstract class Notices extends Access {
         topics,
         sentAt: before?.sentAt ?? null,
       });
+      // What waited for the old settings to work is tried with the new ones.
+      const now = this.now();
+      for (const queue of [this.db.mailWaiting, this.db.memberMail])
+        queue.again(now, { at: atMost(now) });
       // Addresses aren't logged: the log is kept longer than they are.
       this.audit(
         p,
@@ -175,16 +173,16 @@ export abstract class Notices extends Access {
   ): boolean {
     const settings = this.readMail();
     if (!settings?.topics.includes(topic)) return false;
-    const n = this.db.mailWaiting.count();
-    if (n >= maxWaitingMail) return false;
-    this.db.mailWaiting.add({
-      id: uuidv7(),
-      topic,
-      subject: message.subject,
-      text: message.text,
-      path: message.path,
-      at: this.now(),
-    });
+    const { mailWaiting } = this.db;
+    const waiting = mailWaiting.find({ nextAt: filled });
+    if (waiting.count() >= maxWaitingMail) return false;
+    // With the others, or a while after the last one, so a busy hour is one email and not twenty.
+    const now = this.now();
+    const quietUntil = Date.parse(settings.sentAt ?? now) + mailEverySeconds * 1000;
+    const nextAt =
+      waiting.newest("nextAt").first()?.nextAt ??
+      (settings.sentAt ? new Date(Math.max(quietUntil, Date.parse(now))).toISOString() : now);
+    mailWaiting.wait(now, { topic, ...message, nextAt });
     return true;
   }
 
@@ -197,35 +195,24 @@ export abstract class Notices extends Access {
     });
   }
 
-  /**
-   * What's waiting for the owner, oldest first, if it's time to send. Taking it puts the next try two
-   * minutes ahead, so nothing is sent twice at once, and it's tried again if the site stops halfway.
-   */
+  /** What's waiting for the owner and due, oldest first. Say how it went with `recordOwnerMail`. */
   takeOwnerMail(): OwnerMail[] {
-    const row = this.mailRow();
-    const now = this.now();
-    if (!row || (row.nextAt && row.nextAt > now)) return [];
-    const waiting = this.db.ask<OwnerMail>(
-      "SELECT id, topic, subject, text, path, at FROM mail_waiting ORDER BY rowid LIMIT ?",
-      mailsAtOnce,
-    );
-    if (waiting.length)
-      this.db.mailSettings.set({ nextAt: new Date(Date.parse(now) + 120_000).toISOString() });
-    return waiting;
+    const taken: OwnerMail[] = [];
+    while (this.mailRow() && taken.length < mailsAtOnce) {
+      const mail = this.db.mailWaiting.take(this.now());
+      if (!mail) break;
+      taken.push(mail as OwnerMail);
+    }
+    return taken;
   }
 
   /** Note how sending to the owner went. `problem` is null when it was accepted. */
   recordOwnerMail(ids: readonly string[], problem: string | null): void {
-    const row = this.mailRow();
-    if (!row) return;
     const now = this.now();
-    const attempts = problem ? row.attempts + 1 : 0;
-    const next = problem
-      ? (nextTry(now, attempts) ?? new Date(Date.parse(now) + 10 * 3_600_000).toISOString())
-      : new Date(Date.parse(now) + mailEverySeconds * 1000).toISOString();
     this.tx(() => {
-      if (!problem) for (const id of ids) this.db.mailWaiting.find({ id }).remove();
-      this.db.mailSettings.set({ attempts, nextAt: next });
+      for (const id of ids)
+        if (problem) this.db.mailWaiting.failed(now, id, problem);
+        else this.db.mailWaiting.done(now, id);
     });
     this.recordMail(problem);
   }
@@ -234,12 +221,6 @@ export abstract class Notices extends Access {
   recordMail(problem: string | null): void {
     const now = this.now();
     this.db.mailSettings.set(problem ? { problem } : { problem, sentAt: now });
-  }
-
-  /** Drop messages that waited too long. Returns how many went. */
-  pruneMail(): number {
-    const cutoff = new Date(Date.parse(this.now()) - keepMailDays * 86_400_000).toISOString();
-    return this.db.mailWaiting.find({ at: under(cutoff) }).remove();
   }
 
   webhooks(p: Principal): Webhook[] {
@@ -255,7 +236,7 @@ export abstract class Notices extends Access {
       maker: string;
       last: string | null;
     }>(`SELECT w.*, p.name AS maker,
-           (SELECT at || ' ' || status FROM webhook_deliveries d WHERE d.webhook_id = w.id ORDER BY d.rowid DESC LIMIT 1) AS last
+           (SELECT at || ' ' || CASE WHEN done_at IS NOT NULL THEN 'sent' WHEN next_at IS NULL THEN 'failed' ELSE 'waiting' END FROM webhook_deliveries d WHERE d.webhook_id = w.id ORDER BY d.rowid DESC LIMIT 1) AS last
          FROM webhooks w JOIN principals p ON p.id = w.made_by ORDER BY w.rowid DESC`);
     return rows.map((r) => {
       const [at, status] = r.last?.split(" ") ?? [];
@@ -318,7 +299,7 @@ export abstract class Notices extends Access {
     const hook = this.webhook(p, id);
     this.tx(() => {
       this.db.webhooks.find({ id }).set({ stopped: paused ? "paused" : null });
-      if (paused) dropWaiting(this.db, id, "The webhook was paused");
+      if (paused) this.db.webhookDeliveries.stop({ webhookId: id }, "The webhook was paused");
       this.audit(
         p,
         "webhook.pause",
@@ -341,39 +322,21 @@ export abstract class Notices extends Access {
   testWebhook(p: Principal, id: string): void {
     const hook = this.webhook(p, id);
     if (hook.stopped === "maker") throw new ContentFlurryError("CF-HOOK002", { name: hook.name });
-    queueMessage(this.db, {
-      id: uuidv7(),
-      webhookId: id,
-      event: "webhook.test",
-      data: {},
-      at: this.now(),
-    });
+    this.db.webhookDeliveries.wait(this.now(), { webhookId: id, event: "webhook.test", data: {} });
   }
 
   /** What a webhook sent lately, newest first. */
   webhookDeliveries(p: Principal, id: string, limit = 50): Delivery[] {
     this.webhook(p, id);
-    const rows = this.db.ask<{
-      id: string;
-      event: DeliveryEvent;
-      at: string;
-      status: Delivery["status"];
-      attempts: number;
-      nextAt: string | null;
-      problem: string | null;
-    }>(
-      "SELECT id, event, at, status, attempts, next_at, problem FROM webhook_deliveries WHERE webhook_id = ? ORDER BY rowid DESC LIMIT ?",
+    const rows = this.db.webhookDeliveries.find({ webhookId: id }).newest("at").limit(limit).all();
+    return rows.map(({ id, event, at, tries, nextAt, doneAt, problem }) => ({
       id,
-      limit,
-    );
-    return rows.map((r) => ({
-      id: r.id,
-      event: r.event,
-      at: r.at,
-      status: r.status,
-      attempts: r.attempts,
-      nextAt: r.nextAt,
-      problem: r.problem,
+      event: event as DeliveryEvent,
+      at,
+      status: doneAt ? "sent" : nextAt ? "waiting" : "failed",
+      tries,
+      nextAt,
+      problem,
     }));
   }
 
@@ -381,10 +344,8 @@ export abstract class Notices extends Access {
   resendDelivery(p: Principal, webhookId: string, id: string): void {
     const hook = this.webhook(p, webhookId);
     if (hook.stopped === "maker") throw new ContentFlurryError("CF-HOOK002", { name: hook.name });
-    const changes = this.db.webhookDeliveries
-      .find({ id, webhookId })
-      .set({ status: "waiting", attempts: 0, nextAt: this.now(), problem: null });
-    if (!changes) throw new ContentFlurryError("CF-DOC001", { what: "message", id });
+    if (!this.db.webhookDeliveries.again(this.now(), { id, webhookId }))
+      throw new ContentFlurryError("CF-DOC001", { what: "message", id });
   }
 
   /** Webhooks with something to send now. For the server, like `publishDue`. */
@@ -396,36 +357,22 @@ export abstract class Notices extends Access {
     return rows.map((r) => r.id);
   }
 
-  /**
-   * Take the next message to send for a webhook. Taking it puts its next try a minute ahead, so two
-   * processes on the same site don't both send it, and one that stops halfway doesn't lose it.
-   */
+  /** Take the next message to send for a webhook. Say how it went with `recordSend`. */
   takeMessage(webhookId: string): OutgoingMessage | null {
     const hook = this.db.webhooks.find({ id: webhookId }).first();
     if (!hook) return null;
+    const { webhookDeliveries } = this.db;
     if (!this.makerManages(hook.madeBy)) {
-      dropWaiting(this.db, webhookId, "Whoever set this webhook up can't manage the site now");
+      webhookDeliveries.stop(
+        { webhookId },
+        "Whoever set this webhook up can't manage the site now",
+      );
       return null;
     }
-    const now = this.now();
-    const row = this.db.ask<{ id: string; event: DeliveryEvent; data: string; at: string }>(
-      `UPDATE webhook_deliveries SET next_at = ? WHERE id = (
-           SELECT id FROM webhook_deliveries WHERE webhook_id = ? AND next_at <= ? ORDER BY next_at, rowid LIMIT 1
-         ) RETURNING id, event, data, at`,
-      new Date(Date.parse(now) + 60_000).toISOString(),
-      webhookId,
-      now,
-    )[0];
-    return row
-      ? {
-          id: row.id,
-          webhookId,
-          url: hook.url,
-          event: row.event,
-          at: row.at,
-          data: JSON.parse(row.data) as Data,
-        }
-      : null;
+    const message = webhookDeliveries.take(this.now(), { webhookId });
+    if (!message) return null;
+    const { id, at, data } = message;
+    return { id, webhookId, url: hook.url, event: message.event as DeliveryEvent, at, data };
   }
 
   /**
@@ -436,62 +383,67 @@ export abstract class Notices extends Access {
     id: string,
     result: SendResult,
   ): { status: Delivery["status"]; stopped: boolean } | null {
-    const row = this.db.webhookDeliveries.find({ id }).first();
-    if (!row) return null;
-    const attempts = row.attempts + 1;
+    const { webhookDeliveries } = this.db;
+    const message = webhookDeliveries.find({ id }).first();
+    if (!message) return null;
+    const { webhookId } = message;
     const now = this.now();
     const code = "status" in result ? result.status : 0;
-    const arrived = code >= 200 && code < 300;
+    if (code >= 200 && code < 300) {
+      webhookDeliveries.done(now, id);
+      return { status: "sent", stopped: false };
+    }
     const gone = code === 410;
-    // A message that was dropped while it was on its way (the webhook was paused) isn't tried again.
-    const once = row.event === "webhook.test" || row.status !== "waiting" || gone;
-    const next =
-      arrived || once ? null : nextTry(now, attempts, "status" in result ? result.retryAfter : 0);
-    const status = arrived ? "sent" : next ? "waiting" : "failed";
-    const problem = arrived
-      ? null
-      : "problem" in result
+    const test = message.event === "webhook.test";
+    const problem =
+      "problem" in result
         ? result.problem
         : code >= 300 && code < 400
           ? `It sent us to another address (${code}). Use that address instead`
           : `It answered with an error (${code})`;
-    let stopped = false;
-    this.tx(() => {
-      this.db.webhookDeliveries
-        .find({ id })
-        .set({ status, attempts, nextAt: next, problem, sentAt: arrived ? now : null });
-      if (status !== "failed" || row.event === "webhook.test" || row.status !== "waiting") return;
-      const since = this.db.webhookDeliveries
-        .find({ webhookId: row.webhookId, sentAt: atLeast(row.at) })
-        .any();
-      if (since && !gone) return;
-      const changes = this.db.webhooks
-        .find({ id: row.webhookId, stopped: empty })
-        .set({ stopped: gone ? "gone" : "failing" });
-      if (!changes) return;
-      stopped = true;
-      dropWaiting(this.db, row.webhookId, "The webhook stopped, because its tool didn't answer");
-      this.audit(
-        webhookJob,
-        "webhook.stop",
-        row.webhookId,
-        gone
-          ? "Stopped a webhook: its tool said it's no longer wanted"
-          : "Stopped a webhook: its tool didn't answer for a day",
-      );
-      this.tellOwner("problem", {
-        subject: "A webhook stopped",
-        text: "A tool your site tells about changes isn't answering, so your site stopped trying. Open the webhook to see what went wrong and start it again.",
-        path: `/admin/webhooks/${row.webhookId}`,
-      });
+    return this.tx(() => {
+      const after = "status" in result ? result.retryAfter : 0;
+      if (webhookDeliveries.failed(now, id, problem, { after, final: test || gone }))
+        return { status: "waiting", stopped: false };
+      const arrivedSince = webhookDeliveries.find({ webhookId, doneAt: atLeast(message.at) }).any();
+      const stopped =
+        !test &&
+        // Someone paused it while this was on its way.
+        message.nextAt !== null &&
+        (gone || !arrivedSince) &&
+        this.db.webhooks
+          .find({ id: webhookId, stopped: empty })
+          .set({ stopped: gone ? "gone" : "failing" }) > 0;
+      if (stopped) {
+        webhookDeliveries.stop(
+          { webhookId },
+          "The webhook stopped, because its tool didn't answer",
+        );
+        this.audit(
+          webhookJob,
+          "webhook.stop",
+          webhookId,
+          gone
+            ? "Stopped a webhook: its tool said it's no longer wanted"
+            : "Stopped a webhook: its tool didn't answer for a day",
+        );
+        this.tellOwner("problem", {
+          subject: "A webhook stopped",
+          text: "A tool your site tells about changes isn't answering, so your site stopped trying. Open the webhook to see what went wrong and start it again.",
+          path: `/admin/webhooks/${webhookId}`,
+        });
+      }
+      return { status: "failed", stopped };
     });
-    return { status, stopped };
   }
 
-  /** Remove finished messages past their time. Returns how many went. */
-  pruneDeliveries(): number {
-    const cutoff = new Date(Date.parse(this.now()) - keepDeliveryDays * 86_400_000).toISOString();
-    return this.db.webhookDeliveries.find({ at: under(cutoff), status: not("waiting") }).remove();
+  /** Forget what waited, or was kept to look at, for long enough. Returns how much went. */
+  tidyQueues(): number {
+    const { mailWaiting, memberMail, pluginJobs, webhookDeliveries } = this.db;
+    return [mailWaiting, memberMail, pluginJobs, webhookDeliveries].reduce(
+      (count, queue) => count + queue.tidy(this.now()),
+      0,
+    );
   }
 
   /**
@@ -510,7 +462,7 @@ export abstract class Notices extends Access {
     );
     for (const hook of hooks)
       if (this.makerManages(hook.madeBy))
-        queueMessage(this.db, { id: uuidv7(), webhookId: hook.id, event, data, at: this.now() });
+        this.db.webhookDeliveries.wait(this.now(), { webhookId: hook.id, event, data });
   }
 
   /** What's private, such as subscribers, is never mentioned. */
@@ -601,18 +553,7 @@ export abstract class Notices extends Access {
     job: Pick<PluginJob, "plugin" | "kind" | "name" | "data" | "depth">,
     problem: string | null = null,
   ): void {
-    const at = this.now();
-    this.db.pluginJobs.add({
-      id: uuidv7(),
-      plugin: job.plugin,
-      kind: job.kind,
-      name: job.name,
-      data: job.data,
-      at,
-      depth: job.depth,
-      nextAt: problem ? null : at,
-      problem,
-    });
+    this.db.pluginJobs.wait(this.now(), { ...job, ...(problem ? { problem, nextAt: null } : {}) });
   }
 
   /**
@@ -664,53 +605,35 @@ export abstract class Notices extends Access {
     );
   }
 
-  /**
-   * Take the next job of one of these plugins. Taking it counts as a try and puts the next one two
-   * minutes ahead, so a job that brings the whole site down isn't tried forever.
-   */
+  /** Take the next job of one of these plugins. One that brings the whole site down isn't tried forever. */
   takePluginJob(plugins: readonly string[]): PluginJob | null {
-    const now = this.now();
-    // One statement, so two programs running the same site never take the same job.
-    const take = this.db.prepare(
-      `UPDATE plugin_jobs SET attempts = attempts + 1, next_at = ? WHERE id = (
-         SELECT id FROM plugin_jobs WHERE next_at <= ? AND plugin IN (SELECT value FROM json_each(?)) ORDER BY next_at, rowid LIMIT 1
-       ) RETURNING id, plugin, kind, name, at, data, depth, attempts`,
-    );
     for (;;) {
-      const row = take.get(
-        new Date(Date.parse(now) + 120_000).toISOString(),
-        now,
-        JSON.stringify(plugins),
-      ) as (Omit<PluginJob, "data"> & { data: string; attempts: number }) | undefined;
-      if (!row) return null;
-      const { attempts, ...job } = row;
-      if (attempts <= jobRetries.length + 1) return { ...job, data: JSON.parse(job.data) as Data };
-      this.finishPluginJob(row.id, "The site stopped while it was running");
+      const job = this.db.pluginJobs.take(this.now(), { plugin: oneOf(plugins) });
+      if (!job || job.tries <= jobRetries.length + 1) return job as PluginJob | null;
+      this.finishPluginJob(job.id, "The site stopped while it was running");
     }
   }
 
   /** Note how a job went. One that failed is tried again later, until it's given up on. Returns whether it was. */
   finishPluginJob(id: string, problem: string | null): boolean {
-    const row = this.db.pluginJobs.find({ id }).first();
-    if (!row) return false;
+    const { pluginJobs } = this.db;
+    const job = pluginJobs.find({ id }).first();
+    if (!job) return false;
     if (problem === null) {
-      this.db.pluginJobs.find({ id }).remove();
+      pluginJobs.done(this.now(), id);
       return false;
     }
-    const wait = jobRetries[row.attempts - 1];
-    const next =
-      wait === undefined ? null : new Date(Date.parse(this.now()) + wait * 1000).toISOString();
-    this.tx(() => {
-      const first = !this.db.pluginJobs.find({ plugin: row.plugin, nextAt: empty }).any();
-      this.db.pluginJobs.find({ id }).set({ nextAt: next, problem: problem.slice(0, 500) });
-      if (!next && first)
+    return this.tx(() => {
+      const first = !pluginJobs.stuck({ plugin: job.plugin }).any();
+      if (pluginJobs.failed(this.now(), id, problem)) return false;
+      if (first)
         this.tellOwner("problem", {
-          subject: `The ${oneLine(row.plugin, 60)} plugin couldn't finish something`,
+          subject: `The ${oneLine(job.plugin, 60)} plugin couldn't finish something`,
           text: "It tried four times. The rest of your site is fine. Open Plugins to see what went wrong, and to try again.",
           path: "/admin/plugins",
         });
+      return true;
     });
-    return next === null;
   }
 
   /** What plugins gave up on, for each plugin. */
@@ -726,13 +649,14 @@ export abstract class Notices extends Access {
   settlePluginProblems(p: Principal, plugin: string, again: boolean): void {
     this.require(p, "manage", "plugins", "manage plugins");
     this.tx(() => {
+      const { pluginJobs } = this.db;
       // A check belongs to the moment something was published, so there's nothing to try again.
-      if (again) this.db.pluginJobs.find({ plugin, kind: "check" }).remove();
+      if (again) pluginJobs.find({ plugin, kind: "check" }).remove();
+      // A chain of plugins that set each other off starts from the beginning.
+      if (again) pluginJobs.stuck({ plugin }).set({ depth: 0 });
       const changes = again
-        ? this.db.pluginJobs
-            .find({ plugin, nextAt: empty })
-            .set({ nextAt: this.now(), attempts: 0, depth: 0 })
-        : this.db.pluginJobs.find({ plugin, nextAt: empty }).remove();
+        ? pluginJobs.again(this.now(), { plugin, nextAt: empty })
+        : pluginJobs.stuck({ plugin }).remove();
       if (changes)
         this.audit(
           p,
@@ -741,10 +665,5 @@ export abstract class Notices extends Access {
           `${again ? "Tried again" : "Dismissed"} what plugin ${plugin} couldn't finish`,
         );
     });
-  }
-
-  prunePluginJobs(): number {
-    const cutoff = new Date(Date.parse(this.now()) - keepJobDays * 86_400_000).toISOString();
-    return this.db.pluginJobs.find({ at: under(cutoff) }).remove();
   }
 }

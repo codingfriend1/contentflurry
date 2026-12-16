@@ -14,7 +14,7 @@ import { plus } from "../query/query.ts";
 import type { NewPasskey, PasskeyInfo } from "./broker/types.ts";
 import type { Comments } from "./comments.ts";
 import type { Database } from "./database.ts";
-import { isMailAddress, keepMailDays } from "./mail.ts";
+import { isMailAddress } from "./mail.ts";
 
 /**
  * Members (D-087): visitors with an account on the public site. They're kept apart from the people
@@ -123,7 +123,6 @@ export interface MemberMail {
 /** A notice waiting to go out. */
 export interface WaitingMemberMail extends MemberMail {
   id: string;
-  attempts: number;
 }
 
 export interface MemberExport {
@@ -818,47 +817,27 @@ export class Members {
 
   // ---------- notices ----------
 
-  /** Notices that are due, oldest first. Taking one puts its next try ahead, so it isn't sent twice. */
-  takeMail(limit = 10): WaitingMemberMail[] {
-    const now = this.host.now();
-    const rows = this.db.ask<{
-      id: string;
-      email: string;
-      kind: MemberMailKind;
-      data: string;
-      attempts: number;
-    }>(
-      "SELECT id, email, kind, data, attempts FROM member_mail WHERE next_at <= ? ORDER BY rowid LIMIT ?",
-      now,
-      limit,
+  /** The next notice that's due, if any. Say how it went with `recordMail`. */
+  takeMail(): WaitingMemberMail | null {
+    const mail = this.db.memberMail.take(this.host.now());
+    return (
+      mail && { id: mail.id, to: mail.email, kind: mail.kind as MemberMailKind, data: mail.data }
     );
-    return rows.map((r) => {
-      // Two minutes, ten, fifty, then every four hours until it's too old.
-      const wait = Math.min(2 * 5 ** r.attempts, 240);
-      this.db.memberMail
-        .find({ id: r.id })
-        .set({ attempts: plus(1), nextAt: this.at(wait * 60_000) });
-      return {
-        id: r.id,
-        to: r.email,
-        kind: r.kind,
-        data: JSON.parse(r.data) as MemberMail["data"],
-        attempts: r.attempts,
-      };
-    });
   }
 
-  sentMail(id: string): void {
-    this.db.memberMail.find({ id }).remove();
+  /** `problem` is null when it was sent. */
+  recordMail(id: string, problem: string | null): void {
+    const now = this.host.now();
+    if (problem) this.db.memberMail.failed(now, id, problem);
+    else this.db.memberMail.done(now, id);
   }
 
-  /** Forget what has run out: codes, sign-ins, notices that never went out, and people who never came. */
+  /** Forget what has run out: codes, sign-ins, and people who never came. */
   prune(): number {
     const now = this.host.now();
     return (
       this.db.memberCodes.find({ expiresAt: atMost(now) }).remove() +
       this.db.memberSessions.find({ expiresAt: atMost(now) }).remove() +
-      this.db.memberMail.find({ at: under(this.at(-keepMailDays * 86_400_000)) }).remove() +
       this.db.members
         .find({
           joinedAt: empty,
@@ -1070,16 +1049,7 @@ export class Members {
   }
 
   private tell(email: string, kind: MemberMailKind, data: MemberMail["data"] = {}): void {
-    const now = this.host.now();
-    this.db.memberMail.add({
-      id: randomUUID(),
-      email,
-      kind,
-      data,
-      at: now,
-      attempts: 0,
-      nextAt: now,
-    });
+    this.db.memberMail.wait(this.host.now(), { email, kind, data });
   }
 
   private did(id: string, action: string, summary: string): void {

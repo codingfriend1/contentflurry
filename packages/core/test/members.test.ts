@@ -72,9 +72,9 @@ const key = (id: string) => ({ id, publicKey: "pk", counter: 0, name: "My phone"
 /** Every notice that's due, taken and marked as sent. */
 const notices = () => {
   const all: MemberMail[] = [];
-  for (const m of broker.members.takeMail(100)) {
+  for (let m = broker.members.takeMail(); m; m = broker.members.takeMail()) {
     all.push(m);
-    broker.members.sentMail(m.id);
+    broker.members.recordMail(m.id, null);
   }
   return all;
 };
@@ -470,13 +470,15 @@ describe("notices and backups", () => {
   it("tries a notice again later, and gives up after three days", () => {
     const { session } = join1();
     broker.members.addPasskey(session, key("k1"));
-    expect(broker.members.takeMail()).toHaveLength(1);
-    expect(broker.members.takeMail()).toHaveLength(0);
+    const mail = broker.members.takeMail();
+    expect(mail).toMatchObject({ to: sam, kind: "passkeyAdded" });
+    expect(broker.members.takeMail()).toBeNull();
+    broker.members.recordMail(mail?.id ?? "", "The mail server didn't answer");
     minutes(3);
-    expect(broker.members.takeMail()).toMatchObject([{ kind: "passkeyAdded", attempts: 1 }]);
+    expect(broker.members.takeMail()?.id).toBe(mail?.id);
     days(4);
-    broker.pruneSignIns();
-    expect(broker.members.takeMail()).toHaveLength(0);
+    broker.tidyQueues();
+    expect(broker.members.takeMail()).toBeNull();
   });
 
   it("keeps members as they are when a backup is restored", async () => {
@@ -503,6 +505,6 @@ describe("notices and backups", () => {
     expect(fresh.members.list(owner).members).toMatchObject([{ email: sam, passkeys: 1 }]);
     expect(fresh.members.settings()).not.toBeNull();
     expect(fresh.members.session(session)).toBeNull();
-    expect(fresh.members.takeMail()).toHaveLength(0);
+    expect(fresh.members.takeMail()).toBeNull();
   });
 });
