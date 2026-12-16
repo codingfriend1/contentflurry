@@ -7,6 +7,7 @@ import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from "node:cr
  */
 export const mailTopics = {
   review: { label: "A draft is waiting for you", help: "From Claude, a tool, a plugin or someone who can't publish." },
+  comment: { label: "A comment is waiting", help: "Someone wrote one that shows once you approve it. One email, until you've been through them." },
   plugin: { label: "A plugin has a message for you", help: "Such as a newsletter sign-up. Only from plugins you let email you." },
   access: { label: "Someone gets access", help: "They join, someone makes them a new sign-in link, or a member lost their passkey and asks for help." },
   problem: { label: "Something stops working", help: "The daily backup, a webhook, or a plugin." },

@@ -17,6 +17,7 @@ import {
 import type { Context, Hono, Next } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { html } from "hono/html";
+import { commentPages, heldCookie } from "./comment-pages.ts";
 import { sendProblem } from "./errors.ts";
 import type { Letter } from "./mail.ts";
 import { daysText } from "./member-letters.ts";
@@ -139,6 +140,7 @@ export function memberPages(
   type Handler = (c: Context) => Response | Promise<Response>;
   const on = (handler: Handler) => (c: Context, next: Next) =>
     members.settings() ? handler(c) : next();
+  const talks = () => broker.comments.settings() !== null;
   /** Forms only from this site. A browser always says where one came from. */
   const form = (
     handler: (c: Context, body: Record<string, string>) => Response | Promise<Response>,
@@ -244,7 +246,7 @@ export function memberPages(
       "Sign in",
       html`<section class="card" data-passkey-area>
         <h1>Sign in</h1>
-        ${next === "/account" ? "" : html`<p class="soft">The page you're opening is for members.</p>`}
+        ${next === "/account" ? "" : html`<p class="soft">${next.startsWith("/account/comment?") && getCookie(c, heldCookie) ? "Your comment is ready. Confirm your email address to post it. It's never shown." : "The page you're opening is for members."}</p>`}
         ${error ?? ""}
         <form method="post" action="/account/code">
           <input type="hidden" name="next" value="${next}" />
@@ -255,7 +257,7 @@ export function memberPages(
         <p class="or" data-passkey-only hidden>or</p>
         <button type="button" data-passkey-signin data-passkey-autofill data-next="${next}" hidden>Use a passkey</button>
         <p class="soft status" data-passkey-status role="status"></p>
-        <p class="soft status">${anyone ? "New here? Do the same: your account is made when you type in the code. " : "Accounts here are for people who have been added. "}We keep your email address and nothing else about you.</p>
+        <p class="soft status">${anyone ? "New here? Do the same: your account is made when you type in the code. " : "Accounts here are for people who have been added. "}We keep your email address${talks() ? ", the comments you write," : ""} and nothing else about you.</p>
       </section>`,
       { passkey: true, status },
     );
@@ -372,9 +374,12 @@ export function memberPages(
         }
         const { session, member } = members.signInWithCode(w.handle, code, deviceOf(c), from(c));
         keepSession(c, session);
-        // Offered while they're here anyway: it makes the next time quicker and safer.
+        // Offered while they're here anyway: it makes the next time quicker and safer. Not to someone
+        // halfway through posting a comment, who came for that.
         return done(
-          member.passkeys ? w.next : `/account/passkey?welcome&next=${encodeURIComponent(w.next)}`,
+          member.passkeys || w.next.startsWith("/account/comment?")
+            ? w.next
+            : `/account/passkey?welcome&next=${encodeURIComponent(w.next)}`,
         );
       } catch (err) {
         return codePage(c, w, oops(err));
@@ -587,6 +592,22 @@ export function memberPages(
     ),
   );
 
+  commentPages(app, {
+    broker,
+    page,
+    oops,
+    on,
+    form,
+    change,
+    hidden,
+    mine,
+    sessionOf,
+    tokenOf,
+    toSignIn,
+    cookie,
+    flush: options.flush,
+  });
+
   // ---------- the account page ----------
 
   const day = (iso: string) => new Date(iso).toLocaleDateString("en", { dateStyle: "medium" });
@@ -652,9 +673,15 @@ export function memberPages(
         <div class="acts">
           ${devices.length > 1 ? html`<form method="post" action="/account/sign-out/others">${hidden(s)}<button>Sign out everywhere else</button></form>` : ""}
           <form method="post" action="/account/sign-out">${hidden(s)}<button>Sign out</button></form></div></section>
+      ${
+        talks()
+          ? html`<section class="card"><div class="row"><div><h2>Your comments</h2><p class="soft">See what you wrote, and delete any of it.</p></div>
+        <a class="button" href="/account/comments">Show</a></div></section>`
+          : ""
+      }
       <section class="card"><div class="row"><div><h2>Your data</h2><p class="soft">Everything we keep about you, in one file.</p></div>
         <a class="button" href="/account/data">Download</a></div></section>
-      <section class="card"><div class="row"><div><h2>Delete your account</h2><p class="soft">Removes your email address, passkeys and sign-ins.</p></div>
+      <section class="card"><div class="row"><div><h2>Delete your account</h2><p class="soft">Removes your email address, passkeys and sign-ins${talks() ? ", and every comment you wrote" : ""}.</p></div>
         <a class="button danger" href="/account/delete">Delete</a></div></section>`,
         { wide: true },
       );
@@ -801,7 +828,7 @@ export function memberPages(
         step(
           c,
           "Delete your account?",
-          html`<p>This removes your email address, passkeys and sign-ins from ${options.siteName()}, right away. It can't be undone.</p>
+          html`<p>This removes your email address, passkeys${talks() ? ", sign-ins and every comment you wrote" : " and sign-ins"} from ${options.siteName()}, right away. It can't be undone.</p>
       <p class="soft">Backups made before today can still hold them until those backups are deleted.</p>
       <form method="post" action="/account/delete">${hidden(s)}<button class="main danger">Delete my account</button></form>`,
         ),

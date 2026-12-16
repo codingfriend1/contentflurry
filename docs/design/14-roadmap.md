@@ -6,7 +6,7 @@ A single-node publishing platform on SQLite that a small publication or business
 
 ## Not in MVP
 
-Real-time collaboration, change sets, comments, the form builder (a plugin covers contact forms), translation UI (storage is locale-ready), Postgres, multiple app nodes, edge-side holes, the plugin registry, visual schema editor, visual theme builder, custom plugin admin UI, commerce, memberships, newsletters, multisite, single binary, built-in AI assistance.
+Real-time collaboration, change sets, the form builder (a plugin covers contact forms), translation UI (storage is locale-ready), Postgres, multiple app nodes, edge-side holes, the plugin registry, visual schema editor, visual theme builder, custom plugin admin UI, commerce, memberships, newsletters, multisite, single binary, built-in AI assistance.
 
 ## Where things stand (2026-12-15)
 
@@ -17,7 +17,7 @@ Work went in slices through the milestones (D-016), so most are partly done. Eac
 | M0 Foundations | Done | Monorepo, CI, errors, logging, `doctor` | — |
 | M1 Content core | Mostly | Types, broker, permissions, versions, scheduling, search, activity log, web API, types that change without losing content, OpenAPI | Versions in the web API |
 | M2 Rendering | Partly | Theme sandbox, cache tags, previews, sitemap, feed, head tags, interactive parts, fresh parts, Cloudflare in front, `llms.txt` | Segments |
-| M3 Admin and lists | Mostly | Seven areas, filters, bulk changes, command palette, people, groups, roles, members, pages only members can open, saved views | Inline edits |
+| M3 Admin and lists | Mostly | Seven areas, filters, bulk changes, command palette, people, groups, roles, members, pages only members can open, comments, saved views | Inline edits |
 | M4 Editor and media | Mostly | Visual editor, callouts, banners, buttons and rows of features, autosave, compare, scheduling, image library with replacing and deleting everywhere, resized images, the part of an image that stays in view, folders for images, checks before publishing | Tags for images |
 | M5 Plugins | Mostly | Sandbox, approval, own types, fragments, form routes, six built-in plugins with updates, one for each way to build, reacting to events and to each other, schedules, warnings before publishing, contacting outside services | — |
 | M6 Themes and design | Mostly | Two finished themes, theme settings with live preview, menus, themes from npm, places for plugins the owner fills, plugins' pieces in the text of a page, a theme's own blocks | Overrides, theme checks |
@@ -138,6 +138,20 @@ What people meet first, and what developers copy. It comes once plugins have eve
 
 **Accept when:** someone new can pick the theme and have a site they'd show a customer within ten minutes, without code; both pass the accessibility and speed checks; and every kind of plugin in the guide has a finished one to copy, with tests.
 
+## Ideas worth keeping
+
+From the first redesign of this project, read again in December 2026 against what's been built. None is started, and each gets its own decision first.
+
+1. **Undo right after publishing.** A button in the message that says "Published", so a mistake takes one click and not a trip to History.
+2. **What an addition costs, before you approve it.** A plugin or theme shows what it adds to a page, in kilobytes and milliseconds, beside its permissions.
+3. **The slowest pages and plugins, in Site health.** Measured on the server, with nothing kept about visitors.
+4. **More to judge a plugin by.** Who made it, where its code is, how long it's been around, and whether it's on a list we've checked. Never anything collected from other people's sites.
+5. **Shared definitions for common things.** A product, an event or a review means the same to every theme and plugin, so changing one doesn't mean redoing the other. Books and other types are the first place to try it.
+6. **Work that survives a lost connection.** What's typed while offline is kept in the browser and saved when it's back.
+7. **Claude looks after the site.** It proposes fixes for broken links and outdated posts on the review list that already exists, and never publishes them.
+
+Left out on purpose: sending a change to a share of visitors first (one small server, with previews and undo, doesn't need it), a written spec for every plugin, and paying people to review plugins.
+
 ## Once most features are in: tests, then a cleanup
 
 In this order, so the tests catch anything the cleanup breaks.
@@ -151,13 +165,13 @@ In this order, so the tests catch anything the cleanup breaks.
 
 ## Later: a real site, moved over in full
 
-Port the whole theme of an established WordPress site, as the test of whether ContentFlurry can replace WordPress for a real one. It needs comments, books and the site's other content types first. The theme belongs to that site, so it stays on its owner's computer: nothing of it goes into this repository, and whatever every site would need goes into core.
+Port the whole theme of an established WordPress site, as the test of whether ContentFlurry can replace WordPress for a real one. Comments are done (D-137). It still needs books and the site's other content types. The theme belongs to that site, so it stays on its owner's computer: nothing of it goes into this repository, and whatever every site would need goes into core.
 
 **Accept when:** the owner compares the two side by side and would switch.
 
 ## Phase 2 (after MVP)
 
-Real-time collaboration (Yjs) and suggestion mode; change sets; comments; form builder; translation UI; Postgres adapter and multi-node; edge holes and segment variation at the CDN; plugin registry with signing, provenance and permission display; custom plugin admin UI in sandboxed iframes; visual schema editor and managed schema mode; built-in AI assistance (bring your own provider); board and calendar views; client mode and white-labeling; single binary; semantic search; privacy-respecting analytics; WordPress REST import and agent-assisted plugin porting.
+Real-time collaboration (Yjs) and suggestion mode; change sets; form builder; translation UI; Postgres adapter and multi-node; edge holes and segment variation at the CDN; plugin registry with signing, provenance and permission display; custom plugin admin UI in sandboxed iframes; visual schema editor and managed schema mode; built-in AI assistance (bring your own provider); board and calendar views; client mode and white-labeling; single binary; semantic search; privacy-respecting analytics; WordPress REST import and agent-assisted plugin porting.
 
 ## Phase 3
 

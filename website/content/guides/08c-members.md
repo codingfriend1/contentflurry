@@ -6,7 +6,7 @@ summary: Give visitors an account and keep pages just for them, with no password
 ---
 Members are visitors with an account on your public site. They're separate from the people under **People**, who help run it: a member can never open the admin.
 
-Your site keeps one personal detail about a member, their email address. It never asks for a name or a password.
+Your site keeps one personal detail about a member, their email address. It never asks for a password. If you turn on [comments](/guides/comments), members can also write under your posts, with a name if they want to show one.
 
 ## Turn it on
 
@@ -86,6 +86,7 @@ You can give this job to someone else without letting them run the site. Under *
 
 - Their email address, when they joined, and whether they're banned.
 - The public half of each passkey, and the name they gave it.
+- The [comments](/guides/comments#whats-kept) they wrote, if you turned those on.
 - Where they're signed in, for 30 days: the kind of browser and device, never the internet address.
 
 The activity log says that a member did something, but never who by name or address. **Settings → Privacy** lists all of this, and its ready-made privacy notice covers it.

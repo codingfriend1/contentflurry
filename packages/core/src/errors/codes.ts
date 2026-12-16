@@ -258,6 +258,14 @@ export const errorCodes = {
     message: "That can't be done: {reason}.",
     fix: "Nothing was changed.",
   },
+  "CF-COM001": {
+    message: "That can't be done: {reason}.",
+    fix: "Nothing was changed.",
+  },
+  "CF-COM002": {
+    message: "Your comment can't be posted yet, because {reason}.",
+    fix: "{wait}.",
+  },
   "CF-MED001": {
     message: "{filename} is not a supported image.",
     fix: "Use a JPEG, PNG, GIF, WebP or AVIF file. SVG isn't accepted because it can carry scripts.",

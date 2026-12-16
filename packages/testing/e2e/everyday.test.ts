@@ -844,6 +844,76 @@ describe("plugins", () => {
   });
 });
 
+describe("comments", () => {
+  it("are written before signing in, wait for approval, and get an answer", async () => {
+    const { broker } = s.site;
+    await fill(s);
+    let code = "";
+    // The code goes out by email, which nothing here sends.
+    const ask = broker.members.askForCode.bind(broker.members);
+    broker.members.askForCode = (address, ip) => {
+      const asked = ask(address, ip);
+      code = asked.mail.data.code ?? "";
+      return asked;
+    };
+    const reader = await (await s.visitor()).newPage();
+    await reader.goto("/blog/planting-garlic");
+    await reader.getByLabel("Add a comment").fill("Can I plant it in pots?");
+    await reader.getByLabel("Name to show").fill("Cleo");
+    await reader.locator("#comments").scrollIntoViewIfNeeded();
+    if (process.env.CF_SHOTS)
+      await reader
+        .locator("#comments")
+        .screenshot({ path: `${process.env.CF_SHOTS}/comments.png` });
+    await reader.getByRole("button", { name: "Post comment" }).click();
+    await reader.getByText("Your comment is ready").waitFor();
+    await reader.getByLabel("Email").fill("cleo@example.com");
+    await shot(reader, "comment-sign-in");
+    await reader.getByRole("button", { name: "Email me a code" }).click();
+    await reader.getByLabel("Code", { exact: true }).fill(code);
+    await reader.getByRole("button", { name: "Continue" }).click();
+    await reader.getByRole("heading", { name: "Post your comment?" }).waitFor();
+    expect(await reader.getByLabel("Your comment").inputValue()).toBe("Can I plant it in pots?");
+    await shot(reader, "comment-ready");
+    await reader.getByRole("button", { name: "Post comment" }).click();
+    await reader.getByText("Thanks, we got your comment").waitFor();
+    await shot(reader, "comment-waiting");
+    expect((await visit("/blog/planting-garlic")).text).not.toContain("in pots");
+
+    const page = await (await s.signedIn()).newPage();
+    await page.goto("/admin");
+    await page.getByText("comments are waiting").waitFor();
+    await page.getByRole("link", { name: "Read them" }).click();
+    const row = page.locator(".comment-row", { hasText: "in pots" });
+    await row.getByText("Reply", { exact: true }).click();
+    await row.getByLabel("Your reply").fill("Yes, if they're deep.");
+    if (process.env.CF_SHOTS)
+      await page.screenshot({ path: `${process.env.CF_SHOTS}/comments-admin.png`, fullPage: true });
+    await row.getByRole("button", { name: "Approve and reply" }).click();
+    await page.getByText("Your reply is on your site").waitFor();
+    const { text } = await visit("/blog/planting-garlic");
+    expect(text).toContain("Can I plant it in pots?");
+    expect(text).toContain("Yes, if they're deep.");
+    expect(text).not.toContain("cleo@example.com");
+
+    // Answering someone, now that they're signed in and known.
+    await reader.goto("/blog/planting-garlic");
+    await reader
+      .getByRole("link", { name: /^Reply to/ })
+      .last()
+      .click();
+    await reader.getByLabel("Your reply").fill("I'll try that.");
+    await shot(reader, "comment-reply");
+    await reader.getByRole("button", { name: "Post reply" }).click();
+    await reader.waitForURL(/planting-garlic#comment-/);
+    await reader.getByText("I'll try that.").waitFor();
+    await reader.goto("/account/comments");
+    await shot(reader, "comment-own");
+    await page.goto("/admin/comments/settings");
+    await shot(page, "comment-settings");
+  });
+});
+
 describe("on a phone", () => {
   it("writes and publishes a post", async () => {
     const page = await (

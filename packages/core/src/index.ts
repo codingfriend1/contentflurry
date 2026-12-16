@@ -138,6 +138,18 @@ export {
   trashDays,
   uuidv7,
 } from "./data/broker.ts";
+export {
+  type CommentForReview,
+  type CommentSettings,
+  type CommentStatus,
+  Comments,
+  commentLength,
+  commentNameLength,
+  type OwnComment,
+  type PageComments,
+  removedCommentDays,
+  type ShownComment,
+} from "./data/comments.ts";
 export { openDatabase } from "./data/database.ts";
 export {
   isMailAddress,

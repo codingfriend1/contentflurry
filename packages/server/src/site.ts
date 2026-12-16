@@ -600,6 +600,7 @@ export async function createSite(
       themeId: () => renderer.themeId,
       recommends: () => renderer.recommends,
       places: () => renderer.places,
+      showsComments: () => renderer.showsComments,
       blocks: () => renderer.blocks,
       renderWithDesign: (path, data) => renderer.renderWithDesign(path, data),
     },

@@ -306,6 +306,21 @@ We're open on Saturdays from nine to noon.
   });
   broker.members.saveSettings(owner, { join: "anyone", helpAddress: "", waitDays: 3 });
   broker.members.add(owner, "someone.with.a.rather.long.address@example.com");
+  broker.comments.saveSettings(owner, { types: ["post", "page"], approve: "first" });
+  const reader = (address: string) => {
+    const { handle, mail } = broker.members.askForCode(address, "local");
+    return broker.members.signInWithCode(handle, mail.data.code ?? "", "Chrome", "local").session;
+  };
+  const say = (who: string, name: string, text: string, to = "") =>
+    broker.comments.post(who, { on: post.id, name, text, to }).id;
+  const [ann, ben] = [reader("ann@example.com"), reader("ben@example.com")];
+  const asked = say(ann, "Ann", "How deep do the cloves go?\n\nMine came up thin last year.");
+  broker.comments.reply(owner, asked, { name: "", text: "About two inches, pointed end up." });
+  say(ann, "Ann", "Thank you!", asked);
+  const gone = say(ben, "", "This one was removed after someone answered it.");
+  broker.comments.reply(owner, gone, { name: "Riya", text: "Please keep it about garlic." });
+  broker.comments.remove(owner, gone);
+  say(ben, "", "Does it need shade?");
 }
 
 export type { Page };

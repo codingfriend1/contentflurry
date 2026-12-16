@@ -888,6 +888,16 @@ label.spaced { display:block; margin-top:.9rem; }
 .person-head .lede { display:flex; flex-wrap:wrap; gap:.3rem .5rem; align-items:center; margin-top:.35rem; }
 .person-head .badge { background:var(--card); }
 .avatar.big { width:3.25rem; height:3.25rem; font-size:1.1rem; }
+.comment-rows { list-style:none; margin:0; padding:0; }
+.comment-row { padding:1.1rem 0; border-top:1px solid var(--line); overflow-wrap:anywhere; scroll-margin-top:5rem; }
+.comment-row:first-child { border-top:0; padding-top:0; }
+.comment-row:last-child { padding-bottom:0; }
+.comment-who { display:flex; flex-wrap:wrap; gap:.2rem .6rem; align-items:center; margin:0; }
+.comment-to { margin:.35rem 0 0; }
+.comment-said { margin:.5rem 0 .8rem; max-width:65ch; white-space:pre-line; }
+.comment-answer > summary { display:inline-flex; align-items:center; min-height:2.5rem; cursor:pointer; color:var(--accent); font-weight:600; }
+.comment-answer form { max-width:40rem; }
+.comment-answer .actions { margin-top:.75rem; }
 .devices { margin:0 0 .5rem; padding:0; list-style:none; }
 .choices-list { list-style:none; margin:0; padding:0; }
 .choices-list li { display:flex; gap:1rem; align-items:center; justify-content:space-between; padding:.75rem 0; border-top:1px solid var(--line); }

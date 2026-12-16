@@ -121,6 +121,8 @@ export interface LoadedTheme {
   blocks: ThemeBlock[];
   /** Where plugins can show in it. */
   places: ThemePlace[];
+  /** Whether it shows comments, so the owner hears about it when it doesn't. */
+  comments: boolean;
   /** Web fonts the theme ships in its `fonts/` folder, by file name. */
   fonts: Record<string, Buffer>;
   /** What the browser loads for its interactive parts, by file name, and the file of each part. */
@@ -223,6 +225,9 @@ export function compileTheme(
     recommends,
     blocks: parseThemeBlocks(sources["theme.json"]),
     places: themePlaces(sources),
+    comments: Object.entries(sources).some(
+      ([file, text]) => /\.[jt]sx?$/.test(file) && /<Comments\b|\.comments\(/.test(text),
+    ),
     interactive: interactiveFiles(modules, css),
   };
 }
@@ -249,6 +254,7 @@ const ctx = Object.freeze({
   get: (id) => call("get", { id }),
   bySlug: (type, slug) => call("bySlug", { type, slug }),
   media: (id) => call("media", { id }),
+  comments: (id) => call("comments", { id }),
 });
 `;
 
@@ -393,6 +399,10 @@ export class Renderer {
   }
 
   /** Where plugins can show in the live theme. */
+  get showsComments(): boolean {
+    return this.theme.comments;
+  }
+
   get places(): ThemePlace[] {
     return this.theme.places;
   }
@@ -866,6 +876,19 @@ export class Renderer {
           } catch {
             return null;
           }
+        }
+        case "comments": {
+          const id = String(a.id);
+          tags.add("comments");
+          tags.add(`comments:${id}`);
+          try {
+            this.broker.get(viewer, id); // Only for a page this visitor can open.
+          } catch {
+            tags.add(`doc:${id}`);
+            return null;
+          }
+          const comments = this.broker.comments.forPage(id);
+          return comments && { ...comments, open: comments.open && !this.staticSite && !preview };
         }
         default:
           throw new SandboxError("error", `Unknown host function ${name}`);

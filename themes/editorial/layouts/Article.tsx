@@ -1,4 +1,4 @@
-import { headings, type LayoutProps, RichText, Slot } from "@contentflurry/theme-sdk";
+import { Comments, headings, type LayoutProps, RichText, Slot } from "@contentflurry/theme-sdk";
 import { CardGrid, Meta } from "../components/Card.tsx";
 import { categoriesOf, categoryCounts, latestPosts, mainCategory } from "../components/data.ts";
 import { NotFound } from "./Page.tsx";
@@ -77,6 +77,9 @@ export function Article({ ctx, doc }: LayoutProps) {
           </section>
         ) : null}
       </Slot>
+      <div class="wrap narrow">
+        <Comments ctx={ctx} doc={doc} />
+      </div>
     </article>
   );
 }

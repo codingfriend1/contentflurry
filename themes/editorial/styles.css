@@ -978,3 +978,144 @@ main {
 .html-block summary {
   cursor: pointer;
 }
+
+/* Comments, from <Comments> in the theme SDK. */
+.comments {
+  margin-top: 3.5rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--line);
+  font: 1rem/1.6 var(--cf-font-ui);
+}
+.comments-title {
+  margin: 0 0 0.5rem;
+  font-size: 1.5rem;
+}
+.comments-count,
+.comment-date,
+.comment-optional,
+.comment-hint,
+.comment-gone,
+.comments-closed {
+  color: var(--muted);
+}
+.comments-count {
+  font-weight: 400;
+}
+.comment-list,
+.comment-replies {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.comment {
+  scroll-margin-top: 6rem;
+}
+.comment-list > .comment {
+  padding-block: 1.4rem;
+  border-bottom: 1px solid var(--line);
+}
+.comment-gone {
+  margin: 0;
+}
+.comment-replies {
+  margin-top: 1.2rem;
+  padding-inline-start: clamp(1rem, 4vw, 1.75rem);
+  border-inline-start: 1px solid var(--line);
+}
+.comment-replies > .comment + .comment {
+  margin-top: 1.2rem;
+}
+.comment-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.1rem 0.6rem;
+  margin: 0;
+}
+.comment-name {
+  overflow-wrap: anywhere;
+}
+.comment-badge {
+  padding: 0.05rem 0.5rem;
+  border: 1px solid currentcolor;
+  border-radius: 4px;
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+.comment-date {
+  font-size: 0.9rem;
+  text-decoration: none;
+}
+.comment-date:hover {
+  text-decoration: underline;
+}
+.comment-text {
+  max-width: 65ch;
+  overflow-wrap: anywhere;
+}
+.comment-text p {
+  margin: 0.4rem 0 0;
+}
+.comment-text p + p {
+  margin-top: 0.8rem;
+}
+.comment-reply {
+  display: inline-block;
+  padding-block: 0.4rem;
+  font-size: 0.95rem;
+}
+.comment:target > .comment-head .comment-name {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.25em;
+}
+.comments-more > summary {
+  padding-block: 1rem;
+  color: var(--cf-color-accent);
+  cursor: pointer;
+}
+.comments-more[open] > summary {
+  display: none;
+}
+.comment-form {
+  display: grid;
+  gap: 0.4rem;
+  margin-top: 1.75rem;
+}
+.comment-form label {
+  font-weight: 600;
+}
+.comment-optional {
+  font-weight: 400;
+}
+.comment-form :is(input:not([type="hidden"]), textarea) {
+  width: 100%;
+  margin-bottom: 0.7rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background: var(--cf-color-background);
+  color: var(--cf-color-text);
+  font: inherit;
+}
+.comment-form textarea {
+  resize: vertical;
+}
+.comment-form input:not([type="hidden"]) {
+  max-width: 22rem;
+}
+.comment-form button {
+  justify-self: start;
+  padding: 0.6rem 1.2rem;
+  border: 0;
+  border-radius: 8px;
+  background: var(--cf-color-accent);
+  color: var(--cf-color-on-accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.comment-hint {
+  margin: 0.2rem 0 0;
+  font-size: 0.95rem;
+}
