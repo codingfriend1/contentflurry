@@ -1,5 +1,5 @@
 import type { Editor } from "@tiptap/core";
-import { pluginItems, sectionItems } from "./sections.ts";
+import { pluginItems, sectionItems, themeItems } from "./sections.ts";
 
 // Typing "/" at the start of an empty line opens a list of blocks to add. Keep typing to filter,
 // use the arrow keys and Enter to choose, or Escape to close. Every block can be added without
@@ -92,6 +92,7 @@ export function slashItems(pickImage: (e: Editor) => void): SlashItem[] {
           .run();
       },
     },
+    ...themeItems(),
     ...pluginItems(),
   ];
 }

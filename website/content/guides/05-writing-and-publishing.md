@@ -39,6 +39,8 @@ Choose **+ Block** above the body, or type `/` on an empty line, for everything 
 
 You type into them in place. When the cursor is in one, a bar above the text changes it: the kind of callout, where a button goes, or how many features are in the row. Press Enter on an empty line to leave a block.
 
+Your theme may have blocks of its own in the same list, such as **Key points** in Editorial. In Markdown, that one is `::: key-points`. If you switch to a theme without it, the words stay and look like the rest of the text.
+
 You can also put **what a plugin shows** in the text, such as the newsletter signup or the contact form. Each plugin that's turned on has its own line in the same list. In Markdown, it's `::plugin newsletter` alone on its line. It shows once on a page, so it won't come again at the bottom. If the plugin is turned off, visitors see nothing there, and the editor keeps its spot for when it's back.
 
 Your theme decides how they look. They belong to your content, so they stay when you switch themes.

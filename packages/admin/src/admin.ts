@@ -83,6 +83,7 @@ import {
   signedToken,
   storageProviderOf,
   storageProviders,
+  type ThemeBlock,
   type ThemeOption,
   type ThemeOptionValue,
   type ThemePlace,
@@ -239,6 +240,8 @@ export interface AdminOptions {
     recommends?(): ThemeRecommendations;
     /** Where plugins can show in the live theme. */
     places?(): readonly ThemePlace[];
+    /** Blocks of the live theme's own, for the text of a page. */
+    blocks?(): readonly ThemeBlock[];
     renderWithDesign?(path: string, data: Data): Promise<{ status: number; html?: string }>;
   };
   clock?: () => number;
@@ -9114,7 +9117,7 @@ ${accessPreview("What they'll be able to do", start)}
             : lbl
         }<textarea id="${id}" name="${name}" rows="18" class="mono" ${
           visual
-            ? html`data-rich-json="${JSON.stringify(value ?? null)}" data-rich-plugins="${JSON.stringify(textPieces())}"`
+            ? html`data-rich-json="${JSON.stringify(value ?? null)}" data-rich-plugins="${JSON.stringify(textPieces())}" data-rich-blocks="${JSON.stringify(options.site?.blocks?.() ?? [])}"`
             : ""
         }>${docToMarkdown(value)}</textarea>
           <p class="muted md-help">Write in Markdown: **bold**, *italic*, ## heading, - list, [link](https://…), footnotes[^1]. A YouTube link alone on its line shows the video. For a callout, banner or row of features, see <a href="https://contentflurry.com/guides/writing-and-publishing#blocks" target="_blank" rel="noopener">the guide</a>.</p>

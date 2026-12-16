@@ -110,6 +110,43 @@ const Plugin = Node.create({
   },
 });
 
+/** A block of the theme's own, as the page lists them (D-136). */
+export interface ThemeBlock {
+  name: string;
+  label: string;
+  hint: string;
+  start: string[];
+}
+
+let blocks: ThemeBlock[] = [];
+export const useBlocks = (list: ThemeBlock[]): void => {
+  blocks = list;
+};
+
+const blockOf = (attrs: Record<string, unknown>) => {
+  const known = blocks.find((b) => b.name === attrs.name);
+  return {
+    label: known?.label ?? String(attrs.name),
+    says: known
+      ? "From your theme. Preview shows how it looks."
+      : "Your theme doesn't have this block, so visitors see only what's in it.",
+  };
+};
+
+const ThemeBlockNode = box("themeBlock", inside, "block").extend({
+  addAttributes: () => attribute("name"),
+  parseHTML: () => [{ tag: "div[data-cf-theme-block]" }],
+  renderHTML: ({ node, HTMLAttributes }) => [
+    "div",
+    mergeAttributes(HTMLAttributes, {
+      "data-cf-theme-block": "",
+      "data-label": blockOf(node.attrs).label,
+      class: "cf-theme-block",
+    }),
+    0,
+  ],
+});
+
 export const sectionNodes = [
   Callout,
   box("banner", inside, "block").extend({
@@ -120,6 +157,7 @@ export const sectionNodes = [
   box("features", "feature+", "block"),
   Feature,
   Button,
+  ThemeBlockNode,
   Plugin,
 ];
 
@@ -139,7 +177,7 @@ function around(editor: Editor, ...names: string[]) {
 
 /** Enter after a title goes to the empty line that's already there, instead of adding another. */
 function toEmptyLine(editor: Editor): boolean {
-  const at = around(editor, "feature", "banner");
+  const at = around(editor, "feature", "banner", "themeBlock");
   const { $from, empty } = editor.state.selection;
   if (!at || !empty || $from.depth !== at.depth + 1) return false;
   if ($from.parent.type.name !== "heading" || $from.parentOffset !== $from.parent.content.size)
@@ -252,6 +290,26 @@ export const sectionItems: SlashItem[] = [
   },
 ];
 
+/** One for each block of the theme's own. */
+export const themeItems = (): SlashItem[] =>
+  blocks.map(({ name, label, hint, start }) => ({
+    label,
+    hint,
+    keywords: `theme block ${name}`,
+    fits: fits("themeBlock"),
+    run: (e) => {
+      const part = (kind: string): Json => {
+        if (kind === "heading") return heading(levelHere(e));
+        if (kind === "button") return { type: "button" };
+        const line = { type: "paragraph" };
+        return kind === "list"
+          ? { type: "bulletList", content: [{ type: "listItem", content: [line] }] }
+          : line;
+      };
+      place(e, { type: "themeBlock", attrs: { name }, content: start.map(part) });
+    },
+  }));
+
 /** One for each piece, left out while it's in the text already: it shows once on a page. */
 export const pluginItems = (): SlashItem[] =>
   pieces
@@ -343,7 +401,7 @@ export function sectionBar(editor: Editor): HTMLElement {
   const draw = () => {
     // While an address is typed the bar stays as it is.
     if (document.activeElement === address) return;
-    const at = around(editor, "plugin", "button", "callout", "banner", "feature");
+    const at = around(editor, "plugin", "button", "callout", "banner", "feature", "themeBlock");
     const kind = at?.node.type.name ?? "";
     const row = kind === "feature" ? around(editor, "features") : null;
     const key = JSON.stringify([kind, at?.from, at?.node.attrs, row?.node.childCount]);
@@ -390,6 +448,15 @@ export function sectionBar(editor: Editor): HTMLElement {
         name(label),
         about,
         button("Remove it", () => remove("plugin")),
+      );
+    } else if (kind === "themeBlock") {
+      const { label, says } = blockOf(at.node.attrs);
+      const about = document.createElement("span");
+      about.textContent = says;
+      bar.replaceChildren(
+        name(label),
+        about,
+        button("Remove it", () => remove("themeBlock")),
       );
     } else if (kind === "banner")
       bar.replaceChildren(

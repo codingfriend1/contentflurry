@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseThemeRecommends } from "../src/index.ts";
+import { parseThemeBlocks, parseThemeRecommends } from "../src/index.ts";
 
 describe("theme recommendations", () => {
   it("reads types and plugins a theme suggests, and drops anything malformed", () => {
@@ -20,4 +20,19 @@ describe("theme recommendations", () => {
     expect(parseThemeRecommends("{")).toEqual({ types: [], plugins: [] });
     expect(parseThemeRecommends(undefined)).toEqual({ types: [], plugins: [] });
   });
+});
+
+it("reads a theme's own blocks, and leaves out what can't be one", () => {
+  const blocks = {
+    "key-points": { label: "Key points", hint: "In short", start: ["heading", "list", "script"] },
+    bare: {},
+    callout: { label: "Mine" },
+    "Not a name": {},
+  };
+  expect(parseThemeBlocks(JSON.stringify({ blocks }))).toEqual([
+    { name: "key-points", label: "Key points", hint: "In short", start: ["heading", "list"] },
+    { name: "bare", label: "Bare", hint: "From your theme", start: ["text"] },
+  ]);
+  expect(parseThemeBlocks("{")).toEqual([]);
+  expect(parseThemeBlocks('{"blocks": "x"}')).toEqual([]);
 });

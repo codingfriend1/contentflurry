@@ -86,9 +86,20 @@ export interface Theme {
   layouts: Partial<Record<string, Layout>> & { home: Layout; notFound: Layout };
   /** Title for the <title> tag. */
   title?: (doc: DocData | null, ctx: RenderContext) => string;
+  /**
+   * How `<RichText>` draws the blocks `theme.json` declares under `blocks`, by name. One that isn't
+   * here is a `<div class="block block-name">`, so a block can be styles alone.
+   */
+  blocks?: Record<string, ThemeBlockView>;
 }
 
+/** Draws one of the theme's own blocks. `children` is a list: one for each thing in the block. */
+export type ThemeBlockView = (props: { children: ComponentChildren[] }) => ComponentChildren;
+
+let themeBlocks: Record<string, ThemeBlockView> = {};
+
 export function defineTheme(theme: Theme): Theme {
+  themeBlocks = theme.blocks ?? {};
   return theme;
 }
 
@@ -385,6 +396,17 @@ function renderNode(node: PMNode, key: number, state: RenderState): ComponentChi
           {kids}
         </div>
       );
+    case "themeBlock": {
+      const name = /^[a-z][a-z0-9-]*$/.test(String(a.name)) ? String(a.name) : "";
+      const View = Object.hasOwn(themeBlocks, name) ? themeBlocks[name] : undefined;
+      return View ? (
+        <View key={key}>{kids}</View>
+      ) : (
+        <div key={key} class={name ? `block block-${name}` : undefined}>
+          {kids}
+        </div>
+      );
+    }
     case "feature":
       return (
         <div key={key} class="feature">

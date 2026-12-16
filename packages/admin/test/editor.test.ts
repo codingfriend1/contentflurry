@@ -42,6 +42,10 @@ Mind the **gap**.
 ## Join us
 :::
 
+::: key-points
+- One
+:::
+
 ::plugin newsletter
 
 ::plugin shop/cart
@@ -76,6 +80,7 @@ describe("the rich text editor's schema", () => {
         "orderedList",
         "callout",
         "banner",
+        "themeBlock",
         "feature",
         "button",
         "plugin",

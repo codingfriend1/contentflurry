@@ -51,6 +51,8 @@ export interface McpContext {
       note: string,
     ): Promise<{ id: string; permissions: string[] }>;
   };
+  /** The blocks the live theme brings, so an agent can write them. */
+  blocks?: () => readonly { name: string }[];
   /** The site's theme versions; without it the theme tools aren't offered. */
   themes?: {
     sources(): Record<string, string>;
@@ -209,10 +211,15 @@ export function siteTools(ctx: McpContext): { instructions: string; tools: SiteT
     };
   };
 
+  // Only their names: what a theme says about them is a stranger's words.
+  const blocks = ctx.blocks?.().map((b) => `\`::: ${b.name}\``) ?? [];
   const instructions =
     "ContentFlurry is the person's website. You can read content and write drafts. Drafts never change the live site: " +
     "the owner reviews them from the preview link and publishes in the admin. Write rich text fields (like body) in Markdown; footnotes ([^1]), tables, and a YouTube or Vimeo link alone on its line (shown as a player) are supported. " +
     "Four blocks are too. A callout: a line `::: callout`, `::: callout tip` or `::: callout warning`, its text, then a line `:::`. A banner: the same with `::: banner`, usually a heading, a sentence and a button. A button: `[Label](/address){.button}` alone on its line. A row of features: `::: features`, then for each one a heading and a sentence, then `:::`. Use them when they help the reader, not in every post. " +
+    (blocks.length
+      ? `The site's theme has blocks of its own, written like a callout: ${blocks.join(", ")}. `
+      : "") +
     (ctx.plugins
       ? "Something a plugin shows, such as a signup form, can go in the text too: `::plugin newsletter` alone on its line. Only use the lines `plugin_files` lists under `inText`. "
       : "Keep any line that starts with `::plugin` as it is: a plugin shows something there. ") +

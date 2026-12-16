@@ -200,6 +200,45 @@ Only pages that show an interactive part load any JavaScript. Try plain HTML fir
 
 Without styles they still read well: a callout is plain text and a button is a link.
 
+### Blocks of your own
+
+A theme can add blocks to that list, such as a testimonial. Name it in `theme.json`:
+
+```json
+"blocks": {
+  "testimonial": {
+    "label": "Testimonial",
+    "hint": "What someone said, and who",
+    "start": ["text", "text"]
+  }
+}
+```
+
+It's in the editor's **+ Block** list at once. `start` is what a new one has in it, to type over: any of `heading`, `text`, `list` and `button`. People can add pictures and more text themselves. In Markdown, and for AI agents, it's `::: testimonial`, the text, then `:::`.
+
+Then give it a look in `styles.css`, as `.block-testimonial`. If it needs different HTML, draw it in `index.tsx`:
+
+```tsx
+export default defineTheme({
+  // …
+  blocks: {
+    testimonial: ({ children }) => {
+      const words = children.slice(0, -1);
+      return (
+        <figure class="testimonial">
+          <blockquote>{words}</blockquote>
+          <figcaption>{children.at(-1)}</figcaption>
+        </figure>
+      );
+    },
+  },
+});
+```
+
+`children` is a list with one entry for each thing in the block, so you can put them where you like.
+
+What people type is ordinary text, headings and pictures, and only the name is yours. So search finds it, links in it are checked, and when the owner switches to a theme without your block, the words stay and only the look goes. Choose blocks that still read well that way. Editorial's **Key points** is one to copy.
+
 ### Places for plugins
 
 Put a `<Slot>` wherever plugins may show. The owner chooses what goes in each under **Design → Plugin places**.

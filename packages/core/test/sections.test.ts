@@ -75,10 +75,19 @@ It is too.
     ]);
   });
 
-  it("stay plain text when they aren't closed or aren't known", () => {
+  it("stay plain text when they aren't closed or have no name", () => {
     expect(types("::: callout\nWords")).toEqual(["paragraph"]);
-    expect(types("::: mystery\nWords\n:::")).toEqual(["paragraph"]);
+    expect(types(":::\nWords\n:::")).toEqual(["paragraph"]);
+    expect(types("::: Two words\nWords\n:::")).toEqual(["paragraph"]);
     same({ type: "doc", content: [para("::: callout"), para("x"), para(":::")] });
+  });
+
+  it("can be a theme's own, by any other name", () => {
+    const doc = markdownToDoc("::: key-points\n- One\n\n::: callout tip\nIn\n:::\n:::");
+    expect(doc.content).toMatchObject([
+      { type: "themeBlock", attrs: { name: "key-points" }, content: [{ type: "bulletList" }, {}] },
+    ]);
+    same(doc);
   });
 
   it("take no longer when there are very many that never close", () => {
