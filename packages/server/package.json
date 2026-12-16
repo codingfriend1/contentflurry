@@ -10,6 +10,7 @@
   "dependencies": {
     "@contentflurry/admin": "workspace:*",
     "@contentflurry/core": "workspace:*",
+    "@contentflurry/mcp": "workspace:*",
     "@contentflurry/plugin-contact": "workspace:*",
     "@contentflurry/plugin-mailerlite": "workspace:*",
     "@contentflurry/plugin-newsletter": "workspace:*",
@@ -21,5 +22,8 @@
     "@hono/node-server": "2.1.11",
     "hono": "5.0.2",
     "nodemailer": "10.6.7"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2"
   }
 }

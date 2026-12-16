@@ -1,7 +1,7 @@
 ---
 title: Members
 section: Use your site
-order: 14
+order: 15
 summary: Give visitors an account and keep pages just for them, with no passwords and as little personal information as possible.
 ---
 Members are visitors with an account on your public site. They're separate from the people under **People**, who help run it: a member can never open the admin.

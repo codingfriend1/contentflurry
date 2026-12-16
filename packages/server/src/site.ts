@@ -40,9 +40,10 @@ import { originMarker, Renderer, type RenderResult, rssFeed, sitemap } from "@co
 import { type Context, Hono } from "hono";
 import { getCookie } from "hono/cookie";
 import { logActivity, logRequests } from "./access-log.ts";
-import { apiProblem, siteApi } from "./api.ts";
+import { apiProblem, keyGate, siteApi } from "./api.ts";
 import { developerPage, handleErrors, mayShowDetails, sendProblem } from "./errors.ts";
 import { type Mailer, type SendMail, startMail } from "./mail.ts";
+import { agentAddress } from "./mcp.ts";
 import { memberLetter } from "./member-letters.ts";
 import { helpLink, memberCookie, memberPages } from "./member-pages.ts";
 import { memberCss } from "./member-styles.ts";
@@ -472,7 +473,7 @@ export async function createSite(
         ? { "Cache-Control": "private, no-cache", Vary: "Cookie" }
         : {}),
   });
-  const isApi = (c: Context) => new URL(c.req.url).pathname.startsWith("/api/v1/");
+  const isApi = (c: Context) => /^\/(api\/v1\/|mcp$)/.test(new URL(c.req.url).pathname);
   handleErrors(app, log, showErrors, (c, err) => (isApi(c) ? apiProblem(err) : undefined));
   // A page the theme failed to draw, for whoever is building the theme.
   const failure = (c: Context, result: RenderResult) =>
@@ -563,7 +564,13 @@ export async function createSite(
       letter: letterTo,
       flush: () => void mail.flush(),
     });
-  app.route("/api/v1", siteApi({ broker, publicUrl }));
+  const gate = keyGate(broker, publicUrl);
+  app.route("/api/v1", siteApi({ broker, gate }));
+  if (!options.staticSite)
+    app.route(
+      "/mcp",
+      agentAddress({ broker, gate, secret, siteUrl: origin, version: options.version, log }),
+    );
   // Plugin routes: forms on the site post here. Only same-site posts, small bodies and a few a minute
   // per visitor; the plugin gets the form fields and nothing about the visitor.
   const sent = new Counter(10);

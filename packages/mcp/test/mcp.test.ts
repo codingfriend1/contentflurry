@@ -6,9 +6,10 @@ import {
   type Principal,
 } from "@contentflurry/core";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
+import type { JSONRPCMessage } from "@modelcontextprotocol/sdk/types.js";
 import { beforeEach, describe, expect, it } from "vitest";
-import { createMcpServer } from "../src/index.ts";
+import { answerMcp, type McpContext, siteTools } from "../src/index.ts";
 
 const owner: Principal = { id: "u-owner", kind: "user", name: "Owner", role: "owner" };
 const agent = {
@@ -19,6 +20,22 @@ const agent = {
 } as const;
 let broker: Broker;
 let client: Client;
+
+/** The official client, talking to our answers. */
+async function connect(ctx: McpContext): Promise<Client> {
+  const site = siteTools(ctx);
+  const wire: Transport = {
+    start: async () => {},
+    close: async () => {},
+    send: async (message) => {
+      const answer = await answerMcp(site, "1.2.3", JSON.parse(JSON.stringify(message)));
+      if (answer) wire.onmessage?.(answer as JSONRPCMessage);
+    },
+  };
+  const connected = new Client({ name: "test", version: "1" });
+  await connected.connect(wire);
+  return connected;
+}
 
 async function call(name: string, args: Record<string, unknown> = {}) {
   const r = (await client.callTool({ name, arguments: args })) as {
@@ -36,20 +53,14 @@ async function call(name: string, args: Record<string, unknown> = {}) {
 beforeEach(async () => {
   broker = new Broker({ db: openDatabase(":memory:") });
   broker.principal(owner);
-  const server = createMcpServer({ broker, siteUrl: "http://localhost:4321", secret: "s", agent });
-  const [a, b] = InMemoryTransport.createLinkedPair();
-  client = new Client({ name: "test", version: "1" });
-  await Promise.all([server.connect(a), client.connect(b)]);
+  client = await connect({ broker, siteUrl: "http://localhost:4321", secret: "s", agent });
 });
 
 describe("MCP tools for Claude", () => {
   it("tell Claude only a reference for a server error, and log the rest", async () => {
     const lines: Record<string, unknown>[] = [];
     const log = createLogger({ sink: (l) => lines.push(JSON.parse(l)) });
-    const server = createMcpServer({ broker, siteUrl: "http://x", secret: "s", agent, log });
-    const [a, b] = InMemoryTransport.createLinkedPair();
-    client = new Client({ name: "test", version: "1" });
-    await Promise.all([server.connect(a), client.connect(b)]);
+    client = await connect({ broker, siteUrl: "http://x", secret: "s", agent, log });
     broker.get = () => {
       throw new Error("SQLITE_BOOM at /srv/private/site.db");
     };
@@ -85,6 +96,9 @@ describe("MCP tools for Claude", () => {
       "content_schedule",
       "content_search",
       "content_update_draft",
+      "media_describe",
+      "media_search",
+      "media_view",
       "preview_link",
       "rule_suggest",
       "site_info",
@@ -202,16 +216,13 @@ describe("theme tools", () => {
         return { id: "v1" };
       },
     };
-    const server = createMcpServer({
+    client = await connect({
       broker,
       siteUrl: "http://localhost:4321",
       secret: "s",
       agent,
       themes,
     });
-    const [a, b] = InMemoryTransport.createLinkedPair();
-    client = new Client({ name: "test", version: "1" });
-    await Promise.all([server.connect(a), client.connect(b)]);
 
     expect((await call("theme_files")).value).toEqual([
       { path: "index.tsx", bytes: 17 },
@@ -251,16 +262,13 @@ describe("plugin tools", () => {
         return { id: "v1", permissions: ["email:send"] };
       },
     };
-    const server = createMcpServer({
+    client = await connect({
       broker,
       siteUrl: "http://localhost:4321",
       secret: "s",
       agent,
       plugins,
     });
-    const [a, b] = InMemoryTransport.createLinkedPair();
-    client = new Client({ name: "test", version: "1" });
-    await Promise.all([server.connect(a), client.connect(b)]);
 
     expect((await call("plugin_files")).value).toEqual([
       { name: "newsletter", version: "1.0.0", description: "Signups" },

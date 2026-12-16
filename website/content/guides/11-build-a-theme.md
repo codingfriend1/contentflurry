@@ -1,7 +1,7 @@
 ---
 title: Build a theme
 section: Build
-order: 18
+order: 19
 summary: Layouts in JSX, data from the site, and a sandbox that keeps visitors safe.
 ---
 A theme decides how your site looks. It's a folder of TSX files (JSX with TypeScript), written like React components, plus a stylesheet. Start from a copy of a built-in theme. In your site's folder:

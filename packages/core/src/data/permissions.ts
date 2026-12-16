@@ -94,6 +94,8 @@ export const agentDefaults: readonly Permission[] = [
   "content:readDrafts:*",
   "content:write:*",
   "media:read",
+  // A new picture is private until a live page shows it, and an agent can't delete or swap one.
+  "media:write",
   // Proposed theme code is stored as a version the owner previews and switches to; it never goes live on its own.
   "theme:propose",
   // Same for plugin code: a proposal waits for the owner, and its permissions need their approval too.
@@ -103,7 +105,10 @@ export const agentDefaults: readonly Permission[] = [
 ];
 
 /** The defaults that can be switched off one by one. */
-export const agentSwitches: readonly Permission[] = ["theme:propose", "plugin:propose", "admin:open"];
+export const agentSwitches: readonly Permission[] = ["media:write", "theme:propose", "plugin:propose", "admin:open"];
+
+/** The ones no role holds, so the roles an agent is limited to say nothing about them. */
+export const ownSwitches: readonly Permission[] = agentSwitches.filter((s) => s !== "media:write");
 
 /**
  * How recently someone must have proved who they are before a sensitive change. Confirming is one

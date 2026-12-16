@@ -467,7 +467,7 @@ describe("admin", () => {
     const claude = () => broker.principal({ id: agent.id, kind: "agent", name: "Claude" });
     await post("/admin/claude", { reach: "roles", role: ["contributor"], allow: ["admin:open"] });
     expect(claude().limits?.[0]?.roles).toEqual(["contributor"]);
-    expect(claude().switchedOff).toEqual(["theme:propose", "plugin:propose"]);
+    expect(claude().switchedOff).toEqual(["media:write", "theme:propose", "plugin:propose"]);
     await post("/admin/claude", { publish: "post" });
     expect(claude().limits).toHaveLength(1);
     const page = (await get("/admin/claude")).text;

@@ -270,6 +270,14 @@ export const errorCodes = {
     message: "It's used inside old HTML in a way that can't be changed safely.",
     fix: "Open the page and change the HTML block by hand.",
   },
+  "CF-MED006": {
+    message: "{filename} is on a live page, so a new description would show there straight away.",
+    fix: "Give the person the words you suggest. They can add them under Images, or let you publish that kind of content.",
+  },
+  "CF-MED007": {
+    message: "There's no file {filename} at that address on this computer.",
+    fix: "Give the full path, starting with / or ~/, or a drive letter on Windows. The person can also add it under Images.",
+  },
   "CF-RED001": {
     message: "A redirect from {from} to {to} can't be saved: {reason}.",
     fix: "Use paths on this site that start with a single /, and don't redirect a path to itself.",

@@ -26,6 +26,8 @@ Then double-click `dist/contentflurry.mcpb` (or drag it into Claude's window) an
 - "Find every post that mentions the old address and draft fixes."
 - "Import my WordPress site."
 - "Open the admin."
+- "Use the photo lake.jpg on my Desktop as the cover of my latest draft."
+- "Find images without a description and suggest one for each."
 - "Make the headings a little darker and show me."
 
 ## What Claude can and can't do
@@ -34,6 +36,7 @@ Claude works through its own account, and what it may do is listed on the admin'
 
 - read published content and drafts,
 - search the site,
+- add and describe images, which stay private until a live page shows them,
 - create and edit drafts, and look at a document's history,
 - propose changes to a theme or plugin, which you review and switch on.
 
@@ -46,7 +49,7 @@ Claude works for whoever is asking. It's checked twice, once as Claude and once 
 Claude also has limits of its own, under **People → Claude**. They hold even when you're the one asking: if you ask for something outside them, Claude is refused and tells you so.
 
 - **Only what these roles allow** keeps Claude inside one or more roles, as a person would be. Choose Contributor and it only changes what it made. [Make a role of your own](/guides/people-and-sign-in) to keep it to one kind of content, some items or some fields. A role here only narrows: publishing still needs its own tick.
-- **What else Claude can do** switches off suggesting design changes, suggesting plugins, or opening the admin already signed in as you.
+- **What else Claude can do** switches off adding images, suggesting design changes, suggesting plugins, or opening the admin already signed in as you.
 - **Pause Claude** stops it at once and cancels anything it had scheduled.
 
 Claude can't change its own limits with the tools it has here. Two things are outside them:
@@ -58,6 +61,8 @@ Anything Claude makes for someone belongs to that person, so they can keep worki
 
 Every change Claude makes is in **Site health → Activity**, with who it was working for, and each document keeps its versions so you can restore any of them.
 
+Claude Code and other agents [connect to your site's address with a key](/guides/ai-agents) instead.
+
 ## The tools Claude gets
 
-For developers, the extension is an MCP server with these tools: `site_info`, `content_list`, `content_get`, `content_search`, `content_create_draft`, `content_update_draft`, `content_publish`, `content_schedule`, `content_history`, `content_restore_version`, `theme_files`, `theme_propose`, `plugin_files`, `plugin_propose` and `open_admin`. Each call is checked against Claude's permissions, and anything read from the site is marked as untrusted content.
+For developers, the extension is an MCP server with these tools: `site_info`, `content_list`, `content_get`, `content_search`, `content_create_draft`, `content_update_draft`, `content_publish`, `content_schedule`, `content_history`, `content_restore_version`, `media_search`, `media_view`, `media_describe`, `media_add`, `preview_link`, `rule_suggest`, `theme_files`, `theme_propose`, `plugin_files`, `plugin_propose` and `open_admin`. Each call is checked against Claude's permissions, and anything read from the site is marked as untrusted content.

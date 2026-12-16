@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import {
   type Broker,
   ContentFlurryError,
@@ -5,12 +6,17 @@ import {
   type Doc,
   fromPlainFields,
   isContentFlurryError,
+  type Media,
+  makeMediaSizes,
+  matchEnd,
+  matchStart,
+  maxMediaBytes,
   type Principal,
   problemFor,
   toPlainFields,
   toProblem,
 } from "@contentflurry/core";
-import { type Context, Hono } from "hono";
+import { type Context, Hono, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { sendProblem } from "./errors.ts";
 import { visitorOf } from "./visitors.ts";
@@ -20,21 +26,18 @@ export const apiLimits = { perKey: 300, wrongKeys: 20, bodyBytes: 2 * 1024 * 102
 
 type Env = { Variables: { key: Principal } };
 
+export type KeyGate = MiddlewareHandler<Env>;
+
 /**
- * The web API for outside tools, at /api/v1. A key in the `Authorization` header is the only way in:
- * cookies are ignored, so another website can't use someone's sign-in, and no other origin is let
- * in, because a key doesn't belong in a web page. Every answer comes from the broker, which checks
- * the key as it checks Claude.
+ * Lets a request in with a working key, for the web API and for AI agents. They share the counts, so
+ * nobody gets more tries by using both.
  */
-export function siteApi(options: { broker: Broker; publicUrl: string | undefined }): Hono<Env> {
-  const { broker, publicUrl } = options;
-  const api = new Hono<Env>();
+export function keyGate(broker: Broker, publicUrl: string | undefined): KeyGate {
   const used = new Counter(apiLimits.perKey);
   const wrong = new Counter(apiLimits.wrongKeys);
   // For all addresses together, so a made-up address on each try can't fill the activity log.
   const noted = new Counter(apiLimits.wrongKeys * 3);
-
-  api.use(async (c, next) => {
+  return async (c, next) => {
     c.header("Cache-Control", "no-store");
     if (!isSecure(c, publicUrl)) throw new ContentFlurryError("CF-API004", {});
     const ip = visitorOf(c);
@@ -62,9 +65,25 @@ export function siteApi(options: { broker: Broker; publicUrl: string | undefined
     c.set("key", key);
     c.set("actor" as never, key.id as never);
     await next();
-  });
-  api.use(
-    bodyLimit({ maxSize: apiLimits.bodyBytes, onError: (c) => sendProblem(c, problemFor(413)) }),
+  };
+}
+
+/**
+ * The web API for outside tools, at /api/v1. A key in the `Authorization` header is the only way in:
+ * cookies are ignored, so another website can't use someone's sign-in, and no other origin is let
+ * in, because a key doesn't belong in a web page. Every answer comes from the broker, which checks
+ * the key as it checks Claude.
+ */
+export function siteApi(options: { broker: Broker; gate: KeyGate }): Hono<Env> {
+  const { broker, gate } = options;
+  const api = new Hono<Env>();
+  api.use(gate);
+  const limited = (maxSize: number) =>
+    bodyLimit({ maxSize, onError: (c) => sendProblem(c, problemFor(413)) });
+  const small = limited(apiLimits.bodyBytes);
+  const picture = limited(maxMediaBytes);
+  api.use((c, next) =>
+    (c.req.method === "POST" && c.req.path.endsWith("/media") ? picture : small)(c, next),
   );
 
   // Only kinds of content a role can be given: site settings, the design and plugins' data stay out.
@@ -81,6 +100,25 @@ export function siteApi(options: { broker: Broker; publicUrl: string | undefined
     if (version !== "published" && version !== "draft")
       throw new ContentFlurryError("CF-API006", { reason: "`version` is `published` or `draft`" });
     return version === "draft";
+  };
+  const limitOf = (c: Context): number => {
+    const limit = Number(c.req.query("limit") ?? 50);
+    if (!Number.isInteger(limit) || limit < 1 || limit > 100)
+      throw new ContentFlurryError("CF-API006", { reason: "`limit` is a number from 1 to 100" });
+    return limit;
+  };
+  const jsonFrom = async (c: Context): Promise<Record<string, unknown>> => {
+    if (!/^application\/json\b/i.test(c.req.header("content-type") ?? ""))
+      throw new ContentFlurryError("CF-API006", { reason: "it isn't marked as JSON" });
+    let body: unknown;
+    try {
+      body = await c.req.json();
+    } catch {
+      throw new ContentFlurryError("CF-API006", { reason: "it isn't valid JSON" });
+    }
+    if (!isObject(body))
+      throw new ContentFlurryError("CF-API006", { reason: "it isn't an object" });
+    return body;
   };
   const item = (d: Doc, drafts: boolean) => ({
     id: d.id,
@@ -110,17 +148,8 @@ export function siteApi(options: { broker: Broker; publicUrl: string | undefined
     return version;
   };
   const fieldsFrom = async (c: Context, type: string) => {
-    if (!/^application\/json\b/i.test(c.req.header("content-type") ?? ""))
-      throw new ContentFlurryError("CF-API006", { reason: "it isn't marked as JSON" });
-    let body: unknown;
-    try {
-      body = await c.req.json();
-    } catch {
-      throw new ContentFlurryError("CF-API006", { reason: "it isn't valid JSON" });
-    }
-    const isObject = (v: unknown): v is Record<string, unknown> =>
-      typeof v === "object" && v !== null && !Array.isArray(v);
-    if (!isObject(body) || !isObject(body.fields))
+    const body = await jsonFrom(c);
+    if (!isObject(body.fields))
       throw new ContentFlurryError("CF-API006", { reason: "it has no `fields` object" });
     // Markdown is the only form. An HTML block in it takes a permission keys don't get.
     for (const [name, value] of Object.entries(body.fields))
@@ -178,9 +207,7 @@ export function siteApi(options: { broker: Broker; publicUrl: string | undefined
   api.get("/content/:type", (c) => {
     const type = typeOf(c);
     const drafts = wantsDrafts(c);
-    const limit = Number(c.req.query("limit") ?? 50);
-    if (!Number.isInteger(limit) || limit < 1 || limit > 100)
-      throw new ContentFlurryError("CF-API006", { reason: "`limit` is a number from 1 to 100" });
+    const limit = limitOf(c);
     const where: Record<string, string | number | boolean> = {};
     for (const [name, value] of Object.entries(c.req.query())) {
       const field = /^filter\[(\w+)\]$/.exec(name)?.[1];
@@ -235,11 +262,109 @@ export function siteApi(options: { broker: Broker; publicUrl: string | undefined
     return one(c, broker.publish(c.var.key, doc.id), false);
   });
 
+  api.get("/search", (c) => {
+    const q = (c.req.query("q") ?? "").trim().slice(0, 200);
+    if (!q) throw new ContentFlurryError("CF-API006", { reason: "say what to look for with `q`" });
+    const locale = c.req.query("locale");
+    const found = broker.search(c.var.key, q, {
+      types: types(c.var.key),
+      limit: limitOf(c),
+      ...(locale ? { locale } : {}),
+    });
+    return c.json({
+      items: found.map((r) => ({
+        ...item(r.doc, false),
+        // Plain text, so it can't be mistaken for HTML. The words that matched are between asterisks.
+        snippet: r.snippet.replaceAll(matchStart, "*").replaceAll(matchEnd, "*"),
+      })),
+      // No page had every word, so these are the nearest ones.
+      close: found.some((r) => r.close),
+    });
+  });
+
+  const image = (m: Media) => ({
+    id: m.id,
+    filename: m.filename,
+    type: m.mime,
+    bytes: m.size,
+    width: m.width,
+    height: m.height,
+    alt: m.alt,
+    caption: m.caption,
+    url: m.url,
+    // Anyone can open it at its `url`. Until a live page shows it, only people who work here can.
+    public: broker.mediaIsPublic(m.id),
+    createdAt: m.createdAt,
+  });
+  const imageAt = (c: Context<Env>): Media => {
+    const m = broker.media(c.var.key, c.req.param("id") ?? "");
+    if (m.deletedAt) throw new ContentFlurryError("CF-DOC001", { what: "image", id: m.id });
+    return m;
+  };
+
+  api.get("/media", (c) => {
+    const limit = limitOf(c);
+    const { items, total } = broker.listMedia(c.var.key, {
+      search: c.req.query("q") ?? "",
+      missingAlt: c.req.query("missing") === "alt",
+      after: c.req.query("after") ?? "",
+      limit: limit + 1,
+    });
+    return c.json({
+      items: items.slice(0, limit).map(image),
+      next: items.length > limit ? (items[limit - 1]?.id ?? null) : null,
+      total,
+    });
+  });
+
+  api.get("/media/:id", (c) => c.json(image(imageAt(c))));
+
+  api.get("/media/:id/file", async (c) => {
+    const file = broker.mediaFile(c.var.key, imageAt(c).id);
+    return c.body(await readFile(file.path), 200, {
+      "Content-Type": file.mime,
+      "X-Content-Type-Options": "nosniff",
+      "Content-Security-Policy": "default-src 'none'; sandbox",
+    });
+  });
+
+  // The file is the whole body, so a tool needs nothing special to send one.
+  api.post("/media", async (c) => {
+    const bytes = new Uint8Array(await c.req.arrayBuffer());
+    const started = new Date().toISOString();
+    const added = broker.addMedia(c.var.key, {
+      bytes,
+      filename: c.req.query("filename") || "image",
+      alt: (c.req.query("alt") ?? "").trim().slice(0, 500),
+    });
+    const m = added.widths.length ? added : await makeMediaSizes(broker, added);
+    // The same picture twice is one image, so this can answer with the one that was there.
+    return c.json(image(m), m.createdAt < started ? 200 : 201);
+  });
+
+  api.patch("/media/:id", async (c) => {
+    const { alt, caption } = await jsonFrom(c);
+    for (const [name, value] of Object.entries({ alt, caption }))
+      if (value !== undefined && typeof value !== "string")
+        throw new ContentFlurryError("CF-API006", { reason: `\`${name}\` isn't text` });
+    return c.json(
+      image(
+        broker.updateMedia(c.var.key, imageAt(c).id, {
+          ...(alt === undefined ? {} : { alt: alt as string }),
+          ...(caption === undefined ? {} : { caption: caption as string }),
+        }),
+      ),
+    );
+  });
+
   api.notFound((c) =>
     sendProblem(c, problemFor(404, "There's nothing at this address in the API.")),
   );
   return api;
 }
+
+const isObject = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
 
 function tooMany(c: Context): Response {
   const answer = sendProblem(c, problemFor(429));
@@ -255,6 +380,8 @@ function isSecure(c: Context, publicUrl: string | undefined): boolean {
   if (url.protocol === "https:" || publicUrl?.startsWith("https:")) return true;
   return ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
 }
+
+export type KeyEnv = Env;
 
 /** A change based on an old version is a 412 here, since the caller sent `If-Match` (RFC 9110). */
 export const apiProblem = (err: unknown) =>

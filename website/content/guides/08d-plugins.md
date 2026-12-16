@@ -1,7 +1,7 @@
 ---
 title: Plugins
 section: Use your site
-order: 15
+order: 16
 summary: Add a contact form or newsletter signup, update them, and see what people sent.
 ---
 A plugin adds something to your site, such as a form. It can only do what you allow, and it runs in a sandbox with no access to your files or passwords. It can only contact the outside services you approve.

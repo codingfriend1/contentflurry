@@ -572,4 +572,8 @@ export const migrations: readonly string[] = [
     PRIMARY KEY (plugin, slot)
   );
   `,
+  // Agents can add pictures now. Keys made before were shown without it, so for those it's off.
+  `
+  UPDATE principals SET switched_off = json_insert(switched_off, '$[#]', 'media:write') WHERE id LIKE 'agent:key-%';
+  `,
 ];

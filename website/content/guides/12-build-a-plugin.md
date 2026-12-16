@@ -1,7 +1,7 @@
 ---
 title: Build a plugin
 section: Build
-order: 19
+order: 20
 summary: Add forms, your own data and page pieces, with permissions the owner approves.
 ---
 A plugin adds features: a signup form, a contact form, a new kind of data. Plugins are TypeScript files that run in the same WebAssembly sandbox as themes. They can only do what the site owner approved.

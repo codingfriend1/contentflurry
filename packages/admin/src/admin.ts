@@ -2446,6 +2446,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
             </fieldset>
             <fieldset class="checks described">
               <legend>What else Claude can do</legend>
+              ${allow("media:write", "Add images and describe them", "A new image stays private until a live page shows it. Describing one that's on a live page takes a tick below.")}
               ${allow("theme:propose", "Suggest design changes", "You look at each one before it's used.")}
               ${allow("plugin:propose", "Suggest plugins", "You approve each one before it runs.")}
               ${allow("admin:open", "Open this admin already signed in", `It opens in your browser, signed in as you. ${broker.ownerHasPasskey() ? "Off, it asks for your passkey." : "Add a passkey on your account page before you turn this off."}`)}
@@ -2557,7 +2558,11 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       <section class="card"><h2>Using a key</h2>
         <p>The tool sends its key with every request. To check that one works:</p>
         <pre tabindex="0"><code>curl -H "Authorization: Bearer YOUR_KEY" ${originOf(c)}/api/v1/me</code></pre>
-        <p class="muted"><a href="https://contentflurry.com/guides/web-api">Read the guide to the web API</a></p></section>`,
+        <p class="muted"><a href="https://contentflurry.com/guides/web-api">Read the guide to the web API</a></p></section>
+      <section class="card"><h2>Connecting an AI agent</h2>
+        <p>Claude Code, Codex, VS Code and others can work on your site with a key of their own. Give them this address and the key. In Claude Code:</p>
+        <pre tabindex="0"><code>claude mcp add --transport http my-site ${originOf(c)}/mcp --header "Authorization: Bearer YOUR_KEY"</code></pre>
+        <p class="muted"><a href="https://contentflurry.com/guides/ai-agents">How to connect each one</a></p></section>`,
     );
   };
 
