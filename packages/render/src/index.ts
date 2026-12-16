@@ -10,6 +10,7 @@ export {
   maxFontBytes,
   previewPrincipal,
   Renderer,
+  readSources,
   readThemeFonts,
   readThemeSources,
   renderPrincipal,

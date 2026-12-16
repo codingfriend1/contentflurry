@@ -21,8 +21,7 @@ const keyChoice = (body: Record<string, unknown>) => ({
 
 /** Outside tools: the keys they use to read and write here. */
 export function keyRoutes(app: Hono, admin: Admin): void {
-  const { accessTable, broker, me, page, roleName, who, hidden, originOf, fail, roleHelpOf } =
-    admin;
+  const { accessTable, broker, me, page, roleName, who, hidden, originOf, roleHelpOf } = admin;
 
   const keyPreview = (choice: { roles: readonly Role[]; publish: boolean }) =>
     html`<div data-access-preview aria-live="polite">${accessTable(broker.apiKeySummary(me(), choice), "this key")}</div>`;
@@ -78,24 +77,19 @@ export function keyRoutes(app: Hono, admin: Admin): void {
   };
 
   app.get("/admin/keys", (c) => {
-    try {
-      return keysPage(c);
-    } catch (err) {
-      return fail(c, err);
-    }
+    return keysPage(c);
   });
 
   app.get("/admin/keys/new", (c) => {
-    try {
-      const start = { roles: ["contributor"] as Role[], publish: false };
-      const roles = [
-        ...(["editor", "author", "contributor", "viewer"] as Role[]),
-        ...broker.customRoles(me()).map((r) => r.id),
-      ];
-      return page(
-        c,
-        "Make a key",
-        html`<p class="crumb"><a href="/admin/keys">← Outside tools</a></p>
+    const start = { roles: ["contributor"] as Role[], publish: false };
+    const roles = [
+      ...(["editor", "author", "contributor", "viewer"] as Role[]),
+      ...broker.customRoles(me()).map((r) => r.id),
+    ];
+    return page(
+      c,
+      "Make a key",
+      html`<p class="crumb"><a href="/admin/keys">← Outside tools</a></p>
         <div class="page-head"><div><h1>Make a key</h1>
           <p class="lede">Use one key for each tool, so you can end one without stopping the rest.</p></div></div>
         <form method="post" action="/admin/keys" class="access-form with-preview" data-key-form><div class="card">
@@ -114,42 +108,27 @@ export function keyRoutes(app: Hono, admin: Admin): void {
 <aside class="card can-preview"><h2>What this key can do</h2>${keyPreview(start)}<p class="muted">It can never do more than you can, and it stops if you lose your access.</p></aside>
 <div class="actions"><button class="primary">Make key</button><a class="button quiet" href="/admin/keys">Cancel</a></div>
 </form>`,
-      );
-    } catch (err) {
-      return fail(c, err);
-    }
+    );
   });
 
   app.post("/admin/keys/preview", (c) => {
-    try {
-      return c.html(keyPreview(keyChoice(formData(c))), 200, { "Cache-Control": "no-store" });
-    } catch (err) {
-      return fail(c, err);
-    }
+    return c.html(keyPreview(keyChoice(formData(c))), 200, { "Cache-Control": "no-store" });
   });
 
   app.post("/admin/keys", (c) => {
     const body = formData(c);
     const name = String(body.name ?? "").trim();
-    try {
-      const token = broker.createApiKey(me(), {
-        name,
-        ...keyChoice(body),
-        days: Number(body.days),
-      });
-      c.header("Cache-Control", "no-store");
-      return keysPage(c, { token, name });
-    } catch (err) {
-      return fail(c, err);
-    }
+    const token = broker.createApiKey(me(), {
+      name,
+      ...keyChoice(body),
+      days: Number(body.days),
+    });
+    c.header("Cache-Control", "no-store");
+    return keysPage(c, { token, name });
   });
 
   app.post("/admin/keys/:id/end", (c) => {
-    try {
-      broker.endApiKey(me(), c.req.param("id"));
-    } catch (err) {
-      return fail(c, err);
-    }
+    broker.endApiKey(me(), c.req.param("id"));
     return c.redirect("/admin/keys");
   });
 }

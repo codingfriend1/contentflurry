@@ -14,14 +14,14 @@ import { loggedPath } from "./access-log.ts";
 const esc = (s: string) => s.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
 
 /** Whether the caller wants data (a script or an API client) rather than a page. */
-export function wantsJson(c: Context): boolean {
+function wantsJson(c: Context): boolean {
   if (/^\/api\//.test(new URL(c.req.url).pathname)) return true;
   const accept = c.req.header("accept") ?? "";
   return /json/.test(accept) && !/text\/html/.test(accept);
 }
 
 /** A complete, self-contained error page: no theme, scripts or outside requests, so it always works. */
-export function problemPage(problem: Problem): string {
+function problemPage(problem: Problem): string {
   return `<!doctype html>
 <html lang="en">
 <head>

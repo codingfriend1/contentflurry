@@ -16,7 +16,7 @@ const maxManifest = 512 * 1024;
 const packageName = /^(?:@[a-z0-9][a-z0-9._-]{0,100}\/)?[a-z0-9][a-z0-9._-]{0,150}$/;
 
 /** What's being fetched: its limits, and the errors that talk about it. */
-export interface PackageKind {
+interface PackageKind {
   what: "plugin" | "theme";
   download: number;
   unpacked: number;
@@ -59,7 +59,7 @@ export function packageFrom(typed: string, kind: PackageKind = pluginPackage): s
   return name;
 }
 
-export interface NpmPackage {
+interface NpmPackage {
   version: string;
   /** Every plain file in it, by path inside the package. */
   files: Map<string, Buffer>;

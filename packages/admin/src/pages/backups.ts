@@ -38,7 +38,6 @@ export function backupRoutes(app: Hono, admin: Admin): void {
     button,
     page,
     hidden,
-    confirmFirst,
     fail,
     takeHeld,
     holdForm,
@@ -106,9 +105,7 @@ export function backupRoutes(app: Hono, admin: Admin): void {
         again ? 400 : 200,
       );
     } catch (err) {
-      if (again && isContentFlurryError(err) && err.code === "CF-AUTH008")
-        return confirmFirst(c, err, { hold: true });
-      return fail(c, err);
+      return fail(c, err, { hold: Boolean(again) });
     }
   };
   app.get("/admin/backups/storage", (c) => storagePage(c));
@@ -171,9 +168,7 @@ export function backupRoutes(app: Hono, admin: Admin): void {
       if (broker.offsite(me())?.on) void offsite.send();
       return c.redirect("/admin/backups", 303);
     } catch (err) {
-      if (isContentFlurryError(err) && err.code === "CF-AUTH008")
-        return confirmFirst(c, err, { hold: true });
-      return fail(c, err);
+      return fail(c, err, { hold: true });
     }
   });
 
@@ -203,12 +198,8 @@ export function backupRoutes(app: Hono, admin: Admin): void {
     );
   app.get("/admin/backups/key/own", (c) => {
     if (!options.offsite) return c.notFound();
-    try {
-      broker.mayChangeOffsite(me());
-      return broker.offsite(me()) ? ownKeyPage(c) : c.redirect("/admin/backups/storage");
-    } catch (err) {
-      return fail(c, err);
-    }
+    broker.mayChangeOffsite(me());
+    return broker.offsite(me()) ? ownKeyPage(c) : c.redirect("/admin/backups/storage");
   });
   app.post("/admin/backups/key/own", (c) => {
     const { offsite } = options;
@@ -224,24 +215,21 @@ export function backupRoutes(app: Hono, admin: Admin): void {
       void offsite.send();
       return c.redirect("/admin/backups", 303);
     } catch (err) {
-      if (isContentFlurryError(err) && err.code === "CF-AUTH008")
-        return confirmFirst(c, err, { hold: true });
-      if (isContentFlurryError(err) && err.code === "CF-BAK001")
+      if (isContentFlurryError(err, "CF-BAK001"))
         return ownKeyPage(
           c,
           "Copy the whole key again from where you saved it. It starts with AGE-SECRET-KEY-1.",
         );
-      return fail(c, err);
+      return fail(c, err, { hold: true });
     }
   });
   app.post("/admin/backups/key", (c) => {
     if (!options.offsite) return c.notFound();
-    try {
-      const key = broker.newRecoveryKey(me());
-      return page(
-        c,
-        "Your recovery key",
-        html`<p class="crumb"><a href="/admin/backups">← Backups</a></p>
+    const key = broker.newRecoveryKey(me());
+    return page(
+      c,
+      "Your recovery key",
+      html`<p class="crumb"><a href="/admin/backups">← Backups</a></p>
           <div class="page-head"><div><h1>Save your recovery key</h1>
             <p class="lede">This opens your backups if this server is ever lost. It's shown only now, and this server doesn't keep it.</p></div></div>
           <section class="card"><h2>1. Save it somewhere that isn't this server</h2>
@@ -249,10 +237,7 @@ export function backupRoutes(app: Hono, admin: Admin): void {
             <p>Your password manager is a good place. Printing it works too.</p>
             <p class="muted"><strong>If you lose both this server and this key, nobody can open your backups.</strong> Anyone who has the key and gets into your storage can read them, so treat it like a password.</p></section>
           <section class="card"><h2>2. Show that you have it</h2>${keyForm(c)}</section>`,
-      );
-    } catch (err) {
-      return fail(c, err);
-    }
+    );
   });
   app.post("/admin/backups/key/confirm", (c) => {
     const { offsite } = options;
@@ -264,9 +249,7 @@ export function backupRoutes(app: Hono, admin: Admin): void {
       void offsite.send();
       return c.redirect("/admin/backups", 303);
     } catch (err) {
-      if (isContentFlurryError(err) && err.code === "CF-AUTH008")
-        return confirmFirst(c, err, { hold: true });
-      if (!isContentFlurryError(err) || err.code !== "CF-BAK001") return fail(c, err);
+      if (!isContentFlurryError(err, "CF-BAK001")) return fail(c, err, { hold: true });
       return page(
         c,
         "Your recovery key",
@@ -279,21 +262,13 @@ export function backupRoutes(app: Hono, admin: Admin): void {
     }
   });
   app.post("/admin/backups/send", (c) => {
-    try {
-      broker.mayChangeOffsite(me());
-      void options.offsite?.send();
-      return c.redirect("/admin/backups", 303);
-    } catch (err) {
-      return fail(c, err);
-    }
+    broker.mayChangeOffsite(me());
+    void options.offsite?.send();
+    return c.redirect("/admin/backups", 303);
   });
   app.post("/admin/backups/away-off", (c) => {
-    try {
-      broker.removeOffsite(me());
-      return c.redirect("/admin/backups", 303);
-    } catch (err) {
-      return fail(c, err);
-    }
+    broker.removeOffsite(me());
+    return c.redirect("/admin/backups", 303);
   });
 
   // After a problem the same page comes back with the same choices, so only what was wrong is done again.
@@ -302,17 +277,16 @@ export function backupRoutes(app: Hono, admin: Admin): void {
     again?: { id: string; sure: boolean; key?: string; other?: string },
   ) => {
     if (!options.offsite) return c.notFound();
-    try {
-      broker.mayChangeOffsite(me());
-      broker.backupFolder(me());
-      const list = await options.offsite.list();
-      const mine = broker.offsite(me())?.folder.split("/")[1];
-      const others = list.some((b) => b.site !== mine);
-      const unsure = again && !again.sure;
-      return page(
-        c,
-        "Restore from storage",
-        html`<p class="crumb"><a href="/admin/backups">← Backups</a></p>
+    broker.mayChangeOffsite(me());
+    broker.backupFolder(me());
+    const list = await options.offsite.list();
+    const mine = broker.offsite(me())?.folder.split("/")[1];
+    const others = list.some((b) => b.site !== mine);
+    const unsure = again && !again.sure;
+    return page(
+      c,
+      "Restore from storage",
+      html`<p class="crumb"><a href="/admin/backups">← Backups</a></p>
           <div class="page-head"><div><h1>Restore from storage</h1>
             <p class="lede">The backup is brought back here and opened with your recovery key. Your site as it is now is backed up first, so you can undo this.</p></div></div>
           ${
@@ -343,11 +317,8 @@ export function backupRoutes(app: Hono, admin: Admin): void {
                 <div class="actions"><button class="primary">Restore this backup</button><a class="button quiet" href="/admin/backups">Cancel</a><span class="tick-first">Tick the box in step 3 first.</span></div></form>`
               : html`<section class="card"><p>${options.offsite.sending() ? "The first backup is still on its way. Come back in a few minutes." : "There are no backups in your storage yet."}</p></section>`
           }`,
-        again ? 400 : 200,
-      );
-    } catch (err) {
-      return fail(c, err);
-    }
+      again ? 400 : 200,
+    );
   };
   app.get("/admin/backups/stored", (c) => storedPage(c));
   app.post("/admin/backups/stored", (c) => storedPage(c));
@@ -363,25 +334,22 @@ export function backupRoutes(app: Hono, admin: Admin): void {
       const undo = await broker.restore(me(), name);
       return c.redirect(restoredLink(name, undo.name), 303);
     } catch (err) {
-      if (isContentFlurryError(err) && err.code === "CF-AUTH008")
-        return confirmFirst(c, err, { hold: true });
-      if (isContentFlurryError(err) && err.code === "CF-BAK002")
+      if (isContentFlurryError(err, "CF-BAK002"))
         return storedPage(c, { id, sure, key: `${err.message} ${err.fix}` });
-      if (isContentFlurryError(err) && err.code === "CF-BAK003")
+      if (isContentFlurryError(err, "CF-BAK003"))
         return storedPage(c, { id, sure, other: `${err.message} ${err.fix}` });
-      return fail(c, err);
+      return fail(c, err, { hold: true });
     }
   });
   app.get("/admin/backups/restored", (c) => {
-    try {
-      const list = broker.backups(me());
-      const now = list.find((b) => b.name === c.req.query("name"));
-      const before = list.find((b) => b.name === c.req.query("undo"));
-      if (!now) return c.redirect("/admin/backups");
-      return page(
-        c,
-        "Your site is restored",
-        html`<section class="card restored" role="status">
+    const list = broker.backups(me());
+    const now = list.find((b) => b.name === c.req.query("name"));
+    const before = list.find((b) => b.name === c.req.query("undo"));
+    if (!now) return c.redirect("/admin/backups");
+    return page(
+      c,
+      "Your site is restored",
+      html`<section class="card restored" role="status">
             <span class="restored-mark" aria-hidden="true">✓</span>
             <h1>Your site is restored</h1>
             <p class="lede">It's now as it was on <strong>${localTime(now.createdAt)}</strong>.</p>
@@ -396,10 +364,7 @@ export function backupRoutes(app: Hono, admin: Admin): void {
                     <button>Undo this restore</button></form></section>`
               : ""
           }`,
-      );
-    } catch (err) {
-      return fail(c, err);
-    }
+    );
   });
 
   app.get("/admin/backups", (c) => {
@@ -438,24 +403,16 @@ export function backupRoutes(app: Hono, admin: Admin): void {
   });
 
   app.post("/admin/backups/now", (c) => {
-    try {
-      broker.backup(me());
-      void options.offsite?.send();
-    } catch (err) {
-      return fail(c, err);
-    }
+    broker.backup(me());
+    void options.offsite?.send();
     return c.redirect("/admin/backups");
   });
 
   app.post("/admin/backups/restore", async (c) => {
     const body = formData(c);
     if (body.confirm !== "yes") return c.redirect("/admin/backups");
-    try {
-      const name = String(body.name ?? "");
-      const undo = await broker.restore(me(), name);
-      return c.redirect(restoredLink(name, undo.name), 303);
-    } catch (err) {
-      return fail(c, err);
-    }
+    const name = String(body.name ?? "");
+    const undo = await broker.restore(me(), name);
+    return c.redirect(restoredLink(name, undo.name), 303);
   });
 }

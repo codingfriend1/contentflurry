@@ -24,7 +24,7 @@ export interface TestPluginOptions {
   answer?: (request: SentRequest) => { status?: number; body?: unknown };
 }
 
-export interface SentRequest {
+interface SentRequest {
   service: string;
   method: string;
   path: string;

@@ -184,7 +184,7 @@ export async function importWordPress(
     try {
       return await list<T>(endpoint);
     } catch (err) {
-      if (isContentFlurryError(err) && err.code === "CF-IMP002") return null;
+      if (isContentFlurryError(err, "CF-IMP002")) return null;
       throw err;
     }
   };
@@ -716,7 +716,7 @@ export async function importWordPress(
 }
 
 /** A comment's HTML as plain text, with its lines and paragraphs. Emoji come as pictures there. */
-export function commentText(source: string): string {
+function commentText(source: string): string {
   return htmlToText(
     source
       .replace(/<img\b[^<>]*>/gi, (tag) =>

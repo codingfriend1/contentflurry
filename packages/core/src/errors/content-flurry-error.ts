@@ -36,6 +36,7 @@ export class ContentFlurryError extends Error {
   }
 }
 
-export function isContentFlurryError(value: unknown): value is ContentFlurryError {
-  return value instanceof ContentFlurryError;
+/** `code` can be a whole code, or the start of one for every error in an area, such as `CF-MAIL`. */
+export function isContentFlurryError(value: unknown, code = ""): value is ContentFlurryError {
+  return value instanceof ContentFlurryError && value.code.startsWith(code);
 }

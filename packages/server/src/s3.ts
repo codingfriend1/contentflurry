@@ -1,10 +1,9 @@
 import { createHash, createHmac } from "node:crypto";
-import { lookup as dnsLookup } from "node:dns";
 import { type ClientRequest, request as httpRequest, type IncomingMessage } from "node:http";
 import { request as httpsRequest } from "node:https";
-import type { LookupFunction } from "node:net";
 import type { Readable } from "node:stream";
 import { isPublicAddress, type StorageTrouble } from "@contentflurry/core";
+import { lookupOf, PrivateAddress, refusedIp } from "./outbound.ts";
 
 /**
  * The few S3 requests backups need: put, get, list and delete. Requests are signed as Amazon
@@ -107,8 +106,6 @@ export function signRequest(
   };
 }
 
-class PrivateAddress extends Error {}
-
 export interface S3 {
   put(key: string, body: { size: number; sha256: string; open: () => Readable }): Promise<void>;
   get(key: string): Promise<IncomingMessage>;
@@ -122,15 +119,7 @@ export function s3(account: S3Account, options: S3Options = {}): S3 {
   const idleMs = options.idleMs ?? 60_000;
   const base = new URL(options.instead ?? account.endpoint);
   // The address is checked where the connection is made, so a name can't lead inside the network.
-  const lookup: LookupFunction = (host, how, done) =>
-    dnsLookup(host, { ...how, all: true }, (err, found) => {
-      if (err) return done(err, "", 0);
-      const first = found[0];
-      if (!first || !found.every((a) => allowed(a.address)))
-        return done(new PrivateAddress(), "", 0);
-      if (how.all) done(null, found);
-      else done(null, first.address, first.family);
-    });
+  const lookup = lookupOf(allowed);
 
   const once = (
     method: string,
@@ -147,8 +136,7 @@ export function s3(account: S3Account, options: S3Options = {}): S3 {
         query,
         ...(body ? { bodyHash: body.sha256 } : {}),
       });
-      const ip = base.hostname.replace(/^\[|\]$/g, "");
-      if (/^[\d.]+$|:/.test(ip) && !allowed(ip)) return reject(describe(new PrivateAddress()));
+      if (refusedIp(base.hostname, allowed)) return reject(describe(new PrivateAddress()));
       const request: ClientRequest = (base.protocol === "https:" ? httpsRequest : httpRequest)(
         new URL(`${path}${signed.query ? `?${signed.query}` : ""}`, base),
         {

@@ -45,7 +45,7 @@ Never break these. If a task seems to require breaking one, stop and ask a human
 - Formatting and linting: Biome. Don't hand-format.
 - Comments explain why, not what.
 - The data broker is one class in layers: `packages/core/src/data/broker.ts` says which file covers what (D-142). Put a method in the lowest layer that has what it needs.
-- In the admin (`packages/admin/src`), each area has a file in `pages/` that adds its addresses, and what they share comes from `tools.ts`. A new page also appears in `packages/testing/test/who-may-what.md`: update it with `pnpm test who-may-what -u`, and read who can use it.
+- In the admin (`packages/admin/src`), each area has a file in `pages/` that adds its addresses, and what they share comes from `tools.ts`. Let errors through: `admin.ts` shows them. Catch one only to answer it differently, such as keeping what was typed. A new page also appears in `packages/testing/test/who-may-what.md`: update it with `pnpm test who-may-what -u`, and read who can use it.
 
 ## Commands
 

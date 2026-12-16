@@ -91,7 +91,7 @@ export function regionOf(host: string): string {
   return /(?:^|\.)s3[.-]([a-z]{2}-[a-z0-9-]+)\./.exec(host)?.[1] ?? "us-east-1";
 }
 
-export interface CheckedStorage {
+interface CheckedStorage {
   settings: Required<NewOffsiteSettings>;
   /** What's wrong with each value, as whole sentences that say what to do. Empty when all is well. */
   problems: Partial<Record<StorageField, string>>;

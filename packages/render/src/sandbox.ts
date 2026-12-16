@@ -21,7 +21,7 @@ export interface SandboxLimits {
 export type HostCall = (name: string, args: unknown) => unknown;
 
 let wasm: Promise<QuickJSWASMModule> | undefined;
-export function loadEngine(): Promise<QuickJSWASMModule> {
+function loadEngine(): Promise<QuickJSWASMModule> {
   wasm ??= newQuickJSWASMModuleFromVariant(import("@jitl/quickjs-wasmfile-release-sync")).then(
     (engine) => {
       loaded = engine;

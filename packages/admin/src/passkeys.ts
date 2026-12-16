@@ -45,7 +45,7 @@ export interface PasskeyStore {
 }
 
 /** Whose passkey it is. `name` is what their device shows beside it. */
-export interface PasskeyOwner {
+interface PasskeyOwner {
   id: string;
   name: string;
 }

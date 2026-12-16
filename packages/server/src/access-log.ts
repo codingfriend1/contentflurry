@@ -11,9 +11,6 @@ const asset =
 // The request being handled, so an activity line can name the request that caused it.
 const currentRequest = new AsyncLocalStorage<string>();
 
-/** The request id for this request, also sent back as X-Request-Id, so a report can be matched to the log. */
-export const requestIdOf = (c: Context) => c.get("requestId" as never) as string | undefined;
-
 /**
  * The path for a log line: never the query, and never the secret part of an invite link, which
  * would let anyone who reads the log use it.

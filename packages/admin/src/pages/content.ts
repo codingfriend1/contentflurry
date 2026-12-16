@@ -11,7 +11,7 @@ import type { Context, Hono } from "hono";
 import { html } from "hono/html";
 import { localTime, shortDate, when } from "../dates.ts";
 import { type Html, icon, singular, statusLabel } from "../html.ts";
-import { formData, json } from "../session.ts";
+import { formData, json, shownOf } from "../session.ts";
 import type { Admin } from "../tools.ts";
 
 const statuses = [
@@ -64,40 +64,32 @@ export function contentRoutes(app: Hono, admin: Admin): void {
   app.get("/admin/collected/:type", (c) => {
     const type = c.req.param("type").replace(/\.csv$/, "");
     if (!broker.isPrivateType(type)) return c.notFound();
-    try {
-      const { title, rest, name } = collectedFields(type);
-      const fields = [title, ...rest];
-      return csv(c, type.replaceAll("_", "-"), [
-        ["received", ...fields.map(name)],
-        ...broker
-          .exportCollected(me(), type)
-          .map((d) => [d.createdAt, ...fields.map((f) => textOf(d.data[f]))]),
-      ]);
-    } catch (err) {
-      return fail(c, err);
-    }
+    const { title, rest, name } = collectedFields(type);
+    const fields = [title, ...rest];
+    return csv(c, type.replaceAll("_", "-"), [
+      ["received", ...fields.map(name)],
+      ...broker
+        .exportCollected(me(), type)
+        .map((d) => [d.createdAt, ...fields.map((f) => textOf(d.data[f]))]),
+    ]);
   });
 
   const collected = (c: Context, type: string) => {
     const q = c.req.query("q") ?? "";
     const step = 50;
-    const shown = Math.min(
-      Math.max(Number.parseInt(c.req.query("shown") ?? "", 10) || step, step),
-      1000,
-    );
-    try {
-      const { docs, total } = broker.browse(me(), type, {
-        search: q,
-        sort: "created",
-        pageSize: shown,
-      });
-      const { title, rest, name } = collectedFields(type);
-      const many = plural(type).toLowerCase();
-      const view = new URLSearchParams(q ? { q } : {}).toString();
-      return page(
-        c,
-        plural(type),
-        html`<div class="page-head"><div><h1>${plural(type)}</h1>
+    const shown = shownOf(c, step, 1000);
+    const { docs, total } = broker.browse(me(), type, {
+      search: q,
+      sort: "created",
+      pageSize: shown,
+    });
+    const { title, rest, name } = collectedFields(type);
+    const many = plural(type).toLowerCase();
+    const view = new URLSearchParams(q ? { q } : {}).toString();
+    return page(
+      c,
+      plural(type),
+      html`<div class="page-head"><div><h1>${plural(type)}</h1>
             <p class="lede">${total === 1 ? `1 ${singular(type)}` : `${total} ${many}`}${q ? ` for “${q}”` : ""}. Only people who manage the site can see ${total === 1 ? "it" : "them"}.</p></div>
             ${total ? html`<a class="button" href="/admin/collected/${type}.csv" download>Download CSV</a>` : ""}</div>
           ${
@@ -122,10 +114,7 @@ export function contentRoutes(app: Hono, admin: Admin): void {
                 ${docs.length < total ? html`<p><a class="button" href="/admin/content/${type}?${new URLSearchParams({ ...(q ? { q } : {}), shown: String(shown + step) }).toString()}">Load more</a></p>` : ""}`
               : html`<section class="card empty"><p><strong>${q ? "Nothing matches." : `No ${many} yet.`}</strong></p><p class="muted">${q ? "Try another search, or clear it to see all." : "They show up here as soon as someone fills in the form on your site."}</p></section>`
           }`,
-      );
-    } catch (err) {
-      return fail(c, err);
-    }
+    );
   };
 
   // Searches and filters people kept for this list, and a way to keep the one that's open.
@@ -154,28 +143,20 @@ export function contentRoutes(app: Hono, admin: Admin): void {
     const type = c.req.param("type");
     const { name, query, shared } = formData(c);
     const view = listQuery(String(query ?? ""));
-    try {
-      broker.saveView(me(), type, {
-        name: String(name ?? ""),
-        query: view.toString(),
-        shared: shared === "1",
-      });
-      view.set("done", "viewSaved");
-      return c.redirect(`/admin/content/${type}?${view}`, 303);
-    } catch (err) {
-      return fail(c, err);
-    }
+    broker.saveView(me(), type, {
+      name: String(name ?? ""),
+      query: view.toString(),
+      shared: shared === "1",
+    });
+    view.set("done", "viewSaved");
+    return c.redirect(`/admin/content/${type}?${view}`, 303);
   });
   app.post("/admin/views/remove/:type", (c) => {
     const { id, query } = formData(c);
     const view = listQuery(String(query ?? ""));
-    try {
-      broker.removeView(me(), String(id ?? ""));
-      view.set("done", "viewRemoved");
-      return c.redirect(`/admin/content/${c.req.param("type")}?${view}`, 303);
-    } catch (err) {
-      return fail(c, err);
-    }
+    broker.removeView(me(), String(id ?? ""));
+    view.set("done", "viewRemoved");
+    return c.redirect(`/admin/content/${c.req.param("type")}?${view}`, 303);
   });
 
   app.get("/admin/content/:type", (c) => {
@@ -186,10 +167,7 @@ export function contentRoutes(app: Hono, admin: Admin): void {
     const sort = sorts.find(([v]) => v === c.req.query("sort"))?.[0] ?? "updated";
     // "Load more" shows the next 50 under the ones already shown; it's a plain link, so it works without scripts.
     const step = 50;
-    const shown = Math.min(
-      Math.max(Number.parseInt(c.req.query("shown") ?? "", 10) || step, step),
-      1000,
-    );
+    const shown = shownOf(c, step, 1000);
     // One filter for each field that links to several things: categories and tags on posts, and
     // the same for types a site adds. In the address as in_<field>, so it can't clash.
     const filters = Object.entries(broker.types[type]?.fields ?? {}).flatMap(([field, f]) => {
@@ -232,61 +210,60 @@ export function contentRoutes(app: Hono, admin: Admin): void {
       const query = params.toString();
       return `/admin/content/${type}${query ? `?${query}` : ""}`;
     };
-    try {
-      const { docs, total, scheduled } = broker.browse(me(), type, {
-        search: q,
-        ...(status ? { status } : {}),
-        linked,
-        author,
-        sort,
-        pageSize: shown,
-      });
-      // Counts for the status chips; each is one quick count query.
-      const counts = Object.fromEntries(
-        statuses.map(([v]) => [
-          v,
-          broker.browse(me(), type, {
-            search: q,
-            linked,
-            author,
-            ...(v ? { status: v } : {}),
-            pageSize: 1,
-          }).total,
-        ]),
-      );
-      const filtered = Boolean(q || status || author || Object.keys(linked).length);
-      // What each item is filed under, so a bulk change can be seen: a column for each filter.
-      const idsOf = (d: Doc, field: string) =>
-        (Array.isArray(d.data[field]) ? d.data[field] : []) as string[];
-      const columns = filters.map((f) => ({
-        field: f.field,
-        names: new Map(
-          broker
-            .choices(me(), f.to, [...new Set(docs.flatMap((d) => idsOf(d, f.field)))])
-            .map((o) => [o.id, o.name]),
-        ),
-      }));
-      const filedUnder = (d: Doc) =>
-        columns.map(({ field, names }) => {
-          const found = idsOf(d, field).flatMap((id) => {
-            const name = names.get(id);
-            return name ? [{ id, name }] : [];
-          });
-          // A draft this person can't see.
-          const missing = idsOf(d, field).length - found.length;
-          return html`<td class="filed${found.length || missing ? "" : " none"}" data-label="${label(field)}">${
-            found.length || missing
-              ? html`${found.map(
-                  (o, i) =>
-                    html`${i ? ", " : ""}<a data-swap href="${link({ [`in_${field}`]: o.id, shown: step })}">${o.name}</a>`,
-                )}${missing ? html`<span class="muted">${found.length ? ", " : ""}${missing} not available</span>` : ""}`
-              : html`<span class="muted" aria-hidden="true">–</span><span class="visually-hidden">None</span>`
-          }</td>`;
+    const { docs, total, scheduled } = broker.browse(me(), type, {
+      search: q,
+      ...(status ? { status } : {}),
+      linked,
+      author,
+      sort,
+      pageSize: shown,
+    });
+    // Counts for the status chips; each is one quick count query.
+    const counts = Object.fromEntries(
+      statuses.map(([v]) => [
+        v,
+        broker.browse(me(), type, {
+          search: q,
+          linked,
+          author,
+          ...(v ? { status: v } : {}),
+          pageSize: 1,
+        }).total,
+      ]),
+    );
+    const filtered = Boolean(q || status || author || Object.keys(linked).length);
+    // What each item is filed under, so a bulk change can be seen: a column for each filter.
+    const idsOf = (d: Doc, field: string) =>
+      (Array.isArray(d.data[field]) ? d.data[field] : []) as string[];
+    const columns = filters.map((f) => ({
+      field: f.field,
+      names: new Map(
+        broker
+          .choices(me(), f.to, [...new Set(docs.flatMap((d) => idsOf(d, f.field)))])
+          .map((o) => [o.id, o.name]),
+      ),
+    }));
+    const filedUnder = (d: Doc) =>
+      columns.map(({ field, names }) => {
+        const found = idsOf(d, field).flatMap((id) => {
+          const name = names.get(id);
+          return name ? [{ id, name }] : [];
         });
-      return page(
-        c,
-        plural(type),
-        html`<div class="page-head">
+        // A draft this person can't see.
+        const missing = idsOf(d, field).length - found.length;
+        return html`<td class="filed${found.length || missing ? "" : " none"}" data-label="${label(field)}">${
+          found.length || missing
+            ? html`${found.map(
+                (o, i) =>
+                  html`${i ? ", " : ""}<a data-swap href="${link({ [`in_${field}`]: o.id, shown: step })}">${o.name}</a>`,
+              )}${missing ? html`<span class="muted">${found.length ? ", " : ""}${missing} not available</span>` : ""}`
+            : html`<span class="muted" aria-hidden="true">–</span><span class="visually-hidden">None</span>`
+        }</td>`;
+      });
+    return page(
+      c,
+      plural(type),
+      html`<div class="page-head">
             <div><h1>${plural(type)}</h1>
             <p class="lede">${counts[""] === 1 ? `1 ${singular(type).toLowerCase()}` : `${counts[""]} ${plural(type).toLowerCase()}`}${counts.draft ? ` · ${counts.draft} draft${counts.draft === 1 ? "" : "s"}` : ""}${counts.scheduled ? ` · ${counts.scheduled} scheduled` : ""}</p></div>
             ${broker.may(me(), "create", { type }) ? html`<a class="button primary" href="/admin/new/${type}">${icon("Add")}New ${singular(type).toLowerCase()}</a>` : ""}
@@ -364,10 +341,7 @@ export function contentRoutes(app: Hono, admin: Admin): void {
               : ""
           }
           </div>`,
-      );
-    } catch (err) {
-      return fail(c, err);
-    }
+    );
   });
 
   // The fields that group items, such as categories and tags, with what can be picked for each.
@@ -469,7 +443,7 @@ export function contentRoutes(app: Hono, admin: Admin): void {
         } else broker.trash(me(), d.id);
       } catch (err) {
         // It's asked before the first one changes, and sending the form again skips any already done.
-        if (isContentFlurryError(err) && err.code === "CF-AUTH008") return fail(c, err);
+        if (isContentFlurryError(err, "CF-AUTH008")) return fail(c, err);
         failed.push(
           `${String(d.data.title ?? d.id)}: ${isContentFlurryError(err) ? err.message : "failed"}`,
         );

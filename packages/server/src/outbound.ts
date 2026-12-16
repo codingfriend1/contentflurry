@@ -16,7 +16,26 @@ export interface OutboundOptions {
 export type OutboundResult =
   { status: number; headers: Record<string, string>; body: string } | { problem: string };
 
-class PrivateAddress extends Error {}
+export class PrivateAddress extends Error {}
+
+/** Look a name up, and refuse it when any of its addresses isn't allowed. */
+export const lookupOf =
+  (allowed: (ip: string) => boolean, resolve = dnsLookup): LookupFunction =>
+  (host, how, done) =>
+    resolve(host, { ...how, all: true }, (err, found) => {
+      if (err) return done(err, "", 0);
+      const first = found[0];
+      if (!first || !found.every((a) => allowed(a.address)))
+        return done(new PrivateAddress(), "", 0);
+      if (how.all) done(null, found);
+      else done(null, first.address, first.family);
+    });
+
+/** A plain IP address is never looked up, so it's checked by itself. */
+export const refusedIp = (host: string, allowed: (ip: string) => boolean) => {
+  const ip = host.replace(/^\[|\]$/g, "");
+  return /^[\d.]+$|:/.test(ip) && !allowed(ip);
+};
 
 /**
  * Send a request to an address the owner gave or approved. It's checked where the connection is made,
@@ -29,23 +48,12 @@ export function sendOutside(
   options: OutboundOptions = {},
 ): Promise<OutboundResult> {
   const allowed = options.allowed ?? isPublicAddress;
-  const resolve = options.resolve ?? dnsLookup;
   const limit = options.timeoutMs ?? 15_000;
   const timeout = AbortSignal.timeout(limit);
-  const lookup: LookupFunction = (host, how, done) =>
-    resolve(host, { ...how, all: true }, (err, found) => {
-      if (err) return done(err, "", 0);
-      const first = found[0];
-      if (!first || !found.every((a) => allowed(a.address)))
-        return done(new PrivateAddress(), "", 0);
-      if (how.all) done(null, found);
-      else done(null, first.address, first.family);
-    });
+  const lookup = lookupOf(allowed, options.resolve);
   return new Promise((settle) => {
     const target = new URL(url);
-    // A plain IP address is never looked up, so it's checked here.
-    const ip = target.hostname.replace(/^\[|\]$/g, "");
-    if (/^[\d.]+$|:/.test(ip) && !allowed(ip))
+    if (refusedIp(target.hostname, allowed))
       return settle({ problem: describe(new PrivateAddress()) });
     const failed = (err: NodeJS.ErrnoException) =>
       settle({

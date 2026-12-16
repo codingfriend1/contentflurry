@@ -8,7 +8,7 @@ import { t } from "./messages.ts";
 type Out = (line: string) => void;
 
 /** The same file a new site gets from create-contentflurry. */
-export const siteTsconfig = `{
+const siteTsconfig = `{
   "extends": "contentflurry/tsconfig.json",
   "include": ["contentflurry.config.ts", "plugins", "theme"]
 }

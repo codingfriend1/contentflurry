@@ -9,7 +9,7 @@ import {
   readEnv,
 } from "@contentflurry/core";
 
-export type CheckStatus = "pass" | "warn" | "fail";
+type CheckStatus = "pass" | "warn" | "fail";
 export interface Check {
   name: string;
   status: CheckStatus;

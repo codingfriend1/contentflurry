@@ -62,7 +62,7 @@ export function editorRoutes(app: Hono, admin: Admin): void {
     page,
     who,
     button,
-    fail,
+
     secret,
     now,
     currentThemeId,
@@ -107,60 +107,58 @@ export function editorRoutes(app: Hono, admin: Admin): void {
   // Two versions side by side: rich text with words added and removed marked, other fields as
   // before and after. Defaults to the version before the current one against the current one.
   app.get("/admin/versions/:id", (c) => {
-    try {
-      const doc = broker.get(me(), c.req.param("id"), { draft: true });
-      const def = broker.types[doc.type] as TypeDef;
-      const history = broker.history(me(), doc.id);
-      const current = history.find((v) => v.current) ?? history[0];
-      const to = history.find((v) => v.id === c.req.query("to")) ?? current;
-      const from =
-        history.find((v) => v.id === c.req.query("from")) ??
-        history[history.findIndex((v) => v.id === to?.id) + 1] ??
-        to;
-      if (!to || !from) return c.notFound();
-      const before = broker.versionContent(me(), doc.id, from.id);
-      const after = broker.versionContent(me(), doc.id, to.id);
-      const name = (v: (typeof history)[number]) =>
-        `${when(v.createdAt)}, ${who(v.createdBy)}${v.published ? " (live)" : ""}${v.current ? " (current)" : ""}`;
-      const show = (value: unknown): string =>
-        value === null || value === undefined || value === ""
-          ? ""
-          : typeof value === "string" || typeof value === "number" || typeof value === "boolean"
-            ? String(value)
-            : JSON.stringify(value);
-      const changes = Object.entries(def.fields).flatMap(([field, f]) => {
-        const a =
-          f.kind === "richText" ? docToMarkdown(before[field] ?? null) : show(before[field]);
-        const b = f.kind === "richText" ? docToMarkdown(after[field] ?? null) : show(after[field]);
-        if (a === b) return [];
-        const title = f.label ?? label(field);
-        if (f.kind === "richText" || (f.kind === "text" && f.multiline)) {
-          return [
-            html`<section class="card diff"><h2>${title}</h2><div class="diff-text">${diffText(
-              a,
-              b,
-            ).map((piece) =>
-              piece.kind === "same"
-                ? piece.text
-                : piece.kind === "added"
-                  ? html`<ins>${piece.text}</ins>`
-                  : html`<del>${piece.text}</del>`,
-            )}</div></section>`,
-          ];
-        }
+    const doc = broker.get(me(), c.req.param("id"), { draft: true });
+    const def = broker.types[doc.type] as TypeDef;
+    const history = broker.history(me(), doc.id);
+    const current = history.find((v) => v.current) ?? history[0];
+    const to = history.find((v) => v.id === c.req.query("to")) ?? current;
+    const from =
+      history.find((v) => v.id === c.req.query("from")) ??
+      history[history.findIndex((v) => v.id === to?.id) + 1] ??
+      to;
+    if (!to || !from) return c.notFound();
+    const before = broker.versionContent(me(), doc.id, from.id);
+    const after = broker.versionContent(me(), doc.id, to.id);
+    const name = (v: (typeof history)[number]) =>
+      `${when(v.createdAt)}, ${who(v.createdBy)}${v.published ? " (live)" : ""}${v.current ? " (current)" : ""}`;
+    const show = (value: unknown): string =>
+      value === null || value === undefined || value === ""
+        ? ""
+        : typeof value === "string" || typeof value === "number" || typeof value === "boolean"
+          ? String(value)
+          : JSON.stringify(value);
+    const changes = Object.entries(def.fields).flatMap(([field, f]) => {
+      const a = f.kind === "richText" ? docToMarkdown(before[field] ?? null) : show(before[field]);
+      const b = f.kind === "richText" ? docToMarkdown(after[field] ?? null) : show(after[field]);
+      if (a === b) return [];
+      const title = f.label ?? label(field);
+      if (f.kind === "richText" || (f.kind === "text" && f.multiline)) {
         return [
-          html`<section class="card diff"><h2>${title}</h2><dl class="before-after"><dt>Before</dt><dd>${a || html`<span class="muted">Empty</span>`}</dd><dt>After</dt><dd>${b || html`<span class="muted">Empty</span>`}</dd></dl></section>`,
+          html`<section class="card diff"><h2>${title}</h2><div class="diff-text">${diffText(
+            a,
+            b,
+          ).map((piece) =>
+            piece.kind === "same"
+              ? piece.text
+              : piece.kind === "added"
+                ? html`<ins>${piece.text}</ins>`
+                : html`<del>${piece.text}</del>`,
+          )}</div></section>`,
         ];
-      });
-      const pick = (field: string, chosen: string) =>
-        html`<select name="${field}" id="v-${field}">${history.map(
-          (v) =>
-            html`<option value="${v.id}" ${v.id === chosen ? "selected" : ""}>${name(v)}</option>`,
-        )}</select>`;
-      return page(
-        c,
-        `Compare versions · ${String(doc.data.title ?? doc.data.name ?? doc.type)}`,
-        html`<p><a href="/admin/edit/${doc.id}">← Back to editing</a></p>
+      }
+      return [
+        html`<section class="card diff"><h2>${title}</h2><dl class="before-after"><dt>Before</dt><dd>${a || html`<span class="muted">Empty</span>`}</dd><dt>After</dt><dd>${b || html`<span class="muted">Empty</span>`}</dd></dl></section>`,
+      ];
+    });
+    const pick = (field: string, chosen: string) =>
+      html`<select name="${field}" id="v-${field}">${history.map(
+        (v) =>
+          html`<option value="${v.id}" ${v.id === chosen ? "selected" : ""}>${name(v)}</option>`,
+      )}</select>`;
+    return page(
+      c,
+      `Compare versions · ${String(doc.data.title ?? doc.data.name ?? doc.type)}`,
+      html`<p><a href="/admin/edit/${doc.id}">← Back to editing</a></p>
           <h1>Compare versions</h1>
           <form method="get" class="card compare-pick">
             <label for="v-from">Older</label>${pick("from", from.id)}
@@ -170,33 +168,29 @@ export function editorRoutes(app: Hono, admin: Admin): void {
           <p class="muted diff-key"><ins>Added</ins> <del>Removed</del></p>
           ${changes.length ? changes : html`<p class="card">These two versions are the same${broker.fieldAccess(me(), { id: doc.id }).read === "all" ? "" : " in the fields you can see"}.</p>`}
           ${to.current ? "" : html`<p>${button(c, `/admin/restore/${doc.id}/${to.id}`, "Restore the newer one as a draft")}</p>`}`,
-      );
-    } catch (err) {
-      return fail(c, err);
-    }
+    );
   });
 
   // The draft preview at phone, tablet or full width. Radio buttons switch the frame's width, so
   // no script is needed.
   app.get("/admin/preview/:id", (c) => {
-    try {
-      const doc = broker.get(me(), c.req.param("id"), { draft: true });
-      if (broker.fieldAccess(me(), { id: doc.id }).read !== "all")
-        throw new ContentFlurryError("CF-AUTH007", {
-          principal: me().name,
-          action: `preview this ${doc.type}`,
-          reason: "a preview shows every field, and your role opens only some",
-        });
-      const src = previewPath(secret, doc.id, me().id, now() + 86_400_000);
-      const sizes = [
-        ["phone", "Phone", "390px"],
-        ["tablet", "Tablet", "820px"],
-        ["full", "Full width", "100%"],
-      ] as const;
-      return page(
-        c,
-        `Preview · ${String(doc.data.title ?? doc.data.name ?? doc.type)}`,
-        html`<div class="device-preview">
+    const doc = broker.get(me(), c.req.param("id"), { draft: true });
+    if (broker.fieldAccess(me(), { id: doc.id }).read !== "all")
+      throw new ContentFlurryError("CF-AUTH007", {
+        principal: me().name,
+        action: `preview this ${doc.type}`,
+        reason: "a preview shows every field, and your role opens only some",
+      });
+    const src = previewPath(secret, doc.id, me().id, now() + 86_400_000);
+    const sizes = [
+      ["phone", "Phone", "390px"],
+      ["tablet", "Tablet", "820px"],
+      ["full", "Full width", "100%"],
+    ] as const;
+    return page(
+      c,
+      `Preview · ${String(doc.data.title ?? doc.data.name ?? doc.type)}`,
+      html`<div class="device-preview">
           ${sizes.map(([id], i) => html`<input type="radio" name="device" id="device-${id}" ${i === 0 ? "checked" : ""} />`)}
           <div class="device-bar">
             <a href="/admin/edit/${doc.id}">← Back to editing</a>
@@ -209,30 +203,23 @@ export function editorRoutes(app: Hono, admin: Admin): void {
             <iframe src="${src}" title="Preview of the draft"></iframe>
           </div>
         </div>`,
-        200,
-        true,
-      );
-    } catch (err) {
-      return fail(c, err);
-    }
+      200,
+      true,
+    );
   });
 
   app.get("/admin/edit/:id", (c) => {
-    try {
-      const doc = broker.get(me(), c.req.param("id"), { draft: true });
-      const def = broker.types[doc.type] as TypeDef;
-      const visual = c.req.query("markdown") === undefined;
-      return page(
-        c,
-        String(doc.data.title ?? doc.data.name ?? "Edit"),
-        editor(c, doc.type, def, doc, visual),
-        200,
-        doc.type === "design",
-        visual,
-      );
-    } catch (err) {
-      return fail(c, err);
-    }
+    const doc = broker.get(me(), c.req.param("id"), { draft: true });
+    const def = broker.types[doc.type] as TypeDef;
+    const visual = c.req.query("markdown") === undefined;
+    return page(
+      c,
+      String(doc.data.title ?? doc.data.name ?? "Edit"),
+      editor(c, doc.type, def, doc, visual),
+      200,
+      doc.type === "design",
+      visual,
+    );
   });
 
   // The "Shared with" field. It isn't part of the content, so it never goes into versions, where
@@ -269,42 +256,38 @@ export function editorRoutes(app: Hono, admin: Admin): void {
     const body = formData(c);
     const def = broker.types[type];
     if (!def) return c.notFound();
-    try {
-      const id = typeof body._id === "string" && body._id ? body._id : undefined;
-      const data = editable(type, id, describePictures(readFields(def, body), body));
-      if (type === "design") {
-        // Each theme keeps its own settings; this saves (or, with Reset, clears) the live theme's.
-        const prev = id ? broker.get(me(), id, { draft: true }).data.themeSettings : null;
-        const all = { ...(prev && typeof prev === "object" ? (prev as Data) : {}) };
-        if (body._reset === "1") delete all[currentThemeId()];
-        else all[currentThemeId()] = themeOptionsFrom(body);
-        data.themeSettings = all;
-        data.options = null;
-      }
-      const doc = id
-        ? broker.updateDraft(me(), id, data, {
-            baseVersionId: String(body._version),
-            message: "Edited in the admin",
-          })
-        : broker.createDraft(me(), type, data, { message: "Created in the admin" });
-      saveSharing(doc.id, body);
-      saveAudience(doc, body);
-      if (body._then === "publish") {
-        try {
-          broker.publish(me(), doc.id, { heed: true });
-        } catch (err) {
-          // The draft is saved, so only publishing is left to do.
-          if (isContentFlurryError(err) && err.code === "CF-AUTH008")
-            return confirmFirst(c, err, { action: `/admin/publish/${doc.id}` });
-          throw err;
-        }
-      }
-      return c.redirect(
-        `/admin/edit/${doc.id}?done=${body._then === "publish" ? "published" : body._reset === "1" ? "reset" : "saved"}`,
-      );
-    } catch (err) {
-      return fail(c, err);
+    const id = typeof body._id === "string" && body._id ? body._id : undefined;
+    const data = editable(type, id, describePictures(readFields(def, body), body));
+    if (type === "design") {
+      // Each theme keeps its own settings; this saves (or, with Reset, clears) the live theme's.
+      const prev = id ? broker.get(me(), id, { draft: true }).data.themeSettings : null;
+      const all = { ...(prev && typeof prev === "object" ? (prev as Data) : {}) };
+      if (body._reset === "1") delete all[currentThemeId()];
+      else all[currentThemeId()] = themeOptionsFrom(body);
+      data.themeSettings = all;
+      data.options = null;
     }
+    const doc = id
+      ? broker.updateDraft(me(), id, data, {
+          baseVersionId: String(body._version),
+          message: "Edited in the admin",
+        })
+      : broker.createDraft(me(), type, data, { message: "Created in the admin" });
+    saveSharing(doc.id, body);
+    saveAudience(doc, body);
+    if (body._then === "publish") {
+      try {
+        broker.publish(me(), doc.id, { heed: true });
+      } catch (err) {
+        // The draft is saved, so only publishing is left to do.
+        if (isContentFlurryError(err, "CF-AUTH008"))
+          return confirmFirst(c, err, { action: `/admin/publish/${doc.id}` });
+        throw err;
+      }
+    }
+    return c.redirect(
+      `/admin/edit/${doc.id}?done=${body._then === "publish" ? "published" : body._reset === "1" ? "reset" : "saved"}`,
+    );
   });
 
   // The edit page's script saves a draft a few seconds after typing stops. Same checks as a
@@ -343,12 +326,8 @@ export function editorRoutes(app: Hono, admin: Admin): void {
   const action = (path: string, done: string, run: (id: string, c: Context) => unknown) =>
     app.post(path, (c) => {
       const id = c.req.param("id") as string;
-      try {
-        run(id, c);
-        return c.redirect(`/admin/edit/${id}?done=${done}`);
-      } catch (err) {
-        return fail(c, err);
-      }
+      run(id, c);
+      return c.redirect(`/admin/edit/${id}?done=${done}`);
     });
   action("/admin/publish/:id", "published", (id, c) =>
     broker.publish(me(), id, { heed: formData(c).anyway !== "1" }),

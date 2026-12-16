@@ -31,7 +31,7 @@ import { combine, sameFiles } from "./themes.ts";
 const limits = { files: 50, bytes: 256 * 1024 } as const;
 
 /** A plugin that comes with ContentFlurry. */
-export interface ShelfEntry {
+interface ShelfEntry {
   /** Its name, from its manifest. */
   id: string;
   /** What it's called in the admin, and what it's for. */
@@ -42,7 +42,7 @@ export interface ShelfEntry {
   page?: { title: string; slugs: string[] };
 }
 
-export interface PluginOffer extends Omit<ShelfEntry, "folder"> {
+interface PluginOffer extends Omit<ShelfEntry, "folder"> {
   version: string;
   permissions: string[];
   /** The same in plain words. */
@@ -52,7 +52,7 @@ export interface PluginOffer extends Omit<ShelfEntry, "folder"> {
 }
 
 /** A newer version of a built-in plugin in use. */
-export interface PluginUpdate {
+interface PluginUpdate {
   name: string;
   label: string;
   from: string | null;

@@ -3,7 +3,7 @@
 // `cf:choose-image` event, since the editor is its own script) and by image fields.
 import { type LibraryImage, takeDrops, uploadAll } from "./upload.ts";
 
-export interface ChooseImage {
+interface ChooseImage {
   accept?: string[] | undefined;
   done: (image: LibraryImage) => void;
 }

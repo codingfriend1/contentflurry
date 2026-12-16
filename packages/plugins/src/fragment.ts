@@ -51,7 +51,7 @@ const escapeHtml = (s: string) =>
     .replaceAll('"', "&quot;");
 
 /** One of the site's own pictures, by the id it has in an image field. Null when there's none. */
-export type FindPicture = (id: string) => {
+type FindPicture = (id: string) => {
   url: string;
   alt: string;
   width: number | null;

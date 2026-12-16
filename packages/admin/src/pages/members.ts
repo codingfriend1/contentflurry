@@ -12,7 +12,7 @@ import type { Context, Hono } from "hono";
 import { html } from "hono/html";
 import { localTime, shortDate } from "../dates.ts";
 import type { Html } from "../html.ts";
-import { formData } from "../session.ts";
+import { formData, shownOf } from "../session.ts";
 import type { Admin } from "../tools.ts";
 
 /** "Today 4:45 PM" starts a line; in the middle of one it's "today". */
@@ -38,7 +38,7 @@ export function memberRoutes(app: Hono, admin: Admin): void {
 
   /** A form that can be wrong: say why above it, with what was typed still there. */
   const problem = (err: unknown): Html => {
-    if (!isContentFlurryError(err) || err.code !== "CF-MEM009") throw err;
+    if (!isContentFlurryError(err, "CF-MEM009")) throw err;
     const said = (err as ContentFlurryError).message.replace(/^That can't be done: /, "");
     return html`<p class="warning" role="alert">${said[0]?.toUpperCase()}${said.slice(1)}</p>`;
   };
@@ -90,12 +90,8 @@ export function memberRoutes(app: Hono, admin: Admin): void {
   };
 
   app.get("/admin/members/settings", (c) => {
-    try {
-      if (!runsSite()) return c.redirect("/admin/members", 303);
-      return settingsPage(c, members.settings());
-    } catch (err) {
-      return fail(c, err);
-    }
+    if (!runsSite()) return c.redirect("/admin/members", 303);
+    return settingsPage(c, members.settings());
   });
   app.post("/admin/members/settings", (c) => {
     const body = formData(c);
@@ -116,12 +112,8 @@ export function memberRoutes(app: Hono, admin: Admin): void {
     }
   });
   app.post("/admin/members/off", (c) => {
-    try {
-      members.turnOff(me());
-      return c.redirect("/admin/members", 303);
-    } catch (err) {
-      return fail(c, err);
-    }
+    members.turnOff(me());
+    return c.redirect("/admin/members", 303);
   });
 
   // ---------- everyone ----------
@@ -140,38 +132,34 @@ export function memberRoutes(app: Hono, admin: Admin): void {
         : `Added ${inline(shortDate(m.addedAt))}`;
 
   app.get("/admin/members", (c) => {
-    try {
-      const q = (c.req.query("q") ?? "").trim().slice(0, 254);
-      const show = filters.find(([v]) => v === c.req.query("show"))?.[0] ?? "";
-      const step = 50;
-      const shown = Math.min(
-        Math.max(Number.parseInt(c.req.query("shown") ?? "", 10) || step, step),
-        500,
-      );
-      const { members: rows, total } = members.list(me(), { q, show: show || "all", limit: shown });
-      const settings = members.settings();
-      const counts = Object.fromEntries(
-        filters.map(([v]) => [v, members.list(me(), { q, show: v || "all", limit: 1 }).total]),
-      );
-      if (!settings && !counts[""] && !q) {
-        if (runsSite()) return settingsPage(c, null);
-        return page(
-          c,
-          "Members",
-          html`<h1>Members</h1><section class="card empty"><p><strong>Members are off.</strong></p><p class="muted">The site's owner or an admin can turn them on here.</p></section>`,
-        );
-      }
-      const link = (changes: Record<string, string | number>) => {
-        const all = { q, show, shown, ...changes };
-        const params = new URLSearchParams();
-        for (const [k, v] of Object.entries(all))
-          if (v && !(k === "shown" && v === step)) params.set(k, String(v));
-        return `/admin/members${params.size ? `?${params}` : ""}`;
-      };
+    const q = (c.req.query("q") ?? "").trim().slice(0, 254);
+    const show = filters.find(([v]) => v === c.req.query("show"))?.[0] ?? "";
+    const step = 50;
+    const shown = shownOf(c, step, 500);
+    const { members: rows, total } = members.list(me(), { q, show: show || "all", limit: shown });
+    const settings = members.settings();
+    const counts = Object.fromEntries(
+      filters.map(([v]) => [v, members.list(me(), { q, show: v || "all", limit: 1 }).total]),
+    );
+    if (!settings && !counts[""] && !q) {
+      if (runsSite()) return settingsPage(c, null);
       return page(
         c,
         "Members",
-        html`<div class="page-head"><div><h1>Members</h1>
+        html`<h1>Members</h1><section class="card empty"><p><strong>Members are off.</strong></p><p class="muted">The site's owner or an admin can turn them on here.</p></section>`,
+      );
+    }
+    const link = (changes: Record<string, string | number>) => {
+      const all = { q, show, shown, ...changes };
+      const params = new URLSearchParams();
+      for (const [k, v] of Object.entries(all))
+        if (v && !(k === "shown" && v === step)) params.set(k, String(v));
+      return `/admin/members${params.size ? `?${params}` : ""}`;
+    };
+    return page(
+      c,
+      "Members",
+      html`<div class="page-head"><div><h1>Members</h1>
             <p class="lede">People with an account on your public site. They can't open this admin.</p></div>
             <div class="row-actions">${runsSite() ? html`<a class="button" href="/admin/members/settings">Settings</a>` : ""}
               ${settings ? html`<a class="button primary" href="/admin/members/add">Add a member</a>` : ""}</div></div>
@@ -221,10 +209,7 @@ export function memberRoutes(app: Hono, admin: Admin): void {
                 : ""
             }
           </div>`,
-      );
-    } catch (err) {
-      return fail(c, err);
-    }
+    );
   });
 
   // ---------- adding someone ----------
@@ -243,12 +228,8 @@ export function memberRoutes(app: Hono, admin: Admin): void {
       error ? 422 : 200,
     );
   app.get("/admin/members/add", (c) => {
-    try {
-      members.list(me(), { limit: 1 }); // Refuses anyone who can't manage members.
-      return members.settings() ? addPage(c) : c.redirect("/admin/members", 303);
-    } catch (err) {
-      return fail(c, err);
-    }
+    members.list(me(), { limit: 1 }); // Refuses anyone who can't manage members.
+    return members.settings() ? addPage(c) : c.redirect("/admin/members", 303);
   });
   app.post("/admin/members/add", (c) => {
     const email = String(formData(c).email ?? "").slice(0, 254);
@@ -282,16 +263,15 @@ export function memberRoutes(app: Hono, admin: Admin): void {
   };
 
   app.get("/admin/members/:id", (c) => {
-    try {
-      const m = members.member(me(), c.req.param("id"));
-      const at = `/admin/members/${m.id}`;
-      const said = broker.comments.countBy(me(), m.id);
-      const choice = (title: string, text: string, control: Html) =>
-        html`<li><div><strong>${title}</strong><span class="muted">${text}</span></div>${control}</li>`;
-      return page(
-        c,
-        m.email,
-        html`${crumb}<div class="page-head person-head"><span class="avatar big" aria-hidden="true">${m.email[0]?.toUpperCase()}</span>
+    const m = members.member(me(), c.req.param("id"));
+    const at = `/admin/members/${m.id}`;
+    const said = broker.comments.countBy(me(), m.id);
+    const choice = (title: string, text: string, control: Html) =>
+      html`<li><div><strong>${title}</strong><span class="muted">${text}</span></div>${control}</li>`;
+    return page(
+      c,
+      m.email,
+      html`${crumb}<div class="page-head person-head"><span class="avatar big" aria-hidden="true">${m.email[0]?.toUpperCase()}</span>
             <div class="grow"><h1>${m.email}</h1><p class="lede">${badges(m)} ${m.joinedAt ? `Joined ${inline(shortDate(m.joinedAt))}. ${seen(m)}` : seen(m)}</p></div></div>
           ${helpCard(c, m)}
           <section class="card"><h2>Signing in</h2>
@@ -338,64 +318,57 @@ export function memberRoutes(app: Hono, admin: Admin): void {
               }
               ${choice("Delete the account", m.bannedAt ? "This also forgets the ban, so they could join again." : "Their address, passkeys, sign-ins and comments are gone for good.", button(c, `${at}/delete`, "Delete", "danger", `Delete this account for good? This can't be undone.${m.bannedAt ? " The ban is forgotten too, so the same address could join again." : ""}`))}
             </ul></section>`,
-      );
-    } catch (err) {
-      return fail(c, err);
-    }
+    );
   });
 
   app.post("/admin/members/:id/:action", (c) => {
     const id = c.req.param("id");
     const p = me();
     const done = (what: string) => c.redirect(`/admin/members/${id}?done=${what}`, 303);
-    try {
-      switch (c.req.param("action")) {
-        case "help":
-          members.startHelp(p, id);
-          return done("helpstarted");
-        case "accept":
-          members.acceptHelp(p, id);
-          return done("helpaccepted");
-        case "refuse":
-          members.refuseHelp(p, id);
-          return done("helprefused");
-        case "passkey": {
-          const key = String(formData(c).key ?? "");
-          if (!key) return c.notFound();
-          members.removePasskeys(p, id, key);
-          return done("removed");
-        }
-        case "passkeys":
-          members.removePasskeys(p, id);
-          return done("removed");
-        case "signout":
-          members.signOutMember(p, id);
-          return done("signedout");
-        case "ban":
-          members.ban(p, id, true);
-          return done("banned");
-        case "unban":
-          members.ban(p, id, false);
-          return done("unbanned");
-        case "delete":
-          members.remove(p, id);
-          return c.redirect("/admin/members?done=memberdeleted", 303);
-        case "comments":
-          broker.comments.removeAllBy(p, id);
-          return done("comments-gone");
-        case "data": {
-          const data = members.exportFor(p, id);
-          return c.body(`${JSON.stringify(data, null, 2)}\n`, 200, {
-            "Content-Type": "application/json; charset=utf-8",
-            "Content-Disposition": `attachment; filename="member-data-${data.exportedAt.slice(0, 10)}.json"`,
-            "Cache-Control": "no-store",
-          });
-        }
-        default:
-          return c.notFound();
+    switch (c.req.param("action")) {
+      case "help":
+        members.startHelp(p, id);
+        return done("helpstarted");
+      case "accept":
+        members.acceptHelp(p, id);
+        return done("helpaccepted");
+      case "refuse":
+        members.refuseHelp(p, id);
+        return done("helprefused");
+      case "passkey": {
+        const key = String(formData(c).key ?? "");
+        if (!key) return c.notFound();
+        members.removePasskeys(p, id, key);
+        return done("removed");
       }
-    } catch (err) {
-      return fail(c, err);
+      case "passkeys":
+        members.removePasskeys(p, id);
+        return done("removed");
+      case "signout":
+        members.signOutMember(p, id);
+        return done("signedout");
+      case "ban":
+        members.ban(p, id, true);
+        return done("banned");
+      case "unban":
+        members.ban(p, id, false);
+        return done("unbanned");
+      case "delete":
+        members.remove(p, id);
+        return c.redirect("/admin/members?done=memberdeleted", 303);
+      case "comments":
+        broker.comments.removeAllBy(p, id);
+        return done("comments-gone");
+      case "data": {
+        const data = members.exportFor(p, id);
+        return c.body(`${JSON.stringify(data, null, 2)}\n`, 200, {
+          "Content-Type": "application/json; charset=utf-8",
+          "Content-Disposition": `attachment; filename="member-data-${data.exportedAt.slice(0, 10)}.json"`,
+          "Cache-Control": "no-store",
+        });
+      }
+      default:
+        return c.notFound();
     }
   });
 }

@@ -20,7 +20,7 @@ const accessWords: Record<AccessCheck["can"][number]["verb"], string> = {
 
 /** Checking who can do what with one item, and why. */
 export function accessRoutes(app: Hono, admin: Admin): void {
-  const { describeRule, broker, me, contentTypes, roleName, page, fieldName, fail } = admin;
+  const { describeRule, broker, me, contentTypes, roleName, page, fieldName } = admin;
 
   const accessReason = (a: AccessCheck, check: AccessCheck["can"][number]): string => {
     const items = plural(a.item.type).toLowerCase();
@@ -70,52 +70,51 @@ export function accessRoutes(app: Hono, admin: Admin): void {
   };
 
   app.get("/admin/access", (c) => {
-    try {
-      const people = broker.accessSubjects(me());
-      const groups = broker.groups(me());
-      const who = c.req.query("who") ?? "";
-      const itemId = c.req.query("item") ?? "";
-      const q = (c.req.query("q") ?? "").trim().slice(0, 100);
-      const roles = [
-        ...(["admin", "editor", "author", "contributor", "viewer"] as Role[]),
-        ...broker.customRoles(me()).map((r) => r.id),
-      ];
-      const item = itemId ? broker.get(me(), itemId, { draft: true }) : null;
-      const nameOf = (doc: { type: string; slug: string | null; data: Record<string, unknown> }) =>
-        String(
-          doc.data[broker.types[doc.type]?.title ?? "title"] ?? doc.data.name ?? doc.slug ?? "",
-        ) || "Untitled";
-      const found = item
-        ? []
-        : contentTypes()
-            .flatMap(
-              ([t]) => broker.browse(me(), t, { ...(q ? { search: q } : {}), pageSize: 8 }).docs,
-            )
-            .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-            .slice(0, 8);
-      const [kind, ...rest] = who.split(":");
-      const id = rest.join(":");
-      const result =
-        item && id && (kind === "person" || kind === "role" || kind === "group")
-          ? broker.checkAccess(
-              me(),
-              kind === "person" ? { id } : kind === "group" ? { group: id } : { role: id as Role },
-              item.id,
-            )
-          : null;
-      const address = (query: Record<string, string>) =>
-        `/admin/access?${new URLSearchParams(Object.entries(query).filter(([, v]) => v))}`;
-      const checks = result?.can.filter((x) => x.verb !== "read" || result.item.live) ?? [];
-      const name = !result
-        ? ""
-        : result.who.name ||
-          (result.who.group
-            ? `Someone in the group ${result.who.group}`
-            : `Someone with the role ${roleName(result.who.roles[0] ?? "viewer")}`);
-      return page(
-        c,
-        "Check access",
-        html`<div class="page-head"><div><h1>Check access</h1>
+    const people = broker.accessSubjects(me());
+    const groups = broker.groups(me());
+    const who = c.req.query("who") ?? "";
+    const itemId = c.req.query("item") ?? "";
+    const q = (c.req.query("q") ?? "").trim().slice(0, 100);
+    const roles = [
+      ...(["admin", "editor", "author", "contributor", "viewer"] as Role[]),
+      ...broker.customRoles(me()).map((r) => r.id),
+    ];
+    const item = itemId ? broker.get(me(), itemId, { draft: true }) : null;
+    const nameOf = (doc: { type: string; slug: string | null; data: Record<string, unknown> }) =>
+      String(
+        doc.data[broker.types[doc.type]?.title ?? "title"] ?? doc.data.name ?? doc.slug ?? "",
+      ) || "Untitled";
+    const found = item
+      ? []
+      : contentTypes()
+          .flatMap(
+            ([t]) => broker.browse(me(), t, { ...(q ? { search: q } : {}), pageSize: 8 }).docs,
+          )
+          .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+          .slice(0, 8);
+    const [kind, ...rest] = who.split(":");
+    const id = rest.join(":");
+    const result =
+      item && id && (kind === "person" || kind === "role" || kind === "group")
+        ? broker.checkAccess(
+            me(),
+            kind === "person" ? { id } : kind === "group" ? { group: id } : { role: id as Role },
+            item.id,
+          )
+        : null;
+    const address = (query: Record<string, string>) =>
+      `/admin/access?${new URLSearchParams(Object.entries(query).filter(([, v]) => v))}`;
+    const checks = result?.can.filter((x) => x.verb !== "read" || result.item.live) ?? [];
+    const name = !result
+      ? ""
+      : result.who.name ||
+        (result.who.group
+          ? `Someone in the group ${result.who.group}`
+          : `Someone with the role ${roleName(result.who.roles[0] ?? "viewer")}`);
+    return page(
+      c,
+      "Check access",
+      html`<div class="page-head"><div><h1>Check access</h1>
             <p class="lede">Pick a person, group or role, and an item, to see what they can do with it and why. Checking changes nothing.</p></div></div>
           <section class="card access-pick">
             <form method="get" action="/admin/access">
@@ -172,9 +171,6 @@ export function accessRoutes(app: Hono, admin: Admin): void {
                 ? html`<p class="muted">Now choose ${item ? "a person or role" : "an item"}.</p>`
                 : ""
           }`,
-      );
-    } catch (err) {
-      return fail(c, err);
-    }
+    );
   });
 }

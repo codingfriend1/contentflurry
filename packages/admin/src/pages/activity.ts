@@ -3,6 +3,7 @@ import type { Context, Hono } from "hono";
 import { html } from "hono/html";
 import { when } from "../dates.ts";
 import { icon } from "../html.ts";
+import { shownOf } from "../session.ts";
 import type { Admin } from "../tools.ts";
 
 // Who did what, and every sign-in and refused request, filtered by person, kind and date.
@@ -36,26 +37,25 @@ const kindLabel = (action: string) =>
 
 /** What happened here, and what went wrong. */
 export function activityRoutes(app: Hono, admin: Admin): void {
-  const { broker, me, page, button, fail, now, nameOf, options, csv } = admin;
+  const { broker, me, page, button, now, nameOf, options, csv } = admin;
 
   // For the owner only: the broker refuses everyone else, admins included.
   app.get("/admin/errors", (c) => {
-    try {
-      const all = broker.errors(me());
-      if (!all) return c.notFound();
-      const search = (c.req.query("q") ?? "").trim().slice(0, 200);
-      const q = search.toLowerCase();
-      const found = all.filter(
-        (e) =>
-          !q ||
-          [e.what, e.error, e.where ?? "", e.plugin ?? "", ...e.references].some((t) =>
-            t.toLowerCase().includes(q),
-          ),
-      );
-      return page(
-        c,
-        "Errors",
-        html`<div class="page-head"><div><h1>Errors</h1>
+    const all = broker.errors(me());
+    if (!all) return c.notFound();
+    const search = (c.req.query("q") ?? "").trim().slice(0, 200);
+    const q = search.toLowerCase();
+    const found = all.filter(
+      (e) =>
+        !q ||
+        [e.what, e.error, e.where ?? "", e.plugin ?? "", ...e.references].some((t) =>
+          t.toLowerCase().includes(q),
+        ),
+    );
+    return page(
+      c,
+      "Errors",
+      html`<div class="page-head"><div><h1>Errors</h1>
             <p class="lede">What went wrong on the server. Only you can see this. Errors are kept for ${keepErrorDays} days after they last happened, up to 100 different ones, and aren't in backups.</p></div>
             ${all.length ? button(c, "/admin/errors/clear", "Clear all", "", "Clear every error in this list? The server log keeps its own copy.") : ""}</div>
           ${
@@ -79,27 +79,17 @@ export function activityRoutes(app: Hono, admin: Admin): void {
                 )
               : html`<section class="card empty"><p><strong>${search ? "Nothing matches." : "No errors."}</strong></p><p class="muted">${search ? "It may have been cleared, or be older than the list goes back. The server log may still have it." : "If something goes wrong, you'll find it here."}</p></section>`
           }`,
-      );
-    } catch (err) {
-      return fail(c, err);
-    }
+    );
   });
   app.post("/admin/errors/clear", (c) => {
-    try {
-      broker.clearErrors(me());
-      return c.redirect("/admin/errors?done=errors-cleared");
-    } catch (err) {
-      return fail(c, err);
-    }
+    broker.clearErrors(me());
+    return c.redirect("/admin/errors?done=errors-cleared");
   });
 
   app.get("/admin/activity", (c) => {
     const { query, filter } = activityFilter(c);
     const step = 100;
-    const shown = Math.min(
-      Math.max(Number.parseInt(c.req.query("shown") ?? "", 10) || step, step),
-      5000,
-    );
+    const shown = shownOf(c, step, 5000);
     const { entries, total } = broker.activity(me(), { ...filter, limit: shown });
     const people = can(me(), "principals:manage") ? broker.people(me()) : [];
     const params = (more: Record<string, string>) => {

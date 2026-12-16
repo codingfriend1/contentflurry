@@ -1,7 +1,7 @@
 // A small text diff for comparing versions: paragraphs are matched first, then the words inside
 // paragraphs that changed, so a one-word edit shows as one word, not a whole rewritten paragraph.
 
-export type Piece = { kind: "same" | "added" | "removed"; text: string };
+type Piece = { kind: "same" | "added" | "removed"; text: string };
 
 /** Longest-common-subsequence diff of two token lists. */
 function lcs(a: string[], b: string[]): Piece[] {

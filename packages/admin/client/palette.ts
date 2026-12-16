@@ -27,7 +27,7 @@ const score = (label: string, q: string) => {
   return i === q.length ? 1 : 0;
 };
 
-export const openPalette = () => {
+const openPalette = () => {
   if (open) return;
   open = true;
   const dialog = document.createElement("dialog");

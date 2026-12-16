@@ -6,7 +6,7 @@ import type { BrokerOptions } from "./broker/store.ts";
 import type { ActivityEntry } from "./broker/types.ts";
 import { type CommentHost, Comments } from "./comments.ts";
 import { endKeys } from "./erase.ts";
-import { type MemberHost, Members } from "./members.ts";
+import { type BrokerHost, type MemberHost, Members } from "./members.ts";
 import type { Principal } from "./permissions.ts";
 
 /** First parts of an address the server answers itself. */
@@ -56,17 +56,20 @@ export class Broker extends Services {
   /** What members write under pages. */
   readonly comments = new Comments(this.commentHost());
 
-  private commentHost(): CommentHost {
-    const db = () => this.db;
+  private lent(): BrokerHost {
     return {
-      get db() {
-        return db();
-      },
+      db: this.db,
       now: () => this.now(),
       tx: (fn) => this.tx(fn),
       require: (p, permission, action) => this.require(p, permission, action),
       confirmed: (p, action) => this.confirmed(p, action),
       audit: (p, action, target, summary) => this.audit(p, action, target, summary),
+    };
+  }
+
+  private commentHost(): CommentHost {
+    return {
+      ...this.lent(),
       members: () => this.members,
       publishes: (p, page) => this.holds(p, `content:publish:${page.type}`, page),
       seesMembers: (p) => this.holds(p, "members:manage"),
@@ -96,18 +99,9 @@ export class Broker extends Services {
     };
   }
 
-  // Functions, because the database isn't set yet when this runs.
   private memberHost(): MemberHost {
-    const db = () => this.db;
     return {
-      get db() {
-        return db();
-      },
-      now: () => this.now(),
-      tx: (fn) => this.tx(fn),
-      require: (p, permission, action) => this.require(p, permission, action),
-      confirmed: (p, action) => this.confirmed(p, action),
-      audit: (p, action, target, summary) => this.audit(p, action, target, summary),
+      ...this.lent(),
       record: (event) => this.recordSecurity(event),
       tellOwner: (message) => void this.tellOwner("access", message),
       mailIsOn: () => this.readMail() !== null,

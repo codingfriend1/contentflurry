@@ -49,7 +49,7 @@ export function roleRoutes(app: Hono, admin: Admin): void {
     page,
     describeRole,
     typeName,
-    fail,
+
     roleTypes,
     hidden,
     describeRule,
@@ -60,26 +60,25 @@ export function roleRoutes(app: Hono, admin: Admin): void {
   } = admin;
 
   app.get("/admin/roles", (c) => {
-    try {
-      const edit = c.req.query("edit");
-      const roles = broker.customRoles(me());
-      const editing = roles.find((r) => r.id === edit);
-      if (editing || c.req.query("new") !== undefined) return rolePage(c, editing);
-      const people = broker.people(me());
-      const access = broker.typeAccess(me());
-      const waiting = access.filter((t) => t.choice === "new").length;
-      const chosen = broker.sensitiveActions(me()).filter((x) => x.asks).length;
-      const builtIn: Role[] = ["owner", "admin", "editor", "author", "contributor", "viewer"];
-      const alsoText: Record<string, string> = {
-        owner: "Everything, and can’t be removed",
-        admin: "People, plugins, settings",
-        editor: "Images, redirects",
-        author: "Images",
-      };
-      return page(
-        c,
-        "Roles",
-        html`<div class="page-head"><div><h1>Roles</h1>
+    const edit = c.req.query("edit");
+    const roles = broker.customRoles(me());
+    const editing = roles.find((r) => r.id === edit);
+    if (editing || c.req.query("new") !== undefined) return rolePage(c, editing);
+    const people = broker.people(me());
+    const access = broker.typeAccess(me());
+    const waiting = access.filter((t) => t.choice === "new").length;
+    const chosen = broker.sensitiveActions(me()).filter((x) => x.asks).length;
+    const builtIn: Role[] = ["owner", "admin", "editor", "author", "contributor", "viewer"];
+    const alsoText: Record<string, string> = {
+      owner: "Everything, and can’t be removed",
+      admin: "People, plugins, settings",
+      editor: "Images, redirects",
+      author: "Images",
+    };
+    return page(
+      c,
+      "Roles",
+      html`<div class="page-head"><div><h1>Roles</h1>
             <p class="lede">A role says what someone can do. Give it to a person, or to a group of people.</p></div>
             <a class="button primary" href="/admin/roles?new">Make a role</a></div>
           <section class="card">
@@ -130,10 +129,7 @@ export function roleRoutes(app: Hono, admin: Admin): void {
             <ul class="rows"><li><a href="/admin/roles/confirm">
               <span class="grow"><strong>Actions that ask for a passkey</strong><span class="muted">Giving someone access always asks. ${chosen ? `You also chose ${countOf(chosen, "action")}.` : "You can add others, such as publishing pages."}</span></span></a></li></ul>
           </section>`,
-      );
-    } catch (err) {
-      return fail(c, err);
-    }
+    );
   });
 
   // Making or changing one role. Each kind of content reads as a sentence: "Posts: write and
@@ -246,37 +242,36 @@ export function roleRoutes(app: Hono, admin: Admin): void {
   // One "Some" rule: which items, only when, and what each field opens to. One row per field, all
   // hidden to start with, so nothing is ever opened by leaving it alone.
   app.get("/admin/roles/some", (c) => {
-    try {
-      const { role, index, rule, type } = roleAndRule(
-        c.req.query("role") ?? "",
-        c.req.query("n"),
-        c.req.query("type"),
-      );
-      const def = broker.types[type];
-      if (!def || !broker.roleTypes().includes(type)) return c.notFound();
-      const name = typeName(type);
-      const lower = name.toLowerCase();
-      const fields = Object.entries(def.fields);
-      const always = new Set([def.title ?? "title", "slug"]);
-      const read = rule?.read ?? [];
-      const edit = rule?.edit ?? [];
-      const every = edit === "all" ? "edit" : read === "all" ? "read" : "";
-      const first = new Map<string, Condition>();
-      const more: Condition[] = [];
-      for (const w of rule?.where ?? [])
-        if (first.has(w.field)) more.push(w);
-        else first.set(w.field, w);
-      const comparable = fields.filter(([, f]) => conditionOps[f.kind]);
-      // A wider choice already made for this kind, which a narrower one here wouldn't limit.
-      const broad = andList(
-        verbs.flatMap(([v, l]) =>
-          v !== "readDrafts" && levelOf(role.permissions, v, type) ? [l.toLowerCase()] : [],
-        ),
-      );
-      return page(
-        c,
-        `What ${role.name} can do with ${lower}`,
-        html`<p class="crumb"><a href="/admin/roles?edit=${encodeURIComponent(role.id)}">← ${role.name}</a></p>
+    const { role, index, rule, type } = roleAndRule(
+      c.req.query("role") ?? "",
+      c.req.query("n"),
+      c.req.query("type"),
+    );
+    const def = broker.types[type];
+    if (!def || !broker.roleTypes().includes(type)) return c.notFound();
+    const name = typeName(type);
+    const lower = name.toLowerCase();
+    const fields = Object.entries(def.fields);
+    const always = new Set([def.title ?? "title", "slug"]);
+    const read = rule?.read ?? [];
+    const edit = rule?.edit ?? [];
+    const every = edit === "all" ? "edit" : read === "all" ? "read" : "";
+    const first = new Map<string, Condition>();
+    const more: Condition[] = [];
+    for (const w of rule?.where ?? [])
+      if (first.has(w.field)) more.push(w);
+      else first.set(w.field, w);
+    const comparable = fields.filter(([, f]) => conditionOps[f.kind]);
+    // A wider choice already made for this kind, which a narrower one here wouldn't limit.
+    const broad = andList(
+      verbs.flatMap(([v, l]) =>
+        v !== "readDrafts" && levelOf(role.permissions, v, type) ? [l.toLowerCase()] : [],
+      ),
+    );
+    return page(
+      c,
+      `What ${role.name} can do with ${lower}`,
+      html`<p class="crumb"><a href="/admin/roles?edit=${encodeURIComponent(role.id)}">← ${role.name}</a></p>
           <div class="page-head"><div><h1>What ${role.name} can do with ${lower}</h1>
             <p class="lede">Choose which ${lower} this covers, and which fields people with this role can see or change.</p></div></div>
           ${broad ? html`<p class="notice">${role.name} can already ${broad} with every field. This only adds to that. To limit it, set ${name} to “Only some items or fields” on the <a href="/admin/roles?edit=${encodeURIComponent(role.id)}">role's page</a>.</p>` : ""}
@@ -349,90 +344,72 @@ export function roleRoutes(app: Hono, admin: Admin): void {
             <div class="actions"><button class="primary">Save</button><a class="button quiet" href="/admin/roles?edit=${encodeURIComponent(role.id)}">Cancel</a></div>
           </form>
           ${rule ? html`<div class="remove-rule">${button(c, `/admin/roles/some/remove?role=${encodeURIComponent(role.id)}&n=${index}&was=${ruleMark(rule)}`, "Remove this", "danger", "Remove this? People with the role lose it straight away.")}</div>` : ""}`,
-      );
-    } catch (err) {
-      return fail(c, err);
-    }
+    );
   });
 
   // What the choices on the page would open, in words, before they're saved.
   app.post("/admin/roles/some/preview", (c) => {
     const body = formData(c);
-    try {
-      broker.customRoles(me());
-      const type = String(body.type ?? "");
-      const def = broker.types[type];
-      if (!def || !broker.roleTypes().includes(type)) return c.notFound();
-      const rule = ruleFrom(type, def, body);
-      return c.html(html`<div data-access-preview><p>${describeRule(rule)}</p></div>`, 200, {
-        "Cache-Control": "no-store",
-      });
-    } catch (err) {
-      return fail(c, err);
-    }
+    broker.customRoles(me());
+    const type = String(body.type ?? "");
+    const def = broker.types[type];
+    if (!def || !broker.roleTypes().includes(type)) return c.notFound();
+    const rule = ruleFrom(type, def, body);
+    return c.html(html`<div data-access-preview><p>${describeRule(rule)}</p></div>`, 200, {
+      "Cache-Control": "no-store",
+    });
   });
 
   app.post("/admin/roles/some", (c) => {
     const body = formData(c);
     const text = (key: string) =>
       typeof body[key] === "string" ? (body[key] as string) : undefined;
-    try {
-      const { role, index, rule, type } = roleAndRule(text("role") ?? "", text("n"), text("type"));
-      const def = broker.types[type];
-      if (!def) return c.notFound();
-      if (text("n") !== undefined && (!rule || ruleMark(rule) !== text("was")))
-        throw staleRule(role.name);
-      const next = ruleFrom(type, def, body);
-      const rules = rule
-        ? role.rules.map((r, i) => (i === index ? next : r))
-        : [...role.rules, next];
-      broker.saveRole(me(), { ...role, rules });
-      const [following, ...rest] = (text("next") ?? "").split(",").filter((t) => broker.types[t]);
-      if (following) return c.redirect(somePage(role.id, { type: following }, rest));
-      return c.redirect(`/admin/roles?edit=${encodeURIComponent(role.id)}&done=updated`);
-    } catch (err) {
-      return fail(c, err);
-    }
+    const { role, index, rule, type } = roleAndRule(text("role") ?? "", text("n"), text("type"));
+    const def = broker.types[type];
+    if (!def) return c.notFound();
+    if (text("n") !== undefined && (!rule || ruleMark(rule) !== text("was")))
+      throw staleRule(role.name);
+    const next = ruleFrom(type, def, body);
+    const rules = rule ? role.rules.map((r, i) => (i === index ? next : r)) : [...role.rules, next];
+    broker.saveRole(me(), { ...role, rules });
+    const [following, ...rest] = (text("next") ?? "").split(",").filter((t) => broker.types[t]);
+    if (following) return c.redirect(somePage(role.id, { type: following }, rest));
+    return c.redirect(`/admin/roles?edit=${encodeURIComponent(role.id)}&done=updated`);
   });
 
   app.post("/admin/roles/some/remove", (c) => {
-    try {
-      const { role, index, rule } = roleAndRule(
-        c.req.query("role") ?? "",
-        c.req.query("n"),
-        undefined,
-      );
-      if (!rule || ruleMark(rule) !== c.req.query("was")) throw staleRule(role.name);
-      broker.saveRole(me(), { ...role, rules: role.rules.filter((_, i) => i !== index) });
-      return c.redirect(`/admin/roles?edit=${encodeURIComponent(role.id)}&done=updated`);
-    } catch (err) {
-      return fail(c, err);
-    }
+    const { role, index, rule } = roleAndRule(
+      c.req.query("role") ?? "",
+      c.req.query("n"),
+      undefined,
+    );
+    if (!rule || ruleMark(rule) !== c.req.query("was")) throw staleRule(role.name);
+    broker.saveRole(me(), { ...role, rules: role.rules.filter((_, i) => i !== index) });
+    return c.redirect(`/admin/roles?edit=${encodeURIComponent(role.id)}&done=updated`);
   });
 
   // Which actions ask for a passkey, beyond the ones that always do.
   app.get("/admin/roles/confirm", (c) => {
-    try {
-      const actions = new Map(broker.sensitiveActions(me()).map((x) => [x.action, x.asks]));
-      const box = (action: string, text: string, where = "") =>
-        html`<label class="check"><input type="checkbox" name="ask" value="${action}" ${actions.get(action) ? "checked" : ""} ${where ? html`aria-label="${text} ${where}"` : ""} /> ${text}</label>`;
-      const site = [
-        ["content:publish:design", "Changing the live design"],
-        ["content:publish:site", "Changing the live site settings"],
-        ["theme:activate", "Switching the theme"],
-      ].filter(([a]) => actions.has(a as string)) as [string, string][];
-      const others = [...actions.keys()].filter((a) => {
-        const [, verb, type = ""] = a.split(":");
-        return (
-          verb === "publish" &&
-          broker.types[type]?.kind === "singleton" &&
-          !site.some(([x]) => x === a)
-        );
-      });
-      return page(
-        c,
-        "Actions that ask for a passkey",
-        html`<p class="crumb"><a href="/admin/roles">← Roles</a></p>
+    const actions = new Map(broker.sensitiveActions(me()).map((x) => [x.action, x.asks]));
+    const box = (action: string, text: string, where = "") =>
+      html`<label class="check"><input type="checkbox" name="ask" value="${action}" ${actions.get(action) ? "checked" : ""} ${where ? html`aria-label="${text} ${where}"` : ""} /> ${text}</label>`;
+    const site = [
+      ["content:publish:design", "Changing the live design"],
+      ["content:publish:site", "Changing the live site settings"],
+      ["theme:activate", "Switching the theme"],
+    ].filter(([a]) => actions.has(a as string)) as [string, string][];
+    const others = [...actions.keys()].filter((a) => {
+      const [, verb, type = ""] = a.split(":");
+      return (
+        verb === "publish" &&
+        broker.types[type]?.kind === "singleton" &&
+        !site.some(([x]) => x === a)
+      );
+    });
+    return page(
+      c,
+      "Actions that ask for a passkey",
+      html`<p class="crumb"><a href="/admin/roles">← Roles</a></p>
         <div class="page-head"><div><h1>Actions that ask for a passkey</h1>
         <p class="lede">Before these, people touch their passkey again, unless they did in the last ${confirmMinutes} minutes. It protects your site if someone gets hold of a browser that's signed in.</p></div></div>
         <section class="card">
@@ -458,38 +435,30 @@ export function roleRoutes(app: Hono, admin: Admin): void {
           <p class="muted">Publishing includes unpublishing and scheduling. <strong>Claude and plugins can't do anything ticked here</strong>, even if you let them publish, because nobody is there to confirm. Their work waits as a draft.</p>
           <div class="actions"><button class="primary">Save</button><a class="button quiet" href="/admin/roles">Cancel</a></div>
         </form>`,
-      );
-    } catch (err) {
-      return fail(c, err);
-    }
+    );
   });
   app.post("/admin/roles/confirm", (c) => {
-    try {
-      broker.setSensitiveActions(me(), [formData(c).ask ?? []].flat().map(String));
-      return c.redirect("/admin/roles?done=updated");
-    } catch (err) {
-      return fail(c, err);
-    }
+    broker.setSensitiveActions(me(), [formData(c).ask ?? []].flat().map(String));
+    return c.redirect("/admin/roles?done=updated");
   });
 
   // Who can work with one kind of content. New ones stay closed until this is answered.
   app.get("/admin/roles/type/:type", (c) => {
-    try {
-      const now = broker.typeAccess(me()).find((t) => t.type === c.req.param("type"));
-      if (!now) return c.notFound();
-      const name = typeName(now.type);
-      const lower = name.toLowerCase();
-      const naming = broker
-        .customRoles(me())
-        .filter(
-          (r) =>
-            verbs.some(([v]) => levelOf(r.permissions, v, now.type)) ||
-            r.rules.some((x) => x.type === now.type),
-        );
-      return page(
-        c,
-        `Who can work with ${lower}?`,
-        html`<h1>Who can work with ${lower}?</h1>
+    const now = broker.typeAccess(me()).find((t) => t.type === c.req.param("type"));
+    if (!now) return c.notFound();
+    const name = typeName(now.type);
+    const lower = name.toLowerCase();
+    const naming = broker
+      .customRoles(me())
+      .filter(
+        (r) =>
+          verbs.some(([v]) => levelOf(r.permissions, v, now.type)) ||
+          r.rules.some((x) => x.type === now.type),
+      );
+    return page(
+      c,
+      `Who can work with ${lower}?`,
+      html`<h1>Who can work with ${lower}?</h1>
         <form method="post" action="/admin/roles/type/${now.type}" class="card type-access">
           ${hidden(c)}
           <label class="choice"><input type="radio" name="choice" value="usual" ${now.choice === "chosen" ? "" : "checked"} />
@@ -501,25 +470,18 @@ export function roleRoutes(app: Hono, admin: Admin): void {
           <p class="muted">This is about working with ${lower}. Anything published can still be seen by everyone who can see your site.</p>
           <div class="actions"><button class="primary">Save</button><a class="button quiet" href="/admin/roles">Cancel</a></div>
         </form>`,
-      );
-    } catch (err) {
-      return fail(c, err);
-    }
+    );
   });
 
   app.post("/admin/roles/type/:type", (c) => {
     const body = formData(c);
-    try {
-      broker.setTypeAccess(
-        me(),
-        c.req.param("type"),
-        body.choice === "chosen" ? "chosen" : "usual",
-        body.agents === "1",
-      );
-      return c.redirect("/admin/roles?done=updated");
-    } catch (err) {
-      return fail(c, err);
-    }
+    broker.setTypeAccess(
+      me(),
+      c.req.param("type"),
+      body.choice === "chosen" ? "chosen" : "usual",
+      body.agents === "1",
+    );
+    return c.redirect("/admin/roles?done=updated");
   });
 
   app.post("/admin/roles/save", (c) => {
@@ -538,49 +500,41 @@ export function roleRoutes(app: Hono, admin: Admin): void {
       }
     }
     for (const extra of [body.extra ?? []].flat()) permissions.push(String(extra));
-    try {
-      const id = typeof body.id === "string" && body.id ? body.id : undefined;
-      // "No access" means none, so what was open on only some items goes too. Only for kinds whose
-      // rules were on the page, so one added elsewhere meanwhile isn't removed unseen.
-      const rules = broker
-        .customRoles(me())
-        .find((r) => r.id === id)
-        ?.rules.filter((r) => !(body[`had_${r.type}`] && body[`step_${r.type}`] === "none"));
-      const saved = broker.saveRole(me(), {
-        ...(id ? { id } : {}),
-        ...(rules ? { rules } : {}),
-        name: String(body.name ?? ""),
-        description: String(body.description ?? ""),
-        permissions,
-      });
-      // "Choose items and fields" saves first, so nothing on the page is lost on the way there.
-      const now = broker.customRoles(me()).find((r) => r.id === saved)?.rules ?? [];
-      const open = roleTypes()
-        .map(([t]) => t)
-        .filter((t) => body[`step_${t}`] === "some" && !now.some((r) => r.type === t));
-      const [asked, mark] = String(body.then ?? "").split(" ");
-      const type = asked === "combine" ? String(body.combine ?? "") : asked;
-      const go = type || open[0];
-      if (!go) return c.redirect("/admin/roles?done=updated");
-      const n = mark ? now.findIndex((r) => r.type === go && ruleMark(r) === mark) : -1;
-      return c.redirect(
-        somePage(
-          saved,
-          n >= 0 ? { n: String(n) } : { type: go },
-          open.filter((t) => t !== go),
-        ),
-      );
-    } catch (err) {
-      return fail(c, err);
-    }
+    const id = typeof body.id === "string" && body.id ? body.id : undefined;
+    // "No access" means none, so what was open on only some items goes too. Only for kinds whose
+    // rules were on the page, so one added elsewhere meanwhile isn't removed unseen.
+    const rules = broker
+      .customRoles(me())
+      .find((r) => r.id === id)
+      ?.rules.filter((r) => !(body[`had_${r.type}`] && body[`step_${r.type}`] === "none"));
+    const saved = broker.saveRole(me(), {
+      ...(id ? { id } : {}),
+      ...(rules ? { rules } : {}),
+      name: String(body.name ?? ""),
+      description: String(body.description ?? ""),
+      permissions,
+    });
+    // "Choose items and fields" saves first, so nothing on the page is lost on the way there.
+    const now = broker.customRoles(me()).find((r) => r.id === saved)?.rules ?? [];
+    const open = roleTypes()
+      .map(([t]) => t)
+      .filter((t) => body[`step_${t}`] === "some" && !now.some((r) => r.type === t));
+    const [asked, mark] = String(body.then ?? "").split(" ");
+    const type = asked === "combine" ? String(body.combine ?? "") : asked;
+    const go = type || open[0];
+    if (!go) return c.redirect("/admin/roles?done=updated");
+    const n = mark ? now.findIndex((r) => r.type === go && ruleMark(r) === mark) : -1;
+    return c.redirect(
+      somePage(
+        saved,
+        n >= 0 ? { n: String(n) } : { type: go },
+        open.filter((t) => t !== go),
+      ),
+    );
   });
 
   app.post("/admin/roles/delete", (c) => {
-    try {
-      broker.deleteRole(me(), c.req.query("id") ?? "");
-      return c.redirect("/admin/roles?done=removed");
-    } catch (err) {
-      return fail(c, err);
-    }
+    broker.deleteRole(me(), c.req.query("id") ?? "");
+    return c.redirect("/admin/roles?done=removed");
   });
 }

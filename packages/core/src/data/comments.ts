@@ -1,8 +1,8 @@
 import { createHash, randomUUID } from "node:crypto";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import type { DatabaseSync } from "./database.ts";
-import type { Member, Members } from "./members.ts";
-import type { Permission, Principal } from "./permissions.ts";
+import type { BrokerHost, Member, Members } from "./members.ts";
+import type { Principal } from "./permissions.ts";
 
 /**
  * Comments (D-137): what members write under a page. A comment is plain text with the name its writer
@@ -113,14 +113,8 @@ interface PageRow {
   audience: string;
 }
 
-/** What the broker lends: its database, clock, permission checks and activity log. */
-export interface CommentHost {
-  db: DatabaseSync;
-  now(): string;
-  tx(fn: () => void): void;
-  require(p: Principal, permission: Permission, action: string): void;
-  confirmed(p: Principal, action: string): void;
-  audit(p: Principal, action: string, target: string, summary: string): void;
+/** What comments need from the broker, besides what it lends everyone. */
+export interface CommentHost extends BrokerHost {
   members(): Members;
   /** Whether `p` can publish this page, and so look after its comments. */
   publishes(
