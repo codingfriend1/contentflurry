@@ -75,7 +75,10 @@ export function Page({ doc, ctx }: LayoutProps) {
   return (
     <article class="page">
       <h1>{String(doc.data.title ?? doc.data.name ?? "")}</h1>
+      {/* Content a plugin brings, such as a book, has the same places as an article. */}
+      {doc.type !== "page" ? <Slot name="article.start" /> : null}
       <RichText value={doc.data.body} />
+      {doc.type !== "page" ? <Slot name="article.end" /> : null}
       <Comments ctx={ctx} doc={doc} />
     </article>
   );

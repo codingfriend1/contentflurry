@@ -158,7 +158,7 @@ export class SitePlugins {
             version: info.version,
             permissions: info.permissions,
             asks: info.permissions.map((x) => this.host.describe(x)),
-            types: Object.keys(info.types),
+            types: privateTypes(info.types),
           };
         }),
     );
@@ -273,7 +273,7 @@ export class SitePlugins {
       description: info.description,
       permissions: info.permissions,
       asks: info.permissions.map((x) => this.host.describe(x)),
-      types: Object.keys(info.types),
+      types: privateTypes(info.types),
       problem: this.host.has(info.name)
         ? `your site already has a plugin called “${info.name}”`
         : this.shelf.some((e) => e.id === info.name)
@@ -493,7 +493,7 @@ export class SitePlugins {
    */
   reload(plugin: LoadedPlugin, was?: string): "used" | "version" | "waiting" {
     const { name } = plugin.info;
-    this.broker.setPluginTypes(pluginTypes([plugin]));
+    this.useTypes(plugin);
     if (was && was !== name) {
       this.folders.delete(was);
       if (!this.hasVersion(was)) this.host.remove(was);
@@ -502,6 +502,14 @@ export class SitePlugins {
     if (this.hasVersion(name)) return "version";
     this.host.replace(plugin);
     return this.host.isActive(name) ? "used" : "waiting";
+  }
+
+  private useTypes(plugin: LoadedPlugin): void {
+    for (const type of this.broker.setPluginTypes(pluginTypes([plugin])))
+      this.log.warn("A plugin's content stays private: some was stored before it had pages", {
+        plugin: plugin.info.name,
+        type,
+      });
   }
 
   private hasVersion(name: string): boolean {
@@ -561,7 +569,7 @@ export class SitePlugins {
         this.host.remove(name);
         return;
       }
-      this.broker.setPluginTypes(pluginTypes([plugin]));
+      this.useTypes(plugin);
       this.host.replace(plugin);
     } catch (err) {
       this.log.error("Plugin version could not be used", {
@@ -571,6 +579,10 @@ export class SitePlugins {
     }
   }
 }
+
+/** What it keeps for itself. Types with pages are listed with what it may do. */
+const privateTypes = (types: LoadedPlugin["info"]["types"]): string[] =>
+  Object.keys(types).filter((t) => !types[t]?.route);
 
 /** How much a plugin has when that's more than it may, or null. */
 function tooLarge(files: Record<string, string>): string | null {

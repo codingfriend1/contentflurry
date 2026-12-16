@@ -442,6 +442,9 @@ importers:
       '@contentflurry/mcp':
         specifier: workspace:*
         version: link:../mcp
+      '@contentflurry/plugin-book':
+        specifier: workspace:*
+        version: link:../../plugins/book
       '@contentflurry/plugin-contact':
         specifier: workspace:*
         version: link:../../plugins/contact
@@ -512,6 +515,12 @@ importers:
       preact:
         specifier: 11.3.0
         version: 11.3.0(preact-render-to-string@6.8.4)
+
+  plugins/book:
+    devDependencies:
+      '@contentflurry/plugin-sdk':
+        specifier: workspace:*
+        version: link:../../packages/plugin-sdk
 
   plugins/contact:
     devDependencies:

@@ -1,4 +1,4 @@
-import { Comments, type LayoutProps, RichText } from "@contentflurry/theme-sdk";
+import { Comments, type LayoutProps, RichText, Slot } from "@contentflurry/theme-sdk";
 
 export function Page({ ctx, doc }: LayoutProps) {
   if (!doc) return NotFound({ ctx, doc });
@@ -7,9 +7,12 @@ export function Page({ ctx, doc }: LayoutProps) {
       <header class="wrap narrow article-head">
         <h1 class="article-title">{String(doc.data.title ?? doc.data.name ?? "")}</h1>
       </header>
+      {/* Content a plugin brings, such as a book, has the same places as an article. */}
+      {doc.type !== "page" ? <Slot name="article.start" /> : null}
       <div class="wrap narrow article-body">
         <RichText value={doc.data.body} />
       </div>
+      {doc.type !== "page" ? <Slot name="article.end" /> : null}
       <div class="wrap narrow">
         <Comments ctx={ctx} doc={doc} />
       </div>

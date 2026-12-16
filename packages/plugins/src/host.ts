@@ -20,6 +20,7 @@ import {
   type PublishVerdict,
   placeId,
   placeLabel,
+  prefixProblem,
   type RuleCondition,
   ruleConditionSchema,
   type ThemePlace,
@@ -156,6 +157,16 @@ const manifestSchema = z.strictObject({
         kind: z.literal("collection"),
         fields: z.record(z.string(), field),
         title: z.string().optional(),
+        /** Gives each item a page anyone can read, such as `/books/:slug`. Without it, the type is private. */
+        route: z
+          .string()
+          .regex(/^\/[^:]+\/:slug$/, 'end it with "/:slug", like "/books/:slug"')
+          .refine((r) => !prefixProblem(r.slice(1, -"/:slug".length)), {
+            error: (issue) =>
+              prefixProblem(String(issue.input).slice(1, -"/:slug".length)) ??
+              "use another address",
+          })
+          .optional(),
       }),
     )
     .default({}),
@@ -388,8 +399,19 @@ export async function loadPluginFiles(
       `there is no handler called "${missing}"${info.handlers.length ? `. Its handlers are ${info.handlers.map((h) => `"${h}"`).join(", ")}` : ""}`,
     );
   const prefix = `${info.name.replaceAll("-", "_")}_`;
-  const badType = Object.keys(info.types).find((t) => !t.startsWith(prefix));
-  if (badType) fail(dir, `the type "${badType}" must start with "${prefix}"`);
+  const badType = Object.keys(info.types).find((t) => !t.startsWith(prefix) && `${t}_` !== prefix);
+  if (badType)
+    fail(dir, `the type "${badType}" must start with "${prefix}", or be "${prefix.slice(0, -1)}"`);
+  const noSlug = Object.entries(info.types).find(
+    ([, t]) =>
+      t.route &&
+      (t.fields.slug?.kind !== "slug" || !t.fields.slug.required || !t.fields.slug.unique),
+  )?.[0];
+  if (noSlug)
+    fail(
+      dir,
+      `the type "${noSlug}" has a route, so it needs slug: f.slug({ from: "title", unique: true, required: true })`,
+    );
   if (Object.keys(info.on).some((e) => e.startsWith(`${info.name}:`)))
     fail(dir, "on: a plugin isn't told about its own events");
   const own = Object.keys(info.on).find((e) => Object.hasOwn(info.types, e.split(":")[1] ?? ""));

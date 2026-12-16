@@ -507,6 +507,8 @@ function sameData(a: Data, b: Data, fields: Record<string, FieldDef>): boolean {
 export class Broker {
   readonly types: Record<string, TypeDef>;
   private readonly privateTypes: Set<string>;
+  /** The types plugins own, as they describe them. */
+  private readonly pluginDefs = new Map<string, TypeDef>();
   private readonly pluginListeners = new Set<
     (name: string, version: PluginVersion | null) => void | Promise<void>
   >();
@@ -575,16 +577,7 @@ export class Broker {
     this.mediaDir = options.mediaDir;
     this.types = { ...builtInTypes, ...options.types };
     this.ownTypes = Object.keys(options.types ?? {});
-    for (const [type, def] of Object.entries(this.types)) {
-      const usual = def.kind === "collection" && type !== "page" ? prefixOf(def.route) : null;
-      if (usual === null) continue;
-      this.usualPrefixes.set(type, usual);
-      // Read through, so every part of the site follows the owner's choice as soon as it's made.
-      this.types[type] = Object.defineProperty({ ...def }, "route", {
-        enumerable: true,
-        get: () => routeUnder(this.chosenPrefixes().get(type) ?? usual),
-      });
-    }
+    for (const [type, def] of Object.entries(this.types)) this.types[type] = this.addressed(type, def);
     this.defaultLocale = options.defaultLocale ?? "en";
     this.clock = options.clock ?? (() => new Date());
     // Lists ask the same question as a single item, so they can't disagree about a condition.
@@ -4243,6 +4236,7 @@ export class Broker {
     this.prefixes = null;
     this.repeatErasures();
     this.settleOldMedia();
+    this.setPluginTypes(Object.fromEntries(this.pluginDefs));
     this.fitContent();
     this.db.exec("DELETE FROM search");
     this.indexAll();
@@ -5833,19 +5827,66 @@ export class Broker {
 
   // ---------- internals ----------
 
+  /** A type whose address the owner can change. Others come back as they are. */
+  private addressed(type: string, def: TypeDef): TypeDef {
+    const usual = def.kind === "collection" && type !== "page" ? prefixOf(def.route) : null;
+    if (usual === null) {
+      this.usualPrefixes.delete(type);
+      return def;
+    }
+    this.usualPrefixes.set(type, usual);
+    // Read through, so every part of the site follows the owner's choice as soon as it's made.
+    return Object.defineProperty({ ...def }, "route", {
+      enumerable: true,
+      get: () => routeUnder(this.chosenPrefixes().get(type) ?? usual),
+    });
+  }
+
   /**
-   * Add or update the types plugins own, after a plugin loads or the owner switches its version.
-   * They're private to agents. A plugin can't replace a built-in or config type.
+   * Add or update the types plugins own, after a plugin loads or the owner switches its version. One
+   * without a `route` is private, also to agents. One with a `route` is content like any other (D-140).
+   * A plugin can't replace a built-in or config type. Returns the types that had to stay private.
    */
-  setPluginTypes(types: Record<string, TypeDef>): void {
+  setPluginTypes(types: Record<string, TypeDef>): string[] {
+    const kept: string[] = [];
     for (const [name, def] of Object.entries(types)) {
-      if (name in this.types && !this.privateTypes.has(name)) {
+      if (name in this.types && !this.pluginDefs.has(name)) {
         throw new Error(`A plugin can't redefine the type ${name}.`);
       }
-      this.types[name] = def;
-      this.privateTypes.add(name);
+      const open = Boolean(def.route) && this.opensType(name);
+      if (def.route && !open) kept.push(name);
+      const { route: _, ...hidden } = def;
+      this.pluginDefs.set(name, def);
+      this.types[name] = this.addressed(name, open ? def : hidden);
+      if (open) this.privateTypes.delete(name);
+      else {
+        this.privateTypes.add(name);
+        this.closeType(name);
+      }
       this.validators.delete(name);
     }
+    return kept;
+  }
+
+  /**
+   * Whether a plugin's type can have pages. What was stored while it was private may be about people,
+   * so a later version of the plugin can't put it on the site.
+   */
+  private opensType(name: string): boolean {
+    if (this.db.prepare("SELECT 1 FROM open_plugin_types WHERE type = ?").get(name)) return true;
+    if (this.holdsAny(name)) return false;
+    this.db.prepare("INSERT INTO open_plugin_types (type) VALUES (?)").run(name);
+    return true;
+  }
+
+  /** A type that had pages and no longer does: nothing of it stays reachable. */
+  private closeType(name: string): void {
+    if (!this.db.prepare("DELETE FROM open_plugin_types WHERE type = ?").run(name).changes) return;
+    this.tx(() => {
+      this.db.prepare("DELETE FROM routes WHERE document_id IN (SELECT id FROM documents WHERE type = ?)").run(name);
+      this.db.prepare("DELETE FROM search WHERE type = ?").run(name);
+    });
+    this.emitTags(["routes", "search", `type:${name}`]);
   }
 
   /** Whether a type holds people's personal data (a plugin's), kept away from AI agents by default. */

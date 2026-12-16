@@ -1,4 +1,5 @@
 import { createRequire } from "node:module";
+import { markdownToDoc } from "@contentflurry/core";
 import type { AxeResults } from "axe-core";
 import type { BrowserContext, Page } from "playwright-core";
 import { afterAll, describe, expect, it } from "vitest";
@@ -135,6 +136,11 @@ describe("the admin", () => {
     }
     // Enough to notice if following links ever stops working.
     expect(pages.length).toBeGreaterThan(45);
+    // One that fails on some pages is turned off, and then nothing of it was checked.
+    for (const { plugin, state } of s.site.plugins.list())
+      expect(`${plugin.info.name} ${state.status} ${state.lastError}`).toBe(
+        `${plugin.info.name} active null`,
+      );
     expect(problems.join("\n")).toBe("");
     expect(s.problems.join("\n")).toBe("");
   });
@@ -155,6 +161,13 @@ describe.each(["editorial", "starter"])("the %s theme", (theme) => {
     const { permissions } = s.site.plugins.status("newsletter").plugin.info;
     s.site.broker.approvePlugin(s.owner, "newsletter", permissions);
     await s.site.pluginVersions.add(s.owner, "related-posts", ["content:read:post"]);
+    await s.site.pluginVersions.add(s.owner, "book", ["pages:book", "pages:book_chapter"]);
+    const put = (type: string, data: Record<string, unknown>) =>
+      s.site.broker.publish(s.owner, s.site.broker.createDraft(s.owner, type, data).id);
+    const book = put("book", { title: "The garlic book", slug: "garlic", author: "Ann" });
+    for (const [i, title] of ["Planting", "Watering", "Harvest"].entries())
+      put("book_chapter", { title, slug: title.toLowerCase(), book: book.id, number: i + 1 });
+    put("page", { title: "Books", slug: "library", body: markdownToDoc("::plugin book") });
     const garlic = s.site.broker.bySlug(s.owner, "post", "planting-garlic");
     for (const [title, slug] of [
       ["Saving seeds", "saving-seeds"],
@@ -185,9 +198,9 @@ describe.each(["editorial", "starter"])("the %s theme", (theme) => {
         for (const [path, status] of paths) {
           expect((await page.goto(path))?.status(), path).toBe(status);
           problems.push(...(await check(page, `${path} (${size}, ${colorScheme})`)));
-          if (process.env.CF_SHOTS && path === "/blog/planting-garlic")
+          if (process.env.CF_SHOTS && /garlic|library|watering/.test(path))
             await page.screenshot({
-              path: `${process.env.CF_SHOTS}/related-${theme}-${size}-${colorScheme}.png`,
+              path: `${process.env.CF_SHOTS}/${path.replace(/\W+/g, "-").slice(1)}-${theme}-${size}-${colorScheme}.png`,
               fullPage: true,
             });
         }

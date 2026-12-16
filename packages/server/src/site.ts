@@ -140,6 +140,13 @@ const builtInPlugins = [
       "Shows a few posts about the same things under each post, going by the tags and categories they share.",
   },
   {
+    id: "book",
+    pkg: "@contentflurry/plugin-book",
+    label: "Books",
+    blurb:
+      "Books made of chapters, with a contents list on each book and links from one chapter to the next. You write them like posts.",
+  },
+  {
     id: "contact",
     pkg: "@contentflurry/plugin-contact",
     label: "Contact form",

@@ -240,6 +240,7 @@ export const notPersonal: readonly string[] = [
   "offsite_settings.sent_at",
   "offsite_settings.problem",
   "update_check.*",
+  "open_plugin_types.type",
   "fitted_types.id",
   "fitted_types.shape",
   "saved_views.id",

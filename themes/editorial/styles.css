@@ -882,6 +882,109 @@ main {
   clip-path: inset(50%);
   white-space: nowrap;
 }
+/* Books and their chapters */
+.cf-book,
+.cf-book-about {
+  width: min(700px, 100% - 2.5rem);
+  margin: 0 auto;
+}
+.cf-book-about {
+  margin-top: 0.75rem;
+  color: var(--muted);
+}
+.cf-book-about a {
+  color: inherit;
+}
+.cf-book {
+  padding-block: clamp(1.75rem, 4vw, 2.75rem);
+}
+.cf-book h2,
+.cf-books h2 {
+  margin: 0 0 1rem;
+  padding-top: 0.9rem;
+  border-top: 2px solid var(--cf-color-heading);
+  font-size: 1.6rem;
+}
+.cf-book :is(ol, ul),
+.cf-books ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cf-book ol {
+  counter-reset: chapter;
+}
+.cf-book ol li {
+  display: flex;
+  gap: 1rem;
+  align-items: baseline;
+  border-bottom: 1px solid var(--line);
+  counter-increment: chapter;
+}
+.cf-book ol li::before {
+  min-width: 1.75rem;
+  color: var(--muted);
+  content: counter(chapter);
+  font-variant-numeric: tabular-nums;
+}
+.cf-book a {
+  color: var(--cf-color-heading);
+  font-family: var(--cf-font-heading);
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.3;
+  text-decoration: none;
+}
+.cf-book ol a {
+  flex: 1;
+  padding: 0.85rem 0;
+}
+.cf-book a:hover {
+  text-decoration: underline;
+}
+.cf-book ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.5rem 2rem;
+  justify-content: space-between;
+  padding-top: 1.25rem;
+  border-top: 2px solid var(--cf-color-heading);
+}
+.cf-book ul li {
+  flex: 1 1 14rem;
+}
+.cf-book ul span {
+  display: block;
+  margin-bottom: 0.25rem;
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+.cf-book :is(.cf-book-next, .cf-book-up) {
+  text-align: right;
+}
+.cf-books ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr));
+  gap: 2.5rem 2rem;
+}
+.cf-books img {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-bottom: 0.9rem;
+}
+.cf-books h3 {
+  margin: 0;
+  font-size: 1.3rem;
+}
+.cf-books h3 a {
+  color: inherit;
+}
+.cf-books p {
+  margin: 0.4rem 0 0;
+  font-size: 1rem;
+  line-height: 1.5;
+}
 /* In the text of a page, as wide as the words. */
 .cf-piece {
   margin: 2rem 0;
@@ -892,6 +995,7 @@ main {
   line-height: 1.6;
 }
 .cf-piece > .cf-contact,
+.cf-piece > .cf-books,
 .cf-piece :is(.cf-related-inner, .cf-contact-inner) {
   padding: 0;
 }

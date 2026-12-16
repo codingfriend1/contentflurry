@@ -217,6 +217,64 @@ blockquote { border-inline-start: 3px solid var(--cf-color-border); margin-inlin
   color: var(--cf-color-muted);
   font: 0.9rem/1.5 var(--cf-font-ui);
 }
+.cf-book-about {
+  color: var(--cf-color-muted);
+}
+.cf-book {
+  margin-block: 2.5rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--cf-color-border);
+}
+.cf-book h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1.4rem;
+}
+.cf-book ol {
+  padding-left: 1.75rem;
+}
+.cf-book ol li {
+  padding: 0.35rem 0;
+}
+.cf-book ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.5rem;
+  justify-content: space-between;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cf-book ul li {
+  flex: 1 1 12rem;
+}
+.cf-book span {
+  display: block;
+  color: var(--cf-color-muted);
+  font: 0.9rem/1.5 var(--cf-font-ui);
+}
+.cf-book :is(.cf-book-next, .cf-book-up) {
+  text-align: right;
+}
+.cf-books ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  gap: 1.5rem;
+  padding: 0;
+  list-style: none;
+}
+.cf-books img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 6px;
+}
+.cf-books h3 {
+  margin: 0.6rem 0 0;
+  font-size: 1.1rem;
+}
+.cf-books p {
+  margin: 0.4rem 0 0;
+}
 .cf-newsletter,
 .cf-contact {
   border-top: 1px solid var(--cf-color-border);
