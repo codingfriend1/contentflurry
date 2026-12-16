@@ -42,6 +42,7 @@ import { type Context, Hono } from "hono";
 import { getCookie } from "hono/cookie";
 import { logActivity, logRequests } from "./access-log.ts";
 import { apiProblem, keyGate, siteApi } from "./api.ts";
+import { type Cdn, type CdnRequest, cdnSeconds, startCdn } from "./cdn.ts";
 import { developerPage, handleErrors, mayShowDetails, sendProblem } from "./errors.ts";
 import { type Mailer, type SendMail, startMail } from "./mail.ts";
 import { agentAddress } from "./mcp.ts";
@@ -187,6 +188,10 @@ export interface SiteOptions {
   requestOutside?: OutsideRequest;
   /** Send no email, and don't offer to set it up (for demo sandboxes, where a visitor could email anyone). */
   noMail?: boolean;
+  /** Don't offer a content delivery network, such as for a site that's only for trying things. */
+  noCdn?: boolean;
+  /** Stands in for Cloudflare and the site's own address. For tests. */
+  askCdn?: CdnRequest;
   /** How backup storage is reached, for tests. */
   backupStorage?: S3Options;
   /** The version of ContentFlurry that's running. Without it, the admin doesn't offer updates. */
@@ -316,8 +321,13 @@ export async function createSite(
     gallery: builtInThemes.map((t) => ({ ...t, folder: themeDir(siteDir, t.pkg) })),
     ...(options.version ? { npm: options.askNpm ?? fetch } : {}),
   });
+  const cdn: Cdn | undefined =
+    options.staticSite || options.noCdn
+      ? undefined
+      : startCdn({ broker, secret, log, ...(options.askCdn ? { send: options.askCdn } : {}) });
   const renderer = new Renderer({
     broker,
+    ...(cdn ? { onPurge: cdn.changed } : {}),
     theme: themes.live(),
     log,
     slots: (slot, path, page, inText) => plugins.renderSlot(slot, path, page, inText),
@@ -443,7 +453,19 @@ export async function createSite(
     await next();
     if ([302, 303, 307].includes(c.res.status) && !c.res.headers.has("Cache-Control"))
       c.header("Cache-Control", "no-store");
+    // Some networks in front of a site keep whatever doesn't say otherwise, even the admin. Only what
+    // was made for everyone may be kept.
+    if (
+      !c.res.headers.has("Cloudflare-CDN-Cache-Control") &&
+      !c.res.headers.get("Cache-Control")?.startsWith("public")
+    )
+      c.header("CDN-Cache-Control", "no-store");
   });
+  // Browsers ask each time, and Cloudflare answers them if it's set up.
+  const keptByCdn = (tags: readonly string[], seconds = cdnSeconds, always = false) => {
+    const headers = cdn?.headers(tags, seconds, always) ?? {};
+    return Object.keys(headers).length ? { "Cache-Control": "no-cache", ...headers } : {};
+  };
   const showErrors = Boolean(options.showErrors) && !env.publicUrl?.startsWith("https:");
   // Members sign in only where the site can send them codes (see memberPages).
   const hasMembers = () => Boolean(mail && broker.members.settings());
@@ -522,6 +544,7 @@ export async function createSite(
     broker,
     secret,
     ...(offsite ? { offsite } : {}),
+    ...(cdn ? { cdn: { clear: cdn.clear, look: cdn.look } } : {}),
     ...(updates
       ? {
           updates: {
@@ -615,6 +638,7 @@ export async function createSite(
     c.body(renderer.css, 200, {
       "Content-Type": "text/css; charset=utf-8",
       "Cache-Control": "no-cache",
+      ...keptByCdn([]),
     }),
   );
   // The owner's design settings, as CSS variables that override the theme's defaults.
@@ -622,6 +646,7 @@ export async function createSite(
     c.body(chosenDesign(), 200, {
       "Content-Type": "text/css; charset=utf-8",
       "Cache-Control": "no-cache",
+      ...keptByCdn(["type:design"]),
     }),
   );
   app.get("/_theme/interactive/:name", (c) => {
@@ -724,6 +749,7 @@ export async function createSite(
     const wpSearch = url.pathname === "/" ? url.searchParams.get("s") : null;
     if (wpSearch !== null) return c.redirect(`/search?q=${encodeURIComponent(wpSearch)}`, 301);
     let forMember = isMember(c);
+    const changes = renderer.changes;
     let result = await renderer.render(url.pathname, undefined, forMember);
     if (result.private) {
       // People who work on the site can look at these pages without being members.
@@ -741,11 +767,24 @@ export async function createSite(
     const failed = failure(c, result);
     if (failed) return failed;
     if (result.location) return c.redirect(result.location, result.status as 301);
-    return c.body(withOrigin(result.html ?? "", c), result.status as 200, pageHeaders(forMember));
+    const kept = forMember
+      ? {}
+      : keptByCdn(
+          result.tags,
+          renderer.mayKeep(result, changes, cdnSeconds),
+          // Anything on the site can matter to a part that's drawn again.
+          Boolean(result.fresh),
+        );
+    return c.body(withOrigin(result.html ?? "", c), result.status as 200, {
+      ...kept,
+      ...pageHeaders(forMember),
+    });
   });
   // Scheduled publishing: check every 30 seconds, and once now for anything due while the site was off.
   const publishDue = () => {
     try {
+      // With pages kept elsewhere, nobody may ask for one, which is when this is noticed otherwise.
+      if (broker.cdnOn()) renderer.checkOutside();
       for (const r of broker.publishDue()) {
         if (r.published) log.info("Published on schedule", { id: r.id });
         else if (r.error)
@@ -838,6 +877,7 @@ export async function createSite(
     plugins.stop();
     mail?.stop();
     offsite?.stop();
+    cdn?.stop();
     updates?.stop();
     clearInterval(publishTimer);
     stopWatching?.();

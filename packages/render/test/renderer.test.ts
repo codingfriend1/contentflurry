@@ -428,6 +428,23 @@ export default defineTheme({
       expect(html).toContain('<body data-drawn="00"><b>it\'s &quot;&lt;i> 10 0</b>');
   });
 
+  it("say how long their page may be kept elsewhere", async () => {
+    const r = draw(sources());
+    const ask = async () => {
+      const changes = r.changes;
+      return r.mayKeep(await r.render("/"), changes, 3600);
+    };
+    expect(await ask()).toBe(10);
+    now = 7;
+    expect(await ask()).toBe(3);
+    // Not at all when something changed while it was drawn, or it would be kept as it was before.
+    const changes = r.changes;
+    const drawing = r.render("/");
+    publish("post", { title: "New", slug: "new" });
+    expect(r.mayKeep(await drawing, changes, 3600)).toBe(0);
+    expect(await ask()).toBe(10);
+  });
+
   it("show a change to the site at once, like the page does", async () => {
     const r = draw(sources());
     expect(await home(r)).toContain(" 00 0</b>");

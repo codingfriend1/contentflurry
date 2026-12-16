@@ -16,7 +16,7 @@ Work went in slices through the milestones (D-016), so most are partly done. Eac
 |---|---|---|---|
 | M0 Foundations | Done | Monorepo, CI, errors, logging, `doctor` | — |
 | M1 Content core | Mostly | Types, broker, permissions, versions, scheduling, search, activity log, web API | Schema migrations, OpenAPI |
-| M2 Rendering | Partly | Theme sandbox, cache tags, previews, sitemap, feed, head tags, interactive parts, fresh parts | Segments, CDN, `llms.txt` |
+| M2 Rendering | Partly | Theme sandbox, cache tags, previews, sitemap, feed, head tags, interactive parts, fresh parts, Cloudflare in front | Segments, `llms.txt` |
 | M3 Admin and lists | Mostly | Seven areas, filters, bulk changes, command palette, people, groups, roles, members, pages only members can open | Saved views, inline edits |
 | M4 Editor and media | Mostly | Visual editor, callouts, banners, buttons and rows of features, autosave, compare, scheduling, image library with replacing and deleting everywhere, resized images, checks before publishing | Focal point, folders |
 | M5 Plugins | Partly | Sandbox, approval, own types, fragments, form routes, four built-in plugins with updates, reacting to events and to each other, schedules, warnings before publishing, contacting outside services | One example of each kind |
@@ -125,7 +125,7 @@ The site keeps as little personal data as it can while keeping the safeguards ab
 ## Next: faster and livelier pages
 
 1. **A security review of everything that's built.** *Done on 2026-12-15 (D-125), and repeated before 1.0.* Look for ways in through sign-in, permissions, uploads, plugins, themes, agents, the API, outgoing requests, backups and what's installed. Each problem found is fixed, with a test that fails without the fix. Anything serious that's in a published version is released before its details are written down here.
-2. **Small interactive parts, parts that aren't cached, and CDNs.** [04-rendering.md](04-rendering.md) describes islands, holes, segments and CDN adapters. Islands are done, as interactive parts in frames (D-127). Parts that are drawn again while their page stays cached are done too (D-128). One adapter is next.
+2. **Small interactive parts, parts that aren't cached, and CDNs.** [04-rendering.md](04-rendering.md) describes islands, holes, segments and CDN adapters. Islands are done, as interactive parts in frames (D-127). Parts that are drawn again while their page stays cached are done too (D-128), and so is Cloudflare (D-129). It still has to be tried with a real account.
 
 **Accept when:** every finding is fixed or has a written reason to leave it; a page with no interactive part still ships no JavaScript; a cached page never holds anything about one visitor; a part drawn again is never older than it says; and a change shows on a page behind a CDN as soon as it does without one.
 
@@ -188,5 +188,4 @@ These need the project owner's call. Each has a recommendation.
 | **Core license** | Decided (D-015): AGPL-3.0 for core, Apache-2.0 for SDKs, built-in themes and example plugins | — |
 | **Governance** | Single maintainer; foundation later; company-backed | Single maintainer with a public roadmap and decision log at first |
 | **Sustainability** | Hosted offering; paid support; registry fees; sponsorship | Decide after MVP; keep self-hosting first-class regardless (V1, V2) |
-| **CDN adapter for MVP** | Cloudflare or Fastly | Cloudflare for reach; confirm in M2 that purge-by-tag is available on the plans target users have |
 | **Admin framework** | React (chosen) vs Preact compat | Keep React for React Aria and ecosystem |

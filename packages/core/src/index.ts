@@ -98,6 +98,7 @@ export type {
   AccessSummary,
   ActivityEntry,
   Audience,
+  CdnAccount,
   CustomRole,
   Data,
   Doc,

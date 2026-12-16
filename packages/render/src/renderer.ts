@@ -301,6 +301,7 @@ export class Renderer {
   private purges = 0;
 
   private readonly staticSite: boolean;
+  private readonly onPurge: ((tags: readonly string[]) => void) | undefined;
   private dataVersion: number | undefined;
 
   constructor(options: {
@@ -321,6 +322,8 @@ export class Renderer {
      * (`ctx.static`) to leave out search and forms, and plugin slots stay empty.
      */
     staticSite?: boolean;
+    /** Told which pages are out of date, by their tags. "*" is all of them. */
+    onPurge?: (tags: readonly string[]) => void;
   }) {
     this.staticSite = options.staticSite ?? false;
     this.slots = options.slots;
@@ -333,6 +336,7 @@ export class Renderer {
     this.log = options.log;
     this.clock = options.clock ?? (() => new Date());
     this.broker.onPublicChange((tags) => this.purge(tags));
+    this.onPurge = options.onPurge;
   }
 
   /** Switch to another version of the theme. Every cached page was made by the old one, so all go. */
@@ -340,9 +344,7 @@ export class Renderer {
     // A page that's open now may still ask for the old one's parts.
     this.keepParts(this.theme);
     this.theme = theme;
-    this.purges++;
-    this.inflight.clear();
-    this.forgetAll();
+    this.purge(["*"]);
   }
 
   /** Render a page with a theme that isn't live yet, so the owner can look before switching. Never cached. */
@@ -431,10 +433,7 @@ export class Renderer {
     member = false,
   ): Promise<RenderResult> {
     const key = `${locale}|${member ? "member" : "guest"}|${path}`;
-    // Changes made here purge their own pages; another process can't tell this one which.
-    const version = this.broker.dataVersion();
-    if (this.dataVersion !== undefined && this.dataVersion !== version) this.purge(["*"]);
-    this.dataVersion = version;
+    this.checkOutside();
     if (this.cacheEnabled) {
       const hit = this.cache.get(key);
       if (hit) {
@@ -597,7 +596,30 @@ export class Renderer {
     };
   }
 
+  /** Changes made here purge their own pages; another process can't tell this one which. */
+  checkOutside(): void {
+    const version = this.broker.dataVersion();
+    if (this.dataVersion !== undefined && this.dataVersion !== version) this.purge(["*"]);
+    this.dataVersion = version;
+  }
+
+  /** Changes with everything that can change a page. Ask before drawing one, for `mayKeep`. */
+  get changes(): number {
+    return this.purges;
+  }
+
+  /**
+   * How many seconds something else may keep a page drawn since `changes`. None if the site changed
+   * meanwhile, since whoever keeps it was told about that before it had the page.
+   */
+  mayKeep(result: RenderResult, changes: number, most: number): number {
+    if (!this.cacheEnabled || result.status >= 500 || this.purges !== changes) return 0;
+    const left = result.fresh?.left(this.clock().getTime()) ?? most;
+    return Math.max(0, Math.min(most, left));
+  }
+
   purge(tags: readonly string[]): void {
+    this.onPurge?.(tags);
     // Nobody who asks from now on may be given a page that was started before the change.
     this.purges++;
     this.inflight.clear();

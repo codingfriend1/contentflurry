@@ -48,6 +48,21 @@ reverse_proxy 127.0.0.1:4321
 
 With a content delivery network in front of Caddy, also [list its addresses as trusted proxies](https://caddyserver.com/docs/caddyfile/options#trusted-proxies). Otherwise Caddy leaves out who the visitor was, and everyone counts as one person for the limits on repeated tries.
 
+### Let Cloudflare keep your pages
+
+This is optional, and works with Cloudflare's free plan. If your site goes through Cloudflare, it can keep copies of your pages near your visitors. They open faster, and a sudden crowd hardly reaches your server.
+
+1. Your website has to be [in Cloudflare](https://developers.cloudflare.com/fundamentals/manage-domains/add-site/), with **Proxied** turned on for its [DNS record](https://dash.cloudflare.com/?to=/:account/:zone/dns/records). Set `CONTENTFLURRY_PROXIES` to `1`.
+2. In your admin, open **Settings → Cloudflare** and choose **Set it up**. It asks for your website's Zone ID, and a [token](https://dash.cloudflare.com/profile/api-tokens) that can only clear copies.
+3. It then shows a [Cache Rule](https://dash.cloudflare.com/?to=/:account/:zone/caching/cache-rules) to make in Cloudflare, with the text to paste. Cloudflare keeps no pages until it's there.
+4. Choose **Check it**. Your site looks at itself from outside, and says what's still missing.
+
+When you publish, change or remove something, your site tells Cloudflare within a second or so. Only the pages it touches are fetched again. If Cloudflare can't be reached, your site keeps trying and tells you on the dashboard. No page stays longer than an hour, so that's the longest an old one can show. The same goes for a picture you've taken off the site.
+
+Your admin, drafts, searches and what signed-in members see are never kept there. Pages with [a part that changes by itself](/guides/build-a-theme#parts-that-change-by-themselves) are kept only until that part is due.
+
+Cloudflare sees who visits, as any service in front of your site does. Say so in your privacy notice.
+
 ### On Hostinger
 
 Hostinger's Business and Cloud plans can run Node.js apps ([their guide](https://www.hostinger.com/support/how-to-deploy-a-nodejs-website-in-hostinger/)). Hostinger starts an app by running one JavaScript file. Your site has one ready: `server.js`.

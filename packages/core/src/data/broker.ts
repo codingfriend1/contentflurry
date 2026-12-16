@@ -88,6 +88,12 @@ import { type Condition, covers, meets, type RoleRule, readRules, ruleAllows, ru
 export type DocStatus = "draft" | "published" | "published_with_changes" | "archived";
 export type Data = Record<string, unknown>;
 
+/** A Cloudflare zone, and a token that may clear what's kept for it. */
+export interface CdnAccount {
+  zone: string;
+  token: string;
+}
+
 export interface ActivityEntry {
   at: string;
   principalId: string;
@@ -3992,6 +3998,73 @@ export class Broker {
     };
     if ("problem" in found) save("problem = ?", found.problem);
     else save("latest = ?, checked_at = ?, problem = NULL", JSON.stringify(found), this.now());
+  }
+
+  // ---------- content delivery network (D-129) ----------
+
+  private cdnRow() {
+    return this.db.prepare("SELECT zone, token, problem FROM cdn_settings WHERE id = 1").get() as { zone: string; token: string; problem: string | null } | undefined;
+  }
+
+  /** People who manage the site, and only once they've confirmed it's them. */
+  mayChangeCdn(p: Principal): void {
+    this.peopleManaging(p, "set up Cloudflare");
+    this.confirmed(p, "set up Cloudflare");
+  }
+
+  /** How Cloudflare is set up, without the token, or null while it's off. */
+  cdn(p: Principal): { zone: string; problem: string | null } | null {
+    this.peopleManaging(p, "see how Cloudflare is set up");
+    const row = this.cdnRow();
+    return row ? { zone: row.zone, problem: row.problem } : null;
+  }
+
+  /** What to try before saving. An empty token means the saved one, which only ever goes to Cloudflare. */
+  cdnToTry(p: Principal, siteSecret: string, input: CdnAccount): CdnAccount {
+    this.mayChangeCdn(p);
+    const stop = (reason: string) => new ContentFlurryError("CF-CDN001", { reason });
+    const zone = input.zone.trim().toLowerCase();
+    if (!/^[0-9a-f]{32}$/.test(zone)) throw stop("the Zone ID has 32 characters, only numbers and the letters a to f");
+    const row = this.cdnRow();
+    const token = input.token.trim() || (row && openPassword(siteSecret, row.token, "cdn-token")) || "";
+    if (!token) throw stop(row ? "paste the token again, because the saved one can't be read" : "it needs the token");
+    if (!/^[\w-]{20,200}$/.test(token)) throw stop("that isn't a whole token. It has only letters, numbers, dashes and underscores");
+    return { zone, token };
+  }
+
+  saveCdn(p: Principal, siteSecret: string, input: CdnAccount): void {
+    const { zone, token } = this.cdnToTry(p, siteSecret, input);
+    const before = this.cdnRow();
+    this.tx(() => {
+      this.db.prepare("INSERT OR REPLACE INTO cdn_settings (id, zone, token) VALUES (1, ?, ?)").run(zone, sealPassword(siteSecret, token, "cdn-token"));
+      this.audit(p, "cdn.save", "cdn", before ? "Changed how Cloudflare is set up" : "Let Cloudflare keep copies of pages");
+    });
+  }
+
+  removeCdn(p: Principal): void {
+    this.peopleManaging(p, "turn Cloudflare off");
+    this.tx(() => {
+      this.db.exec("DELETE FROM cdn_settings");
+      this.audit(p, "cdn.remove", "cdn", "Stopped letting Cloudflare keep copies of pages");
+    });
+  }
+
+  /** Whether pages may be kept by Cloudflare. Asked for every page, so it doesn't open the token. */
+  cdnOn(): boolean {
+    return this.cdnRow() !== undefined;
+  }
+
+  /** For telling Cloudflare what changed only, never for a page. */
+  cdnAccount(siteSecret: string): CdnAccount | { problem: string } | null {
+    const row = this.cdnRow();
+    if (!row) return null;
+    const token = openPassword(siteSecret, row.token, "cdn-token");
+    return token === null ? { problem: "The saved token can't be read, because the site's secret changed. Paste it again" } : { zone: row.zone, token };
+  }
+
+  /** Why Cloudflare couldn't be told about a change, or null once it was. */
+  recordCdnProblem(problem: string | null): void {
+    this.db.prepare("UPDATE cdn_settings SET problem = ? WHERE id = 1 AND problem IS NOT ?").run(problem, problem);
   }
 
   // ---------- backups off the server (D-093) ----------
