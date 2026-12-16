@@ -1,7 +1,17 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { openDatabase } from "../src/index.ts";
-import { between, empty, filled, not, oneOf, over, under } from "../src/query/compare.ts";
-import { type Bound, bind, plus, schemaOf } from "../src/query/query.ts";
+import { type Database, openDatabase } from "../src/data/database.ts";
+import {
+  atLeast,
+  atMost,
+  between,
+  empty,
+  filled,
+  not,
+  oneOf,
+  over,
+  under,
+} from "../src/query/compare.ts";
+import { ask, type Bound, bind, plus, schemaOf } from "../src/query/query.ts";
 import { choice, json, number, table, text, time, yesNo } from "../src/query/table.ts";
 
 const about = "nothing";
@@ -32,8 +42,9 @@ const tables = {
 const day = (n: number) => new Date(Date.UTC(2026, 0, n)).toISOString();
 
 let db: Bound<typeof tables>;
+let sqlite: Database;
 beforeEach(() => {
-  const sqlite = openDatabase(":memory:");
+  sqlite = openDatabase(":memory:");
   sqlite.exec(schemaOf(tables));
   db = bind(sqlite, tables);
   for (let i = 1; i <= 5; i++)
@@ -73,6 +84,8 @@ describe("finding", () => {
     expect(found({ times: over(3) })).toBe("v4 v5");
     expect(found({ seenAt: under(day(3)) })).toBe("v1 v2");
     expect(found({ times: between(2, 3) })).toBe("v2 v3");
+    expect(found({ times: atLeast(4) })).toBe("v4 v5");
+    expect(found({ times: atMost(2) })).toBe("v1 v2");
     expect(found({ id: oneOf(["v1", "v4", "x"]) })).toBe("v1 v4");
     expect(found({ id: oneOf([]) })).toBe("");
     expect(found({ person: not("bo"), times: under(5) })).toBe("v1 v3");
@@ -99,6 +112,11 @@ describe("finding", () => {
       person: "ann",
       trusted: false,
     });
+  });
+
+  it("answers a question in SQL, with names as code writes them", () => {
+    const rows = ask(sqlite)<{ seenAt: string }>("SELECT seen_at FROM visits WHERE id = ?", "v2");
+    expect(rows).toEqual([{ seenAt: day(2) }]);
   });
 
   it("keeps a query as it was when it's continued", () => {

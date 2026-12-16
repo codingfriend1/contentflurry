@@ -1,3 +1,4 @@
+import { empty, filled, under } from "../query/compare.ts";
 import type { Database } from "./database.ts";
 
 /**
@@ -8,50 +9,41 @@ import type { Database } from "./database.ts";
 
 /** The keys for outside tools someone made. */
 export function keysMadeBy(db: Database, id: string): string[] {
-  const rows = db.prepare("SELECT principal_id FROM api_keys WHERE made_by = ?").all(id) as {
-    principal_id: string;
-  }[];
-  return rows.map((r) => r.principal_id);
+  const rows = db.apiKeys.find({ madeBy: id }).all();
+  return rows.map((r) => r.principalId);
 }
 
 /** End keys for good. Their names stay, so the activity log still says what did what. */
 export function endKeys(db: Database, ids: readonly string[], now: string): void {
   for (const id of ids) {
-    db.prepare("DELETE FROM api_keys WHERE principal_id = ?").run(id);
-    db.prepare("DELETE FROM role_holders WHERE holder = ?").run(id);
-    db.prepare("DELETE FROM schedules WHERE created_by = ?").run(id);
-    db.prepare("UPDATE principals SET removed_at = ? WHERE id = ?").run(now, id);
+    db.apiKeys.find({ principalId: id }).remove();
+    db.roleHolders.find({ holder: id }).remove();
+    db.schedules.find({ createdBy: id }).remove();
+    db.principals.find({ id }).set({ removedAt: now });
   }
 }
 
 /** Remove everything that says who someone was, leaving `placeholder` where their name stood. */
 export function scrubPerson(db: Database, id: string, placeholder: string, now: string): void {
-  db.prepare(
-    "UPDATE principals SET name = ?, public_name = NULL, removed_at = COALESCE(removed_at, ?) WHERE id = ?",
-  ).run(placeholder, now, id);
-  db.prepare("DELETE FROM sessions WHERE principal_id = ?").run(id);
-  db.prepare("DELETE FROM passkeys WHERE principal_id = ?").run(id);
+  db.principals.find({ id }).set({ name: placeholder, publicName: null });
+  db.principals.find({ id, removedAt: empty }).set({ removedAt: now });
+  db.sessions.find({ principalId: id }).remove();
+  db.passkeys.find({ principalId: id }).remove();
   endKeys(db, keysMadeBy(db, id), now);
-  db.prepare("DELETE FROM shares WHERE principal_id = ?").run(id);
+  db.shares.find({ principalId: id }).remove();
   dropViews(db, id);
   // Their answers to comments stay, as the site's.
-  db.prepare("UPDATE comments SET principal_id = NULL, name = '' WHERE principal_id = ?").run(id);
-  db.prepare("DELETE FROM role_holders WHERE holder = ?").run(id);
-  db.prepare("DELETE FROM group_members WHERE principal_id = ?").run(id);
+  db.comments.find({ principalId: id }).set({ principalId: null, name: "" });
+  db.roleHolders.find({ holder: id }).remove();
+  db.groupMembers.find({ principalId: id }).remove();
   // Used and expired invites hold the name they were made for and have no further purpose.
-  db.prepare(
-    "DELETE FROM invites WHERE principal_id = ? OR used_at IS NOT NULL OR expires_at < ?",
-  ).run(id, now);
+  db.invites.find({ principalId: id }, { usedAt: filled }, { expiresAt: under(now) }).remove();
 
-  db.prepare("UPDATE audit_log SET ip = NULL WHERE principal_id = ? OR target = ?").run(id, id);
+  db.auditLog.find({ principalId: id }, { target: id }).set({ ip: null });
   const about = (action: string, summary: string) =>
-    db
-      .prepare("UPDATE audit_log SET summary = ? WHERE action = ? AND target = ?")
-      .run(summary, action, id);
+    db.auditLog.find({ action, target: id }).set({ summary });
   const by = (action: string, summary: string) =>
-    db
-      .prepare("UPDATE audit_log SET summary = ? WHERE action = ? AND principal_id = ?")
-      .run(summary, action, id);
+    db.auditLog.find({ action, principalId: id }).set({ summary });
   about("person.join", `${placeholder} accepted an invite`);
   about("person.role", `Changed the role of ${placeholder}`);
   about("person.remove", `Removed ${placeholder}`);
@@ -68,27 +60,25 @@ export function purgeDocuments(db: Database, ids: readonly string[]): void {
     db.prepare(
       "DELETE FROM redirects WHERE EXISTS (SELECT 1 FROM routes r WHERE r.document_id = ? AND r.locale = redirects.locale AND r.path = redirects.to_path)",
     ).run(id);
+    db.routes.find({ documentId: id }).remove();
+    db.shares.find({ documentId: id }).remove();
+    db.refs.find({ fromDocumentId: id }, { toId: id }).remove();
+    db.comments.find({ documentId: id }).remove();
+    db.commentsClosed.find({ documentId: id }).remove();
+    db.imports.find({ localId: id }).remove();
     for (const sql of [
-      "DELETE FROM routes WHERE document_id = ?",
-      "DELETE FROM schedules WHERE document_id = ?",
-      "DELETE FROM shares WHERE document_id = ?",
-      "DELETE FROM refs WHERE from_document_id = ?",
-      "DELETE FROM refs WHERE to_id = ?",
       "DELETE FROM search WHERE doc_id = ?",
-      "DELETE FROM comments WHERE document_id = ?",
-      "DELETE FROM comments_closed WHERE document_id = ?",
       "DELETE FROM webhook_deliveries WHERE json_extract(data, '$.id') = ?",
       "DELETE FROM plugin_jobs WHERE json_extract(data, '$.id') = ?",
-      "DELETE FROM imports WHERE local_id = ?",
-      "DELETE FROM versions WHERE document_id = ?",
-      "DELETE FROM documents WHERE id = ?",
     ])
       db.prepare(sql).run(id);
+    // Its versions and schedule go with it.
+    db.documents.find({ id }).remove();
   }
 }
 
 /** Someone is gone: their own views go too, and the ones they shared stay, without them. */
 export const dropViews = (db: Database, principalId: string): void => {
-  db.prepare("DELETE FROM saved_views WHERE principal_id = ? AND shared = 0").run(principalId);
-  db.prepare("UPDATE saved_views SET principal_id = '' WHERE principal_id = ?").run(principalId);
+  db.savedViews.find({ principalId, shared: false }).remove();
+  db.savedViews.find({ principalId }).set({ principalId: "" });
 };

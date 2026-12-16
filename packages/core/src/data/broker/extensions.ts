@@ -1,79 +1,50 @@
 import type { TypeDef } from "@contentflurry/schema";
 import type { Principal } from "../../access/principal.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
+import { filled, oneOf, over, under } from "../../query/compare.ts";
+import { plus } from "../../query/query.ts";
 import { oneLine, openPassword, sealPassword } from "../mail.ts";
 import { keepCallDays, maxPluginCalls, type PluginCall } from "../plugin-jobs.ts";
+import type { RowOf } from "../tables.ts";
 import type { NpmPlugin, NpmTheme, PluginSource } from "../updates.ts";
 import { serviceHost } from "../webhooks.ts";
 import { uuidv7 } from "./helpers.ts";
 import { Leaving } from "./leaving.ts";
 import type { PluginPlace, PluginState, PluginVersion, ThemeBase, ThemeVersion } from "./types.ts";
 
-interface NpmThemeRow {
-  package: string;
-  version: string;
-  files: string;
-  fonts: string;
-  about: string;
-}
-
-const toNpmTheme = (r: NpmThemeRow): NpmTheme => ({
+const toNpmTheme = (r: RowOf<"npmThemes">): NpmTheme => ({
   package: r.package,
   version: r.version,
-  files: JSON.parse(r.files) as NpmTheme["files"],
-  fonts: JSON.parse(r.fonts) as NpmTheme["fonts"],
-  about: JSON.parse(r.about) as NpmTheme["about"],
+  files: r.files,
+  fonts: r.fonts,
+  about: r.about,
 });
 
-interface ThemeRow {
-  base: string | null;
-  replaces: string | null;
-  source: string | null;
-  id: string;
-  files: string;
-  note: string;
-  status: ThemeVersion["status"];
-  created_by: string;
-  created_at: string;
-}
-
-function toThemeVersion(r: ThemeRow): ThemeVersion {
+function toThemeVersion(r: RowOf<"themeVersions">): ThemeVersion {
   return {
     id: r.id,
     note: r.note,
     status: r.status,
-    createdBy: r.created_by,
-    createdAt: r.created_at,
-    files: JSON.parse(r.files) as Record<string, string>,
-    base: r.base ? (JSON.parse(r.base) as ThemeBase) : null,
-    replaces: r.replaces ?? null,
-    source: r.source ? (JSON.parse(r.source) as PluginSource) : null,
+    createdBy: r.createdBy,
+    createdAt: r.createdAt,
+    files: r.files,
+    base: r.base,
+    replaces: r.replaces,
+    source: r.source,
   };
 }
 
-interface PluginVersionRow extends ThemeRow {
-  name: string;
-}
-
-function toPluginVersion(r: PluginVersionRow): PluginVersion {
+function toPluginVersion(r: RowOf<"pluginVersions">): PluginVersion {
   return { ...toThemeVersion(r), name: r.name };
 }
 
-interface PluginRow {
-  name: string;
-  status: PluginState["status"];
-  approved: string;
-  failures: number;
-  last_error: string | null;
-}
-
-function toPluginState(r: PluginRow): PluginState {
+function toPluginState(r: RowOf<"plugins">): PluginState {
   return {
     name: r.name,
     status: r.status,
-    approved: JSON.parse(r.approved) as string[],
+    approved: [...r.approved],
     failures: r.failures,
-    lastError: r.last_error,
+    lastError: r.lastError,
   };
 }
 
@@ -82,9 +53,7 @@ export abstract class Extensions extends Leaving {
   /** State of every plugin the site has seen. Anyone who manages principals can see it. */
   plugins(p: Principal): PluginState[] {
     this.require(p, "manage", "plugins", "see plugins");
-    return (
-      this.db.prepare("SELECT * FROM plugins ORDER BY name").all() as unknown as PluginRow[]
-    ).map(toPluginState);
+    return this.db.plugins.oldest("name").all().map(toPluginState);
   }
 
   /** Store a complete set of theme files as a new version. It changes nothing until the owner switches to it. */
@@ -102,20 +71,17 @@ export abstract class Extensions extends Leaving {
     const id = uuidv7();
     const at = this.now();
     this.tx(() => {
-      this.db
-        .prepare(
-          "INSERT INTO theme_versions (id, files, note, status, created_by, created_at, base, replaces, source) VALUES (?, ?, ?, 'proposed', ?, ?, ?, ?, ?)",
-        )
-        .run(
-          id,
-          JSON.stringify(files),
-          note,
-          p.id,
-          at,
-          from.base ? JSON.stringify(from.base) : null,
-          from.replaces ?? null,
-          from.source ? JSON.stringify(from.source) : null,
-        );
+      this.db.themeVersions.add({
+        id,
+        files,
+        note,
+        status: "proposed",
+        createdBy: p.id,
+        createdAt: at,
+        base: from.base ?? null,
+        replaces: from.replaces ?? null,
+        source: from.source ?? null,
+      });
       this.audit(p, "theme.propose", `theme:${id}`, `Proposed a theme change: ${note}`);
     });
     return {
@@ -134,35 +100,31 @@ export abstract class Extensions extends Leaving {
   /** Theme versions, newest first, without their files. */
   themeVersions(p: Principal): Omit<ThemeVersion, "files" | "base" | "source">[] {
     this.require(p, "suggest", "themes", "see theme versions");
-    const rows = this.db
-      .prepare(
-        "SELECT id, note, status, created_by, created_at, replaces FROM theme_versions ORDER BY id DESC LIMIT 100",
-      )
-      .all() as unknown as ThemeRow[];
+    const rows = this.db.themeVersions
+      .newest("id")
+      .limit(100)
+      .only("id", "note", "status", "createdBy", "createdAt", "replaces")
+      .all();
     return rows.map((r) => ({
       id: r.id,
       note: r.note,
       status: r.status,
-      createdBy: r.created_by,
-      createdAt: r.created_at,
+      createdBy: r.createdBy,
+      createdAt: r.createdAt,
       replaces: r.replaces,
     }));
   }
 
   themeVersion(p: Principal, id: string): ThemeVersion {
     this.require(p, "suggest", "themes", "see theme versions");
-    const row = this.db.prepare("SELECT * FROM theme_versions WHERE id = ?").get(id) as
-      | ThemeRow
-      | undefined;
+    const row = this.db.themeVersions.find({ id }).first();
     if (!row) throw new ContentFlurryError("CF-DOC001", { what: "theme version", id });
     return toThemeVersion(row);
   }
 
   /** The theme version in use, or null for the theme folder named in the config. For the site itself. */
   activeTheme(): ThemeVersion | null {
-    const row = this.db.prepare("SELECT * FROM theme_versions WHERE status = 'active'").get() as
-      | ThemeRow
-      | undefined;
+    const row = this.db.themeVersions.find({ status: "active" }).first();
     return row ? toThemeVersion(row) : null;
   }
 
@@ -177,15 +139,13 @@ export abstract class Extensions extends Leaving {
     if (source) this.mayUseNpmTheme(p, source);
     this.tx(() => {
       if (source) {
-        this.db.prepare("UPDATE npm_themes SET listed = 0 WHERE package = ?").run(source.package);
-        this.db
-          .prepare(
-            "UPDATE npm_themes SET approved = 1, listed = 1 WHERE package = ? AND version = ?",
-          )
-          .run(source.package, source.version);
+        this.db.npmThemes.find({ package: source.package }).set({ listed: false });
+        this.db.npmThemes
+          .find({ package: source.package, version: source.version })
+          .set({ approved: true, listed: true });
       }
-      this.db.prepare("UPDATE theme_versions SET status = 'retired' WHERE status = 'active'").run();
-      if (id) this.db.prepare("UPDATE theme_versions SET status = 'active' WHERE id = ?").run(id);
+      this.db.themeVersions.find({ status: "active" }).set({ status: "retired" });
+      if (id) this.db.themeVersions.find({ id }).set({ status: "active" });
       this.audit(
         p,
         "theme.use",
@@ -216,9 +176,10 @@ export abstract class Extensions extends Leaving {
    */
   mayUseNpmTheme(p: Principal, source: PluginSource): void {
     this.require(p, "manage", "themes", "switch the site's theme");
-    const row = this.db
-      .prepare("SELECT approved FROM npm_themes WHERE package = ? AND version = ?")
-      .get(source.package, source.version) as { approved: number } | undefined;
+    const row = this.db.npmThemes
+      .find({ package: source.package, version: source.version })
+      .only("approved")
+      .first();
     if (row?.approved) return;
     this.runsSite(p, "use a theme from npm");
     this.confirmed(p, "use a theme from npm");
@@ -227,19 +188,12 @@ export abstract class Extensions extends Leaving {
   /** Remember a version of a theme npm has, so what's used later is what was shown. */
   keepNpmTheme(found: NpmTheme): void {
     this.tx(() => {
-      this.db
-        .prepare(
-          `INSERT INTO npm_themes (package, version, files, fonts, about, looked_at) VALUES (?, ?, ?, ?, ?, ?)
-           ON CONFLICT (package, version) DO UPDATE SET about = excluded.about, looked_at = excluded.looked_at`,
-        )
-        .run(
-          found.package,
-          found.version,
-          JSON.stringify(found.files),
-          JSON.stringify(found.fonts),
-          JSON.stringify(found.about),
-          this.now(),
-        );
+      const { package: name, version, about } = found;
+      const known = this.db.npmThemes.find({ package: name, version });
+      const lookedAt = this.now();
+      // A version the site already has keeps its files, because those are the ones someone agreed to.
+      if (known.any()) known.set({ about, lookedAt });
+      else this.db.npmThemes.add({ ...found, lookedAt });
       // Ones that were only looked at are forgotten after a day, except the newest of a theme the site has.
       const dayAgo = new Date(this.clock().getTime() - 86_400_000).toISOString();
       this.db
@@ -256,27 +210,14 @@ export abstract class Extensions extends Leaving {
 
   /** A theme from npm: one version of it, or the one npm had when someone last looked. */
   npmTheme(name: string, version?: string): NpmTheme | null {
-    const row = (
-      version === undefined
-        ? this.db
-            .prepare(
-              "SELECT * FROM npm_themes WHERE package = ? ORDER BY looked_at DESC, rowid DESC LIMIT 1",
-            )
-            .get(name)
-        : this.db
-            .prepare("SELECT * FROM npm_themes WHERE package = ? AND version = ?")
-            .get(name, version)
-    ) as NpmThemeRow | undefined;
+    const found = this.db.npmThemes.find({ package: name, ...(version ? { version } : {}) });
+    const row = found.newest("lookedAt").first();
     return row ? toNpmTheme(row) : null;
   }
 
   /** The themes from npm this site has, each in the version it last used. */
   npmThemes(): NpmTheme[] {
-    return (
-      this.db
-        .prepare("SELECT * FROM npm_themes WHERE listed = 1 ORDER BY package")
-        .all() as unknown as NpmThemeRow[]
-    ).map(toNpmTheme);
+    return this.db.npmThemes.find({ listed: true }).oldest("package").all().map(toNpmTheme);
   }
 
   /** Take a theme from npm off the Theme page. Its versions and settings stay, so it can come back. */
@@ -285,9 +226,9 @@ export abstract class Extensions extends Leaving {
     if (this.activeTheme()?.source?.package === name)
       throw new ContentFlurryError("CF-THM011", { name });
     this.tx(() => {
-      const { changes } = this.db
-        .prepare("UPDATE npm_themes SET listed = 0 WHERE package = ? AND listed = 1")
-        .run(name);
+      const changes = this.db.npmThemes
+        .find({ package: name, listed: true })
+        .set({ listed: false });
       if (changes) this.audit(p, "theme.remove", `theme:${name}`, `Removed the theme ${name}`);
     });
   }
@@ -313,21 +254,18 @@ export abstract class Extensions extends Leaving {
     const id = uuidv7();
     const at = this.now();
     this.tx(() => {
-      this.db
-        .prepare(
-          "INSERT INTO plugin_versions (id, name, files, note, status, created_by, created_at, base, replaces, source) VALUES (?, ?, ?, ?, 'proposed', ?, ?, ?, ?, ?)",
-        )
-        .run(
-          id,
-          name,
-          JSON.stringify(files),
-          note,
-          p.id,
-          at,
-          from.base ? JSON.stringify(from.base) : null,
-          from.replaces ?? null,
-          from.source ? JSON.stringify(from.source) : null,
-        );
+      this.db.pluginVersions.add({
+        id,
+        name,
+        files,
+        note,
+        status: "proposed",
+        createdBy: p.id,
+        createdAt: at,
+        base: from.base ?? null,
+        replaces: from.replaces ?? null,
+        source: from.source ?? null,
+      });
       this.audit(
         p,
         "plugin.propose",
@@ -359,78 +297,53 @@ export abstract class Extensions extends Leaving {
     // Ones that were only looked at are forgotten after a day.
     const inUse = new Set(this.activePluginVersions().flatMap((v) => v.source?.package ?? []));
     const dayAgo = new Date(this.clock().getTime() - 86_400_000).toISOString();
-    const old = this.db
-      .prepare("SELECT package FROM npm_plugins WHERE looked_at < ?")
-      .all(dayAgo) as { package: string }[];
+    const old = this.db.npmPlugins
+      .find({ lookedAt: under(dayAgo) })
+      .only("package")
+      .all();
     for (const row of old)
-      if (!inUse.has(row.package))
-        this.db.prepare("DELETE FROM npm_plugins WHERE package = ?").run(row.package);
-    this.db
-      .prepare(
-        "INSERT OR REPLACE INTO npm_plugins (package, version, files, about, looked_at) VALUES (?, ?, ?, ?, ?)",
-      )
-      .run(
-        found.package,
-        found.version,
-        JSON.stringify(found.files),
-        JSON.stringify(found.about),
-        this.now(),
-      );
+      if (!inUse.has(row.package)) this.db.npmPlugins.find({ package: row.package }).remove();
+    this.db.npmPlugins.put({ ...found, lookedAt: this.now() });
   }
 
   npmPlugin(name: string): (NpmPlugin & { lookedAt: string }) | null {
-    const row = this.db.prepare("SELECT * FROM npm_plugins WHERE package = ?").get(name) as
-      | { package: string; version: string; files: string; about: string; looked_at: string }
-      | undefined;
-    return row
-      ? {
-          package: row.package,
-          version: row.version,
-          files: JSON.parse(row.files) as NpmPlugin["files"],
-          about: JSON.parse(row.about) as NpmPlugin["about"],
-          lookedAt: row.looked_at,
-        }
-      : null;
+    return this.db.npmPlugins.find({ package: name }).first();
   }
 
   /** Whether anything of a type is stored, even when nothing on the site knows the type any more. */
   holdsAny(type: string): boolean {
-    return Boolean(this.db.prepare("SELECT 1 FROM documents WHERE type = ? LIMIT 1").get(type));
+    return this.db.documents.find({ type }).any();
   }
 
   /** Plugin versions, newest first, without their files. */
   pluginVersions(p: Principal): Omit<PluginVersion, "files" | "base" | "source">[] {
     this.require(p, "suggest", "plugins", "see plugin versions");
-    const rows = this.db
-      .prepare(
-        "SELECT id, name, note, status, created_by, created_at, replaces FROM plugin_versions ORDER BY id DESC LIMIT 200",
-      )
-      .all() as unknown as PluginVersionRow[];
+    const rows = this.db.pluginVersions
+      .newest("id")
+      .limit(200)
+      .only("id", "name", "note", "status", "createdBy", "createdAt", "replaces")
+      .all();
     return rows.map((r) => ({
       id: r.id,
       name: r.name,
       note: r.note,
       status: r.status,
-      createdBy: r.created_by,
-      createdAt: r.created_at,
+      createdBy: r.createdBy,
+      createdAt: r.createdAt,
       replaces: r.replaces,
     }));
   }
 
   pluginVersion(p: Principal, id: string): PluginVersion {
     this.require(p, "suggest", "plugins", "see plugin versions");
-    const row = this.db.prepare("SELECT * FROM plugin_versions WHERE id = ?").get(id) as
-      | PluginVersionRow
-      | undefined;
+    const row = this.db.pluginVersions.find({ id }).first();
     if (!row) throw new ContentFlurryError("CF-DOC001", { what: "plugin version", id });
     return toPluginVersion(row);
   }
 
   /** The versions in use, one per plugin at most. For the site itself, at start. */
   activePluginVersions(): PluginVersion[] {
-    const rows = this.db
-      .prepare("SELECT * FROM plugin_versions WHERE status = 'active'")
-      .all() as unknown as PluginVersionRow[];
+    const rows = this.db.pluginVersions.find({ status: "active" }).all();
     return rows.map(toPluginVersion);
   }
 
@@ -440,14 +353,14 @@ export abstract class Extensions extends Leaving {
    * keep what it stored readable for the owner and away from AI agents.
    */
   removedPluginVersions(): PluginVersion[] {
-    const rows = this.db
-      .prepare(
-        `SELECT * FROM plugin_versions WHERE id IN (
-           SELECT max(id) FROM plugin_versions WHERE status = 'retired'
-             AND name NOT IN (SELECT name FROM plugin_versions WHERE status = 'active') GROUP BY name)`,
-      )
-      .all() as unknown as PluginVersionRow[];
-    return rows.map(toPluginVersion);
+    const ids = this.db.ask<{ id: string }>(
+      `SELECT max(id) AS id FROM plugin_versions WHERE status = 'retired'
+         AND name NOT IN (SELECT name FROM plugin_versions WHERE status = 'active') GROUP BY name`,
+    );
+    return this.db.pluginVersions
+      .find({ id: oneOf(ids.map((r) => r.id)) })
+      .all()
+      .map(toPluginVersion);
   }
 
   /**
@@ -457,16 +370,12 @@ export abstract class Extensions extends Leaving {
   async removePlugin(p: Principal, name: string): Promise<void> {
     this.require(p, "manage", "plugins", "remove plugins");
     this.tx(() => {
-      this.db
-        .prepare(
-          "UPDATE plugin_versions SET status = 'retired' WHERE status = 'active' AND name = ?",
-        )
-        .run(name);
-      this.db.prepare("DELETE FROM plugins WHERE name = ?").run(name);
-      this.db.prepare("DELETE FROM plugin_jobs WHERE plugin = ?").run(name);
-      this.db.prepare("DELETE FROM plugin_schedules WHERE plugin = ?").run(name);
-      this.db.prepare("DELETE FROM plugin_services WHERE plugin = ?").run(name);
-      this.db.prepare("DELETE FROM plugin_calls WHERE plugin = ?").run(name);
+      this.db.pluginVersions.find({ status: "active", name }).set({ status: "retired" });
+      this.db.plugins.find({ name }).remove();
+      this.db.pluginJobs.find({ plugin: name }).remove();
+      this.db.pluginSchedules.find({ plugin: name }).remove();
+      this.db.pluginServices.find({ plugin: name }).remove();
+      this.db.pluginCalls.find({ plugin: name }).remove();
       this.audit(
         p,
         "plugin.remove",
@@ -488,12 +397,8 @@ export abstract class Extensions extends Leaving {
       throw new ContentFlurryError("CF-DOC001", { what: `version of plugin ${name}`, id });
     }
     this.tx(() => {
-      this.db
-        .prepare(
-          "UPDATE plugin_versions SET status = 'retired' WHERE status = 'active' AND name = ?",
-        )
-        .run(name);
-      if (id) this.db.prepare("UPDATE plugin_versions SET status = 'active' WHERE id = ?").run(id);
+      this.db.pluginVersions.find({ status: "active", name }).set({ status: "retired" });
+      if (id) this.db.pluginVersions.find({ id }).set({ status: "active" });
       this.audit(
         p,
         "plugin.use",
@@ -519,13 +424,9 @@ export abstract class Extensions extends Leaving {
 
   /** State of one plugin, for the plugin host (a system principal). New plugins start pending. */
   pluginState(name: string): PluginState {
-    const row = this.db.prepare("SELECT * FROM plugins WHERE name = ?").get(name) as
-      | PluginRow
-      | undefined;
+    const row = this.db.plugins.find({ name }).first();
     if (row) return toPluginState(row);
-    this.db
-      .prepare("INSERT INTO plugins (name, status, updated_at) VALUES (?, 'pending', ?)")
-      .run(name, this.now());
+    this.db.plugins.add({ name, status: "pending", updatedAt: this.now() });
     return { name, status: "pending", approved: [], failures: 0, lastError: null };
   }
 
@@ -537,11 +438,13 @@ export abstract class Extensions extends Leaving {
     this.requireConfirmed(p, "manage", "plugins", "approve plugins");
     this.pluginState(name);
     this.tx(() => {
-      this.db
-        .prepare(
-          "UPDATE plugins SET status = 'active', approved = ?, failures = 0, last_error = NULL, updated_at = ? WHERE name = ?",
-        )
-        .run(JSON.stringify(permissions), this.now(), name);
+      this.db.plugins.find({ name }).set({
+        status: "active",
+        approved: permissions,
+        failures: 0,
+        lastError: null,
+        updatedAt: this.now(),
+      });
       this.audit(
         p,
         "plugin.approve",
@@ -554,10 +457,7 @@ export abstract class Extensions extends Leaving {
 
   /** What the owner chose for a plugin's settings. The plugin host fills in the defaults. */
   pluginSettings(name: string): Record<string, unknown> {
-    const row = this.db.prepare("SELECT settings FROM plugin_settings WHERE name = ?").get(name) as
-      | { settings: string }
-      | undefined;
-    return row ? (JSON.parse(row.settings) as Record<string, unknown>) : {};
+    return this.db.pluginSettings.find({ name }).first()?.settings ?? {};
   }
 
   /** Store the owner's choices, checked by the plugin host. They show on the site straight away. */
@@ -570,11 +470,7 @@ export abstract class Extensions extends Leaving {
     );
     if (!changed.length) return;
     this.tx(() => {
-      this.db
-        .prepare(
-          "INSERT INTO plugin_settings (name, settings, updated_at) VALUES (?, ?, ?) ON CONFLICT (name) DO UPDATE SET settings = excluded.settings, updated_at = excluded.updated_at",
-        )
-        .run(name, JSON.stringify(settings), this.now());
+      this.db.pluginSettings.put({ name, settings, updatedAt: this.now() });
       this.audit(
         p,
         "plugin.settings",
@@ -587,11 +483,9 @@ export abstract class Extensions extends Leaving {
 
   /** Where the owner put plugins' pieces. One that isn't here is where its plugin puts it. */
   pluginPlaces(): PluginPlace[] {
-    return this.db
-      .prepare(
-        "SELECT plugin, slot, place, position FROM plugin_places ORDER BY position, plugin, slot",
-      )
-      .all() as unknown as PluginPlace[];
+    return this.db.ask<PluginPlace>(
+      "SELECT plugin, slot, place, position FROM plugin_places ORDER BY position, plugin, slot",
+    );
   }
 
   /** Put pieces somewhere, checked by the plugin host. It shows on the site straight away. */
@@ -599,10 +493,7 @@ export abstract class Extensions extends Leaving {
     this.require(p, "manage", "themes", "choose where plugins show");
     this.confirmBefore(p, [["manage", "themes"]], "choose where plugins show");
     this.tx(() => {
-      const put = this.db.prepare(
-        "INSERT INTO plugin_places (plugin, slot, place, position) VALUES (?, ?, ?, ?) ON CONFLICT (plugin, slot) DO UPDATE SET place = excluded.place, position = excluded.position",
-      );
-      for (const x of pieces) put.run(x.plugin, x.slot, x.place, x.position);
+      for (const piece of pieces) this.db.pluginPlaces.put(piece);
       this.audit(p, "plugin.places", "plugin-places", summary);
     });
     this.emitTags(["plugins"]);
@@ -616,10 +507,8 @@ export abstract class Extensions extends Leaving {
     plugin: string,
   ): { service: string; host: string; hasKey: boolean }[] {
     this.require(p, "manage", "plugins", "see plugins");
-    const rows = this.db
-      .prepare("SELECT service, host, secret_key FROM plugin_services WHERE plugin = ?")
-      .all(plugin) as { service: string; host: string; secret_key: string | null }[];
-    return rows.map((r) => ({ service: r.service, host: r.host, hasKey: r.secret_key !== null }));
+    const rows = this.db.pluginServices.find({ plugin }).all();
+    return rows.map((r) => ({ service: r.service, host: r.host, hasKey: r.secretKey !== null }));
   }
 
   /** Save where a service is and its key. Without a key, the one for the same address stays. */
@@ -634,19 +523,13 @@ export abstract class Extensions extends Leaving {
     this.runsSite(p, "change which services a plugin contacts");
     if (serviceHost(input.host) !== input.host)
       throw new Error("The address wasn't checked first.");
-    const before = this.db
-      .prepare("SELECT host, secret_key FROM plugin_services WHERE plugin = ? AND service = ?")
-      .get(plugin, service) as { host: string; secret_key: string | null } | undefined;
+    const before = this.db.pluginServices.find({ plugin, service }).first();
     const same = before?.host === input.host;
     if (same && !input.key) return;
     // A key never follows to another address, or changing the address would give it away.
     const sealed = input.key ? sealPassword(siteSecret, input.key, "plugin-key") : null;
     this.tx(() => {
-      this.db
-        .prepare(
-          "INSERT OR REPLACE INTO plugin_services (plugin, service, host, secret_key) VALUES (?, ?, ?, ?)",
-        )
-        .run(plugin, service, input.host, sealed);
+      this.db.pluginServices.put({ plugin, service, host: input.host, secretKey: sealed });
       this.audit(
         p,
         "plugin.service",
@@ -662,13 +545,11 @@ export abstract class Extensions extends Leaving {
     plugin: string,
     service: string,
   ): { host: string; key: string | null } | null {
-    const row = this.db
-      .prepare("SELECT host, secret_key FROM plugin_services WHERE plugin = ? AND service = ?")
-      .get(plugin, service) as { host: string; secret_key: string | null } | undefined;
+    const row = this.db.pluginServices.find({ plugin, service }).first();
     return row
       ? {
           host: row.host,
-          key: row.secret_key && openPassword(siteSecret, row.secret_key, "plugin-key"),
+          key: row.secretKey && openPassword(siteSecret, row.secretKey, "plugin-key"),
         }
       : null;
   }
@@ -681,52 +562,54 @@ export abstract class Extensions extends Leaving {
     method: string;
   }): string | null {
     const hourAgo = new Date(Date.parse(this.now()) - 3_600_000).toISOString();
-    const { n } = this.db
-      .prepare("SELECT count(*) AS n FROM plugin_calls WHERE plugin = ? AND at > ?")
-      .get(call.plugin, hourAgo) as { n: number };
+    const n = this.db.pluginCalls.find({ plugin: call.plugin, at: over(hourAgo) }).count();
     if (n >= maxPluginCalls) return null;
     const id = uuidv7();
-    this.db
-      .prepare(
-        "INSERT INTO plugin_calls (id, plugin, service, host, method, at) VALUES (?, ?, ?, ?, ?, ?)",
-      )
-      .run(id, call.plugin, call.service, call.host, call.method, this.now());
+    this.db.pluginCalls.add({
+      id,
+      plugin: call.plugin,
+      service: call.service,
+      host: call.host,
+      method: call.method,
+      at: this.now(),
+    });
     return id;
   }
 
   finishPluginCall(id: string, result: { took: number; status?: number; problem?: string }): void {
-    this.db
-      .prepare("UPDATE plugin_calls SET status = ?, problem = ?, took = ? WHERE id = ?")
-      .run(result.status ?? null, result.problem ?? null, result.took, id);
+    this.db.pluginCalls
+      .find({ id })
+      .set({ status: result.status ?? null, problem: result.problem ?? null, took: result.took });
   }
 
   /** The latest requests a plugin made, newest first. */
   pluginCalls(p: Principal, plugin: string, limit = 50): PluginCall[] {
     this.require(p, "manage", "plugins", "see plugins");
-    return this.db
-      .prepare(
-        "SELECT service, host, method, at, status, problem, took FROM plugin_calls WHERE plugin = ? ORDER BY at DESC, rowid DESC LIMIT ?",
-      )
-      .all(plugin, limit) as unknown as PluginCall[];
+    return this.db.pluginCalls
+      .find({ plugin })
+      .newest("at")
+      .limit(limit)
+      .only("service", "host", "method", "at", "status", "problem", "took")
+      .all();
   }
 
   prunePluginCalls(): number {
     const cutoff = new Date(Date.parse(this.now()) - keepCallDays * 86_400_000).toISOString();
-    return Number(this.db.prepare("DELETE FROM plugin_calls WHERE at < ?").run(cutoff).changes);
+    return this.db.pluginCalls.find({ at: under(cutoff) }).remove();
   }
 
   disablePlugin(p: Principal, name: string, reason: string | null = null): void {
     if (p.kind !== "system") this.require(p, "manage", "plugins", "turn off plugins");
     this.pluginState(name);
     this.tx(() => {
-      this.db
-        .prepare(
-          "UPDATE plugins SET status = 'disabled', last_error = COALESCE(?, last_error), updated_at = ? WHERE name = ?",
-        )
-        .run(reason, this.now(), name);
+      this.db.plugins.find({ name }).set({
+        status: "disabled",
+        updatedAt: this.now(),
+        ...(reason ? { lastError: reason } : {}),
+      });
       // While it's off it misses what happens, so nothing from now runs when it's back on.
-      this.db.prepare("DELETE FROM plugin_jobs WHERE plugin = ? AND next_at IS NOT NULL").run(name);
-      this.db.prepare("DELETE FROM plugin_schedules WHERE plugin = ?").run(name);
+      this.db.pluginJobs.find({ plugin: name, nextAt: filled }).remove();
+      this.db.pluginSchedules.find({ plugin: name }).remove();
       this.audit(
         p,
         "plugin.disable",
@@ -746,16 +629,14 @@ export abstract class Extensions extends Leaving {
   /** Count a failed plugin call; returns the number of failures in a row. */
   recordPluginFailure(name: string, error: string): number {
     this.pluginState(name);
-    this.db
-      .prepare(
-        "UPDATE plugins SET failures = failures + 1, last_error = ?, updated_at = ? WHERE name = ?",
-      )
-      .run(error.slice(0, 500), this.now(), name);
+    this.db.plugins
+      .find({ name })
+      .set({ failures: plus(1), lastError: error.slice(0, 500), updatedAt: this.now() });
     return this.pluginState(name).failures;
   }
 
   recordPluginSuccess(name: string): void {
-    this.db.prepare("UPDATE plugins SET failures = 0 WHERE name = ? AND failures > 0").run(name);
+    this.db.plugins.find({ name, failures: over(0) }).set({ failures: 0 });
   }
 
   /**
@@ -790,15 +671,15 @@ export abstract class Extensions extends Leaving {
    * so a later version of the plugin can't put it on the site.
    */
   private opensType(name: string): boolean {
-    if (this.db.prepare("SELECT 1 FROM open_plugin_types WHERE type = ?").get(name)) return true;
+    if (this.db.openPluginTypes.find({ type: name }).any()) return true;
     if (this.holdsAny(name)) return false;
-    this.db.prepare("INSERT INTO open_plugin_types (type) VALUES (?)").run(name);
+    this.db.openPluginTypes.add({ type: name });
     return true;
   }
 
   /** A type that had pages and no longer does: nothing of it stays reachable. */
   private closeType(name: string): void {
-    if (!this.db.prepare("DELETE FROM open_plugin_types WHERE type = ?").run(name).changes) return;
+    if (!this.db.openPluginTypes.find({ type: name }).remove()) return;
     this.tx(() => {
       this.db
         .prepare(

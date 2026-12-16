@@ -67,6 +67,8 @@ db.members.find({ joinedAt: over(lastWeek) }).count();  // a number
 db.members.find({ email }).any();                       // true or false
 ```
 
+With many rows, `for (const row of db.versions.find({ … }).each())` reads one at a time.
+
 Everything in one `find` must be true. Give it several, and any of them may be:
 
 ```ts
@@ -80,6 +82,7 @@ A value on its own means "is". For anything else, use one of these. Roles use th
 | Write | It finds |
 | --- | --- |
 | `over(5)`, `under(5)` | more, or less. For times, later or earlier |
+| `atLeast(5)`, `atMost(5)` | the same, with 5 itself |
 | `between(1, 5)` | both ends included |
 | `oneOf(["a", "b"])` | any in the list. An empty list finds nothing |
 | `not("a")` | anything else, empty included |
@@ -94,7 +97,7 @@ db.groups.oldest("name").all();                         // A to Z
 db.themeVersions.newest("id").only("id", "note").all(); // leave out the large columns
 ```
 
-Each step gives a new query, so you can keep one and continue it in two ways.
+Rows come in the order they were added, unless you choose another. Each step gives a new query, so you can keep one and continue it in two ways.
 
 ## Change rows
 
@@ -106,6 +109,8 @@ db.members.find({ id }).set({ bannedAt: now });
 db.memberCodes.find({ id }).set({ tries: plus(1) });
 db.sessions.find({ expiresAt: under(now) }).remove();
 ```
+
+`put` changes only what you name, so name what should be emptied too: `put({ id: 1, zone, problem: null })`.
 
 `set` and `remove` say how many rows they changed. They refuse to run until you say which rows, so a forgotten `find` can't empty a table. When you do mean all of them, write `every()`:
 
@@ -122,13 +127,13 @@ db.offsiteFiles.every().remove();
 
 ## When you need SQL
 
-Some questions use several tables at once, such as search. Write those with `db.prepare`, in the [data broker](../data/broker), and keep the values apart:
+Some questions use several tables at once, such as search. Write those with `db.ask`, in the [data broker](../data/broker), and keep the values apart:
 
 ```ts
-db.prepare("SELECT … WHERE term = ?").all(word);
+db.ask<{ lastSeenAt: string }>("SELECT last_seen_at FROM … WHERE term = ?", word);
 ```
 
-In SQL, names have underscores: `lastSeenAt` is `last_seen_at`.
+In SQL, names have underscores. They come back the way code writes them. Values come back as they're stored: 1 for yes, and JSON as text.
 
 ## Change a table
 

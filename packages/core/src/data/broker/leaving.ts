@@ -15,21 +15,18 @@ export abstract class Leaving extends ImageChanges {
         action,
         permission: "a person's account",
       });
-    const row = this.db
-      .prepare(
-        `SELECT id, name, created_at, removed_at, ends_at, paused_at FROM principals WHERE id = ? AND kind = 'user'
+    const row = this.db.ask<{
+      id: string;
+      name: string;
+      createdAt: string;
+      removedAt: string | null;
+      endsAt: string | null;
+      pausedAt: string | null;
+    }>(
+      `SELECT id, name, created_at, removed_at, ends_at, paused_at FROM principals WHERE id = ? AND kind = 'user'
          AND id NOT IN (SELECT principal_id FROM erasures)`,
-      )
-      .get(id) as
-      | {
-          id: string;
-          name: string;
-          created_at: string;
-          removed_at: string | null;
-          ends_at: string | null;
-          paused_at: string | null;
-        }
-      | undefined;
+      id,
+    )[0];
     if (!row) throw new ContentFlurryError("CF-DOC001", { what: "person", id });
     return { ...row, roles: this.rolesOf(id) };
   }
@@ -38,10 +35,10 @@ export abstract class Leaving extends ImageChanges {
   exportPerson(p: Principal, id: string): PersonExport {
     const row = this.personRow(p, id, "download someone's data");
     if (id !== p.id) this.requireConfirmed(p, "manage", "people", "download someone's data");
-    const all = <T>(sql: string, ...args: string[]) => this.db.prepare(sql).all(...args) as T[];
+    const all = <T>(sql: string, ...args: string[]) => this.db.ask<T>(sql, ...args);
     const activity = all<{
       at: string;
-      principal_id: string;
+      principalId: string;
       action: string;
       target: string;
       summary: string;
@@ -56,8 +53,8 @@ export abstract class Leaving extends ImageChanges {
       id: string;
       type: string;
       status: string;
-      created_at: string;
-      updated_at: string;
+      createdAt: string;
+      updatedAt: string;
       head: string;
     }>(
       `SELECT id, type, status, created_at, updated_at, COALESCE(draft_version_id, published_version_id) AS head
@@ -72,46 +69,46 @@ export abstract class Leaving extends ImageChanges {
         publicName: this.publicName(id),
         roles: this.rolesHeldBy(id).map((r) => this.roleLabel(r)),
         groups: this.groupsOf(id).map((g) => g.name),
-        createdAt: row.created_at,
-        removedAt: row.removed_at,
-        endsAt: row.ends_at,
-        pausedAt: row.paused_at,
+        createdAt: row.createdAt,
+        removedAt: row.removedAt,
+        endsAt: row.endsAt,
+        pausedAt: row.pausedAt,
       },
-      passkeys: all<{ name: string; created_at: string; last_used_at: string | null }>(
+      passkeys: all<{ name: string; createdAt: string; lastUsedAt: string | null }>(
         "SELECT name, created_at, last_used_at FROM passkeys WHERE principal_id = ? ORDER BY created_at",
         id,
-      ).map((k) => ({ name: k.name, createdAt: k.created_at, lastUsedAt: k.last_used_at })),
+      ).map((k) => ({ name: k.name, createdAt: k.createdAt, lastUsedAt: k.lastUsedAt })),
       keys: all<{
         name: string;
-        created_at: string;
-        expires_at: string;
-        last_used_at: string | null;
+        createdAt: string;
+        expiresAt: string;
+        lastUsedAt: string | null;
       }>(
         "SELECT p.name, k.created_at, k.expires_at, k.last_used_at FROM api_keys k JOIN principals p ON p.id = k.principal_id WHERE k.made_by = ? ORDER BY k.created_at",
         id,
       ).map((k) => ({
         name: k.name,
-        createdAt: k.created_at,
-        expiresAt: k.expires_at,
-        lastUsedAt: k.last_used_at,
+        createdAt: k.createdAt,
+        expiresAt: k.expiresAt,
+        lastUsedAt: k.lastUsedAt,
       })),
-      webhooks: all<{ name: string; url: string; created_at: string }>(
+      webhooks: all<{ name: string; url: string; createdAt: string }>(
         "SELECT name, url, created_at FROM webhooks WHERE made_by = ? ORDER BY created_at",
         id,
-      ).map((w) => ({ name: w.name, url: w.url, createdAt: w.created_at })),
+      ).map((w) => ({ name: w.name, url: w.url, createdAt: w.createdAt })),
       sessions: all<{
         device: string;
-        created_at: string;
-        last_seen_at: string;
-        expires_at: string;
+        createdAt: string;
+        lastSeenAt: string;
+        expiresAt: string;
       }>(
         "SELECT device, created_at, last_seen_at, expires_at FROM sessions WHERE principal_id = ? ORDER BY created_at",
         id,
       ).map((s) => ({
         device: s.device,
-        createdAt: s.created_at,
-        lastSeenAt: s.last_seen_at,
-        expiresAt: s.expires_at,
+        createdAt: s.createdAt,
+        lastSeenAt: s.lastSeenAt,
+        expiresAt: s.expiresAt,
       })),
       activity: activity.map((e) => ({
         at: e.at,
@@ -121,34 +118,34 @@ export abstract class Leaving extends ImageChanges {
           e.action.startsWith("person.") && e.target !== id
             ? "Managed another person's account"
             : e.summary,
-        address: e.principal_id === id ? e.ip : null,
+        address: e.principalId === id ? e.ip : null,
       })),
       documents: documents.map((d) => ({
         id: d.id,
         type: d.type,
         status: d.status,
-        createdAt: d.created_at,
-        updatedAt: d.updated_at,
+        createdAt: d.createdAt,
+        updatedAt: d.updatedAt,
         // A download is no way around the fields their role hides.
         data: this.visible(
-          this.fieldsOf(p, { id: d.id, type: d.type, created_by: id }).read,
+          this.fieldsOf(p, { id: d.id, type: d.type, createdBy: id }).read,
           this.versionData(d.head),
         ),
       })),
-      edits: all<{ document_id: string; created_at: string }>(
+      edits: all<{ documentId: string; createdAt: string }>(
         `SELECT v.document_id, v.created_at FROM versions v JOIN documents d ON d.id = v.document_id
          WHERE v.created_by = ? AND d.created_by != ? ORDER BY v.created_at`,
         id,
         id,
-      ).map((v) => ({ documentId: v.document_id, at: v.created_at })),
-      images: all<{ id: string; filename: string; alt: string; created_at: string }>(
+      ).map((v) => ({ documentId: v.documentId, at: v.createdAt })),
+      images: all<{ id: string; filename: string; alt: string; createdAt: string }>(
         "SELECT id, filename, alt, created_at FROM media WHERE created_by = ? ORDER BY created_at",
         id,
-      ).map((m) => ({ id: m.id, filename: m.filename, alt: m.alt, createdAt: m.created_at })),
-      sharedWithThem: all<{ document_id: string; created_at: string }>(
+      ).map((m) => ({ id: m.id, filename: m.filename, alt: m.alt, createdAt: m.createdAt })),
+      sharedWithThem: all<{ documentId: string; createdAt: string }>(
         "SELECT document_id, created_at FROM shares WHERE principal_id = ? ORDER BY created_at",
         id,
-      ).map((r) => ({ documentId: r.document_id, at: r.created_at })),
+      ).map((r) => ({ documentId: r.documentId, at: r.createdAt })),
       savedViews: all<{ type: string; name: string; query: string; shared: number }>(
         "SELECT type, name, query, shared FROM saved_views WHERE principal_id = ? ORDER BY id",
         id,
@@ -166,34 +163,31 @@ export abstract class Leaving extends ImageChanges {
   /** People who were removed but not yet erased. */
   formerPeople(p: Principal): { id: string; name: string; removedAt: string }[] {
     this.require(p, "manage", "people", "see who was removed");
-    const rows = this.db
-      .prepare(
-        `SELECT id, name, removed_at FROM principals WHERE kind = 'user' AND removed_at IS NOT NULL
-         AND id NOT IN (SELECT principal_id FROM erasures) ORDER BY removed_at DESC`,
-      )
-      .all() as { id: string; name: string; removed_at: string }[];
-    return rows.map((r) => ({ id: r.id, name: r.name, removedAt: r.removed_at }));
+    const rows = this.db.ask<{
+      id: string;
+      name: string;
+      removedAt: string;
+    }>(`SELECT id, name, removed_at FROM principals WHERE kind = 'user' AND removed_at IS NOT NULL
+         AND id NOT IN (SELECT principal_id FROM erasures) ORDER BY removed_at DESC`);
+    return rows.map((r) => ({ id: r.id, name: r.name, removedAt: r.removedAt }));
   }
 
   /** What a person made here, for choosing what happens to it. */
   personWork(p: Principal, id: string): PersonWork {
     this.require(p, "manage", "people", "see a person's work");
     this.personRow(p, id, "see a person's work");
-    const rows = this.db
-      .prepare(
-        `SELECT id, type, published_version_id AS pub, deleted_at, COALESCE(draft_version_id, published_version_id) AS head
-         FROM documents WHERE created_by = ? ORDER BY updated_at DESC`,
-      )
-      .all(id) as {
+    const rows = this.db.ask<{
       id: string;
       type: string;
       pub: string | null;
-      deleted_at: string | null;
+      deletedAt: string | null;
       head: string;
-    }[];
-    const images = this.db
-      .prepare("SELECT count(*) AS n FROM media WHERE created_by = ?")
-      .get(id) as { n: number };
+    }>(
+      `SELECT id, type, published_version_id AS pub, deleted_at, COALESCE(draft_version_id, published_version_id) AS head
+         FROM documents WHERE created_by = ? ORDER BY updated_at DESC`,
+      id,
+    );
+    const images = this.db.media.find({ createdBy: id }).count();
     return {
       documents: rows.map((r) => {
         const data = this.versionData(r.head);
@@ -201,11 +195,11 @@ export abstract class Leaving extends ImageChanges {
           id: r.id,
           type: r.type,
           title: String(data[this.types[r.type]?.title ?? "title"] ?? data.name ?? r.type),
-          live: Boolean(r.pub) && !r.deleted_at,
-          trashed: Boolean(r.deleted_at),
+          live: Boolean(r.pub) && !r.deletedAt,
+          trashed: Boolean(r.deletedAt),
         };
       }),
-      images: images.n,
+      images,
     };
   }
 
@@ -231,10 +225,8 @@ export abstract class Leaving extends ImageChanges {
       throw stop("say what happens to their work first");
     const ids = [...new Set(input.choice === "asked" ? (input.deleteDocuments ?? []) : [])];
     const docs = ids.map((docId) => {
-      const d = this.db
-        .prepare("SELECT id, type, created_by FROM documents WHERE id = ?")
-        .get(docId) as { id: string; type: string; created_by: string } | undefined;
-      if (!d || d.created_by !== id) throw stop("one of the chosen items isn't theirs");
+      const d = this.db.documents.find({ id: docId }).first();
+      if (!d || d.createdBy !== id) throw stop("one of the chosen items isn't theirs");
       return d;
     });
     // Deleting something another page still links to would break that page, so it's the owner's to fix.
@@ -254,17 +246,13 @@ export abstract class Leaving extends ImageChanges {
     this.db.exec("PRAGMA secure_delete = ON");
     try {
       this.tx(() => {
-        const n = (this.db.prepare("SELECT count(*) AS n FROM erasures").get() as { n: number }).n;
+        const n = this.db.erasures.count();
         placeholder = `Former member ${n + 1}`;
         purgeDocuments(this.db, ids);
         if (input.choice === "asked") images = this.unusedImagesOf(id);
-        for (const m of images) this.db.prepare("DELETE FROM media WHERE id = ?").run(m);
+        for (const m of images) this.db.media.find({ id: m }).remove();
         scrubPerson(this.db, id, placeholder, at);
-        this.db
-          .prepare(
-            "INSERT INTO erasures (principal_id, placeholder, at, documents, media) VALUES (?, ?, ?, ?, ?)",
-          )
-          .run(id, placeholder, at, JSON.stringify(ids), JSON.stringify(images));
+        this.db.erasures.add({ principalId: id, placeholder, at, documents: ids, media: images });
         const why = {
           asked: `their work was deleted at their request (${ids.length} items, ${images.length} images)`,
           agreed: "their work stays, with their agreement",
@@ -283,20 +271,13 @@ export abstract class Leaving extends ImageChanges {
 
   /** A restored backup can be older than an erasure, so every erasure is applied again. */
   protected repeatErasures(): void {
-    const rows = this.db
-      .prepare("SELECT principal_id, placeholder, documents, media FROM erasures")
-      .all() as {
-      principal_id: string;
-      placeholder: string;
-      documents: string;
-      media: string;
-    }[];
+    const rows = this.db.erasures.all();
     for (const r of rows) {
-      const images = JSON.parse(r.media) as string[];
+      const images = r.media;
       this.tx(() => {
-        purgeDocuments(this.db, JSON.parse(r.documents) as string[]);
-        for (const m of images) this.db.prepare("DELETE FROM media WHERE id = ?").run(m);
-        scrubPerson(this.db, r.principal_id, r.placeholder, this.now());
+        purgeDocuments(this.db, r.documents);
+        for (const m of images) this.db.media.find({ id: m }).remove();
+        scrubPerson(this.db, r.principalId, r.placeholder, this.now());
       });
       this.removeImageFiles(images);
     }

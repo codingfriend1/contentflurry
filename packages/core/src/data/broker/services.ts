@@ -1,5 +1,6 @@
 import type { Principal } from "../../access/principal.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
+import { oneOf, under } from "../../query/compare.ts";
 import { type AgeKeys, newAgeKeys, recipientOf } from "../../security/age.ts";
 import { backupPath, listBackups } from "../backups.ts";
 import { openPassword, sealPassword } from "../mail.ts";
@@ -19,9 +20,7 @@ export abstract class Services extends Backups {
   // ---------- content delivery network (D-129) ----------
 
   private cdnRow() {
-    return this.db.prepare("SELECT zone, token, problem FROM cdn_settings WHERE id = 1").get() as
-      | { zone: string; token: string; problem: string | null }
-      | undefined;
+    return this.db.cdnSettings.find({ id: 1 }).only("zone", "token", "problem").first();
   }
 
   /** People who manage the site, and only once they've confirmed it's them. */
@@ -60,9 +59,12 @@ export abstract class Services extends Backups {
     const { zone, token } = this.cdnToTry(p, siteSecret, input);
     const before = this.cdnRow();
     this.tx(() => {
-      this.db
-        .prepare("INSERT OR REPLACE INTO cdn_settings (id, zone, token) VALUES (1, ?, ?)")
-        .run(zone, sealPassword(siteSecret, token, "cdn-token"));
+      this.db.cdnSettings.put({
+        id: 1,
+        zone,
+        token: sealPassword(siteSecret, token, "cdn-token"),
+        problem: null,
+      });
       this.audit(
         p,
         "cdn.save",
@@ -75,14 +77,14 @@ export abstract class Services extends Backups {
   removeCdn(p: Principal): void {
     this.runsSite(p, "turn Cloudflare off");
     this.tx(() => {
-      this.db.exec("DELETE FROM cdn_settings");
+      this.db.cdnSettings.every().remove();
       this.audit(p, "cdn.remove", "cdn", "Stopped letting Cloudflare keep copies of pages");
     });
   }
 
   /** Whether pages may be kept by Cloudflare. Asked for every page, so it doesn't open the token. */
   cdnOn(): boolean {
-    return this.cdnRow() !== undefined;
+    return this.cdnRow() !== null;
   }
 
   /** For telling Cloudflare what changed only, never for a page. */
@@ -100,29 +102,13 @@ export abstract class Services extends Backups {
 
   /** Why Cloudflare couldn't be told about a change, or null once it was. */
   recordCdnProblem(problem: string | null): void {
-    this.db
-      .prepare("UPDATE cdn_settings SET problem = ? WHERE id = 1 AND problem IS NOT ?")
-      .run(problem, problem);
+    if (this.cdnRow()?.problem !== problem) this.db.cdnSettings.find({ id: 1 }).set({ problem });
   }
 
   // ---------- backups off the server (D-093) ----------
 
   private offsiteRow() {
-    return this.db.prepare("SELECT * FROM offsite_settings WHERE id = 1").get() as
-      | {
-          endpoint: string;
-          region: string;
-          bucket: string;
-          access_key: string;
-          secret_key: string;
-          folder: string;
-          recipient: string | null;
-          pending_recipient: string | null;
-          sent_name: string | null;
-          sent_at: string | null;
-          problem: string | null;
-        }
-      | undefined;
+    return this.db.offsiteSettings.find({ id: 1 }).first();
   }
 
   /** People who manage the site, and only once they've confirmed it's them. */
@@ -144,11 +130,11 @@ export abstract class Services extends Backups {
           endpoint: row.endpoint,
           region: row.region,
           bucket: row.bucket,
-          accessKey: row.access_key,
+          accessKey: row.accessKey,
           folder: row.folder,
           on: row.recipient !== null,
-          sentName: row.sent_name,
-          sentAt: row.sent_at,
+          sentName: row.sentName,
+          sentAt: row.sentAt,
           problem: row.problem,
         }
       : null;
@@ -168,8 +154,8 @@ export abstract class Services extends Backups {
     if (next.secretKey) return next;
     const before = this.offsiteRow();
     const saved =
-      before?.endpoint === next.endpoint && before.access_key === next.accessKey
-        ? openPassword(siteSecret, before.secret_key, "offsite-key")
+      before?.endpoint === next.endpoint && before.accessKey === next.accessKey
+        ? openPassword(siteSecret, before.secretKey, "offsite-key")
         : null;
     if (!saved)
       throw new ContentFlurryError("CF-BAK001", {
@@ -188,26 +174,28 @@ export abstract class Services extends Backups {
     const sealed = sealPassword(siteSecret, next.secretKey, "offsite-key");
     this.tx(() => {
       if (samePlace)
-        this.db
-          .prepare(
-            "UPDATE offsite_settings SET region = ?, access_key = ?, secret_key = ?, problem = NULL WHERE id = 1",
-          )
-          .run(next.region, next.accessKey, sealed);
+        this.db.offsiteSettings.find({ id: 1 }).set({
+          region: next.region,
+          accessKey: next.accessKey,
+          secretKey: sealed,
+          problem: null,
+        });
       else {
-        this.db.exec("DELETE FROM offsite_files");
-        this.db
-          .prepare(
-            "INSERT OR REPLACE INTO offsite_settings (id, endpoint, region, bucket, access_key, secret_key, folder, recipient) VALUES (1, ?, ?, ?, ?, ?, ?, ?)",
-          )
-          .run(
-            next.endpoint,
-            next.region,
-            next.bucket,
-            next.accessKey,
-            sealed,
-            newOffsiteFolder(label),
-            before?.recipient ?? null,
-          );
+        this.db.offsiteFiles.every().remove();
+        this.db.offsiteSettings.put({
+          id: 1,
+          endpoint: next.endpoint,
+          region: next.region,
+          bucket: next.bucket,
+          accessKey: next.accessKey,
+          secretKey: sealed,
+          folder: newOffsiteFolder(label),
+          recipient: before?.recipient ?? null,
+          pendingRecipient: null,
+          sentName: null,
+          sentAt: null,
+          problem: null,
+        });
       }
       this.audit(
         p,
@@ -227,9 +215,7 @@ export abstract class Services extends Backups {
     if (!this.offsiteRow())
       throw new ContentFlurryError("CF-BAK001", { reason: "choose where they go first" });
     const keys: AgeKeys = newAgeKeys();
-    this.db
-      .prepare("UPDATE offsite_settings SET pending_recipient = ? WHERE id = 1")
-      .run(keys.recipient);
+    this.db.offsiteSettings.find({ id: 1 }).set({ pendingRecipient: keys.recipient });
     return keys.identity;
   }
 
@@ -247,22 +233,25 @@ export abstract class Services extends Backups {
       });
     if (own && !row)
       throw new ContentFlurryError("CF-BAK001", { reason: "choose where they go first" });
-    if (!row || !recipient || (!own && recipient !== row.pending_recipient))
+    if (!row || !recipient || (!own && recipient !== row.pendingRecipient))
       throw new ContentFlurryError("CF-BAK001", {
         reason: "that isn't the recovery key you were just shown",
       });
     // The key in use already: nothing has to be sent again.
     if (recipient === row.recipient) {
-      this.db.exec("UPDATE offsite_settings SET pending_recipient = NULL WHERE id = 1");
+      this.db.offsiteSettings.find({ id: 1 }).set({ pendingRecipient: null });
       return;
     }
     this.tx(() => {
-      this.db.exec("DELETE FROM offsite_files");
-      this.db
-        .prepare(
-          "UPDATE offsite_settings SET recipient = ?, pending_recipient = NULL, folder = ?, sent_name = NULL, sent_at = NULL, problem = NULL WHERE id = 1",
-        )
-        .run(recipient, row.recipient ? newOffsiteFolder(label) : row.folder);
+      this.db.offsiteFiles.every().remove();
+      this.db.offsiteSettings.find({ id: 1 }).set({
+        recipient,
+        pendingRecipient: null,
+        folder: row.recipient ? newOffsiteFolder(label) : row.folder,
+        sentName: null,
+        sentAt: null,
+        problem: null,
+      });
       this.audit(
         p,
         "offsite.key",
@@ -276,7 +265,8 @@ export abstract class Services extends Backups {
   removeOffsite(p: Principal): void {
     this.mayChangeOffsite(p);
     this.tx(() => {
-      this.db.exec("DELETE FROM offsite_settings; DELETE FROM offsite_files");
+      this.db.offsiteSettings.every().remove();
+      this.db.offsiteFiles.every().remove();
       this.audit(p, "offsite.remove", "offsite", "Stopped sending backups off the server");
     });
   }
@@ -286,7 +276,7 @@ export abstract class Services extends Backups {
     const row = this.offsiteRow();
     const settings = this.readOffsite();
     if (!row || !settings) return null;
-    const secretKey = openPassword(siteSecret, row.secret_key, "offsite-key");
+    const secretKey = openPassword(siteSecret, row.secretKey, "offsite-key");
     return secretKey === null
       ? { problem: "The saved key can't be read, because the site's secret changed. Type it again" }
       : { ...settings, secretKey, recipient: row.recipient };
@@ -297,10 +287,8 @@ export abstract class Services extends Backups {
     const row = this.offsiteRow();
     if (!row?.recipient || !this.backupDir) return null;
     const newest = listBackups(this.backupDir).find((b) => b.reason !== "before-restore");
-    if (!newest || (row.sent_name !== null && newest.name <= row.sent_name)) return null;
-    const files = this.db
-      .prepare("SELECT path, object, size, sha256 FROM offsite_files")
-      .all() as unknown as OffsiteFile[];
+    if (!newest || (row.sentName !== null && newest.name <= row.sentName)) return null;
+    const files = this.db.offsiteFiles.all();
     return {
       name: newest.name,
       dir: backupPath(this.backupDir, newest.name),
@@ -311,24 +299,23 @@ export abstract class Services extends Backups {
   /** An image arrived. Remembered at once, so a sending that's cut off carries on where it was. */
   recordOffsiteFile(folder: string, file: OffsiteFile, backup: string): void {
     if (this.offsiteRow()?.folder !== folder) return;
-    this.db
-      .prepare(
-        "INSERT OR REPLACE INTO offsite_files (path, object, size, sha256, last_in) VALUES (?, ?, ?, ?, ?)",
-      )
-      .run(file.path, file.object, file.size, file.sha256, backup);
+    this.db.offsiteFiles.put({
+      path: file.path,
+      object: file.object,
+      size: file.size,
+      sha256: file.sha256,
+      lastIn: backup,
+    });
   }
 
   /** A whole backup arrived, with these images in it. */
   recordOffsite(folder: string, name: string, paths: readonly string[]): void {
     if (this.offsiteRow()?.folder !== folder) return;
     this.tx(() => {
-      const mark = this.db.prepare("UPDATE offsite_files SET last_in = ? WHERE path = ?");
-      for (const path of paths) mark.run(name, path);
-      this.db
-        .prepare(
-          "UPDATE offsite_settings SET sent_name = ?, sent_at = ?, problem = NULL WHERE id = 1",
-        )
-        .run(name, this.now());
+      this.db.offsiteFiles.find({ path: oneOf([...paths]) }).set({ lastIn: name });
+      this.db.offsiteSettings
+        .find({ id: 1 })
+        .set({ sentName: name, sentAt: this.now(), problem: null });
     });
   }
 
@@ -336,7 +323,7 @@ export abstract class Services extends Backups {
   recordOffsiteProblem(problem: string): void {
     const row = this.offsiteRow();
     if (!row) return;
-    this.db.prepare("UPDATE offsite_settings SET problem = ? WHERE id = 1").run(problem);
+    this.db.offsiteSettings.find({ id: 1 }).set({ problem });
     if (row.problem || !row.recipient) return;
     this.notify("site.backup_failed", {});
     this.tellOwner("problem", {
@@ -348,12 +335,13 @@ export abstract class Services extends Backups {
 
   /** Images in storage that no backup from `oldest` on has in it, and forgetting one that was removed. */
   unusedOffsiteFiles(oldest: string): OffsiteFile[] {
-    return this.db
-      .prepare("SELECT path, object, size, sha256 FROM offsite_files WHERE last_in < ?")
-      .all(oldest) as unknown as OffsiteFile[];
+    return this.db.offsiteFiles
+      .find({ lastIn: under(oldest) })
+      .only("path", "object", "size", "sha256")
+      .all();
   }
 
   forgetOffsiteFile(object: string): void {
-    this.db.prepare("DELETE FROM offsite_files WHERE object = ?").run(object);
+    this.db.offsiteFiles.find({ object }).remove();
   }
 }

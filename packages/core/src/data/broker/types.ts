@@ -1,4 +1,5 @@
 import type { Fields, Sentence } from "../../access/role.ts";
+import type { RowOf } from "../tables.ts";
 import type { PluginSource } from "../updates.ts";
 
 export type DocStatus = "draft" | "published" | "published_with_changes" | "archived";
@@ -305,27 +306,13 @@ export type PathMatch =
   | { kind: "private" }
   | { kind: "none" };
 
-export interface DocRow {
-  id: string;
-  type: string;
-  locale: string;
-  status: DocStatus;
-  audience: Audience;
-  slug: string | null;
-  published_version_id: string | null;
-  draft_version_id: string | null;
-  created_by: string;
-  agent_id: string | null;
-  created_at: string;
-  updated_at: string;
-  deleted_at: string | null;
-}
+export type DocRow = RowOf<"documents">;
 
 /** Whose an item is: the person it belongs to, and the agent that made it for them. */
 export interface Origin {
   id?: string;
-  created_by: string;
-  agent_id?: string | null;
+  createdBy: string;
+  agentId?: string | null;
 }
 
 /** The theme a version was made from: which one, and its files at that moment. */

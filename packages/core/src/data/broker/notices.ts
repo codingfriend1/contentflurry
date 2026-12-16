@@ -1,6 +1,7 @@
 import type { Principal } from "../../access/principal.ts";
 import { isTimeZone } from "../../content/time-zones.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
+import { atLeast, empty, filled, not, under } from "../../query/compare.ts";
 import {
   isMailAddress,
   keepMailDays,
@@ -58,22 +59,7 @@ const webhookJob: Principal = {
 /** Telling people and other tools: email to the owner, webhooks, and plugins that listen for events. */
 export abstract class Notices extends Access {
   private mailRow() {
-    return this.db.prepare("SELECT * FROM mail_settings WHERE id = 1").get() as
-      | {
-          host: string;
-          port: number;
-          username: string;
-          password: string;
-          from_address: string;
-          from_name: string;
-          notify_to: string;
-          topics: string;
-          problem: string | null;
-          sent_at: string | null;
-          attempts: number;
-          next_at: string | null;
-        }
-      | undefined;
+    return this.db.mailSettings.find({ id: 1 }).first();
   }
 
   /** People who manage the site, and only once they've confirmed it's them. */
@@ -95,14 +81,12 @@ export abstract class Notices extends Access {
           host: row.host,
           port: row.port,
           username: row.username,
-          fromAddress: row.from_address,
-          fromName: row.from_name,
-          notifyTo: row.notify_to,
-          topics: (JSON.parse(row.topics) as string[]).filter((t): t is MailTopic =>
-            Object.hasOwn(mailTopics, t),
-          ),
+          fromAddress: row.fromAddress,
+          fromName: row.fromName,
+          notifyTo: row.notifyTo,
+          topics: row.topics.filter((t): t is MailTopic => Object.hasOwn(mailTopics, t)),
           problem: row.problem,
-          sentAt: row.sent_at,
+          sentAt: row.sentAt,
         }
       : null;
   }
@@ -137,22 +121,23 @@ export abstract class Notices extends Access {
     if ((input.password?.length ?? 0) > 1000) throw stop("the password is too long");
     const topics = Object.keys(mailTopics).filter((t) => input.topics.includes(t));
     this.tx(() => {
-      this.db
-        .prepare(
-          `INSERT OR REPLACE INTO mail_settings (id, host, port, username, password, from_address, from_name, notify_to, topics, sent_at)
-           VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        )
-        .run(
-          host,
-          input.port,
-          username,
-          input.password ? sealPassword(siteSecret, input.password) : (before?.password ?? ""),
-          fromAddress,
-          oneLine(input.fromName ?? "", 100),
-          notifyTo,
-          JSON.stringify(topics),
-          before?.sent_at ?? null,
-        );
+      this.db.mailSettings.put({
+        id: 1,
+        host,
+        port: input.port,
+        username,
+        password: input.password
+          ? sealPassword(siteSecret, input.password)
+          : (before?.password ?? ""),
+        fromAddress,
+        fromName: oneLine(input.fromName ?? "", 100),
+        notifyTo,
+        topics,
+        sentAt: before?.sentAt ?? null,
+        problem: null,
+        attempts: 0,
+        nextAt: null,
+      });
       // Addresses aren't logged: the log is kept longer than they are.
       this.audit(
         p,
@@ -194,13 +179,16 @@ export abstract class Notices extends Access {
   ): boolean {
     const settings = this.readMail();
     if (!settings?.topics.includes(topic)) return false;
-    const { n } = this.db.prepare("SELECT count(*) AS n FROM mail_waiting").get() as { n: number };
+    const n = this.db.mailWaiting.count();
     if (n >= maxWaitingMail) return false;
-    this.db
-      .prepare(
-        "INSERT INTO mail_waiting (id, topic, subject, text, path, at) VALUES (?, ?, ?, ?, ?, ?)",
-      )
-      .run(uuidv7(), topic, message.subject, message.text, message.path, this.now());
+    this.db.mailWaiting.add({
+      id: uuidv7(),
+      topic,
+      subject: message.subject,
+      text: message.text,
+      path: message.path,
+      at: this.now(),
+    });
     return true;
   }
 
@@ -220,14 +208,15 @@ export abstract class Notices extends Access {
   takeOwnerMail(): OwnerMail[] {
     const row = this.mailRow();
     const now = this.now();
-    if (!row || (row.next_at && row.next_at > now)) return [];
-    const waiting = this.db
-      .prepare("SELECT id, topic, subject, text, path, at FROM mail_waiting ORDER BY rowid LIMIT ?")
-      .all(mailsAtOnce) as unknown as OwnerMail[];
+    if (!row || (row.nextAt && row.nextAt > now)) return [];
+    const waiting = this.db.ask<OwnerMail>(
+      "SELECT id, topic, subject, text, path, at FROM mail_waiting ORDER BY rowid LIMIT ?",
+      mailsAtOnce,
+    );
     if (waiting.length)
-      this.db
-        .prepare("UPDATE mail_settings SET next_at = ? WHERE id = 1")
-        .run(new Date(Date.parse(now) + 120_000).toISOString());
+      this.db.mailSettings
+        .find({ id: 1 })
+        .set({ nextAt: new Date(Date.parse(now) + 120_000).toISOString() });
     return waiting;
   }
 
@@ -241,49 +230,39 @@ export abstract class Notices extends Access {
       ? (nextTry(now, attempts) ?? new Date(Date.parse(now) + 10 * 3_600_000).toISOString())
       : new Date(Date.parse(now) + mailEverySeconds * 1000).toISOString();
     this.tx(() => {
-      if (!problem)
-        for (const id of ids) this.db.prepare("DELETE FROM mail_waiting WHERE id = ?").run(id);
-      this.db
-        .prepare("UPDATE mail_settings SET attempts = ?, next_at = ? WHERE id = 1")
-        .run(attempts, next);
+      if (!problem) for (const id of ids) this.db.mailWaiting.find({ id }).remove();
+      this.db.mailSettings.find({ id: 1 }).set({ attempts, nextAt: next });
     });
     this.recordMail(problem);
   }
 
   /** Remember whether the last message went out, for Home and the Email page. */
   recordMail(problem: string | null): void {
-    this.db
-      .prepare(
-        "UPDATE mail_settings SET problem = ?1, sent_at = CASE WHEN ?1 IS NULL THEN ?2 ELSE sent_at END WHERE id = 1",
-      )
-      .run(problem, this.now());
+    const now = this.now();
+    this.db.mailSettings.find({ id: 1 }).set(problem ? { problem } : { problem, sentAt: now });
   }
 
   /** Drop messages that waited too long. Returns how many went. */
   pruneMail(): number {
     const cutoff = new Date(Date.parse(this.now()) - keepMailDays * 86_400_000).toISOString();
-    return Number(this.db.prepare("DELETE FROM mail_waiting WHERE at < ?").run(cutoff).changes);
+    return this.db.mailWaiting.find({ at: under(cutoff) }).remove();
   }
 
   webhooks(p: Principal): Webhook[] {
     this.runsSite(p, "see webhooks");
-    const rows = this.db
-      .prepare(
-        `SELECT w.*, p.name AS maker,
-           (SELECT at || ' ' || status FROM webhook_deliveries d WHERE d.webhook_id = w.id ORDER BY d.rowid DESC LIMIT 1) AS last
-         FROM webhooks w JOIN principals p ON p.id = w.made_by ORDER BY w.rowid DESC`,
-      )
-      .all() as {
+    const rows = this.db.ask<{
       id: string;
       name: string;
       url: string;
       events: string;
-      made_by: string;
-      created_at: string;
+      madeBy: string;
+      createdAt: string;
       stopped: Webhook["stopped"];
       maker: string;
       last: string | null;
-    }[];
+    }>(`SELECT w.*, p.name AS maker,
+           (SELECT at || ' ' || status FROM webhook_deliveries d WHERE d.webhook_id = w.id ORDER BY d.rowid DESC LIMIT 1) AS last
+         FROM webhooks w JOIN principals p ON p.id = w.made_by ORDER BY w.rowid DESC`);
     return rows.map((r) => {
       const [at, status] = r.last?.split(" ") ?? [];
       return {
@@ -291,9 +270,9 @@ export abstract class Notices extends Access {
         name: r.name,
         url: r.url,
         events: JSON.parse(r.events) as WebhookEvent[],
-        madeBy: { id: r.made_by, name: r.maker },
-        createdAt: r.created_at,
-        stopped: this.makerManages(r.made_by) ? r.stopped : "maker",
+        madeBy: { id: r.madeBy, name: r.maker },
+        createdAt: r.createdAt,
+        stopped: this.makerManages(r.madeBy) ? r.stopped : "maker",
         last: at ? { at, status: status as Delivery["status"] } : null,
       };
     });
@@ -322,21 +301,13 @@ export abstract class Notices extends Access {
     const problem = webhookUrlProblem(url);
     if (problem) throw stop(problem);
     if (!events.length) throw stop("choose at least one thing to send");
-    const count = (this.db.prepare("SELECT count(*) AS n FROM webhooks").get() as { n: number }).n;
+    const count = this.db.webhooks.count();
     if (!before && count >= maxWebhooks)
       throw stop(`a site can have ${maxWebhooks}. Remove one you don't use first`);
     const id = before?.id ?? uuidv7();
     this.tx(() => {
-      if (before)
-        this.db
-          .prepare("UPDATE webhooks SET name = ?, url = ?, events = ?, made_by = ? WHERE id = ?")
-          .run(name, url, JSON.stringify(events), p.id, id);
-      else
-        this.db
-          .prepare(
-            "INSERT INTO webhooks (id, name, url, events, made_by, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-          )
-          .run(id, name, url, JSON.stringify(events), p.id, this.now());
+      if (before) this.db.webhooks.find({ id }).set({ name, url, events, madeBy: p.id });
+      else this.db.webhooks.add({ id, name, url, events, madeBy: p.id, createdAt: this.now() });
       // Many tools put a password of sorts in the address, so only its site goes in the log.
       this.audit(
         p,
@@ -352,9 +323,7 @@ export abstract class Notices extends Access {
   pauseWebhook(p: Principal, id: string, paused: boolean): void {
     const hook = this.webhook(p, id);
     this.tx(() => {
-      this.db
-        .prepare("UPDATE webhooks SET stopped = ? WHERE id = ?")
-        .run(paused ? "paused" : null, id);
+      this.db.webhooks.find({ id }).set({ stopped: paused ? "paused" : null });
       if (paused) dropWaiting(this.db, id, "The webhook was paused");
       this.audit(
         p,
@@ -368,8 +337,8 @@ export abstract class Notices extends Access {
   removeWebhook(p: Principal, id: string): void {
     const hook = this.webhook(p, id);
     this.tx(() => {
-      this.db.prepare("DELETE FROM webhook_deliveries WHERE webhook_id = ?").run(id);
-      this.db.prepare("DELETE FROM webhooks WHERE id = ?").run(id);
+      this.db.webhookDeliveries.find({ webhookId: id }).remove();
+      this.db.webhooks.find({ id }).remove();
       this.audit(p, "webhook.remove", id, `Removed the webhook ${hook.name}`);
     });
   }
@@ -390,26 +359,26 @@ export abstract class Notices extends Access {
   /** What a webhook sent lately, newest first. */
   webhookDeliveries(p: Principal, id: string, limit = 50): Delivery[] {
     this.webhook(p, id);
-    const rows = this.db
-      .prepare(
-        "SELECT id, event, at, status, attempts, next_at, problem FROM webhook_deliveries WHERE webhook_id = ? ORDER BY rowid DESC LIMIT ?",
-      )
-      .all(id, limit) as {
+    const rows = this.db.ask<{
       id: string;
       event: DeliveryEvent;
       at: string;
       status: Delivery["status"];
       attempts: number;
-      next_at: string | null;
+      nextAt: string | null;
       problem: string | null;
-    }[];
+    }>(
+      "SELECT id, event, at, status, attempts, next_at, problem FROM webhook_deliveries WHERE webhook_id = ? ORDER BY rowid DESC LIMIT ?",
+      id,
+      limit,
+    );
     return rows.map((r) => ({
       id: r.id,
       event: r.event,
       at: r.at,
       status: r.status,
       attempts: r.attempts,
-      nextAt: r.next_at,
+      nextAt: r.nextAt,
       problem: r.problem,
     }));
   }
@@ -418,19 +387,18 @@ export abstract class Notices extends Access {
   resendDelivery(p: Principal, webhookId: string, id: string): void {
     const hook = this.webhook(p, webhookId);
     if (hook.stopped === "maker") throw new ContentFlurryError("CF-HOOK002", { name: hook.name });
-    const { changes } = this.db
-      .prepare(
-        "UPDATE webhook_deliveries SET status = 'waiting', attempts = 0, next_at = ?, problem = NULL WHERE id = ? AND webhook_id = ?",
-      )
-      .run(this.now(), id, webhookId);
+    const changes = this.db.webhookDeliveries
+      .find({ id, webhookId })
+      .set({ status: "waiting", attempts: 0, nextAt: this.now(), problem: null });
     if (!changes) throw new ContentFlurryError("CF-DOC001", { what: "message", id });
   }
 
   /** Webhooks with something to send now. For the server, like `publishDue`. */
   webhooksDue(): string[] {
-    const rows = this.db
-      .prepare("SELECT DISTINCT webhook_id AS id FROM webhook_deliveries WHERE next_at <= ?")
-      .all(this.now()) as { id: string }[];
+    const rows = this.db.ask<{ id: string }>(
+      "SELECT DISTINCT webhook_id AS id FROM webhook_deliveries WHERE next_at <= ?",
+      this.now(),
+    );
     return rows.map((r) => r.id);
   }
 
@@ -439,24 +407,21 @@ export abstract class Notices extends Access {
    * processes on the same site don't both send it, and one that stops halfway doesn't lose it.
    */
   takeMessage(webhookId: string): OutgoingMessage | null {
-    const hook = this.db.prepare("SELECT url, made_by FROM webhooks WHERE id = ?").get(webhookId) as
-      | { url: string; made_by: string }
-      | undefined;
+    const hook = this.db.webhooks.find({ id: webhookId }).first();
     if (!hook) return null;
-    if (!this.makerManages(hook.made_by)) {
+    if (!this.makerManages(hook.madeBy)) {
       dropWaiting(this.db, webhookId, "Whoever set this webhook up can't manage the site now");
       return null;
     }
     const now = this.now();
-    const row = this.db
-      .prepare(
-        `UPDATE webhook_deliveries SET next_at = ? WHERE id = (
+    const row = this.db.ask<{ id: string; event: DeliveryEvent; data: string; at: string }>(
+      `UPDATE webhook_deliveries SET next_at = ? WHERE id = (
            SELECT id FROM webhook_deliveries WHERE webhook_id = ? AND next_at <= ? ORDER BY next_at, rowid LIMIT 1
          ) RETURNING id, event, data, at`,
-      )
-      .get(new Date(Date.parse(now) + 60_000).toISOString(), webhookId, now) as
-      | { id: string; event: DeliveryEvent; data: string; at: string }
-      | undefined;
+      new Date(Date.parse(now) + 60_000).toISOString(),
+      webhookId,
+      now,
+    )[0];
     return row
       ? {
           id: row.id,
@@ -477,19 +442,7 @@ export abstract class Notices extends Access {
     id: string,
     result: SendResult,
   ): { status: Delivery["status"]; stopped: boolean } | null {
-    const row = this.db
-      .prepare(
-        "SELECT webhook_id, event, at, attempts, status FROM webhook_deliveries WHERE id = ?",
-      )
-      .get(id) as
-      | {
-          webhook_id: string;
-          event: DeliveryEvent;
-          at: string;
-          attempts: number;
-          status: Delivery["status"];
-        }
-      | undefined;
+    const row = this.db.webhookDeliveries.find({ id }).first();
     if (!row) return null;
     const attempts = row.attempts + 1;
     const now = this.now();
@@ -510,26 +463,24 @@ export abstract class Notices extends Access {
           : `It answered with an error (${code})`;
     let stopped = false;
     this.tx(() => {
-      this.db
-        .prepare(
-          "UPDATE webhook_deliveries SET status = ?, attempts = ?, next_at = ?, problem = ?, sent_at = ? WHERE id = ?",
-        )
-        .run(status, attempts, next, problem, arrived ? now : null, id);
+      this.db.webhookDeliveries
+        .find({ id })
+        .set({ status, attempts, nextAt: next, problem, sentAt: arrived ? now : null });
       if (status !== "failed" || row.event === "webhook.test" || row.status !== "waiting") return;
-      const since = this.db
-        .prepare("SELECT 1 FROM webhook_deliveries WHERE webhook_id = ? AND sent_at >= ?")
-        .get(row.webhook_id, row.at);
+      const since = this.db.webhookDeliveries
+        .find({ webhookId: row.webhookId, sentAt: atLeast(row.at) })
+        .any();
       if (since && !gone) return;
-      const { changes } = this.db
-        .prepare("UPDATE webhooks SET stopped = ? WHERE id = ? AND stopped IS NULL")
-        .run(gone ? "gone" : "failing", row.webhook_id);
+      const changes = this.db.webhooks
+        .find({ id: row.webhookId, stopped: empty })
+        .set({ stopped: gone ? "gone" : "failing" });
       if (!changes) return;
       stopped = true;
-      dropWaiting(this.db, row.webhook_id, "The webhook stopped, because its tool didn't answer");
+      dropWaiting(this.db, row.webhookId, "The webhook stopped, because its tool didn't answer");
       this.audit(
         webhookJob,
         "webhook.stop",
-        row.webhook_id,
+        row.webhookId,
         gone
           ? "Stopped a webhook: its tool said it's no longer wanted"
           : "Stopped a webhook: its tool didn't answer for a day",
@@ -537,7 +488,7 @@ export abstract class Notices extends Access {
       this.tellOwner("problem", {
         subject: "A webhook stopped",
         text: "A tool your site tells about changes isn't answering, so your site stopped trying. Open the webhook to see what went wrong and start it again.",
-        path: `/admin/webhooks/${row.webhook_id}`,
+        path: `/admin/webhooks/${row.webhookId}`,
       });
     });
     return { status, stopped };
@@ -546,11 +497,7 @@ export abstract class Notices extends Access {
   /** Remove finished messages past their time. Returns how many went. */
   pruneDeliveries(): number {
     const cutoff = new Date(Date.parse(this.now()) - keepDeliveryDays * 86_400_000).toISOString();
-    return Number(
-      this.db
-        .prepare("DELETE FROM webhook_deliveries WHERE at < ? AND status != 'waiting'")
-        .run(cutoff).changes,
-    );
+    return this.db.webhookDeliveries.find({ at: under(cutoff), status: not("waiting") }).remove();
   }
 
   /**
@@ -563,13 +510,12 @@ export abstract class Notices extends Access {
     type: string | null = null,
   ): void {
     this.tellPlugins(event, type, data);
-    const hooks = this.db
-      .prepare(
-        "SELECT id, made_by FROM webhooks WHERE stopped IS NULL AND EXISTS (SELECT 1 FROM json_each(events) WHERE value = ?)",
-      )
-      .all(event) as { id: string; made_by: string }[];
+    const hooks = this.db.ask<{ id: string; madeBy: string }>(
+      "SELECT id, made_by FROM webhooks WHERE stopped IS NULL AND EXISTS (SELECT 1 FROM json_each(events) WHERE value = ?)",
+      event,
+    );
     for (const hook of hooks)
-      if (this.makerManages(hook.made_by))
+      if (this.makerManages(hook.madeBy))
         queueMessage(this.db, { id: uuidv7(), webhookId: hook.id, event, data, at: this.now() });
   }
 
@@ -590,13 +536,7 @@ export abstract class Notices extends Access {
   }
 
   protected livePath(id: string): string | null {
-    return (
-      (
-        this.db.prepare("SELECT path FROM routes WHERE document_id = ?").get(id) as
-          | { path: string }
-          | undefined
-      )?.path ?? null
-    );
+    return this.db.routes.find({ documentId: id }).first()?.path ?? null;
   }
 
   /** Whether what they write waits for someone else, as `needsReview` lists it. */
@@ -609,10 +549,8 @@ export abstract class Notices extends Access {
   }
 
   protected wroteForReview(versionId: string, row: DocRow): boolean {
-    const { created_by: by } = this.db
-      .prepare("SELECT created_by FROM versions WHERE id = ?")
-      .get(versionId) as { created_by: string };
-    if (by.startsWith("agent:") || by.startsWith("plugin:")) return true;
+    const by = this.db.versions.find({ id: versionId }).only("createdBy").first()?.createdBy;
+    if (!by || by.startsWith("agent:") || by.startsWith("plugin:")) return true;
     return this.leavesForReview(this.knownPerson(by), row.type, row);
   }
 
@@ -670,21 +608,17 @@ export abstract class Notices extends Access {
     problem: string | null = null,
   ): void {
     const at = this.now();
-    this.db
-      .prepare(
-        "INSERT INTO plugin_jobs (id, plugin, kind, name, data, at, depth, next_at, problem) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-      )
-      .run(
-        uuidv7(),
-        job.plugin,
-        job.kind,
-        job.name,
-        JSON.stringify(job.data),
-        at,
-        job.depth,
-        problem ? null : at,
-        problem,
-      );
+    this.db.pluginJobs.add({
+      id: uuidv7(),
+      plugin: job.plugin,
+      kind: job.kind,
+      name: job.name,
+      data: job.data,
+      at,
+      depth: job.depth,
+      nextAt: problem ? null : at,
+      problem,
+    });
   }
 
   /**
@@ -694,15 +628,11 @@ export abstract class Notices extends Access {
   runPluginSchedules(
     wanted: readonly { plugin: string; name: string; schedule: PluginSchedule }[],
   ): void {
-    const known = this.db
-      .prepare("SELECT plugin, name, rule, next_at FROM plugin_schedules")
-      .all() as { plugin: string; name: string; rule: string; next_at: string }[];
+    const known = this.db.pluginSchedules.all();
     if (!wanted.length && !known.length) return;
-    const site = this.db
-      .prepare(
-        "SELECT json_extract(v.data, '$.timezone') AS zone FROM documents d JOIN versions v ON v.id = d.published_version_id WHERE d.type = 'site' AND d.deleted_at IS NULL LIMIT 1",
-      )
-      .get() as { zone: unknown } | undefined;
+    const site = this.db.ask<{ zone: unknown }>(
+      "SELECT json_extract(v.data, '$.timezone') AS zone FROM documents d JOIN versions v ON v.id = d.published_version_id WHERE d.type = 'site' AND d.deleted_at IS NULL LIMIT 1",
+    )[0];
     const zone = isTimeZone(site?.zone)
       ? site.zone
       : (Intl.DateTimeFormat().resolvedOptions().timeZone ?? "UTC");
@@ -712,46 +642,32 @@ export abstract class Notices extends Access {
       const rule = JSON.stringify([schedule, zone]);
       const before = left.get(`${plugin} ${name}`);
       left.delete(`${plugin} ${name}`);
-      const due = before?.rule === rule && before.next_at <= now;
+      const due = before?.rule === rule && before.nextAt <= now;
       if (before?.rule === rule && !due) continue;
       this.tx(() => {
         // Another program running the same site may have got here first.
-        if (
-          due &&
-          !this.db
-            .prepare("SELECT 1 FROM plugin_schedules WHERE plugin = ? AND name = ? AND next_at = ?")
-            .get(plugin, name, before.next_at)
-        )
+        if (due && !this.db.pluginSchedules.find({ plugin, name, nextAt: before.nextAt }).any())
           return;
-        this.db
-          .prepare(
-            "INSERT INTO plugin_schedules (plugin, name, rule, next_at) VALUES (?, ?, ?, ?) ON CONFLICT (plugin, name) DO UPDATE SET rule = excluded.rule, next_at = excluded.next_at",
-          )
-          .run(plugin, name, rule, nextRun(schedule, now, zone));
+        this.db.pluginSchedules.put({ plugin, name, rule, nextAt: nextRun(schedule, now, zone) });
         // One that's still waiting or being tried again does for this time too.
         if (
           due &&
-          !this.db
-            .prepare(
-              "SELECT 1 FROM plugin_jobs WHERE plugin = ? AND kind = 'schedule' AND name = ? AND next_at IS NOT NULL",
-            )
-            .get(plugin, name)
+          !this.db.pluginJobs.find({ plugin, kind: "schedule", name, nextAt: filled }).any()
         )
           this.queueJob({ plugin, kind: "schedule", name, data: {}, depth: 0 });
       });
     }
     for (const gone of left.values())
-      this.db
-        .prepare("DELETE FROM plugin_schedules WHERE plugin = ? AND name = ?")
-        .run(gone.plugin, gone.name);
+      this.db.pluginSchedules.find({ plugin: gone.plugin, name: gone.name }).remove();
   }
 
   /** When each schedule of a plugin comes round next. */
   pluginNextRuns(p: Principal, plugin: string): { name: string; at: string }[] {
     this.require(p, "manage", "plugins", "see plugins");
-    return this.db
-      .prepare("SELECT name, next_at AS at FROM plugin_schedules WHERE plugin = ? ORDER BY next_at")
-      .all(plugin) as { name: string; at: string }[];
+    return this.db.ask<{ name: string; at: string }>(
+      "SELECT name, next_at AS at FROM plugin_schedules WHERE plugin = ? ORDER BY next_at",
+      plugin,
+    );
   }
 
   /**
@@ -781,24 +697,18 @@ export abstract class Notices extends Access {
 
   /** Note how a job went. One that failed is tried again later, until it's given up on. Returns whether it was. */
   finishPluginJob(id: string, problem: string | null): boolean {
-    const row = this.db.prepare("SELECT plugin, attempts FROM plugin_jobs WHERE id = ?").get(id) as
-      | { plugin: string; attempts: number }
-      | undefined;
+    const row = this.db.pluginJobs.find({ id }).first();
     if (!row) return false;
     if (problem === null) {
-      this.db.prepare("DELETE FROM plugin_jobs WHERE id = ?").run(id);
+      this.db.pluginJobs.find({ id }).remove();
       return false;
     }
     const wait = jobRetries[row.attempts - 1];
     const next =
       wait === undefined ? null : new Date(Date.parse(this.now()) + wait * 1000).toISOString();
     this.tx(() => {
-      const first = !this.db
-        .prepare("SELECT 1 FROM plugin_jobs WHERE plugin = ? AND next_at IS NULL")
-        .get(row.plugin);
-      this.db
-        .prepare("UPDATE plugin_jobs SET next_at = ?, problem = ? WHERE id = ?")
-        .run(next, problem.slice(0, 500), id);
+      const first = !this.db.pluginJobs.find({ plugin: row.plugin, nextAt: empty }).any();
+      this.db.pluginJobs.find({ id }).set({ nextAt: next, problem: problem.slice(0, 500) });
       if (!next && first)
         this.tellOwner("problem", {
           subject: `The ${oneLine(row.plugin, 60)} plugin couldn't finish something`,
@@ -813,11 +723,9 @@ export abstract class Notices extends Access {
   pluginProblems(p: Principal): PluginProblem[] {
     this.require(p, "manage", "plugins", "see plugins");
     // SQLite takes `problem` from the row with the highest `at`.
-    return this.db
-      .prepare(
-        "SELECT plugin, count(*) AS count, max(at) AS last, problem FROM plugin_jobs WHERE next_at IS NULL GROUP BY plugin ORDER BY plugin",
-      )
-      .all() as unknown as PluginProblem[];
+    return this.db.ask<PluginProblem>(
+      "SELECT plugin, count(*) AS count, max(at) AS last, problem FROM plugin_jobs WHERE next_at IS NULL GROUP BY plugin ORDER BY plugin",
+    );
   }
 
   /** Try what a plugin gave up on once more, or forget about it. */
@@ -825,17 +733,12 @@ export abstract class Notices extends Access {
     this.require(p, "manage", "plugins", "manage plugins");
     this.tx(() => {
       // A check belongs to the moment something was published, so there's nothing to try again.
-      if (again)
-        this.db.prepare("DELETE FROM plugin_jobs WHERE plugin = ? AND kind = 'check'").run(plugin);
-      const { changes } = again
-        ? this.db
-            .prepare(
-              "UPDATE plugin_jobs SET next_at = ?, attempts = 0, depth = 0 WHERE plugin = ? AND next_at IS NULL",
-            )
-            .run(this.now(), plugin)
-        : this.db
-            .prepare("DELETE FROM plugin_jobs WHERE plugin = ? AND next_at IS NULL")
-            .run(plugin);
+      if (again) this.db.pluginJobs.find({ plugin, kind: "check" }).remove();
+      const changes = again
+        ? this.db.pluginJobs
+            .find({ plugin, nextAt: empty })
+            .set({ nextAt: this.now(), attempts: 0, depth: 0 })
+        : this.db.pluginJobs.find({ plugin, nextAt: empty }).remove();
       if (changes)
         this.audit(
           p,
@@ -848,6 +751,6 @@ export abstract class Notices extends Access {
 
   prunePluginJobs(): number {
     const cutoff = new Date(Date.parse(this.now()) - keepJobDays * 86_400_000).toISOString();
-    return Number(this.db.prepare("DELETE FROM plugin_jobs WHERE at < ?").run(cutoff).changes);
+    return this.db.pluginJobs.find({ at: under(cutoff) }).remove();
   }
 }

@@ -16,6 +16,7 @@ import {
 } from "../../content/publish-rules.ts";
 import { textOf } from "../../content/search.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
+import { empty } from "../../query/compare.ts";
 import { oneLine } from "../mail.ts";
 import type { PublishItem, PublishVerdict } from "../plugin-jobs.ts";
 import { scheduler, uuidv7 } from "./helpers.ts";
@@ -26,10 +27,7 @@ import type { Data, DocRow } from "./types.ts";
 export abstract class Rules extends Search {
   /** The rules that are on, by type. Anyone who writes may know them; they're shown beside a draft. */
   publishRules(): Record<string, PublishRule[]> {
-    const rows = this.db.prepare("SELECT type, rule FROM publish_rules").all() as {
-      type: string;
-      rule: PublishRule;
-    }[];
+    const rows = this.db.publishRules.all();
     const on: Record<string, PublishRule[]> = {};
     for (const [type, def] of Object.entries(this.types)) {
       // In the order they're shown. A rule about a field that's gone counts for nothing.
@@ -67,9 +65,8 @@ export abstract class Rules extends Search {
         const added = next.filter((rule) => !now.includes(rule));
         const dropped = now.filter((rule) => !next.includes(rule));
         if (!added.length && !dropped.length) continue;
-        this.db.prepare("DELETE FROM publish_rules WHERE type = ?").run(type);
-        for (const rule of next)
-          this.db.prepare("INSERT INTO publish_rules (type, rule) VALUES (?, ?)").run(type, rule);
+        this.db.publishRules.find({ type }).remove();
+        for (const rule of next) this.db.publishRules.add({ type, rule });
         const said = [
           added.length ? `now has to have: ${added.join(", ")}` : "",
           dropped.length ? `no longer has to have: ${dropped.join(", ")}` : "",
@@ -88,9 +85,7 @@ export abstract class Rules extends Search {
   unmetRules(p: Principal, id: string): UnmetRule[] {
     const row = this.row(id);
     this.require(p, "see", row.type, `see drafts of this ${row.type}`, row);
-    return row.draft_version_id
-      ? this.unmetIn(row.type, this.versionData(row.draft_version_id))
-      : [];
+    return row.draftVersionId ? this.unmetIn(row.type, this.versionData(row.draftVersionId)) : [];
   }
 
   protected unmetIn(type: string, data: Data): UnmetRule[] {
@@ -111,21 +106,21 @@ export abstract class Rules extends Search {
    * something that isn't live, or is only for members, isn't named.
    */
   private readonly liveName: NameOf = (type, id) => {
-    const row = this.db
-      .prepare(
-        "SELECT v.data FROM documents d JOIN versions v ON v.id = d.published_version_id WHERE d.id = ? AND d.type = ? AND d.audience = 'everyone' AND d.deleted_at IS NULL",
-      )
-      .get(id, type) as { data: string } | undefined;
+    const row = this.db.ask<{ data: string }>(
+      "SELECT v.data FROM documents d JOIN versions v ON v.id = d.published_version_id WHERE d.id = ? AND d.type = ? AND d.audience = 'everyone' AND d.deleted_at IS NULL",
+      id,
+      type,
+    )[0];
     return row && oneLine(textOf((JSON.parse(row.data) as Data)[this.titleOf(type)]), 80);
   };
 
   /** Only for checking a rule; what's in it is never shown. */
   private readonly liveData = (type: string, id: string): Data | undefined => {
-    const row = this.db
-      .prepare(
-        "SELECT v.data FROM documents d JOIN versions v ON v.id = d.published_version_id WHERE d.id = ? AND d.type = ? AND d.deleted_at IS NULL",
-      )
-      .get(id, type) as { data: string } | undefined;
+    const row = this.db.ask<{ data: string }>(
+      "SELECT v.data FROM documents d JOIN versions v ON v.id = d.published_version_id WHERE d.id = ? AND d.type = ? AND d.deleted_at IS NULL",
+      id,
+      type,
+    )[0];
     return row && (JSON.parse(row.data) as Data);
   };
 
@@ -137,22 +132,14 @@ export abstract class Rules extends Search {
   }
 
   private savedRules(): (SavedRule & { origin: string | null })[] {
-    const rows = this.db
-      .prepare("SELECT id, rule, is_on, origin, waiting FROM own_rules ORDER BY rowid")
-      .all() as {
-      id: string;
-      rule: string;
-      is_on: number;
-      origin: string | null;
-      waiting: number;
-    }[];
+    const rows = this.db.ownRules.all();
     return rows.map((row) => {
-      const rule = JSON.parse(row.rule) as OwnRule;
+      const rule = row.rule;
       return {
         ...rule,
         id: row.id,
-        on: row.is_on === 1,
-        waiting: row.waiting === 1,
+        on: row.isOn,
+        waiting: row.waiting,
         origin: row.origin,
         from: row.origin?.startsWith("plugin:") ? (row.origin.split(":")[1] ?? null) : row.origin,
         // A rule about something that's gone could never be met, so it counts for nothing and says so.
@@ -201,18 +188,10 @@ export abstract class Rules extends Search {
   ): string {
     const idea = id?.startsWith("plugin:") ? id : null;
     const key = id && !idea ? id : uuidv7();
-    this.db
-      .prepare(
-        `INSERT INTO own_rules (id, rule, is_on, waiting, origin) VALUES (?, ?, ?, ?, ?)
-         ON CONFLICT (id) DO UPDATE SET rule = excluded.rule, is_on = excluded.is_on, waiting = excluded.waiting`,
-      )
-      .run(
-        key,
-        JSON.stringify(cleanRule(rule)),
-        state.on ? 1 : 0,
-        state.waiting ? 1 : 0,
-        idea ?? state.origin ?? null,
-      );
+    const said = { rule: cleanRule(rule), isOn: state.on, waiting: state.waiting ?? false };
+    const known = this.db.ownRules.find({ id: key });
+    if (known.any()) known.set(said);
+    else this.db.ownRules.add({ id: key, ...said, origin: idea ?? state.origin ?? null });
     return key;
   }
 
@@ -243,7 +222,7 @@ export abstract class Rules extends Search {
     if (to === "on" && rule.broken)
       throw new ContentFlurryError("CF-DOC013", { reason: rule.broken });
     this.tx(() => {
-      if (to === "deleted") this.db.prepare("DELETE FROM own_rules WHERE id = ?").run(id);
+      if (to === "deleted") this.db.ownRules.find({ id }).remove();
       else this.putRule(rule, id, { on: to === "on" });
       this.audit(
         p,
@@ -306,7 +285,7 @@ export abstract class Rules extends Search {
   ): PublishVerdict[] {
     if (!this.typeDef(row.type).route || this.collectedTypes.has(row.type)) return [];
     return this.publishCheck(
-      { id: row.id, type: row.type, path, live: Boolean(row.published_version_id), data },
+      { id: row.id, type: row.type, path, live: Boolean(row.publishedVersionId), data },
       ahead,
     );
   }
@@ -315,8 +294,8 @@ export abstract class Rules extends Search {
   publishWarnings(p: Principal, id: string): PublishVerdict[] {
     const row = this.row(id);
     this.require(p, "see", row.type, `see drafts of this ${row.type}`, row);
-    if (!row.draft_version_id) return [];
-    return this.askPlugins(row, this.versionData(row.draft_version_id), null, true).filter(
+    if (!row.draftVersionId) return [];
+    return this.askPlugins(row, this.versionData(row.draftVersionId), null, true).filter(
       (s) => s.reasons.length,
     );
   }
@@ -337,9 +316,7 @@ export abstract class Rules extends Search {
   }
 
   protected checkFailed(plugin: string, problem: string): void {
-    const first = !this.db
-      .prepare("SELECT 1 FROM plugin_jobs WHERE plugin = ? AND next_at IS NULL")
-      .get(plugin);
+    const first = !this.db.pluginJobs.find({ plugin, nextAt: empty }).any();
     this.queueJob(
       { plugin, kind: "check", name: "publish", data: {}, depth: 0 },
       problem.slice(0, 500),
@@ -361,21 +338,21 @@ export abstract class Rules extends Search {
   ): { id: string; type: string; title: string; why: string; live: boolean }[] {
     const week = new Date(Date.parse(this.now()) - 7 * 86_400_000).toISOString();
     const since = new Date(Date.parse(this.now()) - 30 * 86_400_000).toISOString();
-    const rows = this.db
-      .prepare(
-        `SELECT d.id, a.summary FROM audit_log a JOIN documents d ON d.id = a.target
+    const rows = this.db.ask<{ id: string; summary: string }>(
+      `SELECT d.id, a.summary FROM audit_log a JOIN documents d ON d.id = a.target
          WHERE a.at >= d.updated_at AND d.deleted_at IS NULL
            AND ((a.action = 'content.schedule.skip' AND a.at > ? AND d.draft_version_id IS NOT NULL)
              OR (a.action = 'content.schedule.warned' AND a.at > ? AND d.draft_version_id IS NULL AND d.published_version_id IS NOT NULL))
            AND NOT EXISTS (SELECT 1 FROM schedules s WHERE s.document_id = d.id)
          GROUP BY d.id HAVING a.rowid = max(a.rowid) ORDER BY a.rowid DESC LIMIT 20`,
-      )
-      .all(since, week) as { id: string; summary: string }[];
+      since,
+      week,
+    );
     return rows.flatMap(({ id, summary }) => {
       const row = this.row(id);
       if (!this.holds(p, "see", row.type, row)) return [];
-      const live = !row.draft_version_id;
-      const data = this.versionData((row.draft_version_id ?? row.published_version_id) as string);
+      const live = !row.draftVersionId;
+      const data = this.versionData((row.draftVersionId ?? row.publishedVersionId) as string);
       return [
         {
           id,

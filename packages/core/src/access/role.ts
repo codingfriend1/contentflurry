@@ -63,8 +63,8 @@ export function kindNameProblem(name: string): string | null {
     : null;
 }
 
-/** A role compares in the same words as a query, except for `not`, which would open what nobody named. */
-export type Test = Omit<Compared, "not">;
+/** The words of a query that a role can use. `not` would open what nobody named. */
+export type Test = Pick<Compared, "oneOf" | "over" | "under" | "between" | "empty">;
 export type Where = Readonly<Record<string, Plain | Test>>;
 
 export interface RoleDef {

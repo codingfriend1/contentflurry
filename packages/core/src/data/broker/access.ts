@@ -36,21 +36,14 @@ export abstract class Access extends Store {
   /** Load a stored principal with its roles, creating it on first use. */
   principal(defaults: Principal): Principal {
     const { id } = defaults;
-    const row = this.db
-      .prepare("SELECT kind, name, removed_at, paused_at, ends_at FROM principals WHERE id = ?")
-      .get(id) as
-      | {
-          kind: Principal["kind"];
-          name: string;
-          removed_at: string | null;
-          paused_at: string | null;
-          ends_at: string | null;
-        }
-      | undefined;
+    const row = this.db.principals.find({ id }).first();
     if (!row) {
-      this.db
-        .prepare("INSERT INTO principals (id, kind, name, created_at) VALUES (?, ?, ?, ?)")
-        .run(id, defaults.kind, defaults.name, this.now());
+      this.db.principals.add({
+        id,
+        kind: defaults.kind,
+        name: defaults.name,
+        createdAt: this.now(),
+      });
       const roles = defaults.roles ?? (defaults.kind === "agent" ? ["claude"] : []);
       this.holdRoles(id, roles);
       return this.principal(defaults);
@@ -58,17 +51,17 @@ export abstract class Access extends Store {
     const base = { id, kind: row.kind, name: row.name };
     // Someone who was removed keeps their name (for the activity log) and nothing else.
     const nothing = { ...base, roles: [], sentences: [], paused: true };
-    if (row.removed_at) return nothing;
+    if (row.removedAt) return nothing;
     if (row.kind === "agent") {
       // A key always works for whoever made it. That's looked up here, whatever the caller says, so
       // nothing can use one without staying within its maker's access.
       const key = id.startsWith(keyIdPrefix) ? this.keyRow(id) : undefined;
-      if (id.startsWith(keyIdPrefix) && (!key || key.expires_at <= this.now())) return nothing;
-      const worksFor = key ? key.made_by : defaults.for?.id;
+      if (id.startsWith(keyIdPrefix) && (!key || key.expiresAt <= this.now())) return nothing;
+      const worksFor = key ? key.madeBy : defaults.for?.id;
       return {
         ...base,
         ...this.withRoles(this.rolesHeldBy(id)),
-        paused: row.paused_at !== null,
+        paused: row.pausedAt !== null,
         ...(key && !key.publishes ? { draftsOnly: true } : {}),
         ...(worksFor
           ? { for: { id: worksFor }, within: [this.knownPerson(worksFor)] }
@@ -83,25 +76,21 @@ export abstract class Access extends Store {
 
   /** Whether someone's access is paused or has ended. Their roles stay, for when it's opened again. */
   protected stopped(row: {
-    paused_at: string | null;
-    ends_at: string | null;
+    pausedAt: string | null;
+    endsAt: string | null;
   }): "paused" | "ended" | null {
-    if (row.paused_at) return "paused";
-    return row.ends_at && row.ends_at <= this.now() ? "ended" : null;
+    if (row.pausedAt) return "paused";
+    return row.endsAt && row.endsAt <= this.now() ? "ended" : null;
   }
 
   protected stoppedPerson(id: string): "paused" | "ended" | null {
-    const row = this.db
-      .prepare("SELECT paused_at, ends_at FROM principals WHERE id = ? AND kind = 'user'")
-      .get(id) as { paused_at: string | null; ends_at: string | null } | undefined;
+    const row = this.db.principals.find({ id, kind: "user" }).first();
     return row ? this.stopped(row) : null;
   }
 
   /** Someone who already has an account. Anyone else can do nothing, and isn't added by being asked about. */
   protected knownPerson(id: string): Principal {
-    const known = this.db
-      .prepare("SELECT 1 FROM principals WHERE id = ? AND kind = 'user'")
-      .get(id);
+    const known = this.db.principals.find({ id, kind: "user" }).any();
     return known
       ? this.principal({ id, kind: "user", name: "" })
       : { id, kind: "user", name: "", roles: [], sentences: [] };
@@ -110,9 +99,10 @@ export abstract class Access extends Store {
   // ---------- keys for outside tools ----------
 
   private keyRow(id: string) {
-    return this.db
-      .prepare("SELECT made_by, expires_at, publishes FROM api_keys WHERE principal_id = ?")
-      .get(id) as { made_by: string; expires_at: string; publishes: number } | undefined;
+    return this.db.apiKeys
+      .find({ principalId: id })
+      .only("madeBy", "expiresAt", "publishes")
+      .first();
   }
 
   // ---------- webhooks ----------
@@ -137,27 +127,23 @@ export abstract class Access extends Store {
 
   /** Every role someone holds, directly or through a group. */
   protected rolesOf(id: string): string[] {
-    const rows = this.db
-      .prepare(
-        `SELECT DISTINCT role FROM role_holders
+    const rows = this.db.ask<{ role: string }>(
+      `SELECT DISTINCT role FROM role_holders
          WHERE holder = ?1 OR holder IN (SELECT group_id FROM group_members WHERE principal_id = ?1)`,
-      )
-      .all(id) as { role: string }[];
+      id,
+    );
     return fixedFirst(rows.map((r) => r.role));
   }
 
   /** The roles given to one person, agent or group itself. */
   protected rolesHeldBy(holder: string): string[] {
-    const rows = this.db.prepare("SELECT role FROM role_holders WHERE holder = ?").all(holder) as {
-      role: string;
-    }[];
+    const rows = this.db.roleHolders.find({ holder }).all();
     return fixedFirst(rows.map((r) => r.role));
   }
 
   protected holdRoles(holder: string, roles: readonly string[]): void {
-    this.db.prepare("DELETE FROM role_holders WHERE holder = ?").run(holder);
-    for (const role of new Set(roles))
-      this.db.prepare("INSERT INTO role_holders (holder, role) VALUES (?, ?)").run(holder, role);
+    this.db.roleHolders.find({ holder }).remove();
+    for (const role of new Set(roles)) this.db.roleHolders.add({ holder, role });
   }
 
   /** What holding these roles adds up to. */
@@ -171,10 +157,8 @@ export abstract class Access extends Store {
   /** A role that was deleted opens nothing, so nobody keeps access by accident. */
   protected sentencesOf(role: string): readonly Sentence[] {
     if (isFixed(role)) return fixedRoles[role]?.sentences ?? [];
-    const row = this.db.prepare("SELECT sentences FROM roles WHERE id = ?").get(role) as
-      | { sentences: string }
-      | undefined;
-    return row ? (JSON.parse(row.sentences) as Sentence[]) : [];
+    const row = this.db.roles.find({ id: role }).first();
+    return row?.sentences ?? [];
   }
 
   private who(p: Principal): { id: string; sentences: readonly Sentence[] } {
@@ -192,46 +176,31 @@ export abstract class Access extends Store {
   }
 
   protected groupsOf(principalId: string): { id: string; name: string }[] {
-    return this.db
-      .prepare(
-        "SELECT g.id, g.name FROM groups g JOIN group_members m ON m.group_id = g.id WHERE m.principal_id = ? ORDER BY g.name",
-      )
-      .all(principalId) as { id: string; name: string }[];
-  }
-
-  protected groupName(id: string): string {
-    return (
-      (
-        this.db.prepare("SELECT name FROM groups WHERE id = ?").get(id) as
-          | { name: string }
-          | undefined
-      )?.name ?? ""
+    return this.db.ask<{ id: string; name: string }>(
+      "SELECT g.id, g.name FROM groups g JOIN group_members m ON m.group_id = g.id WHERE m.principal_id = ? ORDER BY g.name",
+      principalId,
     );
   }
 
+  protected groupName(id: string): string {
+    return this.db.groups.find({ id }).first()?.name ?? "";
+  }
+
   protected joinGroup(group: string, principalId: string): void {
-    this.db
-      .prepare(
-        "INSERT OR IGNORE INTO group_members (group_id, principal_id, added_at) VALUES (?, ?, ?)",
-      )
-      .run(group, principalId, this.now());
+    this.db.groupMembers.addOnce({ groupId: group, principalId, addedAt: this.now() });
   }
 
   protected leaveGroup(group: string, principalId: string): void {
-    this.db
-      .prepare("DELETE FROM group_members WHERE group_id = ? AND principal_id = ?")
-      .run(group, principalId);
+    this.db.groupMembers.find({ groupId: group, principalId }).remove();
   }
 
-  private roleRow(id: string): { name: string; description: string } | undefined {
-    if (isFixed(id)) return fixedRoles[id];
-    return this.db.prepare("SELECT name, description FROM roles WHERE id = ?").get(id) as
-      | { name: string; description: string }
-      | undefined;
+  private roleRow(id: string): { name: string; description: string } | null {
+    if (isFixed(id)) return fixedRoles[id] ?? null;
+    return this.db.roles.find({ id }).only("name", "description").first();
   }
 
   protected roleExists(id: string): boolean {
-    return this.roleRow(id) !== undefined;
+    return this.roleRow(id) !== null;
   }
 
   /** What a role is called. Names of roles aren't secret, so anyone's page can show them. */
@@ -258,22 +227,18 @@ export abstract class Access extends Store {
    * alone can't take over an account.
    */
   sessionIsFresh(token: string, minutes = confirmMinutes): boolean {
-    const row = this.db
-      .prepare("SELECT verified_at FROM sessions WHERE id = ?")
-      .get(hashToken(token)) as { verified_at: string | null } | undefined;
+    const row = this.db.sessions.find({ id: hashToken(token) }).first();
     return Boolean(
-      row?.verified_at && Date.parse(this.now()) - Date.parse(row.verified_at) < minutes * 60_000,
+      row?.verifiedAt && Date.parse(this.now()) - Date.parse(row.verifiedAt) < minutes * 60_000,
     );
   }
 
   /** Whether the owner can sign in without a link. */
   ownerHasPasskey(): boolean {
     return Boolean(
-      this.db
-        .prepare(
-          "SELECT 1 FROM passkeys k JOIN role_holders h ON h.holder = k.principal_id WHERE h.role = 'owner'",
-        )
-        .get(),
+      this.db.ask<object>(
+        "SELECT 1 FROM passkeys k JOIN role_holders h ON h.holder = k.principal_id WHERE h.role = 'owner'",
+      )[0],
     );
   }
 
@@ -313,11 +278,11 @@ export abstract class Access extends Store {
   }
 
   /** Sharing is for people, and for whoever the item belongs to: a share can't be passed on. */
-  protected mayShare(p: Principal, row: { type: string; created_by: string }): boolean {
+  protected mayShare(p: Principal, row: { type: string; createdBy: string }): boolean {
     if (p.kind !== "user" || this.types[row.type]?.kind !== "collection") return false;
-    const others = { created_by: "", type: row.type };
+    const others = { createdBy: "", type: row.type };
     return (
-      (row.created_by === p.id && this.holds(p, "write", row.type, row)) ||
+      (row.createdBy === p.id && this.holds(p, "write", row.type, row)) ||
       // Someone limited to some fields or items can pass on only what they made.
       (this.holds(p, "write", row.type) && this.fieldsOf(p, others).edit === "all")
     );
@@ -343,14 +308,14 @@ export abstract class Access extends Store {
   private item(row: Origin, as: Partial<Item> = {}): Item {
     const { id = "" } = row;
     const shares = () =>
-      (
-        this.db.prepare("SELECT principal_id AS id FROM shares WHERE document_id = ?").all(id) as {
+      this.db
+        .ask<{
           id: string;
-        }[]
-      ).map((s) => s.id);
+        }>("SELECT principal_id AS id FROM shares WHERE document_id = ?", id)
+        .map((s) => s.id);
     const saved = () => (id ? this.headData(id) : undefined);
     return {
-      by: row.agent_id ? [row.created_by, row.agent_id] : [row.created_by],
+      by: row.agentId ? [row.createdBy, row.agentId] : [row.createdBy],
       get sharedWith() {
         return as.sharedWith ?? shares();
       },
@@ -537,13 +502,13 @@ export abstract class Access extends Store {
    * publish another person's changes to the rest. Says what's in the way, or null.
    */
   protected othersWaiting(p: Principal, row: DocRow): string | null {
-    if (!row.draft_version_id) return null;
+    if (!row.draftVersionId) return null;
     const { read, edit } = this.fieldsOf(p, row);
     const writes = this.everyone(p).every((q) => this.sentencesAbout(q, "write", row.type).length);
     const open = writes ? edit : read;
     if (open === "all") return null;
-    const live = row.published_version_id ? this.versionData(row.published_version_id) : {};
-    const others = this.changed(row.type, live, this.versionData(row.draft_version_id)).filter(
+    const live = row.publishedVersionId ? this.versionData(row.publishedVersionId) : {};
+    const others = this.changed(row.type, live, this.versionData(row.draftVersionId)).filter(
       (field) => !covers(open, field),
     );
     return others.length
@@ -662,9 +627,7 @@ export abstract class Access extends Store {
   protected isSensitive(verb: Verb, on: string): boolean {
     if (verb !== "publish" && verb !== "delete" && !(verb === "manage" && on === "themes"))
       return false;
-    return Boolean(
-      this.db.prepare("SELECT 1 FROM sensitive_actions WHERE action = ?").get(`${verb} ${on}`),
-    );
+    return this.db.sensitiveActions.find({ action: `${verb} ${on}` }).any();
   }
 
   /**
@@ -699,11 +662,8 @@ export abstract class Access extends Store {
     const off = now.filter((n) => n.asks && !actions.includes(n.action)).map((n) => n.action);
     if (!on.length && !off.length) return;
     this.tx(() => {
-      for (const a of on)
-        this.db
-          .prepare("INSERT INTO sensitive_actions (action, decided_at) VALUES (?, ?)")
-          .run(a, this.now());
-      for (const a of off) this.db.prepare("DELETE FROM sensitive_actions WHERE action = ?").run(a);
+      for (const a of on) this.db.sensitiveActions.add({ action: a, decidedAt: this.now() });
+      for (const a of off) this.db.sensitiveActions.find({ action: a }).remove();
       this.audit(
         p,
         "roles.sensitive",
@@ -730,8 +690,8 @@ export abstract class Access extends Store {
     const row = this.row(id);
     const versionId =
       which === "published"
-        ? row.published_version_id
-        : (row.draft_version_id ?? row.published_version_id);
+        ? row.publishedVersionId
+        : (row.draftVersionId ?? row.publishedVersionId);
     if (!versionId) throw new ContentFlurryError("CF-DOC001", { what: row.type, id });
     return {
       id: row.id,
@@ -742,11 +702,11 @@ export abstract class Access extends Store {
       slug: row.slug,
       versionId,
       data: this.versionData(versionId),
-      publishedVersionId: row.published_version_id,
-      draftVersionId: row.draft_version_id,
-      createdBy: row.created_by,
-      createdAt: row.created_at,
-      updatedAt: row.updated_at,
+      publishedVersionId: row.publishedVersionId,
+      draftVersionId: row.draftVersionId,
+      createdBy: row.createdBy,
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
     };
   }
 }

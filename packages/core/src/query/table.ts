@@ -126,6 +126,9 @@ export const table = <C extends Columns>(
 export const inSql = (name: string): string =>
   name.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
 
+export const inCode = (name: string): string =>
+  name.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase());
+
 /** The statements that make a table. */
 export function createSql(name: string, { columns, index = [], sql = [] }: Table): string {
   const called = inSql(name);

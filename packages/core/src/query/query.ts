@@ -1,11 +1,20 @@
 import { Compare, type Test } from "./compare.ts";
-import { type Columns, createSql, inSql, type NewRow, type Row, type Table } from "./table.ts";
+import {
+  type Columns,
+  createSql,
+  inCode,
+  inSql,
+  type NewRow,
+  type Row,
+  type Table,
+} from "./table.ts";
 
 type Value = string | number | null;
 
 /** The part of a database that queries need. */
 export interface Connection {
   prepare(sql: string): {
+    iterate(...values: Value[]): Iterable<unknown>;
     all(...values: Value[]): unknown[];
     get(...values: Value[]): unknown;
     run(...values: Value[]): { changes: number | bigint };
@@ -48,7 +57,7 @@ export class Query<C extends Columns, R = Row<C>> {
     this.parts = parts ?? {
       any: null,
       only: Object.keys(columns),
-      order: "",
+      order: " ORDER BY rowid",
       limit: null,
       skip: 0,
     };
@@ -83,23 +92,26 @@ export class Query<C extends Columns, R = Row<C>> {
     return this.next({ only: columns }) as unknown as Query<C, Pick<Row<C>, K>>;
   }
 
+  /** In the order they were added, unless you choose another. */
   all(): R[] {
+    return [...this.each()];
+  }
+  /** One row at a time, for when there may be many, or you stop early. */
+  *each(): Generator<R> {
     const { only, order, limit, skip } = this.parts;
     const { sql, values } = this.where();
     const rows = this.db
       .prepare(
         `SELECT ${only.map(inSql).join(", ")} FROM ${this.table}${sql}${order}${limit === null ? "" : ` LIMIT ${limit} OFFSET ${skip}`}`,
       )
-      .all(...values) as Record<string, Value>[];
-    return rows.map(
-      (row) =>
-        Object.fromEntries(
-          only.map((key) => {
-            const stored = row[inSql(key)] ?? null;
-            return [key, stored === null ? null : this.columns[key]?.read(stored)];
-          }),
-        ) as R,
-    );
+      .iterate(...values) as Iterable<Record<string, Value>>;
+    for (const row of rows)
+      yield Object.fromEntries(
+        only.map((key) => {
+          const stored = row[inSql(key)] ?? null;
+          return [key, stored === null ? null : this.columns[key]?.read(stored)];
+        }),
+      ) as R;
   }
   first(): R | null {
     return this.limit(1, this.parts.skip).all()[0] ?? null;
@@ -146,7 +158,7 @@ export class Query<C extends Columns, R = Row<C>> {
   addOnce(row: NewRow<C>): boolean {
     return this.insert(row, " ON CONFLICT DO NOTHING") > 0;
   }
-  /** Add a row, or change the one with the same key. Columns left out keep what they have. */
+  /** Add a row, or change the one with the same key. Columns left out keep what they have, so name the ones to clear. */
   put(row: NewRow<C>): void {
     const isKey = (key: string) => this.columns[key]?.isKey;
     const given = Object.keys(row).filter((key) => row[key as keyof typeof row] !== undefined);
@@ -218,6 +230,8 @@ export class Query<C extends Columns, R = Row<C>> {
       if (test.not !== undefined) add("IS NOT ?", test.not);
       if (test.over !== undefined) add("> ?", test.over);
       if (test.under !== undefined) add("< ?", test.under);
+      if (test.atLeast !== undefined) add(">= ?", test.atLeast);
+      if (test.atMost !== undefined) add("<= ?", test.atMost);
       if (test.between) add("BETWEEN ? AND ?", ...test.between);
       if (test.oneOf) {
         // One value however long the list is, since a statement can have only so many.
@@ -251,6 +265,17 @@ export function bind<T extends Tables>(db: Connection, tables: T): Bound<T> {
     Object.entries(tables).map(([name, { columns }]) => [name, new Query(db, name, columns)]),
   ) as Bound<T>;
 }
+
+/**
+ * Rows for a question in SQL, about several tables. Names come back as code writes them, and values
+ * as they're stored: 1 for yes, and JSON as text.
+ */
+export const ask =
+  (db: Connection) =>
+  <R>(sql: string, ...values: Value[]): R[] =>
+    (db.prepare(sql).all(...values) as Record<string, Value>[]).map(
+      (row) => Object.fromEntries(Object.entries(row).map(([k, v]) => [inCode(k), v])) as R,
+    );
 
 export const schemaOf = (tables: Tables): string =>
   Object.entries(tables)

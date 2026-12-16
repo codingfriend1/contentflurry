@@ -7,6 +7,7 @@ import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { sizedName } from "../../media/sizes.ts";
 import { stripLocation } from "../../media/strip-location.ts";
 import { namesImage, swapImage } from "../../media/swap.ts";
+import { empty, under } from "../../query/compare.ts";
 import { Documents } from "./documents.ts";
 import { trashDays, uuidv7 } from "./helpers.ts";
 import type { Data, DocRow, ImageSwap, Media, NewMedia } from "./types.ts";
@@ -59,13 +60,12 @@ export abstract class ImageChanges extends Documents {
   /** Delete what has been in the trash for `trashDays`. Returns how many went. */
   pruneTrash(): number {
     const cutoff = new Date(Date.parse(this.now()) - trashDays * 86_400_000).toISOString();
-    const rows = this.db
-      .prepare("SELECT * FROM documents WHERE deleted_at < ?")
-      .all(cutoff) as unknown as DocRow[];
+    const rows = this.db.documents.find({ deletedAt: under(cutoff) }).all();
     if (rows.length) this.purgeRows(trashJob, rows);
-    const old = (
-      this.db.prepare("SELECT id FROM media WHERE deleted_at < ?").all(cutoff) as { id: string }[]
-    ).map((r) => r.id);
+    const old = this.db.media
+      .find({ deletedAt: under(cutoff) })
+      .all()
+      .map((r) => r.id);
     // A page that came back from the trash, or an earlier version of one, can show it again.
     const used = new Set(old.filter((id) => this.itemsShowing(id).length));
     for (const id of used) this.takeOutOfTrash(trashJob, id);
@@ -90,9 +90,7 @@ export abstract class ImageChanges extends Documents {
     // Where a photo was taken never reaches the site: it's removed before the file is stored.
     const bytes = stripLocation(input.bytes, mime);
     const hash = createHash("sha256").update(bytes).digest("hex");
-    const existing = this.db.prepare("SELECT id FROM media WHERE hash = ?").get(hash) as
-      | { id: string }
-      | undefined;
+    const existing = this.db.media.find({ hash }).first();
     if (existing) {
       // Adding a picture that's in the trash is a way of asking for it back.
       if (this.mediaById(existing.id).deletedAt) this.takeOutOfTrash(p, existing.id);
@@ -105,23 +103,19 @@ export abstract class ImageChanges extends Documents {
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, name), bytes, { flag: "wx" });
     this.tx(() => {
-      this.db
-        .prepare(
-          `INSERT INTO media (id, filename, mime, size, width, height, alt, hash, created_by, created_at, open)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
-        )
-        .run(
-          id,
-          name,
-          mime,
-          bytes.byteLength,
-          input.width ?? null,
-          input.height ?? null,
-          input.alt ?? "",
-          hash,
-          p.id,
-          this.now(),
-        );
+      this.db.media.add({
+        id,
+        filename: name,
+        mime,
+        size: bytes.byteLength,
+        width: input.width ?? null,
+        height: input.height ?? null,
+        alt: input.alt ?? "",
+        hash,
+        createdBy: p.id,
+        createdAt: this.now(),
+        open: false,
+      });
       this.audit(p, "media.add", id, `Added image ${name}`);
       this.notify("media.added", { id });
     });
@@ -149,11 +143,9 @@ export abstract class ImageChanges extends Documents {
     if (next && (next.id === from.id || next.deletedAt)) throw new ContentFlurryError("CF-MED004");
     const items = this.itemsShowing(id).map((item) => this.row(item));
     const live = items.filter(
-      (row) =>
-        row.published_version_id && namesImage(this.versionData(row.published_version_id), id),
+      (row) => row.publishedVersionId && namesImage(this.versionData(row.publishedVersionId), id),
     );
-    const isScheduled = this.db.prepare("SELECT 1 FROM schedules WHERE document_id = ?");
-    const scheduled = items.filter((row) => isScheduled.get(row.id));
+    const scheduled = items.filter((row) => this.db.schedules.find({ documentId: row.id }).any());
     // Asked before the first one changes, so it never stops halfway for a passkey.
     this.confirmBefore(
       p,
@@ -167,7 +159,7 @@ export abstract class ImageChanges extends Documents {
       : `Removed the image ${from.filename}`;
     for (const row of items) {
       const seen = this.holds(p, "see", row.type, row);
-      const head = this.versionData((row.draft_version_id ?? row.published_version_id) as string);
+      const head = this.versionData((row.draftVersionId ?? row.publishedVersionId) as string);
       const leave = (why: string) =>
         result.left.push({
           id: seen ? row.id : null,
@@ -223,7 +215,7 @@ export abstract class ImageChanges extends Documents {
   /** Save `data` as the draft, sending only what differs, so a limited role is asked only about that. */
   private rewrite(p: Principal, id: string, data: Data, message: string): void {
     const row = this.row(id);
-    const head = (row.draft_version_id ?? row.published_version_id) as string;
+    const head = (row.draftVersionId ?? row.publishedVersionId) as string;
     const now = this.versionData(head);
     const patch: Data = {};
     for (const key of Object.keys(this.typeDef(row.type).fields))
@@ -240,8 +232,8 @@ export abstract class ImageChanges extends Documents {
     to: Media | null,
     message: string,
   ): void {
-    const waiting = Boolean(row.draft_version_id);
-    const live = this.withoutImage(this.versionData(row.published_version_id as string), from, to);
+    const waiting = Boolean(row.draftVersionId);
+    const live = this.withoutImage(this.versionData(row.publishedVersionId as string), from, to);
     const later = waiting ? this.withoutImage(draft, from, to) : null;
     // Found out before anything is saved, such as a kind of page that has to have a picture.
     this.validate(row.type, this.known(row.type, live), "full");
@@ -262,7 +254,7 @@ export abstract class ImageChanges extends Documents {
     const uses = this.itemsShowing(id).length;
     if (uses) throw new ContentFlurryError("CF-MED003", { filename: m.filename, count: uses });
     this.tx(() => {
-      this.db.prepare("UPDATE media SET deleted_at = ? WHERE id = ?").run(this.now(), id);
+      this.db.media.find({ id }).set({ deletedAt: this.now() });
       this.audit(p, "media.trash", id, `Moved the image ${m.filename} to the trash`);
     });
     this.liveMedia = null;
@@ -271,11 +263,9 @@ export abstract class ImageChanges extends Documents {
   /** Images in the trash that `p` could have put there, last deleted first. */
   trashedMedia(p: Principal): Media[] {
     if (!this.holds(p, "write", "images")) return [];
-    const rows = this.db
-      .prepare(
-        "SELECT id FROM media WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC, id DESC",
-      )
-      .all() as { id: string }[];
+    const rows = this.db.ask<{ id: string }>(
+      "SELECT id FROM media WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC, id DESC",
+    );
     return rows.filter((r) => this.mayDeleteMedia(p, r.id)).map((r) => this.mediaById(r.id));
   }
 
@@ -286,7 +276,7 @@ export abstract class ImageChanges extends Documents {
 
   private takeOutOfTrash(p: Principal, id: string): void {
     this.tx(() => {
-      this.db.prepare("UPDATE media SET deleted_at = NULL WHERE id = ?").run(id);
+      this.db.media.find({ id }).set({ deletedAt: null });
       this.audit(p, "media.untrash", id, "Took an image out of the trash");
     });
     this.liveMedia = null;
@@ -307,9 +297,9 @@ export abstract class ImageChanges extends Documents {
   private purgeImages(p: Principal, images: readonly Media[]): void {
     this.tx(() => {
       for (const m of images) {
-        this.db.prepare("DELETE FROM media WHERE id = ?").run(m.id);
+        this.db.media.find({ id: m.id }).remove();
         // So a second import from the old site fetches it again instead of looking for this one.
-        this.db.prepare("DELETE FROM imports WHERE local_id = ?").run(m.id);
+        this.db.imports.find({ localId: m.id }).remove();
         this.audit(p, "media.purge", m.id, "Deleted an image from the trash forever");
       }
     });
@@ -333,9 +323,7 @@ export abstract class ImageChanges extends Documents {
   /** Images whose resized copies haven't been tried yet, oldest first. */
   mediaWithoutSizes(p: Principal, limit = 50): Media[] {
     this.require(p, "write", "images", "make resized copies of images");
-    const rows = this.db
-      .prepare("SELECT id FROM media WHERE variants IS NULL ORDER BY created_at LIMIT ?")
-      .all(limit) as { id: string }[];
+    const rows = this.db.media.find({ variants: empty }).oldest("createdAt").limit(limit).all();
     return rows.map((r) => this.mediaById(r.id));
   }
 
@@ -357,22 +345,21 @@ export abstract class ImageChanges extends Documents {
       writeFileSync(join(this.mediaDir, m.id, sizedName(size.width)), size.bytes);
       widths.push(size.width);
     }
-    this.db
-      .prepare(
-        "UPDATE media SET variants = ?, width = COALESCE(width, ?), height = COALESCE(height, ?) WHERE id = ?",
-      )
-      .run(JSON.stringify(widths), input.width || null, input.height || null, id);
+    this.db.media.find({ id }).set({
+      variants: widths,
+      width: m.width ?? (input.width || null),
+      height: m.height ?? (input.height || null),
+    });
     return this.mediaById(id);
   }
 
   /** Images a person uploaded that no remaining document mentions, in any version. */
   protected unusedImagesOf(id: string): string[] {
-    const rows = this.db
-      .prepare(
-        `SELECT m.id FROM media m WHERE m.created_by = ?
+    const rows = this.db.ask<{ id: string }>(
+      `SELECT m.id FROM media m WHERE m.created_by = ?
          AND NOT EXISTS (SELECT 1 FROM versions v WHERE instr(v.data, m.id) > 0)`,
-      )
-      .all(id) as { id: string }[];
+      id,
+    );
     return rows.map((r) => r.id);
   }
 

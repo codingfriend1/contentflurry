@@ -3,26 +3,9 @@ import { textOf } from "../../content/search.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { sizedName } from "../../media/sizes.ts";
 import { namesImage } from "../../media/swap.ts";
+import { filled } from "../../query/compare.ts";
 import { People } from "./people.ts";
 import type { Media } from "./types.ts";
-
-interface MediaRow {
-  id: string;
-  filename: string;
-  mime: string;
-  size: number;
-  width: number | null;
-  height: number | null;
-  alt: string;
-  caption: string;
-  created_at: string;
-  variants: string | null;
-  focus_x: number;
-  focus_y: number;
-  folder: string;
-  open: number;
-  deleted_at: string | null;
-}
 
 const anyId = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/g;
 
@@ -90,16 +73,16 @@ export abstract class Images extends People {
     }
     const sql = where.length ? ` WHERE ${where.join(" AND ")}` : "";
     const limit = Math.min(Math.max(options.limit ?? 60, 1), 1000);
-    const total = (
-      this.db.prepare(`SELECT count(*) AS n FROM media${sql}`).get(...args) as { n: number }
-    ).n;
+    const total =
+      this.db.ask<{ n: number }>(`SELECT count(*) AS n FROM media${sql}`, ...args)[0]?.n ?? 0;
     // Ids are made in order of time, so the next ones are those before the last one seen.
     const older = options.after ? " AND id < ?" : "";
-    const ids = this.db
-      .prepare(
-        `SELECT id FROM media${sql}${older} ORDER BY ${older ? "" : "created_at DESC, "}id DESC LIMIT ?`,
-      )
-      .all(...args, ...(options.after ? [options.after] : []), limit) as { id: string }[];
+    const ids = this.db.ask<{ id: string }>(
+      `SELECT id FROM media${sql}${older} ORDER BY ${older ? "" : "created_at DESC, "}id DESC LIMIT ?`,
+      ...args,
+      ...(options.after ? [options.after] : []),
+      limit,
+    );
     return { items: ids.map((r) => this.mediaFor(p, this.mediaById(r.id))), total };
   }
 
@@ -107,14 +90,12 @@ export abstract class Images extends People {
   mediaFolders(p: Principal): { name: string; count: number }[] {
     this.require(p, "see", "images", "see images");
     if (this.seesLiveImagesOnly(p)) return [];
-    const rows = this.db
-      .prepare(
-        "SELECT folder AS name, count(*) AS count FROM media WHERE deleted_at IS NULL GROUP BY folder",
-      )
-      .all() as {
+    const rows = this.db.ask<{
       name: string;
       count: number;
-    }[];
+    }>(
+      "SELECT folder AS name, count(*) AS count FROM media WHERE deleted_at IS NULL GROUP BY folder",
+    );
     return rows.sort((a, b) =>
       a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }),
     );
@@ -128,10 +109,9 @@ export abstract class Images extends People {
     this.require(p, "write", "images", "put images in folders");
     const moving = ids.map((id) => this.media(p, id)).filter((m) => !m.deletedAt);
     const folder = this.folderName(to);
-    const set = this.db.prepare("UPDATE media SET folder = ? WHERE id = ?");
     this.tx(() => {
       const moved = moving.filter((m) => m.folder !== folder);
-      for (const m of moved) set.run(folder, m.id);
+      for (const m of moved) this.db.media.find({ id: m.id }).set({ folder });
       const what = moved.length === 1 ? moved[0]?.filename : `${moved.length} images`;
       if (moved.length)
         this.audit(
@@ -150,9 +130,7 @@ export abstract class Images extends People {
     const folder = this.folderName(to, from);
     if (!from || !folder) throw new ContentFlurryError("CF-MED009");
     this.tx(() => {
-      const { changes } = this.db
-        .prepare("UPDATE media SET folder = ? WHERE folder = ?")
-        .run(folder, from);
+      const changes = this.db.media.find({ folder: from }).set({ folder });
       if (changes) this.audit(p, "media.folder", folder, `Renamed the folder ${from} to ${folder}`);
     });
     return folder;
@@ -161,9 +139,11 @@ export abstract class Images extends People {
   /** Tidied, and written like the folder that's there already, so "food" and "Food" are one. */
   private folderName(name: string, except?: string): string {
     const tidy = name.replace(/\s+/g, " ").trim().slice(0, 60).trim();
-    const same = (
-      this.db.prepare("SELECT DISTINCT folder FROM media").all() as { folder: string }[]
-    ).find((r) => r.folder !== except && r.folder.toLocaleLowerCase() === tidy.toLocaleLowerCase());
+    const same = this.db
+      .ask<{ folder: string }>("SELECT DISTINCT folder FROM media")
+      .find(
+        (r) => r.folder !== except && r.folder.toLocaleLowerCase() === tidy.toLocaleLowerCase(),
+      );
     return same?.folder ?? tidy;
   }
 
@@ -195,10 +175,7 @@ export abstract class Images extends People {
     if (p.kind === "agent")
       for (const item of this.itemsShowing(id)) {
         const row = this.row(item);
-        if (
-          !row.published_version_id ||
-          !namesImage(this.versionData(row.published_version_id), id)
-        )
+        if (!row.publishedVersionId || !namesImage(this.versionData(row.publishedVersionId), id))
           continue;
         if (!this.holds(p, "publish", row.type, row))
           throw new ContentFlurryError("CF-MED006", { filename: m.filename });
@@ -213,9 +190,7 @@ export abstract class Images extends People {
     const focus = changes.focus ? { x: step(changes.focus.x), y: step(changes.focus.y) } : m.focus;
     const moved = focus.x !== m.focus.x || focus.y !== m.focus.y;
     this.tx(() => {
-      this.db
-        .prepare("UPDATE media SET alt = ?, caption = ?, focus_x = ?, focus_y = ? WHERE id = ?")
-        .run(alt, caption, focus.x, focus.y, id);
+      this.db.media.find({ id }).set({ alt, caption, focusX: focus.x, focusY: focus.y });
       if (moved)
         this.audit(p, "media.focus", id, `Changed which part of ${m.filename} stays in view`);
       if (!moved || alt !== m.alt || caption !== m.caption)
@@ -223,7 +198,7 @@ export abstract class Images extends People {
       if (changes.open !== undefined && changes.open !== m.open) {
         // Opening an image to everyone is publishing it.
         this.require(p, "publish", "images", "choose who can open an image");
-        this.db.prepare("UPDATE media SET open = ? WHERE id = ?").run(Number(changes.open), id);
+        this.db.media.find({ id }).set({ open: changes.open });
         this.audit(
           p,
           "media.open",
@@ -252,7 +227,7 @@ export abstract class Images extends People {
     return this.itemsShowing(m.id).map((item) => {
       const row = this.row(item);
       const opens = this.holds(p, "see", row.type, row);
-      const data = this.versionData((row.draft_version_id ?? row.published_version_id) as string);
+      const data = this.versionData((row.draftVersionId ?? row.publishedVersionId) as string);
       return {
         id: row.id,
         type: row.type,
@@ -260,7 +235,7 @@ export abstract class Images extends People {
           ? textOf(data[this.titleOf(row.type)] ?? data.title ?? data.name) || "(untitled)"
           : `A ${row.type} you can't open`,
         live: Boolean(
-          row.published_version_id && namesImage(this.versionData(row.published_version_id), m.id),
+          row.publishedVersionId && namesImage(this.versionData(row.publishedVersionId), m.id),
         ),
         opens,
       };
@@ -272,13 +247,9 @@ export abstract class Images extends People {
    * leads to it, or someone chose to open it. Anything else is only for people who can see images.
    */
   mediaIsPublic(id: string): boolean {
-    const row = this.db.prepare("SELECT open, deleted_at FROM media WHERE id = ?").get(id) as
-      | { open: number; deleted_at: string | null }
-      | undefined;
+    const row = this.db.media.find({ id }).first();
     // In the trash, its address stops working, unless a page that came back shows it.
-    return Boolean(
-      row && ((row.open !== 0 && !row.deleted_at) || this.liveMediaIds().everyone.has(id)),
-    );
+    return Boolean(row && ((row.open && !row.deletedAt) || this.liveMediaIds().everyone.has(id)));
   }
 
   /** Whether a signed-in member may open an image because a page for members uses it. */
@@ -311,27 +282,23 @@ export abstract class Images extends People {
       .iterate(audience) as Iterable<{ type: string; data: string }>;
     for (const row of rows) if (!this.collectedTypes.has(row.type)) add(row.data);
     if (which === "live") {
-      const trashed = this.db.prepare(
-        "SELECT 1 FROM media WHERE id = ? AND deleted_at IS NOT NULL",
-      );
-      for (const { to_path } of this.db
-        .prepare("SELECT to_path FROM redirects WHERE to_path LIKE '/media/%'")
-        .all() as { to_path: string }[])
-        if (!trashed.get(to_path.split("/")[2] ?? "")) add(to_path);
+      for (const { toPath } of this.db.ask<{ toPath: string }>(
+        "SELECT to_path FROM redirects WHERE to_path LIKE '/media/%'",
+      ))
+        if (!this.db.media.find({ id: toPath.split("/")[2] ?? "", deletedAt: filled }).any())
+          add(toPath);
     }
     return ids;
   }
 
   /** Whether `p` may delete an image: their own, or anyone's if their role says so. Never an agent. */
   mayDeleteMedia(p: Principal, id: string): boolean {
-    const row = this.db.prepare("SELECT created_by FROM media WHERE id = ?").get(id) as
-      | { created_by: string }
-      | undefined;
+    const row = this.db.media.find({ id }).first();
     return Boolean(
       row &&
         p.kind === "user" &&
         this.holds(p, "write", "images") &&
-        (row.created_by === p.id || this.holds(p, "delete", "images")),
+        (row.createdBy === p.id || this.holds(p, "delete", "images")),
     );
   }
 
@@ -351,23 +318,18 @@ export abstract class Images extends People {
 
   /** Items whose draft or live version names an image, whoever may open them. */
   protected itemsShowing(id: string): string[] {
-    const rows = this.db
-      .prepare(
-        `SELECT DISTINCT d.id FROM documents d JOIN versions v ON v.id IN (d.draft_version_id, d.published_version_id)
+    const rows = this.db.ask<{ id: string }>(
+      `SELECT DISTINCT d.id FROM documents d JOIN versions v ON v.id IN (d.draft_version_id, d.published_version_id)
          WHERE d.deleted_at IS NULL AND instr(v.data, ?) > 0`,
-      )
-      .all(id) as { id: string }[];
+      id,
+    );
     return rows.map((r) => r.id);
   }
 
   protected mediaById(id: string): Media {
-    const row = this.db
-      .prepare(
-        "SELECT id, filename, mime, size, width, height, alt, caption, created_at, variants, focus_x, focus_y, folder, open, deleted_at FROM media WHERE id = ?",
-      )
-      .get(id) as MediaRow | undefined;
+    const row = this.db.media.find({ id }).first();
     if (!row) throw new ContentFlurryError("CF-DOC001", { what: "image", id });
-    const widths = row.variants ? (JSON.parse(row.variants) as number[]) : [];
+    const widths = row.variants ?? [];
     return {
       id: row.id,
       filename: row.filename,
@@ -386,11 +348,11 @@ export abstract class Images extends People {
               `/media/${row.id}/${row.filename} ${row.width}w`,
             ].join(", ")
           : "",
-      focus: { x: row.focus_x, y: row.focus_y },
+      focus: { x: row.focusX, y: row.focusY },
       folder: row.folder,
-      open: row.open !== 0,
-      createdAt: row.created_at,
-      deletedAt: row.deleted_at,
+      open: row.open,
+      createdAt: row.createdAt,
+      deletedAt: row.deletedAt,
     };
   }
 }

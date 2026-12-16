@@ -26,11 +26,11 @@ export const hashToken = (token: string) =>
 
 /** What an item `p` makes looks like. One an agent makes for someone is theirs. */
 export const originOf = (p: Principal): Origin => ({
-  created_by: p.for?.id ?? p.id,
-  agent_id: p.kind === "agent" ? p.id : null,
+  createdBy: p.for?.id ?? p.id,
+  agentId: p.kind === "agent" ? p.id : null,
 });
 export const owns = (p: Principal, item: Origin): boolean =>
-  item.created_by === p.id || item.agent_id === p.id;
+  item.createdBy === p.id || item.agentId === p.id;
 
 /** The date a post shows and is sorted by. Filled in when it goes live, unless someone chose one. */
 export const dateField = "publishedAt";

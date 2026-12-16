@@ -1,5 +1,19 @@
 import type { Sentence } from "../access/role.ts";
-import { choice, json, number, type Table, table, text, time, yesNo } from "../query/table.ts";
+import type { OwnRule } from "../content/own-rules.ts";
+import {
+  choice,
+  json,
+  number,
+  type Row,
+  type Table,
+  table,
+  text,
+  time,
+  yesNo,
+} from "../query/table.ts";
+import type { ThemeBase } from "./broker/types.ts";
+import type { MemberMail } from "./members.ts";
+import type { NpmPlugin, NpmTheme } from "./updates.ts";
 
 /*
  * Every table of the site's database (see ../query/README.md). Each says what it keeps about people,
@@ -206,9 +220,9 @@ const documents = table({
     id: text().key(),
     type: text(),
     locale: text(),
-    status: text(),
+    status: choice("draft", "published", "published_with_changes", "archived"),
     slug: text().optional(),
-    audience: text().default("everyone"),
+    audience: choice("everyone", "members").default("everyone"),
     publishedVersionId: text().optional(),
     draftVersionId: text().optional(),
     createdBy: text().about("authorship"),
@@ -274,7 +288,6 @@ const redirects = table({
     locale: text().key(),
     toPath: text(),
     status: number().default(301),
-    source: choice("auto", "manual").default("auto"),
   },
 });
 
@@ -325,7 +338,7 @@ const ownRules = table({
   restore: "replace",
   columns: {
     id: text().key(),
-    rule: json<unknown>(),
+    rule: json<OwnRule>(),
     isOn: yesNo(),
     /** Who suggested it: "agent", or "plugin:<name>:<rule>" (D-115). */
     origin: text().optional(),
@@ -373,7 +386,7 @@ const version = {
   createdBy: text().about("authorship"),
   createdAt: time(),
   /** What it was made from, as it was then, so a newer one can be told apart from changes made here. */
-  base: json<Record<string, string>>().optional(),
+  base: json<ThemeBase>().optional(),
   /** The version an update took the place of. */
   replaces: text().optional(),
   /** Its npm package. */
@@ -403,8 +416,8 @@ const npmPlugins = table({
   columns: {
     package: text().key(),
     version: text(),
-    files: text(),
-    about: text(),
+    files: json<NpmPlugin["files"]>(),
+    about: json<NpmPlugin["about"]>(),
     lookedAt: time(),
   },
 });
@@ -419,9 +432,9 @@ const npmThemes = table({
   columns: {
     package: text().key(),
     version: text().key(),
-    files: text(),
-    fonts: text(),
-    about: text(),
+    files: json<NpmTheme["files"]>(),
+    fonts: json<NpmTheme["fonts"]>(),
+    about: json<NpmTheme["about"]>(),
     lookedAt: time(),
     /** Someone chose to run this version. */
     approved: yesNo().default(false),
@@ -436,7 +449,7 @@ const plugins = table({
   columns: {
     name: text().key(),
     status: choice("pending", "active", "disabled"),
-    approved: json<string[]>().default([]),
+    approved: json<readonly string[]>().default([]),
     failures: number().default(0),
     lastError: text().optional(),
     updatedAt: time(),
@@ -543,7 +556,12 @@ const pluginCalls = table({
 const memberSettings = table({
   about: "nothing",
   restore: "members",
-  columns: { id: number().key(), joinBy: text(), helpAddress: text(), waitDays: number() },
+  columns: {
+    id: number().key(),
+    joinBy: choice("anyone", "added"),
+    helpAddress: text(),
+    waitDays: number(),
+  },
 });
 
 const members = table({
@@ -618,7 +636,7 @@ const memberMail = table({
     id: text().key(),
     email: text().about("memberMail"),
     kind: text(),
-    data: json<Record<string, string>>().about("memberMail"),
+    data: json<MemberMail["data"]>().about("memberMail"),
     at: time(),
     attempts: number(),
     nextAt: time(),
@@ -628,7 +646,7 @@ const memberMail = table({
 const commentSettings = table({
   about: "nothing",
   restore: "members",
-  columns: { id: number().key(), types: json<string[]>(), approve: text() },
+  columns: { id: number().key(), types: json<string[]>(), approve: choice("first", "every") },
 });
 
 /**
@@ -647,10 +665,10 @@ const comments = table({
     principalId: text().optional(),
     staff: yesNo(),
     /** What they were to the page. */
-    staffRole: text().optional().about("nothing"),
+    staffRole: choice("author", "editor", "team").optional().about("nothing"),
     name: text(),
     body: text(),
-    status: text().about("nothing"),
+    status: choice("waiting", "shown", "removed").about("nothing"),
     at: time(),
     removedAt: time().optional().about("nothing"),
   },
@@ -855,3 +873,6 @@ export const tables = {
   offsiteFiles,
   updateCheck,
 } satisfies Record<string, Table>;
+
+/** A row of a table: `RowOf<"members">`. */
+export type RowOf<T extends keyof typeof tables> = Row<(typeof tables)[T]["columns"]>;
