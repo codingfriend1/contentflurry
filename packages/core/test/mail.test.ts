@@ -214,6 +214,16 @@ describe("messages for the owner", () => {
     expect(subjects()).toEqual(["news: Two", "news: Three"]);
   });
 
+  it("starts fresh when the account is saved again", () => {
+    on();
+    broker.mailFromPlugin(plugin, "One", "");
+    const sent = broker.takeOwnerMail().map((m) => m.id);
+    broker.recordOwnerMail(sent, "The mail server didn't answer");
+    on();
+    expect(broker.mailSettings(owner)?.problem).toBeNull();
+    expect(subjects()).toEqual(["news: One"]);
+  });
+
   it("tries again with longer gaps, then gives up after a few days", () => {
     on();
     broker.mailFromPlugin(plugin, "One", "");

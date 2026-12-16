@@ -3,6 +3,7 @@ import { join } from "node:path";
 import type { Principal } from "../../access/principal.ts";
 import { olderVersion } from "../../content/design.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
+import { filled } from "../../query/compare.ts";
 import {
   type BackupInfo,
   type BackupReason,
@@ -72,24 +73,22 @@ export abstract class Backups extends Extensions {
         ]),
       ]),
     );
-    const seen = this.db.prepare("SELECT shape FROM fitted_types WHERE id = 1").get() as
-      | { shape: string }
-      | undefined;
+    const seen = this.db.fittedTypes.find({ id: 1 }).first();
     if (seen?.shape === shape) return 0;
     const changes = Object.entries(own).flatMap(([t, def]) => outdated(this.db, t, def));
     if (changes.length && this.backupDir) this.backup(fitJob, "before-change");
     const items = new Set(changes.map((c) => c.documentId)).size;
     this.tx(() => {
       for (const { id, documentId, data } of changes) {
-        this.db.prepare("UPDATE versions SET data = ? WHERE id = ?").run(JSON.stringify(data), id);
-        this.db.prepare("DELETE FROM refs WHERE from_version_id = ?").run(id);
+        this.db.versions.find({ id }).set({ data });
+        this.db.refs.find({ fromVersionId: id }).remove();
         this.insertRefs(documentId, id, data);
       }
       for (const [t, def] of Object.entries(own)) {
         const names = new Map(renames(def));
         if (names.size) renameInRules(this.db, t, names);
       }
-      this.db.prepare("INSERT OR REPLACE INTO fitted_types (id, shape) VALUES (1, ?)").run(shape);
+      this.db.fittedTypes.put({ id: 1, shape });
       if (items)
         this.audit(
           fitJob,
@@ -174,9 +173,7 @@ export abstract class Backups extends Extensions {
       for (const f of [unpacked, `${unpacked}-wal`, `${unpacked}-shm`]) rmSync(f, { force: true });
     }
     // What was in the trash back then gets its full time again, instead of going within the hour.
-    this.db
-      .prepare("UPDATE documents SET deleted_at = ? WHERE deleted_at IS NOT NULL")
-      .run(this.now());
+    this.db.documents.find({ deletedAt: filled }).set({ deletedAt: this.now() });
     this.prefixes = null;
     this.repeatErasures();
     this.setPluginTypes(Object.fromEntries(this.pluginDefs));
@@ -204,19 +201,10 @@ export abstract class Backups extends Extensions {
   /** Whether the site looks for new versions, and what it found last. */
   updateCheck(p: Principal): UpdateCheck {
     this.runsSite(p, "see updates");
-    const row = this.db
-      .prepare("SELECT wanted, checked_at, latest, problem FROM update_check WHERE id = 1")
-      .get() as
-      | {
-          wanted: number | null;
-          checked_at: string | null;
-          latest: string | null;
-          problem: string | null;
-        }
-      | undefined;
+    const row = this.db.updateCheck.find({ id: 1 }).first();
     return {
-      wanted: row?.wanted == null ? null : row.wanted === 1,
-      checkedAt: row?.checked_at ?? null,
+      wanted: row?.wanted ?? null,
+      checkedAt: row?.checkedAt ?? null,
       latest: row?.latest ? (JSON.parse(row.latest) as NewRelease) : null,
       problem: row?.problem ?? null,
     };
@@ -225,11 +213,7 @@ export abstract class Backups extends Extensions {
   setUpdateCheck(p: Principal, wanted: boolean): void {
     this.runsSite(p, "choose whether to check for new versions");
     this.tx(() => {
-      this.db
-        .prepare(
-          "INSERT INTO update_check (id, wanted) VALUES (1, ?) ON CONFLICT (id) DO UPDATE SET wanted = excluded.wanted",
-        )
-        .run(wanted ? 1 : 0);
+      this.db.updateCheck.put({ id: 1, wanted });
       this.audit(
         p,
         "updates.check",
@@ -263,21 +247,19 @@ export abstract class Backups extends Extensions {
 
   /** When the site last looked (0 for never), or null if nobody asked it to. For the site itself. */
   updateCheckDue(): number | null {
-    const row = this.db.prepare("SELECT wanted, checked_at FROM update_check WHERE id = 1").get() as
-      | { wanted: number | null; checked_at: string | null }
-      | undefined;
-    if (row?.wanted !== 1) return null;
-    return row.checked_at ? Date.parse(row.checked_at) : 0;
+    const row = this.db.updateCheck.find({ id: 1 }).first();
+    if (!row?.wanted) return null;
+    return row.checkedAt ? Date.parse(row.checkedAt) : 0;
   }
 
   /** Remember what a look found. After one that didn't work, what was found before stays. */
   keepUpdateCheck(found: NewRelease | { problem: string }): void {
-    const save = (set: string, ...values: (string | null)[]) => {
-      this.db.exec("INSERT OR IGNORE INTO update_check (id) VALUES (1)");
-      this.db.prepare(`UPDATE update_check SET ${set} WHERE id = 1`).run(...values);
-    };
-    if ("problem" in found) save("problem = ?", found.problem);
-    else save("latest = ?, checked_at = ?, problem = NULL", JSON.stringify(found), this.now());
+    this.db.updateCheck.put({
+      id: 1,
+      ...("problem" in found
+        ? found
+        : { latest: JSON.stringify(found), checkedAt: this.now(), problem: null }),
+    });
   }
 
   /** Where a backup fetched from storage goes, for someone who may restore it. */

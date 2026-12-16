@@ -2,9 +2,11 @@ import { createHash, randomBytes } from "node:crypto";
 import { isOwner, type Principal } from "../../access/principal.ts";
 import { isFixed } from "../../access/starting-roles.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
+import { empty, over, under } from "../../query/compare.ts";
 import { type ApiKey, keyIdPrefix, keyPrefix, maxKeyDays, type NewApiKey } from "../api-keys.ts";
 import { commentNameLength, plainName } from "../comments.ts";
 import { endKeys } from "../erase.ts";
+import type { RowOf } from "../tables.ts";
 import { fixedFirst, hashToken, uuidv7 } from "./helpers.ts";
 import { Notices } from "./notices.ts";
 import type { NewPasskey, PasskeyInfo } from "./types.ts";
@@ -22,11 +24,10 @@ export abstract class Accounts extends Notices {
   /** The name someone shows on the site, or "" while they haven't chosen one. Their account's own name is never shown. */
   publicName(principalId: string): string {
     return (
-      (
-        this.db.prepare("SELECT public_name AS n FROM principals WHERE id = ?").get(principalId) as
-          | { n: string | null }
-          | undefined
-      )?.n ?? ""
+      this.db.ask<{ n: string | null }>(
+        "SELECT public_name AS n FROM principals WHERE id = ?",
+        principalId,
+      )[0]?.n ?? ""
     );
   }
 
@@ -45,7 +46,7 @@ export abstract class Accounts extends Notices {
       });
     if (name === this.publicName(p.id)) return;
     this.tx(() => {
-      this.db.prepare("UPDATE principals SET public_name = ? WHERE id = ?").run(name || null, p.id);
+      this.db.principals.find({ id: p.id }).set({ publicName: name || null });
       this.audit(
         p,
         "person.publicName",
@@ -59,60 +60,52 @@ export abstract class Accounts extends Notices {
   /** Who a key acts as, or null if it's unknown, ended, or its maker can't get in any more. */
   keyPrincipal(token: string): Principal | null {
     if (!token.startsWith(keyPrefix)) return null;
-    const row = this.db
-      .prepare(
-        `SELECT k.principal_id, k.last_used_at FROM api_keys k
+    const row = this.db.ask<{ principalId: string; lastUsedAt: string | null }>(
+      `SELECT k.principal_id, k.last_used_at FROM api_keys k
          JOIN principals p ON p.id = k.principal_id JOIN principals m ON m.id = k.made_by
          WHERE k.id = ?1 AND k.expires_at > ?2 AND p.removed_at IS NULL AND p.paused_at IS NULL
            AND m.removed_at IS NULL AND m.paused_at IS NULL AND (m.ends_at IS NULL OR m.ends_at > ?2)`,
-      )
-      .get(hashKey(token), this.now()) as
-      | { principal_id: string; last_used_at: string | null }
-      | undefined;
+      hashKey(token),
+      this.now(),
+    )[0];
     if (!row) return null;
     // Like sessions, noted every few minutes at most, so reading doesn't write on every request.
-    if (!row.last_used_at || Date.parse(this.now()) - Date.parse(row.last_used_at) > 5 * 60_000)
-      this.db
-        .prepare("UPDATE api_keys SET last_used_at = ? WHERE principal_id = ?")
-        .run(this.now(), row.principal_id);
-    return this.principal({ id: row.principal_id, kind: "agent", name: "" });
+    if (!row.lastUsedAt || Date.parse(this.now()) - Date.parse(row.lastUsedAt) > 5 * 60_000)
+      this.db.apiKeys.find({ principalId: row.principalId }).set({ lastUsedAt: this.now() });
+    return this.principal({ id: row.principalId, kind: "agent", name: "" });
   }
 
   /** Every key, newest first. Only its hash is kept, so a key can't be shown again. */
   apiKeys(p: Principal): ApiKey[] {
     this.require(p, "manage", "people", "see the keys of outside tools");
-    const rows = this.db
-      .prepare(
-        `SELECT k.principal_id, k.hint, k.made_by, k.created_at, k.expires_at, k.last_used_at, k.publishes, p.name, m.name AS maker, m.removed_at
-         FROM api_keys k JOIN principals p ON p.id = k.principal_id JOIN principals m ON m.id = k.made_by
-         ORDER BY k.created_at DESC, k.rowid DESC`,
-      )
-      .all() as {
-      principal_id: string;
+    const rows = this.db.ask<{
+      principalId: string;
       hint: string;
-      made_by: string;
-      created_at: string;
-      expires_at: string;
-      last_used_at: string | null;
+      madeBy: string;
+      createdAt: string;
+      expiresAt: string;
+      lastUsedAt: string | null;
       name: string;
       publishes: number;
       maker: string;
-      removed_at: string | null;
-    }[];
+      removedAt: string | null;
+    }>(`SELECT k.principal_id, k.hint, k.made_by, k.created_at, k.expires_at, k.last_used_at, k.publishes, p.name, m.name AS maker, m.removed_at
+         FROM api_keys k JOIN principals p ON p.id = k.principal_id JOIN principals m ON m.id = k.made_by
+         ORDER BY k.created_at DESC, k.rowid DESC`);
     return rows.map((r) => ({
-      id: r.principal_id,
+      id: r.principalId,
       name: r.name,
-      roles: this.rolesHeldBy(r.principal_id),
+      roles: this.rolesHeldBy(r.principalId),
       publish: r.publishes === 1,
-      madeBy: { id: r.made_by, name: r.maker },
-      createdAt: r.created_at,
-      expiresAt: r.expires_at,
-      lastUsedAt: r.last_used_at,
+      madeBy: { id: r.madeBy, name: r.maker },
+      createdAt: r.createdAt,
+      expiresAt: r.expiresAt,
+      lastUsedAt: r.lastUsedAt,
       hint: r.hint,
       stopped:
-        r.expires_at <= this.now()
+        r.expiresAt <= this.now()
           ? "ended"
-          : r.removed_at || this.stoppedPerson(r.made_by)
+          : r.removedAt || this.stoppedPerson(r.madeBy)
             ? "maker"
             : null,
     }));
@@ -134,23 +127,17 @@ export abstract class Accounts extends Notices {
     const id = `${keyIdPrefix}${uuidv7()}`;
     const token = `${keyPrefix}${randomBytes(32).toString("base64url")}`;
     this.tx(() => {
-      this.db
-        .prepare("INSERT INTO principals (id, kind, name, created_at) VALUES (?, 'agent', ?, ?)")
-        .run(id, name, this.now());
+      this.db.principals.add({ id, kind: "agent", name, createdAt: this.now() });
       this.holdRoles(id, this.agentRoles(input.roles, name));
-      this.db
-        .prepare(
-          "INSERT INTO api_keys (id, principal_id, hint, made_by, created_at, expires_at, publishes) VALUES (?, ?, ?, ?, ?, ?, ?)",
-        )
-        .run(
-          hashKey(token),
-          id,
-          token.slice(-4),
-          p.id,
-          this.now(),
-          new Date(Date.parse(this.now()) + input.days * 86_400_000).toISOString(),
-          Number(Boolean(input.publish)),
-        );
+      this.db.apiKeys.add({
+        id: hashKey(token),
+        principalId: id,
+        hint: token.slice(-4),
+        madeBy: p.id,
+        createdAt: this.now(),
+        expiresAt: new Date(Date.parse(this.now()) + input.days * 86_400_000).toISOString(),
+        publishes: Boolean(input.publish),
+      });
       this.audit(
         p,
         "key.create",
@@ -176,14 +163,14 @@ export abstract class Accounts extends Notices {
    * What an invite still gives. A group may have been deleted since, or become a group of managers,
    * which only the owner can invite someone to.
    */
-  private invitedTo(invite: { roles: string; group_ids: string; created_by: string }): {
+  private invitedTo(invite: RowOf<"invites">): {
     roles: string[];
     groups: string[];
   } {
-    const byOwner = this.rolesOf(invite.created_by).includes("owner");
+    const byOwner = this.rolesOf(invite.createdBy).includes("owner");
     return {
-      roles: JSON.parse(invite.roles) as string[],
-      groups: (JSON.parse(invite.group_ids) as string[]).filter(
+      roles: invite.roles,
+      groups: invite.groupIds.filter(
         (g) => this.groupName(g) && (byOwner || !this.rolesHeldBy(g).includes("manager")),
       ),
     };
@@ -218,21 +205,17 @@ export abstract class Accounts extends Notices {
     const token = randomBytes(32).toString("base64url");
     const expires = new Date(Date.parse(this.now()) + 7 * 86_400_000).toISOString();
     this.tx(() => {
-      this.db
-        .prepare(
-          "INSERT INTO invites (id, principal_id, name, roles, group_ids, created_by, created_at, expires_at, access_ends_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        )
-        .run(
-          hashToken(token),
-          input.principalId ?? null,
-          name || "New person",
-          JSON.stringify(input.principalId ? [] : roles),
-          JSON.stringify(input.principalId ? [] : groups),
-          p.id,
-          this.now(),
-          expires,
-          ends,
-        );
+      this.db.invites.add({
+        id: hashToken(token),
+        principalId: input.principalId ?? null,
+        name: name || "New person",
+        roles: input.principalId ? [] : roles,
+        groupIds: input.principalId ? [] : groups,
+        createdBy: p.id,
+        createdAt: this.now(),
+        expiresAt: expires,
+        accessEndsAt: ends,
+      });
       this.audit(
         p,
         input.principalId ? "person.signInLink" : "person.invite",
@@ -277,8 +260,8 @@ export abstract class Accounts extends Notices {
         description: this.roleAbout(id),
       })),
       groups: given.groups.map((g) => this.groupName(g)),
-      existing: Boolean(row.principal_id),
-      endsAt: row.access_ends_at,
+      existing: Boolean(row.principalId),
+      endsAt: row.accessEndsAt,
     };
   }
 
@@ -292,21 +275,21 @@ export abstract class Accounts extends Notices {
   ): { principal: Principal; session: string } {
     const row = this.inviteRow(token);
     if (!row) throw new ContentFlurryError("CF-AUTH002", {});
-    let id = row.principal_id;
+    let id = row.principalId;
     let session = "";
     this.tx(() => {
-      const used = this.db
-        .prepare("UPDATE invites SET used_at = ? WHERE id = ? AND used_at IS NULL")
-        .run(this.now(), row.id);
-      if (used.changes !== 1) throw new ContentFlurryError("CF-AUTH002", {});
+      const used = this.db.invites.find({ id: row.id, usedAt: empty }).set({ usedAt: this.now() });
+      if (used !== 1) throw new ContentFlurryError("CF-AUTH002", {});
       if (!id) {
         id = `user:${uuidv7()}`;
         const name = (input.name ?? "").trim().slice(0, 100) || row.name;
-        this.db
-          .prepare(
-            "INSERT INTO principals (id, kind, name, created_at, ends_at) VALUES (?, 'user', ?, ?, ?)",
-          )
-          .run(id, name, this.now(), row.access_ends_at);
+        this.db.principals.add({
+          id,
+          kind: "user",
+          name,
+          createdAt: this.now(),
+          endsAt: row.accessEndsAt,
+        });
         const given = this.invitedTo(row);
         this.holdRoles(id, given.roles);
         for (const g of given.groups) this.joinGroup(g, id);
@@ -343,10 +326,7 @@ export abstract class Accounts extends Notices {
     let session = "";
     this.tx(() => {
       session = this.insertSession(principalId, device);
-      if (!confirmed)
-        this.db
-          .prepare("UPDATE sessions SET verified_at = NULL WHERE id = ?")
-          .run(hashToken(session));
+      if (!confirmed) this.db.sessions.find({ id: hashToken(session) }).set({ verifiedAt: null });
       this.recordSecurity({
         action: "signin.link",
         principalId,
@@ -361,30 +341,33 @@ export abstract class Accounts extends Notices {
   /** Who a session cookie belongs to, or null if it's unknown, expired, or the person was removed, paused or their access ended. */
   sessionPrincipal(token: string): Principal | null {
     if (!token) return null;
-    const row = this.db
-      .prepare(
-        `SELECT s.id, s.principal_id, s.last_seen_at, p.kind, p.name FROM sessions s
+    const row = this.db.ask<{
+      id: string;
+      principalId: string;
+      lastSeenAt: string;
+      kind: string;
+      name: string;
+    }>(
+      `SELECT s.id, s.principal_id, s.last_seen_at, p.kind, p.name FROM sessions s
          JOIN principals p ON p.id = s.principal_id
          WHERE s.id = ? AND s.expires_at > ? AND p.removed_at IS NULL AND p.paused_at IS NULL
            AND (p.ends_at IS NULL OR p.ends_at > ?)`,
-      )
-      .get(hashToken(token), this.now(), this.now()) as
-      | { id: string; principal_id: string; last_seen_at: string; kind: string; name: string }
-      | undefined;
+      hashToken(token),
+      this.now(),
+      this.now(),
+    )[0];
     if (row?.kind !== "user") return null;
     // Note activity at most every few minutes, so browsing doesn't write on every request.
-    if (Date.parse(this.now()) - Date.parse(row.last_seen_at) > 5 * 60_000)
-      this.db.prepare("UPDATE sessions SET last_seen_at = ? WHERE id = ?").run(this.now(), row.id);
-    const p = this.principal({ id: row.principal_id, kind: "user", name: row.name });
+    if (Date.parse(this.now()) - Date.parse(row.lastSeenAt) > 5 * 60_000)
+      this.db.sessions.find({ id: row.id }).set({ lastSeenAt: this.now() });
+    const p = this.principal({ id: row.principalId, kind: "user", name: row.name });
     return this.sessionIsFresh(token) ? p : { ...p, confirmed: false };
   }
 
   /** Names a session by whose it is and when it began, which stay the same when its token changes. */
   sessionName(token: string): string {
-    const row = this.db
-      .prepare("SELECT principal_id, created_at FROM sessions WHERE id = ?")
-      .get(hashToken(token)) as { principal_id: string; created_at: string } | undefined;
-    return row ? `${row.principal_id}:${row.created_at}` : "";
+    const row = this.db.sessions.find({ id: hashToken(token) }).first();
+    return row ? `${row.principalId}:${row.createdAt}` : "";
   }
 
   /**
@@ -395,22 +378,20 @@ export abstract class Accounts extends Notices {
   confirmSession(token: string, passkeyId: string, counter: number): string {
     const next = randomBytes(32).toString("base64url");
     this.tx(() => {
-      const row = this.db
-        .prepare(
-          "SELECT s.principal_id FROM sessions s JOIN passkeys k ON k.principal_id = s.principal_id WHERE s.id = ? AND k.id = ?",
-        )
-        .get(hashToken(token), passkeyId) as { principal_id: string } | undefined;
+      const row = this.db.ask<{ principalId: string }>(
+        "SELECT s.principal_id FROM sessions s JOIN passkeys k ON k.principal_id = s.principal_id WHERE s.id = ? AND k.id = ?",
+        hashToken(token),
+        passkeyId,
+      )[0];
       if (!row) throw new ContentFlurryError("CF-AUTH002", {});
-      this.db
-        .prepare("UPDATE passkeys SET counter = ?, last_used_at = ? WHERE id = ?")
-        .run(counter, this.now(), passkeyId);
-      this.db
-        .prepare("UPDATE sessions SET id = ?, verified_at = ? WHERE id = ?")
-        .run(hashToken(next), this.now(), hashToken(token));
+      this.db.passkeys.find({ id: passkeyId }).set({ counter, lastUsedAt: this.now() });
+      this.db.sessions
+        .find({ id: hashToken(token) })
+        .set({ id: hashToken(next), verifiedAt: this.now() });
       this.recordSecurity({
         action: "signin.confirmed",
-        principalId: row.principal_id,
-        target: row.principal_id,
+        principalId: row.principalId,
+        target: row.principalId,
         summary: "Confirmed it's them with a passkey",
       });
     });
@@ -420,21 +401,12 @@ export abstract class Accounts extends Notices {
   /** The passkeys someone can sign in with. People see their own; managers see anyone's. */
   passkeys(p: Principal, principalId = p.id): PasskeyInfo[] {
     if (principalId !== p.id) this.require(p, "manage", "people", "see other people's passkeys");
-    const rows = this.db
-      .prepare(
-        "SELECT id, name, created_at, last_used_at FROM passkeys WHERE principal_id = ? ORDER BY created_at",
-      )
-      .all(principalId) as {
-      id: string;
-      name: string;
-      created_at: string;
-      last_used_at: string | null;
-    }[];
+    const rows = this.db.passkeys.find({ principalId }).oldest("createdAt").all();
     return rows.map((r) => ({
       id: r.id,
       name: r.name,
-      createdAt: r.created_at,
-      lastUsedAt: r.last_used_at,
+      createdAt: r.createdAt,
+      lastUsedAt: r.lastUsedAt,
     }));
   }
 
@@ -447,19 +419,15 @@ export abstract class Accounts extends Notices {
         permission: "a person's account",
       });
     this.tx(() => {
-      this.db
-        .prepare(
-          "INSERT INTO passkeys (id, principal_id, public_key, counter, transports, name, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-        )
-        .run(
-          key.id,
-          p.id,
-          key.publicKey,
-          key.counter,
-          JSON.stringify(key.transports ?? []),
-          key.name.slice(0, 100) || "Passkey",
-          this.now(),
-        );
+      this.db.passkeys.add({
+        id: key.id,
+        principalId: p.id,
+        publicKey: key.publicKey,
+        counter: key.counter,
+        transports: key.transports ?? [],
+        name: key.name.slice(0, 100) || "Passkey",
+        createdAt: this.now(),
+      });
       this.audit(
         p,
         "passkey.add",
@@ -472,20 +440,18 @@ export abstract class Accounts extends Notices {
 
   /** Remove one of your passkeys, or anyone's if you manage people (not the owner's, unless you are the owner). */
   removePasskey(p: Principal, id: string): void {
-    const row = this.db.prepare("SELECT principal_id, name FROM passkeys WHERE id = ?").get(id) as
-      | { principal_id: string; name: string }
-      | undefined;
+    const row = this.db.passkeys.find({ id }).first();
     if (!row) throw new ContentFlurryError("CF-DOC001", { what: "passkey", id });
-    if (row.principal_id !== p.id) {
+    if (row.principalId !== p.id) {
       this.requireConfirmed(p, "manage", "people", "remove other people's passkeys");
-      this.guardOwner(p, this.userRow(row.principal_id), row.principal_id);
+      this.guardOwner(p, this.userRow(row.principalId), row.principalId);
     }
     this.tx(() => {
-      this.db.prepare("DELETE FROM passkeys WHERE id = ?").run(id);
+      this.db.passkeys.find({ id }).remove();
       this.audit(
         p,
         "passkey.remove",
-        row.principal_id,
+        row.principalId,
         `Removed a passkey (${row.name})`,
         "Removed a passkey",
       );
@@ -499,18 +465,20 @@ export abstract class Accounts extends Notices {
   passkeyForSignIn(
     id: string,
   ): { principalId: string; publicKey: string; counter: number; transports: string[] } | null {
-    const row = this.db
-      .prepare(
-        `SELECT k.principal_id, k.public_key, k.counter, k.transports FROM passkeys k
+    const row = this.db.ask<{
+      principalId: string;
+      publicKey: string;
+      counter: number;
+      transports: string;
+    }>(
+      `SELECT k.principal_id, k.public_key, k.counter, k.transports FROM passkeys k
          JOIN principals p ON p.id = k.principal_id WHERE k.id = ? AND p.removed_at IS NULL`,
-      )
-      .get(id) as
-      | { principal_id: string; public_key: string; counter: number; transports: string }
-      | undefined;
+      id,
+    )[0];
     return row
       ? {
-          principalId: row.principal_id,
-          publicKey: row.public_key,
+          principalId: row.principalId,
+          publicKey: row.publicKey,
           counter: row.counter,
           transports: JSON.parse(row.transports) as string[],
         }
@@ -521,18 +489,14 @@ export abstract class Accounts extends Notices {
   signInWithPasskey(id: string, counter: number, device = "", ip?: string): string {
     let session = "";
     this.tx(() => {
-      const row = this.db.prepare("SELECT principal_id FROM passkeys WHERE id = ?").get(id) as
-        | { principal_id: string }
-        | undefined;
+      const row = this.db.passkeys.find({ id }).first();
       if (!row) throw new ContentFlurryError("CF-AUTH002", {});
-      this.db
-        .prepare("UPDATE passkeys SET counter = ?, last_used_at = ? WHERE id = ?")
-        .run(counter, this.now(), id);
-      session = this.insertSession(row.principal_id, device);
+      this.db.passkeys.find({ id }).set({ counter, lastUsedAt: this.now() });
+      session = this.insertSession(row.principalId, device);
       this.recordSecurity({
         action: "signin.passkey",
-        principalId: row.principal_id,
-        target: row.principal_id,
+        principalId: row.principalId,
+        target: row.principalId,
         summary: `Signed in with a passkey${device ? ` (${device})` : ""}`,
         ...(ip ? { ip } : {}),
       });
@@ -550,21 +514,19 @@ export abstract class Accounts extends Notices {
     const cutoff = new Date(
       Date.parse(this.now()) - this.keepActivityDays * 86_400_000,
     ).toISOString();
-    return Number(this.db.prepare("DELETE FROM audit_log WHERE at < ?").run(cutoff).changes);
+    return this.db.auditLog.find({ at: under(cutoff) }).remove();
   }
 
   /** Sign out this one browser. */
   endSession(token: string, ip?: string): void {
     const hash = hashToken(token);
-    const row = this.db.prepare("SELECT principal_id FROM sessions WHERE id = ?").get(hash) as
-      | { principal_id: string }
-      | undefined;
-    this.db.prepare("DELETE FROM sessions WHERE id = ?").run(hash);
+    const row = this.db.sessions.find({ id: hash }).first();
+    this.db.sessions.find({ id: hash }).remove();
     if (row)
       this.recordSecurity({
         action: "signout",
-        principalId: row.principal_id,
-        target: row.principal_id,
+        principalId: row.principalId,
+        target: row.principalId,
         summary: "Signed out",
         ...(ip ? { ip } : {}),
       });
@@ -577,7 +539,7 @@ export abstract class Accounts extends Notices {
       this.guardOwner(p, this.userRow(principalId), principalId);
     }
     this.tx(() => {
-      this.db.prepare("DELETE FROM sessions WHERE principal_id = ?").run(principalId);
+      this.db.sessions.find({ principalId }).remove();
       this.audit(p, "person.signOut", principalId, "Signed out everywhere");
     });
   }
@@ -602,44 +564,33 @@ export abstract class Accounts extends Notices {
     const token = randomBytes(32).toString("base64url");
     const now = this.now();
     const expires = new Date(Date.parse(now) + sessionDays * 86_400_000).toISOString();
-    this.db
-      .prepare(
-        "INSERT INTO sessions (id, principal_id, created_at, last_seen_at, expires_at, device, verified_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-      )
-      .run(hashToken(token), principalId, now, now, expires, device.slice(0, 200), now);
+    this.db.sessions.add({
+      id: hashToken(token),
+      principalId,
+      createdAt: now,
+      lastSeenAt: now,
+      expiresAt: expires,
+      device: device.slice(0, 200),
+      verifiedAt: now,
+    });
     return token;
   }
 
   private inviteRow(token: string) {
     if (!token) return undefined;
-    const row = this.db
-      .prepare(
-        "SELECT id, principal_id, name, roles, group_ids, created_by, access_ends_at FROM invites WHERE id = ? AND used_at IS NULL AND expires_at > ?",
-      )
-      .get(hashToken(token), this.now()) as
-      | {
-          id: string;
-          principal_id: string | null;
-          name: string;
-          roles: string;
-          group_ids: string;
-          created_by: string;
-          access_ends_at: string | null;
-        }
-      | undefined;
+    const row = this.db.invites
+      .find({ id: hashToken(token), usedAt: empty, expiresAt: over(this.now()) })
+      .first();
     // A link gives what its maker could give, so it ends with their access. Otherwise someone who got
     // into a manager's account could leave links behind that still work after it's closed.
-    return row && this.holds(this.knownPerson(row.created_by), "manage", "people")
-      ? row
-      : undefined;
+    return row && this.holds(this.knownPerson(row.createdBy), "manage", "people") ? row : undefined;
   }
 
   protected userRow(id: string): { id: string; name: string; roles: string[] } {
-    const row = this.db
-      .prepare(
-        "SELECT id, name FROM principals WHERE id = ? AND kind = 'user' AND removed_at IS NULL",
-      )
-      .get(id) as { id: string; name: string } | undefined;
+    const row = this.db.principals
+      .find({ id, kind: "user", removedAt: empty })
+      .only("id", "name")
+      .first();
     if (!row) throw new ContentFlurryError("CF-DOC001", { what: "person", id });
     return { ...row, roles: this.rolesOf(id) };
   }
@@ -668,7 +619,7 @@ export abstract class Accounts extends Notices {
       });
     for (const role of roles) this.checkRole(p, role, name);
     for (const g of groups) {
-      if (!this.db.prepare("SELECT 1 FROM groups WHERE id = ?").get(g))
+      if (!this.db.groups.find({ id: g }).any())
         throw new ContentFlurryError("CF-DOC001", { what: "group", id: g });
       for (const role of this.rolesHeldBy(g)) if (role === "manager") this.checkRole(p, role, name);
     }
@@ -698,9 +649,7 @@ export abstract class Accounts extends Notices {
   /** Choose what Claude can do. It's always kept within what the person it works for can do. */
   setAgentRoles(p: Principal, id: string, roles: readonly string[]): void {
     this.requireConfirmed(p, "manage", "people", "change what an AI agent can do");
-    const agent = this.db
-      .prepare("SELECT name FROM principals WHERE id = ? AND kind = 'agent' AND removed_at IS NULL")
-      .get(id) as { name: string } | undefined;
+    const agent = this.db.principals.find({ id, kind: "agent", removedAt: empty }).first();
     if (!agent) throw new ContentFlurryError("CF-DOC001", { what: "agent", id });
     const next = this.agentRoles(roles, agent.name);
     this.tx(() => {
@@ -723,12 +672,11 @@ export abstract class Accounts extends Notices {
     if (paused) this.require(p, "manage", "people", action);
     else this.requireConfirmed(p, "manage", "people", action);
     this.tx(() => {
-      const done = this.db
-        .prepare("UPDATE principals SET paused_at = ? WHERE id = ? AND kind = 'agent'")
-        .run(paused ? this.now() : null, principalId);
-      if (!done.changes)
-        throw new ContentFlurryError("CF-DOC001", { what: "agent", id: principalId });
-      if (paused) this.db.prepare("DELETE FROM schedules WHERE created_by = ?").run(principalId);
+      const done = this.db.principals
+        .find({ id: principalId, kind: "agent" })
+        .set({ pausedAt: paused ? this.now() : null });
+      if (!done) throw new ContentFlurryError("CF-DOC001", { what: "agent", id: principalId });
+      if (paused) this.db.schedules.find({ createdBy: principalId }).remove();
       this.audit(
         p,
         "principal.pause",

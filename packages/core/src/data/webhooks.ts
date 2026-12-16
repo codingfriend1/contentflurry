@@ -187,21 +187,21 @@ export function queueMessage(
     at: string;
   },
 ): void {
-  db.prepare(
-    "INSERT INTO webhook_deliveries (id, webhook_id, event, data, at, status, attempts, next_at) VALUES (?, ?, ?, ?, ?, 'waiting', 0, ?)",
-  ).run(
-    message.id,
-    message.webhookId,
-    message.event,
-    JSON.stringify(message.data),
-    message.at,
-    message.at,
-  );
+  db.webhookDeliveries.add({
+    id: message.id,
+    webhookId: message.webhookId,
+    event: message.event,
+    data: message.data,
+    at: message.at,
+    status: "waiting",
+    attempts: 0,
+    nextAt: message.at,
+  });
 }
 
 /** Stop trying to send what a webhook still has waiting. */
 export function dropWaiting(db: Database, webhookId: string, problem: string): void {
-  db.prepare(
-    "UPDATE webhook_deliveries SET status = 'failed', next_at = NULL, problem = ? WHERE webhook_id = ? AND status = 'waiting'",
-  ).run(problem, webhookId);
+  db.webhookDeliveries
+    .find({ webhookId, status: "waiting" })
+    .set({ status: "failed", nextAt: null, problem });
 }

@@ -2,6 +2,7 @@ import { routeParams, type TypeDef } from "@contentflurry/schema";
 import type { Principal } from "../../access/principal.ts";
 import { htmlBlocksIn } from "../../content/html-blocks.ts";
 import { ContentFlurryError, isContentFlurryError } from "../../errors/content-flurry-error.ts";
+import { atMost, empty, oneOf } from "../../query/compare.ts";
 import { purgeDocuments } from "../erase.ts";
 import { oneLine } from "../mail.ts";
 import { PublishStopped, saidBy } from "../plugin-jobs.ts";
@@ -48,22 +49,18 @@ export abstract class Documents extends Rules {
     const locale = options.locale ?? this.defaultLocale;
     const origin = originOf(p);
     this.tx(() => {
-      this.db
-        .prepare(
-          `INSERT INTO documents (id, type, locale, status, slug, draft_version_id, created_by, agent_id, created_at, updated_at)
-           VALUES (?, ?, ?, 'draft', ?, ?, ?, ?, ?, ?)`,
-        )
-        .run(
-          id,
-          type,
-          locale,
-          slugOf(def, clean),
-          versionId,
-          origin.created_by,
-          origin.agent_id ?? null,
-          now,
-          now,
-        );
+      this.db.documents.add({
+        id,
+        type,
+        locale,
+        status: "draft",
+        slug: slugOf(def, clean),
+        draftVersionId: versionId,
+        createdBy: origin.createdBy,
+        agentId: origin.agentId ?? null,
+        createdAt: now,
+        updatedAt: now,
+      });
       this.insertVersion(versionId, id, clean, p, now, options.message ?? null, null);
       this.audit(p, "content.create", id, `Created ${type} draft`);
       if (this.collectedTypes.has(type)) {
@@ -94,7 +91,7 @@ export abstract class Documents extends Rules {
   ): Doc {
     const row = this.row(id);
     this.require(p, "write", row.type, `edit this ${row.type}`, row);
-    const head = row.draft_version_id ?? row.published_version_id;
+    const head = row.draftVersionId ?? row.publishedVersionId;
     if (head !== options.baseVersionId) {
       throw new ContentFlurryError("CF-DOC003", {
         type: row.type,
@@ -121,17 +118,15 @@ export abstract class Documents extends Rules {
     // Edited back to exactly what's live: drop the draft, so the page shows as published again.
     // (The earlier draft stays in the version history.)
     if (
-      row.published_version_id &&
-      head !== row.published_version_id &&
-      !this.db.prepare("SELECT 1 FROM schedules WHERE document_id = ?").get(id) &&
-      sameData(clean, this.versionData(row.published_version_id), fields)
+      row.publishedVersionId &&
+      head !== row.publishedVersionId &&
+      !this.db.schedules.find({ documentId: id }).any() &&
+      sameData(clean, this.versionData(row.publishedVersionId), fields)
     ) {
       this.tx(() => {
-        this.db
-          .prepare(
-            "UPDATE documents SET draft_version_id = NULL, status = 'published', updated_at = ? WHERE id = ?",
-          )
-          .run(now, id);
+        this.db.documents
+          .find({ id })
+          .set({ draftVersionId: null, status: "published", updatedAt: now });
         this.audit(p, "content.update", id, `Edited ${row.type} back to the live version`);
       });
       return this.view(p, this.load(id, "head"));
@@ -143,24 +138,23 @@ export abstract class Documents extends Rules {
     if (
       options.autosave &&
       head &&
-      head === row.draft_version_id &&
-      head !== row.published_version_id
+      head === row.draftVersionId &&
+      head !== row.publishedVersionId
     ) {
-      const prev = this.db
-        .prepare("SELECT created_by, created_at, message FROM versions WHERE id = ?")
-        .get(head) as { created_by: string; created_at: string; message: string | null };
-      const scheduled = this.db.prepare("SELECT 1 FROM schedules WHERE document_id = ?").get(id);
-      const fresh = Date.parse(now) - Date.parse(prev.created_at) < 30 * 60_000;
-      if (prev.created_by === p.id && prev.message === autosaveMessage && fresh && !scheduled) {
+      const prev = this.db.versions
+        .find({ id: head })
+        .only("createdBy", "createdAt", "message")
+        .first();
+      const scheduled = this.db.schedules.find({ documentId: id }).any();
+      const fresh = prev && Date.parse(now) - Date.parse(prev.createdAt) < 30 * 60_000;
+      if (fresh && prev.createdBy === p.id && prev.message === autosaveMessage && !scheduled) {
         this.tx(() => {
-          this.db
-            .prepare("UPDATE versions SET data = ? WHERE id = ?")
-            .run(JSON.stringify(clean), head);
-          this.db.prepare("DELETE FROM refs WHERE from_version_id = ?").run(head);
+          this.db.versions.find({ id: head }).set({ data: clean });
+          this.db.refs.find({ fromVersionId: head }).remove();
           this.insertRefs(id, head, clean);
-          this.db
-            .prepare("UPDATE documents SET slug = ?, updated_at = ? WHERE id = ?")
-            .run(slugOf(this.typeDef(row.type), clean), now, id);
+          this.db.documents
+            .find({ id })
+            .set({ slug: slugOf(this.typeDef(row.type), clean), updatedAt: now });
         });
         return this.view(p, this.load(id, "head"));
       }
@@ -176,31 +170,24 @@ export abstract class Documents extends Rules {
         options.autosave ? autosaveMessage : (options.message ?? null),
         head,
       );
-      this.db
-        .prepare(
-          "UPDATE documents SET draft_version_id = ?, status = ?, slug = ?, updated_at = ? WHERE id = ?",
-        )
-        .run(
-          versionId,
-          row.published_version_id ? "published_with_changes" : "draft",
-          slugOf(this.typeDef(row.type), clean),
-          now,
-          id,
-        );
+      this.db.documents.find({ id }).set({
+        draftVersionId: versionId,
+        status: row.publishedVersionId ? "published_with_changes" : "draft",
+        slug: slugOf(this.typeDef(row.type), clean),
+        updatedAt: now,
+      });
       this.audit(p, "content.update", id, `Saved ${row.type} draft`);
       // A scheduled publish follows edits by someone who could publish them anyway; anyone else's
       // edit (an agent's, by default) cancels it, so nothing goes live that wasn't approved.
-      const scheduled = this.db.prepare("SELECT 1 FROM schedules WHERE document_id = ?").get(id);
+      const scheduled = this.db.schedules.find({ documentId: id }).any();
       if (scheduled) {
         // Nor may it go live on an unconfirmed edit, when publishing asks for a passkey.
         const unconfirmed =
           this.confirmChanges && p.confirmed === false && this.isSensitive("publish", row.type);
         if (this.holds(p, "publish", row.type, row) && !unconfirmed) {
-          this.db
-            .prepare("UPDATE schedules SET version_id = ? WHERE document_id = ?")
-            .run(versionId, id);
+          this.db.schedules.find({ documentId: id }).set({ versionId });
         } else {
-          this.db.prepare("DELETE FROM schedules WHERE document_id = ?").run(id);
+          this.db.schedules.find({ documentId: id }).remove();
           this.audit(
             p,
             "content.unschedule",
@@ -214,8 +201,8 @@ export abstract class Documents extends Rules {
       if (
         !this.collectedTypes.has(row.type) &&
         this.leavesForReview(p, row.type, row) &&
-        !this.db.prepare("SELECT 1 FROM schedules WHERE document_id = ?").get(id) &&
-        (scheduled || !row.draft_version_id || !this.wroteForReview(row.draft_version_id, row))
+        !this.db.schedules.find({ documentId: id }).any() &&
+        (scheduled || !row.draftVersionId || !this.wroteForReview(row.draftVersionId, row))
       ) {
         this.notify("review.waiting", { id, type: row.type });
         this.tellOfReview(id, row.type, clean);
@@ -232,15 +219,10 @@ export abstract class Documents extends Rules {
     const row = this.row(id);
     this.require(p, "publish", row.type, `publish this ${row.type}`, row);
     this.checkWaiting(p, row);
-    if (!row.draft_version_id) {
-      throw new ContentFlurryError("CF-DOC007", { action: "publish" });
-    }
+    const draft = row.draftVersionId;
+    if (!draft) throw new ContentFlurryError("CF-DOC007", { action: "publish" });
     const def = this.typeDef(row.type);
-    const data = this.validate(
-      row.type,
-      this.known(row.type, this.versionData(row.draft_version_id)),
-      "full",
-    );
+    const data = this.validate(row.type, this.known(row.type, this.versionData(draft)), "full");
     const now = this.now();
     const dated =
       def.fields[dateField]?.kind === "datetime" && !data[dateField]
@@ -256,9 +238,9 @@ export abstract class Documents extends Rules {
       throw new PublishStopped(id, title, warnings, unmet);
     this.tx(() => {
       if (dated)
-        this.db
-          .prepare(`UPDATE versions SET data = json_set(data, '$.${dateField}', ?) WHERE id = ?`)
-          .run(dated, row.draft_version_id);
+        this.db.versions
+          .find({ id: draft })
+          .set({ data: { ...this.versionData(draft), [dateField]: dated } });
       for (const { plugin, failed } of said)
         if (failed)
           this.checkFailed(
@@ -266,40 +248,25 @@ export abstract class Documents extends Rules {
             `Its check of “${title}” didn't work, so that was published without it: ${failed}`,
           );
       if (path) {
-        const taken = this.db
-          .prepare("SELECT document_id FROM routes WHERE path = ? AND locale = ?")
-          .get(path, row.locale) as { document_id: string } | undefined;
-        if (taken && taken.document_id !== id) throw new ContentFlurryError("CF-DOC004", { path });
-        const old = this.db.prepare("SELECT path FROM routes WHERE document_id = ?").get(id) as
-          | { path: string }
-          | undefined;
-        this.db.prepare("DELETE FROM routes WHERE document_id = ?").run(id);
-        this.db
-          .prepare("INSERT INTO routes (path, locale, document_id) VALUES (?, ?, ?)")
-          .run(path, row.locale, id);
+        const taken = this.db.routes.find({ path, locale: row.locale }).first();
+        if (taken && taken.documentId !== id) throw new ContentFlurryError("CF-DOC004", { path });
+        const old = this.db.routes.find({ documentId: id }).first();
+        this.db.routes.find({ documentId: id }).remove();
+        this.db.routes.add({ path, locale: row.locale, documentId: id });
         // A path that becomes live again must not keep redirecting away.
-        this.db
-          .prepare("DELETE FROM redirects WHERE from_path = ? AND locale = ?")
-          .run(path, row.locale);
+        this.db.redirects.find({ fromPath: path, locale: row.locale }).remove();
         if (old && old.path !== path) {
-          this.db
-            .prepare(
-              `INSERT INTO redirects (from_path, locale, to_path, status, source) VALUES (?, ?, ?, 301, 'auto')
-               ON CONFLICT (from_path, locale) DO UPDATE SET to_path = excluded.to_path`,
-            )
-            .run(old.path, row.locale, path);
+          this.db.redirects.put({ fromPath: old.path, locale: row.locale, toPath: path });
           // Earlier redirects pointing at the old path now point at the new one, so there are no chains.
-          this.db
-            .prepare("UPDATE redirects SET to_path = ? WHERE to_path = ? AND locale = ?")
-            .run(path, old.path, row.locale);
+          this.db.redirects.find({ toPath: old.path, locale: row.locale }).set({ toPath: path });
         }
       }
-      this.db
-        .prepare(
-          `UPDATE documents SET published_version_id = draft_version_id, draft_version_id = NULL,
-           status = 'published', updated_at = ? WHERE id = ?`,
-        )
-        .run(now, id);
+      this.db.documents.find({ id }).set({
+        publishedVersionId: draft,
+        draftVersionId: null,
+        status: "published",
+        updatedAt: now,
+      });
       this.audit(
         p,
         "content.publish",
@@ -309,7 +276,7 @@ export abstract class Documents extends Rules {
       if (warnings.length && p.id === scheduler.id)
         this.warnedOnSchedule(id, title, saidBy(warnings));
       this.notifyContent(
-        row.published_version_id ? "content.updated" : "content.published",
+        row.publishedVersionId ? "content.updated" : "content.published",
         row,
         path,
       );
@@ -320,9 +287,9 @@ export abstract class Documents extends Rules {
 
   /** When something went live: now the first time, and after that the date it had, if it was cleared. */
   private firstLive(row: DocRow, now: string): string {
-    if (!row.published_version_id) return now;
-    const had = this.versionData(row.published_version_id)[dateField];
-    return typeof had === "string" && had ? had : row.created_at;
+    if (!row.publishedVersionId) return now;
+    const had = this.versionData(row.publishedVersionId)[dateField];
+    return typeof had === "string" && had ? had : row.createdAt;
   }
 
   /**
@@ -334,7 +301,7 @@ export abstract class Documents extends Rules {
     const row = this.row(id);
     this.require(p, "publish", row.type, `publish this ${row.type}`, row);
     this.checkWaiting(p, row);
-    if (!row.draft_version_id) throw new ContentFlurryError("CF-DOC007", { action: "schedule" });
+    if (!row.draftVersionId) throw new ContentFlurryError("CF-DOC007", { action: "schedule" });
     if (Number.isNaN(at.getTime()) || at.getTime() <= this.clock().getTime()) {
       throw new ContentFlurryError("CF-DOC008", {
         when: Number.isNaN(at.getTime()) ? "That" : at.toISOString(),
@@ -342,18 +309,18 @@ export abstract class Documents extends Rules {
     }
     const schedule: Schedule = {
       documentId: id,
-      versionId: row.draft_version_id,
+      versionId: row.draftVersionId,
       publishAt: at.toISOString(),
       createdBy: p.id,
     };
     this.tx(() => {
-      this.db
-        .prepare(
-          `INSERT INTO schedules (document_id, version_id, publish_at, created_by, created_at) VALUES (?, ?, ?, ?, ?)
-           ON CONFLICT (document_id) DO UPDATE SET version_id = excluded.version_id,
-           publish_at = excluded.publish_at, created_by = excluded.created_by, created_at = excluded.created_at`,
-        )
-        .run(id, schedule.versionId, schedule.publishAt, p.id, this.now());
+      this.db.schedules.put({
+        documentId: id,
+        versionId: schedule.versionId,
+        publishAt: schedule.publishAt,
+        createdBy: p.id,
+        createdAt: this.now(),
+      });
       this.audit(
         p,
         "content.schedule",
@@ -369,8 +336,8 @@ export abstract class Documents extends Rules {
     const row = this.row(id);
     this.require(p, "publish", row.type, `publish this ${row.type}`, row);
     this.tx(() => {
-      const gone = this.db.prepare("DELETE FROM schedules WHERE document_id = ?").run(id);
-      if (gone.changes)
+      const gone = this.db.schedules.find({ documentId: id }).remove();
+      if (gone)
         this.audit(
           p,
           "content.unschedule",
@@ -384,24 +351,20 @@ export abstract class Documents extends Rules {
   scheduleOf(p: Principal, id: string): Schedule | null {
     const row = this.row(id);
     this.require(p, "see", row.type, `see this ${row.type}'s drafts`, row);
-    const s = this.db
-      .prepare("SELECT version_id, publish_at, created_by FROM schedules WHERE document_id = ?")
-      .get(id) as { version_id: string; publish_at: string; created_by: string } | undefined;
+    const s = this.db.schedules.find({ documentId: id }).first();
     return s
       ? {
           documentId: id,
-          versionId: s.version_id,
-          publishAt: s.publish_at,
-          createdBy: s.created_by,
+          versionId: s.versionId,
+          publishAt: s.publishAt,
+          createdBy: s.createdBy,
         }
       : null;
   }
 
   /** Whether an agent scheduled this and its roles no longer let it publish, so it waits for a person. */
   private agentLost(id: string, row: DocRow): boolean {
-    const agent = this.db
-      .prepare("SELECT name FROM principals WHERE id = ? AND kind = 'agent'")
-      .get(id) as { name: string } | undefined;
+    const agent = this.db.principals.find({ id, kind: "agent" }).first();
     if (!agent) return false;
     const p: Principal = { id, kind: "agent", name: agent.name, roles: this.rolesOf(id) };
     return !this.holds(p, "publish", row.type, row);
@@ -412,44 +375,39 @@ export abstract class Documents extends Rules {
    * due item; a failure (the draft changed, an address is taken) is audited and dropped, never retried.
    */
   publishDue(): { id: string; published: boolean; reason?: string; error?: unknown }[] {
-    const due = this.db
-      .prepare(
-        "SELECT document_id, version_id, created_by FROM schedules WHERE publish_at <= ? ORDER BY publish_at",
-      )
-      .all(this.now()) as { document_id: string; version_id: string; created_by: string }[];
+    const due = this.db.schedules
+      .find({ publishAt: atMost(this.now()) })
+      .oldest("publishAt")
+      .all();
     const results: { id: string; published: boolean; reason?: string; error?: unknown }[] = [];
     for (const s of due) {
-      this.db.prepare("DELETE FROM schedules WHERE document_id = ?").run(s.document_id);
-      const row = this.db
-        .prepare("SELECT draft_version_id, deleted_at FROM documents WHERE id = ?")
-        .get(s.document_id) as
-        | { draft_version_id: string | null; deleted_at: string | null }
-        | undefined;
+      this.db.schedules.find({ documentId: s.documentId }).remove();
+      const row = this.db.documents.find({ id: s.documentId }).first();
       const reason =
-        !row || row.deleted_at
+        !row || row.deletedAt
           ? "it was deleted"
-          : row.draft_version_id !== s.version_id
+          : row.draftVersionId !== s.versionId
             ? "the draft changed after it was scheduled"
             : // Pausing is how trouble is stopped, so what they set up waits for a person. Access that
               // simply ended was fine when they scheduled it.
-              this.stoppedPerson(s.created_by) === "paused"
+              this.stoppedPerson(s.createdBy) === "paused"
               ? "the access of whoever scheduled it is paused"
-              : this.agentLost(s.created_by, this.row(s.document_id))
+              : this.agentLost(s.createdBy, this.row(s.documentId))
                 ? "Claude can't publish it any more"
                 : null;
       if (reason) {
         this.audit(
           scheduler,
           "content.schedule.skip",
-          s.document_id,
+          s.documentId,
           `Didn't publish on schedule: ${reason}`,
         );
-        results.push({ id: s.document_id, published: false, reason });
+        results.push({ id: s.documentId, published: false, reason });
         continue;
       }
       try {
-        this.publish(scheduler, s.document_id);
-        results.push({ id: s.document_id, published: true });
+        this.publish(scheduler, s.documentId);
+        results.push({ id: s.documentId, published: true });
       } catch (err) {
         // The Activity page is for everyone who can see it, so an unexpected error stays in the log.
         const known = isContentFlurryError(err);
@@ -457,7 +415,7 @@ export abstract class Documents extends Rules {
         this.audit(
           scheduler,
           "content.schedule.skip",
-          s.document_id,
+          s.documentId,
           `Didn't publish on schedule: ${why}`,
         );
         if (err instanceof PublishStopped)
@@ -467,7 +425,7 @@ export abstract class Documents extends Rules {
             path: `/admin/edit/${err.id}`,
           });
         results.push({
-          id: s.document_id,
+          id: s.documentId,
           published: false,
           reason: why,
           ...(known ? {} : { error: err }),
@@ -484,7 +442,7 @@ export abstract class Documents extends Rules {
    */
   setAudience(p: Principal, id: string, audience: Audience): Doc {
     const row = this.row(id);
-    const live = row.published_version_id !== null;
+    const live = row.publishedVersionId !== null;
     this.require(
       p,
       live ? "publish" : "write",
@@ -506,9 +464,7 @@ export abstract class Documents extends Rules {
     this.tx(() => {
       // Told before and after, so for outside tools it leaves the site or appears on it.
       if (live) this.notifyContent("content.unpublished", row, path);
-      this.db
-        .prepare("UPDATE documents SET audience = ?, updated_at = ? WHERE id = ?")
-        .run(audience, this.now(), id);
+      this.db.documents.find({ id }).set({ audience, updatedAt: this.now() });
       this.audit(
         p,
         "content.audience",
@@ -530,16 +486,16 @@ export abstract class Documents extends Rules {
     this.require(p, "publish", row.type, `unpublish this ${row.type}`, row);
     const path = this.livePath(id);
     this.tx(() => {
-      this.db.prepare("DELETE FROM routes WHERE document_id = ?").run(id);
+      this.db.routes.find({ documentId: id }).remove();
       // Keep the last published version as a draft so nothing is lost.
-      this.db
-        .prepare(
-          `UPDATE documents SET draft_version_id = COALESCE(draft_version_id, published_version_id),
-           published_version_id = NULL, status = 'archived', updated_at = ? WHERE id = ?`,
-        )
-        .run(this.now(), id);
+      this.db.documents.find({ id }).set({
+        draftVersionId: row.draftVersionId ?? row.publishedVersionId,
+        publishedVersionId: null,
+        status: "archived",
+        updatedAt: this.now(),
+      });
       this.audit(p, "content.unpublish", id, `Unpublished ${row.type}`);
-      if (row.published_version_id) this.notifyContent("content.unpublished", row, path);
+      if (row.publishedVersionId) this.notifyContent("content.unpublished", row, path);
     });
     this.emit(row.type, id);
     return this.view(p, this.load(id, "head"));
@@ -548,22 +504,20 @@ export abstract class Documents extends Rules {
   discardDraft(p: Principal, id: string): Doc {
     const row = this.row(id);
     this.require(p, "write", row.type, `discard changes to this ${row.type}`, row);
-    if (!row.draft_version_id || !row.published_version_id) {
+    if (!row.draftVersionId || !row.publishedVersionId) {
       throw new ContentFlurryError("CF-DOC007", { action: "discard" });
     }
     this.checkEdit(
       p,
       row,
-      this.versionData(row.draft_version_id),
-      this.versionData(row.published_version_id),
+      this.versionData(row.draftVersionId),
+      this.versionData(row.publishedVersionId),
     );
     this.tx(() => {
-      this.db
-        .prepare(
-          "UPDATE documents SET draft_version_id = NULL, status = 'published', updated_at = ? WHERE id = ?",
-        )
-        .run(this.now(), id);
-      this.db.prepare("DELETE FROM schedules WHERE document_id = ?").run(id);
+      this.db.documents
+        .find({ id })
+        .set({ draftVersionId: null, status: "published", updatedAt: this.now() });
+      this.db.schedules.find({ documentId: id }).remove();
       this.audit(p, "content.discard", id, `Discarded ${row.type} changes`);
     });
     return this.view(p, this.load(id, "published"));
@@ -573,7 +527,7 @@ export abstract class Documents extends Rules {
   restoreVersion(p: Principal, id: string, versionId: string): Doc {
     const row = this.row(id);
     this.require(p, "write", row.type, `restore this ${row.type}`, row);
-    const head = row.draft_version_id ?? row.published_version_id;
+    const head = row.draftVersionId ?? row.publishedVersionId;
     const then = this.versionData(versionId, id);
     // Only what differs counts, or a field they can't change would always stop them.
     const changed = this.changed(row.type, head ? this.versionData(head) : {}, then);
@@ -591,13 +545,13 @@ export abstract class Documents extends Rules {
     if (users.length) throw new ContentFlurryError("CF-DOC006", { count: users.length });
     const path = this.livePath(id);
     this.tx(() => {
-      this.db.prepare("DELETE FROM routes WHERE document_id = ?").run(id);
-      this.db.prepare("DELETE FROM schedules WHERE document_id = ?").run(id);
-      this.db.prepare("UPDATE documents SET deleted_at = ? WHERE id = ?").run(this.now(), id);
+      this.db.routes.find({ documentId: id }).remove();
+      this.db.schedules.find({ documentId: id }).remove();
+      this.db.documents.find({ id }).set({ deletedAt: this.now() });
       this.audit(p, "content.trash", id, `Moved ${row.type} to the trash`);
       this.notifyContent("content.trashed", row, path);
     });
-    if (row.published_version_id) this.emit(row.type, id);
+    if (row.publishedVersionId) this.emit(row.type, id);
   }
 
   /**
@@ -609,27 +563,27 @@ export abstract class Documents extends Rules {
     const def = this.typeDef(row.type);
     if (
       def.kind === "singleton" &&
-      this.db
-        .prepare("SELECT 1 FROM documents WHERE type = ? AND locale = ? AND deleted_at IS NULL")
-        .get(row.type, row.locale)
+      this.db.documents.find({ type: row.type, locale: row.locale, deletedAt: empty }).any()
     )
       throw new ContentFlurryError("CF-DOC011", { type: row.type });
-    const head = (row.draft_version_id ?? row.published_version_id) as string;
-    const taken = this.db.prepare(
-      "SELECT 1 FROM documents WHERE type = ? AND locale = ? AND slug = ? AND deleted_at IS NULL",
-    );
+    const head = (row.draftVersionId ?? row.publishedVersionId) as string;
+    const { type, locale } = row;
+    const taken = (slug: string) =>
+      this.db.documents.find({ type, locale, slug, deletedAt: empty }).any();
     let slug = row.slug;
-    for (let n = 2; slug && taken.get(row.type, row.locale, slug); n++) slug = `${row.slug}-${n}`;
+    for (let n = 2; slug && taken(slug); n++) slug = `${row.slug}-${n}`;
     const moved = slug !== row.slug;
     const now = this.now();
     this.tx(() => {
       const versionId = moved ? uuidv7() : head;
-      this.db
-        .prepare(
-          `UPDATE documents SET deleted_at = NULL, slug = ?, draft_version_id = ?, published_version_id = NULL,
-           status = 'draft', updated_at = ? WHERE id = ?`,
-        )
-        .run(slug, versionId, now, id);
+      this.db.documents.find({ id }).set({
+        deletedAt: null,
+        slug,
+        draftVersionId: versionId,
+        publishedVersionId: null,
+        status: "draft",
+        updatedAt: now,
+      });
       if (moved)
         this.insertVersion(
           versionId,
@@ -698,26 +652,31 @@ export abstract class Documents extends Rules {
     message: string | null,
     parent: string | null,
   ): void {
-    this.db
-      .prepare(
-        `INSERT INTO versions (id, document_id, data, created_by, created_at, message, parent_version_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(versionId, documentId, JSON.stringify(data), p.id, now, message, parent);
+    this.db.versions.add({
+      id: versionId,
+      documentId,
+      data,
+      createdBy: p.id,
+      createdAt: now,
+      message,
+      parentVersionId: parent,
+    });
     this.insertRefs(documentId, versionId, data);
     this.pruneVersions(documentId);
   }
 
   protected insertRefs(documentId: string, versionId: string, data: Data): void {
     const def = this.typeDef(this.row(documentId).type);
-    const insertRef = this.db.prepare(
-      "INSERT INTO refs (from_document_id, from_version_id, field_path, to_id) VALUES (?, ?, ?, ?)",
-    );
     for (const [name, field] of Object.entries(def.fields)) {
       if (field.kind !== "reference" && field.kind !== "media") continue;
       const value = data[name];
       for (const to of Array.isArray(value) ? value : value ? [value] : []) {
-        insertRef.run(documentId, versionId, name, String(to));
+        this.db.refs.add({
+          fromDocumentId: documentId,
+          fromVersionId: versionId,
+          fieldPath: name,
+          toId: String(to),
+        });
       }
     }
   }
@@ -727,32 +686,29 @@ export abstract class Documents extends Rules {
    * version are always kept, whatever their age, so pruning never changes what's on the site.
    */
   private pruneVersions(documentId: string): void {
-    const old = this.db
-      .prepare(
-        `SELECT v.id FROM versions v JOIN documents d ON d.id = v.document_id
+    const old = this.db.ask<{ id: string }>(
+      `SELECT v.id FROM versions v JOIN documents d ON d.id = v.document_id
          WHERE v.document_id = ?
            AND v.id IS NOT d.published_version_id AND v.id IS NOT d.draft_version_id
            AND v.id NOT IN (SELECT version_id FROM schedules WHERE document_id = ?)
            AND v.rowid NOT IN (SELECT rowid FROM versions WHERE document_id = ? ORDER BY rowid DESC LIMIT ?)`,
-      )
-      .all(documentId, documentId, documentId, this.keepVersions) as { id: string }[];
-    const dropRefs = this.db.prepare("DELETE FROM refs WHERE from_version_id = ?");
-    const dropVersion = this.db.prepare("DELETE FROM versions WHERE id = ?");
-    for (const { id } of old) {
-      dropRefs.run(id);
-      dropVersion.run(id);
-    }
+      documentId,
+      documentId,
+      documentId,
+      this.keepVersions,
+    );
+    const ids = old.map((v) => v.id);
+    this.db.refs.find({ fromVersionId: oneOf(ids) }).remove();
+    this.db.versions.find({ id: oneOf(ids) }).remove();
   }
 
   /** Apply the version limit to every document, e.g. after it's lowered or on the upgrade that adds it. */
   pruneAllVersions(): number {
-    const before = (this.db.prepare("SELECT count(*) AS n FROM versions").get() as { n: number }).n;
-    const ids = this.db.prepare("SELECT id FROM documents").all() as { id: string }[];
+    const before = this.db.versions.count();
+    const ids = this.db.documents.all();
     this.tx(() => {
       for (const { id } of ids) this.pruneVersions(id);
     });
-    return (
-      before - (this.db.prepare("SELECT count(*) AS n FROM versions").get() as { n: number }).n
-    );
+    return before - this.db.versions.count();
   }
 }

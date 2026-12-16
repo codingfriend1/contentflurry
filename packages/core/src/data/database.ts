@@ -1,11 +1,11 @@
 import { DatabaseSync } from "node:sqlite";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
-import { type Bound, bind } from "../query/query.ts";
+import { ask, type Bound, bind } from "../query/query.ts";
 import { firstVersion, schema, upgrades } from "./schema.ts";
 import { tables } from "./tables.ts";
 
-/** The site's database: `db.sessions.find({ … })`, and `prepare` for the few questions that need SQL. */
-export type Database = DatabaseSync & Bound<typeof tables>;
+/** The site's database: `db.sessions.find({ … })`, and `db.ask("SELECT …")` for several tables. */
+export type Database = DatabaseSync & Bound<typeof tables> & { ask: ReturnType<typeof ask> };
 
 // node:sqlite ships inside Node (and so inside the Claude desktop app): no native module to bundle (D-019).
 // Only the data broker may import this file (invariant 1).
@@ -34,5 +34,5 @@ export function openDatabase(file: string): Database {
       throw err;
     }
   }
-  return Object.assign(db, bind(db, tables));
+  return Object.assign(db, bind(db, tables), { ask: ask(db) });
 }

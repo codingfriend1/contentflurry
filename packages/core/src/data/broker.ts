@@ -2,6 +2,7 @@ import { isOwner, type Principal } from "../access/principal.ts";
 import { startingRoles } from "../access/starting-roles.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import type { ErrorEntry } from "../log/error-log.ts";
+import { atMost, filled } from "../query/compare.ts";
 import { endedKeyDays } from "./api-keys.ts";
 import { Services } from "./broker/services.ts";
 import type { BrokerOptions } from "./broker/store.ts";
@@ -36,19 +37,19 @@ export function prefixProblem(prefix: string): string | null {
 export class Broker extends Services {
   constructor(options: BrokerOptions) {
     super(options);
-    const indexed = this.db.prepare("SELECT count(*) AS n FROM search").get() as { n: number };
-    if (indexed.n === 0) this.indexAll();
+    if (!this.db.ask("SELECT 1 FROM search LIMIT 1").length) this.indexAll();
     // A new site starts with some roles. They're the site's own from then on.
-    const started = this.db
-      .prepare("SELECT EXISTS (SELECT 1 FROM principals) OR EXISTS (SELECT 1 FROM roles) AS yes")
-      .get() as { yes: number };
-    if (!started.yes) {
-      const add = this.db.prepare(
-        "INSERT INTO roles (id, name, description, sentences, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?5)",
-      );
+    if (!this.db.principals.any() && !this.db.roles.any()) {
+      const at = this.now();
       this.tx(() => {
-        for (const [id, { name, description, sentences }] of Object.entries(startingRoles))
-          add.run(id, name, description, JSON.stringify(sentences), this.now());
+        for (const [id, role] of Object.entries(startingRoles))
+          this.db.roles.add({
+            id,
+            ...role,
+            sentences: [...role.sentences],
+            createdAt: at,
+            updatedAt: at,
+          });
       });
     }
   }
@@ -94,9 +95,7 @@ export class Broker extends Services {
       hearAbout: () => {
         const topics = this.readMail()?.topics;
         if (topics && !topics.includes("comment"))
-          this.db
-            .prepare("UPDATE mail_settings SET topics = ?")
-            .run(JSON.stringify([...topics, "comment"]));
+          this.db.mailSettings.every().set({ topics: [...topics, "comment"] });
       },
       changed: (tags) => this.emitTags(tags),
     };
@@ -155,51 +154,33 @@ export class Broker extends Services {
     const moves: { id: string; locale: string; from: string; to: string }[] = [];
     this.tx(() => {
       for (const { type, prefix } of changes) {
-        const live = this.db
-          .prepare(
-            "SELECT r.path, r.locale, r.document_id AS id FROM routes r JOIN documents d ON d.id = r.document_id WHERE d.type = ?",
-          )
-          .all(type) as { path: string; locale: string; id: string }[];
+        const live = this.db.ask<{ path: string; locale: string; id: string }>(
+          "SELECT r.path, r.locale, r.document_id AS id FROM routes r JOIN documents d ON d.id = r.document_id WHERE d.type = ?",
+          type,
+        );
         // The last part stays as it is: it's the published slug, whatever a draft says.
         for (const { id, locale, path } of live) {
           const to = `/${[prefix, path.slice(path.lastIndexOf("/") + 1)].filter(Boolean).join("/")}`;
           moves.push({ id, locale, from: path, to });
         }
-        this.db
-          .prepare(
-            "INSERT INTO addresses (type, prefix) VALUES (?, ?) ON CONFLICT (type) DO UPDATE SET prefix = excluded.prefix",
-          )
-          .run(type, prefix);
+        this.db.addresses.put({ type, prefix });
       }
       // All leave before any arrives, so two kinds can swap places.
-      const leave = this.db.prepare("DELETE FROM routes WHERE document_id = ?");
-      for (const m of moves) leave.run(m.id);
-      const taken = this.db.prepare("SELECT 1 FROM routes WHERE path = ? AND locale = ?");
-      const arrive = this.db.prepare(
-        "INSERT INTO routes (path, locale, document_id) VALUES (?, ?, ?)",
-      );
-      for (const m of moves) {
-        if (taken.get(m.to, m.locale)) throw new ContentFlurryError("CF-RED003", { path: m.to });
-        arrive.run(m.to, m.locale, m.id);
+      for (const m of moves) this.db.routes.find({ documentId: m.id }).remove();
+      for (const { to: path, locale, id } of moves) {
+        if (this.db.routes.find({ path, locale }).any())
+          throw new ContentFlurryError("CF-RED003", { path });
+        this.db.routes.add({ path, locale, documentId: id });
       }
       // Redirects stay one hop long, and none leads away from a live page.
       const key = (path: string, locale: string) => `${locale} ${path}`;
       const moved = new Map(moves.map((m) => [key(m.from, m.locale), m.to]));
-      const point = this.db.prepare(
-        "UPDATE redirects SET to_path = ? WHERE from_path = ? AND locale = ?",
-      );
-      const existing = this.db
-        .prepare("SELECT from_path, to_path, locale FROM redirects")
-        .all() as { from_path: string; to_path: string; locale: string }[];
-      for (const r of existing) {
-        const to = moved.get(key(r.to_path, r.locale));
-        if (to) point.run(to, r.from_path, r.locale);
+      for (const { fromPath, locale, toPath } of this.db.redirects.all()) {
+        const to = moved.get(key(toPath, locale));
+        if (to) this.db.redirects.find({ fromPath, locale }).set({ toPath: to });
       }
-      const add = this.db.prepare(
-        `INSERT INTO redirects (from_path, locale, to_path, status, source) VALUES (?, ?, ?, 301, 'auto')
-         ON CONFLICT (from_path, locale) DO UPDATE SET to_path = excluded.to_path, status = excluded.status`,
-      );
-      for (const m of moves) add.run(m.from, m.locale, m.to);
+      for (const { from, locale, to } of moves)
+        this.db.redirects.put({ fromPath: from, locale, toPath: to, status: 301 });
       this.db.exec(
         "DELETE FROM redirects WHERE EXISTS (SELECT 1 FROM routes r WHERE r.path = redirects.from_path AND r.locale = redirects.locale)",
       );
@@ -232,22 +213,13 @@ export class Broker extends Services {
     if (!isPath(from) || !isPath(to)) throw bad("both must be paths on this site");
     if (from === to) throw bad("it would point to itself");
     const locale = this.defaultLocale;
-    const onward = this.db
-      .prepare("SELECT to_path FROM redirects WHERE from_path = ? AND locale = ?")
-      .get(to, locale) as { to_path: string } | undefined;
-    if (onward) to = onward.to_path;
+    const onward = this.db.redirects.find({ fromPath: to, locale }).first();
+    if (onward) to = onward.toPath;
     if (from === to) throw bad("it would point to itself");
     this.tx(() => {
       // Keep redirects one hop long: anything that pointed at `from` now goes straight to `to`.
-      this.db
-        .prepare("UPDATE redirects SET to_path = ? WHERE to_path = ? AND locale = ?")
-        .run(to, from, locale);
-      this.db
-        .prepare(
-          `INSERT INTO redirects (from_path, locale, to_path, status, source) VALUES (?, ?, ?, ?, 'manual')
-           ON CONFLICT (from_path, locale) DO UPDATE SET to_path = excluded.to_path, status = excluded.status`,
-        )
-        .run(from, locale, to, status);
+      this.db.redirects.find({ toPath: from, locale }).set({ toPath: to });
+      this.db.redirects.put({ fromPath: from, locale, toPath: to, status });
       this.audit(p, "redirect.set", from, `Redirected ${from} to ${to}`);
     });
     this.liveMedia = null;
@@ -257,43 +229,33 @@ export class Broker extends Services {
   /** All redirects, e.g. to find a page's old address. */
   redirects(p: Principal): { from: string; to: string; status: number }[] {
     this.require(p, "manage", "redirects", "see redirects");
-    const rows = this.db
-      .prepare(
-        "SELECT from_path, to_path, status FROM redirects WHERE locale = ? ORDER BY from_path LIMIT 10000",
-      )
-      .all(this.defaultLocale) as { from_path: string; to_path: string; status: number }[];
-    return rows.map((r) => ({ from: r.from_path, to: r.to_path, status: r.status }));
+    const rows = this.db.redirects
+      .find({ locale: this.defaultLocale })
+      .oldest("fromPath")
+      .limit(10000)
+      .all();
+    return rows.map((r) => ({ from: r.fromPath, to: r.toPath, status: r.status }));
   }
 
   /** Sources content was imported from, e.g. `wordpress:example.com`. */
   importSources(p: Principal): string[] {
     this.require(p, "manage", "settings", "see what was imported");
-    const rows = this.db.prepare("SELECT DISTINCT source FROM imports ORDER BY source").all() as {
+    const rows = this.db.ask<{
       source: string;
-    }[];
+    }>("SELECT DISTINCT source FROM imports ORDER BY source");
     return rows.map((r) => r.source);
   }
 
   /** What was already imported from `source`: external id → local id. Lets an import run again safely. */
   imported(p: Principal, source: string): Map<string, string> {
     this.require(p, "manage", "settings", "see what was imported");
-    const rows = this.db
-      .prepare("SELECT external_id, local_id FROM imports WHERE source = ?")
-      .all(source) as {
-      external_id: string;
-      local_id: string;
-    }[];
-    return new Map(rows.map((r) => [r.external_id, r.local_id]));
+    const rows = this.db.imports.find({ source }).all();
+    return new Map(rows.map((r) => [r.externalId, r.localId]));
   }
 
   recordImport(p: Principal, source: string, externalId: string, localId: string): void {
     this.require(p, "manage", "settings", "import content");
-    this.db
-      .prepare(
-        `INSERT INTO imports (source, external_id, local_id) VALUES (?, ?, ?)
-         ON CONFLICT (source, external_id) DO UPDATE SET local_id = excluded.local_id`,
-      )
-      .run(source, externalId, localId);
+    this.db.imports.put({ source, externalId, localId });
   }
 
   /** Turn email off: the account and everything waiting are deleted. */
@@ -304,7 +266,8 @@ export class Broker extends Services {
         reason: "members sign in with codes sent by email. Turn members off first",
       });
     this.tx(() => {
-      this.db.exec("DELETE FROM mail_settings; DELETE FROM mail_waiting");
+      this.db.mailSettings.every().remove();
+      this.db.mailWaiting.every().remove();
       this.audit(p, "mail.remove", "mail", "Turned email off");
     });
   }
@@ -312,28 +275,18 @@ export class Broker extends Services {
   /** Delete sign-ins that have ended and links that were used or ran out. Returns how many went. */
   pruneSignIns(): number {
     const now = this.now();
-    const sessions = this.db.prepare("DELETE FROM sessions WHERE expires_at <= ?").run(now).changes;
-    const invites = this.db
-      .prepare("DELETE FROM invites WHERE used_at IS NOT NULL OR expires_at <= ?")
-      .run(now).changes;
+    const sessions = this.db.sessions.find({ expiresAt: atMost(now) }).remove();
+    const invites = this.db.invites.find({ usedAt: filled }, { expiresAt: atMost(now) }).remove();
     const old = new Date(Date.parse(now) - endedKeyDays * 86_400_000).toISOString();
-    const keys = this.db
-      .prepare("SELECT principal_id FROM api_keys WHERE expires_at <= ?")
-      .all(old) as { principal_id: string }[];
+    const keys = this.db.apiKeys.find({ expiresAt: atMost(old) }).all();
     this.tx(() =>
       endKeys(
         this.db,
-        keys.map((k) => k.principal_id),
+        keys.map((k) => k.principalId),
         now,
       ),
     );
-    return (
-      Number(sessions) +
-      Number(invites) +
-      keys.length +
-      this.members.prune() +
-      this.comments.prune()
-    );
+    return sessions + invites + keys.length + this.members.prune() + this.comments.prune();
   }
 
   auditLog(p: Principal, limit = 100): ActivityEntry[] {
@@ -410,28 +363,29 @@ export class Broker extends Services {
       args.push(filter.until);
     }
     const clause = where.length ? `WHERE ${where.join(" AND ")}` : "";
-    const total = (
-      this.db.prepare(`SELECT count(*) AS n FROM audit_log ${clause}`).get(...args) as { n: number }
-    ).n;
-    const rows = this.db
-      .prepare(
-        `SELECT at, principal_id, for_id, action, target, summary, ip FROM audit_log ${clause} ORDER BY at DESC, rowid DESC LIMIT ? OFFSET ?`,
-      )
-      .all(...args, Math.min(filter.limit ?? 100, 10_000), filter.offset ?? 0) as {
+    const total =
+      this.db.ask<{ n: number }>(`SELECT count(*) AS n FROM audit_log ${clause}`, ...args)[0]?.n ??
+      0;
+    const rows = this.db.ask<{
       at: string;
-      principal_id: string;
-      for_id: string | null;
+      principalId: string;
+      forId: string | null;
       action: string;
       target: string;
       summary: string;
       ip: string | null;
-    }[];
+    }>(
+      `SELECT at, principal_id, for_id, action, target, summary, ip FROM audit_log ${clause} ORDER BY at DESC, rowid DESC LIMIT ? OFFSET ?`,
+      ...args,
+      Math.min(filter.limit ?? 100, 10_000),
+      filter.offset ?? 0,
+    );
     return {
       total,
       entries: rows.map((r) => ({
         at: r.at,
-        principalId: r.principal_id,
-        ...(r.for_id ? { forId: r.for_id } : {}),
+        principalId: r.principalId,
+        ...(r.forId ? { forId: r.forId } : {}),
         action: r.action,
         target: r.target,
         summary: r.summary,

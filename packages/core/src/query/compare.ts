@@ -5,6 +5,8 @@ export interface Test<T = Plain> {
   oneOf?: readonly T[];
   over?: T;
   under?: T;
+  atLeast?: T;
+  atMost?: T;
   /** Both ends are included. */
   between?: readonly [T, T];
   not?: T;
@@ -27,6 +29,8 @@ const compare = <T>(test: Test<T>) => new Compare(test) as Compare<T> & Test<T>;
 export const oneOf = <T>(values: readonly T[]) => compare({ oneOf: values });
 export const over = <T>(value: T) => compare({ over: value });
 export const under = <T>(value: T) => compare({ under: value });
+export const atLeast = <T>(value: T) => compare({ atLeast: value });
+export const atMost = <T>(value: T) => compare({ atMost: value });
 export const between = <T>(from: T, to: T) => compare({ between: [from, to] });
 export const not = <T>(value: T) => compare({ not: value });
 export const empty = compare<never>({ empty: true });

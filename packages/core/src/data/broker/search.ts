@@ -8,6 +8,7 @@ import {
   textOf,
   wordsOf,
 } from "../../content/search.ts";
+import { empty, filled } from "../../query/compare.ts";
 import { Reading } from "./reading.ts";
 import type { Doc } from "./types.ts";
 
@@ -27,11 +28,9 @@ export abstract class Search extends Reading {
   /** Keep a document's search entry in step with its published version (none if it isn't live). */
   private index(id: string): void {
     this.db.prepare("DELETE FROM search WHERE doc_id = ?").run(id);
-    const row = this.db
-      .prepare(
-        "SELECT type, locale FROM documents WHERE id = ? AND deleted_at IS NULL AND published_version_id IS NOT NULL",
-      )
-      .get(id) as { type: string; locale: string } | undefined;
+    const row = this.db.documents
+      .find({ id, deletedAt: empty, publishedVersionId: filled })
+      .first();
     const def = row ? this.types[row.type] : undefined;
     if (!row || !def?.route) return;
     const doc = this.load(id, "published");
@@ -51,35 +50,31 @@ export abstract class Search extends Reading {
   }
 
   private nameFound(id: string): string | null {
-    const row = this.db.prepare("SELECT title FROM search WHERE doc_id = ?").get(id) as
-      | { title: string }
-      | undefined;
+    const [row] = this.db.ask<{ title: string }>("SELECT title FROM search WHERE doc_id = ?", id);
     return row?.title ?? null;
   }
 
   /** Pages are found by the names of what they link to, so a new name reaches the pages that use it. */
   protected renameLinked(id: string): void {
-    const pages = this.db
-      .prepare(
-        `SELECT s.rowid AS row, s.doc_id AS id FROM search s WHERE s.doc_id IN (
+    const pages = this.db.ask<{ row: number; id: string }>(
+      `SELECT s.rowid AS row, s.doc_id AS id FROM search s WHERE s.doc_id IN (
            SELECT d.id FROM refs r JOIN documents d ON d.published_version_id = r.from_version_id WHERE r.to_id = ?)`,
-      )
-      .all(id) as { row: number; id: string }[];
+      id,
+    );
     const update = this.db.prepare("UPDATE search SET names = ? WHERE rowid = ?");
     for (const page of pages) update.run(this.namesLinked(page.id), page.row);
   }
 
   /** The names of what a live page links to, such as its categories. Only ones with a public page of their own. */
   private namesLinked(id: string): string {
-    const linked = this.db
-      .prepare(
-        `SELECT DISTINCT t.id, t.type FROM documents d
+    const linked = this.db.ask<{ id: string; type: string }>(
+      `SELECT DISTINCT t.id, t.type FROM documents d
          JOIN refs r ON r.from_version_id = d.published_version_id
          JOIN documents t ON t.id = r.to_id
          WHERE d.id = ? AND t.deleted_at IS NULL AND t.published_version_id IS NOT NULL
            AND (t.audience = 'everyone' OR d.audience = 'members')`,
-      )
-      .all(id) as { id: string; type: string }[];
+      id,
+    );
     return linked
       .filter((t) => this.types[t.type]?.route && !this.collectedTypes.has(t.type))
       .map((t) => textOf(this.load(t.id, "published").data[this.titleOf(t.type)]))
@@ -100,18 +95,13 @@ export abstract class Search extends Reading {
     const stem = (word: string) => {
       this.db.exec("DELETE FROM temp.typed");
       this.db.prepare("INSERT INTO temp.typed (word) VALUES (?)").run(word);
-      return (
-        (this.db.prepare("SELECT term FROM temp.typed_words").get() as { term: string } | undefined)
-          ?.term ?? word
-      );
+      return this.db.ask<{ term: string }>("SELECT term FROM temp.typed_words")[0]?.term ?? word;
     };
     // A word that's only on pages for members counts as unknown to everyone else, or how a typo is
     // put right would tell them it's there.
     const onOpenPage = `EXISTS (SELECT 1 FROM temp.search_places s JOIN search x ON x.rowid = s.doc
       JOIN documents d ON d.id = x.doc_id WHERE s.term = w.term AND d.audience = 'everyone')`;
-    const some =
-      openOnly &&
-      this.db.prepare("SELECT 1 FROM documents WHERE audience = 'members' LIMIT 1").get();
+    const some = openOnly && this.db.documents.find({ audience: "members" }).any();
     const known = this.db.prepare(
       `SELECT 1 FROM search_words w WHERE w.term >= ?1 AND w.term < ?1 || char(1114111)${some ? ` AND ${onOpenPage}` : ""} LIMIT 1`,
     );
@@ -144,11 +134,7 @@ export abstract class Search extends Reading {
 
   /** Index everything published. Runs when the index is empty, e.g. after the upgrade that adds it. */
   protected indexAll(): void {
-    const ids = this.db
-      .prepare(
-        "SELECT id FROM documents WHERE deleted_at IS NULL AND published_version_id IS NOT NULL",
-      )
-      .all() as { id: string }[];
+    const ids = this.db.documents.find({ deletedAt: empty, publishedVersionId: filled }).all();
     this.tx(() => {
       for (const { id } of ids) this.index(id);
     });
@@ -180,26 +166,23 @@ export abstract class Search extends Reading {
       ? ` AND NOT (type IN (${open.map(() => "?").join(",")}) AND doc_id IN (SELECT id FROM documents WHERE audience = 'members'))`
       : "";
     const find = (query: string, words: readonly string[], close: boolean) => {
-      const rows = this.db
-        .prepare(
-          `SELECT doc_id, snippet(search, -1, ?, ?, '…', 24) AS snippet FROM search
+      const rows = this.db.ask<{
+        docId: string;
+        snippet: string;
+      }>(
+        `SELECT doc_id, snippet(search, -1, ?, ?, '…', 24) AS snippet FROM search
          WHERE search MATCH ? AND locale = ? AND type IN (${types.map(() => "?").join(",")})${closed}
          ORDER BY bm25(search, 0.0, 0.0, 0.0, 10.0, 1.0, 3.0) LIMIT ${limit}`,
-        )
-        .all(
-          matchStart,
-          matchEnd,
-          query,
-          options.locale ?? this.defaultLocale,
-          ...types,
-          ...open,
-        ) as {
-        doc_id: string;
-        snippet: string;
-      }[];
+        matchStart,
+        matchEnd,
+        query,
+        options.locale ?? this.defaultLocale,
+        ...types,
+        ...open,
+      );
       return rows.flatMap((r) => {
-        const doc = this.load(r.doc_id, "published");
-        if (this.readable(p, this.row(r.doc_id)) === "all")
+        const doc = this.load(r.docId, "published");
+        if (this.readable(p, this.row(r.docId)) === "all")
           return [{ doc, snippet: r.snippet.trim(), close }];
         // The match could be in a field they can't see, so only a match in the title counts.
         const title = String(doc.data[this.titleOf(doc.type)] ?? "").toLowerCase();

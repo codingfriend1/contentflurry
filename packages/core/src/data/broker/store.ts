@@ -4,6 +4,7 @@ import type { Principal } from "../../access/principal.ts";
 import { kindNameProblem, matches, type Where } from "../../access/role.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import type { ErrorLog } from "../../log/error-log.ts";
+import { empty } from "../../query/compare.ts";
 import { shortIp } from "../../security/short-ip.ts";
 import type { Database } from "../database.ts";
 import { sameData, uuidv7 } from "./helpers.ts";
@@ -136,17 +137,14 @@ export abstract class Store {
 
   /** A number that changes when another process, such as an import in a terminal, changes the database. */
   dataVersion(): number {
-    return (this.db.prepare("PRAGMA data_version").get() as { data_version: number }).data_version;
+    return this.db.ask<{ dataVersion: number }>("PRAGMA data_version")[0]?.dataVersion ?? 0;
   }
 
   /** The owner's choices, read again when another process (such as an import in a terminal) changed the database. */
   protected chosenPrefixes(): Map<string, string> {
     const version = this.dataVersion();
     if (this.prefixes?.version !== version) {
-      const rows = this.db.prepare("SELECT type, prefix FROM addresses").all() as {
-        type: string;
-        prefix: string;
-      }[];
+      const rows = this.db.addresses.all();
       this.prefixes = { version, chosen: new Map(rows.map((r) => [r.type, r.prefix])) };
     }
     return this.prefixes.chosen;
@@ -174,20 +172,16 @@ export abstract class Store {
       summary: event.summary.slice(0, 200),
       ip: event.ip ? shortIp(event.ip) : null,
     };
-    this.db
-      .prepare(
-        "INSERT INTO audit_log (id, at, principal_id, for_id, action, target, summary, ip) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-      )
-      .run(
-        uuidv7(),
-        entry.at,
-        entry.principalId,
-        entry.forId ?? null,
-        entry.action,
-        entry.target,
-        entry.summary,
-        entry.ip,
-      );
+    this.db.auditLog.add({
+      id: uuidv7(),
+      at: entry.at,
+      principalId: entry.principalId,
+      forId: entry.forId ?? null,
+      action: entry.action,
+      target: entry.target,
+      summary: entry.summary,
+      ip: entry.ip,
+    });
     this.announce(entry);
   }
 
@@ -212,11 +206,10 @@ export abstract class Store {
 
   protected headData(id: string): Data {
     // Rules also decide about what's in the trash.
-    const row = this.db
-      .prepare(
-        "SELECT COALESCE(draft_version_id, published_version_id) AS head FROM documents WHERE id = ?",
-      )
-      .get(id) as { head: string | null } | undefined;
+    const row = this.db.ask<{ head: string | null }>(
+      "SELECT COALESCE(draft_version_id, published_version_id) AS head FROM documents WHERE id = ?",
+      id,
+    )[0];
     return row?.head ? this.versionData(row.head) : {};
   }
 
@@ -237,11 +230,7 @@ export abstract class Store {
   }
 
   protected isShared(documentId: string, principalId: string): boolean {
-    return Boolean(
-      this.db
-        .prepare("SELECT 1 FROM shares WHERE document_id = ? AND principal_id = ?")
-        .get(documentId, principalId),
-    );
+    return this.db.shares.find({ documentId, principalId }).any();
   }
 
   protected typeDef(type: string): TypeDef {
@@ -276,28 +265,21 @@ export abstract class Store {
   }
 
   protected row(id: string): DocRow {
-    const row = this.db
-      .prepare("SELECT * FROM documents WHERE id = ? AND deleted_at IS NULL")
-      .get(id) as DocRow | undefined;
+    const row = this.db.documents.find({ id, deletedAt: empty }).first();
     if (!row) throw new ContentFlurryError("CF-DOC001", { what: "document", id });
     return row;
   }
 
   protected versionData(versionId: string, documentId?: string): Data {
-    const row = this.db
-      .prepare("SELECT document_id, data FROM versions WHERE id = ?")
-      .get(versionId) as { document_id: string; data: string } | undefined;
-    if (!row || (documentId && row.document_id !== documentId)) {
+    const row = this.db.versions.find({ id: versionId }).only("documentId", "data").first();
+    if (!row || (documentId && row.documentId !== documentId)) {
       throw new ContentFlurryError("CF-DOC001", { what: "version", id: versionId });
     }
-    return JSON.parse(row.data) as Data;
+    return row.data;
   }
 
   protected versionCreatedAt(versionId: string): string {
-    const row = this.db.prepare("SELECT created_at FROM versions WHERE id = ?").get(versionId) as {
-      created_at: string;
-    };
-    return row.created_at;
+    return this.db.versions.find({ id: versionId }).only("createdAt").first()?.createdAt ?? "";
   }
 
   /**
@@ -312,11 +294,15 @@ export abstract class Store {
     logged = summary,
   ): void {
     const at = this.now();
-    this.db
-      .prepare(
-        "INSERT INTO audit_log (id, at, principal_id, for_id, action, target, summary) VALUES (?, ?, ?, ?, ?, ?, ?)",
-      )
-      .run(uuidv7(), at, p.id, p.for?.id ?? null, action, target, summary);
+    this.db.auditLog.add({
+      id: uuidv7(),
+      at,
+      principalId: p.id,
+      forId: p.for?.id ?? null,
+      action,
+      target,
+      summary,
+    });
     this.announce({
       at,
       principalId: p.id,

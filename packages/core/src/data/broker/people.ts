@@ -2,6 +2,7 @@ import { isOwner, type Principal } from "../../access/principal.ts";
 import { covers, listed, problem, reserved, type Sentence, type Verb } from "../../access/role.ts";
 import { fixedRoles, isFixed } from "../../access/starting-roles.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
+import { empty, filled, over } from "../../query/compare.ts";
 import { keyIdPrefix } from "../api-keys.ts";
 import { dropViews, endKeys, keysMadeBy } from "../erase.ts";
 import { Accounts } from "./accounts.ts";
@@ -63,31 +64,27 @@ export abstract class People extends Accounts {
   /** Every role, with who holds each: the Owner and Manager, then the site's own by name. */
   roles(p: Principal): SavedRole[] {
     this.require(p, "manage", "people", "see the site's roles");
-    const holders = this.db.prepare(
-      `SELECT
-        (SELECT count(DISTINCT COALESCE(m.principal_id, h.holder)) FROM role_holders h
-           LEFT JOIN group_members m ON m.group_id = h.holder
-           WHERE h.role = ?1 AND (m.principal_id IS NOT NULL
-             OR h.holder IN (SELECT id FROM principals WHERE kind = 'user'))) AS people,
-        (SELECT count(*) FROM role_holders WHERE role = ?1 AND holder LIKE 'group:%') AS groups`,
+    const rows = this.db.ask<{ role: string; people: number; groups: number }>(
+      `SELECT h.role, count(DISTINCT p.id) AS people, count(DISTINCT g.id) AS "groups" FROM role_holders h
+         LEFT JOIN "groups" g ON g.id = h.holder LEFT JOIN group_members m ON m.group_id = h.holder
+         LEFT JOIN principals p ON p.id = COALESCE(m.principal_id, h.holder) AND p.kind = 'user'
+         GROUP BY h.role`,
     );
-    const agents = this.db.prepare(
-      "SELECT p.id, p.name FROM role_holders h JOIN principals p ON p.id = h.holder WHERE h.role = ? AND p.kind = 'agent' ORDER BY p.name",
+    const holders = new Map(rows.map(({ role, ...count }) => [role, count]));
+    const agents = this.db.ask<{ role: string; id: string; name: string }>(
+      "SELECT h.role, p.id, p.name FROM role_holders h JOIN principals p ON p.id = h.holder WHERE p.kind = 'agent' ORDER BY p.name",
     );
-    const rows = this.db
-      .prepare("SELECT id, name, description, sentences FROM roles ORDER BY name")
-      .all() as { id: string; name: string; description: string; sentences: string }[];
     return [
       ...Object.entries(fixedRoles).map(([id, role]) => ({ id, ...role, fixed: true })),
-      ...rows.map((r) => ({
-        ...r,
-        sentences: JSON.parse(r.sentences) as Sentence[],
-        fixed: false,
-      })),
+      ...this.db.roles
+        .oldest("name")
+        .only("id", "name", "description", "sentences")
+        .all()
+        .map((r) => ({ ...r, fixed: false })),
     ].map((r) => ({
       ...r,
-      ...(holders.get(r.id) as { people: number; groups: number }),
-      agents: agents.all(r.id) as { id: string; name: string }[],
+      ...(holders.get(r.id) ?? { people: 0, groups: 0 }),
+      agents: agents.filter((a) => a.role === r.id).map(({ id, name }) => ({ id, name })),
     }));
   }
 
@@ -130,20 +127,11 @@ export abstract class People extends Accounts {
     isNew = false,
   ): void {
     const { id, name, sentences } = role;
-    this.db
-      .prepare(
-        `INSERT INTO roles (id, name, description, sentences, created_at, updated_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?5)
-         ON CONFLICT (id) DO UPDATE SET name = excluded.name, description = excluded.description,
-           sentences = excluded.sentences, updated_at = excluded.updated_at`,
-      )
-      .run(
-        id,
-        name,
-        (role.description ?? "").trim().slice(0, 200),
-        JSON.stringify(sentences),
-        this.now(),
-      );
+    const description = (role.description ?? "").trim().slice(0, 200);
+    const at = this.now();
+    const said = { name, description, sentences: [...sentences], updatedAt: at };
+    if (isNew) this.db.roles.add({ id, ...said, createdAt: at });
+    else this.db.roles.find({ id }).set(said);
     this.audit(
       p,
       isNew ? "role.create" : "role.update",
@@ -206,7 +194,7 @@ export abstract class People extends Accounts {
         reason: `${role.people} ${role.people === 1 ? "person has" : "people have"} it; give them another role first`,
       });
     this.tx(() => {
-      this.db.prepare("DELETE FROM roles WHERE id = ?").run(id);
+      this.db.roles.find({ id }).remove();
       this.audit(p, "role.delete", id, `Deleted the role ${role.name}`);
     });
   }
@@ -217,39 +205,26 @@ export abstract class People extends Accounts {
   /** Everyone who can sign in to the admin, with their sessions. Needs to manage people. */
   people(p: Principal): Person[] {
     this.require(p, "manage", "people", "see who can sign in");
-    const rows = this.db
-      .prepare(
-        "SELECT id, name, created_at, paused_at, ends_at FROM principals WHERE kind = 'user' AND removed_at IS NULL ORDER BY created_at",
-      )
-      .all() as {
-      id: string;
-      name: string;
-      created_at: string;
-      paused_at: string | null;
-      ends_at: string | null;
-    }[];
-    const sessions = this.db
-      .prepare(
-        "SELECT principal_id, created_at, last_seen_at, device FROM sessions WHERE expires_at > ? ORDER BY last_seen_at DESC",
-      )
-      .all(this.now()) as {
-      principal_id: string;
-      created_at: string;
-      last_seen_at: string;
-      device: string;
-    }[];
+    const rows = this.db.principals
+      .find({ kind: "user", removedAt: empty })
+      .oldest("createdAt")
+      .all();
+    const sessions = this.db.sessions
+      .find({ expiresAt: over(this.now()) })
+      .newest("lastSeenAt")
+      .all();
     return rows.map((r) => ({
       id: r.id,
       name: r.name,
       held: this.rolesOf(r.id),
       roles: this.rolesHeldBy(r.id),
       groups: this.groupsOf(r.id),
-      createdAt: r.created_at,
-      endsAt: r.ends_at,
+      createdAt: r.createdAt,
+      endsAt: r.endsAt,
       stopped: this.stopped(r),
       sessions: sessions
-        .filter((s) => s.principal_id === r.id)
-        .map((s) => ({ startedAt: s.created_at, lastSeenAt: s.last_seen_at, device: s.device })),
+        .filter((s) => s.principalId === r.id)
+        .map((s) => ({ startedAt: s.createdAt, lastSeenAt: s.lastSeenAt, device: s.device })),
     }));
   }
 
@@ -263,23 +238,22 @@ export abstract class People extends Accounts {
     last: { at: string; by: string } | null;
   } {
     const people = this.people(p);
-    const seen = this.db.prepare(
-      `SELECT max(at) AS at FROM (
-         SELECT max(last_seen_at) AS at FROM sessions WHERE principal_id = ?1
-         UNION ALL SELECT max(last_used_at) FROM passkeys WHERE principal_id = ?1
-         UNION ALL SELECT max(at) FROM audit_log WHERE principal_id = ?1)`,
-    );
     // No longer than the activity log goes back, or someone could look quiet only because it was cleared.
     const quietDays = Math.min(90, this.keepActivityDays);
     const since = new Date(Date.parse(this.now()) - quietDays * 86_400_000).toISOString();
-    const last = this.db
-      .prepare(
-        "SELECT at, principal_id FROM audit_log WHERE action = 'access.review' ORDER BY at DESC LIMIT 1",
-      )
-      .get() as { at: string; principal_id: string } | undefined;
+    const last = this.db.auditLog.find({ action: "access.review" }).newest("at").first();
     return {
       people: people.map((person) => {
-        const { at } = seen.get(person.id) as { at: string | null };
+        const principalId = person.id;
+        const at = [
+          this.db.sessions.find({ principalId }).newest("lastSeenAt").first()?.lastSeenAt,
+          this.db.passkeys.find({ principalId, lastUsedAt: filled }).newest("lastUsedAt").first()
+            ?.lastUsedAt,
+          this.db.auditLog.find({ principalId }).newest("at").first()?.at,
+        ].reduce<string | null>(
+          (last, time) => (time && (!last || time > last) ? time : last),
+          null,
+        );
         return {
           ...person,
           lastActiveAt: at,
@@ -287,7 +261,7 @@ export abstract class People extends Accounts {
         };
       }),
       quietDays,
-      last: last ? { at: last.at, by: last.principal_id } : null,
+      last: last ? { at: last.at, by: last.principalId } : null,
     };
   }
 
@@ -300,21 +274,14 @@ export abstract class People extends Accounts {
   /** The site's groups, with their roles and who's in them. */
   groups(p: Principal): Group[] {
     this.require(p, "manage", "people", "see the site's groups");
-    const rows = this.db
-      .prepare("SELECT id, name, description FROM groups ORDER BY name")
-      .all() as {
-      id: string;
-      name: string;
-      description: string;
-    }[];
+    const rows = this.db.groups.oldest("name").all();
     return rows.map((g) => ({
       ...g,
       roles: this.rolesHeldBy(g.id),
-      members: this.db
-        .prepare(
-          "SELECT p.id, p.name FROM group_members m JOIN principals p ON p.id = m.principal_id WHERE m.group_id = ? ORDER BY p.name",
-        )
-        .all(g.id) as { id: string; name: string }[],
+      members: this.db.ask<{ id: string; name: string }>(
+        "SELECT p.id, p.name FROM group_members m JOIN principals p ON p.id = m.principal_id WHERE m.group_id = ? ORDER BY p.name",
+        g.id,
+      ),
     }));
   }
 
@@ -348,7 +315,11 @@ export abstract class People extends Accounts {
       throw new ContentFlurryError("CF-DOC001", { what: "group", id: input.id });
     const id = input.id ?? `group:${uuidv7()}`;
     if (
-      this.db.prepare("SELECT 1 FROM groups WHERE lower(name) = lower(?) AND id != ?").get(name, id)
+      this.db.ask<object>(
+        "SELECT 1 FROM groups WHERE lower(name) = lower(?) AND id != ?",
+        name,
+        id,
+      )[0]
     )
       throw stop("another group already has that name");
     const roles = [...new Set(input.roles)];
@@ -363,12 +334,14 @@ export abstract class People extends Accounts {
     const owner = joining.find((m) => m.roles.includes("owner"));
     if (owner) throw stop(`${owner.name} owns the site and can already do everything`);
     this.tx(() => {
-      this.db
-        .prepare(
-          `INSERT INTO groups (id, name, description, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?4)
-           ON CONFLICT (id) DO UPDATE SET name = excluded.name, description = excluded.description, updated_at = excluded.updated_at`,
-        )
-        .run(id, name, (input.description ?? "").trim().slice(0, 200), this.now());
+      const at = this.now();
+      const said = {
+        name,
+        description: (input.description ?? "").trim().slice(0, 200),
+        updatedAt: at,
+      };
+      if (before) this.db.groups.find({ id }).set(said);
+      else this.db.groups.add({ id, ...said, createdAt: at });
       this.holdRoles(id, roles);
       this.audit(
         p,
@@ -409,8 +382,8 @@ export abstract class People extends Accounts {
     this.guardGroup(p, group.roles, group.name);
     this.tx(() => {
       this.holdRoles(id, []);
-      this.db.prepare("DELETE FROM group_members WHERE group_id = ?").run(id);
-      this.db.prepare("DELETE FROM groups WHERE id = ?").run(id);
+      this.db.groupMembers.find({ groupId: id }).remove();
+      this.db.groups.find({ id }).remove();
       this.audit(p, "group.delete", id, `Deleted the group ${group.name}`);
     });
   }
@@ -436,18 +409,14 @@ export abstract class People extends Accounts {
     const roles = [...new Set(access.roles)];
     const groups = [...new Set(access.groups ?? now)];
     this.checkAccessChoice(p, roles, groups, target.name);
-    const before = (
-      this.db.prepare("SELECT ends_at FROM principals WHERE id = ?").get(principalId) as {
-        ends_at: string | null;
-      }
-    ).ends_at;
+    const before = this.db.principals.find({ id: principalId }).first()?.endsAt ?? null;
     // A date that isn't changing may be in the past, so an ended account's roles can still be edited.
     const same =
       access.endsAt === undefined ||
       (access.endsAt?.getTime() ?? null) === (before ? Date.parse(before) : null);
     const ends = same ? before : this.endDate(access.endsAt, target.name);
     this.tx(() => {
-      this.db.prepare("UPDATE principals SET ends_at = ? WHERE id = ?").run(ends, principalId);
+      this.db.principals.find({ id: principalId }).set({ endsAt: ends });
       this.holdRoles(principalId, roles);
       for (const g of now) if (!groups.includes(g)) this.leaveGroup(g, principalId);
       for (const g of groups) if (!now.includes(g)) this.joinGroup(g, principalId);
@@ -478,10 +447,8 @@ export abstract class People extends Accounts {
     if (principalId === p.id) throw stop("you can't pause yourself");
     if (target.roles.includes("owner")) throw stop("a site always needs its owner");
     this.tx(() => {
-      this.db
-        .prepare("UPDATE principals SET paused_at = ? WHERE id = ?")
-        .run(paused ? this.now() : null, principalId);
-      if (paused) this.db.prepare("DELETE FROM sessions WHERE principal_id = ?").run(principalId);
+      this.db.principals.find({ id: principalId }).set({ pausedAt: paused ? this.now() : null });
+      if (paused) this.db.sessions.find({ principalId }).remove();
       this.audit(
         p,
         "person.pause",
@@ -503,19 +470,15 @@ export abstract class People extends Accounts {
         reason: "you can't remove yourself",
       });
     this.tx(() => {
-      this.db
-        .prepare("UPDATE principals SET removed_at = ? WHERE id = ?")
-        .run(this.now(), principalId);
-      this.db.prepare("DELETE FROM sessions WHERE principal_id = ?").run(principalId);
-      this.db.prepare("DELETE FROM passkeys WHERE principal_id = ?").run(principalId);
+      this.db.principals.find({ id: principalId }).set({ removedAt: this.now() });
+      this.db.sessions.find({ principalId }).remove();
+      this.db.passkeys.find({ principalId }).remove();
       endKeys(this.db, keysMadeBy(this.db, principalId), this.now());
-      this.db.prepare("DELETE FROM shares WHERE principal_id = ?").run(principalId);
+      this.db.shares.find({ principalId }).remove();
       dropViews(this.db, principalId);
-      this.db.prepare("DELETE FROM role_holders WHERE holder = ?").run(principalId);
-      this.db.prepare("DELETE FROM group_members WHERE principal_id = ?").run(principalId);
-      this.db
-        .prepare("UPDATE invites SET used_at = ? WHERE principal_id = ? AND used_at IS NULL")
-        .run(this.now(), principalId);
+      this.db.roleHolders.find({ holder: principalId }).remove();
+      this.db.groupMembers.find({ principalId }).remove();
+      this.db.invites.find({ principalId, usedAt: empty }).set({ usedAt: this.now() });
       this.audit(p, "person.remove", principalId, `Removed ${target.name}`, "Removed a person");
     });
   }
@@ -525,24 +488,24 @@ export abstract class People extends Accounts {
   /** The views of a list that a person has: their own, then the ones shared with everyone. */
   savedViews(p: Principal, type: string): SavedView[] {
     if (p.kind !== "user") return [];
-    const rows = this.db
-      .prepare(
-        "SELECT id, principal_id, name, query, shared FROM saved_views WHERE type = ? AND (principal_id = ? OR shared = 1) ORDER BY shared, id",
-      )
-      .all(type, p.id) as {
+    const rows = this.db.ask<{
       id: string;
-      principal_id: string;
+      principalId: string;
       name: string;
       query: string;
       shared: number;
-    }[];
+    }>(
+      "SELECT id, principal_id, name, query, shared FROM saved_views WHERE type = ? AND (principal_id = ? OR shared = 1) ORDER BY shared, id",
+      type,
+      p.id,
+    );
     const manages = this.holds(p, "manage", "people");
     return rows.map((r) => ({
       id: r.id,
       name: r.name,
       query: r.query,
       shared: r.shared === 1,
-      mine: r.principal_id === p.id || manages,
+      mine: r.principalId === p.id || manages,
     }));
   }
 
@@ -563,33 +526,30 @@ export abstract class People extends Accounts {
     const name = view.name.replace(/\s+/g, " ").trim().slice(0, 60).trim();
     if (!name) throw new ContentFlurryError("CF-VIEW001");
     this.tx(() => {
-      this.db
-        .prepare("DELETE FROM saved_views WHERE type = ? AND principal_id = ? AND name = ?")
-        .run(type, p.id, name);
-      const { n } = this.db
-        .prepare("SELECT count(*) AS n FROM saved_views WHERE type = ? AND principal_id = ?")
-        .get(type, p.id) as { n: number };
+      this.db.savedViews.find({ type, principalId: p.id, name }).remove();
+      const n = this.db.savedViews.find({ type, principalId: p.id }).count();
       if (n >= mostViews) throw new ContentFlurryError("CF-VIEW002", { most: String(mostViews) });
-      this.db
-        .prepare(
-          "INSERT INTO saved_views (id, principal_id, type, name, query, shared) VALUES (?, ?, ?, ?, ?, ?)",
-        )
-        .run(uuidv7(), p.id, type, name, view.query.slice(0, 1000), Number(view.shared));
+      this.db.savedViews.add({
+        id: uuidv7(),
+        principalId: p.id,
+        type,
+        name,
+        query: view.query.slice(0, 1000),
+        shared: view.shared,
+      });
     });
   }
 
   /** Your own, or a shared one if you manage people. One that's gone already is fine. */
   removeView(p: Principal, id: string): void {
-    const row = this.db
-      .prepare("SELECT principal_id, shared FROM saved_views WHERE id = ?")
-      .get(id) as { principal_id: string; shared: number } | undefined;
+    const row = this.db.savedViews.find({ id }).first();
     if (!row) return;
-    if (row.principal_id !== p.id) {
+    if (row.principalId !== p.id) {
       // Someone else's own view isn't anyone's business.
       if (!row.shared) return;
       this.require(p, "manage", "people", "remove a view someone shared");
     }
-    this.db.prepare("DELETE FROM saved_views WHERE id = ?").run(id);
+    this.db.savedViews.find({ id }).remove();
   }
 
   /** The people and agents whose access can be checked. */
@@ -597,11 +557,9 @@ export abstract class People extends Accounts {
     p: Principal,
   ): { id: string; name: string; kind: "user" | "agent"; roles: string[] }[] {
     this.require(p, "manage", "people", "check what people can do");
-    const rows = this.db
-      .prepare(
-        "SELECT id, name, kind FROM principals WHERE kind IN ('user', 'agent') AND removed_at IS NULL ORDER BY kind DESC, name",
-      )
-      .all() as { id: string; name: string; kind: "user" | "agent" }[];
+    const rows = this.db.ask<{ id: string; name: string; kind: "user" | "agent" }>(
+      "SELECT id, name, kind FROM principals WHERE kind IN ('user', 'agent') AND removed_at IS NULL ORDER BY kind DESC, name",
+    );
     return rows.map((r) => ({ ...r, roles: this.rolesOf(r.id) }));
   }
 
@@ -660,7 +618,7 @@ export abstract class People extends Accounts {
       };
     });
     const can = (verb: string) => checks.some((c) => c.verb === verb && c.allowed);
-    const opens = can("see") || (can("read") && row.published_version_id !== null);
+    const opens = can("see") || (can("read") && row.publishedVersionId !== null);
     const access = this.fieldsOf(them, row);
     const edits = can("write") ? access.edit : [];
     return {
@@ -684,8 +642,8 @@ export abstract class People extends Accounts {
         name: String(
           doc.data[this.types[row.type]?.title ?? "title"] ?? doc.data.name ?? row.slug ?? row.id,
         ),
-        live: row.published_version_id !== null,
-        madeBy: row.created_by,
+        live: row.publishedVersionId !== null,
+        madeBy: row.createdBy,
       },
       mine,
       shared,

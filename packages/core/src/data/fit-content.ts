@@ -1,5 +1,6 @@
 import { type FieldDef, fieldToZod, type TypeDef } from "@contentflurry/schema";
 import { listed, type Sentence } from "../access/role.ts";
+import { empty as isEmpty } from "../query/compare.ts";
 import type { Database } from "./database.ts";
 
 /**
@@ -70,12 +71,12 @@ export function outdated(db: Database, type: string, def: TypeDef) {
   const changes: { id: string; documentId: string; data: Data }[] = [];
   const rows = db
     .prepare(
-      "SELECT v.id, v.document_id, v.data FROM versions v JOIN documents d ON d.id = v.document_id WHERE d.type = ?",
+      "SELECT v.id, v.document_id AS documentId, v.data FROM versions v JOIN documents d ON d.id = v.document_id WHERE d.type = ?",
     )
-    .iterate(type) as Iterable<{ id: string; document_id: string; data: string }>;
+    .iterate(type) as Iterable<{ id: string; documentId: string; data: string }>;
   for (const row of rows) {
     const data = fitted(def, JSON.parse(row.data) as Data);
-    if (data) changes.push({ id: row.id, documentId: row.document_id, data });
+    if (data) changes.push({ id: row.id, documentId: row.documentId, data });
   }
   return changes;
 }
@@ -99,10 +100,10 @@ export function renameInRules(db: Database, type: string, names: Map<string, str
     column: string,
     change: (text: string) => string,
   ) => {
-    const rows = db.prepare(`SELECT "${key}" AS id, "${column}" AS text FROM "${table}"`).all() as {
+    const rows = db.ask<{
       id: string;
       text: string;
-    }[];
+    }>(`SELECT "${key}" AS id, "${column}" AS text FROM "${table}"`);
     for (const { id, text } of rows) {
       const next = change(text);
       if (next !== text)
@@ -169,9 +170,7 @@ export function misfits(
     if (before) before.items++;
     else found.set(key, { type, field, problem, items: 1, example });
   };
-  const gone = db
-    .prepare("SELECT id, type FROM documents WHERE deleted_at IS NULL ORDER BY id")
-    .all() as { id: string; type: string }[];
+  const gone = db.documents.find({ deletedAt: isEmpty }).oldest("id").all();
   for (const { id, type } of gone) if (!known.has(type)) note(type, null, "no type", id);
   for (const [type, def] of Object.entries(types)) {
     const checks = new Map(

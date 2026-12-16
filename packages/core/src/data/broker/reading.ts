@@ -2,6 +2,7 @@ import type { TypeDef } from "@contentflurry/schema";
 import type { Principal } from "../../access/principal.ts";
 import { textOf } from "../../content/search.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
+import { empty, filled, not } from "../../query/compare.ts";
 import { keyIdPrefix } from "../api-keys.ts";
 import { dateField, originOf, trashDays } from "./helpers.ts";
 import { Images } from "./images.ts";
@@ -29,36 +30,33 @@ export abstract class Reading extends Images {
    * made by whoever ran the import, so without a chosen author it says nothing. `by` is the account.
    */
   protected bylineOf(id: string, data?: Data): { name: string; by: string | null } | null {
-    const row = this.db
-      .prepare(
-        "SELECT d.type, d.created_by, v.data FROM documents d LEFT JOIN versions v ON v.id = d.published_version_id WHERE d.id = ?",
-      )
-      .get(id) as { type: string; created_by: string; data: string | null } | undefined;
+    const row = this.db.ask<{ type: string; createdBy: string; data: string | null }>(
+      "SELECT d.type, d.created_by, v.data FROM documents d LEFT JOIN versions v ON v.id = d.published_version_id WHERE d.id = ?",
+      id,
+    )[0];
     if (!row) return null;
-    const own = this.publicName(row.created_by);
+    const own = this.publicName(row.createdBy);
     const field = this.types[row.type]?.fields.author;
     const chosen = (data ?? (row.data ? (JSON.parse(row.data) as Data) : {})).author;
     if (field?.kind === "reference" && !field.many && typeof chosen === "string" && chosen) {
-      const person = this.db
-        .prepare(
-          "SELECT d.type, v.data FROM documents d JOIN versions v ON v.id = d.published_version_id WHERE d.id = ? AND d.deleted_at IS NULL AND d.audience != 'members'",
-        )
-        .get(chosen) as { type: string; data: string } | undefined;
+      const person = this.db.ask<{ type: string; data: string }>(
+        "SELECT d.type, v.data FROM documents d JOIN versions v ON v.id = d.published_version_id WHERE d.id = ? AND d.deleted_at IS NULL AND d.audience != 'members'",
+        chosen,
+      )[0];
       const name = person && (JSON.parse(person.data) as Data)[this.titleOf(person.type) ?? "name"];
       if (typeof name !== "string" || !name) return null;
-      return { name, by: own && own.toLowerCase() === name.toLowerCase() ? row.created_by : null };
+      return { name, by: own && own.toLowerCase() === name.toLowerCase() ? row.createdBy : null };
     }
-    if (this.db.prepare("SELECT 1 FROM imports WHERE local_id = ?").get(id)) return null;
-    return { name: own, by: row.created_by };
+    if (this.db.imports.find({ localId: id }).any()) return null;
+    return { name: own, by: row.createdBy };
   }
 
   /** The live title of a page with comments, or of its draft when it isn't live. */
   protected commentedTitle(id: string): string {
-    const row = this.db
-      .prepare(
-        "SELECT d.type, v.data FROM documents d JOIN versions v ON v.id = COALESCE(d.published_version_id, d.draft_version_id) WHERE d.id = ?",
-      )
-      .get(id) as { type: string; data: string } | undefined;
+    const row = this.db.ask<{ type: string; data: string }>(
+      "SELECT d.type, v.data FROM documents d JOIN versions v ON v.id = COALESCE(d.published_version_id, d.draft_version_id) WHERE d.id = ?",
+      id,
+    )[0];
     const title = row && (JSON.parse(row.data) as Data)[this.titleOf(row.type) ?? "title"];
     return typeof title === "string" && title ? title : "A page without a title";
   }
@@ -69,15 +67,17 @@ export abstract class Reading extends Images {
       .flatMap((type) => {
         const scope = this.draftScope(p, type);
         if (!scope) return [];
-        const rows = this.db
-          .prepare(
-            `SELECT d.*, v.data FROM documents d JOIN versions v ON v.id = COALESCE(d.draft_version_id, d.published_version_id)
+        const rows = this.db.ask<
+          DocRow & {
+            deletedAt: string;
+            data: string;
+          }
+        >(
+          `SELECT d.*, v.data FROM documents d JOIN versions v ON v.id = COALESCE(d.draft_version_id, d.published_version_id)
              WHERE d.type = ? AND d.deleted_at IS NOT NULL AND ${scope.sql}`,
-          )
-          .all(type, ...scope.params) as unknown as (DocRow & {
-          deleted_at: string;
-          data: string;
-        })[];
+          type,
+          ...scope.params,
+        );
         return rows
           .filter((row) => this.holds(p, "delete", type, row))
           .map((row) => {
@@ -86,9 +86,9 @@ export abstract class Reading extends Images {
               id: row.id,
               type,
               title: textOf(data[this.titleOf(type)] ?? data.name),
-              wasLive: row.published_version_id !== null,
-              deletedAt: row.deleted_at,
-              goesAt: new Date(Date.parse(row.deleted_at) + trashDays * 86_400_000).toISOString(),
+              wasLive: row.publishedVersionId !== null,
+              deletedAt: row.deletedAt,
+              goesAt: new Date(Date.parse(row.deletedAt) + trashDays * 86_400_000).toISOString(),
             };
           });
       })
@@ -96,9 +96,7 @@ export abstract class Reading extends Images {
   }
 
   protected trashedRow(p: Principal, id: string, action: string): DocRow {
-    const row = this.db
-      .prepare("SELECT * FROM documents WHERE id = ? AND deleted_at IS NOT NULL")
-      .get(id) as DocRow | undefined;
+    const row = this.db.documents.find({ id, deletedAt: filled }).first();
     if (!row) throw new ContentFlurryError("CF-DOC010");
     this.require(p, "delete", row.type, `${action} this ${row.type}`, row);
     return row;
@@ -110,12 +108,8 @@ export abstract class Reading extends Images {
    */
   mayPreview(by: string, id: string): boolean {
     const [makerId = "", forId] = by.split("+");
-    const maker = this.db
-      .prepare("SELECT kind FROM principals WHERE id = ? AND removed_at IS NULL")
-      .get(makerId) as { kind: Principal["kind"] } | undefined;
-    const item = this.db
-      .prepare("SELECT 1 FROM documents WHERE id = ? AND deleted_at IS NULL")
-      .get(id);
+    const maker = this.db.principals.find({ id: makerId, removedAt: empty }).first();
+    const item = this.db.documents.find({ id, deletedAt: empty }).any();
     if (!maker || !item) return false;
     const p = this.principal({
       id: makerId,
@@ -133,9 +127,7 @@ export abstract class Reading extends Images {
 
   /** Whether the owner has a plugin turned on, for telling whoever writes. Says nothing else about it. */
   pluginIsOn(name: string): boolean {
-    return Boolean(
-      this.db.prepare("SELECT 1 FROM plugins WHERE name = ? AND status = 'active'").get(name),
-    );
+    return this.db.plugins.find({ name, status: "active" }).any();
   }
 
   get(p: Principal, id: string, options: { draft?: boolean } = {}): Doc {
@@ -146,7 +138,7 @@ export abstract class Reading extends Images {
     }
     this.require(p, "read", row.type, `read ${row.type}`, row);
     // The same answer for one that isn't live and one that only members can open.
-    if (!row.published_version_id || !this.opens(p, row))
+    if (!row.publishedVersionId || !this.opens(p, row))
       throw new ContentFlurryError("CF-DOC001", { what: row.type, id });
     return this.view(p, this.load(id, "published"));
   }
@@ -154,18 +146,22 @@ export abstract class Reading extends Images {
   history(p: Principal, id: string): VersionInfo[] {
     const row = this.row(id);
     this.require(p, "see", row.type, `see the history of this ${row.type}`, row);
-    const head = row.draft_version_id ?? row.published_version_id;
-    const rows = this.db
-      .prepare(
-        "SELECT id, created_by, created_at, message FROM versions WHERE document_id = ? ORDER BY rowid DESC",
-      )
-      .all(id) as { id: string; created_by: string; created_at: string; message: string | null }[];
+    const head = row.draftVersionId ?? row.publishedVersionId;
+    const rows = this.db.ask<{
+      id: string;
+      createdBy: string;
+      createdAt: string;
+      message: string | null;
+    }>(
+      "SELECT id, created_by, created_at, message FROM versions WHERE document_id = ? ORDER BY rowid DESC",
+      id,
+    );
     return rows.map((v) => ({
       id: v.id,
-      createdBy: v.created_by,
-      createdAt: v.created_at,
+      createdBy: v.createdBy,
+      createdAt: v.createdAt,
       message: v.message,
-      published: v.id === row.published_version_id,
+      published: v.id === row.publishedVersionId,
       current: v.id === head,
     }));
   }
@@ -226,12 +222,11 @@ export abstract class Reading extends Images {
       }
     }
     const limit = Math.min(Math.max(options.limit ?? 50, 1), 500);
-    const rows = this.db
-      .prepare(
-        `SELECT d.id FROM documents d JOIN versions v ON v.id = ${version}
+    const rows = this.db.ask<{ id: string }>(
+      `SELECT d.id FROM documents d JOIN versions v ON v.id = ${version}
          WHERE ${clauses.join(" AND ")} ORDER BY ${order} LIMIT ${limit}`,
-      )
-      .all(...params) as { id: string }[];
+      ...params,
+    );
     return rows.map((r) => this.view(p, this.load(r.id, options.drafts ? "head" : "published")));
   }
 
@@ -247,13 +242,13 @@ export abstract class Reading extends Images {
   authors(p: Principal, type: string): { id: string; name: string }[] {
     this.typeDef(type);
     const scope = this.requireDrafts(p, type);
-    const rows = this.db
-      .prepare(
-        `SELECT DISTINCT ${this.authorSql(p, type)} AS id FROM documents d
+    const rows = this.db.ask<{ id: string }>(
+      `SELECT DISTINCT ${this.authorSql(p, type)} AS id FROM documents d
          JOIN versions v ON v.id = COALESCE(d.draft_version_id, d.published_version_id)
          WHERE d.type = ? AND d.deleted_at IS NULL AND ${scope.sql}`,
-      )
-      .all(type, ...scope.params) as { id: string }[];
+      type,
+      ...scope.params,
+    );
     return rows
       .map(({ id }) => ({ id, name: this.authorName(p, id) }))
       .sort((a, b) => a.name.localeCompare(b.name));
@@ -265,13 +260,9 @@ export abstract class Reading extends Images {
    */
   authorName(p: Principal, id: string): string {
     if (p.kind !== "user") return id;
-    const person = this.db.prepare("SELECT name FROM principals WHERE id = ?").get(id) as
-      | { name: string }
-      | undefined;
+    const person = this.db.principals.find({ id }).first();
     if (person) return person.name;
-    const row = this.db.prepare("SELECT type FROM documents WHERE id = ?").get(id) as
-      | { type: string }
-      | undefined;
+    const row = this.db.documents.find({ id }).first();
     return (row && this.choices(p, row.type, [id])[0]?.name) ?? "Unknown";
   }
 
@@ -293,16 +284,17 @@ export abstract class Reading extends Images {
         ? "d.published_version_id"
         : "CASE WHEN d.audience = 'everyone' THEN d.published_version_id END";
     const version = `CASE WHEN ${scope.sql} THEN COALESCE(d.draft_version_id, d.published_version_id) ELSE ${live} END`;
-    const rows = this.db
-      .prepare(
-        `SELECT d.id, v.data FROM documents d JOIN versions v ON v.id = ${version}
-         WHERE d.type = ? AND d.deleted_at IS NULL AND ${ids ? "d.id IN (SELECT value FROM json_each(?))" : "d.locale = ?"}
-         ORDER BY d.created_at DESC LIMIT ${Math.min(Math.max(limit, 1), 1000)}`,
-      )
-      .all(...scope.params, type, ids ? JSON.stringify(ids) : this.defaultLocale) as {
+    const rows = this.db.ask<{
       id: string;
       data: string;
-    }[];
+    }>(
+      `SELECT d.id, v.data FROM documents d JOIN versions v ON v.id = ${version}
+         WHERE d.type = ? AND d.deleted_at IS NULL AND ${ids ? "d.id IN (SELECT value FROM json_each(?))" : "d.locale = ?"}
+         ORDER BY d.created_at DESC LIMIT ${Math.min(Math.max(limit, 1), 1000)}`,
+      ...scope.params,
+      type,
+      ids ? JSON.stringify(ids) : this.defaultLocale,
+    );
     return rows.map((r) => {
       const data = JSON.parse(r.data) as Data;
       return { id: r.id, name: String(data[def.title ?? "title"] ?? data.name ?? r.id) };
@@ -322,21 +314,20 @@ export abstract class Reading extends Images {
     on: string | { id: string },
   ): { id: string; name: string; shared: boolean; can: string[] }[] | null {
     const id = typeof on === "string" ? "" : on.id;
-    const row = typeof on === "string" ? { type: on, created_by: p.id } : this.row(id);
+    const row = typeof on === "string" ? { type: on, createdBy: p.id } : this.row(id);
     if (!this.mayShare(p, row)) return null;
     const shared = new Set(
-      (
-        this.db.prepare("SELECT principal_id FROM shares WHERE document_id = ?").all(id) as {
-          principal_id: string;
-        }[]
-      ).map((r) => r.principal_id),
+      this.db.shares
+        .find({ documentId: id })
+        .all()
+        .map((r) => r.principalId),
     );
-    const someone = { ...row, created_by: "", agent_id: null };
-    const people = this.db
-      .prepare(
-        "SELECT id, name FROM principals WHERE kind = 'user' AND removed_at IS NULL AND id != ? ORDER BY name",
-      )
-      .all(row.created_by) as { id: string; name: string }[];
+    const someone = { ...row, createdBy: "", agentId: null };
+    const people = this.db.principals
+      .find({ kind: "user", removedAt: empty, id: not(row.createdBy) })
+      .oldest("name")
+      .only("id", "name")
+      .all();
     return people
       .map((person) => {
         const them = this.principal({ id: person.id, kind: "user", name: person.name });
@@ -366,16 +357,14 @@ export abstract class Reading extends Images {
       for (const person of options) {
         if (wanted.has(person.id) === person.shared) continue;
         changed = true;
-        if (person.shared)
-          this.db
-            .prepare("DELETE FROM shares WHERE document_id = ? AND principal_id = ?")
-            .run(id, person.id);
+        if (person.shared) this.db.shares.find({ documentId: id, principalId: person.id }).remove();
         else
-          this.db
-            .prepare(
-              "INSERT INTO shares (document_id, principal_id, created_by, created_at) VALUES (?, ?, ?, ?)",
-            )
-            .run(id, person.id, p.id, this.now());
+          this.db.shares.add({
+            documentId: id,
+            principalId: person.id,
+            createdBy: p.id,
+            createdAt: this.now(),
+          });
       }
       if (!changed) return;
       // By count, not name: the activity log outlives the people in it.
@@ -487,19 +476,18 @@ export abstract class Reading extends Images {
     const pageSize = Math.min(Math.max(options.pageSize ?? 50, 1), 1000);
     const pageNo = Math.max(options.page ?? 1, 1);
     const from = `FROM documents d JOIN versions v ON v.id = ${head} WHERE ${clauses.join(" AND ")}`;
-    const total = (this.db.prepare(`SELECT count(*) AS n ${from}`).get(...params) as { n: number })
-      .n;
-    const rows = this.db
-      .prepare(
-        `SELECT d.id ${from} ORDER BY ${order} LIMIT ${pageSize} OFFSET ${(pageNo - 1) * pageSize}`,
-      )
-      .all(...params) as { id: string }[];
+    const total = this.db.ask<{ n: number }>(`SELECT count(*) AS n ${from}`, ...params)[0]?.n ?? 0;
+    const rows = this.db.ask<{ id: string }>(
+      `SELECT d.id ${from} ORDER BY ${order} LIMIT ${pageSize} OFFSET ${(pageNo - 1) * pageSize}`,
+      ...params,
+    );
     const scheduled = new Set(
-      (
-        this.db
-          .prepare(`${scheduledIds} WHERE document_id IN (SELECT value FROM json_each(?))`)
-          .all(JSON.stringify(rows.map((r) => r.id))) as { document_id: string }[]
-      ).map((r) => r.document_id),
+      this.db
+        .ask<{ documentId: string }>(
+          `${scheduledIds} WHERE document_id IN (SELECT value FROM json_each(?))`,
+          JSON.stringify(rows.map((r) => r.id)),
+        )
+        .map((r) => r.documentId),
     );
     return { docs: rows.map((r) => this.view(p, this.load(r.id, "head"))), total, scheduled };
   }
@@ -532,13 +520,11 @@ export abstract class Reading extends Images {
       (t) => !this.collectedTypes.has(t) && this.holds(p, "see", t),
     );
     if (!types.length) return { docs: [], total: 0 };
-    const people = this.db
-      .prepare("SELECT id FROM principals WHERE kind = 'user' AND removed_at IS NULL")
-      .all() as { id: string }[];
+    const people = this.db.principals.find({ kind: "user", removedAt: empty }).all();
     const cannot = people.flatMap(({ id }) => {
       // Their roles, even while they're paused: what they left waiting still needs a look.
       const them: Principal = { id, kind: "user", name: "", ...this.withRoles(this.rolesOf(id)) };
-      const own = { created_by: id };
+      const own = { createdBy: id };
       return types
         .filter((t) => this.holds(them, "write", t, own) && !this.holds(them, "publish", t, own))
         .map((t) => `${id} ${t}`);
@@ -549,21 +535,20 @@ export abstract class Reading extends Images {
         AND (v.created_by LIKE 'agent:%' OR v.created_by LIKE 'plugin:%' OR
           v.created_by || ' ' || d.type IN (SELECT value FROM json_each(?)))`;
     const args = [JSON.stringify(types), JSON.stringify(cannot)];
-    const total = (this.db.prepare(`SELECT count(*) AS n ${from}`).get(...args) as { n: number }).n;
-    const rows = this.db
-      .prepare(
-        `SELECT d.id, v.created_by ${from} ORDER BY v.created_at DESC LIMIT ${Math.min(Math.max(limit, 1), 100)}`,
-      )
-      .all(...args) as { id: string; created_by: string }[];
+    const total = this.db.ask<{ n: number }>(`SELECT count(*) AS n ${from}`, ...args)[0]?.n ?? 0;
+    const rows = this.db.ask<{ id: string; createdBy: string }>(
+      `SELECT d.id, v.created_by ${from} ORDER BY v.created_at DESC LIMIT ${Math.min(Math.max(limit, 1), 100)}`,
+      ...args,
+    );
     return {
       docs: rows.map((r) => ({
         doc: this.view(p, this.load(r.id, "head")),
         by:
-          r.created_by.startsWith("agent:") && !r.created_by.startsWith(keyIdPrefix)
+          r.createdBy.startsWith("agent:") && !r.createdBy.startsWith(keyIdPrefix)
             ? "Claude"
-            : r.created_by.startsWith("plugin:")
-              ? `the ${r.created_by.slice(7)} plugin`
-              : this.authorName(p, r.created_by),
+            : r.createdBy.startsWith("plugin:")
+              ? `the ${r.createdBy.slice(7)} plugin`
+              : this.authorName(p, r.createdBy),
       })),
       total,
     };
@@ -571,18 +556,16 @@ export abstract class Reading extends Images {
 
   /** The soonest scheduled publishes `p` can see. */
   upcoming(p: Principal, limit = 5): { doc: Doc; at: string }[] {
-    const rows = this.db
-      .prepare("SELECT document_id, publish_at FROM schedules ORDER BY publish_at LIMIT 100")
-      .all() as { document_id: string; publish_at: string }[];
+    const rows = this.db.schedules.oldest("publishAt").limit(100).all();
     const out: { doc: Doc; at: string }[] = [];
     for (const r of rows) {
-      const doc = this.load(r.document_id, "head");
+      const doc = this.load(r.documentId, "head");
       if (
         this.collectedTypes.has(doc.type) ||
-        !this.holds(p, "see", doc.type, this.row(r.document_id))
+        !this.holds(p, "see", doc.type, this.row(r.documentId))
       )
         continue;
-      out.push({ doc: this.view(p, doc), at: r.publish_at });
+      out.push({ doc: this.view(p, doc), at: r.publishAt });
       if (out.length >= limit) break;
     }
     return out;
@@ -601,28 +584,23 @@ export abstract class Reading extends Images {
 
   /** Resolve a public URL path to a published document or a redirect. */
   resolvePath(p: Principal, path: string, locale = this.defaultLocale): PathMatch {
-    const route = this.db
-      .prepare("SELECT document_id FROM routes WHERE path = ? AND locale = ?")
-      .get(path, locale) as { document_id: string } | undefined;
-    if (route && !this.opens(p, this.row(route.document_id))) return { kind: "private" };
-    if (route) return { kind: "document", doc: this.get(p, route.document_id) };
-    const redirect = this.db
-      .prepare("SELECT to_path, status FROM redirects WHERE from_path = ? AND locale = ?")
-      .get(path, locale) as { to_path: string; status: number } | undefined;
+    const route = this.db.routes.find({ path, locale }).first();
+    if (route && !this.opens(p, this.row(route.documentId))) return { kind: "private" };
+    if (route) return { kind: "document", doc: this.get(p, route.documentId) };
+    const redirect = this.db.redirects.find({ fromPath: path, locale }).first();
     return redirect
-      ? { kind: "redirect", to: redirect.to_path, status: redirect.status }
+      ? { kind: "redirect", to: redirect.toPath, status: redirect.status }
       : { kind: "none" };
   }
 
   /** Ids of live documents whose current version references `id`. */
   whereUsed(id: string): string[] {
-    const rows = this.db
-      .prepare(
-        `SELECT DISTINCT d.id FROM refs r JOIN documents d ON d.id = r.from_document_id
+    const rows = this.db.ask<{ id: string }>(
+      `SELECT DISTINCT d.id FROM refs r JOIN documents d ON d.id = r.from_document_id
          WHERE r.to_id = ? AND d.deleted_at IS NULL
            AND r.from_version_id IN (d.published_version_id, d.draft_version_id)`,
-      )
-      .all(id) as { id: string }[];
+      id,
+    );
     return rows.map((r) => r.id);
   }
 
