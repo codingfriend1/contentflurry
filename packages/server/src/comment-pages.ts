@@ -138,7 +138,7 @@ export function commentPages(
           <input id="name" name="name" maxlength="${commentNameLength}" autocomplete="nickname" value="${typed?.name || (s ? comments.lastName(s.member) : "")}" />
           <button class="main">${about.to ? "Post reply" : "Post comment"}</button>
         </form>
-        <p class="soft status">${s ? "Your email address is never shown." : "We'll ask for your email address to send you a code. It's never shown."}</p>
+        <p class="soft status">${s ? "Your email address is never shown." : "We'll ask for your email address to check that it's yours. It's never shown."}</p>
         <div class="links"><a href="${about.path}#comments">Cancel</a></div>
       </section>`,
       { status: error ? 422 : 200 },

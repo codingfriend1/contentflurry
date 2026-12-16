@@ -12,6 +12,7 @@ export {
   type Where,
 } from "./access/role.ts";
 export { fixedRoles, isFixed, startingRoles } from "./access/starting-roles.ts";
+export { codeLength, codeMinutes } from "./accounts/email-codes.ts";
 export { type Device, type PasskeyToCheck, sessionDays } from "./accounts/sign-ins.ts";
 export type { ContentFlurryConfig, ContentFlurryConfigInput } from "./config/config-schema.ts";
 export { configSchema, defineConfig } from "./config/config-schema.ts";
@@ -186,8 +187,6 @@ export {
   oneLine,
 } from "./data/mail.ts";
 export {
-  codeLength,
-  codeMinutes,
   helpWaitChoices,
   type Member,
   type MemberExport,

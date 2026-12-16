@@ -32,8 +32,16 @@ export function memberLetter(mail: MemberMail, site: LetterSite): Letter {
     switch (mail.kind) {
       case "code":
         return {
-          subject: `Your ${name} sign-in code`,
-          paragraphs: [`Your sign-in code is ${data.code}`, valid, ignore],
+          subject: `Sign in to ${name}`,
+          paragraphs: [
+            `Your sign-in code is ${data.code}`,
+            `Type it in where you asked for it, or use the button below, on any device. Both work for ${codeMinutes} minutes, and only once. Never share this email: nobody from ${name} will ask for it.`,
+            ignore,
+          ],
+          link: {
+            label: "Sign in",
+            url: `${site.url}/account/link?${new URLSearchParams({ token: data.link ?? "", next: data.next ?? "" })}`,
+          },
         };
       case "confirm":
         return {
@@ -84,8 +92,8 @@ export function memberLetter(mail: MemberMail, site: LetterSite): Letter {
         return {
           subject: `Signing in to ${name}`,
           paragraphs: [
-            `Someone asked for a code to sign in to your ${name} account. You turned codes off, so only your passkey can sign you in.`,
-            `Lost your passkey? Use the button below within a day, or reply to this email and say you need help getting back in. To keep your account safe, we wait ${daysText(site.waitDays)} and check that it's really you before turning codes back on.`,
+            `Someone asked to sign in to your ${name} account by email. You turned that off, so only your passkey can sign you in.`,
+            `Lost your passkey? Use the button below within a day, or reply to this email and say you need help getting back in. To keep your account safe, we wait ${daysText(site.waitDays)} and check that it's really you before turning it back on.`,
             "If you didn't ask for this, you can ignore it. Your account is still safe.",
           ],
           link: { label: "I lost my passkey", url: site.helpUrl(data.memberId ?? "") },
@@ -95,7 +103,7 @@ export function memberLetter(mail: MemberMail, site: LetterSite): Letter {
           subject: `You can now sign in to ${name}`,
           paragraphs: [
             `You've been given an account on ${name}, so you can see what's only for members.`,
-            "Sign in with this email address. We'll send you a code, and you never need a password.",
+            "Sign in with this email address. We'll email you a code and a link, and you never need a password.",
             "If you don't want an account, ignore this. It's deleted after 30 days if you never sign in.",
           ],
           link: signIn,
@@ -135,22 +143,22 @@ export function memberLetter(mail: MemberMail, site: LetterSite): Letter {
             `${wasYou} If it wasn't, ${reply}.`,
           ],
         };
-      case "codesOff":
+      case "emailOff":
         return {
-          subject: `Sign-in codes are off for your ${name} account`,
+          subject: `Signing in by email is off for your ${name} account`,
           paragraphs: [
-            `Only your passkeys can sign in to your ${name} account now. A code sent to this address can't.`,
-            `If you lose your passkeys, ask for a code as usual: the email you get tells you how to get help. It takes at least ${daysText(site.waitDays)}, so consider adding a second passkey.`,
+            `Only your passkeys can sign in to your ${name} account now. An email to this address can't.`,
+            `If you lose your passkeys, ask to sign in by email as usual: the one you get tells you how to get help. It takes at least ${daysText(site.waitDays)}, so consider adding a second passkey.`,
             `If you didn't do this, ${reply}.`,
           ],
           link: account,
         };
-      case "codesOn":
+      case "emailOn":
         return {
-          subject: `Sign-in codes are on for your ${name} account`,
+          subject: `Signing in by email is on for your ${name} account`,
           paragraphs: [
-            `Codes sent to this address can sign in to your ${name} account again.`,
-            `${wasYou} If it wasn't, sign in with your passkey and turn codes off.`,
+            `Emails to this address can sign you in to your ${name} account again.`,
+            `${wasYou} If it wasn't, sign in with your passkey and turn it off.`,
           ],
           link: account,
         };
@@ -161,7 +169,7 @@ export function memberLetter(mail: MemberMail, site: LetterSite): Letter {
             data.byStaff
               ? `Someone who looks after ${name} has started helping you back in to your account, because you lost your passkey.`
               : `Someone said they lost the passkey for your ${name} account and asked for help getting back in.`,
-            `From ${when(data.readyAt ?? "")}, the people who look after ${name} can turn sign-in codes back on. They may ask you something first, to check that it's you. You'll get an email either way.`,
+            `From ${when(data.readyAt ?? "")}, the people who look after ${name} can turn signing in by email back on. They may ask you something first, to check that it's you. You'll get an email either way.`,
             "If you didn't ask for this, sign in with your passkey now. That stops the request.",
           ],
           link: signIn,
@@ -170,7 +178,7 @@ export function memberLetter(mail: MemberMail, site: LetterSite): Letter {
         return {
           subject: `The request to get back in to your ${name} account was stopped`,
           paragraphs: [
-            "You signed in or said the request wasn't yours, so it was stopped. Codes stay off, and only your passkeys can sign in.",
+            "You signed in or said the request wasn't yours, so it was stopped. Signing in by email stays off, and only your passkeys can sign in.",
             "If you didn't make that request, someone can read your email. Change the password for your mailbox.",
           ],
         };
@@ -178,7 +186,7 @@ export function memberLetter(mail: MemberMail, site: LetterSite): Letter {
         return {
           subject: `You can sign in to ${name} again`,
           paragraphs: [
-            "We turned sign-in codes back on for your account, and signed you out everywhere. Ask for a code to sign in.",
+            "We turned signing in by email back on for your account, and signed you out everywhere. Sign in with your email address.",
             "Once you're in, remove the passkey you lost, and add a new one.",
             `If you didn't ask for this, ${reply}.`,
           ],
@@ -188,7 +196,7 @@ export function memberLetter(mail: MemberMail, site: LetterSite): Letter {
         return {
           subject: `About your request to get back in to ${name}`,
           paragraphs: [
-            "We couldn't confirm that the request came from you, so sign-in codes stay off. Your passkeys still work.",
+            "We couldn't confirm that the request came from you, so signing in by email stays off. Your passkeys still work.",
             "If it was you, reply to this email and tell us more.",
           ],
         };

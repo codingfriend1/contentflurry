@@ -65,7 +65,7 @@ beforeEach(() => {
 });
 
 const join1 = (email = sam) => {
-  const { handle, mail } = broker.members.askForCode(email, ip);
+  const { handle, mail } = broker.members.askToSignIn(email, ip);
   return broker.members.signInWithCode(handle, mail.data.code ?? "", "Safari on Mac", ip);
 };
 const key = (id: string) => ({ id, publicKey: "pk", counter: 0, name: "My phone" });
@@ -83,7 +83,7 @@ const kinds = () => notices().map((m) => `${m.to} ${m.kind}`);
 const passkeyOnly = () => {
   const { session, member } = join1();
   broker.members.addPasskey(session, key("k1"));
-  broker.members.setCodes(session, false);
+  broker.members.setByEmail(session, false);
   notices();
   return { session, id: member.id };
 };
@@ -93,7 +93,7 @@ describe("turning members on", () => {
     const b = open();
     const settings: MemberSettings = { join: "anyone", helpAddress: "", waitDays: 3 };
     expect(() => b.members.saveSettings(owner, settings)).toThrow(code("CF-MEM009"));
-    expect(() => b.members.askForCode(sam, ip)).toThrow(code("CF-MEM006"));
+    expect(() => b.members.askToSignIn(sam, ip)).toThrow(code("CF-MEM006"));
     mailOn(b);
     for (const p of [claude, editor])
       expect(() => b.members.saveSettings(p, settings)).toThrow(code("CF-AUTH001"));
@@ -118,7 +118,7 @@ describe("turning members on", () => {
 
 describe("codes", () => {
   it("makes an account only once the code is typed in, and keeps only the address", () => {
-    const { handle, mail } = broker.members.askForCode(" Sam@Example.com ", ip);
+    const { handle, mail } = broker.members.askToSignIn(" Sam@Example.com ", ip);
     expect(mail).toMatchObject({ to: sam, kind: "code", data: { code: /^\d{8}$/ as never } });
     expect(broker.members.list(owner).total).toBe(0);
     const { session, isNew } = broker.members.signInWithCode(
@@ -130,14 +130,14 @@ describe("codes", () => {
     expect(isNew).toBe(true);
     expect(broker.members.session(session)).toMatchObject({
       fresh: true,
-      member: { email: sam, codes: true, passkeys: 0 },
+      member: { email: sam, byEmail: true, passkeys: 0 },
     });
     minutes(2);
     expect(join1().isNew).toBe(false);
   });
 
   it("works once, for ten minutes, and only with the browser that asked", () => {
-    const { handle, mail } = broker.members.askForCode(sam, ip);
+    const { handle, mail } = broker.members.askToSignIn(sam, ip);
     const right = mail.data.code ?? "";
     expect(() => broker.members.signInWithCode("another", right, "", ip)).toThrow(
       code("CF-MEM002"),
@@ -145,7 +145,7 @@ describe("codes", () => {
     broker.members.signInWithCode(handle, right, "", ip);
     expect(() => broker.members.signInWithCode(handle, right, "", ip)).toThrow(code("CF-MEM002"));
     minutes(2);
-    const late = broker.members.askForCode(sam, ip);
+    const late = broker.members.askToSignIn(sam, ip);
     minutes(10);
     expect(() =>
       broker.members.signInWithCode(late.handle, late.mail.data.code ?? "", "", ip),
@@ -153,7 +153,7 @@ describe("codes", () => {
   });
 
   it("stops after five wrong tries, even if the next one is right", () => {
-    const { handle, mail } = broker.members.askForCode(sam, ip);
+    const { handle, mail } = broker.members.askToSignIn(sam, ip);
     const right = mail.data.code ?? "";
     const wrong = right === "00000000" ? "11111111" : "00000000";
     for (const n of [1, 2, 3, 4, 5])
@@ -164,36 +164,69 @@ describe("codes", () => {
   });
 
   it("limits how many go to one address and come from one place", () => {
-    broker.members.askForCode(sam, ip);
-    expect(() => broker.members.askForCode(sam, "198.51.100.1")).toThrow(code("CF-MEM003"));
+    broker.members.askToSignIn(sam, ip);
+    expect(() => broker.members.askToSignIn(sam, "198.51.100.1")).toThrow(code("CF-MEM003"));
     for (let i = 0; i < 4; i++) {
       minutes(2);
-      broker.members.askForCode(sam, ip);
+      broker.members.askToSignIn(sam, ip);
     }
     minutes(2);
-    expect(() => broker.members.askForCode(sam, ip)).toThrow(/an hour|Too many/);
-    for (let i = 0; i < 25; i++) broker.members.askForCode(`x${i}@example.com`, ip);
-    expect(() => broker.members.askForCode("y@example.com", ip)).toThrow(code("CF-MEM003"));
-    expect(broker.members.askForCode("y@example.com", "198.51.100.1").mail.kind).toBe("code");
+    expect(() => broker.members.askToSignIn(sam, ip)).toThrow(/an hour|Too many/);
+    for (let i = 0; i < 25; i++) broker.members.askToSignIn(`x${i}@example.com`, ip);
+    expect(() => broker.members.askToSignIn("y@example.com", ip)).toThrow(code("CF-MEM003"));
+    expect(broker.members.askToSignIn("y@example.com", "198.51.100.1").mail.kind).toBe("code");
   });
 
   it("never stores a code, a session or a typed address where they can be read", () => {
-    const { handle, mail } = broker.members.askForCode(sam, ip);
+    const { handle, mail } = broker.members.askToSignIn(sam, ip);
     const right = mail.data.code ?? "";
     const { session } = broker.members.signInWithCode(handle, right, "", ip);
     minutes(2);
-    const again = broker.members.askForCode(sam, ip);
+    const again = broker.members.askToSignIn(sam, ip);
     const raw = ["site.db", "site.db-wal"]
       .map((f) => readFileSync(join(dir, f)).toString("latin1"))
       .join("");
-    for (const hidden of [right, handle, session, again.handle, again.mail.data.code ?? ""])
+    const { code: unused = "", link = "" } = again.mail.data;
+    for (const hidden of [right, handle, session, again.handle, unused, link])
       expect(raw).not.toContain(hidden);
     expect(JSON.stringify(broker.activity(owner, {}))).not.toContain("sam@");
   });
 
+  it("comes with a link that works in any browser, instead of the code and only once", () => {
+    const m = broker.members;
+    const { handle, mail } = m.askToSignIn(sam, ip);
+    const { code: right = "", link = "" } = mail.data;
+    // Looking uses nothing up, because mail programs open links to check them.
+    expect([m.linkFor(link), m.linkFor(link), m.linkFor(right)]).toEqual([sam, sam, null]);
+    const { session, isNew } = m.signInWithLink(link, "Safari on iPhone");
+    expect(isNew).toBe(true);
+    // A link is easily passed on, so it isn't enough for changes that matter.
+    expect(m.session(session)).toMatchObject({ fresh: false, member: { email: sam } });
+    expect(() => m.deleteOwn(session)).toThrow(code("CF-MEM008"));
+    expect(() => m.signInWithLink(link, "")).toThrow(code("CF-MEM002"));
+    expect(() => m.signInWithCode(handle, right, "", ip)).toThrow(code("CF-MEM002"));
+
+    minutes(2);
+    const late = m.askToSignIn(sam, ip).mail.data.link ?? "";
+    minutes(10);
+    expect(m.linkFor(late)).toBeNull();
+    expect(() => m.signInWithLink(late, "")).toThrow(code("CF-MEM002"));
+  });
+
+  it("has no link for anything but signing in, and one sent before a ban is worth nothing", () => {
+    const m = broker.members;
+    const { session, member } = join1();
+    minutes(2);
+    expect(m.askToConfirm(session, ip).mail.data).not.toHaveProperty("link");
+    minutes(2);
+    const link = m.askToSignIn(sam, ip).mail.data.link ?? "";
+    m.ban(owner, member.id, true);
+    expect(() => m.signInWithLink(link, "")).toThrow(code("CF-MEM002"));
+  });
+
   it("answers the same whoever asks, and lets in nobody it shouldn't", () => {
     on({ join: "added" });
-    const stranger = broker.members.askForCode("who@example.com", ip);
+    const stranger = broker.members.askToSignIn("who@example.com", ip);
     expect(stranger.mail).toEqual({ to: "who@example.com", kind: "noAccount", data: {} });
     const added = broker.members.add(owner, "Kim@example.com");
     expect(added).toMatchObject({ email: "kim@example.com", joinedAt: null });
@@ -201,7 +234,7 @@ describe("codes", () => {
     expect(join1("kim@example.com").isNew).toBe(true);
     // A code sent before joining was closed.
     on({ join: "anyone" });
-    const early = broker.members.askForCode("late@example.com", ip);
+    const early = broker.members.askToSignIn("late@example.com", ip);
     on({ join: "added" });
     expect(() =>
       broker.members.signInWithCode(early.handle, early.mail.data.code ?? "", "", ip),
@@ -229,7 +262,7 @@ describe("a member's own account", () => {
     for (const change of [
       () => m.addPasskey(session, key("k2")),
       () => m.removePasskey(session, "k1"),
-      () => m.setCodes(session, false),
+      () => m.setByEmail(session, false),
       () => m.askToChangeAddress(session, "new@example.com", ip),
       () => m.exportOwn(session),
       () => m.deleteOwn(session),
@@ -238,7 +271,7 @@ describe("a member's own account", () => {
     const { handle, mail } = m.askToConfirm(session, ip);
     const next = m.confirmWithCode(session, handle, mail.data.code ?? "", ip);
     expect(m.session(session)).toBeNull();
-    m.setCodes(next, false);
+    m.setByEmail(next, false);
     minutes(11);
     // With codes off, only a passkey will do.
     expect(() => m.askToConfirm(next, ip)).toThrow(code("CF-MEM009"));
@@ -260,13 +293,13 @@ describe("a member's own account", () => {
 
   it("turns codes off only when a passkey is left to sign in with", () => {
     const { session } = join1();
-    expect(() => broker.members.setCodes(session, false)).toThrow(/add a passkey first/);
+    expect(() => broker.members.setByEmail(session, false)).toThrow(/add a passkey first/);
     const before = (() => {
       minutes(2);
-      return broker.members.askForCode(sam, ip);
+      return broker.members.askToSignIn(sam, ip);
     })();
     broker.members.addPasskey(session, key("k1"));
-    broker.members.setCodes(session, false);
+    broker.members.setByEmail(session, false);
     expect(() => broker.members.removePasskey(session, "k1")).toThrow(/your only passkey/);
     expect(() =>
       broker.members.signInWithCode(before.handle, before.mail.data.code ?? "", "", ip),
@@ -275,7 +308,7 @@ describe("a member's own account", () => {
     broker.members.removePasskey(session, "k1");
     expect(kinds()).toEqual([
       `${sam} passkeyAdded`,
-      `${sam} codesOff`,
+      `${sam} emailOff`,
       `${sam} passkeyAdded`,
       `${sam} passkeyRemoved`,
     ]);
@@ -310,7 +343,7 @@ describe("a member's own account", () => {
     const { session, member } = join1();
     broker.members.addPasskey(session, key("k1"));
     expect(broker.members.exportOwn(session)).toMatchObject({
-      account: { email: sam, signInWithCodes: true },
+      account: { email: sam, signInByEmail: true },
       passkeys: [{ name: "My phone" }],
       signIns: [{ device: "Safari on Mac" }],
       activity: [{ summary: "A member joined" }, { summary: "A member added a passkey" }],
@@ -337,7 +370,7 @@ describe("a lost passkey", () => {
   it("sends help instead of a code, waits, and only then can codes be turned back on", () => {
     const { id, session } = passkeyOnly();
     minutes(61);
-    const asked = broker.members.askForCode(sam, ip);
+    const asked = broker.members.askToSignIn(sam, ip);
     expect(asked.mail).toEqual({ to: sam, kind: "help", data: { memberId: id } });
     expect(() => broker.members.signInWithCode(asked.handle, "00000000", "", ip)).toThrow();
     const ready = broker.members.askForHelp(id)?.readyAt;
@@ -361,7 +394,7 @@ describe("a lost passkey", () => {
     broker.members.acceptHelp(owner, id);
     expect(broker.members.session(session)).toBeNull();
     expect(kinds()).toEqual([`${sam} helpAccepted`]);
-    expect(join1().member).toMatchObject({ id, codes: true, help: null });
+    expect(join1().member).toMatchObject({ id, byEmail: true, help: null });
   });
 
   it("ends when the real owner signs in with the passkey", () => {
@@ -388,13 +421,13 @@ describe("a lost passkey", () => {
       `${sam} helpAsked`,
       `${sam} helpRefused`,
     ]);
-    expect(broker.members.member(owner, id).codes).toBe(false);
+    expect(broker.members.member(owner, id).byEmail).toBe(false);
   });
 
   it("isn't for an account that codes still open", () => {
     const { member } = join1();
     expect(() => broker.members.askForHelp(member.id)).toThrow(code("CF-MEM005"));
-    expect(() => broker.members.startHelp(owner, member.id)).toThrow(/already work/);
+    expect(() => broker.members.startHelp(owner, member.id)).toThrow(/already sign in by email/);
   });
 });
 
@@ -430,7 +463,7 @@ describe("managing members", () => {
     expect(broker.members.session(session)).toBeNull();
     expect(() => broker.members.signInWithPasskey("k1", 1, "")).toThrow(code("CF-MEM004"));
     minutes(2);
-    expect(broker.members.askForCode(sam, ip).mail.kind).toBe("banned");
+    expect(broker.members.askToSignIn(sam, ip).mail.kind).toBe("banned");
     expect(broker.members.list(owner, { show: "banned" }).total).toBe(1);
     broker.members.ban(owner, member.id, false);
     expect(kinds()).toEqual([`${sam} bannedNow`, `${sam} unbanned`]);
@@ -442,7 +475,7 @@ describe("managing members", () => {
     const { id, session } = passkeyOnly();
     broker.members.removePasskeys(owner, id);
     expect(broker.members.session(session)).toBeNull();
-    expect(broker.members.member(owner, id)).toMatchObject({ passkeys: 0, codes: false });
+    expect(broker.members.member(owner, id)).toMatchObject({ passkeys: 0, byEmail: false });
     broker.members.signOutMember(owner, id);
     broker.members.remove(owner, id);
     // Waiting notices go with the account; the last one says everything that still matters.

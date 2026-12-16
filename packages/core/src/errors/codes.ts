@@ -232,12 +232,12 @@ export const errorCodes = {
     fix: "Check the latest email we sent you, and type the code again.",
   },
   "CF-MEM002": {
-    message: "That code has stopped working.",
-    fix: "Ask for a new one. Each code works once, for a few minutes, in the browser that asked for it.",
+    message: "That code or link has stopped working.",
+    fix: "Ask for a new email. Each one works once, for a few minutes, and a code only in the browser that asked for it.",
   },
   "CF-MEM003": {
-    message: "Too many codes were asked for.",
-    fix: "Please wait {wait}, then try again. The last code we sent may still work.",
+    message: "Too many emails were asked for.",
+    fix: "Please wait {wait}, then try again. The last one we sent may still work.",
   },
   "CF-MEM004": {
     message: "This account can't be used to sign in.",
@@ -245,7 +245,7 @@ export const errorCodes = {
   },
   "CF-MEM005": {
     message: "This request for help is no longer open.",
-    fix: "Go to the sign-in page and ask for a code to see where things stand.",
+    fix: "Go to the sign-in page and ask for an email to see where things stand.",
   },
   "CF-MEM006": {
     message: "This site doesn't have member accounts.",

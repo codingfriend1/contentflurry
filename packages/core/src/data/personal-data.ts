@@ -79,9 +79,9 @@ export const personalData = {
     kept: "Passkeys until they're removed, sign-ins for {sessionDays} days",
   },
   memberMail: {
-    what: "Sign-in codes and emails on their way to members: the address they're for. Codes are stored scrambled",
-    why: "So a code works once, for the right person, and a notice arrives even if your mail provider is down for a while.",
-    kept: "Codes for {codeMinutes} minutes, then deleted within an hour. Emails until they're sent, and at most {mailDays} days",
+    what: "Sign-in codes, links and emails on their way to members: the address they're for. Codes and links are stored scrambled",
+    why: "So each works once, for the right person, and a notice arrives even if your mail provider is down for a while.",
+    kept: "Codes and links for {codeMinutes} minutes, then deleted within an hour. Emails until they're sent, and at most {mailDays} days",
   },
   invites: {
     what: "Invites and sign-in links: who they're for",

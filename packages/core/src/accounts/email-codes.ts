@@ -1,0 +1,147 @@
+import { createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
+import { hashToken } from "../data/broker/helpers.ts";
+import { ContentFlurryError } from "../errors/content-flurry-error.ts";
+import { Counter } from "../net/counter.ts";
+import { atMost, over } from "../query/compare.ts";
+import { plus, type Query } from "../query/query.ts";
+import type { codeTable } from "./tables.ts";
+
+/** How long a code and its link work, and how many wrong tries a code allows. */
+export const codeMinutes = 10;
+const codeTries = 5;
+/** Eight digits: with the limits on tries and on codes, guessing one isn't practical. */
+export const codeLength = 8;
+
+/** Whom an email was for, once someone showed that they got it. */
+export interface Proven {
+  email: string;
+  personId: string | null;
+}
+
+interface Sent {
+  /** Goes to the browser that asked. The code only works together with it. */
+  handle: string;
+  /** Goes in the email, to type in. */
+  code: string;
+  /** Goes in the email, in a link. It works in any browser. */
+  link: string;
+}
+
+interface Options {
+  codes: Query<ReturnType<typeof codeTable>["columns"]>;
+  now: () => string;
+  /** Someone typed too many wrong codes in a row. */
+  guessed: (ip: string) => void;
+}
+
+const minute = 60_000;
+/** The most codes for one address, so nobody can fill a stranger's mailbox from here. */
+const perAddress = [
+  { most: 1, within: minute, wait: "a minute" },
+  { most: 5, within: 60 * minute, wait: "an hour" },
+  { most: 15, within: 1440 * minute, wait: "a day" },
+];
+
+/**
+ * Showing that a mailbox is yours, for one list of people. One email has a code to type in and a link
+ * to press, and either uses up both. Like `SignIns`, it doesn't decide who may do what with them.
+ */
+export class EmailCodes {
+  readonly #codes: Options["codes"];
+  readonly #now: () => string;
+  readonly #guessed: (ip: string) => void;
+  // Counted in memory, and only by hash, so what people typed isn't kept just to limit them.
+  readonly #sent = perAddress.map((l) => ({ ...l, counter: new Counter(l.most, l.within) }));
+  readonly #asked = new Counter(30, 60 * minute);
+
+  constructor({ codes, now, guessed }: Options) {
+    this.#codes = codes;
+    this.#now = now;
+    this.#guessed = guessed;
+  }
+
+  /** Refuse when this address, or whoever is asking, has had too many. Otherwise count one more. */
+  limit(email: string, ip: string): void {
+    const now = Date.parse(this.#now());
+    const key = hashToken(email);
+    const full = this.#sent.find((l) => l.counter.full(key, now));
+    // Without a visitor's address, everyone would share one limit, so there's none.
+    const wait = full?.wait ?? (ip !== "local" && this.#asked.full(ip, now) ? "an hour" : null);
+    if (wait) throw new ContentFlurryError("CF-MEM003", { wait });
+    for (const { counter } of this.#sent) counter.add(key, now);
+    this.#asked.add(ip, now);
+  }
+
+  /** A new code and link for an address. The ones before stop working, so only the latest email counts. */
+  make(purpose: string, email: string, personId: string | null = null): Sent {
+    const handle = randomBytes(32).toString("base64url");
+    const link = randomBytes(32).toString("base64url");
+    const code = String(randomInt(10 ** codeLength)).padStart(codeLength, "0");
+    this.#codes.find({ email, purpose }).remove();
+    this.#codes.add({
+      id: hashToken(handle),
+      link: hashToken(link),
+      purpose,
+      email,
+      personId,
+      code: hashCode(handle, code),
+      tries: 0,
+      expiresAt: new Date(Date.parse(this.#now()) + codeMinutes * minute).toISOString(),
+    });
+    return { handle, code, link };
+  }
+
+  /** Check a typed code and use it up. Wrong ones count, and the last one allowed ends it. */
+  useCode(purpose: string, handle: string, typed: string, ip: string): Proven {
+    const found = this.#codes.find({ id: hashToken(handle), purpose, expiresAt: this.#open() });
+    const row = found.first();
+    if (!row) throw new ContentFlurryError("CF-MEM002", {});
+    if (!same(row.code, hashCode(handle, typed.replace(/\D/g, "")))) {
+      if (row.tries + 1 >= codeTries) {
+        found.remove();
+        this.#guessed(ip);
+        throw new ContentFlurryError("CF-MEM002", {});
+      }
+      found.set({ tries: plus(1) });
+      throw new ContentFlurryError("CF-MEM001", {});
+    }
+    found.remove();
+    return row;
+  }
+
+  /** Whom a link is for, without using it: mail programs open links to check them. */
+  readLink(purpose: string, link: string): Proven | null {
+    return this.#byLink(purpose, link).first() ?? null;
+  }
+
+  useLink(purpose: string, link: string): Proven {
+    const row = this.readLink(purpose, link);
+    if (!row) throw new ContentFlurryError("CF-MEM002", {});
+    this.#byLink(purpose, link).remove();
+    return row;
+  }
+
+  /** Make every code and link for an address stop working. */
+  forget(email: string): void {
+    this.#codes.find({ email }).remove();
+  }
+
+  /** Remove the ones that have run out. Returns how many. */
+  prune(): number {
+    return this.#codes.find({ expiresAt: atMost(this.#now()) }).remove();
+  }
+
+  #byLink(purpose: string, link: string) {
+    return this.#codes.find({ link: hashToken(link), purpose, expiresAt: this.#open() });
+  }
+
+  #open() {
+    return over(this.#now());
+  }
+}
+
+/** Codes are short, so they're hashed with the browser's own secret, which the database doesn't hold. */
+const hashCode = (handle: string, code: string) =>
+  createHmac("sha256", handle).update(code).digest("hex");
+const same = (a: string, b: string) =>
+  a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));

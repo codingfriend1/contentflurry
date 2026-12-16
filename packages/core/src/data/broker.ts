@@ -269,7 +269,7 @@ export class Broker extends Services {
     this.allow(p, { can: "manage", on: "settings", to: "turn email off", person: true });
     if (this.members.settings())
       throw new ContentFlurryError("CF-MAIL001", {
-        reason: "members sign in with codes sent by email. Turn members off first",
+        reason: "members sign in by email. Turn members off first",
       });
     this.change(() => {
       this.db.mailSettings.remove();

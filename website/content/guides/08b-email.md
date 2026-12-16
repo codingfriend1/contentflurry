@@ -8,7 +8,7 @@ Your site works without email. Connect a mail account and it can do more:
 
 - **Send invites and sign-in links** straight to the person, instead of you copying the link.
 - **Tell you when something needs you**, so you don't have to keep checking.
-- **Send sign-in codes to members**, if you [give visitors an account](/guides/members).
+- **Let members sign in by email**, if you [give visitors an account](/guides/members).
 
 It sends through an address you already have, the way a mail app does. There's no service to sign up for, and ContentFlurry never sees your mail.
 
@@ -65,4 +65,4 @@ Messages carry no tracking and load nothing from anywhere, so your site can't te
 
 ## Turn it off
 
-**Settings → Email → Turn email off** deletes the saved account and anything still waiting. You go back to copying links. If your site has members, turn those off first, because their codes go by email.
+**Settings → Email → Turn email off** deletes the saved account and anything still waiting. You go back to copying links. If your site has members, turn those off first, because they sign in by email.

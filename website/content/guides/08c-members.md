@@ -10,7 +10,7 @@ Your site keeps one personal detail about a member, their email address. It neve
 
 ## Turn it on
 
-Members get their sign-in codes by email, so [set up email](/guides/email) first. Then open **People → Members** and choose:
+Members can sign in by email, so [set up email](/guides/email) first. Then open **People → Members** and choose:
 
 - **Who can join.** Anyone with an email address, or only people you add. If it's only people you add, they get an email telling them how to sign in, and their address is deleted after 30 days if they never do.
 - **How long to wait** before you can help someone who lost their passkey. Three days is a good start. [Why there's a wait](#when-a-member-loses-their-passkey).
@@ -39,7 +39,7 @@ People who help run your site can open these pages, and so can Claude. Claude is
 
 Everyone sees the same page with two choices:
 
-- **Email me a code.** They type in their address and get an 8-digit code. It works once, for 10 minutes, and only in the browser that asked for it.
+- **Sign in by email.** They type in their address and get an email with an 8-digit code and a **Sign in** button. The code goes in the browser that asked. The button works on any device, such as their phone. Either one works once, for 10 minutes.
 - **Use a passkey.** Their face, fingerprint or device PIN. The first time they sign in with a code, they're offered a passkey for next time.
 
 The page gives the same answer whoever asks, so nobody can use it to find out who has an account.
@@ -50,21 +50,21 @@ On their account page, at `/account`, members can:
 
 - change their email address, with a code sent to the new one. The old address is told
 - add, rename and remove passkeys
-- turn off codes by email, so only a passkey lets them in
+- turn off signing in by email, so only a passkey lets them in
 - see where they're signed in, and sign out everywhere else
 - download everything your site keeps about them
 - delete their account, right away
 
-Anything sensitive asks them to confirm it's them first, and they get an email about each change.
+Anything sensitive asks them to confirm it's them first, with a passkey or a new code. The button in an email isn't enough for that, because a link is easily passed on. And they get an email about each change.
 
 ## When a member loses their passkey
 
-A member who turned codes off is safer: someone who gets into their mailbox can't get into their account. But if they lose their passkeys, they need you.
+A member who turned off signing in by email is safer: someone who gets into their mailbox can't get into their account. But if they lose their passkeys, they need you.
 
-1. They ask for a code as usual. The page looks the same, but the email has no code. It has a button, **I lost my passkey**. They can also reply to the email.
+1. They sign in by email as usual. The page looks the same, but the email has no code. It has a button, **I lost my passkey**. They can also reply to the email.
 2. The button starts the wait. They get an email about it, and so do you if you chose **Someone gets access** under **Settings → Email**. If they replied instead, open their page under **Members** and choose **Start the wait**.
 3. Write to them and check that it's really them. Ask something only they would know.
-4. When the wait is over, choose **Let them use codes again**, or **Refuse**.
+4. When the wait is over, choose **Let them sign in by email**, or **Refuse**.
 
 The wait is there because the request may come from someone who got into their mailbox. It gives the real owner time to see the email and stop it. Signing in with the passkey stops it too. Nobody can skip the wait, not even you.
 

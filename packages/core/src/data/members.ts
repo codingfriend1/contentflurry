@@ -1,17 +1,11 @@
-import {
-  createHash,
-  createHmac,
-  randomBytes,
-  randomInt,
-  randomUUID,
-  timingSafeEqual,
-} from "node:crypto";
+import { randomUUID } from "node:crypto";
 import type { Action } from "../access/action.ts";
 import type { Principal } from "../access/principal.ts";
+import { EmailCodes } from "../accounts/email-codes.ts";
 import { type Device, type PasskeyToCheck, SignIns } from "../accounts/sign-ins.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
-import { atMost, empty, over, under } from "../query/compare.ts";
-import { plus } from "../query/query.ts";
+import { Counter } from "../net/counter.ts";
+import { empty, under } from "../query/compare.ts";
 import type { NewPasskey, PasskeyInfo } from "./broker/types.ts";
 import type { Comments } from "./comments.ts";
 import type { Database } from "./database.ts";
@@ -22,19 +16,14 @@ import { isMailAddress } from "./mail.ts";
  * who run it. A member is never a principal, so no session or passkey of theirs can open the admin,
  * whatever else goes wrong. The only personal detail kept is an email address.
  *
- * They sign in with a code sent to that address, or with a passkey. Someone with a passkey can turn
- * codes off, and then getting into their mailbox isn't enough to get into their account. If they lose
+ * They sign in by email, with a code or a link, or with a passkey. Someone with a passkey can turn
+ * email off, and then getting into their mailbox isn't enough to get into their account. If they lose
  * their passkeys, they ask for help: a waiting period starts, they're told by email, and only then can
- * someone who manages members turn codes back on.
+ * someone who manages members turn it back on.
  *
  * Every notice is saved in the same step as the change it's about, so none can be lost in between.
  */
 
-/** How long a code works, and how many wrong tries it allows. */
-export const codeMinutes = 10;
-const codeTries = 5;
-/** Eight digits: with the limits on tries and on codes, guessing one isn't practical. */
-export const codeLength = 8;
 /** How recently a member must have proved who they are before changing how they sign in. */
 export const memberConfirmMinutes = 10;
 /** Someone who was added but never signed in is forgotten after this long. */
@@ -54,8 +43,8 @@ export interface MemberSettings {
 export interface Member {
   id: string;
   email: string;
-  /** Whether a code sent to their address can sign them in. */
-  codes: boolean;
+  /** Whether an email to their address can sign them in. */
+  byEmail: boolean;
   addedAt: string;
   /** Null until they first sign in. */
   joinedAt: string | null;
@@ -89,8 +78,8 @@ export type MemberMailKind =
   | "passkeyRemoved"
   | "passkeysRemovedByStaff"
   | "addressChanged"
-  | "codesOff"
-  | "codesOn"
+  | "emailOff"
+  | "emailOn"
   | "helpAsked"
   | "helpCancelled"
   | "helpAccepted"
@@ -106,6 +95,9 @@ export interface MemberMail {
   kind: MemberMailKind;
   data: {
     code?: string;
+    /** The secret in the link that signs them in, and the page to go on to. */
+    link?: string;
+    next?: string;
     memberId?: string;
     newAddress?: string;
     readyAt?: string;
@@ -123,7 +115,7 @@ export interface MemberExport {
   account: {
     id: string;
     email: string;
-    signInWithCodes: boolean;
+    signInByEmail: boolean;
     addedAt: string;
     joinedAt: string | null;
     bannedAt: string | null;
@@ -135,7 +127,11 @@ export interface MemberExport {
   activity: { at: string; summary: string }[];
 }
 
-type Purpose = "signin" | "confirm" | "address";
+interface SignedIn {
+  session: string;
+  member: Member;
+  isNew: boolean;
+}
 
 /** What the broker lends: its database, clock, permission checks and activity log. */
 export interface BrokerHost {
@@ -164,12 +160,6 @@ export interface MemberHost extends BrokerHost {
   changed(): void;
 }
 
-const hash = (text: string) => createHash("sha256").update(text).digest("hex");
-/** Codes are short, so they're hashed with the browser's own secret, which the database doesn't hold. */
-const hashCode = (handle: string, code: string) =>
-  createHmac("sha256", handle).update(code).digest("hex");
-const same = (a: string, b: string) =>
-  a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 /** One address, one account: capital letters don't make a different mailbox. */
 const cleanAddress = (text: string): string => text.trim().toLowerCase();
 /** How members are named in the activity log. Never by their address, which the log would outlive. */
@@ -178,7 +168,7 @@ export const memberPrefix = "member:";
 interface MemberRow {
   id: string;
   email: string;
-  codes: number;
+  byEmail: number;
   addedAt: string;
   joinedAt: string | null;
   bannedAt: string | null;
@@ -189,7 +179,7 @@ interface MemberRow {
   lastSeenAt: string | null;
 }
 
-const select = `SELECT m.id, m.email, m.codes, m.added_at, m.joined_at, m.banned_at, h.asked_at, h.ready_at, h.by_member,
+const select = `SELECT m.id, m.email, m.by_email, m.added_at, m.joined_at, m.banned_at, h.asked_at, h.ready_at, h.by_member,
   (SELECT count(*) FROM member_passkeys k WHERE k.person_id = m.id) AS passkeys,
   (SELECT max(s.last_seen_at) FROM member_sessions s WHERE s.person_id = m.id) AS last_seen_at
   FROM members m LEFT JOIN member_help h ON h.member_id = m.id`;
@@ -197,7 +187,7 @@ const select = `SELECT m.id, m.email, m.codes, m.added_at, m.joined_at, m.banned
 const toMember = (r: MemberRow): Member => ({
   id: r.id,
   email: r.email,
-  codes: r.codes === 1,
+  byEmail: r.byEmail === 1,
   addedAt: r.addedAt,
   joinedAt: r.joinedAt,
   bannedAt: r.bannedAt,
@@ -209,38 +199,13 @@ const toMember = (r: MemberRow): Member => ({
   lastSeenAt: r.lastSeenAt,
 });
 
-/** Counts tries in memory, so addresses people typed are never stored just to limit them. */
-class Limits {
-  private readonly seen = new Map<string, number[]>();
-
-  /** Count one more, unless there were already `max` in the last `minutes`. */
-  take(key: string, max: number, minutes: number, now: number): boolean {
-    const recent = this.recent(key, minutes, now);
-    if (recent.length >= max) return false;
-    this.seen.set(key, [...recent, now]);
-    if (this.seen.size > 10_000) this.tidy(now);
-    return true;
-  }
-
-  full(key: string, max: number, minutes: number, now: number): boolean {
-    return this.recent(key, minutes, now).length >= max;
-  }
-
-  private recent(key: string, minutes: number, now: number): number[] {
-    return (this.seen.get(key) ?? []).filter((t) => now - t < minutes * 60_000);
-  }
-
-  private tidy(now: number): void {
-    for (const [key, times] of this.seen)
-      if (!times.some((t) => now - t < 86_400_000)) this.seen.delete(key);
-  }
-}
-
 export class Members {
-  private readonly limits = new Limits();
+  /** New addresses that asked to join in the last hour, so a flood of them can't send endless mail. */
+  private readonly strangers = new Counter(200, 3_600_000);
   private readonly host: MemberHost;
 
   private readonly signIns: SignIns;
+  private readonly codes: EmailCodes;
 
   constructor(host: MemberHost) {
     this.host = host;
@@ -249,6 +214,16 @@ export class Members {
       passkeys: host.db.memberPasskeys,
       now: host.now,
       confirmMinutes: memberConfirmMinutes,
+    });
+    this.codes = new EmailCodes({
+      codes: host.db.memberCodes,
+      now: host.now,
+      guessed: (ip) =>
+        host.record({
+          action: "member.codes.wrong",
+          summary: "Too many wrong sign-in codes in a row",
+          ip,
+        }),
     });
   }
 
@@ -270,7 +245,7 @@ export class Members {
       : null;
   }
 
-  /** Turn members on, or change how they work. Codes and notices go by email, so email has to be on. */
+  /** Turn members on, or change how they work. Codes and notices go by email, so email has to be set up. */
   saveSettings(p: Principal, input: MemberSettings): void {
     this.manage(p, "set up members", true);
     this.host.allow(p, { can: "manage", on: "settings", to: "set up members" });
@@ -314,56 +289,69 @@ export class Members {
   // ---------- signing in ----------
 
   /**
-   * Someone asked for a code. The answer is the same whoever asks, and an email goes out in every
-   * case, so nobody can find out who has an account here. `handle` goes to the browser: the code only
-   * works together with it, so it can't be used from anywhere else.
+   * Someone asked to sign in by email. The answer is the same whoever asks, and an email goes out in
+   * every case, so nobody can find out who has an account here.
    */
-  askForCode(address: string, ip: string): { handle: string; mail: MemberMail } {
+  askToSignIn(address: string, ip: string): { handle: string; mail: MemberMail } {
     const settings = this.mustBeOn();
     const email = this.address(address);
-    this.limitCodes(email, ip);
+    this.codes.limit(email, ip);
     const member = this.byEmail(email);
-    if (!member && !this.limits.take("new", 200, 60, this.ms()))
-      throw new ContentFlurryError("CF-MEM003", { wait: "an hour" });
-    const { handle, code } = this.newCode("signin", email, null);
+    if (!member) {
+      if (this.strangers.full("new", this.ms()))
+        throw new ContentFlurryError("CF-MEM003", { wait: "an hour" });
+      this.strangers.add("new", this.ms());
+    }
+    const { handle, code, link } = this.codes.make("signin", email);
     const mail = (
       kind: MemberMailKind,
       data: MemberMail["data"] = {},
     ): { handle: string; mail: MemberMail } => ({ handle, mail: { to: email, kind, data } });
-    // In the other cases nobody is told the code, so it can't sign anyone in.
+    // In the other cases nobody is told the code or the link, so they can't sign anyone in.
     if (member?.bannedAt) return mail("banned");
-    if (member && !member.codes) return mail("help", { memberId: member.id });
+    if (member && !member.byEmail) return mail("help", { memberId: member.id });
     if (!member && settings.join !== "anyone") return mail("noAccount");
-    return mail("code", { code });
+    return mail("code", { code, link });
   }
 
-  /** Check a code. A new address becomes a member here, once they've shown that it's theirs. */
-  signInWithCode(
-    handle: string,
-    code: string,
-    device: string,
-    ip: string,
-  ): { session: string; member: Member; isNew: boolean } {
-    const settings = this.mustBeOn();
-    const row = this.useCode(handle, code, "signin", ip);
-    let member = this.byEmail(row.email);
-    // Their account may have changed since the code was sent.
-    if (member?.bannedAt || (member && !member.codes) || (!member && settings.join !== "anyone"))
+  /** With the code, in the browser that asked. */
+  signInWithCode(handle: string, code: string, device: string, ip: string): SignedIn {
+    this.mustBeOn();
+    return this.arrive(this.codes.useCode("signin", handle, code, ip).email, device, true);
+  }
+
+  /** The address a link in an email signs in, without using it. Null when it has stopped working. */
+  linkFor(link: string): string | null {
+    this.mustBeOn();
+    return this.codes.readLink("signin", link)?.email ?? null;
+  }
+
+  /**
+   * With the link, in any browser. It doesn't count as just having proved who they are: a link is
+   * easily passed on, so sensitive changes still ask.
+   */
+  signInWithLink(link: string, device: string): SignedIn {
+    this.mustBeOn();
+    return this.arrive(this.codes.useLink("signin", link).email, device, false);
+  }
+
+  /** Someone showed that an address is theirs. A new one becomes a member here. */
+  private arrive(email: string, device: string, fresh: boolean): SignedIn {
+    const known = this.byEmail(email);
+    // Their account may have changed since the email was sent.
+    if (known ? known.bannedAt || !known.byEmail : this.mustBeOn().join !== "anyone")
       throw new ContentFlurryError("CF-MEM002", {});
-    const isNew = !member?.joinedAt;
-    let session = "";
-    this.host.tx(() => {
+    const isNew = !known?.joinedAt;
+    return this.host.tx(() => {
       const now = this.host.now();
-      if (!member) {
-        // Random, because it's shared with their passkey provider and shouldn't say when they joined.
-        const id = randomUUID();
-        this.db.members.add({ id, email: row.email, codes: true, addedAt: now, joinedAt: now });
-        member = this.byId(id);
-      } else if (isNew) this.db.members.find({ id: member.id }).set({ joinedAt: now });
-      session = this.signIns.start(member.id, device);
-      if (isNew) this.did(member.id, "member.join", "A member joined");
+      // Random, because it's shared with their passkey provider and shouldn't say when they joined.
+      const id = known?.id ?? randomUUID();
+      if (!known) this.db.members.add({ id, email, addedAt: now, joinedAt: now });
+      else if (isNew) this.db.members.find({ id }).set({ joinedAt: now });
+      const session = this.signIns.start(id, device, { fresh });
+      if (isNew) this.did(id, "member.join", "A member joined");
+      return { session, member: this.byId(id), isNew };
     });
-    return { session, member: this.byId((member as unknown as Member).id), isNew };
   }
 
   /** The stored key for a sign-in attempt, with only what checking its signature needs. */
@@ -417,20 +405,22 @@ export class Members {
 
   // ---------- proving it's you again ----------
 
-  /** A code to the address they already have. Not while codes are off: then only a passkey will do. */
+  /** A code to the address they already have. Not while signing in by email is off: then only a passkey will do. */
   askToConfirm(token: string, ip: string): { handle: string; mail: MemberMail } {
     const { member } = this.mine(token);
-    if (!member.codes) throw refused("codes are turned off for your account. Use your passkey");
-    this.limitCodes(member.email, ip);
-    const { handle, code } = this.newCode("confirm", member.email, member.id);
+    if (!member.byEmail)
+      throw refused("signing in by email is turned off for your account. Use your passkey");
+    this.codes.limit(member.email, ip);
+    const { handle, code } = this.codes.make("confirm", member.email, member.id);
     return { handle, mail: { to: member.email, kind: "confirm", data: { code } } };
   }
 
   /** Returns the session's new token: the old one stops working, so a stolen copy doesn't become confirmed too. */
   confirmWithCode(token: string, handle: string, code: string, ip: string): string {
     const { member } = this.mine(token);
-    const row = this.useCode(handle, code, "confirm", ip);
-    if (row.memberId !== member.id || !member.codes) throw new ContentFlurryError("CF-MEM002", {});
+    const row = this.codes.useCode("confirm", handle, code, ip);
+    if (row.personId !== member.id || !member.byEmail)
+      throw new ContentFlurryError("CF-MEM002", {});
     return this.signIns.confirm(token);
   }
 
@@ -475,9 +465,9 @@ export class Members {
     const member = this.sure(token);
     if (this.ownerOf(id).id !== member.id)
       throw new ContentFlurryError("CF-DOC001", { what: "passkey", id });
-    if (!member.codes && member.passkeys <= 1)
+    if (!member.byEmail && member.passkeys <= 1)
       throw refused(
-        "this is your only passkey, and codes are turned off, so you couldn't sign in again. Add another passkey first, or turn codes back on",
+        "this is your only passkey, and signing in by email is turned off, so you couldn't sign in again. Add another passkey first, or turn signing in by email back on",
       );
     this.host.tx(() => {
       this.signIns.removePasskeys(member.id, id);
@@ -486,17 +476,21 @@ export class Members {
     });
   }
 
-  /** Choose whether codes sent to their address can sign in. Off needs a passkey, or they'd be locked out. */
-  setCodes(token: string, on: boolean): void {
+  /** Choose whether an email to their address can sign them in. Off needs a passkey, or they'd be locked out. */
+  setByEmail(token: string, on: boolean): void {
     const member = this.sure(token);
-    if (member.codes === on) return;
+    if (member.byEmail === on) return;
     if (!on && !member.passkeys) throw refused("add a passkey first, so you can still sign in");
     this.host.tx(() => {
-      this.db.members.find({ id: member.id }).set({ codes: on });
-      this.db.memberCodes.find({ email: member.email }).remove();
+      this.db.members.find({ id: member.id }).set({ byEmail: on });
+      this.codes.forget(member.email);
       this.db.memberHelp.find({ memberId: member.id }).remove();
-      this.tell(member.email, on ? "codesOn" : "codesOff");
-      this.did(member.id, "member.codes", `A member turned sign-in codes ${on ? "on" : "off"}`);
+      this.tell(member.email, on ? "emailOn" : "emailOff");
+      this.did(
+        member.id,
+        "member.byEmail",
+        `A member turned signing in by email ${on ? "on" : "off"}`,
+      );
     });
   }
 
@@ -509,8 +503,8 @@ export class Members {
     const member = this.sure(token);
     const email = this.address(address);
     if (email === member.email) throw refused("that's already your address");
-    this.limitCodes(email, ip);
-    const { handle, code } = this.newCode("address", email, member.id);
+    this.codes.limit(email, ip);
+    const { handle, code } = this.codes.make("address", email, member.id);
     // Whoever has that account is told, rather than whoever is asking.
     return {
       handle,
@@ -522,12 +516,12 @@ export class Members {
 
   changeAddress(token: string, handle: string, code: string, ip: string): string {
     const member = this.sure(token);
-    const row = this.useCode(handle, code, "address", ip);
-    if (row.memberId !== member.id || this.byEmail(row.email))
+    const row = this.codes.useCode("address", handle, code, ip);
+    if (row.personId !== member.id || this.byEmail(row.email))
       throw new ContentFlurryError("CF-MEM002", {});
     this.host.tx(() => {
       this.db.members.find({ id: member.id }).set({ email: row.email });
-      this.db.memberCodes.find({ email: member.email }).remove();
+      this.codes.forget(member.email);
       this.signIns.endAll(member.id, token);
       // The old address hears about it, in case this wasn't them.
       this.tell(member.email, "addressChanged", { newAddress: row.email });
@@ -552,11 +546,11 @@ export class Members {
 
   // ---------- a lost passkey ----------
 
-  /** From the link in the email they get instead of a code. That shows it's their mailbox, and no more. */
+  /** From the link in the email they get instead. That shows it's their mailbox, and no more. */
   askForHelp(id: string): Member["help"] {
     this.mustBeOn();
     const member = this.find(id);
-    if (!member || member.bannedAt || member.codes) throw new ContentFlurryError("CF-MEM005", {});
+    if (!member || member.bannedAt || member.byEmail) throw new ContentFlurryError("CF-MEM005", {});
     if (!member.help)
       this.openHelp(member, true, () =>
         this.did(member.id, "member.help", "A member asked for help with a lost passkey"),
@@ -621,7 +615,7 @@ export class Members {
     if (this.byEmail(email)) throw refused("there's already a member with that address");
     const id = randomUUID();
     this.host.change(() => {
-      this.db.members.add({ id, email, codes: true, addedAt: this.host.now() });
+      this.db.members.add({ id, email, byEmail: true, addedAt: this.host.now() });
       this.tell(email, "added");
       this.host.audit(p, "member.add", memberPrefix + id, "Added a member");
     });
@@ -632,10 +626,7 @@ export class Members {
   startHelp(p: Principal, id: string): void {
     this.manage(p, "start helping a member back in", true);
     const member = this.byId(id);
-    if (member.codes)
-      throw refused(
-        "codes already work for this member, so they can sign in with their email address",
-      );
+    if (member.byEmail) throw refused("this member can already sign in by email");
     if (member.bannedAt) throw refused("this member is banned. Lift the ban first");
     if (!member.help)
       this.openHelp(member, false, () =>
@@ -649,11 +640,11 @@ export class Members {
   }
 
   /**
-   * Turn codes back on for someone who lost their passkeys. Never before the wait is over, whoever
+   * Turn signing in by email back on for someone who lost their passkeys. Never before the wait is over, whoever
    * asks: that time is the real owner's only chance to notice and stop it.
    */
   acceptHelp(p: Principal, id: string): void {
-    this.manage(p, "let a member sign in with codes again", true);
+    this.manage(p, "let a member sign in by email again", true);
     const member = this.byId(id);
     if (!member.help) throw new ContentFlurryError("CF-MEM005", {});
     if (member.help.readyAt > this.host.now())
@@ -662,7 +653,7 @@ export class Members {
       );
     if (member.bannedAt) throw refused("this member is banned. Lift the ban first");
     this.host.change(() => {
-      this.db.members.find({ id }).set({ codes: true });
+      this.db.members.find({ id }).set({ byEmail: true });
       this.db.memberHelp.find({ memberId: id }).remove();
       this.signIns.endAll(id);
       this.tell(member.email, "helpAccepted");
@@ -670,7 +661,7 @@ export class Members {
         p,
         "member.help.accept",
         memberPrefix + id,
-        "Let a member sign in with codes again",
+        "Let a member sign in by email again",
       );
     });
   }
@@ -725,7 +716,7 @@ export class Members {
     this.host.change(() => {
       this.db.members.find({ id }).set({ bannedAt: banned ? this.host.now() : null });
       this.signIns.endAll(id);
-      this.db.memberCodes.find({ email: member.email }).remove();
+      this.codes.forget(member.email);
       this.db.memberHelp.find({ memberId: id }).remove();
       if (banned) this.host.comments().banned(id);
       this.tell(member.email, banned ? "bannedNow" : "unbanned");
@@ -774,9 +765,8 @@ export class Members {
 
   /** Forget what has run out: codes, sign-ins, and people who never came. */
   prune(): number {
-    const now = this.host.now();
     return (
-      this.db.memberCodes.find({ expiresAt: atMost(now) }).remove() +
+      this.codes.prune() +
       this.signIns.prune() +
       this.db.members
         .find({
@@ -808,74 +798,6 @@ export class Members {
     return email;
   }
 
-  /** One a minute and five an hour for an address, so nobody can fill a stranger's mailbox from here. */
-  private limitCodes(email: string, ip: string): void {
-    const now = this.ms();
-    // Only its hash, so what people typed isn't kept even in memory.
-    const key = `to:${hash(email)}`;
-    if (this.limits.full(`${key}:minute`, 1, 1, now))
-      throw new ContentFlurryError("CF-MEM003", { wait: "a minute" });
-    if (this.limits.full(key, 5, 60, now))
-      throw new ContentFlurryError("CF-MEM003", { wait: "an hour" });
-    if (this.limits.full(`${key}:day`, 15, 1440, now))
-      throw new ContentFlurryError("CF-MEM003", { wait: "a day" });
-    // Without a visitor's address, everyone would share one limit, so there's none.
-    if (ip !== "local" && !this.limits.take(`from:${ip}`, 30, 60, now))
-      throw new ContentFlurryError("CF-MEM003", { wait: "an hour" });
-    this.limits.take(`${key}:minute`, 1, 1, now);
-    this.limits.take(key, 5, 60, now);
-    this.limits.take(`${key}:day`, 15, 1440, now);
-  }
-
-  private newCode(
-    purpose: Purpose,
-    email: string,
-    memberId: string | null,
-  ): { handle: string; code: string } {
-    const handle = randomBytes(32).toString("base64url");
-    const code = String(randomInt(10 ** codeLength)).padStart(codeLength, "0");
-    // A new code replaces the one before, so only the latest email works.
-    this.db.memberCodes.find({ email, purpose }).remove();
-    this.db.memberCodes.add({
-      id: hash(handle),
-      purpose,
-      email,
-      memberId,
-      code: hashCode(handle, code),
-      tries: 0,
-      expiresAt: this.at(codeMinutes * 60_000),
-    });
-    return { handle, code };
-  }
-
-  /** Check a code and use it up. Wrong ones count, and the last one allowed ends it. */
-  private useCode(
-    handle: string,
-    typed: string,
-    purpose: Purpose,
-    ip: string,
-  ): { email: string; memberId: string | null } {
-    const code = typed.replace(/\D/g, "");
-    const id = hash(handle);
-    const row = this.db.memberCodes.find({ id, purpose, expiresAt: over(this.host.now()) }).first();
-    if (!row) throw new ContentFlurryError("CF-MEM002", {});
-    if (!same(row.code, hashCode(handle, code))) {
-      if (row.tries + 1 >= codeTries) {
-        this.db.memberCodes.find({ id }).remove();
-        this.host.record({
-          action: "member.codes.wrong",
-          summary: "Too many wrong sign-in codes in a row",
-          ip,
-        });
-        throw new ContentFlurryError("CF-MEM002", {});
-      }
-      this.db.memberCodes.find({ id }).set({ tries: plus(1) });
-      throw new ContentFlurryError("CF-MEM001", {});
-    }
-    this.db.memberCodes.find({ id }).remove();
-    return row;
-  }
-
   private mine(token: string): MemberSession {
     const session = this.session(token);
     if (!session) throw new ContentFlurryError("CF-MEM007", {});
@@ -899,7 +821,7 @@ export class Members {
       if (byMember)
         this.host.tellOwner({
           subject: "A member needs help signing in",
-          text: `Someone says they lost their passkey. You can let them sign in with codes again in ${days} ${days === 1 ? "day" : "days"}, once you're satisfied it's really them.`,
+          text: `Someone says they lost their passkey. You can let them sign in by email again in ${days} ${days === 1 ? "day" : "days"}, once you're satisfied it's really them.`,
           path: `/admin/members/${member.id}`,
         });
     });
@@ -919,7 +841,7 @@ export class Members {
       account: {
         id: member.id,
         email: member.email,
-        signInWithCodes: member.codes,
+        signInByEmail: member.byEmail,
         addedAt: member.addedAt,
         joinedAt: member.joinedAt,
         bannedAt: member.bannedAt,
@@ -949,7 +871,7 @@ export class Members {
   /** Remove everything about a member. The activity log only ever had a random id for them. */
   private forget(id: string): void {
     const { email } = this.byId(id);
-    this.db.memberCodes.find({ email }, { memberId: id }).remove();
+    this.db.memberCodes.find({ email }, { personId: id }).remove();
     this.db.memberMail.find({ email }).remove();
     this.signIns.removePasskeys(id);
     this.signIns.endAll(id);

@@ -134,7 +134,7 @@ const later = (minutes: number) => vi.setSystemTime(Date.now() + minutes * 60_00
 describe("signing in", () => {
   it("offers a code and a passkey to everyone, and says the same to everyone", async () => {
     const page = await new Visitor().text("/account/sign-in");
-    expect(page).toContain("Email me a code");
+    expect(page).toContain("Sign in by email");
     expect(page).toContain("Use a passkey");
     const known = new Visitor();
     await known.signIn();
@@ -158,6 +158,26 @@ describe("signing in", () => {
     expect(letters[0]).toMatchObject({ to: sam, replyTo: "help@example.com" });
     expect(await v.text("/account")).toContain(sam);
     expect(v.cookies.has("cf_member_code")).toBe(false);
+  });
+
+  it("signs in with the link from the email, on any device, only once its button is pressed", async () => {
+    const asking = new Visitor();
+    await asking.post("/account/code", { email: sam, next: "/news" });
+    const url = new URL(letters.at(-1)?.link?.url ?? "");
+    const there = url.pathname + url.search;
+    const phone = new Visitor();
+    for (const _ of [1, 2]) expect(await phone.text(there)).toContain(sam);
+    expect((await phone.get("/account")).status).toBe(303);
+    const fields = { token: url.searchParams.get("token") ?? "", next: "//evil.example" };
+    expect((await phone.post("/account/link", fields, "https://evil.example")).status).toBe(403);
+    const res = await phone.submit(there, "/account/link");
+    expect(res.headers.get("location")).toBe("/news");
+    expect(await phone.text("/account")).toContain(sam);
+    // Opened again later, it goes where it went. Anywhere else, it has stopped working, and so has the code.
+    expect((await phone.get(there)).headers.get("location")).toBe("/news");
+    expect((await asking.get(there)).status).toBe(410);
+    expect((await asking.post("/account/link", fields)).status).toBe(410);
+    expect((await asking.post("/account/code/check", { code: lastCode() })).status).toBe(422);
   });
 
   it("sends redirects that nothing on the way may keep, or a guest's would loop a member", async () => {
@@ -239,15 +259,15 @@ describe("their account", () => {
     await v.signIn();
     const key = new SoftAuthenticator();
     expect(await (await v.addPasskey(key)).json()).toEqual({ next: "/account?done=passkey" });
-    expect((await v.submit("/account/codes", "/account/codes")).headers.get("location")).toBe(
-      "/account?done=codes-off",
+    expect((await v.submit("/account/by-email", "/account/by-email")).headers.get("location")).toBe(
+      "/account?done=email-off",
     );
     const other = new Visitor();
     expect(await (await other.usePasskey(key, "signin", "/news")).json()).toEqual({
       next: "/news",
     });
-    expect(await other.text("/account")).toContain('Codes by email <span class="state">Off');
-    // The last passkey stays while codes are off.
+    expect(await other.text("/account")).toContain('Sign in by email <span class="state">Off');
+    // The last passkey stays while signing in by email is off.
     const id = encodeURIComponent(
       site.broker.members.passkeys({
         id: site.broker.members.list(owner).members[0]?.id ?? "",
@@ -258,7 +278,7 @@ describe("their account", () => {
       "/account/passkey/remove",
     );
     expect(removed.status).toBe(422);
-    await other.submit("/account/codes", "/account/codes");
+    await other.submit("/account/by-email", "/account/by-email");
     expect(
       (await other.submit(`/account/passkey/remove?id=${id}`, "/account/passkey/remove")).status,
     ).toBe(303);
@@ -272,7 +292,7 @@ describe("their account", () => {
     later(11);
     for (const path of [
       "/account/email",
-      "/account/codes",
+      "/account/by-email",
       "/account/delete",
       "/account/data",
       "/account/passkey",
@@ -347,7 +367,12 @@ describe("their account", () => {
   it("refuses a form without its token", async () => {
     const v = new Visitor();
     await v.signIn();
-    for (const path of ["/account/delete", "/account/codes", "/account/sign-out", "/account/data"])
+    for (const path of [
+      "/account/delete",
+      "/account/by-email",
+      "/account/sign-out",
+      "/account/data",
+    ])
       expect((await v.post(path, { _csrf: "nope" })).status).toBe(403);
     expect((await v.get("/account")).status).toBe(200);
   });
@@ -376,8 +401,8 @@ describe("a lost passkey", () => {
     const v = new Visitor();
     await v.signIn();
     await v.addPasskey(new SoftAuthenticator());
-    await v.submit("/account/codes", "/account/codes");
-    await settle(/codes are off/);
+    await v.submit("/account/by-email", "/account/by-email");
+    await settle(/Signing in by email is off/);
     later(2);
     const lost = new Visitor();
     await lost.post("/account/code", { email: sam });
@@ -419,8 +444,8 @@ describe("emails and looks", () => {
       "passkeyRemoved",
       "passkeysRemovedByStaff",
       "addressChanged",
-      "codesOff",
-      "codesOn",
+      "emailOff",
+      "emailOn",
       "helpAsked",
       "helpCancelled",
       "helpAccepted",
@@ -537,7 +562,7 @@ describe("managing members in the admin", () => {
     const sams = new Visitor();
     await sams.signIn();
     await sams.addPasskey(new SoftAuthenticator());
-    await sams.submit("/account/codes", "/account/codes");
+    await sams.submit("/account/by-email", "/account/by-email");
     const id = memberId();
     site.broker.members.askForHelp(id);
     const at = `/admin/members/${id}`;
@@ -549,7 +574,7 @@ describe("managing members in the admin", () => {
     later(3 * 1440 + 1);
     const again = await staff();
     await again.submit(at, `${at}/accept`);
-    expect(site.broker.members.member(owner, id)).toMatchObject({ codes: true, help: null });
+    expect(site.broker.members.member(owner, id)).toMatchObject({ byEmail: true, help: null });
     expect(told()).toContain("helpAccepted");
   });
 
