@@ -82,7 +82,7 @@ describe("plugin sandbox", () => {
 
   it("does nothing until the owner approves it, and again when it asks for more", async () => {
     const plugin = await loadPlugin(pluginDir(manifest("return 1;")));
-    const h = new PluginHost({ broker, plugins: [plugin], clock });
+    const h = new PluginHost({ broker, plugins: [plugin] });
     await expect(h.call("probe", "run", null)).rejects.toThrow(/waiting for your approval/);
     broker.approvePlugin(owner, "probe", []);
     await expect(h.call("probe", "run", null)).rejects.toThrow(/waiting for your approval/);
@@ -126,7 +126,7 @@ describe("plugin sandbox", () => {
         ),
       ),
     );
-    const h = new PluginHost({ broker, plugins: [plugin], clock });
+    const h = new PluginHost({ broker, plugins: [plugin] });
     broker.approvePlugin(owner, "probe", ["email:send"]);
     await h.call("probe", "run", null);
     expect(h.outbox[0]).toMatchObject({ plugin: "probe", subject: "New signup" });
