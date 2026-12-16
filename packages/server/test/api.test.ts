@@ -1,4 +1,4 @@
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -253,5 +253,111 @@ describe("writing", () => {
     const res = await call(key({ publish: true }), `/content/post/${doc.id}`, { method: "DELETE" });
     expect(res.status).toBe(404);
     expect(site.broker.get(owner, doc.id).id).toBe(doc.id);
+  });
+});
+
+const photo = (name = "garden-rows") =>
+  new Uint8Array(
+    readFileSync(new URL(`../../../examples/demo/images/${name}.webp`, import.meta.url)),
+  );
+const add = (token: string, query = "?filename=garden.webp", body: Uint8Array = photo()) =>
+  site.app.request(`http://localhost/api/v1/media${query}`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "image/webp" },
+    body: body as BodyInit,
+  });
+
+describe("images", () => {
+  it("are added as they are, found, read and described", async () => {
+    const token = key();
+    const res = await add(token, "?filename=garden.webp&alt=Rows%20of%20garlic");
+    expect(res.status).toBe(201);
+    const made = (await res.json()) as { id: string; url: string };
+    expect(made).toMatchObject({
+      filename: "garden.webp",
+      type: "image/webp",
+      alt: "Rows of garlic",
+      public: false,
+    });
+    expect((await site.app.request(made.url)).status).toBe(404);
+    // The same picture again is the one that's there.
+    expect((await add(token)).status).toBe(200);
+    await add(token, "?filename=bread.webp", photo("bread-dawn"));
+
+    const list = async (query: string) =>
+      (await (await call(token, `/media${query}`)).json()) as {
+        items: { id: string; filename: string }[];
+        next: string | null;
+        total: number;
+      };
+    expect((await list("?q=garlic")).items.map((m) => m.id)).toEqual([made.id]);
+    expect((await list("?missing=alt")).items.map((m) => m.filename)).toEqual(["bread.webp"]);
+    const first = await list("?limit=1");
+    expect(first).toMatchObject({ total: 2, items: [{ filename: "bread.webp" }] });
+    expect(await list(`?limit=1&after=${first.next}`)).toMatchObject({
+      next: null,
+      items: [{ id: made.id }],
+    });
+
+    const file = await call(token, `/media/${made.id}/file`);
+    expect(file.headers.get("content-type")).toBe("image/webp");
+    expect((await file.arrayBuffer()).byteLength).toBeGreaterThan(100);
+    const changed = await call(token, `/media/${made.id}`, {
+      method: "PATCH",
+      body: { alt: "Garlic in rows" },
+    });
+    expect(await changed.json()).toMatchObject({ alt: "Garlic in rows" });
+    expect((await call(token, `/media/${made.id}`, { method: "DELETE" })).status).toBe(404);
+  });
+
+  it("on a live page are described only by a key that may publish there", async () => {
+    const token = key();
+    const { id } = (await (await add(token)).json()) as { id: string };
+    const doc = site.broker.createDraft(owner, "post", { title: "Garlic", slug: "g", cover: id });
+    const describeIt = (t: string) =>
+      call(t, `/media/${id}`, { method: "PATCH", body: { alt: "Garlic" } });
+    expect((await describeIt(token)).status).toBe(200);
+    site.broker.publish(owner, doc.id);
+    const refused = await describeIt(token);
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).toMatchObject({ code: "CF-MED006" });
+    expect((await describeIt(key({ publish: true }))).status).toBe(200);
+  });
+
+  it("stay out of reach where the key's roles don't allow them", async () => {
+    const { id } = (await (await add(key())).json()) as { id: string };
+    const viewer = key({ roles: ["viewer"] });
+    expect((await call(viewer, `/media/${id}`)).status).toBe(200);
+    expect((await add(viewer)).status).toBe(403);
+    // This one only reads what's live, so it isn't told about a picture nobody can see yet.
+    const role = site.broker.saveRole(owner, {
+      name: "Reader",
+      permissions: ["content:read:post"],
+    });
+    const reader = key({ roles: [role] });
+    expect((await call(reader, `/media/${id}`)).status).toBe(404);
+    expect(await (await call(reader, "/media")).json()).toMatchObject({ items: [], total: 0 });
+    const doc = site.broker.createDraft(owner, "post", { title: "Garlic", slug: "g", cover: id });
+    site.broker.publish(owner, doc.id);
+    expect((await call(reader, `/media/${id}`)).status).toBe(200);
+    expect(await (await call(reader, "/media")).json()).toMatchObject({ total: 1 });
+  });
+
+  it("are refused when they aren't images", async () => {
+    const res = await add(key(), "?filename=x.webp", new TextEncoder().encode("<svg onload=x>"));
+    expect(res.status).toBe(415);
+    expect(await res.json()).toMatchObject({ code: "CF-MED001" });
+  });
+});
+
+describe("search", () => {
+  it("finds live pages, with the words that matched, and never a draft", async () => {
+    post("planting-garlic", true);
+    post("garlic-secrets");
+    const res = await call(key(), "/search?q=garlic");
+    const body = (await res.json()) as { items: { fields: { slug: string }; snippet: string }[] };
+    expect(body.items.map((x) => x.fields.slug)).toEqual(["planting-garlic"]);
+    expect(body.items[0]?.snippet).toContain("*garlic*");
+    expect((await call(key(), "/search")).status).toBe(400);
   });
 });

@@ -60,9 +60,12 @@ describe("media", () => {
     );
   });
 
-  it("lets agents read images but not add them by default", () => {
-    expect(() => broker.addMedia(agent, { bytes: png, filename: "a.png" })).toThrow(/not allowed/);
-    const m = broker.addMedia(owner, { bytes: png, filename: "a.png" });
+  it("lets agents add and read images, and change neither the live site nor anyone's library", () => {
+    const m = broker.addMedia(agent, { bytes: png, filename: "a.png" });
+    expect(broker.mediaIsPublic(m.id)).toBe(false);
+    expect(() => broker.updateMedia(agent, m.id, { open: true })).toThrow(/not allowed/);
+    expect(() => broker.trashMedia(agent, m.id)).toThrow(/not allowed/);
+    expect(() => broker.swapMedia(agent, m.id, null)).toThrow(/not allowed/);
     expect(broker.media(agent, m.id).id).toBe(m.id);
     expect(existsSync(join(mediaDir, m.id, "a.png"))).toBe(true);
   });

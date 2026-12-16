@@ -1,7 +1,7 @@
 ---
 title: The web API
 section: Build
-order: 20
+order: 21
 summary: Let another app or script read content and write drafts, with a key that has its own limits.
 ---
 Other apps and scripts can work with your content over the web: a form that files new posts, a script that reads your latest articles, or an automation service. Each one gets its own key.
@@ -22,6 +22,8 @@ A key's limits:
 
 To stop a key, choose **End key**. It stops working on its next request. What it made stays.
 
+An AI agent can use the same key at [an address of its own](/guides/ai-agents).
+
 ## Use it
 
 Send the key in the `Authorization` header of each request:
@@ -41,6 +43,12 @@ That answers with the key's name and what it can do with each kind of content. K
 | `POST /api/v1/content/post` | Make a draft |
 | `PATCH /api/v1/content/post/ID` | Change some fields of a draft |
 | `POST /api/v1/content/post/ID/publish` | Publish the draft |
+| `GET /api/v1/search?q=garlic` | Live pages with those words, best first |
+| `GET /api/v1/media` | A list of images, newest first |
+| `GET /api/v1/media/ID` | One image, with its address and description |
+| `GET /api/v1/media/ID/file` | The image file itself |
+| `POST /api/v1/media?filename=photo.jpg` | Add an image |
+| `PATCH /api/v1/media/ID` | Change its description (`alt`) or `caption` |
 
 Use `page`, or any other kind from `/api/v1/types`, in place of `post`.
 
@@ -72,6 +80,23 @@ curl -X PATCH https://example.com/api/v1/content/post/ID \
   -H 'If-Match: "VERSION"' \
   -d '{"fields": {"excerpt": "A short summary"}}'
 ```
+
+### Images
+
+Send the file as it is, and say what it's called:
+
+```bash
+curl "https://example.com/api/v1/media?filename=garden.jpg&alt=Rows%20of%20garlic" \
+  -H "Authorization: Bearer YOUR_KEY" \
+  -H "Content-Type: image/jpeg" \
+  --data-binary @garden.jpg
+```
+
+JPEG, PNG, GIF, WebP and AVIF work, up to 25 MB. The key needs a role that can add images, such as Author or Editor. Keys made before images came to the web API can't add any: make a new one.
+
+The answer has the image's `id` and `url`. Put the `id` in an image field, such as `cover`, or the `url` in Markdown: `![Rows of garlic](/media/…)`. A new image is private until a live page shows it, which `public` tells you. Sending a picture the site already has gives you that one.
+
+Narrow the list with `?q=` for words in the name, description or caption, or `?missing=alt` for images without a description. A new description shows at once where the image is live, so for those the key has to be allowed to publish.
 
 ### Hear about changes
 

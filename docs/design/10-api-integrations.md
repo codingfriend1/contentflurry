@@ -2,7 +2,7 @@
 
 ## REST API
 
-> **Built so far (D-082):** keys for outside tools, `/me`, `/types`, and listing, reading, creating, updating and publishing content. Only a key gets in: the admin doesn't use this API, so cookies are ignored. Deleting and unpublishing aren't offered to keys. Still to come: the OpenAPI document, media, versions, singletons, search and public read access.
+> **Built so far (D-082):** keys for outside tools, `/me`, `/types`, and listing, reading, creating, updating and publishing content, images, and search (D-126). Only a key gets in: the admin doesn't use this API, so cookies are ignored. Deleting and unpublishing aren't offered to keys. Still to come: the OpenAPI document, versions, singletons and public read access.
 
 - Base path `/api/v1`. JSON only. An OpenAPI 3.1 document is generated per site from the schema at `/api/v1/openapi.json`, so clients and agents get exact types.
 - **Authentication:** session cookie + CSRF token (admin SPA), or `Authorization: Bearer <token>` (API tokens and agent tokens).
@@ -70,7 +70,7 @@ Built as D-084.
 
 ## Search
 
-> Built: the first point, and a `/search` page (D-034). It forgives typos, offers the closest pages when none has every word, and finds pages by the names of their categories (D-086). Still to come: search in the web API, and text added by plugins.
+> Built: the first point, and a `/search` page (D-034). It forgives typos, offers the closest pages when none has every word, and finds pages by the names of their categories (D-086). The web API searches too. Still to come: text added by plugins.
 
 - SQLite FTS5 index of extracted plain text from published documents (title boosted), with locale-aware tokenization where available.
 - `/search` route in the theme and `GET /api/v1/search`.

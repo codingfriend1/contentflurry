@@ -10,6 +10,8 @@ describe("a visitor's copy of the demo", () => {
       "/%61dmin/people",
       "/admin/%",
       "/api/v1/content",
+      "/mcp",
+      "/%6dcp",
     ])
       expect(isBlocked(path), path).toBe(true);
     for (const path of ["/", "/admin", "/admin/media", "/admin/edit/1"])

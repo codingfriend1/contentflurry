@@ -21,7 +21,7 @@ Work went in slices through the milestones (D-016), so most are partly done. Eac
 | M4 Editor and media | Mostly | Visual editor, callouts, banners, buttons and rows of features, autosave, compare, scheduling, image library with replacing and deleting everywhere, resized images, checks before publishing | Focal point, folders |
 | M5 Plugins | Partly | Sandbox, approval, own types, fragments, form routes, four built-in plugins with updates, reacting to events and to each other, schedules, warnings before publishing, contacting outside services | One example of each kind |
 | M6 Themes and design | Mostly | Two themes, theme settings with live preview, menus, themes from npm, places for plugins the owner fills, plugins' pieces in the text of a page | A theme's own blocks, overrides, theme checks |
-| M7 AI and integrations | Mostly | Claude's tools, proposals, limits, review list, keys, webhooks, email | `/mcp` address, media tools |
+| M7 AI and integrations | Mostly | Claude's tools, proposals, limits, review list, keys, webhooks, email, an address for other agents, image tools | Signing in for agents that can't use a key |
 | M8 Migration and launch | Partly | WordPress import, backups, static export, installer, npm packages, guides | Docker, WXR |
 | M9 Trust and control | Done | D-053 to D-061 | — |
 | M10 Privacy by default | Done | D-062 to D-066 | — |

@@ -1,6 +1,7 @@
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { describe, expect, it } from "vitest";
@@ -41,6 +42,20 @@ describe("desktop extension start-up", () => {
       expect(await page.text()).toContain("<strong>draft</strong>");
       // Not live until the owner publishes.
       expect((await fetch(`${app.siteUrl}/blog/hello`)).status).toBe(404);
+
+      // A picture from this computer, checked by its bytes, so nothing else can be read this way.
+      const add = async (path: string) =>
+        (
+          (await client.callTool({ name: "media_add", arguments: { path } })) as {
+            content: { text: string }[];
+          }
+        ).content[0]?.text ?? "";
+      const photo = new URL("../../../examples/demo/images/garden-rows.webp", import.meta.url);
+      const added = JSON.parse(await add(fileURLToPath(photo))) as { address: string };
+      expect((await fetch(`${app.siteUrl}${added.address}`)).status).toBe(404);
+      expect(await add(join(siteDir, "contentflurry.config.ts"))).toContain("CF-MED001");
+      expect(await add("/nowhere/cat.jpg")).toContain("CF-MED007");
+      expect(await add("//elsewhere/cat.jpg")).toContain("CF-MED007");
 
       // open_admin signs the owner in through their browser; the token never reaches Claude.
       const o = (await client.callTool({ name: "open_admin", arguments: {} })) as {

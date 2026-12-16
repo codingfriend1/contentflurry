@@ -37,6 +37,7 @@ const blocked = [
   /^\/admin\/keys/,
   /^\/admin\/webhooks/,
   /^\/api\//,
+  /^\/mcp/,
 ];
 
 /** The site reads %75 in an address as the letter u, so this has to as well. */

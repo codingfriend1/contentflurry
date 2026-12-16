@@ -1,12 +1,20 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { readFile, stat } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { basename, isAbsolute, join, resolve } from "node:path";
 import { createLoginLink, ownerPrincipal } from "@contentflurry/admin";
-import { configFileName, createLogger, logFormatFor, readEnv } from "@contentflurry/core";
-import { createMcpServer } from "@contentflurry/mcp";
+import {
+  ContentFlurryError,
+  configFileName,
+  createLogger,
+  logFormatFor,
+  maxMediaBytes,
+  readEnv,
+} from "@contentflurry/core";
 import { createSite, desktopAgentId, findPort, openInBrowser } from "@contentflurry/server";
 import { serve } from "@hono/node-server";
 import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
+import { createMcpServer } from "./mcp-server.ts";
 
 /** Plain JSON-like config so a non-coder's site folder needs no imports or packages. */
 const starterConfig = `// Your ContentFlurry site. Claude can add content types here when you ask for them.
@@ -29,6 +37,23 @@ export function prepareSiteDir(dir: string): boolean {
   if (existsSync(file)) return false;
   writeFileSync(file, starterConfig);
   return true;
+}
+
+/** A picture on this computer. Whether it really is one is checked from its bytes when it's added. */
+async function readPicture(path: string) {
+  const full = path.startsWith("~/") ? join(homedir(), path.slice(2)) : path;
+  const filename = basename(full);
+  // Windows sends a sign-in along when it opens a file on another computer.
+  const found =
+    isAbsolute(full) && !/^[\\/]{2}/.test(full) ? await stat(full).catch(() => null) : null;
+  if (!found?.isFile()) throw new ContentFlurryError("CF-MED007", { filename });
+  if (found.size > maxMediaBytes)
+    throw new ContentFlurryError("CF-MED002", {
+      filename,
+      size: (found.size / 1024 / 1024).toFixed(1),
+      max: String(maxMediaBytes / 1024 / 1024),
+    });
+  return { bytes: new Uint8Array(await readFile(full)), filename };
 }
 
 /**
@@ -71,6 +96,7 @@ export async function startDesktop(
     agent,
     themes: site.themes,
     plugins: site.pluginVersions,
+    readPicture,
     log,
     // The sign-in link goes straight to the browser; the model never sees it.
     openAdmin: async (page) => {

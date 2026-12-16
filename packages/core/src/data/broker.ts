@@ -72,7 +72,7 @@ import { htmlBlocksIn } from "../content/html-blocks.ts";
 import { cleanRule, type NameOf, type OwnRule, ownRuleFixes, ownRuleProblem, ruleSentence, type SavedRule } from "../content/own-rules.ts";
 import { type PublishRule, rulesFor, type UnmetRule, unmetRules } from "../content/publish-rules.ts";
 import { forgiven, ftsQuery, matchEnd, matchStart, slips, textOf, wordsOf } from "../content/search.ts";
-import { agentSwitches, confirmMinutes,
+import { agentSwitches, confirmMinutes, ownSwitches,
   builtInRoles,
   can,
   type Decision,
@@ -1176,13 +1176,28 @@ export class Broker {
 
   media(p: Principal, id: string): Media {
     this.require(p, "media:read", "see images");
-    return this.mediaById(id);
+    const m = this.mediaById(id);
+    // The same answer as for one that doesn't exist, so a key can't find out what's being prepared.
+    if (this.seesLiveImagesOnly(p) && !this.mediaIsPublic(id)) throw new ContentFlurryError("CF-DOC001", { what: "image", id });
+    return m;
   }
 
-  /** Images, newest first: by file name, alt text or caption, or only those missing alt text. */
+  /** A key that may not see any drafts doesn't see pictures that only drafts use either. */
+  private seesLiveImagesOnly(p: Principal): boolean {
+    return (
+      p.id.startsWith(keyIdPrefix) &&
+      !this.holds(p, "media:write") &&
+      !this.roleTypes().some((type) => this.draftScope(p, type))
+    );
+  }
+
+  /**
+   * Images, newest first: by file name, alt text or caption, or only those missing alt text. `after`
+   * is the id of the last one seen; `total` counts them all.
+   */
   listMedia(
     p: Principal,
-    options: { search?: string; missingAlt?: boolean; limit?: number } = {},
+    options: { search?: string; missingAlt?: boolean; limit?: number; after?: string } = {},
   ): { items: Media[]; total: number } {
     this.require(p, "media:read", "see images");
     const where: string[] = ["deleted_at IS NULL"];
@@ -1194,12 +1209,18 @@ export class Broker {
       args.push(like, like, like);
     }
     if (options.missingAlt) where.push("trim(alt) = ''");
+    if (this.seesLiveImagesOnly(p)) {
+      where.push("(open = 1 OR id IN (SELECT value FROM json_each(?)))");
+      args.push(JSON.stringify([...this.liveMediaIds().everyone]));
+    }
     const sql = where.length ? ` WHERE ${where.join(" AND ")}` : "";
     const limit = Math.min(Math.max(options.limit ?? 60, 1), 1000);
     const total = (this.db.prepare(`SELECT count(*) AS n FROM media${sql}`).get(...args) as { n: number }).n;
+    // Ids are made in order of time, so the next ones are those before the last one seen.
+    const older = options.after ? " AND id < ?" : "";
     const ids = this.db
-      .prepare(`SELECT id FROM media${sql} ORDER BY created_at DESC, id DESC LIMIT ?`)
-      .all(...args, limit) as { id: string }[];
+      .prepare(`SELECT id FROM media${sql}${older} ORDER BY ${older ? "" : "created_at DESC, "}id DESC LIMIT ?`)
+      .all(...args, ...(options.after ? [options.after] : []), limit) as { id: string }[];
     return { items: ids.map((r) => this.mediaById(r.id)), total };
   }
 
@@ -1209,7 +1230,14 @@ export class Broker {
    */
   updateMedia(p: Principal, id: string, changes: { alt?: string; caption?: string; open?: boolean }): Media {
     this.require(p, "media:write", "change images");
-    const m = this.mediaById(id);
+    const m = this.media(p, id);
+    // A live page shows the new words at once, so an agent needs what it needs to publish that page.
+    if (p.kind === "agent")
+      for (const item of this.itemsShowing(id)) {
+        const row = this.row(item);
+        if (!row.published_version_id || !namesImage(this.versionData(row.published_version_id), id)) continue;
+        if (!this.holds(p, `content:publish:${row.type}`, row)) throw new ContentFlurryError("CF-MED006", { filename: m.filename });
+      }
     const alt = (changes.alt ?? m.alt).trim().slice(0, 500);
     const caption = (changes.caption ?? m.caption).trim().slice(0, 1000);
     this.tx(() => {
@@ -1898,7 +1926,7 @@ export class Broker {
     this.tx(() => {
       this.db
         .prepare("INSERT INTO principals (id, kind, name, grants, created_at, reach, switched_off) VALUES (?, 'agent', ?, ?, ?, 'roles', ?)")
-        .run(id, name, JSON.stringify(grants), this.now(), JSON.stringify(agentSwitches));
+        .run(id, name, JSON.stringify(grants), this.now(), JSON.stringify(ownSwitches));
       this.checkLimits(id, { roles: input.roles, off: [] });
       this.holdRoles(id, input.roles);
       this.db
@@ -1927,7 +1955,7 @@ export class Broker {
     return {
       ...summary,
       everything: false,
-      also: [],
+      also: summary.also.filter((x) => x === "media:write"),
       types: summary.types.map((t) => ({
         ...t,
         publish: publishes(t.type) ? t.publish : "none",
@@ -5434,6 +5462,7 @@ export class Broker {
   /** Whether an AI agent may see this type at all (see `privateTypes`). */
   agentMaySee(p: Principal, type: string): boolean {
     if (p.kind !== "agent") return true;
+    if (this.beyondKeys(p, type)) return false;
     if (p.paused || (p.limits ?? []).some((limit) => !this.holds(limit, `content:read:${type}`))) return false;
     if (!this.privateTypes.has(type)) return true;
     return (p.grants ?? []).some((g) => g.startsWith("content:") && g.endsWith(`:${type}`));
@@ -5457,7 +5486,7 @@ export class Broker {
     // Only `principal` fills in the limits, so one that skipped it is a mistake, not a way round them.
     if (p.for && !p.limits) throw new Error("An agent working for someone has to come from broker.principal().");
     const limits = p.limits ?? [];
-    return agentSwitches.includes(permission) ? limits.filter((limit) => limit.id !== p.id) : limits;
+    return ownSwitches.includes(permission) ? limits.filter((limit) => limit.id !== p.id) : limits;
   }
 
   /** Which of an agent's limits stops it doing something it could otherwise do. */
@@ -5473,10 +5502,16 @@ export class Broker {
   private holdsAlone(p: Principal, permission: Permission, doc?: Origin): boolean {
     // Nobody is there to confirm, so a sensitive action isn't open to them whatever they were granted.
     if ((p.kind === "agent" || p.kind === "plugin") && this.isSensitive(permission)) return false;
-    if (this.plainAlone(p, permission, doc)) return true;
     const [area, verb, type] = permission.split(":");
+    if (area === "content" && type && this.beyondKeys(p, type)) return false;
+    if (this.plainAlone(p, permission, doc)) return true;
     if (!doc || area !== "content" || !verb || !type) return false;
     return this.rulesFor(p, { ...doc, type }).some((r) => ruleAllows(r, verb));
+  }
+
+  /** Outside tools only reach what a role can be given: not the site's settings, its design or what plugins keep. */
+  private beyondKeys(p: Principal, type: string): boolean {
+    return p.id.startsWith(keyIdPrefix) && type !== "*" && !this.roleTypes().includes(type);
   }
 
   /** The "Some" rules a person's role has for a type. */

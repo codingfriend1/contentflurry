@@ -1,7 +1,7 @@
 ---
 title: Contribute
 section: Help build it
-order: 23
+order: 24
 summary: How the code is organized, how to run the tests, and where to start.
 ---
 ContentFlurry is open source and early, so there's a lot to shape. Issues and pull requests are welcome on GitHub.
