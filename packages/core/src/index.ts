@@ -89,6 +89,7 @@ export {
 export {
   type BackupInfo,
   type BackupReason,
+  backupDatabase,
   oldBackups,
   putBackDatabase,
   readBackupName,

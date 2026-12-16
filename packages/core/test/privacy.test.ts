@@ -1,6 +1,7 @@
 import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { zstdDecompressSync } from "node:zlib";
 import { beforeEach, describe, expect, it } from "vitest";
 import { Broker, notPersonal, openDatabase, type Principal, personalData } from "../src/index.ts";
 
@@ -19,6 +20,8 @@ let time: Date;
 
 const holds = (file: string, text: string) =>
   existsSync(file) && readFileSync(file).includes(Buffer.from(text));
+const inBackup = (backup: string, text: string) =>
+  zstdDecompressSync(readFileSync(join(dir, "backups", backup, "site.db.zst"))).includes(text);
 const live = (text: string) =>
   holds(join(dir, "site.db"), text) || holds(join(dir, "site.db-wal"), text);
 
@@ -99,7 +102,7 @@ describe("a person's data", () => {
     expect(broker.get(owner, post).status).toBe("published");
     expect(live(name)).toBe(false);
     const backup = broker.backup(owner);
-    expect(holds(join(dir, "backups", backup.name, "site.db"), name)).toBe(false);
+    expect(inBackup(backup.name, name)).toBe(false);
     expect(broker.formerPeople(owner)).toEqual([]);
     expect(broker.auditLog(owner).some((e) => e.summary.includes("with their agreement"))).toBe(
       true,
@@ -115,8 +118,7 @@ describe("a person's data", () => {
     expect(live(secretTitle)).toBe(false);
     expect(live(name)).toBe(false);
     const backup = broker.backup(owner);
-    const file = join(dir, "backups", backup.name, "site.db");
-    expect(holds(file, secretTitle) || holds(file, name)).toBe(false);
+    expect(inBackup(backup.name, secretTitle) || inBackup(backup.name, name)).toBe(false);
   });
 
   it("erases them again when an older backup is restored", async () => {

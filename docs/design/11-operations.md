@@ -66,7 +66,7 @@ Everything needed to move a site is the project directory plus `data/` (or a `co
 
 ## Backups and restore
 
-- Daily backup job: SQLite online backup (`VACUUM INTO` a temporary file) plus a media manifest; media files are content-addressed so incremental backups are cheap.
+- Daily backup job: SQLite online backup (`VACUUM INTO` a temporary file), compressed, plus the media files as hard links, so an unchanged file is stored once (D-144).
 - Retention: 7 daily, 4 weekly (configurable). Optionally sent to S3-compatible storage, locked with the owner's recovery key (D-093).
 - `contentflurry backup now`, `contentflurry backup list`, `contentflurry restore <backup>` (restores into the data directory after backing up the current state).
 - Admin: Site health → Backups with download and restore.

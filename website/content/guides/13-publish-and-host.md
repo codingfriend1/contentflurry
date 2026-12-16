@@ -73,7 +73,7 @@ Hostinger's Business and Cloud plans can run Node.js apps ([their guide](https:/
 4. Add the settings above as environment variables: `CONTENTFLURRY_PUBLIC_URL` (your domain with `https://`), `CONTENTFLURRY_HOST=0.0.0.0`, a long random `CONTENTFLURRY_SECRET`, and a `CONTENTFLURRY_DATA_DIR` outside the website folder, such as `/home/<your-user>/my-site-data`.
 5. Deploy, then sign in with `setup-link` from Hostinger's terminal (SSH).
 
-Because the data folder is outside the website folder, your posts, images and backups stay put when you redeploy. We checked this on demo.contentflurry.com. Still, download a backup now and then.
+Because the data folder is outside the website folder, your posts, images and backups stay put when you redeploy. We checked this on demo.contentflurry.com. Still, [keep a copy of your backups off the server](/guides/backups#keep-a-copy-off-the-server).
 
 ## Encrypting the disk
 

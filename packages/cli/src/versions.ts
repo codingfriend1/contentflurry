@@ -85,14 +85,14 @@ const alive = (pid: number) => {
 };
 
 /** Before a site starts: undo a switch that stopped it, and remove versions it no longer uses. */
-export function settleVersions(dataDir: string, running: string): VersionState {
+export async function settleVersions(dataDir: string, running: string): Promise<VersionState> {
   if (!existsSync(folder(dataDir))) return { active: null, trying: null, last: null };
   const state = readState(dataDir);
   const { trying } = state;
   // Another process of this site is switching right now.
   if (trying && alive(trying.pid)) return state;
   if (trying) {
-    putBackDatabase(dataDir, trying.backup);
+    await putBackDatabase(dataDir, trying.backup);
     state.trying = null;
     state.last = {
       version: trying.version,

@@ -1,12 +1,17 @@
+import { rmSync } from "node:fs";
+import { join } from "node:path";
 import { olderVersion } from "../../content/design.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import {
   type BackupInfo,
   type BackupReason,
+  backupPath,
+  backupSpace,
   createBackup,
   listBackups,
   pruneBackups,
   restoreBackup,
+  unpackDatabase,
 } from "../backups.ts";
 import { type Misfit, misfits, outdated, renameInRules, renames } from "../fit-content.ts";
 import type { Principal } from "../permissions.ts";
@@ -31,8 +36,11 @@ const backupJob: Principal = {
 
 /** Backups and restoring, fitting content to changed types, and looking for new versions. */
 export abstract class Backups extends Extensions {
-  /** Back up the database and media now. Automatic backups run as the system principal. */
-  backup(p: Principal, reason: BackupReason = "manual"): BackupInfo {
+  /**
+   * Back up the database and media now. Automatic backups run as the system principal. Old automatic
+   * ones are cleared out, except `inUse`.
+   */
+  backup(p: Principal, reason: BackupReason = "manual", inUse?: string): BackupInfo {
     this.require(p, "site:backup", "back up the site");
     const info = createBackup(this.db, this.backupDirs(), reason, this.clock());
     this.audit(
@@ -41,7 +49,7 @@ export abstract class Backups extends Extensions {
       `backup:${info.name}`,
       `Backed up the site (${info.documents} documents, ${info.mediaFiles} files)`,
     );
-    if (reason !== "manual") pruneBackups(this.backupDirs().backupDir);
+    if (reason !== "manual") pruneBackups(this.backupDirs().backupDir, inUse);
     return info;
   }
 
@@ -106,6 +114,12 @@ export abstract class Backups extends Extensions {
     return listBackups(this.backupDirs().backupDir);
   }
 
+  /** The disk space all backups add, in bytes. */
+  backupSpace(p: Principal): number {
+    this.require(p, "site:backup", "see the site's backups");
+    return backupSpace(this.backupDirs());
+  }
+
   /** Take the daily backup if the newest one is a day old or more. Returns it, or null if none was due. */
   backupIfDue(): BackupInfo | null {
     if (!this.backupDir) return null;
@@ -134,11 +148,31 @@ export abstract class Backups extends Extensions {
    * Put the site back as it was in a backup. A backup of the current state is taken first, so a
    * restore can itself be undone. Never available to AI agents, whatever their grants.
    */
-  async restore(p: Principal, name: string): Promise<BackupInfo> {
+  restore(p: Principal, name: string): Promise<BackupInfo> {
+    // One at a time: a second one waits, so each has its own copy to go back to.
+    const next = this.restoring.then(() => this.restoreNow(p, name));
+    this.restoring = next.catch(() => {});
+    return next;
+  }
+
+  private restoring: Promise<unknown> = Promise.resolve();
+
+  private async restoreNow(p: Principal, name: string): Promise<BackupInfo> {
     this.requireConfirmed(p, "site:restore", "restore a backup");
-    const safety = this.backup(p, "before-restore");
-    const pluginsBefore = new Set(this.activePluginVersions().map((v) => v.name));
-    restoreBackup(this.db, this.backupDirs(), name);
+    const dirs = this.backupDirs();
+    const unpacked = join(dirs.backupDir, ".restoring.db");
+    let safety: BackupInfo;
+    let pluginsBefore: Set<string>;
+    try {
+      // First, because it takes a moment in which the site can still change. The rest happens at once,
+      // so the copy of the site as it was misses nothing.
+      await unpackDatabase(backupPath(dirs.backupDir, name), unpacked);
+      safety = this.backup(p, "before-restore", name);
+      pluginsBefore = new Set(this.activePluginVersions().map((v) => v.name));
+      restoreBackup(this.db, dirs, name, unpacked);
+    } finally {
+      for (const f of [unpacked, `${unpacked}-wal`, `${unpacked}-shm`]) rmSync(f, { force: true });
+    }
     // What was in the trash back then gets its full time again, instead of going within the hour.
     this.db
       .prepare("UPDATE documents SET deleted_at = ? WHERE deleted_at IS NOT NULL")

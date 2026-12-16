@@ -8,6 +8,8 @@ summary: Daily backups, locked copies off your server, and getting a lost site b
 
 While your site is running, it makes a backup once a day. It keeps the last 7 daily backups and one a week for the 4 weeks before that. A backup is a folder in `data/backups/` with a copy of the database and your images.
 
+Each one is complete, so you never need an older backup to use a newer one. They still take little space: the database is compressed, and an image that hasn't changed is stored once, however many backups have it. The Backups page shows what they take together.
+
 ## Manual backups
 
 **Site health → Backups → Back up now** makes one right away. Manual backups are never removed for you, so make one before a big change. To remove an old one, delete its folder from `data/backups/`.
@@ -71,4 +73,4 @@ Your site's own folder: `contentflurry.config.ts`, and any theme or plugin folde
 
 ## Copies by hand
 
-You can also copy the whole site folder, or a backup folder, to another drive. Those copies aren't locked, so look after them. To publish a copy of the public site anywhere, see [Publish and host](/guides/publish-and-host).
+You can also copy the whole site folder, or a backup folder, to another drive. Those copies aren't locked, so look after them. Outside your site's folder, each copy of a backup holds its own images, so it takes more space there. The database in a backup is `site.db.zst`, which you can open without ContentFlurry: `zstd -d site.db.zst` turns it into an ordinary SQLite file. To publish a copy of the public site anywhere, see [Publish and host](/guides/publish-and-host).

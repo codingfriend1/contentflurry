@@ -63,7 +63,7 @@ export async function runRecover(
     mkdirSync(backupDir, { recursive: true });
     out(t("recoverFetching"));
     const name = await fetchBackup({ store, id: backup.id, identity, backupDir });
-    recoverSite(dataDir, join(backupDir, name));
+    await recoverSite(dataDir, join(backupDir, name));
     out(t("recoverDone"));
     return 0;
   } catch (err) {

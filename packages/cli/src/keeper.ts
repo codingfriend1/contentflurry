@@ -175,7 +175,7 @@ export async function keepSite(options: KeeperOptions): Promise<{ site: Site; fe
           log.info("Updated ContentFlurry", { from, to: version });
         } catch (err) {
           next?.close();
-          putBackDatabase(dataDir, backup);
+          await putBackDatabase(dataDir, backup);
           failed(err, backup);
           current = await reopen();
           rmSync(dir, { recursive: true, force: true });

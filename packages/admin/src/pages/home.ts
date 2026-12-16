@@ -4,6 +4,7 @@ import { html } from "hono/html";
 import { localTime, shortDate, when } from "../dates.ts";
 import { type Html, icon, singular } from "../html.ts";
 import { andList } from "../role-words.ts";
+import { size } from "../size.ts";
 import type { Admin } from "../tools.ts";
 
 /** The first page, with what needs doing, and the overview of each area. */
@@ -37,7 +38,7 @@ export function homeRoutes(app: Hono, admin: Admin): void {
       [
         "Last backup",
         last
-          ? `${when(last.createdAt)} (${backups.length} kept, ${(backups.reduce((n, b) => n + b.bytes, 0) / 1e6).toFixed(1)} MB in all)`
+          ? `${when(last.createdAt)} (${backups.length} kept, ${size(broker.backupSpace(me()))} in all)`
           : "None yet",
       ],
       [

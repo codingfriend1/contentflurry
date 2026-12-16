@@ -165,10 +165,10 @@ describe("starting after an update", () => {
     expect(lines.join("\n")).toContain("CF-UPD002");
   });
 
-  it("lets the site's folder take over once it's as new, and clears up", () => {
+  it("lets the site's folder take over once it's as new, and clears up", async () => {
     const { dataDir, dir } = withState();
-    expect(settleVersions(dataDir, "98.0.0").active?.dir).toBe(dir);
-    expect(settleVersions(dataDir, "99.0.0").active).toBeNull();
+    expect((await settleVersions(dataDir, "98.0.0")).active?.dir).toBe(dir);
+    expect((await settleVersions(dataDir, "99.0.0")).active).toBeNull();
     expect(readdirSync(join(dataDir, "versions"))).toEqual(["state.json"]);
   });
 
@@ -187,7 +187,7 @@ describe("starting after an update", () => {
       trying: { version: "0.9.0", from: "0.3.0", backup: name, pid: process.pid },
       last: null,
     });
-    expect(settleVersions(dataDir, "0.3.0")).toMatchObject({
+    expect(await settleVersions(dataDir, "0.3.0")).toMatchObject({
       trying: null,
       last: { ok: false, problem: "The new version stopped unexpectedly" },
     });

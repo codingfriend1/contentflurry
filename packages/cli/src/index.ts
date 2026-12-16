@@ -72,7 +72,7 @@ export async function main(
     if (withData.has(command) && !passedOn) {
       const folder = siteFolder(argv);
       const dataDir = resolve(folder, env.CONTENTFLURRY_DATA_DIR ?? "./data");
-      if (command === "start" || command === "dev") settleVersions(dataDir, version);
+      if (command === "start" || command === "dev") await settleVersions(dataDir, version);
       const newer = newerInstalled(dataDir, version);
       if (newer) {
         const next = (await import(pathToFileURL(newer).href)) as { main: typeof main };
