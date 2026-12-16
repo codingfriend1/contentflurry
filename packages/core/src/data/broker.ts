@@ -10,7 +10,7 @@ import { builtInTypes, routeParams, type FieldDef, type TypeDef, typeToZod } fro
 import type { z } from "zod";
 import { ContentFlurryError, isContentFlurryError } from "../errors/content-flurry-error.ts";
 import type { DatabaseSync } from "./database.ts";
-import { endKeys, keysMadeBy, purgeDocuments, scrubPerson } from "./erase.ts";
+import { endKeys, keysMadeBy, purgeDocuments, dropViews, scrubPerson } from "./erase.ts";
 import { isTimeZone } from "../content/time-zones.ts";
 import { jobRetries, keepCallDays, keepJobDays, maxChain, maxPluginCalls, nextRun, type PluginCall, type PluginJob, type PluginProblem, type PluginSchedule, type PublishItem, PublishStopped, type PublishVerdict, pluginEvents, saidBy } from "./plugin-jobs.ts";
 import {
@@ -131,6 +131,19 @@ export interface PersonExport {
   images: { id: string; filename: string; alt: string; createdAt: string }[];
   /** Items other people shared with them. */
   sharedWithThem: { documentId: string; at: string }[];
+  savedViews: { list: string; name: string; query: string; shared: boolean }[];
+}
+
+/** A search and filters someone kept for a list, to open again with one click. */
+export interface SavedView {
+  id: string;
+  name: string;
+  /** What comes after the "?" in the list's address. */
+  query: string;
+  /** Everyone who works on the site has it too. */
+  shared: boolean;
+  /** Whether whoever asked may remove it. */
+  mine: boolean;
 }
 
 export interface CustomRole {
@@ -392,6 +405,9 @@ interface MediaRow {
   open: number | null;
   deleted_at: string | null;
 }
+
+/** For one list and one person, so the row above it stays readable. */
+const mostViews = 20;
 
 const anyId = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/g;
 
@@ -3307,11 +3323,54 @@ export class Broker {
       this.db.prepare("DELETE FROM passkeys WHERE principal_id = ?").run(principalId);
       endKeys(this.db, keysMadeBy(this.db, principalId), this.now());
       this.db.prepare("DELETE FROM shares WHERE principal_id = ?").run(principalId);
+      dropViews(this.db, principalId);
       this.db.prepare("DELETE FROM role_holders WHERE holder = ?").run(principalId);
       this.db.prepare("DELETE FROM group_members WHERE principal_id = ?").run(principalId);
       this.db.prepare("UPDATE invites SET used_at = ? WHERE principal_id = ? AND used_at IS NULL").run(this.now(), principalId);
       this.audit(p, "person.remove", principalId, `Removed ${target.name}`, "Removed a person");
     });
+  }
+
+  // ---------- saved views ----------
+
+  /** The views of a list that a person has: their own, then the ones shared with everyone. */
+  savedViews(p: Principal, type: string): SavedView[] {
+    if (p.kind !== "user") return [];
+    const rows = this.db
+      .prepare("SELECT id, principal_id, name, query, shared FROM saved_views WHERE type = ? AND (principal_id = ? OR shared = 1) ORDER BY shared, id")
+      .all(type, p.id) as { id: string; principal_id: string; name: string; query: string; shared: number }[];
+    const manages = this.holds(p, "principals:manage");
+    return rows.map((r) => ({ id: r.id, name: r.name, query: r.query, shared: r.shared === 1, mine: r.principal_id === p.id || manages }));
+  }
+
+  /** Keep a view. One of theirs with the same name is replaced. Opening it never shows more than the list itself would. */
+  saveView(p: Principal, type: string, view: { name: string; query: string; shared: boolean }): void {
+    this.typeDef(type);
+    if (p.kind !== "user")
+      throw new ContentFlurryError("CF-AUTH001", { principal: p.name, action: "save a view", permission: "a person's account" });
+    this.require(p, `content:read:${type}`, `read ${type}`);
+    const name = view.name.replace(/\s+/g, " ").trim().slice(0, 60).trim();
+    if (!name) throw new ContentFlurryError("CF-VIEW001");
+    this.tx(() => {
+      this.db.prepare("DELETE FROM saved_views WHERE type = ? AND principal_id = ? AND name = ?").run(type, p.id, name);
+      const { n } = this.db.prepare("SELECT count(*) AS n FROM saved_views WHERE type = ? AND principal_id = ?").get(type, p.id) as { n: number };
+      if (n >= mostViews) throw new ContentFlurryError("CF-VIEW002", { most: String(mostViews) });
+      this.db
+        .prepare("INSERT INTO saved_views (id, principal_id, type, name, query, shared) VALUES (?, ?, ?, ?, ?, ?)")
+        .run(uuidv7(), p.id, type, name, view.query.slice(0, 1000), Number(view.shared));
+    });
+  }
+
+  /** Your own, or a shared one if you manage people. One that's gone already is fine. */
+  removeView(p: Principal, id: string): void {
+    const row = this.db.prepare("SELECT principal_id, shared FROM saved_views WHERE id = ?").get(id) as { principal_id: string; shared: number } | undefined;
+    if (!row) return;
+    if (row.principal_id !== p.id) {
+      // Someone else's own view isn't anyone's business.
+      if (!row.shared) return;
+      this.require(p, "principals:manage", "remove a view someone shared");
+    }
+    this.db.prepare("DELETE FROM saved_views WHERE id = ?").run(id);
   }
 
   // ---------- a person's own data ----------
@@ -3398,6 +3457,10 @@ export class Broker {
         "SELECT document_id, created_at FROM shares WHERE principal_id = ? ORDER BY created_at",
         id,
       ).map((r) => ({ documentId: r.document_id, at: r.created_at })),
+      savedViews: all<{ type: string; name: string; query: string; shared: number }>(
+        "SELECT type, name, query, shared FROM saved_views WHERE principal_id = ? ORDER BY id",
+        id,
+      ).map((v) => ({ list: v.type, name: v.name, query: v.query, shared: v.shared === 1 })),
     };
     this.audit(p, "person.export", id, p.id === id ? "Downloaded their own data" : "Downloaded a person's data");
     return data;

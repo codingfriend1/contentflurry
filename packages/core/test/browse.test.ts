@@ -28,6 +28,39 @@ describe("browse", () => {
     expect(() => broker.authors(reader, "post")).toThrow();
   });
 
+  it("keeps views of a list, for one person or for everyone", () => {
+    const broker = new Broker({ db: openDatabase(":memory:") });
+    broker.principal(owner);
+    const join = (name: string) =>
+      broker.acceptInvite(broker.createInvite(owner, { name, role: "editor" }), { name }).principal;
+    const [sam, kim] = [join("Sam"), join("Kim")];
+    const save = (who: Principal, name: string, shared = false, query = "status=draft") =>
+      broker.saveView(who, "post", { name, query, shared });
+    save(sam, " My   drafts ");
+    save(sam, "My drafts", false, "status=draft&sort=title");
+    save(sam, "To check", true);
+    const names = (who: Principal, type = "post") =>
+      broker.savedViews(who, type).map((v) => [v.name, v.query, v.mine]);
+    expect(names(sam)).toEqual([
+      ["My drafts", "status=draft&sort=title", true],
+      ["To check", "status=draft", true],
+    ]);
+    expect(names(kim)).toEqual([["To check", "status=draft", false]]);
+    expect(names(sam, "page")).toEqual([]);
+    expect(() => save(sam, " ")).toThrow(/needs a name/);
+    expect(() => save(reader, "Mine")).toThrow(/not allowed/);
+
+    const [own, shared] = broker.savedViews(sam, "post").map((v) => v.id);
+    expect(() => broker.removeView(kim, shared as string)).toThrow(/not allowed/);
+    broker.removeView(kim, own as string);
+    expect(names(sam)).toHaveLength(2);
+    // What they shared outlives them. Their own doesn't.
+    broker.removePerson(owner, sam.id);
+    expect(names(sam)).toEqual([["To check", "status=draft", false]]);
+    broker.removeView(owner, shared as string);
+    expect(names(kim)).toEqual([]);
+  });
+
   it("filters by category and tag together, and finds items with none", () => {
     const broker = new Broker({ db: openDatabase(":memory:") });
     const named = (type: string, name: string) =>

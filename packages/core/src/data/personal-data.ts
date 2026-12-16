@@ -63,6 +63,12 @@ export const personalData: readonly PersonalData[] = [
     ],
   },
   {
+    what: "Saved views: a search and filters someone kept for a list, and the name they gave it",
+    why: "So they can open the same list again with one click.",
+    kept: "Until they remove it. When a person is removed, their own go too, and ones they shared stay without saying whose they were",
+    columns: ["saved_views.principal_id", "saved_views.name", "saved_views.query"],
+  },
+  {
     what: "Webhooks: who set each one up, its name and its address",
     why: "So it stops when they can no longer manage the site. What it sends never says who did something.",
     kept: "Until the webhook is removed",
@@ -222,6 +228,9 @@ export const notPersonal: readonly string[] = [
   "offsite_settings.sent_at",
   "offsite_settings.problem",
   "update_check.*",
+  "saved_views.id",
+  "saved_views.type",
+  "saved_views.shared",
   "cdn_settings.id",
   "cdn_settings.zone",
   "cdn_settings.problem",

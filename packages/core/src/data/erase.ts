@@ -33,6 +33,7 @@ export function scrubPerson(db: DatabaseSync, id: string, placeholder: string, n
   db.prepare("DELETE FROM passkeys WHERE principal_id = ?").run(id);
   endKeys(db, keysMadeBy(db, id), now);
   db.prepare("DELETE FROM shares WHERE principal_id = ?").run(id);
+  dropViews(db, id);
   db.prepare("DELETE FROM role_holders WHERE holder = ?").run(id);
   db.prepare("DELETE FROM group_members WHERE principal_id = ?").run(id);
   // Used and expired invites hold the name they were made for and have no further purpose.
@@ -80,3 +81,9 @@ export function purgeDocuments(db: DatabaseSync, ids: readonly string[]): void {
       db.prepare(sql).run(id);
   }
 }
+
+/** Someone is gone: their own views go too, and the ones they shared stay, without them. */
+export const dropViews = (db: DatabaseSync, principalId: string): void => {
+  db.prepare("DELETE FROM saved_views WHERE principal_id = ? AND shared = 0").run(principalId);
+  db.prepare("UPDATE saved_views SET principal_id = '' WHERE principal_id = ?").run(principalId);
+};

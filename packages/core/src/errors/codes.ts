@@ -290,6 +290,14 @@ export const errorCodes = {
     message: "The folder needs a name.",
     fix: "Type one, such as Food or Summer 2026.",
   },
+  "CF-VIEW001": {
+    message: "The view needs a name.",
+    fix: "Type one, such as My drafts.",
+  },
+  "CF-VIEW002": {
+    message: "You have {most} saved views for this list, which is the most there can be.",
+    fix: "Open one you don't use and choose Remove this view, then save again.",
+  },
   "CF-RED001": {
     message: "A redirect from {from} to {to} can't be saved: {reason}.",
     fix: "Use paths on this site that start with a single /, and don't redirect a path to itself.",

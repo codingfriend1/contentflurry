@@ -657,6 +657,26 @@ describe("looking after the site", () => {
   });
 });
 
+describe("saved views", () => {
+  it("keeps the filter that's open, and opens it again", async () => {
+    await fill(s);
+    const page = await (await s.signedIn()).newPage();
+    await page.goto("/admin/content/post");
+    await page.getByLabel("Sort").selectOption("title");
+    await page.getByText("Save this view").click();
+    await page.getByLabel("Name").fill("By title");
+    await page.getByRole("button", { name: "Save view" }).click();
+    await page.getByText("View saved").waitFor();
+    await shot(page, "saved-view");
+    await page.goto("/admin/content/post");
+    await page.getByRole("link", { name: "By title" }).click();
+    await page.getByRole("button", { name: "Remove this view" }).click();
+    await page.getByText("View removed").waitFor();
+    expect(await page.getByRole("link", { name: "By title" }).count()).toBe(0);
+    expect(await page.getByLabel("Sort").inputValue()).toBe("title");
+  });
+});
+
 describe("checks before publishing", () => {
   it("finds problems while you write, and a picture is described right there", async () => {
     await fill(s);
