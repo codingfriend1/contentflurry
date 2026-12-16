@@ -1,4 +1,4 @@
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { ownerPrincipal } from "@contentflurry/admin";
 import type { Env } from "@contentflurry/core";
@@ -14,6 +14,9 @@ export interface ExportReport {
 
 // Server-only addresses that have no place in a folder of plain files.
 const skip = /^\/(admin|_preview|_p|_cf|search)(\/|$|\?)/;
+
+/** What every export has, so the next one can tell a folder is its own to replace. */
+const always = ["404.html", "_redirects", "_headers", ".htaccess"];
 
 /**
  * Write a site as plain files any static host can serve (Cloudflare Pages, Netlify, GitHub Pages,
@@ -33,10 +36,15 @@ export async function exportSite(
     throw new ContentFlurryError("CF-CLI002", { url: publicUrl });
   }
   const base = new URL(publicUrl).origin;
-  const site = await createSite(siteDir, env, log, { staticSite: true, noErrorLog: true });
   const out = resolve(outDir);
+  // `--out .` would otherwise empty the site's own folder.
+  if (existsSync(out) && readdirSync(out).length && !always.every((f) => existsSync(join(out, f))))
+    throw new ContentFlurryError("CF-CLI007", { dir: out });
+  const site = await createSite(siteDir, env, log, { staticSite: true, noErrorLog: true });
   rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });
+  // Filled in at the end. They're here from the start in case this one is stopped halfway.
+  for (const name of always) writeFileSync(join(out, name), "");
 
   const seen = new Set<string>();
   const queue = ["/", "/sitemap.xml", "/robots.txt", "/feed.xml", "/llms.txt"];

@@ -48,6 +48,22 @@ describe("contentflurry export", () => {
     expect(existsSync(join(out, "admin"))).toBe(false);
   });
 
+  it("never empties a folder that isn't an earlier export", async () => {
+    const env = readEnv({ CONTENTFLURRY_DATA_DIR: mkdtempSync(join(tmpdir(), "cf-export-")) });
+    const out = mkdtempSync(join(tmpdir(), "cf-export-out-"));
+    const run = () => exportSite(fixture, out, "https://docs.example.com", env, log);
+    writeFileSync(join(out, "novel.txt"), "Chapter one");
+    await expect(run()).rejects.toThrow(expect.objectContaining({ code: "CF-CLI007" }));
+    expect(readFileSync(join(out, "novel.txt"), "utf8")).toBe("Chapter one");
+
+    const next = join(out, "site");
+    const again = () => exportSite(fixture, next, "https://docs.example.com", env, log);
+    await again();
+    writeFileSync(join(next, "old.html"), "");
+    await again();
+    expect(existsSync(join(next, "old.html"))).toBe(false);
+  });
+
   it("keeps a theme's interactive parts working", async () => {
     const dir = mkdtempSync(join(tmpdir(), "cf-export-site-"));
     const theme = join(dir, "theme");
