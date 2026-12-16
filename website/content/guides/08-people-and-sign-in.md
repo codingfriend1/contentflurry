@@ -121,3 +121,11 @@ Two things are left to you: their name where someone typed it into a page, such 
 - **You, the owner:** run `npx contentflurry setup-link` in the site's folder, on the computer that runs it.
 
 There's no public sign-up page for the admin, so nobody can claim your site by finding it first. Visitors can have an account of their own on your public site, which never opens the admin: see [Members](/guides/members).
+
+## The name visitors see
+
+Visitors never see the name on your account. To put your name on what you write, open **Your account** (the initials at the top) and fill in **Public name**. It can be your name, a username or an email address.
+
+It shows on posts you made and on your replies to [comments](/guides/comments), also those already there. Leave it empty and your posts don't name you, while replies show your site's name with a badge such as "Author".
+
+If a post has an author chosen in its details, that name shows instead. An imported post never shows the name of whoever ran the import.

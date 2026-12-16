@@ -128,7 +128,7 @@ export function commentPages(
       html`<section class="card">
         <h1>${heading}</h1>
         <p class="soft">${ready ? "You're signed in. This is what you wrote" : "On"} ${ready ? "on " : ""}<a href="${about.path}">${about.title}</a>${ready ? ". You can still change it." : ""}</p>
-        ${about.to ? html`<blockquote><strong>${about.to.name || (about.to.staff ? "Site team" : "Reader")}</strong><p>${about.to.text.length > 300 ? `${about.to.text.slice(0, 300)}…` : about.to.text}</p></blockquote>` : ""}
+        ${about.to ? html`<blockquote><strong>${about.to.name || (about.to.staff ? { author: "Author", editor: "Editor", team: "Site team" }[about.to.role ?? "team"] : "Reader")}</strong><p>${about.to.text.length > 300 ? `${about.to.text.slice(0, 300)}…` : about.to.text}</p></blockquote>` : ""}
         ${error ? oops(error) : ""}
         <form method="post" action="/account/comment">
           <input type="hidden" name="on" value="${at.on}" /><input type="hidden" name="to" value="${at.to}" />

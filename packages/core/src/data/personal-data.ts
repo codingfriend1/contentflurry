@@ -14,10 +14,10 @@ export interface PersonalData {
 
 export const personalData: readonly PersonalData[] = [
   {
-    what: "Name, roles and groups of each person who can sign in, and whether their access ends or is paused",
-    why: "To show who did what, and decide what they can do. The name can be a nickname or an email address.",
+    what: "Name, public name, roles and groups of each person who can sign in, and whether their access ends or is paused",
+    why: "To show who did what, and decide what they can do. The name can be a nickname or an email address. Visitors see only the public name, if someone sets one.",
     kept: "Until you erase the person",
-    columns: ["principals.id", "principals.name", "principals.grants", "principals.created_at", "principals.removed_at", "principals.ends_at", "principals.paused_at", "role_holders.holder", "role_holders.role", "group_members.group_id", "group_members.principal_id", "group_members.added_at"],
+    columns: ["principals.id", "principals.name", "principals.public_name", "principals.grants", "principals.created_at", "principals.removed_at", "principals.ends_at", "principals.paused_at", "role_holders.holder", "role_holders.role", "group_members.group_id", "group_members.principal_id", "group_members.added_at"],
   },
   {
     what: "Passkeys: a public key, a name such as “My phone”, and when it was last used",
@@ -215,6 +215,7 @@ export const notPersonal: readonly string[] = [
   "comments_closed.*",
   "comments.document_id",
   "comments.status",
+  "comments.staff_role",
   "comments.removed_at",
   "member_codes.purpose",
   "member_codes.tries",

@@ -30,6 +30,8 @@ export interface CommentData {
   at: string;
   /** From someone who runs the site. */
   staff: boolean;
+  /** What they are to this page: its author, an editor, or someone else on the team. Null for readers. */
+  role: "author" | "editor" | "team" | null;
   /** Gone, and only here because others answered it. */
   removed: boolean;
 }
@@ -61,6 +63,8 @@ export interface RenderContext {
   bySlug(type: string, slug: string): DocData | null;
   /** An image from a media field, e.g. `ctx.media(doc.data.cover)`. */
   media(id: unknown): MediaData | null;
+  /** Who a page is by, as they want to be shown, or null to say nothing. */
+  author(id: string): { name: string } | null;
   /** The comments under a page, or null when it doesn't take any. `<Comments>` shows them. */
   comments(id: string): CommentsData | null;
   /** On the search page (layout `search`): the visitor's words and the matching pages, best first. */
@@ -538,6 +542,9 @@ export function formatDate(iso: unknown): string {
   }
 }
 
+/** Only the site's own people get one, so nobody can pass for them by typing a name. */
+const badges = { author: "Author", editor: "Editor", team: "Site team" };
+
 /** How many conversations show before "Show more comments". */
 const commentStep = 25;
 
@@ -568,7 +575,7 @@ export function Comments({
           <>
             <p class="comment-head">
               <strong class="comment-name">{name}</strong>
-              {c.staff ? <span class="comment-badge">Site team</span> : null}
+              {c.staff ? <span class="comment-badge">{badges[c.role ?? "team"]}</span> : null}
               <a class="comment-date" href={`#comment-${c.id}`}>
                 <time datetime={c.at}>{formatDate(c.at)}</time>
               </a>

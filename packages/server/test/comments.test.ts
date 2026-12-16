@@ -205,13 +205,31 @@ describe("comments in the admin", () => {
       "/admin/comments",
     );
     expect(await b.text(path())).toContain("Is &lt;b>this&lt;/b> on?");
-    await press(b, "/admin/comments", `/admin/comments/${id}/reply`, { name: "", text: "It is." });
+    await press(b, "/admin/comments", `/admin/comments/${id}/reply`, { text: "It is." });
     const live = await b.text(path());
     expect(live).toContain("It is.");
-    expect(live).toContain("Site team");
+    expect(live).toContain('<span class="comment-badge">Author</span>');
     await press(b, "/admin/comments", `/admin/comments/${id}/remove`);
     expect(await b.text(path())).toContain("This comment was removed.");
     expect(await b.text("/admin/comments?show=removed")).toContain("Put back");
+  });
+
+  it("shows the name someone chose for themselves, on posts and replies", async () => {
+    const b = await admin();
+    const id = await write("Who wrote this?");
+    await press(b, "/admin/comments", `/admin/comments/${id}/reply`, { text: "Me." });
+    expect(await b.text(path())).not.toContain("By ");
+    expect(
+      at(await press(b, "/admin/account", "/admin/account/name", { publicName: "Riya <Rao>" })),
+    ).toContain("done=public-name");
+    const live = await b.text(path());
+    expect(live).toContain("By Riya &lt;Rao>");
+    expect(live).toContain('"author":{"@type":"Person","name":"Riya \\u003cRao>"}');
+    expect(live).toContain('<strong class="comment-name">Riya &lt;Rao></strong>');
+    const long = await press(b, "/admin/account", "/admin/account/name", {
+      publicName: "x".repeat(61),
+    });
+    expect(long.status).toBe(422);
   });
 
   it("is set up on a page that says what it does", async () => {

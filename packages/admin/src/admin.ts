@@ -18,6 +18,7 @@ import {
   checkStorage,
   checkToken,
   codeMinutes,
+  commentNameLength,
   conditionOps,
   confirmMinutes,
   contrastRatio,
@@ -6489,6 +6490,27 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
 
   const mySession = (c: Context) => getCookie(c, sessionCookie) ?? "";
 
+  const publicNameCard = (c: Context, typed?: string, error?: string) => html`
+    <section class="card" id="public-name">
+      <h2>The name visitors see</h2>
+      <p class="muted">It shows on posts you made and when you reply to comments. Use your name, a username or an email address. Until you choose one, your posts don't name you, and replies show your site's name with a badge such as "Author" or "Editor".</p>
+      ${error ? html`<p class="warning" role="alert">${error}</p>` : ""}
+      <form method="post" action="/admin/account/name" class="hook-form">${hidden(c)}
+        <label>Public name <span class="muted">(you can leave it empty)</span> <input name="publicName" maxlength="${commentNameLength}" autocomplete="off" value="${typed ?? broker.publicName(me().id)}" ${error ? html`aria-invalid="true"` : ""} /></label>
+        <p class="muted">Anyone on the internet can see it. A change shows on what's already there too. The author chosen on a post comes first.</p>
+        <div class="actions"><button class="primary">Save</button></div></form>
+    </section>`;
+  app.post("/admin/account/name", (c) => {
+    const typed = String(formData(c).publicName ?? "");
+    try {
+      broker.setPublicName(me(), typed);
+      return c.redirect("/admin/account?done=public-name", 303);
+    } catch (err) {
+      if (!isContentFlurryError(err) || err.code !== "CF-COM001") return fail(c, err);
+      return page(c, "Your account", publicNameCard(c, typed, err.message), 422);
+    }
+  });
+
   app.get("/admin/account", (c) => {
     const keys = broker.passkeys(me());
     const fresh = broker.sessionIsFresh(mySession(c));
@@ -6529,6 +6551,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
           }
           <p class="muted" data-passkey-status role="status"></p>
         </section>
+        ${publicNameCard(c)}
         <section class="card">
           <h2>Your data</h2>
           <p class="muted">Everything this site holds about you: your account, passkey names, sign-ins, activity, and what you've written and uploaded.</p>

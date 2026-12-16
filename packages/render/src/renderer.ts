@@ -254,6 +254,7 @@ const ctx = Object.freeze({
   get: (id) => call("get", { id }),
   bySlug: (type, slug) => call("bySlug", { type, slug }),
   media: (id) => call("media", { id }),
+  author: (id) => call("author", { id }),
   comments: (id) => call("comments", { id }),
 });
 `;
@@ -877,6 +878,18 @@ export class Renderer {
             return null;
           }
         }
+        case "author": {
+          tags.add("names");
+          tags.add(`doc:${a.id}`);
+          try {
+            const doc = draft(this.broker.get(viewer, String(a.id)));
+            if (typeof doc.data.author === "string") tags.add(`doc:${doc.data.author}`);
+            const name = this.broker.byline(viewer, doc.id, doc.data);
+            return name ? { name } : null;
+          } catch {
+            return null;
+          }
+        }
         case "comments": {
           const id = String(a.id);
           tags.add("comments");
@@ -1047,6 +1060,15 @@ export class Renderer {
       plainText(d.searchDescription || d.excerpt || d.description || d.body || "", 200);
     const image = picture(d.cover) ?? picture(s.shareImage);
     const own = this.postsBy(doc.type) ? this.urlOf(doc) : null;
+    tags.add("names");
+    if (typeof d.author === "string") tags.add(`doc:${d.author}`);
+    const author = () => {
+      try {
+        return this.broker.byline(renderPrincipal, doc.id, d);
+      } catch {
+        return null; // For members only, so search engines don't read it.
+      }
+    };
     const isArticle = "publishedAt" in (this.broker.types[doc.type]?.fields ?? {});
     return {
       title,
@@ -1060,7 +1082,11 @@ export class Renderer {
       feeds: own ? [{ title: `${title} · ${siteTitle}`, url: feedUrl(own) }, ...feeds] : feeds,
       hidden: s.hideFromSearch === true || d.hideFromSearch === true,
       article: isArticle
-        ? { publishedAt: (d.publishedAt as string | undefined) ?? null, updatedAt: doc.updatedAt }
+        ? {
+            publishedAt: (d.publishedAt as string | undefined) ?? null,
+            updatedAt: doc.updatedAt,
+            author: author(),
+          }
         : null,
     };
   }

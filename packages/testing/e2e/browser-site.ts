@@ -315,10 +315,11 @@ We're open on Saturdays from nine to noon.
     broker.comments.post(who, { on: post.id, name, text, to }).id;
   const [ann, ben] = [reader("ann@example.com"), reader("ben@example.com")];
   const asked = say(ann, "Ann", "How deep do the cloves go?\n\nMine came up thin last year.");
-  broker.comments.reply(owner, asked, { name: "", text: "About two inches, pointed end up." });
+  broker.comments.reply(owner, asked, { text: "About two inches, pointed end up." });
   say(ann, "Ann", "Thank you!", asked);
+  broker.setPublicName(owner, "Riya");
   const gone = say(ben, "", "This one was removed after someone answered it.");
-  broker.comments.reply(owner, gone, { name: "Riya", text: "Please keep it about garlic." });
+  broker.comments.reply(owner, gone, { text: "Please keep it about garlic." });
   broker.comments.remove(owner, gone);
   say(ben, "", "Does it need shade?");
 }
