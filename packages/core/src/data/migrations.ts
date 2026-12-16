@@ -585,4 +585,9 @@ export const migrations: readonly string[] = [
     problem TEXT
   );
   `,
+  // The part of an image that stays in view where a design crops it (D-131), in percent.
+  `
+  ALTER TABLE media ADD COLUMN focus_x INTEGER NOT NULL DEFAULT 50;
+  ALTER TABLE media ADD COLUMN focus_y INTEGER NOT NULL DEFAULT 50;
+  `,
 ];

@@ -1050,6 +1050,20 @@ button.small { padding:.3rem .7rem; font-size:.85rem; }
 .image-stage { display:grid; place-items:center; overflow:hidden; border-radius:12px; background:var(--soft); }
 .image-stage img { display:block; max-width:100%; width:auto; height:auto; max-height:75vh; }
 .image-info { min-width:0; }
+.focus { display:grid; gap:.6rem; margin:0 0 1rem; padding:0; border:0; }
+.focus legend { padding:0; margin-bottom:.3rem; font-weight:600; }
+.focus [hidden] { display:none; }
+.focus label { display:grid; grid-template-columns:7rem 1fr; align-items:center; gap:.5rem; font-size:.88rem; }
+.focus input { width:100%; accent-color:var(--accent); }
+.focus-pad { position:relative; justify-self:start; line-height:0; cursor:crosshair; touch-action:manipulation; }
+.focus-pad img { max-width:100%; max-height:18rem; border-radius:8px; }
+.focus-dot { position:absolute; width:1.6rem; height:1.6rem; margin:-.8rem 0 0 -.8rem; border:3px solid #fff; border-radius:50%; box-shadow:0 0 0 2px #000, inset 0 0 0 1px #000; pointer-events:none; }
+.focus-crops { display:flex; gap:.75rem; align-items:flex-end; }
+.focus-crops figure { margin:0; font-size:.78rem; color:var(--muted); }
+.focus-crops img { display:block; height:4.5rem; object-fit:cover; border-radius:6px; margin-bottom:.2rem; }
+.focus-crops .wide { width:8rem; }
+.focus-crops .square { width:4.5rem; }
+.focus-crops .tall { width:3.2rem; }
 .image-info h1, .panel-title { margin:0 0 .2rem; font-size:1.2rem; overflow-wrap:anywhere; }
 .image-info h2:not(.panel-title) { margin:1.4rem 0 .3rem; font-size:.95rem; }
 .library-details .image-page { gap:1rem; }

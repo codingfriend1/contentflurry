@@ -30,6 +30,7 @@ import {
 import { routeParams } from "@contentflurry/schema";
 import { compileModule } from "./compile.ts";
 import { type FreshPart, FreshParts, freshSeconds, mostFresh } from "./fresh.ts";
+import { focusCss, focusImages } from "./image-focus.ts";
 import {
   type InteractiveFile,
   interactiveFiles,
@@ -211,7 +212,7 @@ export function compileTheme(
   modules["@contentflurry/theme-sdk"] = compileModule(readFileSync(sdkFile, "utf8"), "index.tsx");
   return {
     modules,
-    css,
+    css: css + focusCss,
     fonts,
     options,
     id,
@@ -887,7 +888,18 @@ export class Renderer {
     });
     const parsed = JSON.parse(out) as { found: boolean; html: string };
     const found = parsed.found;
-    const fresh = new FreshParts();
+    const focused = (text: string) =>
+      focusImages(text, (id) => {
+        // Also for a picture in old HTML, which nothing asked the broker for.
+        tags.add(`media:${id}`);
+        try {
+          const { focus } = this.broker.media(viewer, id);
+          return focus.x === 50 && focus.y === 50 ? null : focus;
+        } catch {
+          return null;
+        }
+      });
+    const fresh = new FreshParts(focused);
     const drawFresh = async (module: string, props: unknown, instead: string): Promise<string> => {
       try {
         const html = await runInSandbox({
@@ -913,6 +925,7 @@ export class Renderer {
       found && source ? { id: source.id, type: source.type } : null,
       fresh,
     );
+    html = focused(html);
     if (found && status === 200) {
       const meta = this.pageMeta(source, path, site, tags);
       html = ownerHead(injectHead(html, headTags(meta)), meta);

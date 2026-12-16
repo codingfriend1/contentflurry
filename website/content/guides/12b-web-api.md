@@ -48,7 +48,7 @@ That answers with the key's name and what it can do with each kind of content. K
 | `GET /api/v1/media/ID` | One image, with its address and description |
 | `GET /api/v1/media/ID/file` | The image file itself |
 | `POST /api/v1/media?filename=photo.jpg` | Add an image |
-| `PATCH /api/v1/media/ID` | Change its description (`alt`) or `caption` |
+| `PATCH /api/v1/media/ID` | Change its description (`alt`), `caption` or `focus`, the part that stays in view where it's cropped, such as `{"x": 70, "y": 20}` in percent |
 
 Use `page`, or any other kind from `/api/v1/types`, in place of `post`.
 

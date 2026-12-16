@@ -155,6 +155,12 @@ describe("Renderer with the starter theme", () => {
     );
     withMedia.updateMedia(owner, m.id, { alt: "Dawn" });
     expect((await r.render("/blog/pic")).html).toContain('alt="Dawn"');
+    // Any design that crops it keeps the part its owner chose in view.
+    withMedia.updateMedia(owner, m.id, { focus: { x: 70, y: 20 } });
+    expect((await r.render("/blog/pic")).html).toContain(
+      `<img data-cf-x="70" data-cf-y="20" class="cover" src="${m.url}"`,
+    );
+    expect(r.css).toContain('[data-cf-x="70"]) { --cf-x: 70%; }');
   });
 
   it("keeps what a theme put inside a slot, unless a plugin takes its place", async () => {

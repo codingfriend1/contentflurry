@@ -17,10 +17,16 @@ export const freshSeconds = { least: 1, usual: 60, most: 86_400 } as const;
 
 /** One page's fresh parts. `change` counts the site's changes, since any of them can matter to a part. */
 export class FreshParts {
+  private readonly finish: (html: string) => string;
   private readonly all: {
     part: FreshPart;
     kept?: { html: Promise<string>; until: number; change: number };
   }[] = [];
+
+  /** `finish` is what every part goes through after it's drawn. */
+  constructor(finish: (html: string) => string = (html) => html) {
+    this.finish = finish;
+  }
 
   get size(): number {
     return this.all.length;
@@ -42,7 +48,11 @@ export class FreshParts {
       this.all.map((x) => {
         if (!x.kept || x.kept.until <= now || x.kept.change !== change)
           // Kept as it starts, so people who ask at the same moment share one.
-          x.kept = { html: x.part.draw(), until: now + x.part.seconds * 1000, change };
+          x.kept = {
+            html: x.part.draw().then(this.finish),
+            until: now + x.part.seconds * 1000,
+            change,
+          };
         return x.kept.html;
       }),
     );

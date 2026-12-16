@@ -291,6 +291,7 @@ export function siteApi(options: { broker: Broker; gate: KeyGate }): Hono<Env> {
     height: m.height,
     alt: m.alt,
     caption: m.caption,
+    focus: m.focus,
     url: m.url,
     // Anyone can open it at its `url`. Until a live page shows it, only people who work here can.
     public: broker.mediaIsPublic(m.id),
@@ -343,15 +344,21 @@ export function siteApi(options: { broker: Broker; gate: KeyGate }): Hono<Env> {
   });
 
   api.patch("/media/:id", async (c) => {
-    const { alt, caption } = await jsonFrom(c);
+    const { alt, caption, focus } = await jsonFrom(c);
     for (const [name, value] of Object.entries({ alt, caption }))
       if (value !== undefined && typeof value !== "string")
         throw new ContentFlurryError("CF-API006", { reason: `\`${name}\` isn't text` });
+    const at = isObject(focus) ? focus : {};
+    if (focus !== undefined && (typeof at.x !== "number" || typeof at.y !== "number"))
+      throw new ContentFlurryError("CF-API006", {
+        reason: '`focus` isn\'t a position such as {"x": 50, "y": 20}',
+      });
     return c.json(
       image(
         broker.updateMedia(c.var.key, imageAt(c).id, {
           ...(alt === undefined ? {} : { alt: alt as string }),
           ...(caption === undefined ? {} : { caption: caption as string }),
+          ...(focus === undefined ? {} : { focus: { x: at.x as number, y: at.y as number } }),
         }),
       ),
     );

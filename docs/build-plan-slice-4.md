@@ -1,6 +1,6 @@
 # Build plan: Slice 4, "Writing without friction"
 
-Status: complete, except the focal point. Kept as a record of the plan; [the roadmap](design/14-roadmap.md) has the current state.
+Status: complete. Kept as a record of the plan; [the roadmap](design/14-roadmap.md) has the current state.
 
 ## Goal
 

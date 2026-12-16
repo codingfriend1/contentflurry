@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createLoginLink, ownerPrincipal } from "@contentflurry/admin";
 import { createLogger, parseThemeReleases, readEnv } from "@contentflurry/core";
-import { readThemeSources } from "@contentflurry/render";
+import { focusCss, readThemeSources } from "@contentflurry/render";
 import { describe, expect, it } from "vitest";
 import { createSite } from "../src/index.ts";
 import { mergeText } from "../src/merge.ts";
@@ -234,7 +234,7 @@ describe("updating a theme", () => {
     expect(await look("/admin/theme/update/preview")).toContain("/admin/theme/update/styles.css");
     // The same styles, with the fonts of the theme on show.
     expect(await look("/admin/theme/update/styles.css")).toBe(
-      css.replaceAll("/_theme/fonts/", "/admin/theme/fonts/site/"),
+      css.replaceAll("/_theme/fonts/", "/admin/theme/fonts/site/") + focusCss,
     );
     // Looking changes nothing.
     expect(await (await app.request("/_theme/styles.css")).text()).not.toContain(".html-block");
@@ -268,7 +268,7 @@ describe("updating a theme", () => {
     expect(themes.update(ownerPrincipal)).toMatchObject({ changed: true, clashes: [] });
     await post("/admin/theme/update");
     const live = await (await app.request("/_theme/styles.css")).text();
-    expect(live).toBe(`.claude { color: red; }\n${css}`);
+    expect(live).toBe(`.claude { color: red; }\n${css}${focusCss}`);
     const page = await (await app.request("/admin/theme", { headers: { cookie } })).text();
     expect(page).toContain(`Updated Editorial to ${newest}, with Claude&#39;s changes`);
     expect(themes.update(ownerPrincipal)).toBeNull();
@@ -301,7 +301,7 @@ describe("updating a theme", () => {
 
     broker.useTheme(ownerPrincipal, id);
     await post("/admin/theme/update", { plain: "1" });
-    expect(await (await app.request("/_theme/styles.css")).text()).toBe(css);
+    expect(await (await app.request("/_theme/styles.css")).text()).toBe(css + focusCss);
   });
 
   it("offers an update when it can't tell what Claude changed, and lists what differs", async () => {

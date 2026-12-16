@@ -139,6 +139,13 @@ describe("import map", () => {
       caption: "Morning",
     });
     expect(described).toMatchObject({ alt: "Sun over water", caption: "Morning" });
+    expect(described.focus).toEqual({ x: 50, y: 50 });
+    const moved = broker.updateMedia(owner, a.id, { focus: { x: 72.4, y: 0 } });
+    expect(moved).toMatchObject({ alt: "Sun over water", focus: { x: 70, y: 0 } });
+    for (const x of [-1, 101, Number.NaN])
+      expect(() => broker.updateMedia(owner, a.id, { focus: { x, y: 0 } })).toThrow(
+        /stays in view/,
+      );
     expect(broker.listMedia(owner, { missingAlt: true }).total).toBe(0);
     const viewer: Principal = { id: "u-v", kind: "user", name: "Viewer", role: "viewer" };
     expect(() => broker.updateMedia(viewer, a.id, { alt: "x" })).toThrow();

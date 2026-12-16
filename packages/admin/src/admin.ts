@@ -5676,6 +5676,17 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
                   <input id="caption" name="caption" value="${m.caption}" maxlength="1000" ${edits ? "" : "readonly"} />
                   <small class="muted">Shown under it when it's added to a post. Posts that already have it keep their own words.</small></div>
                 ${
+                  edits
+                    ? html`<fieldset class="focus" data-focus><legend>What stays in view</legend>
+                  <small class="muted">Designs often crop pictures, such as in a list of posts. <span data-focus-how hidden>Click the part that matters most, such as a face.</span></small>
+                  <div class="focus-pad" data-focus-pad hidden><img src="${m.url}" ${m.srcset ? html`srcset="${m.srcset}" sizes="23rem"` : ""} alt="" /><span class="focus-dot"></span></div>
+                  <label>Left to right <input type="range" name="focusX" min="0" max="100" step="10" value="${m.focus.x}" /></label>
+                  <label>Top to bottom <input type="range" name="focusY" min="0" max="100" step="10" value="${m.focus.y}" /></label>
+                  <div class="focus-crops" data-focus-crops hidden aria-hidden="true">${["Wide", "Square", "Tall"].map((shape) => html`<figure><img class="${shape.toLowerCase()}" src="${m.url}" ${m.srcset ? html`srcset="${m.srcset}" sizes="10rem"` : ""} alt="" /><figcaption>${shape}</figcaption></figure>`)}</div>
+                </fieldset>`
+                    : ""
+                }
+                ${
                   can(me(), "content:publish:*")
                     ? html`<div class="field"><label for="open">Who can open it</label>
                   <select id="open" name="open">
@@ -5805,6 +5816,9 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
       const m = broker.updateMedia(me(), c.req.param("id"), {
         ...(typeof body.alt === "string" ? { alt: body.alt } : {}),
         ...(typeof body.caption === "string" ? { caption: body.caption } : {}),
+        ...(body.focusX && body.focusY
+          ? { focus: { x: Number(body.focusX), y: Number(body.focusY) } }
+          : {}),
         ...(typeof body.open === "string" ? { open: body.open === "1" } : {}),
       });
       if (c.req.header("accept") === "application/json") return json(c, imageJson(m));

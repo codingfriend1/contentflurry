@@ -243,6 +243,8 @@ export interface Media {
   widths: number[];
   /** For `<img srcset>`: the smaller copies and the original, or "" when there are none. */
   srcset: string;
+  /** The part that stays in view where a design crops it, in percent from the left and the top. */
+  focus: { x: number; y: number };
   /** Anyone with the address can open it, even when no live page uses it. */
   open: boolean;
   createdAt: string;
@@ -382,6 +384,8 @@ interface MediaRow {
   caption: string;
   created_at: string;
   variants: string | null;
+  focus_x: number;
+  focus_y: number;
   open: number | null;
   deleted_at: string | null;
 }
@@ -1232,10 +1236,10 @@ export class Broker {
   }
 
   /**
-   * Change an image's alt text or caption, or who can open it. Posts that already show it keep the
+   * Change an image's alt text, caption or the part that stays in view, or who can open it. Posts that already show it keep the
    * text they stored.
    */
-  updateMedia(p: Principal, id: string, changes: { alt?: string; caption?: string; open?: boolean }): Media {
+  updateMedia(p: Principal, id: string, changes: { alt?: string; caption?: string; focus?: { x: number; y: number }; open?: boolean }): Media {
     this.require(p, "media:write", "change images");
     const m = this.media(p, id);
     // A live page shows the new words at once, so an agent needs what it needs to publish that page.
@@ -1247,9 +1251,20 @@ export class Broker {
       }
     const alt = (changes.alt ?? m.alt).trim().slice(0, 500);
     const caption = (changes.caption ?? m.caption).trim().slice(0, 1000);
+    // In steps of ten, since a page can only name a position its styles have a rule for.
+    const step = (n: number) => {
+      if (!(n >= 0 && n <= 100)) throw new ContentFlurryError("CF-MED008");
+      return Math.round(n / 10) * 10;
+    };
+    const focus = changes.focus ? { x: step(changes.focus.x), y: step(changes.focus.y) } : m.focus;
+    const moved = focus.x !== m.focus.x || focus.y !== m.focus.y;
     this.tx(() => {
-      this.db.prepare("UPDATE media SET alt = ?, caption = ? WHERE id = ?").run(alt, caption, id);
-      this.audit(p, "media.update", id, `Changed the description of ${m.filename}`);
+      this.db
+        .prepare("UPDATE media SET alt = ?, caption = ?, focus_x = ?, focus_y = ? WHERE id = ?")
+        .run(alt, caption, focus.x, focus.y, id);
+      if (moved) this.audit(p, "media.focus", id, `Changed which part of ${m.filename} stays in view`);
+      if (!moved || alt !== m.alt || caption !== m.caption)
+        this.audit(p, "media.update", id, `Changed the description of ${m.filename}`);
       if (changes.open !== undefined && changes.open !== m.open) {
         // Opening an image to everyone is publishing it.
         this.require(p, "content:publish:*", "choose who can open an image");
@@ -5975,7 +5990,7 @@ export class Broker {
 
   private mediaById(id: string): Media {
     const row = this.db
-      .prepare("SELECT id, filename, mime, size, width, height, alt, caption, created_at, variants, open, deleted_at FROM media WHERE id = ?")
+      .prepare("SELECT id, filename, mime, size, width, height, alt, caption, created_at, variants, focus_x, focus_y, open, deleted_at FROM media WHERE id = ?")
       .get(id) as MediaRow | undefined;
     if (!row) throw new ContentFlurryError("CF-DOC001", { what: "image", id });
     const widths = row.variants ? (JSON.parse(row.variants) as number[]) : [];
@@ -5997,6 +6012,7 @@ export class Broker {
               `/media/${row.id}/${row.filename} ${row.width}w`,
             ].join(", ")
           : "",
+      focus: { x: row.focus_x, y: row.focus_y },
       open: row.open !== 0,
       createdAt: row.created_at,
       deletedAt: row.deleted_at,
