@@ -9,7 +9,15 @@ export const imageWorker: Principal = {
   id: "system:images",
   kind: "system",
   name: "Image sizes",
-  sentences: [{ can: ["see", "write"], on: "images" }],
+  permissions: [
+    {
+      can: ["see", "create", "write"],
+      tables: ["images"],
+      fields: ["all"],
+      whose: "any",
+      if: true,
+    },
+  ],
 };
 
 /** Makes and stores the resized copies of one image. A failure records "none", so it isn't retried. */

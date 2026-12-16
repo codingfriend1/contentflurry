@@ -1,7 +1,7 @@
 import { builtInTypes, type TypeDef, typeToZod } from "@contentflurry/schema";
 import type { z } from "zod";
 import type { Principal } from "../../access/principal.ts";
-import { kindNameProblem, matches, type Where } from "../../access/role.ts";
+import { type Conditions, fieldNameProblem, kindNameProblem, matches } from "../../access/role.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import type { ErrorLog } from "../../log/error-log.ts";
 import { shortIp } from "../../security/short-ip.ts";
@@ -104,7 +104,7 @@ export abstract class Store {
     this.types = Object.assign(Object.create(null), builtInTypes, options.types);
     this.ownTypes = Object.keys(options.types ?? {});
     for (const [type, def] of Object.entries(this.types)) {
-      this.checkName(type);
+      this.checkNames(type, def);
       this.types[type] = this.addressed(type, def);
     }
     this.defaultLocale = options.defaultLocale ?? "en";
@@ -113,7 +113,7 @@ export abstract class Store {
     this.db.function("cf_matches", { deterministic: false }, (type, where, data) =>
       typeof data === "string" &&
       matches(
-        JSON.parse(String(where)) as Where,
+        JSON.parse(String(where)) as Conditions,
         JSON.parse(data) as Data,
         this.types[String(type)],
       )
@@ -123,9 +123,10 @@ export abstract class Store {
   }
 
   /** Configs and plugins are checked with a kinder message before they get here. */
-  protected checkName(type: string): void {
-    const problem = kindNameProblem(type);
-    if (problem) throw new Error(`The type ${type} can't have that name: ${problem}.`);
+  protected checkNames(type: string, def: TypeDef): void {
+    const problem =
+      kindNameProblem(type) ?? Object.keys(def.fields).map(fieldNameProblem).find(Boolean);
+    if (problem) throw new Error(`A name in the type ${type} can't be used: ${problem}.`);
   }
 
   /** Called after a change to live content commits, with the cache tags it invalidates. */
@@ -204,13 +205,13 @@ export abstract class Store {
     });
   }
 
-  protected headData(id: string): Data {
-    // Rules also decide about what's in the trash.
-    const row = this.db.ask<{ head: string | null }>(
-      "SELECT COALESCE(draft_version_id, published_version_id) AS head FROM documents WHERE id = ?",
-      id,
-    )[0];
-    return row?.head ? this.versionData(row.head) : {};
+  /** What an item says: its latest draft, or what's live. Roles also decide about what's in the trash. */
+  protected dataNow(id: string, live: boolean): Data {
+    const row = this.db.documents.find({ id }).first();
+    const version = live
+      ? row?.publishedVersionId
+      : (row?.draftVersionId ?? row?.publishedVersionId);
+    return version ? this.versionData(version) : {};
   }
 
   protected titleOf(type: string): string {

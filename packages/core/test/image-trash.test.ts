@@ -11,7 +11,15 @@ const agent: Principal = {
   id: "agent:x",
   kind: "agent",
   name: "X",
-  sentences: [{ can: "manage", on: "everything" }],
+  permissions: [
+    {
+      can: ["see", "create", "write", "delete", "share"],
+      tables: ["all"],
+      fields: ["all", "published"],
+      whose: "any",
+      if: true,
+    },
+  ],
 };
 
 let now: Date;
@@ -116,7 +124,7 @@ describe("putting another image in one's place", () => {
     const doc = broker.createDraft(owner, "post", { title: "Live", slug: "live", cover: a.id });
     broker.publish(owner, doc.id);
     expect(() => broker.swapMedia(agent, a.id, b.id)).toThrow(/not allowed/);
-    expect(() => broker.trashMedia(agent, b.id)).toThrow(/not allowed/);
+    expect(() => broker.trashMedia(agent, b.id)).toThrow(/can't delete/);
     expect(() => broker.swapMedia(owner, a.id, a.id)).toThrow(/can't take this one's place/);
     broker.setSensitiveActions(owner, ["publish post"]);
     const draft = broker.createDraft(owner, "post", { title: "D", slug: "d", cover: a.id });

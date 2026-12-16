@@ -1,14 +1,20 @@
 export { confirmMinutes, isOwner, type Principal } from "./access/principal.ts";
 export {
+  type Ask,
+  all,
   areas,
-  contentVerbs,
+  type Can,
+  cans,
   covers,
-  everything,
+  fieldNameProblem,
+  type If,
   kindNameProblem,
   listed,
-  type Sentence,
-  type Verb,
-  type Where,
+  type Permission,
+  problem as permissionProblem,
+  published,
+  type Whose,
+  within,
 } from "./access/role.ts";
 export { fixedRoles, isFixed, startingRoles } from "./access/starting-roles.ts";
 export { codeLength, codeMinutes } from "./accounts/email-codes.ts";
@@ -25,6 +31,7 @@ export {
   type Condition,
   conditionOps,
   conditionsOf,
+  ifOf,
   type Need,
   needSchema,
   type Rule,
@@ -39,7 +46,6 @@ export {
   ruleThan,
   type SavedRule,
   type Unmet,
-  whereOf,
 } from "./checks/rules.ts";
 export type { ContentFlurryConfig, ContentFlurryConfigInput } from "./config/config-schema.ts";
 export { configSchema, defineConfig } from "./config/config-schema.ts";
@@ -139,7 +145,7 @@ export type {
   ExtensionKind,
   ExtensionVersion,
   Group,
-  HeldSentence,
+  HeldPermission,
   ImageSwap,
   Media,
   NewMedia,

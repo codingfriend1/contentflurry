@@ -1,10 +1,10 @@
 import type { Origin } from "../data/broker/types.ts";
-import type { Verb } from "./role.ts";
+import type { Ask } from "./role.ts";
 
 /**
  * What someone is about to do, in the words a role uses:
  *
- *     this.allow(p, { can: "manage", on: "people", to: "delete groups", confirm: true });
+ *     this.allow(p, { can: "write", table: "people", to: "delete groups", confirm: true });
  *
  * Every change in the broker starts with this and is made with `change`, whoever asks for it: the
  * admin, the web API, Claude or a plugin. So a check can't be missing in only one of them.
@@ -18,10 +18,10 @@ export type Action = {
   confirm?: boolean;
 } & (
   | {
-      can: Verb;
-      on: string;
-      /** The item it's about, for a role that only opens some. */
-      item?: Origin;
+      can: Ask;
+      table: string;
+      /** The record it's about, for a role that only opens some. */
+      record?: Origin;
     }
   /** Anyone may, because it's about their own account. */
   | { can: "anyone" }

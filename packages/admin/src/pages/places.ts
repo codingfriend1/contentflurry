@@ -10,7 +10,7 @@ export function placeRoutes(app: Hono, admin: Admin): void {
 
   // Where plugins show (D-122): the theme says where the places are, the owner says what goes in each.
   app.get("/admin/places", (c) => {
-    if (!broker.may(me(), "manage", "themes") || !options.plugins || !options.site?.places)
+    if (!broker.may(me(), "publish", "themes") || !options.plugins || !options.site?.places)
       return c.notFound();
     const places = themePlaces();
     const pieces = placed();
@@ -82,7 +82,7 @@ export function placeRoutes(app: Hono, admin: Admin): void {
   });
 
   app.post("/admin/places", (c) => {
-    if (!broker.may(me(), "manage", "themes") || !options.plugins || !options.site?.places)
+    if (!broker.may(me(), "publish", "themes") || !options.plugins || !options.site?.places)
       return c.notFound();
     const body = formData(c);
     const which = { plugin: String(body.plugin ?? ""), slot: String(body.slot ?? "") };

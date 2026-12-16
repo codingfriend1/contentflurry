@@ -1,4 +1,4 @@
-import type { Fields, Sentence } from "../../access/role.ts";
+import type { Ask, Fields, Permission } from "../../access/role.ts";
 import type { Device } from "../../accounts/sign-ins.ts";
 import type { RowOf } from "../tables.ts";
 import type { PackageVersion } from "../updates.ts";
@@ -87,7 +87,7 @@ export interface SavedRole {
   id: string;
   name: string;
   description: string;
-  sentences: readonly Sentence[];
+  permissions: readonly Permission[];
   fixed: boolean;
   /** How many people hold it, directly or through a group. */
   people: number;
@@ -97,13 +97,13 @@ export interface SavedRole {
   agents: { id: string; name: string }[];
 }
 
-/** A sentence, and the role it's in. */
-export interface HeldSentence {
+/** A permission, and the role it's in. */
+export interface HeldPermission {
   role: string;
-  sentence: Sentence;
+  permission: Permission;
 }
 
-/** What one person, agent or role can do with one item, and the sentences that decide it. */
+/** What one person, agent or role can do with one item, and the permissions that decide it. */
 export interface AccessCheck {
   who: {
     name: string;
@@ -119,10 +119,10 @@ export interface AccessCheck {
   mine: boolean;
   shared: boolean;
   can: {
-    verb: "read" | "see" | "write" | "publish" | "delete" | "share";
+    verb: Exclude<Ask, "create">;
     allowed: boolean;
     /** What their roles say about this, and whether it covers the item. */
-    sentences: (HeldSentence & { applies: boolean })[];
+    permissions: (HeldPermission & { applies: boolean })[];
     /** Their role would allow it, but changes to other fields are waiting to be published too. */
     othersWaiting?: boolean;
     /** It asks for a passkey first, so Claude can't do it. */
@@ -140,7 +140,7 @@ export interface AccessSummary {
   roles: string[];
   /** Owners and managers: people, plugins, settings and backups too. */
   everything: boolean;
-  sentences: HeldSentence[];
+  permissions: HeldPermission[];
 }
 
 /** The fields someone can see and change. */
@@ -294,6 +294,8 @@ export interface ReviewedPerson extends Person {
 /** People who hold the same roles. A group can't be inside another, so it's always clear who's in it. */
 export interface Group {
   id: string;
+  /** What it stands for, such as `team` or `region`. */
+  kind: string;
   name: string;
   description: string;
   roles: string[];

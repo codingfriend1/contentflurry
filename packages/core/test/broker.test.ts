@@ -14,7 +14,15 @@ const render: Principal = {
   id: "render",
   kind: "system",
   name: "Renderer",
-  sentences: [{ can: "read", on: "everything" }],
+  permissions: [
+    {
+      can: ["see"],
+      tables: ["all"],
+      fields: ["all"],
+      whose: "any",
+      if: { published: true },
+    },
+  ],
 };
 
 const doc = (text: string) => ({
@@ -242,11 +250,17 @@ describe("permissions (checked in the broker)", () => {
   it("an explicit grant lets an agent publish, but never delete", () => {
     const granted: Principal = {
       ...agent,
-      sentences: [
-        { can: "write", on: "post" },
-        { can: "publish", on: "post" },
-        { can: "delete", on: "everything" },
-        { can: "manage", on: "everything" },
+      permissions: [
+        { can: ["create", "write"], tables: ["post"], fields: ["all"], whose: "any", if: true },
+        { can: ["write"], tables: ["post"], fields: ["published"], whose: "any", if: true },
+        { can: ["delete"], tables: ["all"], whose: "any", if: true },
+        {
+          can: ["see", "create", "write", "delete", "share"],
+          tables: ["all"],
+          fields: ["all", "published"],
+          whose: "any",
+          if: true,
+        },
       ],
     };
     const d = broker.createDraft(granted, "post", { title: "Ok", slug: "ok" });
@@ -260,7 +274,15 @@ describe("permissions (checked in the broker)", () => {
     broker.principal(owner);
     const id = broker.saveRole(owner, {
       name: "Author",
-      sentences: [{ can: ["write", "publish"], on: "post", whose: "own" }],
+      permissions: [
+        {
+          can: ["create", "write"],
+          tables: ["post"],
+          fields: ["all", "published"],
+          whose: "own",
+          if: true,
+        },
+      ],
     });
     const author: Principal = { id: "u-own", kind: "user", name: "Author", roles: [id] };
     const mine = broker.createDraft(author, "post", { title: "Mine", slug: "mine" });
@@ -322,7 +344,15 @@ describe("stored principals", () => {
     expect(claude().roles).toEqual(["claude"]);
     const id = broker.saveRole(owner, {
       name: "Publishes posts",
-      sentences: [{ can: ["write", "publish"], on: "post" }],
+      permissions: [
+        {
+          can: ["create", "write"],
+          tables: ["post"],
+          fields: ["all", "published"],
+          whose: "any",
+          if: true,
+        },
+      ],
     });
     expect(() => broker.setAgentRoles(author, "a-claude", [id])).toThrow(
       expect.objectContaining({ code: "CF-AUTH001" }),

@@ -16,16 +16,27 @@ describe("a summary of what roles add up to", () => {
   it("lists every line of every role, also from groups, and says which role it's from", () => {
     const pages = broker.saveRole(owner, {
       name: "Pages",
-      sentences: [{ can: "write", on: "page" }],
+      permissions: [
+        { can: ["create", "write"], tables: ["page"], fields: ["all"], whose: "any", if: true },
+      ],
     });
     const group = broker.saveGroup(owner, { name: "News", roles: ["writer"], members: [] });
     const both = broker.accessSummary(owner, { roles: [pages], groups: [group] });
     expect(both.roles).toEqual([pages, "writer"]);
     expect(both.everything).toBe(false);
-    expect(both.sentences[0]).toEqual({ role: pages, sentence: { can: "write", on: "page" } });
-    expect(both.sentences.slice(1).every((s) => s.role === "writer")).toBe(true);
+    expect(both.permissions[0]).toEqual({
+      role: pages,
+      permission: {
+        can: ["create", "write"],
+        tables: ["page"],
+        fields: ["all"],
+        whose: "any",
+        if: true,
+      },
+    });
+    expect(both.permissions.slice(1).every((s) => s.role === "writer")).toBe(true);
     expect(broker.accessSummary(owner, { roles: ["manager"] }).everything).toBe(true);
-    expect(broker.accessSummary(owner, { roles: [] }).sentences).toEqual([]);
+    expect(broker.accessSummary(owner, { roles: [] }).permissions).toEqual([]);
   });
 
   it("is only for people who manage people", () => {

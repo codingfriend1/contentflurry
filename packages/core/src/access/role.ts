@@ -2,90 +2,123 @@ import type { FieldDef, TypeDef } from "@contentflurry/schema";
 import type { Plain, Test } from "../query/compare.ts";
 
 /**
- * Who can do what. Everything is closed until a sentence in a role opens it, and a role is a list of
- * sentences and nothing else:
+ * Who can do what. Everything is closed until a permission in a role opens it, and a role is a list
+ * of permissions and nothing else:
  *
  *     role("Writer", [
- *       { can: ["see", "write"], on: "post", whose: "shared" },
- *       { can: ["see", "write"], on: "images" },
+ *       {
+ *         can: ["see", "create", "write"],
+ *         tables: ["post"],
+ *         fields: ["all"],
+ *         whose: "shared",
+ *         if: true,
+ *       },
  *     ])
  *
- * Sentences only add to each other, so their order never matters. They're plain data: what's written
- * here is what the database keeps and what the admin's form edits.
+ * Every part is always written out, so nobody has to know what leaving one out would mean.
+ * Permissions only add to each other, so their order never matters. They're plain data: what's
+ * written here is what the database keeps and what the admin's form edits.
  */
-export interface Sentence {
-  can: Verb | readonly Verb[];
-  /** Kinds of content by their id, such as `post`, or one of `areas`. */
-  on: string | readonly string[];
-  /** Only what they made, or also what's shared with them. Left out: anyone's. */
-  whose?: "own" | "shared";
-  /** Only items that match all of this, both before and after a change. */
-  where?: Where;
-  /** Only these fields. Left out: every field, also ones added later. */
-  fields?: readonly string[];
-}
+export type Permission = {
+  /** Kinds of content by their id, such as `post`, or parts of the site (`areas`). */
+  tables: readonly string[];
+  whose: Whose;
+  if: If;
+} & (
+  | { can: readonly Exclude<Can, "see" | "write">[]; fields?: never }
+  /** Which fields to see or write: some by name, or `all`. `published` always has to be named. */
+  | { can: readonly Can[]; fields: readonly string[] }
+);
 
-/** What can be opened on a kind of content. `read` is what's live, which `see` adds drafts to. */
-export const contentVerbs = ["read", "see", "write", "publish", "delete"] as const;
-export type Verb = (typeof contentVerbs)[number] | "manage" | "suggest" | "open" | "send";
+/** Writing the field `published` puts a record live, or takes it down. */
+export const cans = ["see", "create", "write", "delete", "share"] as const;
+export type Can = (typeof cans)[number];
 
-/** The parts of a site that aren't kinds of content, with what a role can open on each. */
+/**
+ * Who made the record: them, them or someone who shared it with them, or anyone. Or someone in a
+ * group, by what kind of group it is: `{ team: "Team A" }`. Several must all be so.
+ */
+export type Whose = "own" | "shared" | "any" | InGroups;
+export type InGroups = Readonly<Record<string, string | { $in: readonly string[] }>>;
+
+/** What has to be so about the record, before and after a change. `true` is always. */
+export type If = true | Conditions;
+/** Fields of the record, and `published`: whether it's live. Several must all be so. */
+export type Conditions = Readonly<Record<string, Plain | Test>>;
+
+/**
+ * What the site asks before doing something. It's what a permission can open, with two short names:
+ * `publish` is writing the field `published`, and `read` is seeing what's live.
+ */
+export type Ask = Can | "publish" | "read";
+
+/** The parts of a site that aren't kinds of content, with what a role can open on each, as a whole. */
 export const areas = {
   // Publishing an image lets anyone open it, also before a live page shows it.
-  images: ["see", "write", "publish", "delete"],
-  html: ["write"],
-  redirects: ["manage"],
-  comments: ["manage"],
-  members: ["manage"],
-  themes: ["suggest", "manage"],
-  plugins: ["suggest"],
-  // For Claude: opening the admin for the owner it works for.
-  admin: ["open"],
-} as const satisfies Record<string, readonly Verb[]>;
+  // Deleting can also be about only the ones someone added.
+  images: ["see", "create", "write", "publish", "delete"],
+  // Approving, answering and removing them.
+  comments: ["write"],
+  members: ["see", "create", "write", "delete"],
+  redirects: ["see", "create"],
+  // Creating one is suggesting it. Publishing is choosing which one the site uses.
+  themes: ["see", "create", "publish", "delete"],
+  plugins: ["see", "create"],
+} as const satisfies Record<string, readonly Ask[]>;
 
 /**
  * What only the Owner and Manager have: no saved role can hold it, so no role can give itself more.
- * `site` is the site's own settings page.
+ * `site` is the site's own settings page, and `html` is raw HTML, which can do what it likes to a page.
  */
-export const reserved = ["people", "settings", "site", "backups", "activity"] as const;
-export const everything = "everything";
+export const reserved = ["people", "settings", "site", "backups", "activity", "html"] as const;
+/** Every table there is, or every field except `published`. */
+export const all = "all";
+export const published = "published";
 
 /**
- * Why a kind of content can't be called this, or null. Sentences name kinds of content and parts of
+ * Why a kind of content can't be called this, or null. Permissions name kinds of content and parts of
  * the site in the same place, so a kind named like a part would open that part as well.
  */
 export function kindNameProblem(name: string): string | null {
   if (!/^[a-z][a-z0-9_]*$/.test(name)) return "type names are lower_snake_case";
-  const parts = [...Object.keys(areas), ...reserved, everything, "email"];
+  const parts = [...Object.keys(areas), ...reserved, all, "email"];
   // The site's own settings are content, and are called `site`.
   return name !== "site" && parts.includes(name)
     ? `“${name}” is already the name of a part of the site, so use another, such as “${name}_item”`
     : null;
 }
 
-export type Where = Readonly<Record<string, Plain | Test>>;
+/** Why a field can't be called this, or null: permissions use these words for something else. */
+export const fieldNameProblem = (name: string): string | null =>
+  name === all || name === published
+    ? `“${name}” means something else in a role, so use another name, such as “${name}_value”`
+    : null;
 
 export interface RoleDef {
   name: string;
-  sentences: readonly Sentence[];
+  permissions: readonly Permission[];
 }
-export const role = (name: string, sentences: readonly Sentence[]): RoleDef => ({
+export const role = (name: string, permissions: readonly Permission[]): RoleDef => ({
   name,
-  sentences,
+  permissions,
 });
 
-/** Someone asking, with the sentences of all their roles. */
+/** Someone asking, with the permissions of all their roles. */
 export interface Who {
   id: string;
-  sentences: readonly Sentence[];
+  permissions: readonly Permission[];
 }
 
-/** One item, as far as it's known. Without `data`, no sentence with a `where` opens it. */
-export interface Item {
+/** A record, as far as it's known. What isn't known is never assumed to fit. */
+export interface Facts {
   /** Who made it: a person, and the AI agent that did it for them, if one did. */
-  by?: readonly string[];
-  sharedWith?: readonly string[];
-  data?: Readonly<Record<string, unknown>>;
+  by?: readonly string[] | undefined;
+  sharedWith?: readonly string[] | undefined;
+  /** The groups of the person who made it. */
+  groups?: readonly { kind: string; name: string }[];
+  /** Whether it's live. */
+  published?: boolean;
+  data?: Readonly<Record<string, unknown>> | undefined;
 }
 
 export const listed = <T>(x: T | readonly T[]): readonly T[] => (Array.isArray(x) ? x : [x as T]);
@@ -94,7 +127,7 @@ const isEmpty = (v: unknown) =>
   v === undefined || v === null || v === "" || (Array.isArray(v) && !v.length);
 
 /**
- * What each kind of field can be compared with. Anything else can't be in a `where`: `$ne` would open
+ * What each kind of field can be compared with. Anything else can't be in an `if`: `$ne` would open
  * what nobody named.
  */
 export const testsFor: Partial<Record<FieldDef["kind"], readonly ("is" | keyof Test)[]>> = {
@@ -116,11 +149,11 @@ const fieldOf = (def: TypeDef | undefined, name: string) =>
 
 /** Whether data matches. Anything it doesn't understand is a no, never a yes. */
 export function matches(
-  where: Where | undefined,
+  conditions: Conditions,
   data: Readonly<Record<string, unknown>>,
   def: TypeDef | undefined,
 ): boolean {
-  return Object.entries(where ?? {}).every(([name, wanted]) => {
+  return Object.entries(conditions).every(([name, wanted]) => {
     const field = fieldOf(def, name);
     const tests = testsIn(wanted);
     if (!field || !tests.length) return false;
@@ -145,97 +178,210 @@ export function matches(
   });
 }
 
-/** Doing something to an item starts with seeing it, and seeing it includes what's live. */
-const also: Partial<Record<Verb, readonly Verb[]>> = {
-  see: ["write", "publish", "delete"],
-  read: ["see", "write", "publish", "delete"],
-};
-const says = (s: Sentence, verb: Verb) =>
-  listed(s.can).some((v) => v === verb || v === "manage" || also[verb]?.includes(v));
-const reaches = (s: Sentence, on: string) =>
-  listed(s.on).includes(on) || listed(s.on).includes(everything);
+/** Whether it only opens what's live, and never changes that are still waiting. */
+const onlyLive = (p: Permission) => p.if !== true && p.if.published === true;
 
-/** The sentences that could open something of this kind, whichever item it turns out to be. */
-export const about = (who: Who, verb: Verb, on: string): Sentence[] =>
-  who.sentences.filter((s) => says(s, verb) && reaches(s, on));
+function says(p: Permission, ask: Ask): boolean {
+  const can = (word: Can) => (p.can as readonly Can[]).includes(word);
+  switch (ask) {
+    case "write":
+      return can("write") && Boolean(p.fields?.some((name) => name !== published));
+    case "publish":
+      return can("write") && Boolean(p.fields?.includes(published));
+    // Doing something to a record starts with seeing it, and seeing it includes what's live.
+    case "see":
+      return can("write") || can("delete") || can("share") || (can("see") && !onlyLive(p));
+    case "read":
+      return can("see") || can("write") || can("delete") || can("share");
+    default:
+      return can(ask);
+  }
+}
+const reaches = (p: Permission, table: string) =>
+  p.tables.includes(table) || p.tables.includes(all);
 
-/**
- * The sentences that open this item. Single items, lists and fields all ask this one question, so
- * they can't disagree.
- */
-export function opening(
-  who: Who,
-  verb: Verb,
-  on: string,
-  item: Item,
-  def: TypeDef | undefined,
-): Sentence[] {
-  return about(who, verb, on).filter((s) => {
-    if (s.whose && !item.by?.includes(who.id))
-      if (s.whose === "own" || !item.sharedWith?.includes(who.id)) return false;
-    if (!s.where) return true;
-    const data = item.data;
-    return data !== undefined && matches(s.where, data, def);
-  });
+/** The permissions that could open something in this table, whichever record it turns out to be. */
+export const about = (who: Who, ask: Ask, table: string): Permission[] =>
+  who.permissions.filter((p) => says(p, ask) && reaches(p, table));
+
+function made(whose: Whose, who: Who, record: Facts): boolean {
+  if (whose === "any") return true;
+  if (typeof whose === "object")
+    return Object.entries(whose).every(([kind, names]) =>
+      record.groups?.some(
+        (g) =>
+          g.kind === kind && (typeof names === "string" ? [names] : names.$in).includes(g.name),
+      ),
+    );
+  return Boolean(
+    record.by?.includes(who.id) || (whose === "shared" && record.sharedWith?.includes(who.id)),
+  );
 }
 
-/** Whether they can do this to the item. Without one, to every item there is. */
-export const may = (who: Who, verb: Verb, on: string, item?: Item, def?: TypeDef): boolean =>
-  item
-    ? opening(who, verb, on, item, def).length > 0
-    : about(who, verb, on).some((s) => !s.whose && !s.where);
+function fits(conditions: If, ask: Ask, record: Facts, def: TypeDef | undefined): boolean {
+  if (conditions === true) return true;
+  const { published: live, ...rest } = conditions;
+  // Asking for what's live, it is.
+  if (live !== undefined && (ask === "read" ? true : record.published) !== live) return false;
+  return (
+    !Object.keys(rest).length || (record.data !== undefined && matches(rest, record.data, def))
+  );
+}
+
+/**
+ * The permissions that open this record. Single records, lists and fields all ask this one question,
+ * so they can't disagree.
+ */
+export const opening = (
+  who: Who,
+  ask: Ask,
+  table: string,
+  record: Facts,
+  def: TypeDef | undefined,
+): Permission[] =>
+  about(who, ask, table).filter((p) => made(p.whose, who, record) && fits(p.if, ask, record, def));
+
+/** Whether they can do this to the record. Without one, to every record there is. */
+export const may = (who: Who, ask: Ask, table: string, record?: Facts, def?: TypeDef): boolean =>
+  record
+    ? opening(who, ask, table, record, def).length > 0
+    : about(who, ask, table).some((p) => p.whose === "any" && fits(p.if, ask, {}, def));
 
 export type Fields = "all" | readonly string[];
 export const covers = (fields: Fields, name: string): boolean =>
   fields === "all" || fields.includes(name);
 
-/** The fields these sentences open. Publishing or deleting an item doesn't reveal what's hidden in it. */
-export function fieldsIn(sentences: readonly Sentence[], verb: "see" | "write"): Fields {
-  const open = sentences.filter((s) =>
-    listed(s.can).some((v) => v === "write" || v === "manage" || v === verb),
-  );
-  return open.some((s) => !s.fields) ? "all" : [...new Set(open.flatMap((s) => s.fields ?? []))];
+/** The fields these permissions open. Publishing or deleting a record doesn't reveal what's hidden in it. */
+export function fieldsIn(permissions: readonly Permission[], ask: "see" | "write"): Fields {
+  const names = permissions
+    .filter((p) => (p.can as readonly Can[]).some((can) => can === "write" || can === ask))
+    .flatMap((p) => p.fields ?? []);
+  return names.includes(all) ? "all" : [...new Set(names)].filter((name) => name !== published);
 }
 
-const parts = ["can", "on", "whose", "where", "fields"];
+const parts = ["can", "tables", "fields", "whose", "if"];
 
-/** Why a sentence can't be saved, in words that finish "it can't be saved, because", or null. */
-export function problem(s: Sentence, types: Readonly<Record<string, TypeDef>>): string | null {
-  const extra = Object.keys(s).find((k) => !parts.includes(k));
-  if (extra) return `a role has no part called ${extra}`;
-  const can = listed(s.can);
-  const on = listed(s.on);
-  if (!can.length || !on.length)
-    return "each line needs something to do, and something to do it to";
-  for (const target of on) {
-    if (target === everything || (reserved as readonly string[]).includes(target))
-      return `only the Owner and Manager can have ${target}`;
-    const area: readonly Verb[] | undefined = Object.hasOwn(areas, target)
-      ? areas[target as keyof typeof areas]
+/** What a permission is checked against. */
+export interface World {
+  types: Readonly<Record<string, TypeDef>>;
+  groups: readonly { kind: string; name: string }[];
+}
+
+/** Why a permission can't be saved, in words that finish "it can't be saved, because", or null. */
+export function problem(p: Permission, { types, groups }: World): string | null {
+  const extra = Object.keys(p).find((key) => !parts.includes(key));
+  if (extra) return `a permission has no part called ${extra}`;
+  const can = p.can as readonly Can[];
+  const { tables, fields, whose } = p;
+  if (![can, tables].every((list) => Array.isArray(list) && list.length))
+    return "each permission needs something to do, and something to do it to";
+  const unknown = can.find((word) => !cans.includes(word));
+  if (unknown) return `nobody can “${unknown}”. Use ${cans.join(", ")}`;
+  const named = can.includes("see") || can.includes("write");
+  if (named && !fields?.length) return "it has to say which fields, even when that's all of them";
+  if (!named && fields) return "only seeing and writing are about fields";
+  if (fields?.includes(published) && !can.includes("write"))
+    return "publishing is writing the field “published”, so it needs “write” too";
+  const conditions = p.if === true ? {} : p.if;
+  if (
+    typeof conditions !== "object" ||
+    conditions === null ||
+    (p.if !== true && !Object.keys(conditions).length)
+  )
+    return "it has to say when, even when that's always";
+  if (Object.keys(conditions).length > 10) return "it has more than 10 conditions";
+  const { published: live, ...rest } = conditions;
+  if (live !== undefined && typeof live !== "boolean")
+    return "whether something is published is yes or no";
+  if (live !== undefined && fields?.includes(published))
+    return "it can't change whether something is published and also depend on it, since that has to be so before and after. Leave one of the two out";
+  const who = whoseProblem(whose, groups);
+  if (who) return who;
+  for (const table of tables) {
+    if (table === all || (reserved as readonly string[]).includes(table))
+      return `only the Owner and Manager can have ${table}`;
+    const area: readonly Ask[] | undefined = Object.hasOwn(areas, table)
+      ? areas[table as keyof typeof areas]
       : undefined;
-    const def = Object.hasOwn(types, target) ? types[target] : undefined;
-    if (!area && !def) return `there's no kind of content called ${target}`;
-    const known: readonly Verb[] = area ?? contentVerbs;
-    const wrong = can.find((v) => !known.includes(v));
-    if (wrong) return `${target} can't be opened to “${wrong}”. Use ${known.join(", ")}`;
+    const def = Object.hasOwn(types, table) ? types[table] : undefined;
+    if (!area && !def) return `there's no table called ${table}`;
     if (area) {
-      if (s.whose || s.where || s.fields) return `${target} can only be opened as a whole`;
+      const asks: Ask[] = [
+        ...can.filter((word) => word !== "write" || fields?.includes(all)),
+        ...(fields?.includes(published) ? (["publish"] as const) : []),
+      ];
+      const wrong = asks.find((ask) => !area.includes(ask));
+      if (wrong) return `${table} can't be opened to “${wrong}”. Use ${area.join(", ")}`;
+      const some = fields?.some((name) => name !== all && name !== published);
+      // Nobody else's image can be deleted by mistake when a role is only about someone's own.
+      const each = table === "images" && asks.every((ask) => ask === "delete");
+      if ((whose !== "any" && !each) || p.if !== true || some)
+        return `${table} can only be opened as a whole`;
       continue;
     }
-    const unknown = s.fields?.find((name) => !fieldOf(def, name));
-    if (unknown) return `${target} has no field called ${unknown}`;
-    for (const [name, wanted] of Object.entries(s.where ?? {})) {
+    const missing = fields?.find(
+      (name) => name !== all && name !== published && !fieldOf(def, name),
+    );
+    if (missing) return `${table} has no field called ${missing}`;
+    for (const [name, wanted] of Object.entries(rest)) {
       const field = fieldOf(def, name);
-      if (!field) return `${target} has no field called ${name}`;
+      if (!field) return `${table} has no field called ${name}`;
       const why = testProblem(wanted, field);
       if (why) return `the condition on ${name} ${why}`;
     }
   }
-  if (s.whose && !["own", "shared"].includes(s.whose))
-    return `${s.whose} isn't a way to pick items`;
-  if (s.fields && !s.fields.length) return "it names no fields, so it would open nothing";
-  if (Object.keys(s.where ?? {}).length > 10) return "it has more than 10 conditions";
   return null;
+}
+
+function whoseProblem(whose: Whose, groups: World["groups"]): string | null {
+  if (["own", "shared", "any"].includes(whose as string)) return null;
+  const wanted = typeof whose === "object" && whose !== null ? Object.entries(whose) : [];
+  if (!wanted.length) return "it has to say whose records, even when that's any";
+  for (const [kind, names] of wanted) {
+    const list = typeof names === "string" ? [names] : names?.$in;
+    if (!Array.isArray(list) || !list.length) return `it doesn't say which ${kind}`;
+    const gone = list.find((name) => !groups.some((g) => g.kind === kind && g.name === name));
+    if (gone !== undefined) return `there's no ${kind} called ${gone}`;
+  }
+  return null;
+}
+
+/** A permission after a group it names was renamed, or deleted (`null`). Without any group left, it goes too. */
+export function withGroup(
+  p: Permission,
+  { kind, name }: { kind: string; name: string },
+  now: string | null,
+): Permission | null {
+  if (typeof p.whose === "string" || !Object.hasOwn(p.whose, kind)) return p;
+  const wanted = p.whose[kind] ?? "";
+  const names = typeof wanted === "string" ? [wanted] : wanted.$in;
+  if (!names.includes(name)) return p;
+  const next = names.flatMap((n) => (n !== name ? [n] : now === null ? [] : [now]));
+  const [first] = next;
+  if (first === undefined) return null;
+  return { ...p, whose: { ...p.whose, [kind]: next.length > 1 ? { $in: next } : first } };
+}
+
+/** Whether `other` already opens everything that `p` does. */
+export function within(p: Permission, other: Permission): boolean {
+  const can = other.can as readonly Can[];
+  const fields = other.fields ?? [];
+  const reach = ["own", "shared", "any"];
+  return (
+    (p.can as readonly Can[]).every(
+      (word) => can.includes(word) || (word === "see" && can.includes("write")),
+    ) &&
+    p.tables.every((table) => reaches(other, table)) &&
+    (p.fields ?? []).every(
+      (name) => fields.includes(name) || (name !== published && fields.includes(all)),
+    ) &&
+    (other.whose === "any" ||
+      JSON.stringify(p.whose) === JSON.stringify(other.whose) ||
+      (typeof p.whose === "string" &&
+        typeof other.whose === "string" &&
+        reach.indexOf(p.whose) <= reach.indexOf(other.whose))) &&
+    (other.if === true || JSON.stringify(p.if) === JSON.stringify(other.if))
+  );
 }
 
 export function testProblem(wanted: Plain | Test, field: FieldDef): string | null {

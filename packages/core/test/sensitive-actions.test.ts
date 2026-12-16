@@ -11,9 +11,9 @@ const claude: Principal = {
   id: "agent:claude",
   kind: "agent",
   name: "Claude",
-  sentences: [
-    { can: "publish", on: "page" },
-    { can: "publish", on: "post" },
+  permissions: [
+    { can: ["write"], tables: ["page"], fields: ["published"], whose: "any", if: true },
+    { can: ["write"], tables: ["post"], fields: ["published"], whose: "any", if: true },
   ],
 };
 const asks = expect.objectContaining({ code: "CF-AUTH008" });
@@ -38,7 +38,7 @@ describe("actions that ask for a passkey", () => {
   it("asks only before the chosen ones, however they're reached", async () => {
     const [a, b, post] = [draft("page", "a"), draft("page", "b"), draft("post", "c")];
     broker.publish(stale, a.id);
-    broker.setSensitiveActions(owner, ["publish page", "manage themes"]);
+    broker.setSensitiveActions(owner, ["publish page", "publish themes"]);
     expect(() => broker.publish(stale, b.id)).toThrow(asks);
     expect(() => broker.unpublish(stale, a.id)).toThrow(asks);
     expect(() => broker.schedulePublish(stale, b.id, new Date(time + 60_000))).toThrow(asks);

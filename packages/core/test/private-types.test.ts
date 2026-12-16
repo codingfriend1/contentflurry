@@ -8,9 +8,15 @@ const plugin: Principal = {
   id: "plugin:newsletter",
   kind: "plugin",
   name: "newsletter",
-  sentences: [
-    { can: "write", on: "newsletter_subscriber" },
-    { can: "see", on: "newsletter_subscriber" },
+  permissions: [
+    {
+      can: ["create", "write"],
+      tables: ["newsletter_subscriber"],
+      fields: ["all"],
+      whose: "any",
+      if: true,
+    },
+    { can: ["see"], tables: ["newsletter_subscriber"], fields: ["all"], whose: "any", if: true },
   ],
 };
 
@@ -92,7 +98,15 @@ describe("private types", () => {
     broker.createDraft(plugin, "newsletter_subscriber", { email: "a@b.example" });
     const allowed: Principal = {
       ...agent,
-      sentences: [{ can: "see", on: "newsletter_subscriber" }],
+      permissions: [
+        {
+          can: ["see"],
+          tables: ["newsletter_subscriber"],
+          fields: ["all"],
+          whose: "any",
+          if: true,
+        },
+      ],
     };
     expect(broker.query(allowed, "newsletter_subscriber", { drafts: true })).toHaveLength(1);
     expect(() =>

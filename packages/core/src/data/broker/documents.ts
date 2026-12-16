@@ -38,8 +38,8 @@ export abstract class Documents extends Rules {
   ): Doc {
     const def = this.typeDef(type);
     // Which of them it fits is checked below, once it's known what's in it.
-    if (!this.may(p, "write", type))
-      this.allow(p, { can: "write", on: type, to: `create ${type} drafts` });
+    const can = this.makes(type);
+    if (!this.may(p, can, type)) this.allow(p, { can, table: type, to: `create ${type} drafts` });
     const clean = this.validate(type, { ...startingData(def), ...data }, "draft");
     this.checkCreate(p, type, clean);
     this.checkHtml(p, {}, clean);
@@ -90,7 +90,7 @@ export abstract class Documents extends Rules {
     },
   ): Doc {
     const row = this.row(id);
-    this.allow(p, { can: "write", on: row.type, to: `edit this ${row.type}`, item: row });
+    this.allow(p, { can: "write", table: row.type, to: `edit this ${row.type}`, record: row });
     const head = row.draftVersionId ?? row.publishedVersionId;
     if (head !== options.baseVersionId) {
       throw new ContentFlurryError("CF-DOC003", {
@@ -217,7 +217,7 @@ export abstract class Documents extends Rules {
    */
   publish(p: Principal, id: string, options: { heed?: boolean } = {}): Doc {
     const row = this.row(id);
-    this.allow(p, { can: "publish", on: row.type, to: `publish this ${row.type}`, item: row });
+    this.allow(p, { can: "publish", table: row.type, to: `publish this ${row.type}`, record: row });
     this.checkWaiting(p, row);
     const draft = row.draftVersionId;
     if (!draft) throw new ContentFlurryError("CF-DOC007", { action: "publish" });
@@ -299,7 +299,7 @@ export abstract class Documents extends Rules {
    */
   schedulePublish(p: Principal, id: string, at: Date): Schedule {
     const row = this.row(id);
-    this.allow(p, { can: "publish", on: row.type, to: `publish this ${row.type}`, item: row });
+    this.allow(p, { can: "publish", table: row.type, to: `publish this ${row.type}`, record: row });
     this.checkWaiting(p, row);
     if (!row.draftVersionId) throw new ContentFlurryError("CF-DOC007", { action: "schedule" });
     if (Number.isNaN(at.getTime()) || at.getTime() <= this.clock().getTime()) {
@@ -334,7 +334,7 @@ export abstract class Documents extends Rules {
 
   cancelSchedule(p: Principal, id: string): void {
     const row = this.row(id);
-    this.allow(p, { can: "publish", on: row.type, to: `publish this ${row.type}`, item: row });
+    this.allow(p, { can: "publish", table: row.type, to: `publish this ${row.type}`, record: row });
     this.change(() => {
       const gone = this.db.schedules.find({ documentId: id }).remove();
       if (gone)
@@ -350,7 +350,12 @@ export abstract class Documents extends Rules {
   /** The scheduled publish of a document, if it has one. */
   scheduleOf(p: Principal, id: string): Schedule | null {
     const row = this.row(id);
-    this.allow(p, { can: "see", on: row.type, to: `see this ${row.type}'s drafts`, item: row });
+    this.allow(p, {
+      can: "see",
+      table: row.type,
+      to: `see this ${row.type}'s drafts`,
+      record: row,
+    });
     const s = this.db.schedules.find({ documentId: id }).first();
     return s
       ? {
@@ -445,9 +450,9 @@ export abstract class Documents extends Rules {
     const live = row.publishedVersionId !== null;
     this.allow(p, {
       can: live ? "publish" : "write",
-      on: row.type,
+      table: row.type,
       to: `choose who can open this ${row.type}`,
-      item: row,
+      record: row,
     });
     if (p.kind !== "user")
       throw new ContentFlurryError("CF-MEM009", {
@@ -482,7 +487,12 @@ export abstract class Documents extends Rules {
 
   unpublish(p: Principal, id: string): Doc {
     const row = this.row(id);
-    this.allow(p, { can: "publish", on: row.type, to: `unpublish this ${row.type}`, item: row });
+    this.allow(p, {
+      can: "publish",
+      table: row.type,
+      to: `unpublish this ${row.type}`,
+      record: row,
+    });
     const path = this.livePath(id);
     this.change(() => {
       this.db.routes.find({ documentId: id }).remove();
@@ -504,9 +514,9 @@ export abstract class Documents extends Rules {
     const row = this.row(id);
     this.allow(p, {
       can: "write",
-      on: row.type,
+      table: row.type,
       to: `discard changes to this ${row.type}`,
-      item: row,
+      record: row,
     });
     if (!row.draftVersionId || !row.publishedVersionId) {
       throw new ContentFlurryError("CF-DOC007", { action: "discard" });
@@ -530,7 +540,7 @@ export abstract class Documents extends Rules {
   /** One-click rollback: any earlier version becomes the new draft. Publish to make it live. */
   restoreVersion(p: Principal, id: string, versionId: string): Doc {
     const row = this.row(id);
-    this.allow(p, { can: "write", on: row.type, to: `restore this ${row.type}`, item: row });
+    this.allow(p, { can: "write", table: row.type, to: `restore this ${row.type}`, record: row });
     const head = row.draftVersionId ?? row.publishedVersionId;
     const then = this.versionData(versionId, id);
     // Only what differs counts, or a field they can't change would always stop them.
@@ -546,9 +556,9 @@ export abstract class Documents extends Rules {
     const row = this.row(id);
     this.allow(p, {
       can: "delete",
-      on: row.type,
+      table: row.type,
       to: `move this ${row.type} to the trash`,
-      item: row,
+      record: row,
     });
     const users = this.whereUsed(id);
     if (users.length) throw new ContentFlurryError("CF-DOC006", { count: users.length });
@@ -644,7 +654,7 @@ export abstract class Documents extends Rules {
   private checkHtml(p: Principal, before: Data, after: Data): void {
     const had = new Set(htmlBlocksIn(before));
     if (htmlBlocksIn(after).some((html) => !had.has(html))) {
-      this.allow(p, { can: "write", on: "html", to: "add or change an HTML block" });
+      this.allow(p, { can: "write", table: "html", to: "add or change an HTML block" });
     }
   }
 

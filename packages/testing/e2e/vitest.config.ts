@@ -5,6 +5,7 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   root: import.meta.dirname,
   test: {
+    globalSetup: ["../temp-folder.ts"],
     include: ["*.test.ts"],
     testTimeout: 120_000,
     hookTimeout: 60_000,

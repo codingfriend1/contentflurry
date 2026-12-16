@@ -24,7 +24,15 @@ const now = (p: Principal) => broker.principal(p);
 const pageRole = () =>
   broker.saveRole(owner, {
     name: "Page publisher",
-    sentences: [{ can: ["write", "publish"], on: "page" }],
+    permissions: [
+      {
+        can: ["create", "write"],
+        tables: ["page"],
+        fields: ["all", "published"],
+        whose: "any",
+        if: true,
+      },
+    ],
   });
 
 describe("several roles", () => {
@@ -38,7 +46,7 @@ describe("several roles", () => {
     const publish = broker
       .checkAccess(owner, { id: sam.id }, page.id)
       .can.find((x) => x.verb === "publish");
-    expect(publish).toMatchObject({ allowed: true, sentences: [{ role, applies: true }] });
+    expect(publish).toMatchObject({ allowed: true, permissions: [{ role, applies: true }] });
 
     broker.setAccess(owner, sam.id, { roles: ["writer"] });
     expect(broker.may(now(sam), "publish", "page")).toBe(false);

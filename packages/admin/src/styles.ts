@@ -317,7 +317,11 @@ pre { overflow:auto; max-height:70vh; padding:.75rem; background:var(--line); bo
 .condition .values input { width:auto; flex:0 1 15rem; }
 .condition .to { display:flex; gap:.4rem; align-items:center; }
 .condition .values > select { min-width:15rem; }
-.field-grid:has([name=every][value=all]:checked) .levels { display:none; }
+.field-grid:has([name=every][value=all]:checked) .levels,
+/* Fields are about seeing and writing, and "published" is one to write. */
+.some-form:not(:has([name=can]:is([value=see],[value=write]):checked)) .field-grid,
+.some-form:not(:has([name=can][value=write]:checked)) .published,
+.whose:not(:has(option[value=groups]:checked)) .whose-groups { display:none; }
 .read-only > div { white-space:pre-wrap; overflow-wrap:anywhere; }
 @media (max-width: 50rem) { .condition { grid-template-columns:1fr; } }
 .access-list { margin:0; padding:0; list-style:none; }
@@ -918,10 +922,11 @@ label.spaced { display:block; margin-top:.9rem; }
 .choices .check:has(input:checked) .muted { color:color-mix(in srgb, var(--text) 78%, var(--accent)); }
 .people-checks { display:flex; flex-wrap:wrap; gap:.2rem 1.4rem; }
 .people-checks legend { margin-bottom:.35rem; }
-/* A role: a list of lines that read as sentences. */
+/* A role: a list of permissions that read as sentences. */
 .role-lines .row-actions { display:flex; gap:.4rem; }
 .rows .row-fixed { display:flex; gap:.85rem; align-items:center; min-height:3.25rem; padding:.65rem .75rem; }
-.kinds { display:flex; flex-wrap:wrap; gap:.4rem 1.25rem; }
+.kinds, fieldset.levels { display:flex; flex-wrap:wrap; gap:.4rem 1.25rem; }
+.whose label.field, .whose + label.field { display:block; margin:.9rem 0 0; }
 .kind-links .button { margin:0 .25rem .4rem 0; }
 button.small { padding:.3rem .7rem; font-size:.85rem; }
 .some-parts { display:grid; gap:1rem; min-width:0; }

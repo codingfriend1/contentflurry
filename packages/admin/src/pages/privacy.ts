@@ -38,7 +38,7 @@ export function privacyRoutes(app: Hono, admin: Admin): void {
             sessionDays,
             members: broker.members.settings() !== null,
             comments: broker.comments.settings() !== null,
-            plugins: broker.may(me(), "manage", "settings")
+            plugins: broker.may(me(), "write", "settings")
               ? broker
                   .plugins(me())
                   .filter((p) => p.status === "active")
@@ -57,7 +57,7 @@ export function privacyRoutes(app: Hono, admin: Admin): void {
 
   /** Plugins that are on and the addresses they can contact, for the privacy page. */
   const contacts = () =>
-    broker.may(me(), "manage", "settings") && options.plugins?.reachesOut
+    broker.may(me(), "write", "settings") && options.plugins?.reachesOut
       ? options.plugins.active().flatMap(({ info }) => {
           const hosts = (options.plugins?.services(me(), info.name) ?? []).flatMap(
             (s) => s.host ?? [],
@@ -85,7 +85,7 @@ export function privacyRoutes(app: Hono, admin: Admin): void {
             (d) =>
               html`<li><div><strong>${d.what}</strong><div>${d.why}</div><div class="muted">Kept: ${kept(d.kept)}</div></div></li>`,
           )}</ul>
-          <p class="muted">There are no passwords. ${broker.may(me(), "manage", "settings") ? html`Download or erase someone's data in <a href="/admin/people">People</a>.` : html`Download your own data on <a href="/admin/account">your account page</a>.`}</p>
+          <p class="muted">There are no passwords. ${broker.may(me(), "write", "settings") ? html`Download or erase someone's data in <a href="/admin/people">People</a>.` : html`Download your own data on <a href="/admin/account">your account page</a>.`}</p>
         </section>
         <section class="card">
           <h2>Visitors</h2>

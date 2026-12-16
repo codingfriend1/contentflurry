@@ -54,6 +54,7 @@ Made by `who-may-what.test.ts`, which opens every page and sends every form as e
 | POST /admin/cdn/edit | nothing | nothing | no | no | no | no | no | sign in |
 | GET /admin/claude | yes | yes | no | no | no | no | no | sign in |
 | POST /admin/claude | yes | yes | no | no | no | no | no | sign in |
+| POST /admin/claude/admin | yes | yes | no | no | no | no | no | sign in |
 | POST /admin/claude/pause | yes | yes | no | no | no | no | no | sign in |
 | GET /admin/collected/:type | yes | yes | no | no | no | no | no | sign in |
 | GET /admin/comments | yes | yes | yes | no | no | yes | no | sign in |
@@ -158,10 +159,10 @@ Made by `who-may-what.test.ts`, which opens every page and sends every form as e
 | GET /admin/roles/confirm | yes | yes | no | no | no | no | no | sign in |
 | POST /admin/roles/confirm | yes | yes | no | no | no | no | no | sign in |
 | POST /admin/roles/delete | yes | yes | no | no | no | no | no | sign in |
-| GET /admin/roles/line | yes | yes | no | no | no | no | no | sign in |
-| POST /admin/roles/line | yes | yes | no | no | no | no | no | sign in |
-| POST /admin/roles/line/preview | nothing | nothing | no | no | no | no | no | sign in |
-| POST /admin/roles/line/remove | yes | yes | no | no | no | no | no | sign in |
+| GET /admin/roles/permission | yes | yes | no | no | no | no | no | sign in |
+| POST /admin/roles/permission | yes | yes | no | no | no | no | no | sign in |
+| POST /admin/roles/permission/preview | nothing | nothing | no | no | no | no | no | sign in |
+| POST /admin/roles/permission/remove | yes | yes | no | no | no | no | no | sign in |
 | POST /admin/roles/save | yes | yes | no | no | no | no | no | sign in |
 | GET /admin/roles/type/:type | yes | yes | no | no | no | no | no | sign in |
 | POST /admin/roles/type/:type | yes | yes | no | no | no | no | no | sign in |

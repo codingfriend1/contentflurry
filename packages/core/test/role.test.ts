@@ -2,13 +2,15 @@ import { builtInTypes, f, type } from "@contentflurry/schema";
 import { describe, expect, it } from "vitest";
 import {
   about,
+  type Facts,
   fieldsIn,
   matches,
   may,
   opening,
+  type Permission,
   problem,
-  type Sentence,
   type Who,
+  within,
 } from "../src/access/role.ts";
 import { fixedRoles, startingRoles } from "../src/access/starting-roles.ts";
 
@@ -23,33 +25,91 @@ const order = type.collection({
   },
 });
 const types = { ...builtInTypes, order };
-const who = (...sentences: Sentence[]): Who => ({ id: "me", sentences });
+const who = (...permissions: Permission[]): Who => ({ id: "me", permissions });
 const fields = (me: Who, verb: "see" | "write") =>
   fieldsIn(opening(me, verb, "order", packing, order), verb);
 const packing = { data: { number: "7", status: "packing", total: 50 } };
 
 describe("a role", () => {
-  it("opens nothing until a sentence does", () => {
+  it("opens nothing until a permission does", () => {
     expect(may(who(), "see", "post")).toBe(false);
-    const editor = who(...(startingRoles.editor?.sentences ?? []));
+    const editor = who(...(startingRoles.editor?.permissions ?? []));
     expect(may(editor, "publish", "post", {})).toBe(true);
     // A new kind of content is closed to everyone but the Owner and Manager.
     expect(may(editor, "see", "order", {})).toBe(false);
     for (const fixed of Object.values(fixedRoles))
-      expect(may(who(...fixed.sentences), "delete", "order", {})).toBe(true);
+      expect(may(who(...fixed.permissions), "delete", "order", {})).toBe(true);
   });
 
   it("lets someone see what they can change, but not the other way round", () => {
-    expect(may(who({ can: "write", on: "order" }), "see", "order", {})).toBe(true);
-    expect(may(who({ can: "see", on: "order" }), "write", "order", {})).toBe(false);
-    expect(may(who({ can: "suggest", on: "themes" }), "see", "themes")).toBe(false);
-    expect(may(who({ can: "suggest", on: "themes" }), "manage", "themes")).toBe(false);
-    expect(may(who({ can: "manage", on: "themes" }), "suggest", "themes")).toBe(true);
+    expect(
+      may(
+        who({
+          can: ["create", "write"],
+          tables: ["order"],
+          fields: ["all"],
+          whose: "any",
+          if: true,
+        }),
+        "see",
+        "order",
+        {},
+      ),
+    ).toBe(true);
+    expect(
+      may(
+        who({ can: ["see"], tables: ["order"], fields: ["all"], whose: "any", if: true }),
+        "write",
+        "order",
+        {},
+      ),
+    ).toBe(false);
+    expect(
+      may(
+        who({
+          can: ["see", "create"],
+          tables: ["themes"],
+          fields: ["all"],
+          whose: "any",
+          if: true,
+        }),
+        "publish",
+        "themes",
+      ),
+    ).toBe(false);
+    expect(
+      may(
+        who(
+          {
+            can: ["see", "create", "delete"],
+            tables: ["themes"],
+            fields: ["all"],
+            whose: "any",
+            if: true,
+          },
+          { can: ["write"], tables: ["themes"], fields: ["published"], whose: "any", if: true },
+        ),
+        "create",
+        "themes",
+      ),
+    ).toBe(true);
   });
 
   it("tells their own items from shared ones and everyone else's", () => {
-    const own = who({ can: "write", on: "post", whose: "own" });
-    const shared = who({ can: "write", on: "post", whose: "shared" });
+    const own = who({
+      can: ["create", "write"],
+      tables: ["post"],
+      fields: ["all"],
+      whose: "own",
+      if: true,
+    });
+    const shared = who({
+      can: ["create", "write"],
+      tables: ["post"],
+      fields: ["all"],
+      whose: "shared",
+      if: true,
+    });
     expect(
       [{ by: ["me"] }, { by: ["you"], sharedWith: ["me"] }, { by: ["you"] }].map((i) =>
         may(own, "write", "post", i),
@@ -65,8 +125,68 @@ describe("a role", () => {
     expect(about(own, "write", "post")).toHaveLength(1);
   });
 
+  it("knows what someone in a group made", () => {
+    const helper = (whose: Permission["whose"]) =>
+      who({ can: ["delete"], tables: ["post"], whose, if: true });
+    const by = (...groups: [string, string][]) => ({
+      by: ["you"],
+      groups: groups.map(([kind, name]) => ({ kind, name })),
+    });
+    const can = (whose: Permission["whose"], record: Facts) =>
+      may(helper(whose), "delete", "post", record);
+    expect(can({ team: "News" }, by(["team", "News"]))).toBe(true);
+    expect(can({ team: "News" }, by(["region", "News"]))).toBe(false);
+    expect(can({ team: "News" }, by())).toBe(false);
+    // Not even their own, unless another permission says so.
+    expect(can({ team: "News" }, { by: ["me"] })).toBe(false);
+    expect(can({ team: { $in: ["News", "Sports"] } }, by(["team", "Sports"]))).toBe(true);
+    const both = { team: "News", region: "South" };
+    expect(can(both, by(["team", "News"]))).toBe(false);
+    expect(can(both, by(["team", "News"], ["region", "South"]))).toBe(true);
+  });
+
+  it("only publishes when that's named", () => {
+    const writer = (...fields: string[]) =>
+      who({ can: ["write"], tables: ["post"], fields, whose: "any", if: true });
+    expect(may(writer("all"), "publish", "post")).toBe(false);
+    expect(may(writer("all", "published"), "publish", "post")).toBe(true);
+    expect(may(writer("published"), "publish", "post")).toBe(true);
+    expect(may(writer("published"), "write", "post")).toBe(false);
+    expect(fieldsIn(writer("title", "published").permissions, "write")).toEqual(["title"]);
+  });
+
+  it("can depend on whether something is live", () => {
+    const reader = who({
+      can: ["see"],
+      tables: ["post"],
+      fields: ["all"],
+      whose: "any",
+      if: { published: true },
+    });
+    // It opens what's live, and not the changes waiting in it.
+    expect(may(reader, "read", "post")).toBe(true);
+    expect(may(reader, "see", "post", { published: true })).toBe(false);
+    const drafts = who({
+      can: ["write"],
+      tables: ["post"],
+      fields: ["all"],
+      whose: "any",
+      if: { published: false },
+    });
+    expect(may(drafts, "write", "post", { published: false })).toBe(true);
+    expect(may(drafts, "write", "post", { published: true })).toBe(false);
+    expect(may(drafts, "write", "post", {})).toBe(false);
+    expect(may(drafts, "read", "post")).toBe(false);
+  });
+
   it("opens only items that match, and says no when it can't tell", () => {
-    const helper = who({ can: "publish", on: "order", where: { total: { $gte: 0, $lte: 200 } } });
+    const helper = who({
+      can: ["write"],
+      tables: ["order"],
+      fields: ["published"],
+      whose: "any",
+      if: { total: { $gte: 0, $lte: 200 } },
+    });
     expect(may(helper, "publish", "order", packing, order)).toBe(true);
     expect(may(helper, "publish", "order", { data: { total: 201 } }, order)).toBe(false);
     expect(may(helper, "publish", "order", {}, order)).toBe(false);
@@ -75,23 +195,36 @@ describe("a role", () => {
 
   it("doesn't reveal hidden fields to someone who can publish or delete", () => {
     const helper = who(
-      { can: "see", on: "order", fields: ["number"] },
-      { can: ["publish", "delete"], on: "order" },
+      { can: ["see"], tables: ["order"], fields: ["number"], whose: "any", if: true },
+      { can: ["delete"], tables: ["order"], whose: "any", if: true },
+      { can: ["write"], tables: ["order"], fields: ["published"], whose: "any", if: true },
     );
     expect(fields(helper, "see")).toEqual(["number"]);
     expect(fields(helper, "write")).toEqual([]);
   });
 
   it("only adds up, whatever the order", () => {
-    const a: Sentence = { can: "see", on: "order", fields: ["number"] };
-    const b: Sentence = { can: "write", on: "order", fields: ["note"] };
+    const a: Permission = {
+      can: ["see"],
+      tables: ["order"],
+      fields: ["number"],
+      whose: "any",
+      if: true,
+    };
+    const b: Permission = {
+      can: ["create", "write"],
+      tables: ["order"],
+      fields: ["note"],
+      whose: "any",
+      if: true,
+    };
     expect(fields(who(a, b), "see")).toEqual(["number", "note"]);
     expect(fields(who(b, a), "see")).toEqual(["note", "number"]);
     expect(about(who(a, b), "write", "order")).toEqual([b]);
   });
 });
 
-describe("where", () => {
+describe("if", () => {
   const data = { number: "7", status: "new", total: 10, due: "2026-12-16T01:00:00+02:00" };
   it.each([
     [{ status: "new" }, true],
@@ -119,37 +252,169 @@ describe("where", () => {
 describe("saving a role", () => {
   it("accepts every role a site starts with", () => {
     for (const r of Object.values(startingRoles))
-      for (const s of r.sentences) expect([r.name, problem(s, types)]).toEqual([r.name, null]);
+      for (const s of r.permissions)
+        expect([r.name, problem(s, { types, groups: [{ kind: "team", name: "News" }] })]).toEqual([
+          r.name,
+          null,
+        ]);
   });
 
-  it("keeps a sentence exactly as it was written", () => {
-    const s: Sentence = {
-      can: "see",
-      on: "order",
-      where: { total: { $gte: 0, $lte: 200 }, note: { $exists: false } },
+  it("keeps a permission exactly as it was written", () => {
+    const s: Permission = {
+      can: ["see"],
+      tables: ["order"],
+      fields: ["all"],
+      whose: "any",
+      if: { total: { $gte: 0, $lte: 200 }, note: { $exists: false } },
     };
     expect(JSON.parse(JSON.stringify(s))).toEqual(s);
   });
 
-  it.each<[Sentence, RegExp]>([
-    [{ can: "manage", on: "everything" }, /Owner and Manager/],
-    [{ can: "see", on: "toString" }, /no kind of content called toString/],
-    [{ can: "manage", on: "post" }, /can't be opened to “manage”/],
-    [{ can: "publish", on: "html" }, /can't be opened to “publish”/],
-    [{ can: "manage", on: "people" }, /Owner and Manager/],
-    [{ can: "see", on: "site" }, /Owner and Manager/],
-    [{ can: "see", on: "images", whose: "own" }, /as a whole/],
-    [{ can: [], on: "post" }, /something to do/],
-    [{ can: "see", on: "order", fields: [] }, /no fields/],
-    [{ can: "see", on: "order", fields: ["secret"] }, /no field called secret/],
-    [{ can: "see", on: "order", whose: "anyone" as never }, /isn't a way/],
-    [{ can: "see", on: "order", where: { status: "lost" } }, /fits the field/],
-    [{ can: "see", on: "order", where: { status: { $gt: "a" } } }, /compared that way/],
-    [{ can: "see", on: "order", where: { total: { $gte: "1" } } }, /fits the field/],
-    [{ can: "see", on: "order", where: { total: { $ne: 1 } } as never }, /compared that way/],
-    [{ can: "see", on: "order", where: { total: {} } }, /needs a value/],
-    [{ can: "see", on: "order", except: "post" } as never, /no part called except/],
+  it.each<[Permission, RegExp]>([
+    [
+      { can: ["see", "write"], tables: ["all"], fields: ["all"], whose: "any", if: true },
+      /Owner and Manager/,
+    ],
+    [
+      { can: ["see"], tables: ["toString"], fields: ["all"], whose: "any", if: true },
+      /no table called toString/,
+    ],
+    [
+      { can: ["publish"], tables: ["post"], whose: "any", if: true } as never,
+      /nobody can “publish”/,
+    ],
+    [
+      { can: ["write"], tables: ["html"], fields: ["all"], whose: "any", if: true },
+      /Owner and Manager/,
+    ],
+    [{ can: ["share"], tables: ["images"], whose: "any", if: true }, /opened to “share”/],
+    [
+      { can: ["write"], tables: ["themes"], fields: ["all"], whose: "any", if: true },
+      /opened to “write”/,
+    ],
+    [
+      { can: ["see"], tables: ["order"], fields: ["published"], whose: "any", if: true },
+      /needs “write” too/,
+    ],
+    [
+      {
+        can: ["write"],
+        tables: ["order"],
+        fields: ["published"],
+        whose: "any",
+        if: { published: false },
+      },
+      /before and after/,
+    ],
+    [
+      {
+        can: ["see"],
+        tables: ["order"],
+        fields: ["all"],
+        whose: "any",
+        if: { published: "no" },
+      },
+      /yes or no/,
+    ],
+    [{ can: ["see"], tables: ["order"], whose: "any", if: true } as never, /which fields/],
+    [
+      { can: ["delete"], tables: ["order"], fields: ["all"], whose: "any", if: true } as never,
+      /only seeing and writing/,
+    ],
+    [{ can: ["delete"], tables: ["order"], if: true } as never, /whose records/],
+    [{ can: ["delete"], tables: ["order"], whose: {}, if: true }, /whose records/],
+    [{ can: ["delete"], tables: ["order"], whose: "any" } as never, /say when/],
+    [{ can: ["delete"], tables: ["order"], whose: "any", if: {} }, /say when/],
+    [
+      { can: ["delete"], tables: ["order"], whose: { team: "Sports" }, if: true },
+      /no team called Sports/,
+    ],
+    [
+      { can: ["delete"], tables: ["order"], whose: { region: "News" }, if: true },
+      /no region called News/,
+    ],
+    [{ can: ["delete"], tables: ["order"], whose: { team: { $in: [] } }, if: true }, /which team/],
+    [
+      { can: ["see", "write"], tables: ["people"], fields: ["all"], whose: "any", if: true },
+      /Owner and Manager/,
+    ],
+    [
+      { can: ["see"], tables: ["site"], fields: ["all"], whose: "any", if: true },
+      /Owner and Manager/,
+    ],
+    [{ can: ["see"], tables: ["images"], fields: ["all"], whose: "own", if: true }, /as a whole/],
+    [{ can: [], tables: ["post"], whose: "any", if: true }, /something to do/],
+    [{ can: ["see"], tables: ["order"], fields: [], whose: "any", if: true }, /which fields/],
+    [
+      { can: ["see"], tables: ["order"], fields: ["secret"], whose: "any", if: true },
+      /no field called secret/,
+    ],
+    [
+      { can: ["see"], tables: ["order"], fields: ["all"], whose: "anyone" as never, if: true },
+      /whose records/,
+    ],
+    [
+      { can: ["see"], tables: ["order"], fields: ["all"], whose: "any", if: { status: "lost" } },
+      /fits the field/,
+    ],
+    [
+      {
+        can: ["see"],
+        tables: ["order"],
+        fields: ["all"],
+        whose: "any",
+        if: { status: { $gt: "a" } },
+      },
+      /compared that way/,
+    ],
+    [
+      {
+        can: ["see"],
+        tables: ["order"],
+        fields: ["all"],
+        whose: "any",
+        if: { total: { $gte: "1" } },
+      },
+      /fits the field/,
+    ],
+    [
+      {
+        can: ["see"],
+        tables: ["order"],
+        fields: ["all"],
+        whose: "any",
+        if: { total: { $ne: 1 } } as never,
+      },
+      /compared that way/,
+    ],
+    [
+      { can: ["see"], tables: ["order"], fields: ["all"], whose: "any", if: { total: {} } },
+      /needs a value/,
+    ],
+    [
+      { can: ["delete"], tables: ["order"], whose: "any", if: true, except: "me" } as never,
+      /no part called except/,
+    ],
   ])("refuses %j", (s, why) => {
-    expect(problem(s, types)).toMatch(why);
+    expect(problem(s, { types, groups: [{ kind: "team", name: "News" }] })).toMatch(why);
+  });
+});
+
+describe("one permission inside another", () => {
+  const base = { can: ["see"], tables: ["post"], fields: ["all"], whose: "any", if: true } as const;
+  it.each<[Permission, Permission, boolean]>([
+    [{ ...base, if: { title: "A" } }, base, true],
+    [base, { ...base, if: { title: "A" } }, false],
+    [{ ...base, whose: "own" }, { ...base, whose: "shared" }, true],
+    [{ ...base, whose: "shared" }, { ...base, whose: "own" }, false],
+    [{ ...base, whose: { team: "News" } }, base, true],
+    [{ ...base, whose: "own" }, { ...base, whose: { team: "News" } }, false],
+    [base, { ...base, can: ["write"] }, true],
+    [{ ...base, can: ["write"] }, base, false],
+    [{ ...base, fields: ["title"] }, base, true],
+    [{ ...base, can: ["write"], fields: ["published"] }, { ...base, can: ["write"] }, false],
+    [{ ...base, can: ["delete"], fields: undefined as never }, base, false],
+  ])("%j in %j", (p, other, expected) => {
+    expect(within(p, other)).toBe(expected);
   });
 });

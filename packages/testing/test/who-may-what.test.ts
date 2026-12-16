@@ -79,12 +79,12 @@ beforeAll(async () => {
   ids.group = broker.saveGroup(owner, { name: "Empty", roles: ["writer"], members: [] });
   ids.partRole = broker.saveRole(owner, {
     name: "Parts",
-    sentences: [
-      { can: "see", on: "post" },
-      { can: "write", on: "post", fields: ["excerpt"] },
+    permissions: [
+      { can: ["see"], tables: ["post"], fields: ["all"], whose: "any", if: true },
+      { can: ["create", "write"], tables: ["post"], fields: ["excerpt"], whose: "any", if: true },
     ],
   });
-  ids.role = broker.saveRole(owner, { name: "Helper", sentences: [] });
+  ids.role = broker.saveRole(owner, { name: "Helper", permissions: [] });
   ids.rule = broker.saveRule(owner, {
     type: "post",
     when: [],
@@ -167,8 +167,8 @@ type Fields = Record<string, string | string[] | File>;
 /** Pages that need more than an id in their address. */
 const pages: Record<string, () => string> = {
   "/admin/people/:id/erase": () => `/admin/people/${ids.former}/erase`,
-  "/admin/roles/line": () =>
-    `/admin/roles/line?${new URLSearchParams({ role: ids.partRole as string, n: "0", was: ids.mark as string })}`,
+  "/admin/roles/permission": () =>
+    `/admin/roles/permission?${new URLSearchParams({ role: ids.partRole as string, n: "0", was: ids.mark as string })}`,
   "/admin/rules/one": () => "/admin/rules/one?type=post",
   "/admin/backups/restored": () =>
     `/admin/backups/restored?${new URLSearchParams({ name: ids.backup as string, undo: "" })}`,
@@ -252,10 +252,10 @@ function fillForms(): void {
     "/admin/roles/confirm": { fields: { ask: "publish post" } },
     "/admin/roles/delete": { to: `/admin/roles/delete?id=${ids.role}` },
     "/admin/roles/save": { fields: { name: "Cook", from: "writer" } },
-    "/admin/roles/line": {
-      fields: { role: ids.role as string, on: "post", can: "write", whose: "own" },
+    "/admin/roles/permission": {
+      fields: { role: ids.role as string, table: "post", can: "write", whose: "own" },
     },
-    "/admin/roles/line/preview": { fields: { on: "post", can: "write", whose: "own" } },
+    "/admin/roles/permission/preview": { fields: { table: "post", can: "write", whose: "own" } },
     "/admin/roles/type/:type": { fields: { like: "navigation" } },
     "/admin/rules": { fields: { "ready:post:pictures": "warn" } },
     "/admin/rules/one": { fields: oneRule },
@@ -264,8 +264,8 @@ function fillForms(): void {
     "/admin/updates/check": { fields: { on: "1" } },
     "/admin/views/:type": { fields: { name: "Mine", query: "q=garlic" } },
     "/admin/views/remove/:type": { fields: { id: ids.view as string } },
-    "/admin/roles/line/remove": {
-      to: `/admin/roles/line/remove?${new URLSearchParams({ role: ids.partRole as string, n: "0", was: ids.mark as string })}`,
+    "/admin/roles/permission/remove": {
+      to: `/admin/roles/permission/remove?${new URLSearchParams({ role: ids.partRole as string, n: "0", was: ids.mark as string })}`,
     },
     "/admin/webhooks": {
       fields: { name: "Hook", url: "https://example.com/new", event: "content.published" },

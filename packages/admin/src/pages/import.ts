@@ -34,7 +34,7 @@ export function importRoutes(app: Hono, admin: Admin): void {
     </section>`;
 
   app.get("/admin/import", (c) =>
-    broker.may(me(), "manage", "settings")
+    broker.may(me(), "write", "settings")
       ? page(c, { title: "Import", heading: "Import from WordPress", body: importForm(c) })
       : notFor(c, "import a site", "manage settings"),
   );

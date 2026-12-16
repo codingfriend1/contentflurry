@@ -317,7 +317,7 @@ describe("passkeys", () => {
       [`/admin/people/${id}/data`, {}],
       ["/admin/roles/save", { name: "Helper" }],
       ["/admin/roles/type/page", { like: "post" }],
-      ["/admin/roles/line", { role: "writer", on: "page", can: "write" }],
+      ["/admin/roles/permission", { role: "writer", table: "page", can: "write", whose: "any" }],
       ["/admin/claude", { role: "editor" }],
       ["/admin/backups/restore", { confirm: "yes", name: "x" }],
     ] as [string, Record<string, string>][]) {

@@ -185,14 +185,16 @@ const designPrincipal: Principal = {
   id: "system:design",
   kind: "system",
   name: "Design settings",
-  sentences: [{ can: "read", on: "design" }],
+  permissions: [
+    { can: ["see"], tables: ["design"], fields: ["all"], whose: "any", if: { published: true } },
+  ],
 };
 
 const mediaPrincipal: Principal = {
   id: "system:media",
   kind: "system",
   name: "Image server",
-  sentences: [{ can: "see", on: "images" }],
+  permissions: [{ can: ["see"], tables: ["images"], fields: ["all"], whose: "any", if: true }],
 };
 
 /** The agent identity Claude acts as from the desktop app; the owner manages its permissions in the admin. */

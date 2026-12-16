@@ -10,13 +10,29 @@ const author: Principal = {
   id: "user:al",
   kind: "user",
   name: "Al",
-  sentences: [{ can: ["write", "publish"], on: "post", whose: "own" }],
+  permissions: [
+    {
+      can: ["create", "write"],
+      tables: ["post"],
+      fields: ["all", "published"],
+      whose: "own",
+      if: true,
+    },
+  ],
 };
 const claude: Principal = {
   id: "agent:claude",
   kind: "agent",
   name: "Claude",
-  sentences: [{ can: "manage", on: "everything" }],
+  permissions: [
+    {
+      can: ["see", "create", "write", "delete", "share"],
+      tables: ["all"],
+      fields: ["all", "published"],
+      whose: "any",
+      if: true,
+    },
+  ],
 };
 const code = (c: string) => expect.objectContaining({ code: c });
 

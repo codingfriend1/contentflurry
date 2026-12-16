@@ -143,7 +143,9 @@ describe("MCP tools for Claude", () => {
     );
     const publisher = broker.saveRole(owner, {
       name: "Publishes posts",
-      sentences: [{ can: "publish", on: "post" }],
+      permissions: [
+        { can: ["write"], tables: ["post"], fields: ["published"], whose: "any", if: true },
+      ],
     });
     broker.setAgentRoles(owner, "agent:claude", ["claude", publisher]);
     expect(

@@ -1,4 +1,4 @@
-import { typeNames as plural, trashDays, type Verb } from "@contentflurry/core";
+import { type Ask, typeNames as plural, trashDays } from "@contentflurry/core";
 import { html } from "hono/html";
 import type { Session } from "./tools.ts";
 
@@ -77,7 +77,7 @@ export function adminAreas(admin: Session) {
   // Members need email, which some sites (such as the demo's private copies) can't have.
   const seesMembers = () => {
     const p = signedIn.getStore();
-    return Boolean(p && options.sendMail && broker.may(p, "manage", "members"));
+    return Boolean(p && options.sendMail && broker.may(p, "see", "members"));
   };
   // Off, it's only for who can turn it on. On, it's for whoever looks after them.
   const seesComments = () => {
@@ -85,10 +85,10 @@ export function adminAreas(admin: Session) {
     if (!p || !options.sendMail) return false;
     return broker.comments.settings()
       ? broker.comments.looksAfter(p)
-      : broker.may(p, "manage", "settings");
+      : broker.may(p, "write", "settings");
   };
   /** Whether this person's roles open some of it, or nobody is signed in yet. */
-  const opens = (verb: Verb, on: string) => {
+  const opens = (verb: Ask, on: string) => {
     const p = signedIn.getStore();
     return !p || broker.may(p, verb, on);
   };
@@ -128,8 +128,8 @@ export function adminAreas(admin: Session) {
       blurb: "Your site's theme, its settings, and other themes to switch to.",
       types: ["design"],
       pages: [
-        ...(opens("manage", "themes") ? [themePage] : []),
-        ...(opens("manage", "themes") && options.plugins && options.site?.places
+        ...(opens("publish", "themes") ? [themePage] : []),
+        ...(opens("publish", "themes") && options.plugins && options.site?.places
           ? [placesPage]
           : []),
       ],
@@ -205,7 +205,7 @@ export function adminAreas(admin: Session) {
           href: "/admin/singleton/site",
           blurb: "Name, time zone, home page and how search engines see your site.",
         },
-        ...(broker.may(me(), "manage", "redirects") && broker.may(me(), "publish", "site")
+        ...(broker.may(me(), "create", "redirects") && broker.may(me(), "publish", "site")
           ? [
               {
                 label: "Addresses",

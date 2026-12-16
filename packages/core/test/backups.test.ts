@@ -21,7 +21,15 @@ const agent: Principal = {
   id: "agent:claude",
   kind: "agent",
   name: "Claude",
-  sentences: [{ can: "manage", on: "everything" }],
+  permissions: [
+    {
+      can: ["see", "create", "write", "delete", "share"],
+      tables: ["all"],
+      fields: ["all", "published"],
+      whose: "any",
+      if: true,
+    },
+  ],
 };
 
 function site(clock = () => new Date("2026-12-14T12:00:00Z")) {

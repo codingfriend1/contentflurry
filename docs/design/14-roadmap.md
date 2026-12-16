@@ -17,7 +17,7 @@ Work went in slices through the milestones (D-016), so most are partly done. Eac
 | M0 Foundations | Done | Monorepo, CI, errors, logging, `doctor` | — |
 | M1 Content core | Mostly | Types, broker, permissions, versions, scheduling, search, activity log, web API, types that change without losing content, OpenAPI | Versions in the web API |
 | M2 Rendering | Partly | Theme sandbox, cache tags, previews, sitemap, feed, head tags, interactive parts, fresh parts, Cloudflare in front, `llms.txt` | Segments |
-| M3 Admin and lists | Mostly | Seven areas, filters, bulk changes, command palette, people, groups, roles as plain sentences (D-145), members, pages only members can open, comments, saved views | Inline edits |
+| M3 Admin and lists | Mostly | Seven areas, filters, bulk changes, command palette, people, groups, roles made of permissions (D-158), also by team or region, members, pages only members can open, comments, saved views | Inline edits |
 | M4 Editor and media | Mostly | Visual editor, callouts, banners, buttons and rows of features, autosave, compare, scheduling, image library with replacing and deleting everywhere, resized images, the part of an image that stays in view, folders for images, checks before publishing | Tags for images |
 | M5 Plugins | Mostly | Sandbox, approval, own types, fragments, form routes, six built-in plugins with updates, one for each way to build, reacting to events and to each other, schedules, warnings before publishing, contacting outside services | — |
 | M6 Themes and design | Mostly | Two finished themes, theme settings with live preview, menus, themes from npm, places for plugins the owner fills, plugins' pieces in the text of a page, a theme's own blocks | Overrides, theme checks |

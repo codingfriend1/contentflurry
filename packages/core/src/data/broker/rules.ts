@@ -29,13 +29,13 @@ const readyRule = (type: string, check: (typeof readyChecks)[number]) => ({
 export abstract class Rules extends Search {
   /** Whether this person may choose the rules. Only people can, never an agent, a key or a plugin. */
   maySetRules(p: Principal): boolean {
-    return p.kind === "user" && this.holds(p, "manage", "settings");
+    return p.kind === "user" && this.holds(p, "write", "settings");
   }
 
   private allowRules(p: Principal): void {
     this.allow(p, {
-      can: "manage",
-      on: "settings",
+      can: "write",
+      table: "settings",
       to: "choose what has to be right before publishing",
       person: true,
     });
@@ -60,7 +60,12 @@ export abstract class Rules extends Search {
   /** What this draft still needs before it can be published, and what's only a warning. */
   unmetRules(p: Principal, id: string): Unmet[] {
     const row = this.row(id);
-    this.allow(p, { can: "see", on: row.type, to: `see drafts of this ${row.type}`, item: row });
+    this.allow(p, {
+      can: "see",
+      table: row.type,
+      to: `see drafts of this ${row.type}`,
+      record: row,
+    });
     return row.draftVersionId ? this.unmetIn(row.type, this.versionData(row.draftVersionId)) : [];
   }
 
@@ -245,7 +250,7 @@ export abstract class Rules extends Search {
   suggestRule(p: Principal, rule: Rule): { id: string; says: string; level: SavedRule["level"] } {
     const reason = ruleProblem(rule, this.types, this.roleTypes(), true);
     if (reason) throw new ContentFlurryError("CF-DOC013", { reason });
-    this.allow(p, { can: "write", on: rule.type, to: `suggest a rule for every ${rule.type}` });
+    this.allow(p, { can: "write", table: rule.type, to: `suggest a rule for every ${rule.type}` });
     const clean = cleanRule(rule);
     const says = ruleSentence(clean, { types: this.types, nameOf: this.liveName });
     const now = this.savedRules();
@@ -296,7 +301,12 @@ export abstract class Rules extends Search {
   /** What plugins would say if this draft were published now. */
   publishWarnings(p: Principal, id: string): PublishVerdict[] {
     const row = this.row(id);
-    this.allow(p, { can: "see", on: row.type, to: `see drafts of this ${row.type}`, item: row });
+    this.allow(p, {
+      can: "see",
+      table: row.type,
+      to: `see drafts of this ${row.type}`,
+      record: row,
+    });
     if (!row.draftVersionId) return [];
     return this.askPlugins(row, this.versionData(row.draftVersionId), null, true).filter(
       (s) => s.reasons.length,

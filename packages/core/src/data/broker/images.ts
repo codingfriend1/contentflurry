@@ -4,14 +4,14 @@ import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { sizedName } from "../../media/sizes.ts";
 import { namesImage } from "../../media/swap.ts";
 import { People } from "./people.ts";
-import type { Media } from "./types.ts";
+import type { Media, Origin } from "./types.ts";
 
 const anyId = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/g;
 
 /** Looking at images: the library, where each one is used, and who may open it. */
 export abstract class Images extends People {
   media(p: Principal, id: string): Media {
-    this.allow(p, { can: "read", on: "images", to: "see images" });
+    this.allow(p, { can: "read", table: "images", to: "see images" });
     const m = this.mediaById(id);
     // The same answer as for one that doesn't exist, so nobody finds out what's being prepared.
     if (this.seesLiveImagesOnly(p) && !this.mediaIsPublic(id))
@@ -46,7 +46,7 @@ export abstract class Images extends People {
       after?: string;
     } = {},
   ): { items: Media[]; total: number } {
-    this.allow(p, { can: "read", on: "images", to: "see images" });
+    this.allow(p, { can: "read", table: "images", to: "see images" });
     const where: string[] = ["deleted_at IS NULL"];
     const args: string[] = [];
     const search = options.search?.trim();
@@ -87,7 +87,7 @@ export abstract class Images extends People {
 
   /** The folders images are in, by name, with how many each has. "" is for the ones in none. */
   mediaFolders(p: Principal): { name: string; count: number }[] {
-    this.allow(p, { can: "see", on: "images", to: "see images" });
+    this.allow(p, { can: "see", table: "images", to: "see images" });
     if (this.seesLiveImagesOnly(p)) return [];
     const rows = this.db.ask<{
       name: string;
@@ -105,7 +105,7 @@ export abstract class Images extends People {
    * people who work on the site see folders, so no page changes. Gives the folder's name as it's kept.
    */
   moveMedia(p: Principal, ids: readonly string[], to: string): string {
-    this.allow(p, { can: "write", on: "images", to: "put images in folders" });
+    this.allow(p, { can: "write", table: "images", to: "put images in folders" });
     const moving = ids.map((id) => this.media(p, id)).filter((m) => !m.deletedAt);
     const folder = this.folderName(to);
     this.change(() => {
@@ -125,7 +125,7 @@ export abstract class Images extends People {
 
   /** Give a folder another name. If there's one with that name already, they become one folder. */
   renameMediaFolder(p: Principal, from: string, to: string): string {
-    this.allow(p, { can: "write", on: "images", to: "rename a folder" });
+    this.allow(p, { can: "write", table: "images", to: "rename a folder" });
     const folder = this.folderName(to, from);
     if (!from || !folder) throw new ContentFlurryError("CF-MED009");
     this.change(() => {
@@ -168,11 +168,11 @@ export abstract class Images extends People {
     id: string,
     changes: { alt?: string; caption?: string; focus?: { x: number; y: number }; open?: boolean },
   ): Media {
-    this.allow(p, { can: "write", on: "images", to: "change images" });
+    this.allow(p, { can: "write", table: "images", to: "change images" });
     const m = this.media(p, id);
     // Opening an image to everyone is publishing it.
     if (changes.open !== undefined && changes.open !== m.open)
-      this.allow(p, { can: "publish", on: "images", to: "choose who can open an image" });
+      this.allow(p, { can: "publish", table: "images", to: "choose who can open an image" });
     // A live page shows the new words at once, so an agent needs what it needs to publish that page.
     if (p.kind === "agent")
       for (const item of this.itemsShowing(id)) {
@@ -222,7 +222,7 @@ export abstract class Images extends People {
     p: Principal,
     id: string,
   ): { id: string; type: string; title: string; live: boolean; opens: boolean }[] {
-    this.allow(p, { can: "see", on: "images", to: "see images" });
+    this.allow(p, { can: "see", table: "images", to: "see images" });
     const m = this.mediaById(id);
     return this.itemsShowing(m.id).map((item) => {
       const row = this.row(item);
@@ -295,19 +295,20 @@ export abstract class Images extends People {
     return ids;
   }
 
-  /** Whether `p` may delete an image: their own, or anyone's if their role says so. Never an agent. */
+  /** Whether `p` may delete an image: any, or only those they added. Never an agent. */
   mayDeleteMedia(p: Principal, id: string): boolean {
     const row = this.db.media.find({ id }).first();
-    return Boolean(
-      row &&
-        p.kind === "user" &&
-        this.holds(p, "write", "images") &&
-        (row.createdBy === p.id || this.holds(p, "delete", "images")),
-    );
+    return Boolean(row && p.kind === "user" && this.holds(p, "delete", "images", this.added(row)));
+  }
+
+  /** An image as a role looks at it. Only who added it counts, and it has no id of a document. */
+  private added(row: { createdBy: string }): Origin {
+    return { createdBy: row.createdBy };
   }
 
   protected mediaToDelete(p: Principal, id: string, action: string, inTrash: boolean): Media {
-    this.allow(p, { can: "write", on: "images", to: action });
+    if (!this.may(p, "delete", "images"))
+      this.allow(p, { can: "delete", table: "images", to: action });
     const m = this.mediaById(id);
     if (!this.mayDeleteMedia(p, id))
       throw new ContentFlurryError("CF-AUTH001", {

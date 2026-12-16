@@ -9,7 +9,9 @@ export abstract class Leaving extends ImageChanges {
   /** Anyone can see their own; only someone who manages people can see another person's. Never an agent. */
   private personRow(p: Principal, id: string, action: string) {
     this.allow(p, {
-      ...(p.id === id ? { can: "anyone" } : { can: "manage", on: "people" }),
+      ...(p.id === id
+        ? ({ can: "anyone" } as const)
+        : ({ can: "write", table: "people" } as const)),
       to: action,
       person: true,
     });
@@ -33,7 +35,7 @@ export abstract class Leaving extends ImageChanges {
   exportPerson(p: Principal, id: string): PersonExport {
     const row = this.personRow(p, id, "download someone's data");
     if (id !== p.id)
-      this.allow(p, { can: "manage", on: "people", to: "download someone's data", confirm: true });
+      this.allow(p, { can: "see", table: "people", to: "download someone's data", confirm: true });
     const all = <T>(sql: string, ...args: string[]) => this.db.ask<T>(sql, ...args);
     const activity = all<{
       at: string;
@@ -162,7 +164,7 @@ export abstract class Leaving extends ImageChanges {
 
   /** People who were removed but not yet erased. */
   formerPeople(p: Principal): { id: string; name: string; removedAt: string }[] {
-    this.allow(p, { can: "manage", on: "people", to: "see who was removed" });
+    this.allow(p, { can: "see", table: "people", to: "see who was removed" });
     const rows = this.db.ask<{
       id: string;
       name: string;
@@ -174,7 +176,7 @@ export abstract class Leaving extends ImageChanges {
 
   /** What a person made here, for choosing what happens to it. */
   personWork(p: Principal, id: string): PersonWork {
-    this.allow(p, { can: "manage", on: "people", to: "see a person's work" });
+    this.allow(p, { can: "see", table: "people", to: "see a person's work" });
     this.personRow(p, id, "see a person's work");
     const rows = this.db.ask<{
       id: string;
@@ -214,7 +216,7 @@ export abstract class Leaving extends ImageChanges {
     id: string,
     input: { choice: EraseChoice; deleteDocuments?: readonly string[] },
   ): { placeholder: string; documents: number; images: number } {
-    this.allow(p, { can: "manage", on: "people", to: "erase a person's data", confirm: true });
+    this.allow(p, { can: "write", table: "people", to: "erase a person's data", confirm: true });
     const row = this.personRow(p, id, "erase a person's data");
     this.guardOwner(p, row, row.name);
     const stop = (reason: string) =>

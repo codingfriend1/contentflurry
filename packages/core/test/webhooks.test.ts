@@ -16,7 +16,15 @@ const claude: Principal = {
   id: "agent:claude",
   kind: "agent",
   name: "Claude",
-  sentences: [{ can: "manage", on: "everything" }],
+  permissions: [
+    {
+      can: ["see", "create", "write", "delete", "share"],
+      tables: ["all"],
+      fields: ["all", "published"],
+      whose: "any",
+      if: true,
+    },
+  ],
 };
 const cantSave = expect.objectContaining({ code: "CF-HOOK001" });
 const everything = Object.keys(webhookEvents) as WebhookEvent[];
@@ -125,10 +133,22 @@ describe("what a webhook is told", () => {
       id: "plugin:newsletter",
       kind: "plugin",
       name: "newsletter",
-      sentences: [
-        { can: "write", on: "subscriber" },
-        { can: "publish", on: "subscriber" },
-        { can: "read", on: "subscriber" },
+      permissions: [
+        {
+          can: ["create", "write"],
+          tables: ["subscriber"],
+          fields: ["all"],
+          whose: "any",
+          if: true,
+        },
+        { can: ["write"], tables: ["subscriber"], fields: ["published"], whose: "any", if: true },
+        {
+          can: ["see"],
+          tables: ["subscriber"],
+          fields: ["all"],
+          whose: "any",
+          if: { published: true },
+        },
       ],
     };
     const doc = broker.createDraft(plugin, "subscriber", { email: "someone@example.com" });

@@ -2,12 +2,12 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, relative, sep } from "node:path";
 import {
+  all,
   type Broker,
   blockHtml,
   cleanHtml,
   type Doc,
   errorFields,
-  everything,
   htmlToText,
   isContentFlurryError,
   isTimeZone,
@@ -56,9 +56,9 @@ export const renderPrincipal: Principal = {
   id: "system:render",
   kind: "system",
   name: "Page renderer",
-  sentences: [
-    { can: "read", on: everything },
-    { can: "see", on: "images" },
+  permissions: [
+    { can: ["see"], tables: [all], fields: ["all"], whose: "any", if: { published: true } },
+    { can: ["see"], tables: ["images"], fields: ["all"], whose: "any", if: true },
   ],
 };
 
@@ -70,9 +70,9 @@ const memberPrincipal: Principal = {
   id: "system:render-member",
   kind: "system",
   name: "Page renderer for members",
-  sentences: [
-    { can: "read", on: everything },
-    { can: "see", on: "images" },
+  permissions: [
+    { can: ["see"], tables: [all], fields: ["all"], whose: "any", if: { published: true } },
+    { can: ["see"], tables: ["images"], fields: ["all"], whose: "any", if: true },
   ],
   members: true,
 };
@@ -82,7 +82,7 @@ export const previewPrincipal: Principal = {
   id: "system:preview",
   kind: "system",
   name: "Preview renderer",
-  sentences: [{ can: "see", on: everything }],
+  permissions: [{ can: ["see"], tables: [all], fields: ["all"], whose: "any", if: true }],
 };
 
 /** Draws what a plugin shows where someone put it in the text. `piece` says which it was, if any. */

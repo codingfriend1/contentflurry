@@ -11,7 +11,7 @@ import { Documents } from "./documents.ts";
 import { trashDays, uuidv7 } from "./helpers.ts";
 import type { Data, DocRow, ImageSwap, Media, NewMedia } from "./types.ts";
 
-const trashJob: Principal = { id: "system:trash", kind: "system", name: "Trash", sentences: [] };
+const trashJob: Principal = { id: "system:trash", kind: "system", name: "Trash", permissions: [] };
 
 export const maxMediaBytes = 25 * 1024 * 1024;
 
@@ -75,7 +75,7 @@ export abstract class ImageChanges extends Documents {
 
   /** Store an image. The same bytes added twice give the same media item. */
   addMedia(p: Principal, input: NewMedia): Media {
-    this.allow(p, { can: "write", on: "images", to: "add images" });
+    this.allow(p, { can: "create", table: "images", to: "add images" });
     const filename = safeFilename(input.filename);
     if (input.bytes.byteLength > maxMediaBytes) {
       throw new ContentFlurryError("CF-MED002", {
@@ -130,7 +130,7 @@ export abstract class ImageChanges extends Documents {
   swapMedia(p: Principal, id: string, to: string | null): ImageSwap {
     const action = to ? "replace an image everywhere" : "remove an image everywhere";
     // Like deleting, this reaches many pages at once, so an agent proposes it to a person instead.
-    this.allow(p, { can: "write", on: "images", to: action, person: true });
+    this.allow(p, { can: "write", table: "images", to: action, person: true });
     const from = this.mediaById(id);
     const next = to ? this.mediaById(to) : null;
     if (next && (next.id === from.id || next.deletedAt)) throw new ContentFlurryError("CF-MED004");
@@ -183,7 +183,7 @@ export abstract class ImageChanges extends Documents {
       }
     }
     // Old addresses that led to the picture, such as ones from WordPress, lead to the new one.
-    if (next && !result.left.length && this.holds(p, "manage", "redirects"))
+    if (next && !result.left.length && this.holds(p, "create", "redirects"))
       this.db
         .prepare("UPDATE redirects SET to_path = ? WHERE to_path LIKE ?")
         .run(next.url, `/media/${from.id}/%`);
@@ -315,7 +315,7 @@ export abstract class ImageChanges extends Documents {
 
   /** Images whose resized copies haven't been tried yet, oldest first. */
   mediaWithoutSizes(p: Principal, limit = 50): Media[] {
-    this.allow(p, { can: "write", on: "images", to: "make resized copies of images" });
+    this.allow(p, { can: "write", table: "images", to: "make resized copies of images" });
     const rows = this.db.media
       .find({ variants: { $exists: false } })
       .oldest("createdAt")
@@ -333,7 +333,7 @@ export abstract class ImageChanges extends Documents {
     id: string,
     input: { width: number; height: number; sizes: { width: number; bytes: Uint8Array }[] },
   ): Media {
-    this.allow(p, { can: "write", on: "images", to: "make resized copies of images" });
+    this.allow(p, { can: "write", table: "images", to: "make resized copies of images" });
     const m = this.mediaById(id);
     if (!this.mediaDir) throw new Error("This site has no media folder configured.");
     const widths: number[] = [];

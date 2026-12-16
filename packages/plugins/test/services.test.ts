@@ -17,7 +17,9 @@ const claude: Principal = {
   id: "agent:claude",
   kind: "agent",
   name: "Claude",
-  sentences: [{ can: "write", on: "everything" }],
+  permissions: [
+    { can: ["create", "write"], tables: ["all"], fields: ["all"], whose: "any", if: true },
+  ],
 };
 
 function folder(body: string): string {
@@ -192,7 +194,18 @@ describe("contacting outside services", () => {
 
   it("lets only a person who manages the site fill one in", async () => {
     const { broker, host } = await site(`${services()} ${ask}`);
-    const admin: Principal = { ...claude, sentences: [{ can: "manage", on: "everything" }] };
+    const admin: Principal = {
+      ...claude,
+      permissions: [
+        {
+          can: ["see", "create", "write", "delete", "share"],
+          tables: ["all"],
+          fields: ["all", "published"],
+          whose: "any",
+          if: true,
+        },
+      ],
+    };
     for (const p of [claude, admin])
       expect(() => host.saveService(p, "mail", "mailer", { key: "k" })).toThrow();
     expect(() => broker.pluginCalls(claude, "mail")).toThrow();

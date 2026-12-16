@@ -346,7 +346,15 @@ describe("backups off the server", () => {
       id: "agent:claude",
       kind: "agent",
       name: "Claude",
-      sentences: [{ can: "manage", on: "everything" }],
+      permissions: [
+        {
+          can: ["see", "create", "write", "delete", "share"],
+          tables: ["all"],
+          fields: ["all", "published"],
+          whose: "any",
+          if: true,
+        },
+      ],
     };
     expect(() => s.broker.offsite(agent)).toThrow();
     expect(() => s.broker.offsiteToTry(agent, s.secret, input)).toThrow();

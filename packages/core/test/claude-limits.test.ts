@@ -2,7 +2,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
-import { Broker, openDatabase, type Principal, type Sentence, siteTheme } from "../src/index.ts";
+import { Broker, openDatabase, type Permission, type Principal, siteTheme } from "../src/index.ts";
 
 const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] };
 const claudeId = "agent:claude";
@@ -34,8 +34,8 @@ const edit = (p: Principal, id: string, patch: Record<string, unknown>) =>
   broker.updateDraft(p, id, patch, {
     baseVersionId: broker.get(owner, id, { draft: true }).versionId,
   });
-const role = (...sentences: Sentence[]) =>
-  broker.saveRole(owner, { name: `For Claude ${++n}`, sentences });
+const role = (...permissions: Permission[]) =>
+  broker.saveRole(owner, { name: `For Claude ${++n}`, permissions });
 
 describe("Claude stays within what the person asking can do", () => {
   it("can't open a draft the person can't, and can open one they can", () => {
@@ -119,8 +119,8 @@ describe("Claude stays within what the person asking can do", () => {
 
   it("keeps to the person's fields and items", () => {
     const some = role(
-      { can: "see", on: "post", fields: ["title"] },
-      { can: "write", on: "post", fields: ["title"] },
+      { can: ["see"], tables: ["post"], fields: ["title"], whose: "any", if: true },
+      { can: ["create", "write"], tables: ["post"], fields: ["title"], whose: "any", if: true },
     );
     const sam = person("Sam", [some]);
     const item = post(owner, "a", { excerpt: "Hidden words" });
@@ -135,7 +135,9 @@ describe("Claude's own limits hold even when the owner asks", () => {
   it("keeps it inside the roles chosen for it", () => {
     const page = broker.createDraft(owner, "page", { title: "P", slug: "p" });
     const item = post(owner, "a");
-    limit(role({ can: "write", on: "post" }));
+    limit(
+      role({ can: ["create", "write"], tables: ["post"], fields: ["all"], whose: "any", if: true }),
+    );
     const claude = claudeFor(owner);
     edit(claude, item.id, { title: "Fine" });
     expect(() => broker.get(claude, page.id, { draft: true })).toThrow(limited);
@@ -157,8 +159,25 @@ describe("Claude's own limits hold even when the owner asks", () => {
   });
 
   it("publishes when its role says so, and never deletes or runs the site", async () => {
-    const all = ["write", "publish", "delete"] as const;
-    limit(role({ can: all, on: "post" }, { can: "manage", on: "themes" }));
+    limit(
+      role(
+        {
+          can: ["create", "write", "delete"],
+          tables: ["post"],
+          fields: ["all", "published"],
+          whose: "any",
+          if: true,
+        },
+        {
+          can: ["see", "create", "delete"],
+          tables: ["themes"],
+          fields: ["all"],
+          whose: "any",
+          if: true,
+        },
+        { can: ["write"], tables: ["themes"], fields: ["published"], whose: "any", if: true },
+      ),
+    );
     const claude = claudeFor(owner);
     const made = post(claude, "made");
     expect(broker.publish(claude, made.id).status).toBe("published");
@@ -167,7 +186,7 @@ describe("Claude's own limits hold even when the owner asks", () => {
     expect(() => broker.people(claude)).toThrow(limited);
   });
 
-  it("suggests themes and opens the admin only while a role says so", () => {
+  it("suggests themes only while a role says so, and opens the admin while the owner lets it", () => {
     const files = { "x.ts": "" };
     expect(broker.mayOpenAdmin(claudeFor(owner))).toBe(true);
     broker.proposeVersion(claudeFor(owner), "theme", {
@@ -183,7 +202,13 @@ describe("Claude's own limits hold even when the owner asks", () => {
         note: "two",
       }),
     ).toThrow(limited);
+    // That isn't up to its roles.
+    expect(broker.mayOpenAdmin(claudeFor(owner))).toBe(true);
+    broker.setOpensAdmin(owner, claudeFor(owner).id, false);
     expect(broker.mayOpenAdmin(claudeFor(owner))).toBe(false);
+    expect(() => broker.setOpensAdmin(claudeFor(owner), claudeFor(owner).id, true)).toThrow();
+    broker.setOpensAdmin(owner, claudeFor(owner).id, true);
+    expect(broker.mayOpenAdmin(claudeFor(owner))).toBe(true);
   });
 
   it("opens the admin as the owner only when it works for the owner", () => {
@@ -217,14 +242,14 @@ describe("Claude's own limits hold even when the owner asks", () => {
       expect(() => limit(id)).toThrow(/isn't a role it can be given/);
     expect(() => broker.setAgentRoles(claudeFor(owner), claudeId, ["editor"])).toThrow(limited);
     expect(() => broker.pauseAgent(claudeFor(owner), claudeId, false)).toThrow(limited);
-    const used = role({ can: "see", on: "post" });
+    const used = role({ can: ["see"], tables: ["post"], fields: ["all"], whose: "any", if: true });
     limit(used);
     expect(() => broker.deleteRole(owner, used)).toThrow(/Claude/);
   });
 
   it("says in Check access whether it's Claude's role or the person", () => {
     const page = broker.createDraft(owner, "page", { title: "P", slug: "p" });
-    limit(role({ can: "see", on: "post" }));
+    limit(role({ can: ["see"], tables: ["post"], fields: ["all"], whose: "any", if: true }));
     const write = broker
       .checkAccess(owner, { id: claudeId }, page.id)
       .can.find((x) => x.verb === "write");

@@ -87,7 +87,12 @@ describe("scheduled publishing", () => {
     broker.principal(owner);
     const claude = () => broker.principal({ id: "agent:claude", kind: "agent", name: "Claude" });
     claude();
-    const role = { name: "Claude's posts", sentences: [{ can: "publish", on: "post" }] } as const;
+    const role = {
+      name: "Claude's posts",
+      permissions: [
+        { can: ["write"], tables: ["post"], fields: ["published"], whose: "any", if: true },
+      ],
+    } as const;
     const id = broker.saveRole(owner, role);
     broker.setAgentRoles(owner, "agent:claude", ["claude", id]);
     const draft = (slug: string) => broker.createDraft(owner, "post", { title: slug, slug });
@@ -96,7 +101,11 @@ describe("scheduled publishing", () => {
     broker.schedulePublish(claude(), b.id, new Date(start.getTime() + 120_000));
     tick(60_000);
     expect(broker.publishDue()).toMatchObject([{ id: a.id, published: true }]);
-    broker.saveRole(owner, { ...role, id, sentences: [{ can: "see", on: "post" }] });
+    broker.saveRole(owner, {
+      ...role,
+      id,
+      permissions: [{ can: ["see"], tables: ["post"], fields: ["all"], whose: "any", if: true }],
+    });
     tick(60_000);
     expect(broker.publishDue()).toMatchObject([
       { id: b.id, published: false, reason: "Claude can't publish it any more" },

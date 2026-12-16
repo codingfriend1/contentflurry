@@ -45,7 +45,7 @@ function toPluginState(r: RowOf<"plugins">): PluginState {
 export abstract class Extensions extends Leaving {
   /** State of every plugin the site has seen. Anyone who manages principals can see it. */
   plugins(p: Principal): PluginState[] {
-    this.allow(p, { can: "manage", on: "plugins", to: "see plugins" });
+    this.allow(p, { can: "write", table: "plugins", to: "see plugins" });
     return this.db.plugins.oldest("name").all().map(toPluginState);
   }
 
@@ -53,7 +53,7 @@ export abstract class Extensions extends Leaving {
 
   /** Store the complete source of a theme or plugin as a new version. It isn't used until a person says so. */
   proposeVersion(p: Principal, kind: ExtensionKind, made: NewVersion): ExtensionVersion {
-    this.allow(p, { can: "suggest", on: `${kind}s`, to: `propose ${kind} changes` });
+    this.allow(p, { can: "create", table: `${kind}s`, to: `propose ${kind} changes` });
     const version: ExtensionVersion = {
       id: uuidv7(),
       name: made.name,
@@ -83,7 +83,7 @@ export abstract class Extensions extends Leaving {
     p: Principal,
     kind: ExtensionKind,
   ): Omit<ExtensionVersion, "files" | "base" | "source">[] {
-    this.allow(p, { can: "suggest", on: `${kind}s`, to: `see ${kind} versions` });
+    this.allow(p, { can: "see", table: `${kind}s`, to: `see ${kind} versions` });
     return this.db.extensionVersions
       .find({ kind })
       .newest("id")
@@ -93,7 +93,7 @@ export abstract class Extensions extends Leaving {
   }
 
   extensionVersion(p: Principal, kind: ExtensionKind, id: string): ExtensionVersion {
-    this.allow(p, { can: "suggest", on: `${kind}s`, to: `see ${kind} versions` });
+    this.allow(p, { can: "see", table: `${kind}s`, to: `see ${kind} versions` });
     const row = this.db.extensionVersions.find({ kind, id }).first();
     if (!row) throw new ContentFlurryError("CF-DOC001", { what: `${kind} version`, id });
     return toVersion(row);
@@ -162,14 +162,14 @@ export abstract class Extensions extends Leaving {
    */
   mayChange(p: Principal, kind: ExtensionKind, source: PackageVersion | null = null): void {
     const to = kind === "theme" ? "switch the site's theme" : "change plugins";
-    this.allow(p, { can: "manage", on: `${kind}s`, to, confirm: kind === "plugin" });
+    this.allow(p, { can: "publish", table: `${kind}s`, to, confirm: kind === "plugin" });
     if (kind === "plugin" || !source) return;
     const { package: name, version } = source;
     const known = this.db.npmPackages.find({ kind, package: name, version });
     if (known.only("approved").first()?.approved) return;
     this.allow(p, {
-      can: "manage",
-      on: "settings",
+      can: "write",
+      table: "settings",
       to: "use a theme from npm",
       person: true,
       confirm: true,
@@ -180,7 +180,12 @@ export abstract class Extensions extends Leaving {
 
   /** Refuse now if `p` may not look on npm. Asking npm is for people, never for Claude. */
   mayLookOnNpm(p: Principal, kind: ExtensionKind): void {
-    this.allow(p, { can: "manage", on: "settings", to: `look for ${kind}s on npm`, person: true });
+    this.allow(p, {
+      can: "write",
+      table: "settings",
+      to: `look for ${kind}s on npm`,
+      person: true,
+    });
   }
 
   /** Remember a version npm has, so what's used later is what was shown. */
@@ -235,7 +240,7 @@ export abstract class Extensions extends Leaving {
 
   /** Take a theme from npm off the Theme page. Its versions and settings stay, so it can come back. */
   removeNpmTheme(p: Principal, name: string): void {
-    this.allow(p, { can: "manage", on: "themes", to: "remove a theme" });
+    this.allow(p, { can: "delete", table: "themes", to: "remove a theme" });
     if (this.activeVersion("theme")?.source?.package === name)
       throw new ContentFlurryError("CF-THM011", { name });
     this.change(() => {
@@ -275,7 +280,7 @@ export abstract class Extensions extends Leaving {
    * forgotten, so adding it again asks again. Never asks for a passkey, like turning one off.
    */
   async removePlugin(p: Principal, name: string): Promise<void> {
-    this.allow(p, { can: "manage", on: "plugins", to: "remove plugins" });
+    this.allow(p, { can: "write", table: "plugins", to: "remove plugins" });
     this.change(() => {
       this.db.extensionVersions
         .find({ kind: "plugin", name, status: "active" })
@@ -304,11 +309,11 @@ export abstract class Extensions extends Leaving {
   }
 
   /**
-   * The owner approves exactly the permissions they saw. The plugin's principal gets them as sentences,
-   * so the broker checks every call the plugin makes against what the owner approved.
+   * The owner approves exactly the permissions they saw. The plugin's principal holds them as a role
+   * would, so the broker checks every call the plugin makes against what the owner approved.
    */
   approvePlugin(p: Principal, name: string, permissions: readonly string[]): void {
-    this.allow(p, { can: "manage", on: "plugins", to: "approve plugins", confirm: true });
+    this.allow(p, { can: "write", table: "plugins", to: "approve plugins", confirm: true });
     this.pluginState(name);
     this.change(() => {
       this.db.plugins.find({ name }).set({
@@ -335,7 +340,7 @@ export abstract class Extensions extends Leaving {
 
   /** Store the owner's choices, checked by the plugin host. They show on the site straight away. */
   setPluginSettings(p: Principal, name: string, settings: Record<string, unknown>): void {
-    this.allow(p, { can: "manage", on: "plugins", to: "change a plugin's settings" });
+    this.allow(p, { can: "write", table: "plugins", to: "change a plugin's settings" });
     this.confirmBefore(p, [["publish", "site"]], "change a plugin's settings");
     const before = this.pluginSettings(name);
     const changed = [...new Set([...Object.keys(before), ...Object.keys(settings)])].filter(
@@ -363,8 +368,8 @@ export abstract class Extensions extends Leaving {
 
   /** Put pieces somewhere, checked by the plugin host. It shows on the site straight away. */
   setPluginPlaces(p: Principal, pieces: readonly PluginPlace[], summary: string): void {
-    this.allow(p, { can: "manage", on: "themes", to: "choose where plugins show" });
-    this.confirmBefore(p, [["manage", "themes"]], "choose where plugins show");
+    this.allow(p, { can: "publish", table: "themes", to: "choose where plugins show" });
+    this.confirmBefore(p, [["publish", "themes"]], "choose where plugins show");
     this.change(() => {
       for (const piece of pieces) this.db.pluginPlaces.put(piece);
       this.audit(p, "plugin.places", "plugin-places", summary);
@@ -379,7 +384,7 @@ export abstract class Extensions extends Leaving {
     p: Principal,
     plugin: string,
   ): { service: string; host: string; hasKey: boolean }[] {
-    this.allow(p, { can: "manage", on: "plugins", to: "see plugins" });
+    this.allow(p, { can: "write", table: "plugins", to: "see plugins" });
     const rows = this.db.pluginServices.find({ plugin }).all();
     return rows.map((r) => ({ service: r.service, host: r.host, hasKey: r.secretKey !== null }));
   }
@@ -393,14 +398,14 @@ export abstract class Extensions extends Leaving {
     input: { host: string; key?: string },
   ): void {
     this.allow(p, {
-      can: "manage",
-      on: "plugins",
+      can: "write",
+      table: "plugins",
       to: "change which services a plugin contacts",
       confirm: true,
     });
     this.allow(p, {
-      can: "manage",
-      on: "settings",
+      can: "write",
+      table: "settings",
       to: "change which services a plugin contacts",
       person: true,
     });
@@ -467,7 +472,7 @@ export abstract class Extensions extends Leaving {
 
   /** The latest requests a plugin made, newest first. */
   pluginCalls(p: Principal, plugin: string, limit = 50): PluginCall[] {
-    this.allow(p, { can: "manage", on: "plugins", to: "see plugins" });
+    this.allow(p, { can: "write", table: "plugins", to: "see plugins" });
     return this.db.pluginCalls
       .find({ plugin })
       .newest("at")
@@ -483,7 +488,7 @@ export abstract class Extensions extends Leaving {
 
   disablePlugin(p: Principal, name: string, reason: string | null = null): void {
     if (p.kind !== "system")
-      this.allow(p, { can: "manage", on: "plugins", to: "turn off plugins" });
+      this.allow(p, { can: "write", table: "plugins", to: "turn off plugins" });
     this.pluginState(name);
     this.change(() => {
       this.db.plugins.find({ name }).set({
@@ -531,7 +536,7 @@ export abstract class Extensions extends Leaving {
   setPluginTypes(types: Record<string, TypeDef>): string[] {
     const kept: string[] = [];
     for (const [name, def] of Object.entries(types)) {
-      this.checkName(name);
+      this.checkNames(name, def);
       if (name in this.types && !this.pluginDefs.has(name)) {
         throw new Error(`A plugin can't redefine the type ${name}.`);
       }

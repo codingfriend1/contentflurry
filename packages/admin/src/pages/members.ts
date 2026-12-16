@@ -33,7 +33,7 @@ const filters = [
 export function memberRoutes(app: Hono, admin: Admin): void {
   const { broker, me, now, page, hidden, button, fail, originOf } = admin;
   const members = broker.members;
-  const runsSite = () => broker.may(me(), "manage", "settings");
+  const runsSite = () => broker.may(me(), "write", "settings");
   const back = ["Members", "/admin/members"] as const;
 
   /** A form that can be wrong: say why above it, with what was typed still there. */

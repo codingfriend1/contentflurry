@@ -113,7 +113,7 @@ export async function importWordPress(
   options: ImportOptions = {},
 ): Promise<ImportReport> {
   // An import fetches from the internet and changes the whole site, so it needs more than drafting.
-  if (!broker.may(p, "manage", "settings"))
+  if (!broker.may(p, "write", "settings"))
     throw new ContentFlurryError("CF-AUTH001", {
       principal: p.name,
       action: "import a site",

@@ -140,7 +140,9 @@ describe("search", () => {
       id: "plugin:a",
       kind: "plugin",
       name: "A",
-      sentences: [{ can: "read", on: "page" }],
+      permissions: [
+        { can: ["see"], tables: ["page"], fields: ["all"], whose: "any", if: { published: true } },
+      ],
     };
     expect(broker.search(plugin, "zeppelin")).toEqual([]);
     expect(broker.search(plugin, "zepelin")).toEqual([]);

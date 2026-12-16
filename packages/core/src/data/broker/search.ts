@@ -183,7 +183,7 @@ export abstract class Search extends Reading {
       );
       return rows.flatMap((r) => {
         const doc = this.load(r.docId, "published");
-        if (this.readable(p, this.row(r.docId)) === "all")
+        if (this.readable(p, this.row(r.docId), true) === "all")
           return [{ doc, snippet: r.snippet.trim(), close }];
         // The match could be in a field they can't see, so only a match in the title counts.
         const title = String(doc.data[this.titleOf(doc.type)] ?? "").toLowerCase();

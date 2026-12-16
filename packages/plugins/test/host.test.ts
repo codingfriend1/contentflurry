@@ -69,9 +69,9 @@ describe("plugin loading", () => {
   it("refuses permissions it can't offer yet and types outside its namespace", async () => {
     const net = manifest("return 1;").replace('"content:read:post"', '"net:evil.example"');
     await expect(loadPlugin(pluginDir(net))).rejects.toThrow(/net:evil.example/);
-    // A kind of content by this name would be a role's word for everything there is.
-    const all = manifest("return 1;").replace("content:read:post", "content:publish:everything");
-    await expect(loadPlugin(pluginDir(all))).rejects.toThrow(/publish:everything/);
+    // A kind of content by this name would open every table there is.
+    const all = manifest("return 1;").replace("content:read:post", "content:publish:all");
+    await expect(loadPlugin(pluginDir(all))).rejects.toThrow(/publish:all/);
     const named = manifest("return 1;")
       .replace('"probe"', '"images"')
       .replace("probe_note", "images");

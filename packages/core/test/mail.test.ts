@@ -16,13 +16,21 @@ const claude: Principal = {
   id: "agent:claude",
   kind: "agent",
   name: "Claude",
-  sentences: [{ can: "manage", on: "everything" }],
+  permissions: [
+    {
+      can: ["see", "create", "write", "delete", "share"],
+      tables: ["all"],
+      fields: ["all", "published"],
+      whose: "any",
+      if: true,
+    },
+  ],
 };
 const plugin: Principal = {
   id: "plugin:news",
   kind: "plugin",
   name: "news",
-  sentences: [{ can: "send", on: "email" }],
+  permissions: [{ can: ["create"], tables: ["email"], whose: "any", if: true }],
 };
 const secret = "the-site-secret";
 const settings = {
@@ -183,7 +191,7 @@ describe("messages for the owner", () => {
 
   it("only lets a plugin write with permission", () => {
     on();
-    expect(() => broker.mailFromPlugin({ ...plugin, sentences: [] }, "Hi", "There")).toThrow();
+    expect(() => broker.mailFromPlugin({ ...plugin, permissions: [] }, "Hi", "There")).toThrow();
     expect(broker.takeOwnerMail()).toEqual([]);
   });
 

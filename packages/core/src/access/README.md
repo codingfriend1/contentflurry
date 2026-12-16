@@ -1,46 +1,65 @@
 # Access
 
-Everything is closed until a sentence in a role opens it.
+Everything is closed until a permission in a role opens it.
 
 ```ts
 role("Writer", [
-  { can: ["see", "write"], on: "post", whose: "shared" },
-  { can: ["see", "write"], on: "images" },
+  { can: ["create", "write"], tables: ["post"], fields: ["all"], whose: "shared", if: true },
 ]);
 ```
 
-A role is a list of these, and nothing else. What you write is also what the database keeps, what the admin's form edits, and what the Roles page reads out in words.
+A role is a list of permissions, and nothing else. What you write is also what the database keeps, what the admin's form edits, and what the Roles page reads out in words.
 
-## Write a sentence
+## Write a permission
 
-| Part | Says | Left out, it means |
+Every part is always written out, so nobody has to know what leaving one out would mean.
+
+| Part | Says | Can be |
 | --- | --- | --- |
-| `can` | what they may do | it's always needed |
-| `on` | which kinds of content, or which part of the site | it's always needed |
-| `whose` | `"own"`, or `"shared"` for their own and those shared with them | anyone's |
-| `where` | only items that match | every item |
-| `fields` | only these fields | every field |
+| `can` | what they may do | a list of `"see"`, `"create"`, `"write"`, `"delete"` and `"share"` |
+| `tables` | where | a list of kinds of content, or parts of the site |
+| `fields` | which fields, only with `see` and `write` | a list of names, or `["all"]` |
+| `whose` | who made the record | `"own"`, `"shared"`, `"any"`, or a group such as `{ team: "Team A" }` |
+| `if` | what has to be so about the record | `true`, or conditions |
 
 ```ts
-role("Shop helper", [
-  { can: "see", on: "order", fields: ["number", "status"] },
-  { can: "write", on: "order", where: { status: "packing" }, fields: ["status", "note"] },
-  { can: "publish", on: "order", where: { total: between(0, 200) } },
+role("Organizer", [
+  // Sort any post that isn't live yet.
+  {
+    can: ["write"],
+    tables: ["post"],
+    fields: ["categories", "tags"],
+    whose: "any",
+    if: { published: false },
+  },
+  // Publish what the team made, once it's ready.
+  {
+    can: ["write"],
+    tables: ["recipe"],
+    fields: ["published"],
+    whose: { team: "Kitchen" },
+    if: { stage: "ready", servings: { $gte: 2 } },
+  },
 ]);
 ```
 
-`where` takes the same comparisons as a [query](../query/README.md), apart from `not`.
+- **Writing a field includes seeing it.** So do deleting and sharing include seeing the record, but only the fields that another permission opens.
+- **`published` is a field.** Writing it puts a record live or takes it down. `["all"]` never includes it, so publishing is always named.
+- **Creating starts an empty record.** Which fields can be filled in is up to `write`.
+- **`shared`** is their own and those shared with them.
+- **A group** is a team, a region, or another kind you make under People. `{ team: { $in: ["Team A", "Team B"] } }` is either, and two kinds in one `whose` must both be so. Their own records aren't added by themselves.
+- **`if`** takes the same comparisons as a [query](../query/README.md), apart from `$ne`, which would open what nobody named. Several conditions must all be so. `{ published: true }` opens only what's live, never a change that waits.
 
-On content, they can `read` what's live, `see` drafts too, `write`, `publish` and `delete`. The parts of the site, such as `images`, `themes` and `comments`, are in `areas` in [`role.ts`](role.ts), with what can be opened on each.
+The parts of the site, such as `images`, `themes` and `comments`, are in `areas` in [`role.ts`](role.ts), with what can be opened on each.
 
 ## What always holds
 
-- **Sentences only add.** There's no "except", so their order never matters.
-- **A change has to fit before and after.** The helper above can't move an order out of `packing`, because that takes it out of their reach.
-- **Publishing doesn't reveal.** Someone who may publish an item still sees only the fields opened to them.
+- **Permissions only add.** There's no "except", so their order never matters.
+- **A change has to fit before and after.** The Organizer can't change a post so that it no longer fits, because that takes it out of their reach.
+- **Publishing doesn't reveal.** Someone who may publish a record still sees only the fields opened to them.
 - **A new kind of content is closed** to everyone but the Owner and Managers until a role names it.
-- **Some parts are never in a role you can edit**: people, settings, backups and the activity log (`reserved`). So no role can give itself more.
-- **Claude never does more than the person it works for**, whatever its own role says.
+- **Some parts are never in a role you can edit**: people, settings, backups, raw HTML and the activity log (`reserved`). So no role can give itself more.
+- **Claude never does more than the person it works for**, whatever its own role says. It never deletes, shares, or chooses the theme or plugins.
 
 ## Ask before doing something
 
@@ -48,7 +67,7 @@ Every method in the broker starts by saying what's about to happen, in the same 
 
 ```ts
 deleteGroup(p: Principal, id: string): void {
-  this.allow(p, { can: "manage", on: "people", to: "delete groups", confirm: true });
+  this.allow(p, { can: "write", table: "people", to: "delete groups", confirm: true });
   // …
   this.change(() => {
     this.db.groups.find({ id }).remove();
@@ -61,7 +80,7 @@ deleteGroup(p: Principal, id: string): void {
 
 | Add | When |
 | --- | --- |
-| `item: row` | it's about one item, for roles that open only some |
+| `record: row` | it's about one record, for roles that open only some |
 | `confirm: true` | it's about who has access, what code runs, or can't be taken back. They confirm with their passkey |
 | `person: true` | only people may, never Claude, a key or a plugin |
 | `can: "anyone"` | it's about their own account |

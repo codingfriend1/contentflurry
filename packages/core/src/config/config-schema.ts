@@ -1,6 +1,6 @@
 import type { TypeDef } from "@contentflurry/schema";
 import { z } from "zod";
-import { kindNameProblem } from "../access/role.ts";
+import { fieldNameProblem, kindNameProblem } from "../access/role.ts";
 
 const localeCode = z.string().regex(/^[a-z]{2,3}(-[A-Z]{2})?$/, "must look like `en` or `en-US`");
 
@@ -31,7 +31,14 @@ export const configSchema = z.strictObject({
       z.string().refine((name) => !kindNameProblem(name), {
         error: (issue) => kindNameProblem(String(issue.input)) ?? "use another name",
       }),
-      z.custom<TypeDef>(isTypeDef, "use type.collection({...}) or type.singleton({...})"),
+      z
+        .custom<TypeDef>(isTypeDef, "use type.collection({...}) or type.singleton({...})")
+        .superRefine((def, ctx) => {
+          for (const name of Object.keys(def.fields)) {
+            const message = fieldNameProblem(name);
+            if (message) ctx.addIssue({ code: "custom", message, path: ["fields", name] });
+          }
+        }),
     )
     .default({}),
 });

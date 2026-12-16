@@ -9,19 +9,43 @@ const author: Principal = {
   id: "user:sam",
   kind: "user",
   name: "Sam",
-  sentences: [{ can: ["write", "delete"], on: "post", whose: "own" }],
+  permissions: [
+    {
+      can: ["create", "write", "delete"],
+      tables: ["post"],
+      fields: ["all"],
+      whose: "own",
+      if: true,
+    },
+  ],
 };
 const agent: Principal = {
   id: "agent:x",
   kind: "agent",
   name: "X",
-  sentences: [{ can: "manage", on: "everything" }],
+  permissions: [
+    {
+      can: ["see", "create", "write", "delete", "share"],
+      tables: ["all"],
+      fields: ["all", "published"],
+      whose: "any",
+      if: true,
+    },
+  ],
 };
 const site: Principal = {
   id: "system:r",
   kind: "system",
   name: "S",
-  sentences: [{ can: "read", on: "everything" }],
+  permissions: [
+    {
+      can: ["see"],
+      tables: ["all"],
+      fields: ["all"],
+      whose: "any",
+      if: { published: true },
+    },
+  ],
 };
 
 let now: Date;

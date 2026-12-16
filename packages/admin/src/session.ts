@@ -52,7 +52,7 @@ export function adminSession(options: AdminOptions) {
   };
   const manages = () => {
     const p = signedIn.getStore();
-    return Boolean(p && broker.may(p, "manage", "settings"));
+    return Boolean(p && broker.may(p, "write", "settings"));
   };
   const publicOrigin = options.publicUrl ? new URL(options.publicUrl).origin : undefined;
   const originOf = (c: Context) => publicOrigin ?? new URL(c.req.url).origin;
