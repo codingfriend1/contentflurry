@@ -145,7 +145,6 @@ export abstract class Backups extends Extensions {
       .run(this.now());
     this.prefixes = null;
     this.repeatErasures();
-    this.settleOldMedia();
     this.setPluginTypes(Object.fromEntries(this.pluginDefs));
     this.fitContent();
     this.db.exec("DELETE FROM search");

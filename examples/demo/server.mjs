@@ -1,8 +1,8 @@
 // Runs the demo on a Node.js host such as Hostinger: the same as `contentflurry start`, plus sample
-// content the first time it starts, so visitors see a real site. Everything in it is made up.
+// content, so visitors see a real site. Everything in it is made up, so it's made again at every start.
 // Visitors can also try the admin in a private copy of their own (sandbox.mjs).
 // Plain JavaScript, because hosts start the entry file with Node and some won't run TypeScript.
-import { readFileSync } from "node:fs";
+import { readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ownerPrincipal } from "@contentflurry/admin";
@@ -71,44 +71,23 @@ const sampleImages = [
   ["autumn-valley.webp", "Brown hills under an orange sky", "Why this site exists"],
 ];
 
-/** Adds the sample images once, and sets each as its post's cover if the post has none. */
-function addImages(site, owner) {
-  if (site.broker.listMedia(owner, { limit: 1 }).length) return;
-  for (const [file, alt, title] of sampleImages) {
-    const media = site.broker.addMedia(owner, {
-      bytes: new Uint8Array(readFileSync(join(here, "images", file))),
-      filename: file,
-      alt,
-      width: 1600,
-      height: 1000,
-    });
-    const post = site.broker.query(owner, "post", { drafts: true }).find((p) => p.data.title === title);
-    if (post && !post.data.cover) {
-      site.broker.updateDraft(owner, post.id, { cover: media.id }, { baseVersionId: post.versionId });
-      if (post.publishedVersionId) site.broker.publish(owner, post.id);
-    }
-  }
-}
-
-/** Adds the sample site to an empty site; updates the About page and images on one seeded before. */
+/** Adds the sample site to an empty site. */
 function seed(site) {
   const owner = site.broker.principal(ownerPrincipal);
   const publish = (type, data) =>
     site.broker.publish(owner, site.broker.createDraft(owner, type, data).id);
-  if (site.broker.query(owner, "post", { drafts: true }).length) {
-    addImages(site, owner);
-    const about = site.broker.query(owner, "page", { where: { slug: "about" } })[0];
-    if (about && !JSON.stringify(about.data.body ?? "").includes("/try")) {
-      site.broker.updateDraft(
-        owner,
-        about.id,
-        { body: markdownToDoc(aboutText) },
-        { baseVersionId: about.versionId },
-      );
-      site.broker.publish(owner, about.id);
-    }
-    return false;
-  }
+  const covers = new Map(
+    sampleImages.map(([filename, alt, title]) => [
+      title,
+      site.broker.addMedia(owner, {
+        bytes: new Uint8Array(readFileSync(join(here, "images", filename))),
+        filename,
+        alt,
+        width: 1600,
+        height: 1000,
+      }).id,
+    ]),
+  );
   publish("site", {
     title: "Fieldnotes",
     tagline: "A sample site running on ContentFlurry",
@@ -122,14 +101,15 @@ function seed(site) {
       slug: post.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""),
       excerpt: post.excerpt,
       body: markdownToDoc(post.body),
+      cover: covers.get(post.title),
       publishedAt: new Date(Date.now() - (samplePosts.length - i) * 3 * day).toISOString(),
     });
   });
-  addImages(site, owner);
-  return true;
 }
 
-const env = readEnv(process.env);
+const settings = readEnv(process.env);
+const env = { ...settings, dataDir: resolve(here, settings.dataDir, "demo") };
+rmSync(env.dataDir, { recursive: true, force: true });
 const log = createLogger({ level: env.logLevel, ...logFormatFor(process.env, process.stderr.isTTY === true) });
 logCrashes(log);
 // Settings problems go to the host's log; the demo keeps running so a warning can't take it down.
@@ -137,13 +117,13 @@ for (const p of checkEnv(process.env, { production: true })) {
   log.warn("Setting needs attention", { name: p.name, problem: p.problem, fix: p.fix });
 }
 const site = await createSite(here, env, log);
-if (seed(site)) log.info("demo.seeded", { posts: samplePosts.length });
+seed(site);
 void fillMediaSizes(site.broker).catch(() => {});
 
 const publicUrl = (site.publicUrl ?? `http://localhost:${env.port}`).replace(/\/$/, "");
 const sandboxes = new Sandboxes({
   siteDir: here,
-  env: { ...env, dataDir: resolve(here, env.dataDir) },
+  env,
   log,
   signingKey: site.secret,
   seed,

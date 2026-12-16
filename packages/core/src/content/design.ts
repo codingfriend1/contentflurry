@@ -4,67 +4,17 @@ import { placeLabel } from "./places.ts";
 // Turns the published `design` settings into CSS variables. Core writes this CSS, not the theme,
 // and only from validated values, so a setting can't inject other CSS.
 
-const fontStacks: Record<string, string> = {
-  "System sans-serif":
-    'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
-  Georgia: 'Georgia, "Times New Roman", serif',
-  "Source Serif 4": '"Source Serif 4", Georgia, "Times New Roman", serif',
-};
-
-/** Design fields that are colors, and the CSS variable each sets. */
-export const designColors: Record<string, string> = {
-  accentColor: "--cf-color-accent",
-  headingColor: "--cf-color-heading",
-  textColor: "--cf-color-text",
-  backgroundColor: "--cf-color-background",
-  surfaceColor: "--cf-color-surface",
-  quoteColor: "--cf-color-quote",
-};
-
-const fonts: Record<string, string> = {
-  headingFont: "--cf-font-heading",
-  articleFont: "--cf-font-article",
-  uiFont: "--cf-font-ui",
-};
-
 const isColor = (v: unknown): v is string =>
   typeof v === "string" && /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(v.trim());
 
 /**
- * CSS for a site's design settings; empty when nothing is set, so the theme's own defaults apply.
- * Once the owner saves the theme's settings (theme.json), the CSS comes from those: a chosen palette,
- * then single colors and fonts. Before that, colors and fonts saved the old way still apply.
- * Invalid values are skipped.
+ * CSS for the settings saved for a theme (theme.json): a chosen palette, then single colors and fonts.
+ * Empty when nothing is saved, so the theme's own styles apply. Invalid values are skipped.
  */
-export function designCss(
-  design: Data | undefined,
-  declared: Record<string, ThemeOption> = {},
-): string {
-  if (Object.keys(declared).length && design?.options && typeof design.options === "object") {
-    const vars = themeOptionVars(declared, design?.options);
-    const lines = Object.entries(vars).map(([k, v]) => `  ${k}: ${v};`);
-    return lines.length ? `:root {\n${lines.join("\n")}\n}\n` : "";
-  }
-  const lines: string[] = [];
-  for (const [field, variable] of Object.entries(designColors)) {
-    const value = design?.[field];
-    if (isColor(value)) lines.push(`  ${variable}: ${value.trim()};`);
-  }
-  for (const [field, variable] of Object.entries(fonts)) {
-    const stack = fontStacks[String(design?.[field])];
-    if (stack) lines.push(`  ${variable}: ${stack};`);
-  }
+export function designCss(saved: unknown, declared: Record<string, ThemeOption>): string {
+  if (!saved) return "";
+  const lines = Object.entries(themeOptionVars(declared, saved)).map(([k, v]) => `  ${k}: ${v};`);
   return lines.length ? `:root {\n${lines.join("\n")}\n}\n` : "";
-}
-
-/** A theme's own color defaults, read from its CSS (`--cf-color-…: #hex`), by design field. */
-export function themeColorDefaults(css: string): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const [field, variable] of Object.entries(designColors)) {
-    const m = new RegExp(`${variable}\\s*:\\s*(#[0-9a-fA-F]{6}|#[0-9a-fA-F]{3})\\b`).exec(css);
-    if (m?.[1]) out[field] = normalizeHex(m[1]);
-  }
-  return out;
 }
 
 /** `#abc` → `#aabbcc`, lower case: the form `<input type="color">` needs. */
@@ -480,18 +430,10 @@ export function parseThemeAbout(json: string | undefined): {
 }
 
 /**
- * The settings saved for one theme. Each theme keeps its own under `themeSettings`, so switching
- * away and back restores them. Settings saved before that (one shared `options`) still apply until
- * the owner saves this theme's settings.
+ * The settings saved for one theme, if any. Each keeps its own, so switching away and back restores them.
  */
 export function themeSettingsFor(design: Data | undefined, themeId: string): unknown {
-  const all = design?.themeSettings;
-  if (all && typeof all === "object" && !Array.isArray(all)) {
-    const mine = (all as Record<string, unknown>)[themeId];
-    if (mine && typeof mine === "object") return mine;
-    return {};
-  }
-  return design?.options;
+  return (design?.themeSettings as Record<string, unknown> | null | undefined)?.[themeId];
 }
 
 /** The theme ids that have settings saved. */

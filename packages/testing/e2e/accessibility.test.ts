@@ -154,7 +154,9 @@ describe.each(["editorial", "starter"])("the %s theme", (theme) => {
     s = await browserSite({ theme: `@contentflurry/theme-${theme}` });
     await fill(s);
     // Editorial's dark colors are a setting; themes without it ignore this.
-    const design = s.site.broker.createDraft(s.owner, "design", { options: { darkToo: true } });
+    const design = s.site.broker.createDraft(s.owner, "design", {
+      themeSettings: { [s.site.renderer.themeId]: { darkToo: true } },
+    });
     s.site.broker.publish(s.owner, design.id);
     // Everything it asks for, or it stays off and its form isn't checked.
     await s.site.pluginVersions.add(s.owner, "newsletter", []);

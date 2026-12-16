@@ -6,7 +6,7 @@ import { Broker, openDatabase } from "../src/index.ts";
 
 const owner = { id: "o", kind: "user", name: "Owner", role: "owner" } as const;
 
-it("settles images from before they could be private, and follows another program's changes", () => {
+it("opens an image only once a live page shows it, and follows another program's changes", () => {
   const dir = mkdtempSync(join(tmpdir(), "cf-media-"));
   const open = () =>
     new Broker({ db: openDatabase(join(dir, "site.db")), mediaDir: join(dir, "media") });
@@ -29,17 +29,9 @@ it("settles images from before they could be private, and follows another progra
     true,
   ]);
 
-  openDatabase(join(dir, "site.db")).exec("UPDATE media SET open = NULL");
-  const upgraded = open();
-  // One nothing uses stays open, because an email or a theme may link to it.
-  expect([live, draft, unused, redirected].map((id) => upgraded.mediaIsPublic(id))).toEqual([
-    true,
-    false,
-    true,
-    true,
-  ]);
-
   // Claude's connection is another program with the same database.
+  const second = open();
+  expect(second.mediaIsPublic(draft)).toBe(false);
   first.publish(owner, waiting.id);
-  expect(upgraded.mediaIsPublic(draft)).toBe(true);
+  expect(second.mediaIsPublic(draft)).toBe(true);
 });

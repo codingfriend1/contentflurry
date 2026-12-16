@@ -26,14 +26,6 @@ export function routeParams(pattern: string): string[] {
   return [...pattern.matchAll(/:([a-zA-Z_]\w*)/g)].map((m) => m[1] as string);
 }
 
-/** Fonts a design can pick. Themes ship the web fonts they support (e.g. Source Serif 4). */
-export const fontChoices = [
-  "Theme default",
-  "System sans-serif",
-  "Georgia",
-  "Source Serif 4",
-] as const;
-
 /** How dates look on the site, each written as the last day of 2026. */
 export const dateStyles = [
   "December 31, 2026",
@@ -124,29 +116,12 @@ export const builtInTypes: Record<string, TypeDef> = {
       items: f.json(),
     },
   }),
-  // Design tokens every theme reads as CSS variables (see `designCss` in core). Versioned like
-  // content, so a design change can be previewed, published and rolled back.
+  // Versioned like content, so a design change can be previewed, published and rolled back.
   design: type.singleton({
-    title: "accentColor",
     fields: {
-      // Values for the settings the theme declares in theme.json, by name (see `parseThemeOptions`
-      // in core). The color and font fields below are from before themes declared their own.
-      // Each theme's settings, by theme id: { editorial: { header: "centered" }, ... }.
+      // Values for the settings each theme declares in its theme.json, by theme id:
+      // { editorial: { header: "centered" }, ... }.
       themeSettings: f.json({ label: "Theme settings" }),
-      // Settings saved before each theme kept its own; read until the owner saves again.
-      options: f.json({ label: "Theme options" }),
-      accentColor: f.text({ label: "Accent color", help: "Links and buttons, e.g. #2459a6" }),
-      headingColor: f.text({ label: "Heading color", help: "e.g. #1b2a41" }),
-      textColor: f.text({ label: "Text color", help: "e.g. #27313d" }),
-      backgroundColor: f.text({ label: "Background color", help: "e.g. #ffffff" }),
-      surfaceColor: f.text({ label: "Panel color", help: "Cards and boxes, e.g. #f3f6fb" }),
-      quoteColor: f.text({
-        label: "Quote line color",
-        help: "The bar beside quotes, e.g. #3f7229",
-      }),
-      headingFont: f.enum(fontChoices, { label: "Heading font" }),
-      articleFont: f.enum(fontChoices, { label: "Article text font" }),
-      uiFont: f.enum(fontChoices, { label: "Menus and labels font" }),
     },
   }),
   site: type.singleton({

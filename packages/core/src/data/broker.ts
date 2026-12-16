@@ -37,7 +37,6 @@ export class Broker extends Services {
     super(options);
     const indexed = this.db.prepare("SELECT count(*) AS n FROM search").get() as { n: number };
     if (indexed.n === 0) this.indexAll();
-    this.settleOldMedia();
     // The types a site starts with work the usual way; only ones added later need a choice.
     const chosen = this.db.prepare("SELECT count(*) AS n FROM type_access").get() as { n: number };
     if (chosen.n === 0) {

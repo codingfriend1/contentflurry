@@ -265,7 +265,6 @@ export function editorRoutes(app: Hono, admin: Admin): void {
       if (body._reset === "1") delete all[currentThemeId()];
       else all[currentThemeId()] = themeOptionsFrom(body);
       data.themeSettings = all;
-      data.options = null;
     }
     const doc = id
       ? broker.updateDraft(me(), id, data, {
@@ -362,14 +361,11 @@ export function editorRoutes(app: Hono, admin: Admin): void {
     // Writing fields stay in the main column; settings such as the address, dates, categories and
     // the cover go in a Details panel beside it. Design and menus keep their own single column.
     const settings = type === "design" ? declaredOptions() : {};
-    const fields =
-      type === "design"
-        ? Object.entries(def.fields).filter(([n]) => n === "options")
-        : Object.entries(def.fields).filter(([n]) => covers(access.read, n));
+    const fields = Object.entries(def.fields).filter(([n]) => covers(access.read, n));
     const render = ([name, field]: [string, FieldDef]) =>
       !covers(access.edit, name)
         ? fieldShown(name, field, doc?.data[name])
-        : type === "design" && name === "options"
+        : type === "design" && name === "themeSettings"
           ? settingsPicker(settings, themeSettingsFor(doc?.data, currentThemeId()))
           : type === "navigation" && name === "items"
             ? menuInput(doc?.data[name])

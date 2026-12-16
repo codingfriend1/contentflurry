@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -187,7 +187,7 @@ describe("removing photo locations", () => {
     expect(Buffer.compare(stripLocation(plain, "image/jpeg"), plain)).toBe(0);
   });
 
-  it("removes the location before an upload is stored, and from images stored earlier", async () => {
+  it("removes the location before an upload is stored", async () => {
     const mediaDir = mkdtempSync(join(tmpdir(), "cf-strip-"));
     const broker = new Broker({ db: openDatabase(":memory:"), mediaDir });
     const photo = jpegWithMetadata(new Uint8Array(await jpegEncode(image)));
@@ -195,17 +195,6 @@ describe("removing photo locations", () => {
     const stored = readFileSync(broker.mediaFile(owner, m.id).path);
     expect(has(stored, marker)).toBe(false);
     expect(m.size).toBe(stored.byteLength);
-    // Nothing left to clean for an image stored after this change.
-    expect(broker.stripStoredLocations(owner)).toBe(0);
-
-    // An image stored before uploads did this: put the original back and mark it unchecked.
-    writeFileSync(broker.mediaFile(owner, m.id).path, photo);
-    (broker as unknown as { db: { exec(sql: string): void } }).db.exec(
-      "UPDATE media SET location_checked = 0",
-    );
-    expect(broker.stripStoredLocations(owner)).toBe(1);
-    expect(has(readFileSync(broker.mediaFile(owner, m.id).path), marker)).toBe(false);
-    expect(broker.stripStoredLocations(owner)).toBe(0);
   });
 });
 

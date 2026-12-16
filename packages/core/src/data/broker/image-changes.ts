@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { textOf } from "../../content/search.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
@@ -107,8 +107,8 @@ export abstract class ImageChanges extends Documents {
     this.tx(() => {
       this.db
         .prepare(
-          `INSERT INTO media (id, filename, mime, size, width, height, alt, hash, created_by, created_at, location_checked, open)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0)`,
+          `INSERT INTO media (id, filename, mime, size, width, height, alt, hash, created_by, created_at, open)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
         )
         .run(
           id,
@@ -331,42 +331,6 @@ export abstract class ImageChanges extends Documents {
   }
 
   /** Images whose resized copies haven't been tried yet, oldest first. */
-  /**
-   * Removes location metadata from images stored before uploads did it, once per image.
-   * Returns how many files changed.
-   */
-  stripStoredLocations(p: Principal): number {
-    this.require(p, "media:write", "remove photo locations");
-    if (!this.mediaDir) return 0;
-    const rows = this.db
-      .prepare("SELECT id, filename, mime FROM media WHERE location_checked = 0")
-      .all() as { id: string; filename: string; mime: string }[];
-    let changed = 0;
-    for (const row of rows) {
-      const file = join(this.mediaDir, row.id, row.filename);
-      if (existsSync(file)) {
-        const before = new Uint8Array(readFileSync(file));
-        const after = stripLocation(before, row.mime);
-        if (after !== before && Buffer.compare(after, before) !== 0) {
-          writeFileSync(file, after);
-          this.db
-            .prepare("UPDATE media SET size = ?, hash = ? WHERE id = ?")
-            .run(after.byteLength, createHash("sha256").update(after).digest("hex"), row.id);
-          changed++;
-        }
-      }
-      this.db.prepare("UPDATE media SET location_checked = 1 WHERE id = ?").run(row.id);
-    }
-    if (changed)
-      this.audit(
-        p,
-        "media.strip-location",
-        "media",
-        `Removed location data from ${changed} images`,
-      );
-    return changed;
-  }
-
   mediaWithoutSizes(p: Principal, limit = 50): Media[] {
     this.require(p, "media:write", "make resized copies of images");
     const rows = this.db

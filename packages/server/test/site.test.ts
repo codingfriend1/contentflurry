@@ -118,7 +118,14 @@ describe("site server", () => {
     ]);
     expect(await (await app.request("/")).text()).not.toContain("opt-no-dates");
     const draft = broker.createDraft(owner, "design", {
-      options: { accent: "#8a3b12", showDates: false, showSummaries: "nonsense", unknown: true },
+      themeSettings: {
+        [renderer.themeId]: {
+          accent: "#8a3b12",
+          showDates: false,
+          showSummaries: "nonsense",
+          unknown: true,
+        },
+      },
     });
     broker.publish(owner, draft.id);
     const home = await (await app.request("/")).text();
@@ -131,10 +138,16 @@ describe("site server", () => {
 
   it("serves design settings as CSS variables and only the theme's own fonts", async () => {
     const env = readEnv({ CONTENTFLURRY_DATA_DIR: mkdtempSync(join(tmpdir(), "cf-site-")) });
-    const { app, broker } = await createSite(fixture, env, createLogger({ sink: () => {} }));
+    const { app, broker, renderer } = await createSite(
+      fixture,
+      env,
+      createLogger({ sink: () => {} }),
+    );
     const owner = { id: "o", kind: "user", name: "Owner", role: "owner" } as const;
     expect(await (await app.request("/_theme/tokens.css")).text()).toBe("");
-    const draft = broker.createDraft(owner, "design", { accentColor: "#123456" });
+    const draft = broker.createDraft(owner, "design", {
+      themeSettings: { [renderer.themeId]: { accent: "#123456" } },
+    });
     expect(await (await app.request("/_theme/tokens.css")).text()).toBe("");
     broker.publish(owner, draft.id);
     const tokens = await app.request("/_theme/tokens.css");

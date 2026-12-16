@@ -457,6 +457,11 @@ export const errorCodes = {
     message: "The update can't start: {reason}.",
     fix: "Open Site health → Updates to see what your site runs now, then try again.",
   },
+  "CF-UPD004": {
+    message:
+      "This site's database was made by a trial version of ContentFlurry, before 0.6.0, and newer versions can't open it.",
+    fix: "Start a new site in an empty folder with `npm create contentflurry`. To keep using this one as it is, run `npm install --save-exact contentflurry@0.5.0` in its folder. Nothing in it was changed.",
+  },
 } as const satisfies Record<string, { message: string; fix: string }>;
 
 export type ErrorCode = keyof typeof errorCodes;
