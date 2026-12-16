@@ -165,24 +165,6 @@ describe("theme versions", () => {
     await saveSettings({ _reset: "1" });
     expect(design()?.data.themeSettings).toEqual({});
   });
-
-  it("recognizes a theme switched to before themes had ids, and keeps its settings its own", async () => {
-    const { app, broker, themes, cookie } = await site();
-    const editorial = readThemeSources(
-      fileURLToPath(new URL("../../../themes/editorial", import.meta.url)),
-    );
-    const { id: _id, ...unnamed } = JSON.parse(editorial["theme.json"] ?? "{}");
-    const old = broker.proposeTheme(
-      ownerPrincipal,
-      { ...editorial, "theme.json": JSON.stringify(unnamed) },
-      "Switched to Editorial",
-    );
-    broker.useTheme(ownerPrincipal, old.id);
-    expect(themes.gallery(ownerPrincipal).find((t) => t.inUse)?.name).toBe("Editorial");
-    expect(themes.live().id).toBe("editorial");
-    const page = await (await app.request("/admin/theme", { headers: { cookie } })).text();
-    expect(page).toMatch(/<h2>Editorial<\/h2>/);
-  });
 });
 
 describe("updating a theme", () => {
@@ -215,8 +197,9 @@ describe("updating a theme", () => {
     const { app, broker, themes, cookie, post } = await site();
     const look = async (path: string) => (await app.request(path, { headers: { cookie } })).text();
     expect(themes.update(ownerPrincipal)).toBeNull();
-    // Switched to by a version of ContentFlurry that didn't keep what a theme was made from.
-    const before = broker.proposeTheme(ownerPrincipal, old(), "Switched to Editorial");
+    const before = broker.proposeTheme(ownerPrincipal, old(), "Switched to Editorial", {
+      base: { theme: "editorial", files: old() },
+    });
     broker.useTheme(ownerPrincipal, before.id);
 
     expect(themes.update(ownerPrincipal)).toMatchObject({
@@ -257,7 +240,9 @@ describe("updating a theme", () => {
 
   it("keeps Claude's changes when they're somewhere else", async () => {
     const { app, broker, themes, cookie, post } = await site();
-    const start = broker.proposeTheme(ownerPrincipal, old(), "Switched to Editorial");
+    const start = broker.proposeTheme(ownerPrincipal, old(), "Switched to Editorial", {
+      base: { theme: "editorial", files: old() },
+    });
     broker.useTheme(ownerPrincipal, start.id);
     const { id } = await themes.propose(
       agent,
@@ -276,7 +261,9 @@ describe("updating a theme", () => {
 
   it("doesn't guess when both changed the same place: Claude combines them, or they're left out", async () => {
     const { app, broker, themes, cookie, post } = await site();
-    const start = broker.proposeTheme(ownerPrincipal, old(), "Switched to Editorial");
+    const start = broker.proposeTheme(ownerPrincipal, old(), "Switched to Editorial", {
+      base: { theme: "editorial", files: old() },
+    });
     broker.useTheme(ownerPrincipal, start.id);
     const { id } = await themes.propose(
       agent,

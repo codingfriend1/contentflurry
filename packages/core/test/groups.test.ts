@@ -2,7 +2,6 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
-import { migrations } from "../src/data/migrations.ts";
 import { Broker, openDatabase, type Principal, type Role } from "../src/index.ts";
 
 const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", role: "owner" };
@@ -142,33 +141,5 @@ describe("groups", () => {
     await broker.restore(owner, before.name);
     expect(now(sam).roles).toEqual(["viewer"]);
     expect(broker.groups(owner)).toEqual([]);
-  });
-});
-
-it("carries over everyone's role, and open invites, from before there could be several", () => {
-  const file = join(mkdtempSync(join(tmpdir(), "cf-groups-old-")), "site.db");
-  const at = migrations.findIndex((m) => m.includes("CREATE TABLE role_holders"));
-  // The same database class, without `openDatabase` bringing the file up to date.
-  const Database = db.constructor as new (file: string) => typeof db;
-  const old = new Database(file);
-  for (const sql of migrations.slice(0, at)) old.exec(sql);
-  old.exec(`PRAGMA user_version = ${at};
-    INSERT INTO principals (id, kind, name, role, created_at, removed_at) VALUES
-      ('user:owner', 'user', 'Owner', 'owner', '2026-01-01', NULL),
-      ('user:a', 'user', 'Ann', 'custom:x', '2026-01-01', NULL),
-      ('user:b', 'user', 'Bo', 'editor', '2026-01-01', '2026-02-01'),
-      ('agent:claude', 'agent', 'Claude', NULL, '2026-01-01', NULL);
-    INSERT INTO invites (id, name, role, created_by, created_at, expires_at) VALUES
-      ('i', 'Cy', 'author', 'user:owner', '2026-01-01', '2036-01-01');`);
-  old.close();
-  const upgraded = openDatabase(file);
-  const site = new Broker({ db: upgraded, backupDir: tmpdir() });
-  expect(site.people(owner).map((p) => [p.name, p.roles])).toEqual([
-    ["Owner", ["owner"]],
-    ["Ann", ["custom:x"]],
-  ]);
-  expect(upgraded.prepare("SELECT roles, group_ids FROM invites").get()).toEqual({
-    roles: '["author"]',
-    group_ids: "[]",
   });
 });

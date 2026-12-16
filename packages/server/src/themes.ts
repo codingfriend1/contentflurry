@@ -178,22 +178,20 @@ export class SiteThemes {
     this.broker.themeVersions(p);
     const active = this.broker.activeTheme();
     // A theme nobody changed stays "in use" when ContentFlurry brings a newer version of it.
-    const unchanged = (id: string, name: string) =>
-      active?.base
-        ? active.base.theme === id && sameFiles(active.files, active.base.files)
-        : active?.note === `Switched to ${name}`;
+    const unchanged = (id: string) =>
+      active?.base?.theme === id && sameFiles(active.files, active.base.files);
     return [
       {
         ...this.original,
         id: "original",
-        inUse: !active || unchanged(this.original.id, this.original.name),
+        inUse: !active || unchanged(this.original.id),
         settingsId: parseThemeId(readThemeSources(this.folder)["theme.json"]),
       },
       ...this.entries.map(({ id, name, blurb, files, source }) => ({
         id,
         name,
         blurb,
-        inUse: unchanged(id, name) || (active !== null && sameFiles(active.files, files())),
+        inUse: unchanged(id) || (active !== null && sameFiles(active.files, files())),
         settingsId: parseThemeId(files()["theme.json"]),
         ...(source ? { npm: source } : {}),
       })),
@@ -366,23 +364,6 @@ export class SiteThemes {
     return e ? { name: e.name, files: e.files() } : null;
   }
 
-  /**
-   * What a version was made from. Versions from before that was kept can still tell: one switched to
-   * from the gallery is its own start, and later ones started from the last of those.
-   */
-  private baseOf(p: Principal, version: ThemeVersion): ThemeBase | null {
-    if (version.base) return version.base;
-    const id = parseThemeId(version.files["theme.json"]);
-    for (const v of this.broker.themeVersions(p)) {
-      if (v.id > version.id) continue;
-      const e = this.entries.find((x) => v.note === `Switched to ${x.name}`);
-      if (!e) continue;
-      if (v.id !== version.id && e.id !== id) return null;
-      return { theme: e.id, files: this.broker.themeVersion(p, v.id).files };
-    }
-    return null;
-  }
-
   /** The newer version of the theme in use, or null when there's nothing to update. */
   update(p: Principal): ThemeUpdate | null {
     const found = this.findUpdate(p);
@@ -396,7 +377,7 @@ export class SiteThemes {
     const active = this.broker.activeTheme();
     // Without a version the site uses the folder itself, which is always the newest.
     if (!active) return null;
-    const old = this.baseOf(p, active);
+    const old = active.base;
     const id = parseThemeId(active.files["theme.json"]);
     const theme =
       old?.theme ??
@@ -521,7 +502,7 @@ export class SiteThemes {
     const version = this.broker.activeTheme();
     if (version) {
       try {
-        return compileTheme(this.named(version), this.fontsOf(version.source));
+        return compileTheme(version.files, this.fontsOf(version.source));
       } catch (err) {
         this.log.error("Theme version could not be used; serving the original theme", {
           version: version.id,
@@ -530,23 +511,6 @@ export class SiteThemes {
       }
     }
     return compileTheme(readThemeSources(this.folder), this.fonts);
-  }
-
-  /**
-   * A version's files, with its theme.json naming the gallery theme it came from when it doesn't
-   * name itself (versions saved before themes had ids), so its settings stay its own.
-   */
-  private named(version: { files: Record<string, string>; note: string }): Record<string, string> {
-    const json = version.files["theme.json"];
-    if (!json || parseThemeId(json) !== "site") return version.files;
-    const from = this.builtIn.find((e) => version.note === `Switched to ${e.name}`);
-    if (!from) return version.files;
-    try {
-      const parsed = JSON.parse(json) as Record<string, unknown>;
-      return { ...version.files, "theme.json": JSON.stringify({ id: from.id, ...parsed }) };
-    } catch {
-      return version.files;
-    }
   }
 
   /** The source of the theme in use, by path. */
@@ -579,7 +543,7 @@ export class SiteThemes {
     const base = next
       ? next.base
       : active
-        ? this.baseOf(p, active)
+        ? active.base
         : { theme: this.original.id, files: readThemeSources(this.folder) };
     return this.store(p, files, note, {
       base: base ?? undefined,

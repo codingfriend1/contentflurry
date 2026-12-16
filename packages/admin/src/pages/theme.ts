@@ -550,7 +550,7 @@ export function themeRoutes(app: Hono, admin: Admin): void {
     );
   });
   app.get("/admin/design/tokens.css", (c) =>
-    c.body(designCss({ options: themeOptionsFrom(c.req.queries()) }, declaredOptions()), 200, {
+    c.body(designCss(themeOptionsFrom(c.req.queries()), declaredOptions()), 200, {
       "Content-Type": "text/css; charset=utf-8",
       "Cache-Control": "no-store",
     }),

@@ -21,7 +21,7 @@ interface MediaRow {
   focus_x: number;
   focus_y: number;
   folder: string;
-  open: number | null;
+  open: number;
   deleted_at: string | null;
 }
 
@@ -278,7 +278,7 @@ export abstract class Images extends People {
    */
   mediaIsPublic(id: string): boolean {
     const row = this.db.prepare("SELECT open, deleted_at FROM media WHERE id = ?").get(id) as
-      | { open: number | null; deleted_at: string | null }
+      | { open: number; deleted_at: string | null }
       | undefined;
     // In the trash, its address stops working, unless a page that came back shows it.
     return Boolean(
@@ -302,20 +302,18 @@ export abstract class Images extends People {
     return this.liveMedia;
   }
 
-  /** Ids named in pages open to everyone ("live"), in pages for members, or in drafts. */
-  private idsIn(which: "live" | "members" | "draft"): Set<string> {
-    const version = which === "draft" ? "draft_version_id" : "published_version_id";
-    const audience =
-      which === "draft" ? "" : ` AND d.audience = '${which === "live" ? "everyone" : "members"}'`;
+  /** Ids named in pages open to everyone ("live"), or in pages for members. */
+  private idsIn(which: "live" | "members"): Set<string> {
+    const audience = which === "live" ? "everyone" : "members";
     const ids = new Set<string>();
     const add = (text: string) => {
       for (const [id] of text.matchAll(anyId)) ids.add(id);
     };
     const rows = this.db
       .prepare(
-        `SELECT d.type, v.data FROM documents d JOIN versions v ON v.id = d.${version} WHERE d.deleted_at IS NULL${audience}`,
+        `SELECT d.type, v.data FROM documents d JOIN versions v ON v.id = d.published_version_id WHERE d.deleted_at IS NULL AND d.audience = ?`,
       )
-      .iterate() as Iterable<{ type: string; data: string }>;
+      .iterate(audience) as Iterable<{ type: string; data: string }>;
     for (const row of rows) if (!this.privateTypes.has(row.type)) add(row.data);
     if (which === "live") {
       const trashed = this.db.prepare(
@@ -327,22 +325,6 @@ export abstract class Images extends People {
         if (!trashed.get(to_path.split("/")[2] ?? "")) add(to_path);
     }
     return ids;
-  }
-
-  /**
-   * Settle images stored before they could be private. Ones that only a draft uses become private.
-   * Ones nothing uses stay open, because a theme, an email or another site may link to them.
-   */
-  protected settleOldMedia(): void {
-    const rows = this.db.prepare("SELECT id FROM media WHERE open IS NULL").all() as {
-      id: string;
-    }[];
-    if (!rows.length) return;
-    const used = new Set([...this.idsIn("live"), ...this.idsIn("members"), ...this.idsIn("draft")]);
-    const set = this.db.prepare("UPDATE media SET open = ? WHERE id = ?");
-    this.tx(() => {
-      for (const { id } of rows) set.run(used.has(id) ? 0 : 1, id);
-    });
   }
 
   /** Whether `p` may delete an image: their own, or anyone's if they may delete all content. Never an agent. */

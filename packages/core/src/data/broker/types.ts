@@ -342,7 +342,7 @@ export interface ThemeVersion {
   createdAt: string;
   /** Every source file of the theme, by path. */
   files: Record<string, string>;
-  /** Null for versions made before this was kept. */
+  /** Null for one made from nothing that came with ContentFlurry or from npm. */
   base: ThemeBase | null;
   /** The version this one updated, to go back to. */
   replaces: string | null;

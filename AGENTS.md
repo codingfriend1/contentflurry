@@ -89,7 +89,7 @@ See [docs/design/13-quality.md](docs/design/13-quality.md#definition-of-done-for
 - Changing anything in the invariants list, the permission vocabulary, or the security model.
 - Changing a public API (plugin SDK, theme SDK, REST, MCP, CLI) in a breaking way.
 - Choosing a license, name, or anything listed under Open decisions in the roadmap.
-- Deleting data in migrations or changing backup/restore behavior.
+- Deleting data in a database upgrade (`upgrades` in `schema.ts`) or changing backup/restore behavior.
 
 ## Security-sensitive areas
 

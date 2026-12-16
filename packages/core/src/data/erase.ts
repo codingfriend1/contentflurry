@@ -60,11 +60,6 @@ export function scrubPerson(db: DatabaseSync, id: string, placeholder: string, n
   by("passkey.add", "Added a passkey");
   by("signin.link", "Signed in with a one-time link");
   by("content.unschedule", "Scheduled publish cancelled: the draft was changed");
-  // Invites used to be logged under the invited name. Keep only those of people still here.
-  db.prepare(
-    `UPDATE audit_log SET target = '', summary = 'Invited someone'
-     WHERE action = 'person.invite' AND target != '' AND target NOT IN (SELECT name FROM principals)`,
-  ).run();
 }
 
 /** Delete documents completely: every version, address, schedule and link from them. */

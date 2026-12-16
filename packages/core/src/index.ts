@@ -12,7 +12,6 @@ export {
 } from "./content/checks.ts";
 export {
   contrastRatio,
-  designColors,
   designCss,
   normalizeHex,
   olderVersion,
@@ -30,7 +29,6 @@ export {
   type ThemeRecommendation,
   type ThemeRecommendations,
   type ThemeRelease,
-  themeColorDefaults,
   themeOptionVars,
   themeSettingsFor,
   themesWithSettings,
