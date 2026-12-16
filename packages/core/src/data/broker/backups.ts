@@ -73,7 +73,7 @@ export abstract class Backups extends Extensions {
         ]),
       ]),
     );
-    const seen = this.db.fittedTypes.find({ id: 1 }).first();
+    const seen = this.db.fittedTypes.get();
     if (seen?.shape === shape) return 0;
     const changes = Object.entries(own).flatMap(([t, def]) => outdated(this.db, t, def));
     if (changes.length && this.backupDir) this.backup(fitJob, "before-change");
@@ -88,7 +88,7 @@ export abstract class Backups extends Extensions {
         const names = new Map(renames(def));
         if (names.size) renameInRules(this.db, t, names);
       }
-      this.db.fittedTypes.put({ id: 1, shape });
+      this.db.fittedTypes.save({ shape });
       if (items)
         this.audit(
           fitJob,
@@ -201,7 +201,7 @@ export abstract class Backups extends Extensions {
   /** Whether the site looks for new versions, and what it found last. */
   updateCheck(p: Principal): UpdateCheck {
     this.runsSite(p, "see updates");
-    const row = this.db.updateCheck.find({ id: 1 }).first();
+    const row = this.db.updateCheck.get();
     return {
       wanted: row?.wanted ?? null,
       checkedAt: row?.checkedAt ?? null,
@@ -213,7 +213,7 @@ export abstract class Backups extends Extensions {
   setUpdateCheck(p: Principal, wanted: boolean): void {
     this.runsSite(p, "choose whether to check for new versions");
     this.tx(() => {
-      this.db.updateCheck.put({ id: 1, wanted });
+      this.db.updateCheck.save({ ...this.db.updateCheck.get(), wanted });
       this.audit(
         p,
         "updates.check",
@@ -247,15 +247,15 @@ export abstract class Backups extends Extensions {
 
   /** When the site last looked (0 for never), or null if nobody asked it to. For the site itself. */
   updateCheckDue(): number | null {
-    const row = this.db.updateCheck.find({ id: 1 }).first();
+    const row = this.db.updateCheck.get();
     if (!row?.wanted) return null;
     return row.checkedAt ? Date.parse(row.checkedAt) : 0;
   }
 
   /** Remember what a look found. After one that didn't work, what was found before stays. */
   keepUpdateCheck(found: NewRelease | { problem: string }): void {
-    this.db.updateCheck.put({
-      id: 1,
+    this.db.updateCheck.save({
+      ...this.db.updateCheck.get(),
       ...("problem" in found
         ? found
         : { latest: JSON.stringify(found), checkedAt: this.now(), problem: null }),

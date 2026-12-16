@@ -260,7 +260,7 @@ export class Members {
 
   /** How members work on this site, or null while they're off. */
   settings(): MemberSettings | null {
-    const row = this.db.memberSettings.find({ id: 1 }).first();
+    const row = this.db.memberSettings.get();
     return row
       ? {
           join: row.joinBy === "anyone" ? "anyone" : "added",
@@ -283,8 +283,7 @@ export class Members {
       throw refused("choose one of the waiting times listed");
     const before = this.settings();
     this.host.tx(() => {
-      this.db.memberSettings.put({
-        id: 1,
+      this.db.memberSettings.save({
         joinBy: input.join,
         helpAddress,
         waitDays: input.waitDays,
@@ -304,7 +303,7 @@ export class Members {
     this.manage(p, "turn members off");
     this.host.require(p, "manage", "settings", "turn members off");
     this.host.tx(() => {
-      this.db.memberSettings.every().remove();
+      this.db.memberSettings.remove();
       this.db.memberSessions.every().remove();
       this.db.memberCodes.every().remove();
       this.host.audit(p, "member.settings", "members", "Turned members off");

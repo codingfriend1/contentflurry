@@ -136,12 +136,13 @@ describe("error details", () => {
   it("keep an unexpected scheduled publishing error out of the Activity page", async () => {
     const s = await site();
     const doc = s.broker.createDraft(ownerPrincipal, "post", { title: "Later", slug: "later" });
-    s.broker.schedulePublish(ownerPrincipal, doc.id, new Date(Date.now() + 5));
-    await new Promise((r) => setTimeout(r, 20));
+    s.broker.schedulePublish(ownerPrincipal, doc.id, new Date(Date.now() + 60_000));
+    vi.useFakeTimers({ now: Date.now() + 61_000, toFake: ["Date"] });
     vi.spyOn(s.broker, "publish").mockImplementation(() => {
       throw new Error(marker);
     });
     const [result] = s.broker.publishDue();
+    vi.useRealTimers();
     expect(result?.reason).not.toMatch(leaks);
     expect(String(result?.error)).toContain("SQLITE_BOOM");
     expect(JSON.stringify(s.lines)).not.toContain("SQLITE_BOOM");

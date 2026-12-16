@@ -5,6 +5,7 @@ import {
   json,
   number,
   type Row,
+  settings,
   type Table,
   table,
   text,
@@ -299,10 +300,10 @@ const addresses = table({
 });
 
 /** The content types as they were when everything saved was last brought in line with them (D-135). */
-const fittedTypes = table({
+const fittedTypes = settings({
   about: "nothing",
   restore: "replace",
-  columns: { id: number().key(), shape: text() },
+  columns: { shape: text() },
 });
 
 const imports = table({
@@ -553,11 +554,10 @@ const pluginCalls = table({
  * Visitors with an account on the public site, apart from the people who run it (D-087). Codes and
  * sign-ins are stored as hashes.
  */
-const memberSettings = table({
+const memberSettings = settings({
   about: "nothing",
   restore: "members",
   columns: {
-    id: number().key(),
     joinBy: choice("anyone", "added"),
     helpAddress: text(),
     waitDays: number(),
@@ -643,10 +643,10 @@ const memberMail = table({
   },
 });
 
-const commentSettings = table({
+const commentSettings = settings({
   about: "nothing",
   restore: "members",
-  columns: { id: number().key(), types: json<string[]>(), approve: choice("first", "every") },
+  columns: { types: json<string[]>(), approve: choice("first", "every") },
 });
 
 /**
@@ -722,11 +722,10 @@ const webhookDeliveries = table({
 });
 
 /** The account the site sends email through, its password locked. nextAt is when it may try again. */
-const mailSettings = table({
+const mailSettings = settings({
   about: "nothing",
   restore: "keep",
   columns: {
-    id: number().key(),
     host: text(),
     port: number(),
     username: text().about("mailSettings"),
@@ -757,11 +756,10 @@ const mailWaiting = table({
 });
 
 /** The content delivery network in front of the site (D-129), its token locked. */
-const cdnSettings = table({
+const cdnSettings = settings({
   about: "nothing",
   restore: "keep",
   columns: {
-    id: number().key(),
     zone: text(),
     token: text().about("cdnToken"),
     problem: text().optional(),
@@ -769,11 +767,10 @@ const cdnSettings = table({
 });
 
 /** Backups kept off the server: where they go, and the key that locks them, never the one that opens them. */
-const offsiteSettings = table({
+const offsiteSettings = settings({
   about: "nothing",
   restore: "never",
   columns: {
-    id: number().key(),
     endpoint: text(),
     region: text(),
     bucket: text(),
@@ -802,11 +799,10 @@ const offsiteFiles = table({
 });
 
 /** Looking for new versions of ContentFlurry (D-098). */
-const updateCheck = table({
+const updateCheck = settings({
   about: "nothing",
   restore: "keep",
   columns: {
-    id: number().key(),
     /** Empty until someone has chosen. */
     wanted: yesNo().optional(),
     checkedAt: time().optional(),
