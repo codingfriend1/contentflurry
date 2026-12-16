@@ -157,6 +157,12 @@ export interface PluginPiece {
   places?: string[];
   /** Show it in place of what the theme puts there itself, such as the theme's own list of posts. */
   instead?: boolean;
+  /**
+   * Draw it again once it's this many seconds old (1 to 86400), while the page around it stays
+   * cached. For what changes by itself, such as "Open now". Everyone sees the same one, and each
+   * drawing costs a little, so choose the longest that's still right. Not together with `instead`.
+   */
+  fresh?: number;
 }
 
 type Settings = Record<string, Setting>;

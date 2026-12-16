@@ -128,6 +128,7 @@ fragments: {
 - **`run`**: the handler that draws it.
 - **`places`**: the only places it makes sense in. Leave it out if it can go anywhere. `content` is the text of a page, where someone puts the piece while writing. If you list places, add it when your piece works there too.
 - **`instead`**: show it in place of what the theme puts there itself, such as the theme's own list of posts. Without it, yours comes after.
+- **`fresh`**: draw it again once it's this many seconds old, from 1 to 86400, for what changes by itself, such as "Open now". Pages are otherwise kept until your content changes. It can't be used with `instead`.
 - **`label`**: what the owner calls it, for a plugin with more than one piece.
 
 The place you name also tells the pieces of your plugin apart. If a new version changes it, the owner's choice for that piece is forgotten.
