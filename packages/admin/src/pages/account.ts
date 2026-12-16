@@ -3,37 +3,21 @@ import {
   commentNameLength,
   confirmMinutes,
   isContentFlurryError,
-  problemFor,
 } from "@contentflurry/core";
 import type { Context, Hono } from "hono";
-import { getCookie, setCookie } from "hono/cookie";
+import { getCookie } from "hono/cookie";
 import { html } from "hono/html";
 import { when } from "../dates.ts";
 import { deviceOf as device } from "../device.ts";
 import { sessionCookie } from "../login-link.ts";
-import { formData, from, json, problem } from "../session.ts";
+import { formData } from "../session.ts";
 import type { Admin } from "../tools.ts";
-import { safeNext } from "./sign-in.ts";
 
 const mySession = (c: Context) => getCookie(c, sessionCookie) ?? "";
 
 /** Someone's own account and passkeys. */
 export function accountRoutes(app: Hono, admin: Admin): void {
-  const {
-    hidden,
-    broker,
-    me,
-    fail,
-    page,
-    button,
-    csrf,
-    passkeys,
-    rp,
-    cookieOpts,
-    tooMany,
-    askBrowser,
-    browserAnswer,
-  } = admin;
+  const { hidden, broker, me, fail, page, button, csrf, passkeys } = admin;
 
   const publicNameCard = (c: Context, typed?: string, error?: string) => html`
     <section class="card" id="public-name">
@@ -112,50 +96,10 @@ export function accountRoutes(app: Hono, admin: Admin): void {
     );
   });
 
-  app.post("/admin/passkey/confirm/options", async (c) => {
-    return askBrowser(c, await passkeys.assertionOptions(rp(c), "confirm", me()));
-  });
-  app.post("/admin/passkey/confirm", async (c) => {
-    const refused = tooMany(c);
-    if (refused) return refused;
-    const { handle, response } = browserAnswer(c, formData(c).credential);
-    const ok = await passkeys.verifyAssertion(rp(c), handle, "confirm", response);
-    if (!ok) {
-      passkeys.failed(from(c), `${me().name} couldn't confirm with a passkey`);
-      return problem(c, problemFor(401, "That didn't match one of your passkeys."));
-    }
-    setCookie(
-      c,
-      sessionCookie,
-      broker.confirmSession(mySession(c), ok.credentialId, ok.counter),
-      cookieOpts,
-    );
-    return json(c, { next: "/admin/account" });
-  });
-
-  app.post("/admin/passkey/register/options", async (c) => {
-    if (!broker.sessionIsFresh(mySession(c)))
-      return problem(c, problemFor(403, "Confirm it's you first, then try again."));
-    return askBrowser(c, await passkeys.registrationOptions(rp(c), me()));
-  });
-  app.post("/admin/passkey/register", async (c) => {
-    if (!broker.sessionIsFresh(mySession(c)))
-      return problem(c, problemFor(403, "Confirm it's you first, then try again."));
-    const body = formData(c);
-    const { handle, response } = browserAnswer(c, body.credential);
-    const ok = await passkeys.register(
-      rp(c),
-      handle,
-      me(),
-      response,
-      String(body.name ?? ""),
-      (key) => broker.addPasskey(me(), key),
-    );
-    if (!ok)
-      return problem(c, problemFor(400, "That passkey couldn't be added. Please try again."));
-    return json(c, { next: body.next ? safeNext(String(body.next)) : "/admin/account" });
-  });
-
+  app.post("/admin/passkey/confirm/options", passkeys.askToConfirm);
+  app.post("/admin/passkey/confirm", passkeys.confirm);
+  app.post("/admin/passkey/register/options", passkeys.askToAdd);
+  app.post("/admin/passkey/register", passkeys.add);
   app.post("/admin/passkey/:id/remove", (c) => {
     const id = c.req.param("id");
     const mine = broker.passkeys(me()).some((k) => k.id === id);

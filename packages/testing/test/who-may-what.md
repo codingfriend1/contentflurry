@@ -113,8 +113,8 @@ Made by `who-may-what.test.ts`, which opens every page and sends every form as e
 | POST /admin/passkey/confirm/options | nothing | nothing | nothing | nothing | nothing | nothing | nothing | sign in |
 | POST /admin/passkey/register | asks | asks | asks | asks | asks | asks | asks | sign in |
 | POST /admin/passkey/register/options | nothing | nothing | nothing | nothing | nothing | nothing | nothing | sign in |
-| POST /admin/passkey/signin | sign in | sign in | sign in | asks | asks | asks | asks | asks |
-| POST /admin/passkey/signin/options | asks | asks | asks | asks | asks | asks | asks | asks |
+| POST /admin/passkey/signin | sign in | sign in | sign in | sign in | sign in | sign in | sign in | sign in |
+| POST /admin/passkey/signin/options | nothing | nothing | nothing | nothing | nothing | nothing | nothing | nothing |
 | GET /admin/people | yes | yes | no | no | no | no | no | sign in |
 | GET /admin/people/:id | yes | yes | no | no | no | no | no | sign in |
 | POST /admin/people/:id/:action | yes | yes | no | no | no | no | no | sign in |

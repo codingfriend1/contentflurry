@@ -4,7 +4,6 @@ import {
   keepJobDays,
   keepMailDays,
   markdownToDoc,
-  memberSessionDays,
   personalData,
   removedCommentDays,
   sessionDays,
@@ -37,7 +36,7 @@ export function privacyRoutes(app: Hono, admin: Admin): void {
             name: String(site?.title ?? ""),
             activityDays: broker.keepActivityDays,
             sessionDays,
-            memberSessionDays: broker.members.settings() ? memberSessionDays : null,
+            members: broker.members.settings() !== null,
             comments: broker.comments.settings() !== null,
             plugins: broker.may(me(), "manage", "settings")
               ? broker
@@ -69,13 +68,12 @@ export function privacyRoutes(app: Hono, admin: Admin): void {
   app.get("/admin/privacy", (c) => {
     const kept = (text: string) =>
       text
-        .replace("{sessionDays}", String(sessionDays))
         .replace("{endedKeyDays}", String(endedKeyDays))
         .replace("{mailDays}", String(keepMailDays))
         .replace("{jobDays}", String(keepJobDays))
         .replace("{removedCommentDays}", String(removedCommentDays))
         .replace("{unjoinedDays}", String(unjoinedDays))
-        .replace("{memberSessionDays}", String(memberSessionDays))
+        .replace("{sessionDays}", String(sessionDays))
         .replace("{codeMinutes}", String(codeMinutes))
         .replace("{activityDays}", String(broker.keepActivityDays));
     return page(

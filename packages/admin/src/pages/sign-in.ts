@@ -2,76 +2,26 @@ import { checkToken, isContentFlurryError, isTimeZone, problemFor } from "@conte
 import type { Context, Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { html } from "hono/html";
+import { safeNext, stoppedHelp } from "../admin-passkeys.ts";
 import { shortDate, siteZone } from "../dates.ts";
 import { deviceOf as device } from "../device.ts";
 import { heldMinutes } from "../frame.ts";
 import { loginPurpose, ownerPrincipal, sessionCookie } from "../login-link.ts";
-import { from, json, problem, sameSite } from "../session.ts";
+import { from, problem, sameSite } from "../session.ts";
 import type { Admin } from "../tools.ts";
-
-// Only admin pages, so a crafted link can't send a signed-in owner somewhere else.
-export const safeNext = (next: string | undefined) =>
-  next && /^\/admin(\/[\w-]+)*$/.test(next) ? next : "/admin";
-
-const stoppedHelp = "Your access is paused or has ended. Ask the site owner or a manager.";
 
 /** Getting in: a passkey, a one-time link, or an invite. Then the check every other page goes through. */
 export function signInRoutes(app: Hono, admin: Admin): void {
-  const {
-    passkeys,
-    tooMany,
-    askBrowser,
-    browserAnswer,
-    rp,
-    cookieOpts,
-    broker,
-    secret,
-    now,
-    page,
-    csrf,
-    takeHeld,
-    signedIn,
-  } = admin;
+  const { passkeys, cookieOpts, broker, secret, now, page, csrf, takeHeld, signedIn } = admin;
 
   const usedNonces = new Set<string>();
 
-  app.post("/admin/passkey/signin/options", async (c) => {
-    if (!sameSite(c))
-      return problem(c, problemFor(403, "This form must be sent from the site itself."));
-    const refused = tooMany(c);
-    if (refused) return refused;
-    return askBrowser(c, await passkeys.assertionOptions(rp(c), "signin"));
-  });
-  app.post("/admin/passkey/signin", async (c) => {
-    if (!sameSite(c))
-      return problem(c, problemFor(403, "This form must be sent from the site itself."));
-    const refused = tooMany(c);
-    if (refused) return refused;
-    const body = await c.req.parseBody();
-    const { handle, response } = browserAnswer(c, body.credential);
-    const ok = await passkeys.verifyAssertion(rp(c), handle, "signin", response);
-    if (!ok) {
-      passkeys.failed(from(c), "A passkey sign-in didn't match a passkey on this site");
-      return json(
-        c,
-        { message: "That passkey isn't set up for this site. Ask the owner for a sign-in link." },
-        401,
-      );
-    }
-    let session: string;
-    try {
-      session = broker.signInWithPasskey(ok.credentialId, ok.counter, device(c), from(c));
-    } catch (err) {
-      if (!isContentFlurryError(err, "CF-AUTH012")) throw err;
-      broker.recordFailedSignIn(
-        "Someone whose access is paused or has ended tried to sign in",
-        from(c),
-      );
-      return json(c, { message: stoppedHelp }, 403);
-    }
-    setCookie(c, sessionCookie, session, cookieOpts);
-    return json(c, { next: "/admin" });
-  });
+  const fromHere = (handler: (c: Context) => Response | Promise<Response>) => (c: Context) =>
+    sameSite(c)
+      ? handler(c)
+      : problem(c, problemFor(403, "This form must be sent from the site itself."));
+  app.post("/admin/passkey/signin/options", fromHere(passkeys.askToSignIn));
+  app.post("/admin/passkey/signin", fromHere(passkeys.signIn));
 
   app.get("/admin/login", (c) => {
     const n = c.req.query("n") ?? "";

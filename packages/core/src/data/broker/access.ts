@@ -14,9 +14,10 @@ import {
   type Verb,
 } from "../../access/role.ts";
 import { fixedRoles, isFixed } from "../../access/starting-roles.ts";
+import { SignIns } from "../../accounts/sign-ins.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { keyIdPrefix } from "../api-keys.ts";
-import { fixedFirst, hashToken, originOf } from "./helpers.ts";
+import { fixedFirst, originOf } from "./helpers.ts";
 import { Store } from "./store.ts";
 import type { Data, Doc, DocRow, FieldAccess, Origin } from "./types.ts";
 
@@ -34,6 +35,14 @@ const inBoth = (a: Fields, b: Fields): Fields =>
 
 /** Who may do what. Every public method of the broker asks here first (invariant 2). */
 export abstract class Access extends Store {
+  /** How the people who run the site sign in. */
+  protected readonly signIns = new SignIns({
+    sessions: this.db.sessions,
+    passkeys: this.db.passkeys,
+    now: () => this.now(),
+    confirmMinutes,
+  });
+
   /** Load a stored principal with its roles, creating it on first use. */
   principal(defaults: Principal): Principal {
     const { id } = defaults;
@@ -216,18 +225,15 @@ export abstract class Access extends Store {
    * with a passkey or an email code). Adding or removing a passkey needs it, so a stolen cookie
    * alone can't take over an account.
    */
-  sessionIsFresh(token: string, minutes = confirmMinutes): boolean {
-    const row = this.db.sessions.find({ id: hashToken(token) }).first();
-    return Boolean(
-      row?.verifiedAt && Date.parse(this.now()) - Date.parse(row.verifiedAt) < minutes * 60_000,
-    );
+  sessionIsFresh(token: string): boolean {
+    return this.signIns.find(token)?.fresh ?? false;
   }
 
   /** Whether the owner can sign in without a link. */
   ownerHasPasskey(): boolean {
     return Boolean(
       this.db.ask<object>(
-        "SELECT 1 FROM passkeys k JOIN role_holders h ON h.holder = k.principal_id WHERE h.role = 'owner'",
+        "SELECT 1 FROM passkeys k JOIN role_holders h ON h.holder = k.person_id WHERE h.role = 'owner'",
       )[0],
     );
   }

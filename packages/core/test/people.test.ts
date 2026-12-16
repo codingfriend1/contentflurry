@@ -162,7 +162,7 @@ describe("people", () => {
     expect(() => broker.removePasskey(admin, "owner-key")).toThrow(/only the owner/);
     broker.removePasskey(admin, "eve-key");
     expect(broker.passkeyForSignIn("eve-key")).toBeNull();
-    expect(broker.passkeyForSignIn("owner-key")?.principalId).toBe(owner.id);
+    expect(broker.passkeyForSignIn("owner-key")?.personId).toBe(owner.id);
   });
 
   it("a restore keeps today's passkeys", async () => {

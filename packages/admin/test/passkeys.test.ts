@@ -134,10 +134,20 @@ describe("passkeys", () => {
     );
   });
 
-  it("slows down repeated failures", async () => {
+  it("slows down repeated failures from one address, and nobody else", async () => {
+    let visitor = "203.0.113.5";
+    const site = app;
+    app = new Hono();
+    app.use(async (c, next) => {
+      c.set("visitor" as never, visitor as never);
+      await next();
+    });
+    app.route("/", site);
     for (let i = 0; i < 10; i++)
       expect((await ceremony("signin", (o) => new SoftAuthenticator().get(o))).status).toBe(401);
     expect((await send("/admin/passkey/signin/options", {})).status).toBe(429);
+    visitor = "203.0.113.6";
+    expect((await send("/admin/passkey/signin/options", {})).status).toBe(200);
   });
 
   it("doesn't count a link Claude opened as confirming it's you, once the owner has a passkey", async () => {

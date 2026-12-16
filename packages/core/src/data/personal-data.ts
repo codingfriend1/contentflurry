@@ -76,7 +76,7 @@ export const personalData = {
   memberSignIns: {
     what: "Members' passkeys and sign-ins: a public key and its name, and the kind of browser and device",
     why: "To sign in without a password, and let them spot a sign-in that isn't theirs.",
-    kept: "Passkeys until they're removed, sign-ins for {memberSessionDays} days",
+    kept: "Passkeys until they're removed, sign-ins for {sessionDays} days",
   },
   memberMail: {
     what: "Sign-in codes and emails on their way to members: the address they're for. Codes are stored scrambled",

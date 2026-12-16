@@ -1,0 +1,55 @@
+import { isContentFlurryError } from "@contentflurry/core";
+import type { Context } from "hono";
+import { getCookie, setCookie } from "hono/cookie";
+import { deviceOf } from "./device.ts";
+import { sessionCookie } from "./login-link.ts";
+import { passkeyRequests } from "./passkey-requests.ts";
+import { from } from "./session.ts";
+import type { Session } from "./tools.ts";
+
+// Only admin pages, so a crafted link can't send a signed-in owner somewhere else.
+export const safeNext = (next: string | undefined) =>
+  next && /^\/admin(\/[\w-]+)*$/.test(next) ? next : "/admin";
+
+export const stoppedHelp = "Your access is paused or has ended. Ask the site owner or a manager.";
+
+/** Passkeys of the people who run the site. */
+export function adminPasskeys({ broker, now, originOf, cookieOpts, me }: Session) {
+  const token = (c: Context) => getCookie(c, sessionCookie) ?? "";
+  const keep = (c: Context, session: string) => setCookie(c, sessionCookie, session, cookieOpts);
+  return passkeyRequests({
+    path: "/admin/passkey",
+    cookie: "cf_passkey",
+    store: broker,
+    now,
+    originOf,
+    site: () => "ContentFlurry",
+    who: (c) => ({ ...me(), fresh: broker.sessionIsFresh(token(c)) }),
+    signIn(c, key) {
+      try {
+        keep(c, broker.signInWithPasskey(key.credentialId, key.counter, deviceOf(c), from(c)));
+        return "/admin";
+      } catch (err) {
+        if (!isContentFlurryError(err, "CF-AUTH012")) throw err;
+        broker.recordFailedSignIn(
+          "Someone whose access is paused or has ended tried to sign in",
+          from(c),
+        );
+        return { refused: stoppedHelp };
+      }
+    },
+    confirm(c, key) {
+      keep(c, broker.confirmSession(token(c), key.credentialId, key.counter));
+      return "/admin/account";
+    },
+    add: (_, key) => broker.addPasskey(me(), key),
+    added: (next) => (next ? safeNext(next) : "/admin/account"),
+    unknown: "That passkey isn't set up for this site. Ask the owner for a sign-in link.",
+    limited: (ip) =>
+      broker.recordSecurity({
+        action: "request.limited",
+        summary: "Too many tries: passkey sign-in",
+        ip,
+      }),
+  });
+}

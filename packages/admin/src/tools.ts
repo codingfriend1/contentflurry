@@ -1,8 +1,8 @@
+import { adminPasskeys } from "./admin-passkeys.ts";
 import { adminAreas } from "./areas.ts";
 import { formFields } from "./form-fields.ts";
 import { adminFrame } from "./frame.ts";
 import type { AdminOptions } from "./options.ts";
-import { passkeyTools } from "./passkey-tools.ts";
 import { roleWords } from "./role-words.ts";
 import { adminSession } from "./session.ts";
 import { siteWords } from "./site-words.ts";
@@ -20,6 +20,6 @@ export function adminTools(options: AdminOptions) {
   const withFrame = { ...withAreas, ...adminFrame(withAreas) };
   const withSite = { ...withFrame, ...siteWords(withFrame) };
   const withRoles = { ...withSite, ...roleWords(withSite) };
-  return { ...withRoles, ...formFields(withRoles), ...passkeyTools(session) };
+  return { ...withRoles, ...formFields(withRoles), passkeys: adminPasskeys(session) };
 }
 export type Admin = ReturnType<typeof adminTools>;

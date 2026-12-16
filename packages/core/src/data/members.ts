@@ -8,8 +8,9 @@ import {
 } from "node:crypto";
 import type { Action } from "../access/action.ts";
 import type { Principal } from "../access/principal.ts";
+import { type Device, type PasskeyToCheck, SignIns } from "../accounts/sign-ins.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
-import { atMost, empty, not, over, under } from "../query/compare.ts";
+import { atMost, empty, over, under } from "../query/compare.ts";
 import { plus } from "../query/query.ts";
 import type { NewPasskey, PasskeyInfo } from "./broker/types.ts";
 import type { Comments } from "./comments.ts";
@@ -36,7 +37,6 @@ const codeTries = 5;
 export const codeLength = 8;
 /** How recently a member must have proved who they are before changing how they sign in. */
 export const memberConfirmMinutes = 10;
-export const memberSessionDays = 30;
 /** Someone who was added but never signed in is forgotten after this long. */
 export const unjoinedDays = 30;
 export const helpWaitChoices = [1, 3, 7, 14] as const;
@@ -73,13 +73,6 @@ export interface MemberSession {
   fresh: boolean;
   /** Names the session without giving away its token, for checking forms. */
   name: string;
-}
-
-export interface MemberDevice {
-  device: string;
-  createdAt: string;
-  lastSeenAt: string;
-  current: boolean;
 }
 
 /** What an email to a member says. The words are written when it's sent. */
@@ -197,8 +190,8 @@ interface MemberRow {
 }
 
 const select = `SELECT m.id, m.email, m.codes, m.added_at, m.joined_at, m.banned_at, h.asked_at, h.ready_at, h.by_member,
-  (SELECT count(*) FROM member_passkeys k WHERE k.member_id = m.id) AS passkeys,
-  (SELECT max(s.last_seen_at) FROM member_sessions s WHERE s.member_id = m.id) AS last_seen_at
+  (SELECT count(*) FROM member_passkeys k WHERE k.person_id = m.id) AS passkeys,
+  (SELECT max(s.last_seen_at) FROM member_sessions s WHERE s.person_id = m.id) AS last_seen_at
   FROM members m LEFT JOIN member_help h ON h.member_id = m.id`;
 
 const toMember = (r: MemberRow): Member => ({
@@ -247,8 +240,16 @@ export class Members {
   private readonly limits = new Limits();
   private readonly host: MemberHost;
 
+  private readonly signIns: SignIns;
+
   constructor(host: MemberHost) {
     this.host = host;
+    this.signIns = new SignIns({
+      sessions: host.db.memberSessions,
+      passkeys: host.db.memberPasskeys,
+      now: host.now,
+      confirmMinutes: memberConfirmMinutes,
+    });
   }
 
   private get db(): Database {
@@ -359,25 +360,15 @@ export class Members {
         this.db.members.add({ id, email: row.email, codes: true, addedAt: now, joinedAt: now });
         member = this.byId(id);
       } else if (isNew) this.db.members.find({ id: member.id }).set({ joinedAt: now });
-      session = this.startSession(member.id, device);
+      session = this.signIns.start(member.id, device);
       if (isNew) this.did(member.id, "member.join", "A member joined");
     });
     return { session, member: this.byId((member as unknown as Member).id), isNew };
   }
 
   /** The stored key for a sign-in attempt, with only what checking its signature needs. */
-  passkeyForSignIn(
-    id: string,
-  ): { principalId: string; publicKey: string; counter: number; transports: string[] } | null {
-    const row = this.db.memberPasskeys.find({ id }).first();
-    return row
-      ? {
-          principalId: row.memberId,
-          publicKey: row.publicKey,
-          counter: row.counter,
-          transports: row.transports,
-        }
-      : null;
+  passkeyForSignIn(id: string): PasskeyToCheck | null {
+    return this.signIns.passkey(id);
   }
 
   /**
@@ -390,8 +381,8 @@ export class Members {
     if (member.bannedAt) throw new ContentFlurryError("CF-MEM004", {});
     let session = "";
     this.host.tx(() => {
-      this.usedPasskey(id, counter);
-      session = this.startSession(member.id, device);
+      this.signIns.usedPasskey(id, counter);
+      session = this.signIns.start(member.id, device);
       this.endHelp(
         member,
         "helpCancelled",
@@ -403,44 +394,25 @@ export class Members {
 
   /** Whose session this is, or null when it has ended, they were banned, or members are off. */
   session(token: string): MemberSession | null {
-    if (!token || !this.settings()) return null;
-    const row = this.db.memberSessions
-      .find({ id: hash(token), expiresAt: over(this.host.now()) })
-      .first();
-    if (!row) return null;
-    const member = this.byId(row.memberId);
+    const found = this.settings() && this.signIns.find(token);
+    if (!found) return null;
+    const member = this.byId(found.personId);
     if (member.bannedAt) return null;
-    if (this.ms() - Date.parse(row.lastSeenAt) > 5 * 60_000)
-      this.db.memberSessions.find({ id: row.id }).set({ lastSeenAt: this.host.now() });
-    return {
-      member,
-      fresh: this.ms() - Date.parse(row.verifiedAt) < memberConfirmMinutes * 60_000,
-      name: `${row.memberId}:${row.createdAt}`,
-    };
+    this.signIns.seen(token);
+    return { member, fresh: found.fresh, name: found.name };
   }
 
   signOut(token: string): void {
-    this.db.memberSessions.find({ id: hash(token) }).remove();
+    this.signIns.end(token);
   }
 
   /** Sign out on every other device. */
   signOutOthers(token: string): void {
-    const { member } = this.mine(token);
-    this.db.memberSessions.find({ memberId: member.id, id: not(hash(token)) }).remove();
+    this.signIns.endAll(this.mine(token).member.id, token);
   }
 
-  devices(token: string): MemberDevice[] {
-    const { member } = this.mine(token);
-    const rows = this.db.memberSessions
-      .find({ memberId: member.id, expiresAt: over(this.host.now()) })
-      .newest("lastSeenAt")
-      .all();
-    return rows.map((r) => ({
-      device: r.device,
-      createdAt: r.createdAt,
-      lastSeenAt: r.lastSeenAt,
-      current: r.id === hash(token),
-    }));
+  devices(token: string): Device[] {
+    return this.signIns.devices(this.mine(token).member.id, token);
   }
 
   // ---------- proving it's you again ----------
@@ -459,7 +431,7 @@ export class Members {
     const { member } = this.mine(token);
     const row = this.useCode(handle, code, "confirm", ip);
     if (row.memberId !== member.id || !member.codes) throw new ContentFlurryError("CF-MEM002", {});
-    return this.refresh(token);
+    return this.signIns.confirm(token);
   }
 
   confirmWithPasskey(token: string, passkeyId: string, counter: number): string {
@@ -467,8 +439,8 @@ export class Members {
     if (this.ownerOf(passkeyId).id !== member.id) throw new ContentFlurryError("CF-MEM002", {});
     let next = "";
     this.host.tx(() => {
-      this.usedPasskey(passkeyId, counter);
-      next = this.refresh(token);
+      this.signIns.usedPasskey(passkeyId, counter);
+      next = this.signIns.confirm(token);
       this.endHelp(
         member,
         "helpCancelled",
@@ -481,13 +453,7 @@ export class Members {
   // ---------- a member's own account ----------
 
   passkeys(member: { id: string }): PasskeyInfo[] {
-    const rows = this.db.memberPasskeys.find({ memberId: member.id }).oldest("createdAt").all();
-    return rows.map((r) => ({
-      id: r.id,
-      name: r.name,
-      createdAt: r.createdAt,
-      lastUsedAt: r.lastUsedAt,
-    }));
+    return this.signIns.passkeys(member.id);
   }
 
   addPasskey(token: string, key: NewPasskey): void {
@@ -495,23 +461,14 @@ export class Members {
     if (member.passkeys >= maxPasskeys)
       throw refused(`an account can have ${maxPasskeys} passkeys. Remove one you don't use first`);
     this.host.tx(() => {
-      this.db.memberPasskeys.add({
-        id: key.id,
-        memberId: member.id,
-        publicKey: key.publicKey,
-        counter: key.counter,
-        transports: key.transports ?? [],
-        name: nameOf(key.name),
-        createdAt: this.host.now(),
-      });
+      this.signIns.addPasskey(member.id, key);
       this.tell(member.email, "passkeyAdded");
       this.did(member.id, "member.passkey.add", "A member added a passkey");
     });
   }
 
   renamePasskey(token: string, id: string, name: string): void {
-    const { member } = this.mine(token);
-    this.db.memberPasskeys.find({ id, memberId: member.id }).set({ name: nameOf(name) });
+    this.signIns.renamePasskey(this.mine(token).member.id, id, name);
   }
 
   removePasskey(token: string, id: string): void {
@@ -523,7 +480,7 @@ export class Members {
         "this is your only passkey, and codes are turned off, so you couldn't sign in again. Add another passkey first, or turn codes back on",
       );
     this.host.tx(() => {
-      this.db.memberPasskeys.find({ id }).remove();
+      this.signIns.removePasskeys(member.id, id);
       this.tell(member.email, "passkeyRemoved");
       this.did(member.id, "member.passkey.remove", "A member removed a passkey");
     });
@@ -571,7 +528,7 @@ export class Members {
     this.host.tx(() => {
       this.db.members.find({ id: member.id }).set({ email: row.email });
       this.db.memberCodes.find({ email: member.email }).remove();
-      this.db.memberSessions.find({ memberId: member.id, id: not(hash(token)) }).remove();
+      this.signIns.endAll(member.id, token);
       // The old address hears about it, in case this wasn't them.
       this.tell(member.email, "addressChanged", { newAddress: row.email });
       this.did(member.id, "member.address", "A member changed their email address");
@@ -645,25 +602,10 @@ export class Members {
     return { members: rows.map(toMember), total: count?.n ?? 0 };
   }
 
-  member(
-    p: Principal,
-    id: string,
-  ): Member & { keys: PasskeyInfo[]; devices: Omit<MemberDevice, "current">[] } {
+  member(p: Principal, id: string): Member & { keys: PasskeyInfo[]; devices: Device[] } {
     this.manage(p, "see members");
     const member = this.byId(id);
-    const devices = this.db.memberSessions
-      .find({ memberId: id, expiresAt: over(this.host.now()) })
-      .newest("lastSeenAt")
-      .all();
-    return {
-      ...member,
-      keys: this.passkeys(member),
-      devices: devices.map((d) => ({
-        device: d.device,
-        createdAt: d.createdAt,
-        lastSeenAt: d.lastSeenAt,
-      })),
-    };
+    return { ...member, keys: this.passkeys(member), devices: this.signIns.devices(id) };
   }
 
   /** How many wait for an answer, for the menu. Zero for anyone who can't see members. */
@@ -722,7 +664,7 @@ export class Members {
     this.host.change(() => {
       this.db.members.find({ id }).set({ codes: true });
       this.db.memberHelp.find({ memberId: id }).remove();
-      this.db.memberSessions.find({ memberId: id }).remove();
+      this.signIns.endAll(id);
       this.tell(member.email, "helpAccepted");
       this.host.audit(
         p,
@@ -754,10 +696,8 @@ export class Members {
     this.manage(p, "remove a member's passkeys", true);
     const member = this.byId(id);
     this.host.change(() => {
-      this.db.memberPasskeys
-        .find({ memberId: id, ...(passkeyId ? { id: passkeyId } : {}) })
-        .remove();
-      this.db.memberSessions.find({ memberId: id }).remove();
+      this.signIns.removePasskeys(id, passkeyId);
+      this.signIns.endAll(id);
       this.tell(member.email, "passkeysRemovedByStaff");
       this.host.audit(
         p,
@@ -772,7 +712,7 @@ export class Members {
     this.manage(p, "sign a member out");
     const member = this.byId(id);
     this.host.change(() => {
-      this.db.memberSessions.find({ memberId: id }).remove();
+      this.signIns.endAll(id);
       this.tell(member.email, "signedOutByStaff");
       this.host.audit(p, "member.signOut", memberPrefix + id, "Signed a member out everywhere");
     });
@@ -784,7 +724,7 @@ export class Members {
     if (Boolean(member.bannedAt) === banned) return;
     this.host.change(() => {
       this.db.members.find({ id }).set({ bannedAt: banned ? this.host.now() : null });
-      this.db.memberSessions.find({ memberId: id }).remove();
+      this.signIns.endAll(id);
       this.db.memberCodes.find({ email: member.email }).remove();
       this.db.memberHelp.find({ memberId: id }).remove();
       if (banned) this.host.comments().banned(id);
@@ -837,7 +777,7 @@ export class Members {
     const now = this.host.now();
     return (
       this.db.memberCodes.find({ expiresAt: atMost(now) }).remove() +
-      this.db.memberSessions.find({ expiresAt: atMost(now) }).remove() +
+      this.signIns.prune() +
       this.db.members
         .find({
           joinedAt: empty,
@@ -936,29 +876,6 @@ export class Members {
     return row;
   }
 
-  private startSession(memberId: string, device: string): string {
-    const token = randomBytes(32).toString("base64url");
-    const now = this.host.now();
-    this.db.memberSessions.add({
-      id: hash(token),
-      memberId,
-      device: device.slice(0, 200),
-      createdAt: now,
-      lastSeenAt: now,
-      verifiedAt: now,
-      expiresAt: this.at(memberSessionDays * 86_400_000),
-    });
-    return token;
-  }
-
-  private refresh(token: string): string {
-    const next = randomBytes(32).toString("base64url");
-    this.db.memberSessions
-      .find({ id: hash(token) })
-      .set({ id: hash(next), verifiedAt: this.host.now() });
-    return next;
-  }
-
   private mine(token: string): MemberSession {
     const session = this.session(token);
     if (!session) throw new ContentFlurryError("CF-MEM007", {});
@@ -1013,7 +930,7 @@ export class Members {
         lastUsedAt,
       })),
       signIns: this.db.memberSessions
-        .find({ memberId: member.id })
+        .find({ personId: member.id })
         .oldest("createdAt")
         .only("device", "createdAt", "lastSeenAt", "expiresAt")
         .all(),
@@ -1034,8 +951,8 @@ export class Members {
     const { email } = this.byId(id);
     this.db.memberCodes.find({ email }, { memberId: id }).remove();
     this.db.memberMail.find({ email }).remove();
-    this.db.memberPasskeys.find({ memberId: id }).remove();
-    this.db.memberSessions.find({ memberId: id }).remove();
+    this.signIns.removePasskeys(id);
+    this.signIns.endAll(id);
     this.db.memberHelp.find({ memberId: id }).remove();
     this.host.comments().forget(id);
     this.db.members.find({ id }).remove();
@@ -1054,14 +971,10 @@ export class Members {
     });
   }
 
-  private usedPasskey(id: string, counter: number): void {
-    this.db.memberPasskeys.find({ id }).set({ counter, lastUsedAt: this.host.now() });
-  }
-
   private ownerOf(passkeyId: string): Member {
-    const row = this.db.memberPasskeys.find({ id: passkeyId }).first();
-    if (!row) throw new ContentFlurryError("CF-MEM002", {});
-    return this.byId(row.memberId);
+    const key = this.signIns.passkey(passkeyId);
+    if (!key) throw new ContentFlurryError("CF-MEM002", {});
+    return this.byId(key.personId);
   }
 
   private find(id: string): Member | null {
@@ -1090,4 +1003,3 @@ export class Members {
 }
 
 const refused = (reason: string) => new ContentFlurryError("CF-MEM009", { reason });
-const nameOf = (text: string) => text.trim().slice(0, 100) || "Passkey";

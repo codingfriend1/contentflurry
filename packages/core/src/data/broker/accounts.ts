@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { isOwner, type Principal } from "../../access/principal.ts";
 import { isFixed } from "../../access/starting-roles.ts";
+import type { PasskeyToCheck } from "../../accounts/sign-ins.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { empty, over, under } from "../../query/compare.ts";
 import { type ApiKey, keyIdPrefix, keyPrefix, maxKeyDays, type NewApiKey } from "../api-keys.ts";
@@ -10,9 +11,6 @@ import type { RowOf } from "../tables.ts";
 import { fixedFirst, hashToken, uuidv7 } from "./helpers.ts";
 import { Notices } from "./notices.ts";
 import type { NewPasskey, PasskeyInfo } from "./types.ts";
-
-/** How long a sign-in lasts without being used again. */
-export const sessionDays = 30;
 
 // Keys are 256 random bits, so a plain hash is enough: there's nothing to guess, unlike a password.
 const hashKey = (token: string) => createHash("sha256").update(`cf-key:${token}`).digest("hex");
@@ -323,10 +321,8 @@ export abstract class Accounts extends Notices {
 
   /** Start a session for someone already signed in another way (the owner's Claude-opened link). */
   startSession(principalId: string, device = "", ip?: string, confirmed = true): string {
-    let session = "";
-    this.tx(() => {
-      session = this.insertSession(principalId, device);
-      if (!confirmed) this.db.sessions.find({ id: hashToken(session) }).set({ verifiedAt: null });
+    return this.tx(() => {
+      const session = this.insertSession(principalId, device, confirmed);
       this.recordSecurity({
         action: "signin.link",
         principalId,
@@ -334,40 +330,25 @@ export abstract class Accounts extends Notices {
         summary: `Signed in with a one-time link${device ? ` (${device})` : ""}`,
         ...(ip ? { ip } : {}),
       });
+      return session;
     });
-    return session;
   }
 
   /** Who a session cookie belongs to, or null if it's unknown, expired, or the person was removed, paused or their access ended. */
   sessionPrincipal(token: string): Principal | null {
-    if (!token) return null;
-    const row = this.db.ask<{
-      id: string;
-      principalId: string;
-      lastSeenAt: string;
-      kind: string;
-      name: string;
-    }>(
-      `SELECT s.id, s.principal_id, s.last_seen_at, p.kind, p.name FROM sessions s
-         JOIN principals p ON p.id = s.principal_id
-         WHERE s.id = ? AND s.expires_at > ? AND p.removed_at IS NULL AND p.paused_at IS NULL
-           AND (p.ends_at IS NULL OR p.ends_at > ?)`,
-      hashToken(token),
-      this.now(),
-      this.now(),
-    )[0];
-    if (row?.kind !== "user") return null;
-    // Note activity at most every few minutes, so browsing doesn't write on every request.
-    if (Date.parse(this.now()) - Date.parse(row.lastSeenAt) > 5 * 60_000)
-      this.db.sessions.find({ id: row.id }).set({ lastSeenAt: this.now() });
-    const p = this.principal({ id: row.principalId, kind: "user", name: row.name });
-    return this.sessionIsFresh(token) ? p : { ...p, confirmed: false };
+    const found = this.signIns.find(token);
+    const row =
+      found &&
+      this.db.principals.find({ id: found.personId, kind: "user", removedAt: empty }).first();
+    if (!row || this.stopped(row)) return null;
+    this.signIns.seen(token);
+    const p = this.principal({ id: row.id, kind: "user", name: row.name });
+    return found.fresh ? p : { ...p, confirmed: false };
   }
 
   /** Names a session by whose it is and when it began, which stay the same when its token changes. */
   sessionName(token: string): string {
-    const row = this.db.sessions.find({ id: hashToken(token) }).first();
-    return row ? `${row.principalId}:${row.createdAt}` : "";
+    return this.signIns.find(token)?.name ?? "";
   }
 
   /**
@@ -376,54 +357,33 @@ export abstract class Accounts extends Notices {
    * become confirmed too.
    */
   confirmSession(token: string, passkeyId: string, counter: number): string {
-    const next = randomBytes(32).toString("base64url");
-    this.tx(() => {
-      const row = this.db.ask<{ principalId: string }>(
-        "SELECT s.principal_id FROM sessions s JOIN passkeys k ON k.principal_id = s.principal_id WHERE s.id = ? AND k.id = ?",
-        hashToken(token),
-        passkeyId,
-      )[0];
-      if (!row) throw new ContentFlurryError("CF-AUTH002", {});
-      this.db.passkeys.find({ id: passkeyId }).set({ counter, lastUsedAt: this.now() });
-      this.db.sessions
-        .find({ id: hashToken(token) })
-        .set({ id: hashToken(next), verifiedAt: this.now() });
+    return this.tx(() => {
+      const personId = this.signIns.find(token)?.personId;
+      if (!personId || this.signIns.passkey(passkeyId)?.personId !== personId)
+        throw new ContentFlurryError("CF-AUTH002", {});
+      this.signIns.usedPasskey(passkeyId, counter);
       this.recordSecurity({
         action: "signin.confirmed",
-        principalId: row.principalId,
-        target: row.principalId,
+        principalId: personId,
+        target: personId,
         summary: "Confirmed it's them with a passkey",
       });
+      return this.signIns.confirm(token);
     });
-    return next;
   }
 
   /** The passkeys someone can sign in with. People see their own; managers see anyone's. */
   passkeys(p: Principal, principalId = p.id): PasskeyInfo[] {
     if (principalId !== p.id)
       this.allow(p, { can: "manage", on: "people", to: "see other people's passkeys" });
-    const rows = this.db.passkeys.find({ principalId }).oldest("createdAt").all();
-    return rows.map((r) => ({
-      id: r.id,
-      name: r.name,
-      createdAt: r.createdAt,
-      lastUsedAt: r.lastUsedAt,
-    }));
+    return this.signIns.passkeys(principalId);
   }
 
   /** Store a passkey the person just created. Only for themselves, and the admin checks freshness first. */
   addPasskey(p: Principal, key: NewPasskey): void {
     this.allow(p, { can: "anyone", to: "add a passkey", person: true });
     this.change(() => {
-      this.db.passkeys.add({
-        id: key.id,
-        principalId: p.id,
-        publicKey: key.publicKey,
-        counter: key.counter,
-        transports: key.transports ?? [],
-        name: key.name.slice(0, 100) || "Passkey",
-        createdAt: this.now(),
-      });
+      this.signIns.addPasskey(p.id, key);
       this.audit(
         p,
         "passkey.add",
@@ -438,21 +398,21 @@ export abstract class Accounts extends Notices {
   removePasskey(p: Principal, id: string): void {
     const row = this.db.passkeys.find({ id }).first();
     if (!row) throw new ContentFlurryError("CF-DOC001", { what: "passkey", id });
-    if (row.principalId !== p.id) {
+    if (row.personId !== p.id) {
       this.allow(p, {
         can: "manage",
         on: "people",
         to: "remove other people's passkeys",
         confirm: true,
       });
-      this.guardOwner(p, this.userRow(row.principalId), row.principalId);
+      this.guardOwner(p, this.userRow(row.personId), row.personId);
     }
     this.change(() => {
-      this.db.passkeys.find({ id }).remove();
+      this.signIns.removePasskeys(row.personId, id);
       this.audit(
         p,
         "passkey.remove",
-        row.principalId,
+        row.personId,
         `Removed a passkey (${row.name})`,
         "Removed a passkey",
       );
@@ -463,46 +423,29 @@ export abstract class Accounts extends Notices {
    * The stored key for a sign-in attempt. Used before anyone is signed in, so it returns only what
    * checking a signature needs, and nothing for removed people.
    */
-  passkeyForSignIn(
-    id: string,
-  ): { principalId: string; publicKey: string; counter: number; transports: string[] } | null {
-    const row = this.db.ask<{
-      principalId: string;
-      publicKey: string;
-      counter: number;
-      transports: string;
-    }>(
-      `SELECT k.principal_id, k.public_key, k.counter, k.transports FROM passkeys k
-         JOIN principals p ON p.id = k.principal_id WHERE k.id = ? AND p.removed_at IS NULL`,
-      id,
-    )[0];
-    return row
-      ? {
-          principalId: row.principalId,
-          publicKey: row.publicKey,
-          counter: row.counter,
-          transports: JSON.parse(row.transports) as string[],
-        }
+  passkeyForSignIn(id: string): PasskeyToCheck | null {
+    const key = this.signIns.passkey(id);
+    return key && this.db.principals.find({ id: key.personId, removedAt: empty }).any()
+      ? key
       : null;
   }
 
   /** After a verified passkey signature: keep its counter and start a session. */
   signInWithPasskey(id: string, counter: number, device = "", ip?: string): string {
-    let session = "";
-    this.tx(() => {
-      const row = this.db.passkeys.find({ id }).first();
-      if (!row) throw new ContentFlurryError("CF-AUTH002", {});
-      this.db.passkeys.find({ id }).set({ counter, lastUsedAt: this.now() });
-      session = this.insertSession(row.principalId, device);
+    return this.tx(() => {
+      const personId = this.signIns.passkey(id)?.personId;
+      if (!personId) throw new ContentFlurryError("CF-AUTH002", {});
+      this.signIns.usedPasskey(id, counter);
+      const session = this.insertSession(personId, device);
       this.recordSecurity({
         action: "signin.passkey",
-        principalId: row.principalId,
-        target: row.principalId,
+        principalId: personId,
+        target: personId,
         summary: `Signed in with a passkey${device ? ` (${device})` : ""}`,
         ...(ip ? { ip } : {}),
       });
+      return session;
     });
-    return session;
   }
 
   /** Keep a record of a failed sign-in, without anything the attempt sent. */
@@ -520,14 +463,13 @@ export abstract class Accounts extends Notices {
 
   /** Sign out this one browser. */
   endSession(token: string, ip?: string): void {
-    const hash = hashToken(token);
-    const row = this.db.sessions.find({ id: hash }).first();
-    this.db.sessions.find({ id: hash }).remove();
-    if (row)
+    const personId = this.signIns.find(token)?.personId;
+    this.signIns.end(token);
+    if (personId)
       this.recordSecurity({
         action: "signout",
-        principalId: row.principalId,
-        target: row.principalId,
+        principalId: personId,
+        target: personId,
         summary: "Signed out",
         ...(ip ? { ip } : {}),
       });
@@ -540,7 +482,7 @@ export abstract class Accounts extends Notices {
       this.guardOwner(p, this.userRow(principalId), principalId);
     }
     this.change(() => {
-      this.db.sessions.find({ principalId }).remove();
+      this.signIns.endAll(principalId);
       this.audit(p, "person.signOut", principalId, "Signed out everywhere");
     });
   }
@@ -555,26 +497,14 @@ export abstract class Accounts extends Notices {
     return date.toISOString();
   }
 
-  private insertSession(principalId: string, device: string): string {
+  private insertSession(principalId: string, device: string, fresh = true): string {
     const stopped = this.stoppedPerson(principalId);
     if (stopped)
       throw new ContentFlurryError("CF-AUTH012", {
         name: this.principal({ id: principalId, kind: "user", name: "" }).name,
         reason: stopped === "paused" ? "their access is paused" : "their access has ended",
       });
-    const token = randomBytes(32).toString("base64url");
-    const now = this.now();
-    const expires = new Date(Date.parse(now) + sessionDays * 86_400_000).toISOString();
-    this.db.sessions.add({
-      id: hashToken(token),
-      principalId,
-      createdAt: now,
-      lastSeenAt: now,
-      expiresAt: expires,
-      device: device.slice(0, 200),
-      verifiedAt: now,
-    });
-    return token;
+    return this.signIns.start(principalId, device, { fresh });
   }
 
   private inviteRow(token: string) {

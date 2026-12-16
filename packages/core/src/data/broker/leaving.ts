@@ -74,7 +74,7 @@ export abstract class Leaving extends ImageChanges {
         pausedAt: row.pausedAt,
       },
       passkeys: all<{ name: string; createdAt: string; lastUsedAt: string | null }>(
-        "SELECT name, created_at, last_used_at FROM passkeys WHERE principal_id = ? ORDER BY created_at",
+        "SELECT name, created_at, last_used_at FROM passkeys WHERE person_id = ? ORDER BY created_at",
         id,
       ).map((k) => ({ name: k.name, createdAt: k.createdAt, lastUsedAt: k.lastUsedAt })),
       keys: all<{
@@ -101,7 +101,7 @@ export abstract class Leaving extends ImageChanges {
         lastSeenAt: string;
         expiresAt: string;
       }>(
-        "SELECT device, created_at, last_seen_at, expires_at FROM sessions WHERE principal_id = ? ORDER BY created_at",
+        "SELECT device, created_at, last_seen_at, expires_at FROM sessions WHERE person_id = ? ORDER BY created_at",
         id,
       ).map((s) => ({
         device: s.device,
