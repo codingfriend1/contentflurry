@@ -592,4 +592,15 @@ export const migrations: readonly string[] = [
   `,
   // Folders for images (D-132). A folder is only a name, so an empty one is gone.
   "ALTER TABLE media ADD COLUMN folder TEXT NOT NULL DEFAULT '';",
+  // Searches and filters someone kept for a list (D-133).
+  `
+  CREATE TABLE saved_views (
+    id TEXT PRIMARY KEY,
+    principal_id TEXT NOT NULL,
+    type TEXT NOT NULL,
+    name TEXT NOT NULL,
+    query TEXT NOT NULL,
+    shared INTEGER NOT NULL
+  );
+  `,
 ];

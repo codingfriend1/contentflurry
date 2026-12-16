@@ -23,6 +23,8 @@ const messages: Record<string, string> = {
   pickSome: "Choose some images first",
   imageBack: "Brought back",
   pickImage: "Choose the new image first",
+  viewSaved: "View saved. It's above the list",
+  viewRemoved: "View removed",
   bulk: "Done",
   bulkWaiting: "Done. Some live items have changes to publish",
   updated: "Saved",

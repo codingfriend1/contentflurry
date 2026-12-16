@@ -6,6 +6,8 @@ summary: Drafts, previews, scheduling, versions and the editor.
 ---
 Open **Content** in the admin to see your posts, pages, categories and any types you've added. Search a list, filter it by status, author, category or tag (or find items with no category or tag), tick several items (or the box at the top for everything shown) to publish, unpublish, add or remove a category or tag, or move them to the trash at once, and use **Load more** to see older items. Lists show the categories and tags each item has, so you can see what a change did; choose one to show only the items that have it.
 
+When a search or filter is one you need often, choose **Save this view** and give it a name. It stays above the list, for you or for everyone who works on the site.
+
 ## Bring back something you deleted
 
 What you move to the trash comes off the site at once and stays under **Content → Trash** for 30 days. Choose **Restore** there to bring it back as a draft, with its whole history. It isn't put on the site until you publish it. If its address was taken in the meantime, it gets a new one, such as `my-post-2`, and you're told.

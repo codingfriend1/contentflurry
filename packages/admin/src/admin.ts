@@ -1601,6 +1601,65 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     }
   };
 
+  /** A list's search and filters, as its address has them. Only known settings are kept. */
+  const listQuery = (query: string, also: string[] = []) => {
+    const view = new URLSearchParams(query);
+    for (const key of [...view.keys()])
+      if (!["q", "author", "status", "sort", ...also].includes(key) && !/^in_\w+$/.test(key))
+        view.delete(key);
+    return view;
+  };
+
+  // Searches and filters people kept for this list, and a way to keep the one that's open.
+  const views = (c: Context, type: string, query: string) => {
+    const all = broker.savedViews(me(), type);
+    const open = all.find((v) => v.query === query);
+    if (!all.length && !query) return "";
+    return html`<div class="views">
+      ${all.length ? html`<nav aria-label="Saved views">${all.map((v) => html`<a data-swap class="view" href="/admin/content/${type}?${v.query}" ${v === open ? html`aria-current="true"` : ""}>${v.name}${v.shared ? html`<span class="visually-hidden"> (shared)</span>` : ""}</a>`)}</nav>` : ""}
+      ${
+        open
+          ? open.mine
+            ? html`<form method="post" action="/admin/views/remove/${type}" class="inline">${hidden(c)}<input type="hidden" name="id" value="${open.id}" /><input type="hidden" name="query" value="${query}" />
+                <button class="quiet small" ${open.shared ? html`data-confirm="Remove this view for everyone?"` : ""}>Remove this view</button></form>`
+            : ""
+          : query
+            ? html`<details class="view-save"><summary>Save this view</summary><form method="post" action="/admin/views/${type}">${hidden(c)}<input type="hidden" name="query" value="${query}" />
+                <label>Name <input name="name" maxlength="60" required placeholder="Such as My drafts" autocomplete="off" /></label>
+                <label class="toggle"><input type="checkbox" name="shared" value="1" /> For everyone who works here</label>
+                <button class="primary">Save view</button></form></details>`
+            : ""
+      }
+    </div>`;
+  };
+  app.post("/admin/views/:type", (c) => {
+    const type = c.req.param("type");
+    const { name, query, shared } = formData(c);
+    const view = listQuery(String(query ?? ""));
+    try {
+      broker.saveView(me(), type, {
+        name: String(name ?? ""),
+        query: view.toString(),
+        shared: shared === "1",
+      });
+      view.set("done", "viewSaved");
+      return c.redirect(`/admin/content/${type}?${view}`, 303);
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+  app.post("/admin/views/remove/:type", (c) => {
+    const { id, query } = formData(c);
+    const view = listQuery(String(query ?? ""));
+    try {
+      broker.removeView(me(), String(id ?? ""));
+      view.set("done", "viewRemoved");
+      return c.redirect(`/admin/content/${c.req.param("type")}?${view}`, 303);
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+
   app.get("/admin/content/:type", (c) => {
     const type = c.req.param("type");
     if (broker.isPrivateType(type)) return collected(c, type);
@@ -1739,6 +1798,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
             ${filtered || sort !== "updated" ? html`<a class="clear" href="/admin/content/${type}">Clear</a>` : ""}
           </form>
           <div data-results>
+          ${views(c, type, link({ shown: step }).split("?")[1] ?? "")}
           <nav class="chips" aria-label="Show">
             ${statuses
               .filter(([v]) => !v || counts[v] || v === status)
@@ -1843,10 +1903,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     const target = organizer?.options.find((o) => o.id === body[`to_${field}`]);
     const ids = [body.ids ?? []].flat().map(String).slice(0, 1000);
     // Back to the same search, filter and length of list. Only known settings are passed on.
-    const view = new URLSearchParams(typeof body.view === "string" ? body.view : "");
-    for (const key of [...view.keys()])
-      if (!["q", "author", "status", "sort", "shown"].includes(key) && !/^in_\w+$/.test(key))
-        view.delete(key);
+    const view = listQuery(typeof body.view === "string" ? body.view : "", ["shown"]);
     const list = (done = "") => {
       const params = new URLSearchParams(view);
       if (done) params.set("done", done);

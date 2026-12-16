@@ -998,6 +998,14 @@ button.small { padding:.3rem .7rem; font-size:.85rem; }
   .choices-list li { flex-wrap:wrap; }
   .page-head:has(> .button) { flex-wrap:wrap; }
 }
+.views { display:flex; flex-wrap:wrap; gap:.4rem .8rem; align-items:center; margin-bottom:.75rem; }
+.views nav { display:flex; flex-wrap:wrap; gap:.4rem; }
+.view { padding:.28rem .8rem; border:1px solid var(--line-strong); border-radius:999px; color:var(--text); font-size:.88rem; font-weight:550; text-decoration:none; }
+.view:hover { background:var(--soft); }
+.view[aria-current] { border-color:var(--accent); background:var(--accent); color:var(--accent-text); }
+.views form { margin:0; }
+.view-save summary { cursor:pointer; color:var(--muted); font-size:.9rem; }
+.view-save form { display:flex; flex-wrap:wrap; gap:.6rem 1rem; align-items:center; margin:.6rem 0 .3rem; padding:.8rem; border:1px solid var(--line); border-radius:var(--radius); background:var(--card); }
 /* The image library: a wall of rows that fill the width, whatever shape the pictures are. */
 .library { --row:12rem; position:relative; }
 .library[data-size="small"] { --row:7.5rem; }
