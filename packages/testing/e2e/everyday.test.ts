@@ -261,6 +261,14 @@ describe("pictures", () => {
     await shot(page, "library-after-upload");
     await page.getByRole("button", { name: "Dismiss notes.png" }).click();
 
+    // The part that stays in view, chosen by clicking it.
+    const pad = details.locator("[data-focus-pad]");
+    const size = await pad.boundingBox();
+    await pad.click({ position: { x: (size?.width ?? 0) * 0.9, y: (size?.height ?? 0) * 0.2 } });
+    expect(await details.getByLabel("Left to right").inputValue()).toBe("90");
+    await pad.scrollIntoViewIfNeeded();
+    await shot(page, "library-focus");
+
     // Typing, then the next picture, without leaving the page.
     const first = await details.getByRole("heading").first().textContent();
     await details.getByLabel("Description").fill("Hills in the morning");
@@ -268,8 +276,8 @@ describe("pictures", () => {
     await details.getByRole("button", { name: "Save and next" }).click();
     await expect.poll(() => details.getByRole("heading").first().textContent()).not.toBe(first);
     expect(
-      s.site.broker.listMedia(s.owner, { search: "Hills in the morning" }).items[0]?.filename,
-    ).toBe(first);
+      s.site.broker.listMedia(s.owner, { search: "Hills in the morning" }).items[0],
+    ).toMatchObject({ filename: first, focus: { x: 90, y: 20 } });
 
     // Moving on while a save is still on its way waits for it, and doesn't ask.
     await page.route("**/admin/media/*", async (route) => {

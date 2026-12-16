@@ -17,6 +17,7 @@ import {
 } from "@contentflurry/core";
 import {
   compileTheme,
+  focusCss,
   isThemeSource,
   type LoadedTheme,
   originMarker,
@@ -319,7 +320,7 @@ export class SiteThemes {
   npmCss(p: Principal, name: string, version: string): string {
     this.broker.mayLookForThemes(p);
     const { files } = this.fromNpm(name, version);
-    return previewFonts(files["styles.css"] ?? "", { package: name, version });
+    return previewCss(files["styles.css"] ?? "", { package: name, version });
   }
 
   removeNpm(p: Principal, name: string): void {
@@ -452,7 +453,7 @@ export class SiteThemes {
 
   updateCss(p: Principal, plain: boolean): string {
     const { files, update } = this.updated(p, plain);
-    return previewFonts(files["styles.css"] ?? "", update.source);
+    return previewCss(files["styles.css"] ?? "", update.source);
   }
 
   /** Put the newer version live. The version in use until now is kept, so this can be undone. */
@@ -501,7 +502,7 @@ export class SiteThemes {
     this.broker.themeVersions(p);
     const e = id === "original" ? null : this.entry(id);
     const files = e ? e.files() : readThemeSources(this.folder);
-    return previewFonts(files["styles.css"] ?? "", e?.source);
+    return previewCss(files["styles.css"] ?? "", e?.source);
   }
 
   /** Connect the site's renderer, made with `live()`, so switching versions reaches it. */
@@ -631,7 +632,7 @@ export class SiteThemes {
 
   css(p: Principal, id: string): string {
     const { files, source } = this.broker.themeVersion(p, id);
-    return previewFonts(files["styles.css"] ?? "", source);
+    return previewCss(files["styles.css"] ?? "", source);
   }
 }
 
@@ -647,6 +648,9 @@ const previewFonts = (text: string, source: PluginSource | null | undefined) =>
     "/_theme/fonts/",
     `/admin/theme/fonts/${source ? encodeURIComponent(`${source.package}@${source.version}`) : "site"}/`,
   );
+
+const previewCss = (css: string, source: PluginSource | null | undefined) =>
+  previewFonts(css + focusCss, source);
 
 export const sameFiles = (a: Files, b: Files) =>
   JSON.stringify(sortKeys(a)) === JSON.stringify(sortKeys(b));

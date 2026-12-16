@@ -3,6 +3,7 @@
 // upload button is a plain form. Phones keep the links, since there's no room for two columns.
 import { setupCopy } from "./access.ts";
 import { ask } from "./confirm.ts";
+import { setupFocus } from "./focus.ts";
 import { refresh } from "./instant.ts";
 import { toast } from "./toast.ts";
 import { type LibraryImage, takeDrops, uploadAll } from "./upload.ts";
@@ -161,6 +162,7 @@ export const setupLibrary = () => {
       panel.scrollTop = 0;
       library.classList.add("with-details");
       setupCopy(panel);
+      setupFocus(panel);
       const { list, at } = mark();
       const more = panel.querySelector<HTMLButtonElement>("[data-save-next]");
       if (more) more.hidden = at === list.length - 1;

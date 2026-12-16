@@ -442,6 +442,7 @@ export function siteTools(ctx: McpContext): { instructions: string; tools: SiteT
     description: m.alt || null,
     ...(m.caption ? { caption: m.caption } : {}),
     ...(m.width ? { width: m.width, height: m.height } : {}),
+    focus: m.focus,
   });
 
   tool(
@@ -500,21 +501,26 @@ export function siteTools(ctx: McpContext): { instructions: string; tools: SiteT
 
   tool(
     "media_describe",
-    "Set an image's description (alt text), and its caption if you give one. The description is for people who can't see it: " +
+    "Set an image's description (alt text), its caption, or which part stays in view where the design crops it. Only what you give changes. The description is for people who can't see it: " +
       "say what it shows in a sentence, without starting with “image of”. Look at it first with media_view, and never guess who someone is. " +
       "If it's on a live page, this shows there at once, so it only works if the owner lets you publish that kind of content.",
     {
       id: z.string(),
-      description: z.string().min(1).max(500),
+      description: z.string().min(1).max(500).optional(),
       caption: z.string().max(1000).optional(),
+      focus: z
+        .object({ x: z.number().min(0).max(100), y: z.number().min(0).max(100) })
+        .optional()
+        .describe("Percent from the left and from the top, such as a face at x 70, y 20"),
     },
-    ({ id, description, caption }) =>
+    ({ id, description, caption, focus }) =>
       untrusted(
         JSON.stringify(
           picture(
             broker.updateMedia(agent(), id, {
-              alt: description,
+              ...(description === undefined ? {} : { alt: description }),
               ...(caption === undefined ? {} : { caption }),
+              ...(focus ? { focus } : {}),
             }),
           ),
           null,

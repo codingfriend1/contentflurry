@@ -275,12 +275,16 @@ export const errorCodes = {
     fix: "Open the page and change the HTML block by hand.",
   },
   "CF-MED006": {
-    message: "{filename} is on a live page, so a new description would show there straight away.",
-    fix: "Give the person the words you suggest. They can add them under Images, or let you publish that kind of content.",
+    message: "{filename} is on a live page, so changes to it would show there straight away.",
+    fix: "Give the person what you suggest. They can change it under Images, or let you publish that kind of content.",
   },
   "CF-MED007": {
     message: "There's no file {filename} at that address on this computer.",
     fix: "Give the full path, starting with / or ~/, or a drive letter on Windows. The person can also add it under Images.",
+  },
+  "CF-MED008": {
+    message: "The part of the image that stays in view can't be there.",
+    fix: "Give two numbers from 0 to 100: percent from the left, and percent from the top.",
   },
   "CF-RED001": {
     message: "A redirect from {from} to {to} can't be saved: {reason}.",

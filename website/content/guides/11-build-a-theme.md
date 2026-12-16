@@ -56,7 +56,7 @@ Layouts get `ctx`, which reads the site's published content:
 
 - `ctx.query("post", { orderBy: ["publishedAt", "desc"], limit: 10 })` lists items. Add `where: { categories: doc.id }` for the posts in a category.
 - `ctx.get(id)` and `ctx.bySlug("page", "about")` fetch one.
-- `ctx.media(doc.data.cover)` gives an image's address, size and alt text.
+- `ctx.media(doc.data.cover)` gives an image's address, size and alt text. Crop it with `object-fit: cover`, and the part its owner chose stays in view by itself.
 - `ctx.site` holds site settings; `ctx.path` is the current address.
 
 `formatDate` follows the time zone and date style the owner chose, so use it instead of formatting dates yourself. If the owner puts a page first, your `home` layout draws the list of posts at `/blog` (or wherever posts live) instead of `/`.

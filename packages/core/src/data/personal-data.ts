@@ -279,6 +279,8 @@ export const notPersonal: readonly string[] = [
   "media.created_at",
   "media.variants",
   "media.location_checked",
+  "media.focus_x",
+  "media.focus_y",
   "media.open",
   "media.deleted_at",
   "schedules.document_id",

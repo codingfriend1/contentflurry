@@ -57,6 +57,10 @@ Choose a picture to see its details beside the others: its description, caption,
 
 The editor's **Image** button and image fields such as the cover open the same pictures in a window, where you can search, or add a new one without leaving your post.
 
+### Choose what stays in view
+
+Designs crop pictures so a list of posts looks tidy, which can cut off a face near the edge. Open the picture and, under **What stays in view**, click the part that matters most. Below it you see the picture cropped wide, square and tall. After you save, it holds everywhere the picture is used.
+
 ### Replace or delete an image
 
 Open the picture and choose **Replace or delete**. It lists everywhere the picture is used.
