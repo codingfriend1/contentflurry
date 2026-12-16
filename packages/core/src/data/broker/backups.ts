@@ -24,7 +24,9 @@ const fitJob: Principal = {
   id: "system:types",
   kind: "system",
   name: "Content types",
-  sentences: [{ can: "manage", on: "backups" }],
+  permissions: [
+    { can: ["see", "write"], tables: ["backups"], fields: ["all"], whose: "any", if: true },
+  ],
 };
 
 /** Takes the daily automatic backup. */
@@ -32,7 +34,9 @@ const backupJob: Principal = {
   id: "system:backups",
   kind: "system",
   name: "Automatic backups",
-  sentences: [{ can: "manage", on: "backups" }],
+  permissions: [
+    { can: ["see", "write"], tables: ["backups"], fields: ["all"], whose: "any", if: true },
+  ],
 };
 
 /** Backups and restoring, fitting content to changed types, and looking for new versions. */
@@ -42,7 +46,7 @@ export abstract class Backups extends Extensions {
    * ones are cleared out, except `inUse`.
    */
   backup(p: Principal, reason: BackupReason = "manual", inUse?: string): BackupInfo {
-    this.allow(p, { can: "manage", on: "backups", to: "back up the site" });
+    this.allow(p, { can: "write", table: "backups", to: "back up the site" });
     const info = createBackup(this.db, this.backupDirs(), reason, this.clock());
     this.audit(
       p,
@@ -104,8 +108,8 @@ export abstract class Backups extends Extensions {
   /** What's saved and has no place in the site's types any more, for whoever manages the site. */
   misfits(p: Principal): Misfit[] {
     this.allow(p, {
-      can: "manage",
-      on: "settings",
+      can: "see",
+      table: "settings",
       to: "see what doesn't fit the site's content types",
       person: true,
     });
@@ -114,13 +118,13 @@ export abstract class Backups extends Extensions {
   }
 
   backups(p: Principal): BackupInfo[] {
-    this.allow(p, { can: "manage", on: "backups", to: "see the site's backups" });
+    this.allow(p, { can: "see", table: "backups", to: "see the site's backups" });
     return listBackups(this.backupDirs().backupDir);
   }
 
   /** The disk space all backups add, in bytes. */
   backupSpace(p: Principal): number {
-    this.allow(p, { can: "manage", on: "backups", to: "see the site's backups" });
+    this.allow(p, { can: "see", table: "backups", to: "see the site's backups" });
     return backupSpace(this.backupDirs());
   }
 
@@ -162,7 +166,7 @@ export abstract class Backups extends Extensions {
   private restoring: Promise<unknown> = Promise.resolve();
 
   private async restoreNow(p: Principal, name: string): Promise<BackupInfo> {
-    this.allow(p, { can: "manage", on: "backups", to: "restore a backup", confirm: true });
+    this.allow(p, { can: "write", table: "backups", to: "restore a backup", confirm: true });
     const dirs = this.backupDirs();
     const unpacked = join(dirs.backupDir, ".restoring.db");
     let safety: BackupInfo;
@@ -202,7 +206,7 @@ export abstract class Backups extends Extensions {
 
   /** Whether the site looks for new versions, and what it found last. */
   updateCheck(p: Principal): UpdateCheck {
-    this.allow(p, { can: "manage", on: "settings", to: "see updates", person: true });
+    this.allow(p, { can: "see", table: "settings", to: "see updates", person: true });
     const row = this.db.updateCheck.get();
     return {
       wanted: row?.wanted ?? null,
@@ -214,8 +218,8 @@ export abstract class Backups extends Extensions {
 
   setUpdateCheck(p: Principal, wanted: boolean): void {
     this.allow(p, {
-      can: "manage",
-      on: "settings",
+      can: "write",
+      table: "settings",
       to: "choose whether to check for new versions",
       person: true,
     });
@@ -232,8 +236,8 @@ export abstract class Backups extends Extensions {
 
   /** Whether this person may install `version`, which has to be the one npm last offered. */
   mayUpdate(p: Principal, version: string, running: string): void {
-    this.allow(p, { can: "manage", on: "settings", to: "update ContentFlurry", person: true });
-    this.allow(p, { can: "manage", on: "backups", to: "update ContentFlurry", confirm: true });
+    this.allow(p, { can: "write", table: "settings", to: "update ContentFlurry", person: true });
+    this.allow(p, { can: "write", table: "backups", to: "update ContentFlurry", confirm: true });
     const latest = this.updateCheck(p).latest;
     if (latest?.version !== version || !olderVersion(running, version))
       throw new ContentFlurryError("CF-UPD003", {
@@ -270,7 +274,7 @@ export abstract class Backups extends Extensions {
 
   /** Where a backup fetched from storage goes, for someone who may restore it. */
   backupFolder(p: Principal): { backupDir: string; mediaDir: string | undefined } {
-    this.allow(p, { can: "manage", on: "backups", to: "restore a backup", confirm: true });
+    this.allow(p, { can: "write", table: "backups", to: "restore a backup", confirm: true });
     return this.backupDirs();
   }
 

@@ -225,7 +225,16 @@ describe("themes from npm", () => {
       ...claude,
       id: "user:d",
       kind: "user",
-      sentences: [{ can: "manage", on: "themes" }],
+      permissions: [
+        {
+          can: ["see", "create", "delete"],
+          tables: ["themes"],
+          fields: ["all"],
+          whose: "any",
+          if: true,
+        },
+        { can: ["write"], tables: ["themes"], fields: ["published"], whose: "any", if: true },
+      ],
     } as never;
     await expect(s.themes.useFromNpm(designer, pkg, "1.0.0")).rejects.toThrow();
     await s.use();

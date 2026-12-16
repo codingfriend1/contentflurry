@@ -370,7 +370,9 @@ describe("images", () => {
     // This one only reads what's live, so it isn't told about a picture nobody can see yet.
     const role = site.broker.saveRole(owner, {
       name: "Reader",
-      sentences: [{ can: "read", on: "post" }],
+      permissions: [
+        { can: ["see"], tables: ["post"], fields: ["all"], whose: "any", if: { published: true } },
+      ],
     });
     const reader = key({ roles: [role] });
     expect((await call(reader, `/media/${id}`)).status).toBe(404);
@@ -453,7 +455,7 @@ describe("the description of the API", () => {
   it("holds only what the key can see and do", async () => {
     const role = site.broker.saveRole(owner, {
       name: "Titles",
-      sentences: [{ can: "see", on: "post", fields: ["title"] }],
+      permissions: [{ can: ["see"], tables: ["post"], fields: ["title"], whose: "any", if: true }],
     });
     const api = await describeFor(key({ roles: [role] }));
     const fields = Object.keys(api.components.schemas["post.fields"]?.properties ?? {});

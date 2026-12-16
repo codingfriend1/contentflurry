@@ -93,7 +93,7 @@ export function peopleRoutes(app: Hono, admin: Admin): void {
       ${
         groups.length
           ? html`<fieldset class="checks described choices"><legend>Groups</legend>
-              ${groups.map((g) => html`<label class="check"><input type="checkbox" name="group" value="${g.id}" ${now.groups.includes(g.id) ? "checked" : ""} /> <span><strong>${g.name}</strong> <span class="muted">${g.description ? `${g.description}. ` : ""}Gives: ${g.roles.map(roleName).join(", ")}</span></span></label>`)}
+              ${groups.map((g) => html`<label class="check"><input type="checkbox" name="group" value="${g.id}" ${now.groups.includes(g.id) ? "checked" : ""} /> <span><strong>${g.name}</strong> <span class="muted">${g.description ? `${g.description}. ` : ""}${g.roles.length ? `Gives: ${g.roles.map(roleName).join(", ")}` : "Gives no roles"}</span></span></label>`)}
             </fieldset>`
           : ""
       }`;
@@ -132,6 +132,10 @@ ${accessPreview(`What ${person.name} will be able to do`, { roles: person.roles,
       );
     const shown = new Set(people.map((p) => p.id));
     const form = !editing || open(editing);
+    const about = editing ? broker.rolesNaming(me(), editing) : [];
+    const closes = about.length
+      ? ` ${andList(about.map((r) => r.name))} ${about.length === 1 ? "loses its permission" : "lose their permissions"} for what this ${editing?.kind} made.`
+      : "";
     const making = c.req.query("new") !== undefined;
     return page(c, {
       title: "Groups",
@@ -144,7 +148,7 @@ ${accessPreview(`What ${person.name} will be able to do`, { roles: person.roles,
               : "",
           }
         : {
-            lede: "Give people who do the same work the same roles. Change the group, and everyone in it changes with it.",
+            lede: "Give people who do the same work the same roles. A role can also be about what one team or region made.",
             actions: html`<a class="button primary" href="/admin/groups?new">Make a group</a>`,
           }),
       body:
@@ -157,25 +161,27 @@ ${accessPreview(`What ${person.name} will be able to do`, { roles: person.roles,
                     ${[...inIt].filter((m) => !shown.has(m)).map((m) => html`<input type="hidden" name="member" value="${m}" />`)}
                     <div class="filters">
                       <label>Name <input name="name" required maxlength="60" value="${editing?.name ?? ""}" placeholder="News team" /></label>
+                      <label>Kind <input name="kind" required maxlength="30" value="${editing?.kind ?? "team"}" list="group-kinds" /></label>
+                      <datalist id="group-kinds">${[...new Set(["team", "region", ...groups.map((g) => g.kind)])].map((kind) => html`<option value="${kind}"></option>`)}</datalist>
                       <label class="grow">What it's for <input name="description" maxlength="200" value="${editing?.description ?? ""}" placeholder="Writes and checks the news" /></label>
                     </div>
                     <fieldset class="checks people-checks"><legend>Who's in it</legend>
                       ${people.length ? people.map((p) => html`<label class="check"><input type="checkbox" name="member" value="${p.id}" ${inIt.has(p.id) ? "checked" : ""} /> ${p.name}</label>`) : html`<p class="muted">Nobody to add yet. <a href="/admin/people/invite">Invite someone</a></p>`}
                     </fieldset>
                     ${roleChecks(editing?.roles ?? [])}
-                    <p class="muted">People keep their own roles too, and can be in several groups.</p>
+                    <p class="muted">People keep their own roles too, and can be in several groups. A group without roles is fine: it can stand for a team or region that roles are about.</p>
 </div>
 ${accessPreview("What everyone in it can do", { roles: editing?.roles ?? [] })}
 <div class="actions"><button class="primary">${editing ? "Save changes" : "Make group"}</button><a class="button quiet" href="/admin/groups">Cancel</a></div>
 </form>
-                  ${editing ? html`<section class="card"><h2>Delete this group</h2><p class="muted">The people in it lose the roles it gives them, and keep their own.</p>${button(c, `/admin/groups/delete?id=${encodeURIComponent(editing.id)}`, "Delete group", "danger", `Delete the group ${editing.name}? The people in it lose the roles it gives them.`)}</section>` : ""}`
+                  ${editing ? html`<section class="card"><h2>Delete this group</h2><p class="muted">The people in it lose the roles it gives them, and keep their own.${closes}</p>${button(c, `/admin/groups/delete?id=${encodeURIComponent(editing.id)}`, "Delete group", "danger", `Delete the group ${editing.name}? The people in it lose the roles it gives them.${closes}`)}</section>` : ""}`
                 : html`<section class="card"><p>Only the owner can change a group of managers.</p></section>`
             }`
           : html`${
               groups.length
                 ? html`<section class="card"><ul class="rows">${groups.map(
                     (g) => html`<li><a href="/admin/groups?edit=${encodeURIComponent(g.id)}">
-                      <span class="grow"><span><strong>${g.name}</strong> ${g.roles.map((r) => html`<span class="badge">${roleName(r)}</span> `)}</span>
+                      <span class="grow"><span><strong>${g.name}</strong> <span class="muted">${g.kind}</span> ${g.roles.map((r) => html`<span class="badge">${roleName(r)}</span> `)}</span>
                         <span class="muted">${g.members.length ? g.members.map((m) => m.name).join(", ") : "Nobody yet"}</span></span></a></li>`,
                   )}</ul></section>`
                 : html`<section class="card empty"><p><strong>No groups yet.</strong></p><p class="muted">With only a few people, giving each one a role is simpler. Groups help once several people do the same work.</p></section>`
@@ -186,6 +192,7 @@ ${accessPreview("What everyone in it can do", { roles: editing?.roles ?? [] })}
     const body = formData(c);
     broker.saveGroup(me(), {
       ...(body.id ? { id: String(body.id) } : {}),
+      ...(body.kind ? { kind: String(body.kind) } : {}),
       name: String(body.name ?? ""),
       description: String(body.description ?? ""),
       roles: listOf(body.role),
@@ -234,7 +241,7 @@ ${accessPreview("What everyone in it can do", { roles: editing?.roles ?? [] })}
           ${list("Everyone else with access", "Is each role still the right one?", rest)}
           ${list("Can't get in now", "Paused, or past their last day. Remove anyone who isn't coming back on the People page.", closed)}
           <section class="card"><h2>Claude</h2>
-            <p>${claude.paused ? "Paused." : describeRole(claude.sentences ?? [])} <a href="/admin/claude">Change what Claude can do</a></p></section>
+            <p>${claude.paused ? "Paused." : describeRole(claude.permissions ?? [])} <a href="/admin/claude">Change what Claude can do</a></p></section>
           <form method="post" action="/admin/review">${hidden(c)}<button class="primary">I've checked everyone</button>
             <p class="muted">This notes today's date in the activity log.</p></form>`,
     });

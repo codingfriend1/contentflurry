@@ -202,7 +202,7 @@ export class Comments {
 
   /** Turn comments on, or change how they work. People sign in to comment, so members have to be on. */
   saveSettings(p: Principal, input: CommentSettings): void {
-    this.host.allow(p, { can: "manage", on: "settings", to: "set up comments", person: true });
+    this.host.allow(p, { can: "write", table: "settings", to: "set up comments", person: true });
     if (!this.host.members().settings())
       throw stop(
         "turn members on first. People sign in with a code sent to their email before their comment shows",
@@ -227,7 +227,7 @@ export class Comments {
 
   /** Nobody sees comments or can write one. They're kept, so turning it on again brings them back. */
   turnOff(p: Principal): void {
-    this.host.allow(p, { can: "manage", on: "settings", to: "turn comments off", person: true });
+    this.host.allow(p, { can: "write", table: "settings", to: "turn comments off", person: true });
     this.host.change(() => {
       this.db.commentSettings.remove();
       this.host.audit(p, "comment.settings", "comments", "Turned comments off");
@@ -443,7 +443,7 @@ export class Comments {
       throw new ContentFlurryError("CF-AUTH001", {
         principal: p.name,
         action: "look after comments",
-        permission: "manage comments",
+        permission: "write comments",
       });
     const show = options.show ?? "waiting";
     const limit = Math.min(Math.max(options.limit ?? 50, 1), 500);
@@ -507,8 +507,8 @@ export class Comments {
   /** Take everything one member wrote off the site, such as after banning a spammer. */
   removeAllBy(p: Principal, memberId: string): number {
     this.host.allow(p, {
-      can: "manage",
-      on: "members",
+      can: "write",
+      table: "members",
       to: "remove a member's comments",
       person: true,
       confirm: true,
@@ -545,7 +545,7 @@ export class Comments {
     rows: readonly ImportedComment[],
     closed: readonly string[] = [],
   ): number {
-    this.host.allow(p, { can: "manage", on: "settings", to: "import comments", person: true });
+    this.host.allow(p, { can: "write", table: "settings", to: "import comments", person: true });
     // Made from where it came from, so importing again after restoring a backup can't double it.
     const idOf = (key: string) => {
       const h = createHash("sha256").update(`${source} ${key}`).digest("hex");
@@ -605,7 +605,7 @@ export class Comments {
   }
 
   countBy(p: Principal, memberId: string): number {
-    this.host.allow(p, { can: "manage", on: "members", to: "see a member's comments" });
+    this.host.allow(p, { can: "see", table: "members", to: "see a member's comments" });
     return this.db.comments.find({ memberId, status: { $ne: "removed" } }).count();
   }
 
@@ -618,8 +618,8 @@ export class Comments {
     const page = this.page(documentId);
     if (!page) throw new ContentFlurryError("CF-DOC001", { what: "document", id: documentId });
     this.host.allow(p, {
-      can: "manage",
-      on: "comments",
+      can: "write",
+      table: "comments",
       to: "choose whether a page takes comments",
       person: true,
     });

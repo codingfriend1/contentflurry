@@ -31,7 +31,7 @@ Most WordPress sites that get hacked are hacked through a plugin, because every 
 
 ## Permissions
 
-One set of rules covers people, Claude, plugins and the keys you give other tools, and every check happens in the broker. Everything is closed until a line in a role opens it, including kinds of content you add later. Lines only add, so there's no order to get wrong. [You can make your own roles](/guides/people-and-sign-in#your-own-roles), down to single fields. A key or Claude can never do more than the person it works for. Claude's role doesn't publish unless you let it, and Claude can never delete. Nobody can make someone an owner, and a restore can't bring back someone you removed.
+One set of rules covers people, Claude, plugins and the keys you give other tools, and every check happens in the broker. Everything is closed until a permission in a role opens it, including kinds of content you add later. Permissions only add, so there's no order to get wrong. [You can make your own roles](/guides/people-and-sign-in#your-own-roles), down to single fields. A key or Claude can never do more than the person it works for. Claude's role doesn't publish unless you let it, and Claude can never delete. Nobody can make someone an owner, and a restore can't bring back someone you removed.
 
 ## On the web
 

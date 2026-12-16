@@ -33,7 +33,7 @@ describe("loadConfig", () => {
     expect(cfErr.fix.length).toBeGreaterThan(0);
   });
 
-  it.each(["everything", "images", "people"])("refuses a type called %s", (name) => {
+  it.each(["all", "images", "people"])("refuses a type called %s", (name) => {
     const types = { [name]: { kind: "collection", fields: {} } } as never;
     expect(() => parseConfig({ types })).toThrow(/already the name of a part of the site/);
   });

@@ -15,7 +15,15 @@ const claude: Principal = {
   id: "agent:claude",
   kind: "agent",
   name: "Claude",
-  sentences: [{ can: "manage", on: "everything" }],
+  permissions: [
+    {
+      can: ["see", "create", "write", "delete", "share"],
+      tables: ["all"],
+      fields: ["all", "published"],
+      whose: "any",
+      if: true,
+    },
+  ],
 };
 const editor: Principal = { id: "user:ed", kind: "user", name: "Ed", roles: ["editor"] };
 const sam = "sam@example.com";
@@ -445,7 +453,7 @@ describe("managing members", () => {
       (p: Principal) => m.startHelp(p, id),
       (p: Principal) => m.exportFor(p, id),
     ]) {
-      for (const p of [claude, editor]) expect(() => act(p)).toThrow(code("CF-AUTH001"));
+      for (const p of [claude, editor]) expect(() => act(p)).toThrow(/not allowed|can't delete/);
       expect(() => act(unsure)).toThrow(code("CF-AUTH008"));
     }
     for (const p of [claude, editor]) {

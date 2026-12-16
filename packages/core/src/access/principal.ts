@@ -1,4 +1,4 @@
-import type { Sentence } from "./role.ts";
+import type { Permission } from "./role.ts";
 
 /** Whoever is asking: a person, an AI agent, a plugin or the site itself. */
 export interface Principal {
@@ -7,8 +7,8 @@ export interface Principal {
   name: string;
   /** The ids of every role they hold, directly or through a group, the fixed ones first. */
   roles?: readonly string[];
-  /** What opens things for them. Left out, the broker takes the sentences of their roles. */
-  sentences?: readonly Sentence[];
+  /** What opens things for them. Left out, the broker takes the permissions of their roles. */
+  permissions?: readonly Permission[];
   /** Stands for a signed-in member on the public site, so it also sees pages that only members can open. */
   members?: true;
   /** For an agent: the person it's working for. It can never do more than they can. */

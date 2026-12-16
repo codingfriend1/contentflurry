@@ -1,42 +1,56 @@
 import { createHash } from "node:crypto";
 import {
+  all,
+  areas,
+  type Can,
   ContentFlurryError,
   conditionOps,
   conditionsOf,
   confirmMinutes,
   keyIdPrefix,
   typeName as label,
-  listed,
+  type Permission,
+  permissionProblem,
+  published,
   type SavedRole,
-  type Sentence,
-  type Verb,
+  within,
 } from "@contentflurry/core";
 import type { Context, Hono } from "hono";
 import { html } from "hono/html";
-import { addressOf, areaWords, countOf, listOf, sentenceFrom } from "../role-words.ts";
+import { addressOf, areaBoxes, boxesIn, countOf, listOf, permissionFrom } from "../role-words.ts";
 import { formData } from "../session.ts";
 import type { Admin } from "../tools.ts";
 
-// Tells one line from another, so a page left open can't change a different one.
-const markOf = (s: Sentence) =>
-  createHash("sha256").update(JSON.stringify(s)).digest("hex").slice(0, 16);
+// Tells one permission from another, so a page left open can't change a different one.
+const markOf = (p: Permission) =>
+  createHash("sha256").update(JSON.stringify(p)).digest("hex").slice(0, 16);
 const pageOf = (role: string) => `/admin/roles?edit=${encodeURIComponent(role)}`;
-const lineOf = (role: string, which: Record<string, string> = {}) =>
-  `/admin/roles/line?${new URLSearchParams({ role, ...which })}`;
+const formOf = (role: string, which: Record<string, string> = {}) =>
+  `/admin/roles/permission?${new URLSearchParams({ role, ...which })}`;
 
-const contentVerbWords = [
-  ["see", "See drafts", "And everything that's live."],
-  ["write", "Write", "Make new ones and change existing ones. What they write waits as a draft."],
-  ["publish", "Publish", "And unpublish, and schedule."],
+const canWords: readonly (readonly [Can, string, string])[] = [
+  ["see", "See", "What's live, and the drafts too."],
+  ["create", "Create", "Start new ones. Which fields can be filled in is up to “Write”."],
+  [
+    "write",
+    "Write",
+    "Change them. It waits as a draft until someone publishes it. Includes seeing them.",
+  ],
   ["delete", "Delete", "It goes to the trash first."],
-] as const;
+  ["share", "Share", "Let someone else on the team work on one."],
+];
 
-/** Roles: a list of lines in plain words, each opening something. What no line opens is closed. */
+/** Roles: a list of permissions in plain words. What none of them opens is closed. */
 export function roleRoutes(app: Hono, admin: Admin): void {
   const { broker, me, page, hidden, button, typeName, roleTypes, savedRoles } = admin;
-  const { describeSentence, roleHelpOf, conditionInput, fieldName } = admin;
+  const { permissionWords, roleHelpOf, conditionInput, fieldName } = admin;
 
-  const contentOf = (s: Sentence) => listed(s.on).filter((on) => broker.types[on]);
+  const contentOf = (p: Permission) => p.tables.filter((table) => broker.types[table]);
+  /** A permission with the other tables it's about, which the page it's changed on doesn't show. */
+  const without = (p: Permission | undefined, out: readonly string[]): Permission[] => {
+    const tables = p?.tables.filter((table) => !out.includes(table)) ?? [];
+    return p && tables.length ? [{ ...p, tables }] : [];
+  };
   const savedRole = (id: string) => {
     const role = savedRoles().find((r) => r.id === id);
     if (!role) throw new ContentFlurryError("CF-DOC001", { what: "role", id });
@@ -115,15 +129,16 @@ export function roleRoutes(app: Hono, admin: Admin): void {
   function rolePage(c: Context, role: SavedRole) {
     const holders = broker.people(me()).filter((p) => p.roles.includes(role.id));
     const groups = broker.groups(me()).filter((g) => g.roles.includes(role.id));
-    const opens = (key: string) => {
-      const [verb, area = ""] = key.split(" ");
-      return role.sentences.some(
-        (s) => listed(s.can).includes(verb as Verb) && listed(s.on).includes(area),
+    const ticked = new Set(boxesIn(role.permissions).map(([id]) => id));
+    const permissions = role.permissions.flatMap((p, i) => {
+      const tables = contentOf(p);
+      if (!tables.length) return [];
+      const one = { ...p, tables };
+      // Of two that are the same, the second is the one that adds nothing.
+      const extra = role.permissions.some(
+        (other, j) => j !== i && within(one, other) && (j < i || !within(other, one)),
       );
-    };
-    const lines = role.sentences.flatMap((s, i) => {
-      const on = contentOf(s);
-      return on.length ? [{ i, words: describeSentence({ ...s, on }), mark: markOf(s) }] : [];
+      return [{ i, words: permissionWords(one), mark: markOf(p), extra }];
     });
     return page(c, {
       title: role.name,
@@ -132,27 +147,29 @@ export function roleRoutes(app: Hono, admin: Admin): void {
         ? `${countOf(role.people, "person has", "people have")} this role. Changes apply to them straight away.`
         : "",
       actions: html`<a class="button" href="${addressOf(`role:${role.id}`)}">Check access</a>`,
-      body: html`<section class="card"><h2>Content</h2>
+      body: html`<section class="card"><h2>Permissions</h2>
           ${
-            lines.length
-              ? html`<ul class="list role-lines">${lines.map(
-                  (l) => html`<li><div class="grow">${l.words}</div>
-                    <div class="row-actions"><a class="button" href="${lineOf(role.id, { n: String(l.i), was: l.mark })}" aria-label="Edit: ${l.words}">Edit</a>
-                    ${button(c, `/admin/roles/line/remove?${new URLSearchParams({ role: role.id, n: String(l.i), was: l.mark })}`, "Remove", "", `Remove this? People with the role lose it straight away. “${l.words}”`)}</div></li>`,
+            permissions.length
+              ? html`<ul class="list role-lines">${permissions.map(
+                  (
+                    l,
+                  ) => html`<li><div class="grow">${l.words}${l.extra ? html` <span class="muted">Another permission already opens all of this.</span>` : ""}</div>
+                    <div class="row-actions"><a class="button" href="${formOf(role.id, { n: String(l.i), was: l.mark })}" aria-label="Edit: ${l.words}">Edit</a>
+                    ${button(c, `/admin/roles/permission/remove?${new URLSearchParams({ role: role.id, n: String(l.i), was: l.mark })}`, "Remove", "", `Remove this? People with the role lose it straight away. “${l.words}”`)}</div></li>`,
                 )}</ul>`
-              : html`<p><strong>No content yet.</strong> <span class="muted">Add a line for what this role should open.</span></p>`
+              : html`<p><strong>No content yet.</strong> <span class="muted">Add a permission for what this role should open.</span></p>`
           }
-          <div class="actions"><a class="button" href="${lineOf(role.id)}">Open more content</a></div>
-          <p class="muted">Lines only add to each other. None takes away what another opens.</p>
+          <div class="actions"><a class="button" href="${formOf(role.id)}">Add a permission</a></div>
+          <p class="muted">Permissions only add to each other. None takes away what another opens.</p>
         </section>
         <form method="post" action="/admin/roles/save" class="card role-form">
           ${hidden(c)}<input type="hidden" name="id" value="${role.id}" />
           <h2>The rest</h2>
           ${nameFields(role)}
           <fieldset class="checks plain"><legend>It can also</legend>
-            ${areaWords.map(([key, words]) => html`<label class="check"><input type="checkbox" name="also" value="${key}" ${opens(key) ? "checked" : ""} /> ${words.charAt(0).toUpperCase()}${words.slice(1)}</label>`)}
+            ${areaBoxes.map(([id, words]) => html`<label class="check"><input type="checkbox" name="also" value="${id}" ${ticked.has(id) ? "checked" : ""} /> ${words.charAt(0).toUpperCase()}${words.slice(1)}</label>`)}
           </fieldset>
-          <p class="muted">People, plugins, settings and backups stay with the owner and managers.</p>
+          <p class="muted">People, plugins, settings, backups and raw HTML blocks stay with the owner and managers.</p>
           <div class="actions"><button class="primary">Save changes</button></div>
         </form>
         <section class="card"><h2>Who has it</h2>
@@ -175,21 +192,21 @@ export function roleRoutes(app: Hono, admin: Admin): void {
     const named = { name: String(body.name ?? ""), description: String(body.description ?? "") };
     if (!body.id) {
       const from = body.from ? savedRole(String(body.from)) : undefined;
-      const id = broker.saveRole(me(), { ...named, sentences: from?.sentences ?? [] });
+      const id = broker.saveRole(me(), { ...named, permissions: from?.permissions ?? [] });
       return c.redirect(`${pageOf(id)}&done=saved`);
     }
     const role = savedRole(String(body.id));
-    // The boxes are the parts of the site, so what the lines say about content stays.
-    const content = role.sentences.flatMap((s) => {
-      const on = contentOf(s);
-      return on.length ? [{ ...s, on }] : [];
-    });
-    const also = Map.groupBy(listOf(body.also), (key) => key.split(" ")[1] ?? "");
-    const rest = [...also].map(([on, keys]) => ({
-      can: keys.map((key) => key.split(" ")[0] as Verb),
-      on,
-    }));
-    broker.saveRole(me(), { ...named, id: role.id, sentences: [...content, ...rest] });
+    const now = boxesIn(role.permissions).map(([id]) => id);
+    const also = listOf(body.also);
+    // The boxes are the parts of the site, so what the role says about content stays as it was.
+    const permissions =
+      now.join() === also.join()
+        ? role.permissions
+        : [
+            ...role.permissions.flatMap((p) => without(p, Object.keys(areas))),
+            ...areaBoxes.flatMap(([id, , box]) => (also.includes(id) ? [box] : [])),
+          ];
+    broker.saveRole(me(), { ...named, id: role.id, permissions });
     return c.redirect("/admin/roles?done=updated");
   });
 
@@ -198,141 +215,190 @@ export function roleRoutes(app: Hono, admin: Admin): void {
     return c.redirect("/admin/roles?done=removed");
   });
 
-  /** The role, and the line of it that a page is about, if it's one that's there. */
-  const roleAndLine = (
+  /** The role, and the permission in it that a page is about, if it's one that's there. */
+  const roleAndPermission = (
     id: string | undefined,
     n: string | undefined,
     was: string | undefined,
-  ): { role: SavedRole; index: number; line: Sentence | undefined } => {
+  ): { role: SavedRole; index: number; permission: Permission | undefined } => {
     const role = savedRole(id ?? "");
-    if (!n) return { role, index: -1, line: undefined };
-    const line = role.sentences[Number(n)];
-    if (!line || markOf(line) !== was)
+    if (!n) return { role, index: -1, permission: undefined };
+    const permission = role.permissions[Number(n)];
+    if (!permission || markOf(permission) !== was)
       throw new ContentFlurryError("CF-AUTH004", {
         name: role.name,
         reason: "it was changed on another page; go back to the role and try again",
       });
-    return { role, index: Number(n), line };
+    return { role, index: Number(n), permission };
   };
 
-  // One line. With one kind of content it can also say which items and fields, since those are that
-  // kind's own.
-  app.get("/admin/roles/line", (c) => {
-    const { role, index, line } = roleAndLine(
-      c.req.query("role"),
-      c.req.query("n"),
-      c.req.query("was"),
-    );
-    const kinds = line ? contentOf(line) : [];
-    const one = c.req.query("type") ?? (kinds.length === 1 ? kinds[0] : undefined);
+  // One permission. With one kind of content it can also say which items and fields, since those are
+  // that kind's own.
+  app.get("/admin/roles/permission", (c) =>
+    permissionPage(
+      c,
+      roleAndPermission(c.req.query("role"), c.req.query("n"), c.req.query("was")),
+      c.req.query("type"),
+    ),
+  );
+
+  /** `sent` is what was chosen when that couldn't be saved, and `wrong` why. */
+  function permissionPage(
+    c: Context,
+    { role, index, permission }: ReturnType<typeof roleAndPermission>,
+    type?: string,
+    sent?: Permission,
+    wrong?: string,
+  ) {
+    const from = sent ?? permission;
+    const kinds = from ? contentOf(from) : [];
+    const one = type ?? (kinds.length === 1 ? kinds[0] : undefined);
     const def = one ? broker.types[one] : undefined;
     if (one && (!def || !broker.roleTypes().includes(one))) return c.notFound();
-    const can = new Set<string>(line ? listed(line.can) : ["see", "write"]);
-    const now = new Map(conditionsOf(line?.where, def).map((w) => [w.field, w]));
+    const start: Permission = {
+      can: ["see", "create", "write"],
+      tables: one ? [one] : [],
+      fields: [all],
+      whose: "any",
+      if: true,
+    };
+    const now = from ? { ...from, tables: kinds } : start;
+    const when = new Map(conditionsOf(now.if, def).map((w) => [w.field, w]));
+    const isLive = now.if === true ? undefined : now.if.published;
+    const some = now.fields !== undefined && !now.fields.includes(all);
     const fields = Object.entries(def?.fields ?? {});
+    const groups = [...Map.groupBy(broker.groups(me()), (g) => g.kind)];
+    const inGroups = typeof now.whose === "object" ? now.whose : undefined;
+    const named = (kind: string) => {
+      const names = inGroups?.[kind] ?? [];
+      return typeof names === "object" && "$in" in names ? names.$in : [names].flat();
+    };
     const name = one ? typeName(one) : "";
     const back = pageOf(role.id);
     return page(c, {
+      status: wrong ? 422 : 200,
       title: `What ${role.name} opens`,
-      heading: html`${line ? "Change" : "Add"} what ${role.name} opens`,
+      heading: permission ? "Change a permission" : "Add a permission",
       back: [role.name, back],
-      body: html`<form method="post" action="/admin/roles/line" class="some-form with-preview" data-rule-form="/admin/roles/line/preview">
+      body: html`${wrong ? html`<section class="card error" role="alert"><h2>This permission isn't saved yet</h2><p>${wrong}</p></section>` : ""}<form method="post" action="/admin/roles/permission" class="some-form with-preview" data-rule-form="/admin/roles/permission/preview">
             ${hidden(c)}
             <input type="hidden" name="role" value="${role.id}" />
-            ${line ? html`<input type="hidden" name="n" value="${index}" /><input type="hidden" name="was" value="${markOf(line)}" />` : ""}
+            ${permission ? html`<input type="hidden" name="n" value="${index}" /><input type="hidden" name="was" value="${markOf(permission)}" />` : ""}
             <div class="some-parts">
             <section class="card"><h2>Which content</h2>
               ${
                 one
-                  ? html`<input type="hidden" name="on" value="${one}" /><p><strong>${name}</strong> ${line ? "" : html`<a class="button small" href="${lineOf(role.id)}">Choose several kinds</a>`}</p>`
-                  : html`<fieldset class="checks plain kinds"><legend class="sr-only">Kinds of content</legend>${roleTypes().map(([t, words]) => html`<label class="inline"><input type="checkbox" name="on" value="${t}" ${kinds.includes(t) ? "checked" : ""} /> ${words}</label>`)}</fieldset>`
+                  ? html`<input type="hidden" name="type" value="${one}" /><input type="hidden" name="table" value="${one}" /><p><strong>${name}</strong> ${permission ? "" : html`<a class="button small" href="${formOf(role.id)}">Choose several kinds</a>`}</p>`
+                  : html`<fieldset class="checks plain kinds"><legend class="sr-only">Kinds of content</legend>${roleTypes().map(([t, words]) => html`<label class="inline"><input type="checkbox" name="table" value="${t}" ${kinds.includes(t) ? "checked" : ""} /> ${words}</label>`)}</fieldset>
+                    <p class="muted">For only some items or fields, such as the tags but not the body, start with one kind:</p>
+                    <p class="kind-links">${roleTypes().map(([t, words]) => html`<a class="button small" href="${formOf(role.id, { type: t })}">${words}</a> `)}</p>`
               }
-              <label class="field">Whose <select name="whose">
-                <option value="">Anyone's</option>
-                <option value="shared" ${line?.whose === "shared" ? "selected" : ""}>Their own, and what's shared with them</option>
-                <option value="own" ${line?.whose === "own" ? "selected" : ""}>Only their own</option>
+            </section>
+            <section class="card"><h2>What they can do</h2>
+              <fieldset class="checks plain choices"><legend class="sr-only">What they can do</legend>
+                ${canWords.map(([word, words, help]) => html`<label class="check"><input type="checkbox" name="can" value="${word}" ${(now.can as readonly Can[]).includes(word) ? "checked" : ""} /> <span><strong>${words}</strong><span class="muted">${help}</span></span></label>`)}
+              </fieldset>
+            </section>
+            <section class="card field-grid"><h2>Which fields</h2>
+              <fieldset class="checks plain every"><legend class="sr-only">Which fields</legend>
+                <label class="check"><input type="radio" name="every" value="all" ${some ? "" : "checked"} /> Every field, also ones added later</label>
+                <label class="check"><input type="radio" name="every" value="some" ${some ? "checked" : ""} /> Only the ones I tick</label>
+              </fieldset>
+              ${
+                one
+                  ? html`<fieldset class="checks plain levels"><legend class="sr-only">Fields</legend>${fields.map(([n]) => html`<label class="inline"><input type="checkbox" name="field" value="${n}" ${now.fields?.includes(n) ? "checked" : ""} /> ${fieldName(one, n)}</label>`)}
+                      <p class="muted">The title always shows, to tell items apart. To let them see more than they can change, add a second permission that only sees.</p></fieldset>`
+                  : html`<p class="muted levels">To tick fields, start with one kind of content.</p>`
+              }
+              <div class="choices published"><label class="check"><input type="checkbox" name="published" value="yes" ${now.fields?.includes(published) ? "checked" : ""} /> <span><strong>Published</strong><span class="muted">Put it live, take it down, or schedule it. “Every field” never includes this one, so it's always your choice.</span></span></label></div>
+            </section>
+            <section class="card"><h2>Whose, and when</h2>
+              <div class="whose">
+                <label class="field">Whose <select name="whose">
+                  <option value="any">Anyone's</option>
+                  <option value="shared" ${now.whose === "shared" ? "selected" : ""}>Their own, and what's shared with them</option>
+                  <option value="own" ${now.whose === "own" ? "selected" : ""}>Only their own</option>
+                  ${groups.length ? html`<option value="groups" ${inGroups ? "selected" : ""}>What people in a group made</option>` : ""}
+                </select></label>
+                <div class="whose-groups">${groups.map(([kind, list]) => html`<label class="field">${kind.charAt(0).toUpperCase()}${kind.slice(1)} <select name="in_${kind}" data-picker multiple>${list.map((g) => html`<option value="${g.name}" ${named(kind).includes(g.name) ? "selected" : ""}>${g.name}</option>`)}</select></label>`)}
+                  <p class="muted">${groups.length > 1 ? "With more than one kind, whoever made it has to be in each. " : ""}Their own items aren't added by themselves. <a href="/admin/groups">Groups</a></p></div>
+                ${groups.length ? "" : html`<p class="muted">To open what one team or region made, <a href="/admin/groups?new">make a group</a> first.</p>`}
+              </div>
+              <label class="field">Live or not <select name="live">
+                <option value="">Both</option>
+                <option value="no" ${isLive === false ? "selected" : ""}>Only what isn't live</option>
+                <option value="yes" ${isLive === true ? "selected" : ""}>Only what's live</option>
               </select></label>
               ${
                 one
                   ? html`<div class="conditions" data-conditions>
                       <h3>Only when</h3>
                       <p class="muted">Leave this empty to open all of them. With more than one, all must be true, before and after a change.</p>
-                      ${fields.filter(([, f]) => conditionOps[f.kind]).map(([n, f]) => conditionInput(one, n, f, now.get(n)))}
+                      ${fields.filter(([, f]) => conditionOps[f.kind]).map(([n, f]) => conditionInput(one, n, f, when.get(n)))}
                     </div>`
                   : ""
               }
             </section>
-            <section class="card"><h2>What they can do</h2>
-              <fieldset class="checks plain choices"><legend class="sr-only">What they can do</legend>
-                ${contentVerbWords.map(([v, words, help]) => html`<label class="check"><input type="checkbox" name="can" value="${v}" ${can.has(v) ? "checked" : ""} /> <span><strong>${words}</strong><span class="muted">${help}</span></span></label>`)}
-              </fieldset>
-            </section>
-            ${
-              one
-                ? html`<section class="card field-grid"><h2>Which fields</h2>
-                    <fieldset class="checks plain every"><legend class="sr-only">Which fields</legend>
-                      <label class="check"><input type="radio" name="every" value="all" ${line?.fields ? "" : "checked"} /> Every field, also ones added later</label>
-                      <label class="check"><input type="radio" name="every" value="some" ${line?.fields ? "checked" : ""} /> Only these</label>
-                    </fieldset>
-                    <fieldset class="checks plain levels"><legend class="sr-only">Fields</legend>${fields.map(([n]) => html`<label class="inline"><input type="checkbox" name="field" value="${n}" ${line?.fields?.includes(n) ? "checked" : ""} /> ${fieldName(one, n)}</label>`)}
-                      <p class="muted">The title always shows, to tell items apart. To let them see more than they can change, add a second line that only sees.</p></fieldset>
-                  </section>`
-                : html`<section class="card"><h2>Only some items or fields?</h2>
-                    <p class="muted">Such as the tags but not the body, or only recipes for dinner. Pick one kind of content to choose them.</p>
-                    <p class="kind-links">${roleTypes().map(([t, words]) => html`<a class="button small" href="${lineOf(role.id, { type: t })}">${words}</a> `)}</p></section>`
-            }
             </div>
-            <aside class="card can-preview"><h2>In plain words</h2><div data-access-preview aria-live="polite"><p>${line || one ? describeSentence(line ? { ...line, on: kinds } : { can: ["see", "write"], on: one ?? "" }) : "Choose what it opens."}</p></div>
+            <aside class="card can-preview"><h2>In plain words</h2><div data-access-preview aria-live="polite"><p>${from || one ? permissionWords(now) : "Choose what it opens."}</p></div>
               <p class="muted">The published site is the same for everyone. This is about the admin.</p></aside>
             <div class="actions"><button class="primary">Save</button><a class="button quiet" href="${back}">Cancel</a></div>
           </form>`,
     });
-  });
+  }
+
+  const read = (body: ReturnType<typeof formData>) =>
+    permissionFrom(broker.types, broker.groups(me()), body);
 
   // What the choices on the page would open, in words, before they're saved.
-  app.post("/admin/roles/line/preview", (c) => {
-    const line = sentenceFrom(broker.types, formData(c));
-    // Asking for the roles checks that they may be looked at.
-    savedRoles();
-    const ready = contentOf(line).length && listed(line.can).length;
+  app.post("/admin/roles/permission/preview", (c) => {
+    const now = read(formData(c));
+    const ready = contentOf(now).length && now.can.length;
     return c.html(
-      html`<div data-access-preview><p>${ready ? describeSentence(line) : "Choose what it opens."}</p></div>`,
+      html`<div data-access-preview><p>${ready ? permissionWords(now) : "Choose what it opens."}</p></div>`,
       200,
       { "Cache-Control": "no-store" },
     );
   });
 
-  app.post("/admin/roles/line", (c) => {
+  /** Put `next` in the place of a permission, or at the end. What it said about other parts of the site stays. */
+  const replace = (
+    { role, index, permission }: ReturnType<typeof roleAndPermission>,
+    next: readonly Permission[],
+  ) => {
+    const changed = [...next, ...without(permission, Object.keys(broker.types))];
+    broker.saveRole(me(), {
+      ...role,
+      permissions: permission
+        ? role.permissions.flatMap((p, i) => (i === index ? changed : [p]))
+        : [...role.permissions, ...changed],
+    });
+  };
+
+  app.post("/admin/roles/permission", (c) => {
     const body = formData(c);
     const text = (key: string) =>
       typeof body[key] === "string" ? (body[key] as string) : undefined;
-    const { role, index, line } = roleAndLine(text("role"), text("n"), text("was"));
-    const next = sentenceFrom(broker.types, body);
-    // What the line said about other parts of the site is on the role's page, and stays.
-    const rest = line ? listed(line.on).filter((on) => !broker.types[on]) : [];
-    const sentences = line
-      ? role.sentences.flatMap((s, i) =>
-          i === index ? [next, ...(rest.length ? [{ can: s.can, on: rest }] : [])] : [s],
-        )
-      : [...role.sentences, next];
-    broker.saveRole(me(), { ...role, sentences });
-    return c.redirect(`${pageOf(role.id)}&done=updated`);
+    const found = roleAndPermission(text("role"), text("n"), text("was"));
+    const next = read(body);
+    const wrong = permissionProblem(next, { types: broker.types, groups: broker.groups(me()) });
+    if (wrong) {
+      return permissionPage(
+        c,
+        found,
+        text("type"),
+        next,
+        `${wrong[0]?.toUpperCase()}${wrong.slice(1)}.`,
+      );
+    }
+    replace(found, [next]);
+    return c.redirect(`${pageOf(found.role.id)}&done=updated`);
   });
 
-  app.post("/admin/roles/line/remove", (c) => {
-    const { role, index, line } = roleAndLine(
-      c.req.query("role"),
-      c.req.query("n"),
-      c.req.query("was"),
-    );
-    const rest = line ? listed(line.on).filter((on) => !broker.types[on]) : [];
-    broker.saveRole(me(), {
-      ...role,
-      sentences: role.sentences.flatMap((s, i) =>
-        i === index ? (rest.length ? [{ can: s.can, on: rest }] : []) : [s],
-      ),
-    });
-    return c.redirect(`${pageOf(role.id)}&done=updated`);
+  app.post("/admin/roles/permission/remove", (c) => {
+    const found = roleAndPermission(c.req.query("role"), c.req.query("n"), c.req.query("was"));
+    replace(found, []);
+    return c.redirect(`${pageOf(found.role.id)}&done=updated`);
   });
 
   // Who works with one kind of content, such as a new one that no role opens yet.
@@ -342,7 +408,7 @@ export function roleRoutes(app: Hono, admin: Admin): void {
     const name = typeName(type);
     const lower = name.toLowerCase();
     const about = (r: SavedRole) =>
-      r.sentences.filter((s) => listed(s.on).includes(type)).map((s) => ({ ...s, on: type }));
+      r.permissions.filter((p) => p.tables.includes(type)).map((p) => ({ ...p, tables: [type] }));
     return page(c, {
       title: `Who works with ${lower}?`,
       back: ["Roles", "/admin/roles"],
@@ -361,8 +427,8 @@ export function roleRoutes(app: Hono, admin: Admin): void {
         <section class="card"><h2>Role by role</h2>
           <ul class="list role-lines">${savedRoles().map(
             (r) =>
-              html`<li><div class="grow"><strong>${r.name}</strong> <span class="muted">${about(r).map(describeSentence).join(" ") || "Closed."}</span></div>
-                <a class="button" href="${about(r).length ? pageOf(r.id) : lineOf(r.id, { type })}" aria-label="${about(r).length ? "Change" : "Open"} ${lower} for ${r.name}">${about(r).length ? "Change" : "Open"}</a></li>`,
+              html`<li><div class="grow"><strong>${r.name}</strong> <span class="muted">${about(r).map(permissionWords).join(" ") || "Closed."}</span></div>
+                <a class="button" href="${about(r).length ? pageOf(r.id) : formOf(r.id, { type })}" aria-label="${about(r).length ? "Change" : "Open"} ${lower} for ${r.name}">${about(r).length ? "Change" : "Open"}</a></li>`,
           )}</ul>
           <p class="muted">The owner and managers always can. Anything published can still be seen by everyone who can see your site.</p></section>`,
     });
@@ -385,7 +451,7 @@ export function roleRoutes(app: Hono, admin: Admin): void {
     const site: Record<string, string> = {
       "publish design": "Changing the live design",
       "publish site": "Changing the live site settings",
-      "manage themes": "Switching the theme",
+      "publish themes": "Switching or removing a theme",
     };
     // What there's only one of, such as the menus, is under the whole site.
     const single = (action: string) =>

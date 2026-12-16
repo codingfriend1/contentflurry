@@ -1,13 +1,6 @@
 import { builtInTypes, f, type } from "@contentflurry/schema";
 import { beforeEach, describe, expect, it } from "vitest";
-import {
-  Broker,
-  type Doc,
-  openDatabase,
-  type Principal,
-  type Sentence,
-  type Verb,
-} from "../src/index.ts";
+import { Broker, type Doc, openDatabase, type Permission, type Principal } from "../src/index.ts";
 
 const types = {
   ...builtInTypes,
@@ -37,24 +30,31 @@ beforeEach(() => {
   n = 0;
 });
 
-/** Lines about books: fields to see, fields to write, and what else can be done with the same items. */
-const rule = (
-  r: {
-    see?: "all" | string[];
-    write?: "all" | string[];
-    also?: Verb[];
-  } & Pick<Sentence, "whose" | "where"> & { on?: string },
-): Sentence[] => {
-  const { see, write, also, ...rest } = { on: "book", ...r };
-  const some = (fields: "all" | string[]) => (fields === "all" ? {} : { fields });
+/** Permissions about books: fields to see, fields to write, and what else can be done with them. */
+const rule = ({
+  see,
+  write,
+  also = [],
+  table = "book",
+  ...rest
+}: {
+  see?: "all" | string[];
+  write?: "all" | string[];
+  also?: ("publish" | "delete")[];
+  table?: string;
+} & Partial<Pick<Permission, "whose" | "if">>): Permission[] => {
+  const about = { tables: [table], whose: "any", if: true, ...rest } as const;
   return [
-    ...(see ? [{ can: "see" as const, ...rest, ...some(see) }] : []),
-    ...(write ? [{ can: "write" as const, ...rest, ...some(write) }] : []),
-    ...(also ? [{ can: also, ...rest }] : []),
+    ...(see ? [{ can: ["see"] as const, fields: [see].flat(), ...about }] : []),
+    ...(write ? [{ can: ["create", "write"] as const, fields: [write].flat(), ...about }] : []),
+    ...(also.includes("publish")
+      ? [{ can: ["write"] as const, fields: ["published"], ...about }]
+      : []),
+    ...(also.includes("delete") ? [{ can: ["delete"] as const, ...about }] : []),
   ];
 };
-const holder = (...lines: Sentence[][]): Principal => {
-  const role = broker.saveRole(owner, { name: `Role ${++n}`, sentences: lines.flat() });
+const holder = (...lines: Permission[][]): Principal => {
+  const role = broker.saveRole(owner, { name: `Role ${++n}`, permissions: lines.flat() });
   const token = broker.createInvite(owner, { name: `P${n}`, roles: [role] });
   return broker.principal(broker.acceptInvite(token, { name: `P${n}` }).principal);
 };
@@ -122,7 +122,7 @@ describe("fields a role opens", () => {
       excerpt: "Hidden keeper",
     });
     broker.publish(owner, post.id);
-    const p = holder(rule({ on: "post", write: ["tags"] }));
+    const p = holder(rule({ table: "post", write: ["tags"] }));
     expect(broker.search(owner, "keeper")).toHaveLength(1);
     expect(broker.search(p, "keeper")).toEqual([]);
     expect(broker.search(p, "lighthouse")[0]).toMatchObject({
@@ -153,7 +153,7 @@ describe("fields a role opens", () => {
 
 describe("only when", () => {
   const ideas = rule({
-    where: { stage: "idea" },
+    if: { stage: "idea" },
     write: ["title", "stage", "price"],
     also: ["delete"],
   });
@@ -178,11 +178,11 @@ describe("only when", () => {
     expect(edit(p, doc, { price: 7 }).data.price).toBe(7);
   });
 
-  it("doesn't lend one sentence's fields to another sentence's items", () => {
+  it("doesn't lend one permission's fields to another's items", () => {
     const p = holder(
       ideas,
       rule({
-        where: { stage: "ready" },
+        if: { stage: "ready" },
         see: ["notes"],
         write: ["signed"],
       }),
@@ -194,8 +194,8 @@ describe("only when", () => {
     expect(broker.get(p, book().id, { draft: true }).data).not.toHaveProperty("notes");
   });
 
-  it("reads two rules as or, so an item can move between them but not out of both", () => {
-    const when = (stage: string, write: string[]) => rule({ where: { stage }, write });
+  it("reads two permissions as or, so an item can move between them but not out of both", () => {
+    const when = (stage: string, write: string[]) => rule({ if: { stage }, write });
     const p = holder(when("idea", ["stage", "price"]), when("ready", ["stage"]));
     const moved = edit(p, book(), { stage: "ready" });
     expect(moved.data.stage).toBe("ready");
@@ -251,21 +251,23 @@ describe("publishing with some fields", () => {
 
 describe("a role's rules", () => {
   it("are checked when saved", () => {
-    const save = (...lines: Sentence[]) =>
-      broker.saveRole(owner, { name: "Good", sentences: lines });
+    const save = (...lines: Permission[]) =>
+      broker.saveRole(owner, { name: "Good", permissions: lines });
     const refused = expect.objectContaining({ code: "CF-AUTH004" });
-    expect(() => save({ can: "see", on: "site" })).toThrow(refused);
+    expect(() =>
+      save({ can: ["see"], tables: ["site"], fields: ["all"], whose: "any", if: true }),
+    ).toThrow(refused);
     expect(() => save(...rule({ see: ["nope"] }))).toThrow(refused);
-    expect(() => save(...rule({ where: { stage: "gone" }, see: "all" }))).toThrow(refused);
+    expect(() => save(...rule({ if: { stage: "gone" }, see: "all" }))).toThrow(refused);
     save(...rule({ see: "all" }));
-    expect(broker.roles(owner).find((r) => r.name === "Good")?.sentences).toEqual([
-      { can: "see", on: "book" },
+    expect(broker.roles(owner).find((r) => r.name === "Good")?.permissions).toEqual([
+      { can: ["see"], tables: ["book"], fields: ["all"], whose: "any", if: true },
     ]);
   });
 
   it("can't be changed by someone who can't manage roles", () => {
     const p = holder(rule({ see: "all", write: "all" }));
-    expect(() => broker.saveRole(p, { name: "Mine", sentences: rule({ see: "all" }) })).toThrow(
+    expect(() => broker.saveRole(p, { name: "Mine", permissions: rule({ see: "all" }) })).toThrow(
       denied,
     );
   });
@@ -286,12 +288,12 @@ describe("a role's rules", () => {
 
 describe("checking access with rules", () => {
   it("gives the same answer as really trying it, for each action and field", () => {
-    const where = { stage: "idea" };
+    const when = { stage: "idea" };
     const makers = [
       [rule({ see: ["price"] })],
-      [rule({ where, write: ["price", "title"], also: ["publish"] })],
+      [rule({ if: when, write: ["price", "title"], also: ["publish"] })],
       [rule({ whose: "own", see: "all", write: ["notes"], also: ["delete"] })],
-      [rule({ where, write: "all", also: ["publish", "delete"] }), rule({ see: ["tags"] })],
+      [rule({ if: when, write: "all", also: ["publish", "delete"] }), rule({ see: ["tags"] })],
     ];
     const good: Record<string, unknown> = {
       title: "New",
@@ -348,16 +350,16 @@ describe("checking access with rules", () => {
         }
   });
 
-  it("checks a role, and says which sentence applies", () => {
-    const where = { stage: "idea" };
+  it("checks a role, and says which permission applies", () => {
+    const when = { stage: "idea" };
     const id = broker.saveRole(owner, {
       name: "Ideas",
-      sentences: rule({ where, write: ["price"] }),
+      permissions: rule({ if: when, write: ["price"] }),
     });
     const check = (stage: string) => broker.checkAccess(owner, { role: id }, book({ stage }).id);
     const write = (stage: string) => check(stage).can.find((c) => c.verb === "write");
-    expect(write("idea")).toMatchObject({ allowed: true, sentences: [{ applies: true }] });
-    expect(write("ready")).toMatchObject({ allowed: false, sentences: [{ applies: false }] });
+    expect(write("idea")).toMatchObject({ allowed: true, permissions: [{ applies: true }] });
+    expect(write("ready")).toMatchObject({ allowed: false, permissions: [{ applies: false }] });
     expect(check("idea").fields).toContainEqual({ name: "price", access: "edit" });
     expect(check("idea").fields).toContainEqual({ name: "notes", access: "hidden" });
     expect(check("idea").fields).toContainEqual({ name: "title", access: "read" });

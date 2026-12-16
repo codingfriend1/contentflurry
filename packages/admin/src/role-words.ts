@@ -1,17 +1,19 @@
 import {
   type AccessSummary,
+  all,
   areas,
+  type Can,
   type Condition,
   conditionOps,
   conditionsOf,
-  contentVerbs,
+  ifOf,
   typeName as label,
-  listed,
+  type Permission,
   typeNames as plural,
+  published,
   type RuleCondition,
-  type Sentence,
-  type Verb,
-  whereOf,
+  type Whose,
+  within,
 } from "@contentflurry/core";
 import type { FieldDef, TypeDef } from "@contentflurry/schema";
 import { html } from "hono/html";
@@ -20,22 +22,58 @@ import type { Html } from "./html.ts";
 import type { formData } from "./session.ts";
 import type { Areas, Frame, Session, SiteWords } from "./tools.ts";
 
-/** What a role can open besides content, in words that follow "can". */
-export const areaWords = [
-  ["see images", "see images that aren't live"],
-  ["write images", "add and edit images"],
-  ["publish images", "let anyone open an image before a live page shows it"],
-  ["delete images", "delete images"],
-  ["manage comments", "look after comments"],
-  ["manage members", "look after members of the public site"],
-  ["manage redirects", "manage redirects"],
-  ["manage themes", "choose and change the theme"],
-  ["write html", "use raw HTML blocks"],
-  ["suggest themes", "suggest design changes"],
-  ["suggest plugins", "suggest plugins"],
-  ["open admin", "open this admin already signed in, for Claude"],
-] as const;
-const isArea = (on: string) => Object.hasOwn(areas, on);
+const whole = { fields: [all], whose: "any", if: true } as const;
+const going = { fields: [published], whose: "any", if: true } as const;
+/** What a role can open besides content, in words that follow "can". Each is one permission. */
+export const areaBoxes: readonly (readonly [id: string, words: string, Permission])[] = [
+  ["see-images", "see images that aren't live", { can: ["see"], tables: ["images"], ...whole }],
+  [
+    "write-images",
+    "add and edit images",
+    { can: ["see", "create", "write"], tables: ["images"], ...whole },
+  ],
+  [
+    "publish-images",
+    "let anyone open an image before a live page shows it",
+    { can: ["write"], tables: ["images"], ...going },
+  ],
+  [
+    "delete-own-images",
+    "delete images they added",
+    { can: ["delete"], tables: ["images"], whose: "own", if: true },
+  ],
+  [
+    "delete-images",
+    "delete any image",
+    { can: ["delete"], tables: ["images"], whose: "any", if: true },
+  ],
+  ["comments", "look after comments", { can: ["write"], tables: ["comments"], ...whole }],
+  [
+    "members",
+    "look after members of the public site",
+    { can: ["see", "create", "write", "delete"], tables: ["members"], ...whole },
+  ],
+  [
+    "redirects",
+    "see and add redirects",
+    { can: ["see", "create"], tables: ["redirects"], ...whole },
+  ],
+  [
+    "themes",
+    "choose and change the theme",
+    { can: ["see", "create", "write", "delete"], tables: ["themes"], ...going },
+  ],
+  [
+    "suggest-themes",
+    "suggest design changes",
+    { can: ["see", "create"], tables: ["themes"], ...whole },
+  ],
+  ["suggest-plugins", "suggest plugins", { can: ["see", "create"], tables: ["plugins"], ...whole }],
+];
+/** The boxes that one permission, or all of a role, ticks. */
+export const boxesIn = (permissions: readonly Permission[]) =>
+  areaBoxes.filter(([, , box]) => permissions.some((p) => within(box, p)));
+const isArea = (table: string) => Object.hasOwn(areas, table);
 
 const opWords: Record<RuleCondition["op"], string> = {
   filled: "is filled in",
@@ -64,6 +102,8 @@ const opWord = (op: RuleCondition["op"], f: FieldDef | undefined) =>
   (f?.kind === "datetime" && dayWords[op]) || opWords[op];
 export const andList = (words: string[]) =>
   words.length < 2 ? (words[0] ?? "") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
+const orList = (words: readonly string[]) =>
+  words.length < 2 ? (words[0] ?? "") : `${words.slice(0, -1).join(", ")} or ${words.at(-1)}`;
 export const countOf = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 export const addressOf = (who: string) => `/admin/access?who=${encodeURIComponent(who)}`;
 
@@ -107,27 +147,49 @@ export function readCondition(
   return [{ field: name, op, value } as Condition];
 }
 
-/** One line of a role as the form has it. The broker checks it. */
-export function sentenceFrom(
+/** One permission as the form has it. The broker checks it. */
+export function permissionFrom(
   types: Readonly<Record<string, TypeDef>>,
+  groups: readonly { kind: string }[],
   body: ReturnType<typeof formData>,
-): Sentence {
-  const on = listOf(body.on);
-  const def = on.length === 1 ? types[on[0] ?? ""] : undefined;
-  const where = whereOf(
-    Object.entries(def?.fields ?? {}).flatMap(([n, f]) =>
-      conditionOps[f.kind] ? (readCondition(n, f, body) as Condition[]) : [],
-    ),
+): Permission {
+  const tables = listOf(body.table);
+  const def = tables.length === 1 ? types[tables[0] ?? ""] : undefined;
+  const conditions = Object.entries(def?.fields ?? {}).flatMap(([n, f]) =>
+    conditionOps[f.kind] ? (readCondition(n, f, body) as Condition[]) : [],
   );
+  if (body.live) conditions.push({ field: published, op: "is", value: body.live === "yes" });
+  const can = listOf(body.can) as Can[];
+  const writes = can.includes("write");
+  const fields = [
+    ...(body.every === "some" ? (def ? listOf(body.field) : []) : [all]),
+    ...(writes && body.published ? [published] : []),
+  ];
+  const named = [...new Set(groups.map((g) => g.kind))].flatMap((kind) => {
+    const names = listOf(body[`in_${kind}`]).filter(Boolean);
+    return names.length ? [[kind, names.length > 1 ? { $in: names } : (names[0] ?? "")]] : [];
+  });
+  const whose = body.whose === "groups" ? Object.fromEntries(named) : String(body.whose ?? "");
   return {
-    can: listOf(body.can) as Verb[],
-    on,
-    ...(body.whose ? { whose: String(body.whose) as "own" | "shared" } : {}),
-    ...(Object.keys(where).length ? { where } : {}),
-    ...(def && body.every === "some" ? { fields: listOf(body.field) } : {}),
-  };
+    can,
+    tables,
+    ...(writes || can.includes("see") ? { fields } : {}),
+    whose: whose as Whose,
+    if: ifOf(conditions),
+  } as Permission;
 }
 export const listOf = (v: unknown) => [v ?? []].flat().map(String);
+
+/** Whose records, in words that follow them: "posts they made". */
+function whoseWords(whose: Whose): string {
+  if (whose === "own") return " they made";
+  if (whose === "shared") return " they made or that are shared with them";
+  if (typeof whose === "string") return "";
+  const groups = Object.values(whose).map((names) =>
+    orList(typeof names === "string" ? [names] : names.$in),
+  );
+  return groups.length ? ` made by someone in ${andList(groups)}` : " made by someone in …";
+}
 
 /** Roles in plain words, and the controls that make a line of one. */
 export function roleWords(admin: Session & Areas & Frame & SiteWords) {
@@ -147,6 +209,7 @@ export function roleWords(admin: Session & Areas & Frame & SiteWords) {
   const fieldName = (type: string, name: string) =>
     broker.types[type]?.fields[name]?.label ?? label(name);
   const describeCondition = (type: string, w: Condition): string => {
+    if (w.field === published && "value" in w) return w.value ? "it's live" : "it isn't live";
     const field = broker.types[type]?.fields[w.field];
     const start = `${fieldName(type, w.field)} ${opWord(w.op, field)}`;
     if (!("value" in w)) return start;
@@ -170,60 +233,63 @@ export function roleWords(admin: Session & Areas & Frame & SiteWords) {
               ? (field.choices[String(v)] ?? String(v))
               : String(v),
     );
-    return `${start} ${w.op === "between" ? words.join(" and ") : words.length > 1 ? `${words.slice(0, -1).join(", ")} or ${words.at(-1)}` : words[0]}`;
+    return `${start} ${w.op === "between" ? words.join(" and ") : orList(words)}`;
   };
-  /** One line of a role in words: "Write and publish posts and pages they made." */
-  const describeSentence = (s: Sentence): string => {
-    const can = new Set(listed(s.can));
-    const kinds = listed(s.on).filter((on) => !isArea(on));
+  /** One permission in words: "Write and publish posts and pages they made." */
+  const permissionWords = (p: Permission): string => {
+    const can = new Set<string>(p.can);
+    const kinds = p.tables.filter((table) => !isArea(table));
     const said: string[] = [];
     if (kinds.length) {
-      // Doing something to an item includes seeing it, so only the most is said.
-      const strong = contentVerbs.filter((v) => can.has(v) && v !== "read" && v !== "see");
-      const verbs = strong.length
-        ? strong
-        : [can.has("see") ? ("see" as const) : ("read" as const)];
-      const words = verbs.map((v) =>
-        v === "see" ? "see drafts of" : v === "read" ? "read live" : v,
-      );
-      const whose = { own: " they made", shared: " they made or that are shared with them" };
+      const fields = (p.fields ?? []).filter((name) => name !== published);
+      const verbs = [
+        // Writing a field includes seeing it, so only the most is said.
+        ...(can.has("see") && !(can.has("write") && fields.length) ? ["see"] : []),
+        ...(can.has("create") ? ["create"] : []),
+        ...(can.has("write") && fields.length ? ["write"] : []),
+        ...(p.fields?.includes(published) ? ["publish"] : []),
+        ...(can.has("delete") ? ["delete"] : []),
+        ...(can.has("share") ? ["share"] : []),
+      ];
       const type = kinds[0] ?? "";
-      const when = conditionsOf(s.where, broker.types[type]).map((w) => describeCondition(type, w));
+      const when = conditionsOf(p.if, broker.types[type]).map((w) => describeCondition(type, w));
+      const only = fields.includes(all) ? [] : fields.map((n) => fieldName(type, n));
       said.push(
-        `${andList(words)} ${andList(kinds.map((t) => typeName(t).toLowerCase()))}${s.whose ? whose[s.whose] : ""}${when.length ? `, only when ${andList(when)}` : ""}${s.fields ? `, only these fields: ${andList(s.fields.map((n) => fieldName(type, n)))}` : ""}`,
+        `${andList(verbs) || "…"} ${andList(kinds.map((t) => typeName(t).toLowerCase()))}${whoseWords(p.whose)}${when.length ? `, only when ${andList(when)}` : ""}${only.length ? `, only these fields: ${andList(only)}` : ""}`,
       );
     }
-    for (const on of listed(s.on).filter(isArea))
-      said.push(
-        ...areaWords.flatMap(([key, words]) => {
-          const [verb, area] = key.split(" ");
-          // Seeing images is part of adding them.
-          if (area !== on || !can.has(verb as Verb)) return [];
-          return verb === "see" && can.size > 1 ? [] : [words];
-        }),
+    for (const table of p.tables.filter(isArea)) {
+      const boxes = boxesIn([{ ...p, tables: [table] }]);
+      // Seeing images is part of adding them.
+      const most = boxes.filter(
+        ([, , box]) => !boxes.some(([, , other]) => other !== box && within(box, other)),
       );
+      said.push(
+        ...(most.length ? most.map(([, words]) => words) : [`${andList([...can])} ${table}`]),
+      );
+    }
     const text = andList(said);
     return `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
   };
-  const describeRole = (sentences: readonly Sentence[]) =>
-    sentences.map(describeSentence).join(" ") || "Nothing yet.";
-  const roleHelpOf = (r: { description: string; sentences: readonly Sentence[] }) =>
-    r.description || describeRole(r.sentences);
+  const describeRole = (permissions: readonly Permission[]) =>
+    permissions.map(permissionWords).join(" ") || "Nothing yet.";
+  const roleHelpOf = (r: { description: string; permissions: readonly Permission[] }) =>
+    r.description || describeRole(r.permissions);
 
-  // Every line of every role someone has, each once, and which role it's from when there are several.
+  // Every permission of every role someone has, each once, and which role it's from when there are several.
   const accessTable = (s: AccessSummary, who = "they"): Html => {
     if (s.everything)
       return html`<p class="can-all"><strong>Everything.</strong> All content, and also people, plugins, design, settings and backups.</p>`;
     if (!s.roles.length)
       return html`<p class="can-all"><strong>Nothing yet.</strong> ${who === "they" ? "They need" : "It needs"} a role first.</p>`;
-    const lines = [...Map.groupBy(s.sentences, (x) => describeSentence(x.sentence))];
+    const lines = [...Map.groupBy(s.permissions, (x) => permissionWords(x.permission))];
     return html`${
       lines.length
         ? html`<ul class="can-do">${lines.map(
             ([text, from]) =>
               html`<li>${text}${s.roles.length > 1 ? html` <span class="muted">${andList(from.map((x) => roleName(x.role)))}</span>` : ""}</li>`,
           )}</ul>`
-        : html`<p class="can-all"><strong>Nothing yet.</strong> No line of ${who === "they" ? "their" : "its"} roles opens anything.</p>`
+        : html`<p class="can-all"><strong>Nothing yet.</strong> ${who === "they" ? "Their" : "Its"} roles have no permissions.</p>`
     }
       <p class="can-also">Everything else is closed.</p>`;
   };
@@ -302,7 +368,7 @@ export function roleWords(admin: Session & Areas & Frame & SiteWords) {
     fieldName,
     conditionInput,
     describeRole,
-    describeSentence,
+    permissionWords,
     accessPreview,
   };
 }

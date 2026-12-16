@@ -9,9 +9,15 @@ const site: Principal = {
   id: "system:render",
   kind: "system",
   name: "Site",
-  sentences: [
-    { can: "read", on: "everything" },
-    { can: "see", on: "images" },
+  permissions: [
+    {
+      can: ["see"],
+      tables: ["all"],
+      fields: ["all"],
+      whose: "any",
+      if: { published: true },
+    },
+    { can: ["see"], tables: ["images"], fields: ["all"], whose: "any", if: true },
   ],
 };
 const member: Principal = { ...site, id: "system:render-member", members: true };
@@ -19,7 +25,15 @@ const plugin: Principal = {
   id: "plugin:x",
   kind: "plugin",
   name: "X",
-  sentences: [{ can: "read", on: "everything" }],
+  permissions: [
+    {
+      can: ["see"],
+      tables: ["all"],
+      fields: ["all"],
+      whose: "any",
+      if: { published: true },
+    },
+  ],
 };
 const missing = expect.objectContaining({ code: "CF-DOC001" });
 const refused = expect.objectContaining({ code: "CF-MEM009" });
@@ -93,7 +107,12 @@ describe("finding through a link", () => {
     live("cake", { categories: [id] });
     expect(through(site, { categories: { slug: "soon" } })).toEqual([]);
     expect(through(owner, { categories: { slug: "soon" } }, { drafts: true })).toEqual(["cake"]);
-    const onlyPosts: Principal = { ...plugin, sentences: [{ can: "read", on: "post" }] };
+    const onlyPosts: Principal = {
+      ...plugin,
+      permissions: [
+        { can: ["see"], tables: ["post"], fields: ["all"], whose: "any", if: { published: true } },
+      ],
+    };
     expect(() => through(onlyPosts, where)).toThrow();
   });
 
@@ -192,7 +211,18 @@ describe("a page only members can open", () => {
       name: "Claude",
       roles: ["claude"],
     });
-    const strong: Principal = { ...claude, sentences: [{ can: "manage", on: "everything" }] };
+    const strong: Principal = {
+      ...claude,
+      permissions: [
+        {
+          can: ["see", "create", "write", "delete", "share"],
+          tables: ["all"],
+          fields: ["all", "published"],
+          whose: "any",
+          if: true,
+        },
+      ],
+    };
     expect(() => broker.setAudience(strong, id, "everyone")).toThrow(refused);
     const menu = broker.createDraft(owner, "navigation", { name: "main", slug: "main", items: [] });
     expect(() => broker.setAudience(owner, menu.id, "members")).toThrow(refused);

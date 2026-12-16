@@ -31,7 +31,7 @@ export function commentRoutes(app: Hono, admin: Admin): void {
   const { broker, me, page, hidden, button, fail, options, siteTitle } = admin;
   const siteName = () => siteTitle() || "This site";
   const comments = broker.comments;
-  const runsSite = () => broker.may(me(), "manage", "settings");
+  const runsSite = () => broker.may(me(), "write", "settings");
 
   /** Something typed wrong: say why above the form, with what was typed still there. */
   const problem = (err: unknown): Html => {

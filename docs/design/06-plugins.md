@@ -61,7 +61,7 @@ Fields a plugin adds to another type live under that document's `ext.<plugin-nam
 
 ## Permission vocabulary
 
-What a plugin asks for in its manifest. Format: `area:action[:target]`. Once approved, each becomes a sentence like those in a role ([Authorization](08-security-privacy.md#authorization)), so the broker has one set of rules to check.
+What a plugin asks for in its manifest. Format: `area:action[:target]`. Once approved, each becomes a permission like those in a role ([Authorization](08-security-privacy.md#authorization)), so the broker has one set of rules to check.
 
 | Permission | Allows |
 |---|---|

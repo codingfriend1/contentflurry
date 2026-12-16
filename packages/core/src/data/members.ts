@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Action } from "../access/action.ts";
 import type { Principal } from "../access/principal.ts";
+import type { Ask } from "../access/role.ts";
 import { EmailCodes } from "../accounts/email-codes.ts";
 import { type Device, type PasskeyToCheck, SignIns } from "../accounts/sign-ins.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
@@ -244,7 +245,7 @@ export class Members {
   /** Turn members on, or change how they work. Codes and notices go by email, so email has to be set up. */
   saveSettings(p: Principal, input: MemberSettings): void {
     this.manage(p, "set up members", true);
-    this.host.allow(p, { can: "manage", on: "settings", to: "set up members" });
+    this.host.allow(p, { can: "write", table: "settings", to: "set up members" });
     const helpAddress = input.helpAddress.trim();
     if (!this.host.mailIsOn())
       throw refused("email has to be set up first, because codes are sent by email");
@@ -272,7 +273,7 @@ export class Members {
   /** Nobody can sign in while members are off. Accounts stay, so turning it on again brings them back. */
   turnOff(p: Principal): void {
     this.manage(p, "turn members off");
-    this.host.allow(p, { can: "manage", on: "settings", to: "turn members off" });
+    this.host.allow(p, { can: "write", table: "settings", to: "turn members off" });
     this.host.change(() => {
       this.db.memberSettings.remove();
       this.db.memberSessions.every().remove();
@@ -563,7 +564,7 @@ export class Members {
     p: Principal,
     options: { q?: string; show?: "all" | "help" | "banned"; limit?: number; skip?: number } = {},
   ): { members: Member[]; total: number } {
-    this.manage(p, "see members");
+    this.manage(p, "see members", false, "see");
     const where = ["1 = 1"];
     const params: string[] = [];
     const q = cleanAddress(options.q ?? "");
@@ -588,7 +589,7 @@ export class Members {
   }
 
   member(p: Principal, id: string): Member & { keys: PasskeyInfo[]; devices: Device[] } {
-    this.manage(p, "see members");
+    this.manage(p, "see members", false, "see");
     const member = this.byId(id);
     return { ...member, keys: this.passkeys(member), devices: this.signIns.devices(id) };
   }
@@ -600,7 +601,7 @@ export class Members {
 
   /** Let someone in by their address. They're told by email, and forgotten if they never sign in. */
   add(p: Principal, address: string): Member {
-    this.manage(p, "add a member", true);
+    this.manage(p, "add a member", true, "create");
     this.mustBeOn();
     const email = this.address(address);
     if (this.byEmail(email)) throw refused("there's already a member with that address");
@@ -721,7 +722,7 @@ export class Members {
   }
 
   remove(p: Principal, id: string): void {
-    this.manage(p, "delete a member's account", true);
+    this.manage(p, "delete a member's account", true, "delete");
     const member = this.byId(id);
     this.host.change(() => {
       this.forget(id);
@@ -731,7 +732,7 @@ export class Members {
   }
 
   exportFor(p: Principal, id: string): MemberExport {
-    this.manage(p, "download a member's data", true);
+    this.manage(p, "download a member's data", true, "see");
     const data = this.exported(this.byId(id));
     this.host.audit(p, "member.export", memberPrefix + id, "Downloaded a member's data");
     return data;
@@ -772,8 +773,8 @@ export class Members {
   // ---------- inside ----------
 
   /** People only: no tool, plugin or Claude can see or change who the members are. */
-  private manage(p: Principal, action: string, confirm = false): void {
-    this.host.allow(p, { can: "manage", on: "members", to: action, person: true, confirm });
+  private manage(p: Principal, action: string, confirm = false, can: Ask = "write"): void {
+    this.host.allow(p, { can, table: "members", to: action, person: true, confirm });
   }
 
   private mustBeOn(): MemberSettings {

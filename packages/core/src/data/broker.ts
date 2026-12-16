@@ -45,7 +45,7 @@ export class Broker extends Services {
           this.db.roles.add({
             id,
             ...role,
-            sentences: [...role.sentences],
+            permissions: [...role.permissions],
             createdAt: at,
             updatedAt: at,
           });
@@ -74,8 +74,8 @@ export class Broker extends Services {
     return {
       ...this.lent(),
       members: () => this.members,
-      looksAfter: (p) => this.holds(p, "manage", "comments"),
-      seesMembers: (p) => this.holds(p, "manage", "members"),
+      looksAfter: (p) => this.holds(p, "write", "comments"),
+      seesMembers: (p) => this.holds(p, "see", "members"),
       publicName: (id) => this.publicName(id),
       roleOn: (p, id) => {
         if (this.bylineOf(id)?.by === p.id) return "author";
@@ -116,8 +116,8 @@ export class Broker extends Services {
   /** Where each kind of page lives, e.g. posts under `blog`. Pages themselves are always at the top. */
   addresses(p: Principal): { type: string; prefix: string; chosen: boolean }[] {
     this.allow(p, {
-      can: "manage",
-      on: "settings",
+      can: "see",
+      table: "settings",
       to: "see where each kind of page lives",
       person: true,
     });
@@ -134,7 +134,7 @@ export class Broker extends Services {
    * and their old addresses redirect. An empty prefix puts them at the top, like pages.
    */
   setAddresses(p: Principal, prefixes: Record<string, string>): { moved: number } {
-    this.allow(p, { can: "manage", on: "settings", to: "change where pages live", person: true });
+    this.allow(p, { can: "write", table: "settings", to: "change where pages live", person: true });
     const changes: { type: string; prefix: string }[] = [];
     for (const { type, prefix: now } of this.addresses(p)) {
       if (prefixes[type] === undefined) continue;
@@ -154,7 +154,7 @@ export class Broker extends Services {
       });
     if (!changes.length) return { moved: 0 };
     for (const { type } of changes)
-      this.allow(p, { can: "publish", on: type, to: `move every ${type}` });
+      this.allow(p, { can: "publish", table: type, to: `move every ${type}` });
 
     const moves: { id: string; locale: string; from: string; to: string }[] = [];
     this.change(() => {
@@ -212,7 +212,7 @@ export class Broker extends Services {
 
   /** Send visitors of `from` to `to`, e.g. an address from an old site. */
   setRedirect(p: Principal, from: string, to: string, status: 301 | 302 = 301): void {
-    this.allow(p, { can: "manage", on: "redirects", to: "add redirects" });
+    this.allow(p, { can: "create", table: "redirects", to: "add redirects" });
     const bad = (reason: string) => new ContentFlurryError("CF-RED001", { from, to, reason });
     const isPath = (path: string) => /^\/(?!\/)/.test(path) && !/[\s\\]/.test(path);
     if (!isPath(from) || !isPath(to)) throw bad("both must be paths on this site");
@@ -233,7 +233,7 @@ export class Broker extends Services {
 
   /** All redirects, e.g. to find a page's old address. */
   redirects(p: Principal): { from: string; to: string; status: number }[] {
-    this.allow(p, { can: "manage", on: "redirects", to: "see redirects" });
+    this.allow(p, { can: "see", table: "redirects", to: "see redirects" });
     const rows = this.db.redirects
       .find({ locale: this.defaultLocale })
       .oldest("fromPath")
@@ -244,7 +244,7 @@ export class Broker extends Services {
 
   /** Sources content was imported from, e.g. `wordpress:example.com`. */
   importSources(p: Principal): string[] {
-    this.allow(p, { can: "manage", on: "settings", to: "see what was imported" });
+    this.allow(p, { can: "see", table: "settings", to: "see what was imported" });
     const rows = this.db.ask<{
       source: string;
     }>("SELECT DISTINCT source FROM imports ORDER BY source");
@@ -253,19 +253,19 @@ export class Broker extends Services {
 
   /** What was already imported from `source`: external id → local id. Lets an import run again safely. */
   imported(p: Principal, source: string): Map<string, string> {
-    this.allow(p, { can: "manage", on: "settings", to: "see what was imported" });
+    this.allow(p, { can: "see", table: "settings", to: "see what was imported" });
     const rows = this.db.imports.find({ source }).all();
     return new Map(rows.map((r) => [r.externalId, r.localId]));
   }
 
   recordImport(p: Principal, source: string, externalId: string, localId: string): void {
-    this.allow(p, { can: "manage", on: "settings", to: "import content" });
+    this.allow(p, { can: "write", table: "settings", to: "import content" });
     this.db.imports.put({ source, externalId, localId });
   }
 
   /** Turn email off: the account and everything waiting are deleted. */
   removeMail(p: Principal): void {
-    this.allow(p, { can: "manage", on: "settings", to: "turn email off", person: true });
+    this.allow(p, { can: "write", table: "settings", to: "turn email off", person: true });
     if (this.members.settings())
       throw new ContentFlurryError("CF-MAIL001", {
         reason: "members sign in by email. Turn members off first",
@@ -351,7 +351,7 @@ export class Broker extends Services {
       offset?: number;
     } = {},
   ): { entries: ActivityEntry[]; total: number } {
-    this.allow(p, { can: "see", on: "activity", to: "read the audit log" });
+    this.allow(p, { can: "see", table: "activity", to: "read the audit log" });
     const where: string[] = [];
     const args: (string | number)[] = [];
     if (filter.principalId) {

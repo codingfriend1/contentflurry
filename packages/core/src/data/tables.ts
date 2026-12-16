@@ -1,4 +1,4 @@
-import type { Sentence } from "../access/role.ts";
+import type { Permission } from "../access/role.ts";
 import { codeTable, passkeyTable, sessionTable } from "../accounts/tables.ts";
 import { type Rule, ruleLevels } from "../checks/rules.ts";
 import { forADay, queue } from "../query/queue.ts";
@@ -44,6 +44,8 @@ const principals = table({
     pausedAt: time().optional(),
     endsAt: time().optional(),
     removedAt: time().optional(),
+    /** For Claude: whether it may open the admin signed in as the owner it works for. */
+    opensAdmin: yesNo().default(false),
   },
 });
 
@@ -107,7 +109,7 @@ const erasures = table({
 
 // Who may do what ------------------------------------------------------------------------------------
 
-/** Every role except Owner and Manager, as a list of sentences (see ../access/role.ts). */
+/** Every role except Owner and Manager, as a list of permissions (see ../access/role.ts). */
 const roles = table({
   about: "nothing",
   restore: "keep",
@@ -115,7 +117,7 @@ const roles = table({
     id: text().key(),
     name: text(),
     description: text().default(""),
-    sentences: json<Sentence[]>(),
+    permissions: json<Permission[]>(),
     createdAt: time(),
     updatedAt: time(),
   },
@@ -126,6 +128,8 @@ const groups = table({
   restore: "keep",
   columns: {
     id: text().key(),
+    /** What it stands for, such as `team` or `region`: a permission can be about what its members made. */
+    kind: text().default("team"),
     name: text(),
     description: text().default(""),
     createdAt: time(),

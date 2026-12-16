@@ -1,6 +1,6 @@
 import type { TypeDef } from "@contentflurry/schema";
 import type { Principal } from "../access/principal.ts";
-import { everything } from "../access/role.ts";
+import { all } from "../access/role.ts";
 import type { Reading } from "../data/broker/reading.ts";
 import type { Doc } from "../data/broker/types.ts";
 import { type ContentCheck, checkContent, summaryFields } from "./advice.ts";
@@ -52,9 +52,9 @@ const reader: Principal = {
   id: "system:publish-rules",
   kind: "system",
   name: "Publishing rules",
-  sentences: [
-    { can: "read", on: everything },
-    { can: "see", on: "images" },
+  permissions: [
+    { can: ["see"], tables: [all], fields: ["all"], whose: "any", if: { published: true } },
+    { can: ["see"], tables: ["images"], fields: ["all"], whose: "any", if: true },
   ],
 };
 

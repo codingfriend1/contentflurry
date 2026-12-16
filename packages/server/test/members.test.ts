@@ -588,7 +588,15 @@ describe("managing members in the admin", () => {
 
     const role = site.broker.saveRole(owner, {
       name: "Account manager",
-      sentences: [{ can: "manage", on: "members" }],
+      permissions: [
+        {
+          can: ["see", "create", "write", "delete"],
+          tables: ["members"],
+          fields: ["all"],
+          whose: "any",
+          if: true,
+        },
+      ],
     });
     const manager = await staff([role]);
     const home = await manager.text("/admin");

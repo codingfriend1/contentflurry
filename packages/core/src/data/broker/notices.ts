@@ -46,7 +46,7 @@ const webhookJob: Principal = {
   id: "system:webhooks",
   kind: "system",
   name: "Webhooks",
-  sentences: [],
+  permissions: [],
 };
 
 /** Telling people and other tools: email to the owner, webhooks, and plugins that listen for events. */
@@ -58,8 +58,8 @@ export abstract class Notices extends Access {
   /** People who manage the site, and only once they've confirmed it's them. */
   mayChangeMail(p: Principal): void {
     this.allow(p, {
-      can: "manage",
-      on: "settings",
+      can: "write",
+      table: "settings",
       to: "set up email",
       person: true,
       confirm: true,
@@ -68,7 +68,7 @@ export abstract class Notices extends Access {
 
   /** How email is set up, without the password, or null while it's off. */
   mailSettings(p: Principal): MailSettings | null {
-    this.allow(p, { can: "manage", on: "settings", to: "see how email is set up", person: true });
+    this.allow(p, { can: "see", table: "settings", to: "see how email is set up", person: true });
     return this.readMail();
   }
 
@@ -171,7 +171,7 @@ export abstract class Notices extends Access {
 
   /** A message from a plugin to the owner. It needs `email:send`, and goes nowhere while email is off. */
   mailFromPlugin(p: Principal, subject: string, text: string): boolean {
-    this.allow(p, { can: "send", on: "email", to: "email the owner" });
+    this.allow(p, { can: "create", table: "email", to: "email the owner" });
     return this.tellOwner("plugin", {
       subject: `${oneLine(p.name, 60)}: ${oneLine(subject, 200) || "a message for you"}`,
       text: text.slice(0, 10_000),
@@ -237,7 +237,7 @@ export abstract class Notices extends Access {
   }
 
   webhooks(p: Principal): Webhook[] {
-    this.allow(p, { can: "manage", on: "settings", to: "see webhooks", person: true });
+    this.allow(p, { can: "see", table: "settings", to: "see webhooks", person: true });
     const rows = this.db.ask<{
       id: string;
       name: string;
@@ -278,8 +278,8 @@ export abstract class Notices extends Access {
    */
   saveWebhook(p: Principal, input: NewWebhook): string {
     this.allow(p, {
-      can: "manage",
-      on: "settings",
+      can: "write",
+      table: "settings",
       to: "set up a webhook",
       person: true,
       confirm: true,
@@ -620,7 +620,7 @@ export abstract class Notices extends Access {
 
   /** When each schedule of a plugin comes round next. */
   pluginNextRuns(p: Principal, plugin: string): { name: string; at: string }[] {
-    this.allow(p, { can: "manage", on: "plugins", to: "see plugins" });
+    this.allow(p, { can: "write", table: "plugins", to: "see plugins" });
     return this.db.ask<{ name: string; at: string }>(
       "SELECT name, next_at AS at FROM plugin_schedules WHERE plugin = ? ORDER BY next_at",
       plugin,
@@ -660,7 +660,7 @@ export abstract class Notices extends Access {
 
   /** What plugins gave up on, for each plugin. */
   pluginProblems(p: Principal): PluginProblem[] {
-    this.allow(p, { can: "manage", on: "plugins", to: "see plugins" });
+    this.allow(p, { can: "write", table: "plugins", to: "see plugins" });
     // SQLite takes `problem` from the row with the highest `at`.
     return this.db.ask<PluginProblem>(
       "SELECT plugin, count(*) AS count, max(at) AS last, problem FROM plugin_jobs WHERE next_at IS NULL GROUP BY plugin ORDER BY plugin",
@@ -669,7 +669,7 @@ export abstract class Notices extends Access {
 
   /** Try what a plugin gave up on once more, or forget about it. */
   settlePluginProblems(p: Principal, plugin: string, again: boolean): void {
-    this.allow(p, { can: "manage", on: "plugins", to: "manage plugins" });
+    this.allow(p, { can: "write", table: "plugins", to: "manage plugins" });
     this.change(() => {
       const { pluginJobs } = this.db;
       // A check belongs to the moment something was published, so there's nothing to try again.

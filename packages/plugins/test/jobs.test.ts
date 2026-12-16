@@ -324,7 +324,15 @@ describe("checking before something is published", () => {
       id: "agent:c",
       kind: "agent",
       name: "Claude",
-      sentences: [{ can: "manage", on: "everything" }],
+      permissions: [
+        {
+          can: ["see", "create", "write", "delete", "share"],
+          tables: ["all"],
+          fields: ["all", "published"],
+          whose: "any",
+          if: true,
+        },
+      ],
     };
     const editor: Principal = { id: "user:e", kind: "user", name: "E", roles: ["editor"] };
     for (const [i, p] of [claude, editor, owner].entries())

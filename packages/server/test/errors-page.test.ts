@@ -72,13 +72,29 @@ describe("the Errors page", () => {
         id: "agent:claude",
         kind: "agent",
         name: "Claude",
-        sentences: [{ can: "manage", on: "everything" }],
+        permissions: [
+          {
+            can: ["see", "create", "write", "delete", "share"],
+            tables: ["all"],
+            fields: ["all", "published"],
+            whose: "any",
+            if: true,
+          },
+        ],
       },
       {
         id: "plugin:x",
         kind: "plugin",
         name: "X",
-        sentences: [{ can: "manage", on: "everything" }],
+        permissions: [
+          {
+            can: ["see", "create", "write", "delete", "share"],
+            tables: ["all"],
+            fields: ["all", "published"],
+            whose: "any",
+            if: true,
+          },
+        ],
       },
     ];
     for (const p of others) {

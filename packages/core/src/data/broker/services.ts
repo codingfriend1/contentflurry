@@ -25,8 +25,8 @@ export abstract class Services extends Backups {
   /** People who manage the site, and only once they've confirmed it's them. */
   mayChangeCdn(p: Principal): void {
     this.allow(p, {
-      can: "manage",
-      on: "settings",
+      can: "write",
+      table: "settings",
       to: "set up Cloudflare",
       person: true,
       confirm: true,
@@ -36,8 +36,8 @@ export abstract class Services extends Backups {
   /** How Cloudflare is set up, without the token, or null while it's off. */
   cdn(p: Principal): { zone: string; problem: string | null } | null {
     this.allow(p, {
-      can: "manage",
-      on: "settings",
+      can: "see",
+      table: "settings",
       to: "see how Cloudflare is set up",
       person: true,
     });
@@ -82,7 +82,7 @@ export abstract class Services extends Backups {
   }
 
   removeCdn(p: Principal): void {
-    this.allow(p, { can: "manage", on: "settings", to: "turn Cloudflare off", person: true });
+    this.allow(p, { can: "write", table: "settings", to: "turn Cloudflare off", person: true });
     this.change(() => {
       this.db.cdnSettings.remove();
       this.audit(p, "cdn.remove", "cdn", "Stopped letting Cloudflare keep copies of pages");
@@ -121,8 +121,8 @@ export abstract class Services extends Backups {
   /** People who manage the site, and only once they've confirmed it's them. */
   mayChangeOffsite(p: Principal): void {
     this.allow(p, {
-      can: "manage",
-      on: "settings",
+      can: "write",
+      table: "settings",
       to: "set up backups off the server",
       person: true,
       confirm: true,
@@ -131,7 +131,7 @@ export abstract class Services extends Backups {
 
   /** How backups off the server are set up, without any key that opens something, or null. */
   offsite(p: Principal): OffsiteSettings | null {
-    this.allow(p, { can: "manage", on: "settings", to: "see where backups go", person: true });
+    this.allow(p, { can: "see", table: "settings", to: "see where backups go", person: true });
     return this.readOffsite();
   }
 

@@ -17,7 +17,15 @@ const claude: Principal = {
   id: "agent:c",
   kind: "agent",
   name: "Claude",
-  sentences: [{ can: "manage", on: "everything" }],
+  permissions: [
+    {
+      can: ["see", "create", "write", "delete", "share"],
+      tables: ["all"],
+      fields: ["all", "published"],
+      whose: "any",
+      if: true,
+    },
+  ],
 };
 
 /** Without the ready-made ones. */

@@ -1,6 +1,6 @@
 import type { FieldDef, TypeDef } from "@contentflurry/schema";
 import { z } from "zod";
-import { matches, testProblem, type Where } from "../access/role.ts";
+import { type Conditions, type If, matches, testProblem } from "../access/role.ts";
 import { textOf } from "../content/search.ts";
 import { fieldLabel, isEmptyField } from "./fields.ts";
 import { checksFor, type ReadyCheck, readyChecks } from "./ready.ts";
@@ -42,7 +42,7 @@ const tests = {
   before: "$lt",
   upTo: "$lte",
 } as const;
-const testOf = (c: Condition): Where[string] => {
+const testOf = (c: Condition): Conditions[string] => {
   if (!("value" in c)) return { $exists: c.op === "filled" };
   if (c.op === "is") return c.value;
   if (c.op === "between") return { $gte: c.value[0], $lte: c.value[1] };
@@ -50,20 +50,20 @@ const testOf = (c: Condition): Where[string] => {
 };
 
 /** Conditions as a role keeps them. Two on one field both have to be so. */
-export function whereOf(conditions: readonly Condition[]): Where {
-  const where: Record<string, Where[string]> = {};
+export function ifOf(conditions: readonly Condition[]): If {
+  const all: Record<string, Conditions[string]> = {};
   for (const c of conditions) {
-    const before = where[c.field];
+    const before = all[c.field];
     const test = testOf(c);
-    where[c.field] =
+    all[c.field] =
       typeof before === "object" && typeof test === "object" ? { ...before, ...test } : test;
   }
-  return where;
+  return conditions.length ? all : true;
 }
 
 /** And back, for a form or a sentence. */
-export const conditionsOf = (where: Where | undefined, def: TypeDef | undefined): Condition[] =>
-  Object.entries(where ?? {}).flatMap(([field, wanted]) => {
+export const conditionsOf = (wanted: If, def: TypeDef | undefined): Condition[] =>
+  Object.entries(wanted === true ? {} : wanted).flatMap(([field, wanted]) => {
     if (typeof wanted !== "object") return [{ field, op: "is" as const, value: wanted }];
     const dates = def?.fields[field]?.kind === "datetime";
     const { $gte, $lte, ...rest } = wanted;

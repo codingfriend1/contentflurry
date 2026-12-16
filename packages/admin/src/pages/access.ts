@@ -14,7 +14,7 @@ const accessWords: Record<AccessCheck["can"][number]["verb"], string> = {
 
 /** Checking who can do what with one item, and why. */
 export function accessRoutes(app: Hono, admin: Admin): void {
-  const { describeSentence, savedRoles, broker, me, contentTypes, roleName, page, fieldName } =
+  const { permissionWords, savedRoles, broker, me, contentTypes, roleName, page, fieldName } =
     admin;
 
   const accessReason = (a: AccessCheck, check: AccessCheck["can"][number]): string => {
@@ -31,15 +31,13 @@ export function accessRoutes(app: Hono, admin: Admin): void {
     if (who && check.asks) return "This asks for a passkey, so only a person can do it.";
     if (a.who.roles.some(isFixed)) return "Their role opens everything.";
     if (!a.who.roles.length) return `${who || "They"} ${who ? "doesn't" : "don't"} have a role.`;
-    if (check.verb === "share")
-      return check.allowed ? "They can change it." : "Only someone who can change it can share it.";
     const said = (applies: boolean) => [
       ...new Set(
-        check.sentences
+        check.permissions
           .filter((x) => x.applies === applies)
           .map(
             (x) =>
-              `${a.who.roles.length > 1 ? `${roleName(x.role)}: ` : ""}${describeSentence({ ...x.sentence, on: a.item.type })}`,
+              `${a.who.roles.length > 1 ? `${roleName(x.role)}: ` : ""}${permissionWords({ ...x.permission, tables: [a.item.type] })}`,
           ),
       ),
     ];

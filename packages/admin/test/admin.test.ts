@@ -588,7 +588,7 @@ describe("admin", () => {
     broker.publish(ownerPrincipal, cat.id);
     const role = broker.saveRole(ownerPrincipal, {
       name: "Post helper",
-      sentences: [{ can: "see", on: "post" }],
+      permissions: [{ can: ["see"], tables: ["post"], fields: ["all"], whose: "any", if: true }],
     });
     const invite = broker.createInvite(ownerPrincipal, { name: "Kit", roles: [role] });
     const kit = broker.acceptInvite(invite, { name: "Kit" });
@@ -1163,80 +1163,154 @@ describe("admin", () => {
 });
 
 describe("roles page", () => {
-  const line = (role: string, fields: Record<string, string | string[]>) =>
-    post("/admin/roles/line", { role, ...fields });
+  const permit = (role: string, fields: Record<string, string | string[]>) =>
+    post("/admin/roles/permission", { role, whose: "any", ...fields });
   const named = (name: string) => broker.roles(ownerPrincipal).find((r) => r.name === name);
 
-  it("makes a role, opens content a line at a time, and offers it when inviting", async () => {
+  it("makes a role, opens content a permission at a time, and offers it when inviting", async () => {
     const made = await post("/admin/roles/save", { name: "Book editor", description: "" });
     const at = made.headers.get("location") ?? "";
     expect((await get(at)).text).toContain("No content yet.");
     const id = named("Book editor")?.id ?? "";
-    await line(id, { on: ["post", "page"], can: ["write", "publish"], whose: "own" });
+    await permit(id, {
+      table: ["post", "page"],
+      can: ["create", "write"],
+      published: "yes",
+      whose: "own",
+    });
     await post("/admin/roles/save", {
       id,
       name: "Book editor",
-      also: ["see images", "write images", "manage comments"],
+      also: ["write-images", "delete-own-images", "comments"],
     });
-    expect(named("Book editor")?.sentences).toEqual([
-      { can: ["write", "publish"], on: ["post", "page"], whose: "own" },
-      { can: ["see", "write"], on: ["images"].join() },
-      { can: ["manage"], on: "comments" },
+    expect(named("Book editor")?.permissions).toEqual([
+      {
+        can: ["create", "write"],
+        tables: ["post", "page"],
+        fields: ["all", "published"],
+        whose: "own",
+        if: true,
+      },
+      {
+        can: ["see", "create", "write"],
+        tables: ["images"],
+        fields: ["all"],
+        whose: "any",
+        if: true,
+      },
+      { can: ["delete"], tables: ["images"], whose: "own", if: true },
+      { can: ["write"], tables: ["comments"], fields: ["all"], whose: "any", if: true },
     ]);
     const shown = (await get(at)).text;
-    expect(shown).toContain("Write and publish posts and pages they made.");
-    expect(shown).toMatch(/value="manage comments" checked/);
-    expect(shown).not.toMatch(/value="manage themes" checked/);
+    expect(shown).toContain("Create, write and publish posts and pages they made.");
+    expect(shown).toMatch(/value="comments" checked/);
+    // Adding images includes seeing them.
+    expect(shown).toMatch(/value="see-images" checked/);
+    expect(shown).not.toMatch(/value="delete-images" checked/);
+    expect(shown).not.toMatch(/value="themes" checked/);
     expect((await get("/admin/roles")).text).toContain("Look after comments");
     expect((await get("/admin/people/invite")).text).toContain(`value="${id}"`);
   });
 
   it("starts from another role, and never from or with what only the owner opens", async () => {
     await post("/admin/roles/save", { name: "Second writer", from: "writer" });
-    expect(named("Second writer")?.sentences).toEqual(named("Writer")?.sentences);
+    expect(named("Second writer")?.permissions).toEqual(named("Writer")?.permissions);
     expect((await get("/admin/roles?new")).text).not.toContain('value="manager"');
     const id = named("Second writer")?.id ?? "";
-    for (const also of ["manage people", "manage everything", "see activity"]) {
-      const bad = await post("/admin/roles/save", { id, name: "Root", also });
-      expect(await bad.text()).toContain("CF-AUTH004");
+    for (const table of ["people", "all", "activity", "html"]) {
+      const bad = await permit(id, { table, can: "see" });
+      expect(await bad.text()).toContain("Only the Owner and Manager");
     }
-    expect(named("Root")).toBeUndefined();
+    expect(named("Second writer")?.permissions).toEqual(named("Writer")?.permissions);
   });
 
-  it("changes and removes one line, unless the role changed meanwhile", async () => {
+  it("changes and removes one permission, unless the role changed meanwhile", async () => {
     await post("/admin/roles/save", { name: "Sorter" });
     const id = named("Sorter")?.id ?? "";
-    await line(id, { on: "post", can: "see" });
-    await line(id, { on: "page", can: "see" });
+    await permit(id, { table: "post", can: "see" });
+    await permit(id, { table: "page", can: "see" });
     const links = [
       ...(await get(`/admin/roles?edit=${id}`)).text.matchAll(
-        /roles\/line\?[^"]*n=(\d)&amp;was=(\w+)/g,
+        /roles\/permission\?[^"]*n=(\d)&amp;was=(\w+)/g,
       ),
     ];
     const [n = "", was = ""] = links[0]?.slice(1) ?? [];
-    await line(id, { n, was, on: "post", can: "write", every: "some", field: ["tags"] });
-    expect(named("Sorter")?.sentences).toEqual([
-      { can: ["write"], on: ["post"], fields: ["tags"] },
-      { can: ["see"], on: ["page"] },
+    await permit(id, {
+      n,
+      was,
+      table: "post",
+      can: ["create", "write"],
+      every: "some",
+      field: ["tags"],
+    });
+    expect(named("Sorter")?.permissions).toEqual([
+      { can: ["create", "write"], tables: ["post"], fields: ["tags"], whose: "any", if: true },
+      { can: ["see"], tables: ["page"], fields: ["all"], whose: "any", if: true },
     ]);
-    const stale = await line(id, { n, was, on: "post", can: "delete" });
+    const stale = await permit(id, { n, was, table: "post", can: "delete" });
     expect(await stale.text()).toContain("changed on another page");
     const second = links.find((l) => l[1] === "1")?.[2] ?? "";
-    await post(`/admin/roles/line/remove?role=${id}&n=1&was=${second}`, {});
-    expect(named("Sorter")?.sentences).toHaveLength(1);
-    expect((await line(id, { on: "post", can: [] })).status).toBeGreaterThanOrEqual(400);
+    await post(`/admin/roles/permission/remove?role=${id}&n=1&was=${second}`, {});
+    expect(named("Sorter")?.permissions).toHaveLength(1);
+    expect((await permit(id, { table: "post", can: [] })).status).toBeGreaterThanOrEqual(400);
   });
 
-  it("says a line in words before it's saved", async () => {
+  it("opens what a team made, and shows it the same way when it's changed", async () => {
+    broker.saveGroup(ownerPrincipal, { name: "News", kind: "team", roles: [], members: [] });
+    broker.saveGroup(ownerPrincipal, { name: "South", kind: "region", roles: [], members: [] });
+    await post("/admin/roles/save", { name: "Team lead" });
+    const id = named("Team lead")?.id ?? "";
+    const fields = { table: "post", can: ["write"], published: "yes", live: "no", in_team: "News" };
+    const wrong = await permit(id, { ...fields, whose: "groups" });
+    const saved = {
+      can: ["write"],
+      tables: ["post"],
+      fields: ["all", "published"],
+      whose: { team: "News" },
+      if: { published: false },
+    };
+    // Publishing changes whether it's live, so it can't depend on that.
+    expect(named("Team lead")?.permissions).toEqual([]);
+    expect(wrong.status).toBe(422);
+    const again = await wrong.text();
+    expect(again).toContain("isn't saved yet");
+    expect(again).toMatch(/<option value="News" selected/);
+    await permit(id, { ...fields, published: "", whose: "groups" });
+    expect(named("Team lead")?.permissions).toEqual([{ ...saved, fields: ["all"] }]);
+    const role = (await get(`/admin/roles?edit=${id}`)).text;
+    expect(role).toContain("Write posts made by someone in News, only when it isn&#39;t live.");
+    const edit = /href="(\/admin\/roles\/permission\?[^"]*n=0[^"]*)"/.exec(role)?.[1] ?? "";
+    const form = (await get(edit.replaceAll("&amp;", "&"))).text;
+    expect(form).toMatch(/<option value="groups" selected/);
+    expect(form).toMatch(/<option value="News" selected/);
+    expect(form).toMatch(/<option value="South"\s*>/);
+    expect(form).toMatch(/<option value="no" selected/);
+    // Anyone's, the ticked group no longer counts.
+    const [n = "", was = ""] = /n=(\d)&amp;was=(\w+)/.exec(edit)?.slice(1) ?? [];
+    await permit(id, { ...fields, published: "", n, was });
+    expect(named("Team lead")?.permissions[0]?.whose).toBe("any");
+  });
+
+  it("says a permission in words before it's saved", async () => {
     const said = async (fields: Record<string, string | string[]>) =>
-      (await post("/admin/roles/line/preview", { on: "post", can: "write", ...fields })).text();
+      (
+        await post("/admin/roles/permission/preview", {
+          table: "post",
+          can: "write",
+          whose: "any",
+          ...fields,
+        })
+      ).text();
     expect(await said({ every: "some", field: ["tags"] })).toContain(
       "Write posts, only these fields: Tags.",
     );
     expect(await said({ can: "see", op_featured: "yes" })).toMatch(
-      /See drafts of posts, only when .* is yes\./,
+      /See posts, only when .* is yes\./,
     );
     expect(await said({ whose: "shared" })).toContain("they made or that are shared with them");
+    expect(await said({ published: "yes", live: "no" })).toContain(
+      "Write and publish posts, only when it isn&#39;t live.",
+    );
     // Half filled in, it shows a gap.
     expect(await said({ op_tags: "oneOf" })).toContain("Tags is one of …");
     expect(await said({ can: [] })).toContain("Choose what it opens.");
@@ -1253,7 +1327,7 @@ describe("seeing what someone can do", () => {
     const preview = async (fields: Record<string, string>) =>
       (await post("/admin/keys/preview", { role: ["editor"], ...fields })).text();
     expect(await preview({})).not.toContain("publish");
-    expect(await preview({ publish: "yes" })).toContain("Write and publish posts");
+    expect(await preview({ publish: "yes" })).toContain("Create, write and publish posts");
 
     const made = await post("/admin/keys", {
       name: "Sign-up form",
@@ -1310,7 +1384,7 @@ describe("seeing what someone can do", () => {
 
   it("shows what the ticked roles add up to, only to people who manage people", async () => {
     const all = await (await post("/admin/people/preview", { role: ["editor"] })).text();
-    expect(all).toContain("Write, publish and delete posts, pages");
+    expect(all).toContain("Create, write, publish, delete and share posts, pages");
     expect(all).toContain("Everything else is closed.");
     expect(await (await post("/admin/people/preview", { role: ["manager"] })).text()).toContain(
       "Everything.",
@@ -1322,7 +1396,7 @@ describe("seeing what someone can do", () => {
     );
     const page = await get(`/admin/people/${kai.id}`);
     expect(page.text).toContain("Kai &lt;b&gt;");
-    expect(page.text).toContain("Write posts they made or that are shared with them.");
+    expect(page.text).toContain("Create and write posts they made or that are shared with them.");
     expect(page.text).toContain(`/admin/people/${kai.id}/access`);
     // Nobody changes the owner from here, the owner included.
     expect((await get(`/admin/people/${ownerPrincipal.id}`)).text).not.toContain("/pause");
@@ -1402,11 +1476,27 @@ describe("sharing", () => {
     const doc = broker.createDraft(ownerPrincipal, "post", { title: "Joint", slug: "joint" });
     const author = broker.saveRole(ownerPrincipal, {
       name: "Author",
-      sentences: [{ can: ["write", "publish", "delete"], on: "post", whose: "own" }],
+      permissions: [
+        {
+          can: ["create", "write", "delete"],
+          tables: ["post"],
+          fields: ["all", "published"],
+          whose: "own",
+          if: true,
+        },
+      ],
     });
     const publisher = broker.saveRole(ownerPrincipal, {
       name: "Publisher",
-      sentences: [{ can: ["write", "publish"], on: "post", whose: "shared" }],
+      permissions: [
+        {
+          can: ["create", "write"],
+          tables: ["post"],
+          fields: ["all", "published"],
+          whose: "shared",
+          if: true,
+        },
+      ],
     });
     for (const role of [publisher, "writer"]) {
       const invite = broker.createInvite(ownerPrincipal, { name: role, roles: [author, role] });
@@ -1429,7 +1519,9 @@ describe("sharing", () => {
   it("lets a role open shared items, and the owner share one from its page", async () => {
     const role = broker.saveRole(ownerPrincipal, {
       name: "Helper",
-      sentences: [{ can: "write", on: "post", whose: "shared" }],
+      permissions: [
+        { can: ["create", "write"], tables: ["post"], fields: ["all"], whose: "shared", if: true },
+      ],
     });
 
     const invite = broker.createInvite(ownerPrincipal, { name: "Finn", roles: [role] });
@@ -1554,7 +1646,7 @@ describe("check access", () => {
     expect(no.text).toContain("Robin and “Winter &lt;soup&gt;”");
     expect(no.text).toMatch(/>No<\/span><strong>Edit<\/strong>/);
     expect(no.text).toContain(
-      "Only this is open: Write posts they made or that are shared with them.",
+      "Only this is open: Create and write posts they made or that are shared with them.",
     );
     expect(no.text).toContain("live yet, so only people who can see drafts");
     broker.share(ownerPrincipal, doc.id, [robin.id]);
@@ -1602,34 +1694,40 @@ describe("a new kind of content", () => {
 
 describe("a role that opens some fields", () => {
   it("is made a field at a time, and the edit page shows only what it opens", async () => {
-    const role = broker.saveRole(ownerPrincipal, { name: "Organizer", sentences: [] });
+    const role = broker.saveRole(ownerPrincipal, { name: "Organizer", permissions: [] });
     const tag = broker.createDraft(ownerPrincipal, "tag", { name: "Harbor", slug: "harbor-some" });
     broker.publish(ownerPrincipal, tag.id);
-    const some = `/admin/roles/line?role=${encodeURIComponent(role)}`;
+    const some = `/admin/roles/permission?role=${encodeURIComponent(role)}`;
     expect((await get(`${some}&type=post`)).text).toMatch(/name="every" value="all" checked/);
     const when = {
       op_publishedAt: "between",
       v_publishedAt: "2026-01-01T00:00",
       to_publishedAt: "2026-12-31T00:00",
     };
-    const shared = { role, on: "post", every: "some", ...when };
+    const shared = { role, table: "post", whose: "any", every: "some", ...when };
     for (const fields of [
       { can: "see", field: ["title", "slug", "excerpt"] },
-      { can: "write", field: ["tags"] },
+      { can: ["create", "write"], field: ["tags"] },
     ]) {
-      const made = await post("/admin/roles/line", { ...shared, ...fields });
+      const made = await post("/admin/roles/permission", { ...shared, ...fields });
       expect(made.status, await made.clone().text()).toBe(302);
     }
     const where = {
       publishedAt: { $gte: "2026-01-01T00:00:00.000Z", $lte: "2026-12-31T00:00:00.000Z" },
     };
-    expect(broker.roles(ownerPrincipal).find((r) => r.id === role)?.sentences).toEqual([
-      { can: ["see"], on: ["post"], where, fields: ["title", "slug", "excerpt"] },
-      { can: ["write"], on: ["post"], where, fields: ["tags"] },
+    expect(broker.roles(ownerPrincipal).find((r) => r.id === role)?.permissions).toEqual([
+      {
+        can: ["see"],
+        tables: ["post"],
+        fields: ["title", "slug", "excerpt"],
+        whose: "any",
+        if: where,
+      },
+      { can: ["create", "write"], tables: ["post"], fields: ["tags"], whose: "any", if: where },
     ]);
     const page = (await get(`/admin/roles?edit=${encodeURIComponent(role)}`)).text;
     expect(page).toContain("only these fields: Title, Slug and Excerpt.");
-    const editLine = /href="(\/admin\/roles\/line\?[^"]*n=0[^"]*)"/.exec(page)?.[1] ?? "";
+    const editLine = /href="(\/admin\/roles\/permission\?[^"]*n=0[^"]*)"/.exec(page)?.[1] ?? "";
     expect((await get(editLine.replaceAll("&amp;", "&"))).text).toContain(
       'value="2026-12-31T00:00"',
     );

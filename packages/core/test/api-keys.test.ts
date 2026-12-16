@@ -5,11 +5,10 @@ import { beforeEach, describe, expect, it } from "vitest";
 import {
   Broker,
   endedKeyDays,
-  listed,
   openDatabase,
+  type Permission,
   type Principal,
   redactText,
-  type Sentence,
   siteTheme,
 } from "../src/index.ts";
 
@@ -46,8 +45,8 @@ const as = (token: string): Principal => {
   return p;
 };
 const post = (p: Principal, slug: string) => broker.createDraft(p, "post", { title: slug, slug });
-const role = (...sentences: Sentence[]) =>
-  broker.saveRole(owner, { name: "For a tool", sentences });
+const role = (...permissions: Permission[]) =>
+  broker.saveRole(owner, { name: "For a tool", permissions });
 
 describe("a key for an outside tool", () => {
   it("drafts within its roles, and what it makes belongs to whoever made the key", () => {
@@ -74,7 +73,13 @@ describe("a key for an outside tool", () => {
 
   it("keeps to the items and fields a role of your own opens", () => {
     const doc = post(owner, "mine");
-    const only = role({ can: "write", on: "post", fields: ["excerpt"] });
+    const only = role({
+      can: ["create", "write"],
+      tables: ["post"],
+      fields: ["excerpt"],
+      whose: "any",
+      if: true,
+    });
     const key = as(make(owner, [only]));
     const change = (patch: Record<string, unknown>) =>
       broker.updateDraft(key, doc.id, patch, {
@@ -194,21 +199,34 @@ describe("a key for an outside tool", () => {
   });
 
   it("keeps a role it uses from being deleted", () => {
-    const only = role({ can: "write", on: "post" });
+    const only = role({
+      can: ["create", "write"],
+      tables: ["post"],
+      fields: ["all"],
+      whose: "any",
+      if: true,
+    });
     make(owner, [only]);
     expect(() => broker.deleteRole(owner, only)).toThrow(/the key “Zapier” uses it/);
   });
 
   it("shows beforehand what it could do", () => {
-    const verbs = (publish: boolean) =>
+    const summary = (publish: boolean) =>
       broker
         .apiKeySummary(owner, { roles: ["editor"], publish })
-        .sentences.filter((s) => listed(s.sentence.on).includes("post"))
-        .flatMap((s) => listed(s.sentence.can));
-    expect(verbs(false)).toEqual(["see", "write"]);
-    expect(verbs(true)).toEqual(["see", "write", "publish"]);
+        .permissions.map((s) => s.permission)
+        .filter((p) => p.tables.includes("post"))
+        .map((p) => [p.can, p.fields]);
+    const draft = [[["see", "create", "write"], ["all"]]];
+    expect(summary(false)).toEqual(draft);
+    expect(summary(true)).toEqual([
+      [
+        ["see", "create", "write"],
+        ["all", "published"],
+      ],
+    ]);
     // Publishing that asks for a passkey is for people only.
     broker.setSensitiveActions(owner, ["publish post"]);
-    expect(verbs(true)).toEqual(["see", "write"]);
+    expect(summary(true)).toEqual(draft);
   });
 });

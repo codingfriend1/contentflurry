@@ -98,7 +98,7 @@ export function activityRoutes(app: Hono, admin: Admin): void {
     const step = 100;
     const shown = shownOf(c, step, 5000);
     const { entries, total } = broker.activity(me(), { ...filter, limit: shown });
-    const people = broker.may(me(), "manage", "settings") ? broker.people(me()) : [];
+    const people = broker.may(me(), "write", "settings") ? broker.people(me()) : [];
     const params = (more: Record<string, string>) => {
       const q = new URLSearchParams({ ...query, ...more });
       for (const [k, v] of [...q]) if (!v) q.delete(k);
@@ -163,7 +163,7 @@ export function activityRoutes(app: Hono, admin: Admin): void {
   app.get("/admin/activity.csv", (c) => {
     const { filter } = activityFilter(c);
     const { entries } = broker.activity(me(), { ...filter, limit: 10_000 });
-    const people = broker.may(me(), "manage", "settings") ? broker.people(me()) : [];
+    const people = broker.may(me(), "write", "settings") ? broker.people(me()) : [];
     const rows = [
       ["time", "person", "for", "action", "summary", "target", "address"],
       ...entries.map((e) => [

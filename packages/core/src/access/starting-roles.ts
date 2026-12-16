@@ -1,14 +1,22 @@
-import { everything, type RoleDef, role } from "./role.ts";
+import { all, cans, published, type RoleDef, role } from "./role.ts";
+
+const everything = {
+  can: cans,
+  tables: [all],
+  fields: [all, published],
+  whose: "any",
+  if: true,
+} as const;
 
 /** These two are fixed, so a site can't lock everyone out. */
 export const fixedRoles: Readonly<Record<string, RoleDef & { description: string }>> = {
   owner: {
     description: "Everything, including who owns the site",
-    ...role("Owner", [{ can: "manage", on: everything }]),
+    ...role("Owner", [everything]),
   },
   manager: {
     description: "Everything except the owner's account",
-    ...role("Manager", [{ can: "manage", on: everything }]),
+    ...role("Manager", [everything]),
   },
 };
 export const isFixed = (role: string): boolean => Object.hasOwn(fixedRoles, role);
@@ -20,40 +28,102 @@ export const startingRoles: Readonly<Record<string, RoleDef & { description: str
   editor: {
     description: "Looks after everything that's published",
     ...role("Editor", [
-      { can: ["see", "write", "publish", "delete"], on: writing },
-      { can: ["see", "write", "publish", "delete"], on: "images" },
-      { can: "manage", on: ["comments", "redirects"] },
+      { can: cans, tables: writing, fields: ["all", "published"], whose: "any", if: true },
+      {
+        can: ["see", "create", "write", "delete"],
+        tables: ["images"],
+        fields: ["all", "published"],
+        whose: "any",
+        if: true,
+      },
+      { can: ["write"], tables: ["comments"], fields: ["all"], whose: "any", if: true },
+      { can: ["see", "create"], tables: ["redirects"], fields: ["all"], whose: "any", if: true },
     ]),
   },
   writer: {
     description: "Writes posts that someone else publishes",
     ...role("Writer", [
-      { can: ["see", "write"], on: "post", whose: "shared" },
-      { can: ["see", "write"], on: "images" },
+      {
+        can: ["see", "create", "write"],
+        tables: ["post"],
+        fields: ["all"],
+        whose: "shared",
+        if: true,
+      },
+      { can: ["share"], tables: ["post"], whose: "own", if: true },
+      {
+        can: ["see", "create", "write"],
+        tables: ["images"],
+        fields: ["all"],
+        whose: "any",
+        if: true,
+      },
+      { can: ["delete"], tables: ["images"], whose: "own", if: true },
     ]),
   },
   designer: {
     description: "Looks after how the site looks",
     ...role("Designer", [
-      { can: ["see", "write", "publish"], on: ["design", "navigation"] },
-      { can: "manage", on: "themes" },
-      { can: ["see", "write"], on: "images" },
+      {
+        can: ["see", "create", "write"],
+        tables: ["design", "navigation"],
+        fields: ["all", "published"],
+        whose: "any",
+        if: true,
+      },
+      {
+        can: ["see", "create", "write", "delete"],
+        tables: ["themes"],
+        fields: ["published"],
+        whose: "any",
+        if: true,
+      },
+      {
+        can: ["see", "create", "write"],
+        tables: ["images"],
+        fields: ["all"],
+        whose: "any",
+        if: true,
+      },
+      { can: ["delete"], tables: ["images"], whose: "own", if: true },
     ]),
   },
   community: {
     description: "Looks after members and comments",
-    ...role("Community", [{ can: "manage", on: ["members", "comments"] }]),
+    ...role("Community", [
+      {
+        can: ["see", "create", "write", "delete"],
+        tables: ["members"],
+        fields: ["all"],
+        whose: "any",
+        if: true,
+      },
+      { can: ["write"], tables: ["comments"], fields: ["all"], whose: "any", if: true },
+    ]),
   },
   reviewer: {
     description: "Reads drafts without changing them",
-    ...role("Reviewer", [{ can: "see", on: ["post", "page", "images"] }]),
+    ...role("Reviewer", [
+      { can: ["see"], tables: ["post", "page", "images"], fields: ["all"], whose: "any", if: true },
+    ]),
   },
   claude: {
     description: "What Claude can do, within what the person it works for can do",
     ...role("Claude", [
-      { can: ["see", "write"], on: [...writing, "design", "navigation", "images"] },
-      { can: "suggest", on: ["themes", "plugins"] },
-      { can: "open", on: "admin" },
+      {
+        can: ["see", "create", "write"],
+        tables: [...writing, "design", "navigation", "images"],
+        fields: ["all"],
+        whose: "any",
+        if: true,
+      },
+      {
+        can: ["see", "create"],
+        tables: ["themes", "plugins"],
+        fields: ["all"],
+        whose: "any",
+        if: true,
+      },
     ]),
   },
 };

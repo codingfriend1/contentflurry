@@ -2,7 +2,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
-import { Broker, openDatabase, type Principal, type Verb } from "../src/index.ts";
+import { Broker, type Can, openDatabase, type Principal } from "../src/index.ts";
 
 const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] };
 let broker: Broker;
@@ -17,9 +17,15 @@ beforeEach(() => {
 const author = () =>
   broker.saveRole(owner, {
     name: "Author",
-    sentences: [
-      { can: ["write", "publish"], on: "post", whose: "shared" },
-      { can: "delete", on: "post", whose: "own" },
+    permissions: [
+      {
+        can: ["create", "write"],
+        tables: ["post"],
+        fields: ["all", "published"],
+        whose: "shared",
+        if: true,
+      },
+      { can: ["delete"], tables: ["post"], whose: "own", if: true },
     ],
   });
 function person(role: string, name = "Sam") {
@@ -31,9 +37,15 @@ describe("custom roles", () => {
   it("lets someone publish their own pages but only draft posts", () => {
     const role = broker.saveRole(owner, {
       name: "Page writer",
-      sentences: [
-        { can: ["write", "publish"], on: "page", whose: "own" },
-        { can: "write", on: "post", whose: "own" },
+      permissions: [
+        {
+          can: ["create", "write"],
+          tables: ["page"],
+          fields: ["all", "published"],
+          whose: "own",
+          if: true,
+        },
+        { can: ["create", "write"], tables: ["post"], fields: ["all"], whose: "own", if: true },
       ],
     });
     const sam = person(role);
@@ -55,8 +67,11 @@ describe("custom roles", () => {
     ).toThrow(expect.objectContaining({ code: "CF-AUTH001" }));
   });
 
-  const sharedRole = (name: string, can: Verb[]) =>
-    broker.saveRole(owner, { name, sentences: [{ can, on: "post", whose: "shared" }] });
+  const sharedRole = (name: string, can: Can[], fields = ["all"]) =>
+    broker.saveRole(owner, {
+      name,
+      permissions: [{ can, tables: ["post"], fields, whose: "shared", if: true }],
+    });
   const titles = (p: Principal) =>
     broker
       .browse(p, "post", { sort: "title" })
@@ -65,7 +80,7 @@ describe("custom roles", () => {
   const denied = expect.objectContaining({ code: "CF-AUTH001" });
 
   it("opens an item to the people it's shared with, as far as their role allows", () => {
-    const sam = person(sharedRole("Helper", ["see", "write"]));
+    const sam = person(sharedRole("Helper", ["see", "create", "write"]));
     const mine = broker.createDraft(owner, "post", { title: "Owner's", slug: "owners" });
     broker.createDraft(owner, "post", { title: "Private", slug: "private" });
     broker.createDraft(sam, "post", { title: "Sam's", slug: "sams" });
@@ -108,7 +123,9 @@ describe("custom roles", () => {
   it("offers only people whose role opens shared items, and ignores anyone else", () => {
     const own = broker.saveRole(owner, {
       name: "Own posts only",
-      sentences: [{ can: "write", on: "post", whose: "own" }],
+      permissions: [
+        { can: ["create", "write"], tables: ["post"], fields: ["all"], whose: "own", if: true },
+      ],
     });
     const ed = person(own, "Ann");
     const post = broker.createDraft(owner, "post", { title: "A", slug: "a" });
@@ -175,7 +192,7 @@ describe("custom roles", () => {
     expect(broker.choices(ann, "category")).toEqual([{ id: live.id, name: "Live" }]);
     // The site's settings aren't anyone's own.
     expect(() => broker.query(ann, "site", { drafts: true })).toThrow(denied);
-    const viewer = person(broker.saveRole(owner, { name: "Reader", sentences: [] }), "Ray");
+    const viewer = person(broker.saveRole(owner, { name: "Reader", permissions: [] }), "Ray");
     expect(() => broker.browse(viewer, "post")).toThrow(denied);
   });
 
@@ -203,17 +220,20 @@ describe("custom roles", () => {
   });
 
   it("never holds people, plugins, settings, backups or the activity log", () => {
-    for (const on of ["everything", "people", "settings", "site", "backups", "activity", "secret"])
+    for (const on of ["all", "people", "settings", "site", "backups", "activity", "secret"])
       expect(() =>
-        broker.saveRole(owner, { name: "Sneaky", sentences: [{ can: "see", on }] }),
+        broker.saveRole(owner, {
+          name: "Sneaky",
+          permissions: [{ can: ["see"], tables: [on], fields: ["all"], whose: "any", if: true }],
+        }),
       ).toThrow(expect.objectContaining({ code: "CF-AUTH004" }));
-    expect(() => broker.saveRole(owner, { id: "manager", name: "Boss", sentences: [] })).toThrow(
+    expect(() => broker.saveRole(owner, { id: "manager", name: "Boss", permissions: [] })).toThrow(
       /always opens everything/,
     );
   });
 
   it("changes apply at once, and a role in use can't be deleted", () => {
-    const role = broker.saveRole(owner, { name: "Helper", sentences: [] });
+    const role = broker.saveRole(owner, { name: "Helper", permissions: [] });
     const sam = person(role);
     expect(() =>
       broker.createDraft(broker.principal(sam), "post", { title: "A", slug: "a" }),
@@ -221,7 +241,9 @@ describe("custom roles", () => {
     broker.saveRole(owner, {
       id: role,
       name: "Helper",
-      sentences: [{ can: "write", on: "post", whose: "own" }],
+      permissions: [
+        { can: ["create", "write"], tables: ["post"], fields: ["all"], whose: "own", if: true },
+      ],
     });
     expect(
       broker.createDraft(broker.principal(sam), "post", { title: "A", slug: "a" }).id,
@@ -237,10 +259,10 @@ describe("custom roles", () => {
 
   it("only the owner and managers change roles, and names can't copy a built-in role", () => {
     const editor = person("editor", "Ed");
-    expect(() => broker.saveRole(editor, { name: "Mine", sentences: [] })).toThrow(
+    expect(() => broker.saveRole(editor, { name: "Mine", permissions: [] })).toThrow(
       expect.objectContaining({ code: "CF-AUTH001" }),
     );
-    expect(() => broker.saveRole(owner, { name: "Editor", sentences: [] })).toThrow(
+    expect(() => broker.saveRole(owner, { name: "Editor", permissions: [] })).toThrow(
       expect.objectContaining({ code: "CF-AUTH004" }),
     );
   });
@@ -303,11 +325,13 @@ describe("a new kind of content", () => {
     addBooks();
     const id = broker.saveRole(owner, {
       name: "Tagger",
-      sentences: [{ can: "write", on: "post", fields: ["tags"] }],
+      permissions: [
+        { can: ["create", "write"], tables: ["post"], fields: ["tags"], whose: "any", if: true },
+      ],
     });
     broker.openLike(owner, "book", "post");
-    expect(broker.roles(owner).find((r) => r.id === id)?.sentences).toEqual([
-      { can: "write", on: "post", fields: ["tags"] },
+    expect(broker.roles(owner).find((r) => r.id === id)?.permissions).toEqual([
+      { can: ["create", "write"], tables: ["post"], fields: ["tags"], whose: "any", if: true },
     ]);
   });
 
@@ -341,7 +365,7 @@ describe("checking access", () => {
         .checkAccess(owner, who, item)
         .can.map((c) => [
           c.verb,
-          `${c.allowed ? "yes" : "no"} ${c.sentences.filter((s) => s.applies).length}/${c.sentences.length}`,
+          `${c.allowed ? "yes" : "no"} ${c.permissions.filter((s) => s.applies).length}/${c.permissions.length}`,
         ]),
     );
 
@@ -360,7 +384,8 @@ describe("checking access", () => {
       see: "yes 2/2",
       publish: "yes 1/1",
       delete: "yes 1/1",
-      share: "yes 0/0",
+      // Sharing is a permission of its own, also for what they made.
+      share: "no 0/0",
     });
     broker.share(owner, theirs.id, [sam.id]);
     expect(broker.checkAccess(owner, { id: sam.id }, theirs.id)).toMatchObject({
@@ -377,9 +402,9 @@ describe("checking access", () => {
   it("gives the same answer as really trying it", () => {
     const custom = broker.saveRole(owner, {
       name: "Helper",
-      sentences: [
-        { can: "write", on: "post" },
-        { can: "publish", on: "post", whose: "own" },
+      permissions: [
+        { can: ["create", "write"], tables: ["post"], fields: ["all"], whose: "any", if: true },
+        { can: ["write"], tables: ["post"], fields: ["published"], whose: "own", if: true },
       ],
     });
     let n = 0;

@@ -54,7 +54,7 @@ Claude and plugins can't do anything you tick, even if you let them publish, bec
 
 ## Roles
 
-A role is a list of things it opens. Everything else stays closed, so nobody can do something because you forgot to forbid it. A new site starts with these:
+A role is a list of permissions, and each one opens something. Everything else stays closed, so nobody can do something because you forgot to forbid it. A new site starts with these:
 
 | Role | Opens |
 |---|---|
@@ -82,27 +82,41 @@ When several people do the same work, make a group under **People → Groups**. 
 
 ### Your own roles
 
-Go to **People → Roles** and choose **Make a role**. Start from nothing, or from a role that's close. Then choose **Open more content**, tick the kinds of content, and tick what people can do with them: see drafts, write, publish or delete. The page says it back in plain words as you go, such as "Write and publish recipes."
+Go to **People → Roles** and choose **Make a role**. Start from nothing, or from a role that's close. Then choose **Add a permission**. Each one answers the same questions:
 
-Each choice you save is one line of the role. Lines only add to each other, and none takes away what another opens. Below them, tick what else the role opens, such as images, comments or the theme.
+1. **Which content.** One or more kinds, such as posts and pages.
+2. **What they can do.** See, create, write, delete or share them. Writing includes seeing.
+3. **Which fields.** Every field, or only the ones you tick. Then a field added to your site later stays closed until you tick it. **Published** is a field of its own: whoever can write it can put something live or take it down. "Every field" never includes it, so publishing is always your choice.
+4. **Whose.** Anyone's, only their own, their own and what's shared with them, or what people in a group made.
+5. **When.** Always, only what is or isn't live, or only when a field is something. All the conditions must be true, both before and after a change.
 
-People, plugins, site settings, addresses and backups always stay with the owner and managers, so a role can't grant its way to more power. A change applies to everyone with the role straight away, and you can only delete a role once nobody has it.
+The page says it back in plain words as you go, such as "Write posts, only when it isn't live, only these fields: Categories and Tags."
 
-### Only some items or fields
+Permissions only add to each other, and none takes away what another opens. So for "or", add a second one. Below them, tick what else the role opens, such as images, comments or the theme.
 
-A line about one kind of content can be narrower. Under **Only some items or fields?**, choose the kind, then:
+People, plugins, site settings, addresses, backups and raw HTML blocks always stay with the owner and managers, so a role can't grant its way to more power. A change applies to everyone with the role straight away, and you can only delete a role once nobody has it.
 
-- **Whose.** Anyone's, their own, or their own and what's shared with them.
-- **Only when.** Narrow it by what's in a field: it is something, is one of several, is more or less than, before, after or between, or is empty. All the conditions must be true, both before and after a change. For "or", add another line.
-- **Which fields.** Every field, or only the ones you tick. Then a field added to your site later stays closed until you tick it. Titles and addresses always show, so people can tell items apart.
+### Only some fields
 
-To let someone see a whole post but change only its tags, use two lines: one that sees posts, and one that writes posts with only **Tags** ticked.
+To tick fields or add conditions, start with one kind of content, because those belong to that kind. Titles and addresses always show, so people can tell items apart.
+
+To let someone see a whole post but change only its tags, add two permissions: one that sees posts with every field, and one that writes posts with only **Tags** ticked.
 
 Closed fields also stay out of lists, filters, search, history and previews, and someone can't publish changes another person has waiting in a field they can't change. They aren't hidden from your website: anything your theme shows on a published page can be seen by everyone.
 
+### What a team or region made
+
+Every group has a kind, such as team or region. Type your own if you need another. Then a permission can open what people in a group made: choose **What people in a group made** under **Whose**.
+
+- **Two groups of one kind** means either of them.
+- **Groups of two kinds**, such as a team and a region, means whoever made it is in both.
+- **Their own items aren't added by themselves.** Add another permission for those.
+- **When someone leaves the group**, what they made leaves with them.
+- **Renaming a group** updates the roles that name it. Deleting one removes those permissions.
+
 ### Sharing one item
 
-Every kind of content has a **Shared with** field, under **Details** for posts and pages. Pick one or more people to work on that item with you. It lists people whose role opens what's shared with them, such as writers, and says what it lets them do. Only the person who made the item, or someone who can write everyone's, can share it.
+Every kind of content has a **Shared with** field, under **Details** for posts and pages. Pick one or more people to work on that item with you. It lists people whose role opens what's shared with them, such as writers, and says what it lets them do. To share an item, a role has to open **Share** for it. Writers can share their own posts and Editors can share any.
 
 ### Outside tools
 

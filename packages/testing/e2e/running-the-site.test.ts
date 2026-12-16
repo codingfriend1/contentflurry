@@ -93,9 +93,10 @@ it("makes a role by saying what it opens, in words that follow along", async () 
   await page.getByLabel("Name", { exact: true }).fill("Tagger");
   await page.getByRole("button", { name: "Make role" }).click();
   await page.getByText("No content yet.").waitFor();
-  await page.getByRole("link", { name: "Open more content" }).click();
+  await page.getByRole("link", { name: "Add a permission" }).click();
   await page.getByRole("link", { name: "Posts", exact: true }).click();
-  await page.getByLabel("Only these").check();
+  await page.getByRole("checkbox", { name: /^Create/ }).uncheck();
+  await page.getByLabel("Only the ones I tick").check();
   await page.getByRole("checkbox", { name: "Tags", exact: true }).check();
   await page.getByLabel("Add a condition").selectOption({ label: "Featured" });
   const words = page.locator("[data-access-preview]");

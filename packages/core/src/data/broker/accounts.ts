@@ -69,7 +69,7 @@ export abstract class Accounts extends Notices {
 
   /** Every key, newest first. Only its hash is kept, so a key can't be shown again. */
   apiKeys(p: Principal): ApiKey[] {
-    this.allow(p, { can: "manage", on: "people", to: "see the keys of outside tools" });
+    this.allow(p, { can: "see", table: "people", to: "see the keys of outside tools" });
     const rows = this.db.ask<{
       principalId: string;
       hint: string;
@@ -109,8 +109,8 @@ export abstract class Accounts extends Notices {
    */
   createApiKey(p: Principal, input: NewApiKey): string {
     this.allow(p, {
-      can: "manage",
-      on: "people",
+      can: "write",
+      table: "people",
       to: "make a key for an outside tool",
       confirm: true,
     });
@@ -147,7 +147,7 @@ export abstract class Accounts extends Notices {
 
   /** End a key at once. Like other ways to stop trouble, it doesn't ask for a passkey. */
   endApiKey(p: Principal, id: string): void {
-    this.allow(p, { can: "manage", on: "people", to: "end an outside tool's key" });
+    this.allow(p, { can: "write", table: "people", to: "end an outside tool's key" });
     const key = this.apiKeys(p).find((k) => k.id === id);
     if (!key) throw new ContentFlurryError("CF-DOC001", { what: "key", id });
     this.change(() => {
@@ -187,7 +187,7 @@ export abstract class Accounts extends Notices {
       endsAt?: Date | null;
     },
   ): string {
-    this.allow(p, { can: "manage", on: "people", to: "invite people", confirm: true });
+    this.allow(p, { can: "write", table: "people", to: "invite people", confirm: true });
     const name = input.name.trim().slice(0, 100);
     const roles = [...new Set(input.roles ?? [])];
     const groups = [...new Set(input.groups ?? [])];
@@ -378,7 +378,7 @@ export abstract class Accounts extends Notices {
   /** The passkeys someone can sign in with. People see their own; managers see anyone's. */
   passkeys(p: Principal, principalId = p.id): PasskeyInfo[] {
     if (principalId !== p.id)
-      this.allow(p, { can: "manage", on: "people", to: "see other people's passkeys" });
+      this.allow(p, { can: "see", table: "people", to: "see other people's passkeys" });
     return this.signIns.passkeys(principalId);
   }
 
@@ -403,8 +403,8 @@ export abstract class Accounts extends Notices {
     if (!row) throw new ContentFlurryError("CF-DOC001", { what: "passkey", id });
     if (row.personId !== p.id) {
       this.allow(p, {
-        can: "manage",
-        on: "people",
+        can: "write",
+        table: "people",
         to: "remove other people's passkeys",
         confirm: true,
       });
@@ -481,7 +481,7 @@ export abstract class Accounts extends Notices {
   /** Sign someone out on every device. Anyone may do it for themselves. */
   signOutEverywhere(p: Principal, principalId: string): void {
     if (principalId !== p.id) {
-      this.allow(p, { can: "manage", on: "people", to: "sign other people out" });
+      this.allow(p, { can: "write", table: "people", to: "sign other people out" });
       this.guardOwner(p, this.userRow(principalId), principalId);
     }
     this.change(() => {
@@ -517,7 +517,7 @@ export abstract class Accounts extends Notices {
       .first();
     // A link gives what its maker could give, so it ends with their access. Otherwise someone who got
     // into a manager's account could leave links behind that still work after it's closed.
-    return row && this.holds(this.knownPerson(row.createdBy), "manage", "people") ? row : undefined;
+    return row && this.holds(this.knownPerson(row.createdBy), "write", "people") ? row : undefined;
   }
 
   protected userRow(id: string): { id: string; name: string; roles: string[] } {
@@ -583,8 +583,8 @@ export abstract class Accounts extends Notices {
   /** Choose what Claude can do. It's always kept within what the person it works for can do. */
   setAgentRoles(p: Principal, id: string, roles: readonly string[]): void {
     this.allow(p, {
-      can: "manage",
-      on: "people",
+      can: "write",
+      table: "people",
       to: "change what an AI agent can do",
       confirm: true,
     });
@@ -604,14 +604,37 @@ export abstract class Accounts extends Notices {
     });
   }
 
+  /** Whether Claude may open the admin signed in as the owner it works for. Closing it never asks. */
+  setOpensAdmin(p: Principal, id: string, opens: boolean): void {
+    const to = opens ? "let an AI agent open the admin" : "stop an AI agent opening the admin";
+    this.allow(p, { can: "write", table: "people", to, confirm: opens });
+    this.change(() => {
+      const done = this.db.principals
+        .find({ id, kind: "agent", removedAt: { $exists: false } })
+        .set({ opensAdmin: opens });
+      if (!done) throw new ContentFlurryError("CF-DOC001", { what: "agent", id });
+      this.audit(
+        p,
+        "principal.admin",
+        id,
+        opens ? "Let Claude open the admin" : "Stopped Claude opening the admin",
+      );
+    });
+  }
+
+  /** Whether the owner lets it. It also has to be the owner it works for (see `mayOpenAdmin`). */
+  opensAdmin(id: string): boolean {
+    return this.db.principals.find({ id, opensAdmin: true }).any();
+  }
+
   /**
    * Stop an agent doing anything, or let it carry on with the limits it had. Like other ways to stop
    * trouble, pausing doesn't ask for a passkey; letting it carry on does.
    */
   pauseAgent(p: Principal, principalId: string, paused: boolean): void {
     const action = paused ? "pause an AI agent" : "let an AI agent carry on";
-    if (paused) this.allow(p, { can: "manage", on: "people", to: action });
-    else this.allow(p, { can: "manage", on: "people", to: action, confirm: true });
+    if (paused) this.allow(p, { can: "write", table: "people", to: action });
+    else this.allow(p, { can: "write", table: "people", to: action, confirm: true });
     this.change(() => {
       const done = this.db.principals
         .find({ id: principalId, kind: "agent" })

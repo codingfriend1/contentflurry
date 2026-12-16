@@ -1,9 +1,9 @@
 import {
   kindNameProblem,
+  type Permission,
   type PluginSchedule,
   pluginEvents,
-  type Sentence,
-  type Verb,
+  published,
 } from "@contentflurry/core";
 
 // The permissions a plugin may ask for in this release. Outside services
@@ -13,7 +13,7 @@ const supported =
 
 export function isSupportedPermission(p: string): boolean {
   const [area, , target = "*"] = p.split(":");
-  // Otherwise `content:read:everything` would be everything.
+  // Otherwise `content:read:all` would be everything.
   return supported.test(p) && (area !== "content" || target === "*" || !kindNameProblem(target));
 }
 
@@ -179,14 +179,31 @@ export function describePermission(
  * What was approved, as a role says it. `*` is every kind of content in `types`, and nothing else on
  * the site.
  */
-export function sentencesOf(approved: readonly string[], types: readonly string[]): Sentence[] {
-  return approved.map((permission) => {
+export function permissionsOf(approved: readonly string[], types: readonly string[]): Permission[] {
+  const every = { whose: "any", if: true } as const;
+  return approved.map((permission): Permission => {
     const [area, action = "", target = ""] = permission.split(":");
-    if (area === "email") return { can: "send", on: "email" };
-    if (area === "media") return { can: action === "read" ? "see" : "write", on: "images" };
-    return {
-      can: (action === "readDrafts" ? "see" : action) as Verb,
-      on: target === "*" ? types : target,
-    };
+    if (area === "email") return { can: ["create"], tables: ["email"], ...every };
+    const fields = ["all"];
+    if (area === "media")
+      return {
+        can: action === "write" ? ["see", "create", "write"] : ["see"],
+        tables: ["images"],
+        fields,
+        ...every,
+      };
+    const tables = target === "*" ? types : [target];
+    switch (action) {
+      case "read":
+        return { can: ["see"], tables, fields, whose: "any", if: { published: true } };
+      case "write":
+        return { can: ["create", "write"], tables, fields, ...every };
+      case "publish":
+        return { can: ["write"], tables, fields: [published], ...every };
+      case "delete":
+        return { can: ["delete"], tables, ...every };
+      default:
+        return { can: ["see"], tables, fields, ...every };
+    }
   });
 }

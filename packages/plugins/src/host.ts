@@ -2,12 +2,13 @@ import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { basename, dirname, join } from "node:path";
 import {
+  all,
   type Broker,
   ContentFlurryError,
   checkSettings,
-  contentVerbs,
   type Doc,
   errorFields,
+  fieldNameProblem,
   inTheText,
   isContentFlurryError,
   kindNameProblem,
@@ -23,6 +24,7 @@ import {
   placeId,
   placeLabel,
   prefixProblem,
+  published,
   type QueryWhere,
   type Rule,
   type RuleCondition,
@@ -56,8 +58,8 @@ import {
   eventProblem,
   isAsk,
   isSupportedPermission,
+  permissionsOf,
   type SentEvent,
-  sentencesOf,
 } from "./permissions.ts";
 import {
   type OutsideRequest,
@@ -166,7 +168,12 @@ const manifestSchema = z.strictObject({
       }),
       z.strictObject({
         kind: z.literal("collection"),
-        fields: z.record(z.string(), field),
+        fields: z.record(
+          z.string().refine((name) => !fieldNameProblem(name), {
+            error: (issue) => fieldNameProblem(String(issue.input)) ?? "use another name",
+          }),
+          field,
+        ),
         title: z.string().optional(),
         /** Gives each item a page anyone can read, such as `/books/:slug`. Without it, the type is private. */
         route: z
@@ -462,7 +469,7 @@ const systemPrincipal: Principal = {
   id: "system:plugin-host",
   kind: "system",
   name: "Plugin host",
-  sentences: [{ can: "see", on: "images" }],
+  permissions: [{ can: ["see"], tables: ["images"], fields: ["all"], whose: "any", if: true }],
 };
 
 /**
@@ -566,12 +573,18 @@ export class PluginHost {
       id: `plugin:${name}`,
       kind: "plugin",
       name,
-      sentences: [
-        ...sentencesOf(
+      permissions: [
+        ...permissionsOf(
           approved,
           this.broker.roleTypes().filter((t) => !this.broker.isCollected(t)),
         ),
-        { can: contentVerbs, on: Object.keys(plugin.info.types) },
+        {
+          can: ["see", "create", "write", "delete"],
+          tables: Object.keys(plugin.info.types),
+          fields: [all, published],
+          whose: "any",
+          if: true,
+        },
       ],
     };
   }
@@ -1089,7 +1102,7 @@ export class PluginHost {
       case "publish":
         return this.toPluginDoc(this.broker.publish(p, str(a.id)));
       case "emailOwner": {
-        if (!this.broker.may(p, "send", "email")) {
+        if (!this.broker.may(p, "create", "email")) {
           throw new SandboxError(
             "error",
             `The ${p.name} plugin can't send email: the owner hasn't approved email:send.`,

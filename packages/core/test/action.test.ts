@@ -23,7 +23,9 @@ const claude: Principal = {
   id: "agent:claude",
   kind: "agent",
   name: "Claude",
-  sentences: [{ can: "manage", on: "redirects" }],
+  permissions: [
+    { can: ["see", "create"], tables: ["redirects"], fields: ["all"], whose: "any", if: true },
+  ],
 };
 const code = (wanted: string) => expect.objectContaining({ code: wanted });
 let broker: Open;
@@ -34,14 +36,14 @@ beforeEach(() => {
 const name = () => broker.principal(owner).name;
 
 it("is for whoever a role opens it to", () => {
-  const action = { can: "manage", on: "redirects", to: "add redirects" } as const;
+  const action = { can: "create", table: "redirects", to: "add redirects" } as const;
   broker.allow(owner, action);
   broker.allow(claude, action);
-  expect(() => broker.allow({ ...claude, sentences: [] }, action)).toThrow(/add redirects/);
+  expect(() => broker.allow({ ...claude, permissions: [] }, action)).toThrow(/add redirects/);
 });
 
 it("can be for people only, whatever an agent was allowed", () => {
-  const action = { can: "manage", on: "redirects", to: "add redirects", person: true } as const;
+  const action = { can: "create", table: "redirects", to: "add redirects", person: true } as const;
   broker.allow(owner, action);
   expect(() => broker.allow(claude, action)).toThrow(code("CF-AUTH001"));
   expect(() => broker.allow(claude, { can: "anyone", to: "add a passkey", person: true })).toThrow(
@@ -50,7 +52,7 @@ it("can be for people only, whatever an agent was allowed", () => {
 });
 
 it("can ask to confirm it's them, but says first when they may not at all", () => {
-  const action = { can: "manage", on: "people", to: "invite people", confirm: true } as const;
+  const action = { can: "write", table: "people", to: "invite people", confirm: true } as const;
   broker.allow(owner, action);
   expect(() => broker.allow({ ...owner, confirmed: false }, action)).toThrow(code("CF-AUTH008"));
   expect(() => broker.allow({ ...claude, confirmed: false }, action)).toThrow(code("CF-AUTH011"));

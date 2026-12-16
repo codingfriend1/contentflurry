@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { FieldDef } from "@contentflurry/schema";
 import type { Principal } from "../../access/principal.ts";
-import { everything } from "../../access/role.ts";
+import { all } from "../../access/role.ts";
 import { fixedRoles } from "../../access/starting-roles.ts";
 import type { Data, Origin } from "./types.ts";
 
@@ -10,7 +10,9 @@ export const scheduler: Principal = {
   id: "system:scheduler",
   kind: "system",
   name: "Scheduled publishing",
-  sentences: [{ can: ["write", "publish"], on: everything }],
+  permissions: [
+    { can: ["write"], tables: [all], fields: ["all", "published"], whose: "any", if: true },
+  ],
 };
 
 /** How long something stays in the trash before it's deleted for good. */

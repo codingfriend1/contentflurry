@@ -1,5 +1,5 @@
 import { type FieldDef, fieldToZod, type TypeDef } from "@contentflurry/schema";
-import { listed, type Sentence } from "../access/role.ts";
+import type { Permission } from "../access/role.ts";
 import type { Rule } from "../checks/rules.ts";
 import type { Database } from "./database.ts";
 
@@ -113,25 +113,25 @@ export function renameInRules(db: Database, type: string, names: Map<string, str
         );
     }
   };
-  rewrite("roles", "id", "sentences", (text) =>
+  rewrite("roles", "id", "permissions", (text) =>
     JSON.stringify(
-      (JSON.parse(text) as Sentence[]).flatMap((s) => {
-        const on = listed(s.on);
-        if (!on.includes(type) || !(s.fields || s.where)) return [s];
-        // The other kinds it's about keep the name.
-        const others = on.filter((t) => t !== type);
-        const { fields, where } = s;
-        return [
-          ...(others.length ? [{ ...s, on: others }] : []),
-          {
-            ...s,
-            on: type,
-            ...(fields ? { fields: fields.map(to) } : {}),
-            ...(where
-              ? { where: Object.fromEntries(Object.entries(where).map(([n, w]) => [to(n), w])) }
-              : {}),
-          },
-        ];
+      (JSON.parse(text) as Permission[]).flatMap((p) => {
+        if (!p.tables.includes(type)) return [p];
+        // The other tables it's about keep the name.
+        const others = p.tables.filter((table) => table !== type);
+        const renamed = {
+          ...p,
+          tables: [type],
+          ...(p.fields ? { fields: p.fields.map(to) } : {}),
+          if:
+            p.if === true
+              ? p.if
+              : Object.fromEntries(
+                  Object.entries(p.if).map(([name, wanted]) => [to(name), wanted]),
+                ),
+        };
+        if (JSON.stringify({ ...renamed, tables: p.tables }) === JSON.stringify(p)) return [p];
+        return [...(others.length ? [{ ...p, tables: others }] : []), renamed];
       }),
     ),
   );

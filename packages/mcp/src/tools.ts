@@ -222,7 +222,7 @@ export function siteTools(ctx: McpContext): { instructions: string; tools: SiteT
   const instructions =
     "ContentFlurry is the person's website. You can read content and write drafts. Drafts never change the live site: " +
     "the owner reviews them from the preview link and publishes in the admin. Write rich text fields (like body) in Markdown; footnotes ([^1]), tables, and a YouTube or Vimeo link alone on its line (shown as a player) are supported. " +
-    "Four blocks are too. A callout: a line `::: callout`, `::: callout tip` or `::: callout warning`, its text, then a line `:::`. A banner: the same with `::: banner`, usually a heading, a sentence and a button. A button: `[Label](/address){.button}` alone on its line. A row of features: `::: features`, then for each one a heading and a sentence, then `:::`. Use them when they help the reader, not in every post. " +
+    "Four blocks are too. A callout: a line `::: callout`, `::: callout tip` or `::: callout warning`, its text, then a line `:::`. A banner: the same with `::: banner`, usually a heading, a sentence and a button. A button: `[Label](/address){.button}` alone on its line. A row of features: `::: features`, then for each one a heading and a permission, then `:::`. Use them when they help the reader, not in every post. " +
     (blocks.length
       ? `The site's theme has blocks of its own, written like a callout: ${blocks.join(", ")}. `
       : "") +
@@ -309,8 +309,8 @@ export function siteTools(ctx: McpContext): { instructions: string; tools: SiteT
           }),
       yourAccess: {
         paused: Boolean(agent().paused),
-        opens: agent().sentences,
-        note: "Everything not listed is closed, apart from reading what's live. What the person you're working for can do may narrow it further. You can never delete, or do what asks for a passkey.",
+        opens: agent().permissions,
+        note: "Writing the field “published” is publishing, and “all” fields never includes it. Everything not listed is closed, apart from reading what's live. What the person you're working for can do may narrow it further. You can never delete, or do what asks for a passkey.",
       },
     }),
     { readOnlyHint: true },
@@ -593,7 +593,7 @@ export function siteTools(ctx: McpContext): { instructions: string; tools: SiteT
   ) => {
     const files = version === "new" ? from.newSources(agent(), name) : from.sources(name);
     if (path === undefined) {
-      const update = broker.may(agent(), "suggest", `${kind}s`) ? from.update(agent(), name) : null;
+      const update = broker.may(agent(), "create", `${kind}s`) ? from.update(agent(), name) : null;
       return [
         ...Object.entries(files).map(([p, text]) => ({ path: p, bytes: Buffer.byteLength(text) })),
         ...(update ? [{ update: { of: update.label, clashes: update.clashes } }] : []),
