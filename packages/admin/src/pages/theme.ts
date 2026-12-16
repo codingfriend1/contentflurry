@@ -169,16 +169,15 @@ export function themeRoutes(app: Hono, admin: Admin): void {
       html`<a class="theme-shot" href="${href}" target="_blank" rel="noopener" aria-label="Preview ${name} on your site">
         <iframe src="${src}" title="${name} on your home page" loading="lazy" tabindex="-1" aria-hidden="true"></iframe>
       </a>`;
-    return page(
-      c,
-      "Theme",
-      html`<div class="page-head"><div><h1>Theme</h1>
-          <p class="lede">How your whole site looks. Each theme keeps its own settings, and switching keeps all your content.</p></div></div>
-        ${
-          c.req.query("done") === "theme-updated" && live?.replaces
-            ? html`<section class="card theme-updated" role="status"><h2>Your theme is updated</h2><p>${live.note}. Visitors see it now. If something looks wrong, choose <strong>Go back</strong> below.</p></section>`
-            : ""
-        }
+    return page(c, {
+      title: "Theme",
+      lede: "How your whole site looks. Each theme keeps its own settings, and switching keeps all your content.",
+      frames: true,
+      body: html`${
+        c.req.query("done") === "theme-updated" && live?.replaces
+          ? html`<section class="card theme-updated" role="status"><h2>Your theme is updated</h2><p>${live.note}. Visitors see it now. If something looks wrong, choose <strong>Go back</strong> below.</p></section>`
+          : ""
+      }
         ${
           fromNpm && c.req.query("done") === "theme-checked" && !newer
             ? html`<section class="card theme-updated" role="status"><h2>${current?.name ?? "Your theme"} is up to date</h2><p>npm has no newer version.</p></section>`
@@ -265,9 +264,7 @@ export function themeRoutes(app: Hono, admin: Admin): void {
               : html`<p>None yet. Ask Claude to change something about how your site looks.</p>`
           }
         </section>`,
-      200,
-      true,
-    );
+    });
   });
 
   const npmThemeForm = (c: Context, typed = "") =>
@@ -286,14 +283,13 @@ export function themeRoutes(app: Hono, admin: Admin): void {
       return c.redirect(`/admin/theme/npm/look?${new URLSearchParams({ ...found })}`, 303);
     } catch (err) {
       if (!isContentFlurryError(err, "CF-THM")) return fail(c, err);
-      return page(
-        c,
-        "Get a theme from npm",
-        html`<p><a href="/admin/theme">← Theme</a></p><h1>Get a theme from npm</h1>
-          <section class="card error" role="alert"><h2>${err.message}</h2><p>${err.fix}</p><p class="muted">Code ${err.code}</p></section>
+      return page(c, {
+        title: "Get a theme from npm",
+        back: ["Theme", "/admin/theme"],
+        status: 400,
+        body: html`<section class="card error" role="alert"><h2>${err.message}</h2><p>${err.fix}</p><p class="muted">Code ${err.code}</p></section>
           <section class="card">${npmThemeForm(c, typed)}</section>`,
-        400,
-      );
+      });
     }
   });
 
@@ -308,12 +304,13 @@ export function themeRoutes(app: Hono, admin: Admin): void {
     const { name, package: pkg, version } = offer;
     const preview = `/admin/theme/npm/preview?${new URLSearchParams({ package: pkg, version })}`;
     const usable = !offer.problem && !offer.inUse;
-    return page(
-      c,
-      `Use ${name}`,
-      html`<p><a href="/admin/theme">← Theme</a></p>
-        <div class="page-head"><div><h1>${name}</h1><p class="lede">${offer.description}</p></div></div>
-        ${offer.problem ? html`<section class="card error" role="alert"><h2>Your site can't use it</h2><p>It can't be used because ${offer.problem}. Nothing on your site changed.</p></section>` : ""}
+    return page(c, {
+      title: `Use ${name}`,
+      heading: name,
+      back: ["Theme", "/admin/theme"],
+      lede: offer.description,
+      frames: true,
+      body: html`${offer.problem ? html`<section class="card error" role="alert"><h2>Your site can't use it</h2><p>It can't be used because ${offer.problem}. Nothing on your site changed.</p></section>` : ""}
         ${offer.inUse ? html`<section class="card"><h2>Your site uses this theme already</h2><p>When there's a newer version, the <a href="/admin/theme">Theme</a> page offers it as an update.</p></section>` : ""}
         <section class="card current-theme">
           <a class="theme-shot" href="${preview}" target="_blank" rel="noopener" aria-label="Preview ${name} on your site">
@@ -342,9 +339,7 @@ export function themeRoutes(app: Hono, admin: Admin): void {
               : html`<div class="actions"><a class="button" href="/admin/theme">Back to Theme</a></div>`
           }
         </section>`,
-      200,
-      true,
-    );
+    });
   });
 
   app.post("/admin/theme/npm/use", async (c) => {
@@ -436,13 +431,12 @@ export function themeRoutes(app: Hono, admin: Admin): void {
       true,
       "Use the new version without Claude's changes? Your theme as it is now is kept, so you can go back.",
     );
-    return page(
-      c,
-      `Update ${name}`,
-      html`<p><a href="/admin/theme">← Theme</a></p>
-        <div class="page-head"><div><h1>Update ${name}</h1>
-          <p class="lede">${to ? `${from ? `From version ${from} to ${to}` : `The new version is ${to}`}. ` : ""}Your posts, pages, menus and theme settings stay as they are, and you can go back at any time.</p></div></div>
-        <section class="card"><h2>What's new</h2>
+    return page(c, {
+      title: `Update ${name}`,
+      back: ["Theme", "/admin/theme"],
+      lede: html`${to ? `${from ? `From version ${from} to ${to}` : `The new version is ${to}`}. ` : ""}Your posts, pages, menus and theme settings stay as they are, and you can go back at any time.`,
+      frames: true,
+      body: html`<section class="card"><h2>What's new</h2>
           ${
             releases.length
               ? releases.map(
@@ -484,9 +478,7 @@ export function themeRoutes(app: Hono, admin: Admin): void {
             </div>
           </div>
         </section>`,
-      200,
-      true,
-    );
+    });
   });
 
   app.post("/admin/theme/update", async (c) => {

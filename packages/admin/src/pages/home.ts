@@ -94,11 +94,9 @@ export function homeRoutes(app: Hono, admin: Admin): void {
   app.get("/admin/area/:area", (c) => {
     const area = areas().find((a) => a.href === `/admin/area/${c.req.param("area")}`);
     if (!area) return c.notFound();
-    return page(
-      c,
-      area.label,
-      html`<h1>${area.label}</h1>
-        ${area.blurb ? html`<p class="muted">${area.blurb}</p>` : ""}
+    return page(c, {
+      title: area.label,
+      body: html`${area.blurb ? html`<p class="muted">${area.blurb}</p>` : ""}
         ${area.label === "Site health" ? html`${health()}${misfits()}` : ""}
         <ul class="tiles">
           ${area.pages.map(
@@ -106,7 +104,7 @@ export function homeRoutes(app: Hono, admin: Admin): void {
               html`<li class="card"><a href="${p.href}"><strong>${p.label}</strong></a>${p.blurb ? html`<p class="muted">${p.blurb}</p>` : ""}</li>`,
           )}
         </ul>`,
-    );
+    });
   });
 
   // Sites set up without a backup folder (such as tests) simply have no backups to report.
@@ -297,11 +295,14 @@ export function homeRoutes(app: Hono, admin: Admin): void {
       );
     }
 
-    return page(
-      c,
-      "Home",
-      html`<div class="page-head"><h1>Your site</h1>${count("post") !== null && broker.mayCreate(p, "post") ? html`<a class="button primary" href="/admin/new/post">${icon("Add")}New post</a>` : ""}</div>
-        ${stats.length ? html`<div class="stats">${stats}</div>` : ""}
+    return page(c, {
+      title: "Home",
+      heading: "Your site",
+      actions:
+        count("post") !== null && broker.mayCreate(p, "post")
+          ? html`<a class="button primary" href="/admin/new/post">${icon("Add")}New post</a>`
+          : "",
+      body: html`${stats.length ? html`<div class="stats">${stats}</div>` : ""}
         <section class="card">
           <h2>Needs your attention</h2>
           ${todo.length ? html`<ul class="list attention">${todo}</ul>` : html`<p><strong>All good.</strong> <span class="muted">Nothing needs you right now.</span></p>`}
@@ -332,6 +333,6 @@ export function homeRoutes(app: Hono, admin: Admin): void {
               )}</ul></section>`
             : ""
         }`,
-    );
+    });
   });
 }

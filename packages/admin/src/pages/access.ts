@@ -91,12 +91,10 @@ export function accessRoutes(app: Hono, admin: Admin): void {
         (result.who.group
           ? `Someone in the group ${result.who.group}`
           : `Someone with the role ${roleName(result.who.roles[0] ?? "")}`);
-    return page(
-      c,
-      "Check access",
-      html`<div class="page-head"><div><h1>Check access</h1>
-            <p class="lede">Pick a person, group or role, and an item, to see what they can do with it and why. Checking changes nothing.</p></div></div>
-          <section class="card access-pick">
+    return page(c, {
+      title: "Check access",
+      lede: "Pick a person, group or role, and an item, to see what they can do with it and why. Checking changes nothing.",
+      body: html`<section class="card access-pick">
             <form method="get" action="/admin/access">
               <input type="hidden" name="item" value="${itemId}" /><input type="hidden" name="q" value="${q}" />
               <label>Who <select name="who" data-autosubmit>
@@ -151,6 +149,6 @@ export function accessRoutes(app: Hono, admin: Admin): void {
                 ? html`<p class="muted">Now choose ${item ? "a person or role" : "an item"}.</p>`
                 : ""
           }`,
-    );
+    });
   });
 }

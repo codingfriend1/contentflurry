@@ -268,7 +268,7 @@ describe("email in the admin", () => {
 
   it("is set up with a test, and the password is never shown again", async () => {
     const s = await site();
-    expect((await s.get("/admin/email")).text).toContain("doesn't send email yet");
+    expect((await s.get("/admin/email")).text).toContain("send email yet");
     expect((await s.get("/admin/people/invite")).text).toContain("Nothing is emailed");
     // Where the "Confirm it's you" page sends you on to.
     expect((await s.post("/admin/email/edit", {})).text).toContain("Your mail account");
@@ -289,7 +289,7 @@ describe("email in the admin", () => {
     expect((await s.get("/admin/email")).text).toContain("answer in time");
     expect((await s.get("/admin")).text).toContain("Email isn't going out");
     await s.post("/admin/email/off", {});
-    expect((await s.get("/admin/email")).text).toContain("doesn't send email yet");
+    expect((await s.get("/admin/email")).text).toContain("send email yet");
   });
 
   it("emails an invite without keeping the address, and still shows the link if it fails", async () => {

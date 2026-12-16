@@ -840,7 +840,7 @@ label.spaced { display:block; margin-top:.9rem; }
 .card-head h2 { margin:0; }
 @media (max-width:640px) { .member-rows .seen { display:none; } }
 .person-head { align-items:center; justify-content:flex-start; }
-.person-head .grow { min-width:0; }
+.person-head > div { flex:1; min-width:0; }
 .person-head .lede { display:flex; flex-wrap:wrap; gap:.3rem .5rem; align-items:center; margin-top:.35rem; }
 .person-head .badge { background:var(--card); }
 .avatar.big { width:3.25rem; height:3.25rem; font-size:1.1rem; }

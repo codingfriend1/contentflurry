@@ -59,12 +59,11 @@ export function ruleRoutes(app: Hono, admin: Admin): void {
         <small id="now-${type}" class="muted">Now: <code>/${prefix ? `${prefix}/` : ""}${example}</code></small>
       </div>`;
     });
-    return page(
-      c,
-      "Addresses",
-      html`<div class="page-head"><div><h1>Addresses</h1>
-        <p class="lede">Choose the word that comes first in each kind of address. Pages are always at the top, like <code>/about</code>.</p></div></div>
-        ${moved !== undefined ? html`<p class="notice" role="status">Saved. ${Number(moved) ? `${countOf(Number(moved), "page")} moved, and the old addresses redirect.` : ""}</p>` : ""}
+    return page(c, {
+      title: "Addresses",
+      lede: html`Choose the word that comes first in each kind of address. Pages are always at the top, like <code>/about</code>.`,
+      status: problem ? 400 : 200,
+      body: html`${moved !== undefined ? html`<p class="notice" role="status">Saved. ${Number(moved) ? `${countOf(Number(moved), "page")} moved, and the old addresses redirect.` : ""}</p>` : ""}
         ${problem ? html`<section class="card error" role="alert">${isContentFlurryError(problem) ? html`<h2>${problem.message}</h2><p>${problem.fix}</p>` : "That didn't work. Try again."}</section>` : ""}
         <section class="card"><form method="post" action="/admin/addresses">
           ${hidden(c)}
@@ -72,8 +71,7 @@ export function ruleRoutes(app: Hono, admin: Admin): void {
           <p class="muted">Leave one empty to put it at the top too. Everything moves as soon as you save, and old addresses redirect, so links and search results keep working.</p>
           <button class="primary">Save addresses</button>
         </form></section>`,
-      problem ? 400 : 200,
-    );
+    });
   };
   app.get("/admin/addresses", (c) => {
     return addressesPage(c);
@@ -120,12 +118,10 @@ export function ruleRoutes(app: Hono, admin: Admin): void {
         </section>`,
       ];
     });
-    return page(
-      c,
-      "Before publishing",
-      html`<div class="page-head"><div><h1>Before publishing</h1>
-        <p class="lede">Choose what has to be right before something goes live. Until it is, nobody can publish it: not you, not Claude, and not on a schedule.</p></div></div>
-        ${c.req.query("done") ? html`<p class="notice" role="status">Saved. These count from the next time something is published.</p>` : ""}
+    return page(c, {
+      title: "Before publishing",
+      lede: "Choose what has to be right before something goes live. Until it is, nobody can publish it: not you, not Claude, and not on a schedule.",
+      body: html`${c.req.query("done") ? html`<p class="notice" role="status">Saved. These count from the next time something is published.</p>` : ""}
         ${ownRulesCard(c)}
         <h2>Ready-made</h2>
         <form method="post" action="/admin/rules">${hidden(c)}
@@ -133,7 +129,7 @@ export function ruleRoutes(app: Hono, admin: Admin): void {
           <p class="muted">What's on your site now stays as it is. What you don't tick is still suggested while someone writes.</p>
           <button class="primary">Save rules</button>
         </form>`,
-    );
+    });
   });
   // Rules put together by hand: "when this, that must be so".
   const ruleTypes = () =>
@@ -232,13 +228,12 @@ export function ruleRoutes(app: Hono, admin: Admin): void {
       )}
         ${more.map((w) => html`<label class="inline"><input type="checkbox" name="${pre}more" value="${JSON.stringify(w)}" checked /> ${sayOwnRule({ type: rule.type, when: [], must: [w] })}</label>`)}`;
     };
-    return page(
-      c,
-      `A rule for ${lower}`,
-      html`<p class="crumb"><a href="/admin/rules">← Before publishing</a></p>
-        <div class="page-head"><div><h1>A rule for ${lower}</h1>
-          <p class="lede">Choose what has to be right, and when it counts.</p></div></div>
-        ${problem ? html`<section class="card error" role="alert"><h2>This rule isn't saved yet</h2><p>${problem}</p></section>` : ""}
+    return page(c, {
+      title: `A rule for ${lower}`,
+      back: ["Before publishing", "/admin/rules"],
+      lede: "Choose what has to be right, and when it counts.",
+      status: problem ? 422 : 200,
+      body: html`${problem ? html`<section class="card error" role="alert"><h2>This rule isn't saved yet</h2><p>${problem}</p></section>` : ""}
         <form method="post" action="/admin/rules/own" class="some-form with-preview" data-rule-form="/admin/rules/own/preview">
           ${hidden(c)}<input type="hidden" name="type" value="${rule.type}" />${id ? html`<input type="hidden" name="id" value="${id}" />` : ""}
           <div class="some-parts">
@@ -253,8 +248,7 @@ export function ruleRoutes(app: Hono, admin: Admin): void {
             <p class="muted">Nobody can publish past it, you included. You can turn it off at any time.</p></aside>
           <div class="actions"><button class="primary">Save and turn on</button><a class="button quiet" href="/admin/rules">Cancel</a></div>
         </form>`,
-      problem ? 422 : 200,
-    );
+    });
   };
   app.get("/admin/rules/own", (c) => {
     const id = c.req.query("id");

@@ -10,6 +10,7 @@ import type { FieldDef } from "@contentflurry/schema";
 import type { Context, Hono } from "hono";
 import { html } from "hono/html";
 import { clockZone, shortDate } from "../dates.ts";
+import { loadMore } from "../frame.ts";
 import { icon, singular } from "../html.ts";
 import { formData, json, shownOf } from "../session.ts";
 import { size } from "../size.ts";
@@ -100,21 +101,16 @@ export function mediaRoutes(app: Hono, admin: Admin): void {
       if (months.at(-1)?.name !== name) months.push({ name, items: [] });
       months.at(-1)?.items.push({ m, i });
     }
-    return page(
-      c,
-      "Images",
-      html`<div class="library" data-library>
-        <div class="page-head"><h1>Images</h1>
-          ${
-            mayAddImages()
-              ? html`<form method="post" action="/admin/media/upload" enctype="multipart/form-data" class="upload" data-upload>
-                  ${hidden(c)}${folder ? html`<input type="hidden" name="folder" value="${folder}" />` : ""}
-                  <label class="button primary upload-pick">${icon("Add")}<span>Add images</span><input type="file" name="files" accept="${imageTypes}" multiple required /></label>
-                  <button class="upload-send">Upload</button>
-                </form>`
-              : ""
-          }
-        </div>
+    return page(c, {
+      title: "Images",
+      actions: mayAddImages()
+        ? html`<form method="post" action="/admin/media/upload" enctype="multipart/form-data" class="upload" data-upload>
+            ${hidden(c)}${folder ? html`<input type="hidden" name="folder" value="${folder}" />` : ""}
+            <label class="button primary upload-pick">${icon("Add")}<span>Add images</span><input type="file" name="files" accept="${imageTypes}" multiple required /></label>
+            <button class="upload-send">Upload</button>
+          </form>`
+        : "",
+      body: html`<div class="library" data-library>
         <div class="library-bar"><form method="get" action="/admin/media" class="toolbar" role="search" data-instant aria-label="Find images">
           <label class="search">${icon("Search")}<span class="visually-hidden">Search</span><input type="search" name="q" value="${q}" placeholder="Search by name, description or caption" /></label>
           <label class="toggle"><input type="checkbox" name="missing" value="alt" ${missing ? "checked" : ""} /> No description${noAlt ? html` <span class="muted">${noAlt}</span>` : ""}</label>
@@ -164,7 +160,7 @@ export function mediaRoutes(app: Hono, admin: Admin): void {
                   }
                   <p class="muted" role="status">${total === 1 ? "1 image" : `${total} images`}${items.length < total ? `, showing ${items.length}` : ""}</p>
                   ${months.map((g) => html`<section class="month"><h2>${g.name}</h2><ul class="wall">${g.items.map(({ m, i }) => tile(m, i, picks))}</ul></section>`)}
-                  ${items.length < total ? html`<p class="pager"><a class="button" data-swap href="${address({ shown: String(shown + step) })}#m${items.length + 1}">Load ${Math.min(step, total - items.length)} more</a></p>` : ""}</form>`
+                  ${loadMore(`${address({ shown: String(shown + step) })}#m${items.length + 1}`, step, total - items.length)}</form>`
                 : html`<div class="library-empty">${
                     all
                       ? missing && !q && !unused && !folder && !loose
@@ -177,7 +173,7 @@ export function mediaRoutes(app: Hono, admin: Admin): void {
           <aside class="library-details" data-panel tabindex="-1" aria-label="Image details" hidden></aside>
         </div>
       </div>`,
-    );
+    });
   });
 
   app.post("/admin/media/upload", (c) => {
@@ -218,14 +214,12 @@ export function mediaRoutes(app: Hono, admin: Admin): void {
           imagesAddress(typeof folder === "string" ? { folder: folder.trim() } : {}),
           303,
         );
-      return page(
-        c,
-        "Some images weren't added",
-        html`<h1>Some images weren't added</h1>
-          <section class="card"><ul>${failed.map((f) => html`<li>${f.name}: ${f.why}</li>`)}</ul>
+      return page(c, {
+        title: "Some images weren't added",
+        status: 400,
+        body: html`<section class="card"><ul>${failed.map((f) => html`<li>${f.name}: ${f.why}</li>`)}</ul>
           <p>${added.length ? `${added.length} other ${added.length === 1 ? "image was" : "images were"} added. ` : ""}<a href="/admin/media">Back to images</a></p></section>`,
-        400,
-      );
+      });
     })();
   });
 
@@ -270,14 +264,13 @@ export function mediaRoutes(app: Hono, admin: Admin): void {
     if (!left.length) return back({ done: "imagesTrashed" });
     const gone = ids.length - left.length;
     const count = (n: number) => (n === 1 ? "1 image" : `${n} images`);
-    return page(
-      c,
-      "Some images stayed",
-      html`<h1>${count(left.length)} stayed</h1>
-          <section class="card"><p>${gone ? `${count(gone)} moved to the trash, where you can bring ${gone === 1 ? "it" : "them"} back for ${trashDays} days.` : "Nothing was deleted."}</p>
+    return page(c, {
+      title: "Some images stayed",
+      heading: html`${count(left.length)} stayed`,
+      body: html`<section class="card"><p>${gone ? `${count(gone)} moved to the trash, where you can bring ${gone === 1 ? "it" : "them"} back for ${trashDays} days.` : "Nothing was deleted."}</p>
           <ul>${left.map(({ m, why }) => html`<li><a href="/admin/media/${m.id}/change">${m.alt.trim() || m.filename}</a>: ${why}</li>`)}</ul>
           <p><a href="${imagesAddress(view)}">Back to images</a></p></section>`,
-    );
+    });
   });
 
   app.get("/admin/media/:id", (c) => {
@@ -292,11 +285,11 @@ export function mediaRoutes(app: Hono, admin: Admin): void {
         ? "For members. A page only they can open uses it."
         : "Private. Only people who work on the site can open it.";
     const edits = mayAddImages();
-    return page(
-      c,
-      m.filename,
-      html`<p><a href="/admin/media">← Images</a></p>
-          ${c.req.query("added") ? html`<p class="notice">Added. Describe it below so readers who can't see it know what it shows.</p>` : ""}
+    return page(c, {
+      title: m.filename,
+      heading: false,
+      back: ["Images", "/admin/media"],
+      body: html`${c.req.query("added") ? html`<p class="notice">Added. Describe it below so readers who can't see it know what it shows.</p>` : ""}
           <div class="image-page" data-details>
             <a class="image-stage" href="${m.url}" target="_blank" rel="noopener" aria-label="Open ${m.filename} in full size"><img src="${m.url}" ${m.srcset ? html`srcset="${m.srcset}" sizes="(min-width: 62rem) 44rem, 100vw"` : ""} ${m.width && m.height ? html`width="${m.width}" height="${m.height}"` : ""} alt="${m.alt}" /></a>
             <div class="image-info">
@@ -354,7 +347,7 @@ export function mediaRoutes(app: Hono, admin: Admin): void {
               <div class="copy-row"><input readonly value="${m.url}" aria-label="Address of the image" /><button type="button" data-copy hidden>Copy</button></div>
             </div>
           </div>`,
-    );
+    });
   });
 
   // Replacing and deleting share a page, since someone deleting a picture that's in use usually
@@ -369,11 +362,11 @@ export function mediaRoutes(app: Hono, admin: Admin): void {
     const linked = m.open
       ? html`<p class="muted">Anyone with its address can open this image, so an email or another site may link to it.</p>`
       : "";
-    return page(
-      c,
-      deletes ? "Replace or delete" : "Replace",
-      html`<p><a href="/admin/media/${m.id}">← ${m.filename}</a></p>
-          <div class="change-head"><img src="${m.url}" alt="${m.alt}" /><div><h1>${deletes ? "Replace or delete" : "Replace"} ${m.filename}</h1>
+    return page(c, {
+      title: deletes ? "Replace or delete" : "Replace",
+      heading: false,
+      back: [m.filename, `/admin/media/${m.id}`],
+      body: html`<div class="change-head"><img src="${m.url}" alt="${m.alt}" /><div><h1>${deletes ? "Replace or delete" : "Replace"} ${m.filename}</h1>
             <p class="lede">${used.length ? `It's used in ${places}${!live ? ", none of them live" : live === used.length ? (live === 1 ? ", which is live" : ", all live") : `, ${live} of them live`}.` : "Nothing uses it."}</p></div></div>
           ${
             used.length
@@ -396,19 +389,18 @@ export function mediaRoutes(app: Hono, admin: Admin): void {
                   <div class="actions"><button class="danger" ${used.length ? html`data-confirm="Remove this image from ${places} and delete it?${live ? " Live pages change straight away." : ""}" data-danger` : ""}>${used.length ? "Remove everywhere and delete" : "Move to trash"}</button></div></form>`
               : ""
           }`,
-    );
+    });
   });
 
   /** Where an image is still used, for someone to finish by hand. */
   const stillUsed = (c: Context, m: Media, done: ImageSwap, what: string) =>
-    page(
-      c,
-      "Still used in some places",
-      html`<p><a href="/admin/media/${m.id}">← ${m.filename}</a></p>
-        <h1>Still used in ${done.left.length === 1 ? "1 place" : `${done.left.length} places`}</h1>
-        <section class="card"><p>${done.changed ? `${what} in ${done.changed === 1 ? "1 place" : `${done.changed} places`}. ` : "Nothing was changed. "}These are left, so the image is still in your library:</p>
+    page(c, {
+      title: "Still used in some places",
+      heading: html`Still used in ${done.left.length === 1 ? "1 place" : `${done.left.length} places`}`,
+      back: [m.filename, `/admin/media/${m.id}`],
+      body: html`<section class="card"><p>${done.changed ? `${what} in ${done.changed === 1 ? "1 place" : `${done.changed} places`}. ` : "Nothing was changed. "}These are left, so the image is still in your library:</p>
           <ul>${done.left.map((l) => html`<li>${l.id ? html`<a href="/admin/edit/${l.id}">${l.title}</a>` : l.title}: ${l.why}</li>`)}</ul></section>`,
-    );
+    });
 
   app.post("/admin/media/:id/replace", (c) => {
     const to = formData(c).to;

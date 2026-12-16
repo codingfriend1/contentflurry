@@ -280,7 +280,7 @@ export const setupLibrary = () => {
     });
   }
 
-  const upload = library.querySelector<HTMLFormElement>("[data-upload]");
+  const upload = document.querySelector<HTMLFormElement>("[data-upload]");
   const list = library.querySelector<HTMLElement>("[data-uploads]");
   const picker = upload?.querySelector<HTMLInputElement>('input[type="file"]');
   if (!upload || !list || !picker) return;

@@ -94,14 +94,13 @@ export function editorRoutes(app: Hono, admin: Admin): void {
     if (!broker.mayCreate(me(), type))
       return notFor(c, `make a ${singular(type).toLowerCase()}`, `content:write:${type}`);
     const visual = c.req.query("markdown") === undefined;
-    return page(
-      c,
-      `New ${singular(type)}`,
-      editor(c, type, def, null, visual),
-      200,
-      type === "design",
-      visual,
-    );
+    return page(c, {
+      title: `New ${singular(type)}`,
+      heading: false,
+      frames: type === "design",
+      script: visual && "editor",
+      body: editor(c, type, def, null, visual),
+    });
   });
 
   // Two versions side by side: rich text with words added and removed marked, other fields as
@@ -155,12 +154,11 @@ export function editorRoutes(app: Hono, admin: Admin): void {
         (v) =>
           html`<option value="${v.id}" ${v.id === chosen ? "selected" : ""}>${name(v)}</option>`,
       )}</select>`;
-    return page(
-      c,
-      `Compare versions · ${String(doc.data.title ?? doc.data.name ?? doc.type)}`,
-      html`<p><a href="/admin/edit/${doc.id}">← Back to editing</a></p>
-          <h1>Compare versions</h1>
-          <form method="get" class="card compare-pick">
+    return page(c, {
+      title: `Compare versions · ${String(doc.data.title ?? doc.data.name ?? doc.type)}`,
+      heading: "Compare versions",
+      back: ["Back to editing", `/admin/edit/${doc.id}`],
+      body: html`<form method="get" class="card compare-pick">
             <label for="v-from">Older</label>${pick("from", from.id)}
             <label for="v-to">Newer</label>${pick("to", to.id)}
             <button>Compare</button>
@@ -168,7 +166,7 @@ export function editorRoutes(app: Hono, admin: Admin): void {
           <p class="muted diff-key"><ins>Added</ins> <del>Removed</del></p>
           ${changes.length ? changes : html`<p class="card">These two versions are the same${broker.fieldAccess(me(), { id: doc.id }).read === "all" ? "" : " in the fields you can see"}.</p>`}
           ${to.current ? "" : html`<p>${button(c, `/admin/restore/${doc.id}/${to.id}`, "Restore the newer one as a draft")}</p>`}`,
-    );
+    });
   });
 
   // The draft preview at phone, tablet or full width. Radio buttons switch the frame's width, so
@@ -187,10 +185,11 @@ export function editorRoutes(app: Hono, admin: Admin): void {
       ["tablet", "Tablet", "820px"],
       ["full", "Full width", "100%"],
     ] as const;
-    return page(
-      c,
-      `Preview · ${String(doc.data.title ?? doc.data.name ?? doc.type)}`,
-      html`<div class="device-preview">
+    return page(c, {
+      title: `Preview · ${String(doc.data.title ?? doc.data.name ?? doc.type)}`,
+      heading: false,
+      frames: true,
+      body: html`<div class="device-preview">
           ${sizes.map(([id], i) => html`<input type="radio" name="device" id="device-${id}" ${i === 0 ? "checked" : ""} />`)}
           <div class="device-bar">
             <a href="/admin/edit/${doc.id}">← Back to editing</a>
@@ -203,23 +202,20 @@ export function editorRoutes(app: Hono, admin: Admin): void {
             <iframe src="${src}" title="Preview of the draft"></iframe>
           </div>
         </div>`,
-      200,
-      true,
-    );
+    });
   });
 
   app.get("/admin/edit/:id", (c) => {
     const doc = broker.get(me(), c.req.param("id"), { draft: true });
     const def = broker.types[doc.type] as TypeDef;
     const visual = c.req.query("markdown") === undefined;
-    return page(
-      c,
-      String(doc.data.title ?? doc.data.name ?? "Edit"),
-      editor(c, doc.type, def, doc, visual),
-      200,
-      doc.type === "design",
-      visual,
-    );
+    return page(c, {
+      title: String(doc.data.title ?? doc.data.name ?? "Edit"),
+      heading: false,
+      frames: doc.type === "design",
+      script: visual && "editor",
+      body: editor(c, doc.type, def, doc, visual),
+    });
   });
 
   // The "Shared with" field. It isn't part of the content, so it never goes into versions, where

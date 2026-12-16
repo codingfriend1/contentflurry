@@ -69,20 +69,22 @@ export function webhookRoutes(app: Hono, admin: Admin): void {
         : d.status === "failed"
           ? html`<span class="badge low">Didn't arrive</span> <span class="muted">${d.problem}.</span>`
           : html`<span class="badge">Waiting</span> <span class="muted">${d.problem ? `${d.problem}. Next try ${localTime(d.nextAt ?? d.at)}.` : "It goes out in a few seconds."}</span>`;
-    return page(
-      c,
-      w.name,
-      html`${
+    return page(c, {
+      title: w.name,
+      heading: html`${w.name} ${hookBadge(w)}`,
+      back: ["Outside tools", "/admin/keys"],
+      lede: w.stopped ? stopped[w.stopped] : `Tells ${hostOf(w.url)} when something happens.`,
+      actions:
+        w.stopped === "maker"
+          ? ""
+          : html`<form method="post" action="/admin/webhooks/${id}/test">${hidden(c)}<button class="primary">Send a test</button></form>`,
+      body: html`${
         fresh
           ? html`<section class="card fresh-link"><h2>Copy the signing secret</h2>
             <p class="copy-row"><input readonly class="mono" value="${webhookSecret(secret, id)}" aria-label="The signing secret for ${w.name}" autocomplete="off" /><button type="button" class="primary" data-copy hidden>Copy secret</button></p>
             <p class="muted">This is the only time it's shown. If the tool asks for a secret, paste it there, so it can check that messages really come from your site. If it doesn't ask, you don't need it.</p></section>`
           : ""
       }
-      <p class="crumb"><a href="/admin/keys">← Outside tools</a></p>
-      <div class="page-head"><div><h1>${w.name} ${hookBadge(w)}</h1>
-        <p class="lede">${w.stopped ? stopped[w.stopped] : `Tells ${hostOf(w.url)} when something happens.`}</p></div>
-        ${w.stopped === "maker" ? "" : html`<form method="post" action="/admin/webhooks/${id}/test">${hidden(c)}<button class="primary">Send a test</button></form>`}</div>
       <section class="card"><h2>Recent messages</h2>
         ${
           sent.length
@@ -100,19 +102,17 @@ export function webhookRoutes(app: Hono, admin: Admin): void {
         <p class="muted">What happens while it's paused isn't sent later. Removing it also removes its list of messages.</p>
         <div class="actions">${w.stopped === "maker" ? "" : html`<form method="post" action="/admin/webhooks/${id}/pause">${hidden(c)}<button name="paused" value="${w.stopped ? "no" : "yes"}">${w.stopped ? "Start again" : "Pause"}</button></form>`}
         <form method="post" action="/admin/webhooks/${id}/remove" data-confirm="${`Remove the webhook ${w.name}? The tool stops hearing from your site.`}">${hidden(c)}<button class="danger">Remove</button></form></div></section>`,
-    );
+    });
   };
 
   app.get("/admin/webhooks/new", (c) => {
     broker.webhooks(me());
-    return page(
-      c,
-      "Add a webhook",
-      html`<p class="crumb"><a href="/admin/keys">← Outside tools</a></p>
-        <div class="page-head"><div><h1>Add a webhook</h1>
-          <p class="lede">Your site sends a short message to the tool each time something you choose happens. <a href="https://contentflurry.com/guides/webhooks">Read the guide to webhooks</a></p></div></div>
-        ${hookForm(c)}`,
-    );
+    return page(c, {
+      title: "Add a webhook",
+      back: ["Outside tools", "/admin/keys"],
+      lede: html`Your site sends a short message to the tool each time something you choose happens. <a href="https://contentflurry.com/guides/webhooks">Read the guide to webhooks</a>`,
+      body: hookForm(c),
+    });
   });
 
   app.get("/admin/webhooks/:id", (c) => {

@@ -54,13 +54,12 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
 
   app.get("/admin/plugins/versions/:id", (c) => {
     const version = broker.pluginVersion(me(), c.req.param("id"));
-    return page(
-      c,
-      `Plugin ${version.name}`,
-      html`<h1>${version.name}: ${version.note}</h1>
-        <p class="muted">${who(version.createdBy)} · ${when(version.createdAt)} · <a href="/admin/plugins">Back to Plugins</a></p>
+    return page(c, {
+      title: `Plugin ${version.name}`,
+      heading: html`${version.name}: ${version.note}`,
+      body: html`<p class="muted">${who(version.createdBy)} · ${when(version.createdAt)} · <a href="/admin/plugins">Back to Plugins</a></p>
         ${Object.entries(version.files).map(([path, text]) => html`<section class="card"><h2><code>${path}</code></h2><pre tabindex="0"><code>${text}</code></pre></section>`)}`,
-    );
+    });
   });
 
   app.post("/admin/plugins/:name/use", async (c) => {
@@ -123,11 +122,9 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
                   text: "It's off your site. What it collected is kept, and is still listed under Plugins.",
                 }
               : null;
-    return page(
-      c,
-      "Plugins",
-      html`<h1>Plugins</h1>
-        <p class="muted">Plugins run in a sandbox: they can only do what you approve here, and one that keeps failing is turned off on its own.</p>
+    return page(c, {
+      title: "Plugins",
+      body: html`<p class="muted">Plugins run in a sandbox: they can only do what you approve here, and one that keeps failing is turned off on its own.</p>
         ${said ? html`<section class="card theme-updated" role="status"><h2>${said.title}</h2>${typeof said.text === "string" ? html`<p>${said.text}</p>` : said.text}</section>` : ""}
         ${errors.map((e) => html`<section class="card error"><p>${e}</p></section>`)}
         ${newPlugins.map((n) => {
@@ -212,7 +209,7 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
               ${npmForm(c)}</section>`
             : ""
         }`,
-    );
+    });
   });
   const npmForm = (c: Context, typed = "") =>
     html`<form method="post" action="/admin/plugins/npm/look" data-busy="Asking npm…">${hidden(c)}
@@ -230,14 +227,13 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
       return c.redirect(`/admin/plugins/npm/look?package=${encodeURIComponent(name)}`, 303);
     } catch (err) {
       if (!isContentFlurryError(err, "CF-PLG")) return fail(c, err);
-      return page(
-        c,
-        "Add a plugin from npm",
-        html`<p><a href="/admin/plugins">← Plugins</a></p><h1>Add a plugin from npm</h1>
-          <section class="card error" role="alert"><h2>${err.message}</h2><p>${err.fix}</p><p class="muted">Code ${err.code}</p></section>
+      return page(c, {
+        title: "Add a plugin from npm",
+        back: ["Plugins", "/admin/plugins"],
+        status: 400,
+        body: html`<section class="card error" role="alert"><h2>${err.message}</h2><p>${err.fix}</p><p class="muted">Code ${err.code}</p></section>
           <section class="card">${npmForm(c, typed)}</section>`,
-        400,
-      );
+      });
     }
   });
 
@@ -245,12 +241,11 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
     const offer = (await options.pluginShelf?.npmOffer(me(), c.req.query("package") ?? "")) ?? null;
     if (!offer) return c.redirect("/admin/plugins");
     const keeps = offer.types.map((t) => t.replaceAll("_", " "));
-    return page(
-      c,
-      `Add ${offer.name}`,
-      html`<p><a href="/admin/plugins">← Plugins</a></p>
-        <div class="page-head"><div><h1>Add ${offer.name}</h1><p class="lede">${offer.description}</p></div></div>
-        ${offer.problem ? html`<section class="card error" role="alert"><h2>It can't be added to your site</h2><p>It can't be added because ${offer.problem}. Nothing on your site changed.</p></section>` : ""}
+    return page(c, {
+      title: `Add ${offer.name}`,
+      back: ["Plugins", "/admin/plugins"],
+      lede: offer.description,
+      body: html`${offer.problem ? html`<section class="card error" role="alert"><h2>It can't be added to your site</h2><p>It can't be added because ${offer.problem}. Nothing on your site changed.</p></section>` : ""}
         ${whoMadeIt(offer, "plugin")}
         <section class="card"><h2>What it may do</h2>
           <ul>${offer.asks.map((a) => html`<li>${a}</li>`)}
@@ -264,7 +259,7 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
             <div class="actions"><button class="primary">Add and turn on</button><a class="button" href="/admin/plugins">Cancel</a></div></form>`
           }
         </section>`,
-    );
+    });
   });
 
   app.post("/admin/plugins/npm/add", async (c) => {
@@ -295,12 +290,11 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
     );
     if (!offer) return c.redirect("/admin/plugins");
     const keeps = offer.types.map((t) => plural(t).toLowerCase());
-    return page(
-      c,
-      `Add ${offer.label}`,
-      html`<p><a href="/admin/plugins">← Plugins</a></p>
-        <div class="page-head"><div><h1>Add ${offer.label}</h1><p class="lede">${offer.blurb}</p></div></div>
-        <section class="card"><h2>What it may do</h2>
+    return page(c, {
+      title: `Add ${offer.label}`,
+      back: ["Plugins", "/admin/plugins"],
+      lede: offer.blurb,
+      body: html`<section class="card"><h2>What it may do</h2>
           <ul>${offer.asks.map((a) => html`<li>${a}</li>`)}
             ${keeps.length ? html`<li>Keep its own list of ${andList(keeps)} on your site. You find it under Plugins. Claude can't see it unless you allow that.</li>` : ""}</ul>
           <p class="muted">It can't do anything else. It runs in a sandbox, with no access to your files, passwords or other sites.</p>
@@ -309,7 +303,7 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
           <form method="post" action="/admin/plugins/add/${offer.id}">${hidden(c)}${permissionFields(offer.permissions)}
             <div class="actions"><button class="primary">Add and turn on</button><a class="button" href="/admin/plugins">Cancel</a></div></form>
         </section>`,
-    );
+    });
   });
 
   app.post("/admin/plugins/add/:name", async (c) => {
@@ -335,13 +329,11 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
       true,
       "Use the new version without Claude's changes? The plugin as it is now is kept, so you can go back.",
     );
-    return page(
-      c,
-      `Update ${u.label}`,
-      html`<p><a href="/admin/plugins">← Plugins</a></p>
-        <div class="page-head"><div><h1>Update ${u.label}</h1>
-          <p class="lede">${u.to ? `${u.from ? `From version ${u.from} to ${u.to}` : `The new version is ${u.to}`}. ` : ""}What it collected stays, and you can go back at any time.</p></div></div>
-        <section class="card"><h2>What's new</h2>
+    return page(c, {
+      title: `Update ${u.label}`,
+      back: ["Plugins", "/admin/plugins"],
+      lede: html`${u.to ? `${u.from ? `From version ${u.from} to ${u.to}` : `The new version is ${u.to}`}. ` : ""}What it collected stays, and you can go back at any time.`,
+      body: html`<section class="card"><h2>What's new</h2>
           ${
             u.releases.length
               ? u.releases.map(
@@ -362,7 +354,7 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
               : ""
         }
         <div class="actions">${u.clash ? without : html`${form(asks.length ? "Allow and update" : "Update", "primary", false)}${u.changed ? without : ""}`}<a class="button" href="/admin/plugins">Not now</a></div>`,
-    );
+    });
   });
 
   app.post("/admin/plugins/update/:name", async (c) => {
@@ -436,12 +428,12 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
     const label = pluginLabel(name);
     const done = problems.length || service ? undefined : c.req.query("done");
     const action = `/admin/plugins/${name}/settings`;
-    return page(
-      c,
-      `${label} settings`,
-      html`<p><a href="/admin/plugins">← Plugins</a></p>
-        <div class="page-head"><div><h1>${label} settings</h1><p class="lede">Changes show on your site as soon as you save.</p></div></div>
-        ${done ? html`<section class="card theme-updated" role="status"><h2>${done === "original" ? "Back to the original settings" : done === "service" ? "Saved" : "Settings saved"}</h2>${done === "service" ? html`<p>${missingServices(name).length ? `It still needs ${missingServices(name)[0]}.` : `${label} has what it needs to contact its services.`}</p>` : pluginPlace(name) || html`<p>Your site uses them now.</p>`}</section>` : ""}
+    return page(c, {
+      title: `${label} settings`,
+      back: ["Plugins", "/admin/plugins"],
+      lede: "Changes show on your site as soon as you save.",
+      status: problems.length || service ? 400 : 200,
+      body: html`${done ? html`<section class="card theme-updated" role="status"><h2>${done === "original" ? "Back to the original settings" : done === "service" ? "Saved" : "Settings saved"}</h2>${done === "service" ? html`<p>${missingServices(name).length ? `It still needs ${missingServices(name)[0]}.` : `${label} has what it needs to contact its services.`}</p>` : pluginPlace(name) || html`<p>Your site uses them now.</p>`}</section>` : ""}
         ${problems.length ? html`<section class="card error" role="alert"><h2>Nothing is saved yet</h2><ul>${problems.map((x) => html`<li>${x}</li>`)}</ul></section>` : ""}
         ${
           hasSettings(name)
@@ -456,8 +448,7 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
             ? html`<form method="post" action="${action}" data-confirm="Put every setting of ${label} back to how it came? What you typed here is lost." data-confirm-action="Use the original settings">${hidden(c)}<input type="hidden" name="reset" value="1" /><button class="quiet">Use the original settings</button></form>`
             : ""
         }`,
-      problems.length || service ? 400 : 200,
-    );
+    });
   };
   const hasSettings = (name: string) =>
     Boolean(options.plugins?.has(name)) &&

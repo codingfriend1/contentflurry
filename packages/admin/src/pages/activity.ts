@@ -2,6 +2,7 @@ import { keepErrorDays } from "@contentflurry/core";
 import type { Context, Hono } from "hono";
 import { html } from "hono/html";
 import { when } from "../dates.ts";
+import { loadMore } from "../frame.ts";
 import { icon } from "../html.ts";
 import { shownOf } from "../session.ts";
 import type { Admin } from "../tools.ts";
@@ -52,20 +53,26 @@ export function activityRoutes(app: Hono, admin: Admin): void {
           t.toLowerCase().includes(q),
         ),
     );
-    return page(
-      c,
-      "Errors",
-      html`<div class="page-head"><div><h1>Errors</h1>
-            <p class="lede">What went wrong on the server. Only you can see this. Errors are kept for ${keepErrorDays} days after they last happened, up to 100 different ones, and aren't in backups.</p></div>
-            ${all.length ? button(c, "/admin/errors/clear", "Clear all", "", "Clear every error in this list? The server log keeps its own copy.") : ""}</div>
-          ${
-            all.length
-              ? html`<form method="get" class="toolbar" role="search">
+    return page(c, {
+      title: "Errors",
+      lede: html`What went wrong on the server. Only you can see this. Errors are kept for ${keepErrorDays} days after they last happened, up to 100 different ones, and aren't in backups.`,
+      actions: all.length
+        ? button(
+            c,
+            "/admin/errors/clear",
+            "Clear all",
+            "",
+            "Clear every error in this list? The server log keeps its own copy.",
+          )
+        : "",
+      body: html`${
+        all.length
+          ? html`<form method="get" class="toolbar" role="search">
                 <label class="search">${icon("Search")}<span class="visually-hidden">Search</span><input type="search" name="q" value="${search}" placeholder="Search, or paste a reference" aria-label="Search errors, or paste a reference" /></label>
                 <button>Search</button>${search ? html`<a class="button quiet" href="/admin/errors">Show all</a>` : ""}
               </form>`
-              : ""
-          }
+          : ""
+      }
           ${
             found.length
               ? found.map(
@@ -79,7 +86,7 @@ export function activityRoutes(app: Hono, admin: Admin): void {
                 )
               : html`<section class="card empty"><p><strong>${search ? "Nothing matches." : "No errors."}</strong></p><p class="muted">${search ? "It may have been cleared, or be older than the list goes back. The server log may still have it." : "If something goes wrong, you'll find it here."}</p></section>`
           }`,
-    );
+    });
   });
   app.post("/admin/errors/clear", (c) => {
     broker.clearErrors(me());
@@ -106,13 +113,11 @@ export function activityRoutes(app: Hono, admin: Admin): void {
       .entries.filter(
         (e) => e.action === "signin.failed" || e.action.startsWith("request."),
       ).length;
-    return page(
-      c,
-      "Activity",
-      html`<div class="page-head"><div><h1>Activity</h1>
-          <p class="lede">Every change, sign-in and refused request, kept for ${broker.keepActivityDays} days. Addresses are shortened. <a href="/admin/privacy">What this site keeps about people</a></p></div>
-          <a class="button" href="/admin/activity.csv?${params({})}" download>Download CSV</a></div>
-        ${failed ? html`<p class="notice">${failed} failed sign-in${failed === 1 ? "" : "s"} or refused request${failed === 1 ? "" : "s"} in the last 24 hours. <a href="/admin/activity?kind=security">Show them</a></p>` : ""}
+    return page(c, {
+      title: "Activity",
+      lede: html`Every change, sign-in and refused request, kept for ${broker.keepActivityDays} days. Addresses are shortened. <a href="/admin/privacy">What this site keeps about people</a>`,
+      actions: html`<a class="button" href="/admin/activity.csv?${params({})}" download>Download CSV</a>`,
+      body: html`${failed ? html`<p class="notice">${failed} failed sign-in${failed === 1 ? "" : "s"} or refused request${failed === 1 ? "" : "s"} in the last 24 hours. <a href="/admin/activity?kind=security">Show them</a></p>` : ""}
         <form method="get" class="toolbar filters" aria-label="Filter activity">
           <label>Kind <select name="kind">
             <option value="">Everything</option>
@@ -148,11 +153,11 @@ export function activityRoutes(app: Hono, admin: Admin): void {
                   </tr>`;
                 })}</tbody>
               </table></div>
-              ${entries.length < total ? html`<p class="pager"><a class="button" href="/admin/activity?${params({ shown: String(shown + step) })}">Load ${Math.min(step, total - entries.length)} more</a></p>` : ""}`
+              ${loadMore(`/admin/activity?${params({ shown: String(shown + step) })}`, step, total - entries.length)}`
               : html`<p class="muted">Nothing matches these filters.</p>`
           }
         </section>`,
-    );
+    });
   });
 
   app.get("/admin/activity.csv", (c) => {

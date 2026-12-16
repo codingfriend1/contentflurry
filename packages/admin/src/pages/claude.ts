@@ -16,11 +16,10 @@ export function claudeRoutes(app: Hono, admin: Admin): void {
     });
     const roles = agent.roles ?? [];
     const publishes = broker.roleTypes().some((t) => broker.may(agent, "publish", t));
-    return page(
-      c,
-      "Claude",
-      html`<h1>What Claude can do</h1>
-        ${agent.paused ? html`<p class="warning" role="status"><strong>Claude is paused.</strong> It can't read or change anything here until you let it carry on.</p>` : ""}
+    return page(c, {
+      title: "Claude",
+      heading: "What Claude can do",
+      body: html`${agent.paused ? html`<p class="warning" role="status"><strong>Claude is paused.</strong> It can't read or change anything here until you let it carry on.</p>` : ""}
         <section class="card">
           <p>Claude has roles, like a person. It works for whoever is asking, so it can do what its roles open and that person can do too, and nothing more.</p>
           <form method="post" action="/admin/claude" class="access-form">
@@ -45,7 +44,7 @@ export function claudeRoutes(app: Hono, admin: Admin): void {
           <p>${agent.paused ? "Claude gets back what you chose above. Anything it had scheduled stays cancelled." : "Stops Claude at once, and cancels anything it has scheduled. What it already made stays."}</p>
           <form method="post" action="/admin/claude/pause">${hidden(c)}<button name="paused" value="${agent.paused ? "no" : "yes"}">${agent.paused ? "Let Claude carry on" : "Pause Claude"}</button></form>
         </section>`,
-    );
+    });
   });
 
   app.post("/admin/claude", (c) => {

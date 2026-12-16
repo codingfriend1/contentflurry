@@ -22,16 +22,16 @@ export function updateRoutes(app: Hono, admin: Admin): void {
       const step = (name: string, state: "done" | "now" | "later") =>
         html`<li class="${state}" ${state === "now" ? html`aria-current="step"` : ""}>${name}</li>`;
       const switching = doing.step === "switching";
-      return page(
-        c,
-        "Updating",
-        html`<section class="card" role="status"><h1>Updating to ContentFlurry ${doing.version}</h1>
+      return page(c, {
+        title: "Updating",
+        heading: false,
+        body: html`<section class="card" role="status"><h1>Updating to ContentFlurry ${doing.version}</h1>
           <p>This usually takes a minute or two. Your site stays online. You can leave this page; the update goes on.</p>
           <ol class="update-progress">
             ${step("Download the new version", switching ? "done" : "now")}
             ${step("Make a backup, switch over and check your pages", switching ? "now" : "later")}
           </ol></section>`,
-      );
+      });
     }
     const manual =
       next &&
@@ -42,18 +42,16 @@ export function updateRoutes(app: Hono, admin: Admin): void {
           <li>Stop your site and start it again. This page then says ${next.version}.</li>
         </ol>
         <p class="muted">If your site is deployed from GitHub, do step 2 on your own computer instead, then push the change and deploy. <a href="https://contentflurry.com/guides/install" target="_blank" rel="noopener noreferrer">The guide</a> has more.</p>`;
-    return page(
-      c,
-      "Updates",
-      html`<div class="page-head"><div><h1>Updates</h1>
-          <p class="lede">Your site runs ContentFlurry ${version}.</p></div></div>
-        ${
-          last?.ok && last.version === version && Date.now() - Date.parse(last.at) < 86_400_000
-            ? html`<section class="card theme-updated" role="status"><h2>Your site now runs ContentFlurry ${version}</h2><p>Updated from ${last.from}, ${when(last.at)}. Your pages were checked and still open. A backup from just before is under <a href="/admin/backups">Backups</a>.</p></section>`
-            : last && !last.ok && next
-              ? html`<section class="card error" role="alert"><h2>The update to ${last.version} didn't work</h2><p>${last.problem}. Your site ${last.backup ? "went back to" : "still runs"} ${version}, and nothing was lost. (${when(last.at)})</p><p>You can try again. If it keeps happening, look at <a href="/admin/errors">Errors</a>, or <a href="https://github.com/codingfriend1/contentflurry/issues" target="_blank" rel="noopener noreferrer">tell us about it on GitHub</a>.</p></section>`
-              : ""
-        }
+    return page(c, {
+      title: "Updates",
+      lede: html`Your site runs ContentFlurry ${version}.`,
+      body: html`${
+        last?.ok && last.version === version && Date.now() - Date.parse(last.at) < 86_400_000
+          ? html`<section class="card theme-updated" role="status"><h2>Your site now runs ContentFlurry ${version}</h2><p>Updated from ${last.from}, ${when(last.at)}. Your pages were checked and still open. A backup from just before is under <a href="/admin/backups">Backups</a>.</p></section>`
+          : last && !last.ok && next
+            ? html`<section class="card error" role="alert"><h2>The update to ${last.version} didn't work</h2><p>${last.problem}. Your site ${last.backup ? "went back to" : "still runs"} ${version}, and nothing was lost. (${when(last.at)})</p><p>You can try again. If it keeps happening, look at <a href="/admin/errors">Errors</a>, or <a href="https://github.com/codingfriend1/contentflurry/issues" target="_blank" rel="noopener noreferrer">tell us about it on GitHub</a>.</p></section>`
+            : ""
+      }
         ${now.problem ? html`<p class="warning" role="status">The last check didn't work: ${now.problem}. ${now.wanted ? "Your site tries again every hour." : "Try again in a while."}</p>` : ""}
         ${
           next
@@ -91,7 +89,7 @@ export function updateRoutes(app: Hono, admin: Admin): void {
             <form method="post" action="/admin/updates/now" class="inline" data-busy="Asking npm…">${hidden(c)}<button>Check now</button></form>
           </div>
         </section>`,
-    );
+    });
   });
   app.post("/admin/updates/install", (c) => {
     const updater = options.updates?.updater;

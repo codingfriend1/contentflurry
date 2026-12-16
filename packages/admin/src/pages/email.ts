@@ -104,34 +104,31 @@ export function emailRoutes(app: Hono, admin: Admin): void {
     if (!options.sendMail) return c.notFound();
     const m = broker.mailSettings(me());
     if (!m)
-      return page(
-        c,
-        "Email",
-        html`<div class="page-head"><div><h1>Email</h1>
-            <p class="lede">Your site doesn't send email yet. Everything else works without it.</p></div></div>
-            <section class="card"><h2>What it adds</h2>
+      return page(c, {
+        title: "Email",
+        lede: "Your site doesn't send email yet. Everything else works without it.",
+        body: html`<section class="card"><h2>What it adds</h2>
               <ul><li>Invites and sign-in links can go straight to the person, instead of you copying the link.</li>
               <li>You hear when a draft is waiting, a plugin has a message, someone gets access, or something stops working.</li></ul>
               <p class="muted">It sends through a mail account you already have. ContentFlurry never sees your mail, and messages have no tracking. <a href="https://contentflurry.com/guides/email">Read the guide to email</a></p>
               <div class="actions"><a class="button primary" href="/admin/email/edit">Set up email</a></div></section>`,
-      );
+      });
     const tested = c.req.query("tested") !== undefined;
     const topics = Object.entries(mailTopics).filter(([id]) => m.topics.some((t) => t === id));
-    return page(
-      c,
-      "Email",
-      html`<div class="page-head"><div><h1>Email ${m.problem ? html`<span class="badge low">Not working</span>` : ""}</h1>
-          <p class="lede">Your site sends as ${m.fromName ? `${m.fromName}, ` : ""}${m.fromAddress}.</p></div>
-          <form method="post" action="/admin/email/test">${hidden(c)}<button>Send a test</button></form></div>
-        ${
-          m.problem
-            ? html`<section class="card error" role="alert"><h2>The last message didn't go out</h2><p>${m.problem}.</p>
+    return page(c, {
+      title: "Email",
+      heading: html`Email ${m.problem ? html`<span class="badge low">Not working</span>` : ""}`,
+      lede: html`Your site sends as ${m.fromName ? `${m.fromName}, ` : ""}${m.fromAddress}.`,
+      actions: html`<form method="post" action="/admin/email/test">${hidden(c)}<button>Send a test</button></form>`,
+      body: html`${
+        m.problem
+          ? html`<section class="card error" role="alert"><h2>The last message didn't go out</h2><p>${m.problem}.</p>
                 <p class="muted">What's waiting for you is tried again for ${keepMailDays} days.</p>
                 <div class="actions"><a class="button primary" href="/admin/email/edit">Change the settings</a></div></section>`
-            : tested
-              ? html`<section class="card" role="status"><h2>We sent a test to ${m.notifyTo}</h2><p>Check that it arrived. If it isn't there in a few minutes, look in your spam folder, and mark it as not spam.</p></section>`
-              : ""
-        }
+          : tested
+            ? html`<section class="card" role="status"><h2>We sent a test to ${m.notifyTo}</h2><p>Check that it arrived. If it isn't there in a few minutes, look in your spam folder, and mark it as not spam.</p></section>`
+            : ""
+      }
         <section class="card"><div class="card-head"><h2>How it's set up</h2><a class="button" href="/admin/email/edit">Change</a></div>
           <dl class="facts mail-facts"><dt>Mail server</dt><dd>${m.host}</dd>
             <dt>Last sent</dt><dd>${m.sentAt ? localTime(m.sentAt) : "Nothing yet"}</dd>
@@ -141,7 +138,7 @@ export function emailRoutes(app: Hono, admin: Admin): void {
         <section class="card"><h2>Turn it off</h2>
           <p class="muted">Deletes the saved account and anything waiting to be sent. You can still copy invite links yourself.</p>
           <div class="actions">${button(c, "/admin/email/off", "Turn email off", "danger", "Turn email off? The saved mail account is deleted from your site.")}</div></section>`,
-    );
+    });
   });
 
   // Confirming comes before the form. If it runs out while someone fills it in, `hold` keeps it.
@@ -149,13 +146,12 @@ export function emailRoutes(app: Hono, admin: Admin): void {
     if (!options.sendMail) return c.notFound();
     broker.mayChangeMail(me());
     const m = broker.mailSettings(me());
-    return page(
-      c,
-      "Set up email",
-      html`<p class="crumb"><a href="/admin/email">← Email</a></p>
-          <div class="page-head"><div><h1>${m ? "Change email" : "Set up email"}</h1></div></div>
-          ${mailForm(c)}`,
-    );
+    return page(c, {
+      title: "Set up email",
+      heading: m ? "Change email" : "Set up email",
+      back: ["Email", "/admin/email"],
+      body: mailForm(c),
+    });
   };
   app.get("/admin/email/edit", editMail);
   app.post("/admin/email/edit", editMail);

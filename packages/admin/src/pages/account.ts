@@ -37,7 +37,11 @@ export function accountRoutes(app: Hono, admin: Admin): void {
       return c.redirect("/admin/account?done=public-name", 303);
     } catch (err) {
       if (!isContentFlurryError(err, "CF-COM001")) return fail(c, err);
-      return page(c, "Your account", publicNameCard(c, typed, err.message), 422);
+      return page(c, {
+        title: "Your account",
+        status: 422,
+        body: publicNameCard(c, typed, err.message),
+      });
     }
   });
 
@@ -47,17 +51,17 @@ export function accountRoutes(app: Hono, admin: Admin): void {
     const keys = broker.passkeys(me());
     const fresh = broker.sessionIsFresh(mySession(c));
     const welcome = c.req.query("welcome");
-    return page(
-      c,
-      "Your account",
-      html`<div class="page-head"><h1>Your account</h1><form method="post" action="/admin/logout" class="inline">${hidden(c)}<button>Sign out</button></form></div>
-        ${
-          welcome || !keys.length
-            ? keys.length
-              ? html`<p class="notice">Add a passkey on this device. If you lost one, remove it below so nobody else can use it.</p>`
-              : html`<p class="notice">Welcome. Add a passkey now, so you can sign in again later with Face ID, Touch ID, Windows Hello or your phone.</p>`
-            : ""
-        }
+    return page(c, {
+      title: "Your account",
+      actions: button(c, "/admin/logout", "Sign out"),
+      script: "passkey",
+      body: html`${
+        welcome || !keys.length
+          ? keys.length
+            ? html`<p class="notice">Add a passkey on this device. If you lost one, remove it below so nobody else can use it.</p>`
+            : html`<p class="notice">Welcome. Add a passkey now, so you can sign in again later with Face ID, Touch ID, Windows Hello or your phone.</p>`
+          : ""
+      }
         <section class="card" data-passkey-area>
           <h2>Passkeys</h2>
           <p class="muted">A passkey lets you sign in with your fingerprint, face or device PIN instead of a password. Add one on each device you use.</p>
@@ -94,10 +98,7 @@ export function accountRoutes(app: Hono, admin: Admin): void {
           <h2>Signed in</h2>
           <p>${button(c, `/admin/people/${encodeURIComponent(me().id)}/signout`, "Sign out everywhere")}</p>
         </section>`,
-      200,
-      false,
-      "passkey",
-    );
+    });
   });
 
   app.post("/admin/passkey/confirm/options", passkeys.askToConfirm);

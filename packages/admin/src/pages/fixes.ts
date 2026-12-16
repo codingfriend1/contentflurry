@@ -8,6 +8,7 @@ import {
 } from "@contentflurry/core";
 import type { Hono } from "hono";
 import { html } from "hono/html";
+import { loadMore } from "../frame.ts";
 import { icon } from "../html.ts";
 import type { Admin } from "../tools.ts";
 
@@ -55,14 +56,12 @@ export function fixRoutes(app: Hono, admin: Admin): void {
         ${headings ? html`<li>${headings === 1 ? "A heading skips" : `${headings} headings skip`} a level</li>` : ""}
       </ul>`;
     };
-    return page(
-      c,
-      "Worth fixing",
-      html`<div class="page-head"><div><h1>Worth fixing</h1>
-          <p class="lede">What gets in a reader's way on the pages that are live now. Links to other sites aren't tested.</p></div></div>
-        ${
-          found.length
-            ? html`<p class="muted">${found.length} of ${looked} live ${looked === 1 ? "page" : "pages"}.</p>
+    return page(c, {
+      title: "Worth fixing",
+      lede: "What gets in a reader's way on the pages that are live now. Links to other sites aren't tested.",
+      body: html`${
+        found.length
+          ? html`<p class="muted">${found.length} of ${looked} live ${looked === 1 ? "page" : "pages"}.</p>
               <ul class="checks card">${found.slice(0, show).map(
                 (
                   { doc, checks },
@@ -71,11 +70,11 @@ export function fixRoutes(app: Hono, admin: Admin): void {
                   ${doc.draftVersionId ? html`<span class="muted">Has changes that aren't published yet, which may fix this.</span>` : ""}</div>
                   <a class="button small" href="/admin/edit/${doc.id}" aria-label="Fix ${titleOf(doc)}">Fix</a></li>`,
               )}</ul>
-              ${found.length > show ? html`<p class="pager"><a class="button" data-swap href="/admin/fixes?show=${show + step}#f${show + 1}">Load ${Math.min(step, found.length - show)} more</a></p>` : ""}
+              ${loadMore(`/admin/fixes?show=${show + step}#f${show + 1}`, step, found.length - show)}
               <p class="muted">In the editor, the Publish tab shows each one with how to fix it.</p>`
-            : html`<section class="card"><p class="checks-fine">${icon("Check")} ${looked ? `Nothing to fix on ${looked === 1 ? "your live page" : `your ${looked} live pages`}.` : "Nothing is live yet. Once you publish something, it's checked here."}</p></section>`
-        }
+          : html`<section class="card"><p class="checks-fine">${icon("Check")} ${looked ? `Nothing to fix on ${looked === 1 ? "your live page" : `your ${looked} live pages`}.` : "Nothing is live yet. Once you publish something, it's checked here."}</p></section>`
+      }
         ${looked >= most ? html`<p class="notice">Only the first ${most} pages were checked.</p>` : ""}`,
-    );
+    });
   });
 }

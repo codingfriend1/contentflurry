@@ -49,12 +49,13 @@ export function placeRoutes(app: Hono, admin: Admin): void {
       (newest?.slug && broker.types.post?.route?.replace(":slug", newest.slug)) || null;
     const see = c.req.query("see") === "home" || !article ? "home" : "article";
     const at = see === "home" ? "/" : (article ?? "/");
-    return page(
-      c,
-      "Plugin places",
-      html`<div class="page-head"><div><h1>Plugin places</h1>
-          <p class="lede">${places.length ? `Your theme has ${places.length === 1 ? "one place" : `${places.length} places`} where plugins can show. Choose what goes in each. Changes are live straight away.` : "Your theme has no places for plugins yet. Ask Claude to add some, or switch to a theme that has them."}</p></div></div>
-        ${moved ? html`<section class="card theme-updated" role="status"><h2>${moved.place === null ? `${moved.label} is hidden` : `${moved.label} is moved`}</h2><p>${moved.place === null ? "It's off your pages, except where someone put it in the text of one. Nothing it collected is lost. Move it to a place to show it again." : html`Its place is now <strong>${placeLabel(moved.place, places)}</strong>.`}</p></section>` : ""}
+    return page(c, {
+      title: "Plugin places",
+      lede: places.length
+        ? `Your theme has ${places.length === 1 ? "one place" : `${places.length} places`} where plugins can show. Choose what goes in each. Changes are live straight away.`
+        : "Your theme has no places for plugins yet. Ask Claude to add some, or switch to a theme that has them.",
+      frames: true,
+      body: html`${moved ? html`<section class="card theme-updated" role="status"><h2>${moved.place === null ? `${moved.label} is hidden` : `${moved.label} is moved`}</h2><p>${moved.place === null ? "It's off your pages, except where someone put it in the text of one. Nothing it collected is lost. Move it to a place to show it again." : html`Its place is now <strong>${placeLabel(moved.place, places)}</strong>.`}</p></section>` : ""}
         ${
           pieces.length
             ? html`<div class="places-grid"><div>
@@ -77,9 +78,7 @@ export function placeRoutes(app: Hono, admin: Admin): void {
             </section></div>`
             : html`<section class="card"><h2>No plugin shows on your pages yet</h2><p>When you add one that does, such as a newsletter signup, you choose its place here.</p><div class="actions"><a class="button primary" href="/admin/plugins">See the plugins</a></div></section>`
         }`,
-      200,
-      true,
-    );
+    });
   });
 
   app.post("/admin/places", (c) => {
