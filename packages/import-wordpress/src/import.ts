@@ -126,7 +126,13 @@ export async function importWordPress(
   const get = options.fetcher ?? createFetcher();
   const say = options.progress ?? (() => {});
   const base = siteUrl.trim().replace(/\/+$/, "");
-  const baseUrl = new URL(/^https?:\/\//i.test(base) ? base : `https://${base}`);
+  const address = /^https?:\/\//i.test(base) ? base : `https://${base}`;
+  if (!URL.canParse(address))
+    throw new ContentFlurryError("CF-IMP001", {
+      url: base || "An empty address",
+      reason: "it isn't a web address",
+    });
+  const baseUrl = new URL(address);
   const root = baseUrl.toString().replace(/\/+$/, "");
   const source = `wordpress:${baseUrl.host}${baseUrl.pathname.replace(/\/+$/, "")}`;
   const notes = new Set<string>();

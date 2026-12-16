@@ -578,7 +578,8 @@ export class Broker {
     this.privateTypes = new Set(options.privateTypes ?? []);
     this.db = options.db;
     this.mediaDir = options.mediaDir;
-    this.types = { ...builtInTypes, ...options.types };
+    // No prototype, so an address like /admin/new/constructor finds nothing.
+    this.types = Object.assign(Object.create(null), builtInTypes, options.types);
     this.ownTypes = Object.keys(options.types ?? {});
     for (const [type, def] of Object.entries(this.types)) this.types[type] = this.addressed(type, def);
     this.defaultLocale = options.defaultLocale ?? "en";

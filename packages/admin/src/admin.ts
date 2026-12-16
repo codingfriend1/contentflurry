@@ -967,6 +967,10 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     );
   };
 
+  /** Said before a form is filled in, not after it's sent. */
+  const notFor = (c: Context, action: string, permission: string) =>
+    fail(c, new ContentFlurryError("CF-AUTH001", { principal: me().name, action, permission }));
+
   app.get("/admin/admin.css", (c) =>
     c.body(adminCss, 200, {
       "Content-Type": "text/css; charset=utf-8",
@@ -1191,6 +1195,8 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
 
   // Everything below needs a session; every change also needs the CSRF token and a same-origin request.
   app.use("/admin/*", async (c, next) => {
+    // Line breaks and the like: parts of an address go back out in headers, which can't hold them.
+    if (/%([01][0-9a-f]|7f)/i.test(new URL(c.req.url).pathname)) return c.notFound();
     const principal = broker.sessionPrincipal(getCookie(c, sessionCookie) ?? "");
     if (!principal) {
       return page(
@@ -1969,6 +1975,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
         return [];
       }
     });
+    if (!docs.length) return c.redirect(list());
     if (body.confirm !== "yes") {
       const what =
         docs.length === 1
@@ -2034,6 +2041,8 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     const type = c.req.param("type");
     const def = broker.types[type];
     if (!def) return c.notFound();
+    if (!broker.may(me(), "create", { type }))
+      return notFor(c, `make a ${singular(type).toLowerCase()}`, `content:write:${type}`);
     const visual = c.req.query("markdown") === undefined;
     return page(
       c,
@@ -3385,9 +3394,11 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   });
 
   app.post("/admin/places", (c) => {
-    if (!options.plugins || !options.site?.places) return c.notFound();
+    if (!manages() || !options.plugins || !options.site?.places) return c.notFound();
     const body = formData(c);
     const which = { plugin: String(body.plugin ?? ""), slot: String(body.slot ?? "") };
+    if (!placed().some((x) => x.plugin === which.plugin && x.slot === which.slot))
+      return c.notFound();
     const go = body.go === "up" || body.go === "down" ? body.go : null;
     try {
       options.plugins.movePiece(
@@ -3906,8 +3917,9 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   });
 
   app.post("/admin/plugins/:name", (c) => {
-    const status = options.plugins?.status(c.req.param("name"));
-    if (!status) return c.notFound();
+    const name = c.req.param("name");
+    if (!options.plugins?.has(name)) return c.notFound();
+    const status = options.plugins.status(name);
     const action = String(formData(c).action ?? "");
     try {
       if (action === "approve")
@@ -4861,7 +4873,9 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     </section>`;
 
   app.get("/admin/import", (c) =>
-    page(c, "Import", html`<h1>Import from WordPress</h1>${importForm(c)}`),
+    can(me(), "content:write:*") && can(me(), "media:write") && can(me(), "redirects:write")
+      ? page(c, "Import", html`<h1>Import from WordPress</h1>${importForm(c)}`)
+      : notFor(c, "import a site", "content:write:*"),
   );
 
   // The owner's first visit: a passkey, then moving in, then the site's name. Each step can be skipped,
