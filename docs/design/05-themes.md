@@ -13,7 +13,6 @@ themes/starter/
 ├─ tokens.json         # design tokens (W3C Design Tokens format)
 ├─ layouts/            # Home.tsx, Article.tsx, Page.tsx, BlogIndex.tsx, NotFound.tsx …
 ├─ components/         # Header.tsx, Footer.tsx, PostCard.tsx, Nav.tsx …
-├─ blocks/             # theme-specific blocks (hero, feature grid, testimonial)
 ├─ islands/            # interactive components (menu toggle, search box)
 ├─ styles/             # global.css (resets, base typography)
 ├─ locales/            # en.json … theme UI strings
@@ -80,34 +79,11 @@ export default async function Article({ ctx, doc }: LayoutProps<Post>) {
 
 ## Blocks
 
-A block is one file: its fields and its render function. The editor preview uses the same render, so what editors see matches the site.
+*Built differently (D-123, D-136).* Callouts, banners, buttons and rows of features are core blocks every theme styles. A theme adds its own by naming them in `theme.json` under `blocks`, with what a new one starts with, and can draw them with a component under `blocks` in `defineTheme`.
 
-```tsx
-// blocks/callout.tsx
-import { block, f } from "@contentflurry/theme-sdk";
-
-export default block({
-  name: "callout",
-  label: "Callout",
-  icon: "info",
-  fields: {
-    tone: f.enum(["info", "success", "warning"], { default: "info" }),
-    title: f.text(),
-    body: f.richText({ blocks: [] }),   // inline formatting only
-  },
-  render: ({ tone, title, body }) => (
-    <aside class={`callout callout--${tone}`} role="note">
-      {title && <strong>{title}</strong>}
-      <RichText value={body} />
-    </aside>
-  ),
-});
-```
-
-- Blocks are stored as structured nodes, not HTML. There's no "save" function and no "block validation failed" error.
-- **Editor preview:** the admin asks the server to render the block through a render worker (debounced) and shows the result in an isolated frame. Field editing happens in a side panel or inline for text fields.
-- **Variations and patterns:** a theme can register preset blocks (`patterns/`) such as "Pricing table with three tiers", inserted as editable blocks.
-- **Removing a block type** from a theme keeps existing content intact. Unknown blocks render nothing publicly and show a clear placeholder in the editor with options to convert or remove.
+- A theme's block is a named box of ordinary blocks (`themeBlock` with a `name`), typed into in place, and `::: name` in Markdown. It has no fields, so there's no side panel and no second editor.
+- A theme that doesn't have the block draws what's in it. The editor keeps the box and says so.
+- **Not built:** blocks with fields of their own, showing the theme's own look inside the editor (Preview does that), and ready-made patterns of several blocks.
 
 ## Islands
 

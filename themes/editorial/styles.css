@@ -644,6 +644,20 @@ main {
 :is(.callout, .banner, .feature) > :last-child {
   margin-bottom: 0;
 }
+/* This theme's own block: see "blocks" in theme.json and index.tsx. */
+.key-points {
+  margin: 2rem 0;
+  padding: 1.2rem 0;
+  border-block: 1px solid var(--cf-color-heading);
+  font: 17px/1.6 var(--cf-font-ui);
+}
+.rich-text .key-points :is(h2, h3, h4) {
+  margin: 0 0 0.5rem;
+  font-size: 21px;
+}
+.key-points > :last-child {
+  margin-bottom: 0;
+}
 .rich-text .button {
   font: 600 16px/1.4 var(--cf-font-ui);
 }

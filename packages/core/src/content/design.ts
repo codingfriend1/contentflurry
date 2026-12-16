@@ -1,4 +1,5 @@
 import type { Data } from "../data/broker.ts";
+import { placeLabel } from "./places.ts";
 
 // Turns the published `design` settings into CSS variables. Core writes this CSS, not the theme,
 // and only from validated values, so a setting can't inject other CSS.
@@ -360,6 +361,46 @@ export function parseThemeRecommends(json: string | undefined): ThemeRecommendat
     });
   const r = raw as { types?: unknown; plugins?: unknown } | undefined;
   return { types: list(r?.types), plugins: list(r?.plugins) };
+}
+
+/** What a theme's own block can start out with. */
+const blockParts = ["heading", "text", "list", "button"] as const;
+
+/** A block a theme brings, made of ordinary ones (D-136). */
+export interface ThemeBlock {
+  name: string;
+  label: string;
+  hint: string;
+  /** What's in a new one, to type over. */
+  start: (typeof blockParts)[number][];
+}
+
+/** Names that already mean something in the text of a page. */
+const takenBlocks = new Set(["callout", "banner", "features", "feature", "button", "plugin"]);
+
+/** The blocks a theme's `theme.json` declares under `blocks`. Anything malformed is left out. */
+export function parseThemeBlocks(json: string | undefined): ThemeBlock[] {
+  let raw: unknown;
+  try {
+    raw = (JSON.parse(json ?? "") as { blocks?: unknown })?.blocks;
+  } catch {
+    return [];
+  }
+  return entries(raw, 20).flatMap(([name, value]) => {
+    if (!/^[a-z][a-z0-9-]{0,39}$/.test(name) || takenBlocks.has(name)) return [];
+    const o = (value ?? {}) as Record<string, unknown>;
+    const start = (Array.isArray(o.start) ? o.start : [])
+      .filter((part) => blockParts.includes(part))
+      .slice(0, 10);
+    return [
+      {
+        name,
+        label: shortText(o.label, 40) ?? placeLabel(name),
+        hint: shortText(o.hint, 60) ?? "From your theme",
+        start: start.length ? start : ["text" as const],
+      },
+    ];
+  });
 }
 
 /** One release of a theme, in words its owner understands. */

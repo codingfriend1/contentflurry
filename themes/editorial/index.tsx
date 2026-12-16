@@ -18,6 +18,9 @@ export default defineTheme({
     default: Page,
     notFound: NotFound,
   },
+  blocks: {
+    "key-points": ({ children }) => <aside class="key-points">{children}</aside>,
+  },
   title: (doc, ctx) => {
     const site = String(ctx.site.title ?? "My site");
     if (ctx.search)

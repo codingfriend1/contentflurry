@@ -5,7 +5,7 @@ import { blockHtml } from "./html-blocks.ts";
 // Agents and the simple admin editor write Markdown; content is stored as ProseMirror JSON (invariant 7).
 // Node types: doc, paragraph, heading, bulletList, orderedList, listItem, blockquote, codeBlock,
 // horizontalRule, image, embed, table, tableRow, tableHeader, tableCell, footnotes, footnote,
-// legacyHtml, callout, banner, features, feature, button, plugin; inline: text, hardBreak, footnoteRef.
+// legacyHtml, callout, banner, features, feature, themeBlock, button, plugin; inline: text, hardBreak, footnoteRef.
 
 export interface PMMark {
   type: string;
@@ -29,8 +29,12 @@ const htmlFence = "html-block";
 // fenced `html-block`, which takes a permission to add and is cleaned whenever it's drawn.
 const md = new MarkdownIt({ html: false, linkify: true, breaks: false }).use(footnotePlugin);
 
-/** Blocks made of other blocks, written between `::: callout` and `:::` (D-123). */
-const sections = /^(:{3,})[ \t]*(callout|banner|features)(?:[ \t]+(tip|warning))?[ \t]*$/;
+/**
+ * Blocks made of other blocks, written between `::: callout` and `:::` (D-123). Any other name is a
+ * block of some theme's own (D-136).
+ */
+const sections = /^(:{3,})[ \t]*(?:callout[ \t]+(tip|warning)|([a-z][a-z0-9-]{0,39}))[ \t]*$/;
+const coreSections = new Set(["callout", "banner", "features"]);
 
 // Not a library: a line of colons closes the nearest one opened with as many, so blocks can be nested
 // and a code sample full of colons can't end one early. One that's never closed stays plain text.
@@ -43,7 +47,7 @@ md.block.ruler.before(
     if ((state.sCount[startLine] ?? 0) - state.blkIndent >= 4) return false;
     const open = sections.exec(lineAt(startLine));
     if (!open) return false;
-    const [, colons = "", name = "", tone] = open;
+    const [, colons = "", tone, name = "callout"] = open;
     // Lines already known to open something that's never closed, so a text full of them isn't read
     // to the end again for each one.
     const env = state.env as { unclosed?: Set<string> };
@@ -68,7 +72,7 @@ md.block.ruler.before(
     token.info = name;
     token.block = true;
     token.map = [startLine, end];
-    if (name === "callout" && tone) token.attrSet("tone", tone);
+    if (tone) token.attrSet("tone", tone);
     state.md.block.tokenize(state, startLine + 1, end);
     state.push("section_close", "div", -1);
     state.parentType = parentType;
@@ -199,6 +203,8 @@ const blockOpen: Record<string, (t: Token) => PMNode> = {
   },
   list_item_open: () => ({ type: "listItem", content: [] }),
   section_open: (t) => {
+    if (!coreSections.has(t.info))
+      return { type: "themeBlock", attrs: { name: t.info }, content: [] };
     const tone = t.attrGet("tone");
     return { type: t.info, ...(tone ? { attrs: { tone } } : {}), content: [] };
   },
@@ -490,7 +496,8 @@ function blockToMarkdown(n: PMNode): string {
     }
     case "callout":
     case "banner":
-    case "features": {
+    case "features":
+    case "themeBlock": {
       const blocks =
         n.type === "features" ? (n.content ?? []).flatMap((f) => f.content ?? []) : n.content;
       const inner = blocksToMarkdown(blocks);
@@ -498,7 +505,8 @@ function blockToMarkdown(n: PMNode): string {
       const longest = Math.max(2, ...[...inner.matchAll(/:+/g)].map((m) => m[0].length));
       const colons = ":".repeat(longest + 1);
       const tone = n.type === "callout" && n.attrs?.tone ? ` ${String(n.attrs.tone)}` : "";
-      return `${colons} ${n.type}${tone}\n${inner}\n${colons}`;
+      const name = n.type === "themeBlock" ? String(n.attrs?.name) : n.type;
+      return `${colons} ${name}${tone}\n${inner}\n${colons}`;
     }
     case "button": {
       const href = String(n.attrs?.href ?? "").replace(/[()\s]/g, encodeURIComponent);

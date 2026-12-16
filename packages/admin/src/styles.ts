@@ -252,6 +252,8 @@ pre { overflow:auto; max-height:70vh; padding:.75rem; background:var(--line); bo
 .rt-content .cf-features { display:grid; grid-template-columns:repeat(auto-fit, minmax(11rem, 1fr)); gap:.75rem; margin:1.2rem 0; }
 .rt-content .cf-feature { padding:.6rem .9rem; border:1px dashed var(--line-strong); border-radius:8px; }
 .rt-content .cf-feature > :first-child, .rt-content .cf-banner > :first-child, .rt-content .cf-callout > :first-child { margin-top:.2rem; }
+.rt-content .cf-theme-block { margin:1.2rem 0; padding:.4rem 1rem .6rem; border:1px dashed var(--line-strong); border-radius:8px; }
+.rt-content .cf-theme-block::before { display:block; color:var(--muted); font-size:.85rem; content:attr(data-label); }
 .rt-content .cf-button { margin:.8rem 0; }
 .rt-content .cf-button span { display:inline-block; min-width:6rem; min-height:1.6em; padding:.35rem 1rem; border-radius:8px; background:var(--accent); color:var(--accent-text); font-weight:600; }
 .rt-content .cf-plugin { display:grid; gap:.15rem; margin:1.2rem 0; padding:.8rem 1rem; border:1px dashed var(--line-strong); border-radius:8px; background:var(--card); cursor:pointer; }

@@ -245,6 +245,13 @@ Come early for the best tomatoes.
 The path is steep.
 :::
 
+::: key-points
+## In short
+
+- Open on Saturdays
+- Bring a bag
+:::
+
 ::: features
 ## Grown here
 Nothing travels further than a mile.

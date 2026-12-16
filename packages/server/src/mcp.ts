@@ -17,6 +17,7 @@ export function agentAddress(options: {
   siteUrl: (c: Context) => string;
   version: string | undefined;
   log: Logger;
+  blocks?: () => readonly { name: string }[];
 }): Hono<KeyEnv> {
   const { broker, gate, secret, log } = options;
   const app = new Hono<KeyEnv>();
@@ -45,6 +46,7 @@ export function agentAddress(options: {
       secret,
       log,
       agent: c.var.key,
+      ...(options.blocks ? { blocks: options.blocks } : {}),
       siteUrl: options.siteUrl(c),
     });
     const answer = await answerMcp(site, options.version ?? "0.0.0", message);

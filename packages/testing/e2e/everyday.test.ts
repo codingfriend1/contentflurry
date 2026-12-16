@@ -160,6 +160,41 @@ describe("writing", () => {
     ).toEqual(["About Tours.", "About Cake.", "About Seeds."]);
   });
 
+  it("adds a block of the theme's own, which keeps its words when the theme changes", async () => {
+    const page = await (await s.signedIn()).newPage();
+    const keys = page.keyboard;
+    const bar = page.getByRole("group", { name: /key.points/i });
+    await page.goto("/admin/new/post");
+    await page.getByLabel("Title", { exact: true }).fill("Soil");
+    await page.getByRole("textbox", { name: "Body" }).click();
+    await keys.type("/key");
+    await keys.press("Enter");
+    await keys.type("In short");
+    await keys.press("ArrowDown");
+    await keys.type("Feed it");
+    await bar.getByText("From your theme. Preview shows how it looks.").waitFor();
+    await shot(page, "theme-block-editor");
+    await section(page, "Publish");
+    await page.getByRole("button", { name: "Publish now" }).click();
+    await page.getByText("Soil").first().waitFor();
+    expect((await visit("/blog/soil")).text).toContain(
+      '<aside class="key-points"><h2>In short</h2><ul><li><p>Feed it</p></li></ul></aside>',
+    );
+
+    if (process.env.CF_SHOTS) {
+      await page.goto("/blog/soil");
+      await shot(page, "theme-block");
+    }
+    await s.site.themes.switchTo(s.owner, "starter");
+    expect((await visit("/blog/soil")).text).toContain(
+      '<div class="block block-key-points"><h2>In short</h2><ul><li><p>Feed it</p></li></ul></div>',
+    );
+    const { id } = s.site.broker.query(s.owner, "post", { where: { slug: "soil" } })[0] ?? {};
+    await page.goto(`/admin/edit/${id}`);
+    await page.locator(".cf-theme-block").getByText("Feed it").click();
+    await bar.getByText("Your theme doesn't have this block").waitFor();
+  });
+
   it("puts a signup form in the text, and says when its plugin is off", async () => {
     const { site, owner } = s;
     await site.pluginVersions.add(owner, "newsletter", []);

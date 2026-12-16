@@ -600,6 +600,7 @@ export async function createSite(
       themeId: () => renderer.themeId,
       recommends: () => renderer.recommends,
       places: () => renderer.places,
+      blocks: () => renderer.blocks,
       renderWithDesign: (path, data) => renderer.renderWithDesign(path, data),
     },
     publicUrl,
@@ -620,7 +621,15 @@ export async function createSite(
   if (!options.staticSite)
     app.route(
       "/mcp",
-      agentAddress({ broker, gate, secret, siteUrl: origin, version: options.version, log }),
+      agentAddress({
+        broker,
+        gate,
+        secret,
+        siteUrl: origin,
+        version: options.version,
+        log,
+        blocks: () => renderer.blocks,
+      }),
     );
   // Plugin routes: forms on the site post here. Only same-site posts, small bodies and a few a minute
   // per visitor; the plugin gets the form fields and nothing about the visitor.

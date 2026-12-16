@@ -14,11 +14,13 @@ import {
   newReference,
   type Principal,
   pageScript,
+  parseThemeBlocks,
   parseThemeId,
   parseThemeOptions,
   parseThemeRecommends,
   type QueryOptions,
   resolveThemeOptions,
+  type ThemeBlock,
   type ThemeOption,
   type ThemePlace,
   type ThemeRecommendations,
@@ -115,6 +117,8 @@ export interface LoadedTheme {
   id: string;
   /** Content types and plugins the theme suggests to the owner (theme.json `recommends`). */
   recommends: ThemeRecommendations;
+  /** Blocks of its own that people can put in the text of a page. */
+  blocks: ThemeBlock[];
   /** Where plugins can show in it. */
   places: ThemePlace[];
   /** Web fonts the theme ships in its `fonts/` folder, by file name. */
@@ -217,6 +221,7 @@ export function compileTheme(
     options,
     id,
     recommends,
+    blocks: parseThemeBlocks(sources["theme.json"]),
     places: themePlaces(sources),
     interactive: interactiveFiles(modules, css),
   };
@@ -390,6 +395,11 @@ export class Renderer {
   /** Where plugins can show in the live theme. */
   get places(): ThemePlace[] {
     return this.theme.places;
+  }
+
+  /** The live theme's own blocks, for the editor. */
+  get blocks(): ThemeBlock[] {
+    return this.theme.blocks;
   }
 
   /** What the live theme suggests the owner add. */
