@@ -135,6 +135,8 @@ To find the same problems on pages that are already live, open **Content → Wor
 
 **Publish** makes the draft live. **Schedule** picks a date and time to publish it, in your site's time zone (**Settings → Site**). If you edit a scheduled item before then, your changes go live with it. If someone without publishing rights (like Claude, by default) edits it, the schedule is cancelled, so nothing goes live unreviewed.
 
+A post gets its date when it goes live, and keeps it when you change the post later. To show another date, such as for something you wrote years ago, choose it under **Publish → Publish date**.
+
 ## Search engines
 
 Under **Details → Search engines** you can give a post or page its own title and description for search results, or ask search engines not to list it. That also takes it out of your sitemap. Leave these empty and your site uses the page's title and its excerpt or first lines.

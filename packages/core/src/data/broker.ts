@@ -455,6 +455,9 @@ const originOf = (p: Principal): Origin => ({
 });
 const owns = (p: Principal, item: Origin): boolean => item.created_by === p.id || item.agent_id === p.id;
 
+/** The date a post shows and is sorted by. Filled in when it goes live, unless someone chose one. */
+const dateField = "publishedAt";
+
 /** UUIDv7: time-sortable ids (docs/design/03-content-model.md#ids). */
 export function uuidv7(now = Date.now()): string {
   const b = randomBytes(16);
@@ -895,14 +898,20 @@ export class Broker {
     }
     const def = this.typeDef(row.type);
     const data = this.validate(row.type, this.known(row.type, this.versionData(row.draft_version_id)), "full");
+    const now = this.now();
+    const dated = def.fields[dateField]?.kind === "datetime" && !data[dateField] ? this.firstLive(row, now) : null;
+    if (dated) data[dateField] = dated;
     const path = def.route ? buildPath(def.route, data) : null;
     const said = this.askPlugins(row, data, path);
     const warnings = said.filter((s) => s.reasons.length);
     const title = oneLine(String(data[this.titleOf(row.type)] ?? ""), 80) || "Untitled";
     const unmet = this.unmetIn(row.type, data);
     if (unmet.length || (warnings.length && options.heed)) throw new PublishStopped(id, title, warnings, unmet);
-    const now = this.now();
     this.tx(() => {
+      if (dated)
+        this.db
+          .prepare(`UPDATE versions SET data = json_set(data, '$.${dateField}', ?) WHERE id = ?`)
+          .run(dated, row.draft_version_id);
       for (const { plugin, failed } of said)
         if (failed) this.checkFailed(plugin, `Its check of “${title}” didn't work, so that was published without it: ${failed}`);
       if (path) {
@@ -942,6 +951,13 @@ export class Broker {
     });
     this.emit(row.type, id);
     return this.view(p, this.load(id, "published"));
+  }
+
+  /** When something went live: now the first time, and after that the date it had, if it was cleared. */
+  private firstLive(row: DocRow, now: string): string {
+    if (!row.published_version_id) return now;
+    const had = this.versionData(row.published_version_id)[dateField];
+    return typeof had === "string" && had ? had : row.created_at;
   }
 
   /**
@@ -5253,7 +5269,10 @@ export class Broker {
     let order = "d.created_at DESC";
     if (options.orderBy && this.sees(p, type, options.orderBy[0])) {
       const [field, dir] = options.orderBy;
-      order = `${this.indexedColumn(def, type, field)} ${dir === "asc" ? "ASC" : "DESC"}, d.id`;
+      const way = dir === "asc" ? "ASC" : "DESC";
+      // Something that went live before dates were filled in goes by when it was made.
+      const column = this.indexedColumn(def, type, field);
+      order = `${field === dateField ? `COALESCE(${column}, d.created_at)` : column} ${way}, d.id ${way}`;
     }
     if (options.after !== undefined) {
       // Ids are in the order they were made, to the millisecond, and never change, so nothing is skipped or repeated
