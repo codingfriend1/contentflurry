@@ -1032,6 +1032,19 @@ button.small { padding:.3rem .7rem; font-size:.85rem; }
 .tile-flag { position:absolute; top:.45rem; left:.45rem; padding:.12rem .5rem; border-radius:999px; background:rgb(20 20 18 / .82); font-size:.72rem; white-space:nowrap; }
 .tile:focus-visible { outline:3px solid var(--accent); outline-offset:2px; }
 .tile.on { outline:3px solid var(--accent); outline-offset:2px; }
+.wall li { position:relative; }
+.tile-pick { position:absolute; top:0; right:0; display:grid; place-items:center; width:2.75rem; height:2.75rem; cursor:pointer; opacity:0; transition:opacity .15s; }
+.tile-pick input { width:1.35rem; height:1.35rem; margin:0; box-shadow:0 0 0 2px rgb(255 255 255 / .85), 0 1px 6px rgb(0 0 0 / .5); border-radius:4px; }
+.wall li:hover .tile-pick, .tile-pick:focus-within, form:has(.tile-pick :checked) .tile-pick, html:not(.js) .tile-pick { opacity:1; }
+.wall li:has(.tile-pick :checked) .tile { outline:3px solid var(--accent); outline-offset:-3px; }
+.wall li:has(.tile-pick :checked) .tile img { opacity:.75; }
+.folders { display:flex; width:fit-content; max-width:100%; border-radius:1.2rem; }
+.folder-name { margin:-.25rem 0 1rem; }
+.folder-name summary { width:fit-content; cursor:pointer; color:var(--muted); font-size:.9rem; }
+.folder-name form { margin-top:.5rem; }
+.pick-bar { position:sticky; top:.75rem; z-index:5; display:flex; flex-wrap:wrap; align-items:center; gap:.5rem .6rem; margin-bottom:1rem; padding:.6rem .8rem; border:1px solid var(--line-strong); border-radius:var(--radius); background:var(--card); box-shadow:var(--shadow); }
+.pick-bar input { width:13rem; max-width:100%; }
+.js form:not(:has(.tile-pick :checked)) .pick-bar { display:none; }
 .library-empty { display:grid; justify-items:center; align-content:center; min-height:20rem; padding:2rem; border:2px dashed var(--line-strong); border-radius:var(--radius); text-align:center; }
 .library-empty h2 { margin:0 0 .35rem; }
 .library-empty p { margin:0; color:var(--muted); }
@@ -1100,6 +1113,6 @@ button.small { padding:.3rem .7rem; font-size:.85rem; }
 .trash-pic { width:3rem; height:2.25rem; margin-right:.6rem; object-fit:cover; border-radius:5px; vertical-align:middle; }
 /* Only when the window is made narrower with details open: they cover the wall. */
 @media (max-width: 61.99rem) { .with-details .library-main { display:block; } .library-details { position:fixed; inset:0; z-index:50; max-height:none; border:0; border-radius:0; } }
-@media (hover: none) { .tile-name { opacity:1; } }
+@media (hover: none) { .tile-name, .tile-pick { opacity:1; } }
 @media (max-width: 50rem) { .library { --row:8.5rem; } .tile-size { display:none; } .library-bar .toolbar { flex-basis:100%; } .chooser { width:100vw; max-width:none; height:100dvh; border:0; border-radius:0; margin:0; } }
 `;

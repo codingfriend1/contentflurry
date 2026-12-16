@@ -261,6 +261,27 @@ describe("pictures", () => {
     await shot(page, "library-after-upload");
     await page.getByRole("button", { name: "Dismiss notes.png" }).click();
 
+    // Two at once into a folder, then out of the library. The one on a page stays.
+    const used = s.site.broker.listMedia(s.owner, { search: "rainy-forest" }).items[0];
+    s.site.broker.createDraft(s.owner, "post", { title: "Rows", slug: "rows", cover: used?.id });
+    const other = await (await s.signedIn()).newPage();
+    await other.goto("/admin/media");
+    for (const name of ["rainy-forest.webp", "autumn-valley.webp"])
+      await other.getByRole("checkbox", { name: `Choose ${name}` }).check();
+    await other.getByText("2 images chosen").waitFor();
+    await shot(other, "library-picked");
+    await other.getByPlaceholder("Folder, such as Food").fill("Landscapes");
+    await other.keyboard.press("Enter");
+    await other.getByRole("link", { name: "Landscapes 2" }).click();
+    await other.getByText("Rename this folder").waitFor();
+    await shot(other, "library-folder");
+    for (const box of await other.getByRole("checkbox", { name: /^Choose / }).all())
+      await box.check();
+    await other.getByRole("button", { name: "Delete" }).click();
+    await other.getByRole("heading", { name: "1 image stayed" }).waitFor();
+    await shot(other, "library-stayed");
+    await other.close();
+
     // The part that stays in view, chosen by clicking it.
     const pad = details.locator("[data-focus-pad]");
     const size = await pad.boundingBox();

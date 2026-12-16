@@ -66,6 +66,8 @@ export const setupLibrary = () => {
   };
   let saving: Promise<boolean> | undefined;
   const send = async (f: HTMLFormElement) => {
+    const folder = f.querySelector<HTMLInputElement>('input[name="folder"]');
+    const moving = folder && folder.value !== folder.defaultValue;
     // What's being sent, since more can be typed before the answer arrives.
     const sent = new Map(
       [...f.elements].map((e) => [e, (e as HTMLInputElement | HTMLSelectElement).value]),
@@ -84,6 +86,7 @@ export const setupLibrary = () => {
         if (e instanceof HTMLSelectElement)
           for (const o of e.options) o.defaultSelected = o.value === sent.get(e);
       }
+      if (moving) void refresh();
       const tile = tiles().find((t) => t.pathname === new URL(f.action).pathname);
       const name = tile?.querySelector(".tile-name");
       if (name) name.textContent = answer.alt || answer.filename;
@@ -225,6 +228,35 @@ export const setupLibrary = () => {
   });
   document.addEventListener("cf:results", mark);
 
+  // Choosing several: how many, none again, and everything between two with Shift.
+  const picks = () => [...library.querySelectorAll<HTMLInputElement>('.wall input[name="ids"]')];
+  const counted = () => {
+    const n = picks().filter((b) => b.checked).length;
+    const words = library.querySelector("[data-picked]");
+    if (words) words.textContent = `${count(n)} chosen`;
+    const none = library.querySelector<HTMLElement>("[data-pick-none]");
+    if (none) none.hidden = false;
+  };
+  let last: HTMLInputElement | undefined;
+  library.addEventListener("click", (e) => {
+    const target = e.target as Element;
+    if (target.closest("[data-pick-none]")) {
+      for (const box of picks()) box.checked = false;
+      picks()[0]?.focus();
+      counted();
+    }
+    if (!(target instanceof HTMLInputElement) || target.name !== "ids") return;
+    const list = picks();
+    const [from, to] = [last ? list.indexOf(last) : -1, list.indexOf(target)];
+    if (e.shiftKey && from >= 0)
+      for (const box of list.slice(Math.min(from, to), Math.max(from, to) + 1))
+        box.checked = target.checked;
+    last = target;
+    counted();
+  });
+  document.addEventListener("cf:results", counted);
+  window.addEventListener("pageshow", counted);
+
   // How big the pictures are is a taste, kept in this browser.
   const sizes = library.querySelector<HTMLElement>("[data-tile-size]");
   if (sizes) {
@@ -254,7 +286,9 @@ export const setupLibrary = () => {
   if (!upload || !list || !picker) return;
   const token = upload.querySelector<HTMLInputElement>('input[name="_csrf"]')?.value ?? "";
   const take = async (files: File[]) => {
-    const added = await uploadAll(files, token, list);
+    // What's added while you look at a folder goes in it.
+    const folder = new URL(location.href).searchParams.get("folder") ?? "";
+    const added = await uploadAll(files, token, list, folder);
     if (!added.length) return;
     await refresh();
     const fresh = added.filter((a) => !a.already);

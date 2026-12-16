@@ -590,4 +590,6 @@ export const migrations: readonly string[] = [
   ALTER TABLE media ADD COLUMN focus_x INTEGER NOT NULL DEFAULT 50;
   ALTER TABLE media ADD COLUMN focus_y INTEGER NOT NULL DEFAULT 50;
   `,
+  // Folders for images (D-132). A folder is only a name, so an empty one is gone.
+  "ALTER TABLE media ADD COLUMN folder TEXT NOT NULL DEFAULT '';",
 ];

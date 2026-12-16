@@ -57,6 +57,14 @@ Choose a picture to see its details beside the others: its description, caption,
 
 The editor's **Image** button and image fields such as the cover open the same pictures in a window, where you can search, or add a new one without leaving your post.
 
+### Folders, and changing several at once
+
+Point at a picture and tick its corner. Tick more, or hold Shift to take everything in between. Then type a folder's name and choose **Move to folder**, or choose **Delete**.
+
+A folder is made when its first picture arrives, and it's gone when it's empty. Your folders are above the pictures. Pictures you add while you look at a folder go in it. A picture is in one folder at most, and moving it never changes a page: folders are only for finding things again.
+
+**Not on any page** shows pictures that no page or draft uses, which is a quick way to tidy up. Look before you delete, because an email or another site can still link to one. Deleting several never takes a picture off a page: those stay, and you see which.
+
 ### Choose what stays in view
 
 Designs crop pictures so a list of posts looks tidy, which can cut off a face near the edge. Open the picture and, under **What stays in view**, click the part that matters most. Below it you see the picture cropped wide, square and tall. After you save, it holds everywhere the picture is used.

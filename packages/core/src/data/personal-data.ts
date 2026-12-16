@@ -178,7 +178,7 @@ export const personalData: readonly PersonalData[] = [
     what: "Anything personal that people write into pages or image descriptions",
     why: "It's your site's content. Location details are removed from photos when they're uploaded.",
     kept: "Until you delete it, and then up to 30 days in the trash. Earlier versions of a page are kept up to the site's limit",
-    columns: ["versions.data", "versions.message", "media.filename", "media.alt", "media.caption"],
+    columns: ["versions.data", "versions.message", "media.filename", "media.alt", "media.caption", "media.folder"],
   },
   {
     what: "A record that someone was erased, without their name",
