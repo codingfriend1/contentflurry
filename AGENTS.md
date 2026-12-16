@@ -44,6 +44,7 @@ Never break these. If a task seems to require breaking one, stop and ask a human
 - Logging: structured, through the core logger; never `console.log` in committed code; never log secrets or personal data.
 - Formatting and linting: Biome. Don't hand-format.
 - Comments explain why, not what.
+- In the admin (`packages/admin/src`), each area has a file in `pages/` that adds its addresses, and what they share comes from `tools.ts`. A new page also appears in `packages/testing/test/who-may-what.md`: update it with `pnpm test who-may-what -u`, and read who can use it.
 
 ## Commands
 

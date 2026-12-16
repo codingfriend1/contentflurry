@@ -1,0 +1,882 @@
+import {
+  autosaveMessage,
+  type ContentCheck,
+  ContentFlurryError,
+  checkContent,
+  covers,
+  type Data,
+  type Doc,
+  docToMarkdown,
+  fromZoned,
+  gettingInTheWay,
+  isContentFlurryError,
+  typeName as label,
+  typeNames as plural,
+  previewPath,
+  ruleOf,
+  themeSettingsFor,
+  toProblem,
+} from "@contentflurry/core";
+import type { FieldDef, TypeDef } from "@contentflurry/schema";
+import type { Context, Hono } from "hono";
+import { html } from "hono/html";
+import { clockZone, localTime, when } from "../dates.ts";
+import { diffText } from "../diff.ts";
+import { type Html, icon, singular, statusLabel } from "../html.ts";
+import { describePictures, readFields } from "../read-form.ts";
+import { formData, json, problem } from "../session.ts";
+import type { Admin } from "../tools.ts";
+
+/** Fields under the headings they ask for (`group`), in order; the ones without come first. */
+function grouped(fields: [string, FieldDef][]): [string, [string, FieldDef][]][] {
+  const groups = new Map<string, [string, FieldDef][]>([["", []]]);
+  for (const e of fields) {
+    const heading = e[1].group ?? "";
+    groups.set(heading, [...(groups.get(heading) ?? []), e]);
+  }
+  return [...groups].filter(([, mine]) => mine.length);
+}
+
+// The side panel groups a post's settings by what they are for, so writing stays in the main
+// column and the rest is found in one predictable place.
+type SideGroup = "summary" | "organize" | "address";
+const sideGroup = (name: string, f: FieldDef): SideGroup | null => {
+  if (f.kind === "richText" || name === "title" || name === "name") return null;
+  if (f.kind === "media" || /excerpt|summary|description|subtitle/i.test(name)) return "summary";
+  if (f.kind === "slug" || f.kind === "datetime" || f.kind === "url" || /seo|canonical/i.test(name))
+    return "address";
+  return "organize";
+};
+const sideGroups: [SideGroup, string, boolean][] = [
+  ["summary", "Summary", true],
+  ["organize", "Organize", true],
+  ["address", "Address and date", false],
+];
+
+/** Writing: the page for one item, saving it, and everything that decides when and for whom it's live. */
+export function editorRoutes(app: Hono, admin: Admin): void {
+  const {
+    broker,
+    me,
+    notFor,
+    page,
+    who,
+    button,
+    fail,
+    secret,
+    now,
+    currentThemeId,
+    themeOptionsFrom,
+    confirmFirst,
+    declaredOptions,
+    fieldShown,
+    settingsPicker,
+    menuInput,
+    fieldInput,
+    currentThemeName,
+    options,
+    hidden,
+    manages,
+    pluginLabel,
+    designPreviewSrc,
+  } = admin;
+
+  app.get("/admin/singleton/:type", (c) => {
+    const type = c.req.param("type");
+    const existing = broker.query(me(), type, { drafts: true, limit: 1 })[0];
+    return c.redirect(existing ? `/admin/edit/${existing.id}` : `/admin/new/${type}`);
+  });
+
+  app.get("/admin/new/:type", (c) => {
+    const type = c.req.param("type");
+    const def = broker.types[type];
+    if (!def) return c.notFound();
+    if (!broker.may(me(), "create", { type }))
+      return notFor(c, `make a ${singular(type).toLowerCase()}`, `content:write:${type}`);
+    const visual = c.req.query("markdown") === undefined;
+    return page(
+      c,
+      `New ${singular(type)}`,
+      editor(c, type, def, null, visual),
+      200,
+      type === "design",
+      visual,
+    );
+  });
+
+  // Two versions side by side: rich text with words added and removed marked, other fields as
+  // before and after. Defaults to the version before the current one against the current one.
+  app.get("/admin/versions/:id", (c) => {
+    try {
+      const doc = broker.get(me(), c.req.param("id"), { draft: true });
+      const def = broker.types[doc.type] as TypeDef;
+      const history = broker.history(me(), doc.id);
+      const current = history.find((v) => v.current) ?? history[0];
+      const to = history.find((v) => v.id === c.req.query("to")) ?? current;
+      const from =
+        history.find((v) => v.id === c.req.query("from")) ??
+        history[history.findIndex((v) => v.id === to?.id) + 1] ??
+        to;
+      if (!to || !from) return c.notFound();
+      const before = broker.versionContent(me(), doc.id, from.id);
+      const after = broker.versionContent(me(), doc.id, to.id);
+      const name = (v: (typeof history)[number]) =>
+        `${when(v.createdAt)}, ${who(v.createdBy)}${v.published ? " (live)" : ""}${v.current ? " (current)" : ""}`;
+      const show = (value: unknown): string =>
+        value === null || value === undefined || value === ""
+          ? ""
+          : typeof value === "string" || typeof value === "number" || typeof value === "boolean"
+            ? String(value)
+            : JSON.stringify(value);
+      const changes = Object.entries(def.fields).flatMap(([field, f]) => {
+        const a =
+          f.kind === "richText" ? docToMarkdown(before[field] ?? null) : show(before[field]);
+        const b = f.kind === "richText" ? docToMarkdown(after[field] ?? null) : show(after[field]);
+        if (a === b) return [];
+        const title = f.label ?? label(field);
+        if (f.kind === "richText" || (f.kind === "text" && f.multiline)) {
+          return [
+            html`<section class="card diff"><h2>${title}</h2><div class="diff-text">${diffText(
+              a,
+              b,
+            ).map((piece) =>
+              piece.kind === "same"
+                ? piece.text
+                : piece.kind === "added"
+                  ? html`<ins>${piece.text}</ins>`
+                  : html`<del>${piece.text}</del>`,
+            )}</div></section>`,
+          ];
+        }
+        return [
+          html`<section class="card diff"><h2>${title}</h2><dl class="before-after"><dt>Before</dt><dd>${a || html`<span class="muted">Empty</span>`}</dd><dt>After</dt><dd>${b || html`<span class="muted">Empty</span>`}</dd></dl></section>`,
+        ];
+      });
+      const pick = (field: string, chosen: string) =>
+        html`<select name="${field}" id="v-${field}">${history.map(
+          (v) =>
+            html`<option value="${v.id}" ${v.id === chosen ? "selected" : ""}>${name(v)}</option>`,
+        )}</select>`;
+      return page(
+        c,
+        `Compare versions · ${String(doc.data.title ?? doc.data.name ?? doc.type)}`,
+        html`<p><a href="/admin/edit/${doc.id}">← Back to editing</a></p>
+          <h1>Compare versions</h1>
+          <form method="get" class="card compare-pick">
+            <label for="v-from">Older</label>${pick("from", from.id)}
+            <label for="v-to">Newer</label>${pick("to", to.id)}
+            <button>Compare</button>
+          </form>
+          <p class="muted diff-key"><ins>Added</ins> <del>Removed</del></p>
+          ${changes.length ? changes : html`<p class="card">These two versions are the same${broker.fieldAccess(me(), { id: doc.id }).read === "all" ? "" : " in the fields you can see"}.</p>`}
+          ${to.current ? "" : html`<p>${button(c, `/admin/restore/${doc.id}/${to.id}`, "Restore the newer one as a draft")}</p>`}`,
+      );
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+
+  // The draft preview at phone, tablet or full width. Radio buttons switch the frame's width, so
+  // no script is needed.
+  app.get("/admin/preview/:id", (c) => {
+    try {
+      const doc = broker.get(me(), c.req.param("id"), { draft: true });
+      if (broker.fieldAccess(me(), { id: doc.id }).read !== "all")
+        throw new ContentFlurryError("CF-AUTH007", {
+          principal: me().name,
+          action: `preview this ${doc.type}`,
+          reason: "a preview shows every field, and your role opens only some",
+        });
+      const src = previewPath(secret, doc.id, me().id, now() + 86_400_000);
+      const sizes = [
+        ["phone", "Phone", "390px"],
+        ["tablet", "Tablet", "820px"],
+        ["full", "Full width", "100%"],
+      ] as const;
+      return page(
+        c,
+        `Preview · ${String(doc.data.title ?? doc.data.name ?? doc.type)}`,
+        html`<div class="device-preview">
+          ${sizes.map(([id], i) => html`<input type="radio" name="device" id="device-${id}" ${i === 0 ? "checked" : ""} />`)}
+          <div class="device-bar">
+            <a href="/admin/edit/${doc.id}">← Back to editing</a>
+            <div class="device-pick" role="group" aria-label="Screen size">
+              ${sizes.map(([id, name]) => html`<label for="device-${id}">${name}</label>`)}
+            </div>
+            <a href="${src}" target="_blank" rel="noopener">Open in a new tab</a>
+          </div>
+          <div class="device-stage">
+            <iframe src="${src}" title="Preview of the draft"></iframe>
+          </div>
+        </div>`,
+        200,
+        true,
+      );
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+
+  app.get("/admin/edit/:id", (c) => {
+    try {
+      const doc = broker.get(me(), c.req.param("id"), { draft: true });
+      const def = broker.types[doc.type] as TypeDef;
+      const visual = c.req.query("markdown") === undefined;
+      return page(
+        c,
+        String(doc.data.title ?? doc.data.name ?? "Edit"),
+        editor(c, doc.type, def, doc, visual),
+        200,
+        doc.type === "design",
+        visual,
+      );
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+
+  // The "Shared with" field. It isn't part of the content, so it never goes into versions, where
+  // restoring an old one would bring back access. Only what changed on this page is applied, so a
+  // page left open can't share again with someone who was taken off elsewhere.
+  const saveSharing = (id: string, body: Record<string, unknown>) => {
+    if (typeof body._share_was !== "string") return;
+    const was = new Set(body._share_was.split(",").filter(Boolean));
+    const now = new Set([body._share ?? []].flat().map(String).filter(Boolean));
+    if (was.size === now.size && [...was].every((p) => now.has(p))) return;
+    const current = (broker.sharing(me(), { id }) ?? []).filter((p) => p.shared).map((p) => p.id);
+    const kept = current.filter((p) => now.has(p) || !was.has(p));
+    broker.share(me(), id, [...kept, ...[...now].filter((p) => !was.has(p))]);
+  };
+
+  // Who can open a page that isn't live yet. Like sharing, only a change made on this page counts.
+  // A live page has its own button instead: saving a draft, or an autosave, never opens it to anyone.
+  const saveAudience = (doc: Doc, body: Record<string, unknown>) => {
+    const audience = body._audience;
+    if (audience !== "everyone" && audience !== "members") return;
+    if (doc.publishedVersionId || audience === body._audience_was) return;
+    broker.setAudience(me(), doc.id, audience);
+  };
+
+  // The form leaves out fields someone's role doesn't let them change, so a missing one isn't
+  // read as emptied. The broker refuses any that are sent all the same.
+  const editable = (type: string, id: string | undefined, data: Data): Data => {
+    const { edit } = broker.fieldAccess(me(), id ? { id } : { type });
+    return Object.fromEntries(Object.entries(data).filter(([name]) => covers(edit, name)));
+  };
+
+  app.post("/admin/save/:type", (c) => {
+    const type = c.req.param("type");
+    const body = formData(c);
+    const def = broker.types[type];
+    if (!def) return c.notFound();
+    try {
+      const id = typeof body._id === "string" && body._id ? body._id : undefined;
+      const data = editable(type, id, describePictures(readFields(def, body), body));
+      if (type === "design") {
+        // Each theme keeps its own settings; this saves (or, with Reset, clears) the live theme's.
+        const prev = id ? broker.get(me(), id, { draft: true }).data.themeSettings : null;
+        const all = { ...(prev && typeof prev === "object" ? (prev as Data) : {}) };
+        if (body._reset === "1") delete all[currentThemeId()];
+        else all[currentThemeId()] = themeOptionsFrom(body);
+        data.themeSettings = all;
+        data.options = null;
+      }
+      const doc = id
+        ? broker.updateDraft(me(), id, data, {
+            baseVersionId: String(body._version),
+            message: "Edited in the admin",
+          })
+        : broker.createDraft(me(), type, data, { message: "Created in the admin" });
+      saveSharing(doc.id, body);
+      saveAudience(doc, body);
+      if (body._then === "publish") {
+        try {
+          broker.publish(me(), doc.id, { heed: true });
+        } catch (err) {
+          // The draft is saved, so only publishing is left to do.
+          if (isContentFlurryError(err) && err.code === "CF-AUTH008")
+            return confirmFirst(c, err, { action: `/admin/publish/${doc.id}` });
+          throw err;
+        }
+      }
+      return c.redirect(
+        `/admin/edit/${doc.id}?done=${body._then === "publish" ? "published" : body._reset === "1" ? "reset" : "saved"}`,
+      );
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+
+  // The edit page's script saves a draft a few seconds after typing stops. Same checks as a
+  // normal save (session, form token, permissions, version); the broker merges autosaves into one
+  // version per writing session.
+  app.post("/admin/autosave/:type", (c) => {
+    const type = c.req.param("type");
+    const body = formData(c);
+    const def = broker.types[type];
+    if (!def) return c.notFound();
+    try {
+      const id = typeof body._id === "string" && body._id ? body._id : undefined;
+      const data = editable(type, id, describePictures(readFields(def, body), body));
+      const doc = id
+        ? broker.updateDraft(me(), id, data, {
+            baseVersionId: String(body._version),
+            autosave: true,
+          })
+        : broker.createDraft(me(), type, data, { message: autosaveMessage });
+      saveSharing(doc.id, body);
+      saveAudience(doc, body);
+      return json(c, {
+        id: doc.id,
+        versionId: doc.versionId,
+        edit: `/admin/edit/${doc.id}`,
+        status: doc.status,
+        statusLabel: statusLabel(doc.status),
+        checks: String(checksPanel(doc)),
+      });
+    } catch (err) {
+      if (!isContentFlurryError(err)) throw err;
+      return problem(c, toProblem(err));
+    }
+  });
+
+  const action = (path: string, done: string, run: (id: string, c: Context) => unknown) =>
+    app.post(path, (c) => {
+      const id = c.req.param("id") as string;
+      try {
+        run(id, c);
+        return c.redirect(`/admin/edit/${id}?done=${done}`);
+      } catch (err) {
+        return fail(c, err);
+      }
+    });
+  action("/admin/publish/:id", "published", (id, c) =>
+    broker.publish(me(), id, { heed: formData(c).anyway !== "1" }),
+  );
+  action("/admin/unpublish/:id", "unpublished", (id) => broker.unpublish(me(), id));
+  action("/admin/audience/:id/members", "for-members", (id) =>
+    broker.setAudience(me(), id, "members"),
+  );
+  action("/admin/audience/:id/everyone", "for-everyone", (id) =>
+    broker.setAudience(me(), id, "everyone"),
+  );
+  // The time comes from a datetime-local field, which has no time zone: it's the time where the site is.
+  action("/admin/schedule/:id", "scheduled", (id, c) => {
+    const at = formData(c).publish_at;
+    broker.schedulePublish(me(), id, fromZoned(typeof at === "string" ? at : "", clockZone()));
+  });
+  action("/admin/unschedule/:id", "unscheduled", (id) => broker.cancelSchedule(me(), id));
+  action("/admin/discard/:id", "discarded", (id) => broker.discardDraft(me(), id));
+  action("/admin/restore/:id/:version", "restored", (id, c) =>
+    broker.restoreVersion(me(), id, c.req.param("version") as string),
+  );
+
+  function editor(c: Context, type: string, def: TypeDef, doc: Doc | null, visual: boolean): Html {
+    const history = doc ? broker.history(me(), doc.id) : [];
+    const schedule = doc ? broker.scheduleOf(me(), doc.id) : null;
+    const live = doc?.publishedVersionId ? broker.get(me(), doc.id) : null;
+    const access = broker.fieldAccess(me(), doc ? { id: doc.id } : { type });
+    const previewUrl =
+      doc && access.read === "all"
+        ? previewPath(secret, doc.id, me().id, now() + 86_400_000)
+        : null;
+    // Writing fields stay in the main column; settings such as the address, dates, categories and
+    // the cover go in a Details panel beside it. Design and menus keep their own single column.
+    const settings = type === "design" ? declaredOptions() : {};
+    const fields =
+      type === "design"
+        ? Object.entries(def.fields).filter(([n]) => n === "options")
+        : Object.entries(def.fields).filter(([n]) => covers(access.read, n));
+    const render = ([name, field]: [string, FieldDef]) =>
+      !covers(access.edit, name)
+        ? fieldShown(name, field, doc?.data[name])
+        : type === "design" && name === "options"
+          ? settingsPicker(settings, themeSettingsFor(doc?.data, currentThemeId()))
+          : type === "navigation" && name === "items"
+            ? menuInput(doc?.data[name])
+            : fieldInput(name, field, doc?.data[name], visual, split);
+    // The Write / Details / Publish tabs are for things you write: a type with a body to fill in.
+    // Settings, menus and the design form stay one plain form.
+    const split = Object.values(def.fields).some((f) => f.kind === "richText");
+    const groupOf = ([n, f]: [string, FieldDef]) => (split ? sideGroup(n, f) : null);
+    const title =
+      type === "design"
+        ? `Customize ${currentThemeName()}`
+        : type === "site"
+          ? "Site settings"
+          : doc
+            ? String(doc.data.title ?? doc.data.name ?? label(type))
+            : `New ${singular(type).toLowerCase()}`;
+    const back =
+      type === "design"
+        ? { href: "/admin/theme", label: "Theme" }
+        : def.kind === "collection"
+          ? { href: `/admin/content/${type}`, label: plural(type) }
+          : null;
+    if (split)
+      return writer(c, type, def, doc, visual, {
+        history,
+        schedule,
+        live,
+        previewUrl,
+        back,
+        access,
+      });
+    return html`<div class="edit-head">
+        <div>
+          ${back ? html`<a class="back" href="${back.href}">← ${back.label}</a>` : ""}
+          <h1>${title}</h1>
+          ${
+            doc
+              ? html`<p class="meta">${schedule ? html`<span class="badge scheduled">Scheduled</span>` : html`<span class="badge ${doc.status}">${statusLabel(doc.status)}</span>`}
+                <span>Last saved ${when(doc.updatedAt)} by ${who(history.find((v) => v.current)?.createdBy ?? doc.createdBy)}</span></p>`
+              : ""
+          }
+        </div>
+        <div class="head-actions">
+          ${doc && previewUrl ? html`<a class="button" href="/admin/preview/${doc.id}">Preview</a>` : ""}
+          ${live?.slug && def.route ? html`<a class="button" href="${def.route.replace(":slug", live.slug)}" target="_blank" rel="noopener">View live</a>` : ""}
+        </div>
+      </div>
+      <div class="${split ? "editor" : type === "design" && options.site ? "grid design-grid" : "grid"}">
+        <form method="post" action="/admin/save/${type}" id="doc-form" class="${split ? "doc-form" : "card"}" ${type === "design" && options.site ? "data-live-preview" : ""}>
+          ${hidden(c)}
+          <input type="hidden" name="_id" value="${doc?.id ?? ""}" />
+          <input type="hidden" name="_version" value="${doc?.versionId ?? ""}" />
+          ${
+            split
+              ? html`<div class="card main-fields">${fields.filter((e) => !groupOf(e)).map(render)}</div>
+                ${
+                  fields.some(groupOf)
+                    ? html`<div class="side-fields">${sideGroups.map(([g, heading, open]) => {
+                        const mine = fields.filter((e) => groupOf(e) === g);
+                        return mine.length
+                          ? html`<details class="card side-group" ${open ? "open" : ""}><summary>${heading}</summary>${mine.map(render)}</details>`
+                          : "";
+                      })}</div>`
+                    : ""
+                }`
+              : html`${grouped(fields).map(([heading, mine]) => html`${heading ? html`<h2 class="field-group">${heading}</h2>` : ""}${mine.map(render)}`)}${shareField(type, doc)}${limitedNote(type, def, access)}`
+          }
+          <div class="actions ${split ? "card form-actions" : ""}" ${type === "design" && !Object.keys(settings).length ? "hidden" : ""}>
+            ${type === "design" && options.site ? html`<button formaction="/admin/design/preview" formmethod="get" formtarget="design-preview" formnovalidate class="apply">Preview changes</button>` : ""}
+            <button name="_then" value="save">Save draft</button>
+            ${broker.may(me(), "publish", doc ? { id: doc.id } : { type }) ? html`<button name="_then" value="publish" class="primary">Save and publish</button>` : ""}
+            ${type === "design" ? html`<button name="_reset" value="1" formnovalidate class="quiet" data-confirm="Go back to this theme's default settings? You can still restore the old ones from the history." data-confirm-action="Reset to defaults">Reset to defaults</button>` : ""}
+          </div>
+        </form>
+        
+        ${type === "design" ? designPanel(doc) : ""}
+        ${
+          doc
+            ? html`<aside class="card status-panel">
+              <h2>Publishing</h2>
+              <div class="stack">
+                ${doc.draftVersionId && broker.may(me(), "publish", doc) ? button(c, `/admin/publish/${doc.id}`, "Publish draft", "primary") : ""}
+                ${
+                  schedule
+                    ? html`<p>Publishes on its own at <strong>${localTime(schedule.publishAt)}</strong>, including your save from <strong>${localTime(history.find((v) => v.id === schedule.versionId)?.createdAt ?? schedule.publishAt)}</strong>. Saving again updates what goes live. If Claude changes it, the schedule is cancelled.</p>
+                      ${broker.may(me(), "publish", doc) ? button(c, `/admin/unschedule/${doc.id}`, "Cancel scheduled publish") : ""}`
+                    : doc.draftVersionId && broker.may(me(), "publish", doc)
+                      ? html`<form method="post" action="/admin/schedule/${doc.id}" class="schedule">
+                          ${hidden(c)}
+                          <label>Publish later <input type="datetime-local" name="publish_at" required /></label>
+                          <button>Schedule</button>
+                        </form>`
+                      : ""
+                }
+                ${doc.draftVersionId && doc.publishedVersionId ? button(c, `/admin/discard/${doc.id}`, "Discard changes", "", "Throw away the changes you haven't published? The live page stays as it is.") : ""}
+                ${doc.publishedVersionId && broker.may(me(), "publish", doc) ? button(c, `/admin/unpublish/${doc.id}`, "Unpublish") : ""}
+                ${broker.may(me(), "delete", doc) ? button(c, `/admin/trash/${doc.id}`, "Move to trash", "danger", "Move this to the trash? It comes off the site. You can bring it back from Content, Trash for 30 days.") : ""}
+              </div>
+              ${manages() ? html`<p><a href="/admin/access?item=${doc.id}">Check who can work on this</a></p>` : ""}
+              <details class="history-group"><summary>History (${history.length})</summary>
+              <ol class="history">
+                ${history.map(
+                  (v) => html`<li>
+                    <span>${v.message ?? "Saved"}${v.published ? html` <span class="badge published">live</span>` : ""}${v.current ? html` <span class="badge draft">current</span>` : ""}</span>
+                    <span class="muted">${who(v.createdBy)} · ${when(v.createdAt)}</span>
+                    ${v.current ? "" : html`<a class="button small" href="/admin/versions/${doc.id}?from=${v.id}">Compare with current</a>`}
+                    ${v.current ? "" : button(c, `/admin/restore/${doc.id}/${v.id}`, "Restore as draft")}
+                  </li>`,
+                )}
+              </ol></details>
+            </aside>`
+            : ""
+        }
+      </div>`;
+  }
+
+  // The edit page has three tabs: Write (title and text), Details (address, summary, organizing)
+  // and Publish. Radio buttons switch them, so no script is needed; one form holds all three, so
+  // one save keeps everything, and the Publish tab's actions post that form to their own address.
+  function writer(
+    c: Context,
+    type: string,
+    def: TypeDef,
+    doc: Doc | null,
+    visual: boolean,
+    ctx: {
+      history: ReturnType<typeof broker.history>;
+      schedule: ReturnType<typeof broker.scheduleOf>;
+      live: Doc | null;
+      previewUrl: string | null;
+      back: { href: string; label: string } | null;
+      access: ReturnType<typeof broker.fieldAccess>;
+    },
+  ): Html {
+    const { history, schedule, live, previewUrl, back, access } = ctx;
+    const sharing = shareField(type, doc);
+    const mayPublish = broker.may(me(), "publish", doc ? { id: doc.id } : { type });
+    const fields = Object.entries(def.fields).filter(([n]) => covers(access.read, n));
+    const value = (n: string) => doc?.data[n];
+    const titleName = def.title ?? (def.fields.title ? "title" : def.fields.name ? "name" : null);
+    const isSummary = (n: string, f: FieldDef) =>
+      f.kind === "text" &&
+      !f.group &&
+      n !== titleName &&
+      /excerpt|summary|description|subtitle/i.test(n);
+    const inWriting = ([n, f]: [string, FieldDef]) =>
+      n === titleName || f.kind === "richText" || isSummary(n, f);
+    const own = grouped(fields).filter(([heading]) => heading);
+    const rest = fields.filter((e) => !inWriting(e) && !e[1].group);
+    const urlFields = rest.filter(([, f]) => f.kind === "slug" || f.kind === "url");
+    const dateFields = rest.filter(([, f]) => f.kind === "datetime");
+    const mediaFields = rest.filter(([, f]) => f.kind === "media");
+    const otherFields = rest.filter(
+      (e) => !urlFields.includes(e) && !dateFields.includes(e) && !mediaFields.includes(e),
+    );
+    const field = ([n, f]: [string, FieldDef]) =>
+      covers(access.edit, n)
+        ? fieldInput(n, f, value(n), visual, true)
+        : fieldShown(n, f, value(n));
+    const slug = typeof value("slug") === "string" ? String(value("slug")) : "";
+    const path = def.route && slug ? def.route.replace(":slug", slug) : null;
+    const act = (action: string, text: string, kind = "", confirm = "") =>
+      html`<button formaction="${action}" formnovalidate class="${kind}" ${confirm ? html`data-confirm="${confirm}"` : ""}>${text}</button>`;
+    const section = (heading: string, body: unknown) =>
+      html`<section class="settings-section"><h3>${heading}</h3>${body}</section>`;
+    const audience = def.route ? audienceChoice(doc, mayPublish, act) : "";
+    const titleField = titleName ? def.fields[titleName] : undefined;
+    const tab = (id: string, checked = false) =>
+      html`<input type="radio" name="_tab" id="tab-${id}" class="tab-radio" ${checked ? "checked" : ""} />`;
+    return html`<form method="post" action="/admin/save/${type}" id="doc-form" class="writer" novalidate>
+      ${hidden(c)}
+      <input type="hidden" name="_id" value="${doc?.id ?? ""}" />
+      <input type="hidden" name="_version" value="${doc?.versionId ?? ""}" />
+      ${tab("write", true)}${tab("details")}${tab("publish")}
+      <div class="writer-bar"><div class="writer-bar-inner">
+        ${back ? html`<a class="back" href="${back.href}">← ${back.label}</a>` : ""}
+        <nav class="writer-tabs" aria-label="Edit sections">
+          <label for="tab-write">Write</label>
+          <label for="tab-details">Details</label>
+          <label for="tab-publish">Publish${schedule ? html` <span class="badge scheduled">Scheduled</span>` : doc ? html` <span class="badge ${doc.status}" data-doc-status>${statusLabel(doc.status)}</span>` : ""}</label>
+        </nav>
+        <span class="writer-actions">
+          <span class="autosave-status muted" data-autosave="/admin/autosave/${type}" role="status" aria-live="polite"></span>
+          ${doc && previewUrl ? html`<a class="button" href="/admin/preview/${doc.id}">Preview</a>` : ""}
+          <button name="_then" value="save">Save draft</button>
+        </span>
+      </div></div>
+      <div class="pane pane-write">
+        ${
+          titleName && titleField && !covers(access.edit, titleName)
+            ? html`<h1 class="title-input">${String(value(titleName) ?? "")}</h1>`
+            : titleName && titleField
+              ? html`<label class="sr-only" for="f-${titleName}">${titleField.label ?? label(titleName)}</label><textarea id="f-${titleName}" name="${titleName}" class="title-input" rows="1" placeholder="Title" ${titleField.required ? "required" : ""}>${String(value(titleName) ?? "")}</textarea>`
+              : ""
+        }
+        ${fields.filter(([, f]) => f.kind === "richText").map(field)}
+        ${limitedNote(type, def, access)}
+      </div>
+      <div class="pane pane-details">
+        ${
+          urlFields.length
+            ? section(
+                "Address",
+                html`${urlFields.map(field)}${
+                  path
+                    ? html`<p class="url-line">${icon("View site")}${live ? html`<a href="${path}" target="_blank" rel="noopener">${path}</a>` : html`<span>${path}</span>`}</p>`
+                    : ""
+                }`,
+              )
+            : ""
+        }
+        ${
+          fields.some(([n, f]) => isSummary(n, f)) || mediaFields.length
+            ? section(
+                "Summary",
+                html`${fields
+                  .filter(([n, f]) => isSummary(n, f))
+                  .map(([n, f]) =>
+                    !covers(access.edit, n)
+                      ? fieldShown(n, f, value(n))
+                      : html`<div class="field"><label for="f-${n}">${f.label ?? label(n)}</label><textarea id="f-${n}" name="${n}" class="excerpt-input" rows="3" placeholder="A sentence or two shown in lists, previews and search results">${String(value(n) ?? "")}</textarea></div>`,
+                  )}${mediaFields.map(field)}`,
+              )
+            : ""
+        }
+        ${otherFields.length ? section("Organize", otherFields.map(field)) : ""}
+        ${own.map(([heading, mine]) => section(heading, mine.map(field)))}
+        ${sharing ? section("People", sharing) : ""}
+      </div>
+      <div class="pane pane-publish">
+        ${/* Chosen before publishing, so it comes before the button that does. */ audience && !doc?.publishedVersionId ? section("Who can open it", audience) : ""}
+        ${section("Worth a look", html`<div data-checks>${checksPanel(doc)}</div>`)}
+        ${section(
+          "Status",
+          html`<p class="publish-state">${
+            !doc
+              ? "Not saved yet."
+              : schedule
+                ? html`Scheduled. Publishes on its own at <strong>${localTime(schedule.publishAt)}</strong>, including your save from <strong>${localTime(history.find((v) => v.id === schedule.versionId)?.createdAt ?? schedule.publishAt)}</strong>. Saving again updates what goes live. If Claude changes it, the schedule is cancelled.`
+                : doc.publishedVersionId
+                  ? doc.draftVersionId
+                    ? "Live, with saved changes that aren't live yet."
+                    : "Live. Everything saved is on the site."
+                  : "Draft. Not on the site yet."
+          }${doc ? html` <span class="muted">Last saved ${when(doc.updatedAt)} by ${who(history.find((v) => v.current)?.createdBy ?? doc.createdBy)}.</span>` : ""}</p>
+          ${mayPublish ? html`<button name="_then" value="publish" class="primary big">${doc?.publishedVersionId ? "Save and update the live page" : "Save and publish now"}</button>` : html`<p class="muted">Your role can't publish this. Save your draft, and someone who can publish will take it from there.</p>`}`,
+        )}
+        ${audience && doc?.publishedVersionId ? section("Who can open it", audience) : ""}
+        ${doc && mayPublish && options.sendMail && broker.comments.isOn(type) ? section("Comments", commentChoice(doc, act)) : ""}
+        ${dateFields.length ? section("Publish date", dateFields.map(field)) : ""}
+        ${
+          doc
+            ? html`${
+                mayPublish
+                  ? section(
+                      "Publish later",
+                      schedule
+                        ? act(`/admin/unschedule/${doc.id}`, "Cancel scheduled publish")
+                        : doc.draftVersionId
+                          ? html`<div class="schedule-row"><label>Date and time <input type="datetime-local" name="publish_at" /></label>${act(`/admin/schedule/${doc.id}`, "Schedule")}</div>`
+                          : html`<p class="muted">Save a change first, then you can schedule it.</p>`,
+                    )
+                  : ""
+              }
+              ${section(
+                "More",
+                html`<div class="stack">
+                  ${manages() ? html`<a class="button" href="/admin/access?item=${doc.id}">Check who can work on this</a>` : ""}
+                  ${doc.draftVersionId && doc.publishedVersionId ? act(`/admin/discard/${doc.id}`, "Discard unpublished changes", "", "Throw away the changes you haven't published? The live page stays as it is.") : ""}
+                  ${doc.publishedVersionId && mayPublish ? act(`/admin/unpublish/${doc.id}`, "Unpublish") : ""}
+                  ${broker.may(me(), "delete", { id: doc.id }) ? act(`/admin/trash/${doc.id}`, "Move to trash", "danger", "Move this to the trash? It comes off the site. You can bring it back from Content, Trash for 30 days.") : ""}
+                </div>`,
+              )}
+              ${section(
+                `History (${history.length})`,
+                html`<ol class="history">
+                  ${history.map(
+                    (v) => html`<li>
+                      <span>${v.message ?? "Saved"}${v.published ? html` <span class="badge published">live</span>` : ""}${v.current ? html` <span class="badge draft">current</span>` : ""}</span>
+                      <span class="muted">${who(v.createdBy)} · ${when(v.createdAt)}</span>
+                      ${v.current ? "" : html`<a class="button small" href="/admin/versions/${doc.id}?from=${v.id}">Compare with current</a>`}
+                      ${v.current ? "" : act(`/admin/restore/${doc.id}/${v.id}`, "Restore as draft")}
+                    </li>`,
+                  )}
+                </ol>`,
+              )}`
+            : ""
+        }
+      </div>
+    </form>
+    `;
+  }
+
+  // Advice before publishing. It never stops anyone. A picture can be described right here: the box
+  // is part of the page's form, so saving puts what's typed on the picture.
+  function checksPanel(doc: Doc | null): Html {
+    if (!doc) return html`<p class="muted">Save once, and anything worth fixing shows here.</p>`;
+    const access = broker.fieldAccess(me(), { id: doc.id });
+    const checks = checkContent(broker, me(), doc, options.publicUrl).filter(
+      (k) => !("field" in k) || covers(access.read, k.field),
+    );
+    const go = (tab: string, text: string) =>
+      html`<label for="tab-${tab}" class="button small">${text}</label>`;
+    const item = (title: unknown, text: unknown, act: unknown = "") =>
+      html`<li><div class="grow"><strong>${title}</strong><span class="muted">${text}</span></div>${act}</li>`;
+    const show = (k: ContentCheck): Html => {
+      switch (k.what) {
+        case "picture": {
+          const id = `alt-${k.field}-${k.src}`;
+          return html`<li class="check-picture"><img src="${k.src}" alt="" loading="lazy" /><div class="grow">
+            <strong>This picture has no description</strong>
+            <span class="muted">People who can't see it, and search engines, get nothing. If it's only decoration, leave it.</span>
+            ${covers(access.edit, k.field) ? html`<label for="${id}">What does it show?</label><input id="${id}" name="_alt:${k.field}:${k.src}" maxlength="500" autocomplete="off" />` : ""}</div></li>`;
+        }
+        case "chosen-picture":
+          return item(
+            `The picture under ${broker.types[doc.type]?.fields[k.field]?.label ?? label(k.field)} has no description`,
+            "People who can't see it, and search engines, get nothing.",
+            html`<a class="button small" href="/admin/media/${k.media}" target="_blank">Describe it</a>`,
+          );
+        case "link":
+          return item(
+            html`“${k.text || k.href}” links to <span class="mono">${k.href}</span>`,
+            k.leads === "draft"
+              ? "That page isn't published yet, so visitors get “Page not found”. Publish it first."
+              : "There's no such page on your site, so visitors get “Page not found”. Click the link in the text and choose Link to correct it.",
+            go("write", "Go to the text"),
+          );
+        case "heading":
+          return item(
+            `The heading “${k.text || "(empty)"}” skips a level`,
+            `It's level ${k.level}${k.after === 1 ? " and comes first" : ` right after level ${k.after}`}. People who use screen readers find their way by headings. Make it level ${k.after + 1}.`,
+            go("write", "Go to the text"),
+          );
+        case "button":
+          return item(
+            k.text ? `The button “${k.text}” has no address` : "A button has no address",
+            "Visitors don't see it until it goes somewhere. Click it in the text and fill in the address above.",
+            go("write", "Go to the text"),
+          );
+        case "plugin":
+          return item(
+            `${pluginLabel(k.plugin)} isn't on`,
+            "Visitors see nothing where you put it in the text. It shows there again when the plugin is on.",
+            manages()
+              ? html`<a class="button small" href="/admin/plugins" target="_blank">See the plugins</a>`
+              : go("write", "Go to the text"),
+          );
+        case "long-title":
+          return item(
+            "The title is long",
+            `It has ${k.length} letters, and search engines show about 60. You can give them a shorter one.`,
+            go("details", "Add a search title"),
+          );
+        case "no-summary":
+          return item(
+            "There's no summary",
+            "Lists and search results show the first lines of the text instead.",
+            go("details", "Write one"),
+          );
+        case "no-cover":
+          return item(
+            "There's no cover picture",
+            "When someone shares this page, the link shows without a picture.",
+            go("details", "Choose one"),
+          );
+      }
+    };
+    const warnings = broker.publishWarnings(me(), doc.id);
+    const unmet = broker.unmetRules(me(), doc.id);
+    const must = checks.filter((k) => unmet.some((u) => u.rule === ruleOf(k)));
+    // The same thing isn't said twice when there's already a place to fix it here.
+    const alsoMust = unmet.filter((u) => !must.some((k) => ruleOf(k) === u.rule));
+    const rest = checks.filter((k) => !must.includes(k));
+    const first = rest.filter(gettingInTheWay);
+    const others = rest.filter((k) => !gettingInTheWay(k));
+    const stuck = must.length + alsoMust.length > 0;
+    return html`${
+      stuck
+        ? html`<p><strong>Fix before publishing</strong></p><ul class="checks">${must.map(show)}${alsoMust.map((u) => item(u.fix, "Your site asks for this before publishing."))}</ul>`
+        : ""
+    }${
+      first.length || warnings.length
+        ? html`<ul class="checks">${first.map(show)}${warnings.flatMap((s) => s.reasons.map((r) => item(r, `The ${s.plugin} plugin suggests this.`)))}</ul>`
+        : stuck
+          ? ""
+          : html`<p class="checks-fine">${icon("Check")} Nothing gets in your readers' way.</p>`
+    }${others.length ? html`<details class="checks-more"><summary>${others.length === 1 ? "One more idea" : `${others.length} more ideas`}</summary><ul class="checks">${others.map(show)}</ul></details>` : ""}
+    ${first.length || warnings.length || others.length || !stuck ? html`<p class="muted">${stuck ? "The rest are suggestions." : "These are suggestions. You can publish either way."}</p>` : ""}`;
+  }
+
+  // Whether this page takes comments, and a way to the ones it has.
+  function commentChoice(
+    doc: Doc,
+    act: (action: string, text: string, kind?: string, confirm?: string) => Html,
+  ): Html {
+    const closed = broker.comments.isClosed(doc.id);
+    const { counts } = broker.comments.list(me(), { on: doc.id, limit: 1 });
+    const link = (show: string, text: string) =>
+      html`<a href="/admin/comments?${new URLSearchParams({ show, on: doc.id })}">${text}</a>`;
+    const n = (count: number) => `${count} comment${count === 1 ? "" : "s"}`;
+    return html`<p>${closed ? html`<strong>Closed.</strong> Nobody can write a new one${counts.shown ? ", and those already here still show" : ""}.` : html`<strong>Open.</strong> Readers can write one once this is live.`}
+        ${counts.shown ? html` ${link("shown", n(counts.shown))}.` : ""}${counts.waiting ? html` ${link("waiting", `${counts.waiting} waiting`)}.` : ""}</p>
+      ${closed ? act(`/admin/comments-on/${doc.id}/open`, "Take comments again") : act(`/admin/comments-on/${doc.id}/close`, "Stop new comments")}`;
+  }
+
+  // Everyone or only members. Shown once the site has members, and for any page that's already private.
+  function audienceChoice(
+    doc: Doc | null,
+    mayPublish: boolean,
+    act: (action: string, text: string, kind?: string, confirm?: string) => Html,
+  ): Html | "" {
+    const on = broker.members.settings() !== null;
+    const now = doc?.audience ?? "everyone";
+    if (!on && now === "everyone") return "";
+    const off = on
+      ? ""
+      : html`<p class="notice">Members are turned off, so visitors can't open this page at all. ${manages() ? html`<a href="/admin/members">Turn members on</a>` : "Ask an admin to turn members on."}</p>`;
+    if (doc?.publishedVersionId)
+      return html`${off}<p>${now === "members" ? html`<strong>Only members.</strong> Everyone else is asked to sign in. It's left out of lists, search, the sitemap and the feed.` : html`<strong>Everyone.</strong>`}</p>
+        ${
+          !mayPublish
+            ? ""
+            : now === "members"
+              ? act(
+                  `/admin/audience/${doc.id}/everyone`,
+                  "Let everyone open it",
+                  "",
+                  "Let everyone open this page? What's live on it now can be seen by anyone at once, search engines included.",
+                )
+              : act(
+                  `/admin/audience/${doc.id}/members`,
+                  "Let only members open it",
+                  "",
+                  "Let only members open this page? It changes at once. Search engines and people who already saw it may still have a copy.",
+                )
+        }`;
+    const choice = (value: string, title: string, text: string) =>
+      html`<label class="check"><input type="radio" name="_audience" value="${value}" ${now === value ? "checked" : ""} /> <span><strong>${title}</strong> <span class="muted">${text}</span></span></label>`;
+    return html`${off}<div role="radiogroup" aria-label="Who can open it">
+        ${choice("everyone", "Everyone", "Anyone who visits the site.")}
+        ${choice("members", "Only members", "Visitors are asked to sign in first.")}
+      </div>
+      <input type="hidden" name="_audience_was" value="${now}" />`;
+  }
+
+  // "Shared with": one or more people, on every content type. Left out for someone who can't share it.
+  function shareField(type: string, doc: Doc | null): Html | "" {
+    const people = broker.sharing(me(), doc ? { id: doc.id } : { type });
+    if (!people) return "";
+    if (!people.length)
+      return html`<div class="field"><span class="label">Shared with</span><small class="muted">Nobody to share with yet. Authors, contributors, and people whose role says <strong>Shared with them</strong> will show up here. ${manages() ? html`<a href="/admin/people">Invite someone</a>` : ""}</small></div>`;
+    const words: Record<string, string> = {
+      readDrafts: "see",
+      write: "edit",
+      publish: "publish",
+      delete: "delete",
+    };
+    const shared = people.filter((p) => p.shared);
+    return html`<div class="field"><label for="f-_share">Shared with</label>
+      <select id="f-_share" name="_share" data-picker multiple>${people.map(
+        (p) =>
+          html`<option value="${p.id}" ${p.shared ? "selected" : ""}>${p.name} (${p.can.length ? `can ${p.can.map((v) => words[v]).join(", ")}` : "can't open it now"})</option>`,
+      )}</select>
+      <input type="hidden" name="_share_was" value="${shared.map((p) => p.id).join(",")}" />
+      <small class="muted">They can open this as soon as it's saved. What they can do comes from their role.</small></div>`;
+  }
+
+  function designPanel(doc: Doc | null): Html {
+    return options.site
+      ? html`<section class="card design-preview">
+          <h2>Preview</h2>
+          <iframe name="design-preview" title="Preview of the home page" src="${designPreviewSrc(doc)}"></iframe>
+        </section>`
+      : html``;
+  }
+
+  // Says why the page looks shorter than someone might expect.
+  function limitedNote(
+    type: string,
+    def: TypeDef,
+    access: ReturnType<typeof broker.fieldAccess>,
+  ): Html | "" {
+    const names = Object.keys(def.fields);
+    if (names.every((n) => covers(access.edit, n))) return "";
+    const hidden = names.some((n) => !covers(access.read, n));
+    return html`<p class="muted">Your role opens some of this ${singular(type).toLowerCase()}'s fields.${hidden ? " The others aren't shown." : ""}</p>`;
+  }
+}

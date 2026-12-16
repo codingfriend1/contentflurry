@@ -1,0 +1,46 @@
+import { typeName as label, pagePolicy } from "@contentflurry/core";
+import { type html, raw } from "hono/html";
+
+export type Html = ReturnType<typeof html>;
+
+// Theme output shown in the admin: same limits as the public site, and it can't submit forms.
+export const previewCsp = `${pagePolicy("'none'")}; frame-ancestors 'self'`;
+
+// "People" in the admin means who works on the site, so the built-in `person` type reads as an author.
+export const singular = (s: string) => label(s === "person" ? "author" : s).toLowerCase();
+export const statusLabel = (s: string) =>
+  ({
+    draft: "Draft",
+    published: "Live",
+    published_with_changes: "Live, with changes",
+    archived: "Unpublished",
+  })[s] ?? s;
+// Line icons for the sidebar, drawn inline (no icon font or third-party request).
+const iconPaths: Record<string, string> = {
+  Home: '<path d="M3 10.5 12 3l9 7.5V21H3z"/>',
+  Content: '<path d="M5 3h10l4 4v14H5z"/><path d="M9 12h6M9 16h6"/>',
+  Design:
+    '<circle cx="12" cy="12" r="9"/><circle cx="8.5" cy="10" r="1.2"/><circle cx="15.5" cy="10" r="1.2"/><circle cx="12" cy="15.5" r="1.2"/>',
+  Plugins: '<path d="M9 3v4M15 3v4M6 7h12v5a6 6 0 0 1-12 0zM12 18v3"/>',
+  People:
+    '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20a6.5 6.5 0 0 0-4-6"/>',
+  Settings:
+    '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>',
+  "Site health": '<path d="M3 12h4l3-7 4 14 3-7h4"/>',
+  "View site": '<path d="M14 4h6v6M20 4 10 14M18 14v6H4V6h6"/>',
+  Add: '<path d="M12 5v14M5 12h14"/>',
+  Check: '<path d="m4 12.5 5 5L20 6.5"/>',
+  More: '<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>',
+  Search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
+};
+export const icon = (name: string) =>
+  iconPaths[name]
+    ? raw(`<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${iconPaths[name]}</svg>`)
+    : "";
+export const initials = (name: string) =>
+  name
+    .split(/[\s@._-]+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase())
+    .join("") || "?";

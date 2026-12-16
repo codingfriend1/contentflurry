@@ -1,0 +1,573 @@
+import {
+  can,
+  covers,
+  type Doc,
+  isContentFlurryError,
+  typeName as label,
+  typeNames as plural,
+  trashDays,
+} from "@contentflurry/core";
+import type { Context, Hono } from "hono";
+import { html } from "hono/html";
+import { localTime, shortDate, when } from "../dates.ts";
+import { type Html, icon, singular, statusLabel } from "../html.ts";
+import { formData, json } from "../session.ts";
+import type { Admin } from "../tools.ts";
+
+const statuses = [
+  ["", "All"],
+  ["draft", "Drafts"],
+  ["scheduled", "Scheduled"],
+  ["changes", "Live, with changes"],
+  ["live", "Live"],
+  ["unpublished", "Unpublished"],
+] as const;
+const sorts = [
+  ["updated", "Recently changed"],
+  ["created", "Newest"],
+  ["title", "Title A–Z"],
+] as const;
+const textOf = (v: unknown) =>
+  v === null || v === undefined ? "" : typeof v === "object" ? JSON.stringify(v) : String(v);
+
+/** A list's search and filters, as its address has them. Only known settings are kept. */
+const listQuery = (query: string, also: string[] = []) => {
+  const view = new URLSearchParams(query);
+  for (const key of [...view.keys()])
+    if (!["q", "author", "status", "sort", ...also].includes(key) && !/^in_\w+$/.test(key))
+      view.delete(key);
+  return view;
+};
+
+// Bulk actions ask once, naming how many and which, then run each as its own audited change.
+const organizeNote =
+  "Live items change on the site straight away, unless they have unpublished changes or you can't publish them. Those are saved as drafts.";
+const bulkVerbs = { publish: "Publish", unpublish: "Unpublish", trash: "Move to trash" } as const;
+
+/** Lists of content: searching, sorting, saved views, and doing one thing to many items. */
+export function contentRoutes(app: Hono, admin: Admin): void {
+  const { broker, me, csv, fail, page, hidden, who, contentTypes, options } = admin;
+
+  // What people sent through a plugin's form, such as messages. It's read and cleared out here, never
+  // edited or published, so it's a list of its own with everything in view.
+  const collectedFields = (type: string) => {
+    const def = broker.types[type];
+    const title = def?.title ?? "title";
+    const fields = Object.keys(def?.fields ?? {}).filter((f) => broker.sees(me(), type, f));
+    return {
+      title,
+      rest: fields.filter((f) => f !== title),
+      name: (f: string) => def?.fields[f]?.label ?? label(f),
+    };
+  };
+
+  app.get("/admin/collected/:type", (c) => {
+    const type = c.req.param("type").replace(/\.csv$/, "");
+    if (!broker.isPrivateType(type)) return c.notFound();
+    try {
+      const { title, rest, name } = collectedFields(type);
+      const fields = [title, ...rest];
+      return csv(c, type.replaceAll("_", "-"), [
+        ["received", ...fields.map(name)],
+        ...broker
+          .exportCollected(me(), type)
+          .map((d) => [d.createdAt, ...fields.map((f) => textOf(d.data[f]))]),
+      ]);
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+
+  const collected = (c: Context, type: string) => {
+    const q = c.req.query("q") ?? "";
+    const step = 50;
+    const shown = Math.min(
+      Math.max(Number.parseInt(c.req.query("shown") ?? "", 10) || step, step),
+      1000,
+    );
+    try {
+      const { docs, total } = broker.browse(me(), type, {
+        search: q,
+        sort: "created",
+        pageSize: shown,
+      });
+      const { title, rest, name } = collectedFields(type);
+      const many = plural(type).toLowerCase();
+      const view = new URLSearchParams(q ? { q } : {}).toString();
+      return page(
+        c,
+        plural(type),
+        html`<div class="page-head"><div><h1>${plural(type)}</h1>
+            <p class="lede">${total === 1 ? `1 ${singular(type)}` : `${total} ${many}`}${q ? ` for “${q}”` : ""}. Only people who manage the site can see ${total === 1 ? "it" : "them"}.</p></div>
+            ${total ? html`<a class="button" href="/admin/collected/${type}.csv" download>Download CSV</a>` : ""}</div>
+          ${
+            total || q
+              ? html`<form method="get" class="toolbar" role="search" aria-label="Find ${many}">
+                  <label class="search">${icon("Search")}<span class="visually-hidden">Search by ${name(title).toLowerCase()}</span><input type="search" name="q" value="${q}" placeholder="Search by ${name(title).toLowerCase()}" /></label>
+                  <button>Search</button>${q ? html`<a class="clear" href="/admin/content/${type}">Clear</a>` : ""}</form>`
+              : ""
+          }
+          ${
+            docs.length
+              ? html`<form method="post" action="/admin/bulk/${type}" class="card flush">${hidden(c)}<input type="hidden" name="view" value="${view}" />
+                  <ul class="collected">${docs.map((d) => {
+                    const head = textOf(d.data[title]) || "(empty)";
+                    const extra = rest.filter((f) => textOf(d.data[f]));
+                    return html`<li><label class="pick"><input type="checkbox" name="ids" value="${d.id}" aria-label="Select ${head}, ${when(d.createdAt)}" /></label>
+                      <div class="grow"><p class="collected-head"><strong>${/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(head) ? html`<a href="mailto:${encodeURIComponent(head).replace("%40", "@")}">${head}</a>` : head}</strong> <span class="muted">${when(d.createdAt)}</span></p>
+                      ${extra.length ? html`<dl>${extra.map((f) => html`<dt>${name(f)}</dt><dd>${textOf(d.data[f])}</dd>`)}</dl>` : ""}</div></li>`;
+                  })}</ul>
+                  <div class="collected-foot"><button name="action" value="trash">Move selected to trash</button></div>
+                </form>
+                ${docs.length < total ? html`<p><a class="button" href="/admin/content/${type}?${new URLSearchParams({ ...(q ? { q } : {}), shown: String(shown + step) }).toString()}">Load more</a></p>` : ""}`
+              : html`<section class="card empty"><p><strong>${q ? "Nothing matches." : `No ${many} yet.`}</strong></p><p class="muted">${q ? "Try another search, or clear it to see all." : "They show up here as soon as someone fills in the form on your site."}</p></section>`
+          }`,
+      );
+    } catch (err) {
+      return fail(c, err);
+    }
+  };
+
+  // Searches and filters people kept for this list, and a way to keep the one that's open.
+  const views = (c: Context, type: string, query: string) => {
+    const all = broker.savedViews(me(), type);
+    const open = all.find((v) => v.query === query);
+    if (!all.length && !query) return "";
+    return html`<div class="views">
+      ${all.length ? html`<nav aria-label="Saved views">${all.map((v) => html`<a data-swap class="view" href="/admin/content/${type}?${v.query}" ${v === open ? html`aria-current="true"` : ""}>${v.name}${v.shared ? html`<span class="visually-hidden"> (shared)</span>` : ""}</a>`)}</nav>` : ""}
+      ${
+        open
+          ? open.mine
+            ? html`<form method="post" action="/admin/views/remove/${type}" class="inline">${hidden(c)}<input type="hidden" name="id" value="${open.id}" /><input type="hidden" name="query" value="${query}" />
+                <button class="quiet small" ${open.shared ? html`data-confirm="Remove this view for everyone?"` : ""}>Remove this view</button></form>`
+            : ""
+          : query
+            ? html`<details class="view-save"><summary>Save this view</summary><form method="post" action="/admin/views/${type}">${hidden(c)}<input type="hidden" name="query" value="${query}" />
+                <label>Name <input name="name" maxlength="60" required placeholder="Such as My drafts" autocomplete="off" /></label>
+                <label class="toggle"><input type="checkbox" name="shared" value="1" /> For everyone who works here</label>
+                <button class="primary">Save view</button></form></details>`
+            : ""
+      }
+    </div>`;
+  };
+  app.post("/admin/views/:type", (c) => {
+    const type = c.req.param("type");
+    const { name, query, shared } = formData(c);
+    const view = listQuery(String(query ?? ""));
+    try {
+      broker.saveView(me(), type, {
+        name: String(name ?? ""),
+        query: view.toString(),
+        shared: shared === "1",
+      });
+      view.set("done", "viewSaved");
+      return c.redirect(`/admin/content/${type}?${view}`, 303);
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+  app.post("/admin/views/remove/:type", (c) => {
+    const { id, query } = formData(c);
+    const view = listQuery(String(query ?? ""));
+    try {
+      broker.removeView(me(), String(id ?? ""));
+      view.set("done", "viewRemoved");
+      return c.redirect(`/admin/content/${c.req.param("type")}?${view}`, 303);
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+
+  app.get("/admin/content/:type", (c) => {
+    const type = c.req.param("type");
+    if (broker.isPrivateType(type)) return collected(c, type);
+    const q = c.req.query("q") ?? "";
+    const status = statuses.find(([v]) => v === c.req.query("status"))?.[0] ?? "";
+    const sort = sorts.find(([v]) => v === c.req.query("sort"))?.[0] ?? "updated";
+    // "Load more" shows the next 50 under the ones already shown; it's a plain link, so it works without scripts.
+    const step = 50;
+    const shown = Math.min(
+      Math.max(Number.parseInt(c.req.query("shown") ?? "", 10) || step, step),
+      1000,
+    );
+    // One filter for each field that links to several things: categories and tags on posts, and
+    // the same for types a site adds. In the address as in_<field>, so it can't clash.
+    const filters = Object.entries(broker.types[type]?.fields ?? {}).flatMap(([field, f]) => {
+      if (f.kind !== "reference" || !f.many || !broker.sees(me(), type, field)) return [];
+      try {
+        const options = broker.choices(me(), f.to).sort((a, b) => a.name.localeCompare(b.name));
+        const asked = c.req.query(`in_${field}`) ?? "";
+        const value = asked === "none" || options.some((o) => o.id === asked) ? asked : "";
+        return options.length ? [{ field, to: f.to, options, value }] : [];
+      } catch {
+        return []; // A role that can't see them doesn't get the filter.
+      }
+    });
+    const linked = Object.fromEntries(
+      filters.filter((f) => f.value).map((f) => [f.field, f.value]),
+    );
+    // Shown for types that have an author, and wherever more than one person has made something.
+    const authors = (() => {
+      try {
+        const all = broker.authors(me(), type).map((a) => ({ id: a.id, name: who(a.id) }));
+        return all.length > 1 || (all.length && broker.types[type]?.fields.author) ? all : [];
+      } catch {
+        return []; // The list itself says what's wrong.
+      }
+    })();
+    const author = authors.find((a) => a.id === c.req.query("author"))?.id ?? "";
+    const link = (changes: Record<string, string | number>) => {
+      const params = new URLSearchParams({
+        q,
+        author,
+        ...Object.fromEntries(Object.entries(linked).map(([k, v]) => [`in_${k}`, v])),
+        status,
+        sort,
+        shown: String(shown),
+        ...Object.fromEntries(Object.entries(changes).map(([k, v]) => [k, String(v)])),
+      });
+      for (const [k, v] of [...params])
+        if (!v || (k === "sort" && v === "updated") || (k === "shown" && v === String(step)))
+          params.delete(k);
+      const query = params.toString();
+      return `/admin/content/${type}${query ? `?${query}` : ""}`;
+    };
+    try {
+      const { docs, total, scheduled } = broker.browse(me(), type, {
+        search: q,
+        ...(status ? { status } : {}),
+        linked,
+        author,
+        sort,
+        pageSize: shown,
+      });
+      // Counts for the status chips; each is one quick count query.
+      const counts = Object.fromEntries(
+        statuses.map(([v]) => [
+          v,
+          broker.browse(me(), type, {
+            search: q,
+            linked,
+            author,
+            ...(v ? { status: v } : {}),
+            pageSize: 1,
+          }).total,
+        ]),
+      );
+      const filtered = Boolean(q || status || author || Object.keys(linked).length);
+      // What each item is filed under, so a bulk change can be seen: a column for each filter.
+      const idsOf = (d: Doc, field: string) =>
+        (Array.isArray(d.data[field]) ? d.data[field] : []) as string[];
+      const columns = filters.map((f) => ({
+        field: f.field,
+        names: new Map(
+          broker
+            .choices(me(), f.to, [...new Set(docs.flatMap((d) => idsOf(d, f.field)))])
+            .map((o) => [o.id, o.name]),
+        ),
+      }));
+      const filedUnder = (d: Doc) =>
+        columns.map(({ field, names }) => {
+          const found = idsOf(d, field).flatMap((id) => {
+            const name = names.get(id);
+            return name ? [{ id, name }] : [];
+          });
+          // A draft this person can't see.
+          const missing = idsOf(d, field).length - found.length;
+          return html`<td class="filed${found.length || missing ? "" : " none"}" data-label="${label(field)}">${
+            found.length || missing
+              ? html`${found.map(
+                  (o, i) =>
+                    html`${i ? ", " : ""}<a data-swap href="${link({ [`in_${field}`]: o.id, shown: step })}">${o.name}</a>`,
+                )}${missing ? html`<span class="muted">${found.length ? ", " : ""}${missing} not available</span>` : ""}`
+              : html`<span class="muted" aria-hidden="true">–</span><span class="visually-hidden">None</span>`
+          }</td>`;
+        });
+      return page(
+        c,
+        plural(type),
+        html`<div class="page-head">
+            <div><h1>${plural(type)}</h1>
+            <p class="lede">${counts[""] === 1 ? `1 ${singular(type).toLowerCase()}` : `${counts[""]} ${plural(type).toLowerCase()}`}${counts.draft ? ` · ${counts.draft} draft${counts.draft === 1 ? "" : "s"}` : ""}${counts.scheduled ? ` · ${counts.scheduled} scheduled` : ""}</p></div>
+            ${broker.may(me(), "create", { type }) ? html`<a class="button primary" href="/admin/new/${type}">${icon("Add")}New ${singular(type).toLowerCase()}</a>` : ""}
+          </div>
+          <form method="get" class="toolbar" role="search" data-instant aria-label="Find ${plural(type).toLowerCase()}">
+            <label class="search">${icon("Search")}<span class="visually-hidden">Search</span><input type="search" name="q" value="${q}" placeholder="Search ${plural(type).toLowerCase()}" /></label>
+            <input type="hidden" name="status" value="${status}" />
+            ${filters.map(
+              (
+                f,
+              ) => html`<label class="sort"><span class="visually-hidden">${label(f.field)}</span><select name="in_${f.field}">
+                <option value="">All ${label(f.field).toLowerCase()}</option>
+                ${f.options.map((o) => html`<option value="${o.id}" ${o.id === f.value ? "selected" : ""}>${o.name}</option>`)}
+                <option value="none" ${f.value === "none" ? "selected" : ""}>No ${label(f.field).toLowerCase()}</option>
+              </select></label>`,
+            )}
+            ${
+              authors.length
+                ? html`<label class="sort"><span class="visually-hidden">Author</span><select name="author">
+                    <option value="">All authors</option>
+                    ${authors.map((a) => html`<option value="${a.id}" ${a.id === author ? "selected" : ""}>${a.name}</option>`)}
+                  </select></label>`
+                : ""
+            }
+            <label class="sort"><span class="visually-hidden">Sort</span><select name="sort">${sorts.map(([v, l]) => html`<option value="${v}" ${v === sort ? "selected" : ""}>${l}</option>`)}</select></label>
+            <button class="apply">Apply</button>
+            ${filtered || sort !== "updated" ? html`<a class="clear" href="/admin/content/${type}">Clear</a>` : ""}
+          </form>
+          <div data-results>
+          ${views(c, type, link({ shown: step }).split("?")[1] ?? "")}
+          <nav class="chips" aria-label="Show">
+            ${statuses
+              .filter(([v]) => !v || counts[v] || v === status)
+              .map(
+                ([v, l]) =>
+                  html`<a data-swap href="${link({ status: v, shown: step })}" ${v === status ? html`aria-current="true"` : ""}>${l} <b>${counts[v]}</b></a>`,
+              )}
+          </nav>
+          ${
+            docs.length
+              ? html`<form method="post" action="/admin/bulk/${type}" class="card flush">
+                  ${hidden(c)}<input type="hidden" name="view" value="${link({}).split("?")[1] ?? ""}" />
+                  <table class="table selectable ${columns.length ? "has-filed" : ""}">
+                    <thead><tr><th class="pick"><label><input type="checkbox" data-select-all /> <span>Select all ${docs.length} shown</span></label></th><th>Title</th><th>Status</th><th>Author</th>${columns.map((f) => html`<th>${label(f.field)}</th>`)}<th>Updated</th></tr></thead>
+                    <tbody>${docs.map((d, i) => row(d, scheduled.has(d.id), i + 1, filedUnder(d)))}</tbody>
+                  </table>
+                  <div class="bulk">
+                    <span class="bulk-count" aria-hidden="true"></span>
+                    <label>With selected <select name="action">
+                      <option value="publish">Publish</option>
+                      <option value="unpublish">Unpublish</option>
+                      ${organizers(type).map(
+                        (o) => html`<option value="add:${o.field}">Add ${o.one}</option>
+                          <option value="remove:${o.field}">Remove ${o.one}</option>`,
+                      )}
+                      <option value="trash">Move to trash</option>
+                    </select></label>
+                    ${organizers(type).map(
+                      (
+                        o,
+                      ) => html`<label class="bulk-target" data-field="${o.field}">${label(o.one)} <select name="to_${o.field}" aria-label="${label(o.one)}">
+                        <option value="">Choose a ${o.one}</option>
+                        ${o.options.map((x) => html`<option value="${x.id}">${x.name}</option>`)}
+                      </select></label>`,
+                    )}
+                    <button class="primary" data-confirm="Apply this to the selected items?" data-bulk>Apply</button>
+                    <span class="muted" role="status">${total === 1 ? "1 item" : `${total} items`}${docs.length < total ? `, showing ${docs.length}` : ""}</span>
+                  </div>
+                </form>`
+              : html`<section class="card empty"><p><strong>${filtered ? "Nothing matches." : `No ${plural(type).toLowerCase()} yet.`}</strong></p><p class="muted">${filtered ? "Try another search or show all." : html`Write one yourself, or ask Claude to draft one for you.`}</p>${filtered ? html`<a class="button" href="/admin/content/${type}">Show all</a>` : broker.may(me(), "create", { type }) ? html`<a class="button primary" href="/admin/new/${type}">New ${singular(type).toLowerCase()}</a>` : ""}</section>`
+          }
+          ${
+            docs.length < total && shown < 1000
+              ? html`<p class="pager"><a class="button" data-swap href="${link({ shown: shown + step })}#n${docs.length + 1}">Load ${Math.min(step, total - docs.length)} more</a></p>`
+              : ""
+          }
+          </div>`,
+      );
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+
+  // The fields that group items, such as categories and tags, with what can be picked for each.
+  const organizers = (type: string) => {
+    if (!broker.may(me(), "write", { type })) return [];
+    const { edit } = broker.fieldAccess(me(), { type });
+    return Object.entries(broker.types[type]?.fields ?? {}).flatMap(([field, f]) => {
+      if (f.kind !== "reference" || !f.many || !covers(edit, field)) return [];
+      const options = broker.choices(me(), f.to).sort((a, b) => a.name.localeCompare(b.name));
+      return options.length ? [{ field, one: singular(f.to), options }] : [];
+    });
+  };
+
+  // Adds or removes one category, tag or the like. An item that's live with nothing waiting stays
+  // live with the change; one with unpublished changes keeps them, so they don't go live by
+  // surprise. Says whether the change still has to be published.
+  const organize = (d: Doc, field: string, add: boolean, target: string): boolean => {
+    const had = (Array.isArray(d.data[field]) ? d.data[field] : []) as unknown[];
+    if (had.includes(target) === add) return false;
+    const next = add ? [...had, target] : had.filter((x) => x !== target);
+    if (d.publishedVersionId && !d.draftVersionId && broker.may(me(), "publish", { id: d.id }))
+      broker.confirmBefore(me(), [`content:publish:${d.type}`], "change live items");
+    broker.updateDraft(
+      me(),
+      d.id,
+      { [field]: next },
+      { baseVersionId: d.versionId, message: "Organized in bulk" },
+    );
+    if (!d.publishedVersionId) return false;
+    const mayPublish = broker.may(me(), "publish", { id: d.id });
+    if (d.draftVersionId || !mayPublish) return true;
+    broker.publish(me(), d.id);
+    return false;
+  };
+  app.post("/admin/bulk/:type", (c) => {
+    const type = c.req.param("type");
+    const body = formData(c);
+    const chosen = String(body.action ?? "");
+    const action = chosen as keyof typeof bulkVerbs;
+    // "add:categories" with to_categories=<id>, for a field and item this person can pick.
+    const [way, field = ""] = chosen.split(":");
+    const organizer =
+      way === "add" || way === "remove"
+        ? organizers(type).find((o) => o.field === field)
+        : undefined;
+    const target = organizer?.options.find((o) => o.id === body[`to_${field}`]);
+    const ids = [body.ids ?? []].flat().map(String).slice(0, 1000);
+    // Back to the same search, filter and length of list. Only known settings are passed on.
+    const view = listQuery(typeof body.view === "string" ? body.view : "", ["shown"]);
+    const list = (done = "") => {
+      const params = new URLSearchParams(view);
+      if (done) params.set("done", done);
+      return `/admin/content/${type}${params.size ? `?${params}` : ""}`;
+    };
+    if ((!Object.hasOwn(bulkVerbs, action) && !target) || !ids.length) return c.redirect(list());
+    const docs = ids.flatMap((id) => {
+      try {
+        const d = broker.get(me(), id, { draft: true });
+        return d.type === type ? [d] : [];
+      } catch {
+        return [];
+      }
+    });
+    if (!docs.length) return c.redirect(list());
+    if (body.confirm !== "yes") {
+      const what =
+        docs.length === 1
+          ? `1 ${singular(type).toLowerCase()}`
+          : `${docs.length} ${plural(type).toLowerCase()}`;
+      const ask = target
+        ? `${way === "add" ? "Add" : "Remove"} ${target.name} ${way === "add" ? "to" : "from"} ${what}`
+        : `${bulkVerbs[action]} ${what}`;
+      return page(
+        c,
+        "Confirm",
+        html`<h1>${ask}?</h1>
+          <section class="card stack">
+            <ul>${docs.map((d) => html`<li>${String(d.data[broker.types[type]?.title ?? "title"] ?? d.data.name ?? "(untitled)")}</li>`)}</ul>
+            ${action === "trash" ? html`<p class="muted">You can bring them back from the trash for ${trashDays} days.</p>` : ""}
+            ${target ? html`<p class="muted">${organizeNote}</p>` : ""}
+            <form method="post" action="/admin/bulk/${type}" class="inline">
+              ${hidden(c)}<input type="hidden" name="action" value="${chosen}" />${target ? html`<input type="hidden" name="to_${field}" value="${target.id}" />` : ""}<input type="hidden" name="confirm" value="yes" /><input type="hidden" name="view" value="${view.toString()}" />
+              ${docs.map((d) => html`<input type="hidden" name="ids" value="${d.id}" />`)}
+              <button class="primary">${ask}</button>
+            </form>
+            <p><a href="${list()}">Cancel</a></p>
+          </section>`,
+      );
+    }
+    const failed: string[] = [];
+    let waiting = false;
+    for (const d of docs) {
+      try {
+        if (target) waiting = organize(d, field, way === "add", target.id) || waiting;
+        else if (action === "publish") {
+          if (d.draftVersionId) broker.publish(me(), d.id);
+        } else if (action === "unpublish") {
+          if (d.publishedVersionId) broker.unpublish(me(), d.id);
+        } else broker.trash(me(), d.id);
+      } catch (err) {
+        // It's asked before the first one changes, and sending the form again skips any already done.
+        if (isContentFlurryError(err) && err.code === "CF-AUTH008") return fail(c, err);
+        failed.push(
+          `${String(d.data.title ?? d.id)}: ${isContentFlurryError(err) ? err.message : "failed"}`,
+        );
+      }
+    }
+    if (!failed.length)
+      return c.redirect(list(action === "trash" ? "trashed" : waiting ? "bulkWaiting" : "bulk"));
+    return page(
+      c,
+      "Some changes failed",
+      html`<h1>Some changes failed</h1>
+        <section class="card"><p>The others were done. These weren't:</p><ul>${failed.map((f) => html`<li>${f}</li>`)}</ul>
+        <p><a href="${list()}">Back to ${plural(type).toLowerCase()}</a></p></section>`,
+      400,
+    );
+  });
+
+  // The command palette's search: actions you can take and documents whose title matches.
+  app.get("/admin/find.json", (c) => {
+    const q = (c.req.query("q") ?? "").trim().slice(0, 100);
+    const actions = contentTypes()
+      .filter(([t]) => broker.may(me(), "create", { type: t }))
+      .map(([t]) => ({
+        label: `New ${singular(t)}`,
+        url: `/admin/new/${t}`,
+        group: "Create",
+      }));
+    if (can(me(), "content:write:design") && options.site)
+      actions.push({ label: "Customize theme", url: "/admin/singleton/design", group: "Create" });
+    // Menus are few, so they're always listed and matched as you type, like screens.
+    if (can(me(), "content:read:navigation")) {
+      actions.push({ label: "Menus", url: "/admin/content/navigation", group: "Menus" });
+      try {
+        for (const menu of broker.browse(me(), "navigation", { pageSize: 20 }).docs)
+          actions.push({
+            label: String(menu.data.name ?? menu.slug ?? "Menu"),
+            url: `/admin/edit/${menu.id}`,
+            group: "Menus",
+          });
+      } catch {
+        // Left out if this person can't browse menus.
+      }
+      if (can(me(), "content:write:navigation"))
+        actions.push({ label: "New menu", url: "/admin/new/navigation", group: "Menus" });
+    }
+    const docs: { label: string; hint: string; url: string; group: string }[] = [];
+    if (q)
+      for (const [t, d] of contentTypes()) {
+        if (!broker.may(me(), "readDrafts", { type: t })) continue;
+        try {
+          for (const doc of broker.browse(me(), t, { search: q, pageSize: 5 }).docs) {
+            const title = String(doc.data[d.title ?? "title"] ?? doc.slug ?? label(t));
+            docs.push({
+              label: title || "Untitled",
+              hint: label(t),
+              url: `/admin/edit/${doc.id}`,
+              group: "Content",
+            });
+          }
+        } catch {
+          // A type this person can't browse is left out.
+        }
+        if (docs.length >= 12) break;
+      }
+    // Then live pages with the words in their text. Near misses would crowd out screens and actions.
+    if (q.length > 2 && docs.length < 12)
+      for (const { doc, close } of broker.search(me(), q, { limit: 12 })) {
+        const url = `/admin/edit/${doc.id}`;
+        if (close || docs.length >= 12) break;
+        if (docs.some((d) => d.url === url) || !broker.may(me(), "readDrafts", { type: doc.type }))
+          continue;
+        docs.push({
+          label: String(doc.data[broker.types[doc.type]?.title ?? "title"] ?? "") || "Untitled",
+          hint: `${label(doc.type)}, in the text`,
+          url,
+          group: "Content",
+        });
+      }
+    return json(c, { actions, docs });
+  });
+
+  // The author chosen on an item, or else whoever made it (the same rule as broker.authors).
+  function authorOf(d: Doc): string {
+    const f = broker.types[d.type]?.fields.author;
+    const chosen = f?.kind === "reference" && !f.many ? d.data.author : null;
+    return typeof chosen === "string" ? chosen : d.createdBy;
+  }
+
+  function row(d: Doc, scheduled?: boolean, n?: number, filed: Html[] = []): Html {
+    const title = String(d.data.title ?? d.data.name ?? "(untitled)");
+    const by = who(authorOf(d));
+    return html`<tr ${n ? html`id="n${n}"` : ""}>
+      <td class="pick"><input type="checkbox" name="ids" value="${d.id}" aria-label="Select ${title}" /></td>
+      <td class="title"><a href="/admin/edit/${d.id}">${title}</a>${d.slug ? html`<span class="muted">${d.slug}</span>` : ""}</td>
+      <td>${scheduled ? html`<span class="badge scheduled">Scheduled</span>` : html`<span class="badge ${d.status}">${statusLabel(d.status)}</span>`}${d.audience === "members" ? html` <span class="badge">Members</span>` : ""}</td>
+      <td class="${by === "Claude" ? "by-claude" : "muted"}">${by}</td>
+      ${filed}
+      <td class="muted nowrap"><time datetime="${d.updatedAt}" title="${localTime(d.updatedAt)}">${shortDate(d.updatedAt)}</time></td>
+    </tr>`;
+  }
+}

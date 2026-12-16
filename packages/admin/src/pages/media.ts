@@ -1,0 +1,489 @@
+import {
+  ContentFlurryError,
+  can,
+  type ImageSwap,
+  isContentFlurryError,
+  type Media,
+  makeMediaSizes,
+  toProblem,
+  trashDays,
+} from "@contentflurry/core";
+import type { FieldDef } from "@contentflurry/schema";
+import type { Context, Hono } from "hono";
+import { html } from "hono/html";
+import { clockZone, shortDate } from "../dates.ts";
+import { icon, singular } from "../html.ts";
+import { formData, json, problem } from "../session.ts";
+import type { Admin } from "../tools.ts";
+import { imageKind } from "./trash.ts";
+
+const imageTypes = "image/png,image/jpeg,image/gif,image/webp,image/avif";
+
+/** A picture on the wall. The browser picks a small copy, and its size keeps the place free. */
+const tile = (m: Media, i: number, picks: boolean) =>
+  html`<li id="m${i + 1}"><a class="tile" href="/admin/media/${m.id}" data-image="${JSON.stringify(imageJson(m))}">
+    <img src="${m.url}" ${m.srcset ? html`srcset="${m.srcset}" sizes="18rem"` : ""} ${m.width && m.height ? html`width="${m.width}" height="${m.height}"` : ""} alt="" loading="lazy" decoding="async" />
+    <span class="tile-name">${m.alt.trim() || m.filename}</span>
+    ${m.alt.trim() ? "" : html`<span class="tile-flag">No description</span>`}
+  </a>${picks ? html`<label class="tile-pick"><input type="checkbox" name="ids" value="${m.id}" /><span class="visually-hidden">Choose ${m.alt.trim() || m.filename}</span></label>` : ""}</li>`;
+
+/** What the page script needs to put a picture in a post. */
+const imageJson = (m: Media) => ({
+  id: m.id,
+  url: m.url,
+  alt: m.alt,
+  caption: m.caption,
+  filename: m.filename,
+  mime: m.mime,
+});
+
+/** The library, with the same search and folder. Only known settings are passed on. */
+const imagesAddress = (view: Record<string, string>) => {
+  const query = new URLSearchParams(
+    ["q", "missing", "unused", "folder", "loose", "shown", "done"].flatMap((key) =>
+      view[key] ? [[key, view[key]]] : [],
+    ),
+  ).toString();
+  return `/admin/media${query ? `?${query}` : ""}`;
+};
+
+/** Images: adding, describing, sorting, replacing and deleting them. */
+export function mediaRoutes(app: Hono, admin: Admin): void {
+  const { me, broker, page, hidden, fail, mediaInput } = admin;
+
+  // The image library. Works as plain links and forms; the page script (client/library.ts) turns
+  // it into a photo wall with details beside it, uploads by dropping, and a chooser for the editor.
+  const mayAddImages = () => can(me(), "media:write");
+
+  app.get("/admin/media", (c) => {
+    const q = c.req.query("q") ?? "";
+    const missing = c.req.query("missing") === "alt";
+    const unused = c.req.query("unused") === "1";
+    const picks = mayAddImages();
+    const folders = broker.mediaFolders(me());
+    const named = folders.filter((f) => f.name);
+    const folder = named.find((f) => f.name === c.req.query("folder"))?.name ?? "";
+    const loose = !folder && c.req.query("loose") === "1";
+    const step = 60;
+    const shown = Math.min(
+      Math.max(Number.parseInt(c.req.query("shown") ?? "", 10) || step, step),
+      1000,
+    );
+    const { items, total } = broker.listMedia(me(), {
+      search: q,
+      missingAlt: missing,
+      unused,
+      ...(folder || loose ? { folder } : {}),
+      limit: shown,
+    });
+    const all = broker.listMedia(me(), { limit: 1 }).total;
+    const noAlt = broker.listMedia(me(), { missingAlt: true, limit: 1 }).total;
+    const filtered = Boolean(q || missing || unused);
+    const address = (with_: Record<string, string>) =>
+      imagesAddress({
+        q,
+        missing: missing ? "alt" : "",
+        unused: unused ? "1" : "",
+        folder,
+        loose: loose ? "1" : "",
+        ...with_,
+      });
+    const chip = (name: string, count: number, on: boolean, to: Record<string, string>) =>
+      html`<a data-swap href="${address({ folder: "", loose: "", ...to })}" ${on ? html`aria-current="true"` : ""}>${name} <b>${count}</b></a>`;
+    // Newest first, under the month they were added.
+    const zone = clockZone();
+    const monthOf = (m: Media) =>
+      new Date(m.createdAt).toLocaleDateString("en", {
+        month: "long",
+        year: "numeric",
+        timeZone: zone,
+      });
+    const months: { name: string; items: { m: Media; i: number }[] }[] = [];
+    for (const [i, m] of items.entries()) {
+      const name = monthOf(m);
+      if (months.at(-1)?.name !== name) months.push({ name, items: [] });
+      months.at(-1)?.items.push({ m, i });
+    }
+    return page(
+      c,
+      "Images",
+      html`<div class="library" data-library>
+        <div class="page-head"><h1>Images</h1>
+          ${
+            mayAddImages()
+              ? html`<form method="post" action="/admin/media/upload" enctype="multipart/form-data" class="upload" data-upload>
+                  ${hidden(c)}${folder ? html`<input type="hidden" name="folder" value="${folder}" />` : ""}
+                  <label class="button primary upload-pick">${icon("Add")}<span>Add images</span><input type="file" name="files" accept="${imageTypes}" multiple required /></label>
+                  <button class="upload-send">Upload</button>
+                </form>`
+              : ""
+          }
+        </div>
+        <div class="library-bar"><form method="get" action="/admin/media" class="toolbar" role="search" data-instant aria-label="Find images">
+          <label class="search">${icon("Search")}<span class="visually-hidden">Search</span><input type="search" name="q" value="${q}" placeholder="Search by name, description or caption" /></label>
+          <label class="toggle"><input type="checkbox" name="missing" value="alt" ${missing ? "checked" : ""} /> No description${noAlt ? html` <span class="muted">${noAlt}</span>` : ""}</label>
+          <label class="toggle"><input type="checkbox" name="unused" value="1" ${unused ? "checked" : ""} /> Not on any page</label>
+          <input type="hidden" name="folder" value="${folder}" /><input type="hidden" name="loose" value="${loose ? "1" : ""}" />
+          <button class="apply">Apply</button>
+          ${filtered ? html`<a class="clear" href="/admin/media">Clear</a>` : ""}
+        </form>
+          <fieldset class="segmented tile-size" data-tile-size hidden><legend class="visually-hidden">Size of the pictures</legend>
+            ${[
+              ["small", "Small"],
+              ["medium", "Medium"],
+              ["large", "Large"],
+            ].map(
+              ([v, l]) =>
+                html`<label><input type="radio" name="_size" value="${v}" ${v === "medium" ? "checked" : ""} /><span>${l}</span></label>`,
+            )}
+          </fieldset>
+        </div>
+        <ul class="uploads" data-uploads hidden></ul>
+        <div class="library-main">
+          <div data-results>
+            ${
+              named.length
+                ? html`<nav class="chips folders" aria-label="Folders">${chip("All", all, !folder && !loose, {})}${named.map((f) => chip(f.name, f.count, f.name === folder, { folder: f.name }))}${chip("In no folder", folders.find((f) => !f.name)?.count ?? 0, loose, { loose: "1" })}</nav>`
+                : ""
+            }
+            ${
+              folder && picks
+                ? html`<details class="folder-name"><summary>Rename this folder</summary>
+                    <form method="post" action="/admin/media/folder" class="inline">${hidden(c)}<input type="hidden" name="from" value="${folder}" />
+                      <label>New name <input name="to" value="${folder}" maxlength="60" required /></label><button>Rename</button></form></details>`
+                : ""
+            }
+            ${
+              items.length
+                ? html`<form method="post" action="/admin/media/bulk">${hidden(c)}<input type="hidden" name="view" value="${address({ shown: shown > step ? String(shown) : "" }).split("?")[1] ?? ""}" />
+                  ${
+                    picks
+                      ? html`<div class="pick-bar" role="group" aria-label="With the chosen images"><strong data-picked role="status">Chosen images</strong>
+                          <label><span class="visually-hidden">Folder</span><input name="folder" list="image-folders" maxlength="60" placeholder="Folder, such as Food" autocomplete="off" required /></label><datalist id="image-folders">${named.map((f) => html`<option value="${f.name}"></option>`)}</datalist>
+                          <button name="action" value="move">Move to folder</button>
+                          ${folder ? html`<button name="action" value="out" formnovalidate>Take out of ${folder}</button>` : ""}
+                          <button name="action" value="delete" class="danger" formnovalidate>Delete</button>
+                          <button type="button" class="quiet" data-pick-none hidden>Choose none</button></div>`
+                      : ""
+                  }
+                  <p class="muted" role="status">${total === 1 ? "1 image" : `${total} images`}${items.length < total ? `, showing ${items.length}` : ""}</p>
+                  ${months.map((g) => html`<section class="month"><h2>${g.name}</h2><ul class="wall">${g.items.map(({ m, i }) => tile(m, i, picks))}</ul></section>`)}
+                  ${items.length < total ? html`<p class="pager"><a class="button" data-swap href="${address({ shown: String(shown + step) })}#m${items.length + 1}">Load ${Math.min(step, total - items.length)} more</a></p>` : ""}</form>`
+                : html`<div class="library-empty">${
+                    all
+                      ? missing && !q && !unused && !folder && !loose
+                        ? html`<h2>Every image has a description</h2><p>That helps people who can't see them.</p>`
+                        : html`<h2>No images match</h2><p>Try fewer words, or <a href="/admin/media">see all ${all}</a>.</p>`
+                      : html`<h2>Your pictures go here</h2><p>${mayAddImages() ? "Drop some anywhere on this page, or choose Add images. Up to 25 MB each." : "Nobody has added any yet."}</p>`
+                  }</div>`
+            }
+          </div>
+          <aside class="library-details" data-panel tabindex="-1" aria-label="Image details" hidden></aside>
+        </div>
+      </div>`,
+    );
+  });
+
+  app.post("/admin/media/upload", (c) => {
+    const files = [formData(c).files ?? []].flat().filter((f): f is File => typeof f !== "string");
+    const asJson = c.req.header("accept") === "application/json";
+    return (async () => {
+      const added: (ReturnType<typeof imageJson> & { already: boolean })[] = [];
+      const failed: { name: string; why: string }[] = [];
+      const before = new Set<string>();
+      const { folder } = formData(c);
+      for (const file of files) {
+        try {
+          const started = new Date().toISOString();
+          const m = broker.addMedia(me(), {
+            bytes: new Uint8Array(await file.arrayBuffer()),
+            filename: file.name,
+          });
+          // The same picture twice is one image in the library, so say it was there.
+          added.push({ ...imageJson(m), already: m.createdAt < started || before.has(m.id) });
+          before.add(m.id);
+          // One that was here already stays in the folder it's in.
+          if (typeof folder === "string" && folder && !m.folder)
+            broker.moveMedia(me(), [m.id], folder);
+          // Smaller copies for phones; an image that can't be resized still uploads.
+          if (!m.widths.length) await makeMediaSizes(broker, m);
+        } catch (err) {
+          failed.push({
+            name: file.name,
+            why: isContentFlurryError(err) ? `${err.message} ${err.fix}` : "It couldn't be added.",
+          });
+        }
+      }
+      if (asJson) return json(c, { added, failed });
+      if (!failed.length && added.length === 1)
+        return c.redirect(`/admin/media/${added[0]?.id}?added=1`, 303);
+      if (!failed.length)
+        return c.redirect(
+          imagesAddress(typeof folder === "string" ? { folder: folder.trim() } : {}),
+          303,
+        );
+      return page(
+        c,
+        "Some images weren't added",
+        html`<h1>Some images weren't added</h1>
+          <section class="card"><ul>${failed.map((f) => html`<li>${f.name}: ${f.why}</li>`)}</ul>
+          <p>${added.length ? `${added.length} other ${added.length === 1 ? "image was" : "images were"} added. ` : ""}<a href="/admin/media">Back to images</a></p></section>`,
+        400,
+      );
+    })();
+  });
+
+  app.post("/admin/media/folder", (c) => {
+    const { from, to } = formData(c);
+    try {
+      const folder = broker.renameMediaFolder(me(), String(from ?? ""), String(to ?? ""));
+      return c.redirect(imagesAddress({ folder, done: "updated" }), 303);
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+
+  app.post("/admin/media/bulk", (c) => {
+    const body = formData(c);
+    const ids = [body.ids ?? []].flat().map(String).slice(0, 1000);
+    const view = Object.fromEntries(new URLSearchParams(String(body.view ?? "")));
+    const back = (with_: Record<string, string> = {}) =>
+      c.redirect(imagesAddress({ ...view, ...with_ }), 303);
+    if (!ids.length) return back({ done: "pickSome" });
+    try {
+      if (body.action === "out" || body.action === "move") {
+        const to = body.action === "move" ? String(body.folder ?? "") : "";
+        if (body.action === "move" && !to.trim()) throw new ContentFlurryError("CF-MED009");
+        broker.moveMedia(me(), ids, to);
+        return back({ done: to ? "imagesMoved" : "imagesOut" });
+      }
+      if (body.action !== "delete") return back();
+      const left: { m: Media; why: string }[] = [];
+      for (const id of ids) {
+        const m = broker.media(me(), id);
+        // One that went there meanwhile is where it should be.
+        if (m.deletedAt) continue;
+        try {
+          broker.trashMedia(me(), id);
+        } catch (err) {
+          if (!isContentFlurryError(err)) throw err;
+          left.push({
+            m,
+            why:
+              err.code === "CF-MED003"
+                ? "It's still on a page. Open it to see where, or to take it out everywhere."
+                : "You didn't add it, and your role can't delete other people's.",
+          });
+        }
+      }
+      if (!left.length) return back({ done: "imagesTrashed" });
+      const gone = ids.length - left.length;
+      const count = (n: number) => (n === 1 ? "1 image" : `${n} images`);
+      return page(
+        c,
+        "Some images stayed",
+        html`<h1>${count(left.length)} stayed</h1>
+          <section class="card"><p>${gone ? `${count(gone)} moved to the trash, where you can bring ${gone === 1 ? "it" : "them"} back for ${trashDays} days.` : "Nothing was deleted."}</p>
+          <ul>${left.map(({ m, why }) => html`<li><a href="/admin/media/${m.id}/change">${m.alt.trim() || m.filename}</a>: ${why}</li>`)}</ul>
+          <p><a href="${imagesAddress(view)}">Back to images</a></p></section>`,
+      );
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+
+  app.get("/admin/media/:id", (c) => {
+    try {
+      const m = broker.media(me(), c.req.param("id"));
+      const used = broker.mediaUsage(me(), m.id);
+      const isPublic = broker.mediaIsPublic(m.id);
+      const access = isPublic
+        ? m.open
+          ? "Public. Anyone with its address can open it."
+          : "Public. A live page uses it."
+        : broker.mediaIsForMembers(m.id)
+          ? "For members. A page only they can open uses it."
+          : "Private. Only people who work on the site can open it.";
+      const size =
+        m.size < 1024 * 1024
+          ? `${Math.max(1, Math.round(m.size / 1024))} KB`
+          : `${(m.size / 1024 / 1024).toFixed(1)} MB`;
+      const edits = mayAddImages();
+      return page(
+        c,
+        m.filename,
+        html`<p><a href="/admin/media">← Images</a></p>
+          ${c.req.query("added") ? html`<p class="notice">Added. Describe it below so readers who can't see it know what it shows.</p>` : ""}
+          <div class="image-page" data-details>
+            <a class="image-stage" href="${m.url}" target="_blank" rel="noopener" aria-label="Open ${m.filename} in full size"><img src="${m.url}" ${m.srcset ? html`srcset="${m.srcset}" sizes="(min-width: 62rem) 44rem, 100vw"` : ""} ${m.width && m.height ? html`width="${m.width}" height="${m.height}"` : ""} alt="${m.alt}" /></a>
+            <div class="image-info">
+              <h1>${m.filename}</h1>
+              <p class="muted">${[m.width && m.height ? `${m.width} × ${m.height}` : "", size, (m.mime.split("/")[1] ?? "").toUpperCase(), `added ${shortDate(m.createdAt).replace(/^Today/, "today")}`].filter(Boolean).join(" · ")}</p>
+              <form method="post" action="/admin/media/${m.id}" data-image-form>
+                ${hidden(c)}
+                <div class="field"><label for="alt">Description</label>
+                  <textarea id="alt" name="alt" rows="3" maxlength="500" ${edits ? "" : "readonly"}>${m.alt}</textarea>
+                  <small class="muted">What it shows, in a sentence, for people who can't see it. Leave it empty only if it's decoration.</small></div>
+                <div class="field"><label for="caption">Caption</label>
+                  <input id="caption" name="caption" value="${m.caption}" maxlength="1000" ${edits ? "" : "readonly"} />
+                  <small class="muted">Shown under it when it's added to a post. Posts that already have it keep their own words.</small></div>
+                <div class="field"><label for="folder">Folder</label>
+                  <input id="folder" name="folder" value="${m.folder}" maxlength="60" list="folders" autocomplete="off" ${edits ? "" : "readonly"} />
+                  <datalist id="folders">${broker.mediaFolders(me()).map((f) => (f.name ? html`<option value="${f.name}"></option>` : ""))}</datalist>
+                  <small class="muted">To find it again. Choose one you have, or type a new name. Visitors never see it.</small></div>
+                ${
+                  edits
+                    ? html`<fieldset class="focus" data-focus><legend>What stays in view</legend>
+                  <small class="muted">Designs often crop pictures, such as in a list of posts. <span data-focus-how hidden>Click the part that matters most, such as a face.</span></small>
+                  <div class="focus-pad" data-focus-pad hidden><img src="${m.url}" ${m.srcset ? html`srcset="${m.srcset}" sizes="23rem"` : ""} alt="" /><span class="focus-dot"></span></div>
+                  <label>Left to right <input type="range" name="focusX" min="0" max="100" step="10" value="${m.focus.x}" /></label>
+                  <label>Top to bottom <input type="range" name="focusY" min="0" max="100" step="10" value="${m.focus.y}" /></label>
+                  <div class="focus-crops" data-focus-crops hidden aria-hidden="true">${["Wide", "Square", "Tall"].map((shape) => html`<figure><img class="${shape.toLowerCase()}" src="${m.url}" ${m.srcset ? html`srcset="${m.srcset}" sizes="10rem"` : ""} alt="" /><figcaption>${shape}</figcaption></figure>`)}</div>
+                </fieldset>`
+                    : ""
+                }
+                ${
+                  can(me(), "content:publish:*")
+                    ? html`<div class="field"><label for="open">Who can open it</label>
+                  <select id="open" name="open">
+                    <option value="0" ${m.open ? "" : "selected"}>Your team, until a live page uses it</option>
+                    <option value="1" ${m.open ? "selected" : ""}>Anyone with its address</option>
+                  </select>
+                  <small class="muted">Now: ${access} Choose “Anyone” to link to it from an email or another site.</small></div>`
+                    : html`<p class="muted">${access}</p>`
+                }
+                ${edits ? html`<div class="actions"><button class="primary">Save</button><button class="save-next" name="_next" value="1" data-save-next hidden>Save and next</button></div>` : ""}
+              </form>
+              ${
+                m.deletedAt
+                  ? html`<p class="notice">This image is in the trash. <a href="/admin/trash?type=${imageKind}">Bring it back from there</a>.</p>`
+                  : edits
+                    ? html`<p class="image-do"><a class="button" href="/admin/media/${m.id}/change">${broker.mayDeleteMedia(me(), m.id) ? "Replace or delete" : "Replace"}</a></p>`
+                    : ""
+              }
+              <h2>Used in</h2>
+              ${
+                used.length
+                  ? html`<ul>${used.map((u) => html`<li>${u.opens ? html`<a href="/admin/edit/${u.id}">${u.title}</a>` : u.title} <span class="muted">${singular(u.type).toLowerCase()}${u.live ? ", live" : ", draft"}</span></li>`)}</ul>`
+                  : html`<p class="muted">Nothing yet. In the editor, choose Image to add it to a post.</p>`
+              }
+              <h2>Address</h2>
+              <div class="copy-row"><input readonly value="${m.url}" aria-label="Address of the image" /><button type="button" data-copy hidden>Copy</button></div>
+            </div>
+          </div>`,
+      );
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+
+  // Replacing and deleting share a page, since someone deleting a picture that's in use usually
+  // wants one or the other everywhere it shows.
+  app.get("/admin/media/:id/change", (c) => {
+    try {
+      const m = broker.media(me(), c.req.param("id"));
+      if (m.deletedAt || !mayAddImages()) return c.redirect(`/admin/media/${m.id}`, 303);
+      const used = broker.mediaUsage(me(), m.id);
+      const live = used.filter((u) => u.live).length;
+      const places = used.length === 1 ? "1 place" : `${used.length} places`;
+      const deletes = broker.mayDeleteMedia(me(), m.id);
+      const linked = m.open
+        ? html`<p class="muted">Anyone with its address can open this image, so an email or another site may link to it.</p>`
+        : "";
+      return page(
+        c,
+        deletes ? "Replace or delete" : "Replace",
+        html`<p><a href="/admin/media/${m.id}">← ${m.filename}</a></p>
+          <div class="change-head"><img src="${m.url}" alt="${m.alt}" /><div><h1>${deletes ? "Replace or delete" : "Replace"} ${m.filename}</h1>
+            <p class="lede">${used.length ? `It's used in ${places}${!live ? ", none of them live" : live === used.length ? (live === 1 ? ", which is live" : ", all live") : `, ${live} of them live`}.` : "Nothing uses it."}</p></div></div>
+          ${
+            used.length
+              ? html`<details class="card" ${used.length <= 8 ? "open" : ""}><summary>Where it's used</summary><ul>${used.map((u) => html`<li>${u.opens ? html`<a href="/admin/edit/${u.id}">${u.title}</a>` : u.title} <span class="muted">${singular(u.type)}, ${u.live ? "live" : "draft"}</span></li>`)}</ul></details>
+                <form method="post" action="/admin/media/${m.id}/replace" class="card">${hidden(c)}
+                  <h2>Replace it everywhere</h2>
+                  <p>Pick another image, or add a new one. It takes this one's place in ${places}.${live ? " Live pages change straight away." : ""}</p>
+                  ${mediaInput("to", "to", { kind: "media", label: "New image", accept: ["image/*"], required: true } as FieldDef & { kind: "media" }, null, "")}
+                  ${m.open ? html`${linked}<p class="muted">Those links keep showing this one, so it stays in your library.</p>` : deletes ? html`<p class="muted">This one then goes to the trash for ${trashDays} days.</p>` : ""}
+                  <div class="actions"><button class="primary">Replace everywhere</button></div></form>`
+              : ""
+          }
+          ${
+            deletes
+              ? html`<form method="post" action="/admin/media/${m.id}/delete" class="card">${hidden(c)}
+                  <h2>${used.length ? "Remove it everywhere and delete it" : "Delete it"}</h2>
+                  <p>${used.length ? `It's taken out of ${places}, then goes to the trash.${live ? " Live pages change straight away." : ""}` : "It goes to the trash."} You can bring the image back for ${trashDays} days.${used.length ? " To put it back on a page, open that page's history and restore the version from before." : ""}</p>
+                  ${linked}
+                  <input type="hidden" name="everywhere" value="${used.length ? "1" : ""}" />
+                  <div class="actions"><button class="danger" ${used.length ? html`data-confirm="Remove this image from ${places} and delete it?${live ? " Live pages change straight away." : ""}" data-danger` : ""}>${used.length ? "Remove everywhere and delete" : "Move to trash"}</button></div></form>`
+              : ""
+          }`,
+      );
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+
+  /** Where an image is still used, for someone to finish by hand. */
+  const stillUsed = (c: Context, m: Media, done: ImageSwap, what: string) =>
+    page(
+      c,
+      "Still used in some places",
+      html`<p><a href="/admin/media/${m.id}">← ${m.filename}</a></p>
+        <h1>Still used in ${done.left.length === 1 ? "1 place" : `${done.left.length} places`}</h1>
+        <section class="card"><p>${done.changed ? `${what} in ${done.changed === 1 ? "1 place" : `${done.changed} places`}. ` : "Nothing was changed. "}These are left, so the image is still in your library:</p>
+          <ul>${done.left.map((l) => html`<li>${l.id ? html`<a href="/admin/edit/${l.id}">${l.title}</a>` : l.title}: ${l.why}</li>`)}</ul></section>`,
+    );
+
+  app.post("/admin/media/:id/replace", (c) => {
+    const to = formData(c).to;
+    const id = c.req.param("id");
+    try {
+      if (typeof to !== "string" || !to)
+        return c.redirect(`/admin/media/${id}/change?done=pickImage`, 303);
+      const m = broker.media(me(), id);
+      const done = broker.swapMedia(me(), id, to);
+      if (done.left.length) return stillUsed(c, m, done, "Replaced");
+      if (!m.open && broker.mayDeleteMedia(me(), id)) broker.trashMedia(me(), id);
+      return c.redirect(`/admin/media/${encodeURIComponent(to)}?done=imageReplaced`, 303);
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+
+  app.post("/admin/media/:id/delete", (c) => {
+    const id = c.req.param("id");
+    try {
+      const m = broker.media(me(), id);
+      // Only what the page said: if it came into use meanwhile, the refusal says so.
+      if (formData(c).everywhere === "1" && broker.mayDeleteMedia(me(), id)) {
+        const done = broker.swapMedia(me(), id, null);
+        if (done.left.length) return stillUsed(c, m, done, "Removed");
+      }
+      broker.trashMedia(me(), id);
+      return c.redirect("/admin/media?done=imageTrashed", 303);
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+
+  app.post("/admin/media/:id", (c) => {
+    const body = formData(c);
+    try {
+      const m = broker.updateMedia(me(), c.req.param("id"), {
+        ...(typeof body.alt === "string" ? { alt: body.alt } : {}),
+        ...(typeof body.caption === "string" ? { caption: body.caption } : {}),
+        ...(body.focusX && body.focusY
+          ? { focus: { x: Number(body.focusX), y: Number(body.focusY) } }
+          : {}),
+        ...(typeof body.open === "string" ? { open: body.open === "1" } : {}),
+      });
+      if (typeof body.folder === "string") broker.moveMedia(me(), [m.id], body.folder);
+      if (c.req.header("accept") === "application/json") return json(c, imageJson(m));
+      return c.redirect(`/admin/media/${m.id}?done=updated`, 303);
+    } catch (err) {
+      if (c.req.header("accept") === "application/json" && isContentFlurryError(err))
+        return problem(c, toProblem(err));
+      return fail(c, err);
+    }
+  });
+}
