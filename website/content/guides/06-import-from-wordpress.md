@@ -85,7 +85,7 @@ Usernames, email addresses and descriptions stay behind. An import with the comm
 
 If your posts or pages had custom fields, the import lists each one with how many use it and an example. For each, choose:
 
-- **A new field**: it's added to your posts or pages, with the kind that fits what's in it. Change its name or order later under **Content → Fields**.
+- **A new field**: it's added to your posts or pages, with the kind that fits what's in it. Change its name or order later under **Content → Content types**.
 - **A field you have**: such as the excerpt. It's only filled in where it's empty.
 - **Leave it behind**.
 
@@ -93,7 +93,7 @@ Something is chosen for you, from the name and from what's in it. Fields that lo
 
 Fields from Advanced Custom Fields keep their name, kind and choices, if you exported **All content**. Its repeating rows and groups stay behind, and the report names them.
 
-Changed your mind? Import the same file again. It fills in what's still empty and leaves what you wrote alone. Your theme decides [where a field shows](/guides/content-types#add-a-field-to-posts-or-pages).
+Changed your mind? Import the same file again. It fills in what's still empty and leaves what you wrote alone. Your theme decides [where a field shows](/guides/content-types#add-a-field).
 
 ## Comments
 

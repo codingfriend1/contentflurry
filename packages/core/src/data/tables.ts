@@ -312,7 +312,14 @@ const savedViews = table({
   },
 });
 
-/** Fields the site added to its posts and pages (D-163). */
+/** Kinds of content made in the admin (D-165). Their fields are in `customFields`. */
+const customTypes = table({
+  about: "nothing",
+  restore: "replace",
+  columns: { type: text().key(), position: number() },
+});
+
+/** Fields the site added to its content (D-163). */
 const customFields = table({
   about: "nothing",
   restore: "replace",
@@ -749,6 +756,7 @@ export const tables = {
   fittedTypes,
   imports,
   savedViews,
+  customTypes,
   customFields,
   rules,
   media,

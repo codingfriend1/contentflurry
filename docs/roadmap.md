@@ -9,7 +9,7 @@ What ContentFlurry does, and what comes next. The next release is **0.6.0**.
 - Drafts of live pages, previews, scheduling, history, comparing and undoing
 - Checks before publishing, and rules of your own
 - Pages for everyone, for members, or only for the team
-- Fields of your own on posts and pages
+- Content types of your own, such as books, and fields of your own on anything
 - Filters, saved views, bulk changes and a trash
 
 **Images**

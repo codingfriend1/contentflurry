@@ -120,7 +120,7 @@ export interface DocumentProps {
 
 export interface Theme {
   Document: (props: DocumentProps) => VNode;
-  /** By content type, plus `home`, `notFound`, an optional `search` (see `ctx.search`) and an optional `default` for types without their own layout. */
+  /** By content type, plus `home`, `notFound`, an optional `search` (see `ctx.search`), an optional `list` for pages such as `/books` (`ctx.linked(doc, "items")` gives the books, newest first) and an optional `default` for types without their own layout (one made in the admin uses `post` first). */
   layouts: Partial<Record<string, Layout>> & { home: Layout; notFound: Layout };
   /** Title for the <title> tag. */
   title?: (doc: DocData | null, ctx: RenderContext) => string;

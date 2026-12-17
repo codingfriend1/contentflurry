@@ -544,14 +544,20 @@ export abstract class Extensions extends Leaving {
       if (def.route && !open) kept.push(name);
       const { route: _, ...hidden } = def;
       this.pluginDefs.set(name, def);
-      this.types[name] = this.addressed(name, open ? def : hidden);
-      if (open) this.collectedTypes.delete(name);
-      else {
+      // A copy, since a site can add fields to one with pages.
+      const own = this.addressed(name, { ...(open ? def : hidden) });
+      this.types[name] = own;
+      if (open) {
+        this.collectedTypes.delete(name);
+        this.comesWith.set(name, own.fields);
+      } else {
+        this.comesWith.delete(name);
         this.collectedTypes.add(name);
         this.closeType(name);
       }
       this.validators.delete(name);
     }
+    this.applyFields();
     return kept;
   }
 

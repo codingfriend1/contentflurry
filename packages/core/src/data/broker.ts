@@ -9,19 +9,7 @@ import type { ActivityEntry } from "./broker/types.ts";
 import { type CommentHost, Comments } from "./comments.ts";
 import { endKeys } from "./erase.ts";
 import { type BrokerHost, type MemberHost, Members } from "./members.ts";
-
-/** First parts of an address the server answers itself. */
-const reservedPrefixes = ["admin", "account", "api", "feed", "media", "rss", "search"];
-
-/** What's wrong with a prefix, in a few words, or null. */
-export function prefixProblem(prefix: string): string | null {
-  if (!prefix) return null;
-  if (prefix.length > 60 || !/^[a-z0-9][a-z0-9_-]*(\/[a-z0-9][a-z0-9_-]*){0,2}$/.test(prefix))
-    return "use small letters, numbers and dashes, with at most three parts";
-  if (reservedPrefixes.includes(prefix.split("/")[0] as string))
-    return "ContentFlurry uses that address itself";
-  return null;
-}
+import { prefixProblem } from "./prefix.ts";
 
 /**
  * The only path to data (invariant 1). Every method takes the calling principal and
@@ -29,13 +17,14 @@ export function prefixProblem(prefix: string): string | null {
  *
  * It's one class, written in layers: each file in `broker/` covers one area and builds on the ones
  * before it, from the database up (`store`, `access`, `notices`, `accounts`, `people`, `images`,
- * `reading`, `search`, `rules`, `custom-fields`, `documents`, `image-changes`, `leaving`, `extensions`, `backups`,
+ * `reading`, `search`, `rules`, `custom-types`, `custom-fields`, `documents`, `image-changes`, `leaving`, `extensions`, `backups`,
  * `services`). A layer can only use what's under it, so there are no circles to follow. Members and
  * comments stand on their own, and get only what they need from here.
  */
 export class Broker extends Services {
   constructor(options: BrokerOptions) {
     super(options);
+    this.applyTypes();
     this.applyFields();
     if (!this.db.ask("SELECT 1 FROM search LIMIT 1").length) this.indexAll();
     // A new site starts with some roles. They're the site's own from then on.

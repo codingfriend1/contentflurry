@@ -11,7 +11,6 @@ import { commentRoutes } from "./pages/comments.ts";
 import { contentRoutes } from "./pages/content.ts";
 import { editorRoutes } from "./pages/editor.ts";
 import { emailRoutes } from "./pages/email.ts";
-import { fieldRoutes } from "./pages/fields.ts";
 import { fixRoutes } from "./pages/fixes.ts";
 import { homeRoutes } from "./pages/home.ts";
 import { importRoutes } from "./pages/import.ts";
@@ -27,6 +26,7 @@ import { ruleRoutes } from "./pages/rules.ts";
 import { signInRoutes } from "./pages/sign-in.ts";
 import { themeRoutes } from "./pages/theme.ts";
 import { trashRoutes } from "./pages/trash.ts";
+import { typeRoutes } from "./pages/types.ts";
 import { updateRoutes } from "./pages/updates.ts";
 import { webhookRoutes } from "./pages/webhooks.ts";
 import { adminTools } from "./tools.ts";
@@ -62,7 +62,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     pluginRoutes,
     themeRoutes,
     ruleRoutes,
-    fieldRoutes,
+    typeRoutes,
     importRoutes,
     activityRoutes,
     privacyRoutes,

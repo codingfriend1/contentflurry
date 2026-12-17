@@ -44,7 +44,7 @@ export function Card({ ctx, post, counts }: { ctx: RenderContext; post: DocData;
       ) : null}
       {category ? <p class="eyebrow">{String(category.data.name)}</p> : null}
       <h3 class="card-title">
-        <a href={post.url ?? "#"}>{String(post.data.title)}</a>
+        <a href={post.url ?? "#"}>{String(post.data.title ?? post.data.name)}</a>
       </h3>
       {excerpt ? <p class="card-excerpt">{excerpt}</p> : null}
       <Meta post={post} />
@@ -53,7 +53,7 @@ export function Card({ ctx, post, counts }: { ctx: RenderContext; post: DocData;
 }
 
 /**
- * Posts in rows of three. Those past `step` wait behind "Show more articles", which is a
+ * Posts in rows of three. Those past `step` wait behind "Show more", which is a
  * <details>: it needs no script, works in an exported site, and its pictures load only once opened.
  */
 export function CardGrid({
@@ -77,7 +77,7 @@ export function CardGrid({
       </div>
       {rest.length ? (
         <details class="more">
-          <summary class="button">Show more articles</summary>
+          <summary class="button">Show more</summary>
           <CardGrid ctx={ctx} posts={rest} counts={counts} step={step} />
         </details>
       ) : null}
@@ -85,6 +85,6 @@ export function CardGrid({
   );
 }
 
-/** How many articles to list before "Show more articles". */
+/** How many articles to list before "Show more". */
 export const listStep = (ctx: RenderContext) =>
   typeof ctx.options.latestCount === "number" ? ctx.options.latestCount : 9;

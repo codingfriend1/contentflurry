@@ -2,7 +2,7 @@
 
 The choices that shape ContentFlurry, and why. How the code works is in [the code docs](README.md).
 
-Add a decision to the subject it belongs to, with the next number: **D-165**. When one changes, rewrite it here under its number or remove it, so this page only says what's true today. The history is in git. Numbers aren't used twice, so some are missing.
+Add a decision to the subject it belongs to, with the next number: **D-166**. When one changes, rewrite it here under its number or remove it, so this page only says what's true today. The history is in git. Numbers aren't used twice, so some are missing.
 
 ## Foundations
 
@@ -18,7 +18,7 @@ Add a decision to the subject it belongs to, with the next number: **D-165**. Wh
 
 ## Content
 
-- **D-006. Structure is code, settings are content.** Content types are in the settings file, apart from fields a site adds to its posts and pages (D-163). Site settings are versioned like a page, so they have drafts, history and undo.
+- **D-006. Structure is code, settings are content.** A type can be described in the settings file or made in the admin (D-165), and both are the same from then on. Site settings are versioned like a page, so they have drafts, history and undo.
 - **D-007. One draft for each item.** A live page can be edited without changing it, and there's nothing to merge.
 - **D-008. Formatted text is ProseMirror JSON.** It can be checked, searched, converted and drawn anywhere, which HTML can't.
 - **D-022. Agents write Markdown.** Models write it well. It's converted both ways in the core, and HTML in it is shown as text.
@@ -30,7 +30,8 @@ Add a decision to the subject it belongs to, with the next number: **D-165**. Wh
 - **D-148. One set of fields, `f`.** It describes content, and the settings of plugins and themes. Someone who can describe one can describe the others.
 - **D-147. Links are followed by the name of the field.** `where: { categories: { slug: "dinner" } }` and `ctx.linked(post, "categories")` work the same in themes, plugins and the web API.
 - **D-135. Changing a content type never loses content.** There are no migration files. Renamed and convertible fields move along, after a backup. The rest stays saved and is listed in Site health, because a site that won't start is worse.
-- **D-163. A site can add its own fields to posts and pages, in the admin.** They're part of the core, because a plugin would need its own drafts, history and permissions for them. They're real fields, so everything that works with a field works with them, and the theme decides where they show. A removed field is hidden and nothing in it is lost.
+- **D-163. A site can add its own fields to its content, in the admin.** They're part of the core, because a plugin would need its own drafts, history and permissions for them. They're real fields, so everything that works with a field works with them, and the theme decides where they show. A removed field is hidden and nothing in it is lost.
+- **D-165. A site can make its own content types, in the admin.** Someone who doesn't write code should be able to keep books or recipes. One is made from a single word, starts with what a post has, and looks like a post until the theme knows it, so it's useful at once. It's closed until a role opens it, like any new type, and it can only be removed when it's empty, so nothing is lost. A plugin is for when a type has to do something.
 - **D-164. An import asks where each old custom field goes.** Nobody can tell from a file which ones matter, so it lists them with an example and a suggestion before anything is copied. An old value never replaces what's here, so the same file can be imported again.
 - **D-141. A post gets its date when it first goes live**, unless someone chose one. Nobody should have to fill in today's date.
 - **D-091. Site settings are fields of the `site` item.** There's one time zone for the site, so a post shows the same day to everyone.

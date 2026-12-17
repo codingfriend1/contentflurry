@@ -282,7 +282,7 @@ const ctx = Object.freeze({
 
 const entry = `${start}
 import theme from "theme:index.tsx";
-const layout = theme.layouts[input.layout] ?? (input.doc ? theme.layouts.default : undefined);
+const layout = theme.layouts[input.layout] ?? (input.doc ? (theme.layouts[input.like] ?? theme.layouts.default) : undefined);
 const body = await (layout ?? theme.layouts.notFound)({ ctx, doc: layout ? input.doc : null });
 const title = theme.title ? theme.title(layout ? input.doc : null, ctx) : String(input.site.title ?? "");
 globalThis.__cf_result = JSON.stringify({
@@ -782,6 +782,8 @@ export class Renderer {
     let status = 404;
     let doc: ReturnType<typeof toData> | null = null;
     let source: Doc | null = null;
+    /** What a list of a kind of content is called, such as “Books”. */
+    let listed = "";
     let search: {
       query: string;
       results: (ReturnType<typeof toData> & { snippet: string })[];
@@ -858,6 +860,15 @@ export class Renderer {
         if (path === this.postsPath(viewer, locale)) {
           layout = "home";
           status = 200;
+        } else {
+          const list = this.listAt(viewer, path, locale);
+          if (list) {
+            tags.add(`type:${list.type}`);
+            doc = list.doc;
+            listed = list.title;
+            layout = "list";
+            status = 200;
+          }
         }
       }
     }
@@ -964,7 +975,15 @@ export class Renderer {
       modules: theme.modules,
       host,
       limits: this.limits,
-      input: { ...input, ...time(), layout, doc, search },
+      // A type made in the admin has what a post has, so it looks like one until the theme knows it.
+      input: {
+        ...input,
+        ...time(),
+        layout,
+        like: layout === "list" ? "page" : this.broker.isMade(layout) ? "post" : "",
+        doc,
+        search,
+      },
     });
     const parsed = JSON.parse(out) as { found: boolean; html: string };
     const found = parsed.found;
@@ -1007,7 +1026,7 @@ export class Renderer {
     );
     html = focused(html);
     if (found && status === 200) {
-      const meta = this.pageMeta(source, path, site, tags);
+      const meta = this.pageMeta(source, path, site, tags, listed);
       html = ownerHead(injectHead(html, headTags(meta)), meta);
     }
     // A document whose type the theme can't show is a 404, not an empty 200.
@@ -1054,6 +1073,7 @@ export class Renderer {
     path: string,
     site: Doc | undefined,
     tags: Set<string>,
+    listed = "",
   ): PageMeta {
     const s = site?.data ?? {};
     const siteTitle = String(s.title ?? "");
@@ -1075,10 +1095,10 @@ export class Renderer {
     const icon = picture(s.icon)?.url ?? null;
     if (!doc) {
       return {
-        title: homeTitle || siteTitle,
+        title: listed || homeTitle || siteTitle,
         siteTitle,
         url: path,
-        description: homeDescription || String(s.tagline ?? ""),
+        description: listed ? "" : homeDescription || String(s.tagline ?? ""),
         image: picture(s.shareImage),
         ownTitle: homeTitle,
         icon,
@@ -1178,6 +1198,50 @@ export class Renderer {
     return under && !under.includes(":") && this.homePage(viewer, locale) ? under : null;
   }
 
+  /** Where everything of a kind is listed, such as `/books`. Posts have a place of their own. */
+  private listPath(type: string): string | null {
+    const route = this.broker.types[type]?.route ?? "";
+    // A category's or tag's page is a list itself.
+    if (type === "post" || this.postsBy(type) || !route.endsWith("/:slug")) return null;
+    return route.slice(0, -"/:slug".length) || null;
+  }
+
+  /**
+   * The list at this address, as a page. A theme without a `list` layout shows it like any page, so
+   * its text has the links.
+   */
+  private listAt(viewer: Principal, path: string, locale?: string) {
+    const type = Object.keys(this.broker.types).find((t) => this.listPath(t) === path);
+    if (!type) return null;
+    const items = this.broker.query(viewer, type, {
+      limit: 500,
+      ...(locale ? { locale } : {}),
+      ...("publishedAt" in (this.broker.types[type]?.fields ?? {})
+        ? { orderBy: ["publishedAt", "desc"] }
+        : {}),
+    });
+    if (!items.length) return null;
+    const title = typeNames(type);
+    const line = (doc: Doc) => ({
+      type: "listItem",
+      content: [
+        {
+          type: "paragraph",
+          content: [
+            {
+              type: "text",
+              text: String(doc.data.title ?? doc.data.name ?? "Untitled"),
+              marks: [{ type: "link", attrs: { href: this.urlOf(doc) } }],
+            },
+          ],
+        },
+      ],
+    });
+    const body = { type: "doc", content: [{ type: "bulletList", content: items.map(line) }] };
+    const data = { title, body, type, items: items.map((doc) => doc.id) };
+    return { type, title, doc: { id: `list:${type}`, type: "page", slug: null, url: path, data } };
+  }
+
   /** Every published page with an address, for the sitemap. */
   sitemapEntries(): { url: string; updatedAt: string }[] {
     const site = this.broker.query(renderPrincipal, "site", { limit: 1 })[0];
@@ -1189,6 +1253,13 @@ export class Renderer {
       entries.push({ url: posts, updatedAt: new Date().toISOString() });
     for (const [type, def] of Object.entries(this.broker.types)) {
       if (!def.route) continue;
+      const list = this.listPath(type);
+      if (
+        list &&
+        this.broker.resolvePath(renderPrincipal, list).kind === "none" &&
+        this.listAt(renderPrincipal, list)
+      )
+        entries.push({ url: list, updatedAt: new Date().toISOString() });
       // shortcut: 500 per type is plenty for most sites. One with more needs a sitemap index.
       for (const doc of this.broker.query(renderPrincipal, type, { limit: 500 })) {
         const url = this.urlOf(doc);

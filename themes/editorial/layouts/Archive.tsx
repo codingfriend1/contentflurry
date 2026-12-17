@@ -3,6 +3,30 @@ import { CardGrid, listStep } from "../components/Card.tsx";
 import { categoryCounts, latestPosts, textParts } from "../components/data.ts";
 import { NotFound } from "./Page.tsx";
 
+/** Everything of a kind, such as `/books`. */
+export function List({ ctx, doc }: LayoutProps) {
+  if (!doc) return NotFound({ ctx, doc });
+  return (
+    <>
+      <section class="archive-head">
+        <div class="wrap">
+          <h1>{String(doc.data.title)}</h1>
+        </div>
+      </section>
+      <section class="section">
+        <div class="wrap">
+          <CardGrid
+            ctx={ctx}
+            posts={ctx.linked(doc, "items")}
+            counts={categoryCounts([])}
+            step={listStep(ctx)}
+          />
+        </div>
+      </section>
+    </>
+  );
+}
+
 export function Archive({ ctx, doc }: LayoutProps) {
   if (!doc) return NotFound({ ctx, doc });
   const posts = ctx.query("post", {
