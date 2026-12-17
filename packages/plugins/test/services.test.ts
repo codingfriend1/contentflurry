@@ -165,6 +165,18 @@ describe("contacting outside services", () => {
     expect(sent).toEqual([]);
   });
 
+  it("tells a plugin whether the owner filled in what a service needs", async () => {
+    const asks = 'handlers: { ask: (_, ctx) => [ctx.connected("mailer"), ctx.connected("other")] }';
+    const { host } = await site(`${services()} ${asks}`);
+    expect(await host.call("mail", "ask", {})).toEqual([false, false]);
+    host.saveService(owner, "mail", "mailer", { key: "k" });
+    expect(await host.call("mail", "ask", {})).toEqual([true, false]);
+    // Pages are kept, and wouldn't be drawn again when that changes.
+    await expect(host.call("mail", "ask", {}, { tags: new Set() })).rejects.toThrow(
+      /doesn't work in a piece of a page/,
+    );
+  });
+
   it("trades a service account's key for a token, and never sends the key itself", async () => {
     const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
     const pem = privateKey.export({ type: "pkcs8", format: "pem" }).toString();

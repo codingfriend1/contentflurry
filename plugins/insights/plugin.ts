@@ -4,10 +4,13 @@ import {
   definePlugin,
   el,
   type FragmentNode,
+  f,
   type PluginContext,
   type StatsQuestion,
   type StatsRow,
+  type,
 } from "@contentflurry/plugin-sdk";
+import { copySearch, searchSection, searchType } from "./search.ts";
 
 // A page of charts made from the site's own count of readers. It's an example of an admin page: it
 // asks `ctx.stats` a few questions, and the admin draws the answers. Nothing here knows who anyone is,
@@ -76,6 +79,9 @@ function section(title: string, ...children: (FragmentNode | false | null)[]): F
   return el("section", null, el("h2", null, title), ...children);
 }
 
+/** 12345 as 12,345. The sandbox's own toLocaleString doesn't group digits. */
+const grouped = (n: number) => String(n).replace(/\B(?=(\d{3})+$)/g, ",");
+
 function table(head: string[], rows: (string | number | FragmentNode)[][]): FragmentNode {
   return el(
     "table",
@@ -85,11 +91,7 @@ function table(head: string[], rows: (string | number | FragmentNode)[][]): Frag
       "tbody",
       null,
       ...rows.map((r) =>
-        el(
-          "tr",
-          null,
-          ...r.map((c) => el("td", null, typeof c === "number" ? c.toLocaleString("en") : c)),
-        ),
+        el("tr", null, ...r.map((c) => el("td", null, typeof c === "number" ? grouped(c) : c))),
       ),
     ),
   );
@@ -172,7 +174,8 @@ function nothingYet(): FragmentNode {
 
 function whole(ctx: Ctx, days: string, range: Ranges): FragmentNode[] {
   const top = headline(ctx, range, {});
-  if (!top.now.views) return [rangeLinks(days, null), nothingYet()];
+  if (!top.now.views)
+    return [rangeLinks(days, null), nothingYet(), searchSection(ctx, range.all, table)];
   const pages = ctx.stats({ ...range.now, by: "page", limit: 25 });
   const sites = ctx.stats({ ...range.now, by: "site", limit: 10 }).filter((r) => r.key);
   const campaigns = ctx.stats({ ...range.now, by: "campaign", limit: 10 }).filter((r) => r.key);
@@ -222,11 +225,12 @@ function whole(ctx: Ctx, days: string, range: Ranges): FragmentNode[] {
       ),
       bars("On what", ctx.stats({ ...range.now, by: "device" }), devices, Object.keys(devices)),
     ),
+    searchSection(ctx, range.all, table),
     leftOut > 0 &&
       el(
         "p",
         { class: "muted" },
-        `Left out: ${leftOut.toLocaleString("en")} views by robots, or too many from one place.`,
+        `Left out: ${grouped(leftOut)} views by robots, or too many from one place.`,
       ),
   ].filter((n): n is FragmentNode => Boolean(n));
 }
@@ -287,10 +291,46 @@ function onePage(ctx: Ctx, days: string, range: Ranges, id: string): FragmentNod
 
 export default definePlugin({
   name: "insights",
-  version: "1.0.0",
+  version: "1.1.0",
   description:
-    "Adds a page of charts to the admin: what's read, where readers came from, how far they got and on what.",
+    "Adds a page of charts to the admin: what's read, where readers came from, how far they got and on what, and how people find you in Google if you connect Search Console.",
   permissions: ["readers:read"],
+  settings: {
+    searchProperty: f.text({
+      label: "Search Console property",
+      help: "Leave it empty for your site's address. For a domain property, type sc-domain: and the domain, such as sc-domain:example.com.",
+    }),
+  },
+  types: {
+    [searchType]: type.collection({
+      title: "title",
+      fields: {
+        title: f.text({ required: true }),
+        slug: f.slug({ from: "title", unique: true, required: true }),
+        property: f.text({ required: true, indexed: true }),
+        month: f.text({ required: true, indexed: true }),
+        day: f.text({ required: true }),
+        clicks: f.int(),
+        impressions: f.int(),
+        position: f.number(),
+        queries: f.json(),
+        pages: f.json(),
+      },
+    }),
+  },
+  services: {
+    google: {
+      host: "searchconsole.googleapis.com",
+      why: "show how often your pages come up in Google search, and for what",
+      optional: true,
+      key: {
+        label: "Service account key (JSON)",
+        url: "https://contentflurry.com/guides/plugins#add-google-search",
+        account: { scopes: ["https://www.googleapis.com/auth/webmasters.readonly"] },
+      },
+    },
+  },
+  schedules: { search: { every: "hour", run: "copySearch" } },
   admin: {
     insights: {
       title: "Insights",
@@ -299,6 +339,7 @@ export default definePlugin({
     },
   },
   handlers: {
+    copySearch: (_, ctx) => copySearch(ctx),
     dashboard: ({ query }: AdminPageRequest, ctx) => {
       const days = Object.hasOwn(ranges, query.days ?? "") ? (query.days as string) : "30";
       const range = rangeOf(ctx.today, Number(days));

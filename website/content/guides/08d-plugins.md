@@ -73,6 +73,22 @@ A view counts once someone has really been on a page for 30 seconds. It's a read
 
 The Owner and Managers see Insights. To let editors see it too, tick **open plugins' own pages** for their role under **People → Roles**.
 
+### Add Google search
+
+Insights can also show how often your pages came up in Google, how often people clicked, and what they searched for. Google Search Console knows this, and Insights copies it once an hour, so the page never waits for Google. It starts with the newest weeks, and reaches a year back in about a day. Google takes two or three days to count a day, so the newest days come in later. Google leaves out rare searches. Insights works without this, so skip it if you like.
+
+Insights signs in to Google with a service account, a Google account for a program instead of a person. Your site keeps its key locked and only ever sends Google a short-lived pass made from it. The account can only read Search Console.
+
+1. Your site has to be in [Search Console](https://search.google.com/search-console) already.
+2. [Make a project](https://console.cloud.google.com/projectcreate) in Google Cloud, or pick one you have. It's free.
+3. [Turn on the Search Console API](https://console.cloud.google.com/apis/library/searchconsole.googleapis.com) for it.
+4. [Make a service account](https://console.cloud.google.com/iam-admin/serviceaccounts/create). Any name will do, and it needs no roles. Copy its email.
+5. Open it in [Service accounts](https://console.cloud.google.com/iam-admin/serviceaccounts), choose **Keys**, then **Add key**, **Create new key** and **JSON**. A file downloads.
+6. In Search Console, open [Users and permissions](https://search.google.com/search-console/users), choose **Add user**, paste the account's email and give it **Restricted** access.
+7. In your admin, open **Plugins**, then Insights' **Settings**. Paste the whole file into **Service account key**, and delete the file from your computer. If your property is a domain property, type `sc-domain:` and the domain under **Search Console property**.
+
+If Google says creating keys isn't allowed, your project is in an organization that blocks it, which is how organizations made since 2024 start. Someone who manages it can turn off `iam.disableServiceAccountKeyCreation` and `iam.managed.disableServiceAccountKeyCreation` for this project in [Organization policies](https://console.cloud.google.com/iam-admin/orgpolicies), as [Google explains](https://docs.cloud.google.com/organization-policy/manage-baseline-constraints). Or make the project with a personal Google account instead.
+
 ## Show related posts
 
 The Related posts plugin picks posts that share a tag or category with the one someone is reading. Sharing a rare tag counts for more than one that most posts have, and between equals the newest wins. It looks at your 200 newest posts.

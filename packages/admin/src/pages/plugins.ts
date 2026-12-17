@@ -347,7 +347,7 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
         const wrong = problem?.service === s.service ? problem.text : "";
         const id = `service-${s.service}`;
         return html`<form method="post" action="/admin/plugins/${name}/services/${s.service}" class="service" autocomplete="off">${hidden(c)}
-          <h3>${s.asksHost ? s.service : s.host} <span class="badge">${s.ready ? "Ready" : s.host ? "Needs a key" : "Needs an address"}</span></h3>
+          <h3>${s.asksHost ? s.service : s.host} <span class="badge">${s.ready ? "Ready" : s.optional ? "Optional" : s.host ? "Needs a key" : "Needs an address"}</span></h3>
           <p class="muted">The plugin says this is to: “${s.why}”</p>
           ${wrong ? html`<p class="warning" role="alert">${wrong}</p>` : ""}
           ${s.asksHost ? html`<label for="${id}-host">Address</label>${s.help ? html`<p class="muted" id="${id}-help">${s.help}</p>` : ""}<input id="${id}-host" name="host" value="${s.host ?? ""}" placeholder="api.example.com" required spellcheck="false" autocapitalize="none" ${s.help ? html`aria-describedby="${id}-help"` : ""} />` : ""}
