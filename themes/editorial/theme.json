@@ -1,7 +1,13 @@
 {
   "id": "editorial",
-  "version": "2.3.1",
+  "version": "2.4.0",
   "releases": [
+    {
+      "version": "2.4.0",
+      "changes": [
+        "The page of something posts link to, such as a genre, shows what you wrote about it and then its posts."
+      ]
+    },
     {
       "version": "2.3.1",
       "changes": ["Pages are drawn faster on a site with many posts. Nothing looks different."]

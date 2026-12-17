@@ -4,6 +4,7 @@ import {
   type FoundField,
   fieldsOf,
   type KindChoice,
+  optionsOf,
   type WordPressSite,
   type WpItem,
 } from "@contentflurry/import-wordpress";
@@ -12,6 +13,7 @@ import { html } from "hono/html";
 import { fieldKinds, isFieldKind, kindOf, kindWords } from "../field-kinds.ts";
 import type { Html } from "../html.ts";
 import { countOf } from "../role-words.ts";
+import { namedType, oneOf } from "./import-types.ts";
 
 // Where each custom field of an old site goes (D-164). Asked once, before anything is copied.
 
@@ -105,12 +107,22 @@ const sentence = (text: string) =>
   text.charAt(0).toUpperCase() + text.slice(1).replaceAll("-", " ");
 const answerName = ({ plugin, name }: VoteAnswer) => `${plugin}/${name}`;
 
+/** The types that what's chosen in a field can become: all they need is a title. */
+const linkable = (broker: Broker, from: Going[] = []): string[] =>
+  Object.keys(broker.types).filter(
+    (type) =>
+      type !== "page" &&
+      broker.choicesFit("post").includes(type) &&
+      from.every(({ name }) => name !== plural(type).toLowerCase()),
+  );
+
 /** The question for each field, or `null` when the old site has none. */
 export function fieldQuestions(
   broker: Broker,
   site: WordPressSite,
   types: ReadonlyMap<string, KindChoice>,
   presses: readonly LikeAnswer[],
+  sent: Record<string, unknown> = {},
 ): Html | null {
   const all = going(broker, site, types);
   const { fields } = fieldsOf(
@@ -140,31 +152,60 @@ export function fieldQuestions(
         : undefined;
     const suggested = same?.[0] ?? (there.some(([name]) => name === fits) ? fits : undefined);
     const kind = kindOf(field);
+    // What a theme or plugin sorted things by was a list of its own there too, like categories.
+    const options = optionsOf(site, found);
+    const group = Boolean(site.groups?.[key]?.length);
+    const types = options ? linkable(broker, to) : [];
+    const sameType = types.find((t) => [letters(key), letters(field.label)].includes(letters(t)));
+    const chosen =
+      typeof sent[`to_${i}`] === "string"
+        ? String(sent[`to_${i}`])
+        : press
+          ? `votes:${answerName(press)}`
+          : suggested
+            ? `into:${suggested}`
+            : !wanted
+              ? ""
+              : group
+                ? sameType
+                  ? `link:${sameType}`
+                  : "link"
+                : `new:${kind}`;
+    const option = (value: string, says: string) =>
+      html`<option value="${value}" ${value === chosen ? "selected" : ""}>${says}</option>`;
     // Any text can hold what's there. What it looks like comes first.
     const kinds = [...new Set([kind, "text", "long", "rich"] as const)];
-    return html`<div class="field"><label for="field-${i}">${field.label}</label>
+    return html`<div class="field import-type"><label for="field-${i}">${field.label}</label>
       <p class="muted" id="field-about-${i}">In ${countOf(items.length, "item")}${example ? `, such as “${example}”` : ""}</p>
       <input type="hidden" name="field_${i}" value="${key}" />
       <select id="field-${i}" name="to_${i}" aria-describedby="field-about-${i}">
-        <option value="">Leave it behind</option>
+        ${option("", "Leave it behind")}
         ${
           likes
-            ? html`<optgroup label="What visitors press">${presses.map((it) => html`<option value="votes:${answerName(it)}" ${it === press ? "selected" : ""}>${it.label}</option>`)}</optgroup>`
+            ? html`<optgroup label="What visitors press">${presses.map((it) => option(`votes:${answerName(it)}`, it.label))}</optgroup>`
             : ""
         }
         ${
           to.every(({ takes }) => takes)
             ? html`<optgroup label="A new field on ${to.map(({ name }) => name).join(" and ")}">
-          ${kinds.map((k) => html`<option value="new:${k}" ${wanted && !suggested && !press && k === kind ? "selected" : ""}>New: ${k === kind ? words(field) : fieldKinds[k][0]}</option>`)}
+          ${kinds.map((k) => option(`new:${k}`, `New: ${k === kind ? words(field) : fieldKinds[k][0]}`))}
+        </optgroup>`
+            : ""
+        }
+        ${
+          options && to.every(({ takes }) => takes)
+            ? html`<optgroup label="A list of its own, which ${to.map(({ name }) => name).join(" and ")} link to">
+          ${option("link", `A new content type, with ${countOf(options.length, "item")} to choose from`)}
+          ${types.map((t) => option(`link:${t}`, plural(t)))}
         </optgroup>`
             : ""
         }
         ${
           there.length
-            ? html`<optgroup label="A field you have, where it's empty">${there.map(([name, f]) => html`<option value="into:${name}" ${name === suggested ? "selected" : ""}>${called(name, f)}</option>`)}</optgroup>`
+            ? html`<optgroup label="A field you have, where it's empty">${there.map(([name, f]) => option(`into:${name}`, called(name, f)))}</optgroup>`
             : ""
         }
-      </select></div>`;
+      </select>${options ? html`<div class="kind-name"><label for="field-name-${i}">What is one of them called?</label><input id="field-name-${i}" name="fieldname_${i}" value="${String(sent[`fieldname_${i}`] ?? oneOf(field.label))}" maxlength="40" aria-describedby="field-name-about-${i}" /><small id="field-name-about-${i}" class="muted">Such as “Genre”. Each gets a page that lists what links to it, and you add more under <strong>Content</strong>, the way you do with categories.</small></div>` : ""}</div>`;
   };
   const asked = fields.map((found, i) => [found, question(found, i)] as const);
   const [likely, others] = [true, false].map((wanted) =>
@@ -174,28 +215,38 @@ export function fieldQuestions(
     ${others?.length ? html`<details ${likely?.length ? "" : "open"}><summary>${countOf(others.length, "more that looks", "more that look")} like a plugin's own notes</summary>${others}</details>` : ""}`;
 }
 
-/** What was chosen for each. */
+/** What was chosen for each, and why one of the new content types can't have its name. */
 export function fieldAnswers(
+  broker: Broker,
   site: WordPressSite,
   body: Record<string, unknown>,
   presses: readonly LikeAnswer[],
-): Map<string, FieldChoice> {
+): { fields: Map<string, FieldChoice>; problem: string | null } {
+  let problem: string | null = null;
   const answers = new Map<string, FieldChoice>();
   const found = new Map(fieldsOf(site).fields.map((f) => [f.key, f.field]));
   for (const [name, key] of Object.entries(body)) {
     const field = name.startsWith("field_") ? found.get(String(key)) : undefined;
     if (!field) continue;
-    const [way, to = ""] = String(body[`to_${name.slice(6)}`] ?? "").split(":");
+    const n = name.slice(6);
+    const [way, to = ""] = String(body[`to_${n}`] ?? "").split(":");
     const press = way === "votes" && presses.find((it) => answerName(it) === to);
     if (press) {
       const { label: _, ...votes } = press;
       answers.set(String(key), { votes });
     }
     if (way === "into") answers.set(String(key), { into: to });
+    if (way === "link") {
+      const { choice, problem: wrong } = to
+        ? { choice: { into: to }, problem: null }
+        : namedType(broker, String(body[`fieldname_${n}`] ?? ""), linkable(broker));
+      problem ??= wrong;
+      answers.set(String(key), { link: choice });
+    }
     if (way === "new" && isFieldKind(to))
       answers.set(String(key), {
         add: to === kindOf(field) ? field : fieldKinds[to][2]({ label: field.label }),
       });
   }
-  return answers;
+  return { fields: answers, problem };
 }

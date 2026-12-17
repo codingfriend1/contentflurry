@@ -101,6 +101,7 @@ export {
   settingName,
   settingValues,
 } from "./content/settings.ts";
+export { slugify } from "./content/slugify.ts";
 export {
   fromZoned,
   isTimeZone,

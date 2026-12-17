@@ -29,6 +29,11 @@ export interface WordPressSite {
   home(): Promise<FetchResult | null>;
   /** What Advanced Custom Fields said about its fields, by name. Only in a file. */
   oldFields?: Record<string, OldField>;
+  /**
+   * What each way of sorting that a theme or plugin added is made of, such as every genre, by its name
+   * there. Only in a file.
+   */
+  groups?: Record<string, WpItem[]>;
   /** Whether what isn't published there came along too. */
   complete: boolean;
   /** What the owner should know about what was read. */
@@ -46,6 +51,9 @@ export interface WpKind {
   /** What to tell the owner if they bring these. */
   notes: string[];
 }
+
+/** What to do with a content type of the old site: use one there is, or make one, from what one of them is called. */
+export type KindChoice = { into: string } | { add: string };
 
 /** Types WordPress keeps its own workings in. */
 export const workings =

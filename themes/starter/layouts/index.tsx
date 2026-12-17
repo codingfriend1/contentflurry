@@ -84,12 +84,18 @@ export function Page({ doc, ctx }: LayoutProps) {
   );
 }
 
-/** Everything of a kind, such as `/books`. */
+/** Everything of a kind, such as `/books`, or the posts that link to one of the owner's own, such as a genre. */
 export function List({ ctx, doc }: LayoutProps) {
   if (!doc) return NotFound({ ctx, doc });
   return (
     <section>
       <h1>{String(doc.data.title)}</h1>
+      {doc.type === "page" ? null : (
+        <>
+          {doc.data.excerpt ? <p class="lede">{String(doc.data.excerpt)}</p> : null}
+          <RichText value={doc.data.body} />
+        </>
+      )}
       <PostList ctx={ctx} posts={ctx.linked(doc, "items")} />
     </section>
   );

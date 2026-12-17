@@ -57,6 +57,10 @@ const taken = new Set([
   "wp:category_parent",
   "wp:cat_name",
   "wp:category_description",
+  "wp:term_taxonomy",
+  "wp:term_slug",
+  "wp:term_name",
+  "wp:term_description",
   "wp:tag_slug",
   "wp:tag_name",
   "wp:post_id",
@@ -143,6 +147,32 @@ export function readExport(files: readonly ExportFile[], get: Fetcher): WordPres
           categories.set(slug, { id: slug, slug, name, link: `${root}/category/${slug}/` });
         if (kind === "post_tag" && !tags.has(slug)) tag(slug, name);
       }
+
+  // ---- What else things were sorted by, such as genres, also those nothing was put in yet.
+  const sorted: Record<string, WpItem[]> = Object.create(null);
+  const sort = (kind: string, slug: string, name: string, about = "") => {
+    if (!kind || !slug || quietTerms.test(kind)) return;
+    sorted[kind] ??= [];
+    const known = sorted[kind];
+    if (known.some((one) => one.slug === slug)) return;
+    known.push({
+      id: slug,
+      slug,
+      name,
+      title: { rendered: name },
+      excerpt: { rendered: about },
+      // The file doesn't say where its page was.
+      link: "",
+    });
+  };
+  for (const { text } of all("wp:term"))
+    sort(
+      text["wp:term_taxonomy"] ?? "",
+      text["wp:term_slug"] ?? "",
+      text["wp:term_name"] ?? "",
+      text["wp:term_description"],
+    );
+  for (const { terms } of items) for (const { kind, slug, name } of terms) sort(kind, slug, name);
 
   // ---- Pictures and other files.
   const media = new Map<number, WpMedia & { parent: number; order: number }>();
@@ -318,6 +348,7 @@ export function readExport(files: readonly ExportFile[], get: Fetcher): WordPres
       }
     },
     oldFields,
+    groups: sorted,
     complete: true,
     notes,
   };

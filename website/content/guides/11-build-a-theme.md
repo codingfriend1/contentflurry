@@ -91,7 +91,7 @@ export default defineTheme({
 A layout has the name of the content type it's for: `post`, `page`, or one of the site's own, such as `book`. There's also `home`, `notFound`, and three you can leave out:
 
 - `default` is for types without a layout. One made in the admin uses `post` first, since it has the same fields to start with.
-- `list` is for a page such as `/books`, which lists everything of a type. `doc.data.title` is "Books", `doc.data.type` is `book`, and `ctx.linked(doc, "items")` gives the books, newest first. Without it, the page is a plain list of links in your `page` or `default` layout.
+- `list` is for a page such as `/books`, which lists everything of a type. `doc.data.title` is "Books", `doc.data.type` is `book`, and `ctx.linked(doc, "items")` gives the books, newest first. Without it, the page is a plain list of links in your `page` or `default` layout. It's also for the page of something that posts link to, if its type was made in the admin, such as `/genres/crime`. Then `doc` is the genre with its own fields, and `items` are its posts. Without it, the page looks like a post.
 - `search` is for the search page.
 
 A `search` layout gets `ctx.search`: the visitor's `query` and the `results`. If `close` is true, no page had every word and these are the nearest, so say that. If `more` has an address, link to it with "Show more", and give the results the ids `result-1`, `result-2` and so on, so the page opens at the first new one. The themes that come with ContentFlurry show how.

@@ -11,8 +11,10 @@ import {
   kindWords,
 } from "../field-kinds.ts";
 import { singular } from "../html.ts";
+import { countOf } from "../role-words.ts";
 import { formData } from "../session.ts";
 import type { Admin } from "../tools.ts";
+import { oneOf } from "./import-types.ts";
 
 /** What can be written on the site: types it makes (D-165), and fields it adds (D-163). */
 export function typeRoutes(app: Hono, admin: Admin): void {
@@ -37,13 +39,15 @@ export function typeRoutes(app: Hono, admin: Admin): void {
     };
     const own = broker.customTypes(me());
     const made = own.find((type) => type === c.req.query("made"));
+    const linked = all.find((f) => `${f.type}/${f.name}` === c.req.query("linked"));
+    const list = linked?.field.kind === "reference" ? linked.field.to : "";
     const address = (type: string) => broker.types[type]?.route?.replace(":slug", "…");
     const card = (type: string) => {
       const shown = all.filter((f) => f.type === type && !f.removed);
       const removed = all.filter((f) => f.type === type && f.removed);
       return html`<section class="card"><div class="card-head"><h2>${plural(type)}</h2><a class="button" href="/admin/types/field?${about(type)}" aria-label="Add a field to ${plural(type).toLowerCase()}">Add a field</a></div>
         ${shown.length ? html`<ul class="list">${shown.map(row)}</ul>` : html`<p class="muted">No fields of your own yet.</p>`}
-        ${own.includes(type) ? html`<div class="actions"><span class="muted grow">At <code>${address(type)}</code></span><a class="button small quiet" href="/admin/roles/type/${type}" aria-label="Choose who works with ${plural(type).toLowerCase()}">Who works with these</a>${button(c, `/admin/types/remove-type?${about(type)}`, "Remove", "small danger", `Remove “${plural(type)}” and its fields? This can't be undone.`)}</div>` : ""}
+        ${own.includes(type) ? html`<div class="actions"><span class="muted grow">At <code>${address(type)}</code></span><a class="button small quiet" href="/admin/roles/type/${type}" aria-label="Who works with these: ${plural(type).toLowerCase()}">Who works with these</a>${button(c, `/admin/types/remove-type?${about(type)}`, "Remove", "small danger", `Remove “${plural(type)}” and its fields? This can't be undone.`)}</div>` : ""}
         ${
           removed.length
             ? html`<details><summary>Removed (${removed.length})</summary><p class="muted">What was written in these is kept.</p><ul class="list">${removed.map(
@@ -58,6 +62,10 @@ export function typeRoutes(app: Hono, admin: Admin): void {
       lede: "What you can write here. Add fields to any of them, such as a subtitle, or a type of your own, such as books.",
       actions: html`<a class="button primary" href="/admin/types/new">Add a content type</a>`,
       body: html`${
+        linked && list
+          ? html`<section class="card theme-updated" role="status"><h2>“${linked.field.label}” is a list of its own now</h2><p>You find it under Content, as <a href="/admin/content/${list}">${plural(list)}</a>. Each has a page at <code>${address(list)}</code>${linked.type === "post" ? " that lists its posts" : ""}, and every ${singular(linked.type)} still has what was chosen.</p>${Number(c.req.query("waiting")) ? html`<p>${countOf(Number(c.req.query("waiting")), "item")} can't go live yet, because of <a href="/admin/rules">a rule you made</a>. You find them there as drafts.</p>` : ""}<p>Only the owner and managers can work with them, until you <a href="/admin/roles/type/${list}">choose who else</a>.</p></section>`
+          : ""
+      }${
         made
           ? html`<section class="card theme-updated" role="status"><h2>${plural(made)} are ready</h2><p>Each gets a page at <code>${address(made)}</code>, with a title, text, excerpt, picture and date. Add what else it needs below. Only the owner and managers can write them, until you <a href="/admin/roles/type/${made}">choose who else</a>.</p><p><a class="button" href="/admin/new/${made}">Write the first ${singular(made)}</a></p></section>`
           : ""
@@ -103,6 +111,28 @@ export function typeRoutes(app: Hono, admin: Admin): void {
     broker.removeType(me(), c.req.query("type") ?? "");
     return c.redirect("/admin/types", 303);
   });
+
+  /** Turn the choices of a field into content (D-187). */
+  const ownList = (
+    c: Context,
+    { type, name, field }: CustomField,
+    sent: Record<string, unknown>,
+  ) => {
+    const n = field.kind === "choice" ? Object.keys(field.choices).length : 0;
+    const fits = broker.choicesFit(type).filter((to) => to !== "post" && to !== "page");
+    const into = String(sent.into ?? "new");
+    return html`<section class="card"><h2>Make it a list of its own</h2>
+      <p>Its ${countOf(n, "choice")} ${n === 1 ? "becomes an item" : "become items"} you manage under <strong>Content</strong>, the way you manage categories. Each gets a page and room for a description. Every ${singular(type)} keeps what was chosen. This can't be turned back.</p>
+      <form method="post" action="/admin/types/link?${about(type, name)}" class="import-type">${hidden(c)}
+        ${
+          fits.length
+            ? html`<div class="field"><label for="into">Where they go</label><select id="into" name="into"><option value="new" ${into === "new" ? "selected" : ""}>A new content type</option>${fits.map((to) => html`<option value="${to}" ${into === to ? "selected" : ""}>${plural(to)}</option>`)}</select></div>`
+            : ""
+        }
+        <div class="field ${fits.length ? "kind-name" : ""}"><label for="one">What is one of them called?</label><input id="one" name="one" value="${String(sent.one ?? oneOf(field.label))}" maxlength="40" /></div>
+        <div class="actions"><button>Make it a list</button></div>
+      </form></section>`;
+  };
 
   const form = (
     c: Context,
@@ -156,6 +186,7 @@ export function typeRoutes(app: Hono, admin: Admin): void {
           <p class="muted">What's in a field is public once the ${singular(type)} is, like its title.</p>
           <div class="actions"><button class="primary">${saved ? "Save field" : "Add field"}</button><a class="button quiet" href="/admin/types">Cancel</a></div>
         </form></section>
+        ${saved?.field.kind === "choice" ? ownList(c, saved, sent) : ""}
         ${saved ? html`<section class="card"><h2>Remove this field</h2><p class="muted">It leaves the editor and your site. What was written in it is kept, and you can bring it back.</p>${button(c, `/admin/types/remove?${about(type, saved.name)}`, "Remove field", "danger", `Remove “${saved.field.label}” from every ${singular(type)}?`)}</section>` : ""}`,
     });
   };
@@ -210,6 +241,25 @@ export function typeRoutes(app: Hono, admin: Admin): void {
     } catch (err) {
       // Stay on the page, with everything as it was typed.
       if (isContentFlurryError(err, "CF-DOC014")) return form(c, type, saved, body, err);
+      throw err;
+    }
+  });
+
+  app.post("/admin/types/link", (c) => {
+    const { type, name, saved } = which(c);
+    if (!saved) return c.notFound();
+    const body = formData(c);
+    const into = String(body.into ?? "new");
+    try {
+      const where = into === "new" ? { add: String(body.one ?? "") } : into;
+      const { waiting } = broker.linkChoices(me(), type, name, where);
+      return c.redirect(
+        `/admin/types?linked=${encodeURIComponent(`${type}/${name}`)}${waiting ? `&waiting=${waiting}` : ""}`,
+        303,
+      );
+    } catch (err) {
+      if (isContentFlurryError(err, "CF-DOC014") || isContentFlurryError(err, "CF-DOC015"))
+        return form(c, type, saved, body, err);
       throw err;
     }
   });

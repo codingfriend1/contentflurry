@@ -373,7 +373,7 @@ circle.cf-s1, circle.cf-s2, circle.cf-s3, circle.cf-s4, circle.cf-s5, circle.cf-
 .import-type .kind-name {
   margin-top: 12px;
 }
-.import-type:not(:has(option[value=new]:checked)) .kind-name,
+.import-type:not(:has(option:is([value=new],[value=link]):checked)) .kind-name,
 .whose:not(:has(option[value=groups]:checked)) .whose-groups { display:none; }
 .field-kinds { display:grid; grid-template-columns:repeat(auto-fill, minmax(15rem, 1fr)); gap:.5rem; }
 .field-kinds label { display:flex; gap:.6rem; align-items:flex-start; margin:0; padding:.6rem .75rem; border:1px solid var(--line); border-radius:var(--radius-sm); cursor:pointer; }
@@ -397,7 +397,7 @@ circle.cf-s1, circle.cf-s2, circle.cf-s3, circle.cf-s4, circle.cf-s5, circle.cf-
 .toolbar .clear { font-size:.9rem; }
 .chips { display:flex; flex-wrap:wrap; gap:.3rem; margin-bottom:1rem; }
 .chips a { padding:.3rem .75rem; border-radius:999px; text-decoration:none; color:var(--muted); font-weight:550; font-size:.9rem; border:1px solid transparent; }
-.chips a b { font-weight:600; margin-left:.15rem; opacity:.7; }
+.chips a b { font-weight:400; margin-left:.15rem; }
 .chips a:hover { color:var(--text); }
 .chips a[aria-current] { background:var(--card); color:var(--text); border-color:var(--line-strong); }
 .card.flush { padding:0; overflow:hidden; }

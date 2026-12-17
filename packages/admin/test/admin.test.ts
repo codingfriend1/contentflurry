@@ -1004,6 +1004,7 @@ describe("admin", () => {
         [
           `<?xml version="1.0"?><rss xmlns:wp="http://wordpress.org/export/1.2/"><channel><title>Old</title><wp:base_blog_url>https://old.invalid</wp:base_blog_url>
           <item><title>One</title><content:encoded>Text</content:encoded><wp:post_id>1</wp:post_id><wp:status>draft</wp:status><wp:post_type>post</wp:post_type>
+          <category domain="mood" nicename="calm">Calm</category>
           ${[
             ["pages", "12"],
             ["excerpt", "Brief"],
@@ -1030,10 +1031,28 @@ describe("admin", () => {
       '<option value="votes:reactions/heart" selected>Hearts in the Reactions plugin</option>',
     );
     expect(text).not.toContain("_love_letter");
+    expect(text).toContain(
+      '<option value="link" selected>A new content type, with 1 item to choose from</option>',
+    );
+    const at = /name="field_(\d)" value="mood"/.exec(text)?.[1];
     const kept = /name="_kept" value="([^"]+)"/.exec(text)?.[1] ?? "";
+    const refused = await (
+      await post("/admin/import", {
+        _kept: kept,
+        fields: "1",
+        [`field_${at}`]: "mood",
+        [`to_${at}`]: "link",
+        [`fieldname_${at}`]: "Post",
+      })
+    ).text();
+    expect(refused).toContain("That name can't be used: there is already one called “Post”.");
+    expect(refused).toContain('value="Post"');
     const done = await post("/admin/import", {
-      _kept: kept,
+      _kept: /name="_kept" value="([^"]+)"/.exec(refused)?.[1] ?? "",
       fields: "1",
+      field_9: "mood",
+      to_9: "link",
+      fieldname_9: "Mood",
       field_0: "pages",
       to_0: "new:number",
       field_1: "excerpt",
@@ -1048,7 +1067,7 @@ describe("admin", () => {
     expect(report).toContain("“Post hearts” came over: 41 on one item.");
     expect(
       broker.query(ownerPrincipal, "post", { where: { slug: "one" }, drafts: true })[0]?.data,
-    ).toMatchObject({ pages: 12, excerpt: "Brief" });
+    ).toMatchObject({ pages: 12, excerpt: "Brief", mood: [expect.any(String)] });
   });
 
   it("rejects an expired or reused sign-in link", async () => {
@@ -2082,6 +2101,27 @@ describe("fields of your own", () => {
 });
 
 describe("content types of your own", () => {
+  it("makes the choices of a field a list of its own", async () => {
+    const field = { label: "Flavor", kind: "choice", choices: "Sweet\nSour" };
+    await post("/admin/types/field?type=post", { ...field, help: "", many: "1" });
+    const form = (await get("/admin/types/field?type=post&name=flavor")).text;
+    expect(form).toContain("Its 2 choices become items");
+    const refused = await post("/admin/types/link?type=post&name=flavor", { one: "Page" });
+    expect(refused.status).toBe(422);
+    expect(await refused.text()).toContain("already one called “Page”");
+    const made = await post("/admin/types/link?type=post&name=flavor", { one: "Flavor" });
+    expect(made.headers.get("location")).toBe("/admin/types?linked=post%2Fflavor");
+    const { text } = await get("/admin/types?linked=post%2Fflavor");
+    expect(text).toContain("“Flavor” is a list of its own now");
+    expect(text).toContain('href="/admin/content/flavor"');
+    expect((await get("/admin/content/flavor")).text).toContain("Sour");
+    // It has no choices any more, so there's nothing left to turn into a list.
+    expect((await get("/admin/types/field?type=post&name=flavor")).text).not.toContain(
+      "Make it a list",
+    );
+    broker.removeField(ownerPrincipal, "post", "flavor");
+  });
+
   it("makes one, lists it under Content, and removes it while it's empty", async () => {
     const refused = await post("/admin/types/new", { name: "Post" });
     expect(refused.status).toBe(422);

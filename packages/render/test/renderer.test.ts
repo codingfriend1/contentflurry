@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Broker, markdownToDoc, openDatabase, type Principal } from "@contentflurry/core";
+import { f } from "@contentflurry/schema";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { compileTheme, type LoadedTheme, loadTheme, Renderer } from "../src/index.ts";
 
@@ -102,6 +103,29 @@ describe("Renderer with the starter theme", () => {
     // A page of the owner's own goes first.
     publish("page", { title: "Our library", slug: "books" });
     expect((await renderer.render("/books")).html).toContain("<h1>Our library</h1>");
+  });
+
+  it("lists what links to one of a type made in the admin, with what's written about it", async () => {
+    broker.addType(owner, "Genre");
+    const field = broker.addField(
+      owner,
+      "post",
+      f.reference("genre", { label: "Genres", many: true }),
+    );
+    const crime = publish("genre", {
+      title: "Crime",
+      slug: "crime",
+      excerpt: "Who did it?",
+      body: para("All about crime"),
+    });
+    publish("post", { title: "A body", slug: "a-body", [field]: [crime.id] });
+    publish("post", { title: "A picnic", slug: "a-picnic" });
+    const page = await renderer.render("/genres/crime");
+    for (const text of ["<h1>Crime</h1>", "Who did it?", "All about crime", "A body"])
+      expect(page.html).toContain(text);
+    expect(page.html).not.toContain("A picnic");
+    expect(page.tags).toContain("type:post");
+    expect((await renderer.render("/genres")).html).toContain("Crime");
   });
 
   it("lists a tag's posts, and keeps older posts behind Show more", async () => {

@@ -229,6 +229,7 @@ Made by `who-may-what.test.ts`, which opens every page and sends every form as e
 | POST /admin/types/back | yes | yes | no | no | no | no | no | sign in |
 | GET /admin/types/field | yes | yes | no | no | no | no | no | sign in |
 | POST /admin/types/field | yes | yes | no | no | no | no | no | sign in |
+| POST /admin/types/link | not there | not there | no | no | no | no | no | sign in |
 | POST /admin/types/move | nothing | nothing | no | no | no | no | no | sign in |
 | GET /admin/types/new | yes | yes | no | no | no | no | no | sign in |
 | POST /admin/types/new | yes | yes | no | no | no | no | no | sign in |

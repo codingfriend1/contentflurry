@@ -65,9 +65,12 @@ await importWordPress(broker, me, old, {
   fields: new Map([
     ["in_short", { into: "excerpt" }], // a field there is, where it's empty
     ["pages", { add: f.number({ label: "Pages" }) }], // a new one
+    ["genre", { link: { add: "Genre" } }], // a content type of its own, which posts link to
   ]),
 });
 ```
+
+WordPress calls a way of sorting a taxonomy. One that a theme or plugin added is in `old.groups` with everything in it, also what nothing uses, and is listed as a field. `optionsOf(old, field)` gives what a field can become items from, or null. Their old addresses aren't in the file, so the import asks the old site.
 
 Anything left out stays behind, and so does a value that doesn't fit. The report says which. Lists are stored as PHP wrote them, and [`php.ts`](src/php.ts) reads those without running anything.
 

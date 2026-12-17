@@ -72,7 +72,7 @@ export abstract class CustomFields extends CustomTypes {
     return this.savedFields().filter((f) => this.comesWith.has(f.type));
   }
 
-  private oneField(type: string, name: string): CustomField {
+  protected oneField(type: string, name: string): CustomField {
     const field = this.savedFields(type).find((f) => f.name === name);
     if (!field) throw new ContentFlurryError("CF-DOC001", { what: "field", id: name });
     return field;
@@ -137,7 +137,13 @@ export abstract class CustomFields extends CustomTypes {
     }
   }
 
-  private changeFields(p: Principal, action: string, type: string, says: string, run: () => void) {
+  protected changeFields(
+    p: Principal,
+    action: string,
+    type: string,
+    says: string,
+    run: () => void,
+  ) {
     this.change(() => {
       run();
       this.audit(p, `field.${action}`, `type:${type}`, says);

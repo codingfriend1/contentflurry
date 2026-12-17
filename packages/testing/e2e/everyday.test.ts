@@ -720,7 +720,7 @@ describe("custom fields from WordPress", () => {
   it("asks where each goes, and fills them in", async () => {
     const meta = (key: string, value: string) =>
       `<wp:postmeta><wp:meta_key>${key}</wp:meta_key><wp:meta_value>${value}</wp:meta_value></wp:postmeta>`;
-    const xml = `<?xml version="1.0"?><rss xmlns:wp="http://wordpress.org/export/1.2/"><channel><title>Old</title><wp:base_blog_url>https://old.invalid</wp:base_blog_url><item><title>Pie</title><link>https://old.invalid/blog/pie/</link><content:encoded>Text</content:encoded><wp:post_id>1</wp:post_id><wp:post_name>pie</wp:post_name><wp:status>draft</wp:status><wp:post_type>post</wp:post_type>${meta("summary", "Sweet and quick")}${meta("baking_minutes", "40")}${meta("post_views_count", "9")}</item><item><title>Emma</title><link>https://old.invalid/library/emma/</link><content:encoded>Clever</content:encoded><wp:post_id>2</wp:post_id><wp:post_name>emma</wp:post_name><wp:status>publish</wp:status><wp:post_type>books</wp:post_type>${meta("page_count", "474")}</item></channel></rss>`;
+    const xml = `<?xml version="1.0"?><rss xmlns:wp="http://wordpress.org/export/1.2/"><channel><title>Old</title><wp:base_blog_url>https://old.invalid</wp:base_blog_url><item><title>Pie</title><link>https://old.invalid/blog/pie/</link><content:encoded>Text</content:encoded><wp:post_id>1</wp:post_id><wp:post_name>pie</wp:post_name><wp:status>draft</wp:status><wp:post_type>post</wp:post_type>${meta("summary", "Sweet and quick")}${meta("baking_minutes", "40")}${meta("post_views_count", "9")}<category domain="course" nicename="dessert">Dessert</category></item><item><title>Emma</title><link>https://old.invalid/library/emma/</link><content:encoded>Clever</content:encoded><wp:post_id>2</wp:post_id><wp:post_name>emma</wp:post_name><wp:status>publish</wp:status><wp:post_type>books</wp:post_type>${meta("page_count", "474")}</item></channel></rss>`;
     const page = await (await s.signedIn()).newPage();
     await page.goto("/admin/import");
     await page
@@ -741,6 +741,13 @@ describe("custom fields from WordPress", () => {
     await page.getByRole("heading", { name: "Where do your custom fields go?" }).waitFor();
     await page.getByLabel("Summary").selectOption("Excerpt");
     expect(await page.getByLabel("Baking minutes").inputValue()).toBe("new:number");
+    // What a plugin sorted by becomes a list of its own, as it was there.
+    expect(await page.getByLabel("Course").inputValue()).toBe("link");
+    const one = page.getByLabel("What is one of them called?");
+    expect(await one.inputValue()).toBe("Course");
+    await page.getByLabel("Course").selectOption("new:choice");
+    expect(await one.isVisible()).toBe(false);
+    await page.getByLabel("Course").selectOption("link");
     await page.getByText("1 more that looks like a plugin's own notes").click();
     expect(await page.getByLabel("Post views count").inputValue()).toBe("");
     await shot(page, "import-fields");
@@ -750,6 +757,9 @@ describe("custom fields from WordPress", () => {
     const pie = broker.query(s.owner, "post", { where: { slug: "pie" }, drafts: true })[0];
     expect(pie?.data).toMatchObject({ excerpt: "Sweet and quick", baking_minutes: 40 });
     broker.removeField(s.owner, "post", "baking_minutes");
+    const dessert = broker.query(s.owner, "course", {})[0];
+    expect(dessert?.data.title).toBe("Dessert");
+    expect(pie?.data.course).toEqual([dessert?.id]);
     const emma = broker.query(s.owner, "book", {})[0];
     expect(emma?.data).toMatchObject({ title: "Emma", page_count: 474 });
     expect((await visit("/library/emma")).text).toContain("Clever");

@@ -39,7 +39,11 @@ export const kindOf = (field: FieldDef): FieldKind => {
 /** “Choice: Easy, Medium, Hard”. */
 export const kindWords = (field: FieldDef): string => {
   const [name] = fieldKinds[kindOf(field)];
-  if (field.kind === "choice") return `${name}: ${Object.values(field.choices).join(", ")}`;
+  if (field.kind === "choice") {
+    const choices = Object.values(field.choices);
+    const more = choices.length - 5;
+    return `${name}: ${choices.slice(0, 5).join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
+  }
   if (field.kind === "reference") return `${name}: ${plural(field.to).toLowerCase()}`;
   return name;
 };
