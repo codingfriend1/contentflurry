@@ -36,7 +36,7 @@ const paragraphs = (text: string) => ({
 });
 
 /** The value as the field wants it now, when that loses nothing. Otherwise as it was. */
-function converted(field: FieldDef, value: unknown): unknown {
+export function converted(field: FieldDef, value: unknown): unknown {
   if (field.kind === "reference" || field.kind === "media" || field.kind === "choice") {
     if (field.many && typeof value === "string") return [value];
     if (!field.many && Array.isArray(value) && value.length < 2) return value[0] ?? null;
@@ -161,6 +161,56 @@ export function renameInRules(db: Database, type: string, names: Map<string, str
         .run(`&in_${old}=`, `&in_${name}=`, type).changes,
     );
   return changed;
+}
+
+/**
+ * A kind of content has another name, or is gone (`null`): roles, publishing rules, saved views and
+ * what comments and emails are on for say so too. A role opens nothing new by it.
+ */
+export function renameType(db: Database, from: string, to: string | null): void {
+  const listed = (types: readonly string[]) => [
+    ...new Set(types.flatMap((type) => (type === from ? (to ?? []) : type))),
+  ];
+  for (const { id, permissions } of db.roles.all())
+    if (permissions.some((p) => p.tables.includes(from)))
+      db.roles.find({ id }).set({
+        permissions: permissions
+          .map((p) => ({ ...p, tables: listed(p.tables) }))
+          .filter((p) => p.tables.length),
+      });
+  for (const { id, rule } of db.rules.all())
+    if (rule.type === from) {
+      if (to) db.rules.find({ id }).set({ rule: { ...rule, type: to } });
+      else db.rules.find({ id }).remove();
+    }
+  if (to) db.savedViews.find({ type: from }).set({ type: to });
+  else db.savedViews.find({ type: from }).remove();
+  onFor(db, from, listed);
+  if (to) importedAs(db, from, to);
+}
+
+/** What was on for one kind of content is on for where it moved. */
+export function followType(db: Database, from: string, to: string): void {
+  onFor(db, from, (types) => [...new Set([...types, to])]);
+  importedAs(db, from, to);
+}
+
+/** Change which kinds comments and emails are on for, where this one is among them. */
+function onFor(db: Database, type: string, change: (types: string[]) => string[]): void {
+  const comments = db.commentSettings.get();
+  if (comments?.types.includes(type))
+    db.commentSettings.save({ ...comments, types: change(comments.types) });
+  const emails = db.subscriberSettings.get();
+  if (emails?.types.includes(type))
+    db.subscriberSettings.save({ ...emails, types: change(emails.types) });
+}
+
+/** An import that runs again finds the choices it made into items under their new kind. */
+function importedAs(db: Database, from: string, to: string): void {
+  const [was, is] = [`chosen:${from}:`, `chosen:${to}:`];
+  db.prepare(
+    "UPDATE OR REPLACE imports SET external_id = ? || substr(external_id, ?) WHERE substr(external_id, 1, ?) = ?",
+  ).run(is, was.length + 1, was.length, was);
 }
 
 /** What's live or a draft and has no place in the types of today. `known` are those the site has. */

@@ -17,7 +17,7 @@ function slugOf(def: TypeDef, data: Data): string | null {
   return def.fields.slug && typeof data.slug === "string" ? data.slug : null;
 }
 
-function buildPath(pattern: string, data: Data): string {
+export function buildPath(pattern: string, data: Data): string {
   let path = pattern;
   for (const param of routeParams(pattern)) {
     path = path.replace(`:${param}`, encodeURIComponent(String(data[param] ?? "")));
@@ -659,17 +659,21 @@ export abstract class Documents extends CustomFields {
   }
 
   protected purgeRows(p: Principal, rows: readonly DocRow[]): void {
-    // Freed pages are overwritten, so deleted text can't be read back out of the database file.
+    this.erase(() => {
+      purgeDocuments(
+        this.db,
+        rows.map((row) => row.id),
+      );
+      for (const row of rows)
+        this.audit(p, "content.purge", row.id, `Deleted ${row.type} from the trash forever`);
+    });
+  }
+
+  /** Make a change after which deleted text can't be read back out of the database file. */
+  protected erase(run: () => void): void {
     this.db.exec("PRAGMA secure_delete = ON");
     try {
-      this.change(() => {
-        purgeDocuments(
-          this.db,
-          rows.map((row) => row.id),
-        );
-        for (const row of rows)
-          this.audit(p, "content.purge", row.id, `Deleted ${row.type} from the trash forever`);
-      });
+      this.change(run);
       this.db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
     } finally {
       this.db.exec("PRAGMA secure_delete = OFF");
@@ -707,8 +711,9 @@ export abstract class Documents extends CustomFields {
   }
 
   protected insertRefs(documentId: string, versionId: string, data: Data): void {
-    const def = this.typeDef(this.row(documentId).type);
-    for (const [name, field] of Object.entries(def.fields)) {
+    // Also for one in the trash.
+    const type = this.db.documents.find({ id: documentId }).first()?.type ?? "";
+    for (const [name, field] of Object.entries(this.typeDef(type).fields)) {
       if (field.kind !== "reference" && field.kind !== "media") continue;
       const value = data[name];
       for (const to of Array.isArray(value) ? value : value ? [value] : []) {

@@ -2159,7 +2159,45 @@ describe("content types of your own", () => {
     await post("/admin/types/field?type=field_trip", { label: "Distance", kind: "number" });
     expect((await get("/admin/new/field_trip")).text).toContain('name="distance"');
     expect((await get("/admin/roles")).text).toContain('href="/admin/roles/type/field_trip"');
+    expect((await get("/admin/types/change?type=field_trip")).text).toContain("nothing in it");
     await post("/admin/types/remove-type?type=field_trip", {});
     expect((await get("/admin/types")).text).not.toContain("Field trip");
+  });
+
+  it("renames one, moves what's in it, and deletes the rest once someone is sure", async () => {
+    broker.addType(ownerPrincipal, "Tale");
+    broker.addField(ownerPrincipal, "tale", { kind: "text", label: "Teller" });
+    const data = { title: "A fox", slug: "a-fox", teller: "Ann" };
+    const { id } = broker.createDraft(ownerPrincipal, "tale", data);
+    const taken = await post("/admin/types/rename?type=tale", { name: "Post" });
+    expect(taken.status).toBe(422);
+    expect(await taken.text()).toContain('value="Post"');
+    const renamed = await post("/admin/types/rename?type=tale", { name: "Fable" });
+    expect(renamed.headers.get("location")).toBe("/admin/types?renamed=fable");
+    expect((await get("/admin/types?renamed=fable")).text).toContain("/tales/…");
+
+    broker.addType(ownerPrincipal, "Legend");
+    const { text } = await get("/admin/types/move-items?type=fable&to=legend");
+    expect(text).toContain('<option value="into:title" selected>Title</option>');
+    expect(text).toContain('<option value="new" selected>A new field like it</option>');
+    const sent = { to_title: "into:title", to_teller: "", remove: "1" };
+    const missing = await post("/admin/types/move-items?type=fable&to=legend", sent);
+    expect(missing.status).toBe(422);
+    expect(await missing.text()).toContain("choose where “Teller” goes");
+    const moved = await post("/admin/types/move-items?type=fable&to=legend", {
+      ...sent,
+      to_teller: "new",
+    });
+    expect(moved.headers.get("location")).toBe("/admin/types?moved=1&to=legend");
+    expect((await get("/admin/types?moved=1&to=legend")).text).toContain("1 item moved to legends");
+    expect(broker.get(ownerPrincipal, id, { draft: true })).toMatchObject({ type: "legend", data });
+    expect(broker.types).not.toHaveProperty("fable");
+
+    const unsure = await post("/admin/types/remove-type?type=legend", { sure: "yes" });
+    expect(unsure.status).toBe(422);
+    expect(await unsure.text()).toContain("Nothing was deleted");
+    await post("/admin/types/remove-type?type=legend", { sure: "Legends" });
+    expect(broker.types).not.toHaveProperty("legend");
+    expect(() => broker.get(ownerPrincipal, id, { draft: true })).toThrow();
   });
 });

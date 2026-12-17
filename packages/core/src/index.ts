@@ -133,6 +133,7 @@ export { autosaveMessage } from "./data/broker/documents.ts";
 export { siteTheme } from "./data/broker/extensions.ts";
 export { trashDays, uuidv7 } from "./data/broker/helpers.ts";
 export { maxMediaBytes, sniffImage } from "./data/broker/image-changes.ts";
+export type { FieldToPlace, Place, TypeContents } from "./data/broker/moving-types.ts";
 export type {
   AccessCheck,
   AccessSummary,

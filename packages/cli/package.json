@@ -6,6 +6,7 @@
       "version": "0.10.0",
       "changes": [
         "The WordPress import ends with a list of what's left to do, works out your time zone from an export file, keeps the order you set by hand, and lets you choose where descriptions go.",
+        "Rename a content type you made, move everything in it to another type, or remove it with everything in it.",
         "A plugin can take over a content type you made or imported, with everything in it. Before, the site didn't start.",
         "Themes can show how many hearts a page has, and name pages they have a design for, which you make with one button.",
         "Reactions: choose the words beside the heart and after the number."

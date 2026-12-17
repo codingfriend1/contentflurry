@@ -14,11 +14,13 @@ import { singular } from "../html.ts";
 import { countOf } from "../role-words.ts";
 import { formData } from "../session.ts";
 import type { Admin } from "../tools.ts";
+import { changeTypeRoutes } from "./change-type.ts";
 import { oneOf } from "./import-types.ts";
 
 /** What can be written on the site: types it makes (D-165), and fields it adds (D-163). */
 export function typeRoutes(app: Hono, admin: Admin): void {
   const { broker, me, page, button, hidden } = admin;
+  const changed = changeTypeRoutes(app, admin);
 
   const takesFields = () => Object.keys(broker.types).filter((type) => broker.takesFields(type));
   const about = (type: string, name = "") =>
@@ -47,7 +49,13 @@ export function typeRoutes(app: Hono, admin: Admin): void {
       const removed = all.filter((f) => f.type === type && f.removed);
       return html`<section class="card"><div class="card-head"><h2>${plural(type)}</h2><a class="button" href="/admin/types/field?${about(type)}" aria-label="Add a field to ${plural(type).toLowerCase()}">Add a field</a></div>
         ${shown.length ? html`<ul class="list">${shown.map(row)}</ul>` : html`<p class="muted">No fields of your own yet.</p>`}
-        ${own.includes(type) ? html`<div class="actions"><span class="muted grow">At <code>${address(type)}</code></span><a class="button small quiet" href="/admin/roles/type/${type}" aria-label="Who works with these: ${plural(type).toLowerCase()}">Who works with these</a>${button(c, `/admin/types/remove-type?${about(type)}`, "Remove", "small danger", `Remove “${plural(type)}” and its fields? This can't be undone.`)}</div>` : ""}
+        ${
+          own.includes(type)
+            ? html`<div class="actions"><span class="muted grow">At <code>${address(type)}</code></span><a class="button small quiet" href="/admin/roles/type/${type}" aria-label="Who works with these: ${plural(type).toLowerCase()}">Who works with these</a><a class="button small quiet" href="/admin/types/change?${about(type)}" aria-label="Rename, move or remove ${plural(type).toLowerCase()}">Rename, move or remove</a></div>`
+            : broker.movesTo(type).length
+              ? html`<div class="actions"><a class="button small quiet" href="/admin/types/change?${about(type)}" aria-label="Move all to another type: ${plural(type).toLowerCase()}">Move all to another type</a></div>`
+              : ""
+        }
         ${
           removed.length
             ? html`<details><summary>Removed (${removed.length})</summary><p class="muted">What was written in these is kept.</p><ul class="list">${removed.map(
@@ -69,7 +77,7 @@ export function typeRoutes(app: Hono, admin: Admin): void {
         made
           ? html`<section class="card theme-updated" role="status"><h2>${plural(made)} are ready</h2><p>Each gets a page at <code>${address(made)}</code>, with a title, text, excerpt, picture and date. Add what else it needs below. Only the owner and managers can write them, until you <a href="/admin/roles/type/${made}">choose who else</a>.</p><p><a class="button" href="/admin/new/${made}">Write the first ${singular(made)}</a></p></section>`
           : ""
-      }${
+      }${changed(c)}${
         done
           ? html`<section class="card theme-updated" role="status"><h2>${done.removed ? `“${done.field.label}” is removed` : `“${done.field.label}” is saved`}</h2><p>${
               done.removed
@@ -90,7 +98,7 @@ export function typeRoutes(app: Hono, admin: Admin): void {
       status: problem ? 422 : 200,
       body: html`${problem ? html`<section class="card error" role="alert"><h2>${problem.message}</h2><p>${problem.fix}</p></section>` : ""}
         <section class="card"><form method="post" action="/admin/types/new">${hidden(c)}
-          <div class="field"><label for="name">What is one of them called?</label><input id="name" name="name" value="${name}" maxlength="40" required placeholder="Book" aria-describedby="name-about" /><small id="name-about" class="muted">Such as Book, Recipe or Case study. It can't change later. You add its fields next.</small></div>
+          <div class="field"><label for="name">What is one of them called?</label><input id="name" name="name" value="${name}" maxlength="40" required placeholder="Book" aria-describedby="name-about" /><small id="name-about" class="muted">Such as Book, Recipe or Case study. You add its fields next.</small></div>
           <div class="actions"><button class="primary">Add content type</button><a class="button quiet" href="/admin/types">Cancel</a></div>
         </form></section>`,
     });
@@ -106,10 +114,6 @@ export function typeRoutes(app: Hono, admin: Admin): void {
       if (isContentFlurryError(err, "CF-DOC015")) return newType(c, name, err);
       throw err;
     }
-  });
-  app.post("/admin/types/remove-type", (c) => {
-    broker.removeType(me(), c.req.query("type") ?? "");
-    return c.redirect("/admin/types", 303);
   });
 
   /** Turn the choices of a field into content (D-187). */

@@ -228,14 +228,18 @@ Made by `who-may-what.test.ts`, which opens every page and sends every form as e
 | POST /admin/trash/:id | yes | yes | yes | no | no | no | no | sign in |
 | GET /admin/types | yes | yes | no | no | no | no | no | sign in |
 | POST /admin/types/back | yes | yes | no | no | no | no | no | sign in |
+| GET /admin/types/change | not there | not there | no | no | no | no | no | sign in |
 | GET /admin/types/field | yes | yes | no | no | no | no | no | sign in |
 | POST /admin/types/field | yes | yes | no | no | no | no | no | sign in |
 | POST /admin/types/link | not there | not there | no | no | no | no | no | sign in |
 | POST /admin/types/move | nothing | nothing | no | no | no | no | no | sign in |
+| GET /admin/types/move-items | not there | not there | not there | not there | not there | not there | not there | sign in |
+| POST /admin/types/move-items | not there | not there | no | no | no | no | no | sign in |
 | GET /admin/types/new | yes | yes | no | no | no | no | no | sign in |
 | POST /admin/types/new | yes | yes | no | no | no | no | no | sign in |
 | POST /admin/types/remove | yes | yes | no | no | no | no | no | sign in |
 | POST /admin/types/remove-type | yes | yes | no | no | no | no | no | sign in |
+| POST /admin/types/rename | not there | not there | no | no | no | no | no | sign in |
 | POST /admin/unpublish/:id | yes | yes | yes | no | no | no | no | sign in |
 | POST /admin/unschedule/:id | yes | yes | yes | no | no | no | no | sign in |
 | GET /admin/updates | yes | yes | no | no | no | no | no | sign in |

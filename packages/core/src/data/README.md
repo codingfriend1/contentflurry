@@ -95,6 +95,7 @@ In `allow`, `record` names the item, `confirm` asks for a passkey used in the la
 | [`leaving`](broker/leaving.ts) | A copy of someone's data, and erasing them |
 | [`extensions`](broker/extensions.ts) | Versions of themes and plugins, what plugins may do |
 | [`backups`](broker/backups.ts) | Backing up, restoring, changed content types |
+| [`moving-types`](broker/moving-types.ts) | Renaming a kind of content, moving what's in it to another one, and removing it |
 | [`services`](broker/services.ts) | Cloudflare, and where backups are sent |
 
 [`members.ts`](members.ts), [`comments.ts`](comments.ts), [`subscribers.ts`](subscribers.ts), [`votes.ts`](votes.ts) and [`views.ts`](views.ts) stand on their own, as `broker.members`, `broker.comments`, `broker.subscribers`, `broker.votes` and `broker.views`. They're given only what they need.
