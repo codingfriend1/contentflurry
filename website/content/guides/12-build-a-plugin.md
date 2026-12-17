@@ -595,6 +595,7 @@ handlers: {
 ```
 
 - **The address is exact.** There are no wildcards. Leave `host` out when it's different for each owner, and use `help` to say where they find it. They fill it in under the plugin's **Settings**.
+- **Say when it's `optional`.** The site reminds the owner of what a plugin still needs. With `optional: true` it doesn't, so use that when your plugin is useful without the service. `ctx.connected("mailer")` tells you if they filled it in, on your admin pages and in routes, events and schedules.
 - **You never see the key.** The owner types it in, and the site adds it to each request. It goes in `Authorization` after `Bearer `, unless you set `header` and `prefix`. For Google, see below.
 - **The owner approves where it goes and what could go there.** "It could send there" lists everything your plugin can read, so ask for as little as you can. If that list or an address changes, it has to be approved again.
 - **`body`** is sent as JSON, or as it is when it's text. Use `form` for services that want form fields.
@@ -673,7 +674,7 @@ test("keeps a message", async () => {
 - **`views(...views)`**: counts views for `ctx.stats`, such as `plugin.views({ day: "2026-12-01", documentId: post.id, depth: 90 })`. What you leave out is a phone opening `/` directly for a minute.
 - **`adminPage(name, query)`**: the HTML of one of its admin pages.
 
-`testPlugin` takes options too: `approved` for the permissions the owner approved (all of them if you leave it out), `settings` for what the owner chose, `types` for content types of the site, `answer` for what outside services answer, `now` for the time the plugin sees, and `siteUrl` for the site's address.
+`testPlugin` takes options too: `approved` for the permissions the owner approved (all of them if you leave it out), `settings` for what the owner chose, `types` for content types of the site, `answer` for what outside services answer, `connected` for which of them the owner filled in (all of them if you leave it out), `now` for the time the plugin sees, and `siteUrl` for the site's address.
 
 ## Approving a plugin
 

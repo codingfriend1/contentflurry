@@ -96,6 +96,11 @@ export interface PluginContext<S = Record<string, SettingValue>> {
    * schedules, but not in a piece of a page, which would be out of date after every reader.
    */
   stats(question: StatsQuestion): StatsRow[];
+  /**
+   * Whether the owner has filled in what a service needs, such as `ctx.connected("google")`. For one
+   * that's `optional`. It works where `stats` does.
+   */
+  connected(service: string): boolean;
   log(message: string): void;
 }
 
@@ -196,6 +201,8 @@ export interface Service {
   why: string;
   /** For the owner, e.g. where to find the address. */
   help?: string;
+  /** Your plugin is useful without it, so the site doesn't ask the owner to fill it in. */
+  optional?: boolean;
   /** The service needs a key. The owner types it in, and your plugin never sees it. */
   key?: {
     /** What the service calls it. Default `API key`. */

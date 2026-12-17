@@ -6,6 +6,12 @@
   "type": "module",
   "releases": [
     {
+      "version": "1.1.0",
+      "changes": [
+        "How people find your site in Google: clicks, searches and pages, from Google Search Console once you connect it."
+      ]
+    },
+    {
       "version": "1.0.0",
       "changes": [
         "A page of charts in the admin: what's read, where readers came from, how far they got and on what device."

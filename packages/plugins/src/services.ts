@@ -40,6 +40,7 @@ export const servicesSchema = z
           .optional(),
         why: z.string().min(1).max(120),
         help: z.string().max(200).optional(),
+        optional: z.boolean().optional(),
         key: z
           .strictObject({
             label: z.string().min(1).max(60).default("API key"),
@@ -103,6 +104,8 @@ export interface ServiceStatus {
   /** The owner fills the address in, rather than the plugin. */
   asksHost: boolean;
   help?: string | undefined;
+  /** The plugin works without it, so the owner isn't asked for it. */
+  optional: boolean;
   /** `account`: the key is a service account's JSON key, pasted whole. */
   key: { label: string; url?: string | undefined; saved: boolean; account: boolean } | null;
   ready: boolean;
@@ -245,6 +248,14 @@ export class Services {
       headers: Object.fromEntries(Object.entries(result.headers).map(([k, v]) => [k, hide(v)])),
       body: hide(result.body),
     };
+  }
+
+  /** Whether the owner has filled in what this service needs. */
+  connected(plugin: string, service: string, declared: PluginService | undefined): boolean {
+    if (!declared) return false;
+    const saved = this.broker.pluginServiceAccount(this.secret, plugin, service);
+    const host = declared.host ?? saved?.host;
+    return Boolean(host && (!declared.key || (saved?.host === host && saved.key)));
   }
 
   /** Forget a plugin's tokens, when it's turned off, changed or removed. */

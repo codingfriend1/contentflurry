@@ -97,6 +97,8 @@ export function fragmentToHtml(node: unknown, options: FragmentOptions, depth = 
   }
   const names = allowed[tag] ?? [];
   let out = `<${tag}`;
+  // Tables scroll sideways on a phone in the admin, so a keyboard has to be able to reach them.
+  if (tag === "table" && options.adminPage) out += ' tabindex="0"';
   if (tag === "img") {
     const { media, alt } = (attrs ?? {}) as { media?: unknown; alt?: unknown };
     const found = typeof media === "string" ? options.picture?.(media) : null;

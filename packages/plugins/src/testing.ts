@@ -1,3 +1,4 @@
+import { generateKeyPairSync } from "node:crypto";
 import {
   Broker,
   type Principal as CorePrincipal,
@@ -7,6 +8,7 @@ import {
 } from "@contentflurry/core";
 import type { EventName, RouteResponse, SiteEvent, TypeDef } from "@contentflurry/plugin-sdk";
 import { loadPlugin, PluginHost, pluginTypes } from "./host.ts";
+import { accountTokenAddress } from "./services.ts";
 
 const owner: CorePrincipal = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] };
 
@@ -23,6 +25,8 @@ export interface TestPluginOptions {
   siteUrl?: string | null;
   /** What outside services answer. Default: 200 and `{}`. Throw to act as one that's down. */
   answer?: (request: SentRequest) => { status?: number; body?: unknown };
+  /** Which of its services the owner connected. Default: all. */
+  connected?: string[];
 }
 
 interface SentRequest {
@@ -107,6 +111,13 @@ export async function testPlugin(
     outside: {
       secret: "test",
       async request(address, { method, body }) {
+        // Signing in to Google with a service account isn't what a plugin's test is about.
+        if (address === accountTokenAddress)
+          return {
+            status: 200,
+            headers: {},
+            body: JSON.stringify({ access_token: "test-token", expires_in: 3600 }),
+          };
         const url = new URL(address);
         const service = url.hostname.endsWith(".filled-in.example")
           ? (url.hostname.split(".")[0] ?? "")
@@ -127,11 +138,13 @@ export async function testPlugin(
     },
   });
   broker.approvePlugin(owner, name, options.approved ?? permissions);
-  for (const service of Object.keys(plugin.info.services))
+  for (const [service, about] of Object.entries(plugin.info.services)) {
+    if (options.connected && !options.connected.includes(service)) continue;
     host.saveService(owner, name, service, {
       host: `${service}.filled-in.example`,
-      key: "test-key",
+      key: about.key?.account ? testAccount() : "test-key",
     });
+  }
   const listed = (what: string, all: Record<string, unknown>) =>
     `${name} has no ${what}. It has: ${Object.keys(all).join(", ") || "none"}.`;
   const problems = options.settings ? host.saveSettings(owner, name, options.settings) : [];
@@ -240,4 +253,14 @@ export async function testPlugin(
     adminPage: (page, query = {}) =>
       explained(async () => (await host.adminPage(name, page, query)).html),
   };
+}
+
+/** A service account's key file, as Google gives one, made up for the test. */
+function testAccount(): string {
+  const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  return JSON.stringify({
+    type: "service_account",
+    client_email: "test@test-project.iam.gserviceaccount.com",
+    private_key: privateKey.export({ type: "pkcs8", format: "pem" }),
+  });
 }

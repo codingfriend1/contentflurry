@@ -926,4 +926,75 @@ describe("the insights plugin", () => {
     expect(one).not.toContain("<td>Google</td>");
     expect(await p.adminPage("insights", { page: "nothing" })).toContain("No views of this page");
   });
+
+  it("says how to connect Google, and asks nothing until then", async () => {
+    const p = await testPlugin(folder("insights"), { now, connected: [] });
+    expect(await p.adminPage("insights")).toContain("Connect Google Search Console");
+    await p.run("search");
+    expect(p.requests()).toEqual([]);
+  });
+
+  it("copies days Google is done with, some at a time, and charts them", async () => {
+    const day = (back: number) =>
+      new Date(Date.parse("2026-03-10") - back * 86_400_000).toISOString().slice(0, 10);
+    // Google is done up to four days ago, and nobody found the site five days ago or 40 to 400.
+    const found = Array.from({ length: 40 }, (_, i) => day(i)).filter(
+      (d) => d <= day(4) && d !== day(5),
+    );
+    const p = await testPlugin(folder("insights"), {
+      now,
+      answer: ({ body }) => {
+        const q = JSON.parse(body ?? "{}");
+        const days = found.filter((d) => d >= q.startDate && d <= q.endDate);
+        const about: Record<string, string> = {
+          query: "garlic soup",
+          page: "https://site.example/blog/soup",
+        };
+        const more = q.dimensions[1] ? [about[q.dimensions[1]]] : [];
+        return {
+          body: days.length
+            ? {
+                rows: days.map((d) => ({
+                  keys: [d, ...more],
+                  clicks: 4,
+                  impressions: 80,
+                  position: 7.24,
+                })),
+              }
+            : {},
+        };
+      },
+    });
+    const stored = () => p.stored("insights_search_day").map((d) => d.day as string);
+    const copied = () => stored().filter((d) => found.includes(d));
+    await p.run("search");
+    expect(p.requests()[0]?.path).toBe(
+      "/webmasters/v3/sites/https%3A%2F%2Fsite.example%2F/searchAnalytics/query",
+    );
+    // One for the totals, and two for each of three weeks.
+    expect(p.requests()).toHaveLength(7);
+    expect(copied()).toHaveLength(20);
+    expect(stored()).toContain(day(5));
+    // These may still come.
+    expect(stored()).not.toContain(day(3));
+    const month = await p.adminPage("insights");
+    expect(month).toContain("of these days are still missing");
+    expect(month).toContain("<td>garlic soup</td>");
+    expect(month).toContain('<table tabindex="0">');
+    expect(month).toContain(
+      'href="https://site.example/blog/soup" rel="noopener noreferrer">/blog/soup</a>',
+    );
+    expect(month).toContain('<span class="cf-stat-label">Average place</span><strong>7.2</strong>');
+
+    for (let i = 0; i < 8; i++) await p.run("search");
+    expect(copied()).toHaveLength(found.length);
+    expect(new Set(stored()).size).toBe(stored().length);
+    const year = await p.adminPage("insights", { days: "365" });
+    expect(year).not.toContain("still missing");
+    expect(year).toContain(`<strong>${4 * found.length}</strong>`);
+    // Nothing is asked for twice: only whether there's a new day.
+    const before = p.requests().length;
+    await p.run("search");
+    expect(p.requests()).toHaveLength(before + 1);
+  });
 });

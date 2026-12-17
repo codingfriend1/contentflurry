@@ -85,7 +85,7 @@ export function siteWords(admin: Session & Areas & Frame) {
     options.plugins?.reachesOut && hasServices(name)
       ? options.plugins
           .services(me(), name)
-          .filter((s) => !s.ready)
+          .filter((s) => !s.ready && !s.optional)
           .map((s) => (s.host ? `a key for ${s.host}` : `the address of its ${s.service} service`))
       : [];
 

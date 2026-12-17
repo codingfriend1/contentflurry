@@ -367,6 +367,7 @@ const ctx = Object.freeze({
   vote: (name, id, value = "yes") => call("vote", { name, id, value }),
   mostVoted: (name, limit = 10) => call("mostVoted", { name, limit }),
   stats: (question) => call("stats", question),
+  connected: (service) => call("connected", { service }),
   fetch: async (service, path, options) => {
     if (!globalThis.__cf_ask)
       throw new Error("ctx.fetch doesn't work here: a page or a check never waits for another service. Use it in a form, an event or a schedule, and store what you need.");
@@ -759,6 +760,7 @@ export class PluginHost {
         host,
         asksHost: declared.host === undefined,
         help: declared.help,
+        optional: declared.optional ?? false,
         key: key
           ? { label: key.label, url: key.url, saved: hasKey, account: Boolean(key.account) }
           : null,
@@ -947,6 +949,22 @@ export class PluginHost {
               "error",
               'ctx.stats changes with every reader, so a piece of a page can\'t use it. Use it on an admin page, or order a list with `most: "read"`.',
             );
+          if (fn === "connected") {
+            if (tags)
+              throw new SandboxError(
+                "error",
+                "ctx.connected doesn't work in a piece of a page, which isn't drawn again when the owner connects something. Use it on an admin page, or in a route, an event or a schedule.",
+              );
+            const service = String((args as { service?: unknown })?.service);
+            const { services } = plugin.info;
+            return (
+              this.outside?.connected(
+                name,
+                service,
+                Object.hasOwn(services, service) ? services[service] : undefined,
+              ) ?? false
+            );
+          }
           if (tags) for (const tag of this.readTags(fn, args)) tags.add(tag);
           return this.broker.causedBy(name, job?.depth ?? 0, () => {
             if (fn === "votes" || fn === "vote" || fn === "mostVoted")
