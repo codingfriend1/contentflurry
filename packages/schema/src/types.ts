@@ -7,6 +7,11 @@ export interface TypeDef {
   fields: Record<string, FieldDef>;
   /** URL pattern such as `/blog/:slug`; absent for types without public pages. */
   route?: string;
+  /**
+   * What's live is for anyone to read, and for themes to show, though it has no pages of its own: such
+   * as videos from another site, or testimonials. A type with a `route` is already.
+   */
+  shown?: boolean;
   /** Field used as the document's label. */
   title?: string;
 }

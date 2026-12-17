@@ -148,6 +148,22 @@ types: {
 - **It can take over what the site has.** If the owner made a type with the same name, such as while importing from WordPress, yours takes it over with everything in it. Fields you don't have stay as the site's own. They're told before they approve it.
 - **What people wrote outlives the plugin.** When it's removed, its content and pages stay.
 
+### Without pages of their own
+
+Some content is only shown on other pages, such as videos from another site or testimonials. Give the type `shown: true` instead of a `route`. It's under **Content** like the rest, and once an item is published, anyone can read it, also through the web API, and themes can show it with `ctx.query`. It has no address, and isn't in search or the sitemap.
+
+```ts
+types: {
+  feed_video: type.collection({
+    shown: true,
+    title: "title",
+    fields: { title: f.text({ required: true }), link: f.url(), at: f.datetime() },
+  }),
+},
+```
+
+A schedule can keep them up to date: `ctx.create` and `ctx.publish` add one, `ctx.update(id, { title })` changes one as a draft for `ctx.publish`, and `ctx.trash(id)` takes one away. The owner can bring it back from the trash for 30 days. As with a `route`, a type that stored things in private stays private.
+
 The [Books](https://github.com/codingfriend1/contentflurry/tree/main/plugins/book) plugin is a complete example, with two types that belong together.
 
 ## Choose where it starts

@@ -2,7 +2,7 @@
 
 The choices that shape ContentFlurry, and why. How the code works is in [the code docs](README.md).
 
-Add a decision to the subject it belongs to, with the next number: **D-199**. When one changes, rewrite it here under its number or remove it, so this page only says what's true today. The history is in git. Numbers aren't used twice, so some are missing.
+Add a decision to the subject it belongs to, with the next number: **D-200**. When one changes, rewrite it here under its number or remove it, so this page only says what's true today. The history is in git. Numbers aren't used twice, so some are missing.
 
 ## Foundations
 
@@ -148,6 +148,7 @@ Add a decision to the subject it belongs to, with the next number: **D-199**. Wh
 - **D-177. Lists go by what's read and liked most as of the last ten minutes.** Going by the newest number would draw those pages again after every read. Likes are what a plugin says are likes, so one star never counts as one. The totals a theme can show come from the same moment, so a page looks the same whether it was kept or drawn again.
 - **D-030. Plugins run in the same sandbox as themes.** There's one kind of wall to test, and Claude can write one without a compiler.
 - **D-140. A kind of content a plugin brings is private, unless it has a `route`.** One that stored something in private can never get pages, so an update can't publish what visitors sent.
+- **D-199. A plugin's content can be for everyone without pages: `shown: true`.** Videos from another site or testimonials belong on other pages, and a page each would only be in the way. What's live is read like a post's, by visitors, themes and the web API, and it's content in the admin. It has no address, so it isn't in search or the sitemap. It opens nothing a `route` didn't already, and as with a `route`, the owner is told before adding the plugin, and a type that stored something in private never opens.
 - **D-109. Plugins react after something happened, and on a schedule.** Events say which item, not what it says. They're saved with the change, so none is lost and none holds it up.
 - **D-110. What a plugin tells other plugins is listed in words, and approved.** Otherwise one that may collect addresses could pass them to one that may not.
 - **D-113. A plugin can only warn before publishing.** Code we didn't write shouldn't decide what goes live. The worst a bad one can do is nag.

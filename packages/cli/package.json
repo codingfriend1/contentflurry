@@ -11,7 +11,8 @@
         "Importing from a terminal brings other content types and custom fields as the admin suggests. Categories and tags bring their descriptions and their own fields, and a rating plugin's totals stay behind.",
         "Smaller copies of images are made in a thread of their own, so the site answers while it makes them.",
         "Put all your posts in order on the Posts page, and the built-in themes' home pages follow it. An import brings the order a WordPress plugin gave them.",
-        "Themes can say when a post was last changed, with `editedAt`. An import keeps when each was last changed on the old site."
+        "Themes can say when a post was last changed, with `editedAt`. An import keeps when each was last changed on the old site.",
+        "A plugin's content can be shown by themes without pages of its own, such as videos from another site, with `shown: true`. Plugins can change and trash their own content with `ctx.update` and `ctx.trash`."
       ]
     },
     {

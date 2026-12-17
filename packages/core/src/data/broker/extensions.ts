@@ -554,7 +554,8 @@ export abstract class Extensions extends Leaving {
 
   /**
    * Add or update the types plugins own, after a plugin loads or the owner switches its version. One
-   * without a `route` is private, also to agents. One with a `route` is content like any other (D-140).
+   * without a `route` is private, also to agents. One with a `route`, or `shown` without pages, is
+   * content like any other (D-140, D-199).
    * A plugin can't replace a built-in or config type. One this site made itself becomes the plugin's, if
    * it has pages there too, and keeps everything in it. Returns the types that had to stay private.
    */
@@ -569,9 +570,10 @@ export abstract class Extensions extends Leaving {
     for (const [name, def] of Object.entries(types)) {
       if (def.route && this.db.customTypes.find({ type: name }).any()) this.adopt(name, def);
       else this.adopted.delete(name);
-      const open = Boolean(def.route) && this.opensType(name);
-      if (def.route && !open) kept.push(name);
-      const { route: _, ...hidden } = def;
+      const opening = Boolean(def.route || def.shown);
+      const open = opening && this.opensType(name);
+      if (opening && !open) kept.push(name);
+      const { route: _, shown: __, ...hidden } = def;
       this.pluginDefs.set(name, def);
       // A copy, since a site can add fields to one with pages.
       const own = this.addressed(name, { ...(open ? def : hidden) });

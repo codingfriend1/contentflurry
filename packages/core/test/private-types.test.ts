@@ -115,3 +115,29 @@ describe("private types", () => {
     expect(broker.may(allowed, "read", "newsletter_subscriber")).toBe(true);
   });
 });
+
+describe("a plugin's types shown without pages", () => {
+  const visitor: Principal = { id: "system:public", kind: "system", name: "Visitor", roles: [] };
+  const shown = { ...note, shown: true };
+
+  it("are content anyone can read once live, with no address", () => {
+    const broker = new Broker({ db: openDatabase(":memory:") });
+    expect(broker.setPluginTypes({ note: shown })).toEqual([]);
+    expect(broker.isCollected("note")).toBe(false);
+    const draft = broker.createDraft(owner, "note", { title: "One", slug: "one" });
+    expect(broker.query(visitor, "note")).toEqual([]);
+    broker.publish(owner, draft.id);
+    expect(broker.query(visitor, "note").map((d) => d.data.title)).toEqual(["One"]);
+    expect(() => broker.query(visitor, "note", { drafts: true })).toThrow();
+    expect(broker.resolvePath(visitor, "/note/one")).toMatchObject({ kind: "none" });
+  });
+
+  it("never open what was stored in private", () => {
+    const broker = new Broker({ db: openDatabase(":memory:") });
+    broker.setPluginTypes({ note });
+    broker.publish(owner, broker.createDraft(owner, "note", { title: "One", slug: "one" }).id);
+    expect(broker.setPluginTypes({ note: shown })).toEqual(["note"]);
+    expect(broker.isCollected("note")).toBe(true);
+    expect(() => broker.query(visitor, "note")).toThrow();
+  });
+});
