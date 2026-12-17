@@ -118,6 +118,11 @@ export const personalData = {
     why: "To show them under the page, and to let people delete their own. Nobody but you and those who look after members can see whose account one is from.",
     kept: "Until they delete it or their account, or the page is deleted for good. One you remove is kept {removedCommentDays} more days, in case it was a mistake",
   },
+  votes: {
+    what: "What visitors press, such as a heart: which page, which answer, and a scrambled number. Nothing says who it was, when, or that two came from the same person",
+    why: "To count each visitor once, and let them take it back. The number is made from one their own browser keeps.",
+    kept: "Until they take it back, or the page is deleted for good. Their browser keeps its number for a year",
+  },
   erasures: {
     what: "A record that someone was erased, without their name",
     why: "So restoring an older backup erases them again.",

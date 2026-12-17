@@ -7,6 +7,8 @@ export type {
   PluginInfo,
   PluginPiece,
   PluginStatus,
+  Visitor,
+  Voter,
 } from "./host.ts";
 export {
   isPluginSource,

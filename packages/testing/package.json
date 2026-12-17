@@ -7,6 +7,7 @@
   "dependencies": {
     "@contentflurry/admin": "workspace:*",
     "@contentflurry/core": "workspace:*",
+    "@contentflurry/plugin-sdk": "workspace:*",
     "@contentflurry/schema": "workspace:*",
     "@contentflurry/server": "workspace:*",
     "@hono/node-server": "2.1.11"

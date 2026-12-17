@@ -163,6 +163,9 @@ describe.each(["editorial", "starter"])("the %s theme", (theme) => {
     const { permissions } = s.site.plugins.status("newsletter").plugin.info;
     s.site.broker.approvePlugin(s.owner, "newsletter", permissions);
     await s.site.pluginVersions.add(s.owner, "related-posts", ["content:read:post"]);
+    await s.site.pluginVersions.add(s.owner, "reactions", []);
+    const reactions = s.site.plugins.status("reactions").plugin.info.permissions;
+    s.site.broker.approvePlugin(s.owner, "reactions", reactions);
     await s.site.pluginVersions.add(s.owner, "book", ["pages:book", "pages:book_chapter"]);
     const put = (type: string, data: Record<string, unknown>) =>
       s.site.broker.publish(s.owner, s.site.broker.createDraft(s.owner, type, data).id);

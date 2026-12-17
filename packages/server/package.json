@@ -15,6 +15,7 @@
     "@contentflurry/plugin-contact": "workspace:*",
     "@contentflurry/plugin-mailerlite": "workspace:*",
     "@contentflurry/plugin-newsletter": "workspace:*",
+    "@contentflurry/plugin-reactions": "workspace:*",
     "@contentflurry/plugin-related-posts": "workspace:*",
     "@contentflurry/plugin-slack": "workspace:*",
     "@contentflurry/plugin-weekly-summary": "workspace:*",

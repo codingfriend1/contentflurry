@@ -36,12 +36,13 @@ const allowed: Record<string, readonly string[]> = {
     "value",
     "tabindex",
     "maxlength",
+    "checked",
   ],
   textarea: [...common, "name", "placeholder", "required", "autocomplete", "maxlength", "rows"],
-  button: [...common, "type"],
+  button: [...common, "type", "name", "value", "aria-pressed", "title"],
 };
 const voidTags = new Set(["br", "input", "img"]);
-const inputTypes = new Set(["text", "email", "hidden", "checkbox", "url"]);
+const inputTypes = new Set(["text", "email", "hidden", "checkbox", "radio", "url"]);
 
 const escapeHtml = (s: string) =>
   s
@@ -69,16 +70,20 @@ export function fragmentToHtml(
   plugin: string,
   depth = 0,
   picture: FindPicture = () => null,
+  /** Added to where forms go, so a piece that answers is found again. */
+  from = "",
 ): string {
   if (depth > 30) return "";
   if (typeof node === "string" || typeof node === "number") return escapeHtml(String(node));
   if (Array.isArray(node))
-    return node.map((n) => fragmentToHtml(n, plugin, depth, picture)).join("");
+    return node.map((n) => fragmentToHtml(n, plugin, depth, picture, from)).join("");
   if (typeof node !== "object" || node === null) return "";
   const { tag, attrs, children } = node as { tag?: unknown; attrs?: unknown; children?: unknown };
   if (typeof tag !== "string" || !Object.hasOwn(allowed, tag)) {
     // Unknown elements are dropped, but their text is kept.
-    return Array.isArray(children) ? fragmentToHtml(children, plugin, depth + 1, picture) : "";
+    return Array.isArray(children)
+      ? fragmentToHtml(children, plugin, depth + 1, picture, from)
+      : "";
   }
   const names = allowed[tag] ?? [];
   let out = `<${tag}`;
@@ -101,13 +106,20 @@ export function fragmentToHtml(
   for (const [key, raw] of Object.entries(
     typeof attrs === "object" && attrs !== null ? attrs : {},
   )) {
-    if (!names.includes(key) || raw === false || raw === null || raw === undefined) continue;
+    if (!names.includes(key) || raw === null || raw === undefined) continue;
+    // `false` is something to say here, and leaves any other attribute out.
+    const spoken = key.startsWith("aria-");
+    if (raw === false && !spoken) continue;
     const value = String(raw);
     if (key === "href" && !/^(\/(?!\/)|https?:\/\/|#|mailto:)/i.test(value)) continue;
     if (key === "action" && !value.startsWith(`/_p/${plugin}/`)) continue;
+    if (key === "action" && from) {
+      out += ` action="${escapeHtml(value.replace(/[?#].*$/, "") + from)}"`;
+      continue;
+    }
     if (key === "method" && !/^(get|post)$/i.test(value)) continue;
     if (key === "type" && tag === "input" && !inputTypes.has(value)) continue;
-    out += raw === true ? ` ${key}` : ` ${key}="${escapeHtml(value)}"`;
+    out += raw === true && !spoken ? ` ${key}` : ` ${key}="${escapeHtml(value)}"`;
   }
   // A link out of the site never passes on the page's address or gets access to it.
   if (
@@ -118,6 +130,6 @@ export function fragmentToHtml(
   }
   out += ">";
   if (voidTags.has(tag)) return out;
-  if (Array.isArray(children)) out += fragmentToHtml(children, plugin, depth + 1, picture);
+  if (Array.isArray(children)) out += fragmentToHtml(children, plugin, depth + 1, picture, from);
   return `${out}</${tag}>`;
 }

@@ -2,7 +2,7 @@
 
 The choices that shape ContentFlurry, and why. How the code works is in [the code docs](README.md).
 
-Add a decision to the subject it belongs to, with the next number: **D-167**. When one changes, rewrite it here under its number or remove it, so this page only says what's true today. The history is in git. Numbers aren't used twice, so some are missing.
+Add a decision to the subject it belongs to, with the next number: **D-168**. When one changes, rewrite it here under its number or remove it, so this page only says what's true today. The history is in git. Numbers aren't used twice, so some are missing.
 
 ## Foundations
 
@@ -123,6 +123,7 @@ Add a decision to the subject it belongs to, with the next number: **D-167**. Wh
 
 ## Plugins
 
+- **D-167. A plugin can count what visitors press, without knowing who.** Hearts and questions are wanted everywhere, and shouldn't need a script from a stranger or a name from a visitor. So the site draws the plugin's piece again after each press, with one small script of ours. Each browser keeps a random number and the site keeps only a hash of it, made differently for every page and question, so two votes can't be traced to one person. A plugin lists its answers up front and nothing else can be stored. The cookie is only for `/_p`, so pages stay the same for everyone and can be cached. Someone who clears their cookies can press again: that's the price of not knowing people.
 - **D-030. Plugins run in the same sandbox as themes.** There's one kind of wall to test, and Claude can write one without a compiler.
 - **D-140. A kind of content a plugin brings is private, unless it has a `route`.** One that stored something in private can never get pages, so an update can't publish what visitors sent.
 - **D-109. Plugins react after something happened, and on a schedule.** Events say which item, not what it says. They're saved with the change, so none is lost and none holds it up.

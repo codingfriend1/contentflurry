@@ -524,6 +524,19 @@ const pluginCalls = table({
   },
 });
 
+/** What visitors press in a plugin's piece of a page (D-167). `voter` is scrambled, differently for each page. */
+const votes = table({
+  about: "votes",
+  restore: "replace",
+  columns: {
+    plugin: text().key().about("nothing"),
+    name: text().key().about("nothing"),
+    documentId: text().key().about("nothing"),
+    voter: text().key(),
+    value: text(),
+  },
+});
+
 // Members and comments -------------------------------------------------------------------------------
 
 /**
@@ -770,6 +783,7 @@ export const tables = {
   pluginSchedules,
   pluginServices,
   pluginCalls,
+  votes,
   memberSettings,
   members,
   memberPasskeys,

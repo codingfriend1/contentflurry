@@ -89,7 +89,7 @@ export function privacyRoutes(app: Hono, admin: Admin): void {
         </section>
         <section class="card">
           <h2>Visitors</h2>
-          <p>ContentFlurry sets no cookies for visitors, has no tracking, and loads nothing from other companies by itself. Plugins, and videos or other embeds you add to a page, can change that.</p>
+          <p>ContentFlurry sets no cookies for visitors until they sign in or press something a plugin counts, such as a heart. It has no tracking, and loads nothing from other companies by itself. Plugins, and videos or other embeds you add to a page, can change that.</p>
           ${contacts().length ? html`<p>These plugins send things to other companies. If it's about your visitors, say so in your privacy notice:</p><ul>${contacts().map((x) => html`<li><strong>${x.plugin}</strong>: ${x.hosts.join(", ")}</li>`)}</ul>` : ""}
           ${
             canStartNotice()

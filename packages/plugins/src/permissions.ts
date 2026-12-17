@@ -44,11 +44,13 @@ function canSend(info: {
   on: Record<string, string>;
   types: Record<string, unknown>;
   routes: Record<string, unknown>;
+  votes: Record<string, unknown>;
 }): string[] {
   return [
     ...info.permissions.filter((p) => /^(content:(read|readDrafts):|media:read$)/.test(p)).sort(),
     ...(Object.keys(info.routes).length ? ["forms"] : []),
     ...(Object.keys(info.types).length ? ["stored"] : []),
+    ...(Object.keys(info.votes).length ? ["votes"] : []),
     ...(Object.keys(info.on).some((e) => pluginEvent.test(e)) ? ["told"] : []),
   ];
 }
@@ -56,6 +58,7 @@ function canSend(info: {
 function sentWords(what: string): string {
   if (what === "forms") return "what people type into its forms";
   if (what === "stored") return "everything it has stored";
+  if (what === "votes") return "how often visitors chose something, and on which page";
   if (what === "told") return "what other plugins tell it";
   if (what === "media:read") return "your images";
   const [, action, target = "*"] = what.split(":");
@@ -78,6 +81,7 @@ export function asksOf(info: {
   permissions: readonly string[];
   types: Record<string, { route?: string | undefined }>;
   routes: Record<string, unknown>;
+  votes: Record<string, { what: string }>;
 }): string[] {
   return [
     ...openTypes(info.types).map((type) => `pages:${type}`),
@@ -85,6 +89,7 @@ export function asksOf(info: {
     ...Object.keys(info.before).map((name) => `check:${name}`),
     ...Object.keys(info.on).map(eventAsk),
     ...Object.entries(info.sends).map(([name, sent]) => sendAsk(name, sent)),
+    ...Object.entries(info.votes).map(([name, { what }]) => `votes:${name}:${what}`),
     ...new Set(Object.values(info.schedules).map(scheduleAsk)),
     ...Object.entries(info.services).map(([name, { host, why }]) =>
       serviceAsk(name, host, why, canSend(info)),
@@ -93,7 +98,8 @@ export function asksOf(info: {
 }
 
 /** Whether something approved is one of those, and so gives no right to read or change anything. */
-export const isAsk = (p: string): boolean => /^(event|schedule|send|check|service|pages):/.test(p);
+export const isAsk = (p: string): boolean =>
+  /^(event|schedule|send|check|service|pages|votes):/.test(p);
 
 /** Another plugin's event, such as `shop:order-paid`. The site's own have a dot in their first part. */
 const pluginEvent = /^(?!media:)[a-z][a-z0-9-]{0,39}:[a-z][a-z0-9-]{0,39}$/;
@@ -142,6 +148,8 @@ export function describePermission(
       ? `Hear from the ${plugin} plugin when ${sent.when}${including(Object.values(sent.data))}`
       : `Hear about “${event}” from a plugin called ${plugin}, which isn't on your site or doesn't send it`;
   }
+  if (p.startsWith("votes:"))
+    return `Count ${p.slice(p.indexOf(":", 6) + 1)}. Each visitor counts once, and nobody can see who it was`;
   const [area, action, target = "*"] = p.split(":");
   if (area === "content") {
     switch (action) {

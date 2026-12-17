@@ -10,6 +10,7 @@ import { type CommentHost, Comments } from "./comments.ts";
 import { endKeys } from "./erase.ts";
 import { type BrokerHost, type MemberHost, Members } from "./members.ts";
 import { prefixProblem } from "./prefix.ts";
+import { Votes } from "./votes.ts";
 
 /**
  * The only path to data (invariant 1). Every method takes the calling principal and
@@ -18,8 +19,8 @@ import { prefixProblem } from "./prefix.ts";
  * It's one class, written in layers: each file in `broker/` covers one area and builds on the ones
  * before it, from the database up (`store`, `access`, `notices`, `accounts`, `people`, `images`,
  * `reading`, `search`, `rules`, `custom-types`, `custom-fields`, `documents`, `image-changes`, `leaving`, `extensions`, `backups`,
- * `services`). A layer can only use what's under it, so there are no circles to follow. Members and
- * comments stand on their own, and get only what they need from here.
+ * `services`). A layer can only use what's under it, so there are no circles to follow. Members,
+ * comments and votes stand on their own, and get only what they need from here.
  */
 export class Broker extends Services {
   constructor(options: BrokerOptions) {
@@ -48,6 +49,13 @@ export class Broker extends Services {
 
   /** What members write under pages. */
   readonly comments = new Comments(this.commentHost());
+
+  /** What visitors press in a plugin's piece of a page. */
+  readonly votes = new Votes({
+    ...this.lent(),
+    titleOf: (id) => this.liveTitle(id),
+    pathOf: (id) => this.livePath(id),
+  });
 
   private lent(): BrokerHost {
     return {
@@ -78,7 +86,7 @@ export class Broker extends Services {
         Object.entries(this.types).flatMap(([type, def]) =>
           def.route && !this.collectedTypes.has(type) ? [type] : [],
         ),
-      titleOf: (id) => this.commentedTitle(id),
+      titleOf: (id) => this.liveTitle(id),
       pathOf: (id) => this.livePath(id),
       tellOwner: (message) => void this.tellOwner("comment", message),
       hearAbout: () => {

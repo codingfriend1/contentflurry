@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createLoginLink } from "@contentflurry/admin";
+import { markdownToDoc } from "@contentflurry/core";
 import type { Page } from "playwright-core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { type BrowserSite, browserSite, fill, npmPlugin, npmTheme } from "./browser-site.ts";
@@ -1175,5 +1176,75 @@ export default function Savings({ rate }) {
     } finally {
       await b.close();
     }
+  });
+});
+
+describe("pieces that answer", () => {
+  it("counts a heart in place, remembers it, and leads from one question to the next", async () => {
+    const { broker, plugins, pluginVersions } = s.site;
+    const all = (name: string) => plugins.status(name).plugin.info.permissions;
+    await pluginVersions.add(s.owner, "reactions", []);
+    broker.approvePlugin(s.owner, "reactions", all("reactions"));
+    const helpful = new URL("../fixtures/helpful/plugin.ts", import.meta.url);
+    const made = broker.proposeVersion(s.owner, "plugin", {
+      name: "helpful",
+      note: "Added",
+      files: { "plugin.ts": readFileSync(helpful, "utf8") },
+    });
+    await broker.useVersion(s.owner, "plugin", "helpful", made.id);
+    broker.approvePlugin(s.owner, "helpful", all("helpful"));
+    for (const [title, text] of [
+      ["Tea", "Warm the pot first."],
+      ["Best", "::plugin reactions/content"],
+    ] as const) {
+      const type = title === "Tea" ? "post" : "page";
+      const data = { title, slug: title.toLowerCase(), body: markdownToDoc(text) };
+      broker.publish(s.owner, broker.createDraft(s.owner, type, data).id);
+    }
+
+    const page = await (await s.visitor()).newPage();
+    await page.goto("/blog/tea");
+    const heart = page.getByRole("button", { name: "Give this a heart" });
+    expect(await heart.getAttribute("aria-pressed")).toBe("false");
+    await page.evaluate(() => Object.assign(globalThis, { stayed: true }));
+    await heart.press("Enter");
+    await page.getByText("1 heart").waitFor();
+    expect(await heart.getAttribute("aria-pressed")).toBe("true");
+    expect(await heart.evaluate((x) => x === document.activeElement)).toBe(true);
+
+    await page.getByRole("button", { name: "Yes" }).click();
+    await shot(page, "answer-next");
+    await page.getByRole("button", { name: "It was clear" }).click();
+    await page.getByText("Thank you!").waitFor();
+    expect(await page.evaluate(() => "stayed" in globalThis)).toBe(true);
+
+    // The page is the same for everyone, and this browser asks for its own pieces.
+    await page.reload();
+    await page.getByText("Thank you!").waitFor();
+    await page.locator('[aria-pressed="true"]').waitFor();
+    await shot(page, "answer-back");
+    const other = await (await s.visitor()).newPage();
+    await other.goto("/blog/tea");
+    await other.getByText("Did this help?").waitFor();
+    expect(await other.locator('[aria-pressed="true"]').count()).toBe(0);
+    await page.goto("/best");
+    await page.locator(".cf-best a", { hasText: "Tea" }).waitFor();
+    await shot(page, "answer-best");
+
+    const plain = await (await s.visitor({ javaScriptEnabled: false })).newPage();
+    await plain.goto("/blog/tea");
+    await plain.getByRole("button", { name: "Yes" }).click();
+    await plain.getByRole("button", { name: "I learned a lot" }).click();
+    await plain.getByText("Thank you!").waitFor();
+    await plain.getByRole("link", { name: "Go back" }).click();
+    expect(new URL(plain.url()).pathname).toBe("/blog/tea");
+
+    const admin = await (await s.signedIn()).newPage();
+    await admin.goto("/admin/plugins/helpful/settings");
+    await admin.getByText("clear: 1, new: 1").waitFor();
+    await admin.goto("/admin/plugins/reactions/settings");
+    await shot(admin, "answer-admin");
+    await admin.goto("/admin/places");
+    await shot(admin, "answer-places");
   });
 });

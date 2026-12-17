@@ -6,7 +6,6 @@ import { mountAdmin, sessionCookie } from "@contentflurry/admin";
 import {
   Broker,
   ContentFlurryError,
-  Counter,
   checkToken,
   type Doc,
   designCss,
@@ -60,12 +59,13 @@ import { helpLink, memberCookie, memberPages } from "./member-pages.ts";
 import { memberCss } from "./member-styles.ts";
 import { type Offsite, startOffsite } from "./offsite.ts";
 import { sendOutside } from "./outbound.ts";
+import { pluginForms } from "./plugin-forms.ts";
 import { startPluginJobs } from "./plugin-jobs.ts";
 import { type PluginChange, watchPlugins } from "./plugin-watch.ts";
 import type { S3Options } from "./s3.ts";
 import { hours, seconds, startTimers } from "./timers.ts";
 import { startUpdates, type Updater } from "./updates.ts";
-import { limitBodies, noteVisitors, visitorOf } from "./visitors.ts";
+import { limitBodies, noteVisitors } from "./visitors.ts";
 import { startWebhooks } from "./webhooks.ts";
 
 const require = createRequire(import.meta.url);
@@ -138,6 +138,13 @@ const builtInPlugins = [
     label: "Related posts",
     blurb:
       "Shows a few posts about the same things under each post, going by the tags and categories they share.",
+  },
+  {
+    id: "reactions",
+    pkg: "@contentflurry/plugin-reactions",
+    label: "Reactions",
+    blurb:
+      "Visitors can give a heart, a thumbs up or stars to what you write. Each counts once, and nobody has to say who they are.",
   },
   {
     id: "book",
@@ -370,8 +377,10 @@ export async function createSite(
     ...(cdn ? { onPurge: cdn.changed } : {}),
     theme: themes.live(),
     log,
-    slots: (slot, path, page, inText) => plugins.renderSlot(slot, path, page, inText),
-    pieces: (plugin, slot, path, page) => plugins.renderInText(plugin, slot, path, page),
+    slots: (slot, path, page, inText, visitor) =>
+      plugins.renderSlot(slot, path, page, inText, visitor),
+    pieces: (plugin, slot, path, page, visitor) =>
+      plugins.renderInText(plugin, slot, path, page, visitor),
     staticSite: options.staticSite ?? false,
   });
   themes.attach(renderer);
@@ -651,47 +660,12 @@ export async function createSite(
         blocks: () => renderer.blocks,
       }),
     );
-  // Plugin routes: forms on the site post here. Only same-site posts, small bodies and a few a minute
-  // per visitor; the plugin gets the form fields and nothing about the visitor.
-  const sent = new Counter(10);
-  app.post("/_p/:plugin/:route", async (c) => {
-    const name = c.req.param("plugin");
-    const route = c.req.param("route");
-    const handler = plugins.routeHandler(name, route);
-    if (!handler || !plugins.isActive(name)) return c.notFound();
-    const origin = c.req.header("origin") ?? c.req.header("referer") ?? "";
-    let sameSite = false;
-    try {
-      sameSite = new URL(origin).host === c.req.header("host");
-    } catch {}
-    if (!sameSite)
-      return sendProblem(c, problemFor(403, "This form must be sent from the site itself."));
-    const visitor = `${name}:${visitorOf(c)}`;
-    if (sent.full(visitor)) return sendProblem(c, problemFor(429));
-    sent.add(visitor);
-    const body = await c.req.parseBody();
-    const form: Record<string, string> = {};
-    for (const [k, v] of Object.entries(body))
-      if (typeof v === "string") form[k] = v.slice(0, 5000);
-    let result: unknown;
-    try {
-      result = await plugins.call(name, handler, { route, form }, { visitor: true });
-    } catch {
-      return c.html(
-        messagePage("Sorry, that didn't work. Please try again later.", "/"),
-        500,
-        publicHeaders,
-      );
-    }
-    const r = (result ?? {}) as { redirect?: unknown; message?: unknown; back?: unknown };
-    const isPath = (v: unknown): v is string => typeof v === "string" && /^\/(?!\/)/.test(v);
-    if (isPath(r.redirect)) return c.redirect(r.redirect, 303);
-    const back = isPath(r.back) ? r.back : sameSitePath(origin);
-    return c.html(
-      messagePage(typeof r.message === "string" ? r.message : "Done.", back),
-      200,
-      publicHeaders,
-    );
+  pluginForms(app, {
+    plugins,
+    pageAt: (path, member) => renderer.pageAt(path, member),
+    visitor: (c) => (hasMembers() ? (isMember(c) ? "member" : "guest") : null),
+    secure: publicUrl?.startsWith("https:") ?? false,
+    headers: publicHeaders,
   });
 
   app.get("/_theme/styles.css", (c) =>
@@ -960,25 +934,4 @@ export async function createSite(
     publicUrl,
     close,
   };
-}
-
-const escapeHtml = (s: string) =>
-  s
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
-
-function sameSitePath(url: string): string {
-  try {
-    const u = new URL(url);
-    return u.pathname + u.search;
-  } catch {
-    return "/";
-  }
-}
-
-// A plain page for a plugin's reply, written by core so the plugin can't add markup to it.
-function messagePage(message: string, back: string): string {
-  return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(message.slice(0, 80))}</title><link rel="stylesheet" href="/_theme/styles.css"><body><main class="wrap narrow empty"><p>${escapeHtml(message.slice(0, 500))}</p><p><a href="${escapeHtml(back)}">Go back</a></p></main></body></html>`;
 }

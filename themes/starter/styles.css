@@ -182,6 +182,69 @@ blockquote { border-inline-start: 3px solid var(--cf-color-border); margin-inlin
 }
 
 /* From plugins. */
+/* Pieces that answer, such as hearts: buttons to press, and what they change. */
+.cf-answers {
+  margin-block: 2rem;
+  font-family: var(--cf-font-ui);
+}
+.cf-answers form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+.cf-answers button {
+  min-height: 2.75rem;
+  padding: 0.5rem 1.1rem;
+  border: 1px solid var(--cf-color-muted);
+  border-radius: 6px;
+  background: var(--cf-color-background);
+  color: var(--cf-color-text);
+  font: 600 1rem/1.4 var(--cf-font-ui);
+  cursor: pointer;
+}
+.cf-answers button:hover,
+.cf-answers button:is(.cf-on, [aria-pressed="true"]) {
+  border-color: var(--cf-color-accent);
+  color: var(--cf-color-accent);
+}
+.cf-answers button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--cf-color-accent) 12%, var(--cf-color-background));
+}
+.cf-answers p {
+  margin: 0.6rem 0;
+}
+.cf-answers[aria-busy="true"] {
+  opacity: 0.6;
+}
+.cf-reactions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 1rem;
+}
+.cf-reactions button {
+  font-size: 1.4rem;
+  line-height: 1.2;
+}
+.cf-reactions.cf-stars form {
+  gap: 0.1rem;
+}
+.cf-reactions.cf-stars button,
+.cf-reactions.cf-stars button[aria-pressed="true"] {
+  padding: 0.25rem 0.35rem;
+  border: 0;
+  background: none;
+  font-size: 1.8rem;
+}
+.cf-reactions.cf-stars button:not(.cf-on, :hover) {
+  color: var(--cf-color-muted);
+}
+.cf-count,
+.cf-best small {
+  color: var(--cf-color-muted);
+  font: 0.95rem/1.5 var(--cf-font-ui);
+}
 .cf-related {
   margin-block: 2.5rem;
   border-top: 1px solid var(--cf-color-border);
@@ -499,6 +562,6 @@ article > :is(.cf-newsletter, .cf-contact) > div {
 
 /* On paper, only what there is to read. */
 @media print {
-  .site-nav, .skip, .more, .cf-related, .cf-newsletter, .cf-contact, .comment-form, .comment-reply { display: none; }
+  .site-nav, .skip, .more, .cf-related, .cf-newsletter, .cf-contact, .cf-answers, .comment-form, .comment-reply { display: none; }
   body:is(body, .opt-no-dates) { --margin: 0rem; color: #000; background: #fff; }
 }

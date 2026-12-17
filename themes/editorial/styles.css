@@ -761,6 +761,73 @@ main {
 }
 
 /* Plugin fragments */
+/* Pieces that answer, such as hearts: buttons to press, and what they change. */
+.cf-answers {
+  width: min(700px, 100% - 2.5rem);
+  margin: 0 auto 2.5rem;
+  font-family: var(--cf-font-ui);
+}
+.cf-answers form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+.cf-answers button {
+  min-height: 2.75rem;
+  padding: 0.5rem 1.1rem;
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  background: var(--cf-color-background);
+  color: var(--cf-color-text);
+  font: 600 1rem/1.4 var(--cf-font-ui);
+  cursor: pointer;
+}
+.cf-answers button:hover,
+.cf-answers button:is(.cf-on, [aria-pressed="true"]) {
+  border-color: var(--cf-color-accent);
+  color: var(--cf-color-accent);
+}
+.cf-answers button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--cf-color-accent) 12%, var(--cf-color-background));
+}
+.cf-answers p {
+  margin: 0.6rem 0;
+}
+.cf-answers[aria-busy="true"] {
+  opacity: 0.6;
+}
+.cf-reactions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 1rem;
+}
+.cf-reactions button {
+  font-size: 1.4rem;
+  line-height: 1.2;
+}
+.cf-reactions.cf-stars form {
+  gap: 0.1rem;
+}
+.cf-reactions.cf-stars button,
+.cf-reactions.cf-stars button[aria-pressed="true"] {
+  padding: 0.25rem 0.35rem;
+  border: 0;
+  background: none;
+  font-size: 1.8rem;
+}
+.cf-reactions.cf-stars button:not(.cf-on, :hover) {
+  color: var(--edge);
+}
+.cf-count,
+.cf-best small {
+  color: var(--muted);
+  font: 0.95rem/1.5 var(--cf-font-ui);
+}
+.article-body .cf-answers {
+  width: 100%;
+}
 .cf-related {
   padding-block: clamp(1.75rem, 4vw, 2.75rem);
 }

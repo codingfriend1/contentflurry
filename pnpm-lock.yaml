@@ -454,6 +454,9 @@ importers:
       '@contentflurry/plugin-newsletter':
         specifier: workspace:*
         version: link:../../plugins/newsletter
+      '@contentflurry/plugin-reactions':
+        specifier: workspace:*
+        version: link:../../plugins/reactions
       '@contentflurry/plugin-related-posts':
         specifier: workspace:*
         version: link:../../plugins/related-posts
@@ -500,6 +503,9 @@ importers:
       '@contentflurry/core':
         specifier: workspace:*
         version: link:../core
+      '@contentflurry/plugin-sdk':
+        specifier: workspace:*
+        version: link:../plugin-sdk
       '@contentflurry/schema':
         specifier: workspace:*
         version: link:../schema
@@ -538,6 +544,12 @@ importers:
         version: link:../../packages/plugin-sdk
 
   plugins/newsletter:
+    devDependencies:
+      '@contentflurry/plugin-sdk':
+        specifier: workspace:*
+        version: link:../../packages/plugin-sdk
+
+  plugins/reactions:
     devDependencies:
       '@contentflurry/plugin-sdk':
         specifier: workspace:*

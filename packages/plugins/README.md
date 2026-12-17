@@ -28,9 +28,19 @@ It names what it needs in `permissions`:
 
 `<type>` can be `*`, which leaves out types that hold what other plugins collected.
 
-The rest can't be left out by mistake or on purpose, because [`permissions.ts`](src/permissions.ts) works it out from the plugin itself: kinds of content that get pages, checks before publishing, events it reacts to and sends, schedules, and services it contacts.
+The rest can't be left out by mistake or on purpose, because [`permissions.ts`](src/permissions.ts) works it out from the plugin itself: kinds of content that get pages, checks before publishing, events it reacts to and sends, schedules, what it lets visitors vote on, and services it contacts.
 
 `describePermission` writes the line the owner reads. `permissionsOf` turns what was approved into the [permissions](../core/src/access/README.md) of a role, so the broker treats a plugin like anyone else. A plugin runs once everything it asks for is approved. A new version that asks for more waits again.
+
+## A piece that answers
+
+A piece with `answers: true` has forms that change the piece, for the visitor who pressed (D-167).
+
+1. The page is the same for everyone and stays cached. The piece is a fresh part of it, drawn again every minute.
+2. A form in it goes to `/_p/<plugin>/<route>`, with the piece and the page in the address. The site finds the page itself, runs the route, and draws the piece again for this visitor.
+3. [`answerScript`](../core/src/net/page-policy.ts) puts that in the page. Without scripts, it opens as a page of its own.
+
+`ctx.vote` counts each browser once. The plugin gets totals, and what the visitor who's asking chose. The number that tells browsers apart stays with [the server](../server/src/plugin-forms.ts), and only what's hashed from it is [stored](../core/src/data/votes.ts).
 
 ## When one goes wrong
 

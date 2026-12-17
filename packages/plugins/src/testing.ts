@@ -31,11 +31,22 @@ interface SentRequest {
   body: string | undefined;
 }
 
+/** Who is looking or pressing. Each `name` votes once, as each browser does on a site. */
+export interface TestVisitor {
+  name?: string;
+  member?: boolean;
+}
+
 export interface TestPlugin {
   /** The HTML the plugin adds to a theme slot, on the page at a path or of something you `add`ed. */
-  slot(name: string, page?: string | SiteEvent["data"]): Promise<string>;
+  slot(name: string, page?: string | SiteEvent["data"], as?: TestVisitor): Promise<string>;
   /** Send a form to one of the plugin's routes; returns what the handler answered. */
-  post(route: string, form?: Record<string, string>): Promise<RouteResponse>;
+  post(
+    route: string,
+    form?: Record<string, string>,
+    /** The page a piece that `answers` was on, and who sent it. Default: someone called `sam`. */
+    from?: TestVisitor & { page?: SiteEvent["data"] },
+  ): Promise<RouteResponse>;
   /** Call any handler directly. */
   call(handler: string, input?: unknown): Promise<unknown>;
   /**
@@ -129,9 +140,11 @@ export async function testPlugin(
   host.onSend = (event, data) => void sent.push({ event, data });
   const at = () => options.now ?? new Date().toISOString();
   let added = 0;
+  const kindOf = ({ member }: TestVisitor) =>
+    member === undefined ? null : member ? "member" : "guest";
   return {
     call: (handler, input) => call(handler, input),
-    async slot(slot, at = "/") {
+    async slot(slot, at = "/", as = {}) {
       const inText = Object.values(fragments).find((f) => f.places?.includes(slot) ?? true);
       const handler = (fragments[slot] ?? (slot === inTheText ? inText : undefined))?.run;
       if (!handler) throw new Error(listed(`fragment for the slot "${slot}"`, fragments));
@@ -139,12 +152,23 @@ export async function testPlugin(
         typeof at === "string"
           ? { path: at, page: null }
           : { path: at.path ?? null, page: { id: at.id, type: at.type ?? "" } };
-      return explained(() => host.fragment(name, handler, { slot, ...on }, new Set()));
+      const voter = as.name === undefined ? undefined : { key: as.name };
+      return explained(() =>
+        host.fragment(name, handler, { slot, ...on, visitor: kindOf(as) }, new Set(), { voter }),
+      );
     },
-    async post(route, form = {}) {
+    async post(route, form = {}, { page, name: who = "sam", ...as } = {}) {
       const handler = routes[route];
       if (!handler) throw new Error(listed(`route called "${route}"`, routes));
-      return (await call(handler, { route, form })) as RouteResponse;
+      const about = page ? { id: page.id, type: page.type ?? "" } : null;
+      return explained(() =>
+        host.call(
+          name,
+          handler,
+          { route, form, page: about, visitor: kindOf(as) },
+          { voter: { key: who } },
+        ),
+      ) as Promise<RouteResponse>;
     },
     add(type, data) {
       // An address is required to publish, but seldom what a test is about.
