@@ -4,6 +4,7 @@ export type {
   LoadedPlugin,
   OwnerMessage,
   PlacedPiece,
+  PluginAdminPage,
   PluginInfo,
   PluginPiece,
   PluginStatus,

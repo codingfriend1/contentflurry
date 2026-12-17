@@ -25,6 +25,7 @@ const iconPaths: Record<string, string> = {
     '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20a6.5 6.5 0 0 0-4-6"/>',
   Settings:
     '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>',
+  Report: '<path d="M4 20V10M10 20V4M16 20v-7M2 20h20"/>',
   "Site health": '<path d="M3 12h4l3-7 4 14 3-7h4"/>',
   "View site": '<path d="M14 4h6v6M20 4 10 14M18 14v6H4V6h6"/>',
   Add: '<path d="M12 5v14M5 12h14"/>',

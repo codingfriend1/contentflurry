@@ -95,7 +95,7 @@ export function adminFrame(admin: Session & Areas) {
         ${areas().map(
           (a) =>
             // Areas are rebuilt on each call, so compare them by label.
-            html`<a href="${a.href}" ${a.label === areaOf(c.req.path)?.label ? html`aria-current="page"` : ""}>${icon(a.label)}${a.label}</a>${a.label === areaOf(c.req.path)?.label ? subnav(c.req.path) : ""}`,
+            html`<a href="${a.href}" ${a.label === areaOf(c.req.path)?.label ? html`aria-current="page"` : ""}>${icon(a.icon ?? a.label)}${a.label}</a>${a.label === areaOf(c.req.path)?.label ? subnav(c.req.path) : ""}`,
         )}
         <a class="viewsite" href="/" target="_blank" rel="noopener">${icon("View site")}View site</a>
       </nav>

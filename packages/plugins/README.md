@@ -57,6 +57,10 @@ Nothing a plugin does can stop a page from showing, or something from being save
 - A check before publishing can warn, and only that. One that fails is skipped and noted.
 - Reactions and schedules wait in a queue, saved with the change that caused them, and run afterwards.
 
+## Pages in the admin
+
+A plugin's `admin` pages are drawn like its pieces: it returns `el(…)` nodes, and [`fragment.ts`](src/fragment.ts) keeps only what's safe. There, and only there, `chart` nodes become SVG in [`charts.ts`](src/charts.ts), and links that start with `?` go to the same page. No plugin code runs in the admin. Who may open one is the broker's to say (`openPluginPage`, which asks for `see` on `plugins`).
+
 ## Contacting a service
 
 A plugin names a service and a path. [`services.ts`](src/services.ts) adds the address the owner approved and the owner's key, so the plugin never has either in its hands. Other hosts, redirects and private addresses are refused. Pages and checks before publishing can't wait for one.
@@ -69,6 +73,7 @@ A plugin names a service and a path. [`services.ts`](src/services.ts) adds the a
 | [`permissions.ts`](src/permissions.ts) | What it asks for, in words and as permissions |
 | [`services.ts`](src/services.ts) | Requests to other companies |
 | [`fragment.ts`](src/fragment.ts) | Turns what `el(…)` describes into safe HTML |
+| [`charts.ts`](src/charts.ts) | Charts on a plugin's admin page, as SVG and a table |
 | [`where.ts`](src/where.ts) | The file and line of an error |
 | [`testing.ts`](src/testing.ts) | `testPlugin`, a small site in memory for a plugin's tests |
 

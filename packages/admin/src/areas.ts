@@ -6,6 +6,8 @@ import type { Session } from "./tools.ts";
 interface Area {
   label: string;
   href: string;
+  /** For the menu, when it isn't the label's own. */
+  icon?: string;
   blurb?: string;
   /** Document types whose pages belong to this area without being listed in it. */
   types?: string[];
@@ -97,6 +99,17 @@ export function adminAreas(admin: Session) {
     const p = signedIn.getStore();
     return !p || broker.may(p, verb, on);
   };
+  const pluginPages = (): Area[] =>
+    (options.plugins?.list() ?? [])
+      .filter(({ state, unapproved }) => state.status === "active" && !unapproved.length)
+      .flatMap(({ plugin }) =>
+        Object.entries(plugin.info.admin ?? {}).map(([name, page]) => ({
+          label: page.title,
+          href: `/admin/plugins/${plugin.info.name}/pages/${name}`,
+          icon: "Report",
+          pages: [],
+        })),
+      );
   const deletes = () => Object.keys(broker.types).some((type) => opens("delete", type));
   const areas = (): Area[] =>
     manages()
@@ -128,6 +141,8 @@ export function adminAreas(admin: Session) {
         ...(deletes() ? [trashPage] : []),
       ],
     },
+    // Plugins' own pages, such as stats, for whoever's role lets them see plugins.
+    ...(opens("see", "plugins") ? pluginPages() : []),
     {
       label: "Design",
       href: "/admin/theme",

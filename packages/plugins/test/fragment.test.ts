@@ -89,4 +89,35 @@ describe("fragmentToHtml", () => {
     expect(html).toContain("<noscript><p>&lt;i&gt;</p></noscript>");
     expect(() => draw({ part: "other", title: "x" })).toThrow("has no interactive/other.tsx");
   });
+
+  it("draws charts and same-page links only on the plugin's admin page", () => {
+    const nodes = [
+      {
+        tag: "chart",
+        attrs: { kind: "bars", label: "Sources", bars: [{ name: "<Search>", value: 3 }] },
+      },
+      { tag: "a", attrs: { href: "?days=7" }, children: ["Week"] },
+      {
+        tag: "table",
+        children: [
+          { tag: "tr", children: [{ tag: "th", attrs: { scope: "row" }, children: ["A"] }] },
+        ],
+      },
+    ];
+    expect(fragmentToHtml(nodes, { plugin: "demo" })).toBe(
+      '<a>Week</a><table><tr><th scope="row">A</th></tr></table>',
+    );
+    const admin = fragmentToHtml(nodes, {
+      plugin: "demo",
+      adminPage: "/admin/plugins/demo/pages/x",
+    });
+    expect(admin).toContain("<figcaption>Sources</figcaption>");
+    expect(admin).toContain("&lt;Search&gt;");
+    // Nothing of a plugin's runs in the admin.
+    const part = { tag: "interactive", attrs: { part: "x" }, children: ["Without"] };
+    expect(fragmentToHtml(part, { plugin: "demo", adminPage: "/admin/plugins/demo/pages/x" })).toBe(
+      "Without",
+    );
+    expect(admin).toContain('<a href="/admin/plugins/demo/pages/x?days=7">Week</a>');
+  });
 });

@@ -3,6 +3,7 @@
 // styles, iframes or event handlers to a page. What its interactive parts run stays in a locked frame.
 
 import { escapeHtml, partFrame, SandboxError } from "@contentflurry/render";
+import { chartToHtml } from "./charts.ts";
 
 export type FragmentNode =
   | string
@@ -42,6 +43,13 @@ const allowed: Record<string, readonly string[]> = {
   ],
   textarea: [...common, "name", "placeholder", "required", "autocomplete", "maxlength", "rows"],
   button: [...common, "type", "name", "value", "aria-pressed", "title"],
+  table: common,
+  caption: common,
+  thead: common,
+  tbody: common,
+  tr: common,
+  th: [...common, "scope"],
+  td: common,
 };
 const voidTags = new Set(["br", "input", "img"]);
 const inputTypes = new Set(["text", "email", "hidden", "checkbox", "radio", "url"]);
@@ -62,6 +70,11 @@ export interface FragmentOptions {
   from?: string | undefined;
   /** The file of each of the plugin's interactive parts. */
   parts?: ReadonlyMap<string, string>;
+  /**
+   * The address of the plugin's admin page it's drawn on. There, charts are drawn, and a link that
+   * starts with `?` goes to the same page with other choices, such as another range of dates.
+   */
+  adminPage?: string;
 }
 
 /**
@@ -77,6 +90,7 @@ export function fragmentToHtml(node: unknown, options: FragmentOptions, depth = 
   if (typeof node !== "object" || node === null) return "";
   const { tag, attrs, children } = node as { tag?: unknown; attrs?: unknown; children?: unknown };
   if (tag === "interactive") return partOf(attrs, children, options, depth);
+  if (tag === "chart") return options.adminPage ? chartToHtml(attrs) : "";
   if (typeof tag !== "string" || !Object.hasOwn(allowed, tag)) {
     // Unknown elements are dropped, but their text is kept.
     return Array.isArray(children) ? fragmentToHtml(children, options, depth + 1) : "";
@@ -106,7 +120,9 @@ export function fragmentToHtml(node: unknown, options: FragmentOptions, depth = 
     // `false` is something to say here, and leaves any other attribute out.
     const spoken = key.startsWith("aria-");
     if (raw === false && !spoken) continue;
-    const value = String(raw);
+    let value = String(raw);
+    if (key === "href" && options.adminPage && value.startsWith("?"))
+      value = options.adminPage + value;
     if (key === "href" && !/^(\/(?!\/)|https?:\/\/|#|mailto:)/i.test(value)) continue;
     // The whole address, since a browser follows `..` in it to anywhere on the site.
     if (
@@ -142,6 +158,9 @@ function partOf(
   options: FragmentOptions,
   depth: number,
 ): string {
+  // The admin runs nothing of a plugin's, not even in a frame. What's there without scripts shows.
+  if (options.adminPage)
+    return Array.isArray(children) ? fragmentToHtml(children, options, depth + 1) : "";
   const { part, title, props, height } = (attrs ?? {}) as Record<string, unknown>;
   const file = options.parts?.get(String(part));
   if (!file)

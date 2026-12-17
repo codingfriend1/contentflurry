@@ -216,6 +216,12 @@ export interface PluginManifest<S extends Settings = Settings> {
   /** Route name → handler, served at `POST /_p/<plugin>/<route>`. Handlers get `RouteRequest`. */
   routes?: Record<string, string>;
   /**
+   * Pages it adds to the admin, such as `{ stats: { title: "Stats", run: "statsPage" } }`, up to 5.
+   * Each is at `/admin/plugins/<plugin>/pages/<name>`, for people whose role lets them see plugins.
+   * Handlers get `AdminPageRequest` and return what to show, with `chart` for charts.
+   */
+  admin?: Record<string, AdminPage>;
+  /**
    * What the plugin checks before it's published → handler, e.g. `{ "publish:post": "needsCover" }`.
    * Handlers get `PublishCheck` and return what's wrong, as text or a list, or nothing when it's fine.
    * It's a warning: only the site's own rules stop publishing. A check can read, but not change or send.
@@ -360,6 +366,27 @@ export interface FragmentRequest {
   visitor: "guest" | "member" | null;
 }
 
+/** A page a plugin adds to the admin. */
+export interface AdminPage {
+  /** Its heading and its name in the menu, such as `Stats`. */
+  title: string;
+  /** The handler that draws it. */
+  run: string;
+  /** A sentence under the heading. */
+  lede?: string;
+}
+
+/**
+ * What an admin page's handler receives. Links that start with `?` go to the same page, so
+ * `el("a", { href: "?days=7" }, "Last 7 days")` arrives here as `query.days`.
+ */
+export interface AdminPageRequest {
+  /** Its name in `admin`. */
+  page: string;
+  /** What's after `?` in the page's address. It's typed by whoever opens it, so check it. */
+  query: Record<string, string>;
+}
+
 /** What a route handler receives. Core checks the request came from this site and limits its rate. */
 export interface RouteRequest {
   route: string;
@@ -418,6 +445,40 @@ export function interactive(
 ): FragmentNode {
   return { tag: "interactive", attrs: { part, ...options }, children };
 }
+
+type ChartLine = { label: string; x: string[]; series: { name: string; values: number[] }[] };
+type ChartBars = { label: string; bars: { name: string; value: number; note?: string }[] };
+type ChartStat = { label: string; value: number | string; previous?: number; trend?: number[] };
+
+/**
+ * Charts for an admin page. Describe one with numbers, and the admin draws it, with its numbers as a
+ * table for screen readers. On pages of the site they show nothing.
+ *
+ * ```ts
+ * chart.stat({ label: "Visits", value: 1240, previous: 1100, trend: [40, 52, 38] });
+ * chart.line({ label: "Visits a day", x: days, series: [{ name: "Visits", values }] });
+ * chart.bars({ label: "Where they came from", bars: [{ name: "Search", value: 610 }] });
+ * ```
+ */
+export const chart = {
+  /** Values over time, up to 6 series of up to 1000 points each. */
+  line: (options: ChartLine): FragmentNode => ({
+    tag: "chart",
+    attrs: { kind: "line", ...options },
+  }),
+  /** Amounts side by side, the largest as the longest bar, up to 50. */
+  bars: (options: ChartBars): FragmentNode => ({
+    tag: "chart",
+    attrs: { kind: "bars", ...options },
+  }),
+  /** One number, with the change since `previous` and a small line of `trend`. */
+  stat: (options: ChartStat): FragmentNode => ({
+    tag: "chart",
+    attrs: { kind: "stat", ...options },
+  }),
+  /** Several `stat`s in a row that wraps on small screens. */
+  stats: (...stats: FragmentNode[]): FragmentNode => el("div", { class: "cf-stats" }, ...stats),
+};
 
 export function definePlugin<S extends Settings = Record<never, never>>(
   manifest: PluginManifest<S>,

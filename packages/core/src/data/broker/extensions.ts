@@ -49,6 +49,14 @@ export abstract class Extensions extends Leaving {
     return this.db.plugins.oldest("name").all().map(toPluginState);
   }
 
+  /**
+   * Before a plugin's admin page is drawn. A role opens these with `see` on `plugins`, so a site can
+   * show its editors a plugin's stats without letting them change plugins.
+   */
+  openPluginPage(p: Principal, plugin: string, page: string): void {
+    this.allow(p, { can: "see", table: "plugins", to: `open the page ${plugin}/${page}` });
+  }
+
   // ---------- versions, the same for themes and plugins (D-156) ----------
 
   /** Store the complete source of a theme or plugin as a new version. It isn't used until a person says so. */
