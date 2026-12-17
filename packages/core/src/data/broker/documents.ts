@@ -30,7 +30,8 @@ export abstract class Documents extends Rules {
     p: Principal,
     type: string,
     data: Data,
-    options: { locale?: string; message?: string } = {},
+    /** `by` is whose it is, when that isn't whoever makes it. For an import, so only for who manages people. */
+    options: { locale?: string; message?: string; by?: string } = {},
   ): Doc {
     const def = this.typeDef(type);
     // Which of them it fits is checked below, once it's known what's in it.
@@ -44,6 +45,10 @@ export abstract class Documents extends Rules {
     const versionId = uuidv7();
     const locale = options.locale ?? this.defaultLocale;
     const origin = originOf(p);
+    if (options.by && options.by !== origin.createdBy) {
+      this.allow(p, { can: "write", table: "people", to: "make something for someone else" });
+      origin.createdBy = this.userRow(options.by).id;
+    }
     this.change(() => {
       this.db.documents.add({
         id,

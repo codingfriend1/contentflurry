@@ -123,7 +123,7 @@ A rule can ask for more than a filled-in field:
 - **Compare**: "Rating" must be between 1 and 5, or "End" must be after "Start".
 - **Match text**: it contains, doesn't contain, starts with, ends with or looks like something. In a pattern, `#` is a digit, `@` a letter and `*` anything, so `ABC-###` fits ABC-123. Capitals don't matter.
 - **Count**: "Tags" must have at least 2.
-- **Look at a related item**: the "Bio" of the post's "Author". It goes by what's live when you publish, and changing the author later doesn't take the post down.
+- **Look at a related item**: the "Excerpt" of a page's "Parent". It goes by what's live when you publish, and changing the parent later doesn't take the page down.
 - **Take either**: tick **One of these is enough**.
 
 You don't have to build it yourself. Ask Claude for "a rule that every review needs a rating", and it suggests one. Plugins can suggest rules too. A suggestion counts for nothing until you turn it on under **Settings → Before publishing**, and you can change it first.

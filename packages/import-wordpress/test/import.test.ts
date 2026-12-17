@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Broker, openDatabase, type Principal } from "@contentflurry/core";
 import { beforeEach, describe, expect, it } from "vitest";
-import { type Fetcher, importWordPress } from "../src/index.ts";
+import { type Fetcher, importWordPress, readWordPress, writersOf } from "../src/index.ts";
 
 const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] };
 const jpeg = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
@@ -186,22 +186,42 @@ const said = (id: number, more: Record<string, unknown> = {}) => ({
 });
 
 describe("WordPress import", () => {
-  it("brings authors, under the name the old site shows and not their username", async () => {
-    const report = await importWordPress(broker, owner, site, {
-      fetcher: withComments([]),
-      publish: true,
+  it("gives each old author's posts to who was chosen, or else to whoever imports", async () => {
+    const fetcher = withComments([]);
+    const old = await readWordPress(broker, owner, site, fetcher);
+    const [ruth, ...others] = writersOf(old);
+    expect(ruth).toMatchObject({ id: 7, name: "Ruth & Co", items: [{ id: 10 }, { id: 11 }] });
+    expect(others).toEqual([]);
+    const person = broker.addPerson(owner, {
+      name: "Ruth",
+      publicName: "Ruth & Co",
+      role: "writer",
     });
-    expect(report.counts.authors.created).toBe(1);
-    const post = broker.bySlug(owner, "post", "on-grace");
-    const person = broker.get(owner, String(post?.data.author));
-    expect(person.data).toEqual({ name: "Ruth & Co", bio: "Writes." });
-    expect(broker.byline(owner, String(post?.id))).toBe("Ruth & Co");
-    const hidden = new Broker({
+    await importWordPress(broker, owner, old, { fetcher, authors: new Map([[7, person]]) });
+    const by = (b: Broker) => {
+      const [post] = b.query(owner, "post", { where: { slug: "on-grace" }, drafts: true });
+      return [post?.createdBy, b.byline(String(post?.createdBy))];
+    };
+    expect(by(broker)).toEqual([person, "Ruth & Co"]);
+
+    const mine = new Broker({
       db: openDatabase(":memory:"),
       mediaDir: mkdtempSync(join(tmpdir(), "cf-import-")),
     });
-    const quiet = await importWordPress(hidden, owner, site, { fetcher: withComments([], null) });
-    expect(quiet.notes.join(" ")).toContain("doesn't say who wrote its posts");
+    mine.principal(owner);
+    await importWordPress(mine, owner, site, { fetcher });
+    expect(by(mine)).toEqual([owner.id, "Owner"]);
+  });
+
+  it("doesn't take an email address for a name, or a name the site keeps to itself", async () => {
+    const named = async (users: { id: number; name: string }[] | null) =>
+      writersOf(await readWordPress(broker, owner, site, withComments([], users)))[0]?.name;
+    expect(await named([{ id: 7, name: "ruth@example.com" }])).toBe("");
+    expect(await named(null)).toBe("");
+    const guest: Principal = { id: "user:g", kind: "user", name: "Guest" };
+    await expect(readWordPress(broker, guest, site, withComments([]))).rejects.toThrow(
+      /not allowed/,
+    );
   });
 
   it("brings comments as they showed there, and nothing else about who wrote them", async () => {

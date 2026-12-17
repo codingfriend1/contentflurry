@@ -87,7 +87,7 @@ export function outdated(db: Database, type: string, def: TypeDef) {
  */
 export function renameInRules(db: Database, type: string, names: Map<string, string>): number {
   const to = (name: string) => names.get(name) ?? name;
-  // `author.bio` is a field of what another one points to: only the first part is this type's.
+  // `parent.excerpt` is a field of what another one points to: only the first part is this type's.
   const path = (name: string) =>
     [to(name.split(".")[0] ?? ""), ...name.split(".").slice(1)].join(".");
   type Condition = { field: string; than?: string };

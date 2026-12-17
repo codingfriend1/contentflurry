@@ -2,7 +2,7 @@
 
 The choices that shape ContentFlurry, and why. How the code works is in [the code docs](README.md).
 
-Add a decision to the subject it belongs to, with the next number: **D-161**. When one changes, rewrite it here under its number or remove it, so this page only says what's true today. The history is in git. Numbers aren't used twice, so some are missing.
+Add a decision to the subject it belongs to, with the next number: **D-162**. When one changes, rewrite it here under its number or remove it, so this page only says what's true today. The history is in git. Numbers aren't used twice, so some are missing.
 
 ## Foundations
 
@@ -86,7 +86,8 @@ Add a decision to the subject it belongs to, with the next number: **D-161**. Wh
 - **D-065. An erasure is done again after a restore.** Otherwise an old backup would bring the person back.
 - **D-058. The activity log has sign-ins and refusals too.** Addresses are shortened, what was sent isn't kept, and lines go after 90 days.
 - **D-066. Server logs have ids, not names.** Logs leave the site, so an erasure can't reach them.
-- **D-138. A public name is the person's own choice.** The name on their account was given for the admin, so it isn't shown without asking.
+- **D-138. A public name is the person's own choice.** The name on their account was given for the admin, so it isn't shown without asking. Someone made from an old WordPress author starts with the name visitors already saw there.
+- **D-161. Whoever makes a post is its author.** There's no separate list of authors to keep in step with the team. A post shows its maker's public name, or else their role. An import asks who each old author is: you, someone here or a new account.
 
 ## Errors and logs
 

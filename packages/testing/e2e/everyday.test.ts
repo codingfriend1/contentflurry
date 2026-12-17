@@ -570,23 +570,51 @@ describe("a rule put together by hand", () => {
   });
 });
 
+describe("moving in from WordPress", () => {
+  it("asks who wrote the old site's posts, and names them on the page", async () => {
+    const item = (id: number, by: string, title: string) =>
+      `<item><title>${title}</title><link>https://old.invalid/blog/${title.toLowerCase()}/</link><dc:creator>${by}</dc:creator><content:encoded>Text</content:encoded><wp:post_id>${id}</wp:post_id><wp:post_name>${title.toLowerCase()}</wp:post_name><wp:post_date_gmt>2024-03-0${id} 10:00:00</wp:post_date_gmt><wp:status>publish</wp:status><wp:post_type>post</wp:post_type></item>`;
+    const person = (id: number, login: string, name: string) =>
+      `<wp:author><wp:author_id>${id}</wp:author_id><wp:author_login>${login}</wp:author_login><wp:author_display_name>${name}</wp:author_display_name></wp:author>`;
+    const xml = `<?xml version="1.0"?><rss xmlns:wp="http://wordpress.org/export/1.2/"><channel><title>Old</title><wp:base_blog_url>https://old.invalid</wp:base_blog_url>${person(4, "ann", "Ann Lee")}${person(5, "ben", "Ben")}${item(1, "ann", "Soup")}${item(2, "ann", "Bread")}${item(3, "ben", "Tea")}</channel></rss>`;
+    const page = await (await s.signedIn()).newPage();
+    await page.goto("/admin/import");
+    await page
+      .getByLabel("Export file, ending in .xml")
+      .setInputFiles({ name: "old.xml", mimeType: "text/xml", buffer: Buffer.from(xml) });
+    await page.getByRole("button", { name: "Import the file" }).click();
+    await page.getByRole("heading", { name: "Who wrote these?" }).waitFor();
+    await shot(page, "who-wrote");
+    await page.getByLabel("Ben").selectOption("Me");
+    await page.getByRole("button", { name: "Import", exact: true }).click();
+    await page.getByRole("heading", { name: "Imported Old" }).waitFor();
+    expect((await visit("/blog/soup")).text).toContain("By Ann Lee");
+    expect((await visit("/blog/tea")).text).toContain("By Owner");
+    await page.goto("/admin/people");
+    await page.getByRole("link", { name: "Ann Lee" }).click();
+    await page.getByText("Not signed in anywhere").waitFor();
+    await shot(page, "new-person");
+  });
+});
+
 describe("a richer rule", () => {
-  it("counts, looks at the author, and takes either", async () => {
+  it("measures, looks at the parent page, and takes either", async () => {
     await fill(s);
     const page = await (await s.signedIn()).newPage();
-    await page.goto("/admin/rules/one?type=post");
+    await page.goto("/admin/rules/one?type=page");
     const add = page.getByLabel("Add something it must have");
-    await add.selectOption("Tags");
-    await page.getByLabel("Tags", { exact: true }).first().selectOption("atLeast");
-    await page.getByLabel("Tags: how many").first().fill("2");
-    await add.selectOption("Author: Bio");
+    await add.selectOption("Excerpt");
+    await page.getByLabel("Excerpt", { exact: true }).first().selectOption("longer");
+    await page.getByLabel("Excerpt: value").first().fill("2");
+    await add.selectOption("Parent: Excerpt");
     await page.getByLabel("One of these is enough").check();
-    const said = "“Tags” must have at least 2 or “Author”'s “Bio” must be filled in.";
+    const said =
+      "“Excerpt” must be longer than 2 letters or “Parent”'s “Excerpt” must be filled in.";
     await page.getByText(said).waitFor();
     await shot(page, "richer-rule");
     await page.getByRole("button", { name: "Save rule" }).click();
     await page.getByRole("link", { name: `Change: ${said}` }).click();
-    expect(await page.getByLabel("Tags: how many").first().inputValue()).toBe("2");
+    expect(await page.getByLabel("Excerpt: value").first().inputValue()).toBe("2");
     expect(await page.getByLabel("One of these is enough").isChecked()).toBe(true);
     const { broker } = s.site;
     for (const r of broker.rules(s.owner))

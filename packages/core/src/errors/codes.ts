@@ -359,6 +359,10 @@ export const errorCodes = {
     message: "{url} isn't answering, so its images can't be copied.",
     fix: "An export file only says where the images are. Put the old site online and try again, or choose not to copy its images.",
   },
+  "CF-IMP006": {
+    message: "What was read from the old site was kept for {minutes} minutes, and that has passed.",
+    fix: "Nothing was copied. Start the import again.",
+  },
   // Themes and plugins alike. {what} is which of the two.
   "CF-EXT001": {
     message: "“{name}” isn't the name of an npm package.",

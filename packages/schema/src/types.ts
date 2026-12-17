@@ -89,7 +89,6 @@ export const builtInTypes: Record<string, TypeDef> = {
       excerpt: f.text({ multiline: true }),
       body: f.richText(),
       cover: f.media({ accept: ["image/*"] }),
-      author: f.reference("person"),
       categories: f.reference("category", { many: true }),
       tags: f.reference("tag", { many: true }),
       publishedAt: f.datetime({
@@ -99,10 +98,6 @@ export const builtInTypes: Record<string, TypeDef> = {
       featured: f.boolean(),
       ...seoFields,
     },
-  }),
-  person: type.collection({
-    title: "name",
-    fields: { name: f.text({ required: true }), slug: f.slug(), bio: f.text({ multiline: true }) },
   }),
   category: type.collection({
     route: "/category/:slug",

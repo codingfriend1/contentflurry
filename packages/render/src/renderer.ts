@@ -910,9 +910,9 @@ export class Renderer {
           tags.add("names");
           tags.add(`doc:${a.id}`);
           try {
-            const doc = draft(this.broker.get(viewer, String(a.id)));
-            if (typeof doc.data.author === "string") tags.add(`doc:${doc.data.author}`);
-            const name = this.broker.byline(viewer, doc.id, doc.data);
+            const shown =
+              preview && a.id === preview.id ? preview : this.broker.get(viewer, String(a.id));
+            const name = this.broker.byline(shown.createdBy);
             return name ? { name } : null;
           } catch {
             return null;
@@ -1089,10 +1089,11 @@ export class Renderer {
     const image = picture(d.cover) ?? picture(s.shareImage);
     const own = this.postsBy(doc.type) ? this.urlOf(doc) : null;
     tags.add("names");
-    if (typeof d.author === "string") tags.add(`doc:${d.author}`);
+    // A role isn't a person's name, so search engines only hear a name someone chose.
     const author = () => {
       try {
-        return this.broker.byline(renderPrincipal, doc.id, d);
+        this.broker.get(renderPrincipal, doc.id);
+        return this.broker.publicName(doc.createdBy) || null;
       } catch {
         return null; // For members only, so search engines don't read it.
       }

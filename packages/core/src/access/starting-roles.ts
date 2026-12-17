@@ -21,7 +21,7 @@ export const fixedRoles: Readonly<Record<string, RoleDef & { description: string
 };
 export const isFixed = (role: string): boolean => Object.hasOwn(fixedRoles, role);
 
-const writing = ["post", "page", "category", "tag", "person"];
+const writing = ["post", "page", "category", "tag"];
 
 /** What a new site starts with. They're saved like any other role, and can be changed or removed. */
 export const startingRoles: Readonly<Record<string, RoleDef & { description: string }>> = {

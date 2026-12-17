@@ -212,7 +212,7 @@ export interface SuggestedRule {
 
 /**
  * Leave out `value` for the owner to fill in. `field` can be one of an item this one points to, such
- * as `author.bio`. `than` is another field of the same item. In `looks`, `#` is a digit, `@` a letter
+ * as `parent.excerpt`. `than` is another field of the same item. In `looks`, `#` is a digit, `@` a letter
  * and `*` anything.
  */
 export type RuleCondition = { field: string } & (

@@ -1,16 +1,27 @@
-import { isContentFlurryError, isOwner, typeName as label } from "@contentflurry/core";
+import {
+  ContentFlurryError,
+  htmlToText,
+  isContentFlurryError,
+  isOwner,
+  typeName as label,
+} from "@contentflurry/core";
 import {
   type ExportFile,
   type ImportReport,
   importWordPress,
+  readWordPress,
+  type WordPressSite,
+  writersOf,
 } from "@contentflurry/import-wordpress";
 import type { FieldDef } from "@contentflurry/schema";
 import type { Context, Hono } from "hono";
 import { html } from "hono/html";
 import { deviceOf as device } from "../device.ts";
 import { zonePicker } from "../form-fields.ts";
+import { heldMinutes } from "../frame.ts";
 import type { Html } from "../html.ts";
 import { readFields } from "../read-form.ts";
+import { countOf } from "../role-words.ts";
 import { formData } from "../session.ts";
 import type { Admin } from "../tools.ts";
 
@@ -20,7 +31,7 @@ const welcomeSteps = ["Your passkey", "Your content", "Your site"];
 
 /** The first visit, moving in from WordPress, and comparing with the old site. */
 export function importRoutes(app: Hono, admin: Admin): void {
-  const { hidden, me, page, notFor, broker, fieldInput, options, fail } = admin;
+  const { hidden, me, page, notFor, broker, fieldInput, options, fail, holdForm, takeHeld } = admin;
 
   const choices = (c: Context, first: Html, more: Html, welcome: boolean) => html`
       ${hidden(c)}
@@ -36,7 +47,7 @@ export function importRoutes(app: Hono, admin: Admin): void {
     { url = "", welcome = false } = {},
   ) => html`<section class="card">
       <h2>From its address</h2>
-      <p>Copies what visitors can see: posts, pages, categories, tags, authors, images, comments and the menu. You don't need to sign in to WordPress.</p>
+      <p>Copies what visitors can see: posts, pages, categories, tags, images, comments and the menu. You don't need to sign in to WordPress.</p>
       <form method="post" action="/admin/import" data-busy="Copying your site. This can take a minute or two…">
         ${choices(
           c,
@@ -68,6 +79,57 @@ export function importRoutes(app: Hono, admin: Admin): void {
         <button class="primary">Import the file</button>
       </form>
     </section>`;
+
+  /** What was read from the old site, waiting here while someone says who wrote it. */
+  type Held = { site: WordPressSite; images: boolean };
+
+  const addWriter = (name: string) =>
+    broker.addPerson(me(), {
+      name: name || "Old author",
+      publicName: name,
+      ...(broker.roles(me()).some((r) => r.id === "writer") ? { role: "writer" } : {}),
+    });
+
+  const whoWrote = (c: Context, kept: string, site: WordPressSite, welcome: boolean) => {
+    const writers = writersOf(site);
+    const body = formData(c);
+    const people = broker.people(me());
+    const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+    const mine = broker.byline(me().id);
+    const form = html`<form method="post" action="/admin/import" data-busy="Copying your site. This can take a minute or two…">
+        ${hidden(c)}
+        <input type="hidden" name="_kept" value="${kept}" />
+        ${["publish", "comments"].map((name) => (body[name] === "1" ? html`<input type="hidden" name="${name}" value="1" />` : ""))}
+        ${welcome ? html`<input type="hidden" name="welcome" value="1" />` : ""}
+        ${writers.map((w, i) => {
+          const name = w.name || `Author ${i + 1}, whose name isn't shown there`;
+          const known = w.name
+            ? people.find((x) => same(x.name, w.name) || same(broker.publicName(x.id), w.name))
+            : undefined;
+          const first = known?.id ?? (writers.length === 1 ? me().id : "new");
+          const title = htmlToText(w.items[0]?.title?.rendered ?? "");
+          return html`<div class="field"><label for="writer-${w.id}">${name}</label>
+            <p class="muted" id="about-${w.id}">${countOf(w.items.length, "post or page", "posts and pages")}${title ? `, such as “${title}”` : ""}</p>
+            <select id="writer-${w.id}" name="writer_${w.id}" aria-describedby="about-${w.id}">
+              <option value="${me().id}" ${first === me().id ? "selected" : ""}>Me</option>
+              <option value="new" ${first === "new" ? "selected" : ""}>A new account${w.name ? ` for ${w.name}` : ""}</option>
+              ${people.filter((x) => x.id !== me().id).map((x) => html`<option value="${x.id}" ${first === x.id ? "selected" : ""}>${x.name}</option>`)}
+            </select></div>`;
+        })}
+        <p class="muted">A new account can't sign in until you make a sign-in link for it under <strong>People</strong>. What's yours says it's by “${mine}”${broker.publicName(me().id) ? "" : html` until you choose a public name on <a href="/admin/account#public-name" target="_blank" rel="noopener">your account</a>`}.</p>
+        <button class="primary">Import</button>
+      </form>`;
+    const heading = writers.length === 1 ? "Who wrote this?" : "Who wrote these?";
+    const lede =
+      "Nothing is copied yet. Say who each author of the old site is here, so every post names the right one.";
+    return welcome
+      ? welcomePage(
+          c,
+          2,
+          html`<section class="card"><h1>${heading}</h1><p>${lede}</p>${form}</section>`,
+        )
+      : page(c, { title: heading, lede, body: html`<section class="card">${form}</section>` });
+  };
 
   const wrong = (problem: unknown) =>
     html`<p class="warning" role="alert">${isContentFlurryError(problem) ? `${problem.message} ${problem.fix}` : "That didn't work. Try again."}</p>`;
@@ -211,6 +273,7 @@ export function importRoutes(app: Hono, admin: Admin): void {
     const welcome = body.welcome === "1";
     const url = String(body.url ?? "");
     const files = [body.files ?? []].flat().filter((x): x is File => x instanceof File);
+    const picked = typeof body._kept === "string" ? body._kept : "";
     let report: ImportReport;
     try {
       if (body.publish === "1")
@@ -223,28 +286,51 @@ export function importRoutes(app: Hono, admin: Admin): void {
         name: file.name,
         bytes: new Uint8Array(await file.arrayBuffer()),
       });
-      report = await importWordPress(
-        broker,
-        me(),
-        files.length ? await Promise.all(files.map(read)) : url,
-        {
-          publish: body.publish === "1",
-          comments: body.comments === "1",
-          ...(files.length ? { images: body.images === "1" } : {}),
-        },
-      );
+      let held: Held | null;
+      const people = new Map<number, string>();
+      if (picked) {
+        const chosen = Object.entries(body).flatMap(([name, value]) =>
+          name.startsWith("writer_") ? [[Number(name.slice(7)), String(value)] as const] : [],
+        );
+        // Asked before what was read is taken out, so it's still there after they confirm.
+        if (chosen.some(([, who]) => who !== me().id)) broker.mayAddPeople(me());
+        held = takeHeld(c, picked) as Held | null;
+        if (!held) throw new ContentFlurryError("CF-IMP006", { minutes: String(heldMinutes) });
+        const old = writersOf(held.site);
+        for (const [id, who] of chosen) {
+          const writer = old.find((w) => w.id === id);
+          if (who === "new" && writer) people.set(id, addWriter(writer.name));
+          else if (broker.people(me()).some((x) => x.id === who)) people.set(id, who);
+        }
+      } else {
+        held = {
+          site: await readWordPress(
+            broker,
+            me(),
+            files.length ? await Promise.all(files.map(read)) : url,
+          ),
+          images: !files.length || body.images === "1",
+        };
+        if (writersOf(held.site).length) return whoWrote(c, holdForm(c, held), held.site, welcome);
+      }
+      report = await importWordPress(broker, me(), held.site, {
+        publish: body.publish === "1",
+        comments: body.comments === "1",
+        images: held.images,
+        authors: people,
+      });
     } catch (err) {
       if (isContentFlurryError(err, "CF-IMP"))
         return welcome ? moveIn(c, url, err) : importPage(c, url, err);
       // A browser can't choose a file again by itself, so it waits here while they confirm.
       return fail(c, err, { hold: files.length > 0 });
     }
-    const rows = (
-      ["posts", "pages", "comments", "authors", "categories", "tags", "images"] as const
-    ).map((k) => {
-      const n = report.counts[k];
-      return html`<li><span>${label(k)}</span><span class="muted">${n.created} added${n.alreadyImported ? `, ${n.alreadyImported} already here` : ""}${n.failed ? `, ${n.failed} failed` : ""}</span></li>`;
-    });
+    const rows = (["posts", "pages", "comments", "categories", "tags", "images"] as const).map(
+      (k) => {
+        const n = report.counts[k];
+        return html`<li><span>${label(k)}</span><span class="muted">${n.created} added${n.alreadyImported ? `, ${n.alreadyImported} already here` : ""}${n.failed ? `, ${n.failed} failed` : ""}</span></li>`;
+      },
+    );
     return page(c, {
       title: "Import finished",
       heading: html`Imported ${report.site.title || report.site.url}`,

@@ -698,7 +698,7 @@ export function siteTools(ctx: McpContext): { instructions: string; tools: SiteT
       "Give every field and its type from site_info. Ops: filled, empty; is (text, number, yes/no, date); oneOf (a list: choices, or the ids of referenced items from content_list); " +
       "more, less (numbers); before, after (ISO dates); from, upTo, between (either, with the ends included); shorter, longer (letters in a text); contains, lacks, starts, ends (text); looks (a pattern: # a digit, @ a letter, * anything, like ABC-###); atLeast, atMost (how many are chosen, in a field that takes several). " +
       "To compare with another field of the same item, give `than` (its name) instead of `value`, with is, more, less, before or after. " +
-      "A field of the one item a field points to is written author.bio. Set `any` when one of `must` is enough. " +
+      "A field of the one item a field points to is written parent.excerpt. Set `any` when one of `must` is enough. " +
       "Instead of a comparison, `must` can have a ready-made check: {check: pictures} (each has a description), links (they work), headings (none skips a level), title (not too long for search results) or summary (there is one). " +
       "Leave out `value` if you don't know it. It counts for nothing until the owner turns it on. Tell them what `says` says, so they can check it's what they meant.",
     {

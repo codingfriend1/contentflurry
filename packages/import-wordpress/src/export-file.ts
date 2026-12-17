@@ -100,20 +100,11 @@ export function readExport(files: readonly ExportFile[], get: Fetcher): WordPres
 
   // ---- People, by the name they show.
   const people = new Map<string, WpUser>();
-  let hiddenNames = 0;
-  for (const { text } of all("wp:author")) {
-    const name = text["wp:author_display_name"] ?? "";
-    const shown = !/\S@\S/.test(name);
-    if (!shown) hiddenNames++;
+  for (const { text } of all("wp:author"))
     people.set(text["wp:author_login"] ?? "", {
       id: Number(text["wp:author_id"]),
-      ...(shown ? { name } : {}),
+      name: text["wp:author_display_name"] ?? "",
     });
-  }
-  if (hiddenNames)
-    notes.push(
-      `${some(hiddenNames, "author shows", "authors show")} an email address as their name, so they were left out. Add them under Content → Authors.`,
-    );
 
   // ---- Categories and tags. A file with only some of the site names them on each post instead.
   const categories = new Map<string, WpItem>();

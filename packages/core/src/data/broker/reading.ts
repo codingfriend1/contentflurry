@@ -19,38 +19,6 @@ import type {
 
 /** Reading content: one item, lists, what waits for review, and what lives at an address. */
 export abstract class Reading extends Images {
-  /** Who a page says it's by, or null. `data` is the version being looked at. */
-  byline(p: Principal, id: string, data?: Data): string | null {
-    const doc = this.get(p, id);
-    return this.bylineOf(id, data ?? doc.data)?.name || null;
-  }
-
-  /**
-   * The author chosen on the page, or else the public name of whoever made it. An imported page was
-   * made by whoever ran the import, so without a chosen author it says nothing. `by` is the account.
-   */
-  protected bylineOf(id: string, data?: Data): { name: string; by: string | null } | null {
-    const row = this.db.ask<{ type: string; createdBy: string; data: string | null }>(
-      "SELECT d.type, d.created_by, v.data FROM documents d LEFT JOIN versions v ON v.id = d.published_version_id WHERE d.id = ?",
-      id,
-    )[0];
-    if (!row) return null;
-    const own = this.publicName(row.createdBy);
-    const field = this.types[row.type]?.fields.author;
-    const chosen = (data ?? (row.data ? (JSON.parse(row.data) as Data) : {})).author;
-    if (field?.kind === "reference" && !field.many && typeof chosen === "string" && chosen) {
-      const person = this.db.ask<{ type: string; data: string }>(
-        "SELECT d.type, v.data FROM documents d JOIN versions v ON v.id = d.published_version_id WHERE d.id = ? AND d.deleted_at IS NULL AND d.audience = 'everyone'",
-        chosen,
-      )[0];
-      const name = person && (JSON.parse(person.data) as Data)[this.titleOf(person.type) ?? "name"];
-      if (typeof name !== "string" || !name) return null;
-      return { name, by: own && own.toLowerCase() === name.toLowerCase() ? row.createdBy : null };
-    }
-    if (this.db.imports.find({ localId: id }).any()) return null;
-    return { name: own, by: row.createdBy };
-  }
-
   /** The live title of a page with comments, or of its draft when it isn't live. */
   protected commentedTitle(id: string): string {
     const row = this.db.ask<{ type: string; data: string }>(
@@ -279,20 +247,12 @@ export abstract class Reading extends Images {
     return [...new Set([type, ...through])];
   }
 
-  /** Whose an item is: the author chosen on it, or else whoever made it. For a query with `d` and `v`. */
-  private authorSql(p: Principal, type: string): string {
-    const f = this.sees(p, type, "author") ? this.types[type]?.fields.author : undefined;
-    return f?.kind === "reference" && !f.many
-      ? "COALESCE(json_extract(v.data, '$.author'), d.created_by)"
-      : "d.created_by";
-  }
-
-  /** Everyone who is the author of something of this type, drafts included, by name. */
+  /** Everyone who made something of this type, drafts included, by name. */
   authors(p: Principal, type: string): { id: string; name: string }[] {
     this.typeDef(type);
     const scope = this.requireDrafts(p, type);
     const rows = this.db.ask<{ id: string }>(
-      `SELECT DISTINCT ${this.authorSql(p, type)} AS id FROM documents d
+      `SELECT DISTINCT d.created_by AS id FROM documents d
          JOIN versions v ON v.id = COALESCE(d.draft_version_id, d.published_version_id)
          WHERE d.type = ? AND d.deleted_at IS NULL AND ${scope.sql}`,
       type,
@@ -309,10 +269,7 @@ export abstract class Reading extends Images {
    */
   authorName(p: Principal, id: string): string {
     if (p.kind !== "user") return id;
-    const person = this.db.principals.find({ id }).first();
-    if (person) return person.name;
-    const row = this.db.documents.find({ id }).first();
-    return (row && this.choices(p, row.type, [id])[0]?.name) ?? "Unknown";
+    return this.db.principals.find({ id }).first()?.name ?? "Unknown";
   }
 
   /**
@@ -492,7 +449,7 @@ export abstract class Reading extends Images {
       }
     }
     if (options.author) {
-      clauses.push(`${this.authorSql(p, type)} = ?`);
+      clauses.push("d.created_by = ?");
       params.push(options.author);
     }
     const scheduledIds = "SELECT document_id FROM schedules";

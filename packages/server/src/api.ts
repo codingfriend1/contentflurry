@@ -138,6 +138,7 @@ export function siteApi(options: {
     status: drafts ? d.status : "published",
     // Keys read a live page for members only when they may also see drafts.
     audience: d.audience,
+    author: broker.byline(d.createdBy) || null,
     version: d.versionId,
     createdAt: d.createdAt,
     updatedAt: d.updatedAt,
@@ -145,7 +146,7 @@ export function siteApi(options: {
   });
   const one = (c: Context, d: Doc, drafts: boolean, status: 200 | 201 = 200, more = {}) =>
     c.json({ ...item(d, drafts), ...more }, status, { ETag: `"${d.versionId}"` });
-  /** With `?with=author,categories`, adds what those fields link to, as it's live now. */
+  /** With `?with=categories,tags`, adds what those fields link to, as it's live now. */
   const linkedWith = (c: Context<Env>, type: string) => {
     const { key } = c.var;
     const names = (c.req.query("with") ?? "").split(",").filter(Boolean);

@@ -308,7 +308,10 @@ describe("richer rules", () => {
     },
   });
   const tag = builtInTypes.tag as TypeDef;
-  const person = builtInTypes.person as TypeDef;
+  const person = type.collection({
+    title: "name",
+    fields: { name: f.text({ required: true }), bio: f.text() },
+  });
   const setup = (must: unknown[], rest: Partial<Rule> = {}) => {
     const broker = new Broker({
       db: openDatabase(":memory:"),

@@ -187,9 +187,13 @@ describe("reading", () => {
     const token = key();
     const found = async (query: string) =>
       (await (await call(token, `/content/post?${query}`)).json()).items;
-    const [soup, ...more] = await found("filter[categories.slug]=dinner&with=categories,author");
+    const [soup, ...more] = await found("filter[categories.slug]=dinner&with=categories,tags");
     expect(more).toEqual([]);
-    expect(soup).toMatchObject({ id, linked: { author: [], categories: [{ id: dinner }] } });
+    expect(soup).toMatchObject({
+      id,
+      author: expect.any(String),
+      linked: { tags: [], categories: [{ id: dinner }] },
+    });
     expect(soup.linked.categories).toHaveLength(1);
     expect(await found("filter[categories.slug]=secret")).toEqual([]);
     expect(await found("filter[categories.slug]=dinner")).not.toEqual([

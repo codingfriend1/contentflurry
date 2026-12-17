@@ -59,7 +59,7 @@ Layouts get `ctx`, which reads the site's published content:
 - `ctx.linked(doc, "categories")` gives the items a field links to, always as a list, without those that aren't live.
 - `ctx.media(doc.data.cover)` gives an image's address, size and alt text. Crop it with `object-fit: cover`, and the part its owner chose stays in view by itself.
 - `mainMenu(ctx)`, from the SDK, gives the menu the owner made, with its dropdowns, or the site's pages when there's none.
-- `ctx.author(doc.id)` gives `{ name }`, who the page is by as they want to be shown, or `null`. Don't show anything in its place.
+- `ctx.author(doc.id)` gives `{ name }`: the public name of whoever made the page, or their role. It's `null` when nobody on the team did.
 - `ctx.site` holds site settings; `ctx.path` is the current address.
 
 `formatDate` follows the time zone and date style the owner chose, so use it instead of formatting dates yourself. If the owner puts a page first, your `home` layout draws the list of posts at `/blog` (or wherever posts live) instead of `/`.

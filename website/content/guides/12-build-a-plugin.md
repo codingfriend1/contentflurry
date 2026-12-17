@@ -255,7 +255,7 @@ The owner reads each one in ContentFlurry's words, changes it if they like, and 
 | `atLeast`, `atMost` | How many are chosen, in a field that takes several |
 
 - **Another field:** give `than: "startDate"` in place of `value`, to compare two dates or numbers of the same item.
-- **A related item:** `field: "author.bio"` looks at the author the item points to. It goes one step, and only through a field that takes one item.
+- **A related item:** `field: "parent.excerpt"` looks at the parent page the item points to. It goes one step, and only through a field that takes one item.
 - **Either:** add `any: true` when one of `must` is enough.
 
 ## React to what happens

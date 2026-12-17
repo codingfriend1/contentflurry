@@ -384,7 +384,6 @@ describe("saving without changes", () => {
     const filled = {
       title: "Imported",
       slug: "imported",
-      author: null,
       cover: null,
       featured: false,
       categories: [],

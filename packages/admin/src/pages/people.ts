@@ -510,7 +510,7 @@ ${accessPreview("What they'll be able to do", start)}
                 : html`<p class="muted">They haven't written anything here.</p>`
             }
             ${work.images ? html`<p class="muted">They uploaded ${work.images} image${work.images === 1 ? "" : "s"}. With the first choice, the ones nothing else uses are deleted too.</p>` : ""}
-            <p class="muted"><strong>Not covered:</strong> their name where someone typed it into a page, such as a byline or an author's page under Content, and backups made before today. Edit those pages yourself. Old automatic backups are removed over about five weeks; delete ones you made by hand. Restoring an older backup erases them again.</p>
+            <p class="muted"><strong>Not covered:</strong> their name where someone typed it into a page, such as a byline, and backups made before today. Edit those pages yourself. Old automatic backups are removed over about five weeks; delete ones you made by hand. Restoring an older backup erases them again.</p>
             <label class="check"><input type="checkbox" name="confirm" value="yes" required /> I understand this can't be undone</label>
             <p><button class="danger">Erase for good</button></p>
           </form>`,

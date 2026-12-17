@@ -287,23 +287,21 @@ describe("looking after comments", () => {
     expect(() => broker.setPublicName(editor, "x".repeat(61))).toThrow("too long");
   });
 
-  it("names a page after its chosen author, then whoever made it, but not whoever imported it", () => {
-    const theirs = page(author, "By Al");
-    expect(broker.byline(owner, theirs)).toBeNull();
+  it("names a page after whoever made it: their public name, or else their role", () => {
+    const name = () => broker.byline(author.id);
+    expect(broker.byline(owner.id)).toBe("Owner");
+    tags = [];
+    broker.setAccess(owner, author.id, { roles: ["editor"] });
+    expect(name()).toBe("Editor");
+    expect(tags).toContain("names");
     broker.setPublicName(author, "Al");
-    expect(broker.byline(owner, theirs)).toBe("Al");
-    const guest = broker.createDraft(owner, "person", { name: "Gia Guest" });
-    const { versionId } = broker.get(author, theirs);
-    broker.updateDraft(author, theirs, { author: guest.id }, { baseVersionId: versionId });
-    broker.publish(author, theirs);
-    // Not before the author's own page is live, and then Al isn't the author any more.
-    expect(broker.byline(owner, theirs)).toBeNull();
-    broker.publish(owner, guest.id);
-    expect(broker.byline(owner, theirs)).toBe("Gia Guest");
-    broker.setPublicName(owner, "Olive");
-    expect(broker.byline(owner, post)).toBe("Olive");
-    broker.recordImport(owner, "wordpress:old.example", "post:1", post);
-    expect(broker.byline(owner, post)).toBeNull();
+    expect(name()).toBe("Al");
+    // Their work stays theirs after they leave, until they're erased.
+    broker.removePerson(owner, author.id);
+    expect(name()).toBe("Al");
+    broker.erasePerson(owner, author.id, { choice: "agreed" });
+    expect(name()).toBe("");
+    expect(broker.byline("plugin:feeds")).toBe("");
   });
 
   it("keeps a place for a removed comment that was answered, and puts it back", () => {

@@ -56,7 +56,6 @@ export interface WpItem {
 export interface WpUser {
   id: number;
   name?: string;
-  description?: string;
 }
 
 /** WordPress also gives away a website and profile pictures made from email addresses. Those stay there. */
