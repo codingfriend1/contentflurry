@@ -224,11 +224,12 @@ export function compileTheme(
     else modules[`theme:${rel}`] = compileModule(text, rel);
   }
   if (!modules["theme:index.tsx"]) throw new Error("The theme has no index.tsx");
-  const sdkFile = join(
-    dirname(require.resolve("@contentflurry/theme-sdk/package.json")),
-    "src/index.tsx",
-  );
-  modules["@contentflurry/theme-sdk"] = compileModule(readFileSync(sdkFile, "utf8"), "index.tsx");
+  const shared = (name: string, file: string) => {
+    const from = join(dirname(require.resolve(`${name}/package.json`)), "src", file);
+    return compileModule(readFileSync(from, "utf8"), file);
+  };
+  modules["@contentflurry/theme-sdk"] = shared("@contentflurry/theme-sdk", "index.tsx");
+  modules["@contentflurry/schema/video"] = shared("@contentflurry/schema", "video.ts");
   return {
     modules,
     css: css + focusCss,

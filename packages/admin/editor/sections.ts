@@ -210,7 +210,7 @@ function leaveFeature(editor: Editor): boolean {
 type Json = { type: string; attrs?: Record<string, unknown>; content?: Json[]; text?: string };
 
 /** Put a block where the empty line with the cursor is, with the cursor in its first text. */
-function place(editor: Editor, block: Json): void {
+export function place(editor: Editor, block: Json): void {
   const { $from } = editor.state.selection;
   const [from, to] = [$from.before(), $from.after()];
   const last = $from.depth === 1 && to === editor.state.doc.content.size;
@@ -225,7 +225,7 @@ function place(editor: Editor, block: Json): void {
     .run();
 }
 
-const fits = (name: string) => (editor: Editor) => {
+export const fits = (name: string) => (editor: Editor) => {
   const { $from } = editor.state.selection;
   const type = editor.schema.nodes[name];
   return Boolean(

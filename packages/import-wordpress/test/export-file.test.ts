@@ -312,7 +312,16 @@ describe("text as it was typed", () => {
     expect(html("https://www.youtube.com/watch?v=abcdefghijk")).toContain(
       '<iframe src="https://www.youtube.com/watch?v=abcdefghijk">',
     );
-    expect(html("[embed]https://youtu.be/abcdefghijk[/embed]")).toContain("<iframe");
+    for (const video of [
+      "[embed]https://youtu.be/abcdefghijk[/embed]",
+      "[embedyt]https://www.youtube.com/watch?v=abcdefghijk[/embedyt]",
+      '<!-- wp:embed {} --><figure class="wp-block-embed"><div class="wp-block-embed__wrapper">https://youtu.be/abcdefghijk</div></figure><!-- /wp:embed -->',
+      "http://www.youtube.com/shorts/abcdefghijk",
+    ])
+      expect(html(video), video).toContain("<iframe");
+    expect(
+      html('<a href="https://youtu.be/abcdefghijk">https://youtu.be/abcdefghijk</a>'),
+    ).not.toContain("<iframe");
     expect(html('[gallery ids="1"]')).toContain('alt="A &quot;b&quot;"');
     expect(html("[gallery]")).toContain("a.png");
     expect(

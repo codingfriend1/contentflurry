@@ -97,6 +97,57 @@ describe("writing", () => {
       .toContain("Second frost");
   });
 
+  it("adds a video by its address, and plays it in place", async () => {
+    const page = await (await s.signedIn()).newPage();
+    const asked: string[] = [];
+    await page.route(/youtube/, (route) => {
+      asked.push(route.request().url());
+      return route.fulfill({ contentType: "text/html", body: "<title>Player</title>" });
+    });
+    const refused: string[] = [];
+    page.on("console", (m) => /Content Security/.test(m.text()) && refused.push(m.text()));
+    await page.goto("/admin/new/post");
+    await page.getByLabel("Title", { exact: true }).fill("Two films");
+    await page.getByRole("textbox", { name: "Body" }).click();
+    await page.keyboard.type("/video");
+    await page.keyboard.press("Enter");
+    const address = page.getByRole("textbox", { name: "YouTube or Vimeo address" });
+    await address.fill("https://www.youtube.com/@someone");
+    await address.press("Enter");
+    await page.getByText("That isn't the address of a YouTube or Vimeo video").waitFor();
+    await address.fill("https://www.youtube.com/shorts/abcdefghij1");
+    await address.press("Enter");
+    const players = page.locator(".rt-content iframe");
+    await players.first().waitFor();
+
+    // Pasted on an empty line, the address is the video.
+    await page.locator(".rt-content > p").last().click();
+    await page.evaluate(() => {
+      const clipboardData = new DataTransfer();
+      clipboardData.setData("text/plain", "https://youtu.be/abcdefghij2?t=1m5s");
+      const paste = new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true });
+      document.querySelector(".rt-content")?.dispatchEvent(paste);
+    });
+    await expect.poll(() => players.count()).toBe(2);
+    // One that's never filled in isn't saved.
+    await page.locator(".rt-content > p").last().click();
+    await page.keyboard.type("/video");
+    await page.keyboard.press("Enter");
+    await address.waitFor();
+    await shot(page, "video-block");
+    expect(refused).toEqual([]);
+
+    await section(page, "Publish");
+    await page.getByRole("button", { name: "Save and publish now" }).click();
+    await expect.poll(async () => (await visit("/blog/two-films")).status).toBe(200);
+    const { text } = await visit("/blog/two-films");
+    expect(text.match(/<iframe src="[^"]+"/g)).toEqual([
+      '<iframe src="https://www.youtube-nocookie.com/embed/abcdefghij1"',
+      '<iframe src="https://www.youtube-nocookie.com/embed/abcdefghij2?start=65"',
+    ]);
+    expect(asked.every((url) => url.startsWith("https://www.youtube-nocookie.com/"))).toBe(true);
+  });
+
   it("adds a callout, a row of features, and a banner with a button", async () => {
     const page = await (await s.signedIn()).newPage();
     const keys = page.keyboard;

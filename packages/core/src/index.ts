@@ -82,7 +82,6 @@ export {
   linkifyInline,
   markdownToDoc,
   normalizeInline,
-  videoEmbed,
 } from "./content/markdown.ts";
 export {
   inTheText,

@@ -1,6 +1,7 @@
+import { videoPlayer } from "@contentflurry/schema/video";
 import { type ComponentChildren, h, type VNode } from "preact";
 
-// Runs inside the theme sandbox: no Node APIs, no imports beyond preact.
+// Runs inside the theme sandbox: no Node APIs, and only imports the renderer puts there.
 
 export interface DocData {
   id: string;
@@ -181,21 +182,6 @@ function renderText(node: PMNode): ComponentChildren {
   return out;
 }
 
-/** Same rules as core's `videoEmbed`; duplicated because the sandbox can't import core. */
-function videoPlayer(url: unknown): string | null {
-  if (typeof url !== "string") return null;
-  const yt =
-    /^https:\/\/(?:www\.)?(?:youtube(?:-nocookie)?\.com\/(?:embed\/|watch\?v=)|youtu\.be\/)([\w-]{6,20})(?:[?&#][^\s]*)?$/.exec(
-      url,
-    );
-  // The no-cookie player sets no tracking cookies until the visitor presses play.
-  if (yt) return `https://www.youtube-nocookie.com/embed/${yt[1]}`;
-  const vimeo = /^https:\/\/(?:player\.)?vimeo\.com\/(?:video\/)?(\d{4,12})(?:[?#][^\s]*)?$/.exec(
-    url,
-  );
-  return vimeo ? `https://player.vimeo.com/video/${vimeo[1]}?dnt=1` : null;
-}
-
 /** A YouTube or Vimeo player for a video address; nothing for other addresses. */
 export function Video({ url, title }: { url: string; title?: string | undefined }): VNode | null {
   const player = videoPlayer(url);
@@ -358,7 +344,7 @@ function renderNode(node: PMNode, key: number, state: RenderState): ComponentChi
         </figure>
       );
     case "embed": {
-      const player = videoPlayer(a.url);
+      const player = videoPlayer(String(a.url ?? ""));
       if (player)
         return (
           <Video key={key} url={String(a.url)} title={a.title ? String(a.title) : undefined} />

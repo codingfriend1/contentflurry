@@ -6,6 +6,7 @@ import {
   PublishStopped,
   toProblem,
 } from "@contentflurry/core";
+import { videoPlayers } from "@contentflurry/schema/video";
 import type { Context } from "hono";
 import { getCookie } from "hono/cookie";
 import { html } from "hono/html";
@@ -115,7 +116,7 @@ export function adminFrame(admin: Session & Areas) {
 </html>`,
       (p.status ?? 200) as 200,
       {
-        "Content-Security-Policy": `default-src 'none'; style-src 'self'; img-src 'self' https: data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'${frames ? "; frame-src 'self' https:" : ""}${script || scripts ? "; script-src 'self'; connect-src 'self'" : ""}`,
+        "Content-Security-Policy": `default-src 'none'; style-src 'self'; img-src 'self' https: data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'${frames ? "; frame-src 'self' https:" : script === "editor" ? `; frame-src ${videoPlayers}` : ""}${script || scripts ? "; script-src 'self'; connect-src 'self'" : ""}`,
         "Cache-Control": "no-store",
         "Referrer-Policy": "same-origin",
         "X-Content-Type-Options": "nosniff",

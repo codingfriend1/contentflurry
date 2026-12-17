@@ -271,7 +271,13 @@ pre { overflow:auto; max-height:70vh; padding:.75rem; background:var(--line); bo
 .rt-content blockquote { border-left:3px solid var(--line); margin-left:0; padding-left:1rem; }
 .rt-content table { border-collapse:collapse; }
 .rt-content td, .rt-content th { border:1px solid var(--line); padding:.3rem .5rem; }
-.rt-content .cf-embed, .rt-content .cf-legacy { padding:.6rem; border:1px dashed var(--line); border-radius:6px; font-size:.9rem; }
+.rt-content .cf-embed { display:grid; gap:.5rem; margin:1.2rem 0; padding:.8rem; border:1px solid var(--line); border-radius:8px; background:var(--card); font-size:.9rem; }
+.rt-content .cf-embed iframe { display:block; width:100%; aspect-ratio:16/9; border:0; border-radius:6px; background:#000; }
+.rt-content .cf-embed p { margin:0; }
+.cf-embed-row { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; }
+.cf-embed-row input { flex:1 1 14rem; width:auto; min-width:0; }
+.cf-embed-address { flex:1 1 14rem; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--muted); }
+.rt-content .cf-legacy { padding:.6rem; border:1px dashed var(--line); border-radius:6px; font-size:.9rem; }
 .rt-content .cf-footnotes { border-top:1px solid var(--line); margin-top:1.5rem; font-size:.9rem; }
 .rt-content [data-cf-footnote-body]::before { content:"[" attr(data-label) "] "; font-weight:600; }
 .rt-content .cf-footnote-ref { color:var(--accent); }

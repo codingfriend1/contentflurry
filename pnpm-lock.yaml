@@ -512,6 +512,9 @@ importers:
 
   packages/theme-sdk:
     dependencies:
+      '@contentflurry/schema':
+        specifier: workspace:*
+        version: link:../schema
       preact:
         specifier: 11.3.0
         version: 11.3.0(preact-render-to-string@6.8.4)
