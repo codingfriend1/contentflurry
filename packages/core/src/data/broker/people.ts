@@ -134,7 +134,12 @@ export abstract class People extends EmailSignIn {
       new ContentFlurryError("CF-AUTH004", { name: name || "(unnamed)", reason });
     if (!name) throw stop("it needs a name");
     if (input.id && isFixed(input.id)) throw stop("this role always opens everything");
-    const world = { types: this.types, groups: this.db.groups.only("kind", "name").all() };
+    const before = this.roles(p).find((r) => r.id === input.id)?.permissions ?? [];
+    const world = {
+      types: this.types,
+      groups: this.db.groups.only("kind", "name").all(),
+      had: before.flatMap((s) => s.tables),
+    };
     const wrong = input.permissions.map((s) => problem(s, world)).find(Boolean);
     if (wrong) throw stop(wrong);
     if (input.permissions.length > 100) throw stop("it has more than 100 permissions");

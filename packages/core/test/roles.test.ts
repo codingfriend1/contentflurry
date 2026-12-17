@@ -1,6 +1,7 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { f, type } from "@contentflurry/schema";
 import { beforeEach, describe, expect, it } from "vitest";
 import { Broker, type Can, openDatabase, type Principal } from "../src/index.ts";
 
@@ -255,6 +256,19 @@ describe("custom roles", () => {
     broker.setAccess(owner, sam.id, { roles: ["writer"] });
     broker.deleteRole(owner, role);
     expect(broker.roles(owner).some((r) => r.id === role)).toBe(false);
+  });
+
+  it("can still be changed after content it's about is gone", () => {
+    const db = openDatabase(":memory:");
+    const recipe = type.collection({ title: "name", fields: { name: f.text() } });
+    const types = { ...broker.types, recipe };
+    const permission = { can: ["see"], tables: ["post", "recipe"], fields: ["all"] } as const;
+    const permissions = [{ ...permission, whose: "any", if: true } as const];
+    const id = new Broker({ db, types }).saveRole(owner, { name: "Cook", permissions });
+    const later = new Broker({ db });
+    later.saveRole(owner, { id, name: "Chef", permissions });
+    expect(later.roleLabel(id)).toBe("Chef");
+    expect(() => later.saveRole(owner, { name: "Other", permissions })).toThrow(/no table called/);
   });
 
   it("only the owner and managers change roles, and names can't copy a built-in role", () => {
