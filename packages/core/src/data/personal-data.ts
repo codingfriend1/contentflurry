@@ -75,7 +75,7 @@ export const personalData = {
   },
   members: {
     what: "Members: their email address, when they joined, and whether they're banned. Nothing else about them is asked for",
-    why: "To let them sign in to see what's only for members, and tell them when their account changes.",
+    why: "To let them sign in to see what's only for members, and tell them when their account changes or someone answers their comment, unless they turned that off.",
     kept: "Until they or you delete the account, and at most {unjoinedDays} days for someone you added who never signs in",
   },
   memberSignIns: {
@@ -114,9 +114,9 @@ export const personalData = {
     kept: "Until you delete it, and then up to 30 days in the trash. Earlier versions of a page are kept up to the site's limit",
   },
   comments: {
-    what: "Comments: what someone wrote, the name they typed if they did, when, and which member it was",
-    why: "To show them under the page, and to let people delete their own. Nobody but you and those who look after members can see whose account one is from.",
-    kept: "Until they delete it or their account, or the page is deleted for good. One you remove is kept {removedCommentDays} more days, in case it was a mistake",
+    what: "Comments: what someone wrote, the name they typed if they did, when, and which member it was. One from an old site can have the email address it came with instead",
+    why: "To show them under the page, and to let people change or delete their own. The address is how someone finds theirs from before. Nobody but you and those who look after members can see whose account one is from.",
+    kept: "An address until that person signs in with it, or you forget it. A comment until they delete it or their account, or the page is deleted for good. One you remove is kept {removedCommentDays} more days, in case it was a mistake",
   },
   votes: {
     what: "What visitors press, such as a heart: which page, which answer, and a scrambled number. Nothing says who it was, when, or that two came from the same person",

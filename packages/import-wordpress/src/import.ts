@@ -34,6 +34,8 @@ export interface ImportOptions {
   publish?: boolean;
   /** Bring the comments along: the name each person gave, what they wrote and when. Default true. */
   comments?: boolean;
+  /** Keep the email address each commenter gave, so they can make their comments theirs. Default true. */
+  addresses?: boolean;
   /** Copy the images, which the old site has to be online for. Default true. */
   images?: boolean;
   fetcher?: Fetcher;
@@ -715,6 +717,7 @@ export async function importWordPress(
         on,
         to: c.parent ? `comment:${c.parent}` : null,
         name: htmlToText(c.author_name ?? ""),
+        ...(options.addresses === false ? {} : { email: c.author_email ?? "" }),
         text: commentText(c.content?.rendered ?? ""),
         at,
         waiting: c.status === "hold",

@@ -33,7 +33,7 @@ What ContentFlurry does, and what comes next. The next release is **0.6.0**.
 - Passkeys, sign-in links, and signing in by email if you want it
 - Roles made of permissions, down to single fields, and for a team or region
 - Groups, sharing, access that ends, and an activity log
-- Members and comments
+- Members and comments, with email about answers
 
 **AI and other tools**
 - Claude in its desktop app, and other agents over the web, with drafts you approve

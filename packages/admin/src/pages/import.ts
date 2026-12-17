@@ -42,7 +42,7 @@ export function importRoutes(app: Hono, admin: Admin): void {
       ${welcome ? html`<input type="hidden" name="welcome" value="1" />` : ""}
       ${first}
       <label class="check"><input type="checkbox" name="publish" value="1" checked /> Publish what's published on the old site. Leave it out to check everything as drafts first</label>
-      <label class="check"><input type="checkbox" name="comments" value="1" checked /> Bring its comments: the name each person gave, what they wrote and when. No email addresses</label>
+      <label class="check"><input type="checkbox" name="comments" value="1" checked /> Bring its comments: the name each person gave, what they wrote and when</label>
       ${more}`;
 
   /** The two ways in. An address is the least work, and a file has what was never published. */
@@ -76,11 +76,12 @@ export function importRoutes(app: Hono, admin: Admin): void {
           c,
           html`<label for="files">Export file, ending in .xml</label>
           <input id="files" name="files" type="file" accept=".xml,text/xml,application/xml" multiple required />`,
-          html`<label class="check"><input type="checkbox" name="images" value="1" checked /> Copy its images. The file only says where they are, so your old site has to be online</label>`,
+          html`<label class="check"><input type="checkbox" name="images" value="1" checked /> Copy its images. The file only says where they are, so your old site has to be online</label>
+          <label class="check"><input type="checkbox" name="addresses" value="1" checked /> Keep the email addresses of people who commented. Nobody sees them. Someone who signs in here with the same address can edit and delete what they wrote, and hears when someone answers</label>`,
           welcome,
         )}
         <p>If your posts have custom fields, you choose where each goes before anything is copied.</p>
-        <p class="muted">The file also has people's email addresses, usernames and IP addresses. None of that is kept, and neither is the file.</p>
+        <p class="muted">The file also has usernames, IP addresses and the email addresses of people with an account there. None of that is kept, and neither is the file.</p>
         <button class="primary">Import the file</button>
       </form>
     </section>`;
@@ -140,7 +141,7 @@ export function importRoutes(app: Hono, admin: Admin): void {
   ) => {
     const answered = Object.entries(formData(c)).filter(
       ([name, value]) =>
-        (["publish", "comments"].includes(name) && value === "1") ||
+        (["publish", "comments", "addresses"].includes(name) && value === "1") ||
         name.startsWith("writer_") ||
         (keepTypes && (name === "types" || name.startsWith("kind"))),
     );
@@ -369,6 +370,7 @@ export function importRoutes(app: Hono, admin: Admin): void {
       report = await importWordPress(broker, me(), held.site, {
         publish: body.publish === "1",
         comments: body.comments === "1",
+        addresses: body.addresses === "1",
         images: held.images,
         authors: people,
         types,

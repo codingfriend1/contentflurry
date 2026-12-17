@@ -2,7 +2,7 @@
 
 The choices that shape ContentFlurry, and why. How the code works is in [the code docs](README.md).
 
-Add a decision to the subject it belongs to, with the next number: **D-168**. When one changes, rewrite it here under its number or remove it, so this page only says what's true today. The history is in git. Numbers aren't used twice, so some are missing.
+Add a decision to the subject it belongs to, with the next number: **D-169**. When one changes, rewrite it here under its number or remove it, so this page only says what's true today. The history is in git. Numbers aren't used twice, so some are missing.
 
 ## Foundations
 
@@ -150,12 +150,13 @@ Add a decision to the subject it belongs to, with the next number: **D-168**. Wh
 ## Members and comments
 
 - **D-137. Comments are in the core, off at first, and only from members.** Confirming an email address stops most spam without a captcha or another company. Comments are plain text, and agents can't read them, because anyone can write one.
+- **D-168. Whoever is answered gets an email, and can change what they wrote.** An edit waits where the same words would as a new comment, so approval can't be tricked. The email doesn't repeat the answer, and stops with one press.
 
 ## Moving in
 
 - **D-028. The address of a WordPress site is enough to import it**, without a plugin or a password. Only public addresses are fetched.
 - **D-159. A file from WordPress's own export works too**, and has what was never public. Both ways share everything after reading, and one can follow the other.
-- **D-139. Comments come along, without more about people than was shown.** Someone who can't be asked isn't copied further than needed.
+- **D-139. Comments come along, with the address each person gave if the owner wants.** It's the only way someone can prove an old comment is theirs. Nobody sees it, and nobody is emailed until they've signed in with it: WordPress never checked those addresses, so some belong to other people.
 
 ## Running a site
 

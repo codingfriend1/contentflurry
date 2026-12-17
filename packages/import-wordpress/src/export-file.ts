@@ -37,9 +37,8 @@ const groups = new Set([
   "wp:commentmeta",
 ]);
 /**
- * What's read. An export also has the email address and IP address of everyone who commented, and
- * the username and email address of everyone with an account. Those aren't here, so they never get
- * further than the file. `dc:creator` is a username, and only used to find who wrote what.
+ * What's read. An export also has the IP address of everyone who commented, and the username and
+ * email address of everyone with an account. Those aren't here, so they never get further than the file. `dc:creator` is a username, and only used to find who wrote what.
  */
 const taken = new Set([
   "title",
@@ -75,6 +74,7 @@ const taken = new Set([
   "wp:meta_value",
   "wp:comment_id",
   "wp:comment_author",
+  "wp:comment_author_email",
   "wp:comment_date",
   "wp:comment_date_gmt",
   "wp:comment_content",
@@ -380,6 +380,7 @@ function commentsOn(post: number, item: Group): WpComment[] {
       parent: Number(text["wp:comment_parent"]),
       author: Number(text["wp:comment_user_id"]),
       author_name: text["wp:comment_author"] ?? "",
+      author_email: text["wp:comment_author_email"] ?? "",
       ...dates(text["wp:comment_date"], text["wp:comment_date_gmt"]),
       content: {
         rendered: (text["wp:comment_content"] ?? "")

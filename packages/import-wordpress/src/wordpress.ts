@@ -99,6 +99,8 @@ export interface WpComment {
   parent?: number;
   author?: number;
   author_name?: string;
+  /** Only a file says it. */
+  author_email?: string;
   date?: string;
   date_gmt?: string;
   content?: { rendered: string };

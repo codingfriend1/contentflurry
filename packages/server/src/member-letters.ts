@@ -11,6 +11,8 @@ interface LetterSite {
   waitDays: number;
   /** The address that asks for help with a lost passkey. */
   helpUrl(memberId: string): string;
+  /** The address that stops emails about answers. */
+  stopUrl(memberId: string): string;
 }
 
 const when = (iso: string) =>
@@ -28,7 +30,7 @@ export function memberLetter(mail: MemberMail, site: LetterSite): Letter {
   const wasYou = "If this was you, there's nothing to do.";
   const reply = "reply to this email right away";
 
-  const parts = (): Pick<Letter, "subject" | "paragraphs" | "link"> => {
+  const parts = (): Pick<Letter, "subject" | "paragraphs" | "link" | "stop"> => {
     switch (mail.kind) {
       case "code":
         return {
@@ -230,6 +232,15 @@ export function memberLetter(mail: MemberMail, site: LetterSite): Letter {
             `Your ${name} account is gone, along with your passkeys and sign-ins. This is the last email you'll get about it.`,
             `If you didn't do this, ${reply}.`,
           ],
+        };
+      case "answered":
+        return {
+          subject: `${data.name || "Someone"} answered your comment on “${data.title}”`,
+          paragraphs: [
+            `${data.name || "Someone"} answered the comment you wrote on “${data.title}” on ${name}.`,
+          ],
+          link: { label: "Read the answer", url: `${site.url}${data.path}` },
+          stop: { label: "Stop emails about answers", url: site.stopUrl(data.memberId ?? "") },
         };
       case "deletedByStaff":
         return {

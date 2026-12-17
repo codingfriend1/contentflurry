@@ -25,6 +25,8 @@ export interface Letter {
   paragraphs: string[];
   /** A button, with its address also written out for mail apps that show plain text. */
   link?: { label: string; url: string };
+  /** Where they stop emails like this one, without signing in. Mail apps show a button for it too. */
+  stop?: { label: string; url: string };
 }
 
 /** Sends one message. Returns why it didn't work, or null when the server accepted it. */
@@ -38,15 +40,16 @@ const escapeHtml = (text: string) =>
 
 /** Both versions of a message. No images, tracking or outside styles: opening it tells nobody. */
 export function letterBody(letter: Letter): { text: string; html: string } {
-  const { paragraphs, link } = letter;
-  const text = [...paragraphs, ...(link ? [`${link.label}: ${link.url}`] : [])].join("\n\n");
+  const { paragraphs, link, stop } = letter;
+  const links = [link, stop].flatMap((x) => (x ? [`${x.label}: ${x.url}`] : []));
+  const text = [...paragraphs, ...links].join("\n\n");
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="color-scheme" content="light dark"><title>${escapeHtml(letter.subject)}</title></head><body style="font:16px/1.5 system-ui,-apple-system,'Segoe UI',sans-serif;max-width:34rem;margin:0 auto;padding:24px">${paragraphs
     .map((p) => `<p>${escapeHtml(p).replaceAll("\n", "<br>")}</p>`)
     .join("")}${
     link
       ? `<p><a href="${escapeHtml(link.url)}" style="display:inline-block;padding:10px 18px;border-radius:6px;background:#2f6f5e;color:#ffffff;text-decoration:none">${escapeHtml(link.label)}</a></p><p style="font-size:14px">Or copy this address: ${escapeHtml(link.url)}</p>`
       : ""
-  }</body></html>`;
+  }${stop ? `<p style="font-size:14px"><a href="${escapeHtml(stop.url)}">${escapeHtml(stop.label)}</a></p>` : ""}</body></html>`;
   return { text, html };
 }
 
@@ -105,7 +108,16 @@ export function smtpSender(
         ...letterBody(letter),
         xMailer: false,
         // Tells holiday replies and mailing lists not to answer (RFC 3834).
-        headers: { "Auto-Submitted": "auto-generated" },
+        headers: {
+          "Auto-Submitted": "auto-generated",
+          // One press in the mail app stops them (RFC 8058).
+          ...(letter.stop?.url.startsWith("https:")
+            ? {
+                "List-Unsubscribe": `<${letter.stop.url}>`,
+                "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+              }
+            : {}),
+        },
       });
       return null;
     } catch (err) {

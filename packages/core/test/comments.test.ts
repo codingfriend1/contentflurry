@@ -174,6 +174,7 @@ describe("writing a comment", () => {
     expect(seen).not.toContain("example.com");
     expect(Object.keys(broker.comments.forPage(post)?.threads[0] ?? {}).sort()).toEqual([
       "at",
+      "edited",
       "id",
       "name",
       "removed",
@@ -381,5 +382,157 @@ describe("a member's own comments", () => {
     broker.pruneTrash();
     const a = join_("a@example.com");
     expect(broker.comments.own(broker.members.session(a)?.member ?? { id: "" })).toEqual([]);
+  });
+});
+
+describe("hearing about answers", () => {
+  /** Who was emailed about an answer, and forget it. */
+  const told = () => {
+    const found: { to: string; data: Record<string, unknown> }[] = [];
+    for (let mail = broker.members.takeMail(); mail; mail = broker.members.takeMail()) {
+      if (mail.kind === "answered") found.push({ to: mail.to, data: mail.data });
+      broker.members.recordMail(mail.id, null);
+    }
+    return found;
+  };
+  const approved = (session: string, text: string, more = {}) => {
+    const { id } = say(session, text, more);
+    broker.comments.approve(owner, id);
+    return id;
+  };
+
+  it("emails whoever wrote what was answered, once the answer shows", () => {
+    const ann = join_("ann@example.com");
+    const sam = join_("sam@example.com");
+    const first = approved(ann, "A question");
+    const answer = say(sam, "An answer", { to: first, name: "Sam" }).id;
+    expect(told()).toEqual([]);
+    broker.comments.approve(owner, answer);
+    expect(told()).toEqual([
+      {
+        to: "ann@example.com",
+        data: {
+          name: "Sam",
+          title: "Hello",
+          path: `/blog/hello#comment-${answer}`,
+          memberId: expect.any(String),
+        },
+      },
+    ]);
+    // Taken off and put back is no news. Neither is answering yourself.
+    broker.comments.remove(owner, answer);
+    broker.comments.restore(owner, answer);
+    say(ann, "One more thing", { to: first });
+    expect(told()).toEqual([]);
+    // An answer to an answer is for whoever wrote that one, though both show under the first.
+    say(ann, "Thanks", { to: answer });
+    broker.comments.reply(owner, first, { text: "Well asked" });
+    expect(told().map((m) => m.to)).toEqual(["sam@example.com", "ann@example.com"]);
+  });
+
+  it("stops when they don't want it, or are banned", () => {
+    const ann = join_("ann@example.com");
+    const first = approved(ann, "A question");
+    const id = broker.members.session(ann)?.member.id ?? "";
+    broker.members.hearAnswers(id, false);
+    broker.comments.reply(owner, first, { text: "One" });
+    expect(told()).toEqual([]);
+    broker.members.hearAnswers(id, true);
+    broker.comments.reply(owner, first, { text: "Two" });
+    expect(told()).toHaveLength(1);
+  });
+});
+
+describe("changing your own", () => {
+  it("says that it was edited, and waits where a new one would", () => {
+    const ann = join_("ann@example.com");
+    const { id } = say(ann, "Frist");
+    expect(broker.comments.editOwn(ann, id, { name: "", text: "First" }).status).toBe("waiting");
+    broker.comments.approve(owner, id);
+    expect(broker.comments.forPage(post)?.threads[0]).toMatchObject({
+      text: "First",
+      edited: false,
+    });
+    expect(broker.comments.editOwn(ann, id, { name: "Ann", text: "First!" }).status).toBe("shown");
+    expect(broker.comments.forPage(post)?.threads[0]).toMatchObject({
+      name: "Ann",
+      text: "First!",
+      edited: true,
+    });
+    const sold = { name: "Ann", text: "Buy at shop.example.com" };
+    expect(broker.comments.editOwn(ann, id, sold).status).toBe("waiting");
+    expect(broker.comments.forPage(post)?.threads).toEqual([]);
+    broker.comments.approve(owner, id);
+    broker.comments.saveSettings(owner, { types: ["post"], approve: "every" });
+    expect(broker.comments.editOwn(ann, id, { name: "", text: "Hi" }).status).toBe("waiting");
+  });
+
+  it("is for whoever wrote it, and not for what was removed", () => {
+    const ann = join_("ann@example.com");
+    const { id } = say(ann, "Mine");
+    const change = (who: string) => broker.comments.editOwn(who, id, { name: "", text: "Changed" });
+    expect(() => change(join_("sam@example.com"))).toThrow(code("CF-DOC001"));
+    expect(() => change("nobody")).toThrow(code("CF-MEM007"));
+    broker.comments.remove(owner, id);
+    expect(() => change(ann)).toThrow(code("CF-DOC001"));
+  });
+});
+
+describe("comments from an old site", () => {
+  const bring = (key: string, email: string, more = {}) =>
+    broker.comments.bringIn(owner, "old.example", [
+      {
+        key,
+        on: post,
+        to: null,
+        name: "",
+        email,
+        text: key,
+        at: clock.toISOString(),
+        role: null,
+        ...more,
+      },
+    ]);
+  const own = (session: string) =>
+    broker.comments
+      .own({ id: broker.members.session(session)?.member.id ?? "" })
+      .map((c) => c.text);
+
+  it("belong to whoever signs in with the address they came with, and no one is emailed before", () => {
+    bring("a", " Ann@Example.com ");
+    bring("b", "not an address");
+    bring("c", "owner@example.com", { role: "author" });
+    expect(broker.comments.withAddress(owner)).toBe(1);
+    const [a] = broker.comments.forPage(post)?.threads ?? [];
+    expect(JSON.stringify(broker.comments.forPage(post))).not.toContain("xample.com");
+    broker.comments.reply(owner, a?.id ?? "", { text: "Hello" });
+    expect(broker.members.takeMail()).toBeNull();
+    const ann = join_("ann@example.com");
+    expect(own(ann)).toEqual(["a"]);
+    expect(broker.comments.withAddress(owner)).toBe(0);
+    // Once someone is a member, theirs are theirs at once.
+    bring("d", "ann@example.com");
+    expect(own(ann).sort()).toEqual(["a", "d"]);
+    expect(broker.comments.withAddress(owner)).toBe(0);
+  });
+
+  it("aren't given to an address someone only added", () => {
+    broker.members.add(owner, "ann@example.com");
+    bring("a", "ann@example.com");
+    expect(broker.comments.withAddress(owner)).toBe(1);
+  });
+
+  it("can be forgotten: one person with what they wrote, or every address", () => {
+    for (const [key, email] of [
+      ["a", "ann@example.com"],
+      ["b", "sam@example.com"],
+    ] as const)
+      bring(key, email);
+    expect(broker.comments.forgetAddresses(owner, "ANN@example.com")).toBe(1);
+    expect(texts()).toEqual([["b"]]);
+    expect(broker.comments.forgetAddresses(owner)).toBe(1);
+    expect(texts()).toEqual([["b"]]);
+    expect(broker.comments.withAddress(owner)).toBe(0);
+    expect(() => broker.comments.forgetAddresses(editor)).toThrow(code("CF-AUTH001"));
   });
 });

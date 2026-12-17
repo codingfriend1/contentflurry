@@ -428,6 +428,7 @@ article > :is(.cf-newsletter, .cf-contact) > div {
 }
 .comments-count,
 .comment-date,
+.comment-edited,
 .comment-optional,
 .comment-hint,
 .comment-gone,
@@ -478,8 +479,11 @@ article > :is(.cf-newsletter, .cf-contact) > div {
   font-size: 0.85rem;
   line-height: 1.5;
 }
-.comment-date {
+.comment-date,
+.comment-edited {
   font-size: 0.9rem;
+}
+.comment-date {
   text-decoration: none;
 }
 .comment-date:hover {

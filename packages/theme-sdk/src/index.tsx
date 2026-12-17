@@ -33,6 +33,8 @@ export interface CommentData {
   staff: boolean;
   /** What they are to this page: its author, an editor, or someone else on the team. Null for readers. */
   role: "author" | "editor" | "team" | null;
+  /** Its writer changed it after others could read it. */
+  edited: boolean;
   /** Gone, and only here because others answered it. */
   removed: boolean;
 }
@@ -575,6 +577,7 @@ export function Comments({
               <a class="comment-date" href={`#comment-${c.id}`}>
                 <time datetime={c.at}>{formatDate(c.at)}</time>
               </a>
+              {c.edited ? <span class="comment-edited">Edited</span> : null}
             </p>
             <div class="comment-text">
               {c.text.split("\n\n").map((p, i) => (
