@@ -901,7 +901,12 @@ export async function createSite(
     }
     const failed = failure(c, result);
     if (failed) return failed;
-    if (result.location) return c.redirect(result.location, result.status as 301);
+    if (result.location) {
+      // Search engines still take a 301 as moved for good, but a browser asks again within the hour,
+      // since the owner can change addresses again, and without this it would keep it forever.
+      c.header("Cache-Control", "public, max-age=3600");
+      return c.redirect(result.location, result.status as 301);
+    }
     // At an address without a page, someone who works here may find one for the team.
     const kept =
       forMember || result.status === 404
