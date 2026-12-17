@@ -10,7 +10,7 @@ You'll need a free GitHub account. Only the people who maintain ContentFlurry ca
 
 ## What happens then
 
-1. We aim to answer within 7 days, and tell you whether we can see it happen too.
+1. We aim to answer within 14 days, and tell you whether we can see it happen too.
 2. We fix it in a new version, and keep you posted in the report. Most serious problems come first.
 3. Once the new version is out, we publish what was wrong, who it affects and how to update. We name you, unless you'd rather not.
 
