@@ -371,6 +371,8 @@ const media = table({
     caption: text().default("").about("writing"),
     /** A folder is only a name, so an empty one is gone (D-132). */
     folder: text().default("").about("writing"),
+    /** Only names too, and as many as you like (D-172). */
+    tags: json<string[]>().default([]).about("writing"),
     /** The part that stays in view where a design crops it, in percent (D-131). */
     focusX: number().default(50),
     focusY: number().default(50),

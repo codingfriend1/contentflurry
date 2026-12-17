@@ -15,7 +15,7 @@ The [desktop extension](../desktop/README.md) and a site's own `/mcp` address of
 | The site | `site_info`, `open_admin` |
 | Content | `content_list`, `content_search`, `content_get`, `content_create_draft`, `content_update_draft`, `content_history`, `content_restore_version` |
 | Going live | `preview_link`, `content_publish`, `content_schedule` |
-| Images | `media_search`, `media_view`, `media_describe`, `media_move`, `media_add` |
+| Images | `media_search`, `media_view`, `media_describe`, `media_move`, `media_tag`, `media_add` |
 | Themes and plugins | `theme_files`, `theme_propose`, `plugin_files`, `plugin_propose` |
 | Publishing rules | `rule_suggest` |
 

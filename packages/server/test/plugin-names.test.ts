@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { ownerPrincipal } from "@contentflurry/admin";
 import { createLogger, readEnv } from "@contentflurry/core";
 import { expect, it } from "vitest";
-import { createSite, type PluginChange, type SiteOptions } from "../src/index.ts";
+import { createSite, type FolderChange, type SiteOptions } from "../src/index.ts";
 
 const source = (name: string, says: string) =>
   `import { definePlugin } from "@contentflurry/plugin-sdk";
@@ -84,8 +84,8 @@ it("still uses a new version of a folder's own plugin", async () => {
 
 it("doesn't let a folder take another's name while its author works on it", async () => {
   const { open, write } = siteWith({ a: source("shop", "Shop"), b: source("stock", "Stock") });
-  const changes: PluginChange[] = [];
-  const s = await open({ onPluginChange: (change) => void changes.push(change) });
+  const changes: FolderChange[] = [];
+  const s = await open({ onFolderChange: (change) => void changes.push(change) });
   write("b", source("shop", "Taking over"));
   await expect
     .poll(() => changes.at(-1), { timeout: 5000 })

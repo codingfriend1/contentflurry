@@ -37,6 +37,10 @@ Two threads are kept ready. A run that waits for another service keeps its threa
 
 A theme's `ctx.query(…)` is one of those `host` calls. It goes to the [broker](../core/src/data/README.md) as a principal that can only read what's live, with no visitor in it. A shared page can't contain what one person may see, because the theme is never told who is looking, only whether it's a member.
 
+## A theme made of two
+
+With `"extends": "starter"` in its `theme.json`, a site's theme folder only has what differs from Starter. [`extendTheme`](src/extend-theme.ts) joins the two into one whole theme, which is all the rest of the code ever sees.
+
 ## The cache
 
 Pages are kept in memory until something they read changes.

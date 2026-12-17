@@ -27,6 +27,12 @@ const visit = async (path: string) => {
   return { status: res.status, text: await res.text() };
 };
 
+/**
+ * Playwright counts as a visitor's press wherever it looks, and a press may open another page. So an
+ * interactive part gets time to try everything before anyone looks inside.
+ */
+const leftAlone = (page: Page) => page.waitForTimeout(1500);
+
 /** A screenshot to look at, when asked for with CF_SHOTS=<folder>. */
 const shot = async (page: Page, name: string) => {
   if (process.env.CF_SHOTS) await page.screenshot({ path: `${process.env.CF_SHOTS}/${name}.png` });
@@ -405,11 +411,26 @@ describe("pictures", () => {
       await other.getByRole("checkbox", { name: `Choose ${name}` }).check();
     await other.getByText("2 images chosen").waitFor();
     await shot(other, "library-picked");
-    await other.getByPlaceholder("Folder, such as Food").fill("Landscapes");
+    await other.getByPlaceholder("Folder or tag, such as Food").fill("Landscapes");
     await other.keyboard.press("Enter");
     await other.getByRole("link", { name: "Landscapes 2" }).click();
     await other.getByText("Rename this folder").waitFor();
     await shot(other, "library-folder");
+    // A tag from the details beside the pictures, then one for several.
+    await other.getByRole("link", { name: /autumn-valley/ }).click();
+    await other.getByLabel("Tags").fill("Autumn, Hills");
+    await other.getByRole("button", { name: "Save", exact: true }).click();
+    await other.getByRole("navigation", { name: "Tags" }).getByText("Hills").waitFor();
+    await shot(other, "library-tags");
+    await other.getByRole("checkbox", { name: "Choose rainy-forest.webp" }).check();
+    await other.getByPlaceholder("Folder or tag, such as Food").fill("Wet");
+    await other.getByRole("button", { name: "Add tag" }).click();
+    await other.getByText("Tag added").waitFor();
+    await other.getByRole("link", { name: "Wet" }).click();
+    await other.getByText("1 image", { exact: true }).waitFor();
+    await shot(other, "library-tag-chosen");
+    await other.getByRole("link", { name: "Wet" }).click();
+    await other.getByText("2 images", { exact: true }).waitFor();
     for (const box of await other.getByRole("checkbox", { name: /^Choose / }).all())
       await box.check();
     await other.getByRole("button", { name: "Delete" }).click();
@@ -869,6 +890,28 @@ describe("looking after the site", () => {
   });
 });
 
+describe("quick edit", () => {
+  it("changes a post's title and categories in the list, with the keyboard", async () => {
+    await fill(s);
+    const page = await (await s.signedIn()).newPage();
+    await page.goto("/admin/content/post");
+    const row = page.getByRole("row").filter({ hasText: "Loop" });
+    await row.getByRole("link", { name: /Quick edit/ }).focus();
+    await page.keyboard.press("Enter");
+    const title = page.getByRole("textbox", { name: "Title" });
+    await title.waitFor();
+    expect(await title.evaluate((e) => e === document.activeElement)).toBe(true);
+    await shot(page, "quick-edit");
+    await page.setViewportSize({ width: 390, height: 800 });
+    await shot(page, "quick-edit-phone");
+    await title.fill("Loop again");
+    await page.keyboard.press("Enter");
+    await page.getByRole("link", { name: "Loop again", exact: true }).waitFor();
+    expect((await visit("/blog/loop")).text).toContain("Loop again");
+    await shot(page, "quick-edit-done");
+  });
+});
+
 describe("saved views", () => {
   it("keeps the filter that's open, and opens it again", async () => {
     await fill(s);
@@ -1279,6 +1322,9 @@ export default function Ask({ question }) {
       broker.publish(b.owner, broker.createDraft(b.owner, "post", data).id);
       const page = await (await b.visitor()).newPage();
       await page.goto("/blog/cups");
+      await leftAlone(page);
+      expect([...reached]).toEqual([]);
+      expect(page.url()).toContain("/blog/cups");
       const part = page.frameLocator("iframe.cf-interactive");
       await part.getByText('Is "tea" <hot>?').waitFor();
       await part.getByText("Reached: nothing").waitFor();

@@ -22,8 +22,21 @@ export function Meta({ post, by }: { post: DocData; by?: string | undefined }) {
   );
 }
 
+/** One level under the heading above the cards, so people who move by headings miss nothing. */
+type CardTitle = "h2" | "h3";
+
 /** One post in a list. Without a picture it leads with bigger words, so no space is left empty. */
-export function Card({ ctx, post, counts }: { ctx: RenderContext; post: DocData; counts: Counts }) {
+export function Card({
+  ctx,
+  post,
+  counts,
+  title: Title = "h3",
+}: {
+  ctx: RenderContext;
+  post: DocData;
+  counts: Counts;
+  title?: CardTitle;
+}) {
   const picture = pictureOf(ctx, post);
   const category = mainCategory(ctx, post, counts);
   const excerpt = post.data.excerpt
@@ -43,9 +56,9 @@ export function Card({ ctx, post, counts }: { ctx: RenderContext; post: DocData;
         </div>
       ) : null}
       {category ? <p class="eyebrow">{String(category.data.name)}</p> : null}
-      <h3 class="card-title">
+      <Title class="card-title">
         <a href={post.url ?? "#"}>{String(post.data.title ?? post.data.name)}</a>
-      </h3>
+      </Title>
       {excerpt ? <p class="card-excerpt">{excerpt}</p> : null}
       <Meta post={post} />
     </article>
@@ -61,24 +74,26 @@ export function CardGrid({
   posts,
   counts,
   step = posts.length,
+  title = "h3",
 }: {
   ctx: RenderContext;
   posts: DocData[];
   counts: Counts;
   step?: number;
+  title?: CardTitle;
 }) {
   const rest = posts.slice(step);
   return (
     <>
       <div class="card-grid">
         {posts.slice(0, step).map((p) => (
-          <Card key={p.id} ctx={ctx} post={p} counts={counts} />
+          <Card key={p.id} ctx={ctx} post={p} counts={counts} title={title} />
         ))}
       </div>
       {rest.length ? (
         <details class="more">
           <summary class="button">Show more</summary>
-          <CardGrid ctx={ctx} posts={rest} counts={counts} step={step} />
+          <CardGrid ctx={ctx} posts={rest} counts={counts} step={step} title={title} />
         </details>
       ) : null}
     </>

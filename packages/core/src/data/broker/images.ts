@@ -8,6 +8,16 @@ import type { Media, Origin } from "./types.ts";
 
 const anyId = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/g;
 
+/** Enough to find an image by, and few enough to read. */
+const mostTags = 30;
+
+/** A name tidied, and written like the one that's there already, so "food" and "Food" are one. */
+const likeThere = (name: string, there: readonly string[], except?: string): string => {
+  const tidy = name.replace(/\s+/g, " ").trim().slice(0, 60).trim();
+  const same = (n: string) => n !== except && n.toLocaleLowerCase() === tidy.toLocaleLowerCase();
+  return there.find(same) ?? tidy;
+};
+
 /** Looking at images: the library, where each one is used, and who may open it. */
 export abstract class Images extends People {
   media(p: Principal, id: string): Media {
@@ -19,9 +29,9 @@ export abstract class Images extends People {
     return this.mediaFor(p, m);
   }
 
-  /** A folder's name can say what's being prepared, so it's only for who sees the whole library. */
+  /** A folder or tag can say what's being prepared, so it's only for who sees the whole library. */
   private mediaFor(p: Principal, m: Media): Media {
-    return this.seesLiveImagesOnly(p) ? { ...m, folder: "" } : m;
+    return this.seesLiveImagesOnly(p) ? { ...m, folder: "", tags: [] } : m;
   }
 
   /** Like other content, what live pages show is there for anyone, and the rest needs a role. */
@@ -30,7 +40,7 @@ export abstract class Images extends People {
   }
 
   /**
-   * Images, newest first: by file name, alt text or caption, or only those missing alt text. `after`
+   * Images, newest first: by file name, alt text, caption or tag, or only those missing alt text. `after`
    * is the id of the last one seen; `total` counts them all.
    */
   listMedia(
@@ -40,6 +50,8 @@ export abstract class Images extends People {
       missingAlt?: boolean;
       /** Only ones in this folder, or with "" the ones in none. */
       folder?: string;
+      /** Only ones with this tag. */
+      tag?: string;
       /** Only ones that no page, live or draft, shows. */
       unused?: boolean;
       limit?: number;
@@ -52,15 +64,24 @@ export abstract class Images extends People {
     const search = options.search?.trim();
     if (search) {
       const like = `%${search.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;
-      where.push(
-        "(filename LIKE ? ESCAPE '\\' OR alt LIKE ? ESCAPE '\\' OR caption LIKE ? ESCAPE '\\')",
-      );
-      args.push(like, like, like);
+      const found = [
+        "filename LIKE ? ESCAPE '\\'",
+        "alt LIKE ? ESCAPE '\\'",
+        "caption LIKE ? ESCAPE '\\'",
+      ];
+      if (!this.seesLiveImagesOnly(p))
+        found.push("EXISTS (SELECT 1 FROM json_each(media.tags) WHERE value LIKE ? ESCAPE '\\')");
+      where.push(`(${found.join(" OR ")})`);
+      args.push(...found.map(() => like));
     }
     if (options.missingAlt) where.push("trim(alt) = ''");
     if (options.folder !== undefined && !this.seesLiveImagesOnly(p)) {
       where.push("folder = ?");
       args.push(options.folder);
+    }
+    if (options.tag !== undefined && !this.seesLiveImagesOnly(p)) {
+      where.push("EXISTS (SELECT 1 FROM json_each(media.tags) WHERE value = ?)");
+      args.push(options.tag);
     }
     if (options.unused) {
       where.push("id NOT IN (SELECT value FROM json_each(?))");
@@ -135,15 +156,79 @@ export abstract class Images extends People {
     return folder;
   }
 
-  /** Tidied, and written like the folder that's there already, so "food" and "Food" are one. */
   private folderName(name: string, except?: string): string {
-    const tidy = name.replace(/\s+/g, " ").trim().slice(0, 60).trim();
-    const same = this.db
-      .ask<{ folder: string }>("SELECT DISTINCT folder FROM media")
-      .find(
-        (r) => r.folder !== except && r.folder.toLocaleLowerCase() === tidy.toLocaleLowerCase(),
+    const there = this.db.ask<{ folder: string }>("SELECT DISTINCT folder FROM media");
+    return likeThere(
+      name,
+      there.map((r) => r.folder),
+      except,
+    );
+  }
+
+  /** The tags images have, by name, with how many have each. */
+  mediaTags(p: Principal): { name: string; count: number }[] {
+    this.allow(p, { can: "see", table: "images", to: "see images" });
+    if (this.seesLiveImagesOnly(p)) return [];
+    const rows = this.db.ask<{ name: string; count: number }>(
+      "SELECT value AS name, count(*) AS count FROM media, json_each(media.tags) WHERE deleted_at IS NULL GROUP BY value",
+    );
+    return rows.sort((a, b) =>
+      a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }),
+    );
+  }
+
+  /** Add tags to images, and take others off. A tag is made by using it, and gone when nothing has it. */
+  tagMedia(
+    p: Principal,
+    ids: readonly string[],
+    { add = [], remove = [] }: { add?: readonly string[]; remove?: readonly string[] },
+  ): void {
+    this.allow(p, { can: "write", table: "images", to: "tag images" });
+    const images = ids.map((id) => this.media(p, id)).filter((m) => !m.deletedAt);
+    const added: string[] = [];
+    for (const name of add) {
+      const tag = likeThere(this.tagName(name), added);
+      if (tag) added.push(tag);
+    }
+    this.change(() => {
+      const changed = images.filter((m) => {
+        const tags = [...new Set([...m.tags.filter((t) => !remove.includes(t)), ...added])];
+        if (tags.length > mostTags) throw new ContentFlurryError("CF-MED011", { most: mostTags });
+        if (tags.length === m.tags.length && tags.every((t) => m.tags.includes(t))) return false;
+        this.db.media.find({ id: m.id }).set({ tags });
+        return true;
+      });
+      const what = changed.length === 1 ? changed[0]?.filename : `${changed.length} images`;
+      if (changed.length)
+        this.audit(p, "media.tag", changed[0]?.id ?? "", `Changed the tags of ${what}`);
+    });
+  }
+
+  /** Give a tag another name. If there's one with that name already, they become one tag. */
+  renameMediaTag(p: Principal, from: string, to: string): string {
+    this.allow(p, { can: "write", table: "images", to: "rename a tag" });
+    const tag = this.tagName(to, from);
+    if (!from || !tag) throw new ContentFlurryError("CF-MED010");
+    this.change(() => {
+      const having = this.db.ask<{ id: string }>(
+        "SELECT id FROM media WHERE EXISTS (SELECT 1 FROM json_each(media.tags) WHERE value = ?)",
+        from,
       );
-    return same?.folder ?? tidy;
+      for (const { id } of having) {
+        const tags = this.mediaById(id).tags.map((t) => (t === from ? tag : t));
+        this.db.media.find({ id }).set({ tags: [...new Set(tags)] });
+      }
+      if (having.length) this.audit(p, "media.tag", tag, `Renamed the tag ${from} to ${tag}`);
+    });
+    return tag;
+  }
+
+  /** Tags are typed with commas between them, so one can't have a comma in it. */
+  private tagName(name: string, except?: string): string {
+    const there = this.db
+      .ask<{ value: string }>("SELECT DISTINCT value FROM media, json_each(media.tags)")
+      .map((r) => r.value);
+    return likeThere(name.replaceAll(",", " "), there, except);
   }
 
   /** Images that a page names, live or draft, whoever may open it. */
@@ -355,6 +440,7 @@ export abstract class Images extends People {
           : "",
       focus: { x: row.focusX, y: row.focusY },
       folder: row.folder,
+      tags: row.tags,
       open: row.open,
       createdAt: row.createdAt,
       deletedAt: row.deletedAt,

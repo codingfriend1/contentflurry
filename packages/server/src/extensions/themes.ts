@@ -15,6 +15,8 @@ import {
 } from "@contentflurry/core";
 import {
   compileTheme,
+  extendsTheme,
+  extendTheme,
   focusCss,
   isThemeSource,
   type LoadedTheme,
@@ -107,6 +109,31 @@ export class SiteThemes extends SiteExtensions {
     );
   }
 
+  /** The site's own theme, with what it takes from the one it builds on. */
+  private ownFiles(): Files {
+    const own = readThemeSources(this.folder);
+    const name = extendsTheme(own);
+    if (!name) return own;
+    const base = this.builtIn.find((e) => e.id === name);
+    if (!base)
+      throw new ContentFlurryError("CF-THM013", {
+        name,
+        names: this.builtIn.map((e) => e.id).join(", "),
+      });
+    return extendTheme(base.files(), own);
+  }
+
+  private ownTheme(): LoadedTheme {
+    const files = this.ownFiles();
+    try {
+      return compileTheme(files, this.fonts);
+    } catch (err) {
+      throw new ContentFlurryError("CF-THM016", {
+        reason: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+
   /** The themes that come with ContentFlurry, then the ones this site has from npm. */
   private get entries(): Offered[] {
     return [...this.builtIn, ...this.broker.npmThemes().map(fromNpm)];
@@ -146,7 +173,7 @@ export class SiteThemes extends SiteExtensions {
         ...this.folderTheme,
         id: "original",
         inUse: !active || unchanged(this.folderTheme.id),
-        settingsId: parseThemeId(readThemeSources(this.folder)["theme.json"]),
+        settingsId: parseThemeId(this.ownFiles()["theme.json"]),
       },
       ...this.entries.map(({ id, name, blurb, files, source }) => ({
         id,
@@ -219,7 +246,7 @@ export class SiteThemes extends SiteExtensions {
     if (!found) return null;
     const { id, name: called, blurb } = fromNpm(found);
     const taken =
-      id === "original" || id === parseThemeId(readThemeSources(this.folder)["theme.json"])
+      id === "original" || id === parseThemeId(this.ownFiles()["theme.json"])
         ? this.folderTheme.name
         : this.entries.find((e) => e.id === id && e.source?.package !== name)?.name;
     return {
@@ -275,7 +302,7 @@ export class SiteThemes extends SiteExtensions {
   /** The name and current files of a theme that came from a folder, by the id versions keep. */
   private source(theme: string): { name: string; files: Files } | null {
     if (theme === this.folderTheme.id)
-      return { name: this.folderTheme.name, files: readThemeSources(this.folder) };
+      return { name: this.folderTheme.name, files: this.ownFiles() };
     const e = this.entries.find((x) => x.id === theme);
     return e ? { name: e.name, files: e.files() } : null;
   }
@@ -299,7 +326,7 @@ export class SiteThemes extends SiteExtensions {
   protected versionIn = (files: Files) => parseThemeReleases(files["theme.json"]).version;
   protected isSource = isThemeSource;
   protected original(): ExtensionBase {
-    return { name: this.folderTheme.id, files: readThemeSources(this.folder) };
+    return { name: this.folderTheme.id, files: this.ownFiles() };
   }
 
   async previewUpdate(p: Principal, plain: boolean, path: string): Promise<RenderResult> {
@@ -315,7 +342,7 @@ export class SiteThemes extends SiteExtensions {
   /** A page rendered with a gallery theme, before switching to it. */
   async previewEntry(p: Principal, id: string, path: string): Promise<RenderResult> {
     this.broker.extensionVersions(p, "theme");
-    if (id === "original") return this.draw(readThemeSources(this.folder), path, null);
+    if (id === "original") return this.draw(this.ownFiles(), path, null);
     const e = this.entry(id);
     return this.draw(e.files(), path, e.source);
   }
@@ -334,8 +361,15 @@ export class SiteThemes extends SiteExtensions {
   entryCss(p: Principal, id: string): string {
     this.broker.extensionVersions(p, "theme");
     const e = id === "original" ? null : this.entry(id);
-    const files = e ? e.files() : readThemeSources(this.folder);
+    const files = e ? e.files() : this.ownFiles();
     return previewCss(files["styles.css"] ?? "", e?.source);
+  }
+
+  /** The theme folder changed. "version": the site shows one chosen in the admin instead. */
+  reload(): "theme" | "themeVersion" {
+    if (this.broker.activeVersion("theme")) return "themeVersion";
+    this.attached.useTheme(this.ownTheme());
+    return "theme";
   }
 
   /** Connect the site's renderer, made with `live()`, so switching versions reaches it. */
@@ -362,11 +396,11 @@ export class SiteThemes extends SiteExtensions {
         });
       }
     }
-    return compileTheme(readThemeSources(this.folder), this.fonts);
+    return this.ownTheme();
   }
 
   sources(): Record<string, string> {
-    return this.broker.activeVersion("theme")?.files ?? readThemeSources(this.folder);
+    return this.broker.activeVersion("theme")?.files ?? this.ownFiles();
   }
 
   private compile(files: Files, source: PackageVersion | null | undefined): LoadedTheme {

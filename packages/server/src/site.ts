@@ -54,6 +54,7 @@ import { developerPage, handleErrors, mayShowDetails, sendProblem } from "./erro
 import type { NpmKeys } from "./extensions/npm-signature.ts";
 import { SitePlugins } from "./extensions/plugins.ts";
 import { SiteThemes } from "./extensions/themes.ts";
+import { type FolderChange, watchPlugins, watchTheme } from "./folder-watch.ts";
 import { type Mailer, type SendMail, startMail } from "./mail.ts";
 import { agentAddress } from "./mcp.ts";
 import { memberLetter } from "./member-letters.ts";
@@ -63,7 +64,6 @@ import { type Offsite, startOffsite } from "./offsite.ts";
 import { sendOutside } from "./outbound.ts";
 import { pluginForms } from "./plugin-forms.ts";
 import { startPluginJobs } from "./plugin-jobs.ts";
-import { type PluginChange, watchPlugins } from "./plugin-watch.ts";
 import type { S3Options } from "./s3.ts";
 import { hours, seconds, startTimers } from "./timers.ts";
 import { startUpdates, type Updater } from "./updates.ts";
@@ -249,10 +249,10 @@ export interface SiteOptions {
    */
   showErrors?: boolean;
   /**
-   * Use changes to plugin folders as they're saved, and hear about each. Only `contentflurry dev`
+   * Use changes to plugin and theme folders as they're saved, and hear about each. Only `contentflurry dev`
    * turns it on. A failing plugin also stays on then, so its author can keep trying.
    */
-  onPluginChange?: (change: PluginChange) => void;
+  onFolderChange?: (change: FolderChange) => void;
 }
 
 export async function createSite(
@@ -349,7 +349,7 @@ export async function createSite(
     broker,
     plugins: loaded,
     log,
-    keepOn: Boolean(options.onPluginChange),
+    keepOn: Boolean(options.onFolderChange),
     siteUrl: env.publicUrl ?? config.site.url,
     outside:
       options.staticSite || options.noPluginRequests
@@ -390,7 +390,7 @@ export async function createSite(
     staticSite: options.staticSite ?? false,
   });
   themes.attach(renderer);
-  const stopPlugins = options.onPluginChange
+  const stopPlugins = options.onFolderChange
     ? watchPlugins(
         config.plugins.map((entry) => ({ entry, dir: resolve(siteDir, entry) })),
         {
@@ -403,11 +403,18 @@ export async function createSite(
             return kind;
           },
           failed: (entry, problem) => pluginProblems.set(entry, problem),
-          tell: options.onPluginChange,
+          tell: options.onFolderChange,
           log,
         },
       )
     : undefined;
+  const stopTheme =
+    options.onFolderChange && config.theme.startsWith(".")
+      ? watchTheme(
+          { entry: config.theme, dir: themeDir(siteDir, config.theme) },
+          { reload: () => themes.reload(), tell: options.onFolderChange, log },
+        )
+      : undefined;
 
   // The site's own address, for absolute links in feeds and head tags: the configured one, else this request's.
   const publicUrl = env.publicUrl ?? config.site.url;
@@ -926,6 +933,7 @@ export async function createSite(
     cdn?.stop();
     stopWatching?.();
     stopPlugins?.();
+    stopTheme?.();
     errors?.flush();
     db.close();
   };

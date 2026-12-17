@@ -367,6 +367,12 @@ pre { overflow:auto; max-height:70vh; padding:.75rem; background:var(--line); bo
 .table .title a { display:block; font-weight:600; color:var(--text); text-decoration:none; }
 .table .title a:hover { color:var(--accent); text-decoration:underline; }
 .table .title .muted { font-size:.8rem; }
+.table .title .quick-link { display:inline-block; margin-left:.6rem; font-size:.8rem; font-weight:500; color:var(--accent); }
+.table tr.quick, .table tr.quick td { background:var(--soft); }
+.table tr.quick td { flex:1 1 100%; padding:1rem .9rem 1.1rem; }
+.quick .actions { align-items:center; }
+.quick-fields { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap:.25rem 1.25rem; }
+@media (hover: hover) and (min-width: 50.01rem) { .quick-link:not(:focus-visible) { opacity:0; } tr:hover .quick-link { opacity:1; } }
 .by-claude { color:var(--accent); font-weight:600; }
 .nowrap { white-space:nowrap; }
 .card.flush .bulk { margin:0; padding:.75rem .9rem; border-top:0; background:var(--soft); align-items:center; }

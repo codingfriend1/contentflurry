@@ -1,4 +1,5 @@
 export { compileModule } from "./compile.ts";
+export { extendsTheme, extendTheme } from "./extend-theme.ts";
 export { type FreshPart, freshSeconds } from "./fresh.ts";
 export { focusCss } from "./image-focus.ts";
 export {

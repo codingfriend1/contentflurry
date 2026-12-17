@@ -27,6 +27,16 @@ const tile = (m: Media, i: number, picks: boolean) =>
     ${m.alt.trim() ? "" : html`<span class="tile-flag">No description</span>`}
   </a>${picks ? html`<label class="tile-pick"><input type="checkbox" name="ids" value="${m.id}" /><span class="visually-hidden">Choose ${m.alt.trim() || m.filename}</span></label>` : ""}</li>`;
 
+/** More than this, and they'd push the pictures off the screen. */
+const tagsShown = 15;
+
+/** Tags as they're typed, with commas between them. */
+const tagsIn = (typed: unknown): string[] =>
+  String(typed ?? "")
+    .split(",")
+    .map((t) => t.trim())
+    .filter(Boolean);
+
 /** What the page script needs to put a picture in a post. */
 const imageJson = (m: Media) => ({
   id: m.id,
@@ -40,7 +50,7 @@ const imageJson = (m: Media) => ({
 /** The library, with the same search and folder. Only known settings are passed on. */
 const imagesAddress = (view: Record<string, string>) => {
   const query = new URLSearchParams(
-    ["q", "missing", "unused", "folder", "loose", "shown", "done"].flatMap((key) =>
+    ["q", "missing", "unused", "folder", "loose", "tag", "shown", "done"].flatMap((key) =>
       view[key] ? [[key, view[key]]] : [],
     ),
   ).toString();
@@ -64,6 +74,8 @@ export function mediaRoutes(app: Hono, admin: Admin): void {
     const named = folders.filter((f) => f.name);
     const folder = named.find((f) => f.name === c.req.query("folder"))?.name ?? "";
     const loose = !folder && c.req.query("loose") === "1";
+    const tags = broker.mediaTags(me());
+    const tag = tags.find((t) => t.name === c.req.query("tag"))?.name ?? "";
     const step = 60;
     const shown = shownOf(c, step, 1000);
     const { items, total } = broker.listMedia(me(), {
@@ -71,6 +83,7 @@ export function mediaRoutes(app: Hono, admin: Admin): void {
       missingAlt: missing,
       unused,
       ...(folder || loose ? { folder } : {}),
+      ...(tag ? { tag } : {}),
       limit: shown,
     });
     const all = broker.listMedia(me(), { limit: 1 }).total;
@@ -83,10 +96,23 @@ export function mediaRoutes(app: Hono, admin: Admin): void {
         unused: unused ? "1" : "",
         folder,
         loose: loose ? "1" : "",
+        tag,
         ...with_,
       });
+    const rename = (what: "folder" | "tag", name: string) =>
+      html`<details class="folder-name"><summary>Rename this ${what}</summary>
+        <form method="post" action="/admin/media/${what}" class="inline">${hidden(c)}<input type="hidden" name="from" value="${name}" />
+          <label>New name <input name="to" value="${name}" maxlength="60" required /></label><button>Rename</button></form></details>`;
     const chip = (name: string, count: number, on: boolean, to: Record<string, string>) =>
       html`<a data-swap href="${address({ folder: "", loose: "", ...to })}" ${on ? html`aria-current="true"` : ""}>${name} <b>${count}</b></a>`;
+    // The ones most used, by name. Choosing the one that's chosen takes it off.
+    const common = [...tags].sort((a, b) => b.count - a.count).slice(0, tagsShown);
+    const tagChips = tags
+      .filter((t) => common.includes(t) || t.name === tag)
+      .map(
+        ({ name }) =>
+          html`<a data-swap href="${address({ tag: name === tag ? "" : name })}" ${name === tag ? html`aria-current="true"` : ""}>${name}</a>`,
+      );
     // Newest first, under the month they were added.
     const zone = clockZone();
     const monthOf = (m: Media) =>
@@ -112,10 +138,10 @@ export function mediaRoutes(app: Hono, admin: Admin): void {
         : "",
       body: html`<div class="library" data-library>
         <div class="library-bar"><form method="get" action="/admin/media" class="toolbar" role="search" data-instant aria-label="Find images">
-          <label class="search">${icon("Search")}<span class="visually-hidden">Search</span><input type="search" name="q" value="${q}" placeholder="Search by name, description or caption" /></label>
+          <label class="search">${icon("Search")}<span class="visually-hidden">Search</span><input type="search" name="q" value="${q}" placeholder="Search by name, description or tag" /></label>
           <label class="toggle"><input type="checkbox" name="missing" value="alt" ${missing ? "checked" : ""} /> No description${noAlt ? html` <span class="muted">${noAlt}</span>` : ""}</label>
           <label class="toggle"><input type="checkbox" name="unused" value="1" ${unused ? "checked" : ""} /> Not on any page</label>
-          <input type="hidden" name="folder" value="${folder}" /><input type="hidden" name="loose" value="${loose ? "1" : ""}" />
+          <input type="hidden" name="folder" value="${folder}" /><input type="hidden" name="loose" value="${loose ? "1" : ""}" /><input type="hidden" name="tag" value="${tag}" />
           <button class="apply">Apply</button>
           ${filtered ? html`<a class="clear" href="/admin/media">Clear</a>` : ""}
         </form>
@@ -139,21 +165,22 @@ export function mediaRoutes(app: Hono, admin: Admin): void {
                 : ""
             }
             ${
-              folder && picks
-                ? html`<details class="folder-name"><summary>Rename this folder</summary>
-                    <form method="post" action="/admin/media/folder" class="inline">${hidden(c)}<input type="hidden" name="from" value="${folder}" />
-                      <label>New name <input name="to" value="${folder}" maxlength="60" required /></label><button>Rename</button></form></details>`
+              tagChips.length
+                ? html`<nav class="chips folders" aria-label="Tags">${tagChips}</nav>${tags.length > tagChips.length ? html`<p class="muted">These are the ${tagChips.length} tags you use most. Search finds the other ${tags.length - tagChips.length} too.</p>` : ""}`
                 : ""
             }
+            ${picks && folder ? rename("folder", folder) : ""}${picks && tag ? rename("tag", tag) : ""}
             ${
               items.length
                 ? html`<form method="post" action="/admin/media/bulk">${hidden(c)}<input type="hidden" name="view" value="${address({ shown: shown > step ? String(shown) : "" }).split("?")[1] ?? ""}" />
                   ${
                     picks
                       ? html`<div class="pick-bar" role="group" aria-label="With the chosen images"><strong data-picked role="status">Chosen images</strong>
-                          <label><span class="visually-hidden">Folder</span><input name="folder" list="image-folders" maxlength="60" placeholder="Folder, such as Food" autocomplete="off" required /></label><datalist id="image-folders">${named.map((f) => html`<option value="${f.name}"></option>`)}</datalist>
+                          <label><span class="visually-hidden">Folder or tag</span><input name="to" list="image-names" maxlength="60" placeholder="Folder or tag, such as Food" autocomplete="off" required /></label><datalist id="image-names">${[...new Set([...named, ...tags].map((x) => x.name))].map((n) => html`<option value="${n}"></option>`)}</datalist>
                           <button name="action" value="move">Move to folder</button>
+                          <button name="action" value="tag">Add tag</button>
                           ${folder ? html`<button name="action" value="out" formnovalidate>Take out of ${folder}</button>` : ""}
+                          ${tag ? html`<button name="action" value="untag" formnovalidate>Take off ${tag}</button>` : ""}
                           <button name="action" value="delete" class="danger" formnovalidate>Delete</button>
                           <button type="button" class="quiet" data-pick-none hidden>Choose none</button></div>`
                       : ""
@@ -163,7 +190,7 @@ export function mediaRoutes(app: Hono, admin: Admin): void {
                   ${loadMore(`${address({ shown: String(shown + step) })}#m${items.length + 1}`, step, total - items.length)}</form>`
                 : html`<div class="library-empty">${
                     all
-                      ? missing && !q && !unused && !folder && !loose
+                      ? missing && !q && !unused && !folder && !loose && !tag
                         ? html`<h2>Every image has a description</h2><p>That helps people who can't see them.</p>`
                         : html`<h2>No images match</h2><p>Try fewer words, or <a href="/admin/media">see all ${all}</a>.</p>`
                       : html`<h2>Your pictures go here</h2><p>${mayAddImages() ? "Drop some anywhere on this page, or choose Add images. Up to 25 MB each." : "Nobody has added any yet."}</p>`
@@ -229,6 +256,12 @@ export function mediaRoutes(app: Hono, admin: Admin): void {
     return c.redirect(imagesAddress({ folder, done: "updated" }), 303);
   });
 
+  app.post("/admin/media/tag", (c) => {
+    const { from, to } = formData(c);
+    const tag = broker.renameMediaTag(me(), String(from ?? ""), String(to ?? ""));
+    return c.redirect(imagesAddress({ tag, done: "updated" }), 303);
+  });
+
   app.post("/admin/media/bulk", (c) => {
     const body = formData(c);
     const ids = [body.ids ?? []].flat().map(String).slice(0, 1000);
@@ -237,10 +270,20 @@ export function mediaRoutes(app: Hono, admin: Admin): void {
       c.redirect(imagesAddress({ ...view, ...with_ }), 303);
     if (!ids.length) return back({ done: "pickSome" });
     if (body.action === "out" || body.action === "move") {
-      const to = body.action === "move" ? String(body.folder ?? "") : "";
+      const to = body.action === "move" ? String(body.to ?? "") : "";
       if (body.action === "move" && !to.trim()) throw new ContentFlurryError("CF-MED009");
       broker.moveMedia(me(), ids, to);
       return back({ done: to ? "imagesMoved" : "imagesOut" });
+    }
+    if (body.action === "tag") {
+      const add = tagsIn(body.to);
+      if (!add.length) throw new ContentFlurryError("CF-MED010");
+      broker.tagMedia(me(), ids, { add });
+      return back({ done: "imagesTagged" });
+    }
+    if (body.action === "untag") {
+      broker.tagMedia(me(), ids, { remove: [view.tag ?? ""] });
+      return back({ done: "imagesUntagged" });
     }
     if (body.action !== "delete") return back();
     const left: { m: Media; why: string }[] = [];
@@ -307,6 +350,9 @@ export function mediaRoutes(app: Hono, admin: Admin): void {
                   <input id="folder" name="folder" value="${m.folder}" maxlength="60" list="folders" autocomplete="off" ${edits ? "" : "readonly"} />
                   <datalist id="folders">${broker.mediaFolders(me()).map((f) => (f.name ? html`<option value="${f.name}"></option>` : ""))}</datalist>
                   <small class="muted">To find it again. Choose one you have, or type a new name. Visitors never see it.</small></div>
+                <div class="field"><label for="tags">Tags</label>
+                  <input id="tags" name="tags" value="${m.tags.join(", ")}" autocomplete="off" ${edits ? "" : "readonly"} />
+                  <small class="muted">Also to find it again, with commas between them, such as Winter, Team. Visitors never see them.</small></div>
                 ${
                   edits
                     ? html`<fieldset class="focus" data-focus><legend>What stays in view</legend>
@@ -437,6 +483,10 @@ export function mediaRoutes(app: Hono, admin: Admin): void {
       ...(typeof body.open === "string" ? { open: body.open === "1" } : {}),
     });
     if (typeof body.folder === "string") broker.moveMedia(me(), [m.id], body.folder);
+    if (typeof body.tags === "string") {
+      const now = tagsIn(body.tags);
+      broker.tagMedia(me(), [m.id], { add: now, remove: m.tags.filter((t) => !now.includes(t)) });
+    }
     if (c.req.header("accept") === "application/json") return json(c, imageJson(m));
     return c.redirect(`/admin/media/${m.id}?done=updated`, 303);
   });

@@ -20,6 +20,7 @@ export function List({ ctx, doc }: LayoutProps) {
             posts={ctx.linked(doc, "items")}
             counts={categoryCounts([])}
             step={listStep(ctx)}
+            title="h2"
           />
         </div>
       </section>
@@ -62,6 +63,7 @@ export function Archive({ ctx, doc }: LayoutProps) {
             posts={posts}
             counts={categoryCounts(latestPosts(ctx))}
             step={listStep(ctx)}
+            title="h2"
           />
         </div>
       </section>

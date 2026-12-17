@@ -58,6 +58,8 @@
     "@contentflurry/core": "workspace:*",
     "@contentflurry/import-wordpress": "workspace:*",
     "@contentflurry/plugins": "workspace:*",
+    "@contentflurry/render": "workspace:*",
+    "@contentflurry/schema": "workspace:*",
     "@contentflurry/server": "workspace:*",
     "@hono/node-server": "2.1.11"
   }

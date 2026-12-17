@@ -39,7 +39,7 @@ export const errorCodes = {
   },
   "CF-CLI005": {
     message: "{dir} already exists, so nothing was changed.",
-    fix: "Pick another name, or change the plugin that's there.",
+    fix: "Pick another name, or change what's there.",
   },
   "CF-CLI006": {
     message: "There's no plugin in {dir}.",
@@ -327,6 +327,14 @@ export const errorCodes = {
     message: "The folder needs a name.",
     fix: "Type one, such as Food or Summer 2026.",
   },
+  "CF-MED010": {
+    message: "The tag needs a name.",
+    fix: "Type one, such as Winter or Team.",
+  },
+  "CF-MED011": {
+    message: "An image can have up to {most} tags.",
+    fix: "Take some off first, or use a folder for what they have in common.",
+  },
   "CF-VIEW001": {
     message: "The view needs a name.",
     fix: "Type one, such as My drafts.",
@@ -444,6 +452,26 @@ export const errorCodes = {
   "CF-THM003": {
     message: "The proposed theme doesn't work: {reason}",
     fix: "Fix the problem and propose it again. Nothing was changed on the site.",
+  },
+  "CF-THM012": {
+    message: "The theme's theme.json can't be read: {reason}",
+    fix: "Look for a missing comma, quote or bracket there.",
+  },
+  "CF-THM013": {
+    message: "No theme called “{name}” comes with ContentFlurry, so there's nothing to build on.",
+    fix: 'Use one of these: {names}. In theme.json it goes after "extends".',
+  },
+  "CF-THM014": {
+    message: "Your site's theme isn't a folder that builds on another theme.",
+    fix: "Make one with `contentflurry new theme starter`, or with `editorial`.",
+  },
+  "CF-THM015": {
+    message: "{name} has no file “{file}”.",
+    fix: "Run `contentflurry theme copy` to see its files.",
+  },
+  "CF-THM016": {
+    message: "Your theme doesn't work: {reason}",
+    fix: "Fix that in your theme folder and save it.",
   },
   "CF-THM011": {
     message: "Your site uses “{name}” now, so it can't be removed.",

@@ -1,0 +1,260 @@
+import { mkdtempSync, readdirSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, relative, resolve, sep } from "node:path";
+import { ownerPrincipal } from "@contentflurry/admin";
+import {
+  type Broker,
+  contrastRatio,
+  createLogger,
+  type Data,
+  isContentFlurryError,
+  loadConfig,
+  markdownToDoc,
+  type Principal,
+  readEnv,
+  sharedPlaces,
+  type ThemeBlock,
+  typeNames,
+} from "@contentflurry/core";
+import { isThemeSource, maxFontBytes, type RenderResult } from "@contentflurry/render";
+import { builtInTypes, type FieldDef, type TypeDef } from "@contentflurry/schema";
+import { createSite, type Site, themeDir } from "@contentflurry/server";
+import { t } from "./messages.ts";
+import { pageProblems } from "./page-checks.ts";
+
+type Out = (line: string) => void;
+
+/** Everything the editor can make, so a theme meets all of it. */
+const everything = (
+  blocks: readonly ThemeBlock[],
+) => `An opening paragraph with **bold**, *italic*, \`code\` and [a link](/).
+
+## A heading
+
+- One thing
+- Another
+
+1. First
+2. Second
+
+### A smaller heading
+
+> Someone said this.
+
+| Name | Number |
+| --- | --- |
+| One | 1 |
+
+\`\`\`
+some code
+\`\`\`
+
+::: callout tip
+A tip.
+:::
+
+::: features
+### One
+Words about it.
+
+### Two
+Words about it.
+:::
+
+::: banner
+### Come along
+
+[A button](/){.button}
+:::
+${blocks.map((b) => `\n::: ${b.name}\nFirst words.\n\nLast words.\n:::\n`).join("")}`;
+
+// One dot, the smallest picture there is.
+const picture = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+  "base64",
+);
+
+/** Puts two items of every kind on an empty site: one with everything filled in, and one with the least it can have. */
+function addSamples(broker: Broker, owner: Principal, blocks: readonly ThemeBlock[]) {
+  const image = broker.addMedia(owner, {
+    bytes: new Uint8Array(picture),
+    filename: "sample.png",
+    alt: "A sample picture",
+    width: 1,
+    height: 1,
+  });
+  const body = markdownToDoc(everything(blocks));
+  const made = new Map<string, { full?: string; paths: string[] }>();
+
+  const value = (field: FieldDef, words: string): unknown => {
+    switch (field.kind) {
+      case "text":
+        return field.format ? undefined : words.slice(0, field.maxLength ?? words.length);
+      case "richText":
+        return body;
+      case "number":
+        return field.default ?? field.min ?? 3;
+      case "boolean":
+        return true;
+      case "datetime":
+        return "2026-01-15T12:00:00.000Z";
+      case "choice": {
+        const [first] = Object.keys(field.choices);
+        return field.many ? [first] : first;
+      }
+      case "url":
+        return "https://example.com/";
+      case "media":
+        return field.many ? [image.id] : image.id;
+      case "reference": {
+        const id = add(field.to)?.full;
+        return id && (field.many ? [id] : id);
+      }
+      default:
+        return undefined;
+    }
+  };
+  const item = (type: string, def: TypeDef, full: boolean) => {
+    const title = def.title ?? "title";
+    const data: Data = {};
+    for (const [name, field] of Object.entries(def.fields)) {
+      if (name === "hideFromSearch") continue;
+      const words =
+        name === title
+          ? full
+            ? "A sample with everything filled in, and a title that takes more than one line"
+            : "A bare one"
+          : "A few sample words.";
+      const v =
+        field.kind === "slug"
+          ? full
+            ? `${type.replaceAll("_", "-")}-full`
+            : `${type.replaceAll("_", "-")}-bare`
+          : full || field.required || name === title
+            ? value(field, words)
+            : undefined;
+      if (v !== undefined) data[name] = v;
+    }
+    const doc = broker.createDraft(owner, type, data);
+    return broker.publish(owner, doc.id);
+  };
+  const add = (type: string) => {
+    const before = made.get(type);
+    const def = broker.types[type];
+    if (before || !def || def.kind !== "collection") return before;
+    const entry: { full?: string; paths: string[] } = { paths: [] };
+    // First, so two kinds that name each other don't go on forever.
+    made.set(type, entry);
+    for (const full of [true, false]) {
+      const doc = item(type, def, full);
+      if (full) entry.full = doc.id;
+      if (def.route)
+        entry.paths.push(def.route.replace(/:(\w+)/g, (_, name) => String(doc.data[name] ?? "")));
+    }
+    return entry;
+  };
+  const pages: { name: string; path: string }[] = [];
+  for (const [type, def] of Object.entries(broker.types)) {
+    for (const path of add(type)?.paths ?? []) pages.push({ name: typeNames(type), path });
+    const list = /^(\/[\w-]+)\/:slug$/.exec(def.route ?? "")?.[1];
+    // The ones that come with ContentFlurry have pages of their own for that.
+    if (list && !(type in builtInTypes))
+      pages.push({ name: t("themeListOf", { type: typeNames(type) }), path: list });
+  }
+  return pages;
+}
+
+/** Files that a site would leave out of the theme without a word. */
+function leftOut(dir: string): string[] {
+  return readdirSync(dir, { recursive: true, encoding: "utf8" })
+    .map((f) => relative(dir, join(dir, f)).split(sep).join("/"))
+    .filter((f) => !/(^|\/)(node_modules|\.)/.test(f) && statSync(join(dir, f)).isFile())
+    .filter((f) => {
+      if (/^fonts\/[\w.-]+\.woff2$/.test(f)) return statSync(join(dir, f)).size > maxFontBytes;
+      return (
+        !isThemeSource(f) &&
+        !/^(package\.json|LICENSE\w*|[\w./-]+\.(md|txt)|.*\.test\.\w+)$/i.test(f)
+      );
+    });
+}
+
+/** Colors that start out too close to read. */
+function faintColors({ renderer }: Site): string[] {
+  const { options } = renderer;
+  return Object.values(options).flatMap((o) => {
+    const other = o.kind === "color" && o.contrastWith ? options[o.contrastWith] : undefined;
+    if (o.kind !== "color" || other?.kind !== "color") return [];
+    const ratio = contrastRatio(o.default, other.default);
+    if (ratio >= 4.5) return [];
+    return [t("themeFaint", { one: o.label, other: other.label, ratio: ratio.toFixed(1) })];
+  });
+}
+
+/**
+ * Draws every kind of page with the site's theme, on a site of its own with sample content, and checks
+ * each. Gives the command's exit code.
+ */
+export async function testTheme(siteDir: string, out: Out): Promise<number> {
+  const folder = resolve(siteDir);
+  const { theme } = await loadConfig(folder);
+  const dir = themeDir(folder, theme);
+  const dataDir = mkdtempSync(join(tmpdir(), "contentflurry-theme-"));
+  let site: Site | undefined;
+  let failed = 0;
+  const say = (result: "checkPassed" | "checkWarned" | "checkFailed", line: string) => {
+    if (result === "checkFailed") failed++;
+    out(`[${t(result)}] ${line}`);
+  };
+  try {
+    site = await createSite(
+      folder,
+      readEnv({ CONTENTFLURRY_DATA_DIR: dataDir }),
+      createLogger({ sink: () => {} }),
+      { noConfirm: true, noCdn: true, noPluginRequests: true, sendMail: async () => null },
+    );
+    const { broker, renderer } = site;
+    const owner = broker.principal(ownerPrincipal);
+    const draw = async (
+      name: string,
+      path: string,
+      run: () => Promise<RenderResult>,
+      status = 200,
+    ) => {
+      const result = await run();
+      const why = result.failure ?? result.error;
+      const problems =
+        result.status !== status || !result.html
+          ? [
+              why instanceof Error
+                ? why.message
+                : String(why ?? t("themeStatus", { status: result.status })),
+            ]
+          : pageProblems(result.html);
+      say(problems.length ? "checkFailed" : "checkPassed", `${name}: ${path}`);
+      for (const p of problems) out(`    ${p}`);
+    };
+    const at = (path: string) => () => renderer.render(path);
+    await draw(t("themeEmptyHome"), "/", at("/"));
+    const pages = addSamples(broker, owner, renderer.blocks);
+    await draw(t("themeHome"), "/", at("/"));
+    for (const { name, path } of pages) await draw(name, path, at(path));
+    await draw(t("themeSearch"), "/search", () => renderer.renderSearch("sample"));
+    await draw(t("themeSearchNone"), "/search", () => renderer.renderSearch("zebra"));
+    await draw(t("themeNotFound"), "/not-here", at("/not-here"), 404);
+
+    const warn = (line: string) => say("checkWarned", line);
+    for (const line of faintColors(site)) warn(line);
+    for (const file of leftOut(dir)) warn(t("themeLeftOut", { file }));
+    const has = new Set(renderer.places.map((p) => p.id));
+    for (const p of sharedPlaces) if (!has.has(p.id)) warn(t("themeNoPlace", { place: p.id }));
+    if (!renderer.showsComments) warn(t("themeNoComments"));
+  } catch (err) {
+    if (!isContentFlurryError(err)) throw err;
+    say("checkFailed", `${err.code}: ${err.message}\n    ${t("fixLabel")}: ${err.fix}`);
+  } finally {
+    site?.close();
+    rmSync(dataDir, { recursive: true, force: true });
+  }
+  out(failed ? t("themeTestFailed", { count: failed }) : t("themeTestPassed"));
+  return failed ? 1 : 0;
+}

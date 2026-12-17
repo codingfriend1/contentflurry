@@ -13,6 +13,12 @@
     "skipLibCheck": true,
     "jsx": "react-jsx",
     "jsxImportSource": "preact",
+    // A theme that builds on one of these imports files it doesn't have itself.
+    "rootDirs": [
+      "../../theme",
+      "./node_modules/@contentflurry/theme-starter",
+      "./node_modules/@contentflurry/theme-editorial"
+    ],
     "paths": {
       "@contentflurry/plugin-sdk": ["./types/plugin-sdk/src/index.d.ts"],
       "@contentflurry/theme-sdk": ["./types/theme-sdk/src/index.d.ts"],

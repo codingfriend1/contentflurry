@@ -74,7 +74,7 @@ Ask the agent: "What can you do with my site?" Then: "Find images without a desc
 | `content_create_draft`, `content_update_draft`, `preview_link` | Write drafts, with a private link to look at them |
 | `content_history`, `content_restore_version` | See earlier versions, and make one the draft again |
 | `content_publish`, `content_schedule` | Publish, only if you ticked that for the key |
-| `media_search`, `media_view`, `media_describe`, `media_move` | Find images, look at them, describe them and put them in folders |
+| `media_search`, `media_view`, `media_describe`, `media_move`, `media_tag` | Find images, look at them, describe them, and put them in folders or tag them |
 | `rule_suggest` | Suggest something to check before publishing, for you to turn on |
 
 To add an image, the agent sends the file to the [web API](/guides/web-api) with the same key.
