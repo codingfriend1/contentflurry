@@ -20,6 +20,7 @@ import {
   jobRetries,
   maxChain,
   nextRun,
+  notesAtOnce,
   type PluginJob,
   type PluginProblem,
   type PluginSchedule,
@@ -584,6 +585,31 @@ export abstract class Notices extends Access {
     problem: string | null = null,
   ): void {
     this.db.pluginJobs.wait(this.now(), { ...job, ...(problem ? { problem, nextAt: null } : {}) });
+  }
+
+  /**
+   * Have a plugin get what it lacks for notes in the text of a page (D-179), such as a chapter. What
+   * it's getting already isn't asked for again, nor what it gave up on until the owner tries again.
+   */
+  prepareNotes(plugin: Principal, missing: readonly string[]): void {
+    if (plugin.kind !== "plugin" || !missing.length) return;
+    this.tx(() => {
+      const asked = new Set(
+        this.db.pluginJobs
+          .find({ plugin: plugin.name, kind: "notes" })
+          .all()
+          .flatMap((job) => (job.data as { missing: string[] }).missing),
+      );
+      const wanted = [...new Set(missing)].filter((it) => !asked.has(it));
+      for (let i = 0; i < wanted.length; i += notesAtOnce)
+        this.queueJob({
+          plugin: plugin.name,
+          kind: "notes",
+          name: "notes",
+          data: { missing: wanted.slice(i, i + notesAtOnce) },
+          depth: 0,
+        });
+    });
   }
 
   /**

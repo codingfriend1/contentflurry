@@ -14,10 +14,10 @@ import {
   siteTheme,
 } from "@contentflurry/core";
 import {
+  addedCss,
   compileTheme,
   extendsTheme,
   extendTheme,
-  focusCss,
   isThemeSource,
   type LoadedTheme,
   originMarker,
@@ -442,4 +442,4 @@ const previewFonts = (text: string, source: PackageVersion | null | undefined) =
   );
 
 const previewCss = (css: string, source: PackageVersion | null | undefined) =>
-  previewFonts(css + focusCss, source);
+  previewFonts(css + addedCss, source);

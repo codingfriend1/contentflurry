@@ -71,6 +71,7 @@ A plugin's name is its own: it decides whose data and events are whose. If two p
 - **`settings`**: what the owner can change in the admin, such as a heading. See [below](#let-the-owner-change-things).
 - **`fragments`**: pieces of page, by the place in the theme each starts in, like `footer`. The owner can move or hide them. See [below](#choose-where-it-starts). Build them with `el(...)`; the site turns them into safe HTML. The handler gets the page's address as `path`, so it can show on some pages only, and `page` with the `id` and `type` of the post or page it is. See [below](#show-something-from-the-site).
 - **`routes`**: form handlers, served at `POST /_p/<plugin>/<route>`. The site checks that the form came from itself and limits how often it's sent.
+- **`notes`**: words in the text that open a note. See [below](#explain-words-in-the-text).
 - **`interactive/`**: a folder of parts that run in the visitor's browser. See [below](#run-code-in-the-visitors-browser).
 - **`votes`**: what visitors can choose on a page, such as a heart. See [below](#let-visitors-press-something).
 - **`before`**: what it checks before something is published, to warn about it. See [below](#check-before-publishing).
@@ -276,6 +277,41 @@ export default definePlugin({
 It runs in a locked frame of its own, with the theme's styles. It can't see or change the page around it, read cookies, call your plugin, keep anything after the visitor leaves, or load from other websites. Links in it open in the page, and like any link, one can carry what was typed to where it goes. The admin is at the same address as the site, so without the frame a plugin's script could do anything the signed-in owner can.
 
 Before they approve it, the owner reads that your plugin runs code in visitors' browsers, and what that code can see.
+
+## Explain words in the text
+
+A plugin can give words in the text a note, such as what a term means. Your handler gets the text of the page, in pieces, and returns the words and what their note says:
+
+```ts
+import { definePlugin, type FoundNotes, type NotesRequest } from "@contentflurry/plugin-sdk";
+
+const terms: Record<string, string> = {
+  roux: "Flour and butter, cooked together to thicken a sauce.",
+};
+
+export default definePlugin({
+  name: "terms",
+  version: "1.0.0",
+  description: "Explains cooking terms when someone presses them.",
+  permissions: ["content:read:post"],
+  notes: { run: "explain" },
+  handlers: {
+    explain: ({ texts }: NotesRequest): FoundNotes => ({
+      notes: Object.entries(terms)
+        .filter(([term]) => texts.some((text) => text.includes(term)))
+        .map(([term, text]) => ({ find: term, title: term, text })),
+    }),
+  },
+});
+```
+
+- **`find`** is the words exactly as they are in the text. Every place they're in opens the same note, but not in the middle of a longer word.
+- **The note** has a `text`, and can have a `title` and a `link: { href, text }`. It's plain text. The browser opens it without a script, and the theme decides how it looks.
+- **You get only what you may read**, so ask for `content:read:<type>`, or `content:read:*` for all of it. The text of a draft comes only with `content:readDrafts`.
+- **Headings, links, code and HTML blocks** are left out, and never get a note.
+- **What you don't have yet**, return as `missing`, in words of your own. Name a second handler as `prepare`. It gets them a few seconds later, ten at a time, as `MissingNotes`, and can use [`ctx.fetch`](#contact-an-outside-service). Store what you find, and the page is drawn again with it.
+
+The [Bible verses plugin](https://github.com/codingfriend1/contentflurry/tree/main/plugins/bible-verses) does all of this.
 
 ## Let the owner change things
 
@@ -619,6 +655,7 @@ The plugins that [come with ContentFlurry](/guides/plugins) each show one way to
 |---|---|
 | A piece of a page that shows your content | [Related posts](https://github.com/codingfriend1/contentflurry/tree/main/plugins/related-posts) |
 | Buttons visitors press, and counting them | [Reactions](https://github.com/codingfriend1/contentflurry/tree/main/plugins/reactions) |
+| Words in the text that open a note, with what a service knows about them | [Bible verses](https://github.com/codingfriend1/contentflurry/tree/main/plugins/bible-verses) |
 | A kind of content with its own pages | [Books](https://github.com/codingfriend1/contentflurry/tree/main/plugins/book) |
 | A form, and a list of what people send | [Contact form](https://github.com/codingfriend1/contentflurry/tree/main/plugins/contact) |
 | The same, that tells other plugins about it | [Newsletter signup](https://github.com/codingfriend1/contentflurry/tree/main/plugins/newsletter) |

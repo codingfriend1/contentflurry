@@ -343,6 +343,8 @@ Only pages that show an interactive part load any JavaScript. Try plain HTML fir
 | `.features` and `.feature` | The row, and each one in it |
 | `.button` | The link in a button, inside `.button-row` |
 | `.cf-piece` | Around what a plugin shows, when someone put it in the text |
+| `.cf-note` | Words that open a note, such as a verse. It's a `<button>` that looks like text |
+| `.cf-note-card` | The note it opens, with `.cf-note-title` and `.cf-note-link` in it. It looks fine without your styles, in your `--cf-color-background` and `--cf-color-text` |
 
 Without styles they still read well: a callout is plain text and a button is a link.
 

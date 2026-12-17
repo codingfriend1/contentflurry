@@ -150,6 +150,13 @@ const builtInPlugins = [
       "Visitors can give a heart, a thumbs up or stars to what you write. Each counts once, and nobody has to say who they are.",
   },
   {
+    id: "bible-verses",
+    pkg: "@contentflurry/plugin-bible-verses",
+    label: "Bible verses",
+    blurb:
+      "Press a reference such as John 3:16 in your text, and the verse opens right there. Your visitors' browsers never contact another site for it.",
+  },
+  {
     id: "book",
     pkg: "@contentflurry/plugin-book",
     label: "Books",
@@ -388,6 +395,7 @@ export async function createSite(
       plugins.renderSlot(slot, path, page, inText, visitor),
     pieces: (plugin, slot, path, page, visitor) =>
       plugins.renderInText(plugin, slot, path, page, visitor),
+    notes: (page, texts, draft) => plugins.notes(page, texts, draft),
     staticSite: options.staticSite ?? false,
   });
   themes.attach(renderer);

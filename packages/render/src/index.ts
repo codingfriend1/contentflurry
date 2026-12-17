@@ -1,7 +1,6 @@
 export { compileModule } from "./compile.ts";
 export { extendsTheme, extendTheme } from "./extend-theme.ts";
 export { type FreshPart, freshSeconds } from "./fresh.ts";
-export { focusCss } from "./image-focus.ts";
 export {
   escapeHtml,
   type InteractiveFile,
@@ -9,8 +8,10 @@ export {
   interactiveFiles,
   partFrame,
 } from "./interactive.ts";
+export type { Note, NoteFinder } from "./notes.ts";
 export type { LoadedTheme, RenderResult, SlotFiller } from "./renderer.ts";
 export {
+  addedCss,
   compileTheme,
   freshAt,
   isThemeSource,

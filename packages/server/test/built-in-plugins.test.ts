@@ -113,6 +113,8 @@ describe("plugins that come with ContentFlurry", () => {
     "contact",
     "mailerlite",
     "related-posts",
+    "reactions",
+    "bible-verses",
     "book",
     "slack",
     "weekly-summary",
