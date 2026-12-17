@@ -74,7 +74,7 @@ const memberPrincipal: Principal = {
     { can: ["see"], tables: [all], fields: ["all"], whose: "any", if: { published: true } },
     { can: ["see"], tables: ["images"], fields: ["all"], whose: "any", if: true },
   ],
-  members: true,
+  member: true,
 };
 
 /** Previews show drafts, so they are never cached and are only reachable with a signed link. */
@@ -554,6 +554,18 @@ export class Renderer {
       return await this.drawWhole(at, doc.locale, doc, this.theme, undefined, direct);
     } catch (err) {
       return this.failed("Preview render failed", err, { documentId });
+    }
+  }
+
+  /**
+   * A live page that only the team can open, for someone who works here. The rest of the page is what a
+   * visitor gets, so nothing else that's private can show on it. Never cached.
+   */
+  async renderForTeam(doc: Doc): Promise<RenderResult> {
+    try {
+      return await this.drawWhole(this.urlOf(doc) ?? "/", doc.locale, doc);
+    } catch (err) {
+      return this.failed("Theme render failed", err, { documentId: doc.id });
     }
   }
 

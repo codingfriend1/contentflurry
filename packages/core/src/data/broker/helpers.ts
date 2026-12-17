@@ -3,7 +3,7 @@ import type { FieldDef } from "@contentflurry/schema";
 import type { Principal } from "../../access/principal.ts";
 import { all } from "../../access/role.ts";
 import { fixedRoles } from "../../access/starting-roles.ts";
-import type { Data, Origin } from "./types.ts";
+import type { Audience, Data, Origin } from "./types.ts";
 
 /** Publishes what someone with publish rights scheduled; it never decides what to publish itself. */
 export const scheduler: Principal = {
@@ -81,3 +81,7 @@ export function sameData(a: Data, b: Data, fields: Record<string, FieldDef>): bo
     );
   return of(a) === of(b);
 }
+
+/** Audiences in SQL. They're our own words, never someone's input. */
+export const listed = (audiences: readonly Audience[]): string =>
+  audiences.map((a) => `'${a}'`).join(", ");

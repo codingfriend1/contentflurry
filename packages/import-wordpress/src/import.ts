@@ -445,7 +445,8 @@ export async function importWordPress(
     try {
       const doc = broker.createDraft(p, type, data, { message: `Imported from ${root}` });
       remember(key, doc.id);
-      created.push({ id: doc.id, type, key, live: isPublic(item) });
+      if (item.status === "private") broker.setAudience(p, doc.id, "team");
+      created.push({ id: doc.id, type, key, live: isPublic(item) || item.status === "private" });
       bucket.created++;
     } catch (err) {
       bucket.failed++;

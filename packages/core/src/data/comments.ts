@@ -379,7 +379,7 @@ export class Comments {
       text: r.body,
       at: r.at,
       status: r.status === "shown" ? "shown" : "waiting",
-      on: { title: this.host.titleOf(r.documentId), path: this.host.pathOf(r.documentId) },
+      on: this.forWriter(r.documentId),
     }));
   }
 
@@ -404,8 +404,15 @@ export class Comments {
       name: r.name,
       text: r.body,
       status: r.status,
-      page: this.host.titleOf(r.documentId),
+      page: this.forWriter(r.documentId).title,
     }));
+  }
+
+  /** The page a member wrote on, as they may know it: once only the team can open it, nothing is said. */
+  private forWriter(documentId: string): OwnComment["on"] {
+    return this.page(documentId)?.audience === "team"
+      ? { title: "A page that isn't public any more", path: null }
+      : { title: this.host.titleOf(documentId), path: this.host.pathOf(documentId) };
   }
 
   /** A member is gone, and so is all they wrote. Called inside the step that deletes them. */
@@ -661,6 +668,7 @@ export class Comments {
       !page ||
       !path ||
       !page.publishedVersionId ||
+      page.audience === "team" ||
       !this.isOn(page.type) ||
       this.isClosed(documentId) ||
       !this.host.members().settings()

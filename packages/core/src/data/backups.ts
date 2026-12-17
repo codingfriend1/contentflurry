@@ -159,7 +159,13 @@ export function restoreBackup(
     // server, gets them from the backup. Comments belong to members, so the same goes for them.
     const unused = !db.members.any() && !db.memberSettings.get();
     const restored = tablesThat("replace", ...(unused ? (["members"] as const) : []));
-    const membersOnly = db.documents.find({ audience: "members" }).only("id").all();
+    const idsFor = (audience: "members" | "team") =>
+      db.documents
+        .find({ audience })
+        .only("id")
+        .all()
+        .map((d) => d.id);
+    const closed = { members: idsFor("members"), team: idsFor("team") };
     db.exec("BEGIN IMMEDIATE");
     try {
       db.exec("PRAGMA defer_foreign_keys = ON");
@@ -169,9 +175,12 @@ export function restoreBackup(
         db.exec(`INSERT INTO main.${name} (${columns}) SELECT ${columns} FROM backup.${name}`);
       // Who can open what stays as it is now, so a restore can't bring back access someone lost.
       db.exec("DELETE FROM main.shares WHERE document_id NOT IN (SELECT id FROM main.documents)");
-      // For the same reason, a page that only members can open now isn't opened to everyone by a backup
-      // from before that. One the backup kept for members stays that way too.
-      db.documents.find({ id: { $in: membersOnly.map((d) => d.id) } }).set({ audience: "members" });
+      // For the same reason, a page that only members or the team can open now isn't opened to more people
+      // by a backup from before that. One the backup kept for fewer stays that way too.
+      db.documents
+        .find({ id: { $in: closed.members }, audience: "everyone" })
+        .set({ audience: "members" });
+      db.documents.find({ id: { $in: closed.team } }).set({ audience: "team" });
       db.exec("COMMIT");
     } catch (err) {
       db.exec("ROLLBACK");

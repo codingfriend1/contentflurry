@@ -208,7 +208,7 @@ const documents = table({
     locale: text(),
     status: choice("draft", "published", "published_with_changes", "archived"),
     slug: text().optional(),
-    audience: choice("everyone", "members").default("everyone"),
+    audience: choice("everyone", "members", "team").default("everyone"),
     publishedVersionId: text().optional(),
     draftVersionId: text().optional(),
     createdBy: text().about("authorship"),

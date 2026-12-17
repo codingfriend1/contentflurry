@@ -30,8 +30,9 @@ The file only says where your images are, so keep the old site online until the 
 
 What wasn't public stays that way:
 
-- Drafts, private posts and posts waiting for review arrive as drafts.
-- So do posts with a password, because pages here don't have passwords. To keep one for [members](/guides/members), choose that before you publish it.
+- Private posts are set to **Only my team**, so they're live but [only people who work on your site can open them](/guides/writing-and-publishing#choose-who-can-open-a-page).
+- Drafts and posts waiting for review arrive as drafts.
+- So do posts with a password, because pages here don't have passwords. To keep one for [members](/guides/members) or your team, choose that before you publish it.
 - A scheduled post is scheduled again if you leave **Publish what's published** ticked. If its time has passed, it's a draft.
 - Comments waiting for approval still wait. Once [comments](/guides/comments) are on, approve them under **Content → Comments**. WordPress leaves spam out of the file, and what's in its trash stays behind.
 

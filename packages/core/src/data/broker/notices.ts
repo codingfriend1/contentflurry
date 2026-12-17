@@ -492,8 +492,8 @@ export abstract class Notices extends Access {
     path: string | null,
     more: Record<string, unknown> = {},
   ): void {
-    // To outside tools a page that only members can open isn't on the site at all.
-    if (this.collectedTypes.has(row.type) || row.audience === "members") return;
+    // To outside tools a page that not everyone can open isn't on the site at all.
+    if (this.collectedTypes.has(row.type) || row.audience !== "everyone") return;
     this.notify(
       event,
       { id: row.id, type: row.type, locale: row.locale, ...(path ? { path } : {}), ...more },

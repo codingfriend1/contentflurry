@@ -8,8 +8,9 @@ import {
   textOf,
   wordsOf,
 } from "../../content/search.ts";
+import { listed } from "./helpers.ts";
 import { Reading } from "./reading.ts";
-import type { Doc } from "./types.ts";
+import { type Audience, audiences, type Doc } from "./types.ts";
 
 /** The search index, and the cache tags of everything a change shows on. */
 export abstract class Search extends Reading {
@@ -71,7 +72,7 @@ export abstract class Search extends Reading {
          JOIN refs r ON r.from_version_id = d.published_version_id
          JOIN documents t ON t.id = r.to_id
          WHERE d.id = ? AND t.deleted_at IS NULL AND t.published_version_id IS NOT NULL
-           AND (t.audience = 'everyone' OR d.audience = 'members')`,
+           AND (t.audience = 'everyone' OR d.audience IN (t.audience, 'team'))`,
       id,
     );
     return linked
@@ -84,7 +85,7 @@ export abstract class Search extends Reading {
    * The same words with likely typos put right, for when nothing matched. A word is changed only if
    * the site never uses it, to the closest one that it does use (the most common of those).
    */
-  private corrected(words: readonly string[], openOnly: boolean): string[] {
+  private corrected(words: readonly string[], opens: readonly Audience[]): string[] {
     this.db.exec(`
       CREATE VIRTUAL TABLE IF NOT EXISTS temp.typed USING fts5(word, tokenize = 'porter unicode61 remove_diacritics 2');
       CREATE VIRTUAL TABLE IF NOT EXISTS temp.typed_words USING fts5vocab(temp, typed, row);
@@ -96,11 +97,12 @@ export abstract class Search extends Reading {
       this.db.prepare("INSERT INTO temp.typed (word) VALUES (?)").run(word);
       return this.db.ask<{ term: string }>("SELECT term FROM temp.typed_words")[0]?.term ?? word;
     };
-    // A word that's only on pages for members counts as unknown to everyone else, or how a typo is
-    // put right would tell them it's there.
+    // A word that's only on pages they can't open counts as unknown, or how a typo is put right would
+    // tell them it's there.
     const onOpenPage = `EXISTS (SELECT 1 FROM temp.search_places s JOIN search x ON x.rowid = s.doc
-      JOIN documents d ON d.id = x.doc_id WHERE s.term = w.term AND d.audience = 'everyone')`;
-    const some = openOnly && this.db.documents.find({ audience: "members" }).any();
+      JOIN documents d ON d.id = x.doc_id WHERE s.term = w.term AND d.audience IN (${listed(opens)}))`;
+    const others = audiences.filter((a) => !opens.includes(a));
+    const some = others.length > 0 && this.db.documents.find({ audience: { $in: others } }).any();
     const known = this.db.prepare(
       `SELECT 1 FROM search_words w WHERE w.term >= ?1 AND w.term < ?1 || char(1114111)${some ? ` AND ${onOpenPage}` : ""} LIMIT 1`,
     );
@@ -161,11 +163,13 @@ export abstract class Search extends Reading {
     );
     if (!types.length) return [];
     const limit = Math.min(Math.max(options.limit ?? 20, 1), 200);
-    const open = types.filter((t) => !this.seesMembersOnly(p, t));
-    // Types where they only see what's open to everyone.
-    const closed = open.length
-      ? ` AND NOT (type IN (${open.map(() => "?").join(",")}) AND doc_id IN (SELECT id FROM documents WHERE audience = 'members'))`
-      : "";
+    // For each type, the pages they can't open.
+    const closed = types
+      .map(
+        (t) =>
+          ` AND NOT (type = ? AND doc_id IN (SELECT id FROM documents WHERE audience NOT IN (${listed(this.audiencesOf(p, t))})))`,
+      )
+      .join("");
     const find = (query: string, words: readonly string[], close: boolean) => {
       const rows = this.db.ask<{
         docId: string;
@@ -179,7 +183,7 @@ export abstract class Search extends Reading {
         query,
         options.locale ?? this.defaultLocale,
         ...types,
-        ...open,
+        ...types,
       );
       return rows.flatMap((r) => {
         const doc = this.load(r.docId, "published");
@@ -195,7 +199,11 @@ export abstract class Search extends Reading {
     const typed = wordsOf(input);
     const exact = find(match, typed, false);
     if (exact.length) return exact;
-    const words = this.corrected(typed, open.length > 0);
+    const words = this.corrected(
+      typed,
+      // What they see of every type they searched.
+      audiences.filter((a) => types.every((t) => this.audiencesOf(p, t).includes(a))),
+    );
     const all = find(ftsQuery(words.join(" ")) ?? match, words, true);
     if (all.length || words.length === 1) return all;
     // Little words are on every page, so they only count when there's nothing longer.

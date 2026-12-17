@@ -8,6 +8,7 @@ import {
   ContentFlurryError,
   Counter,
   checkToken,
+  type Doc,
   designCss,
   type Env,
   ErrorLog,
@@ -512,15 +513,23 @@ export async function createSite(
   const hasMembers = () => Boolean(mail && broker.members.settings());
   const isMember = (c: Context) =>
     Boolean(mail && broker.members.session(getCookie(c, memberCookie) ?? ""));
-  const mayLook = (person: Principal, path: string) => {
+  /**
+   * The page at an address, for someone who works here and may see all of it. Also at its old address,
+   * or with a slash too many, since a visitor's answer doesn't lead to a page for the team.
+   */
+  const lookAt = (person: Principal, path: string): Doc | null => {
+    const bare = path.replace(/\/+$/, "");
     try {
-      const match = broker.resolvePath(person, path);
-      return (
-        match.kind === "document" && broker.fieldAccess(person, { id: match.doc.id }).read === "all"
-      );
+      for (const at of new Set([path, bare, `${bare}/`])) {
+        let match = broker.resolvePath(person, at);
+        if (match.kind === "redirect") match = broker.resolvePath(person, match.to);
+        if (match.kind === "document")
+          return broker.fieldAccess(person, { id: match.doc.id }).read === "all" ? match.doc : null;
+      }
     } catch {
-      return false; // Their role doesn't let them read this kind of content.
+      // Their role doesn't let them read this kind of content.
     }
+    return null;
   };
   // What a signed-in member gets is never kept, and the same address can show something else after
   // signing in or out, so nothing on the way may keep a guest's copy for someone else either.
@@ -822,13 +831,24 @@ export async function createSite(
     let forMember = isMember(c);
     const changes = renderer.changes;
     let result = await renderer.render(url.pathname, undefined, forMember);
-    if (result.private) {
-      // People who work on the site can look at these pages without being members.
+    if (result.status === 404) {
+      // People who work on the site can open what visitors can't.
       const person = broker.sessionPrincipal(getCookie(c, sessionCookie) ?? "");
-      if (person && mayLook(person, url.pathname)) {
+      const doc = person && lookAt(person, url.pathname);
+      if (doc?.audience === "team") {
+        const shown = await renderer.renderForTeam(doc);
+        return (
+          failure(c, shown) ??
+          c.body(withMediaPasses(withOrigin(shown.html ?? "", c)), shown.status as 200, {
+            ...pageHeaders(true),
+            "X-Robots-Tag": "noindex",
+          })
+        );
+      }
+      if (doc?.audience === "members") {
         forMember = true;
         result = await renderer.render(url.pathname, undefined, true);
-      } else if (hasMembers()) {
+      } else if (result.private && hasMembers()) {
         c.header("Cache-Control", "private, no-store");
         c.header("X-Robots-Tag", "noindex");
         const next = encodeURIComponent(url.pathname + url.search);
@@ -838,14 +858,16 @@ export async function createSite(
     const failed = failure(c, result);
     if (failed) return failed;
     if (result.location) return c.redirect(result.location, result.status as 301);
-    const kept = forMember
-      ? {}
-      : keptByCdn(
-          result.tags,
-          renderer.mayKeep(result, changes, cdnSeconds),
-          // Anything on the site can matter to a part that's drawn again.
-          Boolean(result.fresh),
-        );
+    // At an address without a page, someone who works here may find one for the team.
+    const kept =
+      forMember || result.status === 404
+        ? {}
+        : keptByCdn(
+            result.tags,
+            renderer.mayKeep(result, changes, cdnSeconds),
+            // Anything on the site can matter to a part that's drawn again.
+            Boolean(result.fresh),
+          );
     return c.body(withOrigin(result.html ?? "", c), result.status as 200, {
       ...kept,
       ...pageHeaders(forMember),

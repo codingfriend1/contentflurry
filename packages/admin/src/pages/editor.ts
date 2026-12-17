@@ -1,4 +1,6 @@
 import {
+  type Audience,
+  audiences,
   autosaveMessage,
   type ContentCheck,
   ContentFlurryError,
@@ -235,8 +237,8 @@ export function editorRoutes(app: Hono, admin: Admin): void {
   // Who can open a page that isn't live yet. Like sharing, only a change made on this page counts.
   // A live page has its own button instead: saving a draft, or an autosave, never opens it to anyone.
   const saveAudience = (doc: Doc, body: Record<string, unknown>) => {
-    const audience = body._audience;
-    if (audience !== "everyone" && audience !== "members") return;
+    const audience = audiences.find((a) => a === body._audience);
+    if (!audience) return;
     if (doc.publishedVersionId || audience === body._audience_was) return;
     broker.setAudience(me(), doc.id, audience);
   };
@@ -329,12 +331,10 @@ export function editorRoutes(app: Hono, admin: Admin): void {
     broker.publish(me(), id, { heed: formData(c).anyway !== "1" }),
   );
   action("/admin/unpublish/:id", "unpublished", (id) => broker.unpublish(me(), id));
-  action("/admin/audience/:id/members", "for-members", (id) =>
-    broker.setAudience(me(), id, "members"),
-  );
-  action("/admin/audience/:id/everyone", "for-everyone", (id) =>
-    broker.setAudience(me(), id, "everyone"),
-  );
+  for (const audience of audiences)
+    action(`/admin/audience/:id/${audience}`, `for-${audience}`, (id) =>
+      broker.setAudience(me(), id, audience),
+    );
   // The time comes from a datetime-local field, which has no time zone: it's the time where the site is.
   action("/admin/schedule/:id", "scheduled", (id, c) => {
     const at = formData(c).publish_at;
@@ -780,42 +780,24 @@ export function editorRoutes(app: Hono, admin: Admin): void {
       ${closed ? act(`/admin/comments-on/${doc.id}/open`, "Take comments again") : act(`/admin/comments-on/${doc.id}/close`, "Stop new comments")}`;
   }
 
-  // Everyone or only members. Shown once the site has members, and for any page that's already private.
+  // Everyone, only members or only the team. Members are offered once the site has them.
   function audienceChoice(
     doc: Doc | null,
     mayPublish: boolean,
     act: (action: string, text: string, kind?: string, confirm?: string) => Html,
-  ): Html | "" {
+  ): Html {
     const on = broker.members.settings() !== null;
     const now = doc?.audience ?? "everyone";
-    if (!on && now === "everyone") return "";
-    const off = on
-      ? ""
-      : html`<p class="notice">Members are turned off, so visitors can't open this page at all. ${manages() ? html`<a href="/admin/members">Turn members on</a>` : "Ask an admin to turn members on."}</p>`;
+    const off =
+      on || now !== "members"
+        ? ""
+        : html`<p class="notice">Members are turned off, so visitors can't open this page at all. ${manages() ? html`<a href="/admin/members">Turn members on</a>` : "Ask an admin to turn members on."}</p>`;
+    const offered = audiences.filter((a) => a !== "members" || on || now === a);
     if (doc?.publishedVersionId)
-      return html`${off}<p>${now === "members" ? html`<strong>Only members.</strong> Everyone else is asked to sign in. It's left out of lists, search, the sitemap and the feed.` : html`<strong>Everyone.</strong>`}</p>
-        ${
-          !mayPublish
-            ? ""
-            : now === "members"
-              ? act(
-                  `/admin/audience/${doc.id}/everyone`,
-                  "Let everyone open it",
-                  "",
-                  "Let everyone open this page? What's live on it now can be seen by anyone at once, search engines included.",
-                )
-              : act(
-                  `/admin/audience/${doc.id}/members`,
-                  "Let only members open it",
-                  "",
-                  "Let only members open this page? It changes at once. Search engines and people who already saw it may still have a copy.",
-                )
-        }`;
-    const choice = (value: string, title: string, text: string) =>
-      html`<label class="check"><input type="radio" name="_audience" value="${value}" ${now === value ? "checked" : ""} /> <span><strong>${title}</strong> <span class="muted">${text}</span></span></label>`;
+      return html`${off}<p><strong>${audienceWords[now].name}.</strong> ${audienceWords[now].live}</p>
+        ${mayPublish ? offered.filter((a) => a !== now).map((a) => act(`/admin/audience/${doc.id}/${a}`, audienceWords[a].button, "", audienceWords[a].ask)) : ""}`;
     return html`${off}<div role="radiogroup" aria-label="Who can open it">
-        ${choice("everyone", "Everyone", "Anyone who visits the site.")}
-        ${choice("members", "Only members", "Visitors are asked to sign in first.")}
+        ${offered.map((a) => html`<label class="check"><input type="radio" name="_audience" value="${a}" ${now === a ? "checked" : ""} /> <span><strong>${audienceWords[a].name}</strong> <span class="muted">${audienceWords[a].before}</span></span></label>`)}
       </div>
       <input type="hidden" name="_audience_was" value="${now}" />`;
   }
@@ -863,3 +845,34 @@ export function editorRoutes(app: Hono, admin: Admin): void {
     return html`<p class="muted">Your role opens some of this ${singular(type).toLowerCase()}'s fields.${hidden ? " The others aren't shown." : ""}</p>`;
   }
 }
+
+const leftOut = "It's left out of lists, search, the sitemap and the feed.";
+const mayHaveCopies =
+  "It changes at once. Search engines and people who already saw it may still have a copy.";
+
+const audienceWords: Record<
+  Audience,
+  { name: string; before: string; live: string; button: string; ask: string }
+> = {
+  everyone: {
+    name: "Everyone",
+    before: "Anyone who visits the site.",
+    live: "",
+    button: "Let everyone open it",
+    ask: "Let everyone open this page? What's live on it now can be seen by anyone at once, search engines included.",
+  },
+  members: {
+    name: "Only members",
+    before: "Visitors are asked to sign in first.",
+    live: `Everyone else is asked to sign in. ${leftOut}`,
+    button: "Let only members open it",
+    ask: `Let only members open this page? ${mayHaveCopies}`,
+  },
+  team: {
+    name: "Only my team",
+    before: "People who help run the site. Everyone else sees “page not found”.",
+    live: `Everyone else sees “page not found”. ${leftOut}`,
+    button: "Let only my team open it",
+    ask: `Let only your team open this page? ${mayHaveCopies}`,
+  },
+};

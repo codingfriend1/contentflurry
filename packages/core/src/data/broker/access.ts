@@ -21,7 +21,15 @@ import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { keyIdPrefix } from "../api-keys.ts";
 import { fixedFirst, originOf } from "./helpers.ts";
 import { Store } from "./store.ts";
-import type { Data, Doc, DocRow, FieldAccess, Origin } from "./types.ts";
+import {
+  type Audience,
+  audiences,
+  type Data,
+  type Doc,
+  type DocRow,
+  type FieldAccess,
+  type Origin,
+} from "./types.ts";
 
 /** Says which fields decide what a role covers, so someone knows what to fill in. */
 function conditionFields(permissions: readonly Permission[], def: TypeDef | undefined): string {
@@ -255,18 +263,18 @@ export abstract class Access extends Store {
   }
 
   /**
-   * Whether `p` sees live pages that only members can open: signed-in members do, and so do the
-   * people who work here and the AI agents that help them. Everything else (the public site, keys
-   * for outside tools, plugins) has to be allowed to see drafts. Anything new is refused by default.
+   * Whose live pages `p` can open. All of them for the people who work here and the AI agents that help
+   * them, and members' pages for a signed-in member. Everything else (the public site, keys for outside
+   * tools, plugins) has to be allowed to see drafts. Anything new is refused by default.
    */
-  protected seesMembersOnly(p: Principal, type: string, doc?: Origin): boolean {
-    if (p.members || p.kind === "user" || (p.kind === "agent" && !p.id.startsWith(keyIdPrefix)))
-      return true;
-    return this.holds(p, "see", type, doc);
+  protected audiencesOf(p: Principal, type: string, doc?: Origin): readonly Audience[] {
+    const worksHere = p.kind === "user" || (p.kind === "agent" && !p.id.startsWith(keyIdPrefix));
+    if (worksHere || this.holds(p, "see", type, doc)) return audiences;
+    return p.member ? ["everyone", "members"] : ["everyone"];
   }
 
   protected opens(p: Principal, row: DocRow): boolean {
-    return row.audience === "everyone" || this.seesMembersOnly(p, row.type, row);
+    return this.audiencesOf(p, row.type, row).includes(row.audience);
   }
 
   /** Whether `p` can see a field on every item they can open, so a list can show it or filter by it. */

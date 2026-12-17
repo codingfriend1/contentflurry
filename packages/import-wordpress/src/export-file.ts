@@ -246,7 +246,9 @@ export function readExport(files: readonly ExportFile[], get: Fetcher): WordPres
         ...held,
       ]
         .map(([status, n]) => `${n} ${statusWords[status] ?? `marked “${status}”`}`)
-        .join(", ")}. Each is a draft here.`,
+        .join(
+          ", ",
+        )}. ${held.has("private") ? "The private ones are set to “Only my team”, and any others are drafts." : "Each is a draft here."}`,
     );
   if (left.trash)
     notes.push(

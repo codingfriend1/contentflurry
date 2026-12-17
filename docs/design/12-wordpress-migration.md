@@ -23,7 +23,7 @@ Most early users will arrive from WordPress. The importer is an MVP feature with
 | Custom fields (postmeta) | Mapped to fields via a mapping file; unmapped values kept in `ext.wordpress.meta` (JSON) for later use |
 | Featured image | `cover` field |
 | Excerpt | `excerpt` |
-| Status: publish / draft / pending / future / private | published / draft / draft (flag "was pending") / scheduled / draft (flag "was private") |
+| Status: publish / draft / pending / future / private | published / draft / draft (flag "was pending") / scheduled / published for the team only (D-160) |
 | Sticky post | `featured` boolean |
 | Menus (classic) | `navigation` documents |
 | Comments | Comments, with the writer's name, the text and the date (D-139) |

@@ -166,6 +166,7 @@ export type {
   TrashedItem,
   VersionInfo,
 } from "./data/broker/types.ts";
+export { audiences } from "./data/broker/types.ts";
 export { Broker, prefixProblem } from "./data/broker.ts";
 export {
   type CommentForReview,
