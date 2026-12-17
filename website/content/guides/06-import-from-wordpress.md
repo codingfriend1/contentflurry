@@ -12,6 +12,7 @@ There are two ways, both under **Settings → Import from WordPress**. You don't
 | Published posts, pages, images and comments | Yes | Yes |
 | Drafts, private and scheduled posts | No | Yes |
 | Comments waiting for approval | No | Yes |
+| Custom fields | No | Yes |
 | Time zone, logo and browser icon | Yes | No |
 
 You can do both, in either order. Only what's new is added the second time, so start with the address and then bring the file for what visitors couldn't see.
@@ -56,6 +57,7 @@ npx contentflurry import export.xml --no-images
 
 - Posts, pages, categories and tags, with their dates and addresses.
 - Who wrote each post and page. See [Who wrote it](#who-wrote-it).
+- [Custom fields](#custom-fields), where you want them.
 - [Comments](#comments), if you leave that ticked.
 - Images, in every size WordPress made, stored in your site.
 - The site's name, tagline, logo, browser icon, time zone and main menu, if you haven't set your own. Every post shows the same day as before.
@@ -78,6 +80,20 @@ Before anything is copied, the import lists everyone who wrote on the old site, 
 Every post then says it's by [that person's public name](/guides/people-and-sign-in#the-name-visitors-see), and they can work on their own posts if they sign in. Many sites hide their authors' names. Then you see how much each one wrote and the title of something they did, to recognize them by.
 
 Usernames, email addresses and descriptions stay behind. An import with the command doesn't ask, and everything is yours.
+
+## Custom fields
+
+If your posts or pages had custom fields, the import lists each one with how many use it and an example. For each, choose:
+
+- **A new field**: it's added to your posts or pages, with the kind that fits what's in it. Change its name or order later under **Content → Fields**.
+- **A field you have**: such as the excerpt. It's only filled in where it's empty.
+- **Leave it behind**.
+
+Something is chosen for you, from the name and from what's in it. Fields that look like a plugin's own notes, such as a view counter, are folded away and stay behind unless you say otherwise. Those WordPress keeps for itself aren't listed.
+
+Fields from Advanced Custom Fields keep their name, kind and choices, if you exported **All content**. Its repeating rows and groups stay behind, and the report names them.
+
+Changed your mind? Import the same file again. It fills in what's still empty and leaves what you wrote alone. Your theme decides [where a field shows](/guides/content-types#add-a-field-to-posts-or-pages).
 
 ## Comments
 

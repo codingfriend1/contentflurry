@@ -4,7 +4,15 @@ import { join } from "node:path";
 import { Broker, openDatabase, type Principal } from "@contentflurry/core";
 import { beforeEach, describe, expect, it } from "vitest";
 import { rawToHtml } from "../src/classic.ts";
-import { type Fetcher, importWordPress, readWordPress, writersOf } from "../src/index.ts";
+import {
+  type Fetcher,
+  type FieldChoice,
+  fieldsOf,
+  importWordPress,
+  readWordPress,
+  writersOf,
+} from "../src/index.ts";
+import { readPhp } from "../src/php.ts";
 
 const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] };
 const site = "https://old.example";
@@ -344,5 +352,135 @@ describe("text as it was typed", () => {
     expect(out).toContain('<li id="n1">Note</li>');
     expect(out).not.toContain("wp:");
     expect(warned.join()).toContain("latest-posts");
+  });
+});
+
+describe("custom fields in an export file", () => {
+  const acf = (id: number, key: string, label: string, about: string) =>
+    item(id, { type: "acf-field", name: key, title: label, content: about });
+  const made = [
+    acf(
+      90,
+      "field_level",
+      "How hard",
+      'a:2:{s:4:"type";s:6:"select";s:7:"choices";a:2:{s:1:"e";s:4:"Easy";s:1:"h";s:4:"Hard";}}',
+    ),
+    acf(91, "field_photo", "Photo", 'a:1:{s:4:"type";s:5:"image";}'),
+    acf(92, "field_rows", "Steps", 'a:1:{s:4:"type";s:8:"repeater";}'),
+  ];
+  const posts = [
+    item(1, {
+      title: "One",
+      more: [
+        meta("in_short", "First line\nSecond & last"),
+        meta("pages", "120"),
+        meta("event_day", "20240501"),
+        meta("related", 'a:1:{i:0;s:1:"2";}'),
+        meta("_related", "field_gone"),
+        meta("level", "h"),
+        meta("_level", "field_level"),
+        meta("photo", "50"),
+        meta("_photo", "field_photo"),
+        meta("steps", "2"),
+        meta("_steps", "field_rows"),
+        meta("steps_0_text", "Mix"),
+        meta("post_views_count", "19"),
+        meta("overview", "Short"),
+        meta("_edit_lock", "1700:1"),
+        meta("empty", ""),
+      ].join(""),
+    }),
+    item(2, { title: "Two", more: meta("pages", "many") + meta("in_short", "Two's") }),
+  ];
+  const all = () => file([...posts, picture, ...made]);
+  const choose = async (...only: string[]) => {
+    const { fields } = fieldsOf(await readWordPress(broker, owner, [all()], online));
+    return new Map<string, FieldChoice>(
+      fields.filter((f) => only.includes(f.key)).map((f) => [f.key, { add: f.field }]),
+    );
+  };
+
+  it("finds them, and suggests what kind each is", async () => {
+    const { fields, notes } = fieldsOf(await readWordPress(broker, owner, [all()], online));
+    expect(
+      Object.fromEntries(fields.map((f) => [f.key, [f.field.label, f.field.kind, f.items.length]])),
+    ).toEqual({
+      in_short: ["In short", "text", 2],
+      pages: ["Pages", "text", 2],
+      event_day: ["Event day", "datetime", 1],
+      related: ["Related", "reference", 1],
+      level: ["How hard", "choice", 1],
+      photo: ["Photo", "media", 1],
+      overview: ["Overview", "text", 1],
+      post_views_count: ["Post views count", "number", 1],
+    });
+    expect(fields.filter((f) => !f.wanted).map((f) => f.key)).toEqual(["post_views_count"]);
+    expect(fields[0]).toMatchObject({
+      field: { multiline: true },
+      example: "First line Second & last",
+    });
+    expect(notes.join()).toContain("“steps” stayed behind");
+  });
+
+  it("puts each where it was said, and only fills what's empty", async () => {
+    const fields = await choose("event_day", "related", "level", "photo");
+    fields.set("in_short", { into: "excerpt" });
+    fields.set("pages", { add: { kind: "number", label: "Pages" } });
+    const report = await bring([all()], { fields });
+    const [one, two] = [find("One"), find("Two")];
+    expect(one?.data).toMatchObject({
+      excerpt: "First line\nSecond & last",
+      pages: 120,
+      event_day: "2024-05-01T12:00:00.000Z",
+      related: [two?.id],
+      level: "h",
+      photo: expect.any(String),
+    });
+    expect(one?.status).toBe("published");
+    expect(two?.data).toMatchObject({ excerpt: "Two's" });
+    expect(two?.data.pages).toBeUndefined();
+    expect(report.notes.join()).toContain("One post or page had something in “Pages”");
+
+    // Someone changes one here, and imports the file again for a field they left behind.
+    broker.updateDraft(
+      owner,
+      String(two?.id),
+      { excerpt: "Mine" },
+      { baseVersionId: String(two?.versionId) },
+    );
+    const more = await choose("overview");
+    more.set("in_short", { into: "excerpt" });
+    await bring([all()], { fields: more });
+    expect(find("One")).toMatchObject({
+      status: "published",
+      data: { overview: "Short", pages: 120 },
+    });
+    expect(find("Two")?.data.excerpt).toBe("Mine");
+  });
+
+  it("says what stayed behind when nobody chose", async () => {
+    const report = await bring([all()]);
+    expect(report.notes.join()).toContain(
+      "The old site had custom fields, and they stayed behind: ",
+    );
+    expect(broker.customFields(owner)).toEqual([]);
+  });
+
+  it("reads PHP's own lists without running anything", () => {
+    expect(readPhp('a:2:{i:0;s:3:"é!";s:1:"b";a:1:{i:0;b:1;}}')).toEqual(
+      new Map<string, unknown>([
+        ["0", "é!"],
+        ["b", new Map([["0", true]])],
+      ]),
+    );
+    for (const bad of [
+      'O:8:"stdClass":0:{}',
+      'a:1:{i:0;O:1:"X":0:{}}',
+      's:9:"x";',
+      "a:9:{",
+      "a:1:{i:0;i:1;}x",
+      "hello",
+    ])
+      expect(readPhp(bad)).toBeUndefined();
   });
 });

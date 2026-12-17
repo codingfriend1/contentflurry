@@ -7,6 +7,7 @@ import {
 } from "@contentflurry/core";
 import {
   type ExportFile,
+  fieldsOf,
   type ImportReport,
   importWordPress,
   readWordPress,
@@ -24,6 +25,7 @@ import { readFields } from "../read-form.ts";
 import { countOf } from "../role-words.ts";
 import { formData } from "../session.ts";
 import type { Admin } from "../tools.ts";
+import { fieldAnswers, fieldQuestions } from "./import-fields.ts";
 
 // The owner's first visit: a passkey, then moving in, then the site's name. Each step can be skipped,
 // and nothing is kept about which were: Home offers whatever is still missing.
@@ -75,6 +77,7 @@ export function importRoutes(app: Hono, admin: Admin): void {
           html`<label class="check"><input type="checkbox" name="images" value="1" checked /> Copy its images. The file only says where they are, so your old site has to be online</label>`,
           welcome,
         )}
+        <p>If your posts have custom fields, you choose where each goes before anything is copied.</p>
         <p class="muted">The file also has people's email addresses, usernames and IP addresses. None of that is kept, and neither is the file.</p>
         <button class="primary">Import the file</button>
       </form>
@@ -92,36 +95,58 @@ export function importRoutes(app: Hono, admin: Admin): void {
 
   const whoWrote = (c: Context, kept: string, site: WordPressSite, welcome: boolean) => {
     const writers = writersOf(site);
-    const body = formData(c);
     const people = broker.people(me());
     const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
     const mine = broker.byline(me().id);
-    const form = html`<form method="post" action="/admin/import" data-busy="Copying your site. This can take a minute or two…">
-        ${hidden(c)}
-        <input type="hidden" name="_kept" value="${kept}" />
-        ${["publish", "comments"].map((name) => (body[name] === "1" ? html`<input type="hidden" name="${name}" value="1" />` : ""))}
-        ${welcome ? html`<input type="hidden" name="welcome" value="1" />` : ""}
-        ${writers.map((w, i) => {
-          const name = w.name || `Author ${i + 1}, whose name isn't shown there`;
-          const known = w.name
-            ? people.find((x) => same(x.name, w.name) || same(broker.publicName(x.id), w.name))
-            : undefined;
-          const first = known?.id ?? (writers.length === 1 ? me().id : "new");
-          const title = htmlToText(w.items[0]?.title?.rendered ?? "");
-          return html`<div class="field"><label for="writer-${w.id}">${name}</label>
+    const form = html`${writers.map((w, i) => {
+      const name = w.name || `Author ${i + 1}, whose name isn't shown there`;
+      const known = w.name
+        ? people.find((x) => same(x.name, w.name) || same(broker.publicName(x.id), w.name))
+        : undefined;
+      const first = known?.id ?? (writers.length === 1 ? me().id : "new");
+      const title = htmlToText(w.items[0]?.title?.rendered ?? "");
+      return html`<div class="field"><label for="writer-${w.id}">${name}</label>
             <p class="muted" id="about-${w.id}">${countOf(w.items.length, "post or page", "posts and pages")}${title ? `, such as “${title}”` : ""}</p>
             <select id="writer-${w.id}" name="writer_${w.id}" aria-describedby="about-${w.id}">
               <option value="${me().id}" ${first === me().id ? "selected" : ""}>Me</option>
               <option value="new" ${first === "new" ? "selected" : ""}>A new account${w.name ? ` for ${w.name}` : ""}</option>
               ${people.filter((x) => x.id !== me().id).map((x) => html`<option value="${x.id}" ${first === x.id ? "selected" : ""}>${x.name}</option>`)}
             </select></div>`;
-        })}
-        <p class="muted">A new account can't sign in until you make a sign-in link for it under <strong>People</strong>. What's yours says it's by “${mine}”${broker.publicName(me().id) ? "" : html` until you choose a public name on <a href="/admin/account#public-name" target="_blank" rel="noopener">your account</a>`}.</p>
-        <button class="primary">Import</button>
+    })}
+        <p class="muted">A new account can't sign in until you make a sign-in link for it under <strong>People</strong>. What's yours says it's by “${mine}”${broker.publicName(me().id) ? "" : html` until you choose a public name on <a href="/admin/account#public-name" target="_blank" rel="noopener">your account</a>`}.</p>`;
+    return ask(
+      c,
+      kept,
+      welcome,
+      writers.length === 1 ? "Who wrote this?" : "Who wrote these?",
+      "Nothing is copied yet. Say who each author of the old site is here, so every post names the right one.",
+      form,
+      fieldsOf(site).fields.length ? "Next" : "Import",
+    );
+  };
+
+  /** A question before anything is copied, with what was answered so far. */
+  const ask = (
+    c: Context,
+    kept: string,
+    welcome: boolean,
+    heading: string,
+    lede: string,
+    questions: Html,
+    go = "Import",
+  ) => {
+    const answered = Object.entries(formData(c)).filter(
+      ([name, value]) =>
+        (["publish", "comments"].includes(name) && value === "1") || name.startsWith("writer_"),
+    );
+    const form = html`<form method="post" action="/admin/import" data-busy="${go === "Import" ? "Copying your site. This can take a minute or two…" : "One moment…"}">
+        ${hidden(c)}
+        <input type="hidden" name="_kept" value="${kept}" />
+        ${answered.map(([name, value]) => html`<input type="hidden" name="${name}" value="${String(value)}" />`)}
+        ${welcome ? html`<input type="hidden" name="welcome" value="1" />` : ""}
+        ${questions}
+        <button class="primary">${go}</button>
       </form>`;
-    const heading = writers.length === 1 ? "Who wrote this?" : "Who wrote these?";
-    const lede =
-      "Nothing is copied yet. Say who each author of the old site is here, so every post names the right one.";
     return welcome
       ? welcomePage(
           c,
@@ -288,20 +313,14 @@ export function importRoutes(app: Hono, admin: Admin): void {
       });
       let held: Held | null;
       const people = new Map<number, string>();
+      const chosen = Object.entries(body).flatMap(([name, value]) =>
+        name.startsWith("writer_") ? [[Number(name.slice(7)), String(value)] as const] : [],
+      );
       if (picked) {
-        const chosen = Object.entries(body).flatMap(([name, value]) =>
-          name.startsWith("writer_") ? [[Number(name.slice(7)), String(value)] as const] : [],
-        );
         // Asked before what was read is taken out, so it's still there after they confirm.
         if (chosen.some(([, who]) => who !== me().id)) broker.mayAddPeople(me());
         held = takeHeld(c, picked) as Held | null;
         if (!held) throw new ContentFlurryError("CF-IMP006", { minutes: String(heldMinutes) });
-        const old = writersOf(held.site);
-        for (const [id, who] of chosen) {
-          const writer = old.find((w) => w.id === id);
-          if (who === "new" && writer) people.set(id, addWriter(writer.name));
-          else if (broker.people(me()).some((x) => x.id === who)) people.set(id, who);
-        }
       } else {
         held = {
           site: await readWordPress(
@@ -313,11 +332,27 @@ export function importRoutes(app: Hono, admin: Admin): void {
         };
         if (writersOf(held.site).length) return whoWrote(c, holdForm(c, held), held.site, welcome);
       }
+      const questions = body.fields === "1" ? null : fieldQuestions(broker, held.site);
+      if (questions)
+        return ask(
+          c,
+          holdForm(c, held),
+          welcome,
+          "Where do your custom fields go?",
+          "Nothing is copied yet. The old site had fields of its own next to each post. Choose where each goes here, or leave it behind.",
+          html`<input type="hidden" name="fields" value="1" />${questions}`,
+        );
+      for (const [id, who] of chosen) {
+        const writer = writersOf(held.site).find((w) => w.id === id);
+        if (who === "new" && writer) people.set(id, addWriter(writer.name));
+        else if (broker.people(me()).some((x) => x.id === who)) people.set(id, who);
+      }
       report = await importWordPress(broker, me(), held.site, {
         publish: body.publish === "1",
         comments: body.comments === "1",
         images: held.images,
         authors: people,
+        fields: fieldAnswers(held.site, body),
       });
     } catch (err) {
       if (isContentFlurryError(err, "CF-IMP"))
