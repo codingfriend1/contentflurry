@@ -92,7 +92,7 @@ export interface OwnComment {
   on: { title: string; path: string | null };
 }
 
-/** A comment from another system, already public there. */
+/** A comment from another system. */
 export interface ImportedComment {
   /** Its id there, so a second import skips it. */
   key: string;
@@ -102,6 +102,8 @@ export interface ImportedComment {
   name: string;
   text: string;
   at: string;
+  /** It was still waiting for approval there. */
+  waiting?: boolean;
   /** Set when one of the old site's own people wrote it. */
   role: StaffRole | null;
 }
@@ -583,7 +585,7 @@ export class Comments {
           staffRole: row.role,
           name,
           body: text,
-          status: "shown",
+          status: row.waiting ? "waiting" : "shown",
           at: row.at,
         });
         if (added) n++;

@@ -4,11 +4,42 @@ section: Use your site
 order: 11
 summary: Copy a WordPress site in, keeping every old link working.
 ---
-The importer reads any WordPress site's public API, so you don't need a plugin or a WordPress login.
+There are two ways, both under **Settings → Import from WordPress**. You don't need a plugin for either.
 
-## In the admin
+| | From its address | From an export file |
+| --- | --- | --- |
+| What you need | The site's address | A file from your WordPress admin |
+| Published posts, pages, images and comments | Yes | Yes |
+| Drafts, private and scheduled posts | No | Yes |
+| Comments waiting for approval | No | Yes |
+| Time zone, logo and browser icon | Yes | No |
 
-Go to **Settings → Import from WordPress**, enter the site's address, and choose whether to publish what's imported or keep it as drafts. Or ask Claude to "import my WordPress site".
+You can do both, in either order. Only what's new is added the second time, so start with the address and then bring the file for what visitors couldn't see.
+
+## From its address
+
+Enter the site's address, and choose whether to publish what's imported or keep it as drafts. Or ask Claude to "import my WordPress site".
+
+## From an export file
+
+1. In your WordPress admin, open **Tools → Export** ([WordPress's own steps](https://wordpress.org/documentation/article/tools-export-screen/), or [those for WordPress.com](https://wordpress.com/support/export/)).
+2. Leave **All content** chosen and choose **Download Export File**. You get a file ending in `.xml`.
+3. In ContentFlurry, choose that file. If yours came in parts, choose them all at once.
+
+The file only says where your images are, so keep the old site online until the import is done. If it's already gone, untick **Copy its images**. Posts made that way keep pointing at the old site's images, also if you import again later.
+
+What wasn't public stays that way:
+
+- Drafts, private posts and posts waiting for review arrive as drafts.
+- So do posts with a password, because pages here don't have passwords. To keep one for [members](/guides/members), choose that before you publish it.
+- A scheduled post is scheduled again if you leave **Publish what's published** ticked. If its time has passed, it's a draft.
+- Comments waiting for approval still wait. Once [comments](/guides/comments) are on, approve them under **Content → Comments**. WordPress leaves spam out of the file, and what's in its trash stays behind.
+
+The file also holds the email address and IP address of everyone who commented, and your users' usernames and email addresses. None of that is kept, and neither is the file. Delete your own copy when you're done.
+
+Files from backup plugins, such as All-in-One WP Migration's `.wpress`, can't be used. Those are copies of the whole server, made for putting back into WordPress. Items that belong to plugins, such as products, aren't copied, and the report says how many there were.
+
+An uploaded file can be up to 110 MB. Import a larger one from a terminal, or export your posts and your pages separately.
 
 ## From a terminal
 
@@ -16,6 +47,8 @@ Go to **Settings → Import from WordPress**, enter the site's address, and choo
 npx contentflurry import https://example.com
 npx contentflurry import https://example.com --drafts
 npx contentflurry import https://example.com --no-comments
+npx contentflurry import export.xml
+npx contentflurry import export.xml --no-images
 ```
 
 ## What comes across
@@ -35,7 +68,7 @@ If the old site's clock was set as hours from UTC instead of a city, the report 
 
 ## Comments
 
-Comments arrive as they showed on the old site: the name each person gave, what they wrote and when, with answers under what they answer. Your own answers get a badge. WordPress never gives email addresses to the importer, and we leave behind the rest it offers: websites and profile pictures. A name that was really an email address is left out too.
+Comments arrive as they showed on the old site: the name each person gave, what they wrote and when, with answers under what they answer. Your own answers get a badge. Email addresses, IP addresses, websites and profile pictures stay behind. A name that was really an email address is left out too.
 
 They're stored, but hidden until you turn on [comments](/guides/comments). Pages that were closed to new comments stay closed.
 

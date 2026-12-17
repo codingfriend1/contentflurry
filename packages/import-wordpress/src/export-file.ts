@@ -1,0 +1,420 @@
+import { ContentFlurryError, htmlToText } from "@contentflurry/core";
+import { Parser } from "htmlparser2";
+import { rawToHtml } from "./classic.ts";
+import type { Fetcher } from "./fetch.ts";
+import type { WordPressSite, WpComment, WpItem, WpMedia, WpUser } from "./wordpress.ts";
+
+/** A file from WordPress's own Tools → Export. A large site's can come in parts. */
+export interface ExportFile {
+  name: string;
+  bytes: Uint8Array;
+}
+
+/** Elements with others inside them. */
+const groups = new Set([
+  "rss",
+  "channel",
+  "image",
+  "item",
+  "wp:author",
+  "wp:category",
+  "wp:tag",
+  "wp:term",
+  "wp:postmeta",
+  "wp:termmeta",
+  "wp:comment",
+  "wp:commentmeta",
+]);
+/**
+ * What's read. An export also has the email address and IP address of everyone who commented, and
+ * the username and email address of everyone with an account. Those aren't here, so they never get
+ * further than the file. `dc:creator` is a username, and only used to find who wrote what.
+ */
+const taken = new Set([
+  "title",
+  "link",
+  "description",
+  "category",
+  "dc:creator",
+  "content:encoded",
+  "excerpt:encoded",
+  "wp:base_blog_url",
+  "wp:author_id",
+  "wp:author_login",
+  "wp:author_display_name",
+  "wp:term_id",
+  "wp:category_nicename",
+  "wp:category_parent",
+  "wp:cat_name",
+  "wp:category_description",
+  "wp:tag_slug",
+  "wp:tag_name",
+  "wp:post_id",
+  "wp:post_date",
+  "wp:post_date_gmt",
+  "wp:comment_status",
+  "wp:post_name",
+  "wp:status",
+  "wp:post_parent",
+  "wp:menu_order",
+  "wp:post_type",
+  "wp:post_password",
+  "wp:attachment_url",
+  "wp:meta_key",
+  "wp:meta_value",
+  "wp:comment_id",
+  "wp:comment_author",
+  "wp:comment_date",
+  "wp:comment_date_gmt",
+  "wp:comment_content",
+  "wp:comment_approved",
+  "wp:comment_type",
+  "wp:comment_parent",
+  "wp:comment_user_id",
+]);
+
+interface Group {
+  text: Record<string, string>;
+  inside: Record<string, Group[]>;
+  /** The categories and tags of a post. */
+  terms: { kind: string; slug: string; name: string }[];
+}
+
+/** Types WordPress keeps its own workings in. */
+const workings =
+  /^(attachment|revision|nav_menu_item|custom_css|customize_changeset|oembed_cache|user_request|wp_.*)$/;
+
+/** Read a WordPress site from the files its owner exported, including what was never published. */
+export function readExport(files: readonly ExportFile[], get: Fetcher): WordPressSite {
+  const channels = files.map(readFile);
+  const first = channels[0];
+  if (!first) throw refused("Nothing", "no file was chosen");
+  const root = addressOf(first);
+  channels.forEach((channel, i) => {
+    if (addressOf(channel) !== root)
+      throw refused(files[i]?.name ?? "", `it's from another site, ${addressOf(channel)}`);
+  });
+  const all = (name: string) => channels.flatMap((c) => c.inside[name] ?? []);
+  const items = all("item");
+  const notes: string[] = [];
+
+  // ---- People, by the name they show.
+  const people = new Map<string, WpUser>();
+  let hiddenNames = 0;
+  for (const { text } of all("wp:author")) {
+    const name = text["wp:author_display_name"] ?? "";
+    const shown = !/\S@\S/.test(name);
+    if (!shown) hiddenNames++;
+    people.set(text["wp:author_login"] ?? "", {
+      id: Number(text["wp:author_id"]),
+      ...(shown ? { name } : {}),
+    });
+  }
+  if (hiddenNames)
+    notes.push(
+      `${some(hiddenNames, "author shows", "authors show")} an email address as their name, so they were left out. Add them under Content → Authors.`,
+    );
+
+  // ---- Categories and tags. A file with only some of the site names them on each post instead.
+  const categories = new Map<string, WpItem>();
+  for (const { text } of all("wp:category")) {
+    const slug = text["wp:category_nicename"] ?? "";
+    const parent = categories.get(text["wp:category_parent"] ?? "");
+    categories.set(slug, {
+      id: Number(text["wp:term_id"]) || slug,
+      slug,
+      name: text["wp:cat_name"] ?? slug,
+      description: text["wp:category_description"] ?? "",
+      link: parent ? `${parent.link}${slug}/` : `${root}/category/${slug}/`,
+      ...(parent ? { parent: Number(parent.id) } : {}),
+    });
+  }
+  const tags = new Map<string, WpItem>();
+  const tag = (slug: string, name = slug, id: number | string = slug) =>
+    tags.set(slug, { id, slug, name, link: `${root}/tag/${slug}/` });
+  for (const { text } of all("wp:tag"))
+    tag(text["wp:tag_slug"] ?? "", text["wp:tag_name"], Number(text["wp:term_id"]) || undefined);
+  for (const { text, terms } of items)
+    if (text["wp:post_type"] === "post")
+      for (const { kind, slug, name } of terms) {
+        if (kind === "category" && !categories.has(slug))
+          categories.set(slug, { id: slug, slug, name, link: `${root}/category/${slug}/` });
+        if (kind === "post_tag" && !tags.has(slug)) tag(slug, name);
+      }
+
+  // ---- Pictures and other files.
+  const media = new Map<number, WpMedia & { parent: number; order: number }>();
+  for (const item of items) {
+    const url = item.text["wp:attachment_url"];
+    if (item.text["wp:post_type"] !== "attachment" || !url) continue;
+    const ending = /\.(jpe?g|png|gif|webp|avif|svg)$/i.exec(url.split("?")[0] ?? "")?.[1];
+    const folder = url.slice(0, url.lastIndexOf("/") + 1);
+    // PHP's own way of writing a list. Only the names of the picture's other sizes are wanted.
+    const sizes = [...(meta(item, "_wp_attachment_metadata") ?? "").matchAll(sizeNames)].map(
+      (m) => folder + (m[1] ?? "").split("/").pop(),
+    );
+    const id = Number(item.text["wp:post_id"]);
+    media.set(id, {
+      id,
+      source_url: url,
+      mime_type: ending ? `image/${ending.toLowerCase().replace("jpg", "jpeg")}` : "other",
+      alt_text: meta(item, "_wp_attachment_image_alt") ?? "",
+      media_details: {
+        sizes: Object.fromEntries(sizes.map((source_url) => [source_url, { source_url }])),
+      },
+      parent: Number(item.text["wp:post_parent"]),
+      order: Number(item.text["wp:menu_order"]),
+    });
+  }
+  const attached = new Map<number, number[]>();
+  for (const m of [...media.values()].sort((a, b) => a.order - b.order || a.id - b.id))
+    if (m.mime_type.startsWith("image/"))
+      attached.set(m.parent, [...(attached.get(m.parent) ?? []), m.id]);
+  const reusable = new Map(
+    items
+      .filter((item) => item.text["wp:post_type"] === "wp_block")
+      .map((item) => [Number(item.text["wp:post_id"]), item.text["content:encoded"] ?? ""]),
+  );
+
+  // ---- Posts and pages.
+  const left = { trash: 0, others: new Map<string, number>() };
+  const held = new Map<string, number>();
+  const comments: WpComment[] = [];
+  const seen = new Set<number>();
+  const read = (type: string): WpItem[] =>
+    items.flatMap((item) => {
+      const { text } = item;
+      const id = Number(text["wp:post_id"]);
+      if (text["wp:post_type"] !== type || !id || seen.has(id)) return [];
+      if (text["wp:status"] === "trash") {
+        left.trash++;
+        return [];
+      }
+      if (text["wp:status"] === "auto-draft") return [];
+      seen.add(id);
+      // Anyone could read a page with a password here, since there's no such thing on this site.
+      const status = text["wp:post_password"] ? "password" : (text["wp:status"] ?? "draft");
+      if (status !== "publish") held.set(status, (held.get(status) ?? 0) + 1);
+      const title = htmlToText(text.title ?? "");
+      comments.push(...commentsOn(id, item));
+      const author = people.get(text["dc:creator"] ?? "")?.id;
+      const of = (kind: string, known: Map<string, WpItem>) =>
+        item.terms.flatMap((t) => (t.kind === kind ? (known.get(t.slug)?.id ?? []) : []));
+      return {
+        id,
+        // Something never published has no address yet. WordPress links to it by number.
+        link: /[?&](p|page_id)=\d/.test(text.link ?? "") ? "" : (text.link ?? ""),
+        slug: text["wp:post_name"] || title.slice(0, 80) || "",
+        status,
+        title: { rendered: text.title ?? "" },
+        content: {
+          rendered: rawToHtml(text["content:encoded"] ?? "", {
+            picture: (n) => {
+              const m = media.get(n);
+              return m && { url: m.source_url, alt: m.alt_text ?? "" };
+            },
+            attached: attached.get(id) ?? [],
+            reusable: (n) => reusable.get(n),
+            footnotes: footnotesOf(item),
+            warn: (message) => notes.push(`“${title || "Untitled"}”: ${message}`),
+          }),
+        },
+        excerpt: { rendered: text["excerpt:encoded"] ?? "" },
+        ...dates(text["wp:post_date"], text["wp:post_date_gmt"]),
+        featured_media: Number(meta(item, "_thumbnail_id")) || 0,
+        categories: of("category", categories),
+        tags: of("post_tag", tags),
+        parent: Number(text["wp:post_parent"]),
+        ...(author ? { author } : {}),
+        comment_status: text["wp:comment_status"] ?? "open",
+      };
+    });
+  const posts = read("post");
+  const pages = read("page");
+  for (const { text } of items) {
+    const type = text["wp:post_type"] ?? "";
+    if (type && type !== "post" && type !== "page" && !workings.test(type))
+      left.others.set(type, (left.others.get(type) ?? 0) + 1);
+  }
+  if (!posts.length && !pages.length && !media.size)
+    throw refused(files.map((f) => f.name).join(", "), "it has no posts, pages or images in it");
+
+  const heldTotal = [...held.values()].reduce((a, b) => a + b, 0);
+  if (heldTotal)
+    notes.unshift(
+      `${some(heldTotal, "post or page wasn't", "posts and pages weren't")} public on the old site: ${[
+        ...held,
+      ]
+        .map(([status, n]) => `${n} ${statusWords[status] ?? `marked “${status}”`}`)
+        .join(", ")}. Each is a draft here.`,
+    );
+  if (left.trash)
+    notes.push(
+      `${some(left.trash, "post or page", "posts and pages")} in the old site's trash stayed behind.`,
+    );
+  for (const [type, n] of left.others)
+    notes.push(
+      `${n} “${type}” ${n === 1 ? "item wasn't" : "items weren't"} copied. They belong to a plugin or theme there.`,
+    );
+  const channel = first.text;
+  return {
+    root,
+    title: htmlToText(channel.title ?? ""),
+    tagline: htmlToText(channel.description ?? ""),
+    categories: [...categories.values()],
+    tags: [...tags.values()],
+    pages,
+    posts,
+    media: [...media.values()],
+    users: [...people.values()],
+    comments: async () => comments,
+    home: async () => {
+      try {
+        return await get(`${root}/`, { maxBytes: 2 * 1024 * 1024 });
+      } catch {
+        return null;
+      }
+    },
+    complete: true,
+    notes,
+  };
+}
+
+const statusWords: Record<string, string> = {
+  draft: "not finished",
+  pending: "waiting for review",
+  future: "scheduled",
+  private: "private",
+  password: "behind a password",
+};
+
+const sizeNames = /s:(?:4:"file"|14:"original_image");s:\d+:"([^"]+)"/g;
+
+const some = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+const refused = (name: string, reason: string) =>
+  new ContentFlurryError("CF-IMP004", { name, reason });
+
+function addressOf(channel: Group): string {
+  const address = (channel.text["wp:base_blog_url"] || channel.text.link || "").trim();
+  if (!/^https?:\/\//i.test(address) || !URL.canParse(address))
+    throw refused("This file", "it doesn't say which site it's from");
+  return new URL(address).toString().replace(/\/+$/, "");
+}
+
+const meta = (item: Group, key: string): string | undefined =>
+  item.inside["wp:postmeta"]?.find((m) => m.text["wp:meta_key"] === key)?.text["wp:meta_value"];
+
+/** Dates as WordPress's API writes them. One that was never set is all zeros. */
+function dates(local = "", gmt = ""): { date?: string; date_gmt?: string } {
+  const written = (d: string) =>
+    /^[1-9]\d{3}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(d) ? d.replace(" ", "T") : undefined;
+  const date = written(local);
+  // A site that had its times moved can be missing this one.
+  const date_gmt = written(gmt) ?? date;
+  return { ...(date ? { date } : {}), ...(date_gmt ? { date_gmt } : {}) };
+}
+
+function footnotesOf(item: Group): { id: string; content: string }[] {
+  try {
+    const notes: unknown = JSON.parse(meta(item, "footnotes") ?? "[]");
+    return Array.isArray(notes)
+      ? notes.map((n) => ({ id: String(n?.id ?? ""), content: String(n?.content ?? "") }))
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Approved ones and those still waiting. What someone there threw away stays behind. */
+function commentsOn(post: number, item: Group): WpComment[] {
+  return (item.inside["wp:comment"] ?? []).flatMap(({ text }) => {
+    const approved = text["wp:comment_approved"];
+    if (approved !== "1" && approved !== "0") return [];
+    return {
+      id: Number(text["wp:comment_id"]),
+      post,
+      parent: Number(text["wp:comment_parent"]),
+      author: Number(text["wp:comment_user_id"]),
+      author_name: text["wp:comment_author"] ?? "",
+      ...dates(text["wp:comment_date"], text["wp:comment_date_gmt"]),
+      content: {
+        rendered: (text["wp:comment_content"] ?? "")
+          .replace(/\r\n?/g, "\n")
+          .replace(/\n{2,}/g, "</p>")
+          .replaceAll("\n", "<br>"),
+      },
+      type: text["wp:comment_type"] || "comment",
+      status: approved === "1" ? "approved" : "hold",
+    };
+  });
+}
+
+function readFile({ name, bytes }: ExportFile): Group {
+  const start = new TextDecoder("latin1").decode(bytes.subarray(0, 4000));
+  if (!start.includes("<rss") || !start.includes("wordpress.org/export/"))
+    throw refused(name, whatItIs(name, start));
+  let text: string;
+  try {
+    text = new TextDecoder(/^[^<]{0,9}<\?xml[^>]*encoding="([\w-]+)"/.exec(start)?.[1]).decode(
+      bytes,
+    );
+  } catch {
+    text = new TextDecoder().decode(bytes);
+  }
+  // A server that runs out of time sends what it has. Half a site would look like all of it.
+  if (!/<\/rss>\s*$/.test(text.slice(-1000)))
+    throw refused(name, "it stops in the middle, so part of your site is missing");
+  const top: Group = { text: {}, inside: {}, terms: [] };
+  const open: Group[] = [top];
+  let field = "";
+  let value: string[] = [];
+  let term: Record<string, string> = {};
+  const parser = new Parser(
+    {
+      onopentag(tag, attribs) {
+        const parent = open.at(-1) as Group;
+        if (groups.has(tag)) {
+          const group: Group = { text: {}, inside: {}, terms: [] };
+          const list = parent.inside[tag] ?? [];
+          list.push(group);
+          parent.inside[tag] = list;
+          open.push(group);
+        } else if (taken.has(tag)) {
+          field = tag;
+          value = [];
+          term = attribs;
+        }
+      },
+      ontext(data) {
+        if (field) value.push(data);
+      },
+      onclosetag(tag) {
+        if (groups.has(tag)) open.pop();
+        else if (tag === field) {
+          const group = open.at(-1) as Group;
+          const said = value.join("");
+          if (field === "category")
+            group.terms.push({ kind: term.domain ?? "", slug: term.nicename ?? "", name: said });
+          else group.text[field] = said;
+          field = "";
+        }
+      },
+    },
+    { xmlMode: true },
+  );
+  parser.end(text);
+  const channel = top.inside.rss?.[0]?.inside.channel?.[0];
+  if (!channel) throw refused(name, "it has no site in it");
+  return channel;
+}
+
+function whatItIs(name: string, start: string): string {
+  if (/\.wpress$/i.test(name))
+    return "it's a backup from All-in-One WP Migration, which only that plugin can open";
+  if (start.startsWith("PK") || start.startsWith("\x1f\x8b"))
+    return "it's a compressed folder. Open it first, then choose the .xml files inside";
+  if (/\.sql$/i.test(name)) return "it's a copy of the database";
+  if (/\.csv$/i.test(name)) return "it's a spreadsheet, which leaves out much of a site";
+  return "it isn't WordPress's own export file";
+}

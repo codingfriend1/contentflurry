@@ -1,5 +1,9 @@
 import { isContentFlurryError, isOwner, typeName as label } from "@contentflurry/core";
-import { type ImportReport, importWordPress } from "@contentflurry/import-wordpress";
+import {
+  type ExportFile,
+  type ImportReport,
+  importWordPress,
+} from "@contentflurry/import-wordpress";
 import type { FieldDef } from "@contentflurry/schema";
 import type { Context, Hono } from "hono";
 import { html } from "hono/html";
@@ -18,24 +22,67 @@ const welcomeSteps = ["Your passkey", "Your content", "Your site"];
 export function importRoutes(app: Hono, admin: Admin): void {
   const { hidden, me, page, notFor, broker, fieldInput, options, fail } = admin;
 
-  const importForm = (c: Context, url = "") => html`<section class="card">
-      <form method="post" action="/admin/import" data-busy="Copying the site. This can take a minute or two…">
-        ${hidden(c)}
-        <label for="url">Address of your WordPress site</label>
-        <input id="url" name="url" type="url" required placeholder="https://example.com" value="${url}" />
-        <label class="check"><input type="checkbox" name="publish" value="1" checked /> Publish what's published on the old site</label>
-        <label class="check"><input type="checkbox" name="comments" value="1" checked /> Bring its comments: the name each person gave, what they wrote and when. No email addresses or profile pictures</label>
-        <p class="muted">Copies posts, pages, categories, tags, authors, images and the site title through WordPress's public API.
-          A new site keeps your old addresses, like /articles/my-post. Any that change redirect to the new ones.
-          Running it again only adds what's new.
-          It can take a minute for a large site.</p>
-        <button class="primary">Import</button>
+  const choices = (c: Context, first: Html, more: Html, welcome: boolean) => html`
+      ${hidden(c)}
+      ${welcome ? html`<input type="hidden" name="welcome" value="1" />` : ""}
+      ${first}
+      <label class="check"><input type="checkbox" name="publish" value="1" checked /> Publish what's published on the old site. Leave it out to check everything as drafts first</label>
+      <label class="check"><input type="checkbox" name="comments" value="1" checked /> Bring its comments: the name each person gave, what they wrote and when. No email addresses</label>
+      ${more}`;
+
+  /** The two ways in. An address is the least work, and a file has what was never published. */
+  const importForms = (
+    c: Context,
+    { url = "", welcome = false } = {},
+  ) => html`<section class="card">
+      <h2>From its address</h2>
+      <p>Copies what visitors can see: posts, pages, categories, tags, authors, images, comments and the menu. You don't need to sign in to WordPress.</p>
+      <form method="post" action="/admin/import" data-busy="Copying your site. This can take a minute or two…">
+        ${choices(
+          c,
+          html`<label for="url">Address of your WordPress site</label>
+          <input id="url" name="url" type="url" required placeholder="https://example.com" value="${url}" />`,
+          html``,
+          welcome,
+        )}
+        <button class="primary">Copy my site</button>
+      </form>
+    </section>
+    <section class="card">
+      <h2>From an export file</h2>
+      <p>Also has what visitors can't see: drafts, private and scheduled posts, and comments waiting for approval. Those arrive as drafts, and the comments still wait.</p>
+      <ol>
+        <li>In your WordPress admin, open <strong>Tools → Export</strong>.</li>
+        <li>Leave <strong>All content</strong> chosen, and choose <strong>Download Export File</strong>. (<a href="https://wordpress.org/documentation/article/tools-export-screen/" target="_blank" rel="noopener noreferrer">WordPress's own steps</a>, or <a href="https://wordpress.com/support/export/" target="_blank" rel="noopener noreferrer">those for WordPress.com</a>)</li>
+        <li>Choose that file here. If yours came in parts, choose them all.</li>
+      </ol>
+      <form method="post" action="/admin/import" enctype="multipart/form-data" data-busy="Copying your site. This can take a minute or two…">
+        ${choices(
+          c,
+          html`<label for="files">Export file, ending in .xml</label>
+          <input id="files" name="files" type="file" accept=".xml,text/xml,application/xml" multiple required />`,
+          html`<label class="check"><input type="checkbox" name="images" value="1" checked /> Copy its images. The file only says where they are, so your old site has to be online</label>`,
+          welcome,
+        )}
+        <p class="muted">The file also has people's email addresses, usernames and IP addresses. None of that is kept, and neither is the file.</p>
+        <button class="primary">Import the file</button>
       </form>
     </section>`;
 
+  const wrong = (problem: unknown) =>
+    html`<p class="warning" role="alert">${isContentFlurryError(problem) ? `${problem.message} ${problem.fix}` : "That didn't work. Try again."}</p>`;
+  const importPage = (c: Context, url = "", problem?: unknown) =>
+    page(c, {
+      title: "Import",
+      heading: "Import from WordPress",
+      lede: "Nothing changes on the old site. A new site keeps your old addresses, like /articles/my-post, and any that change redirect. Do it again, either way, and only what's new is added.",
+      status: problem ? 400 : 200,
+      body: html`${problem ? wrong(problem) : ""}${importForms(c, { url })}`,
+    });
+
   app.get("/admin/import", (c) =>
     broker.may(me(), "write", "settings")
-      ? page(c, { title: "Import", heading: "Import from WordPress", body: importForm(c) })
+      ? importPage(c)
       : notFor(c, "import a site", "manage settings"),
   );
   const welcomePage = (c: Context, step: number, body: Html, status = 200) =>
@@ -58,17 +105,9 @@ export function importRoutes(app: Hono, admin: Admin): void {
       html`<section class="card">
         <h1>Are you moving from WordPress?</h1>
         <p>ContentFlurry can copy your posts, pages, images and menu. It only reads your old site, so nothing there changes, and your pages keep their addresses.</p>
-        ${problem ? html`<p class="warning" role="alert">${isContentFlurryError(problem) ? `${problem.message} ${problem.fix}` : "That didn't work. Try again."}</p>` : ""}
-        <form method="post" action="/admin/import" data-busy="Copying your site. This can take a minute or two…">
-          ${hidden(c)}
-          <input type="hidden" name="welcome" value="1" />
-          <label for="url">Address of your WordPress site</label>
-          <input id="url" name="url" type="url" required placeholder="https://example.com" value="${url}" />
-          <label class="check"><input type="checkbox" name="publish" value="1" checked /> Publish what's published there. Leave it out to check everything as drafts first.</label>
-          <label class="check"><input type="checkbox" name="comments" value="1" checked /> Bring its comments, with the names people gave. No email addresses.</label>
-          <button class="primary">Copy my site</button>
-        </form>
+        ${problem ? wrong(problem) : ""}
       </section>
+      ${importForms(c, { url, welcome: true })}
       <p class="welcome-skip"><a class="button" href="/admin/welcome?step=3">No, start with an empty site</a></p>`,
       problem ? 400 : 200,
     );
@@ -171,6 +210,7 @@ export function importRoutes(app: Hono, admin: Admin): void {
     const body = formData(c);
     const welcome = body.welcome === "1";
     const url = String(body.url ?? "");
+    const files = [body.files ?? []].flat().filter((x): x is File => x instanceof File);
     let report: ImportReport;
     try {
       if (body.publish === "1")
@@ -179,13 +219,25 @@ export function importRoutes(app: Hono, admin: Admin): void {
           Object.keys(broker.types).map((t) => ["publish", t] as const),
           "publish what's imported",
         );
-      report = await importWordPress(broker, me(), url, {
-        publish: body.publish === "1",
-        comments: body.comments === "1",
+      const read = async (file: File): Promise<ExportFile> => ({
+        name: file.name,
+        bytes: new Uint8Array(await file.arrayBuffer()),
       });
+      report = await importWordPress(
+        broker,
+        me(),
+        files.length ? await Promise.all(files.map(read)) : url,
+        {
+          publish: body.publish === "1",
+          comments: body.comments === "1",
+          ...(files.length ? { images: body.images === "1" } : {}),
+        },
+      );
     } catch (err) {
-      if (welcome && isContentFlurryError(err, "CF-IMP")) return moveIn(c, url, err);
-      return fail(c, err);
+      if (isContentFlurryError(err, "CF-IMP"))
+        return welcome ? moveIn(c, url, err) : importPage(c, url, err);
+      // A browser can't choose a file again by itself, so it waits here while they confirm.
+      return fail(c, err, { hold: files.length > 0 });
     }
     const rows = (
       ["posts", "pages", "comments", "authors", "categories", "tags", "images"] as const
@@ -198,7 +250,7 @@ export function importRoutes(app: Hono, admin: Admin): void {
       heading: html`Imported ${report.site.title || report.site.url}`,
       body: html`<section class="card">
           <ul class="list">${rows}</ul>
-          <p>${report.published} items published. ${report.redirects} old addresses now redirect to the new ones.</p>
+          <p>${report.published} items published. ${report.redirects} old ${report.redirects === 1 ? "address redirects" : "addresses redirect"} to the new ones.</p>
           ${welcome ? html`<p><a class="button primary" href="/admin/welcome?step=3">Next: check your site's details</a></p>` : ""}
           <p><a href="/" target="_blank" rel="noopener">View your site</a> · <a href="/admin/compare">Compare it with the old site</a> · <a href="/admin">Review drafts</a></p>
         </section>

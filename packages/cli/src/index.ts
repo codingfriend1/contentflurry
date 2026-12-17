@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { stdout } from "node:process";
 import { pathToFileURL } from "node:url";
@@ -229,9 +229,19 @@ export async function main(
         return 0;
       }
       case "import": {
-        const [, url, folder = "."] = argv.filter((a) => !a.startsWith("--"));
-        if (!url) {
+        const given = argv.slice(1).filter((a) => !a.startsWith("--"));
+        // Export files, or else the site's address. What's left is this site's folder.
+        const files = given.filter((a) => /\.xml$/i.test(a) && !/^https?:/i.test(a));
+        const rest = given.filter((a) => !files.includes(a));
+        const url = files.length ? undefined : rest.shift();
+        const [folder = "."] = rest;
+        if (!url && !files.length) {
           out(t("importNeedsUrl"));
+          return 1;
+        }
+        const missing = files.find((file) => !existsSync(file));
+        if (missing) {
+          out(t("importNoFile", { file: missing }));
           return 1;
         }
         const parsed = readEnv(env);
@@ -243,10 +253,11 @@ export async function main(
         const report = await importWordPress(
           site.broker,
           site.broker.principal(ownerPrincipal),
-          url,
+          url ?? files.map((name) => ({ name, bytes: new Uint8Array(readFileSync(name)) })),
           {
             publish: !argv.includes("--drafts"),
             comments: !argv.includes("--no-comments"),
+            images: !argv.includes("--no-images"),
             log,
             progress: out,
           },

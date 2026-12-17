@@ -13,15 +13,20 @@ import {
   prefixProblem,
 } from "@contentflurry/core";
 import { routeParams } from "@contentflurry/schema";
+import { type ExportFile, readExport } from "./export-file.ts";
 import { createFetcher, type Fetcher } from "./fetch.ts";
 import { htmlToDoc, imageSources } from "./html.ts";
 import { type MenuItem, parseMainMenu } from "./menu.ts";
+import { readOnline } from "./online.ts";
+import type { WpItem } from "./wordpress.ts";
 
 export interface ImportOptions {
   /** Publish what is published on the old site. Without it everything arrives as drafts. */
   publish?: boolean;
   /** Bring the comments along: the name each person gave, what they wrote and when. Default true. */
   comments?: boolean;
+  /** Copy the images, which the old site has to be online for. Default true. */
+  images?: boolean;
   fetcher?: Fetcher;
   log?: Logger;
   /** Called with short progress messages, e.g. for a terminal. */
@@ -46,70 +51,16 @@ export interface ImportReport {
   notes: string[];
 }
 
-interface WpItem {
-  id: number;
-  link: string;
-  slug: string;
-  status?: string;
-  title?: { rendered: string };
-  name?: string;
-  description?: string;
-  content?: { rendered: string };
-  excerpt?: { rendered: string };
-  date?: string;
-  date_gmt?: string;
-  featured_media?: number;
-  categories?: number[];
-  tags?: number[];
-  parent?: number;
-  author?: number;
-  comment_status?: string;
-}
-
-interface WpUser {
-  id: number;
-  name?: string;
-  description?: string;
-}
-
-/** WordPress also gives away a website and profile pictures made from email addresses. Those stay there. */
-interface WpComment {
-  id: number;
-  post: number;
-  parent?: number;
-  author?: number;
-  author_name?: string;
-  date?: string;
-  date_gmt?: string;
-  content?: { rendered: string };
-  type?: string;
-  status?: string;
-}
-
-interface WpMedia {
-  id: number;
-  source_url: string;
-  mime_type: string;
-  alt_text?: string;
-  media_details?: {
-    width?: number;
-    height?: number;
-    sizes?: Record<string, { source_url: string }>;
-  };
-}
-
-const jsonMax = 50 * 1024 * 1024;
-const maxPages = 100;
-
 /**
- * Copy a WordPress site in through its public REST API: posts, pages, categories, tags, images and
- * the site title. Old addresses redirect to the new ones. Safe to run again: items imported before
- * are skipped.
+ * Copy a WordPress site in, from its address or from the files it exported: posts, pages,
+ * categories, tags, comments, images and the site title. Only a file has what was never published,
+ * and that arrives as drafts. Old addresses redirect to the new ones. Safe to run again, and either
+ * way after the other: items imported before are skipped.
  */
 export async function importWordPress(
   broker: Broker,
   p: Principal,
-  siteUrl: string,
+  from: string | readonly ExportFile[],
   options: ImportOptions = {},
 ): Promise<ImportReport> {
   // An import fetches from the internet and changes the whole site, so it needs more than drafting.
@@ -121,20 +72,20 @@ export async function importWordPress(
     });
   const get = options.fetcher ?? createFetcher();
   const say = options.progress ?? (() => {});
-  const base = siteUrl.trim().replace(/\/+$/, "");
-  const address = /^https?:\/\//i.test(base) ? base : `https://${base}`;
-  if (!URL.canParse(address))
-    throw new ContentFlurryError("CF-IMP001", {
-      url: base || "An empty address",
-      reason: "it isn't a web address",
-    });
-  const baseUrl = new URL(address);
-  const root = baseUrl.toString().replace(/\/+$/, "");
-  const source = `wordpress:${baseUrl.host}${baseUrl.pathname.replace(/\/+$/, "")}`;
-  const notes = new Set<string>();
+  say(typeof from === "string" ? "Reading the site…" : "Reading the file…");
+  const old = typeof from === "string" ? await readOnline(from, get) : readExport(from, get);
+  const { root, categories, tags, pages, posts, users } = old;
+  const baseUrl = new URL(root);
+  const media = options.images === false ? [] : old.media;
+  const home = old.complete ? await old.home() : null;
+  // Asked before anything is copied: a post keeps the pictures it arrived with.
+  if (old.complete && media.length && !home)
+    throw new ContentFlurryError("CF-IMP005", { url: root });
+  const source = sourceOf(broker, p, baseUrl);
+  const notes = new Set<string>(old.notes);
   const count = (): ImportCount => ({ created: 0, alreadyImported: 0, failed: 0 });
   const report: ImportReport = {
-    site: { title: "", tagline: "", url: root },
+    site: { title: old.title, tagline: old.tagline, url: root },
     counts: {
       posts: count(),
       pages: count(),
@@ -149,70 +100,6 @@ export async function importWordPress(
     notes: [],
   };
 
-  const json = async <T>(url: string): Promise<{ data: T; headers: Headers }> => {
-    const res = await get(url, { maxBytes: jsonMax });
-    if (res.status !== 200) {
-      throw new ContentFlurryError("CF-IMP002", {
-        url,
-        reason: `it answered with status ${res.status}`,
-      });
-    }
-    try {
-      return { data: JSON.parse(new TextDecoder().decode(res.bytes)) as T, headers: res.headers };
-    } catch {
-      throw new ContentFlurryError("CF-IMP002", { url, reason: "the answer wasn't JSON" });
-    }
-  };
-  const list = async <T>(endpoint: string): Promise<T[]> => {
-    const all: T[] = [];
-    for (let page = 1; page <= maxPages; page++) {
-      const { data, headers } = await json<T[]>(
-        `${root}/wp-json/wp/v2/${endpoint}?per_page=100&page=${page}`,
-      );
-      all.push(...data);
-      if (page >= Number(headers.get("x-wp-totalpages") ?? 1) || data.length === 0) break;
-    }
-    return all;
-  };
-
-  /** For what many sites keep to themselves: nothing instead of stopping the import. */
-  const listIfOpen = async <T>(endpoint: string): Promise<T[] | null> => {
-    try {
-      return await list<T>(endpoint);
-    } catch (err) {
-      if (isContentFlurryError(err, "CF-IMP002")) return null;
-      throw err;
-    }
-  };
-
-  say("Reading the site…");
-  const info = (
-    await json<{
-      name?: string;
-      description?: string;
-      namespaces?: string[];
-      timezone_string?: string;
-      gmt_offset?: number | string;
-      site_logo?: number;
-      site_icon?: number;
-    }>(`${root}/wp-json/`)
-  ).data;
-  if (!info.namespaces?.includes("wp/v2")) {
-    throw new ContentFlurryError("CF-IMP002", {
-      url: root,
-      reason: "its REST API has no wp/v2 routes",
-    });
-  }
-  report.site.title = htmlToText(info.name ?? "");
-  report.site.tagline = htmlToText(info.description ?? "");
-  const [categories, tags, pages, posts, media] = [
-    await list<WpItem>("categories"),
-    await list<WpItem>("tags"),
-    await list<WpItem>("pages"),
-    await list<WpItem>("posts"),
-    await list<WpMedia>("media"),
-  ];
-  const users = await listIfOpen<WpUser>("users");
   say(`Found ${posts.length} posts, ${pages.length} pages and ${media.length} images.`);
 
   const done = broker.imported(p, source);
@@ -271,7 +158,7 @@ export async function importWordPress(
       notes.add(`${name} have new addresses, and the old ones redirect: ${err.message}`);
     }
   };
-  keep("post", posts, "Posts");
+  keep("post", posts.filter(isPublic), "Posts");
   // A category inside another one has its parent's name in its address too.
   keep(
     "category",
@@ -279,6 +166,21 @@ export async function importWordPress(
     "Categories",
   );
   keep("tag", tags, "Tags");
+
+  // One that's here already under the same address is the same one, whoever made it.
+  for (const [type, items] of [
+    ["category", categories],
+    ["tag", tags],
+  ] as const)
+    for (const item of items) {
+      if (done.has(`${type}:${item.id}`)) continue;
+      const same = broker.query(p, type, {
+        where: { slug: slugOf(item) },
+        drafts: true,
+        limit: 1,
+      })[0];
+      if (same) remember(`${type}:${item.id}`, same.id);
+    }
 
   const paths = new Map<string, string>();
   const keyOf = (path: string) => path.replace(/\/+$/, "") || "/";
@@ -366,7 +268,7 @@ export async function importWordPress(
   });
   // Images used in content but missing from the library (e.g. uploaded by a plugin).
   const extra = new Set<string>();
-  for (const { item } of plan) {
+  for (const { item } of options.images === false ? [] : plan) {
     for (const src of imageSources(item.content?.rendered ?? "")) {
       const key = urlKey(src);
       if (!imageByUrl.has(key) && key.startsWith(baseUrl.host))
@@ -396,14 +298,17 @@ export async function importWordPress(
     image(src: string) {
       const found = imageByUrl.get(urlKey(src));
       if (found) return found;
-      if (!/^https:\/\//.test(src)) return null;
+      const left = URL.canParse(src, `${root}/`) ? new URL(src, `${root}/`) : null;
+      // One that stays on the old site has to load on a page that's secure.
+      if (left?.host === baseUrl.host && left.protocol === "http:") left.protocol = "https:";
+      if (left?.protocol !== "https:") return null;
       // Images on the old site that couldn't be copied are already in the notes.
-      if (new URL(src).host !== baseUrl.host) {
+      if (left.host !== baseUrl.host) {
         notes.add(
-          `“${title}” shows an image from another site (${new URL(src).host}). It still loads from there.`,
+          `“${title}” shows an image from another site (${left.host}). It still loads from there.`,
         );
       }
-      return { src };
+      return { src: left.href };
     },
     html: broker.may(p, "write", "html"),
     warn(message: string) {
@@ -412,30 +317,39 @@ export async function importWordPress(
   });
 
   const site = broker.query(p, "site", { drafts: true, limit: 1 })[0];
-  const siteData: Data = { title: report.site.title || "My site", tagline: report.site.tagline };
+  const siteData: Data = {};
   // What the owner already chose here stays.
   const missing = (name: string) => !site?.data[name];
-  const oldZone = zoneOf(info.timezone_string, Number(info.gmt_offset));
+  if (missing("title")) siteData.title = old.title || "My site";
+  if (missing("tagline")) siteData.tagline = old.tagline;
+  const oldZone = zoneOf(old.timezone, old.hours ?? Number.NaN);
   if (missing("timezone") && oldZone) {
     siteData.timezone = oldZone;
-    if (!info.timezone_string)
+    if (!old.timezone)
       notes.add(
         "The old site's clock is a fixed number of hours from UTC, so it's an hour out for part of the year in places with daylight saving. Choose your city under Settings → Site.",
       );
   }
-  const logo = mediaById.get(Number(info.site_logo));
-  const tabIcon = mediaById.get(Number(info.site_icon));
+  if (old.complete && missing("timezone"))
+    notes.add(
+      "The file doesn't say which time zone the old site used. Choose your city under Settings → Site, so each post shows the right day.",
+    );
+  const logo = mediaById.get(Number(old.logo));
+  const tabIcon = mediaById.get(Number(old.icon));
   if (logo && missing("logo")) siteData.logo = logo;
   if (tabIcon && missing("icon")) siteData.icon = tabIcon;
   const siteDoc = site
-    ? broker.updateDraft(p, site.id, siteData, {
-        baseVersionId: site.versionId,
-        message: "Imported from WordPress",
-      })
+    ? Object.keys(siteData).length
+      ? broker.updateDraft(p, site.id, siteData, {
+          baseVersionId: site.versionId,
+          message: "Imported from WordPress",
+        })
+      : null
     : broker.createDraft(p, "site", siteData, { message: "Imported from WordPress" });
 
-  const created: { id: string; type: string; key: string }[] = [];
-  const idOf = (prefix: string, wpId: number | undefined) =>
+  /** What was made now. `live` is what anyone could see on the old site. */
+  const created: { id: string; type: string; key: string; live: boolean }[] = [];
+  const idOf = (prefix: string, wpId: number | string | undefined) =>
     wpId ? done.get(`${prefix}:${wpId}`) : undefined;
 
   // ---- Authors: the names the old site shows. Their usernames and accounts stay there.
@@ -467,7 +381,8 @@ export async function importWordPress(
           { message: `Imported from ${root}` },
         );
         remember(key, person.id);
-        created.push({ id: person.id, type: "person", key });
+        const live = posts.some((post) => post.author === user.id && isPublic(post));
+        created.push({ id: person.id, type: "person", key, live });
         report.counts.authors.created++;
       } catch (err) {
         report.counts.authors.failed++;
@@ -509,10 +424,13 @@ export async function importWordPress(
       if (excerpt) data.excerpt = excerpt;
       const cover = item.featured_media ? mediaById.get(item.featured_media) : undefined;
       if (cover) data.cover = cover;
+      // One that was never out has no date yet. It gets one when it's published here.
+      const dated = isPublic(item) || item.status === "private" || item.status === "password";
       if (type === "post") {
         // `date` is what the old site shows. Some sites have a wrong `date_gmt` from an earlier move.
-        if (item.date && oldZone) data.publishedAt = fromZoned(item.date, oldZone).toISOString();
-        else if (item.date_gmt) data.publishedAt = `${item.date_gmt}Z`;
+        if (dated && item.date && oldZone)
+          data.publishedAt = fromZoned(item.date, oldZone).toISOString();
+        else if (dated && item.date_gmt) data.publishedAt = `${item.date_gmt}Z`;
         const by = takesAuthors ? idOf("user", item.author) : undefined;
         if (by) data.author = by;
         const cats = (item.categories ?? []).map((id) => idOf("category", id)).filter(Boolean);
@@ -527,7 +445,7 @@ export async function importWordPress(
     try {
       const doc = broker.createDraft(p, type, data, { message: `Imported from ${root}` });
       remember(key, doc.id);
-      created.push({ id: doc.id, type, key });
+      created.push({ id: doc.id, type, key, live: isPublic(item) });
       bucket.created++;
     } catch (err) {
       bucket.failed++;
@@ -541,7 +459,8 @@ export async function importWordPress(
   // they're published.
   if (options.publish) {
     say("Publishing…");
-    for (const doc of [{ id: siteDoc.id, type: "site", key: "" }, ...created]) {
+    const live = created.filter((doc) => doc.live);
+    for (const doc of [...(siteDoc ? [{ id: siteDoc.id, type: "site" }] : []), ...live]) {
       try {
         broker.publish(p, doc.id);
         report.published++;
@@ -552,6 +471,7 @@ export async function importWordPress(
       }
     }
   }
+  schedule();
   for (const { type, item, slug } of plan) {
     const from = oldPath(item.link);
     const to = newPath(type, { slug });
@@ -567,6 +487,24 @@ export async function importWordPress(
     ]) {
       const from = oldPath(u);
       if (from) redirect(from, to);
+    }
+  }
+  /** What was going to appear later there still does, if that's to come. */
+  function schedule() {
+    if (!options.publish) return;
+    for (const { item, key } of plan) {
+      const doc = created.find((d) => d.key === key);
+      const at = item.status === "future" && item.date_gmt ? new Date(`${item.date_gmt}Z`) : null;
+      if (!doc || !at || at.getTime() <= Date.now()) continue;
+      const title = htmlToText(item.title?.rendered ?? "");
+      try {
+        broker.schedulePublish(p, doc.id, at);
+        notes.add(`“${title}” is scheduled, as it was on the old site. Check its time.`);
+      } catch (err) {
+        notes.add(
+          `“${title}” couldn't be scheduled: ${isContentFlurryError(err) ? err.message : String(err)}`,
+        );
+      }
     }
   }
   function redirect(from: string, to: string) {
@@ -590,7 +528,7 @@ export async function importWordPress(
       notes.add("Comments weren't copied. Only a person can bring them in.");
       return;
     }
-    const found = await listIfOpen<WpComment>("comments");
+    const found = await old.comments();
     if (!found) {
       notes.add("The old site doesn't share its comments, so they weren't copied.");
       return;
@@ -601,7 +539,7 @@ export async function importWordPress(
     // Pingbacks and trackbacks are other sites announcing a link, not people talking.
     for (const c of found.filter((c) => (c.type ?? "comment") === "comment")) {
       const on = idOf("post", c.post) ?? idOf("page", c.post);
-      if (!on || (c.status && c.status !== "approved")) continue;
+      if (!on) continue;
       const key = `comment:${c.id}`;
       // Those already here go along too, so a new answer finds the comment it belongs to.
       if (done.has(key)) report.counts.comments.alreadyImported++;
@@ -618,6 +556,7 @@ export async function importWordPress(
         name: htmlToText(c.author_name ?? ""),
         text: commentText(c.content?.rendered ?? ""),
         at,
+        waiting: c.status === "hold",
         // Readers can have an account there too, so only people who have written for the site count.
         role: !c.author
           ? null
@@ -636,9 +575,10 @@ export async function importWordPress(
       .filter(({ item, key }) => item.comment_status === "closed" && fresh.has(key))
       .map(({ key }) => done.get(key) as string);
     report.counts.comments.created = broker.comments.bringIn(p, source, rows, closed);
-    if (found.length >= maxPages * 100)
+    const waiting = rows.filter((row) => row.waiting && !done.has(row.key)).length;
+    if (waiting)
       notes.add(
-        `The old site has a great many comments. The newest ${(maxPages * 100).toLocaleString("en")} were copied.`,
+        `${waiting} comment${waiting === 1 ? " was" : "s were"} still waiting for approval there, and so here too. Once comments are on, approve them under Content → Comments.`,
       );
     if (report.counts.comments.created && !broker.comments.settings())
       notes.add(
@@ -649,8 +589,8 @@ export async function importWordPress(
   // ---- The main menu, from the home page. Imported once; after that it's the owner's to edit.
   if (!done.has("menu:main")) {
     try {
-      const res = await get(`${root}/`, { maxBytes: 2 * 1024 * 1024 });
-      const menu = res.status === 200 ? parseMainMenu(new TextDecoder().decode(res.bytes)) : null;
+      const res = home ?? (await old.home());
+      const menu = res?.status === 200 ? parseMainMenu(new TextDecoder().decode(res.bytes)) : null;
       if (
         menu &&
         !broker.query(p, "navigation", { where: { slug: "main" }, drafts: true, limit: 1 }).length
@@ -700,13 +640,30 @@ export async function importWordPress(
     );
   }
   notes.add("Widgets, plugins and user accounts aren't imported.");
-  report.notes = [...notes].slice(0, 100);
+  // Some are found while reading, such as how many comments there were.
+  for (const note of old.notes) notes.add(note);
+  // About the whole site first. One old post can have a dozen about its own text.
+  const aboutOne = (note: string) => note.startsWith("“");
+  const all = [...notes];
+  report.notes = [...all.filter((n) => !aboutOne(n)), ...all.filter(aboutOne)].slice(0, 100);
+  if (all.length > 100) report.notes.push(`And ${all.length - 100} more like these.`);
   options.log?.info("WordPress import finished", {
     source,
     published: report.published,
     redirects: report.redirects,
   });
   return report;
+}
+
+/** Everything the public API gives is public. A file says what each one was. */
+const isPublic = (item: WpItem) => !item.status || item.status === "publish";
+
+/** Where things came from. The same site with or without www, so a file adds to what its address gave. */
+function sourceOf(broker: Broker, p: Principal, url: URL): string {
+  const at = (host: string) => `wordpress:${host}${url.pathname.replace(/\/+$/, "")}`;
+  const other = url.host.startsWith("www.") ? url.host.slice(4) : `www.${url.host}`;
+  const known = broker.importSources(p);
+  return known.includes(at(other)) && !known.includes(at(url.host)) ? at(other) : at(url.host);
 }
 
 /** A comment's HTML as plain text, with its lines and paragraphs. Emoji come as pictures there. */
