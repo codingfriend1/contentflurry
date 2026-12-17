@@ -196,7 +196,8 @@ export interface QueryOptions {
   after?: string;
   /**
    * By an indexed field, or by a field that `where` gives an id for, such as `categories`: then in the
-   * order its posts were put in, and in their dates' order where nobody did.
+   * order its posts were put in, and in their dates' order where nobody did. Posts by `postOrder` go in
+   * the order the site gives all of them, with those it doesn't place yet first, newest first.
    */
   orderBy?: [field: string, direction: "asc" | "desc"];
   /** What's read or liked most first, instead of by a field. Those with the same go newest first. */

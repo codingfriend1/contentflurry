@@ -765,6 +765,35 @@ describe("content types in an export file", () => {
     expect(report.notes.join()).toContain("a new field: “Text”");
   });
 
+  it("keeps the order someone gave all posts there, and one chosen here", async () => {
+    const post = (id: number, order: number, date: string) =>
+      item(id, { title: `Post ${id}`, name: `post-${id}`, order, date });
+    const old = file([
+      post(1, 2, "2024-01-01 00:00:00"),
+      post(2, 1, "2024-01-02 00:00:00"),
+      post(3, 0, "2024-01-03 00:00:00"),
+      post(4, 0, "2024-01-04 00:00:00"),
+    ]);
+    await bring([old]);
+    const listed = () =>
+      broker.query(owner, "post", { orderBy: ["postOrder", "asc"] }).map((d) => d.data.title);
+    expect(listed()).toEqual(["Post 4", "Post 3", "Post 2", "Post 1"]);
+
+    const site = broker.query(owner, "site", { limit: 1 })[0];
+    if (!site) throw new Error("No settings");
+    const mine = [...(site.data.postOrder as string[])].reverse();
+    broker.updateDraft(owner, site.id, { postOrder: mine }, { baseVersionId: site.versionId });
+    broker.publish(owner, site.id);
+    await bring([old]);
+    expect(listed()).toEqual(["Post 1", "Post 2", "Post 3", "Post 4"]);
+  });
+
+  it("leaves posts by date when nobody put them in order there", async () => {
+    await bring([file([item(1), item(2)])]);
+    const site = broker.query(owner, "site", { limit: 1 })[0];
+    expect(site?.data.postOrder ?? null).toBeNull();
+  });
+
   it("makes a field's choices content too, whatever alphabet they're in", async () => {
     const meta = `<wp:postmeta><wp:meta_key>mood</wp:meta_key><wp:meta_value>うれしい</wp:meta_value></wp:postmeta>`;
     const old = await readWordPress(broker, owner, [file([item(1, { more: meta })])], offline);

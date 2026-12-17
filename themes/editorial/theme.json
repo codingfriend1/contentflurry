@@ -1,7 +1,13 @@
 {
   "id": "editorial",
-  "version": "2.4.0",
+  "version": "2.5.0",
   "releases": [
+    {
+      "version": "2.5.0",
+      "changes": [
+        "The home page lists posts in the order you put them on the Posts page. New posts come first, as before."
+      ]
+    },
     {
       "version": "2.4.0",
       "changes": [

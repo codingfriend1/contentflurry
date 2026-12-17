@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { Broker, openDatabase, type Principal } from "../src/index.ts";
 
 const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] };
@@ -69,4 +69,47 @@ it("says that a list in such an order also changes with the category", () => {
     "category",
   ]);
   expect(broker.typesIn("post", {}, ["publishedAt", "asc"])).toEqual(["post"]);
+});
+
+describe("the order of all posts", () => {
+  function blog() {
+    const { broker, post } = site();
+    const settings = broker.publish(
+      owner,
+      broker.createDraft(owner, "site", { title: "Bakery" }).id,
+    );
+    const list = (way: "asc" | "desc" = "asc") =>
+      broker.query(owner, "post", { orderBy: ["postOrder", way] }).map((d) => d.slug);
+    const arrange = (postOrder: unknown) => {
+      const { versionId } = broker.get(owner, settings.id);
+      broker.updateDraft(owner, settings.id, { postOrder }, { baseVersionId: versionId });
+      broker.publish(owner, settings.id);
+    };
+    return { broker, post, list, arrange };
+  }
+
+  it("lists posts in the order the site gives them, with new ones first, newest first", () => {
+    const { post, list, arrange } = blog();
+    const [knead, bake] = [post("knead", 1), post("bake", 2)];
+    expect(list()).toEqual(["bake", "knead"]);
+    arrange([knead, bake]);
+    post("serve", 4);
+    post("cool", 3);
+    expect(list()).toEqual(["serve", "cool", "knead", "bake"]);
+    expect(list("desc")).toEqual(["bake", "knead", "cool", "serve"]);
+  });
+
+  it("goes by date without settings or an order", () => {
+    const { broker, post } = site();
+    post("first", 1);
+    post("second", 2);
+    expect(
+      broker.query(owner, "post", { orderBy: ["postOrder", "asc"] }).map((d) => d.slug),
+    ).toEqual(["second", "first"]);
+  });
+
+  it("says that such a list also changes with the site's settings", () => {
+    const { broker } = blog();
+    expect(broker.typesIn("post", {}, ["postOrder", "asc"])).toEqual(["post", "site"]);
+  });
 });

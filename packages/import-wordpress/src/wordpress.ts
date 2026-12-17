@@ -85,6 +85,8 @@ export interface WpItem {
   parent?: number;
   author?: number;
   comment_status?: string;
+  /** Its place in an order someone gave posts by hand there. Only in a file, and 0 where nobody did. */
+  menu_order?: number;
   /** Its custom fields, as WordPress stored them. Only in a file. */
   fields?: Record<string, string>;
 }

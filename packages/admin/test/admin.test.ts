@@ -502,6 +502,48 @@ describe("admin", () => {
     expect(order()).toBeUndefined();
   });
 
+  it("puts all posts in one order, kept with the settings, which leave it alone", async () => {
+    const live = (type: string, data: Record<string, unknown>) =>
+      broker.publish(ownerPrincipal, broker.createDraft(ownerPrincipal, type, data).id).id;
+    const site =
+      broker.query(ownerPrincipal, "site", { limit: 1 })[0]?.id ??
+      live("site", { title: "Bakery" });
+    const article = (slug: string, date: string) =>
+      live("post", { title: slug, slug, publishedAt: date });
+    const older = article("older-one", "2026-01-01T00:00:00.000Z");
+    const newer = article("newer-one", "2026-01-02T00:00:00.000Z");
+    const order = () => broker.get(ownerPrincipal, site).data.postOrder;
+    const version = () => broker.get(ownerPrincipal, site, { draft: true }).versionId;
+
+    expect((await get("/admin/content/post")).text).toContain("/admin/content/post/order");
+    const before = (await get("/admin/content/post/order")).text;
+    // Not placed yet: newest first, as a list shows them.
+    expect(before.indexOf("newer-one")).toBeLessThan(before.indexOf("older-one"));
+    await post("/admin/content/post/order", {
+      _version: version(),
+      post_order: "1",
+      order_on: "1",
+      order_id: [newer, older],
+      order_place: ["2", "1"],
+    });
+    expect(order()).toEqual([older, newer]);
+    const after = (await get("/admin/content/post/order")).text;
+    expect(after.indexOf("older-one")).toBeLessThan(after.indexOf("newer-one"));
+    expect(
+      broker.query(ownerPrincipal, "post", { orderBy: ["postOrder", "asc"] }).map((d) => d.id),
+    ).toEqual(expect.arrayContaining([older, newer]));
+
+    // The settings don't show it, and saving them keeps it.
+    expect((await get(`/admin/edit/${site}`)).text).not.toContain("Order of all posts");
+    await post("/admin/save/site", {
+      _id: site,
+      _version: version(),
+      title: "Bakery",
+      _then: "publish",
+    });
+    expect(order()).toEqual([older, newer]);
+  });
+
   it("gives Claude other roles, keeps every ticked box, and pauses it", async () => {
     const claude = () => stored(agent);
     await post("/admin/claude", { role: ["writer", "claude"] });

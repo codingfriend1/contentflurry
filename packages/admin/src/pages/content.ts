@@ -49,8 +49,20 @@ const bulkVerbs = { publish: "Publish", unpublish: "Unpublish", trash: "Move to 
 
 /** Lists of content: searching, sorting, saved views, and doing one thing to many items. */
 export function contentRoutes(app: Hono, admin: Admin): void {
-  const { broker, me, csv, fail, page, hidden, who, contentTypes, options, fieldInput, notFor } =
-    admin;
+  const {
+    broker,
+    me,
+    csv,
+    fail,
+    page,
+    hidden,
+    who,
+    contentTypes,
+    options,
+    fieldInput,
+    notFor,
+    postOrderInput,
+  } = admin;
   const { plural, singular } = typeWords(broker);
 
   // What people sent through a plugin's form, such as messages. It's read and cleared out here, never
@@ -164,6 +176,54 @@ export function contentRoutes(app: Hono, admin: Admin): void {
     return c.redirect(`/admin/content/${c.req.param("type")}?${view}`, 303);
   });
 
+  // One order for all posts, kept with the site's settings, so it's saved, published and undone with
+  // them (D-197). Themes ask for it with `orderBy: ["postOrder", "asc"]`.
+  const arrangingAll = (): Doc | null => {
+    if (!broker.types.post) return null;
+    try {
+      const site = broker.query(me(), "site", { drafts: true, limit: 1 })[0];
+      return site &&
+        covers(broker.fieldAccess(me(), { id: site.id }).edit, "postOrder") &&
+        broker.may(me(), "publish", { id: site.id })
+        ? site
+        : null;
+    } catch (err) {
+      if (isContentFlurryError(err)) return null; // Someone who can't change the settings.
+      throw err;
+    }
+  };
+
+  app.get("/admin/content/post/order", (c) => {
+    const site = arrangingAll();
+    if (!site) return c.notFound();
+    return page(c, {
+      title: "Order of all posts",
+      back: ["Posts", "/admin/content/post"],
+      lede: "Put your posts in the order your site lists them. It's live when you save.",
+      body: html`<form method="post" action="/admin/content/post/order" class="card">
+        ${hidden(c)}<input type="hidden" name="_version" value="${site.versionId}" />
+        ${postOrderInput(site, site.data.postOrder)}
+        <div class="actions"><button class="primary">Save</button></div>
+      </form>`,
+    });
+  });
+
+  app.post("/admin/content/post/order", (c) => {
+    const site = arrangingAll();
+    const def = broker.types.site;
+    if (!site || !def) return c.notFound();
+    const body = formData(c);
+    const { postOrder } = readFields(def, body);
+    broker.updateDraft(
+      me(),
+      site.id,
+      { postOrder: postOrder ?? null },
+      { baseVersionId: String(body._version), message: "Put the posts in order" },
+    );
+    broker.publish(me(), site.id);
+    return c.redirect("/admin/content/post/order?done=updated", 303);
+  });
+
   app.get("/admin/content/:type", (c) => {
     const type = c.req.param("type");
     if (broker.isCollected(type)) return collected(c, type);
@@ -244,6 +304,8 @@ export function contentRoutes(app: Hono, admin: Admin): void {
       arrange &&
       broker.types[arrange.to]?.fields.postOrder &&
       covers(broker.fieldAccess(me(), { id: arrange.value }).edit, "postOrder");
+    const mayArrangeAll =
+      type === "post" && !filters.some((f) => f.value) && !q && !author && arrangingAll();
     const filtered = Boolean(q || status || author || Object.keys(linked).length);
     // One can be changed right here in the list.
     const editing = docs.find((d) => d.id === c.req.query("edit") && quickFields(d));
@@ -307,6 +369,7 @@ export function contentRoutes(app: Hono, admin: Admin): void {
           </form>
           <div data-results>
           ${mayArrange ? html`<p><a class="button small" href="/admin/edit/${arrange.value}#order">Put these in order</a></p>` : ""}
+          ${mayArrangeAll ? html`<p><a class="button small" href="/admin/content/post/order">Put all posts in order</a></p>` : ""}
           ${views(c, type, link({ shown: step }).split("?")[1] ?? "")}
           <nav class="chips" aria-label="Show">
             ${statuses

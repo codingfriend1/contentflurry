@@ -1,8 +1,8 @@
 import type { DocData, MediaData, RenderContext } from "@contentflurry/theme-sdk";
 
-/** Posts newest first. */
-export function latestPosts(ctx: RenderContext, limit: number): DocData[] {
-  return ctx.query("post", { orderBy: ["publishedAt", "desc"], limit });
+/** Posts in the order the owner put them, with new ones first; newest first if they didn't. */
+export function postsInOrder(ctx: RenderContext, limit: number): DocData[] {
+  return ctx.query("post", { orderBy: ["postOrder", "asc"], limit });
 }
 
 /** The category to show on a post: the most specific one, skipping catch-alls used by every post. */

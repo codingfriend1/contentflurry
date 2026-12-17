@@ -12,7 +12,8 @@ import {
 import { PostList } from "../components/PostList.tsx";
 
 export function Home({ ctx }: LayoutProps) {
-  const posts = (limit: number) => ctx.query("post", { orderBy: ["publishedAt", "desc"], limit });
+  // In the order the owner put them on the Posts page, with new ones first.
+  const posts = (limit: number) => ctx.query("post", { orderBy: ["postOrder", "asc"], limit });
   return (
     <section>
       <h1 class="visually-hidden">{String(ctx.site.title ?? "My site")}</h1>

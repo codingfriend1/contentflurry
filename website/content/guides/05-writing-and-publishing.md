@@ -20,7 +20,17 @@ Posts in a category or with a tag go by date. When they're parts of something, s
 
 Its page then lists them in your order. Each category and tag has an order of its own, so a post can be third in one and first in another. A post you add later goes at the end. To go by date again, turn off **Use my own order**.
 
-Drafts are in the list too, so you can plan where they go. Your home page and feeds still start with the newest.
+Drafts are in the list too, so you can plan where they go. Your feeds still start with the newest.
+
+## Put all your posts in order
+
+Your home page starts with the newest post. To choose which comes first, and the order of the rest:
+
+1. Under **Content → Posts**, choose **Put all posts in order**.
+2. Drag each post to its place by its handle, or use the up and down arrows on it.
+3. Choose **Save**. It's live at once.
+
+The built-in themes list them in this order on your home page. A post you add later comes first, until you give it a place. To go by date again, turn off **Use my own order**. It's kept with your site's settings, so you can bring an earlier order back from their history.
 
 ## Bring back something you deleted
 
