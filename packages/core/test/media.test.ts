@@ -153,6 +153,42 @@ describe("import map", () => {
     expect(() => broker.renameMediaFolder(viewer, "food and drink", "Mine")).toThrow(/not allowed/);
   });
 
+  it("finds images by tags, which only the team sees", () => {
+    const a = broker.addMedia(owner, { bytes: png, filename: "soup.png" });
+    const b = broker.addMedia(owner, { bytes: jpeg, filename: "team.jpg" });
+    broker.tagMedia(owner, [a.id], { add: ["  Winter ", "winter", "Hot, food", ""] });
+    // The same tag, however it's typed.
+    broker.tagMedia(owner, [a.id, b.id], { add: ["WINTER"] });
+    expect(broker.media(owner, a.id).tags).toEqual(["Winter", "Hot food"]);
+    expect(broker.mediaTags(owner)).toEqual([
+      { name: "Hot food", count: 1 },
+      { name: "Winter", count: 2 },
+    ]);
+    const names = (options: object) =>
+      broker.listMedia(owner, options).items.map((m) => m.filename);
+    expect(names({ tag: "Hot food" })).toEqual(["soup.png"]);
+    expect(names({ search: "wint" }).sort()).toEqual(["soup.png", "team.jpg"]);
+    expect(broker.renameMediaTag(owner, "Hot food", "winter")).toBe("Winter");
+    expect(broker.media(owner, a.id).tags).toEqual(["Winter"]);
+    expect(() => broker.renameMediaTag(owner, "Winter", " , ")).toThrow(/needs a name/);
+    expect(() =>
+      broker.tagMedia(owner, [a.id], { add: Array.from({ length: 30 }, (_, i) => `t${i}`) }),
+    ).toThrow(/up to 30 tags/);
+    broker.tagMedia(owner, [a.id, b.id], { remove: ["Winter"] });
+    expect(broker.mediaTags(owner)).toEqual([]);
+
+    broker.tagMedia(owner, [a.id], { add: ["Secret launch"] });
+    broker.updateMedia(owner, a.id, { open: true });
+    const visitor: Principal = { id: "v", kind: "user", name: "Visitor", roles: ["visitor"] };
+    expect(broker.media(visitor, a.id).tags).toEqual([]);
+    expect(broker.listMedia(visitor, { search: "secret" }).total).toBe(0);
+    expect(broker.listMedia(visitor, { tag: "Secret launch" }).total).toBe(
+      broker.listMedia(visitor).total,
+    );
+    const viewer: Principal = { id: "u-v", kind: "user", name: "Viewer", roles: ["reviewer"] };
+    expect(() => broker.tagMedia(viewer, [a.id], { add: ["Mine"] })).toThrow(/not allowed/);
+  });
+
   it("lists, describes and finds where images are used", () => {
     const a = broker.addMedia(owner, { bytes: png, filename: "sunrise.png" });
     const b = broker.addMedia(owner, { bytes: jpeg, filename: "fifty%.jpg", alt: "A hill" });

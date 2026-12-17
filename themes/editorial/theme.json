@@ -7,7 +7,8 @@
       "changes": [
         "A page that lists each type of your own, such as /books.",
         "Hearts, stars and other buttons from plugins have a look of their own.",
-        "A comment its writer changed says so."
+        "A comment its writer changed says so.",
+        "Screen readers find every article on a category's page by its heading."
       ]
     },
     {

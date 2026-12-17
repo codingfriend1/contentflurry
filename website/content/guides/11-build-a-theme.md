@@ -4,13 +4,72 @@ section: Build
 order: 20
 summary: Layouts in JSX, data from the site, and a sandbox that keeps visitors safe.
 ---
-A theme decides how your site looks. It's a folder of TSX files (JSX with TypeScript), written like React components, plus a stylesheet. Start from a copy of a built-in theme. In your site's folder:
+A theme decides how your site looks. It's a folder of TSX files (JSX with TypeScript), written like React components, plus a stylesheet. You can change a theme that comes with ContentFlurry one part at a time, or write all of your own.
+
+## Change a part of a theme
+
+In your site's folder, pick the theme to start from, `starter` or `editorial`:
+
+```bash
+npx contentflurry new theme starter
+```
+
+That makes a `theme` folder with two small files, and your site looks just as it did. Everything that isn't in your folder still comes from Starter, so it keeps getting better as ContentFlurry does.
+
+- **`styles.css`** is for your own styles. They come after Starter's, so yours win.
+- **`theme.json`** says `"extends": "starter"`. Settings, blocks and places you add here join Starter's. One with the same name takes its place, and `null` takes one away.
+
+While `npx contentflurry dev` runs, each save shows when you reload the page. If something is wrong, the terminal says what, and your site keeps showing the last version that worked.
+
+### Change how a part is built
+
+List Starter's files, then take a copy of the one you want to change:
+
+```bash
+npx contentflurry theme copy
+```
+
+```bash
+npx contentflurry theme copy components/Shell.tsx
+```
+
+Your copy takes the place of Starter's, wherever it's used. Starter's own improvements to that file don't reach it, so copy as few as you can.
+
+Often you only want to put something around a part. Then import the one you replace, as `.original`, and it stays up to date:
+
+```tsx
+// theme/components/Shell.tsx
+import type { DocumentProps } from "@contentflurry/theme-sdk";
+import { Shell as Original } from "./Shell.original.tsx";
+
+export function Shell(props: DocumentProps) {
+  return <Original {...props} title={`${props.title} | Est. 1987`} />;
+}
+```
+
+## Write all of it
+
+For a theme that shares nothing with another, or one for other people, start from a whole copy:
 
 ```bash
 cp -r node_modules/contentflurry/node_modules/@contentflurry/theme-starter theme
 ```
 
-Then set `theme: "./theme"` in your site's settings file. To start from the magazine theme instead, copy `theme-editorial`. In a clone of the repository, both are in `themes/`.
+Then set `theme: "./theme"` in your site's settings file. In a clone of the repository, the themes are in `themes/`.
+
+## Check your theme
+
+```bash
+npx contentflurry theme test
+```
+
+It draws every kind of page your site can have, on a site of its own with sample content: one item with everything filled in, and one with as little as possible. It says which pages fail, and finds what's easy to miss:
+
+- pictures, links, buttons and fields a screen reader can't name, and headings that skip a level
+- colors that start out too faint to read
+- files your site wouldn't use, and places or comments the theme doesn't show
+
+Your own content isn't touched.
 
 ## The entry file
 
@@ -347,7 +406,7 @@ Once your theme is on npm, anyone can try it on their site by its name.
 
 For a new version, raise both version numbers, add to `releases` and publish again. Each owner sees what's new and decides.
 
-A site takes only your `.tsx`, `.ts`, `.jsx` and `.js` files, `styles.css`, `theme.json`, and the `.woff2` files in `fonts/`, with `index.tsx` at the top. It never installs other packages, so a theme can import only its own files and the theme SDK. It can have 200 of those files, 1 MB in all, and 12 fonts of up to 512 KB each. In `styles.css`, write a font's address as `/_theme/fonts/name.woff2`.
+A site takes only your `.tsx`, `.ts`, `.jsx` and `.js` files, `styles.css`, `theme.json`, and the `.woff2` files in `fonts/`, with `index.tsx` at the top. It has to be a whole theme, so one with `extends` can't be shared. It never installs other packages, so a theme can import only its own files and the theme SDK. It can have 200 of those files, 1 MB in all, and 12 fonts of up to 512 KB each. In `styles.css`, write a font's address as `/_theme/fonts/name.woff2`.
 
 ## With Claude
 

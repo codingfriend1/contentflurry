@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createLogger, readEnv } from "@contentflurry/core";
-import { createSite, type PluginChange } from "@contentflurry/server";
+import { createSite, type FolderChange } from "@contentflurry/server";
 import { describe, expect, it, vi } from "vitest";
 // @ts-expect-error: the installer is plain JavaScript
 import { siteFiles } from "../../create-contentflurry/index.js";
@@ -110,7 +110,7 @@ describe("contentflurry dev", () => {
   it("uses a plugin's changes as they're saved, and keeps the last one that works", async () => {
     const dir = siteDir();
     await run("new", "plugin", "notes", dir);
-    const changes: PluginChange[] = [];
+    const changes: FolderChange[] = [];
     const log = createLogger({ level: "error", sink: () => {} });
     const site = await createSite(
       dir,
@@ -118,7 +118,7 @@ describe("contentflurry dev", () => {
       log,
       {
         noConfirm: true,
-        onPluginChange: (change) => changes.push(change),
+        onFolderChange: (change) => changes.push(change),
       },
     );
     try {

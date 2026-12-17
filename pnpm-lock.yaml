@@ -279,6 +279,12 @@ importers:
       '@contentflurry/plugins':
         specifier: workspace:*
         version: link:../plugins
+      '@contentflurry/render':
+        specifier: workspace:*
+        version: link:../render
+      '@contentflurry/schema':
+        specifier: workspace:*
+        version: link:../schema
       '@contentflurry/server':
         specifier: workspace:*
         version: link:../server

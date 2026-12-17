@@ -28,6 +28,10 @@ const ready = () => {
   setupDesign();
   guessZone();
   setupPickers();
+  document.addEventListener("cf:results", () => {
+    setupPickers();
+    document.querySelector<HTMLElement>(".quick input:not([type=hidden])")?.focus();
+  });
   setupBusy();
   setupSelect();
   setupAccess();

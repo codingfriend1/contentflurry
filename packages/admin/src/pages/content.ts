@@ -1,16 +1,19 @@
 import {
   covers,
+  type Data,
   type Doc,
   isContentFlurryError,
   typeName as label,
   typeNames as plural,
   trashDays,
 } from "@contentflurry/core";
+import type { TypeDef } from "@contentflurry/schema";
 import type { Context, Hono } from "hono";
 import { html } from "hono/html";
 import { localTime, shortDate, when } from "../dates.ts";
 import { loadMore } from "../frame.ts";
 import { type Html, icon, singular, statusLabel } from "../html.ts";
+import { readFields } from "../read-form.ts";
 import { formData, json, shownOf } from "../session.ts";
 import type { Admin } from "../tools.ts";
 
@@ -47,7 +50,8 @@ const bulkVerbs = { publish: "Publish", unpublish: "Unpublish", trash: "Move to 
 
 /** Lists of content: searching, sorting, saved views, and doing one thing to many items. */
 export function contentRoutes(app: Hono, admin: Admin): void {
-  const { broker, me, csv, fail, page, hidden, who, contentTypes, options } = admin;
+  const { broker, me, csv, fail, page, hidden, who, contentTypes, options, fieldInput, notFor } =
+    admin;
 
   // What people sent through a plugin's form, such as messages. It's read and cleared out here, never
   // edited or published, so it's a list of its own with everything in view.
@@ -233,6 +237,8 @@ export function contentRoutes(app: Hono, admin: Admin): void {
       ]),
     );
     const filtered = Boolean(q || status || author || Object.keys(linked).length);
+    // One can be changed right here in the list.
+    const editing = docs.find((d) => d.id === c.req.query("edit") && quickFields(d));
     // What each item is filed under, so a bulk change can be seen: a column for each filter.
     const idsOf = (d: Doc, field: string) =>
       (Array.isArray(d.data[field]) ? d.data[field] : []) as string[];
@@ -303,13 +309,26 @@ export function contentRoutes(app: Hono, admin: Admin): void {
           </nav>
           ${
             docs.length
-              ? html`<form method="post" action="/admin/bulk/${type}" class="card flush">
+              ? html`<form method="post" action="${editing ? `/admin/quick/${editing.id}` : `/admin/bulk/${type}`}" class="card flush">
                   ${hidden(c)}<input type="hidden" name="view" value="${link({}).split("?")[1] ?? ""}" />
                   <table class="table selectable ${columns.length ? "has-filed" : ""}">
-                    <thead><tr><th class="pick"><label><input type="checkbox" data-select-all /> <span>Select all ${docs.length} shown</span></label></th><th>Title</th><th>Status</th><th>Author</th>${columns.map((f) => html`<th>${label(f.field)}</th>`)}<th>Updated</th></tr></thead>
-                    <tbody>${docs.map((d, i) => row(d, scheduled.has(d.id), i + 1, filedUnder(d)))}</tbody>
+                    <thead><tr><th class="pick"><label><input type="checkbox" data-select-all ${editing ? "disabled" : ""} /> <span>Select all ${docs.length} shown</span></label></th><th>Title</th><th>Status</th><th>Author</th>${columns.map((f) => html`<th>${label(f.field)}</th>`)}<th>Updated</th></tr></thead>
+                    <tbody>${docs.map((d, i) =>
+                      d === editing
+                        ? quickRow(d, 5 + columns.length, link({}))
+                        : row(
+                            d,
+                            scheduled.has(d.id),
+                            i + 1,
+                            filedUnder(d),
+                            editing ? null : link({ edit: d.id }),
+                          ),
+                    )}</tbody>
                   </table>
-                  <div class="bulk">
+                  ${
+                    editing
+                      ? ""
+                      : html`<div class="bulk">
                     <span class="bulk-count" aria-hidden="true"></span>
                     <label>With selected <select name="action">
                       <option value="publish">Publish</option>
@@ -339,7 +358,8 @@ export function contentRoutes(app: Hono, admin: Admin): void {
                     )}
                     <button class="primary" data-confirm="Apply this to the selected items?" data-bulk>Apply</button>
                     <span class="muted" role="status">${total === 1 ? "1 item" : `${total} items`}${docs.length < total ? `, showing ${docs.length}` : ""}</span>
-                  </div>
+                  </div>`
+                  }
                 </form>`
               : html`<section class="card empty"><p><strong>${filtered ? "Nothing matches." : `No ${plural(type).toLowerCase()} yet.`}</strong></p><p class="muted">${filtered ? "Try another search or show all." : html`Write one yourself, or ask Claude to draft one for you.`}</p>${filtered ? html`<a class="button" href="/admin/content/${type}">Show all</a>` : broker.mayCreate(me(), type) ? html`<a class="button primary" href="/admin/new/${type}">New ${singular(type).toLowerCase()}</a>` : ""}</section>`
           }
@@ -372,27 +392,67 @@ export function contentRoutes(app: Hono, admin: Admin): void {
       ? broker.people(me())
       : [];
 
-  // Adds or removes one category, tag or the like. An item that's live with nothing waiting stays
-  // live with the change; one with unpublished changes keeps them, so they don't go live by
-  // surprise. Says whether the change still has to be published.
+  /** Whether a change made in the list goes live at once: when it's live, with nothing waiting. */
+  const goesLive = (d: Doc) =>
+    Boolean(d.publishedVersionId && !d.draftVersionId) && broker.may(me(), "publish", { id: d.id });
+  // An item that's live stays live with the change. One with unpublished changes keeps them, so they
+  // don't go live by surprise. Says whether the change still has to be published.
+  const changeInList = (d: Doc, data: Data, message: string, version = d.versionId): boolean => {
+    const live = goesLive(d);
+    if (live) broker.confirmBefore(me(), [["publish", d.type]], "change live items");
+    broker.updateDraft(me(), d.id, data, { baseVersionId: version, message });
+    if (live) broker.publish(me(), d.id);
+    return Boolean(d.publishedVersionId) && !live;
+  };
+  // Adds or removes one category, tag or the like.
   const organize = (d: Doc, field: string, add: boolean, target: string): boolean => {
     const had = (Array.isArray(d.data[field]) ? d.data[field] : []) as unknown[];
     if (had.includes(target) === add) return false;
     const next = add ? [...had, target] : had.filter((x) => x !== target);
-    if (d.publishedVersionId && !d.draftVersionId && broker.may(me(), "publish", { id: d.id }))
-      broker.confirmBefore(me(), [["publish", d.type]], "change live items");
-    broker.updateDraft(
-      me(),
-      d.id,
-      { [field]: next },
-      { baseVersionId: d.versionId, message: "Organized in bulk" },
-    );
-    if (!d.publishedVersionId) return false;
-    const mayPublish = broker.may(me(), "publish", { id: d.id });
-    if (d.draftVersionId || !mayPublish) return true;
-    broker.publish(me(), d.id);
-    return false;
+    return changeInList(d, { [field]: next }, "Organized in bulk");
   };
+
+  /**
+   * What can be changed without opening an item: its title, what it's filed under, and choices. Null
+   * when this person can't change any of it.
+   */
+  const quickFields = (d: Doc): TypeDef | null => {
+    const def = broker.types[d.type];
+    if (!def || !broker.may(me(), "write", { id: d.id })) return null;
+    const { edit } = broker.fieldAccess(me(), { id: d.id });
+    const fields = Object.entries(def.fields).filter(
+      ([name, f]) =>
+        covers(edit, name) &&
+        !f.group &&
+        (name === (def.title ?? "title") || ["reference", "choice", "boolean"].includes(f.kind)),
+    );
+    return fields.length ? { ...def, fields: Object.fromEntries(fields) } : null;
+  };
+  const quickRow = (d: Doc, columns: number, back: string): Html => {
+    const live = goesLive(d);
+    return html`<tr class="quick"><td colspan="${columns}">
+      <div class="quick-fields">${Object.entries(quickFields(d)?.fields ?? {}).map(([name, f]) => fieldInput(name, f, d.data[name]))}</div>
+      <input type="hidden" name="_version" value="${d.versionId}" />
+      <div class="actions">
+        <button class="primary">${live ? "Save and publish" : "Save"}</button>
+        <a class="button" data-swap href="${back}">Cancel</a>
+        <span class="muted">${live ? "This is live, so it changes on your site straight away." : d.publishedVersionId ? "This has changes that aren't live yet. What you save here waits with them." : ""}</span>
+      </div></td></tr>`;
+  };
+  app.post("/admin/quick/:id", (c) => {
+    const body = formData(c);
+    const d = broker.get(me(), c.req.param("id"), { draft: true });
+    const def = quickFields(d);
+    if (!def) return notFor(c, "change this here", `content:write:${d.type}`);
+    const view = listQuery(typeof body.view === "string" ? body.view : "", ["shown"]);
+    const data = readFields(def, body);
+    const said = (v: unknown) => (v === false || (Array.isArray(v) && !v.length) ? "" : textOf(v));
+    const same = Object.entries(data).every(([k, v]) => said(v) === said(d.data[k]));
+    const live = goesLive(d);
+    const waiting = !same && changeInList(d, data, "Edited in the list", String(body._version));
+    view.set("done", waiting ? "quickWaiting" : live && !same ? "published" : "updated");
+    return c.redirect(`/admin/content/${d.type}?${view}`, 303);
+  });
   app.post("/admin/bulk/:type", (c) => {
     const type = c.req.param("type");
     const body = formData(c);
@@ -545,12 +605,18 @@ export function contentRoutes(app: Hono, admin: Admin): void {
     return json(c, { actions, docs });
   });
 
-  function row(d: Doc, scheduled?: boolean, n?: number, filed: Html[] = []): Html {
+  function row(
+    d: Doc,
+    scheduled?: boolean,
+    n?: number,
+    filed: Html[] = [],
+    quick: string | null = null,
+  ): Html {
     const title = String(d.data.title ?? d.data.name ?? "(untitled)");
     const by = who(d.createdBy);
     return html`<tr ${n ? html`id="n${n}"` : ""}>
-      <td class="pick"><input type="checkbox" name="ids" value="${d.id}" aria-label="Select ${title}" /></td>
-      <td class="title"><a href="/admin/edit/${d.id}">${title}</a>${d.slug ? html`<span class="muted">${d.slug}</span>` : ""}</td>
+      <td class="pick"><input type="checkbox" name="ids" value="${d.id}" aria-label="Select ${title}" ${quick === null ? "disabled" : ""} /></td>
+      <td class="title"><a href="/admin/edit/${d.id}">${title}</a>${d.slug ? html`<span class="muted">${d.slug}</span>` : ""}${quick && quickFields(d) ? html`<a class="quick-link" data-swap href="${quick}">Quick edit<span class="visually-hidden">: ${title}</span></a>` : ""}</td>
       <td>${scheduled ? html`<span class="badge scheduled">Scheduled</span>` : html`<span class="badge ${d.status}">${statusLabel(d.status)}</span>`}${d.audience === "everyone" ? "" : html` <span class="badge">${d.audience === "members" ? "Members" : "Team"}</span>`}</td>
       <td class="${by === "Claude" ? "by-claude" : "muted"}">${by}</td>
       ${filed}

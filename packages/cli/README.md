@@ -15,6 +15,9 @@ In your site's folder:
 | `npx contentflurry dev` | Run the site on this computer |
 | `npx contentflurry import https://example.com` | Copy a WordPress site in |
 | `npx contentflurry deploy` | Get the settings and steps to put it online |
+| `npx contentflurry new theme starter` | Start a theme that changes only parts of Starter, or of `editorial` |
+| `npx contentflurry theme copy` | List that theme's files, or copy the one you name, to change it |
+| `npx contentflurry theme test` | Draw every kind of page with your theme and check them |
 | `npx contentflurry new plugin guestbook` | Start a plugin of your own, with an example and a test |
 | `npx contentflurry plugin test` | Check your plugins and run their tests |
 | `npx contentflurry doctor` | Check everything, and how to fix what's wrong |

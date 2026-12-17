@@ -4,17 +4,9 @@ import { basename, join, resolve } from "node:path";
 import { ContentFlurryError, isContentFlurryError, loadConfig } from "@contentflurry/core";
 import { describePermission, loadPlugin } from "@contentflurry/plugins";
 import { t } from "./messages.ts";
+import { configName, editorSettings } from "./site-files.ts";
 
 type Out = (line: string) => void;
-
-/** The same file a new site gets from create-contentflurry. */
-const siteTsconfig = `{
-  "extends": "contentflurry/tsconfig.json",
-  "include": ["contentflurry.config.ts", "plugins", "theme"]
-}
-`;
-
-const configName = "contentflurry.config.ts";
 
 /** A small plugin that works as it is: a form, a place to keep what's sent, and a thank-you. */
 const starter = (name: string) => {
@@ -132,9 +124,7 @@ export function newPlugin(siteDir: string, name: string, out: Out): void {
   if (existsSync(dir)) throw new ContentFlurryError("CF-CLI005", { dir: entry });
   mkdirSync(dir, { recursive: true });
   for (const [file, text] of Object.entries(starter(name))) writeFileSync(join(dir, file), text);
-  // Lets a code editor suggest and check as its author types. One that's there is theirs to change.
-  const editor = join(resolve(siteDir), "tsconfig.json");
-  if (!existsSync(editor)) writeFileSync(editor, siteTsconfig);
+  editorSettings(resolve(siteDir));
   const changed = withPlugin(readFileSync(config, "utf8"), entry);
   if (changed) writeFileSync(config, changed);
   out(

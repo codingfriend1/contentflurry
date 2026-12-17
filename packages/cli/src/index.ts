@@ -23,6 +23,8 @@ import { keepSite, openWith } from "./keeper.ts";
 import { t } from "./messages.ts";
 import { newPlugin, testPlugins } from "./plugin.ts";
 import { runRecover } from "./recover.ts";
+import { copyThemeFile, newTheme } from "./theme.ts";
+import { testTheme } from "./theme-test.ts";
 import { newerInstalled, settleVersions } from "./versions.ts";
 
 export { compareVersions, runDoctor } from "./doctor.ts";
@@ -39,20 +41,32 @@ export const openSite = openWith(version);
 
 /** The site folder each command works on, as it was typed. */
 function siteFolder(argv: string[]): string {
-  if (argv[0] === "new" || argv[0] === "plugin") return pluginArgs(argv).siteDir;
+  if (["new", "plugin", "theme"].includes(argv[0] ?? "")) return madeArgs(argv).siteDir;
   const outAt = argv.indexOf("--out");
   const plain = argv.slice(1).filter((a, i) => !a.startsWith("--") && (outAt < 0 || i !== outAt));
   return (["import", "export"].includes(argv[0] ?? "") ? plain[1] : plain[0]) ?? ".";
 }
 
-/** `new plugin <name> [site-folder]` and `plugin test [name] [site-folder]`. */
-function pluginArgs(argv: string[]) {
-  const [, action = "", name = "", siteDir = "."] = argv.filter((a) => !a.startsWith("--"));
+/** `new plugin <name> [site-folder]`, `theme copy <file> [site-folder]` and the like. */
+function madeArgs(argv: string[]) {
+  const [command, action = "", ...rest] = argv.filter((a) => !a.startsWith("--"));
+  // The one that takes no name.
+  const [name = "", siteDir = "."] =
+    command === "theme" && action === "test" ? ["", ...rest] : rest;
   return { action, name, siteDir };
 }
 
 /** Commands that open the site's data, so they have to run as the version that data belongs to. */
-const withData = new Set(["dev", "start", "doctor", "setup-link", "export", "import", "plugin"]);
+const withData = new Set([
+  "dev",
+  "start",
+  "doctor",
+  "setup-link",
+  "export",
+  "import",
+  "plugin",
+  "theme",
+]);
 
 const label = { pass: "checkPassed", warn: "checkWarned", fail: "checkFailed" } as const;
 
@@ -95,14 +109,22 @@ export async function main(
         out(t("help"));
         return 0;
       case "new": {
-        const { action, name, siteDir: folder } = pluginArgs(argv);
-        if (action !== "plugin")
-          throw new ContentFlurryError("CF-CLI001", { command: `new ${action}`.trim() });
-        newPlugin(folder, name, out);
+        const { action, name, siteDir: folder } = madeArgs(argv);
+        if (action === "plugin") newPlugin(folder, name, out);
+        else if (action === "theme") newTheme(folder, name || "starter", out);
+        else throw new ContentFlurryError("CF-CLI001", { command: `new ${action}`.trim() });
+        return 0;
+      }
+      case "theme": {
+        const { action, name, siteDir: folder } = madeArgs(argv);
+        if (action === "test") return await testTheme(folder, out);
+        if (action !== "copy")
+          throw new ContentFlurryError("CF-CLI001", { command: `theme ${action}`.trim() });
+        await copyThemeFile(folder, name, out);
         return 0;
       }
       case "plugin": {
-        const { action, name, siteDir: folder } = pluginArgs(argv);
+        const { action, name, siteDir: folder } = madeArgs(argv);
         if (action !== "test")
           throw new ContentFlurryError("CF-CLI001", { command: `plugin ${action}`.trim() });
         return await testPlugins(folder, name, out);
@@ -131,10 +153,12 @@ export async function main(
           log,
           version,
           showErrors: true,
-          onPluginChange: (change) => {
+          onFolderChange: (change) => {
             if (change.kind === "used") out(t("pluginUsed", { name: change.name }));
             else if (change.kind === "waiting") out(t("pluginWaiting", { name: change.name }));
             else if (change.kind === "version") out(t("pluginVersion", { name: change.name }));
+            else if (change.kind === "theme") out(t("themeUsed"));
+            else if (change.kind === "themeVersion") out(t("themeVersion"));
             else
               out(`${change.message}\n    ${t("fixLabel")}: ${change.fix}\n    ${t("pluginKept")}`);
           },

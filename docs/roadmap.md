@@ -10,16 +10,17 @@ What ContentFlurry does, and what comes next. The next release is **0.6.0**.
 - Checks before publishing, and rules of your own
 - Pages for everyone, for members, or only for the team
 - Content types of your own, such as books, and fields of your own on anything
-- Filters, saved views, bulk changes and a trash
+- Filters, saved views, bulk changes, quick edits in the list and a trash
 
 **Images**
-- A library with folders, replacing and deleting everywhere at once
+- A library with folders and tags, replacing and deleting everywhere at once
 - Smaller copies for phones, and the part that matters kept in view
 - Private until a live page uses them, with the place a photo was taken removed
 
 **Design**
 - Two themes, Editorial and Starter, with settings and a live preview
 - Themes of your own or from npm, with their own blocks, interactive parts and parts that stay fresh
+- A theme made of another one and the parts you change, and a check of every kind of page
 - Menus, and places for plugins you choose
 
 **Plugins**
@@ -55,7 +56,6 @@ What ContentFlurry does, and what comes next. The next release is **0.6.0**.
 - **The admin in other languages**
 - **Docker**
 - **Versions in the web API**
-- **Smaller things**: editing inside lists, tags for images, changing one part of a theme without copying it, checks for theme makers
 - **Tests**: other browsers, comparing how pages look, and limits on speed
 
 ## Ideas

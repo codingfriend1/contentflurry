@@ -555,6 +555,46 @@ describe("admin", () => {
     expect(done.headers.get("location")).toContain(`?in_categories=${cat.id}&done=bulk`);
   });
 
+  it("changes a title and categories in the list, live at once unless something waits", async () => {
+    const cat = broker.createDraft(ownerPrincipal, "category", { name: "Rivers", slug: "rivers" });
+    broker.publish(ownerPrincipal, cat.id);
+    const doc = broker.createDraft(ownerPrincipal, "post", { title: "Rivrs", slug: "rivers" });
+    const open = async (id = doc.id) => (await get(`/admin/content/post?q=riv&edit=${id}`)).text;
+    const save = async (title: string, fields: Record<string, string> = {}) => {
+      const version = /name="_version" value="([^"]+)"/.exec(await open())?.[1] ?? "";
+      return post(`/admin/quick/${doc.id}`, { title, _version: version, view: "q=riv", ...fields });
+    };
+    expect((await get("/admin/content/post")).text).toContain("Quick edit");
+    expect(await open()).toContain(">Save</button>");
+    // Only what can be changed here: the long text isn't sent, so it can't be emptied either.
+    expect(await open()).not.toContain('name="body"');
+    const saved = await save("Rivers", { categories: cat.id });
+    expect(saved.headers.get("location")).toBe("/admin/content/post?q=riv&done=updated");
+    const now = () => broker.get(ownerPrincipal, doc.id, { draft: true });
+    expect(now()).toMatchObject({
+      status: "draft",
+      data: { title: "Rivers", categories: [cat.id] },
+    });
+
+    broker.publish(ownerPrincipal, doc.id);
+    expect(await open()).toContain(">Save and publish</button>");
+    await save("Two rivers", { categories: cat.id });
+    expect(broker.get(ownerPrincipal, doc.id).data.title).toBe("Two rivers");
+    // Saving it as it was makes no version.
+    const version = now().versionId;
+    await save("Two rivers", { categories: cat.id });
+    expect(now().versionId).toBe(version);
+
+    broker.updateDraft(ownerPrincipal, doc.id, { excerpt: "Later" }, { baseVersionId: version });
+    expect(await open()).toContain("waits with them");
+    const waits = await save("Three rivers", { categories: cat.id });
+    expect(waits.headers.get("location")).toContain("done=quickWaiting");
+    expect(broker.get(ownerPrincipal, doc.id).data.title).toBe("Two rivers");
+    // Someone else saved it in the meantime.
+    const late = await post(`/admin/quick/${doc.id}`, { title: "Old", _version: version });
+    expect(late.status).toBe(409);
+  });
+
   it("shows what each item is filed under, and updates after a bulk change", async () => {
     const cat = broker.createDraft(ownerPrincipal, "category", {
       name: "Rivers & lakes",

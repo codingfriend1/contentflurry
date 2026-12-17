@@ -219,6 +219,8 @@ export interface Media {
   focus: { x: number; y: number };
   /** The folder it's in, or "" for none. */
   folder: string;
+  /** Words to find it by, for the team. */
+  tags: string[];
   /** Anyone with the address can open it, even when no live page uses it. */
   open: boolean;
   createdAt: string;

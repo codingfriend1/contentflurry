@@ -14,6 +14,9 @@ Commands:
   secret   Print a new random value for CONTENTFLURRY_SECRET
   new plugin   Start a plugin of your own, with a working example and a test: contentflurry new plugin <name> [site-folder]
   plugin test  Check your plugins and run their tests: contentflurry plugin test [name] [site-folder]
+  new theme    Start a theme of your own from one that comes with ContentFlurry: contentflurry new theme [starter or editorial] [site-folder]
+  theme copy   Put one file of that theme in your folder, to change it: contentflurry theme copy [file] [site-folder]
+  theme test   Draw every kind of page with your theme and check them: contentflurry theme test [site-folder]
   setup-link  Print a one-time link to sign in as the owner and add a passkey (also for a lost passkey)
   help     Show this help`,
   recoverIntro:
@@ -46,12 +49,58 @@ Guide: https://contentflurry.com/guides/build-a-plugin`,
   pluginAdded: "It's in your contentflurry.config.ts too.",
   pluginAddYourself:
     'Add it to contentflurry.config.ts yourself, on the line that starts with plugins: "{entry}"',
+  themeMade: `Made a theme folder. It looks just like {base} until you change something:
+  styles.css   your own styles, which come after {base}'s
+  theme.json   says it builds on {base}. Your own settings can go here
+{added}
+
+Next:
+  1. Start your site, or restart it if it's running: npx contentflurry dev
+  2. Change styles.css. Each time you save, reload the page to see it.
+  3. To change how a part is built, take a copy of only that file. This lists them: npx contentflurry theme copy
+  4. Check every kind of page: npx contentflurry theme test
+
+Guide: https://contentflurry.com/guides/build-a-theme`,
+  themeAdded: "Your contentflurry.config.ts uses it now.",
+  themeAddYourself:
+    'To use it, write this in contentflurry.config.ts yourself, in place of the line that starts with theme: "./theme"',
+  themeFiles: "The files of {base}. Copy one with: contentflurry theme copy <file>",
+  themeFileYours: "  {file}  (you have your own)",
+  themeCopied: "{file} is yours to change now. It takes the place of the one in {base}.",
+  themeUsed: "Your theme changed: reload the page to see it.",
+  themeVersion:
+    "Your theme changed, but your site shows one chosen in the admin. Open Design and switch to your site's own theme to see the folder.",
+  themeEmptyHome: "Front page before anything is written",
+  themeHome: "Front page",
+  themeListOf: "List of {type}",
+  themeSearch: "Search with results",
+  themeSearchNone: "Search without results",
+  themeNotFound: "Page that isn't there",
+  themeStatus: "It answered with {status}",
+  themeFaint:
+    "“{one}” on “{other}” starts out hard to read: their contrast is {ratio}, and text needs 4.5",
+  themeLeftOut:
+    "{file} isn't used: a theme is .tsx, .ts, .jsx and .js files, styles.css, theme.json and fonts/*.woff2 up to 512 KB",
+  themeNoPlace: "There's no <Slot name=\"{place}\" />, so plugins can't show there",
+  themeNoComments: "There's no <Comments>, so comments won't show with this theme",
+  themeTestPassed: "Your theme draws every kind of page.",
+  themeTestFailed: "Pages with something to fix: {count}",
+  pageNoLang: "<html> has no lang, so screen readers guess how to pronounce it",
+  pageNoTitle: "It has no <title>",
+  pageMain: "It should have one <main>, and has {count}",
+  pageH1: "It should have one <h1>, and has {count}",
+  pageHeadings: "<{tag}> “{words}” comes after <h{last}>, so a level is missing in between",
+  pageNoAlt: "An image has no alt, not even an empty one for decoration: {src}",
+  pageEmptyLink: "A link has no words in it: {where}",
+  pageEmptyButton: "A button has no words in it: {where}",
+  pageNoLabel: "Nothing says what to type in “{name}”. Give it a <label>",
+  pageTwoIds: 'Two things have the id "{id}"',
   pluginUsed: "{name} changed: reload the page to see it.",
   pluginWaiting:
     "{name} changed. It's off or waiting for your approval: open Plugins in the admin to let it run.",
   pluginVersion:
     "{name} changed, but your site uses a version chosen in the admin. Open Plugins and go back to the original to use the folder.",
-  pluginKept: "Until then, your site keeps using the plugin as it was.",
+  pluginKept: "Until then, your site keeps using it as it was.",
   pluginLoads: "{name} {version} loads. It asks to: {asks}",
   pluginAsksNothing: "nothing beyond its own data",
   pluginNoTests: "  It has no test. Put one in {folder}/plugin.test.ts",

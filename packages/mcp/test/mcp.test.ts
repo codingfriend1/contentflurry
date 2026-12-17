@@ -104,6 +104,7 @@ describe("MCP tools for Claude", () => {
       "media_describe",
       "media_move",
       "media_search",
+      "media_tag",
       "media_view",
       "preview_link",
       "rule_suggest",

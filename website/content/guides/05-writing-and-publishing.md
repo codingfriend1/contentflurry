@@ -6,6 +6,8 @@ summary: Drafts, previews, scheduling, versions and the editor.
 ---
 Open **Content** in the admin to see your posts, pages, categories and any types you've added. Search a list, filter it by status, author, category or tag (or find items with no category or tag), tick several items (or the box at the top for everything shown) to publish, unpublish, add or remove a category or tag, or move them to the trash at once, and use **Load more** to see older items. Lists show the categories and tags each item has, so you can see what a change did; choose one to show only the items that have it.
 
+**Quick edit**, beside a title, changes that item right there in the list: its title, what it's filed under, and choices such as **Featured**. If it's live, the button says **Save and publish**, and visitors see the change straight away. If it has changes that aren't live yet, yours waits with them.
+
 When a search or filter is one you need often, choose **Save this view** and give it a name. It stays above the list, for you or for everyone who works on the site.
 
 ## Bring back something you deleted
@@ -65,9 +67,11 @@ The editor's **Image** button and image fields such as the cover open the same p
 
 ### Folders, and changing several at once
 
-Point at a picture and tick its corner. Tick more, or hold Shift to take everything in between. Then type a folder's name and choose **Move to folder**, or choose **Delete**.
+Point at a picture and tick its corner. Tick more, or hold Shift to take everything in between. Then type a name and choose **Move to folder** or **Add tag**, or choose **Delete**.
 
 A folder is made when its first picture arrives, and it's gone when it's empty. Your folders are above the pictures. Pictures you add while you look at a folder go in it. A picture is in one folder at most, and moving it never changes a page: folders are only for finding things again.
+
+For what cuts across folders, such as a season or a person, use tags. A picture can have up to 30, and you can also type them in its details, with commas between them. Choose a tag above the pictures to see only those, and again to see all. Search looks in tags too. Visitors never see folders or tags.
 
 **Not on any page** shows pictures that no page or draft uses, which is a quick way to tidy up. Look before you delete, because an email or another site can still link to one. Deleting several never takes a picture off a page: those stay, and you see which.
 

@@ -2,7 +2,7 @@
 
 The choices that shape ContentFlurry, and why. How the code works is in [the code docs](README.md).
 
-Add a decision to the subject it belongs to, with the next number: **D-172**. When one changes, rewrite it here under its number or remove it, so this page only says what's true today. The history is in git. Numbers aren't used twice, so some are missing.
+Add a decision to the subject it belongs to, with the next number: **D-175**. When one changes, rewrite it here under its number or remove it, so this page only says what's true today. The history is in git. Numbers aren't used twice, so some are missing.
 
 ## Foundations
 
@@ -43,6 +43,7 @@ Add a decision to the subject it belongs to, with the next number: **D-172**. Wh
 - **D-037. A visual editor that matches what's stored, node for node.** A text it can't hold exactly opens as Markdown, so opening something never loses part of it.
 - **D-043. Autosave, with one version for each sitting.** Only the writer's own unpublished autosave is ever rewritten.
 - **D-036. An edit by someone who can't publish cancels a schedule.** A timer must never put live what nobody with that right has read.
+- **D-173. A change made in a list goes live at once, unless something else is waiting.** Putting live posts in a category shouldn't take a publish for each. Words someone isn't done with never go out along with it.
 - **D-106. Advice shows where you publish.** It's worked out from the saved draft. Links to other sites aren't tested, because that would contact them.
 - **D-155. One kind of rule for what has to be right before publishing.** When this, that must be so. Each is off, a warning, or a stop. The server checks them itself, for everyone, so they can be strict. They're data and read as a sentence, and all are off to start with.
 - **D-116. Rules match text with `#`, `@` and `*`, not regular expressions.** Those can't be read back in a sentence, and a bad one can freeze the server.
@@ -60,6 +61,7 @@ Add a decision to the subject it belongs to, with the next number: **D-172**. Wh
 - **D-108. Replacing an image changes the pages, not the file.** An address always gives the same bytes, and each page's history can undo the swap.
 - **D-131. The owner marks the part that matters.** The core keeps it in view in every theme, so themes do nothing for it.
 - **D-132. An image is in one folder or none.** A folder is only a name, so there's nothing to set up or clean.
+- **D-172. Tags on images are words on the image, not content.** They're for the team, so they have no pages, addresses or drafts, and one that nothing has is gone.
 
 ## Who may do what
 
@@ -119,6 +121,7 @@ Add a decision to the subject it belongs to, with the next number: **D-172**. Wh
 - **D-124. A plugin's piece can be put in a text by its name.** With the plugin gone, visitors see nothing and there's nothing to clean up.
 - **D-127. Interactive parts run in frames that can't reach the site.** The admin is at the same address, so a script in the page itself could act as the owner. Plugins and themes have the same ones. A page can only frame the site itself and video players, or a part could quietly open another website in its frame and take what was typed along. A link the visitor presses still can, as any link.
 - **D-128. Part of a page can be drawn again while the rest is kept.** Everyone sees the same one, because a theme that knew who's looking could send it away.
+- **D-174. A theme can build on one of ours, a file at a time.** A copy never gets our improvements, so only what differs is in the site's folder. The two are joined before anything else looks at them, so previews, updates and Claude see one whole theme. It can't build on a theme from npm, because that one could change or go away.
 - **D-120. Editorial is the flagship, and Starter is the plain one to build on.** ContentFlurry ships with just these two, to stay light.
 - **D-130. Every category and tag has a feed**, at WordPress's addresses too. `llms.txt` follows the same switch as search engines.
 - **D-086. Search forgives typos, and says when it did.** The site's own words are the dictionary, so it works in any language and asks no service.

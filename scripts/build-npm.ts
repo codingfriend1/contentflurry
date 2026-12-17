@@ -83,6 +83,11 @@ execFileSync(
 const types = ["cli/src/testing", "plugins/src/testing", "plugin-sdk", "theme-sdk", "schema"];
 for (const path of types.map((t) => (t.includes("/") ? `${t}.d.ts` : t)))
   cpSync(join(build, "types", path), join(out, "types", path), { recursive: true });
+// Not made by the compiler, so it isn't among those, and nothing there names it yet.
+const sdkTypes = join(out, "types/theme-sdk/src");
+cpSync(join(root, "packages/theme-sdk/src/originals.d.ts"), join(sdkTypes, "originals.d.ts"));
+const sdk = join(sdkTypes, "index.d.ts");
+writeFileSync(sdk, `/// <reference path="./originals.d.ts" />\n${readFileSync(sdk, "utf8")}`);
 cpSync(join(root, "packages/cli/tsconfig.site.json"), join(out, "tsconfig.json"));
 
 const sorted = (o: Record<string, string>) =>

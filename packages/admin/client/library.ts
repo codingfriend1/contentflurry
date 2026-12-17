@@ -66,8 +66,9 @@ export const setupLibrary = () => {
   };
   let saving: Promise<boolean> | undefined;
   const send = async (f: HTMLFormElement) => {
-    const folder = f.querySelector<HTMLInputElement>('input[name="folder"]');
-    const moving = folder && folder.value !== folder.defaultValue;
+    const sorting = [
+      ...f.querySelectorAll<HTMLInputElement>('input[name="folder"], input[name="tags"]'),
+    ].some((input) => input.value !== input.defaultValue);
     // What's being sent, since more can be typed before the answer arrives.
     const sent = new Map(
       [...f.elements].map((e) => [e, (e as HTMLInputElement | HTMLSelectElement).value]),
@@ -86,7 +87,7 @@ export const setupLibrary = () => {
         if (e instanceof HTMLSelectElement)
           for (const o of e.options) o.defaultSelected = o.value === sent.get(e);
       }
-      if (moving) void refresh();
+      if (sorting) void refresh();
       const tile = tiles().find((t) => t.pathname === new URL(f.action).pathname);
       const name = tile?.querySelector(".tile-name");
       if (name) name.textContent = answer.alt || answer.filename;

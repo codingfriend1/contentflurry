@@ -464,11 +464,12 @@ export function siteTools(ctx: McpContext): { instructions: string; tools: SiteT
     ...(m.width ? { width: m.width, height: m.height } : {}),
     focus: m.focus,
     ...(m.folder ? { folder: m.folder } : {}),
+    ...(m.tags.length ? { tags: m.tags } : {}),
   });
 
   tool(
     "media_search",
-    "Find images on the site, newest first: by words in their file name, description or caption, only those without a description, or only those in a folder. `more` is there when there are more: pass it as `after`.",
+    "Find images on the site, newest first: by words in their file name, description, caption or tags, only those without a description, or only those in a folder or with a tag. `more` is there when there are more: pass it as `after`.",
     {
       query: z.string().max(200).optional(),
       withoutDescription: z.boolean().optional(),
@@ -477,15 +478,17 @@ export function siteTools(ctx: McpContext): { instructions: string; tools: SiteT
         .max(60)
         .optional()
         .describe("Its name, or an empty text for images in none"),
+      tag: z.string().max(60).optional(),
       limit: z.number().int().min(1).max(50).optional(),
       after: z.string().max(40).optional(),
     },
-    ({ query, withoutDescription, folder, limit = 20, after }) => {
+    ({ query, withoutDescription, folder, tag, limit = 20, after }) => {
       // One more than asked for, to know whether there's another step.
       const { items, total } = broker.listMedia(agent(), {
         search: query ?? "",
         missingAlt: withoutDescription ?? false,
         ...(folder === undefined ? {} : { folder }),
+        ...(tag ? { tag } : {}),
         limit: limit + 1,
         ...(after ? { after } : {}),
       });
@@ -564,6 +567,21 @@ export function siteTools(ctx: McpContext): { instructions: string; tools: SiteT
     ({ ids, folder }) => {
       broker.moveMedia(agent(), ids, folder);
       return untrusted(JSON.stringify({ folders: broker.mediaFolders(agent()) }, null, 2));
+    },
+  );
+
+  tool(
+    "media_tag",
+    "Add tags to images in the library, or take them off. Tags are only for the team to find images again, so nothing changes on the site. " +
+      "Answers with the tags there are now: use one of those when it fits.",
+    {
+      ids: z.array(z.string()).min(1).max(200),
+      add: z.array(z.string().max(60)).max(30).optional(),
+      remove: z.array(z.string().max(60)).max(30).optional(),
+    },
+    ({ ids, add = [], remove = [] }) => {
+      broker.tagMedia(agent(), ids, { add, remove });
+      return untrusted(JSON.stringify({ tags: broker.mediaTags(agent()) }, null, 2));
     },
   );
 

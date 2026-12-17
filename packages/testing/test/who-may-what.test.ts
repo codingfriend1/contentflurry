@@ -67,6 +67,7 @@ beforeAll(async () => {
   const draft = (slug: string) =>
     broker.createDraft(owner, "post", { title: `Draft ${slug}`, slug }).id;
   ids.draft = draft("draft");
+  ids.draftVersion = broker.get(owner, ids.draft, { draft: true }).versionId;
   ids.scheduled = draft("later");
   broker.schedulePublish(owner, ids.scheduled, new Date("2099-01-01T00:00:00Z"));
   ids.members = draft("for-members");
@@ -76,6 +77,7 @@ beforeAll(async () => {
     filename: "other.webp",
   }).id;
   broker.moveMedia(owner, [ids.other], "Old");
+  broker.tagMedia(owner, [ids.other], { add: ["Garden"] });
   ids.former = person("Former", "writer").principal.id;
   broker.removePerson(owner, ids.former);
   ids.group = broker.saveGroup(owner, { name: "Empty", roles: ["writer"], members: [] });
@@ -207,6 +209,13 @@ function fillForms(): void {
     "/admin/audience/:id/everyone": { to: `/admin/audience/${ids.members}/everyone` },
     "/admin/restore/:id/:version": { to: `/admin/restore/${ids.post}/${ids.version}` },
     "/admin/trash/:id": { to: `/admin/trash/${ids.post}` },
+    "/admin/quick/:id": {
+      to: `/admin/quick/${ids.draft}`,
+      fields: {
+        title: "Quicker",
+        _version: ids.draftVersion as string,
+      },
+    },
     "/admin/trash": { fields: { forever: ids.trashed as string, confirm: "yes" } },
     "/admin/email": {
       fields: {
@@ -229,8 +238,9 @@ function fillForms(): void {
     "/admin/media/:id/replace": { fields: { to: ids.other as string } },
     "/admin/media/upload": { fields: { files: new File([picture("winter-hills")], "new.webp") } },
     "/admin/media/bulk": {
-      fields: { action: "move", folder: "Garden", ids: ids.media as string },
+      fields: { action: "move", to: "Garden", ids: ids.media as string },
     },
+    "/admin/media/tag": { fields: { from: "Garden", to: "Yard" } },
     "/admin/media/folder": { fields: { from: "Old", to: "New" } },
     "/admin/members/add": { fields: { email: "new@example.com" } },
     "/admin/members/settings": { fields: { join: "added", wait: "7" } },
