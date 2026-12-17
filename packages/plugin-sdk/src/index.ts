@@ -38,6 +38,8 @@ export interface QueryOptions {
 export interface PluginContext<S = Record<string, SettingValue>> {
   /** The time the call started (ISO 8601). Plugins have no clock of their own. */
   now: string;
+  /** The day it is by the site's clock, such as `2026-12-01`. `now` can be a day ahead or behind. */
+  today: string;
   /**
    * The site's address without a slash at the end, such as `https://example.com`, to make a full link
    * from an item's `url`. Null while the owner hasn't set one.

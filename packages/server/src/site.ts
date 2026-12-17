@@ -150,6 +150,13 @@ const builtInPlugins = [
       "Visitors can give a heart, a thumbs up or stars to what you write. Each counts once, and nobody has to say who they are.",
   },
   {
+    id: "insights",
+    pkg: "@contentflurry/plugin-insights",
+    label: "Insights",
+    blurb:
+      "A page of charts in the admin: what's read, where readers came from, how far they got and on what device. It uses the count of readers under Readers, which never knows who anyone is.",
+  },
+  {
     id: "bible-verses",
     pkg: "@contentflurry/plugin-bible-verses",
     label: "Bible verses",

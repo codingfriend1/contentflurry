@@ -351,6 +351,7 @@ const call = (name, args) => {
 };
 const ctx = Object.freeze({
   now: input.now,
+  today: input.today,
   siteUrl: input.siteUrl,
   settings: Object.freeze(input.settings),
   query: (type, options) => call("query", { type, options }),
@@ -840,6 +841,7 @@ export class PluginHost {
         handler,
         payload,
         now: this.clock().toISOString(),
+        today: this.broker.today(),
         siteUrl: this.siteUrl,
         settings: this.settings(plugin.info.name),
       },

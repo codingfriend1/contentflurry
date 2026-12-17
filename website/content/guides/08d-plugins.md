@@ -12,6 +12,7 @@ Open **Plugins**. Under **Add a plugin** are the ones that come with ContentFlur
 
 | Plugin | What it does |
 |---|---|
+| Insights | A page of charts in the admin: what's read, where readers came from, how far they got and on what. See [below](#see-whats-read) |
 | Related posts | Shows a few posts about the same things under each post. See [below](#show-related-posts) |
 | Reactions | Visitors give a heart, a thumbs up or stars to what you write. See [below](#hearts-likes-and-stars) |
 | Bible verses | Opens the verse when someone presses a reference such as John 3:16. See [below](#bible-verses) |
@@ -56,6 +57,21 @@ Some plugins work with another company's service, such as one that sends newslet
 If the service needs a key, choose **Add it** and paste the key. ContentFlurry stores it encrypted and adds it to each request itself. The plugin never gets it, and it's only sent to the address you added it for. Removing the plugin deletes the key.
 
 Choose **Settings** to see its latest requests: when, to which address, and whether it worked. What was sent isn't kept, since it could be about someone. If it's about your visitors, mention the service in your privacy notice. **Privacy** lists these plugins for you.
+
+## See what's read
+
+Insights adds a page of charts to the admin, made from your site's own count of readers. Turn that on under [**Settings → Readers**](/guides/readers) first. Then open **Insights** in the menu to see, for the last 7, 30 or 90 days or 12 months:
+
+- How many views and reads there were, each day, and compared with the days before (not for 12 months, since the year before isn't kept)
+- Which pages are read most, and how far down and for how long people read each
+- How readers found you: search engines, social media, AI assistants, email, other websites, or another of your pages, and which websites and campaigns
+- How far they got and how long they stayed, and whether on a phone, a tablet or a computer
+
+Choose a page in the list to see it alone, with what people read just before it and next.
+
+A view counts once someone has really been on a page for 30 seconds. It's a read when they got most of the way down, in a time that fits how long it is. Insights never knows who anyone is, because your site doesn't: there's no count of different or returning visitors.
+
+The Owner and Managers see Insights. To let editors see it too, tick **open plugins' own pages** for their role under **People → Roles**.
 
 ## Show related posts
 
