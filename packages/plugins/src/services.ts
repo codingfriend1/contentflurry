@@ -1,3 +1,4 @@
+import { createPrivateKey, createSign } from "node:crypto";
 import type { Broker, Principal } from "@contentflurry/core";
 import { serviceHost } from "@contentflurry/core";
 import { SandboxError } from "@contentflurry/render";
@@ -28,31 +29,57 @@ const headerName = z
 export const servicesSchema = z
   .record(
     z.string().regex(/^[a-z][a-z0-9-]{0,39}$/, "use lowercase letters, digits and dashes"),
-    z.strictObject({
-      host: z
-        .string()
-        .refine(
-          (h) => serviceHost(h) === h,
-          'use an exact address like "api.example.com", without https:// or a path',
-        )
-        .optional(),
-      why: z.string().min(1).max(120),
-      help: z.string().max(200).optional(),
-      key: z
-        .strictObject({
-          label: z.string().min(1).max(60).default("API key"),
-          url: z
-            .url({ protocol: /^https$/, error: "use an address that starts with https://" })
-            .max(300)
-            .optional(),
-          header: headerName.default("Authorization"),
-          prefix: z
-            .string()
-            .regex(/^[\x21-\x7e ]{0,30}$/, "use plain letters")
-            .optional(),
-        })
-        .optional(),
-    }),
+    z
+      .strictObject({
+        host: z
+          .string()
+          .refine(
+            (h) => serviceHost(h) === h,
+            'use an exact address like "api.example.com", without https:// or a path',
+          )
+          .optional(),
+        why: z.string().min(1).max(120),
+        help: z.string().max(200).optional(),
+        key: z
+          .strictObject({
+            label: z.string().min(1).max(60).default("API key"),
+            url: z
+              .url({ protocol: /^https$/, error: "use an address that starts with https://" })
+              .max(300)
+              .optional(),
+            header: headerName.default("Authorization"),
+            prefix: z
+              .string()
+              .regex(/^[\x21-\x7e ]{0,30}$/, "use plain letters")
+              .optional(),
+            /**
+             * The owner pastes a Google service account's key (JSON), and the site trades it for an
+             * hour's token with these scopes (RFC 7523). The scopes are part of what's approved.
+             */
+            account: z
+              .strictObject({
+                scopes: z
+                  .array(
+                    z
+                      .string()
+                      .regex(
+                        /^https:\/\/www\.googleapis\.com\/auth\/[\w.-]{1,100}$/,
+                        'use a Google scope like "https://www.googleapis.com/auth/webmasters.readonly"',
+                      ),
+                  )
+                  .min(1)
+                  .max(10),
+              })
+              .optional(),
+          })
+          .optional(),
+      })
+      // Its token opens the owner's Google account, so it's of no use to anyone but Google.
+      .refine((s) => !s.key?.account || /^[a-z0-9.-]+\.googleapis\.com$/.test(s.host ?? ""), {
+        path: ["host"],
+        error:
+          'with `account`, use an address of Google\'s, such as "searchconsole.googleapis.com"',
+      }),
   )
   .refine((all) => Object.keys(all).length <= 10, "a plugin can use 10 services at most")
   .default({});
@@ -76,7 +103,8 @@ export interface ServiceStatus {
   /** The owner fills the address in, rather than the plugin. */
   asksHost: boolean;
   help?: string | undefined;
-  key: { label: string; url?: string | undefined; saved: boolean } | null;
+  /** `account`: the key is a service account's JSON key, pasted whole. */
+  key: { label: string; url?: string | undefined; saved: boolean; account: boolean } | null;
   ready: boolean;
 }
 
@@ -94,8 +122,13 @@ export interface RequestBudget {
   failed: boolean;
 }
 
+/** Where a service account's key is traded for a token. Never the address in the key itself. */
+export const accountTokenAddress = "https://oauth2.googleapis.com/token";
+
 export class Services {
   private readonly atOnce = new Map<string, number>();
+  /** Tokens a service account was given, by plugin, service and key, until shortly before they end. */
+  private readonly tokens = new Map<string, { token: string; until: number }>();
   private readonly broker: Broker;
   private readonly secret: string;
   private readonly request: OutsideRequest;
@@ -118,8 +151,15 @@ export class Services {
       return [
         `The address for ${service} has to be one like api.example.com, on the public internet.`,
       ];
-    const key = sent.key?.trim() ?? "";
-    if (!/^[\x21-\x7e]{0,1000}$/.test(key))
+    let key = sent.key?.trim() ?? "";
+    if (key && declared.key?.account) {
+      const account = accountOf(key);
+      if (!account)
+        return [
+          `That isn't a service account key for ${name}. Paste the whole JSON file, with "client_email" and "private_key" in it.`,
+        ];
+      key = JSON.stringify(account);
+    } else if (!/^[\x21-\x7e]{0,1000}$/.test(key))
       return [`The key for ${name} has spaces or characters a key can't have. Copy it again.`];
     this.broker.savePluginService(p, this.secret, plugin, service, {
       host,
@@ -150,11 +190,16 @@ export class Services {
 
     const message = read(a, declared);
     const url = addressOf(host, a.path);
-    const sentKey = key && declared.key ? `${prefixOf(declared.key)}${key}` : null;
-    if (sentKey && declared.key) message.headers[declared.key.header] = sentKey;
 
     if (++budget.requests > maxRequests)
       return stop(`A handler can make ${maxRequests} requests at most.`);
+    // A service account's key never leaves the site: only the token it's traded for does.
+    const token =
+      key && declared.key?.account
+        ? await this.tokenFor(plugin, service, key, declared.key.account, budget, signal)
+        : null;
+    const sentKey = key && declared.key ? `${prefixOf(declared.key)}${token ?? key}` : null;
+    if (sentKey && declared.key) message.headers[declared.key.header] = sentKey;
     const left = waitMs - budget.waited;
     if (left <= 0) return stop("The plugin waited too long for other services.");
     const busy = this.atOnce.get(plugin) ?? 0;
@@ -193,13 +238,129 @@ export class Services {
     }
     if (result.status >= 500 || result.status === 429) budget.failed = true;
     // Some services repeat what they were sent.
-    const hide = (text: string) => (key ? text.replaceAll(key, "[key]") : text);
+    const hide = (text: string): string =>
+      [key, token].reduce<string>((t, k) => (k ? t.replaceAll(k, "[key]") : t), text);
     return {
       status: result.status,
       headers: Object.fromEntries(Object.entries(result.headers).map(([k, v]) => [k, hide(v)])),
       body: hide(result.body),
     };
   }
+
+  /** Forget a plugin's tokens, when it's turned off, changed or removed. */
+  forget(plugin: string): void {
+    for (const id of this.tokens.keys())
+      if ((JSON.parse(id) as string[])[0] === plugin) this.tokens.delete(id);
+  }
+
+  /** A token for a service account, from the site's memory or fresh from Google. */
+  private async tokenFor(
+    plugin: string,
+    service: string,
+    key: string,
+    account: { scopes: string[] },
+    budget: RequestBudget,
+    signal: AbortSignal,
+  ): Promise<string> {
+    const id = JSON.stringify([plugin, service, key, account.scopes]);
+    const kept = this.tokens.get(id);
+    if (kept && kept.until > Date.now()) return kept.token;
+    const parsed = accountOf(key);
+    if (!parsed) return stop(`The key for ${service} isn't a service account key. Paste it again.`);
+    const assertion = accountAssertion(parsed, account.scopes, Math.floor(Date.now() / 1000));
+    const tokenHost = new URL(accountTokenAddress).host;
+    const left = waitMs - budget.waited;
+    if (left <= 0) return stop("The plugin waited too long for other services.");
+    if (++budget.requests > maxRequests)
+      return stop(`A handler can make ${maxRequests} requests at most.`);
+    const call = this.broker.startPluginCall({ plugin, service, host: tokenHost, method: "POST" });
+    if (!call) {
+      budget.failed = true;
+      return stop("The plugin has reached its limit of requests for this hour.");
+    }
+    const started = performance.now();
+    const answer = await this.request(
+      accountTokenAddress,
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/x-www-form-urlencoded",
+          "user-agent": "ContentFlurry",
+          "accept-encoding": "identity",
+        },
+        body: new URLSearchParams({
+          grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+          assertion,
+        }).toString(),
+      },
+      { timeoutMs: Math.min(requestMs, left), maxBytes, signal },
+    );
+    const took = Math.round(performance.now() - started);
+    budget.waited += took;
+    if (signal.aborted) return stop("The site is stopping.");
+    this.broker.finishPluginCall(call, {
+      took,
+      ...("problem" in answer ? { problem: answer.problem } : { status: answer.status }),
+    });
+    const fail = (why: string): never => {
+      budget.failed = true;
+      return stop(`Google didn't give a token for ${service}: ${why}.`);
+    };
+    if ("problem" in answer) return fail(answer.problem);
+    let body: { access_token?: unknown; expires_in?: unknown; error_description?: unknown } = {};
+    try {
+      body = JSON.parse(answer.body);
+    } catch {}
+    if (answer.status !== 200 || typeof body.access_token !== "string")
+      return fail(
+        typeof body.error_description === "string"
+          ? body.error_description.slice(0, 200)
+          : `it answered ${answer.status}`,
+      );
+    const seconds = Math.min(Math.max(Number(body.expires_in) || 3600, 60), 86_400);
+    this.tokens.set(id, { token: body.access_token, until: Date.now() + (seconds - 60) * 1000 });
+    return body.access_token;
+  }
+}
+
+/** A service account's email and private key, or null when the JSON isn't one. */
+function accountOf(text: string): { client_email: string; private_key: string } | null {
+  try {
+    const parsed = JSON.parse(text) as Record<string, unknown>;
+    const { client_email: email, private_key: pem } = parsed;
+    if (typeof email !== "string" || !/^[^\s@]{1,200}@[^\s@]{1,200}$/.test(email)) return null;
+    if (
+      typeof pem !== "string" ||
+      !/^-----BEGIN PRIVATE KEY-----[\s\S]{100,8000}-----END PRIVATE KEY-----\s*$/.test(pem)
+    )
+      return null;
+    if (createPrivateKey(pem).asymmetricKeyType !== "rsa") return null;
+    return { client_email: email, private_key: pem };
+  } catch {
+    return null;
+  }
+}
+
+const base64url = (data: string | Buffer) => Buffer.from(data).toString("base64url");
+
+/** The signed request for a token (RFC 7523): who it is, what for, and for the next hour. */
+export function accountAssertion(
+  account: { client_email: string; private_key: string },
+  scopes: readonly string[],
+  nowSeconds: number,
+): string {
+  const head = base64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
+  const claims = base64url(
+    JSON.stringify({
+      iss: account.client_email,
+      scope: scopes.join(" "),
+      aud: accountTokenAddress,
+      iat: nowSeconds,
+      exp: nowSeconds + 3600,
+    }),
+  );
+  const signature = createSign("RSA-SHA256").update(`${head}.${claims}`).sign(account.private_key);
+  return `${head}.${claims}.${base64url(signature)}`;
 }
 
 const prefixOf = (key: NonNullable<PluginService["key"]>) =>

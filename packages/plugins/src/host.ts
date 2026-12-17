@@ -658,6 +658,8 @@ export class PluginHost {
     const plugin = this.plugins.get(name);
     if (!plugin) throw new ContentFlurryError("CF-PLG002", { name, reason: "it isn't installed" });
     const state = this.broker.pluginState(name);
+    // A token Google gave it outlives nothing: not turning it off, nor a new version or key.
+    if (state.status !== "active") this.outside?.forget(name);
     return {
       plugin,
       state,
@@ -679,6 +681,7 @@ export class PluginHost {
     const before = this.plugins.get(plugin.info.name)?.interactive.files;
     if (before?.size) this.otherParts = [before, ...this.otherParts].slice(0, 10);
     this.plugins.set(plugin.info.name, plugin);
+    this.outside?.forget(plugin.info.name);
   }
 
   /** A file an interactive part needs, from a plugin that's on or was just updated. */
@@ -690,6 +693,7 @@ export class PluginHost {
   /** Take a plugin off the site. What it stored stays. */
   remove(name: string): void {
     this.plugins.delete(name);
+    this.outside?.forget(name);
   }
 
   has(name: string): boolean {
@@ -755,7 +759,9 @@ export class PluginHost {
         host,
         asksHost: declared.host === undefined,
         help: declared.help,
-        key: key ? { label: key.label, url: key.url, saved: hasKey } : null,
+        key: key
+          ? { label: key.label, url: key.url, saved: hasKey, account: Boolean(key.account) }
+          : null,
         ready: host !== null && (!key || hasKey),
       };
     });
@@ -771,6 +777,7 @@ export class PluginHost {
     const { services } = this.status(name).plugin.info;
     const declared = Object.hasOwn(services, service) ? services[service] : undefined;
     if (!declared || !this.outside) return ["This plugin doesn't contact that service here."];
+    this.outside.forget(name);
     return this.outside.save(p, name, service, declared, sent);
   }
 

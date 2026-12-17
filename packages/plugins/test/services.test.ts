@@ -1,3 +1,4 @@
+import { createVerify, generateKeyPairSync } from "node:crypto";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -162,6 +163,70 @@ describe("contacting outside services", () => {
     host.saveService(owner, "mail", "mailer", { key: "k" });
     await expect(host.call("mail", "ask", { options })).rejects.toThrow(why);
     expect(sent).toEqual([]);
+  });
+
+  it("trades a service account's key for a token, and never sends the key itself", async () => {
+    const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+    const pem = privateKey.export({ type: "pkcs8", format: "pem" }).toString();
+    const account = `services: { mailer: { host: "searchconsole.googleapis.com", why: "read your stats", key: {
+      label: "Service account key", account: { scopes: ["https://www.googleapis.com/auth/webmasters.readonly"] } } } },`;
+    const { host, sent } = await site(`${account} ${ask}`, async (url) =>
+      url === "https://oauth2.googleapis.com/token"
+        ? { status: 200, headers: {}, body: '{"access_token":"tok-1","expires_in":3600}' }
+        : { status: 200, headers: {}, body: "token was tok-1" },
+    );
+    expect(host.services(owner, "mail")[0]?.key).toMatchObject({ account: true, saved: false });
+    expect(host.status("mail").asks.at(-1)).toContain(
+      "It signs in to Google with a service account you add, and asks Google for this access: see your Search Console data.",
+    );
+    expect(host.saveService(owner, "mail", "mailer", { key: "not json" })[0]).toMatch(
+      /isn't a service account key/,
+    );
+    const ec = generateKeyPairSync("ec", { namedCurve: "P-256" }).privateKey;
+    const wrongKind = JSON.stringify({
+      client_email: "bot@proj.example",
+      private_key: ec.export({ type: "pkcs8", format: "pem" }),
+    });
+    expect(host.saveService(owner, "mail", "mailer", { key: wrongKind })[0]).toMatch(
+      /isn't a service account key/,
+    );
+    const json = JSON.stringify({
+      type: "service_account",
+      client_email: "bot@proj.example",
+      private_key: pem,
+    });
+    expect(host.saveService(owner, "mail", "mailer", { key: json })).toEqual([]);
+    expect(await host.call("mail", "ask", {})).toEqual([200, true, "token was [key]", {}]);
+    await host.call("mail", "ask", {});
+    // One token for both, and the key only signed what asked for it.
+    expect(sent.map((x) => new URL(x.url).host)).toEqual([
+      "oauth2.googleapis.com",
+      "searchconsole.googleapis.com",
+      "searchconsole.googleapis.com",
+    ]);
+    expect(sent[1]?.headers.Authorization).toBe("Bearer tok-1");
+    expect(JSON.stringify(sent)).not.toContain("PRIVATE KEY");
+    const assertion = new URLSearchParams(sent[0]?.body).get("assertion") ?? "";
+    const [head, claims, signature] = assertion.split(".");
+    expect(
+      createVerify("RSA-SHA256")
+        .update(`${head}.${claims}`)
+        .verify(publicKey, Buffer.from(signature ?? "", "base64url")),
+    ).toBe(true);
+    expect(JSON.parse(Buffer.from(claims ?? "", "base64url").toString())).toMatchObject({
+      iss: "bot@proj.example",
+      scope: "https://www.googleapis.com/auth/webmasters.readonly",
+      aud: "https://oauth2.googleapis.com/token",
+    });
+  });
+
+  it("never lets a Google token go to anyone but Google", async () => {
+    const key =
+      'key: { account: { scopes: ["https://www.googleapis.com/auth/webmasters.readonly"] } }';
+    for (const address of ['host: "api.mailer.com",', 'host: "googleapis.com.evil.com",', ""])
+      await expect(
+        site(`services: { mailer: { ${address} why: "read your stats", ${key} } }, ${ask}`),
+      ).rejects.toThrow(/use an address of Google's/);
   });
 
   it("never sends a key to another address than the one it was typed in for", async () => {
