@@ -15,7 +15,6 @@ Open **Plugins**. Under **Add a plugin** are the ones that come with ContentFlur
 | Insights | A page of charts in the admin: what's read, where readers came from, how far they got and on what. See [below](#see-whats-read) |
 | Related posts | Shows a few posts about the same things under each post. See [below](#show-related-posts) |
 | Reactions | Visitors give a heart, a thumbs up or stars to what you write. See [below](#hearts-likes-and-stars) |
-| Bible verses | Opens the verse when someone presses a reference such as John 3:16. See [below](#bible-verses) |
 | Books | Books made of chapters, with a contents list and links from one chapter to the next. See [below](#write-a-book) |
 | Contact form | Adds a form to your contact page. You get each message without showing your own address |
 | Newsletter signup | Adds a form at the bottom of every page and keeps the list of addresses. You send the newsletter yourself, with the email service you like |
@@ -111,22 +110,6 @@ Under **Settings** you choose:
 The same page lists what people like most. To show that list on your site, open a page, press **+ Block** and choose the list under Reactions.
 
 Pressing again takes it back. Each browser counts once, so someone with a phone and a computer can give two. Nobody has to say who they are, and your site can't tell either: it keeps the page, the answer and a scrambled number, with no name, address or time. The number comes from a cookie that's set when someone presses, and your pages never get it.
-
-## Bible verses
-
-Add the **Bible verses** plugin, and references such as John 3:16, 1 Cor. 13:4-7 or Psalm 23 get a dotted line under them. Pressing one opens the verse right there. It works in the text of everything you've published, old and new, and you don't have to change anything in it.
-
-Under **Settings** you choose:
-
-- **Translation:** the Berean Standard Bible, the World English Bible or the King James Version. These are free for anyone to use. Most others, such as the NIV and the ESV, need permission from their publisher.
-- **Link to the whole chapter on Bible Hub**, under each verse. Nothing is loaded from there until someone follows it.
-
-Good to know:
-
-- **Your visitors' browsers don't contact another site.** Your own site gets each chapter once, from [bible.helloao.org](https://bible.helloao.org), and keeps it.
-- **The first time takes a moment.** When a page with a new chapter is opened for the first time, its verses are there a few seconds later. You don't see them in a preview of a draft.
-- **It knows the English names of the books**, and their usual short forms. It needs the verse too: "Mark 5" alone could be about someone called Mark. Psalms are fine without.
-- **Headings, links and HTML blocks** stay as they are.
 
 ## Write a book
 

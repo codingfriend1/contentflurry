@@ -157,13 +157,6 @@ const builtInPlugins = [
       "A page of charts in the admin: what's read, where readers came from, how far they got and on what device. It uses the count of readers under Readers, which never knows who anyone is.",
   },
   {
-    id: "bible-verses",
-    pkg: "@contentflurry/plugin-bible-verses",
-    label: "Bible verses",
-    blurb:
-      "Press a reference such as John 3:16 in your text, and the verse opens right there. Your visitors' browsers never contact another site for it.",
-  },
-  {
     id: "book",
     pkg: "@contentflurry/plugin-book",
     label: "Books",

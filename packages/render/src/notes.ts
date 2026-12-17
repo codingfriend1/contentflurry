@@ -1,5 +1,5 @@
 /**
- * Words in the text that open a note, such as a verse or what a word means (D-179). A plugin says
+ * Words in the text that open a note, such as what a term means (D-179). A plugin says
  * which words and what their note says. Core marks them in the page's own text before the theme gets
  * it, and `RichText` draws them. Nothing of it is saved.
  */
