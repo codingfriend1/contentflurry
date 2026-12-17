@@ -566,6 +566,81 @@ describe("pictures", () => {
       )
       .toBe(true);
   });
+
+  it("puts a picture beside the text, smaller, and keeps it when it's cut and pasted", async () => {
+    const page = await (await s.signedIn()).newPage();
+    const keys = page.keyboard;
+    const words = "The path goes up through the trees and over the hill to the sea. ".repeat(12);
+    await page.goto("/admin/new/post");
+    await page.getByLabel("Title", { exact: true }).fill("Over the hill");
+    await page.getByRole("textbox", { name: "Body" }).click();
+    await page.getByRole("button", { name: "Image", exact: true }).click();
+    await page
+      .getByRole("dialog", { name: "Choose an image" })
+      .getByLabel("Add images")
+      .setInputFiles(demoImage("winter-hills"));
+    const image = page.locator(".rt-content .cf-image");
+    const bar = page.getByRole("group", { name: "Image", exact: true });
+    const choose = (name: string) => bar.getByRole("button", { name, exact: true });
+    await image.waitFor();
+    await page.locator(".ProseMirror-focused").waitFor();
+    await keys.insertText(words);
+    // Added again from the middle of the words, it goes before them instead of cutting them in two.
+    await image.click();
+    await choose("Remove image").click();
+    await page.locator(".rt-content p").first().click();
+    await page.getByRole("button", { name: "Image", exact: true }).click();
+    await page.getByRole("dialog").locator("a.tile").first().click();
+    await image.waitFor();
+    expect(
+      await page.locator(".rt-content > *").evaluateAll((all) => all.map((e) => e.textContent)),
+    ).toEqual(["", words]);
+    await image.click();
+    expect(await choose("Full width").getAttribute("aria-pressed")).toBe("true");
+    await choose("Right").click();
+    // Beside text it can't be the full width, so it starts at half.
+    expect(await choose("Medium").getAttribute("aria-pressed")).toBe("true");
+    await choose("Small").click();
+    expect(await image.getAttribute("data-align")).toBe("right");
+    await shot(page, "image-beside-text");
+    await page.locator(".ProseMirror-focused").waitFor();
+
+    // Sent by hand, so the clipboard of whoever runs this stays theirs.
+    await page.evaluate(() => {
+      const text = document.querySelector(".rt-content");
+      const clipboardData = new DataTransfer();
+      const send = (type: string) =>
+        text?.dispatchEvent(
+          new ClipboardEvent(type, { clipboardData, bubbles: true, cancelable: true }),
+        );
+      send("cut");
+      if (document.querySelector(".rt-content .cf-image")) throw new Error("It wasn't cut.");
+      send("paste");
+    });
+    await image.waitFor();
+
+    await section(page, "Publish");
+    await page.getByRole("button", { name: "Publish now" }).click();
+    await page.getByText("Over the hill").first().waitFor();
+    const { text } = await visit("/blog/over-the-hill");
+    expect(text).toMatch(/<figure class="image-right image-small"><img src="\/media\//);
+
+    await page.goto("/blog/over-the-hill");
+    const places = () =>
+      page.evaluate(() => {
+        const at = (css: string) => document.querySelector(css)?.getBoundingClientRect().toJSON();
+        return { body: at(".rich-text"), image: at(".rich-text figure"), text: at(".rich-text p") };
+      });
+    const wide = await places();
+    expect(wide.image.width / wide.body.width).toBeCloseTo(0.3, 1);
+    expect(wide.image.right).toBeCloseTo(wide.body.right, 0);
+    expect(wide.image.top).toBeLessThan(wide.text.bottom);
+    await shot(page, "image-beside-text-live");
+    await page.setViewportSize({ width: 390, height: 844 });
+    const phone = await places();
+    const overlap = phone.image.top < phone.text.bottom && phone.text.top < phone.image.bottom;
+    expect(overlap).toBe(false);
+  });
 });
 
 describe("what plugins do by themselves", () => {

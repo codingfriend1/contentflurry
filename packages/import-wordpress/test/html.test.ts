@@ -95,6 +95,16 @@ describe("WordPress HTML → rich text", () => {
     stable(doc);
   });
 
+  it("keeps images at the side WordPress put them", () => {
+    const doc = convert(`
+      <figure class="wp-block-image alignright size-medium"><img src="https://old.example/a.jpg" alt="A"></figure>
+      <p><img class="alignleft" src="https://old.example/b.jpg" alt="B">Beside it</p>
+      <figure class="wp-block-image aligncenter"><img src="https://old.example/c.jpg" alt="C"></figure>`);
+    const images = doc.content?.filter((n) => n.type === "image");
+    expect(images?.map((n) => n.attrs?.align)).toEqual(["right", "left", undefined]);
+    stable(doc);
+  });
+
   it("lifts images out of paragraphs and keeps videos in footnotes as links", () => {
     const doc = convert(`<p>Before <img src="https://old.example/x.jpg" alt="x"> after</p>
       <p>See<sup><a href="#fn:1">1</a></sup></p>

@@ -110,8 +110,9 @@ function shortcodes(source: string, ctx: RawContext): string {
       /\[caption\b([^\]]*)\]([\s\S]*?)\[\/caption\]/g,
       (_, attrs: string, inside: string) => {
         const picture = /(?:<a\b[^>]*>\s*)?<img\b[^>]*>(?:\s*<\/a>)?/i.exec(inside)?.[0] ?? "";
-        const words = inside.replace(picture, "").trim() || (attributes(attrs).caption ?? "");
-        return `\n\n<figure>${picture}<figcaption>${words}</figcaption></figure>\n\n`;
+        const { caption = "", align = "" } = attributes(attrs);
+        const words = inside.replace(picture, "").trim() || caption;
+        return `\n\n<figure${align ? ` class="${quoted(align)}"` : ""}>${picture}<figcaption>${words}</figcaption></figure>\n\n`;
       },
     )
     .replace(/\[gallery\b([^\]]*)\]/g, (_, attrs: string) => {

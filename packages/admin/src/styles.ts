@@ -279,6 +279,19 @@ pre { overflow:auto; max-height:70vh; padding:.75rem; background:var(--line); bo
 .rt-content { min-height:22rem; padding:.75rem 1rem; line-height:1.6; outline:none; }
 .rt-content:focus-visible { box-shadow:inset 0 0 0 2px var(--accent); }
 .rt-content img { max-width:100%; height:auto; }
+.rt-choices { display:flex; flex-wrap:wrap; gap:.25rem; margin-right:.6rem; }
+.rt-content .cf-image { margin:1.2rem 0; cursor:pointer; }
+.rt-content .cf-image figcaption { color:var(--muted); font-size:.9rem; }
+.rt-content .cf-image:is([data-align], [data-size]) { width:45%; margin-inline:auto; }
+.rt-content .cf-image:is([data-align], [data-size]) img { display:block; width:100%; }
+.rt-content .cf-image[data-size="small"] { width:30%; }
+.rt-content .cf-image[data-size="large"] { width:65%; }
+.rt-content .cf-image[data-align="left"] { float:left; margin:.4rem 1.5rem 1rem 0; }
+.rt-content .cf-image[data-align="right"] { float:right; margin:.4rem 0 1rem 1.5rem; }
+.rt-content > .cf-image[data-align] ~ :is(blockquote, ul, ol, pre, .cf-callout) { display:flow-root; }
+.rt-content > .cf-image[data-align] ~ :is(hr, .cf-banner, .cf-features) { clear:both; }
+.rt-content :is(.cf-callout, .cf-feature):has(.cf-image[data-align]) { display:flow-root; }
+.rt-content::after { content:""; display:block; clear:both; }
 .rt-content blockquote { border-left:3px solid var(--line); margin-left:0; padding-left:1rem; }
 .rt-content table { border-collapse:collapse; }
 .rt-content td, .rt-content th { border:1px solid var(--line); padding:.3rem .5rem; }

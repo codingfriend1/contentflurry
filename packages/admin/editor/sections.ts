@@ -19,12 +19,12 @@ const box = (name: string, content: string, group?: string) =>
   });
 
 /** An attribute that's kept when a block is copied and pasted. */
-const attribute = (name: string) => ({
+export const attribute = (name: string, html = name) => ({
   [name]: {
     default: null,
-    parseHTML: (el: HTMLElement) => el.getAttribute(`data-${name}`),
+    parseHTML: (el: HTMLElement) => el.getAttribute(`data-${html}`),
     renderHTML: (attrs: Record<string, unknown>) =>
-      attrs[name] ? { [`data-${name}`]: String(attrs[name]) } : {},
+      attrs[name] ? { [`data-${html}`]: String(attrs[name]) } : {},
   },
 });
 
@@ -337,6 +337,20 @@ const tones = [
   ["warning", "Warning"],
 ] as const;
 
+/** Where an image is. Text goes around one at the side. */
+const places = [
+  ["left", "Left"],
+  ["", "Center"],
+  ["right", "Right"],
+] as const;
+
+const sizes = [
+  ["small", "Small"],
+  ["medium", "Medium"],
+  ["large", "Large"],
+  ["", "Full width"],
+] as const;
+
 /** Most features in one row; more than this is a list. */
 const mostFeatures = 12;
 
@@ -362,10 +376,13 @@ export function sectionBar(editor: Editor): HTMLElement {
   };
   const change = (names: string[], attrs: Record<string, unknown>) => {
     const at = around(editor, ...names);
-    if (at)
-      editor.view.dispatch(
-        editor.state.tr.setNodeMarkup(at.from, undefined, { ...at.node.attrs, ...attrs }),
-      );
+    if (!at) return;
+    const { tr, selection } = editor.state;
+    tr.setNodeMarkup(at.from, undefined, { ...at.node.attrs, ...attrs });
+    // A selected block is replaced by the changed one, so it has to be selected again.
+    if (selection instanceof NodeSelection && selection.from === at.from)
+      tr.setSelection(NodeSelection.create(tr.doc, at.from));
+    editor.view.dispatch(tr);
   };
   const remove = (...names: string[]) => {
     const at = around(editor, ...names);
@@ -401,7 +418,16 @@ export function sectionBar(editor: Editor): HTMLElement {
   const draw = () => {
     // While an address is typed the bar stays as it is.
     if (document.activeElement === address) return;
-    const at = around(editor, "plugin", "button", "callout", "banner", "feature", "themeBlock");
+    const at = around(
+      editor,
+      "image",
+      "plugin",
+      "button",
+      "callout",
+      "banner",
+      "feature",
+      "themeBlock",
+    );
     const kind = at?.node.type.name ?? "";
     const row = kind === "feature" ? around(editor, "features") : null;
     const key = JSON.stringify([kind, at?.from, at?.node.attrs, row?.node.childCount]);
@@ -410,7 +436,46 @@ export function sectionBar(editor: Editor): HTMLElement {
     bar.hidden = !at;
     // The surface has square corners below the bar.
     if (!at) return bar.replaceChildren();
-    if (kind === "callout")
+    if (kind === "image") {
+      const { align, size } = at.node.attrs;
+      const set = (attrs: Record<string, unknown>) => () => {
+        change(["image"], attrs);
+        editor.commands.focus();
+      };
+      const group = (label: string, buttons: HTMLElement[]) => {
+        const g = document.createElement("span");
+        g.className = "rt-choices";
+        g.setAttribute("role", "group");
+        g.setAttribute("aria-label", label);
+        g.append(...buttons);
+        return g;
+      };
+      bar.replaceChildren(
+        name("Image"),
+        // There's no room for text beside a full width image, so each choice brings one that fits.
+        group(
+          "Place",
+          places.map(([to, label]) =>
+            button(
+              label,
+              set({ align: to || null, ...(to && !size ? { size: "medium" } : {}) }),
+              (align ?? "") === to,
+            ),
+          ),
+        ),
+        group(
+          "Size",
+          sizes.map(([to, label]) =>
+            button(
+              label,
+              set({ size: to || null, ...(to ? {} : { align: null }) }),
+              (size ?? (align ? "medium" : "")) === to,
+            ),
+          ),
+        ),
+        button("Remove image", () => remove("image")),
+      );
+    } else if (kind === "callout")
       bar.replaceChildren(
         name("Callout"),
         ...tones.map(([tone, label]) =>

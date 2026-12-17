@@ -40,6 +40,17 @@ Posts and pages open in a three-tab editor:
 
 Prefer Markdown? Choose **Edit as Markdown instead** under the body.
 
+### Images in the text
+
+Choose **Image** above the body to add one. It goes before the paragraph the cursor is in, or after it when you're at its end. Then click it, and a bar above the text says where it goes and how wide it is:
+
+- **Left** or **Right** puts it at that side with the text around it, and some space in between. **Center** puts it in the middle, on its own.
+- **Small**, **Medium** and **Large** are about a third, a half and two thirds of the text's width. **Full width** is the whole of it, so there's no room for text beside it.
+
+On a phone there's no room for text beside an image, so it goes between the paragraphs. Drag an image to move it to another paragraph.
+
+In Markdown, it's after the image, alone on its line: `![A boat](/media/…){.right .small}`. Use `.left` or `.right`, and `.small`, `.medium` or `.large`.
+
 ### Blocks
 
 Choose **+ Block** above the body, or type `/` on an empty line, for everything you can add. Four blocks make part of a page stand out:

@@ -118,6 +118,14 @@ md.block.ruler.before(
 /** Written after a link alone on its line to make it a button. */
 const buttonMark = "{.button}";
 
+/** Where an image goes and how wide it is, such as `![…](…){.right .small}`. Without it, it's on its own line, at full width. */
+const imageMark = /^\{(?:\.(left|right))?(?: ?\.(small|medium|large))?\}\s*$/;
+
+function placeOf(text = ""): { align?: string; size?: string } | null {
+  const [, align, size] = imageMark.exec(text) ?? [];
+  return align || size ? { ...(align ? { align } : {}), ...(size ? { size } : {}) } : null;
+}
+
 /** Outermost first. Keeping one order makes equal content compare equal, whatever its source. */
 const markOrder = ["link", "bold", "italic", "strike", "underline", "code"];
 
@@ -304,6 +312,18 @@ export function markdownToDoc(markdown: string): PMNode {
         parent.type = "image";
         parent.attrs = kids[0].attrs ?? {};
         delete parent.content;
+      } else if (
+        parent.type === "paragraph" &&
+        kids.length === 2 &&
+        kids[0]?.type === "image" &&
+        kids[1]?.type === "text" &&
+        !kids[1].marks?.length &&
+        /\)\{[^{}]*\}\s*$/.test(t.content) &&
+        placeOf(kids[1].text)
+      ) {
+        parent.type = "image";
+        parent.attrs = { ...kids[0].attrs, ...placeOf(kids[1].text) };
+        delete parent.content;
       } else if (parent.type === "paragraph" && buttonOf(t.content, kids)) {
         const button = buttonOf(t.content, kids) as PMNode;
         parent.type = "button";
@@ -476,7 +496,7 @@ function blockToMarkdown(n: PMNode): string {
   switch (n.type) {
     case "paragraph":
       return escapeLineStarts(inlineToMarkdown(n.content)).replace(
-        /\)\{(?=\.button\}\s*$)/,
+        /\)\{(?=(?:\.button|(?:\.(?:left|right))?(?: ?\.(?:small|medium|large))?)\}\s*$)/,
         ")\\{",
       );
     case "heading":
@@ -523,8 +543,11 @@ function blockToMarkdown(n: PMNode): string {
       return `::plugin ${[n.attrs?.plugin, n.attrs?.piece].filter(Boolean).join("/")}`;
     case "horizontalRule":
       return "---";
-    case "image":
-      return leafToMarkdown(n);
+    case "image": {
+      const place = ["align", "size"].flatMap((k) => (n.attrs?.[k] ? [`.${n.attrs[k]}`] : []));
+      const mark = `{${place.join(" ")}}`;
+      return leafToMarkdown(n) + (placeOf(mark) ? mark : "");
+    }
     case "embed":
       return `<${String(n.attrs?.url ?? "")}>`;
     case "table": {

@@ -2,7 +2,7 @@
 
 The choices that shape ContentFlurry, and why. How the code works is in [the code docs](README.md).
 
-Add a decision to the subject it belongs to, with the next number: **D-191**. When one changes, rewrite it here under its number or remove it, so this page only says what's true today. The history is in git. Numbers aren't used twice, so some are missing.
+Add a decision to the subject it belongs to, with the next number: **D-193**. When one changes, rewrite it here under its number or remove it, so this page only says what's true today. The history is in git. Numbers aren't used twice, so some are missing.
 
 ## Foundations
 
@@ -66,6 +66,7 @@ Add a decision to the subject it belongs to, with the next number: **D-191**. Wh
 - **D-107. The library's own page is the only source of images.** The editor and fields open the same one, so permissions are in one place.
 - **D-108. Replacing an image changes the pages, not the file.** An address always gives the same bytes, and each page's history can undo the swap.
 - **D-131. The owner marks the part that matters.** The core keeps it in view in every theme, so themes do nothing for it.
+- **D-192. An image in the text has a side and a size in words, not in pixels.** Left or right, and small, medium or large. The theme says how wide that is, so it fits every theme and a phone, and Markdown can say it too.
 - **D-132. An image is in one folder or none.** A folder is only a name, so there's nothing to set up or clean.
 - **D-172. Tags on images are words on the image, not content.** They're for the team, so they have no pages, addresses or drafts, and one that nothing has is gone.
 

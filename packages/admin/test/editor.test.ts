@@ -26,6 +26,8 @@ const x = 1;
 
 ![A coin](/media/0190a0b4-1c2d-7e3f-8a9b-0c1d2e3f4a5b/coin.jpg "The caption")
 
+![A boat](/boat.jpg){.right .small}
+
 https://www.youtube.com/watch?v=dQw4w9WgXcQ
 
 | A | B |

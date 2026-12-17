@@ -53,6 +53,36 @@ describe("Markdown for imported content", () => {
     expect(markdownToDoc(docToMarkdown(doc))).toEqual(doc);
   });
 
+  it("keeps where an image goes and how wide it is", () => {
+    const placed = (src: string) => markdownToDoc(src).content?.[0]?.attrs;
+    expect(placed('![A boat](/b.jpg "At sea"){.right .small}')).toEqual({
+      src: "/b.jpg",
+      alt: "A boat",
+      caption: "At sea",
+      align: "right",
+      size: "small",
+    });
+    expect(placed("![](/b.jpg){.large}")).toEqual({ src: "/b.jpg", alt: "", size: "large" });
+    for (const mark of ["{.right .small}", "{.left}", "{.medium}"])
+      roundTrip(`![A](/b.jpg)${mark}`);
+    // Anything else is only words, and stays so.
+    for (const words of ["{}", "{.huge}", "{.right} and more"])
+      expect(markdownToDoc(`![A](/b.jpg)${words}`).content?.[0]?.type).toBe("paragraph");
+    const typed = {
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [
+            { type: "image", attrs: { src: "/b.jpg", alt: "A" } },
+            { type: "text", text: "{.right .small}" },
+          ],
+        },
+      ],
+    };
+    expect(markdownToDoc(docToMarkdown(typed))).toEqual(typed);
+  });
+
   it("keeps tables", () => {
     roundTrip("| Book | Theme |\n| --- | --- |\n| Ruth | Loyal **love** |\n| a \\| b |  |");
     const doc = markdownToDoc("| A |\n| --- |\n| 1 |");

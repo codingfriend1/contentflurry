@@ -601,6 +601,23 @@ p.more {
   color: var(--muted);
   font: 14px/1.5 var(--cf-font-ui);
 }
+/* Images someone made smaller or put at the side while writing. */
+.rich-text :is(.image-small, .image-medium, .image-large) { width: 45%; margin-inline: auto; }
+.rich-text .image-small { width: 30%; }
+.rich-text .image-large { width: 65%; }
+.rich-text :is(.image-small, .image-medium, .image-large) img { display: block; width: 100%; }
+.rich-text .image-left { float: left; margin: .4rem 1.75rem 1rem 0; }
+.rich-text .image-right { float: right; margin: .4rem 0 1rem 1.75rem; }
+.rich-text::after { content: ""; display: block; clear: both; }
+.rich-text > :is(.banner, .features, hr) { clear: both; }
+.rich-text :is(.callout, .feature):has(.image-left, .image-right) { display: flow-root; }
+/* Boxes and lists go beside the image, not behind it. */
+.rich-text > :is(.image-left, .image-right) ~ :is(.callout, blockquote, pre, ul, ol, .table) { display: flow-root; }
+@media (max-width: 40rem) {
+  .rich-text :is(.image-left, .image-right) { float: none; margin: 1.75rem auto; }
+  .rich-text :is(.image-medium, .image-large) { width: 100%; }
+  .rich-text .image-small { width: 60%; }
+}
 .article-body hr {
   border: 0;
   border-top: 1px solid var(--line);
