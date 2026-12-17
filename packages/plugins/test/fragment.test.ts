@@ -39,6 +39,17 @@ describe("fragmentToHtml", () => {
     expect(
       fragmentToHtml({ tag: "form", attrs: { action: "/_p/other/go" } }, { plugin: "demo" }),
     ).toBe("<form></form>");
+    const action = (to: string) =>
+      fragmentToHtml({ tag: "form", attrs: { action: to } }, { plugin: "demo" });
+    expect(action("/_p/demo/go?x=1")).toBe('<form action="/_p/demo/go?x=1"></form>');
+    // A browser follows these to somewhere else on the site.
+    for (const away of [
+      "/_p/demo/../../admin/sign-in/email",
+      "/_p/demo/%2e%2e/x",
+      "/_p/demo/..\\..\\x",
+      "/_p/demo/go/../../../x",
+    ])
+      expect(action(away)).toBe("<form></form>");
     expect(
       fragmentToHtml(
         { tag: "a", attrs: { href: "https://x.example" }, children: ["x"] },

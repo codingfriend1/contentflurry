@@ -17,6 +17,12 @@ export function readPhp(source: string): PhpValue | undefined {
     at = to + 1;
     return found;
   };
+  /** Only digits, so reading always moves forward and ends with the text. */
+  const count = () => {
+    const found = until(":");
+    if (!/^\d+$/.test(found)) throw new Error("Not a length");
+    return Number(found);
+  };
   const expect = (char: string) => {
     if (bytes[at++] !== char.charCodeAt(0)) throw new Error(`Expected ${char}`);
   };
@@ -31,7 +37,7 @@ export function readPhp(source: string): PhpValue | undefined {
     if (kind === "b") return until(";") === "1";
     if (kind === "i" || kind === "d") return Number(until(";"));
     if (kind === "s") {
-      const length = Number(until(":"));
+      const length = count();
       expect('"');
       const value = text(at, at + length);
       at += length;
@@ -41,7 +47,7 @@ export function readPhp(source: string): PhpValue | undefined {
     }
     if (kind !== "a" || depth > 20) throw new Error("Not a plain value");
     const list = new Map<string, PhpValue>();
-    let left = Number(until(":"));
+    let left = count();
     expect("{");
     for (; left > 0; left--) {
       const key = String(read(depth + 1));
