@@ -61,6 +61,12 @@ const lifted = new Set(["image", "embed", "legacyHtml"]);
 
 const classes = (el: Element) => (el.attribs.class ?? "").split(/\s+/);
 
+/** The side WordPress put an image at, with the text beside it. */
+const side = (el: Element): { align?: string } => {
+  const align = ["left", "right"].find((v) => classes(el).includes(`align${v}`));
+  return align ? { align } : {};
+};
+
 /** Every image URL in the HTML, so they can be downloaded before converting. */
 export function imageSources(html: string): string[] {
   const out: string[] = [];
@@ -266,6 +272,7 @@ class Converter {
     const captionText = caption ? textOf(caption.children).replace(/\s+/g, " ").trim() : "";
     const body = this.blocks(el.children.filter((c) => c !== caption));
     const only = body.length === 1 ? body[0] : undefined;
+    if (only?.type === "image") only.attrs = { ...only.attrs, ...side(el) };
     if (captionText && only && (only.type === "image" || only.type === "embed")) {
       only.attrs = { ...only.attrs, [only.type === "image" ? "caption" : "title"]: captionText };
       return [only];
@@ -326,7 +333,11 @@ class Converter {
       if (tag === "img") {
         const img = n.attribs.src ? this.ctx.image(n.attribs.src) : null;
         if (img) {
-          const attrs: Record<string, unknown> = { src: img.src, alt: n.attribs.alt ?? "" };
+          const attrs: Record<string, unknown> = {
+            src: img.src,
+            alt: n.attribs.alt ?? "",
+            ...side(n),
+          };
           if (img.mediaId) attrs.mediaId = img.mediaId;
           out.push({ type: "image", attrs });
         }

@@ -101,6 +101,23 @@ time, .meta, .filed { color: var(--cf-color-muted); font: .9rem/1.5 var(--cf-fon
 .results mark { background: color-mix(in srgb, var(--cf-color-accent) 18%, transparent); color: inherit; }
 
 .rich-text img { max-width: 100%; height: auto; }
+/* Images someone made smaller or put at the side while writing. */
+.rich-text :is(.image-small, .image-medium, .image-large) { width: 45%; margin-inline: auto; }
+.rich-text .image-small { width: 30%; }
+.rich-text .image-large { width: 65%; }
+.rich-text :is(.image-small, .image-medium, .image-large) img { display: block; width: 100%; }
+.rich-text .image-left { float: left; margin: .4rem 1.75rem 1rem 0; }
+.rich-text .image-right { float: right; margin: .4rem 0 1rem 1.75rem; }
+.rich-text::after { content: ""; display: block; clear: both; }
+.rich-text > :is(.banner, .features, hr) { clear: both; }
+.rich-text :is(.callout, .feature):has(.image-left, .image-right) { display: flow-root; }
+/* Boxes and lists go beside the image, not behind it. */
+.rich-text > :is(.image-left, .image-right) ~ :is(.callout, blockquote, pre, ul, ol, .table) { display: flow-root; }
+@media (max-width: 40rem) {
+  .rich-text :is(.image-left, .image-right) { float: none; margin: 1.75rem auto; }
+  .rich-text :is(.image-medium, .image-large) { width: 100%; }
+  .rich-text .image-small { width: 60%; }
+}
 /* Blocks people add while writing: callouts, banners, buttons and rows of features. */
 .callout, .banner, .features { margin: 1.75rem 0; }
 .callout { padding: 1rem 1.25rem; border: 1px solid var(--cf-color-border); border-inline-start: 4px solid var(--cf-color-muted); }

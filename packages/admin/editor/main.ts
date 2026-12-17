@@ -1,4 +1,6 @@
 import { Editor } from "@tiptap/core";
+import type { NodeType } from "@tiptap/pm/model";
+import { type EditorState, TextSelection } from "@tiptap/pm/state";
 import { extensions } from "./extensions.ts";
 import { fitsEditor } from "./fits.ts";
 import { normalizeDoc } from "./normalize.ts";
@@ -110,24 +112,51 @@ function addBlock(editor: Editor): void {
   }
 }
 
+/**
+ * Where a picture goes: on the empty line the cursor is in, after a paragraph it's at the end of, or
+ * else before that paragraph. Never in the middle of one, which would cut it in two.
+ */
+function spotFor({ doc, selection, schema }: EditorState): { from: number; to: number } {
+  const image = schema.nodes.image as NodeType;
+  const { $from } = selection;
+  const line = $from.parent;
+  if (!line.isTextblock) return { from: selection.to, to: selection.to };
+  const last = $from.parentOffset === line.content.size;
+  for (let depth = $from.depth; depth > 0; depth--) {
+    const [before, after] = [$from.before(depth), $from.after(depth)];
+    const index = $from.index(depth - 1);
+    const fits = (from: number, to: number) =>
+      $from.node(depth - 1).canReplaceWith(from, to, image);
+    if (depth === $from.depth && !line.content.size && fits(index, index + 1))
+      return { from: before, to: after };
+    const at = last ? index + 1 : index;
+    if (fits(at, at)) return last ? { from: after, to: after } : { from: before, to: before };
+  }
+  return { from: doc.content.size, to: doc.content.size };
+}
+
 // The chooser is in the admin's page script (client/chooser.ts), shared with image fields. Picking
 // one adds it where the cursor is, with its description and caption.
 function pickImage(editor: Editor): void {
   const done = (image: { id: string; url: string; alt: string; caption: string }) => {
     if (!safeUrl(image.url)) return;
-    editor
-      .chain()
-      .focus()
-      .insertContent({
-        type: "image",
-        attrs: {
-          src: image.url,
-          alt: image.alt,
-          mediaId: image.id,
-          ...(image.caption ? { caption: image.caption } : {}),
-        },
-      })
-      .run();
+    const { state } = editor;
+    const { from, to } = spotFor(state);
+    const { image: type, paragraph } = state.schema.nodes;
+    const node = type?.create({
+      src: image.url,
+      alt: image.alt,
+      mediaId: image.id,
+      caption: image.caption || null,
+    });
+    if (!node || !paragraph) return;
+    const tr = state.tr.replaceWith(from, to, node);
+    // What's typed next goes after it, on a new line when it's the last thing.
+    const end = from + node.nodeSize;
+    if (!tr.doc.resolve(end).nodeAfter) tr.insert(end, paragraph.create());
+    tr.setSelection(TextSelection.near(tr.doc.resolve(end)));
+    editor.view.dispatch(tr.scrollIntoView());
+    editor.commands.focus();
   };
   document.dispatchEvent(
     new CustomEvent("cf:choose-image", { detail: { accept: ["image/*"], done } }),

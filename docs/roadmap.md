@@ -14,6 +14,7 @@ What ContentFlurry does since **0.11.0**, and what comes next.
 - The posts of a category or tag in an order of your own, by dragging
 
 **Images**
+- Beside the text or in the middle, in three sizes or the full width
 - A library with folders and tags, replacing and deleting everywhere at once
 - Smaller copies for phones, and the part that matters kept in view
 - Private until a live page uses them, with the place a photo was taken removed

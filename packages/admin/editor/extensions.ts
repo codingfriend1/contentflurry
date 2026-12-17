@@ -1,7 +1,7 @@
 import { type AnyExtension, mergeAttributes, Node } from "@tiptap/core";
 import { Table, TableCell, TableHeader, TableRow } from "@tiptap/extension-table";
 import StarterKit from "@tiptap/starter-kit";
-import { sectionNodes } from "./sections.ts";
+import { attribute, sectionNodes } from "./sections.ts";
 import { Embed } from "./video.ts";
 
 // The editor's schema must match how rich text is stored (packages/core/src/content/markdown.ts):
@@ -17,11 +17,26 @@ const Image = Node.create({
   group: "block",
   atom: true,
   draggable: true,
-  addAttributes: () => keep("src", "alt", "caption", "mediaId", "title", "width", "height"),
-  parseHTML: () => [{ tag: "figure[data-cf-image]" }],
-  renderHTML: ({ node }) => [
+  addAttributes: () => ({
+    ...keep("src", "alt", "caption", "title", "width", "height"),
+    ...attribute("mediaId", "media-id"),
+    ...attribute("align"),
+    ...attribute("size"),
+  }),
+  // What's shown says the rest, so a copied image is whole again where it's pasted.
+  parseHTML: () => [
+    {
+      tag: "figure[data-cf-image]",
+      getAttrs: (el) => ({
+        src: el.querySelector("img")?.getAttribute("src") ?? null,
+        alt: el.querySelector("img")?.getAttribute("alt") ?? null,
+        caption: el.querySelector("figcaption")?.textContent || null,
+      }),
+    },
+  ],
+  renderHTML: ({ node, HTMLAttributes }) => [
     "figure",
-    { "data-cf-image": "", class: "cf-image" },
+    mergeAttributes(HTMLAttributes, { "data-cf-image": "", class: "cf-image" }),
     ["img", { src: String(node.attrs.src ?? ""), alt: String(node.attrs.alt ?? "") }],
     ...(node.attrs.caption ? [["figcaption", {}, String(node.attrs.caption)]] : []),
   ],

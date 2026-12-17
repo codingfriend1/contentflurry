@@ -384,6 +384,9 @@ describe("text as it was typed", () => {
     expect(
       html('[caption id="x" width="3"]<a href="/b"><img src="/a.png"></a> Words[/caption]'),
     ).toBe('<figure><a href="/b"><img src="/a.png"></a><figcaption>Words</figcaption></figure>');
+    expect(html('[caption align="alignright"]<img src="/a.png"> Words[/caption]')).toContain(
+      '<figure class="alignright">',
+    );
     expect(html('[audio mp3="https://x.example/a.mp3"][/audio]')).toContain(
       '<audio controls src="https://x.example/a.mp3">',
     );

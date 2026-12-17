@@ -344,7 +344,7 @@ export function formFields(admin: Session & Areas & Frame & SiteWords & RoleWord
             ? html`data-rich-json="${JSON.stringify(value ?? null)}" data-rich-plugins="${JSON.stringify(textPieces())}" data-rich-blocks="${JSON.stringify(options.site?.blocks?.() ?? [])}"`
             : ""
         }>${docToMarkdown(value)}</textarea>
-          <p class="muted md-help">Write in Markdown: **bold**, *italic*, ## heading, - list, [link](https://…), footnotes[^1]. A YouTube link alone on its line shows the video. For a callout, banner or row of features, see <a href="https://contentflurry.com/guides/writing-and-publishing#blocks" target="_blank" rel="noopener">the guide</a>.</p>
+          <p class="muted md-help">Write in Markdown: **bold**, *italic*, ## heading, - list, [link](https://…), footnotes[^1]. A YouTube link alone on its line shows the video. To place an image, or for a callout, banner or row of features, see <a href="https://contentflurry.com/guides/writing-and-publishing#blocks" target="_blank" rel="noopener">the guide</a>.</p>
           <p class="muted">${
             visual
               ? html`<a href="?markdown">Edit as Markdown instead</a> (save first: unsaved changes are lost)`

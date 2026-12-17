@@ -390,6 +390,9 @@ export function readingTime(value: unknown): number {
   return Math.max(1, Math.round(words / 230));
 }
 
+/** About how wide an image of each size is, so browsers fetch a copy that fits. */
+const imageSizes: Record<string, string> = { small: "16rem", medium: "24rem", large: "34rem" };
+
 function renderNode(node: PMNode, key: number, state: RenderState): ComponentChildren {
   state.depth++;
   const kids = (node.content ?? []).map((child, i) => renderNode(child, i, state));
@@ -433,16 +436,25 @@ function renderNode(node: PMNode, key: number, state: RenderState): ComponentChi
       return <hr key={key} />;
     case "hardBreak":
       return <br key={key} />;
-    case "image":
+    case "image": {
+      const align = ["left", "right"].find((v) => v === a.align);
+      // One at the side needs room for text beside it.
+      const size = Object.keys(imageSizes).find((v) => v === a.size) ?? (align ? "medium" : null);
+      const place = [align, !align && size ? "center" : null, size].flatMap((v) =>
+        v ? [`image-${v}`] : [],
+      );
       return (
-        <figure key={key}>
+        <figure key={key} class={place.length ? place.join(" ") : undefined}>
           <img
             src={safeHref(a.src)}
             alt={String(a.alt ?? "")}
             loading="lazy"
             decoding="async"
             {...(typeof a.srcset === "string" && a.srcset.startsWith("/media/")
-              ? { srcset: a.srcset, sizes: "(max-width: 48rem) 100vw, 48rem" }
+              ? {
+                  srcset: a.srcset,
+                  sizes: `(max-width: 48rem) 100vw, ${size ? imageSizes[size] : "48rem"}`,
+                }
               : {})}
             {...(Number(a.width) > 0 && Number(a.height) > 0
               ? { width: Number(a.width), height: Number(a.height) }
@@ -451,6 +463,7 @@ function renderNode(node: PMNode, key: number, state: RenderState): ComponentChi
           {a.caption ? <figcaption>{String(a.caption)}</figcaption> : null}
         </figure>
       );
+    }
     case "embed": {
       const player = videoPlayer(String(a.url ?? ""));
       if (player)

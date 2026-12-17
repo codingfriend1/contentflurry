@@ -354,6 +354,8 @@ Only pages that show an interactive part load any JavaScript. Try plain HTML fir
 | `.banner` | Usually a heading, a sentence and a button |
 | `.features` and `.feature` | The row, and each one in it |
 | `.button` | The link in a button, inside `.button-row` |
+| `.image-left`, `.image-right`, `.image-center` | The `<figure>` of an image put somewhere. Float the first two, and give them space and `clear` what comes after the text |
+| `.image-small`, `.image-medium`, `.image-large` | The same `<figure>`, and how wide it is. An image at full width has none of these |
 | `.cf-piece` | Around what a plugin shows, when someone put it in the text |
 | `.cf-note` | Words that open a note, such as a term. It's a `<button>` that looks like text |
 | `.cf-note-card` | The note it opens, with `.cf-note-title` and `.cf-note-link` in it. It looks fine without your styles, in your `--cf-color-background` and `--cf-color-text` |
