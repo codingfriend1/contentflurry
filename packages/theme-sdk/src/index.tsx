@@ -71,6 +71,18 @@ export interface QueryOptions {
   fields?: string[];
 }
 
+/** What the theme's `email.tsx` gets, for the email to subscribers about new pages. */
+export interface EmailProps {
+  ctx: RenderContext;
+  /** What's new. Often one, and more when several go out together. */
+  posts: DocData[];
+  /** The owner's words for the start and the end, or "". */
+  opening: string;
+  footer: string;
+  /** Link to this, so people can stop these emails. If you don't, the site adds a line that does. */
+  stopUrl: string;
+}
+
 export interface RenderContext {
   path: string;
   locale: string;

@@ -16,7 +16,12 @@ const on = {
   perDay: 100,
   heading: "News <by> email",
   intro: "",
+  sendAt: "",
+  opening: "",
   footer: "1 Main Street",
+  color: "#2f6f5e",
+  logo: true,
+  pictures: true,
 };
 
 beforeEach(async () => {
@@ -233,4 +238,77 @@ it("brings over a list from a file, after showing who would be added", async () 
   expect(site.broker.subscribers.list(owner).subscribers).toMatchObject([
     { email: "cy@example.com" },
   ]);
+});
+
+/** A picture for a logo or a cover. */
+const picture = (filename: string, alt: string) =>
+  site.broker.addMedia(owner, {
+    bytes: new Uint8Array([
+      ...Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+        "base64",
+      ),
+      // Two of the same would be kept as one.
+      ...Buffer.from(filename),
+    ]),
+    filename,
+    alt,
+    width: 1,
+    height: 1,
+  }).id;
+
+it("sends emails in the look the owner chose, and shows it first", async () => {
+  const { open, post } = await signIn();
+  const { broker } = site;
+  await subscribe("sam@example.com");
+  expect(await open("/admin/subscribers/preview")).toContain("Publish something first");
+  const old = broker.query(owner, "site", { limit: 1, drafts: true })[0];
+  const look = { title: "Soup & Co", logo: picture("logo.png", "") };
+  const info = old
+    ? broker.updateDraft(owner, old.id, look, { baseVersionId: old.versionId })
+    : broker.createDraft(owner, "site", look);
+  broker.publish(owner, info.id);
+  const doc = broker.createDraft(owner, "post", {
+    title: "Leek <3",
+    slug: "leek",
+    excerpt: "Warm",
+    cover: picture("leek.png", "A leek"),
+  });
+  broker.publish(owner, doc.id);
+
+  const csrf = /name="_csrf" value="([^"]+)"/.exec(await open("/admin/subscribers/look"))?.[1];
+  const give = (path: string, fields: Record<string, string>) => {
+    const body = new FormData();
+    for (const [k, v] of Object.entries({ _csrf: csrf ?? "", ...fields })) body.append(k, v);
+    return post(path, body);
+  };
+  const chosen = { logo: "1", pictures: "1", color: "#ffcc00", opening: "Hi <all>", footer: "Bye" };
+  expect((await give("/admin/subscribers/look", { ...chosen, color: "red" })).status).toBe(422);
+  expect((await give("/admin/subscribers/look", chosen)).status).toBe(303);
+  // The rest of the settings stay.
+  expect(broker.subscribers.settings()).toMatchObject({ perDay: 100, opening: "Hi <all>" });
+
+  const shown = await open("/admin/subscribers/preview");
+  for (const part of [
+    "/logo.png",
+    'alt="Soup &amp; Co"',
+    "/leek.png",
+    "Leek &lt;3",
+    "Hi &lt;all&gt;",
+  ])
+    expect(shown).toContain(part);
+  // Dark words on a light button.
+  expect(shown).toContain("background:#ffcc00;color:#1f2421");
+
+  letters = [];
+  expect(await (await give("/admin/subscribers/test", {})).text()).toContain("We sent it to");
+  expect(letters).toMatchObject([{ subject: "Leek <3" }]);
+
+  letters = [];
+  await pass(11);
+  const html = letterBody(letters[0] as Letter).html;
+  expect(html).toContain('src="https://example.com/media/');
+  expect(html).toContain("/subscribe/stop?s=");
+  expect(html).not.toContain("stop?you");
+  expect(html).not.toContain("sam@");
 });

@@ -786,6 +786,8 @@ export function editorRoutes(app: Hono, admin: Admin): void {
   ): Html {
     const { subscribers } = broker;
     const mailing = subscribers.mailing(doc.id);
+    const daily = subscribers.settings()?.sendAt;
+    const when = daily ? `the next time it's ${daily}` : `in ${mailingWaitMinutes} minutes`;
     const n = subscribers.count();
     const all =
       n === 1 ? "The one person on your list" : `The ${n.toLocaleString("en")} people on your list`;
@@ -799,11 +801,11 @@ export function editorRoutes(app: Hono, admin: Admin): void {
       return html`<p>${all} ${n === 1 ? "gets" : "get"} an email about this at <strong>${localTime(mailing.startsAt)}</strong>.</p>${skip}`;
     if (doc.publishedVersionId)
       return doc.audience === "everyone"
-        ? html`<p>Subscribers haven't had an email about this.</p>${act(`${at}/send`, "Email subscribers", "", `Email subscribers about this page? It goes out in ${mailingWaitMinutes} minutes, and you can stop it until then.`)}`
+        ? html`<p>Subscribers haven't had an email about this.</p>${act(`${at}/send`, "Email subscribers", "", `Email subscribers about this page? It goes out ${when}, and you can stop it until then.`)}`
         : html`<p class="muted">Subscribers only hear about what everyone can open.</p>`;
     if (mailing)
       return html`<p>Subscribers <strong>won't</strong> get an email when this goes live.</p>${act(`${at}/send`, "Email them after all")}`;
-    return html`<p>${n ? html`${all} ${n === 1 ? "gets" : "get"} an email ${mailingWaitMinutes} minutes after this goes live, if everyone can open it.` : "Nobody is on your list yet. Whoever is when this goes live gets an email."}</p>${skip}`;
+    return html`<p>${n ? html`${all} ${n === 1 ? "gets" : "get"} an email ${daily ? html`at ${daily}, once this is live` : `${mailingWaitMinutes} minutes after this goes live`}, if everyone can open it.` : "Nobody is on your list yet. Whoever is when this goes live gets an email."}</p>${skip}`;
   }
 
   // Whether this page takes comments, and a way to the ones it has.

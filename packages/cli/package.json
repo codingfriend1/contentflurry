@@ -6,7 +6,7 @@
       "version": "0.7.0",
       "changes": [
         "Insights: a page of charts about what's read, where readers come from and how far they get, without knowing who anyone is. It can also show your Google Search Console numbers.",
-        "Subscribers: people leave their email address and get your new posts by email, from your own mail account. Bring over a list from MailPoet, Mailchimp or another service. Off until you turn it on.",
+        "Subscribers: people leave their email address and get your new posts by email, from your own mail account. Bring over a list from MailPoet, Mailchimp or another service. They go out 10 minutes after you publish or once a day, with your logo, color and words, or drawn by your theme. Off until you turn it on.",
         "The Newsletter and MailerLite plugins don't come with ContentFlurry any more. A site that has them keeps them.",
         "Pages are drawn about three times faster after something changed, on a site with many posts, and browsers download the theme's styles only when they change.",
         "Counting readers, off until you turn it on, and lists of what's read and liked most.",

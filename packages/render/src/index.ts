@@ -9,7 +9,7 @@ export {
   partFrame,
 } from "./interactive.ts";
 export type { Note, NoteFinder } from "./notes.ts";
-export type { LoadedTheme, RenderResult, SlotFiller } from "./renderer.ts";
+export type { LoadedTheme, NewsItem, RenderResult, SlotFiller } from "./renderer.ts";
 export {
   addedCss,
   compileTheme,

@@ -283,7 +283,7 @@ export abstract class Documents extends CustomFields {
         row,
         path,
       );
-      if (!row.publishedVersionId) announce(this.db, row, data[dateField], now);
+      if (!row.publishedVersionId) announce(this.db, row, data[dateField], now, this.zone());
     });
     this.emit(row.type, id);
     return this.view(p, this.load(id, "published"));

@@ -413,6 +413,41 @@ Themes share four names. Use them where they fit, so an owner's choices still wo
 - What you put inside a slot shows before the plugins. A plugin made to replace it, like Related posts, takes its place.
 - An owner can put any plugin in any place, so style pieces such as `.cf-contact` to look right in all of them. `.cf-answers` is around any piece with buttons that change it, such as hearts, and a pressed one has `aria-pressed="true"`. `.cf-part` is around a plugin's interactive part, which gets your styles inside too.
 
+### The email to subscribers
+
+If the site [emails new posts to subscribers](/guides/subscribers), your theme can draw that email. Add `email.tsx` next to `index.tsx`. Without it, the site uses a plain design with the owner's logo and color.
+
+```tsx
+import type { EmailProps } from "@contentflurry/theme-sdk";
+
+export default function Email({ ctx, posts, opening, footer, stopUrl }: EmailProps) {
+  return (
+    <html lang="en">
+      <body style="font-family: Georgia, serif; max-width: 560px; margin: 0 auto">
+        <h1>{String(ctx.site.title)}</h1>
+        {opening ? <p>{opening}</p> : null}
+        {posts.map((post) => (
+          <p>
+            <a href={post.url ?? "/"}>{String(post.data.title)}</a>
+          </p>
+        ))}
+        <small>
+          {footer} <a href={stopUrl}>Stop these emails</a>
+        </small>
+      </body>
+    </html>
+  );
+}
+```
+
+- `posts` is often one post, and more when the owner sends them once a day.
+- Put styles on each element. Many mail apps leave out style sheets, scripts and web fonts.
+- Write addresses as you do on pages, such as `/blog/soup`. The site makes them whole.
+- Everyone gets the same email, and your theme never sees who is on the list. `stopUrl` becomes each person's own link. If you leave it out, the site adds a line with it.
+- If drawing it fails, people get the plain design, so nobody misses a post.
+
+The owner sees it under **People → Subscribers → Look**, and `contentflurry theme test` checks that it can be drawn.
+
 ### Suggesting content types and plugins
 
 A theme can't add content types or install plugins. If it works best with them, say so under `recommends`, and the Theme page lists each one, marks what the site already has, and explains how to add the rest:

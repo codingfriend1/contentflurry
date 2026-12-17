@@ -3,7 +3,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
-import { firstVersion, latestVersion, schema } from "../src/data/schema.ts";
+import { firstVersion, latestVersion, schema, upgrades } from "../src/data/schema.ts";
 import { openDatabase } from "../src/index.ts";
 
 const file = () => join(mkdtempSync(join(tmpdir(), "cf-database-")), "site.db");
@@ -54,10 +54,40 @@ it("brings a site from 0.6.0 up to date, so it's the same as a new one, with eve
   now.close();
 });
 
+it("keeps the list and its settings when their emails get a look and a time", () => {
+  const path = file();
+  const old = openDatabase(path);
+  old.exec(`
+    DROP TABLE subscriber_settings; DROP TABLE mailings; DROP TABLE subscriber_mail;
+    ${upgrades[1]
+      ?.split("CREATE TABLE")
+      .filter((sql) => /^ (subscriber_settings|mailings|subscriber_mail) /.test(sql))
+      .map((sql) => `CREATE TABLE${sql}`)
+      .join("")}
+    INSERT INTO subscriber_settings VALUES (1, '["post"]', 'footer', 100, 'News', '', 'Bye');
+    INSERT INTO mailings VALUES ('a', 'sent', '2026-01-01', 3, 2);
+    PRAGMA user_version = ${firstVersion + 2};
+  `);
+  old.close();
+  const now = openDatabase(path);
+  expect(
+    now.prepare("SELECT per_day, send_at, footer, logo FROM subscriber_settings").get(),
+  ).toEqual({ per_day: 100, send_at: "", footer: "Bye", logo: 1 });
+  expect(now.prepare("SELECT * FROM mailings").get()).toEqual({
+    document_id: "a",
+    status: "sent",
+    starts_at: "2026-01-01",
+    email: null,
+    total: 3,
+    sent: 2,
+  });
+  now.close();
+});
+
 it("has a new version number whenever the schema changes", () => {
   // Otherwise a site made before the change opens, and fails later at something unrelated. When this
   // fails: add the change to `upgrades`, then run the test again with `-u`.
   const without = schema.replace(/--.*/g, "").replace(/\s+/g, " ");
   const mark = createHash("sha256").update(without).digest("hex").slice(0, 12);
-  expect(`${latestVersion} ${mark}`).toMatchInlineSnapshot(`"77 a278a51bccb5"`);
+  expect(`${latestVersion} ${mark}`).toMatchInlineSnapshot(`"78 e2c720047b49"`);
 });

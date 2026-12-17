@@ -95,6 +95,57 @@ CREATE TABLE subscriber_hours (
   sent INTEGER NOT NULL,
   PRIMARY KEY (hour)
 );`,
+  // 0.7.0: their look and time, and several pages in one email. What was on its way isn't sent.
+  `
+CREATE TABLE before_settings AS SELECT * FROM subscriber_settings;
+CREATE TABLE before_mailings AS SELECT * FROM mailings;
+DROP TABLE subscriber_settings;
+DROP TABLE mailings;
+DROP TABLE subscriber_mail;
+CREATE TABLE subscriber_settings (
+  id INTEGER NOT NULL,
+  types TEXT NOT NULL,
+  place TEXT NOT NULL,
+  per_day INTEGER NOT NULL,
+  heading TEXT NOT NULL,
+  intro TEXT NOT NULL,
+  send_at TEXT NOT NULL,
+  opening TEXT NOT NULL,
+  footer TEXT NOT NULL,
+  color TEXT NOT NULL,
+  logo INTEGER NOT NULL,
+  pictures INTEGER NOT NULL,
+  PRIMARY KEY (id)
+);
+CREATE TABLE mailings (
+  document_id TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('off', 'waiting', 'sending', 'sent')),
+  starts_at TEXT NOT NULL,
+  email TEXT,
+  total INTEGER NOT NULL DEFAULT 0,
+  sent INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (document_id)
+);
+CREATE TABLE subscriber_mail (
+  id TEXT NOT NULL,
+  at TEXT NOT NULL,
+  tries INTEGER NOT NULL DEFAULT 0,
+  next_at TEXT,
+  done_at TEXT,
+  problem TEXT,
+  subscriber_id TEXT NOT NULL,
+  email TEXT,
+  PRIMARY KEY (id)
+);
+CREATE INDEX subscriber_mail_by_subscriber_id ON subscriber_mail (subscriber_id);
+CREATE INDEX subscriber_mail_by_email ON subscriber_mail (email);
+CREATE INDEX subscriber_mail_by_next_at ON subscriber_mail (next_at);
+INSERT INTO subscriber_settings
+  SELECT id, types, place, per_day, heading, intro, '', '', footer, '#2f6f5e', 1, 1 FROM before_settings;
+INSERT INTO mailings
+  SELECT document_id, status, starts_at, NULL, total, sent FROM before_mailings;
+DROP TABLE before_settings;
+DROP TABLE before_mailings;`,
 ];
 
 /** The version of a database that has everything. */

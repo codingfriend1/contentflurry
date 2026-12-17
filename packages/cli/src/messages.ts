@@ -76,6 +76,7 @@ Guide: https://contentflurry.com/guides/build-a-theme`,
   themeSearch: "Search with results",
   themeSearchNone: "Search without results",
   themeNotFound: "Page that isn't there",
+  themeEmail: "The email to subscribers: email.tsx",
   themeStatus: "It answered with {status}",
   themeFaint:
     "“{one}” on “{other}” starts out hard to read: their contrast is {ratio}, and text needs 4.5",

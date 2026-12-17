@@ -14,7 +14,8 @@ Subscribers are off until you turn them on.
 2. Open **People → Subscribers**. Choose what they hear about. Posts are ticked to start with.
 3. Choose where the form shows, such as the bottom of every page. It also has a page of its own at `/subscribe`, for a menu or a button. If you have a page of your own at that address, yours is the one that shows.
 4. Set the most emails your site may send in 24 hours. [More about that below](#how-many-you-can-send).
-5. Press **Turn on subscribers**.
+5. Choose [when the emails go out](#what-goes-out-and-when).
+6. Press **Turn on subscribers**, and choose [how the emails look](#how-the-emails-look).
 
 Try it with your own address first.
 
@@ -42,7 +43,12 @@ Always use a file you just exported. Someone who stops here is deleted, so your 
 
 When something goes live for the first time, everyone on the list gets one email with its title, its summary and a link. If it has no summary, it's the start of the text.
 
-**It goes out 10 minutes after you publish.** An email can't be taken back, so that's your time to notice a mistake. Until then, **People → Subscribers** has **Don't send it**. Taking the page down stops it too. The email says what the page says when it's sent, so a typo you fix in those 10 minutes is fixed there as well.
+Under **People → Subscribers → Settings**, you choose when:
+
+- **10 minutes after each one.** This is how it starts out.
+- **Once a day**, at a time you choose. Everything new since the last time goes out in one email, and a day with nothing new has no email. The time goes by your site's time zone. What you publish in the last 10 minutes before it waits for the next day.
+
+An email can't be taken back, so there are always 10 minutes to notice a mistake. Until it goes out, **People → Subscribers** has **Don't send it**. Taking the page down stops it too. The email says what the page says when it's sent, so a typo you fix before then is fixed there as well.
 
 Nothing goes out for:
 
@@ -52,6 +58,19 @@ Nothing goes out for:
 - anything with a date more than a day ago
 
 In the editor, the **Publish** tab says what will happen to this one. You can leave it out before you publish, or send it later if it never went out. A page is never sent twice.
+
+## How the emails look
+
+**People → Subscribers → Look** shows an email with your newest posts, and what you can change about it:
+
+- your logo at the top, from your site's settings, or your site's name
+- the cover picture of each post
+- the color of the button, which starts as your theme's main color
+- words at the start and at the end, such as your postal address
+
+**Send me this one** sends it to your own address, which is the best way to see it in a real mail app. Some, like Gmail, don't show a logo in the SVG format, and show your site's name instead. Use a PNG if you can. Outlook's older Windows app doesn't show WebP pictures.
+
+For a design of your own, your theme can [draw the whole email](/guides/build-a-theme#the-email-to-subscribers). Claude can write that for you.
 
 ## How many you can send
 
@@ -81,11 +100,11 @@ If an address stops existing, your mail provider sends a message about it to the
 ## What's kept
 
 - The address, when they signed up, and which emails are on their way. Nothing else.
-- Emails have no pictures and no tracking, so your site can't tell who opened one. If you [count readers](/guides/readers), visits from these emails are counted as coming from email, without saying who.
+- Emails have no tracking. Their pictures have the same address for everyone, so your site can't tell who opened one. If you [count readers](/guides/readers), visits from these emails are counted as coming from email, without saying who.
 - Only the owner and managers can see the list. Claude, other tools and plugins can't.
 - **Download the list** gives you a file you can open in a spreadsheet, so you can always take it with you.
 - Restoring a backup leaves the list as it is now, so nobody who stopped comes back.
 
 The draft of a privacy notice under **Site health → Privacy** has a part about this once it's on.
 
-Some countries, like the United States, ask for a postal address in emails that sell something. **Settings** has a box for words at the end of every email.
+Some countries, like the United States, ask for a postal address in emails that sell something. **Look** has a box for words at the end of every email.

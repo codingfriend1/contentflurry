@@ -172,7 +172,12 @@ describe.each(["editorial", "starter"])("the %s theme", (theme) => {
       perDay: 100,
       heading: "Get new posts by email",
       intro: "We write when there's something new.",
+      sendAt: "",
+      opening: "",
       footer: "",
+      color: "#2f6f5e",
+      logo: true,
+      pictures: true,
     });
     await s.site.pluginVersions.add(s.owner, "related-posts", ["content:read:post"]);
     await s.site.pluginVersions.add(s.owner, "reactions", []);
