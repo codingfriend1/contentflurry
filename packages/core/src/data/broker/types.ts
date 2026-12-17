@@ -194,6 +194,10 @@ export interface QueryOptions {
   where?: QueryWhere;
   /** Go through everything in steps, newest first: the last id of the step before, or "" to start. */
   after?: string;
+  /**
+   * By an indexed field, or by a field that `where` gives an id for, such as `categories`: then in the
+   * order its posts were put in, and in their dates' order where nobody did.
+   */
   orderBy?: [field: string, direction: "asc" | "desc"];
   /** What's read or liked most first, instead of by a field. Those with the same go newest first. */
   most?: Most;

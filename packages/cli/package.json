@@ -1,7 +1,13 @@
 {
   "name": "@contentflurry/cli",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "releases": [
+    {
+      "version": "0.11.0",
+      "changes": [
+        "Put the posts of a category or tag in order by dragging them, such as the parts of a series. Its page follows that order, and themes can show it in reverse."
+      ]
+    },
     {
       "version": "0.10.0",
       "changes": [

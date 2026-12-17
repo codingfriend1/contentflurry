@@ -1006,7 +1006,7 @@ export class Renderer {
             !(Array.isArray(fields) && fields.every((f) => typeof f === "string"))
           )
             throw new SandboxError("error", "A query's fields are a list of field names.");
-          for (const type of this.broker.typesIn(String(a.type), options.where))
+          for (const type of this.broker.typesIn(String(a.type), options.where, options.orderBy))
             tags.add(`type:${type}`);
           if (options.most) tags.add("popularity");
           return this.broker

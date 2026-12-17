@@ -76,6 +76,7 @@ export function editorRoutes(app: Hono, admin: Admin): void {
     fieldShown,
     settingsPicker,
     menuInput,
+    postOrderInput,
     fieldInput,
     currentThemeName,
     options,
@@ -130,9 +131,20 @@ export function editorRoutes(app: Hono, admin: Admin): void {
         : typeof value === "string" || typeof value === "number" || typeof value === "boolean"
           ? String(value)
           : JSON.stringify(value);
+    const titles = (order: unknown) => {
+      const ids = Array.isArray(order) ? order.map(String) : [];
+      const names = new Map(broker.choices(me(), "post", ids).map((o) => [o.id, o.name]));
+      return ids.map((id) => names.get(id) ?? "One you can't see").join(" → ");
+    };
     const changes = Object.entries(def.fields).flatMap(([field, f]) => {
-      const a = f.kind === "richText" ? docToMarkdown(before[field] ?? null) : show(before[field]);
-      const b = f.kind === "richText" ? docToMarkdown(after[field] ?? null) : show(after[field]);
+      const words = (value: unknown) =>
+        f.kind === "richText"
+          ? docToMarkdown(value ?? null)
+          : field === "postOrder"
+            ? titles(value)
+            : show(value);
+      const a = words(before[field]);
+      const b = words(after[field]);
       if (a === b) return [];
       const title = f.label ?? label(field);
       if (f.kind === "richText" || (f.kind === "text" && f.multiline)) {
@@ -375,10 +387,12 @@ export function editorRoutes(app: Hono, admin: Admin): void {
           ? settingsPicker(settings, themeSettingsFor(doc?.data, currentThemeId()))
           : type === "navigation" && name === "items"
             ? menuInput(doc?.data[name])
-            : fieldInput(name, field, (doc?.data ?? startingData(def))[name], {
-                visual,
-                focus: split,
-              });
+            : name === "postOrder"
+              ? postOrderInput(doc, doc?.data[name])
+              : fieldInput(name, field, (doc?.data ?? startingData(def))[name], {
+                  visual,
+                  focus: split,
+                });
     // The Write / Details / Publish tabs are for things you write: a type with a body to fill in.
     // Settings, menus and the design form stay one plain form.
     const split = Object.values(def.fields).some((f) => f.kind === "richText");

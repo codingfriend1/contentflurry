@@ -464,6 +464,44 @@ describe("admin", () => {
     ]);
   });
 
+  it("puts a category's posts in order, and goes back to dates", async () => {
+    const live = (type: string, data: Record<string, unknown>) =>
+      broker.publish(ownerPrincipal, broker.createDraft(ownerPrincipal, type, data).id).id;
+    const bread = live("category", { name: "Bread making", slug: "bread-making" });
+    const article = (slug: string, date: string) =>
+      live("post", { title: slug, slug, categories: [bread], publishedAt: date });
+    const knead = article("knead-it", "2026-01-01T00:00:00.000Z");
+    const mix = article("mix-it", "2026-01-02T00:00:00.000Z");
+    const order = () => broker.get(ownerPrincipal, bread, { draft: true }).data.postOrder;
+    const save = (fields: Record<string, string | string[]>) =>
+      post("/admin/save/category", {
+        _id: bread,
+        _version: broker.get(ownerPrincipal, bread, { draft: true }).versionId,
+        name: "Bread making",
+        slug: "bread-making",
+        post_order: "1",
+        ...fields,
+      });
+
+    const before = (await get(`/admin/edit/${bread}`)).text;
+    expect(before.indexOf("knead-it")).toBeLessThan(before.indexOf("mix-it"));
+    expect((await get(`/admin/content/post?in_categories=${bread}`)).text).toContain(
+      `/admin/edit/${bread}#order`,
+    );
+
+    await save({ order_on: "1", order_id: [knead, mix], order_place: ["2", "1"] });
+    expect(order()).toEqual([mix, knead]);
+    const after = (await get(`/admin/edit/${bread}`)).text;
+    expect(after.indexOf("mix-it")).toBeLessThan(after.indexOf("knead-it"));
+
+    // One in the trash keeps its place, for when it comes back.
+    broker.trash(ownerPrincipal, mix);
+    expect((await get(`/admin/edit/${bread}`)).text).toContain(`value="${mix}"`);
+
+    await save({ order_id: [knead], order_place: ["1"] });
+    expect(order()).toBeUndefined();
+  });
+
   it("gives Claude other roles, keeps every ticked box, and pauses it", async () => {
     const claude = () => stored(agent);
     await post("/admin/claude", { role: ["writer", "claude"] });

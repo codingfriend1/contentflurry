@@ -57,6 +57,11 @@ export interface QueryWhere {
 
 export interface QueryOptions {
   where?: QueryWhere;
+  /**
+   * By an indexed field, such as `publishedAt`. Or by what they're filed under, in the order the owner
+   * put them: `where: { categories: doc.id }, orderBy: ["categories", "asc"]`, and `"desc"` for the
+   * reverse. What has no place in that order yet comes after it, oldest first.
+   */
   orderBy?: [string, "asc" | "desc"];
   /**
    * What's read most or liked most first, instead of by a field. Those with the same go newest first. It's

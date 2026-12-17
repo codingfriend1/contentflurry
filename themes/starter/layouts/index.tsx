@@ -3,6 +3,7 @@ import {
   formatDate,
   Highlight,
   type LayoutProps,
+  type QueryOptions,
   type RenderContext,
   RichText,
   readingTime,
@@ -104,12 +105,13 @@ export function List({ ctx, doc }: LayoutProps) {
 /** The posts in a category or with a tag. */
 export function Archive({ ctx, doc }: LayoutProps) {
   if (!doc) return NotFound({ ctx, doc });
+  const field = doc.type === "tag" ? "tags" : "categories";
+  // In the order the owner put them, or else the newest first.
+  const orderBy: QueryOptions["orderBy"] = doc.data.postOrder
+    ? [field, "asc"]
+    : ["publishedAt", "desc"];
   const posts = (limit: number) =>
-    ctx.query("post", {
-      where: { [doc.type === "tag" ? "tags" : "categories"]: doc.id },
-      orderBy: ["publishedAt", "desc"],
-      limit,
-    });
+    ctx.query("post", { where: { [field]: doc.id }, orderBy, limit });
   return (
     <section>
       <h1>{String(doc.data.name)}</h1>

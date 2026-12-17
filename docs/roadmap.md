@@ -1,6 +1,6 @@
 # Roadmap
 
-What ContentFlurry does since **0.10.0**, and what comes next.
+What ContentFlurry does since **0.11.0**, and what comes next.
 
 ## Done
 
@@ -11,6 +11,7 @@ What ContentFlurry does since **0.10.0**, and what comes next.
 - Pages for everyone, for members, or only for the team
 - Content types of your own, such as books, which you can rename, combine and remove, and fields of your own on anything
 - Filters, saved views, bulk changes, quick edits in the list and a trash
+- The posts of a category or tag in an order of your own, by dragging
 
 **Images**
 - A library with folders and tags, replacing and deleting everywhere at once

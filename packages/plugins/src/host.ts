@@ -1401,7 +1401,15 @@ export class PluginHost {
     if (fn !== "query" && fn !== "bySlug") return [];
     const where = isRecord(options) && isRecord(options.where) ? options.where : {};
     return [
-      ...this.broker.typesIn(String(type), where as QueryWhere).map((t) => `type:${t}`),
+      ...this.broker
+        .typesIn(
+          String(type),
+          where as QueryWhere,
+          isRecord(options) && Array.isArray(options.orderBy)
+            ? (options.orderBy as [string, "asc" | "desc"])
+            : undefined,
+        )
+        .map((t) => `type:${t}`),
       ...(isRecord(options) && options.most ? ["popularity"] : []),
     ];
   }

@@ -40,6 +40,10 @@ export function readFields(def: TypeDef, body: Record<string, string | string[] 
       data[name] = readMenu(body);
       continue;
     }
+    if (name === "postOrder" && body.post_order === "1") {
+      data[name] = readPostOrder(body);
+      continue;
+    }
     const raw = body[name];
     const str = typeof raw === "string" ? raw : undefined;
     switch (field.kind) {
@@ -129,6 +133,16 @@ export function flattenMenu(value: unknown): { label: string; url: string; level
       level: 1,
     })),
   ]);
+}
+
+/** The posts in the order their numbers say, or null to go by date. */
+function readPostOrder(body: Record<string, string | string[] | File>): string[] | null {
+  if (body.order_on !== "1") return null;
+  const list = (k: string) => [body[k] ?? []].flat().map(String);
+  const places = list("order_place");
+  const rows = list("order_id").map((id, i) => ({ id, place: Number(places[i]) || i + 1 }));
+  const ids = rows.sort((a, b) => a.place - b.place).map((r) => r.id);
+  return ids.length ? [...new Set(ids)] : null;
 }
 
 /** Rows back into the stored menu: sorted by their order number; a dropdown row joins the link above. */

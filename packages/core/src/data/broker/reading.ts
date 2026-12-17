@@ -1,7 +1,7 @@
 import type { TypeDef } from "@contentflurry/schema";
 import type { Principal } from "../../access/principal.ts";
 import { textOf } from "../../content/search.ts";
-import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
+import { ContentFlurryError, isContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { keyIdPrefix } from "../api-keys.ts";
 import { mostColumn } from "../views.ts";
 import { dateField, listed, originOf, trashDays } from "./helpers.ts";
@@ -175,12 +175,26 @@ export abstract class Reading extends Images {
           ? `COALESCE(${this.indexedColumn(def, type, dateField)}, d.created_at)`
           : "d.created_at";
       order = `COALESCE((SELECT ${mostColumn(options.most)} FROM popularity WHERE document_id = d.id), 0) DESC, ${newest} DESC, d.id DESC`;
-    } else if (options.orderBy && this.sees(p, type, options.orderBy[0])) {
+    } else if (
+      options.orderBy &&
+      options.after === undefined &&
+      this.sees(p, type, options.orderBy[0])
+    ) {
       const [field, dir] = options.orderBy;
       const way = dir === "asc" ? "ASC" : "DESC";
       // Something that went live before dates were filled in goes by when it was made.
-      const column = this.indexedColumn(def, type, field);
-      order = `${field === dateField ? `COALESCE(${column}, d.created_at)` : column} ${way}, d.id ${way}`;
+      const column = (name: string) =>
+        name === dateField
+          ? `COALESCE(${this.indexedColumn(def, type, name)}, d.created_at)`
+          : this.indexedColumn(def, type, name);
+      if (def.fields[field]?.kind === "reference") {
+        // As arranged in what they're filed under. What isn't in that order yet comes after it, oldest first.
+        const under = options.where?.[field];
+        if (typeof under !== "string") throw new ContentFlurryError("CF-QRY004", { field, type });
+        params.push(JSON.stringify(this.arranged(p, under)));
+        const date = def.fields[dateField] ? column(dateField) : "d.created_at";
+        order = `COALESCE((SELECT min(key) FROM json_each(?) WHERE value = d.id), 1e9) ${way}, ${date} ${way}, d.id ${way}`;
+      } else order = `${column(field)} ${way}, d.id ${way}`;
     }
     if (options.after !== undefined) {
       // Ids are in the order they were made, to the millisecond, and never change, so nothing is skipped or repeated
@@ -198,6 +212,18 @@ export abstract class Reading extends Images {
       ...params,
     );
     return rows.map((r) => this.view(p, this.load(r.id, options.drafts ? "head" : "published")));
+  }
+
+  /** The order someone gave what's filed under this item, such as a category's posts. */
+  private arranged(p: Principal, id: string): string[] {
+    try {
+      const { postOrder } = this.get(p, id).data;
+      return Array.isArray(postOrder) ? postOrder.filter((x) => typeof x === "string") : [];
+    } catch (err) {
+      // One that isn't there, or isn't for them, has no order.
+      if (isContentFlurryError(err)) return [];
+      throw err;
+    }
   }
 
   /** The items of a type that `p` can open and that have what `where` says, for a query with `d` and `v`. */
@@ -247,14 +273,15 @@ export abstract class Reading extends Images {
   }
 
   /** The types a query looks at: its own, and those it looks through. A page is drawn again when one changes. */
-  typesIn(type: string, where?: QueryWhere | null): string[] {
+  typesIn(type: string, where?: QueryWhere | null, orderBy?: QueryOptions["orderBy"]): string[] {
+    const by = this.types[type]?.fields[orderBy?.[0] ?? ""];
     const through = Object.entries(where ?? {}).flatMap(([name, value]) => {
       const field = this.types[type]?.fields[name];
       return field?.kind === "reference" && typeof value === "object" && value
         ? this.typesIn(field.to, value)
         : [];
     });
-    return [...new Set([type, ...through])];
+    return [...new Set([type, ...through, ...(by?.kind === "reference" ? [by.to] : [])])];
   }
 
   /** Everyone who made something of this type, drafts included, by name. */
