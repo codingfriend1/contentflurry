@@ -4,6 +4,7 @@ import {
   isContentFlurryError,
   isOwner,
   typeName as label,
+  typeNames,
 } from "@contentflurry/core";
 import {
   type ExportFile,
@@ -26,6 +27,7 @@ import { countOf } from "../role-words.ts";
 import { formData } from "../session.ts";
 import type { Admin } from "../tools.ts";
 import { fieldAnswers, fieldQuestions } from "./import-fields.ts";
+import { typeAnswers, typeQuestions } from "./import-types.ts";
 
 // The owner's first visit: a passkey, then moving in, then the site's name. Each step can be skipped,
 // and nothing is kept about which were: Home offers whatever is still missing.
@@ -121,7 +123,7 @@ export function importRoutes(app: Hono, admin: Admin): void {
       writers.length === 1 ? "Who wrote this?" : "Who wrote these?",
       "Nothing is copied yet. Say who each author of the old site is here, so every post names the right one.",
       form,
-      fieldsOf(site).fields.length ? "Next" : "Import",
+      site.kinds.length || fieldsOf(site).fields.length ? "Next" : "Import",
     );
   };
 
@@ -134,10 +136,13 @@ export function importRoutes(app: Hono, admin: Admin): void {
     lede: string,
     questions: Html,
     go = "Import",
+    keepTypes = false,
   ) => {
     const answered = Object.entries(formData(c)).filter(
       ([name, value]) =>
-        (["publish", "comments"].includes(name) && value === "1") || name.startsWith("writer_"),
+        (["publish", "comments"].includes(name) && value === "1") ||
+        name.startsWith("writer_") ||
+        (keepTypes && (name === "types" || name.startsWith("kind"))),
     );
     const form = html`<form method="post" action="/admin/import" data-busy="${go === "Import" ? "Copying your site. This can take a minute or two…" : "One moment…"}">
         ${hidden(c)}
@@ -332,15 +337,29 @@ export function importRoutes(app: Hono, admin: Admin): void {
         };
         if (writersOf(held.site).length) return whoWrote(c, holdForm(c, held), held.site, welcome);
       }
-      const questions = body.fields === "1" ? null : fieldQuestions(broker, held.site);
+      const { types, problem } = typeAnswers(broker, body);
+      const typed = body.types === "1" && !problem ? null : typeQuestions(broker, held.site, body);
+      if (typed)
+        return ask(
+          c,
+          holdForm(c, held),
+          welcome,
+          "What else did you write there?",
+          "Nothing is copied yet. Besides posts and pages, the old site had these. Choose what each becomes here, or leave it behind.",
+          html`${problem ? html`<p class="warning" role="alert">That name can't be used: ${problem}.</p>` : ""}<input type="hidden" name="types" value="1" />${typed}`,
+          fieldsOf(held.site).fields.length ? "Next" : "Import",
+        );
+      const questions = body.fields === "1" ? null : fieldQuestions(broker, held.site, types);
       if (questions)
         return ask(
           c,
           holdForm(c, held),
           welcome,
           "Where do your custom fields go?",
-          "Nothing is copied yet. The old site had fields of its own next to each post. Choose where each goes here, or leave it behind.",
+          "Nothing is copied yet. The old site had fields of its own next to what you wrote. Choose where each goes here, or leave it behind.",
           html`<input type="hidden" name="fields" value="1" />${questions}`,
+          "Import",
+          true,
         );
       for (const [id, who] of chosen) {
         const writer = writersOf(held.site).find((w) => w.id === id);
@@ -352,6 +371,7 @@ export function importRoutes(app: Hono, admin: Admin): void {
         comments: body.comments === "1",
         images: held.images,
         authors: people,
+        types,
         fields: fieldAnswers(held.site, body),
       });
     } catch (err) {
@@ -360,12 +380,15 @@ export function importRoutes(app: Hono, admin: Admin): void {
       // A browser can't choose a file again by itself, so it waits here while they confirm.
       return fail(c, err, { hold: files.length > 0 });
     }
-    const rows = (["posts", "pages", "comments", "categories", "tags", "images"] as const).map(
-      (k) => {
-        const n = report.counts[k];
-        return html`<li><span>${label(k)}</span><span class="muted">${n.created} added${n.alreadyImported ? `, ${n.alreadyImported} already here` : ""}${n.failed ? `, ${n.failed} failed` : ""}</span></li>`;
-      },
-    );
+    const { counts, others } = report;
+    const { posts, pages, ...rest } = counts;
+    const rows = [
+      ...Object.entries({ posts, pages }),
+      ...Object.entries(others).map(([type, n]) => [typeNames(type), n] as const),
+      ...Object.entries(rest),
+    ].map(([k, n]) => {
+      return html`<li><span>${label(k)}</span><span class="muted">${n.created} added${n.alreadyImported ? `, ${n.alreadyImported} already here` : ""}${n.failed ? `, ${n.failed} failed` : ""}</span></li>`;
+    });
     return page(c, {
       title: "Import finished",
       heading: html`Imported ${report.site.title || report.site.url}`,

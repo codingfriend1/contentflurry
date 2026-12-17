@@ -2,7 +2,7 @@
 
 The choices that shape ContentFlurry, and why. How the code works is in [the code docs](README.md).
 
-Add a decision to the subject it belongs to, with the next number: **D-166**. When one changes, rewrite it here under its number or remove it, so this page only says what's true today. The history is in git. Numbers aren't used twice, so some are missing.
+Add a decision to the subject it belongs to, with the next number: **D-167**. When one changes, rewrite it here under its number or remove it, so this page only says what's true today. The history is in git. Numbers aren't used twice, so some are missing.
 
 ## Foundations
 
@@ -32,6 +32,7 @@ Add a decision to the subject it belongs to, with the next number: **D-166**. Wh
 - **D-135. Changing a content type never loses content.** There are no migration files. Renamed and convertible fields move along, after a backup. The rest stays saved and is listed in Site health, because a site that won't start is worse.
 - **D-163. A site can add its own fields to its content, in the admin.** They're part of the core, because a plugin would need its own drafts, history and permissions for them. They're real fields, so everything that works with a field works with them, and the theme decides where they show. A removed field is hidden and nothing in it is lost.
 - **D-165. A site can make its own content types, in the admin.** Someone who doesn't write code should be able to keep books or recipes. One is made from a single word, starts with what a post has, and looks like a post until the theme knows it, so it's useful at once. It's closed until a role opens it, like any new type, and it can only be removed when it's empty, so nothing is lost. A plugin is for when a type has to do something.
+- **D-166. An import makes the content types it needs.** Nobody should have to write a plugin before moving their books in. It asks first, because only the owner knows whether something deserves a type of its own, belongs with the posts, or was a plugin's own business.
 - **D-164. An import asks where each old custom field goes.** Nobody can tell from a file which ones matter, so it lists them with an example and a suggestion before anything is copied. An old value never replaces what's here, so the same file can be imported again.
 - **D-141. A post gets its date when it first goes live**, unless someone chose one. Nobody should have to fill in today's date.
 - **D-091. Site settings are fields of the `site` item.** There's one time zone for the site, so a post shows the same day to everyone.

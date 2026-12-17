@@ -63,6 +63,19 @@ export abstract class CustomTypes extends Rules {
     return [...this.made];
   }
 
+  /** Why a new one can't be called this, or null. */
+  typeProblem(called: string): string | null {
+    if (!/[a-z]/i.test(called.normalize("NFKD"))) return "it needs a name with letters in it";
+    const type = nameFrom(called);
+    const words = typeName(type);
+    if (type in this.types) return `there is already one called “${words}”`;
+    const problem = kindNameProblem(type) ?? prefixProblem(prefixFor(type));
+    if (problem) return `it can't be called “${words}”, because ${problem}`;
+    if (this.db.documents.find({ type }).any())
+      return `something a plugin kept is already called “${words}”`;
+    return this.made.size < mostTypes ? null : `${mostTypes} is the most a site can make`;
+  }
+
   /**
    * Make a kind of content from what one of them is called, and get its name:
    *
@@ -78,21 +91,15 @@ export abstract class CustomTypes extends Rules {
       to: "make a content type",
       person: true,
     });
-    if (!/[a-z]/i.test(called.normalize("NFKD"))) refuse("it needs a name with letters in it");
+    const problem = this.typeProblem(called);
+    if (problem) refuse(problem);
     const type = nameFrom(called);
-    const words = typeName(type);
-    if (type in this.types) refuse(`there is already one called “${words}”`);
-    const problem = kindNameProblem(type) ?? prefixProblem(prefixFor(type));
-    if (problem) refuse(`it can't be called “${words}”, because ${problem}`);
-    if (this.db.documents.find({ type }).any())
-      refuse(`something a plugin kept is already called “${words}”`);
-    if (this.made.size >= mostTypes) refuse(`${mostTypes} is the most a site can make`);
     this.change(() => {
       this.db.customTypes.add({
         type,
         position: (this.db.customTypes.newest("position").first()?.position ?? 0) + 1,
       });
-      this.audit(p, "type.add", `type:${type}`, `Made the content type “${words}”`);
+      this.audit(p, "type.add", `type:${type}`, `Made the content type “${typeName(type)}”`);
     });
     this.applyTypes();
     this.emitTags(["*"]);

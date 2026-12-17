@@ -1,9 +1,19 @@
-import { ContentFlurryError, htmlToText } from "@contentflurry/core";
+import { ContentFlurryError, htmlToText, typeName } from "@contentflurry/core";
 import { Parser } from "htmlparser2";
 import { rawToHtml } from "./classic.ts";
 import type { Fetcher } from "./fetch.ts";
-import { readPhp } from "./php.ts";
-import type { OldField, WordPressSite, WpComment, WpItem, WpMedia, WpUser } from "./wordpress.ts";
+import { readPhp, writePhpList } from "./php.ts";
+import {
+  hasPage,
+  type OldField,
+  type WordPressSite,
+  type WpComment,
+  type WpItem,
+  type WpKind,
+  type WpMedia,
+  type WpUser,
+  workings,
+} from "./wordpress.ts";
 
 /** A file from WordPress's own Tools → Export. A large site's can come in parts. */
 export interface ExportFile {
@@ -81,9 +91,9 @@ interface Group {
   terms: { kind: string; slug: string; name: string }[];
 }
 
-/** Types WordPress keeps its own workings in. */
-const workings =
-  /^(attachment|revision|acf-.*|nav_menu_item|custom_css|customize_changeset|oembed_cache|user_request|wp_.*)$/;
+/** Ways WordPress and translation plugins group things that aren't for visitors. */
+const quietTerms =
+  /^(category|post_tag|post_format|nav_menu|link_category|language|.*translations?|wp_.*)$/;
 
 /** Read a WordPress site from the files its owner exported, including what was never published. */
 export function readExport(files: readonly ExportFile[], get: Fetcher): WordPressSite {
@@ -127,7 +137,7 @@ export function readExport(files: readonly ExportFile[], get: Fetcher): WordPres
   for (const { text } of all("wp:tag"))
     tag(text["wp:tag_slug"] ?? "", text["wp:tag_name"], Number(text["wp:term_id"]) || undefined);
   for (const { text, terms } of items)
-    if (text["wp:post_type"] === "post")
+    if (!workings.test(text["wp:post_type"] ?? ""))
       for (const { kind, slug, name } of terms) {
         if (kind === "category" && !categories.has(slug))
           categories.set(slug, { id: slug, slug, name, link: `${root}/category/${slug}/` });
@@ -194,28 +204,36 @@ export function readExport(files: readonly ExportFile[], get: Fetcher): WordPres
     for (const [key, value] of Object.entries(fields))
       if (key.startsWith("_") && value.startsWith("field_"))
         oldFields[key.slice(1)] ??= described.get(value) ?? {};
+    // A way of grouping that a plugin or theme added, such as genres.
+    const groups = new Map<string, string[]>();
+    for (const { kind, name } of item.terms)
+      if (!quietTerms.test(kind)) groups.set(kind, [...(groups.get(kind) ?? []), name]);
+    for (const [kind, names] of groups) {
+      fields[kind] = writePhpList(names);
+      oldFields[kind] ??= {};
+    }
     return fields;
   };
 
   // ---- Posts and pages.
-  const left = { trash: 0, others: new Map<string, number>() };
+  let trashed = 0;
   const held = new Map<string, number>();
   const comments: WpComment[] = [];
   const seen = new Set<number>();
-  const read = (type: string): WpItem[] =>
+  const read = (type: string, says = notes): WpItem[] =>
     items.flatMap((item) => {
       const { text } = item;
       const id = Number(text["wp:post_id"]);
       if (text["wp:post_type"] !== type || !id || seen.has(id)) return [];
       if (text["wp:status"] === "trash") {
-        left.trash++;
+        trashed++;
         return [];
       }
       if (text["wp:status"] === "auto-draft") return [];
       seen.add(id);
       // Anyone could read a page with a password here, since there's no such thing on this site.
       const status = text["wp:post_password"] ? "password" : (text["wp:status"] ?? "draft");
-      if (status !== "publish") held.set(status, (held.get(status) ?? 0) + 1);
+      if (status !== "publish" && says === notes) held.set(status, (held.get(status) ?? 0) + 1);
       const title = htmlToText(text.title ?? "");
       comments.push(...commentsOn(id, item));
       const author = people.get(text["dc:creator"] ?? "")?.id;
@@ -237,7 +255,7 @@ export function readExport(files: readonly ExportFile[], get: Fetcher): WordPres
             attached: attached.get(id) ?? [],
             reusable: (n) => reusable.get(n),
             footnotes: footnotesOf(item),
-            warn: (message) => notes.push(`“${title || "Untitled"}”: ${message}`),
+            warn: (message) => says.push(`“${title || "Untitled"}”: ${message}`),
           }),
         },
         excerpt: { rendered: text["excerpt:encoded"] ?? "" },
@@ -253,12 +271,17 @@ export function readExport(files: readonly ExportFile[], get: Fetcher): WordPres
     });
   const posts = read("post");
   const pages = read("page");
-  for (const { text } of items) {
-    const type = text["wp:post_type"] ?? "";
-    if (type && type !== "post" && type !== "page" && !workings.test(type))
-      left.others.set(type, (left.others.get(type) ?? 0) + 1);
-  }
-  if (!posts.length && !pages.length && !media.size)
+  const types = new Set(items.map(({ text }) => text["wp:post_type"] ?? ""));
+  const kinds = [...types]
+    .filter((type) => type && type !== "post" && type !== "page" && !workings.test(type))
+    .map((type): WpKind => {
+      const says: string[] = [];
+      const items = read(type, says);
+      const wanted = items.some((item) => item.status === "publish" && hasPage(item));
+      return { type, label: typeName(type), items, wanted, notes: says };
+    })
+    .filter((kind) => kind.items.length);
+  if (!posts.length && !pages.length && !media.size && !kinds.length)
     throw refused(files.map((f) => f.name).join(", "), "it has no posts, pages or images in it");
 
   const heldTotal = [...held.values()].reduce((a, b) => a + b, 0);
@@ -272,14 +295,8 @@ export function readExport(files: readonly ExportFile[], get: Fetcher): WordPres
           ", ",
         )}. ${held.has("private") ? "The private ones are set to “Only my team”, and any others are drafts." : "Each is a draft here."}`,
     );
-  if (left.trash)
-    notes.push(
-      `${some(left.trash, "post or page", "posts and pages")} in the old site's trash stayed behind.`,
-    );
-  for (const [type, n] of left.others)
-    notes.push(
-      `${n} “${type}” ${n === 1 ? "item wasn't" : "items weren't"} copied. They belong to a plugin or theme there.`,
-    );
+  if (trashed)
+    notes.push(`${some(trashed, "item", "items")} in the old site's trash stayed behind.`);
   const channel = first.text;
   return {
     root,
@@ -289,6 +306,7 @@ export function readExport(files: readonly ExportFile[], get: Fetcher): WordPres
     tags: [...tags.values()],
     pages,
     posts,
+    kinds,
     media: [...media.values()],
     users: [...people.values()],
     comments: async () => comments,

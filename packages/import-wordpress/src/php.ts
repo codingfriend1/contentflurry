@@ -58,3 +58,7 @@ export function readPhp(source: string): PhpValue | undefined {
     return undefined;
   }
 }
+
+/** A list of words as PHP writes it. */
+export const writePhpList = (words: readonly string[]): string =>
+  `a:${words.length}:{${words.map((w, i) => `i:${i};s:${new TextEncoder().encode(w).length}:"${w}";`).join("")}}`;

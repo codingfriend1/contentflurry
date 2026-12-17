@@ -12,6 +12,7 @@ There are two ways, both under **Settings → Import from WordPress**. You don't
 | Published posts, pages, images and comments | Yes | Yes |
 | Drafts, private and scheduled posts | No | Yes |
 | Comments waiting for approval | No | Yes |
+| Content types such as books | If the old site shows them to apps | Yes |
 | Custom fields | No | Yes |
 | Time zone, logo and browser icon | Yes | No |
 
@@ -39,7 +40,7 @@ What wasn't public stays that way:
 
 The file also holds the email address and IP address of everyone who commented, and your users' usernames and email addresses. None of that is kept, and neither is the file. Delete your own copy when you're done.
 
-Files from backup plugins, such as All-in-One WP Migration's `.wpress`, can't be used. Those are copies of the whole server, made for putting back into WordPress. Items that belong to plugins, such as products, aren't copied, and the report says how many there were.
+Files from backup plugins, such as All-in-One WP Migration's `.wpress`, can't be used. Those are copies of the whole server, made for putting back into WordPress.
 
 An uploaded file can be up to 110 MB. Import a larger one from a terminal, or export your posts and your pages separately.
 
@@ -57,6 +58,7 @@ npx contentflurry import export.xml --no-images
 
 - Posts, pages, categories and tags, with their dates and addresses.
 - Who wrote each post and page. See [Who wrote it](#who-wrote-it).
+- [Other content types](#other-content-types), such as books.
 - [Custom fields](#custom-fields), where you want them.
 - [Comments](#comments), if you leave that ticked.
 - Images, in every size WordPress made, stored in your site.
@@ -81,17 +83,27 @@ Every post then says it's by [that person's public name](/guides/people-and-sign
 
 Usernames, email addresses and descriptions stay behind. An import with the command doesn't ask, and everything is yours.
 
+## Other content types
+
+If you wrote something there besides posts and pages, such as books, events or recipes, the import lists each with how many there are. You don't have to make the type first. For each, choose:
+
+- **A new content type**: say what one of them is called, such as "Book". It's made [like one of your own](/guides/content-types#make-a-content-type), keeps the old addresses, and gets its categories and tags.
+- **A content type you have**: such as the one from the [Books](/guides/plugins#write-a-book) plugin, or your posts. Only what it has a place for comes along.
+- **Leave them behind**.
+
+They look like posts until your theme has [a layout for them](/guides/build-a-theme#a-layout-for-each-type). Only their text, fields and pictures come across: what a plugin did with them, such as selling products, stays behind. What visitors couldn't open there, such as a form, is folded away.
+
 ## Custom fields
 
-If your posts or pages had custom fields, the import lists each one with how many use it and an example. For each, choose:
+If what you wrote had custom fields, the import lists each one with how many use it and an example. For each, choose:
 
-- **A new field**: it's added to your posts or pages, with the kind that fits what's in it. Change its name or order later under **Content → Content types**.
+- **A new field**: it's added to whatever had it, with the kind that fits what's in it. Change its name or order later under **Content → Content types**.
 - **A field you have**: such as the excerpt. It's only filled in where it's empty.
 - **Leave it behind**.
 
 Something is chosen for you, from the name and from what's in it. Fields that look like a plugin's own notes, such as a view counter, are folded away and stay behind unless you say otherwise. Those WordPress keeps for itself aren't listed.
 
-Fields from Advanced Custom Fields keep their name, kind and choices, if you exported **All content**. Its repeating rows and groups stay behind, and the report names them.
+Groups a theme or plugin added, such as genres, are listed here too and become a choice. Fields from Advanced Custom Fields keep their name, kind and choices, if you exported **All content**. Its repeating rows and groups stay behind, and the report names them.
 
 Changed your mind? Import the same file again. It fills in what's still empty and leaves what you wrote alone. Your theme decides [where a field shows](/guides/content-types#add-a-field).
 

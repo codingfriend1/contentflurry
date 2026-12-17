@@ -3,9 +3,11 @@ import {
   type FieldChoice,
   type FoundField,
   fieldsOf,
+  type KindChoice,
   type WordPressSite,
+  type WpItem,
 } from "@contentflurry/import-wordpress";
-import type { FieldDef } from "@contentflurry/schema";
+import { type FieldDef, pageType } from "@contentflurry/schema";
 import { html } from "hono/html";
 import { fieldKinds, isFieldKind, kindOf, kindWords } from "../field-kinds.ts";
 import type { Html } from "../html.ts";
@@ -16,33 +18,76 @@ import { countOf } from "../role-words.ts";
 /** Set by the import itself, or not something to write over. */
 const notThese = new Set(["title", "slug", "publishedAt", "parent", "categories", "tags"]);
 
+/** A type a custom field's items are going to, with what it's called. One that's new has no fields of its own yet. */
+interface Going {
+  name: string;
+  fields: Record<string, FieldDef>;
+  takes: boolean;
+}
+
+/** Where each old type goes. Those left behind aren't there. */
+function going(
+  broker: Broker,
+  site: WordPressSite,
+  types: ReadonlyMap<string, KindChoice>,
+): { going: Going; items: ReadonlySet<WpItem> }[] {
+  const here = (type: string): Going => ({
+    name: plural(type).toLowerCase(),
+    fields: broker.types[type]?.fields ?? {},
+    takes: broker.takesFields(type),
+  });
+  return [
+    { going: here("post"), items: new Set(site.posts) },
+    { going: here("page"), items: new Set(site.pages) },
+    ...site.kinds.flatMap(({ type, items }) => {
+      const choice = types.get(type);
+      if (!choice) return [];
+      const to =
+        "into" in choice
+          ? here(choice.into)
+          : { name: plural(choice.add).toLowerCase(), fields: pageType("new").fields, takes: true };
+      return [{ going: to, items: new Set(items) }];
+    }),
+  ];
+}
+
 /** The fields that everything with this custom field has, so it can go there. */
-function places(broker: Broker, types: string[]): [string, FieldDef][] {
-  const [first = "", ...others] = types;
-  return Object.entries(broker.types[first]?.fields ?? {}).filter(
+function places(to: Going[]): [string, FieldDef][] {
+  const [first, ...others] = to;
+  return Object.entries(first?.fields ?? {}).filter(
     ([name, field]) =>
       !notThese.has(name) &&
       field.kind !== "json" &&
-      others.every((type) => broker.types[type]?.fields[name]?.kind === field.kind),
+      others.every(({ fields }) => fields[name]?.kind === field.kind),
   );
 }
-
-const typesOf = (site: WordPressSite, found: FoundField) => [
-  ...(found.items.some((item) => site.posts.includes(item)) ? ["post"] : []),
-  ...(found.items.some((item) => site.pages.includes(item)) ? ["page"] : []),
-];
 
 const called = (name: string, field: FieldDef) => field.label ?? typeName(name);
 const letters = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, "");
 
 /** The question for each field, or `null` when the old site has none. */
-export function fieldQuestions(broker: Broker, site: WordPressSite): Html | null {
-  const { fields } = fieldsOf(site);
+export function fieldQuestions(
+  broker: Broker,
+  site: WordPressSite,
+  types: ReadonlyMap<string, KindChoice>,
+): Html | null {
+  const all = going(broker, site, types);
+  const { fields } = fieldsOf(
+    site,
+    all.flatMap(({ items }) => [...items]),
+  );
   if (!fields.length) return null;
+  /** A field that links to the old site's books says so in its words. */
+  const words = (field: FieldDef) => {
+    const kind = field.kind === "reference" && site.kinds.find(({ type }) => type === field.to);
+    return kind ? `${fieldKinds.reference[0]}: ${kind.label.toLowerCase()}` : kindWords(field);
+  };
   const question = (found: FoundField, i: number) => {
     const { key, field, items, example, wanted, fits } = found;
-    const types = typesOf(site, found);
-    const there = places(broker, types);
+    const to = all
+      .filter((one) => items.some((item) => one.items.has(item)))
+      .map((one) => one.going);
+    const there = places(to);
     const same = there.find(
       ([name, f]) =>
         letters(name) === letters(key) || letters(called(name, f)) === letters(field.label),
@@ -52,13 +97,17 @@ export function fieldQuestions(broker: Broker, site: WordPressSite): Html | null
     // Any text can hold what's there. What it looks like comes first.
     const kinds = [...new Set([kind, "text", "long", "rich"] as const)];
     return html`<div class="field"><label for="field-${i}">${field.label}</label>
-      <p class="muted" id="field-about-${i}">In ${countOf(items.length, "post or page", "posts and pages")}${example ? `, such as “${example}”` : ""}</p>
+      <p class="muted" id="field-about-${i}">In ${countOf(items.length, "item")}${example ? `, such as “${example}”` : ""}</p>
       <input type="hidden" name="field_${i}" value="${key}" />
       <select id="field-${i}" name="to_${i}" aria-describedby="field-about-${i}">
         <option value="">Leave it behind</option>
-        <optgroup label="A new field on ${types.map((type) => plural(type).toLowerCase()).join(" and ")}">
-          ${kinds.map((k) => html`<option value="new:${k}" ${wanted && !suggested && k === kind ? "selected" : ""}>New: ${k === kind ? kindWords(field) : fieldKinds[k][0]}</option>`)}
-        </optgroup>
+        ${
+          to.every(({ takes }) => takes)
+            ? html`<optgroup label="A new field on ${to.map(({ name }) => name).join(" and ")}">
+          ${kinds.map((k) => html`<option value="new:${k}" ${wanted && !suggested && k === kind ? "selected" : ""}>New: ${k === kind ? words(field) : fieldKinds[k][0]}</option>`)}
+        </optgroup>`
+            : ""
+        }
         ${
           there.length
             ? html`<optgroup label="A field you have, where it's empty">${there.map(([name, f]) => html`<option value="into:${name}" ${name === suggested ? "selected" : ""}>${called(name, f)}</option>`)}</optgroup>`
@@ -66,9 +115,9 @@ export function fieldQuestions(broker: Broker, site: WordPressSite): Html | null
         }
       </select></div>`;
   };
-  const all = fields.map((found, i) => [found, question(found, i)] as const);
+  const asked = fields.map((found, i) => [found, question(found, i)] as const);
   const [likely, others] = [true, false].map((wanted) =>
-    all.filter(([found]) => found.wanted === wanted).map(([, asked]) => asked),
+    asked.filter(([found]) => found.wanted === wanted).map(([, question]) => question),
   );
   return html`${likely}
     ${others?.length ? html`<details ${likely?.length ? "" : "open"}><summary>${countOf(others.length, "more that looks", "more that look")} like a plugin's own notes</summary>${others}</details>` : ""}`;

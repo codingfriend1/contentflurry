@@ -1,6 +1,15 @@
 import { ContentFlurryError, htmlToText, isContentFlurryError } from "@contentflurry/core";
 import type { Fetcher } from "./fetch.ts";
-import type { WordPressSite, WpComment, WpItem, WpMedia, WpUser } from "./wordpress.ts";
+import {
+  hasPage,
+  type WordPressSite,
+  type WpComment,
+  type WpItem,
+  type WpKind,
+  type WpMedia,
+  type WpUser,
+  workings,
+} from "./wordpress.ts";
 
 const jsonMax = 50 * 1024 * 1024;
 const maxPages = 100;
@@ -69,6 +78,28 @@ export async function readOnline(siteUrl: string, get: Fetcher): Promise<WordPre
       reason: "its REST API has no wp/v2 routes",
     });
   }
+  /** Content types a plugin or theme added, as far as the site shows them. */
+  const kinds = async (): Promise<WpKind[]> => {
+    let types: Record<string, { name?: string; rest_base?: string; rest_namespace?: string }>;
+    try {
+      types = (await json<typeof types>(`${root}/wp-json/wp/v2/types`)).data;
+    } catch (err) {
+      if (isContentFlurryError(err, "CF-IMP002")) return [];
+      throw err;
+    }
+    const found: WpKind[] = [];
+    for (const [type, { name, rest_base: base, rest_namespace: space = "wp/v2" }] of Object.entries(
+      types,
+    )) {
+      if (type === "post" || type === "page" || workings.test(type)) continue;
+      if (!base || !/^[\w-]+$/.test(base) || space !== "wp/v2") continue;
+      const items = (await listIfOpen<WpItem>(base)) ?? [];
+      // One without pages is something a plugin keeps for itself.
+      if (items.some(hasPage))
+        found.push({ type, label: htmlToText(name ?? type), items, wanted: true, notes: [] });
+    }
+    return found;
+  };
   return {
     root,
     title: htmlToText(info.name ?? ""),
@@ -81,6 +112,7 @@ export async function readOnline(siteUrl: string, get: Fetcher): Promise<WordPre
     tags: await list<WpItem>("tags"),
     pages: await list<WpItem>("pages"),
     posts: await list<WpItem>("posts"),
+    kinds: await kinds(),
     media: await list<WpMedia>("media"),
     users: await listIfOpen<WpUser>("users"),
     async comments() {

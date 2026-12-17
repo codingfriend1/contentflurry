@@ -19,6 +19,8 @@ export interface WordPressSite {
   tags: WpItem[];
   pages: WpItem[];
   posts: WpItem[];
+  /** What else was written there, such as books: each content type a plugin or theme added. */
+  kinds: WpKind[];
   media: WpMedia[];
   /** Null when the site keeps them to itself. */
   users: WpUser[] | null;
@@ -32,6 +34,26 @@ export interface WordPressSite {
   /** What the owner should know about what was read. */
   notes: string[];
 }
+
+export interface WpKind {
+  /** What the old site calls it inside, such as `books`. */
+  type: string;
+  /** What people call them there, such as “Books”. */
+  label: string;
+  items: WpItem[];
+  /** Visitors could open some of them. Otherwise it looks like something a plugin kept for itself. */
+  wanted: boolean;
+  /** What to tell the owner if they bring these. */
+  notes: string[];
+}
+
+/** Types WordPress keeps its own workings in. */
+export const workings =
+  /^(attachment|revision|acf-.*|nav_menu_item|custom_css|customize_changeset|oembed_cache|user_request|wp_.*)$/;
+
+/** Whether an item has a page of its own there, at an address like `/books/emma/`. */
+export const hasPage = (item: WpItem): boolean =>
+  URL.canParse(item.link) && new URL(item.link).pathname.length > 1;
 
 export interface WpItem {
   /** A category or tag a file only mentions has no number, so it goes by its slug. */
