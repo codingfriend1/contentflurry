@@ -819,13 +819,14 @@ export async function createSite(
     if (wpSearch !== null) return c.redirect(`/search?q=${encodeURIComponent(wpSearch)}`, 301);
     let forMember = isMember(c);
     const changes = renderer.changes;
-    let result = await renderer.render(url.pathname, undefined, forMember);
+    const address = url.pathname + url.search;
+    let result = await renderer.render(address, undefined, forMember);
     if (result.status === 404) {
       // People who work on the site can open what visitors can't.
       const person = broker.sessionPrincipal(getCookie(c, sessionCookie) ?? "");
       const doc = person && lookAt(person, url.pathname);
       if (doc?.audience === "team") {
-        const shown = await renderer.renderForTeam(doc);
+        const shown = await renderer.renderForTeam(doc, url.search);
         return (
           failure(c, shown) ??
           c.body(withMediaPasses(withOrigin(shown.html ?? "", c)), shown.status as 200, {
@@ -836,7 +837,7 @@ export async function createSite(
       }
       if (doc?.audience === "members") {
         forMember = true;
-        result = await renderer.render(url.pathname, undefined, true);
+        result = await renderer.render(address, undefined, true);
       } else if (result.private && hasMembers()) {
         c.header("Cache-Control", "private, no-store");
         c.header("X-Robots-Tag", "noindex");

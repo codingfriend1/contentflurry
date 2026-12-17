@@ -55,6 +55,8 @@ Pages that are kept and pages drawn fresh have to be identical, and a test makes
 - A page that was being drawn during a change is shown but not kept.
 - When another process changed the database, such as an import in a terminal, everything is dropped.
 
+An address can also say which view of a page to show and how long its lists are, as in `/?view=oldest&more=latest-2`. [`pageAddress`](src/address.ts) reads that and drops the rest. Those pages and missing ones can be made up without end, so only the last 200 are kept.
+
 Members share a second copy of each page. Search, previews and team-only pages are never kept.
 
 ## Parts of a page

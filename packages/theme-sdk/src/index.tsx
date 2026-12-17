@@ -99,6 +99,14 @@ export interface RenderContext {
    * members, so there's nothing to sign in to. `/account` is the place to link to either way.
    */
   member: "member" | "guest" | null;
+  /**
+   * Which of the page's own views was asked for, such as "oldest" at `?view=oldest`, or "". Link to
+   * one with `<a href={`${ctx.path}?view=oldest`}>`. It's whatever someone typed, so treat one you
+   * don't know like "". There's only "" when `static`.
+   */
+  view: string;
+  /** How many steps of each list to show, by its name, once someone asked for more. For `<ShowMore>`. */
+  more: Record<string, number>;
 }
 
 export interface SearchResult extends DocData {
@@ -648,6 +656,87 @@ export function Comments({
         <p class="comments-closed">Comments are closed.</p>
       )}
     </section>
+  );
+}
+
+/** The most items a query gives, and so the most in one list. */
+const longest = 500;
+
+/**
+ * A list that starts with `step` items, and a "Show more" button that adds as many each time. The
+ * button is a link to the same page with a longer list, so it works without scripts and in any
+ * `ctx.view`. With them, the new items are put under the others. Give `items` as a function when you
+ * can, so no more are read than are shown:
+ *
+ *     <ShowMore ctx={ctx} name="latest" step={9} class="cards" items={(limit) =>
+ *       ctx.query("post", { orderBy: ["publishedAt", "desc"], limit })}>
+ *       {(post, id) => <Card post={post} id={id} />}
+ *     </ShowMore>
+ *
+ * Draw one element for each item, with `id` on it: a visitor without scripts lands on the first new one.
+ */
+export function ShowMore<T>({
+  ctx,
+  name,
+  step = 10,
+  items,
+  children,
+  as: List = "div",
+  class: className,
+  label = "Show more",
+}: {
+  ctx: RenderContext;
+  /** Lowercase letters, digits and dashes, different for each list on a page. It's the list's id too. */
+  name: string;
+  step?: number;
+  items: T[] | ((limit: number) => T[]);
+  children: (item: T, id: string) => ComponentChildren;
+  /** What the list is. Default `div`. */
+  as?: "div" | "ul" | "ol";
+  class?: string;
+  label?: string;
+}): VNode {
+  if (!/^[a-z](?:[a-z0-9-]{0,38}[a-z0-9])?$/.test(name))
+    throw new Error(
+      `<ShowMore name="${name}">: use lowercase letters, digits and dashes, such as "latest"`,
+    );
+  const steps = ctx.more[name] ?? 1;
+  const shown = step * steps;
+  const all =
+    typeof items === "function"
+      ? items(ctx.static ? longest : Math.min(shown + 1, longest))
+      : items;
+  const draw = (from: number, to: number) =>
+    all.slice(from, to).map((item, i) => children(item, `${name}-${from + i + 1}`));
+  // Plain files can't answer a longer address, so everything is in the page, one step inside the other.
+  const rest = (from: number): ComponentChildren =>
+    from < all.length ? (
+      <details class="more">
+        <summary class="button">{label}</summary>
+        <List class={className}>{draw(from, from + step)}</List>
+        {rest(from + step)}
+      </details>
+    ) : null;
+  const asked = Object.entries({ ...ctx.more, [name]: steps + 1 }).map((list) => list.join("-"));
+  const view = ctx.view ? `view=${ctx.view}&` : "";
+  return (
+    <>
+      <List id={name} class={className}>
+        {draw(0, ctx.static ? step : shown)}
+      </List>
+      {ctx.static ? rest(step) : null}
+      {!ctx.static && all.length > shown ? (
+        <p class="more">
+          <a
+            class="button"
+            data-more={name}
+            href={`${ctx.path}?${view}more=${asked.join(".")}#${name}-${shown + 1}`}
+          >
+            {label}
+          </a>
+        </p>
+      ) : null}
+    </>
   );
 }
 

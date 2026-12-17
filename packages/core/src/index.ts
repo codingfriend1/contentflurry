@@ -293,7 +293,7 @@ export { createLogger, formatPretty, logFormatFor, redact, redactText } from "./
 export { fillMediaSizes, imageWorker, makeMediaSizes } from "./media/fill.ts";
 export { canResize, imageWidths, makeSizes, sizedName } from "./media/sizes.ts";
 export { Counter } from "./net/counter.ts";
-export { answerScript, pagePolicy, pageScript, scriptHash } from "./net/page-policy.ts";
+export { answerScript, moreScript, pagePolicy, pageScript, scriptHash } from "./net/page-policy.ts";
 export { isPublicAddress } from "./net/public-address.ts";
 export { visitorAddress } from "./net/visitor-address.ts";
 export { holdsTest, onlyValues } from "./query/compare.ts";

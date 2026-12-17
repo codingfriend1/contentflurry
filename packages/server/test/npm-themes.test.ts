@@ -269,11 +269,11 @@ describe("themes from npm", () => {
     s.publish("1.0.0");
     await s.add();
     const rules = (await s.app.request("http://localhost/")).headers.get("content-security-policy");
-    // One named script of ours, which only sizes frames. Nothing by address, so not the admin's.
-    expect(rules).toMatch(/script-src 'sha256-[\w+/=]+' 'sha256-[\w+/=]+';/);
+    // Only named scripts of ours. Nothing by address, so not the admin's.
+    expect(rules).toMatch(/script-src( 'sha256-[\w+/=]+'){3};/);
     const preview = await s.page("/admin/theme/gallery/harbor/preview");
     expect(preview.headers.get("content-security-policy")).toMatch(
-      /script-src 'sha256-[\w+/=]+' 'sha256-[\w+/=]+';/,
+      /script-src( 'sha256-[\w+/=]+'){3};/,
     );
   });
 

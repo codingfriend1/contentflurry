@@ -97,11 +97,13 @@ describe("editorial theme", () => {
         publishedAt: new Date(Date.UTC(2026, 0, n)).toISOString(),
       });
     const { html = "" } = await renderer.render("/");
-    const [first, more] = html.split("Show more");
-    expect(first).toContain('href="/blog/post-3"');
-    expect(first).not.toContain('href="/blog/post-2"');
-    expect(more).toContain('href="/blog/post-1"');
-    expect(html.match(/card-words/g)).toHaveLength(11);
+    expect(html).toContain('href="/blog/post-3"');
+    expect(html).not.toContain('href="/blog/post-2"');
+    const next = /href="([^"#]*)[^"]*">Show more</.exec(html)?.[1] ?? "";
+    const all = (await renderer.render(next)).html ?? "";
+    expect(all).toContain('href="/blog/post-1"');
+    expect(all).not.toContain("Show more");
+    expect(all.match(/card-words/g)).toHaveLength(11);
   });
 
   it("has readable colors in every set, light and dark", () => {

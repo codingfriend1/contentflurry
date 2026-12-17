@@ -505,6 +505,9 @@ main {
 .more {
   margin-top: clamp(2rem, 4vw, 3rem);
 }
+p.more {
+  text-align: center;
+}
 .more > summary {
   display: block;
   width: fit-content;

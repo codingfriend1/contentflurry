@@ -4,6 +4,7 @@ import {
   plainText,
   type RenderContext,
   readingTime,
+  ShowMore,
 } from "@contentflurry/theme-sdk";
 import { type Counts, mainCategory, pictureOf } from "./data.ts";
 
@@ -30,12 +31,14 @@ export function Card({
   ctx,
   post,
   counts,
+  id,
   title: Title = "h3",
 }: {
   ctx: RenderContext;
   post: DocData;
   counts: Counts;
-  title?: CardTitle;
+  id?: string;
+  title?: CardTitle | undefined;
 }) {
   const picture = pictureOf(ctx, post);
   const category = mainCategory(ctx, post, counts);
@@ -43,7 +46,7 @@ export function Card({
     ? String(post.data.excerpt)
     : plainText(post.data.body, picture ? 160 : 260);
   return (
-    <article class={picture ? "card" : "card card-words"}>
+    <article class={picture ? "card" : "card card-words"} id={id}>
       {picture ? (
         <div class="card-media">
           <img
@@ -65,38 +68,26 @@ export function Card({
   );
 }
 
-/**
- * Posts in rows of three. Those past `step` wait behind "Show more", which is a
- * <details>: it needs no script, works in an exported site, and its pictures load only once opened.
- */
+/** Posts in rows of three. Those past `step` wait behind "Show more". */
 export function CardGrid({
   ctx,
   posts,
   counts,
-  step = posts.length,
-  title = "h3",
+  step,
+  title,
 }: {
   ctx: RenderContext;
-  posts: DocData[];
+  posts: DocData[] | ((limit: number) => DocData[]);
   counts: Counts;
-  step?: number;
+  step: number;
   title?: CardTitle;
 }) {
-  const rest = posts.slice(step);
   return (
-    <>
-      <div class="card-grid">
-        {posts.slice(0, step).map((p) => (
-          <Card key={p.id} ctx={ctx} post={p} counts={counts} title={title} />
-        ))}
-      </div>
-      {rest.length ? (
-        <details class="more">
-          <summary class="button">Show more</summary>
-          <CardGrid ctx={ctx} posts={rest} counts={counts} step={step} title={title} />
-        </details>
-      ) : null}
-    </>
+    <ShowMore ctx={ctx} name="articles" step={step} class="card-grid" items={posts}>
+      {(post, id) => (
+        <Card key={post.id} id={id} ctx={ctx} post={post} counts={counts} title={title} />
+      )}
+    </ShowMore>
   );
 }
 

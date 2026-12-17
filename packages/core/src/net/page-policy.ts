@@ -2,14 +2,14 @@ import { createHash } from "node:crypto";
 import { videoPlayers } from "@contentflurry/schema/video";
 
 /**
- * One of two scripts a public page can run. It gives each interactive part the height it asks for. Parts
+ * One of three scripts a public page can run. It gives each interactive part the height it asks for. Parts
  * run in frames of their own, cut off from the site (D-127), so they can't do it themselves.
  */
 export const pageScript =
   'addEventListener("message",e=>{let h=e.data&&e.data.cfHeight;if(typeof h=="number"&&h>=0)for(let f of document.querySelectorAll("iframe.cf-interactive"))if(f.contentWindow==e.source)f.height=Math.min(Math.ceil(h),5000)})';
 
 /**
- * The other one: when a visitor presses something in a plugin's piece that answers, only that piece
+ * Another: when a visitor presses something in a plugin's piece that answers, only that piece
  * is drawn again, not the page (D-167). Without scripts the same form opens the answer as a page.
  *
  * The page is the same for everyone, so a browser remembers which pieces it answered and asks for its
@@ -54,6 +54,29 @@ addEventListener("DOMContentLoaded",()=>{
 });
 })()`;
 
+/**
+ * And the last: "Show more" under a list puts the next items in the page, not the visitor in another
+ * one (D-175). The link is the same page with a longer list, and what's new in it is taken over.
+ */
+export const moreScript = `addEventListener("click",async(e)=>{
+  const link=e.target.closest?.("a[data-more]"),name=link?.dataset.more,list=name&&document.getElementById(name);
+  if(!list||e.defaultPrevented||e.button||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;
+  e.preventDefault();
+  if(link.ariaBusy==="true")return;
+  link.ariaBusy="true";
+  try{
+    const r=await fetch(link.href);
+    const page=new DOMParser().parseFromString(await r.text(),"text/html");
+    const items=[...page.getElementById(name).children].slice(list.children.length);
+    if(!r.ok||!items.length)throw 0;
+    list.append(...items);
+    const next=page.querySelector('a[data-more="'+name+'"]');
+    if(next)link.replaceWith(next);else link.remove();
+    items[0].tabIndex=-1;
+    items[0].focus({preventScroll:true});
+  }catch{location.href=link.href}
+})`;
+
 /** How a page's policy names a script, so that one runs and no other. */
 export const scriptHash = (script: string): string =>
   `'sha256-${createHash("sha256").update(script).digest("base64")}'`;
@@ -65,4 +88,4 @@ export const scriptHash = (script: string): string =>
  * to another website, along with what the visitor typed.
  */
 export const pagePolicy = (forms: "'self'" | "'none'"): string =>
-  `default-src 'self'; script-src ${scriptHash(pageScript)} ${scriptHash(answerScript)}; img-src 'self' https: data:; media-src 'self' https:; frame-src 'self' ${videoPlayers}; object-src 'none'; base-uri 'self'; form-action ${forms}`;
+  `default-src 'self'; script-src ${scriptHash(pageScript)} ${scriptHash(answerScript)} ${scriptHash(moreScript)}; img-src 'self' https: data:; media-src 'self' https:; frame-src 'self' ${videoPlayers}; object-src 'none'; base-uri 'self'; form-action ${forms}`;

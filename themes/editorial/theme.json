@@ -1,7 +1,11 @@
 {
   "id": "editorial",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "releases": [
+    {
+      "version": "2.3.0",
+      "changes": ["Show more loads the next articles when it's pressed, so long lists open faster."]
+    },
     {
       "version": "2.2.0",
       "changes": [
