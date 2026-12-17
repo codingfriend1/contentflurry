@@ -613,6 +613,39 @@ describe("admin", () => {
     expect(full).toContain("Robin");
   });
 
+  it("changes who a post is by, one at a time or many", async () => {
+    const by = broker.addPerson(ownerPrincipal, { name: "Robin" });
+    const { id } = broker.createDraft(ownerPrincipal, "post", { title: "Figs", slug: "figs" });
+    const of = () => broker.get(ownerPrincipal, id, { draft: true });
+    const save = (path: string, to: string, was: string) =>
+      post(`/admin/${path}/post`, {
+        _id: id,
+        _version: of().versionId,
+        title: "Figs",
+        slug: "figs",
+        _author: to,
+        _author_was: was,
+      });
+    expect((await get(`/admin/edit/${id}`)).text).toMatch(/<option value="[^"]+" >Robin<\/option>/);
+    await save("autosave", by, ownerPrincipal.id);
+    expect(of().createdBy).toBe(ownerPrincipal.id);
+    await save("save", by, ownerPrincipal.id);
+    expect(of().createdBy).toBe(by);
+    // A page left open doesn't undo what someone changed since.
+    await save("save", ownerPrincipal.id, ownerPrincipal.id);
+    expect(of().createdBy).toBe(by);
+
+    const give = { action: "give:author", to_author: ownerPrincipal.id, ids: [id] };
+    const ask = await (await post("/admin/bulk/post", give)).text();
+    expect(ask).toContain("the author of 1 post?");
+    await post("/admin/bulk/post", { ...give, confirm: "yes" });
+    expect(of().createdBy).toBe(ownerPrincipal.id);
+
+    broker.setAuthor(ownerPrincipal, id, by);
+    broker.removePerson(ownerPrincipal, by);
+    expect((await get(`/admin/edit/${id}`)).text).toContain("Robin (left)");
+  });
+
   it("adds and removes a category on many posts, without publishing anything else", async () => {
     const cat = broker.createDraft(ownerPrincipal, "category", { name: "Rivers", slug: "rivers" });
     const other = broker.createDraft(ownerPrincipal, "category", { name: "Hills", slug: "hills" });

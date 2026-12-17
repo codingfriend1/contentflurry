@@ -243,6 +243,13 @@ export function editorRoutes(app: Hono, admin: Admin): void {
     broker.setAudience(me(), doc.id, audience);
   };
 
+  // Who it's by. An autosave leaves it alone, since a live page shows the new name at once.
+  const saveAuthor = (doc: Doc, body: Record<string, unknown>) => {
+    const author = body._author;
+    if (typeof author !== "string" || !author || author === body._author_was) return;
+    broker.setAuthor(me(), doc.id, author);
+  };
+
   // The form leaves out fields someone's role doesn't let them change, so a missing one isn't
   // read as emptied. The broker refuses any that are sent all the same.
   const editable = (type: string, id: string | undefined, data: Data): Data => {
@@ -273,6 +280,7 @@ export function editorRoutes(app: Hono, admin: Admin): void {
       : broker.createDraft(me(), type, data, { message: "Created in the admin" });
     saveSharing(doc.id, body);
     saveAudience(doc, body);
+    saveAuthor(doc, body);
     if (body._then === "publish") {
       try {
         broker.publish(me(), doc.id, { heed: true });
@@ -501,7 +509,7 @@ export function editorRoutes(app: Hono, admin: Admin): void {
     },
   ): Html {
     const { history, schedule, live, previewUrl, back, access } = ctx;
-    const sharing = shareField(type, doc);
+    const people = [authorField(doc), shareField(type, doc)].filter(Boolean);
     const mayPublish = broker.may(me(), "publish", doc ? { id: doc.id } : type);
     const fields = Object.entries(def.fields).filter(([n]) => covers(access.read, n));
     const value = (n: string) => (doc?.data ?? startingData(def))[n];
@@ -593,7 +601,7 @@ export function editorRoutes(app: Hono, admin: Admin): void {
         }
         ${otherFields.length ? section("Organize", otherFields.map(field)) : ""}
         ${own.map(([heading, mine]) => section(heading, mine.map(field)))}
-        ${sharing ? section("People", sharing) : ""}
+        ${people.length ? section("People", people) : ""}
       </div>
       <div class="pane pane-publish">
         ${/* Chosen before publishing, so it comes before the button that does. */ audience && !doc?.publishedVersionId ? section("Who can open it", audience) : ""}
@@ -800,6 +808,21 @@ export function editorRoutes(app: Hono, admin: Admin): void {
         ${offered.map((a) => html`<label class="check"><input type="radio" name="_audience" value="${a}" ${now === a ? "checked" : ""} /> <span><strong>${audienceWords[a].name}</strong> <span class="muted">${audienceWords[a].before}</span></span></label>`)}
       </div>
       <input type="hidden" name="_audience_was" value="${now}" />`;
+  }
+
+  // Who it's by, for who manages people. Someone who left is still named, until it's given to another.
+  function authorField(doc: Doc | null): Html | "" {
+    if (!broker.may(me(), "write", "people")) return "";
+    const now = doc?.createdBy ?? me().id;
+    const people = broker.people(me());
+    const here = people.some((p) => p.id === now);
+    return html`<div class="field"><label for="f-_author">Author</label>
+      <select id="f-_author" name="_author">
+        ${here ? "" : html`<option value="${now}" selected>${who(now)} (left)</option>`}
+        ${people.map((p) => html`<option value="${p.id}" ${p.id === now ? "selected" : ""}>${p.name}${p.id === me().id ? " (you)" : ""}</option>`)}
+      </select>
+      <input type="hidden" name="_author_was" value="${now}" />
+      <small class="muted">Visitors see their public name, or else their role. A role that only opens someone's own work follows the new author.</small></div>`;
   }
 
   // "Shared with": one or more people, on every content type. Left out for someone who can't share it.

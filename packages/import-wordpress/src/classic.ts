@@ -1,4 +1,4 @@
-import { videoEmbed } from "@contentflurry/core";
+import { videoEmbed } from "@contentflurry/schema/video";
 
 // An export file has posts as they were typed, not as WordPress shows them. This does what WordPress
 // would before showing one: paragraphs from empty lines, players from video addresses, and the
@@ -76,7 +76,7 @@ function shortcodes(source: string, ctx: RawContext): string {
         ctx.warn("A gallery here is missing pictures, because the file doesn't have them.");
       return `\n\n${pictures.map((p) => `<figure><img src="${quoted(p.url)}" alt="${quoted(p.alt)}"></figure>`).join("\n\n")}\n\n`;
     })
-    .replace(/\[embed\b[^\]]*\]\s*(\S+?)\s*\[\/embed\]/g, "\n\n$1\n\n")
+    .replace(/\[(embed|embedyt|youtube)\b[^\]]*\]\s*(\S+?)\s*\[\/\1\]/g, "\n\n$2\n\n")
     .replace(/\[(audio|video)\b([^\]]*)\](?:\s*\[\/\1\])?/g, (all, kind: string, attrs: string) => {
       const src = Object.values(attributes(attrs)).find((v) => /^https?:\/\//.test(v));
       return src ? `\n\n<${kind} controls src="${quoted(src)}"></${kind}>\n\n` : all;
@@ -95,7 +95,7 @@ function shortcodes(source: string, ctx: RawContext): string {
 /** The address of a video on a line of its own is a player. */
 const videos = (text: string) =>
   text.replace(
-    /^((?:\s*<(?:p|div)\b[^>]*>)?)[ \t]*(https:\/\/[^\s<>"]+)[ \t]*(?=$|<\/)/gm,
+    /^((?:\s*<(?:p|div|figure)\b[^>]*>)*)[ \t]*(https?:\/\/[^\s<>"]+)[ \t]*(?=$|<\/)/gm,
     (all, before: string, url: string) => {
       const address = url.replaceAll("&amp;", "&").replaceAll("&#038;", "&");
       return videoEmbed(address) ? `${before}<iframe src="${quoted(address)}"></iframe>` : all;

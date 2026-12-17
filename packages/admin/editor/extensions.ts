@@ -2,6 +2,7 @@ import { type AnyExtension, mergeAttributes, Node } from "@tiptap/core";
 import { Table, TableCell, TableHeader, TableRow } from "@tiptap/extension-table";
 import StarterKit from "@tiptap/starter-kit";
 import { sectionNodes } from "./sections.ts";
+import { Embed } from "./video.ts";
 
 // The editor's schema must match how rich text is stored (packages/core/src/content/markdown.ts):
 // same node names, same attributes. Anything it can't represent exactly falls back to Markdown
@@ -23,21 +24,6 @@ const Image = Node.create({
     { "data-cf-image": "", class: "cf-image" },
     ["img", { src: String(node.attrs.src ?? ""), alt: String(node.attrs.alt ?? "") }],
     ...(node.attrs.caption ? [["figcaption", {}, String(node.attrs.caption)]] : []),
-  ],
-});
-
-/** A video player, shown in the editor as its address. */
-const Embed = Node.create({
-  name: "embed",
-  group: "block",
-  atom: true,
-  draggable: true,
-  addAttributes: () => keep("url", "title"),
-  parseHTML: () => [{ tag: "div[data-cf-embed]" }],
-  renderHTML: ({ node }) => [
-    "div",
-    { "data-cf-embed": "", class: "cf-embed" },
-    `Video: ${String(node.attrs.url ?? "")}`,
   ],
 });
 

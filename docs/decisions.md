@@ -2,7 +2,7 @@
 
 The choices that shape ContentFlurry, and why. How the code works is in [the code docs](README.md).
 
-Add a decision to the subject it belongs to, with the next number: **D-162**. When one changes, rewrite it here under its number or remove it, so this page only says what's true today. The history is in git. Numbers aren't used twice, so some are missing.
+Add a decision to the subject it belongs to, with the next number: **D-163**. When one changes, rewrite it here under its number or remove it, so this page only says what's true today. The history is in git. Numbers aren't used twice, so some are missing.
 
 ## Foundations
 
@@ -25,6 +25,7 @@ Add a decision to the subject it belongs to, with the next number: **D-162**. Wh
 - **D-026. Footnotes, tables and videos are part of the format.** An imported post must come through editing unchanged. Videos use the players that track least.
 - **D-089. Old HTML is kept as a block, and cleaned each time it's drawn.** A short list of what's allowed is written out as new HTML, so a better list also covers pages already saved.
 - **D-123. Callouts, banners, buttons and features are core blocks.** Every theme draws them, so content doesn't break when the theme changes.
+- **D-162. The editor shows a video's own player.** It's what visitors get, from the only two companies the admin's pages may show: YouTube, at the address that sets no tracking cookies before playing, and Vimeo.
 - **D-136. A theme's own block is a name around ordinary blocks.** In another theme only the look goes, never the words.
 - **D-148. One set of fields, `f`.** It describes content, and the settings of plugins and themes. Someone who can describe one can describe the others.
 - **D-147. Links are followed by the name of the field.** `where: { categories: { slug: "dinner" } }` and `ctx.linked(post, "categories")` work the same in themes, plugins and the web API.
@@ -87,7 +88,7 @@ Add a decision to the subject it belongs to, with the next number: **D-162**. Wh
 - **D-058. The activity log has sign-ins and refusals too.** Addresses are shortened, what was sent isn't kept, and lines go after 90 days.
 - **D-066. Server logs have ids, not names.** Logs leave the site, so an erasure can't reach them.
 - **D-138. A public name is the person's own choice.** The name on their account was given for the admin, so it isn't shown without asking. Someone made from an old WordPress author starts with the name visitors already saw there.
-- **D-161. Whoever makes a post is its author.** There's no separate list of authors to keep in step with the team. A post shows its maker's public name, or else their role. An import asks who each old author is: you, someone here or a new account.
+- **D-161. Whoever makes a post is its author.** There's no separate list of authors to keep in step with the team. A post shows its maker's public name, or else their role. An import asks who each old author is: you, someone here or a new account. Who manages people can give a post to someone else, and what a role opens as “own” goes with it.
 
 ## Errors and logs
 

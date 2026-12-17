@@ -38,6 +38,8 @@ export function normalizeDoc<T>(node: T): T {
     const merged: Json[] = [];
     for (const child of n.content.map((c) => normalizeDoc(c))) {
       if (child.type === "text" && !child.text) continue;
+      // A video block still waiting for its address.
+      if (child.type === "embed" && !child.attrs?.url) continue;
       const prev = merged.at(-1);
       if (
         prev?.type === "text" &&

@@ -484,6 +484,27 @@ export abstract class Documents extends Rules {
     return this.view(p, this.load(id, "head"));
   }
 
+  /**
+   * Make an item someone else's, such as after they leave. Visitors see the new name at once, and
+   * what a role opens as “own” follows. Only for who manages people, since it gives and takes access.
+   */
+  setAuthor(p: Principal, id: string, personId: string): Doc {
+    const row = this.row(id);
+    this.allow(p, { can: "write", table: row.type, to: `change this ${row.type}`, record: row });
+    this.allow(p, { can: "write", table: "people", to: "change who made something" });
+    const person = this.userRow(personId);
+    if (row.createdBy !== person.id) {
+      this.change(() => {
+        this.db.documents.find({ id }).set({ createdBy: person.id, updatedAt: this.now() });
+        // It's theirs now, so it isn't also shared with them.
+        this.db.shares.find({ documentId: id, principalId: person.id }).remove();
+        this.audit(p, "content.author", id, `Changed who a ${row.type} is by`);
+      });
+      if (row.publishedVersionId) this.emit(row.type, id);
+    }
+    return this.view(p, this.load(id, "head"));
+  }
+
   unpublish(p: Principal, id: string): Doc {
     const row = this.row(id);
     this.allow(p, {

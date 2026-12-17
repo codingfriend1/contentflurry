@@ -1,3 +1,4 @@
+import { videoEmbed } from "@contentflurry/schema/video";
 import MarkdownIt from "markdown-it";
 import footnotePlugin from "markdown-it-footnote";
 import { blockHtml } from "./html-blocks.ts";
@@ -110,19 +111,6 @@ const buttonMark = "{.button}";
 
 /** Outermost first. Keeping one order makes equal content compare equal, whatever its source. */
 const markOrder = ["link", "bold", "italic", "strike", "underline", "code"];
-
-/** A video page or player URL we can show as an embedded player, or null. */
-export function videoEmbed(url: string): { provider: "youtube" | "vimeo"; id: string } | null {
-  const yt =
-    /^https:\/\/(?:www\.)?(?:youtube(?:-nocookie)?\.com\/(?:embed\/|watch\?v=)|youtu\.be\/)([\w-]{6,20})(?:[?&#][^\s]*)?$/.exec(
-      url,
-    );
-  if (yt) return { provider: "youtube", id: yt[1] as string };
-  const vimeo = /^https:\/\/(?:player\.)?vimeo\.com\/(?:video\/)?(\d{4,12})(?:[?#][^\s]*)?$/.exec(
-    url,
-  );
-  return vimeo ? { provider: "vimeo", id: vimeo[1] as string } : null;
-}
 
 const mediaSrc = /^\/media\/([0-9a-f-]{36})\//;
 

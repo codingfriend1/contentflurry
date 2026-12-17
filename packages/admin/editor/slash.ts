@@ -1,5 +1,6 @@
 import type { Editor } from "@tiptap/core";
 import { pluginItems, sectionItems, themeItems } from "./sections.ts";
+import { videoItem } from "./video.ts";
 
 // Typing "/" at the start of an empty line opens a list of blocks to add. Keep typing to filter,
 // use the arrow keys and Enter to choose, or Escape to close. Every block can be added without
@@ -71,27 +72,7 @@ export function slashItems(pickImage: (e: Editor) => void): SlashItem[] {
       keywords: "image picture photo media",
       run: (e) => pickImage(e),
     },
-    {
-      label: "Video",
-      hint: "YouTube or Vimeo address",
-      keywords: "video youtube vimeo embed",
-      run: (e) => {
-        const url = window.prompt("Video address (YouTube or Vimeo)");
-        if (!url) return;
-        if (
-          !/^https:\/\/(www\.)?(youtube\.com|youtu\.be|vimeo\.com|player\.vimeo\.com)\//i.test(
-            url.trim(),
-          )
-        ) {
-          window.alert("Use a YouTube or Vimeo address that starts with https://.");
-          return;
-        }
-        e.chain()
-          .focus()
-          .insertContent({ type: "embed", attrs: { url: url.trim() } })
-          .run();
-      },
-    },
+    videoItem,
     ...themeItems(),
     ...pluginItems(),
   ];

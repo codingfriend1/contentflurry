@@ -4,8 +4,8 @@ import {
   normalizeInline,
   type PMMark,
   type PMNode,
-  videoEmbed,
 } from "@contentflurry/core";
+import { videoEmbed } from "@contentflurry/schema/video";
 import { type ChildNode, type Element, isTag, isText } from "domhandler";
 import { parseDocument } from "htmlparser2";
 
@@ -338,11 +338,13 @@ class Converter {
       }
       if (tag === "iframe") {
         const src = n.attribs.src ?? "";
-        if (/^https:\/\//.test(src)) {
-          const video = videoEmbed(src);
+        const video = videoEmbed(src);
+        if (video || /^https:\/\//.test(src)) {
           // Store the plain watch address; the theme picks the privacy-friendly player.
           const url =
-            video?.provider === "youtube" ? `https://www.youtube.com/watch?v=${video.id}` : src;
+            video?.provider === "youtube"
+              ? `https://www.youtube.com/watch?v=${video.id}${video.start ? `&t=${video.start}s` : ""}`
+              : src;
           if (this.inNote) {
             const text = n.attribs.title?.trim() || url;
             out.push({
