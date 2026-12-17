@@ -110,6 +110,9 @@ function addSamples(broker: Broker, owner: Principal, blocks: readonly ThemeBloc
         const id = add(field.to)?.full;
         return id && (field.many ? [id] : id);
       }
+      // Only the plugin that has one knows what's in it, so it's as empty as it can be.
+      case "json":
+        return field.required ? {} : undefined;
       default:
         return undefined;
     }
