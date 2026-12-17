@@ -68,7 +68,7 @@ A plugin's `admin` pages are drawn like its pieces: it returns `el(…)` nodes, 
 
 ## Contacting a service
 
-A plugin names a service and a path. [`services.ts`](src/services.ts) adds the address the owner approved and the owner's key, so the plugin never has either in its hands. Other hosts, redirects and private addresses are refused. Pages and checks before publishing can't wait for one.
+A plugin names a service and a path. [`services.ts`](src/services.ts) adds the address the owner approved and the owner's key, so the plugin never has either in its hands. A Google service account is a kind of key: the site signs in with it at the fixed `oauth2.googleapis.com`, and sends only the token, which stays in memory. Other hosts, redirects and private addresses are refused. Pages and checks before publishing can't wait for one.
 
 ## Where things are
 

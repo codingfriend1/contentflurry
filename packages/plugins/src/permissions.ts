@@ -34,9 +34,20 @@ export interface SentEvent {
 const sendAsk = (name: string, { when, data }: SentEvent) =>
   `send:${name}:${JSON.stringify([when, ...Object.values(data)])}`;
 
+/** What Google calls some kinds of access, in plain words. Any other is shown as Google writes it. */
+const googleAccess: Record<string, string> = {
+  "webmasters.readonly": "see your Search Console data",
+  "analytics.readonly": "see your Google Analytics data",
+};
+
 // What a plugin can read is part of what's approved, so one that could start to send more asks again.
-const serviceAsk = (name: string, host = "", why: string, reads: readonly string[]) =>
-  `service:${name}:${JSON.stringify([host, why, ...reads])}`;
+const serviceAsk = (
+  name: string,
+  host = "",
+  why: string,
+  reads: readonly string[],
+  scopes: readonly string[] = [],
+) => `service:${name}:${JSON.stringify([host, why, ...reads, ...scopes.map((s) => `scope:${s}`)])}`;
 
 /** Everything a plugin can get hold of, and so could send to a service. */
 function canSend(info: {
@@ -80,7 +91,14 @@ export function asksOf(info: {
   on: Record<string, string>;
   sends: Record<string, SentEvent>;
   schedules: Record<string, PluginSchedule>;
-  services: Record<string, { host?: string | undefined; why: string }>;
+  services: Record<
+    string,
+    {
+      host?: string | undefined;
+      why: string;
+      key?: { account?: { scopes: string[] } | undefined } | undefined;
+    }
+  >;
   permissions: readonly string[];
   types: Record<string, { route?: string | undefined }>;
   routes: Record<string, unknown>;
@@ -96,8 +114,8 @@ export function asksOf(info: {
     ...Object.entries(info.sends).map(([name, sent]) => sendAsk(name, sent)),
     ...Object.entries(info.votes).map(([name, { what }]) => `votes:${name}:${what}`),
     ...new Set(Object.values(info.schedules).map(scheduleAsk)),
-    ...Object.entries(info.services).map(([name, { host, why }]) =>
-      serviceAsk(name, host, why, canSend(info)),
+    ...Object.entries(info.services).map(([name, { host, why, key }]) =>
+      serviceAsk(name, host, why, canSend(info), key?.account?.scopes),
     ),
   ];
 }
@@ -142,8 +160,19 @@ export function describePermission(
     return `Tell your other plugins when ${when}${including(data)}`;
   }
   if (p.startsWith("service:")) {
-    const [host, why, ...reads] = JSON.parse(p.slice(p.indexOf(":", 8) + 1)) as string[];
-    return `Contact ${host || "an address you fill in"}. The plugin says this is to: “${why}”. ${
+    const [host, why, ...all] = JSON.parse(p.slice(p.indexOf(":", 8) + 1)) as string[];
+    const reads = all.filter((r) => !r.startsWith("scope:"));
+    const scopes = all
+      .filter((r) => r.startsWith("scope:"))
+      .map((r) => {
+        const name = r.split("/").at(-1) ?? r;
+        return googleAccess[name] ?? `“${name}”`;
+      });
+    return `Contact ${host || "an address you fill in"}. The plugin says this is to: “${why}”.${
+      scopes.length
+        ? ` It signs in to Google with a service account you add, and asks Google for this access: ${list.format(scopes)}.`
+        : ""
+    } ${
       reads.length
         ? `It could send there ${list.format(reads.map(sentWords))}`
         : "It can't read anything on your site to send there"

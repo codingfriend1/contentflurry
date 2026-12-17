@@ -595,13 +595,43 @@ handlers: {
 ```
 
 - **The address is exact.** There are no wildcards. Leave `host` out when it's different for each owner, and use `help` to say where they find it. They fill it in under the plugin's **Settings**.
-- **You never see the key.** The owner types it in, and the site adds it to each request. It goes in `Authorization` after `Bearer `, unless you set `header` and `prefix`. A service that needs you to sign requests with the key won't work yet.
+- **You never see the key.** The owner types it in, and the site adds it to each request. It goes in `Authorization` after `Bearer `, unless you set `header` and `prefix`. For Google, see below.
 - **The owner approves where it goes and what could go there.** "It could send there" lists everything your plugin can read, so ask for as little as you can. If that list or an address changes, it has to be approved again.
 - **`body`** is sent as JSON, or as it is when it's text. Use `form` for services that want form fields.
 - **The answer** has `status`, `ok`, `headers`, `text()` and `json()`. Redirects aren't followed. `ctx.fetch` throws when there's no answer, so store what matters before you call it.
 - **It works in routes, events and schedules.** Pages and checks before publishing never wait for another service. Fetch on a schedule, store the result, and show that.
 
 A request can take 10 seconds, and a handler can make 10 of them and wait 30 seconds in all. An answer can be 1 MB. A plugin can make 500 requests an hour.
+
+### Sign in to Google
+
+Google's APIs want a token that you get by signing in, not a key. Set `account` with the scopes you need, and the owner pastes a service account's key file instead of a key:
+
+```ts
+services: {
+  google: {
+    host: "searchconsole.googleapis.com",
+    why: "show how people find the site in Google",
+    key: {
+      label: "Service account key (JSON)",
+      url: "https://console.cloud.google.com/iam-admin/serviceaccounts",
+      account: { scopes: ["https://www.googleapis.com/auth/webmasters.readonly"] },
+    },
+  },
+},
+```
+
+The site keeps only the account's email and private key, locked like any other key. Before a request, it signs in at `oauth2.googleapis.com` and adds the token it gets, which it keeps in memory until a minute before it runs out. That sign-in counts as a request. Your plugin never sees the file, the private key or the token. `host` has to end in `.googleapis.com`, so a token never goes to anyone else. The owner approves the scopes along with the address, and changing them asks again.
+
+For the owner, it takes five steps:
+
+1. [Make a project](https://console.cloud.google.com/projectcreate) in Google Cloud, or pick one you have.
+2. Turn on the API for it, such as [the Search Console API](https://console.cloud.google.com/apis/library/searchconsole.googleapis.com).
+3. [Make a service account](https://console.cloud.google.com/iam-admin/serviceaccounts/create). It needs no roles.
+4. Open it in [Service accounts](https://console.cloud.google.com/iam-admin/serviceaccounts), choose **Keys**, then **Add key**, **Create new key** and **JSON**. Paste the whole file into the plugin's **Settings**.
+5. Let the account in where the data is. For Search Console, open [Users and permissions](https://search.google.com/search-console/users), choose **Add user**, and give the account's email **Restricted** access.
+
+If Google says that creating keys isn't allowed, your project is in an organization that blocks it, which is how new organizations start. Someone who manages the organization can turn off the `iam.disableServiceAccountKeyCreation` and `iam.managed.disableServiceAccountKeyCreation` rules for this one project in [Organization policies](https://console.cloud.google.com/iam-admin/orgpolicies); [Google explains it here](https://docs.cloud.google.com/organization-policy/manage-baseline-constraints). Or make the project with a personal Google account that isn't in an organization.
 
 ## When one of these fails
 

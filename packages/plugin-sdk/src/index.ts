@@ -206,6 +206,12 @@ export interface Service {
     header?: string;
     /** What goes before the key. Default `Bearer ` in `Authorization`, and nothing in others. */
     prefix?: string;
+    /**
+     * For Google's APIs, whose `host` ends in `.googleapis.com`: the owner pastes a service account's
+     * JSON key, and the site signs in with it for you, for the access in `scopes`, such as
+     * `https://www.googleapis.com/auth/webmasters.readonly`.
+     */
+    account?: { scopes: string[] };
   };
 }
 
