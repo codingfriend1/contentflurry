@@ -1,4 +1,4 @@
-import { keepErrorDays } from "@contentflurry/core";
+import { isOwner, keepErrorDays } from "@contentflurry/core";
 import type { Context, Hono } from "hono";
 import { html } from "hono/html";
 import { when } from "../dates.ts";
@@ -113,11 +113,19 @@ export function activityRoutes(app: Hono, admin: Admin): void {
       .entries.filter(
         (e) => e.action === "signin.failed" || e.action.startsWith("request."),
       ).length;
+    const { broken } = broker.checkActivity(me());
+    const seal = broken
+      ? html`<section class="card notice" role="alert" id="changed"><h2>Something changed this log</h2>
+          <p>${broken.at ? html`An entry from <strong>${when(broken.at)}</strong>, or one just before it, isn't as your site wrote it.` : "Entries are missing at the end."} Only your site should ever change this log, so someone may have opened its database another way.</p>
+          <p>It can also happen after you change the secret of your site (<code>CONTENTFLURRY_SECRET</code>), or restore a backup from before that. If that's it, nothing is wrong.</p>
+          <p>If it isn't: change the passwords of your server and your host, <a href="/admin/people">check who has access</a>, and compare this list with your server's log, which has a copy of each entry.</p>
+          ${isOwner(me()) ? button(c, "/admin/activity/accept", "I've looked into it", "", "Take the log as it is now? This warning goes away, and the log keeps a line that says you saw it.") : html`<p>Tell the owner of this site.</p>`}</section>`
+      : "";
     return page(c, {
       title: "Activity",
-      lede: html`Every change, sign-in and refused request, kept for ${broker.keepActivityDays} days. Addresses are shortened. <a href="/admin/privacy">What this site keeps about people</a>`,
+      lede: html`Every change, sign-in and refused request, kept for ${broker.keepActivityDays} days. Addresses are shortened. ${broken ? "" : "Nothing but your site has changed this list. "}<a href="/admin/privacy">What this site keeps about people</a>`,
       actions: html`<a class="button" href="/admin/activity.csv?${params({})}" download>Download CSV</a>`,
-      body: html`${failed ? html`<p class="notice">${failed} failed sign-in${failed === 1 ? "" : "s"} or refused request${failed === 1 ? "" : "s"} in the last 24 hours. <a href="/admin/activity?kind=security">Show them</a></p>` : ""}
+      body: html`${seal}${failed ? html`<p class="notice">${failed} failed sign-in${failed === 1 ? "" : "s"} or refused request${failed === 1 ? "" : "s"} in the last 24 hours. <a href="/admin/activity?kind=security">Show them</a></p>` : ""}
         <form method="get" class="toolbar filters" aria-label="Filter activity">
           <label>Kind <select name="kind">
             <option value="">Everything</option>
@@ -160,12 +168,17 @@ export function activityRoutes(app: Hono, admin: Admin): void {
     });
   });
 
+  app.post("/admin/activity/accept", (c) => {
+    broker.acceptActivity(me());
+    return c.redirect("/admin/activity?done=activity-accepted", 303);
+  });
+
   app.get("/admin/activity.csv", (c) => {
     const { filter } = activityFilter(c);
     const { entries } = broker.activity(me(), { ...filter, limit: 10_000 });
     const people = broker.may(me(), "write", "settings") ? broker.people(me()) : [];
     const rows = [
-      ["time", "person", "for", "action", "summary", "target", "address"],
+      ["time", "person", "for", "action", "summary", "target", "address", "seal"],
       ...entries.map((e) => [
         e.at,
         nameOf(e.principalId, people),
@@ -174,6 +187,7 @@ export function activityRoutes(app: Hono, admin: Admin): void {
         e.summary,
         e.target,
         e.ip ?? "",
+        e.seal ?? "",
       ]),
     ];
     return csv(c, "activity", rows);

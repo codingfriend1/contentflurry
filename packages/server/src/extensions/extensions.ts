@@ -16,12 +16,15 @@ import {
 } from "@contentflurry/core";
 import { combine, type Files, sameFiles } from "./merge.ts";
 import { fetchPackage, packageFrom } from "./npm.ts";
+import type { NpmKeys } from "./npm-signature.ts";
 
 export interface ExtensionOptions {
   broker: Broker;
   log: Logger;
   /** How to reach npm. Without it, nothing from npm is offered. */
   npm?: typeof fetch;
+  /** The keys that npm signs with, for tests. */
+  npmKeys?: NpmKeys | undefined;
 }
 
 /** The newest version of something in use that this site knows, from npm or from ContentFlurry. */
@@ -60,12 +63,14 @@ export abstract class SiteExtensions {
   protected readonly log: Logger;
   private readonly kind: ExtensionKind;
   private readonly npm: typeof fetch | null;
+  private readonly npmKeys: NpmKeys | undefined;
 
-  constructor(kind: ExtensionKind, { broker, log, npm }: ExtensionOptions) {
+  constructor(kind: ExtensionKind, { broker, log, npm, npmKeys }: ExtensionOptions) {
     this.kind = kind;
     this.broker = broker;
     this.log = log;
     this.npm = npm ?? null;
+    this.npmKeys = npmKeys;
   }
 
   // ---------- what's different for each ----------
@@ -127,7 +132,7 @@ export abstract class SiteExtensions {
 
   private async fetch(name: string): Promise<PackageVersion> {
     if (!this.npm) throw this.none(name);
-    const found = await fetchPackage(this.kind, name, this.npm);
+    const found = await fetchPackage(this.kind, name, this.npm, this.npmKeys);
     if (this.size(found.files)) throw this.cant(name, `it's too large for a ${this.kind}`);
     await this.checkPackage(found);
     this.broker.keepPackage(this.kind, found);

@@ -47,6 +47,7 @@ const messages: Record<string, string> = {
   unpaused: "They can sign in again",
   signedout: "Signed out everywhere",
   backup: "Backup made",
+  "activity-accepted": "Checked from here on",
   "errors-cleared": "Errors cleared",
   theme: "Theme switched",
   "theme-updated": "Your theme is updated",

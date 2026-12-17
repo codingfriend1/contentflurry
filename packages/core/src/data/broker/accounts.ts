@@ -495,7 +495,7 @@ export abstract class Accounts extends Notices {
     const cutoff = new Date(
       Date.parse(this.now()) - this.keepActivityDays * 86_400_000,
     ).toISOString();
-    return this.db.auditLog.find({ at: { $lt: cutoff } }).remove();
+    return this.tx(() => this.activitySeal.prune(cutoff));
   }
 
   /** Sign out this one browser. */

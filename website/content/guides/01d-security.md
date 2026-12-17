@@ -2,7 +2,7 @@
 title: Security
 section: Why ContentFlurry
 order: 4
-summary: What protects your site today, and what's still being built.
+summary: What protects your site today, and how to report a problem.
 ---
 Most WordPress sites that get hacked are hacked through a plugin, because every plugin runs with full access to everything. ContentFlurry starts from the opposite end: nothing gets access it wasn't given.
 
@@ -10,7 +10,7 @@ Most WordPress sites that get hacked are hacked through a plugin, because every 
 
 | Threat | Main defenses |
 |---|---|
-| A buggy or malicious plugin | WebAssembly sandbox, permissions you approve, time and memory limits, auto-off after repeated failures |
+| A buggy or malicious plugin | WebAssembly sandbox in a thread the site can end, permissions you approve, time and memory limits, auto-off after repeated failures |
 | A malicious theme | The same sandbox: no files, network or secrets, and data only through the broker |
 | An AI agent misled by text on a page | Drafts by default, its own limited permissions, content marked untrusted, activity log, rollback |
 | A visitor attacking forms | Same-site checks, rate limits, validation, plugin forms only on the site's own address |
@@ -47,7 +47,7 @@ One set of rules covers people, Claude, plugins and the keys you give other tool
 
 Your site contacts other addresses only when you ask it to: the WordPress importer, any [webhooks](/guides/webhooks) you add, your mail server once you [set up email](/guides/email), and your own storage once you [send backups off the server](/guides/backups). All of them reach public addresses only. The importer checks every address, also after a redirect, and connects only to the one it checked. Webhooks, email and backup storage check it as the connection is made. Webhooks and backup storage don't follow redirects.
 
-Your site also asks npm for a [plugin](/guides/plugins) you look up there, and for new versions once you turn that on. It only ever asks registry.npmjs.org, doesn't follow redirects, and compares what arrives with npm's checksum. Nothing in a package runs while it's fetched.
+Your site also asks npm for a [plugin](/guides/plugins) you look up there, and for new versions once you turn that on. It only ever asks registry.npmjs.org, doesn't follow redirects, and uses only what npm signed: the signature covers the name, the version and a checksum of the file. The same goes for everything an update brings. Nothing in a package runs while it's fetched.
 
 A plugin can contact another service only at the exact address you approved. Requests use HTTPS, never reach your own network and don't follow redirects. The site adds your key itself, so the plugin never has it. What no sandbox can stop is a plugin sending something it may read to a service it may contact, so the approval page lists both.
 
@@ -67,6 +67,14 @@ The server writes one line for each request and one for each entry in the activi
 Every line has the time in UTC to the millisecond, a level and a message. A request line adds the method, the path (never the query, which can hold tokens), the status, how long it took, the shortened address, who was signed in and a request id. That id is also sent back in the `X-Request-Id` header and appears on every security or activity line the request caused, so a report can be traced from start to finish. Sign-ins, sign-outs, failed sign-ins, refused requests, role and permission changes, backups and restores are all there, alongside the Activity page in the admin.
 
 Secrets, sign-in tokens, cookies and email addresses are hidden before a line is written.
+
+### When something changes the activity log
+
+Only your site should ever write in its activity log. Someone who got into the database another way could change it to hide what they did, so each entry has a seal that depends on the entry before it and on your site's secret. When an entry is changed, added or taken out, the seals don't fit any more. **Home** and **Site health → Activity** then say so, until you've looked into it and said that you have.
+
+It can also happen after you change the secret. Entries that got too old, and the names of people you erase, are taken out by the site itself, so those don't count.
+
+Someone who has both the database and the secret can make seals that fit. Against that, have your server's log collected somewhere else: it has a copy of each entry, with its seal.
 
 ### Who sees an error's details
 
@@ -92,12 +100,10 @@ No telemetry, no third-party requests unless you set up a webhook, email or a pl
 
 **Site health → Privacy** in the admin lists everything the site keeps about people, why, and for how long. The list is checked against the database on every change to ContentFlurry, so nothing personal can be added without being listed. Ended sign-ins, used links and old activity are deleted automatically. The same page can start a privacy notice for your visitors: a draft that matches your site, with the parts only you know left in square brackets.
 
-## Still being built
+## If you find a problem
 
-We'd rather say what's missing than imply it's done:
+[Tell us privately on GitHub](https://github.com/codingfriend1/contentflurry/security/advisories/new), so it can be fixed before others know. The [security policy](https://github.com/codingfriend1/contentflurry/blob/main/SECURITY.md) says what to send and what happens then.
 
-- A published security policy and private reporting channel
-- A tamper-evident (hash-chained) activity log
-- A wider set of sandbox-escape tests. The ones we have run on every change
+## What to expect today
 
-Until those land, ContentFlurry is for trying out, not for sites where a breach would hurt.
+ContentFlurry is young. We test it ourselves, also by trying to break in, but nobody else has checked it yet. Until someone has, use it for trying things out, not for a site where a break-in would hurt.

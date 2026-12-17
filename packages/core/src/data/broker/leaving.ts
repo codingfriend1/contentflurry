@@ -253,7 +253,7 @@ export abstract class Leaving extends ImageChanges {
         purgeDocuments(this.db, ids);
         if (input.choice === "asked") images = this.unusedImagesOf(id);
         for (const m of images) this.db.media.find({ id: m }).remove();
-        scrubPerson(this.db, id, placeholder, at);
+        this.activitySeal.rewrite(() => scrubPerson(this.db, id, placeholder, at));
         this.db.erasures.add({ principalId: id, placeholder, at, documents: ids, media: images });
         const why = {
           asked: `their work was deleted at their request (${ids.length} items, ${images.length} images)`,
@@ -279,7 +279,9 @@ export abstract class Leaving extends ImageChanges {
       this.tx(() => {
         purgeDocuments(this.db, r.documents);
         for (const m of images) this.db.media.find({ id: m }).remove();
-        scrubPerson(this.db, r.principalId, r.placeholder, this.now());
+        this.activitySeal.rewrite(() =>
+          scrubPerson(this.db, r.principalId, r.placeholder, this.now()),
+        );
       });
       this.removeImageFiles(images);
     }

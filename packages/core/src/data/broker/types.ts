@@ -22,6 +22,8 @@ export interface ActivityEntry {
   summary: string;
   /** The shortened address a sign-in or refused request came from, when known. */
   ip: string | null;
+  /** Shows whether it was changed since (see `ActivitySeal`). */
+  seal?: string;
 }
 
 /** Why a person's work is deleted or kept when they're erased. Recorded in the activity log. */

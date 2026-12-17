@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { packageFrom } from "../src/extensions/npm.ts";
 import { readTar } from "../src/extensions/tar.ts";
 import type { SiteOptions } from "../src/index.ts";
-import { entry, openWithNpm } from "./npm-registry.ts";
+import { entry, openWithNpm, signed } from "./npm-registry.ts";
 
 const pkg = "contentflurry-plugin-waves";
 
@@ -115,6 +115,13 @@ describe("plugins from npm", () => {
       { integrity: `sha512-${"A".repeat(86)}==` },
       /isn't what npm says/,
     ],
+    ["npm hasn't signed", { signatures: [] }, /signature on it is missing or wrong/],
+    [
+      "npm signed for another package",
+      { signatures: signed("other", "1.0.0", "sha512-x") },
+      /wrong/,
+    ],
+    ["has an unknown key", { signatures: [{ keyid: "SHA256:x", sig: "AA==" }] }, /doesn't know/],
     ["has no plugin in it", { files: { "index.js": "" } }, /no plugin\.ts/],
     ["has another version inside", { version: "2.0.0" }, /the plugin says it's 1\.0\.0/],
     ["isn't finished", { version: "2.0.0-beta.1" }, /finished one/],

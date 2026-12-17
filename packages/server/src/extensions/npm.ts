@@ -9,6 +9,7 @@ import {
 import { isPluginSource } from "@contentflurry/plugins";
 import { isThemeSource, maxFontBytes } from "@contentflurry/render";
 import type { Files } from "./merge.ts";
+import { type NpmKeys, npmSigned } from "./npm-signature.ts";
 import { readTar } from "./tar.ts";
 
 /** The only place this ever asks. */
@@ -45,13 +46,14 @@ export function packageFrom(typed: string, kind: ExtensionKind): string {
 
 /**
  * Fetches the newest version of a theme or plugin from npm, into memory. Nothing in it runs here,
- * none of its dependencies is fetched, and what arrives has to match npm's checksum. Only its
- * source is kept, and a theme's fonts.
+ * none of its dependencies is fetched, and what arrives has to match the checksum that npm signed.
+ * Only its source is kept, and a theme's fonts.
  */
 export async function fetchPackage(
   kind: ExtensionKind,
   name: string,
   ask: typeof fetch,
+  keys?: NpmKeys,
 ): Promise<NpmPackage> {
   const cant = (reason: string) =>
     new ContentFlurryError("CF-EXT003", { name, reason, what: kind });
@@ -66,7 +68,7 @@ export async function fetchPackage(
   }
   const { version, dist } = manifest as {
     version?: unknown;
-    dist?: { integrity?: unknown };
+    dist?: { integrity?: unknown; signatures?: unknown };
   };
   if (manifest.name !== name)
     throw new ContentFlurryError("CF-EXT002", {
@@ -75,8 +77,16 @@ export async function fetchPackage(
     });
   if (typeof version !== "string" || !/^\d{1,5}\.\d{1,5}\.\d{1,5}$/.test(version))
     throw cant("its newest version isn't a finished one, like 1.2.0");
-  const sha512 = / *sha512-([A-Za-z0-9+/=]{88})/.exec(String(dist?.integrity))?.[1];
+  const integrity = String(dist?.integrity);
+  const sha512 = /^sha512-([A-Za-z0-9+/=]{88})$/.exec(integrity)?.[1];
   if (!sha512) throw cant("npm gives no checksum to compare it with");
+  const signed = npmSigned({ name, version, integrity, signatures: dist?.signatures }, keys);
+  if (signed === "no")
+    throw cant("npm's signature on it is missing or wrong, so someone may have changed it");
+  if (signed === "new key")
+    throw cant(
+      "it's signed with a key this version of ContentFlurry doesn't know. If npm has a new key, a newer ContentFlurry knows it",
+    );
 
   const file = `${name.split("/").at(-1)}-${version}.tgz`;
   const packed = await get(`${at}/-/${file}`, limits[kind].download);

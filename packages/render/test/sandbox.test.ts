@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compileModule, runInSandbox } from "../src/index.ts";
+import { compileModule, runInSandbox, runInSandboxNow } from "../src/index.ts";
 
 const run = (code: string, limits = {}) =>
   runInSandbox({
@@ -76,6 +76,103 @@ describe("theme sandbox escape suite", () => {
 
   it("stops an endless loop", async () => {
     await expect(run("for (;;) {}", { timeoutMs: 200 })).rejects.toMatchObject({ kind: "timeout" });
+  });
+
+  // The engine can't stop in the middle of these by itself, so the thread has to go.
+  it.each([
+    ["looking through a list with no end", "[].indexOf.call({ length: 2 ** 53 - 1 }, 1)"],
+    ["turning one around", "[].reverse.call({ length: 2 ** 53 - 1 })"],
+    ["joining one", "[].join.call({ length: 2 ** 32 - 2 }, '')"],
+    ["sorting again and again", "for (const a = Array(3e5).fill('x');;) a.sort()"],
+    ["a slow pattern", "/^(a+)+$/.test('a'.repeat(60) + 'b')"],
+    [
+      "promises that keep making more",
+      "const f = () => Promise.resolve().then(f); f(); await new Promise(() => {})",
+    ],
+    ["a trap in its answer", "Object.prototype.then = () => { for (;;); }; return {}"],
+    [
+      "a trap in its error",
+      "throw new Proxy({}, { get() { for (;;); }, ownKeys() { for (;;); } })",
+    ],
+  ])("stops %s, and goes on with the next", async (_what, code) => {
+    await expect(run(code, { timeoutMs: 100 })).rejects.toMatchObject({ kind: "timeout" });
+    expect(await run("return 1 + 1")).toBe("2");
+  });
+
+  it("stops them in what can't wait too", () => {
+    const entry = "[].indexOf.call({ length: 2 ** 53 - 1 }, 1);";
+    const job = { modules: {}, host: () => null, input: {}, limits: { timeoutMs: 100 } };
+    expect(() => runInSandboxNow({ ...job, entry })).toThrow("took too long");
+    expect(runInSandboxNow({ ...job, entry: "globalThis.__cf_result = 'fine'" })).toBe("fine");
+  });
+
+  it.each([
+    ["itself without end", "const f = () => f(); f()"],
+    ["into a very deep list", "JSON.parse('['.repeat(1e6))"],
+    ["a very deep list as text", "let a = []; for (let i = 0; i < 1e5; i++) a = [a]; String(a)"],
+  ])("survives code that calls %s", async (_what, code) => {
+    await expect(run(code)).rejects.toMatchObject({ name: "SandboxError", kind: "error" });
+    expect(await run("return 1 + 1")).toBe("2");
+  });
+
+  it.each(["not json", "", "undefined"])("refuses a call with %j for its JSON", async (args) => {
+    let called = false;
+    const out = await runInSandbox({
+      entry: `globalThis.__cf_result = __cf_call("get", ${JSON.stringify(args)});`,
+      modules: {},
+      host: () => {
+        called = true;
+      },
+      input: {},
+    });
+    expect(out).toContain("isn't written as the SDK does it");
+    expect(called).toBe(false);
+  });
+
+  it("runs one while another waits, and one inside another", async () => {
+    let answer = (_: unknown) => {};
+    const waiting = runInSandbox({
+      entry: `globalThis.__cf_result = await __cf_ask("slow", "{}");`,
+      modules: {},
+      host: () => null,
+      later: () => new Promise((resolve) => (answer = resolve)),
+      input: {},
+    });
+    const outer = runInSandbox({
+      entry: `globalThis.__cf_result = __cf_call("inner", "{}");`,
+      modules: {},
+      host: () =>
+        runInSandboxNow({
+          entry: "globalThis.__cf_result = 'inside'",
+          modules: {},
+          host: () => null,
+          input: {},
+        }),
+      input: {},
+    });
+    expect(JSON.parse(await outer)).toEqual({ value: "inside" });
+    answer("at last");
+    expect(JSON.parse(await waiting)).toEqual({ value: "at last" });
+  });
+
+  it("lets only so many wait for a service at once, and pages go on", async () => {
+    const asked: ((v: unknown) => void)[] = [];
+    const all = Array.from({ length: 20 }, () =>
+      runInSandbox({
+        entry: `globalThis.__cf_result = await __cf_ask("slow", "{}");`,
+        modules: {},
+        host: () => null,
+        later: () => new Promise((resolve) => asked.push(resolve)),
+        input: {},
+      }),
+    );
+    expect(await run("return 'a page'")).toBe("a page");
+    expect(asked).toHaveLength(16);
+    while (asked.length) {
+      for (const answer of asked.splice(0)) answer("done");
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    expect(await Promise.all(all)).toHaveLength(20);
   });
 
   it("stops runaway memory use", async () => {

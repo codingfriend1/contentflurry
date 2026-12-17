@@ -23,8 +23,9 @@ export {
   renderPrincipal,
   themeSourceLimits,
 } from "./renderer.ts";
-export type { HostCall, SandboxKind, SandboxLimits, SandboxRun } from "./sandbox.ts";
-export { resolveModule, runInSandbox, runInSandboxNow, SandboxError } from "./sandbox.ts";
+export { resolveModule, type SandboxKind } from "./resolve-module.ts";
+export type { HostCall, SandboxLimits, SandboxRun } from "./sandbox.ts";
+export { runInSandbox, runInSandboxNow, SandboxError } from "./sandbox.ts";
 export type { FeedItem, PageMeta } from "./seo.ts";
 export {
   escapeXml,

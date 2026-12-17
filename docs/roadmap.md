@@ -23,17 +23,17 @@ What ContentFlurry does, and what comes next. The next release is **0.6.0**.
 - Menus, and places for plugins you choose
 
 **Plugins**
-- A sandbox, and permissions you approve in plain words
+- A sandbox the site can always stop, and permissions you approve in plain words
 - Their own content, pages, forms, settings, events, schedules and outside services
 - Interactive parts, such as a calculator, in a locked frame
 - Buttons visitors press, such as hearts and questions, counted without knowing who
 - Eight to start with: newsletter, MailerLite, contact form, related posts, reactions, books, weekly summary and Slack
-- More from npm, with updates and undo
+- More from npm, if npm signed it, with updates and undo
 
 **People**
 - Passkeys, sign-in links, and signing in by email if you want it
 - Roles made of permissions, down to single fields, and for a team or region
-- Groups, sharing, access that ends, and an activity log
+- Groups, sharing, access that ends, and an activity log that shows when something else changed it
 - Members and comments, with email about answers
 
 **AI and other tools**
@@ -51,7 +51,6 @@ What ContentFlurry does, and what comes next. The next release is **0.6.0**.
 ## Next
 
 - **Try it for real**: Cloudflare with a live account, Slack, and a large WordPress export
-- **Security**: a published policy and a private way to report problems, an activity log that shows tampering, more tests that try to escape the sandbox, and checking npm's signatures
 - **Signing in for agents that can't use a key**
 - **The admin in other languages**
 - **Docker**
@@ -74,7 +73,7 @@ None is started, and each gets its own decision first.
 
 ## Later
 
-Writing together at the same time, translations of content, a form builder, kinds of content made in the admin, Postgres for very large sites, and shops.
+Writing together at the same time, translations of content, a form builder, Postgres for very large sites, and shops.
 
 ## Not planned
 

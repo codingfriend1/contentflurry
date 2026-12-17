@@ -116,6 +116,14 @@ export function homeRoutes(app: Hono, admin: Admin): void {
     }
   };
 
+  // A long log takes a moment to check, so Home does it every 10 minutes at most.
+  let checked = { at: 0, broken: false };
+  const logChanged = (p: Principal) => {
+    if (checked.broken || now() - checked.at > 600_000)
+      checked = { at: now(), broken: Boolean(broker.checkActivity(p).broken) };
+    return checked.broken;
+  };
+
   // Home: what needs attention, each with what to do about it, or "All good".
   app.get("/admin", (c) => {
     const p = me();
@@ -129,6 +137,10 @@ export function homeRoutes(app: Hono, admin: Admin): void {
     if (isOwner(p) && !broker.query(p, "site", { limit: 1 }).length)
       todo.unshift(
         html`<li><div><strong>Finish setting up your site.</strong> <span class="muted">Bring in a WordPress site, or name a new one.</span></div><a class="button primary" href="/admin/welcome?step=2">Carry on</a></li>`,
+      );
+    if (broker.may(p, "see", "activity") && logChanged(p))
+      todo.unshift(
+        html`<li><div><strong>Something changed your activity log.</strong> <span class="muted">Only your site should. See what it may mean and what to do.</span></div><a class="button" href="/admin/activity#changed">Look into it</a></li>`,
       );
     if (manages()) {
       for (const err of options.pluginErrors?.() ?? [])

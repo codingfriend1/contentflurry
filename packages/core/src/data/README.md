@@ -67,6 +67,8 @@ setAddresses(p: Principal, prefixes: Record<string, string>) {
 | `tx` | The same as `change` for what isn't worth a line |
 | `emitTags` | Says what changed, once it's saved, so [pages](../../../render/README.md#the-cache) are drawn again |
 
+Each line has a seal that only fits if nothing else changed the log. [`activity-seal.ts`](activity-seal.ts) makes and checks them. To change lines yourself, such as to take out a name, do it inside `rewrite`.
+
 In `allow`, `record` names the item, `confirm` asks for a passkey used in the last five minutes, and `person` keeps agents, keys and plugins out whatever they were given.
 
 ## Where things are

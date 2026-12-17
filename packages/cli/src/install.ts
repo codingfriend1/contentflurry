@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { type NpmKeys, npmSigned } from "@contentflurry/server";
 import { packageIn } from "./versions.ts";
 
 const maxMs = 10 * 60_000;
@@ -37,7 +38,8 @@ function npmCli(): string | null {
 
 /**
  * Put one exact version of ContentFlurry from npm in an empty folder of its own. No package gets to
- * run anything while it's installed, and npm checks each file against the registry's checksum.
+ * run anything while it's installed. npm checks each file against its checksum, and this checks that
+ * npm signed every one of those.
  */
 export async function installVersion(
   dir: string,
@@ -97,4 +99,62 @@ export async function installVersion(
   };
   if (got.version !== version)
     throw new InstallError(`npm installed ${got.version} instead of ${version}`, output);
+  await checkSignatures(dir, registry);
+}
+
+/**
+ * Whether npm signed what it installed, dependencies included. `npm audit signatures` does this too,
+ * but it needs another server for npm's keys.
+ */
+export async function checkSignatures(
+  dir: string,
+  registry = npmjs,
+  ask: typeof fetch = fetch,
+  keys?: NpmKeys,
+): Promise<void> {
+  const { packages } = JSON.parse(readFileSync(join(dir, "package-lock.json"), "utf8")) as {
+    packages: Record<
+      string,
+      { name?: string; version?: string; integrity?: string; inBundle?: boolean }
+    >;
+  };
+  // What's bundled came inside a package that is signed.
+  const installed = Object.entries(packages).flatMap(([path, it]) =>
+    path && !it.inBundle
+      ? [{ ...it, name: it.name ?? path.split("node_modules/").at(-1) ?? "" }]
+      : [],
+  );
+  const check = async ({ name, version = "", integrity = "" }: (typeof installed)[number]) => {
+    let signatures: unknown;
+    try {
+      const res = await ask(`${registry}${name.replace("/", "%2f")}/${version}`, {
+        headers: { "user-agent": "contentflurry" },
+        redirect: "error",
+        signal: AbortSignal.timeout(30_000),
+      });
+      if (!res.ok) throw new Error(`npm answered with ${res.status}`);
+      signatures = ((await res.json()) as { dist?: { signatures?: unknown } }).dist?.signatures;
+    } catch (err) {
+      throw new InstallError(
+        `npm couldn't be asked who signed ${name}. Try again in a few minutes`,
+        String(err),
+      );
+    }
+    const signed = npmSigned({ name, version, integrity, signatures }, keys);
+    if (signed === "new key")
+      throw new InstallError(
+        `${name} is signed with a key this version of ContentFlurry doesn't know. npm may have a new one. Update on the server itself this time, with npm install contentflurry@latest`,
+      );
+    if (signed === "no")
+      throw new InstallError(
+        `npm's signature on ${name} ${version} is missing or wrong, so someone may have changed it. Nothing was updated`,
+      );
+  };
+  // A few at a time, so a small server doesn't open a hundred connections.
+  const waiting = installed.values();
+  await Promise.all(
+    Array.from({ length: 8 }, async () => {
+      for (const it of waiting) await check(it);
+    }),
+  );
 }

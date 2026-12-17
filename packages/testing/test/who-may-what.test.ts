@@ -305,7 +305,7 @@ const changes = (): number => {
   };
   return db
     .prepare(
-      "SELECT total_changes() - (SELECT count(*) FROM audit_log WHERE action LIKE '%refused' OR action LIKE '%denied') AS n",
+      "SELECT total_changes() - 2 * (SELECT count(*) FROM audit_log WHERE action LIKE '%refused' OR action LIKE '%denied') AS n",
     )
     .get().n;
 };

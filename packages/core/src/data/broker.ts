@@ -2,6 +2,7 @@ import { isOwner, type Principal } from "../access/principal.ts";
 import { startingRoles } from "../access/starting-roles.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import type { ErrorEntry } from "../log/error-log.ts";
+import type { SealCheck } from "./activity-seal.ts";
 import { endedKeyDays } from "./api-keys.ts";
 import { Services } from "./broker/services.ts";
 import type { BrokerOptions } from "./broker/store.ts";
@@ -299,6 +300,25 @@ export class Broker extends Services {
     return this.activity(p, { limit }).entries;
   }
 
+  /** Whether anything but the site changed the activity log. */
+  checkActivity(p: Principal): SealCheck {
+    this.allow(p, { can: "see", table: "activity", to: "read the audit log" });
+    return this.activitySeal.check();
+  }
+
+  /** The owner has seen that something in the log doesn't fit. From here on it's checked as it is now. */
+  acceptActivity(p: Principal): void {
+    this.requireOwner(p, "accept a changed activity log");
+    this.allow(p, { can: "see", table: "activity", to: "accept a changed log", confirm: true });
+    const { broken } = this.activitySeal.check();
+    if (!broken) return;
+    this.change(() => {
+      this.activitySeal.sealAgain();
+      const where = broken.at ? `, from ${broken.at.slice(0, 16).replace("T", " ")} UTC on` : "";
+      this.audit(p, "activity.accept", "activity", `Saw that this log had been changed${where}`);
+    });
+  }
+
   /**
    * Recent errors with their stack traces, newest first: for the owner only, not managers or agents,
    * because a trace shows how the server is laid out. `null` when this site doesn't keep them.
@@ -380,8 +400,9 @@ export class Broker extends Services {
       target: string;
       summary: string;
       ip: string | null;
+      seal: string;
     }>(
-      `SELECT at, principal_id, for_id, action, target, summary, ip FROM audit_log ${clause} ORDER BY at DESC, rowid DESC LIMIT ? OFFSET ?`,
+      `SELECT at, principal_id, for_id, action, target, summary, ip, seal FROM audit_log ${clause} ORDER BY at DESC, rowid DESC LIMIT ? OFFSET ?`,
       ...args,
       Math.min(filter.limit ?? 100, 10_000),
       filter.offset ?? 0,
@@ -396,6 +417,7 @@ export class Broker extends Services {
         target: r.target,
         summary: r.summary,
         ip: r.ip,
+        seal: r.seal,
       })),
     };
   }

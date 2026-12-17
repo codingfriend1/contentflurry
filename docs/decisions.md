@@ -2,7 +2,7 @@
 
 The choices that shape ContentFlurry, and why. How the code works is in [the code docs](README.md).
 
-Add a decision to the subject it belongs to, with the next number: **D-169**. When one changes, rewrite it here under its number or remove it, so this page only says what's true today. The history is in git. Numbers aren't used twice, so some are missing.
+Add a decision to the subject it belongs to, with the next number: **D-172**. When one changes, rewrite it here under its number or remove it, so this page only says what's true today. The history is in git. Numbers aren't used twice, so some are missing.
 
 ## Foundations
 
@@ -96,6 +96,7 @@ Add a decision to the subject it belongs to, with the next number: **D-169**. Wh
 
 ## Errors and logs
 
+- **D-169. The activity log shows when something else changed it.** Each entry has a seal made from what it says, the one before it and the site's secret. The site still takes out what's old and who someone was, and seals the log again, but never over a seal that didn't fit. It can't show what someone with both the database and the secret did. For that there's the server log, which has a copy of each entry.
 - **D-054. Every error has a code, a plain message and a fix**, as Problem Details (RFC 9457) for scripts and as a page for people.
 - **D-067. Details stay on the server.** Everyone else gets a reference. Only `contentflurry dev` shows them, to someone on the same computer.
 - **D-069. The owner can read recent errors in the admin.** They're in a file and not the database, so a broken database can still be reported.
@@ -106,6 +107,7 @@ Add a decision to the subject it belongs to, with the next number: **D-169**. Wh
 
 - **D-005. Pages are kept until something they read changes.** Stale pages are the worst bug, so tags are simple, and a test compares kept pages with fresh ones.
 - **D-020. Themes run in QuickJS, in WebAssembly.** Node's own permissions don't block the network in every version. In the sandbox there's only what we hand in.
+- **D-170. The sandbox has a thread of its own, which the site can end.** QuickJS can't stop in the middle of something built in, so one odd line in a plugin could freeze the whole site for good. The site still stands still while a page is drawn, so what a theme reads can't change halfway. It costs less than half a millisecond a page and about 10 MB.
 - **D-021. Themes import only from a short list and their own files.** They're compiled in plain JavaScript when the site starts.
 - **D-156. Themes and plugins are both extensions.** One table keeps every version, and one class finds, checks, updates and undoes them.
 - **D-032. Claude proposes a whole version, and a person uses it.** It can be previewed first, and undone without a terminal.
@@ -171,6 +173,7 @@ Add a decision to the subject it belongs to, with the next number: **D-169**. Wh
 - **D-085. Email goes through an account the owner already has.** SMTP works with all of them. The password is locked and tied to its server.
 - **D-125. What visitors send is limited, and counted by an address they can't make up.** Nothing a visitor does can turn off a plugin.
 - **D-129. Cloudflare can keep copies of pages.** The site clears what changed, twice, because a page can arrive there just after a change. Copies last an hour at most.
+- **D-171. What comes from npm has to carry npm's signature.** A checksum comes from the same place as the file, so it only shows that the file arrived whole. npm's keys are part of ContentFlurry, because a key that's asked for could be changed as well. When npm gets a new key, a site has to be updated by hand once.
 - **D-098. A site asks npm for new versions only when the owner wants it to.** It says nothing about itself.
 - **D-099. Updating swaps the version inside the running process.** Many hosts don't restart a site that stops. If a page stops working, everything goes back.
 - **D-083. Two packages on npm, with ours inside.** There's one thing to install and one version to know, and no inner name for a stranger to take.
