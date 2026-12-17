@@ -351,6 +351,14 @@ export const errorCodes = {
     message: "{url} is larger than the {max} MB the importer accepts.",
     fix: "Skip this file, or make it smaller on the old site and run the import again.",
   },
+  "CF-IMP004": {
+    message: "{name} can't be imported: {reason}.",
+    fix: "In your WordPress admin, open Tools → Export, choose All content and download the file. Then choose that file here.",
+  },
+  "CF-IMP005": {
+    message: "{url} isn't answering, so its images can't be copied.",
+    fix: "An export file only says where the images are. Put the old site online and try again, or choose not to copy its images.",
+  },
   // Themes and plugins alike. {what} is which of the two.
   "CF-EXT001": {
     message: "“{name}” isn't the name of an npm package.",

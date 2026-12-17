@@ -1,3 +1,4 @@
+export type { ExportFile } from "./export-file.ts";
 export type { Fetcher, FetchResult } from "./fetch.ts";
 export { checkPublicUrl, createFetcher } from "./fetch.ts";
 export type { ConvertContext } from "./html.ts";

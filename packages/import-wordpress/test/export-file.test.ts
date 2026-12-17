@@ -1,0 +1,332 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Broker, openDatabase, type Principal } from "@contentflurry/core";
+import { beforeEach, describe, expect, it } from "vitest";
+import { rawToHtml } from "../src/classic.ts";
+import { type Fetcher, importWordPress } from "../src/index.ts";
+
+const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] };
+const site = "https://old.example";
+const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 4]);
+const cdata = (text: string) => `<![CDATA[${text.replaceAll("]]>", "]]]]><![CDATA[>")}]]>`;
+
+interface Item {
+  type?: string;
+  status?: string;
+  title?: string;
+  name?: string;
+  link?: string;
+  content?: string;
+  date?: string;
+  password?: string;
+  parent?: number;
+  more?: string;
+}
+const item = (id: number, i: Item = {}) => `<item>
+  <title>${cdata(i.title ?? `Item ${id}`)}</title>
+  <link>${i.link ?? `${site}/articles/${i.name ?? `item-${id}`}/`}</link>
+  <dc:creator>${cdata("ruth_login")}</dc:creator>
+  <guid isPermaLink="false">${site}/?p=${id}</guid>
+  <description></description>
+  <content:encoded>${cdata(i.content ?? "Hello.")}</content:encoded>
+  <excerpt:encoded>${cdata("")}</excerpt:encoded>
+  <wp:post_id>${id}</wp:post_id>
+  <wp:post_date>${cdata(i.date ?? "2024-03-03 17:00:00")}</wp:post_date>
+  <wp:post_date_gmt>${cdata(i.date ?? "2024-03-03 23:00:00")}</wp:post_date_gmt>
+  <wp:comment_status>${cdata("open")}</wp:comment_status>
+  <wp:post_name>${cdata(i.name ?? `item-${id}`)}</wp:post_name>
+  <wp:status>${cdata(i.status ?? "publish")}</wp:status>
+  <wp:post_parent>${i.parent ?? 0}</wp:post_parent>
+  <wp:menu_order>0</wp:menu_order>
+  <wp:post_type>${cdata(i.type ?? "post")}</wp:post_type>
+  <wp:post_password>${cdata(i.password ?? "")}</wp:post_password>
+  ${i.more ?? ""}
+</item>`;
+const comment = (id: number, approved: string, text: string, parent = 0) => `<wp:comment>
+  <wp:comment_id>${id}</wp:comment_id>
+  <wp:comment_author>${cdata("Ann")}</wp:comment_author>
+  <wp:comment_author_email>${cdata("ann@private.example")}</wp:comment_author_email>
+  <wp:comment_author_url>https://ann.example</wp:comment_author_url>
+  <wp:comment_author_IP>${cdata("203.0.113.9")}</wp:comment_author_IP>
+  <wp:comment_date>${cdata("2024-03-05 09:00:00")}</wp:comment_date>
+  <wp:comment_date_gmt>${cdata("2024-03-05 15:00:00")}</wp:comment_date_gmt>
+  <wp:comment_content>${cdata(text)}</wp:comment_content>
+  <wp:comment_approved>${cdata(approved)}</wp:comment_approved>
+  <wp:comment_type>${cdata("comment")}</wp:comment_type>
+  <wp:comment_parent>${parent}</wp:comment_parent>
+  <wp:comment_user_id>0</wp:comment_user_id>
+</wp:comment>`;
+const meta = (key: string, value: string) =>
+  `<wp:postmeta><wp:meta_key>${cdata(key)}</wp:meta_key><wp:meta_value>${cdata(value)}</wp:meta_value></wp:postmeta>`;
+
+const file = (items: string[], { name = "export.xml", at = site, header = "" } = {}) => ({
+  name,
+  bytes: new TextEncoder().encode(`<?xml version="1.0" encoding="UTF-8" ?>
+<!-- This is a WordPress eXtended RSS file -->
+<rss version="2.0" xmlns:wp="http://wordpress.org/export/1.2/"><channel>
+<title>Old &amp; Gold</title><link>${at}</link><description>A blog</description>
+<wp:wxr_version>1.2</wp:wxr_version><wp:base_site_url>${at}</wp:base_site_url><wp:base_blog_url>${at}</wp:base_blog_url>
+<wp:author><wp:author_id>7</wp:author_id><wp:author_login>${cdata("ruth_login")}</wp:author_login><wp:author_email>${cdata("ruth@private.example")}</wp:author_email><wp:author_display_name>${cdata("Ruth")}</wp:author_display_name></wp:author>
+${header}
+<image><url>${site}/icon.png</url><title>Icon title</title><link>${site}</link></image>
+${items.join("\n")}
+</channel></rss>
+`),
+});
+const picture = item(50, {
+  type: "attachment",
+  status: "inherit",
+  title: "Coin",
+  parent: 10,
+  more: `<wp:attachment_url>${cdata(`${site}/wp-content/uploads/2024/01/coin.png`)}</wp:attachment_url>
+  ${meta("_wp_attachment_image_alt", "A coin")}
+  ${meta("_wp_attachment_metadata", 'a:3:{s:5:"width";i:900;s:4:"file";s:16:"2024/01/coin.png";s:5:"sizes";a:1:{s:6:"medium";a:1:{s:4:"file";s:16:"coin-300x200.png";}}}')}`,
+});
+
+const asked: string[] = [];
+const online: Fetcher = async (url) => {
+  asked.push(url);
+  const bytes = url.endsWith(".png") ? png : new Uint8Array();
+  return { url, status: bytes.length ? 200 : 404, headers: new Headers(), bytes };
+};
+const offline: Fetcher = async () => {
+  throw new Error("getaddrinfo ENOTFOUND");
+};
+
+let broker: Broker;
+let db: ReturnType<typeof openDatabase>;
+beforeEach(() => {
+  asked.length = 0;
+  db = openDatabase(":memory:");
+  broker = new Broker({ db, mediaDir: mkdtempSync(join(tmpdir(), "cf-export-")) });
+});
+const bring = (files: ReturnType<typeof file>[], more = {}) =>
+  importWordPress(broker, owner, files, { fetcher: online, publish: true, ...more });
+const drafts = (type = "post") => broker.query(owner, type, { drafts: true, limit: 50 });
+const find = (title: string) => drafts().find((d) => d.data.title === title);
+
+describe("a WordPress export file", () => {
+  it("brings what was never published, as drafts", async () => {
+    const report = await bring([
+      file([
+        item(1, { title: "Out" }),
+        item(2, {
+          title: "Half done & dusted",
+          name: "",
+          status: "draft",
+          link: `${site}/?p=2`,
+          date: "0000-00-00 00:00:00",
+        }),
+        item(3, { title: "Mine only", status: "private" }),
+        item(4, { title: "For review", status: "pending", link: `${site}/?p=4` }),
+        item(5, { title: "Locked", password: "hunter2" }),
+        item(6, { title: "Thrown away", status: "trash" }),
+        item(7, { title: "Soon", status: "future", date: "2999-01-01 10:00:00" }),
+        item(8, { title: "Was soon", status: "future", date: "2020-01-01 10:00:00" }),
+        item(9, { title: "Autosaved", status: "auto-draft" }),
+        item(10, { title: "Mug", type: "product" }),
+        item(11, { type: "nav_menu_item" }),
+      ]),
+    ]);
+    expect(report.counts.posts).toEqual({ created: 7, alreadyImported: 0, failed: 0 });
+    expect(broker.query(owner, "post", { limit: 50 }).map((d) => d.data.title)).toEqual(["Out"]);
+    expect(find("Half done & dusted")).toMatchObject({ slug: "half-done-dusted" });
+    expect(find("Half done & dusted")?.data.publishedAt).toBeUndefined();
+    expect(find("Mine only")?.data.publishedAt).toBe("2024-03-03T23:00:00Z");
+    expect(find("Thrown away")).toBeUndefined();
+    expect(broker.scheduleOf(owner, String(find("Soon")?.id))?.publishAt).toBe(
+      "2999-01-01T10:00:00.000Z",
+    );
+    expect(broker.scheduleOf(owner, String(find("Was soon")?.id))).toBeNull();
+    const notes = report.notes.join("\n");
+    expect(notes).toContain(
+      "6 posts and pages weren't public on the old site: 1 not finished, 1 private, 1 waiting for review, 1 behind a password, 2 scheduled.",
+    );
+    expect(notes).toContain("1 post or page in the old site's trash");
+    expect(notes).toContain("1 “product” item wasn't copied");
+    expect(notes).not.toContain("nav_menu_item");
+    expect(notes).toContain("which time zone");
+    // Nothing leads to a draft, and the home page isn't taken by one without an address.
+    expect(broker.resolvePath(owner, "/").kind).not.toBe("redirect");
+  });
+
+  it("takes comments still waiting, and nothing private about anyone", async () => {
+    const report = await bring([
+      file([
+        item(1, {
+          title: "Out",
+          more:
+            comment(1, "1", "Line one\nline two\n\nNew <b>part</b>") +
+            comment(2, "0", "Waiting one", 1) +
+            comment(3, "trash", "Thrown away"),
+        }),
+      ]),
+    ]);
+    expect(report.counts.comments.created).toBe(2);
+    expect(report.notes.join()).toContain("1 comment was still waiting for approval");
+    const rows = db.prepare("SELECT body, status, at FROM comments ORDER BY status").all();
+    expect(rows).toEqual([
+      { body: "Line one\nline two\n\nNew part", status: "shown", at: "2024-03-05T15:00:00.000Z" },
+      { body: "Waiting one", status: "waiting", at: "2024-03-05T15:00:00.000Z" },
+    ]);
+    const waiting = db.prepare("SELECT id FROM comments WHERE status = 'waiting'").get();
+    broker.comments.approve(owner, String((waiting as { id: string }).id));
+    expect(db.prepare("SELECT count(*) AS n FROM comments WHERE status = 'shown'").get()).toEqual({
+      n: 2,
+    });
+    const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as {
+      name: string;
+    }[];
+    const everything = tables
+      .map(({ name }) => JSON.stringify(db.prepare(`SELECT * FROM "${name}"`).all()))
+      .join();
+    expect(everything).toContain("Waiting one");
+    for (const secret of ["private.example", "ruth_login", "203.0.113.9", "ann.example"])
+      expect(everything).not.toContain(secret);
+  });
+
+  it("brings pictures, their sizes, categories and who wrote it", async () => {
+    await bring([
+      file(
+        [
+          picture,
+          item(10, {
+            title: "On coins",
+            name: "on-coins",
+            content: `Look:\n\n<img src="${site}/wp-content/uploads/2024/01/coin-300x200.png" alt="">`,
+            more: `<category domain="category" nicename="faith">${cdata("Faith & life")}</category>
+              <category domain="post_tag" nicename="hope">${cdata("Hope")}</category>${meta("_thumbnail_id", "50")}`,
+          }),
+        ],
+        {
+          header: `<wp:category><wp:term_id>2</wp:term_id><wp:category_nicename>${cdata("faith")}</wp:category_nicename><wp:category_parent></wp:category_parent><wp:cat_name>${cdata("Faith & life")}</wp:cat_name></wp:category>`,
+        },
+      ),
+    ]);
+    const post = broker.bySlug(owner, "post", "on-coins");
+    const cover = broker.media(owner, String(post?.data.cover));
+    expect(cover.alt).toBe("A coin");
+    expect(JSON.stringify(post?.data.body)).toContain(cover.url);
+    expect(asked.filter((u) => u.endsWith(".png"))).toHaveLength(1);
+    expect(broker.get(owner, String([post?.data.categories].flat()[0])).data.name).toBe(
+      "Faith & life",
+    );
+    expect(broker.bySlug(owner, "tag", "hope")?.data.name).toBe("Hope");
+    expect(broker.byline(owner, String(post?.id))).toBe("Ruth");
+    expect(broker.resolvePath(owner, "/articles/on-coins").kind).toBe("document");
+  });
+
+  it("adds only what's new when the same site, or another part of it, comes again", async () => {
+    const tagged = `<category domain="category" nicename="faith">${cdata("Faith")}</category>`;
+    await bring([file([item(1, { more: tagged })])]);
+    const header = `<wp:category><wp:term_id>2</wp:term_id><wp:category_nicename>${cdata("faith")}</wp:category_nicename><wp:cat_name>${cdata("Faith")}</wp:cat_name></wp:category>`;
+    // One part has www in its address, as when the owner first typed it without.
+    const again = await bring([
+      file([item(1, { more: tagged })], { header, at: "https://www.old.example" }),
+      file([item(2), item(1)], { name: "two.xml", at: "https://www.old.example/" }),
+    ]);
+    expect(again.counts.posts).toEqual({ created: 1, alreadyImported: 1, failed: 0 });
+    expect(drafts()).toHaveLength(2);
+    expect(drafts("category")).toHaveLength(1);
+  });
+
+  it("stops before copying anything when images can't be had, and goes on without them if asked", async () => {
+    const files = [
+      file([
+        picture,
+        item(10, { name: "ten", content: '<img src="http://old.example/coin.png">' }),
+      ]),
+    ];
+    await expect(bring(files, { fetcher: offline })).rejects.toThrow(/isn't answering/);
+    expect(drafts()).toHaveLength(0);
+    const report = await bring(files, { fetcher: offline, images: false });
+    expect(report.counts.posts.created).toBe(1);
+    expect(report.counts.images).toEqual({ created: 0, alreadyImported: 0, failed: 0 });
+    expect(JSON.stringify(broker.bySlug(owner, "post", "ten")?.data.body)).toContain(
+      "https://old.example/coin.png",
+    );
+  });
+
+  it("says what's wrong with a file it can't use", async () => {
+    const whole = file([item(1)]);
+    const refuse = (name: string, bytes: Uint8Array | string) =>
+      bring([
+        {
+          name,
+          bytes:
+            typeof bytes === "string" ? new TextEncoder().encode(bytes) : new Uint8Array(bytes),
+        },
+      ]);
+    await expect(refuse("a.xml", whole.bytes.slice(0, -60))).rejects.toThrow(/stops in the middle/);
+    await expect(refuse("a.zip", "PK\u0003\u0004")).rejects.toThrow(/compressed folder/);
+    await expect(refuse("a.wpress", "x")).rejects.toThrow(/All-in-One WP Migration/);
+    await expect(refuse("a.csv", "id,title")).rejects.toThrow(/spreadsheet/);
+    await expect(refuse("a.xml", "<rss><channel></channel></rss>")).rejects.toThrow(
+      /isn't WordPress's own export file/,
+    );
+    await expect(bring([file([])])).rejects.toThrow(/no posts, pages or images/);
+    await expect(
+      bring([whole, file([item(2)], { name: "b.xml", at: "https://else.example" })]),
+    ).rejects.toThrow(/another site/);
+    expect(drafts()).toHaveLength(0);
+  });
+
+  it("needs someone who manages the site", async () => {
+    const agent: Principal = { id: "agent:x", kind: "agent", name: "Agent", roles: ["claude"] };
+    await expect(
+      importWordPress(broker, agent, [file([item(1)])], { fetcher: online }),
+    ).rejects.toThrow(/not allowed/);
+  });
+});
+
+describe("text as it was typed", () => {
+  const warned: string[] = [];
+  const html = (raw: string) => {
+    warned.length = 0;
+    return rawToHtml(raw, {
+      picture: (id) => (id === 1 ? { url: `${site}/a.png`, alt: 'A "b"' } : undefined),
+      attached: [1],
+      reusable: (id) => (id === 5 ? "<p>Shared</p>" : undefined),
+      footnotes: [{ id: "n1", content: "Note" }],
+      warn: (m) => warned.push(m),
+    }).replace(/\n+/g, "");
+  };
+
+  it("gets its paragraphs and line breaks", () => {
+    expect(html("One\ntwo\r\n\r\n<strong>Three</strong>\n<h2>Four</h2>\nFive")).toBe(
+      "<p>One<br>two</p><p><strong>Three</strong></p><h2>Four</h2><p>Five</p>",
+    );
+    expect(html("<ul>\n<li>a</li>\n<li>b</li>\n</ul>")).toBe("<ul><li>a</li><li>b</li></ul>");
+    expect(html("<pre>a\n\nb</pre>")).toBe("<pre>ab</pre>");
+  });
+
+  it("gets its players, galleries and captions", () => {
+    expect(html("https://www.youtube.com/watch?v=abcdefghijk")).toContain(
+      '<iframe src="https://www.youtube.com/watch?v=abcdefghijk">',
+    );
+    expect(html("[embed]https://youtu.be/abcdefghijk[/embed]")).toContain("<iframe");
+    expect(html('[gallery ids="1"]')).toContain('alt="A &quot;b&quot;"');
+    expect(html("[gallery]")).toContain("a.png");
+    expect(
+      html('[caption id="x" width="3"]<a href="/b"><img src="/a.png"></a> Words[/caption]'),
+    ).toBe('<figure><a href="/b"><img src="/a.png"></a><figcaption>Words</figcaption></figure>');
+    expect(html('[audio mp3="https://x.example/a.mp3"][/audio]')).toContain(
+      '<audio controls src="https://x.example/a.mp3">',
+    );
+    expect(warned).toEqual([]);
+    expect(html('He said [sic] [1] [contact-form-7 id="3"]')).toContain("[contact-form-7");
+    expect(warned.join()).toContain("[contact-form-7]");
+    expect(warned).toHaveLength(1);
+  });
+
+  it("gets what its blocks refer to", () => {
+    const out = html(
+      '<!-- wp:paragraph -->\n<p>Hi<sup data-fn="n1" class="fn"><a href="#n1" id="n1-link">1</a></sup></p>\n<!-- /wp:paragraph --><!-- wp:block {"ref":5} /--><!-- wp:latest-posts {"a":{"b":1}} /--><!-- wp:footnotes /-->',
+    );
+    expect(out).toContain("<p>Shared</p>");
+    expect(out).toContain('<li id="n1">Note</li>');
+    expect(out).not.toContain("wp:");
+    expect(warned.join()).toContain("latest-posts");
+  });
+});

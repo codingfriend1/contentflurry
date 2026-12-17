@@ -727,7 +727,7 @@ export function siteTools(ctx: McpContext): { instructions: string; tools: SiteT
     tool(
       "open_admin",
       "Open the site's admin in the owner's browser, already signed in. Page `home` is for reviewing and publishing; " +
-        "`import` copies in an existing WordPress site (posts, pages, images) when the owner gives its address; `compare` shows old and new pages side by side after an import; `theme` is where the owner previews and switches to theme versions you proposed; `plugins` is where they review plugin versions and approve permissions; `rules` is where they turn on publishing rules you suggested.",
+        "`import` copies in an existing WordPress site (posts, pages, images) from its address, or from a file made with WordPress's Tools → Export, which also has drafts and waiting comments; `compare` shows old and new pages side by side after an import; `theme` is where the owner previews and switches to theme versions you proposed; `plugins` is where they review plugin versions and approve permissions; `rules` is where they turn on publishing rules you suggested.",
       { page: z.enum(adminPages).optional() },
       async ({ page }) => open(page ?? "home"),
     );

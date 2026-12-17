@@ -844,6 +844,31 @@ describe("admin", () => {
     expect(await res.text()).toContain("private network");
   });
 
+  it("imports an export file someone chose, and says what's wrong with another", async () => {
+    const { text } = await get("/admin/import");
+    const send = async (name: string, content: string) => {
+      const body = new FormData();
+      body.append("_csrf", /name="_csrf" value="([^"]+)"/.exec(text)?.[1] ?? "");
+      body.append("comments", "1");
+      body.append("files", new File([content], name, { type: "text/xml" }));
+      const res = await app.request("/admin/import", { method: "POST", headers: { cookie }, body });
+      return { status: res.status, text: await res.text() };
+    };
+    const wrong = await send("posts.csv", "id,title");
+    expect(wrong.status).toBe(400);
+    expect(wrong.text).toContain("posts.csv can&#39;t be imported: it&#39;s a spreadsheet");
+    expect(wrong.text).toContain("Tools → Export");
+    const done = await send(
+      "old.xml",
+      `<?xml version="1.0"?><rss xmlns:wp="http://wordpress.org/export/1.2/"><channel><title>Old</title><wp:base_blog_url>https://old.invalid</wp:base_blog_url>
+      <item><title>Half done</title><content:encoded>Text</content:encoded><wp:post_id>3</wp:post_id><wp:status>draft</wp:status><wp:post_type>post</wp:post_type></item></channel></rss>`,
+    );
+    expect(done.status).toBe(200);
+    expect(done.text).toContain("1 not finished");
+    const made = { where: { slug: "half-done" }, drafts: true };
+    expect(broker.query(ownerPrincipal, "post", made)[0]?.status).toBe("draft");
+  });
+
   it("rejects an expired or reused sign-in link", async () => {
     const link = new URL(createLoginLink("s", "http://localhost", Date.now() - 11 * 60_000));
     expect((await app.request(link.pathname + link.search)).status).toBe(403);
