@@ -14,6 +14,7 @@
     "@contentflurry/plugin-book": "workspace:*",
     "@contentflurry/plugin-contact": "workspace:*",
     "@contentflurry/plugin-insights": "workspace:*",
+    "@contentflurry/plugin-mailchimp": "workspace:*",
     "@contentflurry/plugin-reactions": "workspace:*",
     "@contentflurry/plugin-related-posts": "workspace:*",
     "@contentflurry/plugin-slack": "workspace:*",

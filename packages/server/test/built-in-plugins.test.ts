@@ -128,14 +128,20 @@ const contactPage = (s: Awaited<ReturnType<typeof open>>) =>
   );
 
 describe("plugins that come with ContentFlurry", () => {
-  it.each(["contact", "related-posts", "reactions", "book", "insights", "slack", "weekly-summary"])(
-    "%s says what's new in the version it has",
-    async (name) => {
-      const { info } = await loadPlugin(folder(name));
-      const json = readFileSync(join(folder(name), "package.json"), "utf8");
-      expect(parseThemeReleases(json).releases[0]?.version).toBe(info.version);
-    },
-  );
+  it.each([
+    "contact",
+    "related-posts",
+    "reactions",
+    "book",
+    "insights",
+    "mailchimp",
+    "slack",
+    "weekly-summary",
+  ])("%s says what's new in the version it has", async (name) => {
+    const { info } = await loadPlugin(folder(name));
+    const json = readFileSync(join(folder(name), "package.json"), "utf8");
+    expect(parseThemeReleases(json).releases[0]?.version).toBe(info.version);
+  });
 
   it("stay on when a visitor sends what they can't handle, and limit one who makes up addresses", async () => {
     const s = await open(newDir());
@@ -625,6 +631,124 @@ describe("where plugins show", () => {
       s.plugins.movePiece(agent, { plugin: "newsletter", slot: "footer" }, { place: null }, []),
     ).toThrow(/not allowed|role doesn't open/);
     expect(await s.order("/contact")).toEqual(["header", "contact", "newsletter", "footer"]);
+  });
+});
+
+describe("the Mailchimp plugin", () => {
+  const list = "/3.0/lists/a1b2";
+  const sender = { campaign_defaults: { from_name: "Soup Club", from_email: "hi@soup.example" } };
+  const now = "2026-12-17T12:00:00.000Z";
+  const open = (
+    settings: Record<string, string> = {},
+    answers: Record<string, { status?: number; body?: unknown }> = {},
+  ) =>
+    testPlugin(folder("mailchimp"), {
+      settings: { audience: " a1b2 ", ...settings },
+      now,
+      answer: ({ method, path }) =>
+        new Map<string, { status?: number; body?: unknown }>(
+          Object.entries({
+            [`GET ${list}`]: { body: sender },
+            "POST /3.0/campaigns": { body: { id: "c1" } },
+            "GET /3.0/campaigns/c1": { body: { status: "save" } },
+            ...answers,
+          }),
+        ).get(`${method} ${path.split("?")[0]}`) ?? {},
+    });
+  const asked = (plugin: Awaited<ReturnType<typeof open>>) =>
+    plugin.requests().map(({ method, path }) => `${method} ${path.split("?")[0]}`);
+  const soup = { title: "Soup <& bread>", excerpt: "Warm.", publishedAt: now };
+  const makes = [
+    `GET ${list}`,
+    "POST /3.0/campaigns",
+    "GET /3.0/campaigns/c1",
+    "PUT /3.0/campaigns/c1/content",
+  ];
+
+  it("shows its form once there's an audience, and has Mailchimp ask people to confirm", async () => {
+    expect(await (await open({ audience: "" })).slot("footer")).toBe("");
+    const plugin = await open();
+    expect(await plugin.slot("footer")).toContain('action="/_p/mailchimp/subscribe"');
+    expect(await plugin.post("subscribe", { email: "no" })).toMatchObject({
+      message: expect.stringContaining("doesn't look like"),
+    });
+    await plugin.post("subscribe", { email: "bot@example.com", website: "x" });
+    expect(plugin.requests()).toEqual([]);
+    const thanks = await plugin.post("subscribe", { email: "ann@example.com" });
+    expect(plugin.requests()).toMatchObject([
+      {
+        method: "POST",
+        path: `${list}/members`,
+        body: JSON.stringify({ email_address: "ann@example.com", status: "pending" }),
+      },
+    ]);
+    // Who is on the list already isn't given away.
+    const known = await open({}, { [`POST ${list}/members`]: { status: 400 } });
+    expect(await known.post("subscribe", { email: "ann@example.com" })).toEqual(thanks);
+    const wrong = await open({}, { [`POST ${list}/members`]: { status: 404 } });
+    await expect(wrong.post("subscribe", { email: "ann@example.com" })).rejects.toThrow(
+      /Check the Audience ID/,
+    );
+  });
+
+  it("makes a draft for a new post, or sends it, and never two", async () => {
+    const draft = await open();
+    const post = draft.add("post", soup);
+    await draft.happen("content.published:post", post);
+    expect(asked(draft)).toEqual(makes);
+    expect(JSON.parse(draft.requests()[1]?.body ?? "")).toMatchObject({
+      recipients: { list_id: "a1b2" },
+      settings: {
+        subject_line: "Soup <& bread>",
+        from_name: "Soup Club",
+        reply_to: "hi@soup.example",
+      },
+    });
+    const { html } = JSON.parse(draft.requests()[3]?.body ?? "");
+    expect(html).toContain(
+      '<h1 style="font-size:26px;line-height:1.3;margin:0 0 16px">Soup &lt;&amp; bread&gt;</h1>',
+    );
+    expect(html).toMatch(/href="https:\/\/site\.example\/blog\/[^"]+utm_source=mailchimp"/);
+    expect(html).toContain("*|UNSUB|*");
+    await draft.happen("content.published:post", post);
+    expect(asked(draft).filter((a) => a === "POST /3.0/campaigns")).toHaveLength(1);
+
+    const send = await open({ posts: "send" });
+    await send.happen("content.published:post", send.add("post", soup));
+    expect(asked(send)).toEqual([...makes, "POST /3.0/campaigns/c1/actions/send"]);
+  });
+
+  it("leaves alone what went out, what was deleted there, old posts, and posts when told to", async () => {
+    for (const now of [{ body: { status: "sent" } }, { status: 404 }]) {
+      const plugin = await open({ posts: "send" }, { "GET /3.0/campaigns/c1": now });
+      await plugin.happen("content.published:post", plugin.add("post", soup));
+      expect(asked(plugin)).toEqual(makes.slice(0, 3));
+    }
+    const old = await open();
+    await old.happen(
+      "content.published:post",
+      old.add("post", { ...soup, publishedAt: "2020-01-01T00:00:00.000Z" }),
+    );
+    const off = await open({ posts: "nothing" });
+    await off.happen("content.published:post", off.add("post", soup));
+    expect([...old.requests(), ...off.requests()]).toEqual([]);
+  });
+
+  it("says what to fix", async () => {
+    const problem = async (answers: Parameters<typeof open>[1], settings = {}) => {
+      const plugin = await open({ posts: "send", ...settings }, answers);
+      return plugin.happen("content.published:post", plugin.add("post", soup)).then(
+        () => "",
+        (err: Error) => err.message,
+      );
+    };
+    expect(await problem({}, { audience: "" })).toContain("Fill in the Audience ID");
+    expect(await problem({ [`GET ${list}`]: { status: 401 } })).toContain("refused the API key");
+    expect(await problem({ [`GET ${list}`]: { body: {} } })).toContain("has no sender yet");
+    expect(await problem({ "POST /3.0/campaigns/c1/actions/send": { status: 400 } })).toContain(
+      "what's missing",
+    );
+    expect(await problem({ "POST /3.0/campaigns": { status: 503 } })).toContain("answered 503");
   });
 });
 

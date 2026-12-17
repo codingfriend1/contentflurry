@@ -1,14 +1,22 @@
 {
   "name": "@contentflurry/cli",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "releases": [
+    {
+      "version": "0.8.0",
+      "changes": [
+        "Bring over a list of email subscribers from MailPoet, Mailchimp or another service.",
+        "Emails to subscribers go out 10 minutes after you publish or once a day, with your logo, color and words, or drawn by your theme.",
+        "A Mailchimp plugin, for a list you keep there: a signup form, and an email for each new post.",
+        "The Newsletter and MailerLite plugins don't come with ContentFlurry any more. A site that has them keeps them.",
+        "Pages are drawn about three times faster after something changed, on a site with many posts, and browsers download the theme's styles only when they change."
+      ]
+    },
     {
       "version": "0.7.0",
       "changes": [
         "Insights: a page of charts about what's read, where readers come from and how far they get, without knowing who anyone is. It can also show your Google Search Console numbers.",
-        "Subscribers: people leave their email address and get your new posts by email, from your own mail account. Bring over a list from MailPoet, Mailchimp or another service. They go out 10 minutes after you publish or once a day, with your logo, color and words, or drawn by your theme. Off until you turn it on.",
-        "The Newsletter and MailerLite plugins don't come with ContentFlurry any more. A site that has them keeps them.",
-        "Pages are drawn about three times faster after something changed, on a site with many posts, and browsers download the theme's styles only when they change.",
+        "Subscribers: people leave their email address and get your new posts by email, from your own mail account. Off until you turn it on.",
         "Counting readers, off until you turn it on, and lists of what's read and liked most.",
         "Show more: lists that grow on the same page.",
         "Hearts and likes come along when you import WordPress's export file.",
