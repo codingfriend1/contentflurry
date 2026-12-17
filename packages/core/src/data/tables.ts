@@ -1,3 +1,4 @@
+import type { FieldDef } from "@contentflurry/schema";
 import type { Permission } from "../access/role.ts";
 import { codeTable, passkeyTable, sessionTable } from "../accounts/tables.ts";
 import { type Rule, ruleLevels } from "../checks/rules.ts";
@@ -308,6 +309,20 @@ const savedViews = table({
     name: text().about("savedViews"),
     query: text().about("savedViews"),
     shared: yesNo(),
+  },
+});
+
+/** Fields the site added to its posts and pages (D-163). */
+const customFields = table({
+  about: "nothing",
+  restore: "replace",
+  columns: {
+    type: text().key(),
+    name: text().key(),
+    field: json<FieldDef & { label: string }>(),
+    position: number(),
+    /** Out of sight, with what was written in it kept. */
+    removed: yesNo().default(false),
   },
 });
 
@@ -734,6 +749,7 @@ export const tables = {
   fittedTypes,
   imports,
   savedViews,
+  customFields,
   rules,
   media,
   extensionVersions,

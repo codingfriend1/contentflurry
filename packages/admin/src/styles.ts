@@ -328,6 +328,13 @@ pre { overflow:auto; max-height:70vh; padding:.75rem; background:var(--line); bo
 .some-form:not(:has([name=can]:is([value=see],[value=write]):checked)) .field-grid,
 .some-form:not(:has([name=can][value=write]:checked)) .published,
 .whose:not(:has(option[value=groups]:checked)) .whose-groups { display:none; }
+.field-kinds { display:grid; grid-template-columns:repeat(auto-fill, minmax(15rem, 1fr)); gap:.5rem; }
+.field-kinds label { display:flex; gap:.6rem; align-items:flex-start; margin:0; padding:.6rem .75rem; border:1px solid var(--line); border-radius:var(--radius-sm); cursor:pointer; }
+.field-kinds label:has(:checked) { border-color:var(--accent); background:var(--accent-soft); }
+.field-kinds small { display:block; font-weight:400; }
+.field-form:not(:has([name=kind][value=choice]:is(:checked,[type=hidden]))) .for-choice,
+.field-form:not(:has([name=kind][value=reference]:checked)) .for-reference,
+.field-form:not(:has([name=kind]:is([value=choice],[value=reference]):checked)) .for-many { display:none; }
 .read-only > div { white-space:pre-wrap; overflow-wrap:anywhere; }
 @media (max-width: 50rem) { .condition { grid-template-columns:1fr; } }
 .access-list { margin:0; padding:0; list-style:none; }

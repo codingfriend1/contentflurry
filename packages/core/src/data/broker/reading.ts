@@ -158,7 +158,10 @@ export abstract class Reading extends Images {
       to: `see the history of this ${row.type}`,
       record: row,
     });
-    return this.visible(this.fieldsOf(p, row).read, this.versionData(versionId, id));
+    return this.visible(
+      this.fieldsOf(p, row).read,
+      this.withoutRemoved(row.type, this.versionData(versionId, id)),
+    );
   }
 
   query(p: Principal, type: string, options: QueryOptions = {}): Doc[] {

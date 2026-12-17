@@ -5,8 +5,8 @@ import { ContentFlurryError, isContentFlurryError } from "../../errors/content-f
 import { purgeDocuments } from "../erase.ts";
 import { oneLine } from "../mail.ts";
 import { allSaid, PublishStopped } from "../plugin-jobs.ts";
+import { CustomFields } from "./custom-fields.ts";
 import { dateField, originOf, sameData, scheduler, uuidv7 } from "./helpers.ts";
-import { Rules } from "./rules.ts";
 import type { Audience, Data, Doc, DocRow, Schedule } from "./types.ts";
 
 /** The message on versions the admin saves on its own while someone writes. */
@@ -25,7 +25,7 @@ function buildPath(pattern: string, data: Data): string {
 }
 
 /** Writing content: drafts, versions, publishing now or later, who can open it, and the trash. */
-export abstract class Documents extends Rules {
+export abstract class Documents extends CustomFields {
   createDraft(
     p: Principal,
     type: string,
@@ -102,13 +102,14 @@ export abstract class Documents extends Rules {
     }
     // An old document can still be edited when its type has lost a field since; anything unknown in
     // the patch still fails. What was in that field stays if the site's owner took it out, because
-    // it may be a mistake (D-135). From a type that comes with ContentFlurry or a plugin, it goes.
+    // it may be a mistake (D-135), or removed a field they had added (D-163). Otherwise it goes.
     const fields = this.types[row.type]?.fields ?? {};
     const saved = head ? this.versionData(head) : {};
     const current = this.known(row.type, saved);
-    const left = this.ownTypes.includes(row.type)
-      ? Object.entries(saved).filter(([k]) => !Object.hasOwn(fields, k))
-      : [];
+    const removed = this.removedFields.get(row.type);
+    const left = Object.entries(saved).filter(([k]) =>
+      this.ownTypes.includes(row.type) ? !Object.hasOwn(fields, k) : removed?.has(k),
+    );
     const clean = {
       ...this.validate(row.type, { ...current, ...patch }, "draft"),
       ...Object.fromEntries(left),

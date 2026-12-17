@@ -85,6 +85,7 @@ In `allow`, `record` names the item, `confirm` asks for a passkey used in the la
 | [`reading`](broker/reading.ts) | Getting, finding and listing content, history, sharing |
 | [`search`](broker/search.ts) | Full-text search |
 | [`rules`](broker/rules.ts) | What has to be right before publishing |
+| [`custom-fields`](broker/custom-fields.ts) | Fields the site adds to its posts and pages |
 | [`documents`](broker/documents.ts) | Drafts, publishing, scheduling, the trash |
 | [`image-changes`](broker/image-changes.ts) | Replacing or removing an image everywhere |
 | [`leaving`](broker/leaving.ts) | A copy of someone's data, and erasing them |

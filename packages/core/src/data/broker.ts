@@ -29,13 +29,14 @@ export function prefixProblem(prefix: string): string | null {
  *
  * It's one class, written in layers: each file in `broker/` covers one area and builds on the ones
  * before it, from the database up (`store`, `access`, `notices`, `accounts`, `people`, `images`,
- * `reading`, `search`, `rules`, `documents`, `image-changes`, `leaving`, `extensions`, `backups`,
+ * `reading`, `search`, `rules`, `custom-fields`, `documents`, `image-changes`, `leaving`, `extensions`, `backups`,
  * `services`). A layer can only use what's under it, so there are no circles to follow. Members and
  * comments stand on their own, and get only what they need from here.
  */
 export class Broker extends Services {
   constructor(options: BrokerOptions) {
     super(options);
+    this.applyFields();
     if (!this.db.ask("SELECT 1 FROM search LIMIT 1").length) this.indexAll();
     // A new site starts with some roles. They're the site's own from then on.
     if (!this.db.principals.any() && !this.db.roles.any()) {
