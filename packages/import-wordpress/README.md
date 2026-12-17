@@ -58,7 +58,7 @@ await importWordPress(broker, me, old, {
 
 ## Custom fields
 
-Only a file has them. WordPress keeps each as a name and some text, so [`fields.ts`](src/fields.ts) works out what kind of field it would be: from Advanced Custom Fields' own description when the file has it, or else from the values.
+Only a file has them, for posts, pages, other types, categories and tags. WordPress keeps each as a name and some text, so [`fields.ts`](src/fields.ts) works out what kind of field it would be: from Advanced Custom Fields' own description when the file has it, or else from the values.
 
 ```ts
 const old = await readWordPress(broker, me, files);
@@ -72,6 +72,8 @@ await importWordPress(broker, me, old, {
   ]),
 });
 ```
+
+What the admin suggests for each type and field is `suggestedTypes` and `suggestedFields` in `@contentflurry/admin`. The command line imports with those (D-196).
 
 WordPress calls a way of sorting a taxonomy. One that a theme or plugin added is in `old.groups` with everything in it, also what nothing uses, and is listed as a field. `optionsOf(old, field)` gives what a field can become items from, or null. Their old addresses aren't in the file, so the import asks the old site.
 

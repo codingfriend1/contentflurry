@@ -580,6 +580,16 @@ describe("where plugins show", () => {
     expect(await s.look("/admin/theme")).not.toContain("aren't showing");
   });
 
+  it("doesn't count a part that's only put in a text as missing", async () => {
+    const s = await filled();
+    await s.press("/admin/plugins/add/reactions", "/admin/plugins/add/reactions");
+    for (const page of ["/admin", "/admin/theme", "/admin/places"]) {
+      const text = await s.look(page);
+      const at = text.search(/isn.t showing|aren.t showing|Your theme has no/);
+      expect(at < 0 ? "" : text.slice(at - 300, at + 100), page).toBe("");
+    }
+  });
+
   it("shows in the text where someone put it, instead of its usual place", async () => {
     const s = await filled();
     const { broker, owner } = s;

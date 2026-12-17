@@ -135,6 +135,7 @@ export const builtInTypes: Record<string, TypeDef> = {
     fields: {
       name: f.text({ required: true }),
       slug: f.slug({ required: true, unique: true }),
+      description: f.text({ multiline: true }),
       postOrder: postOrder(),
     },
   }),

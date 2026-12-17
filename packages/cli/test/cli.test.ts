@@ -1,4 +1,4 @@
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -176,5 +176,36 @@ describe("compareVersions", () => {
     expect(compareVersions("v24.23.0", "24.11.0")).toBeGreaterThan(0);
     expect(compareVersions("24.11.0", "24.11.0")).toBe(0);
     expect(compareVersions("v22.1.0", "24.11.0")).toBeLessThan(0);
+  });
+});
+
+describe("contentflurry import", () => {
+  it("brings other content types and custom fields as the admin suggests, and leaves rating counts behind", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "cf-import-"));
+    writeFileSync(join(folder, "contentflurry.config.ts"), "export default {};");
+    const at = "https://old.invalid";
+    const meta = (key: string, value: string) =>
+      `<wp:postmeta><wp:meta_key>${key}</wp:meta_key><wp:meta_value>${value}</wp:meta_value></wp:postmeta>`;
+    const item = (id: number, type: string, name: string, more = "") =>
+      `<item><title>${name}</title><link>${at}/${type === "post" ? "blog" : "books"}/${name}/</link><wp:post_id>${id}</wp:post_id><wp:post_date>2024-03-03 17:00:00</wp:post_date><wp:post_name>${name}</wp:post_name><wp:status>publish</wp:status><wp:post_type>${type}</wp:post_type><content:encoded>Hello.</content:encoded>${more}</item>`;
+    const xml = join(folder, "export.xml");
+    writeFileSync(
+      xml,
+      `<?xml version="1.0" encoding="UTF-8" ?><rss version="2.0" xmlns:wp="http://wordpress.org/export/1.2/" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel><title>Old</title><link>${at}</link><wp:base_blog_url>${at}</wp:base_blog_url>
+      ${item(1, "post", "soup", meta("subtitle", "Hot") + meta("rmp_avg_rating", "4.5"))}
+      ${item(2, "book", "emma")}
+      </channel></rss>`,
+    );
+    const dataDir = join(folder, "data");
+    const { code, output } = await run(["import", xml, folder, "--no-images"], {
+      CONTENTFLURRY_DATA_DIR: dataDir,
+    });
+    expect(output).not.toContain("CF-");
+    expect(code).toBe(0);
+    expect(output).toContain("a new content type, Book");
+    expect(output).toContain(
+      "Custom fields that come along, as the admin's import suggests: subtitle.",
+    );
+    expect(output).toContain("Also 1 book.");
   });
 });

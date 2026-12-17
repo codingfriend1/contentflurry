@@ -23,8 +23,9 @@ const maxPlaces = 20;
 
 /** A place's name in words, also when only a plugin knows it. */
 export const placeLabel = (id: string, places: readonly ThemePlace[] = []): string =>
-  [...places, ...sharedPlaces].find((p) => p.id === id)?.label ??
-  id.replace(/[.-]+/g, " ").replace(/^./, (c) => c.toUpperCase());
+  [...places, ...sharedPlaces, { id: inTheText, label: "In a text, where it's put" }].find(
+    (p) => p.id === id,
+  )?.label ?? id.replace(/[.-]+/g, " ").replace(/^./, (c) => c.toUpperCase());
 
 /**
  * The places a theme has, read from its `<Slot name="…">`s, so the list can't promise one that isn't

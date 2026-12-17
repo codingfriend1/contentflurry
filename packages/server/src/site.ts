@@ -974,8 +974,9 @@ export async function createSite(
     });
 
   // Smaller copies of images that don't have them yet (older uploads and imports), in the background.
+  const filling = new AbortController();
   if (!options.staticSite) {
-    void fillMediaSizes(broker)
+    void fillMediaSizes(broker, filling.signal)
       .then((count) => {
         if (count) log.info("Made smaller copies of images", { count });
       })
@@ -987,6 +988,7 @@ export async function createSite(
   }
 
   const close = () => {
+    filling.abort();
     timers.stop();
     plugins.stop();
     offsite?.stop();

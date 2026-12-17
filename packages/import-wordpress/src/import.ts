@@ -625,7 +625,7 @@ export async function importWordPress(
     let data: Data;
     if (type === "category" || type === "tag") {
       data = { name: htmlToText(item.name ?? "") || slug, slug };
-      if (type === "category" && item.description) data.description = htmlToText(item.description);
+      if (item.description) data.description = htmlToText(item.description);
     } else {
       const { fields = {} } = broker.types[type] ?? {};
       data = { title, slug };
@@ -681,14 +681,22 @@ export async function importWordPress(
   fillFields();
   /** What was in the old custom fields. On a second import it only fills what's empty. */
   function fillFields() {
-    const { fields: found, notes: left } = fieldsOf(old, [...places.keys()]);
+    // Categories and tags can have fields of their own too.
+    const filled = new Map([
+      ...places,
+      ...categories.map(
+        (item) => [item, { type: "category", key: `category:${item.id}` }] as const,
+      ),
+      ...tags.map((item) => [item, { type: "tag", key: `tag:${item.id}` }] as const),
+    ]);
+    const { fields: found, notes: left } = fieldsOf(old, [...filled.keys()]);
     for (const note of left) notes.add(note);
     const wanted = found.filter((field) => field.wanted);
     if (!options.fields && wanted.length)
       notes.add(
         `The old site had custom fields, and they stayed behind: ${wanted.map((field) => field.field.label).join(", ")}. To choose where each goes, import the file again in the admin.`,
       );
-    const typeOf = (item: WpItem) => places.get(item)?.type ?? "";
+    const typeOf = (item: WpItem) => filled.get(item)?.type ?? "";
     const toHere = new Map(kinds.map(({ type, to }) => [type, to]));
     const filling = new Map<string, Data>();
     for (const { key, field, items } of found) {
@@ -697,7 +705,7 @@ export async function importWordPress(
       if ("votes" in choice) {
         let [brought, on] = [0, 0];
         for (const item of items) {
-          const id = done.get(places.get(item)?.key ?? "");
+          const id = done.get(filled.get(item)?.key ?? "");
           const count = Number(item.fields?.[key]);
           if (!id || !Number.isInteger(count) || count < 1) continue;
           broker.votes.bring(p, choice.votes, id, count);
@@ -738,7 +746,7 @@ export async function importWordPress(
         const def = broker.types[type]?.fields[name];
         if (!def) continue;
         for (const item of items.filter((i) => typeOf(i) === type)) {
-          const id = done.get(places.get(item)?.key ?? "");
+          const id = done.get(filled.get(item)?.key ?? "");
           if (!id) continue;
           const title = htmlToText(item.title?.rendered ?? "") || item.slug;
           const value = convertField(def, item.fields?.[key] ?? "", {

@@ -63,9 +63,9 @@ export function optionsOf(site: WordPressSite, { key, field }: FoundField): WpIt
 const likeCount = /(^|[_-])(hearts?|likes?|loves?|claps?|applause|kudos)([_-]|$)/i;
 const wholeNumber = /^\d{1,9}$/;
 
-/** WordPress's own notes and what well-known plugins keep beside a post, which nobody typed. */
+/** WordPress's own notes and what well-known plugins keep beside a post, which nobody typed. Ratings are counted by plugins too. */
 const bookkeeping =
-  /^(_|wp_|rank_math_|yoast|aioseo|seopress|jetpack|elementor|et_|wpb_|vc_|fusion|avada|astra|ast-|site-|theme-|ocean_|neve_|generate|kadence|litespeed|rocket_|inline_featured_image|spay_|dsq_|sharing_|switch_like|amp_|om_|ti_|sbg_|slide_template|classic-editor|pmpro|wc_|woocommerce|enclosure|(.*_)?(views?|hits?)(_?count)?$|(.*_)?(likes?|shares?|votes?)_?count$)/i;
+  /^(_|wp_|rmp_|ratings_(users|score|average)$|(.*_)?ratings?_(count|sum|avg|average|total|votes)$|(.*_)?(avg|average)_ratings?$|rank_math_|yoast|aioseo|seopress|jetpack|elementor|et_|wpb_|vc_|fusion|avada|astra|ast-|site-|theme-|ocean_|neve_|generate|kadence|litespeed|rocket_|inline_featured_image|spay_|dsq_|sharing_|switch_like|amp_|om_|ti_|sbg_|slide_template|classic-editor|pmpro|wc_|woocommerce|enclosure|(.*_)?(views?|hits?)(_?count)?$|(.*_)?(likes?|shares?|votes?)_?count$)/i;
 /** Two things many sites have written with care, and that have a place here. */
 const described: Record<string, string> = {
   _yoast_wpseo_metadesc: "searchDescription",
@@ -183,6 +183,8 @@ const isImage = (m: { mime_type: string }) => m.mime_type.startsWith("image/");
 export const everythingIn = (site: WordPressSite): WpItem[] => [
   ...site.posts,
   ...site.pages,
+  ...site.categories,
+  ...site.tags,
   ...site.kinds.flatMap((kind) => kind.items),
 ];
 

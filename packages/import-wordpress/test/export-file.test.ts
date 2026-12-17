@@ -262,6 +262,25 @@ describe("a WordPress export file", () => {
     expect(drafts("category")).toHaveLength(1);
   });
 
+  it("brings what a category or tag says about itself, and its own fields where they're chosen", async () => {
+    const termMeta = (key: string, value: string) =>
+      `<wp:termmeta><wp:meta_key>${cdata(key)}</wp:meta_key><wp:meta_value>${cdata(value)}</wp:meta_value></wp:termmeta>`;
+    const header = `<wp:category><wp:term_id>2</wp:term_id><wp:category_nicename>${cdata("faith")}</wp:category_nicename><wp:cat_name>${cdata("Faith")}</wp:cat_name>${termMeta("subtitle", "On trust")}${termMeta("_edit_lock", "1:1")}</wp:category>
+      <wp:tag><wp:term_id>3</wp:term_id><wp:tag_slug>${cdata("hope")}</wp:tag_slug><wp:tag_name>${cdata("Hope")}</wp:tag_name><wp:tag_description>${cdata("What we wait for")}</wp:tag_description>${termMeta("subtitle", "Waiting")}</wp:tag>`;
+    const files = [file([item(1)], { header })];
+    const { fields } = fieldsOf(await readWordPress(broker, owner, files, online));
+    expect(fields.map((found) => [found.key, found.items.length])).toEqual([["subtitle", 2]]);
+    const subtitle = fields[0]?.field;
+    if (!subtitle) throw new Error("no field");
+    await bring(files, { fields: new Map([["subtitle", { add: subtitle }]]) });
+    expect(drafts("category")[0]?.data).toMatchObject({ name: "Faith", subtitle: "On trust" });
+    expect(drafts("tag")[0]?.data).toMatchObject({
+      name: "Hope",
+      description: "What we wait for",
+      subtitle: "Waiting",
+    });
+  });
+
   it("stops before copying anything when images can't be had, and goes on without them if asked", async () => {
     const files = [
       file([
@@ -481,6 +500,8 @@ describe("custom fields in an export file", () => {
         meta("_steps", "field_rows"),
         meta("steps_0_text", "Mix"),
         meta("post_views_count", "19"),
+        meta("rmp_avg_rating", "4.5"),
+        meta("ratings_users", "3"),
         meta("overview", "Short"),
         meta("_edit_lock", "1700:1"),
         meta("empty", ""),
@@ -509,8 +530,14 @@ describe("custom fields in an export file", () => {
       photo: ["Photo", "media", 1],
       overview: ["Overview", "text", 1],
       post_views_count: ["Post views count", "number", 1],
+      rmp_avg_rating: ["Rmp avg rating", "number", 1],
+      ratings_users: ["Ratings users", "number", 1],
     });
-    expect(fields.filter((f) => !f.wanted).map((f) => f.key)).toEqual(["post_views_count"]);
+    expect(fields.filter((f) => !f.wanted).map((f) => f.key)).toEqual([
+      "post_views_count",
+      "rmp_avg_rating",
+      "ratings_users",
+    ]);
     expect(fields[0]).toMatchObject({
       field: { multiline: true },
       example: "First line Second & last",

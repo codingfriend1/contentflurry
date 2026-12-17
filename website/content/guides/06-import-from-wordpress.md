@@ -56,9 +56,11 @@ npx contentflurry import export.xml --no-images
 npx contentflurry import export.xml --no-addresses
 ```
 
+A terminal can't ask where your [other content types](#other-content-types) and [custom fields](#custom-fields) go, so it does what the admin suggests and says what that was. Every author becomes you. To choose otherwise, import in the admin.
+
 ## What comes across
 
-- Posts, pages, categories and tags, with their dates and addresses.
+- Posts, pages, categories and tags, with their dates, addresses and descriptions.
 - Who wrote each post and page. See [Who wrote it](#who-wrote-it).
 - [Other content types](#other-content-types), such as books.
 - [Custom fields](#custom-fields), where you want them.
@@ -102,14 +104,14 @@ They look like posts until your theme has [a layout for them](/guides/build-a-th
 
 ## Custom fields
 
-If what you wrote had custom fields, the import lists each one with how many use it and an example. For each, choose:
+If what you wrote had custom fields, the import lists each one with how many use it and an example. Fields a plugin or theme added to categories and tags are listed too, if you import a file. For each, choose:
 
 - **A new field**: it's added to whatever had it, with the kind that fits what's in it. Change its name or order later under **Content → Content types**.
 - **A list of its own**: a content type that your posts link to. It's there for [what your posts were sorted by](#genres-series-and-other-groups).
 - **A field you have**: such as the excerpt. It's only filled in where it's empty.
 - **Leave it behind**.
 
-Something is chosen for you, from the name and from what's in it. Fields that look like a plugin's own notes, such as a view counter, are folded away and stay behind unless you say otherwise. Those WordPress keeps for itself aren't listed.
+Something is chosen for you, from the name and from what's in it. Fields that look like a plugin's own notes, such as a view counter or a rating plugin's totals, are folded away and stay behind unless you say otherwise. Those WordPress keeps for itself aren't listed.
 
 Fields from Advanced Custom Fields keep their name, kind and choices, if you exported **All content**. Its repeating rows and groups stay behind, and the report names them.
 

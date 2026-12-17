@@ -1,5 +1,6 @@
 import {
   type Doc,
+  inTheText,
   keyIdPrefix,
   memberPrefix,
   olderVersion,
@@ -53,7 +54,8 @@ export function siteWords(admin: Session & Areas & Frame) {
       .map((x) => ({
         ...x,
         label: [pluginLabel(x.plugin), x.piece.label].filter(Boolean).join(": "),
-        shows: places.some((p) => p.id === x.place),
+        // One in the text shows where whoever writes it puts it, in any theme.
+        shows: x.place === inTheText || places.some((p) => p.id === x.place),
       }));
   };
   /** Pieces the owner didn't hide, that the theme has no place for. */

@@ -3,7 +3,13 @@ import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { stdout } from "node:process";
 import { pathToFileURL } from "node:url";
-import { createLoginLink, ownerPrincipal } from "@contentflurry/admin";
+import {
+  createLoginLink,
+  likeAnswers,
+  ownerPrincipal,
+  suggestedFields,
+  suggestedTypes,
+} from "@contentflurry/admin";
 import {
   ContentFlurryError,
   checkEnv,
@@ -11,8 +17,10 @@ import {
   isContentFlurryError,
   logFormatFor,
   readEnv,
+  typeName,
+  typeNames,
 } from "@contentflurry/core";
-import { importWordPress } from "@contentflurry/import-wordpress";
+import { importWordPress, readWordPress } from "@contentflurry/import-wordpress";
 import { createSite, findPort, openInBrowser } from "@contentflurry/server";
 import { serve } from "@hono/node-server";
 import { withAnswers } from "./ask.ts";
@@ -274,11 +282,40 @@ export async function main(
           ...logFormatFor(env, process.stderr.isTTY === true),
         });
         const site = await createSite(folder, parsed, log);
-        const report = await importWordPress(
+        const owner = site.broker.principal(ownerPrincipal);
+        out(t(url ? "importReadingSite" : "importReadingFile"));
+        const old = await readWordPress(
           site.broker,
-          site.broker.principal(ownerPrincipal),
+          owner,
           url ?? files.map((name) => ({ name, bytes: new Uint8Array(readFileSync(name)) })),
-          {
+        );
+        // What the admin's import suggests, so both give the same site.
+        const types = suggestedTypes(site.broker, old);
+        const presses = likeAnswers(site.plugins.list().map(({ plugin }) => plugin.info));
+        const fields = suggestedFields(site.broker, old, types, presses);
+        for (const kind of old.kinds) {
+          const to = types.get(kind.type);
+          out(
+            t("importKind", {
+              what: kind.label,
+              to: !to
+                ? t("importBehind")
+                : "into" in to
+                  ? to.into
+                  : t("importNewType", { name: to.add }),
+            }),
+          );
+        }
+        if (fields.size)
+          out(
+            t("importFields", {
+              fields: [...fields.keys()].join(", "),
+            }),
+          );
+        const report = await importWordPress(site.broker, owner, old, {
+          types,
+          fields,
+          ...{
             publish: !argv.includes("--drafts"),
             comments: !argv.includes("--no-comments"),
             addresses: !argv.includes("--no-addresses"),
@@ -286,7 +323,7 @@ export async function main(
             log,
             progress: out,
           },
-        );
+        });
         const n = (k: keyof typeof report.counts) => report.counts[k].created;
         out(
           t("importDone", {
@@ -300,6 +337,12 @@ export async function main(
             redirects: report.redirects,
           }),
         );
+        for (const [type, n] of Object.entries(report.others))
+          out(
+            t("importOthers", {
+              what: `${n.created} ${(n.created === 1 ? typeName : typeNames)(type).toLowerCase()}`,
+            }),
+          );
         for (const note of [...report.steps.map((step) => step.says), ...report.notes])
           out(t("importNote", { note }));
         return 0;
