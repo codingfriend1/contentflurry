@@ -143,7 +143,8 @@ describe("the admin", () => {
       );
     expect(problems.join("\n")).toBe("");
     expect(s.problems.join("\n")).toBe("");
-  });
+    // Every page, three times, takes GitHub's computers about two minutes.
+  }, 300_000);
 });
 
 describe.each(["editorial", "starter"])("the %s theme", (theme) => {
