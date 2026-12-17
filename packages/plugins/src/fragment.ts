@@ -108,7 +108,12 @@ export function fragmentToHtml(node: unknown, options: FragmentOptions, depth = 
     if (raw === false && !spoken) continue;
     const value = String(raw);
     if (key === "href" && !/^(\/(?!\/)|https?:\/\/|#|mailto:)/i.test(value)) continue;
-    if (key === "action" && !value.startsWith(`/_p/${plugin}/`)) continue;
+    // The whole address, since a browser follows `..` in it to anywhere on the site.
+    if (
+      key === "action" &&
+      /^\/_p\/([^/]+)\/[a-z][a-z0-9-]*(?:[?#].*)?$/.exec(value)?.[1] !== plugin
+    )
+      continue;
     if (key === "action" && from) {
       out += ` action="${escapeHtml(value.replace(/[?#].*$/, "") + from)}"`;
       continue;

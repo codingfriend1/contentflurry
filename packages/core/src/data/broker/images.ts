@@ -30,7 +30,7 @@ export abstract class Images extends People {
   }
 
   /** A folder or tag can say what's being prepared, so it's only for who sees the whole library. */
-  private mediaFor(p: Principal, m: Media): Media {
+  protected mediaFor(p: Principal, m: Media): Media {
     return this.seesLiveImagesOnly(p) ? { ...m, folder: "", tags: [] } : m;
   }
 
@@ -296,7 +296,7 @@ export abstract class Images extends People {
     });
     // Covers show the image's own alt text.
     this.emitTags([`media:${id}`]);
-    return this.mediaById(id);
+    return this.mediaFor(p, this.mediaById(id));
   }
 
   /**

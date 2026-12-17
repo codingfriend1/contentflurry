@@ -127,6 +127,21 @@ describe("import map", () => {
     expect(broker.imported(owner, "wp:other.com").size).toBe(0);
   });
 
+  it("doesn't say where an image is kept to someone who may only add them", () => {
+    const { id } = broker.addMedia(owner, { bytes: png, filename: "soup.png" });
+    broker.moveMedia(owner, [id], "Launch in May");
+    const adds = broker.saveRole(owner, {
+      name: "Adds images",
+      permissions: [{ can: ["create"], tables: ["images"], whose: "any", if: true }],
+    });
+    const ann: Principal = { id: "u-ann", kind: "user", name: "Ann", roles: [adds] };
+    expect(broker.addMedia(ann, { bytes: png, filename: "x.png" })).toMatchObject({
+      id,
+      folder: "",
+    });
+    expect(broker.addMedia(owner, { bytes: png, filename: "x.png" }).folder).toBe("Launch in May");
+  });
+
   it("keeps images in folders, and finds the ones no page shows", () => {
     const a = broker.addMedia(owner, { bytes: png, filename: "soup.png" });
     const b = broker.addMedia(owner, { bytes: jpeg, filename: "team.jpg" });

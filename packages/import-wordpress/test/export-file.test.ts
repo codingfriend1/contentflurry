@@ -489,6 +489,8 @@ describe("custom fields in an export file", () => {
       'a:1:{i:0;O:1:"X":0:{}}',
       's:9:"x";',
       "a:9:{",
+      // A length below zero would read the same part again, as many times as the list says.
+      'a:999999999:{i:0;s:0:"";s:-8:"";}',
       "a:1:{i:0;i:1;}x",
       "hello",
     ])

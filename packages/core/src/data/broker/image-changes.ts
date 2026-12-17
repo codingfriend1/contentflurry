@@ -93,7 +93,7 @@ export abstract class ImageChanges extends Documents {
     if (existing) {
       // Adding a picture that's in the trash is a way of asking for it back.
       if (this.mediaById(existing.id).deletedAt) this.takeOutOfTrash(p, existing.id);
-      return this.mediaById(existing.id);
+      return this.mediaFor(p, this.mediaById(existing.id));
     }
     if (!this.mediaDir) throw new Error("This site has no media folder configured.");
     const id = uuidv7();
@@ -118,7 +118,7 @@ export abstract class ImageChanges extends Documents {
       this.audit(p, "media.add", id, `Added image ${name}`);
       this.notify("media.added", { id });
     });
-    return this.mediaById(id);
+    return this.mediaFor(p, this.mediaById(id));
   }
 
   /**
@@ -347,7 +347,7 @@ export abstract class ImageChanges extends Documents {
       width: m.width ?? (input.width || null),
       height: m.height ?? (input.height || null),
     });
-    return this.mediaById(id);
+    return this.mediaFor(p, this.mediaById(id));
   }
 
   /** Images a person uploaded that no remaining document mentions, in any version. */
