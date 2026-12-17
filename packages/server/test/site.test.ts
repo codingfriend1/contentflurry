@@ -390,5 +390,7 @@ export default definePlugin({
     const old = await app.request("/wp-content/uploads/2023/08/coin.jpg");
     expect(old.status).toBe(301);
     expect(old.headers.get("location")).toBe(m.url);
+    // The owner can send it elsewhere later, so a browser asks again within the hour.
+    expect(old.headers.get("cache-control")).toBe("public, max-age=3600");
   });
 });

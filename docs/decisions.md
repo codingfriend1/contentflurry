@@ -2,7 +2,7 @@
 
 The choices that shape ContentFlurry, and why. How the code works is in [the code docs](README.md).
 
-Add a decision to the subject it belongs to, with the next number: **D-200**. When one changes, rewrite it here under its number or remove it, so this page only says what's true today. The history is in git. Numbers aren't used twice, so some are missing.
+Add a decision to the subject it belongs to, with the next number: **D-201**. When one changes, rewrite it here under its number or remove it, so this page only says what's true today. The history is in git. Numbers aren't used twice, so some are missing.
 
 ## Foundations
 
@@ -47,6 +47,7 @@ Add a decision to the subject it belongs to, with the next number: **D-200**. Wh
 - **D-141. A post gets its date when it first goes live**, unless someone chose one. Nobody should have to fill in today's date.
 - **D-091. Site settings are fields of the `site` item.** There's one time zone for the site, so a post shows the same day to everyone.
 - **D-090. The owner chooses where each kind of page lives.** All of them move at once or none do, and every old address redirects.
+- **D-200. An old address moves for good, for an hour at a time.** A redirect is a 301, so search engines move what they know to the new address. It also says browsers may keep it for an hour: without that, a browser keeps it forever, and an owner who changes addresses again, or imports again, finds visitors sent to the old place.
 
 ## Writing and publishing
 
