@@ -94,6 +94,12 @@ describe("views", () => {
     views.add(view(long, { seconds: 900, depth: 74 }));
     views.add(view(null, { path: "/", seconds: 900 }));
     expect(views.summary(owner)).toMatchObject({ views: 3, reads: 1 });
+    // Taken down while someone was still reading.
+    const gone = post("gone", 2);
+    views.add(view(gone, { id: "two", seconds: 30, depth: 10 }));
+    broker.unpublish(owner, gone);
+    views.add(view(gone, { id: "two", seconds: 90 }));
+    expect(views.summary(owner)).toMatchObject({ views: 4, reads: 1 });
     // One number can't be used for two pages.
     views.add({ ...one, path: "/other", seconds: 999 });
     expect(db.views.find({ id: "one" }).first()?.seconds).toBe(200);

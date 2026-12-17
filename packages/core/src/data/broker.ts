@@ -65,6 +65,8 @@ export class Broker extends Services {
     ...this.lent(),
     today: () => new Intl.DateTimeFormat("en-CA", { timeZone: this.zone() }).format(this.clock()),
     wordsIn: (id) => {
+      // It may have been taken down while someone was still reading.
+      if (!this.livePath(id)) return 0;
       const { type, data } = this.load(id, "published");
       const text = Object.entries(this.typeDef(type).fields).map(([name, field]) =>
         field.kind === "richText" ? textOf(data[name]) : "",
