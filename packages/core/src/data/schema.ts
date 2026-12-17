@@ -48,7 +48,7 @@ CREATE TABLE popularity (
   most_liked INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (document_id)
 );`,
-  // 0.8.0: people who get new posts by email.
+  // 0.7.0: people who get new posts by email.
   `
 CREATE TABLE subscriber_settings (
   id INTEGER NOT NULL,
