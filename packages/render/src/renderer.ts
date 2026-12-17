@@ -224,12 +224,17 @@ export function compileTheme(
     else modules[`theme:${rel}`] = compileModule(text, rel);
   }
   if (!modules["theme:index.tsx"]) throw new Error("The theme has no index.tsx");
-  const shared = (name: string, file: string) => {
-    const from = join(dirname(require.resolve(`${name}/package.json`)), "src", file);
-    return compileModule(readFileSync(from, "utf8"), file);
+  const shared = (name: string, files: string[]) => {
+    const folder = join(dirname(require.resolve(`${name}/package.json`)), "src");
+    const file = files.find((f) => existsSync(join(folder, f))) as string;
+    return compileModule(readFileSync(join(folder, file), "utf8"), file);
   };
-  modules["@contentflurry/theme-sdk"] = shared("@contentflurry/theme-sdk", "index.tsx");
-  modules["@contentflurry/schema/video"] = shared("@contentflurry/schema", "video.ts");
+  modules["@contentflurry/theme-sdk"] = shared("@contentflurry/theme-sdk", ["index.tsx"]);
+  // The package on npm has this one compiled already.
+  modules["@contentflurry/schema/video"] = shared("@contentflurry/schema", [
+    "video.ts",
+    "video.js",
+  ]);
   return {
     modules,
     css: css + focusCss,
