@@ -75,7 +75,8 @@ export default ({ ctx, posts, opening, stopUrl }: EmailProps) => (
   <i>{ctx.query("post").length}</i><a href={stopUrl}>Enough</a></body></html>
 );`);
   await vi.advanceTimersByTimeAsync(11 * 60_000);
-  expect(letters).toHaveLength(2);
+  // The page is drawn in its own thread, which fake time doesn't hurry.
+  await vi.waitFor(() => expect(letters).toHaveLength(2));
   const [a = "", b = ""] = letters.map((l) => l.html);
   expect(a).toMatch(/^<!doctype html><html><body><b>Hello<\/b>/);
   expect(a).toContain(
@@ -90,12 +91,14 @@ export default ({ ctx, posts, opening, stopUrl }: EmailProps) => (
 it("adds a way to stop when the theme forgot it", async () => {
   await siteWith("export default () => <p>Hi</p>;");
   await vi.advanceTimersByTimeAsync(11 * 60_000);
+  await vi.waitFor(() => expect(letters).toHaveLength(2));
   expect(letters[0]?.html).toContain("/subscribe/stop?s=");
 });
 
 it("sends its own look when the theme can't draw one", async () => {
   await siteWith('export default () => { throw new Error("no"); };');
   await vi.advanceTimersByTimeAsync(11 * 60_000);
-  expect(letters).toHaveLength(2);
+  // The page is drawn in its own thread, which fake time doesn't hurry.
+  await vi.waitFor(() => expect(letters).toHaveLength(2));
   expect(letters[0]?.html).toContain("Read it");
 });

@@ -46,6 +46,8 @@ example.com
 reverse_proxy 127.0.0.1:4321
 ```
 
+Your site compresses pages, styles and scripts itself, so the web server in front needn't.
+
 With a content delivery network in front of Caddy, also [list its addresses as trusted proxies](https://caddyserver.com/docs/caddyfile/options#trusted-proxies). Otherwise Caddy leaves out who the visitor was, and everyone counts as one person for the limits on repeated tries.
 
 ### Let Cloudflare keep your pages

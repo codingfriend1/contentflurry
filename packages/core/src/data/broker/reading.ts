@@ -206,12 +206,37 @@ export abstract class Reading extends Images {
       }
     }
     const limit = Math.min(Math.max(options.limit ?? 50, 1), 500);
-    const rows = this.db.ask<{ id: string }>(
-      `SELECT d.id FROM documents d JOIN versions v ON v.id = ${version}
+    // With `fields`, SQLite picks those out, so a list of titles doesn't read every body into memory.
+    const data = options.fields
+      ? `(SELECT json_group_object(key, CASE type WHEN 'true' THEN json('true') WHEN 'false' THEN json('false') ELSE value END)
+           FROM json_each(v.data) WHERE key IN (SELECT value FROM json_each(?)))`
+      : "v.data";
+    const rows = this.db.ask<{ id: string; versionId: string }>(
+      `SELECT d.id, v.id AS version_id FROM documents d JOIN versions v ON v.id = ${version}
          WHERE ${clauses.join(" AND ")} ORDER BY ${order} LIMIT ${limit}`,
       ...params,
     );
-    return rows.map((r) => this.view(p, this.load(r.id, options.drafts ? "head" : "published")));
+    // Read apart from the sorting, which would otherwise carry every text along.
+    const texts = new Map(
+      this.db
+        .ask<{ id: string; data: string }>(
+          `SELECT id, ${data} AS data FROM versions v WHERE id IN (SELECT value FROM json_each(?))`,
+          ...(options.fields ? [JSON.stringify(options.fields)] : []),
+          JSON.stringify(rows.map((r) => r.versionId)),
+        )
+        .map((v) => [v.id, v.data]),
+    );
+    const found = new Map(
+      this.db.documents
+        .find({ id: { $in: rows.map((r) => r.id) } })
+        .all()
+        .map((row) => [row.id, row]),
+    );
+    return rows.map((r) => {
+      const row = found.get(r.id) ?? this.row(r.id);
+      const data = JSON.parse(texts.get(r.versionId) ?? "{}") as Data;
+      return this.view(p, this.asDoc(row, r.versionId, data), row);
+    });
   }
 
   /** The order someone gave what's filed under this item, such as a category's posts. */

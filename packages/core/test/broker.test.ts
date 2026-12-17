@@ -211,6 +211,35 @@ describe("queries", () => {
       expect.objectContaining({ code: "CF-QRY001" }),
     );
   });
+
+  it("gives only the fields asked for, as they were saved", () => {
+    const d = broker.createDraft(owner, "post", {
+      title: 'Soup "hot"',
+      slug: "soup",
+      body: doc("Long words"),
+      featured: true,
+    });
+    broker.publish(owner, d.id);
+    broker.updateDraft(
+      owner,
+      d.id,
+      { title: "Stew", featured: false },
+      { baseVersionId: d.versionId },
+    );
+    const fields = ["title", "featured", "body", "nothing"];
+    expect(broker.query(render, "post", { fields })[0]?.data).toEqual({
+      title: 'Soup "hot"',
+      featured: true,
+      body: doc("Long words"),
+    });
+    expect(
+      broker.query(owner, "post", { fields: ["title", "featured"], drafts: true })[0],
+    ).toMatchObject({
+      slug: "soup",
+      data: { title: "Stew", featured: false },
+    });
+    expect(broker.query(render, "post", { fields: [] })[0]?.data).toEqual({});
+  });
 });
 
 describe("references", () => {

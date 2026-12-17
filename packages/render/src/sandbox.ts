@@ -130,7 +130,7 @@ export async function runInSandbox(options: SandboxRun): Promise<string> {
     else waiting++;
   }
   try {
-    const run = steps(options);
+    const run = steps(options, true);
     for (;;) {
       const step = run.next();
       if (step.done) return step.value;
@@ -153,8 +153,11 @@ export function runInSandboxNow(options: Omit<SandboxRun, "later">): string {
   return step.value;
 }
 
-/** Runs until it's done, giving back a promise each time there's something to wait for. */
-function* steps(options: SandboxRun): Generator<Promise<void>, string> {
+/**
+ * Runs until it's done, giving back a promise each time there's something to wait for. With `meanwhile`,
+ * that's also while the code inside works, so the site can answer others (D-170).
+ */
+function* steps(options: SandboxRun, meanwhile = false): Generator<Promise<void>, string> {
   const { kind = "theme", later } = options;
   const limits = { timeoutMs: 2000, memoryBytes: 64 * 1024 * 1024, ...options.limits };
   // An unexpected server error during a call, kept for the log.
@@ -181,9 +184,14 @@ function* steps(options: SandboxRun): Generator<Promise<void>, string> {
       input: JSON.stringify(input) ?? "null",
       later: Boolean(later),
     });
-    let deadline = Date.now() + limits.timeoutMs + graceMs;
+    let deadline = performance.now() + limits.timeoutMs + graceMs;
     for (;;) {
-      const said = thread.line.hear(Math.max(0, deadline - Date.now()));
+      const ms = Math.max(0, deadline - performance.now());
+      let said = meanwhile ? undefined : thread.line.hear(ms);
+      if (meanwhile)
+        yield thread.line.heard(ms).then((got) => {
+          said = got;
+        });
       if (!said) throw new SandboxError("timeout", `The ${kind} took too long.`);
       if (said.kind === "call") {
         let reply: string;
@@ -203,12 +211,12 @@ function* steps(options: SandboxRun): Generator<Promise<void>, string> {
             wake();
           });
       } else if (said.kind === "wait") {
-        const from = Date.now();
+        const from = performance.now();
         if (!answers.length)
           yield new Promise<void>((resolve) => {
             wake = resolve;
           });
-        deadline += Date.now() - from;
+        deadline += performance.now() - from;
         thread.line.say(answers.splice(0));
       } else if (said.kind !== "ready") {
         usable = !said.broken;

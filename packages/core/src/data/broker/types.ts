@@ -205,6 +205,8 @@ export interface QueryOptions {
   locale?: string;
   /** Return drafts where they exist (needs a role that sees them). */
   drafts?: boolean;
+  /** Only these fields of each, such as `["title"]` for a list of links. */
+  fields?: readonly string[];
 }
 
 export interface Media {

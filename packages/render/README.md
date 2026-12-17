@@ -29,13 +29,13 @@ There are no files, network, environment or processes inside, because nothing ha
 
 It happens in a thread of its own, [`sandbox-worker.ts`](src/sandbox-worker.ts):
 
-1. The site gives the thread a job, then stands still until it says something.
+1. The site gives the thread a job, and answers other visitors until it says something.
 2. A `host` call comes back over the [line](src/sandbox-line.ts) between them. The site answers, and the code goes on.
 3. At the limit, QuickJS stops the code. If it can't, because it's in the middle of something built in, the site ends the thread half a second later and starts another for the next run.
 
 Two threads are kept ready. A run that waits for another service keeps its thread, so 16 of those go at once and the rest wait their turn. Drawing pages never waits for them.
 
-A theme's `ctx.query(…)` is one of those `host` calls, and each one costs time, so `ctx.get` asks once for each item in a page and hands out copies after that. A query goes to the [broker](../core/src/data/README.md) as a principal that can only read what's live, with no visitor in it. A shared page can't contain what one person may see, because the theme is never told who is looking, only whether it's a member.
+A theme's `ctx.query(…)` is one of those `host` calls, and each one costs time, so `ctx.get` asks once for each item in a page and hands out copies after that. Two pages are drawn at a time, and the rest wait their turn (D-170). A query goes to the [broker](../core/src/data/README.md) as a principal that can only read what's live, with no visitor in it. A shared page can't contain what one person may see, because the theme is never told who is looking, only whether it's a member.
 
 ## A theme made of two
 
@@ -45,7 +45,7 @@ With `"extends": "starter"` in its `theme.json`, a site's theme folder only has 
 
 Pages are kept in memory until something they read changes.
 
-1. While a page is drawn, every read adds a tag: `doc:<id>` for an item, `type:post` for a list, `media:<id>` for an image.
+1. While a page is drawn, every read adds a tag: `doc:<id>` for an item, `type:post` for a list, `media:<id>` for an image. Every page has `routes`, which changes when addresses move for a whole type or with a redirect. A page that wasn't found at its own address also has `paths`, which changes when any address comes or goes (D-194).
 2. A change in the broker emits tags.
 3. `purge` drops every page with one of them.
 

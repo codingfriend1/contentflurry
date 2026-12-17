@@ -186,7 +186,7 @@ describe("a page only members can open", () => {
     const tags: string[] = [];
     broker.onPublicChange((t) => tags.push(...t));
     broker.setAudience(owner, id, "members");
-    expect(tags).toEqual(expect.arrayContaining([`doc:${id}`, "type:post", "routes", "search"]));
+    expect(tags).toEqual(expect.arrayContaining([`doc:${id}`, "type:post", "paths", "search"]));
     broker.updateDraft(owner, id, { title: "New" }, { baseVersionId: before });
     broker.publish(owner, id);
     broker.restoreVersion(owner, id, before);

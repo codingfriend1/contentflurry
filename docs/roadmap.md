@@ -57,6 +57,7 @@ What ContentFlurry does since **0.12.0**, and what comes next.
 - Daily backups, also sent elsewhere and locked
 - Updates from the admin that go back by themselves when something breaks
 - Email, feeds, sitemap, search, `llms.txt`, Cloudflare in front, and export as plain files
+- Pages kept in memory until what they show changes, sent compressed, and sent while other pages are still being drawn
 - A list of everything kept about people, with copies and erasing
 
 ## Next

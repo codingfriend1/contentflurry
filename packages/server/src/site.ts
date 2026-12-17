@@ -51,6 +51,7 @@ import { logActivity, logRequests } from "./access-log.ts";
 import { apiProblem, keyGate, siteApi } from "./api.ts";
 import { type Cdn, type CdnRequest, cdnSeconds, startCdn } from "./cdn.ts";
 import { stopLink } from "./comment-pages.ts";
+import { compressAnswers } from "./compress.ts";
 import { developerPage, handleErrors, mayShowDetails, sendProblem } from "./errors.ts";
 import type { NpmKeys } from "./extensions/npm-signature.ts";
 import { SitePlugins } from "./extensions/plugins.ts";
@@ -532,6 +533,7 @@ export async function createSite(
   const app = new Hono();
   noteVisitors(app, env.proxies ?? 0);
   logRequests(app, log);
+  compressAnswers(app);
   limitBodies(app, (c) => broker.sessionPrincipal(getCookie(c, sessionCookie) ?? "") !== null);
   // Where a temporary redirect goes can depend on who asks, such as from /account to signing in. Some
   // hosts keep one that doesn't say otherwise and give it to the next visitor, signed in or not.

@@ -19,6 +19,7 @@ broker.query(me, "post", {                            // many
   where: { categories: { slug: "news" } },
   orderBy: ["publishedAt", "desc"],
   limit: 10,
+  fields: ["title"],                                  // only these, so the texts aren't read
 });
 broker.resolvePath(visitor, "/blog/hours");           // a document, a redirect, private or none
 broker.may(me, "publish", { id });                    // whether to show the button
