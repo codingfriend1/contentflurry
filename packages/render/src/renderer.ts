@@ -536,8 +536,9 @@ export class Renderer {
         this.store(key, result);
       return await this.complete(result);
     } catch (err) {
+      // The log leaves out what followed the `?`, which can say something about a visitor.
       // No stale fallback: a purged page may have been unpublished, and serving it would leak it.
-      return this.failed("Theme render failed", err, { path: address });
+      return this.failed("Theme render failed", err, { path: pageAddress(address).path });
     }
   }
 
