@@ -151,7 +151,6 @@ export const setupPalette = () => {
     }
   });
   for (const button of document.querySelectorAll<HTMLElement>("[data-palette]")) {
-    button.hidden = false;
     button.addEventListener("click", (e) => {
       e.preventDefault();
       openPalette();
