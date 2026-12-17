@@ -129,6 +129,17 @@ label.inline { display:inline-flex; align-items:center; gap:.35rem; font-weight:
   .menu table.draggable tr.child td:nth-child(3) { padding-left:1.5rem; }
   .menu table.draggable tr.child td:nth-child(3)::before { margin-left:-1.3rem; }
 }
+.post-order table { margin-top:.5rem; }
+.post-order table.draggable :is(th, td):first-child { width:3rem; }
+.post-order tbody tr { border-top:1px solid var(--line); }
+.post-order td:last-child { white-space:nowrap; text-align:right; }
+.post-order th:last-child { text-align:right; }
+@media (max-width: 50rem) {
+  .menu.post-order table.draggable tbody tr { grid-template-columns:2.6rem 1fr auto; align-items:center; }
+  .menu.post-order table.draggable td:nth-child(1) { grid-row:auto; }
+  .menu.post-order table.draggable td:nth-child(3) { grid-column:2; }
+  .menu.post-order table.draggable td:nth-child(4) { grid-column:3; }
+}
 @media (max-width: 40rem) { .menu thead { display:none; } .menu tr { display:grid; grid-template-columns:4.5rem 1fr; gap:.25rem; padding:.5rem 0; border-top:1px solid var(--line); } }
 .tiles { list-style:none; padding:0; display:grid; grid-template-columns:repeat(auto-fill, minmax(15rem, 1fr)); gap:1rem; }
 .tiles li { margin:0; }

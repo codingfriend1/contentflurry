@@ -3,7 +3,8 @@
 // links slide out of the way; drag right to put a link in the dropdown of the one above, left to
 // take it out. The keyboard does the same with the arrow keys. The numbers and "Where" choices
 // are rewritten to match, so the server sees the same form either way. A top-level link moves
-// together with the dropdown links under it.
+// together with the dropdown links under it. The posts of a category are put in order the same way,
+// without dropdowns.
 
 const reduceMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -26,7 +27,14 @@ const setup = (table: HTMLTableElement) => {
   const isChild = (row: Element | null): boolean =>
     row instanceof HTMLTableRowElement && row.classList.contains("child");
   const labelOf = (row: HTMLTableRowElement) =>
-    row.querySelector<HTMLInputElement>('input[name="menu_label"]')?.value.trim() || "Empty link";
+    row.querySelector("[data-label]")?.textContent?.trim() ||
+    row.querySelector<HTMLInputElement>('input[name="menu_label"]')?.value.trim() ||
+    "Empty link";
+  // Moving a post says that the owner wants an order of their own.
+  const choose = () => {
+    const on = table.closest("fieldset")?.querySelector<HTMLInputElement>('[name="order_on"]');
+    if (on) on.checked = true;
+  };
   const block = (row: HTMLTableRowElement) => {
     const out = [row];
     if (isChild(row)) return out;
@@ -49,13 +57,13 @@ const setup = (table: HTMLTableElement) => {
   const renumber = () => {
     tidy();
     rows().forEach((row, i) => {
-      const order = row.querySelector<HTMLInputElement>('input[name="menu_order"]');
+      const order = row.querySelector<HTMLInputElement>("input[data-place]");
       if (order) order.value = String(i + 1);
       row
         .querySelector(".drag-handle")
         ?.setAttribute(
           "aria-label",
-          `Move ${labelOf(row)}. Up and down arrows reorder, right and left arrows put it in or out of a dropdown.`,
+          `Move ${labelOf(row)}. Up and down arrows reorder${levelOf(row) ? ", right and left arrows put it in or out of a dropdown" : ""}.`,
         );
     });
   };
@@ -111,8 +119,9 @@ const setup = (table: HTMLTableElement) => {
       if (e.key === "ArrowUp" || e.key === "ArrowDown") {
         e.preventDefault();
         moveBy(row, e.key === "ArrowUp" ? -1 : 1);
+        choose();
         live.textContent = `${labelOf(row)} moved to position ${rows().indexOf(row) + 1}.`;
-      } else if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+      } else if (levelOf(row) && (e.key === "ArrowRight" || e.key === "ArrowLeft")) {
         e.preventDefault();
         const child = e.key === "ArrowRight";
         if (child && (rows()[0] === row || block(row).length > 1)) return;
@@ -131,6 +140,7 @@ const setup = (table: HTMLTableElement) => {
       const box = row.getBoundingClientRect();
       const offsetY = e.clientY - box.top;
       const wasChild = isChild(row);
+      const wasAt = rows().indexOf(row);
 
       const ghost = document.createElement("div");
       ghost.className = "drag-ghost";
@@ -198,7 +208,7 @@ const setup = (table: HTMLTableElement) => {
         ghost.style.transform = `translate(${Math.max(-40, Math.min(dx, 60))}px, ${ev.clientY - offsetY - box.top}px) rotate(.6deg)`;
         reorder(ev.clientY);
         // Sideways: in or out of a dropdown (only a single link, not one with its own dropdown).
-        if (group.length === 1 && rows()[0] !== row) {
+        if (levelOf(row) && group.length === 1 && rows()[0] !== row) {
           if (dx > 36 && !isChild(row)) setLevel(row, true);
           else if (dx < -36 && isChild(row)) setLevel(row, false);
           else if (Math.abs(dx) < 12 && isChild(row) !== wasChild) setLevel(row, wasChild);
@@ -216,6 +226,7 @@ const setup = (table: HTMLTableElement) => {
           for (const r of group) r.classList.remove("dragging");
           document.body.classList.remove("is-dragging");
           renumber();
+          if (rows().indexOf(row) !== wasAt) choose();
           live.textContent = `${labelOf(row)} dropped at position ${rows().indexOf(row) + 1}.`;
         };
         if (reduceMotion()) return finish();

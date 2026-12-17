@@ -70,6 +70,8 @@ const publishedAt = () =>
     help: "The date readers see. Leave it empty to use the moment it goes live.",
   });
 const dates = { group: "Dates" };
+/** The ids of the posts filed under something, in the order its owner put them. Empty goes by date. */
+const postOrder = () => f.json({ label: "Order of its posts" });
 
 /** A kind of content made in the admin, such as a book at `/books/:slug`. The site adds its own fields. */
 export const pageType = (prefix: string): TypeDef =>
@@ -124,12 +126,17 @@ export const builtInTypes: Record<string, TypeDef> = {
       name: f.text({ required: true }),
       slug: f.slug({ required: true, unique: true }),
       description: f.text({ multiline: true }),
+      postOrder: postOrder(),
     },
   }),
   tag: type.collection({
     route: "/tag/:slug",
     title: "name",
-    fields: { name: f.text({ required: true }), slug: f.slug({ required: true, unique: true }) },
+    fields: {
+      name: f.text({ required: true }),
+      slug: f.slug({ required: true, unique: true }),
+      postOrder: postOrder(),
+    },
   }),
   navigation: type.collection({
     title: "name",

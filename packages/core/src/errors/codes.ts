@@ -251,6 +251,10 @@ export const errorCodes = {
     message: "There is no order called `most: {most}`.",
     fix: 'Use `most: "read"` or `most: "liked"`.',
   },
+  "CF-QRY004": {
+    message: "The {type} list can't follow the order of `{field}` without knowing which one.",
+    fix: "Say which, such as `where: { {field}: doc.id }`.",
+  },
   "CF-MEM001": {
     message: "That code isn't right.",
     fix: "Check the latest email we sent you, and type the code again.",

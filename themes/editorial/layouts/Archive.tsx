@@ -1,4 +1,4 @@
-import { type LayoutProps, RichText } from "@contentflurry/theme-sdk";
+import { type LayoutProps, type QueryOptions, RichText } from "@contentflurry/theme-sdk";
 import { CardGrid, listStep } from "../components/Card.tsx";
 import { categoryCounts, noCounts, textParts } from "../components/data.ts";
 import { NotFound } from "./Page.tsx";
@@ -47,11 +47,15 @@ export function List({ ctx, doc }: LayoutProps) {
 
 export function Archive({ ctx, doc }: LayoutProps) {
   if (!doc) return NotFound({ ctx, doc });
-  const where = { [doc.type === "tag" ? "tags" : "categories"]: doc.id };
+  const field = doc.type === "tag" ? "tags" : "categories";
+  const where = { [field]: doc.id };
+  // In the order the owner put them, or else the newest first.
+  const orderBy: QueryOptions["orderBy"] = doc.data.postOrder
+    ? [field, "asc"]
+    : ["publishedAt", "desc"];
   // Counted without their texts; only the ones shown are read whole.
   const total = ctx.query("post", { where, limit: 500, fields: [] }).length;
-  const posts = (limit: number) =>
-    ctx.query("post", { where, orderBy: ["publishedAt", "desc"], limit });
+  const posts = (limit: number) => ctx.query("post", { where, orderBy, limit });
   return (
     <>
       <section class="archive-head">

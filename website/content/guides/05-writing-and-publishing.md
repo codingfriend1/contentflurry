@@ -10,6 +10,18 @@ Open **Content** in the admin to see your posts, pages, categories and any types
 
 When a search or filter is one you need often, choose **Save this view** and give it a name. It stays above the list, for you or for everyone who works on the site.
 
+## Put a series in order
+
+Posts in a category or with a tag go by date. When they're parts of something, such as a course or the chapters of a book, give them an order of your own:
+
+1. Open the category or tag under **Content**. Or choose it above your list of posts, then **Put these in order**.
+2. Under **Order of its posts**, drag each post to its place by its handle. With a keyboard, go to the handle and press the up and down arrows.
+3. Choose **Save and publish**.
+
+Its page then lists them in your order. Each category and tag has an order of its own, so a post can be third in one and first in another. A post you add later goes at the end. To go by date again, turn off **Use my own order**.
+
+Drafts are in the list too, so you can plan where they go. Your home page and feeds still start with the newest.
+
 ## Bring back something you deleted
 
 What you move to the trash comes off the site at once and stays under **Content → Trash** for 30 days. Choose **Restore** there to bring it back as a draft, with its whole history. It isn't put on the site until you publish it. If its address was taken in the meantime, it gets a new one, such as `my-post-2`, and you're told.

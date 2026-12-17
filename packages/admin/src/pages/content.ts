@@ -236,6 +236,13 @@ export function contentRoutes(app: Hono, admin: Admin): void {
         }).total,
       ]),
     );
+    // Looking at one category or tag, its posts can be put in order.
+    const arrange =
+      type === "post" ? filters.find((f) => f.value && f.value !== "none") : undefined;
+    const mayArrange =
+      arrange &&
+      broker.types[arrange.to]?.fields.postOrder &&
+      covers(broker.fieldAccess(me(), { id: arrange.value }).edit, "postOrder");
     const filtered = Boolean(q || status || author || Object.keys(linked).length);
     // One can be changed right here in the list.
     const editing = docs.find((d) => d.id === c.req.query("edit") && quickFields(d));
@@ -298,6 +305,7 @@ export function contentRoutes(app: Hono, admin: Admin): void {
             ${filtered || sort !== "updated" ? html`<a class="clear" href="/admin/content/${type}">Clear</a>` : ""}
           </form>
           <div data-results>
+          ${mayArrange ? html`<p><a class="button small" href="/admin/edit/${arrange.value}#order">Put these in order</a></p>` : ""}
           ${views(c, type, link({ shown: step }).split("?")[1] ?? "")}
           <nav class="chips" aria-label="Show">
             ${statuses

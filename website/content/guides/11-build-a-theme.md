@@ -120,6 +120,7 @@ export function Article({ ctx, doc }: LayoutProps) {
 Layouts get `ctx`, which reads the site's published content:
 
 - `ctx.query("post", { orderBy: ["publishedAt", "desc"], limit: 10 })` lists items. Add `where: { categories: doc.id }` for the posts in a category, or `where: { categories: { slug: "dinner" } }` when you know its slug but not its id.
+- Owners can put the posts of a category or tag [in order by hand](/guides/writing-and-publishing#put-a-series-in-order). `ctx.query("post", { where: { categories: doc.id }, orderBy: ["categories", "asc"] })` follows that order, and `"desc"` is its reverse. Posts without a place come after it, oldest first. `doc.data.postOrder` is empty when the owner goes by date.
 - Add `fields: ["categories"]` when you need only some fields, such as to count the posts in each category. Each item's `data` then has only those, and a long list is much quicker to read.
 - `ctx.get(id)` and `ctx.bySlug("page", "about")` fetch one. Asking for the same item again in one page costs nothing.
 - `ctx.linked(doc, "categories")` gives the items a field links to, always as a list, without those that aren't live.

@@ -1,6 +1,8 @@
 import {
   contrastRatio,
+  type Doc,
   docToMarkdown,
+  isContentFlurryError,
   isTimeZone,
   typeName as label,
   type Media,
@@ -14,7 +16,7 @@ import {
 import { textPieceName } from "@contentflurry/plugins";
 import type { FieldDef } from "@contentflurry/schema";
 import { html } from "hono/html";
-import { siteZone, when } from "./dates.ts";
+import { shortDate, siteZone, when } from "./dates.ts";
 import { type Html, singular } from "./html.ts";
 import { flattenMenu } from "./read-form.ts";
 import type { Areas, Frame, RoleWords, Session, SiteWords } from "./tools.ts";
@@ -154,7 +156,7 @@ export function formFields(admin: Session & Areas & Frame & SiteWords & RoleWord
         <tbody>
           ${all.map(
             (r, i) => html`<tr class="${r.level ? "child" : ""}">
-              <td><input name="menu_order" type="number" min="0" step="any" value="${i + 1}" aria-label="Order of link ${i + 1}" /></td>
+              <td><input name="menu_order" data-place type="number" min="0" step="any" value="${i + 1}" aria-label="Order of link ${i + 1}" /></td>
               <td><input name="menu_label" value="${r.label}" aria-label="Label of link ${i + 1}" /></td>
               <td><input name="menu_url" value="${r.url}" list="menu-targets" placeholder="/about or https://…" aria-label="Address of link ${i + 1}" /></td>
               <td><select name="menu_level" aria-label="Where link ${i + 1} goes">
@@ -167,6 +169,61 @@ export function formFields(admin: Session & Areas & Frame & SiteWords & RoleWord
       </table>
     </fieldset>`;
   }
+
+  /**
+   * The posts filed under a category or tag, to put in order by hand. Rows with numbers, so it works
+   * without scripts; `client/menu.ts` adds the dragging.
+   */
+  function postOrderInput(doc: Doc | null, value: unknown): Html {
+    const field = Object.entries(broker.types.post?.fields ?? {}).find(
+      ([, f]) => f.kind === "reference" && f.to === doc?.type,
+    )?.[0];
+    const order = Array.isArray(value) ? value.filter((x) => typeof x === "string") : [];
+    const filed = doc && field ? postsIn(field, doc.id) : [];
+    const date = (d: Doc) => String(d.data.publishedAt ?? d.createdAt);
+    const place = (d: Doc) => (order.includes(d.id) ? order.indexOf(d.id) : order.length);
+    const rows = filed.sort((a, b) => place(a) - place(b) || (date(a) < date(b) ? -1 : 1));
+    // One this person can't see keeps its place. One that was taken out of here loses it.
+    const seen = new Set([
+      ...rows.map((d) => d.id),
+      ...broker.choices(me(), "post", order).map((o) => o.id),
+    ]);
+    const kept = order.filter((id) => !seen.has(id));
+    const before = (id: string) =>
+      rows.filter((d) => order.includes(d.id) && place(d) < order.indexOf(id)).length;
+    return html`<fieldset class="field menu post-order" id="order">
+      <legend>Order of its posts</legend>
+      <input type="hidden" name="post_order" value="1" />
+      ${kept.map((id) => html`<input type="hidden" name="order_id" value="${id}" /><input type="hidden" name="order_place" value="${before(id) + 0.5}" />`)}
+      ${
+        rows.length
+          ? html`<label class="toggle"><input type="checkbox" name="order_on" value="1" ${order.length ? "checked" : ""} /> Use my own order</label>
+      <p class="muted">Drag the ⠿ handle, or use the up and down arrow keys on it. The first one is read first. Posts you add later go at the end. Turn this off to go by date again.</p>
+      <table>
+        <thead><tr><th scope="col">Order</th><th scope="col">Post</th><th scope="col">Date</th></tr></thead>
+        <tbody>${rows.map((d, i) => {
+          const name = String(d.data.title || "Untitled");
+          return html`<tr>
+            <td><input type="hidden" name="order_id" value="${d.id}" /><input name="order_place" data-place type="number" min="0" step="any" value="${i + 1}" aria-label="Place of ${name}" /></td>
+            <td><a href="/admin/edit/${d.id}" data-label>${name}</a></td>
+            <td class="muted">${d.publishedVersionId ? shortDate(date(d)) : "Not live"}</td>
+          </tr>`;
+        })}</tbody>
+      </table>`
+          : html`<p class="muted">Once there are posts here, you can put them in order.</p>`
+      }
+    </fieldset>`;
+  }
+
+  /** Posts filed under this, with drafts for who can see them. */
+  const postsIn = (field: string, id: string): Doc[] => {
+    try {
+      return broker.browse(me(), "post", { linked: { [field]: id }, pageSize: 1000 }).docs;
+    } catch (err) {
+      if (!isContentFlurryError(err)) throw err;
+      return []; // Someone who can't see posts here has none to put in order.
+    }
+  };
 
   // One image from the library: the current one, then a grid of recent images to choose from
   // with radio buttons, so it works without scripts and with a keyboard. The stored value stays
@@ -375,5 +432,5 @@ export function formFields(admin: Session & Areas & Frame & SiteWords & RoleWord
     }
   }
 
-  return { fieldShown, settingsPicker, menuInput, fieldInput, mediaInput };
+  return { fieldShown, settingsPicker, menuInput, postOrderInput, fieldInput, mediaInput };
 }

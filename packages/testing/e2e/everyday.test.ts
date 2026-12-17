@@ -1210,6 +1210,62 @@ describe("on a phone", () => {
   });
 });
 
+describe("a series", () => {
+  it("is put in order by dragging, and with the keyboard", async () => {
+    const live = (type: string, data: Record<string, unknown>) =>
+      s.site.broker.publish(s.owner, s.site.broker.createDraft(s.owner, type, data).id).id;
+    const bread = live("category", { name: "Bread", slug: "bread" });
+    for (const [i, title] of ["Knead", "Bake", "Mix"].entries())
+      live("post", {
+        title,
+        slug: title.toLowerCase(),
+        categories: [bread],
+        publishedAt: `2026-01-0${i + 1}T00:00:00.000Z`,
+      });
+    const onSite = async () =>
+      [...(await visit("/category/bread")).text.matchAll(/href="\/blog\/(knead|bake|mix)"/g)]
+        .map((m) => m[1])
+        .filter((slug, i, all) => all.indexOf(slug) === i);
+    expect(await onSite()).toEqual(["mix", "bake", "knead"]);
+
+    const page = await (await s.signedIn()).newPage();
+    await page.goto(`/admin/content/post?in_categories=${bread}`);
+    await page.getByRole("link", { name: "Put these in order" }).click();
+    const own = page.getByLabel("Use my own order");
+    expect(await own.isChecked()).toBe(false);
+    const titles = page.locator(".post-order [data-label]");
+    expect(await titles.allTextContents()).toEqual(["Knead", "Bake", "Mix"]);
+
+    const handle = page.getByRole("button", { name: /^Move Mix/ });
+    await handle.scrollIntoViewIfNeeded();
+    const from = await handle.boundingBox();
+    const to = await page.getByRole("button", { name: /^Move Knead/ }).boundingBox();
+    if (!from || !to) throw new Error("The handles aren't there.");
+    await page.mouse.move(from.x + 10, from.y + 10);
+    await page.mouse.down();
+    await page.mouse.move(from.x + 10, to.y + 10, { steps: 8 });
+    await page.mouse.move(from.x + 10, to.y - 5);
+    await shot(page, "post-order-dragging");
+    await page.mouse.up();
+    await expect.poll(() => titles.allTextContents()).toEqual(["Mix", "Knead", "Bake"]);
+    await expect.poll(() => own.isChecked()).toBe(true);
+    await page.getByRole("button", { name: /^Move Bake/ }).press("ArrowUp");
+    await expect.poll(() => titles.allTextContents()).toEqual(["Mix", "Bake", "Knead"]);
+    await shot(page, "post-order");
+    await page.getByRole("button", { name: "Save and publish" }).click();
+    await page.waitForURL(/done=published/);
+    expect(await titles.allTextContents()).toEqual(["Mix", "Bake", "Knead"]);
+    await page.getByRole("button", { name: /^Move Knead/ }).press("ArrowUp");
+    await page.getByRole("button", { name: "Save and publish" }).click();
+    await expect.poll(onSite).toEqual(["mix", "knead", "bake"]);
+
+    await page.goto(`/admin/edit/${bread}`);
+    await page.getByLabel("Use my own order").uncheck();
+    await page.getByRole("button", { name: "Save and publish" }).click();
+    await expect.poll(onSite).toEqual(["mix", "bake", "knead"]);
+  });
+});
+
 describe("a long list", () => {
   it("grows in place, also by its plain link", async () => {
     for (let n = 1; n <= 25; n++) {
