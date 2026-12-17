@@ -51,10 +51,23 @@ export abstract class Extensions extends Leaving {
 
   /**
    * Before a plugin's admin page is drawn. A role opens these with `see` on `plugins`, so a site can
-   * show its editors a plugin's stats without letting them change plugins.
+   * show its editors what a plugin made without letting them change plugins. The page is drawn with
+   * the plugin's own permissions, so one that may see how often pages are read opens only for someone
+   * who may see that too.
    */
   openPluginPage(p: Principal, plugin: string, page: string): void {
-    this.allow(p, { can: "see", table: "plugins", to: `open the page ${plugin}/${page}` });
+    for (const table of this.pluginPageNeeds(plugin))
+      this.allow(p, { can: "see", table, to: `open the page ${plugin}/${page}` });
+  }
+
+  /** Whether someone can open a plugin's admin pages, to leave them out of the menu. */
+  mayOpenPluginPages(p: Principal, plugin: string): boolean {
+    return this.pluginPageNeeds(plugin).every((table) => this.may(p, "see", table));
+  }
+
+  private pluginPageNeeds(plugin: string): string[] {
+    const readers = this.pluginState(plugin).approved.includes("readers:read");
+    return readers ? ["plugins", "readers"] : ["plugins"];
   }
 
   // ---------- versions, the same for themes and plugins (D-156) ----------

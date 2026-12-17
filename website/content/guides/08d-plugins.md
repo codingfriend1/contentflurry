@@ -71,7 +71,7 @@ Choose a page in the list to see it alone, with what people read just before it 
 
 A view counts once someone has really been on a page for 30 seconds. It's a read when they got most of the way down, in a time that fits how long it is. Insights never knows who anyone is, because your site doesn't: there's no count of different or returning visitors.
 
-The Owner and Managers see Insights. To let editors see it too, tick **open plugins' own pages** for their role under **People → Roles**.
+Only the Owner and Managers see Insights, since only they see how often pages are read.
 
 ### Add Google search
 

@@ -102,6 +102,10 @@ export function adminAreas(admin: Session) {
   const pluginPages = (): Area[] =>
     (options.plugins?.list() ?? [])
       .filter(({ state, unapproved }) => state.status === "active" && !unapproved.length)
+      .filter(({ plugin }) => {
+        const p = signedIn.getStore();
+        return !p || broker.mayOpenPluginPages(p, plugin.info.name);
+      })
       .flatMap(({ plugin }) =>
         Object.entries(plugin.info.admin ?? {}).map(([name, page]) => ({
           label: page.title,
@@ -141,8 +145,7 @@ export function adminAreas(admin: Session) {
         ...(deletes() ? [trashPage] : []),
       ],
     },
-    // Plugins' own pages, such as stats, for whoever's role lets them see plugins.
-    ...(opens("see", "plugins") ? pluginPages() : []),
+    ...pluginPages(),
     {
       label: "Design",
       href: "/admin/theme",

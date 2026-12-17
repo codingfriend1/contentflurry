@@ -70,7 +70,7 @@ export const areaBoxes: readonly (readonly [id: string, words: string, Permissio
   ],
   [
     "plugin-pages",
-    "open plugins' own pages, such as their charts",
+    "open plugins' own pages, except charts of readers",
     { can: ["see"], tables: ["plugins"], ...whole },
   ],
   ["suggest-plugins", "suggest plugins", { can: ["see", "create"], tables: ["plugins"], ...whole }],

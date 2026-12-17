@@ -378,7 +378,7 @@ export default definePlugin({
 });
 ```
 
-- **It's in the menu** for whoever's role lets them see plugins, at `/admin/plugins/<plugin>/pages/<name>`. The Owner and Managers can. To show it to editors too, tick **open plugins' own pages** for their role under **People → Roles**. That doesn't let them change plugins.
+- **It's in the menu** for whoever's role lets them see plugins, at `/admin/plugins/<plugin>/pages/<name>`. The Owner and Managers can. To show it to editors too, tick **open plugins' own pages** for their role under **People → Roles**. That doesn't let them change plugins. A page shows what your plugin may read, even to someone who can't open that themselves, so show only what its readers should see. If your plugin asks for `readers:read`, its pages are for the Owner and Managers only.
 - **A link that starts with `?`** goes to the same page, and your handler gets what's after it as `query`. Use it for choices such as a range of dates. Anyone who opens the page can type it, so check it.
 - **Charts**: `chart.line` for values over time, `chart.bars` to compare amounts, and `chart.stat` for one number with the change since before and a small line of how it went. Put several `chart.stat` in `chart.stats` to show them in a row. On pages of the site, charts show nothing.
 - **Tables** work like on a page: `el("table", null, el("tr", null, el("th", { scope: "col" }, "Page"), ...))`.
