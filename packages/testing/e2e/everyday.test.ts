@@ -698,13 +698,24 @@ describe("custom fields from WordPress", () => {
   it("asks where each goes, and fills them in", async () => {
     const meta = (key: string, value: string) =>
       `<wp:postmeta><wp:meta_key>${key}</wp:meta_key><wp:meta_value>${value}</wp:meta_value></wp:postmeta>`;
-    const xml = `<?xml version="1.0"?><rss xmlns:wp="http://wordpress.org/export/1.2/"><channel><title>Old</title><wp:base_blog_url>https://old.invalid</wp:base_blog_url><item><title>Pie</title><link>https://old.invalid/blog/pie/</link><content:encoded>Text</content:encoded><wp:post_id>1</wp:post_id><wp:post_name>pie</wp:post_name><wp:status>draft</wp:status><wp:post_type>post</wp:post_type>${meta("summary", "Sweet and quick")}${meta("baking_minutes", "40")}${meta("post_views_count", "9")}</item></channel></rss>`;
+    const xml = `<?xml version="1.0"?><rss xmlns:wp="http://wordpress.org/export/1.2/"><channel><title>Old</title><wp:base_blog_url>https://old.invalid</wp:base_blog_url><item><title>Pie</title><link>https://old.invalid/blog/pie/</link><content:encoded>Text</content:encoded><wp:post_id>1</wp:post_id><wp:post_name>pie</wp:post_name><wp:status>draft</wp:status><wp:post_type>post</wp:post_type>${meta("summary", "Sweet and quick")}${meta("baking_minutes", "40")}${meta("post_views_count", "9")}</item><item><title>Emma</title><link>https://old.invalid/library/emma/</link><content:encoded>Clever</content:encoded><wp:post_id>2</wp:post_id><wp:post_name>emma</wp:post_name><wp:status>publish</wp:status><wp:post_type>books</wp:post_type>${meta("page_count", "474")}</item></channel></rss>`;
     const page = await (await s.signedIn()).newPage();
     await page.goto("/admin/import");
     await page
       .getByLabel("Export file, ending in .xml")
       .setInputFiles({ name: "old.xml", mimeType: "text/xml", buffer: Buffer.from(xml) });
     await page.getByRole("button", { name: "Import the file" }).click();
+    await page.getByRole("heading", { name: "What else did you write there?" }).waitFor();
+    await page.getByLabel("What is one of them called?").fill("Post");
+    await page.getByLabel("Books").selectOption("Leave them behind");
+    expect(await page.getByLabel("What is one of them called?").isVisible()).toBe(false);
+    await page.getByLabel("Books").selectOption("A new content type");
+    await page.getByLabel("What is one of them called?").fill("Settings");
+    await page.getByRole("button", { name: "Next" }).click();
+    await page.getByText("is already the name of a part of the site").waitFor();
+    await page.getByLabel("What is one of them called?").fill("Book");
+    await shot(page, "import-types");
+    await page.getByRole("button", { name: "Next" }).click();
     await page.getByRole("heading", { name: "Where do your custom fields go?" }).waitFor();
     await page.getByLabel("Summary").selectOption("Excerpt");
     expect(await page.getByLabel("Baking minutes").inputValue()).toBe("new:number");
@@ -717,6 +728,9 @@ describe("custom fields from WordPress", () => {
     const pie = broker.query(s.owner, "post", { where: { slug: "pie" }, drafts: true })[0];
     expect(pie?.data).toMatchObject({ excerpt: "Sweet and quick", baking_minutes: 40 });
     broker.removeField(s.owner, "post", "baking_minutes");
+    const emma = broker.query(s.owner, "book", {})[0];
+    expect(emma?.data).toMatchObject({ title: "Emma", page_count: 474 });
+    expect((await visit("/library/emma")).text).toContain("Clever");
   });
 });
 

@@ -82,6 +82,25 @@ function fakeWordPress(extraPost = false): { fetcher: Fetcher; requests: string[
       },
     ],
     "/wp-json/wp/v2/posts": posts,
+    "/wp-json/wp/v2/types": {
+      post: { name: "Posts", rest_base: "posts", rest_namespace: "wp/v2" },
+      book: { name: "Books", rest_base: "library", rest_namespace: "wp/v2" },
+      wp_block: { name: "Patterns", rest_base: "blocks", rest_namespace: "wp/v2" },
+      popup: { name: "Popups", rest_base: "popups", rest_namespace: "wp/v2" },
+      odd: { name: "Odd", rest_base: "../../admin", rest_namespace: "wp/v2" },
+    },
+    "/wp-json/wp/v2/popups": [{ id: 70, slug: "hi", link: `${site}/?popup=hi` }],
+    "/wp-json/wp/v2/library": [
+      {
+        id: 60,
+        slug: "emma",
+        link: `${site}/books/emma/`,
+        title: { rendered: "Emma" },
+        content: { rendered: "<p>Clever</p>" },
+        date: "2024-03-01T00:00:00",
+        date_gmt: "2024-03-01T06:00:00",
+      },
+    ],
     "/wp-json/wp/v2/media": [
       {
         id: 50,
@@ -482,5 +501,17 @@ describe("WordPress import", () => {
     expect(broker.bySlug(owner, "navigation", "main")?.data.items).toEqual([
       { label: "Home", url: "/" },
     ]);
+  });
+
+  it("finds the site's own content types, and leaves what a plugin keeps", async () => {
+    const { fetcher } = fakeWordPress();
+    const old = await readWordPress(broker, owner, site, fetcher);
+    expect(old.kinds.map((k) => [k.type, k.label, k.items.length])).toEqual([["book", "Books", 1]]);
+    await importWordPress(broker, owner, old, {
+      fetcher,
+      publish: true,
+      types: new Map([["book", { add: "Book" }]]),
+    });
+    expect(broker.resolvePath(owner, "/books/emma")).toMatchObject({ kind: "document" });
   });
 });

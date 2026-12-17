@@ -849,7 +849,11 @@ export class Renderer {
       } else if (path.length > 1 && path.endsWith("/")) {
         // Old sites often used a trailing slash; send it to the address without one.
         const bare = path.replace(/\/+$/, "");
-        if (this.broker.resolvePath(viewer, bare, locale).kind !== "none") {
+        if (
+          this.broker.resolvePath(viewer, bare, locale).kind !== "none" ||
+          bare === this.postsPath(viewer, locale) ||
+          this.listAt(viewer, bare, locale)
+        ) {
           return { status: 301, location: bare, tags: [...tags] };
         }
       } else {

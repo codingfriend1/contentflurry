@@ -156,8 +156,8 @@ describe("a WordPress export file", () => {
     expect(notes).toContain(
       "6 posts and pages weren't public on the old site: 1 not finished, 1 private, 1 waiting for review, 1 behind a password, 2 scheduled.",
     );
-    expect(notes).toContain("1 post or page in the old site's trash");
-    expect(notes).toContain("1 “product” item wasn't copied");
+    expect(notes).toContain("1 item in the old site's trash");
+    expect(notes).toContain("1 of “Product”, which stayed behind");
     expect(notes).not.toContain("nav_menu_item");
     expect(notes).toContain("which time zone");
     // Nothing leads to a draft, and the home page isn't taken by one without an address.
@@ -439,7 +439,7 @@ describe("custom fields in an export file", () => {
     expect(one?.status).toBe("published");
     expect(two?.data).toMatchObject({ excerpt: "Two's" });
     expect(two?.data.pages).toBeUndefined();
-    expect(report.notes.join()).toContain("One post or page had something in “Pages”");
+    expect(report.notes.join()).toContain("One item had something in “Pages”");
 
     // Someone changes one here, and imports the file again for a field they left behind.
     broker.updateDraft(
@@ -482,5 +482,79 @@ describe("custom fields in an export file", () => {
       "hello",
     ])
       expect(readPhp(bad)).toBeUndefined();
+  });
+});
+
+describe("content types in an export file", () => {
+  const genre = (...names: string[]) =>
+    names.map((n) => `<category domain="genre" nicename="x">${cdata(n)}</category>`).join("");
+  const all = () =>
+    file([
+      item(1, { title: "Post", more: meta("read_next", "20") + meta("_read_next", "field_gone") }),
+      item(20, {
+        type: "books",
+        title: "Emma",
+        name: "emma",
+        link: `${site}/library/emma/`,
+        content: "Handsome, clever and rich.",
+        more:
+          genre("Novel", "Classic & old") +
+          meta("pages", "474") +
+          comment(5, "1", "Loved it") +
+          `<category domain="category" nicename="old">${cdata("Old")}</category>`,
+      }),
+      item(21, {
+        type: "books",
+        title: "Persuasion",
+        name: "persuasion",
+        status: "draft",
+        link: `${site}/?post_type=books&amp;p=21`,
+        more: genre("Novel"),
+      }),
+      item(30, { type: "form", title: "Contact", link: `${site}/?form=contact` }),
+    ]);
+  const types = new Map([["books", { add: "Book" }]]);
+
+  it("finds them, and tells what a plugin keeps from what visitors could open", async () => {
+    const { kinds } = await readWordPress(broker, owner, [all()], online);
+    expect(kinds.map((k) => [k.type, k.items.length, k.wanted])).toEqual([
+      ["books", 2, true],
+      ["form", 1, false],
+    ]);
+  });
+
+  it("makes a type with their addresses, fields, groups, categories and comments", async () => {
+    const old = await readWordPress(broker, owner, [all()], online);
+    const fields = new Map(fieldsOf(old).fields.map((f) => [f.key, { add: f.field }]));
+    const report = await bring([all()], { types, fields });
+    expect(report.others).toEqual({ book: { created: 2, alreadyImported: 0, failed: 0 } });
+    expect(report.notes.join()).toContain("1 of “Form” stayed behind");
+    const emma = broker.resolvePath(owner, "/library/emma");
+    if (emma.kind !== "document") throw new Error("It isn't there");
+    const { data } = emma.doc;
+    expect(data).toMatchObject({ pages: 474, categories: [expect.any(String)] });
+    expect(data.publishedAt).toBeTruthy();
+    expect(broker.types.book?.fields.genre).toMatchObject({
+      kind: "choice",
+      many: true,
+      choices: { Novel: "Novel", "Classic & old": "Classic & old" },
+    });
+    expect(data.genre).toEqual(["Novel", "Classic & old"]);
+    expect(find("Post")?.data.read_next).toBe(emma.doc.id);
+    expect(report.counts.comments.created).toBe(1);
+    expect(drafts("book").find((d) => d.data.title === "Persuasion")?.status).toBe("draft");
+
+    // Again, it finds the type it made.
+    const again = await bring([all()], { types });
+    expect(again.others.book).toMatchObject({ created: 0, alreadyImported: 2 });
+    expect(drafts("book")).toHaveLength(2);
+  });
+
+  it("can put them with the posts, and says so when nobody chose", async () => {
+    const report = await bring([all()], { types: new Map([["books", { into: "post" }]]) });
+    expect(report.others).toEqual({});
+    expect(report.counts.posts.created).toBe(3);
+    expect(find("Emma")).toBeTruthy();
+    expect((await bring([all()])).notes.join()).toContain("The old site also had 2 of “Books”");
   });
 });

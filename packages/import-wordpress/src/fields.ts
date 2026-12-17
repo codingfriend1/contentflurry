@@ -14,7 +14,7 @@ export interface FoundField {
   key: string;
   /** The field it would become. */
   field: FieldDef & { label: string };
-  /** The posts and pages that have something in it. */
+  /** Everything that has something in it. */
   items: WpItem[];
   example: string;
   /** Someone filled it in there. Otherwise it looks like something a plugin kept for itself. */
@@ -113,14 +113,15 @@ function seenKind(values: string[], old: OldField | undefined, site: WordPressSi
     for (const [to, known] of [
       ["post", site.posts],
       ["page", site.pages],
+      ...site.kinds.map((kind) => [kind.type, kind.items] as const),
     ] as const)
       if (chosen.every(ids(known)))
         return f.reference(to, { label, ...(flat ? { many: true } : {}) });
   if (flat) {
     const different = [...new Set(flat)];
-    return different.length <= 50 && different.every((v) => v && v.length <= 80)
+    return different.length <= 100 && different.every((v) => v && v.length <= 80)
       ? f.choice(different, { label, many: true })
-      : null;
+      : f.text({ label });
   }
   if (values.some((v) => v.startsWith("a:") && readPhp(v) !== undefined)) return null;
   if (old && every(/^\d+$/) && values.every(ids(site.media.filter(isImage))))
@@ -141,10 +142,20 @@ function seenKind(values: string[], old: OldField | undefined, site: WordPressSi
 
 const isImage = (m: { mime_type: string }) => m.mime_type.startsWith("image/");
 
-/** The custom fields of some posts or pages, the ones used most first. */
+/** Everything that was written there. */
+export const everythingIn = (site: WordPressSite): WpItem[] => [
+  ...site.posts,
+  ...site.pages,
+  ...site.kinds.flatMap((kind) => kind.items),
+];
+
+/**
+ * The custom fields of some of it, the ones used most first. A field that links to a kind of the old
+ * site says so with that kind's name there.
+ */
 export function fieldsOf(
   site: WordPressSite,
-  from: readonly WpItem[] = [...site.posts, ...site.pages],
+  from: readonly WpItem[] = everythingIn(site),
 ): { fields: FoundField[]; notes: string[] } {
   const used = new Map<string, { item: WpItem; value: string }[]>();
   const rows = new Map<string, Set<WpItem>>();
@@ -185,7 +196,7 @@ export function fieldsOf(
     ),
     notes: [...left].map(
       ([key, n]) =>
-        `The custom field “${key}” stayed behind, because it holds a list of its own or a kind of thing there's no field for yet. ${n === 1 ? "One post or page has" : `${n} posts and pages have`} something in it.`,
+        `The custom field “${key}” stayed behind, because it holds a list of its own or a kind of thing there's no field for yet. ${n === 1 ? "One item has" : `${n} items have`} something in it.`,
     ),
   };
 }

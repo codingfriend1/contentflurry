@@ -327,6 +327,10 @@ pre { overflow:auto; max-height:70vh; padding:.75rem; background:var(--line); bo
 /* Fields are about seeing and writing, and "published" is one to write. */
 .some-form:not(:has([name=can]:is([value=see],[value=write]):checked)) .field-grid,
 .some-form:not(:has([name=can][value=write]:checked)) .published,
+.import-type .kind-name {
+  margin-top: 12px;
+}
+.import-type:not(:has(option[value=new]:checked)) .kind-name,
 .whose:not(:has(option[value=groups]:checked)) .whose-groups { display:none; }
 .field-kinds { display:grid; grid-template-columns:repeat(auto-fill, minmax(15rem, 1fr)); gap:.5rem; }
 .field-kinds label { display:flex; gap:.6rem; align-items:flex-start; margin:0; padding:.6rem .75rem; border:1px solid var(--line); border-radius:var(--radius-sm); cursor:pointer; }

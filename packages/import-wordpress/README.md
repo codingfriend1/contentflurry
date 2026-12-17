@@ -39,6 +39,21 @@ await importWordPress(broker, me, old, { authors: new Map([[7, annsAccount]]) })
 
 Anyone left out of `authors` becomes whoever runs the import. `broker.addPerson` makes an account for someone new.
 
+## Content types
+
+Besides `posts` and `pages`, `old.kinds` has each content type a plugin or theme added. `types` says where each goes, by its name there:
+
+```ts
+await importWordPress(broker, me, old, {
+  types: new Map([
+    ["books", { add: "Book" }], // a new one, from what one of them is called
+    ["news", { into: "post" }], // one there is
+  ]),
+});
+```
+
+`wanted` is false for one that visitors couldn't open there, such as a form.
+
 ## Custom fields
 
 Only a file has them. WordPress keeps each as a name and some text, so [`fields.ts`](src/fields.ts) works out what kind of field it would be: from Advanced Custom Fields' own description when the file has it, or else from the values.

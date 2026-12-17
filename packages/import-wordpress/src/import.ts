@@ -12,17 +12,22 @@ import {
   maxMediaBytes,
   type Principal,
   prefixProblem,
+  typeName,
+  typeNames,
 } from "@contentflurry/core";
-import { routeParams } from "@contentflurry/schema";
+import { type FieldDef, f, routeParams } from "@contentflurry/schema";
 import { rawToHtml } from "./classic.ts";
 import { type ExportFile, readExport } from "./export-file.ts";
 import { createFetcher, type Fetcher } from "./fetch.ts";
-import { convertField, type FieldChoice, fieldsOf, isBlank } from "./fields.ts";
+import { convertField, everythingIn, type FieldChoice, fieldsOf, isBlank } from "./fields.ts";
 import { htmlToDoc, imageSources } from "./html.ts";
 import { type MenuItem, parseMainMenu } from "./menu.ts";
 import { readOnline } from "./online.ts";
 import { plainText } from "./plain-text.ts";
-import type { WordPressSite, WpItem } from "./wordpress.ts";
+import type { WordPressSite, WpItem, WpKind } from "./wordpress.ts";
+
+/** What to do with a content type of the old site: use one there is, or make one, from what one of them is called. */
+export type KindChoice = { into: string } | { add: string };
 
 export interface ImportOptions {
   /** Publish what is published on the old site. Without it everything arrives as drafts. */
@@ -32,6 +37,8 @@ export interface ImportOptions {
   /** Copy the images, which the old site has to be online for. Default true. */
   images?: boolean;
   fetcher?: Fetcher;
+  /** Where each of the old site's own content types goes, by its name there. The others stay behind. */
+  types?: ReadonlyMap<string, KindChoice>;
   /** Where each old custom field goes, by its name there (see `fieldsOf`). The others stay behind. */
   fields?: ReadonlyMap<string, FieldChoice>;
   /** Who each old author is here: their number there (see `writersOf`) → an account. Anyone left out is `p`. */
@@ -50,6 +57,8 @@ export interface ImportCount {
 export interface ImportReport {
   site: { title: string; tagline: string; url: string };
   counts: Record<"posts" | "pages" | "categories" | "tags" | "images" | "comments", ImportCount>;
+  /** The same for content types besides posts and pages, such as `book`. */
+  others: Record<string, ImportCount>;
   published: number;
   redirects: number;
   /** Plain-language notes for the owner, most important first. */
@@ -81,7 +90,7 @@ export async function readWordPress(
 export function writersOf(site: WordPressSite): { id: number; name: string; items: WpItem[] }[] {
   const names = new Map(site.users?.map((u) => [u.id, htmlToText(u.name ?? "")]));
   const by = new Map<number, WpItem[]>();
-  for (const item of [...site.posts, ...site.pages])
+  for (const item of everythingIn(site))
     if (item.author) by.set(item.author, [...(by.get(item.author) ?? []), item]);
   return [...by]
     .map(([id, items]) => {
@@ -129,12 +138,67 @@ export async function importWordPress(
       images: count(),
       comments: count(),
     },
+    others: {},
     published: 0,
     redirects: 0,
     notes: [],
   };
 
   say(`Found ${posts.length} posts, ${pages.length} pages and ${media.length} images.`);
+
+  // ---- Content types: where each of the old site's own goes.
+  const kinds = old.kinds.flatMap((kind) => {
+    const type = placeFor(kind);
+    if (!type) return [];
+    for (const note of kind.notes) notes.add(note);
+    if (!countedAs[type]) report.others[type] = count();
+    // Categories and tags come along, if it was sorted into some there.
+    for (const [name, to] of [
+      ["categories", "category"],
+      ["tags", "tag"],
+    ] as const)
+      if (
+        kind.items.some((item) => item[name]?.length) &&
+        !Object.hasOwn(broker.types[type]?.fields ?? {}, name) &&
+        broker.takesFields(type)
+      )
+        broker.addField(p, type, f.reference(to, { label: typeNames(to), many: true }), name);
+    return [{ ...kind, to: type }];
+  });
+  function placeFor({ type, label, items, wanted }: WpKind): string | null {
+    const choice = options.types?.get(type);
+    const n = items.length;
+    if (!choice) {
+      notes.add(
+        options.types || !wanted
+          ? `${n} of “${label}” stayed behind.`
+          : `The old site also had ${n} of “${label}”, which stayed behind. To bring them, import it again in the admin, where you choose where they go.`,
+      );
+      return null;
+    }
+    if ("into" in choice) return canHold(broker, choice.into) ? choice.into : null;
+    const same = Object.keys(broker.types).find(
+      (t) => canHold(broker, t) && typeName(t).toLowerCase() === choice.add.trim().toLowerCase(),
+    );
+    if (same) return same;
+    try {
+      return broker.addType(p, choice.add);
+    } catch (err) {
+      if (!isContentFlurryError(err)) throw err;
+      notes.add(`“${label}” stayed behind. ${err.message}`);
+      return null;
+    }
+  }
+  /** Where each old item goes, and what it's remembered as. */
+  const places = new Map<WpItem, { type: string; key: string }>([
+    ...posts.map((item) => [item, { type: "post", key: `post:${item.id}` }] as const),
+    ...pages.map((item) => [item, { type: "page", key: `page:${item.id}` }] as const),
+    ...kinds.flatMap(({ type, to, items }) =>
+      items.map((item) => [item, { type: to, key: `${type}:${item.id}` }] as const),
+    ),
+  ]);
+  // WordPress counts everything in one row, so a number is enough to find one.
+  const placeOf = new Map([...places].map(([item, place]) => [String(item.id), place]));
 
   const done = broker.imported(p, source);
   const remember = (key: string, id: string) => {
@@ -193,6 +257,7 @@ export async function importWordPress(
     }
   };
   keep("post", posts.filter(isPublic), "Posts");
+  for (const { to, items } of kinds) keep(to, items.filter(isPublic), typeNames(to));
   // A category inside another one has its parent's name in its address too.
   keep(
     "category",
@@ -225,7 +290,9 @@ export async function importWordPress(
     ...[...pages]
       .sort((a, b) => (a.parent ? 1 : 0) - (b.parent ? 1 : 0))
       .map((item) => ({ type: "page", item, key: `page:${item.id}` })),
-    ...posts.map((item) => ({ type: "post", item, key: `post:${item.id}` })),
+    ...[...places].flatMap(([item, { type, key }]) =>
+      type === "page" && key.startsWith("page:") ? [] : [{ type, item, key }],
+    ),
   ].map((entry) => ({ ...entry, slug: freeSlug(entry.type, entry.key, slugOf(entry.item)) }));
   for (const { type, item, slug } of plan) {
     const from = oldPath(item.link);
@@ -393,14 +460,7 @@ export async function importWordPress(
     );
   say("Creating posts and pages…");
   for (const { type, item, key, slug } of plan) {
-    const bucket =
-      report.counts[
-        type === "category"
-          ? "categories"
-          : type === "tag"
-            ? "tags"
-            : (`${type}s` as "posts" | "pages")
-      ];
+    const bucket = report.others[type] ?? report.counts[countedAs[type] ?? "posts"];
     if (done.has(key)) {
       bucket.alreadyImported++;
       continue;
@@ -411,6 +471,7 @@ export async function importWordPress(
       data = { name: htmlToText(item.name ?? "") || slug, slug };
       if (type === "category" && item.description) data.description = htmlToText(item.description);
     } else {
+      const { fields = {} } = broker.types[type] ?? {};
       data = { title, slug, body: htmlToDoc(item.content?.rendered ?? "", convertContext(title)) };
       const excerpt = htmlToText(item.excerpt?.rendered ?? "").replace(
         /\s*(\[(…|&hellip;|\.\.\.)\]|Continue reading.*)$/i,
@@ -421,7 +482,7 @@ export async function importWordPress(
       if (cover) data.cover = cover;
       // One that was never out has no date yet. It gets one when it's published here.
       const dated = isPublic(item) || item.status === "private" || item.status === "password";
-      if (type === "post") {
+      if ("publishedAt" in fields) {
         // `date` is what the old site shows. Some sites have a wrong `date_gmt` from an earlier move.
         if (dated && item.date && oldZone)
           data.publishedAt = fromZoned(item.date, oldZone).toISOString();
@@ -430,10 +491,13 @@ export async function importWordPress(
         const tagIds = (item.tags ?? []).map((id) => idOf("tag", id)).filter(Boolean);
         if (cats.length) data.categories = cats;
         if (tagIds.length) data.tags = tagIds;
-      } else {
-        const parent = idOf("page", item.parent);
-        if (parent) data.parent = parent;
       }
+      const parent = key.startsWith("page:") && idOf("page", item.parent);
+      if (parent) data.parent = parent;
+      const { title: titled = "title" } = broker.types[type] ?? {};
+      if (titled !== "title") data[titled] = title;
+      // A plugin's type may have no place for some of it.
+      data = Object.fromEntries(Object.entries(data).filter(([name]) => name in fields));
     }
     try {
       const by = item.author ? options.authors?.get(item.author) : undefined;
@@ -456,15 +520,15 @@ export async function importWordPress(
   fillFields();
   /** What was in the old custom fields. On a second import it only fills what's empty. */
   function fillFields() {
-    const { fields: found, notes: left } = fieldsOf(old);
+    const { fields: found, notes: left } = fieldsOf(old, [...places.keys()]);
     for (const note of left) notes.add(note);
     const wanted = found.filter((field) => field.wanted);
     if (!options.fields && wanted.length)
       notes.add(
         `The old site had custom fields, and they stayed behind: ${wanted.map((field) => field.field.label).join(", ")}. To choose where each goes, import the file again in the admin.`,
       );
-    const onPages = new Set<unknown>(pages);
-    const typeOf = (item: WpItem) => (onPages.has(item) ? "page" : "post");
+    const typeOf = (item: WpItem) => places.get(item)?.type ?? "";
+    const toHere = new Map(kinds.map(({ type, to }) => [type, to]));
     const filling = new Map<string, Data>();
     for (const { key, field, items } of found) {
       const choice = options.fields?.get(key);
@@ -474,7 +538,7 @@ export async function importWordPress(
         let name = "into" in choice ? choice.into : "";
         if ("add" in choice)
           try {
-            name = broker.addField(p, type, choice.add, key);
+            name = broker.addField(p, type, here(choice.add), key);
           } catch (err) {
             if (!isContentFlurryError(err)) throw err;
             notes.add(`The field “${field.label}” couldn't be added: ${err.message}`);
@@ -483,13 +547,16 @@ export async function importWordPress(
         const def = broker.types[type]?.fields[name];
         if (!def) continue;
         for (const item of items.filter((i) => typeOf(i) === type)) {
-          const id = idOf(type, item.id);
+          const id = done.get(places.get(item)?.key ?? "");
           if (!id) continue;
           const title = htmlToText(item.title?.rendered ?? "") || item.slug;
           const value = convertField(def, item.fields?.[key] ?? "", {
             zone: oldZone ?? String(site?.data.timezone ?? "UTC"),
             image: (of) => mediaById.get(Number(of)) ?? imageByUrl.get(urlKey(of))?.mediaId,
-            item: idOf,
+            item: (type, of) => {
+              const place = placeOf.get(of);
+              return place?.type === type ? done.get(place.key) : undefined;
+            },
             link: convertContext(title).link,
             rich: (text) =>
               htmlToDoc(
@@ -512,8 +579,12 @@ export async function importWordPress(
       }
       if (unfit)
         notes.add(
-          `${unfit === 1 ? "One post or page had" : `${unfit} posts and pages had`} something in “${field.label}” that doesn't fit the field you chose, so it stayed behind.`,
+          `${unfit === 1 ? "One item had" : `${unfit} items had`} something in “${field.label}” that doesn't fit the field you chose, so it stayed behind.`,
         );
+    }
+    /** A field that linked to books there links to them here. */
+    function here(def: FieldDef): FieldDef {
+      return def.kind === "reference" ? { ...def, to: toHere.get(def.to) ?? def.to } : def;
     }
     const fresh = new Set(created.map((doc) => doc.id));
     for (const [id, all] of filling) {
@@ -624,11 +695,11 @@ export async function importWordPress(
       return;
     }
     const names = new Set(users?.map((u) => u.id));
-    const writerOf = new Map([...posts, ...pages].map((item) => [item.id, item.author]));
+    const writerOf = new Map([...places.keys()].map((item) => [item.id, item.author]));
     const rows: ImportedComment[] = [];
     // Pingbacks and trackbacks are other sites announcing a link, not people talking.
     for (const c of found.filter((c) => (c.type ?? "comment") === "comment")) {
-      const on = idOf("post", c.post) ?? idOf("page", c.post);
+      const on = done.get(placeOf.get(String(c.post))?.key ?? "");
       if (!on) continue;
       const key = `comment:${c.id}`;
       // Those already here go along too, so a new answer finds the comment it belongs to.
@@ -658,10 +729,8 @@ export async function importWordPress(
       });
     }
     const fresh = new Set(created.map((d) => d.key));
-    const closed = [
-      ...posts.map((item) => ({ item, key: `post:${item.id}` })),
-      ...pages.map((item) => ({ item, key: `page:${item.id}` })),
-    ]
+    const closed = [...places]
+      .map(([item, { key }]) => ({ item, key }))
       .filter(({ item, key }) => item.comment_status === "closed" && fresh.has(key))
       .map(({ key }) => done.get(key) as string);
     report.counts.comments.created = broker.comments.bringIn(p, source, rows, closed);
@@ -744,6 +813,20 @@ export async function importWordPress(
   });
   return report;
 }
+
+/** Whether old content can go in this type: it has pages, and isn't for sorting others. */
+export const canHold = (broker: Broker, type: string): boolean =>
+  Boolean(broker.types[type]?.route) &&
+  type !== "category" &&
+  type !== "tag" &&
+  !broker.isCollected(type);
+
+const countedAs: Record<string, "posts" | "pages" | "categories" | "tags"> = {
+  post: "posts",
+  page: "pages",
+  category: "categories",
+  tag: "tags",
+};
 
 /** Everything the public API gives is public. A file says what each one was. */
 const isPublic = (item: WpItem) => !item.status || item.status === "publish";
