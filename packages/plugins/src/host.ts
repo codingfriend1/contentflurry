@@ -641,11 +641,9 @@ export class PluginHost {
         Object.entries(info.suggests).map(([name, rule]) => ({ plugin: info.name, name, rule })),
       ),
     );
-    this.broker.views.setLikes(() =>
+    this.broker.views.setVoteKinds(() =>
       this.active().flatMap(({ info }) =>
-        Object.entries(info.votes).flatMap(([name, { likes }]) =>
-          likes.length ? [{ plugin: info.name, name, values: likes }] : [],
-        ),
+        Object.entries(info.votes).map(([name, { likes }]) => ({ plugin: info.name, name, likes })),
       ),
     );
     this.broker.setPluginsHearing((event, type) =>
@@ -1019,6 +1017,7 @@ export class PluginHost {
 
   /** Whether calls to the plugin would run now. */
   isActive(name: string): boolean {
+    if (!this.plugins.has(name)) return false;
     const { state, unapproved } = this.status(name);
     return state.status === "active" && unapproved.length === 0;
   }

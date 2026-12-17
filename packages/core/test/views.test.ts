@@ -147,14 +147,22 @@ describe("views", () => {
     broker.views.rank();
     expect(order({ most: "liked" })).toEqual(["c", "b", "a"]);
     let on = true;
-    broker.views.setLikes(() =>
-      on ? [{ plugin: "stars", name: "given", values: ["4", "5"] }] : [],
+    broker.views.setVoteKinds(() =>
+      on ? [{ plugin: "stars", name: "given", likes: ["4", "5"] }] : [],
     );
+    tags = [];
     broker.views.rank();
+    expect(tags.sort()).toEqual(["popularity", `votes:${b}`, `votes:${c}`]);
+    expect(broker.views.votesOn(c, "stars", "given")).toEqual({ total: 2, by: { 1: 2 } });
+    expect(broker.views.votesOn(a, "stars", "given")).toEqual({ total: 0, by: {} });
+    // Pages say the same until it's worked out again.
+    broker.votes.cast(stars, "given", c, "1", "three");
+    expect(broker.views.votesOn(c, "stars", "given")?.total).toBe(2);
     expect(order({ most: "liked" })).toEqual(["b", "c", "a"]);
     // Off, its likes don't count.
     on = false;
     broker.views.rank();
+    expect(broker.views.votesOn(c, "stars", "given")).toBeNull();
     expect(order({ most: "liked" })).toEqual(["c", "b", "a"]);
     expect(() => order({ most: "read; DROP TABLE views" })).toThrow(/no order called/);
   });

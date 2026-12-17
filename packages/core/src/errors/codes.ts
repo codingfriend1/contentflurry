@@ -457,6 +457,11 @@ export const errorCodes = {
     message: "“{name}” can't show at “{place}”.",
     fix: "Open Design → Plugin places and pick one of the places in its list. Nothing on your site changed.",
   },
+  "CF-PLG017": {
+    message:
+      "A plugin can't have the content type “{type}”, because your site already has one with that name.",
+    fix: "Rename the type in the plugin. A plugin can only take over a type made under Content → Content types, and only if it gives the type a `route`.",
+  },
   "CF-THM001": {
     message: "“{path}” can't be part of a theme.",
     fix: "Use .tsx, .ts, .jsx or .js files in the theme folder or its subfolders, plus one styles.css and one theme.json.",

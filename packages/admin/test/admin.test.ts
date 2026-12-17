@@ -1838,6 +1838,7 @@ describe("theme suggestions", () => {
             { id: "post", label: "Posts", why: "" },
             { id: "book", label: "Books", why: "A shelf on the home page" },
           ],
+          pages: [{ id: "shelf", label: "My shelf", why: "Every book on one page" }],
           plugins: [{ id: "reading-time", label: "Reading time", why: "" }],
         }),
       },
@@ -1852,6 +1853,29 @@ describe("theme suggestions", () => {
     expect(text).toContain("Ask Claude to add a “Books” content type");
     expect(text).toContain("Not installed");
     expect(broker.types.book).toBeUndefined();
+    expect(text).toContain("A page at /shelf");
+    const token = /name="_csrf" value="([^"]+)"/.exec(text)?.[1] ?? "";
+    const send = (slug: string) =>
+      shown.request(`/admin/theme/pages/${slug}`, {
+        method: "POST",
+        body: new URLSearchParams({ _csrf: token }),
+        headers: {
+          cookie: jar,
+          origin: "http://localhost",
+          host: "localhost",
+          "content-type": "application/x-www-form-urlencoded",
+        },
+      });
+    expect((await send("shelf")).headers.get("location")).toBe(
+      "/admin/theme?done=page-made&page=shelf",
+    );
+    // Once is enough, and only what the theme asked for.
+    await send("shelf");
+    await send("other");
+    const pages = broker.query(ownerPrincipal, "page", { drafts: true });
+    expect(pages.filter((x) => /^(shelf|other)/.test(String(x.slug)))).toMatchObject([
+      { slug: "shelf", status: "published", data: { title: "My shelf" } },
+    ]);
   });
 });
 

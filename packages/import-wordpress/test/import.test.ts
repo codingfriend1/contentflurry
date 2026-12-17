@@ -263,7 +263,7 @@ describe("WordPress import", () => {
       publish: true,
     });
     expect(report.counts.comments.created).toBe(4);
-    expect(report.notes.join(" ")).toContain("Turn comments on");
+    expect(report.steps.map((s) => s.about)).toEqual(["comments"]);
     const id = String(broker.bySlug(owner, "post", "on-grace")?.id);
     expect(broker.comments.forPage(id)).toBeNull();
 

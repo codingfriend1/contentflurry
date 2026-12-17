@@ -1,4 +1,11 @@
-import { type Data, designCss, siteTheme, themesWithSettings } from "@contentflurry/core";
+import {
+  type Data,
+  designCss,
+  isContentFlurryError,
+  siteTheme,
+  type ThemeRecommendation,
+  themesWithSettings,
+} from "@contentflurry/core";
 import type { Context, Hono } from "hono";
 import { html } from "hono/html";
 import { when } from "../dates.ts";
@@ -53,6 +60,14 @@ const optionQuery = (q: Record<string, string[] | undefined>) =>
       .flatMap(([k, vs]) => (vs ?? []).map((v) => [k, v] as [string, string])),
   );
 
+/** Pages the live theme has a design for and the site doesn't have, also not as a draft. */
+export function missingPages({ broker, me, options }: Admin): ThemeRecommendation[] {
+  const wanted = options.site?.recommends?.().pages ?? [];
+  return wanted.filter(
+    ({ id }) => !broker.query(me(), "page", { where: { slug: id }, drafts: true, limit: 1 }).length,
+  );
+}
+
 /** Themes: trying one, switching, updating, and the preview beside the design. */
 export function themeRoutes(app: Hono, admin: Admin): void {
   const {
@@ -93,11 +108,28 @@ export function themeRoutes(app: Hono, admin: Admin): void {
     return c.redirect("/admin/theme?done=erased");
   });
 
-  // What the live theme works best with, and whether the site has it. Nothing is added for the
-  // owner: types come from the site's config, and plugins need their approval (D-054).
-  const themeSuggestions = () => {
-    const wants = options.site?.recommends?.() ?? { types: [], plugins: [] };
-    if (!wants.types.length && !wants.plugins.length) return "";
+  /** Make a page the live theme has a design for. It's empty, since the theme fills it in. */
+  app.post("/admin/theme/pages/:slug", (c) => {
+    const wanted = missingPages(admin).find(({ id }) => id === c.req.param("slug"));
+    if (!wanted) return c.redirect("/admin/theme#works-best", 303);
+    broker.confirmBefore(me(), [["publish", "page"]], "publish a page");
+    const { id } = broker.createDraft(me(), "page", { title: wanted.label, slug: wanted.id });
+    try {
+      broker.publish(me(), id);
+    } catch (err) {
+      if (!isContentFlurryError(err)) throw err;
+      // A rule of the site's own asks for more. The editor says what.
+      return c.redirect(`/admin/edit/${id}`, 303);
+    }
+    return c.redirect(`/admin/theme?done=page-made&page=${wanted.id}`, 303);
+  });
+
+  // What the live theme works best with, and whether the site has it. Nothing is added unless the
+  // owner asks: plugins also need their approval (D-054).
+  const themeSuggestions = (c: Context) => {
+    const wants = options.site?.recommends?.() ?? { types: [], pages: [], plugins: [] };
+    if (!wants.types.length && !wants.pages.length && !wants.plugins.length) return "";
+    const missing = new Set(missingPages(admin).map(({ id }) => id));
     const plugins = options.plugins?.list() ?? [];
     const items = [
       ...wants.types.map((t) => {
@@ -110,6 +142,13 @@ export function themeRoutes(app: Hono, admin: Admin): void {
             : html`Not set up yet. Ask Claude to add a “${t.label}” content type, or add <code>${t.id}</code> to your site's config.`,
         };
       }),
+      ...wants.pages.map((p) => ({
+        ...p,
+        has: !missing.has(p.id),
+        next: missing.has(p.id)
+          ? html`A page at /${p.id}, which the theme fills in. <form method="post" action="/admin/theme/pages/${p.id}" class="inline">${hidden(c)}<button aria-label="Make the page ${p.label}">Make this page</button></form>`
+          : html`<a href="/${p.id}" target="_blank" rel="noopener">Your page at /${p.id}</a>`,
+      })),
       ...wants.plugins.map((p) => {
         const found = plugins.find((s) => s.plugin.info.name === p.id);
         const has = found?.state.status === "active";
@@ -126,7 +165,7 @@ export function themeRoutes(app: Hono, admin: Admin): void {
         };
       }),
     ];
-    return html`<section class="card suggestions">
+    return html`<section class="card suggestions" id="works-best">
       <h2>This theme works best with</h2>
       <ul class="list">${items.map(
         (i) => html`<li>
@@ -166,6 +205,10 @@ export function themeRoutes(app: Hono, admin: Admin): void {
       lede: "How your whole site looks. Each theme keeps its own settings, and switching keeps all your content.",
       frames: true,
       body: html`${
+        c.req.query("done") === "page-made"
+          ? html`<section class="card theme-updated" role="status"><h2>Your page is made</h2><p>It's live at <a href="/${c.req.query("page") ?? ""}" target="_blank" rel="noopener">/${c.req.query("page") ?? ""}</a>. Add it to <a href="/admin/singleton/navigation">your menu</a> so visitors find it.</p></section>`
+          : ""
+      }${
         c.req.query("done") === "theme-updated" && live?.replaces
           ? html`<section class="card theme-updated" role="status"><h2>Your theme is updated</h2><p>${live.note}. Visitors see it now. If something looks wrong, choose <strong>Go back</strong> below.</p></section>`
           : ""
@@ -206,7 +249,7 @@ export function themeRoutes(app: Hono, admin: Admin): void {
             ? html`<section class="card must-choose"><h2>${andList(homeless().map((x) => x.label))} ${homeless().length === 1 ? "isn't" : "aren't"} showing</h2><p>${missingPlaces(homeless())} Nothing is lost.</p><div class="actions"><a class="button primary" href="/admin/places">Choose a place</a></div></section>`
             : ""
         }
-        ${themeSuggestions()}
+        ${themeSuggestions(c)}
         ${
           others.length
             ? html`<h2 class="section-head">Other themes</h2>

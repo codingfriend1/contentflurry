@@ -23,6 +23,7 @@ import {
   convertField,
   everythingIn,
   type FieldChoice,
+  type FieldContext,
   fieldsOf,
   isBlank,
   optionsOf,
@@ -75,6 +76,8 @@ export interface ImportReport {
   redirects: number;
   /** Plain-language notes for the owner, most important first. */
   notes: string[];
+  /** What's still to be done by hand, in plain words, and what it's about. */
+  steps: { about: "timezone" | "comments" | "plugin"; says: string; plugin?: string }[];
 }
 
 /** An import fetches from the internet and changes the whole site, so it needs more than drafting. */
@@ -128,6 +131,7 @@ export async function importWordPress(
   const get = options.fetcher ?? createFetcher();
   const say = options.progress ?? (() => {});
   const read = typeof from === "object" && "root" in from;
+  const step = (about: "timezone" | "comments", says: string) => report.steps.push({ about, says });
   if (!read) say(typeof from === "string" ? "Reading the site…" : "Reading the file…");
   const old = read ? from : await readWordPress(broker, p, from, get);
   const { root, categories, tags, pages, posts, users } = old;
@@ -154,6 +158,7 @@ export async function importWordPress(
     published: 0,
     redirects: 0,
     notes: [],
+    steps: [],
   };
 
   say(`Found ${posts.length} posts, ${pages.length} pages and ${media.length} images.`);
@@ -175,6 +180,28 @@ export async function importWordPress(
         broker.takesFields(type)
       )
         broker.addField(p, type, f.reference(to, { label: typeNames(to), many: true }), name);
+    // A type from a plugin may have no place for some of it.
+    const added: string[] = [];
+    for (const [name, field, has] of [
+      ["body", f.richText({ label: "Text" }), (i) => i.content?.rendered],
+      ["excerpt", f.text({ label: "Excerpt", multiline: true }), (i) => i.excerpt?.rendered],
+      ["cover", f.media({ label: "Cover", accept: ["image/*"] }), (i) => i.featured_media && "1"],
+    ] as [string, FieldDef & { label: string }, (item: WpItem) => string | 0 | undefined][]) {
+      if (Object.hasOwn(broker.types[type]?.fields ?? {}, name)) continue;
+      if (!kind.items.some((item) => String(has(item) || "").trim())) continue;
+      if (!broker.takesFields(type)) {
+        notes.add(
+          `${typeNames(type)} have no place for the ${field.label.toLowerCase()} of “${kind.label}”, so it stayed behind.`,
+        );
+        continue;
+      }
+      broker.addField(p, type, field, name);
+      added.push(`“${field.label}”`);
+    }
+    if (added.length)
+      notes.add(
+        `${typeNames(type)} had no place for everything in “${kind.label}”, so they have ${added.length === 1 ? "a new field" : "new fields"}: ${added.join(", ")}. Your theme decides whether it shows.`,
+      );
     return [{ ...kind, to: type }];
   });
   function placeFor({ type, label, items, wanted }: WpKind): string | null {
@@ -217,7 +244,7 @@ export async function importWordPress(
     }
 
   // ---- What was chosen in some custom fields becomes content of its own, which a field links to.
-  const links = new Map<string, { to: string; items: WpItem[] }>();
+  const links = new Map<string, { to: string; items: WpItem[]; about?: string }>();
   const coming = [...posts, ...pages, ...kinds.flatMap((kind) => kind.items)];
   for (const found of fieldsOf(old, coming).fields) {
     const { key, field } = found;
@@ -243,7 +270,11 @@ export async function importWordPress(
       notes.add(
         `The old site didn't say where the pages of “${field.label}” were, so their old addresses don't redirect.`,
       );
-    links.set(key, { to, items: items.map((i) => ({ ...i, link: pages.get(i.slug) ?? "" })) });
+    links.set(key, {
+      to,
+      items: items.map((i) => ({ ...i, link: pages.get(i.slug) ?? "" })),
+      ...(choice && "link" in choice && choice.about ? { about: choice.about } : {}),
+    });
   }
   /** What an item chosen in a field is remembered as. Two fields can share a type, and then they share its items. */
   const linkKey = (to: string, item: WpItem) => `chosen:${to}:${item.id}`;
@@ -521,13 +552,20 @@ export async function importWordPress(
   const oldZone = zoneOf(old.timezone, old.hours ?? Number.NaN);
   if (missing("timezone") && oldZone) {
     siteData.timezone = oldZone;
-    if (!old.timezone)
-      notes.add(
-        "The old site's clock is a fixed number of hours from UTC, so it's an hour out for part of the year in places with daylight saving. Choose your city under Settings → Site.",
+    if (oldZone.startsWith("Etc/") || !old.timezone)
+      step(
+        "timezone",
+        "The old site's clock was a fixed number of hours from UTC, so it's an hour out for part of the year in places with daylight saving. Choose your city under Settings → Site.",
+      );
+    else if (old.zoneGuessed)
+      step(
+        "timezone",
+        `The file doesn't say which time zone the old site used. The times of its posts fit ${oldZone === "UTC" ? "UTC" : cityOf(oldZone)}, so it's that now, and each post shows the same day as before. Check it under Settings → Site.`,
       );
   }
-  if (old.complete && missing("timezone"))
-    notes.add(
+  if (old.complete && missing("timezone") && !oldZone)
+    step(
+      "timezone",
       "The file doesn't say which time zone the old site used. Choose your city under Settings → Site, so each post shows the right day.",
     );
   const logo = mediaById.get(Number(old.logo));
@@ -545,6 +583,29 @@ export async function importWordPress(
 
   /** What was made now. `live` is what anyone could see on the old site. */
   const created: { id: string; type: string; key: string; live: boolean }[] = [];
+  /** The field for what the old site said about each, for those that were a way of sorting there. */
+  const aboutOf = new Map(
+    [...links.values()].flatMap(({ to, items, about }) =>
+      about ? items.map((item) => [linkKey(to, item), about] as const) : [],
+    ),
+  );
+  const fieldContext = (title: string): FieldContext => ({
+    zone: oldZone ?? String(site?.data.timezone ?? "UTC"),
+    image: (of) => mediaById.get(Number(of)) ?? imageByUrl.get(urlKey(of))?.mediaId,
+    item: () => undefined,
+    link: convertContext(title).link,
+    rich: (text) =>
+      htmlToDoc(
+        rawToHtml(text, {
+          picture: () => undefined,
+          attached: [],
+          reusable: () => undefined,
+          footnotes: [],
+          warn: (message) => notes.add(`“${title}”: ${message}`),
+        }),
+        convertContext(title),
+      ),
+  });
   const idOf = (prefix: string, wpId: number | string | undefined) =>
     wpId ? done.get(`${prefix}:${wpId}`) : undefined;
 
@@ -574,6 +635,10 @@ export async function importWordPress(
         "",
       );
       if (excerpt) data.excerpt = excerpt;
+      const about = aboutOf.get(key) ?? "";
+      const aboutField = fields[about];
+      if (excerpt && (aboutField?.kind === "text" || aboutField?.kind === "richText"))
+        data[about] = convertField(aboutField, item.excerpt?.rendered ?? "", fieldContext(title));
       const cover = item.featured_media ? mediaById.get(item.featured_media) : undefined;
       if (cover) data.cover = cover;
       // One that was never out has no date yet. It gets one when it's published here.
@@ -640,8 +705,15 @@ export async function importWordPress(
           on++;
         }
         notes.add(
-          `“${field.label}” came over: ${brought.toLocaleString("en")} on ${on === 1 ? "one item" : `${on} items`}. They show once the ${choice.votes.plugin} plugin is on.`,
+          `“${field.label}” came over: ${brought.toLocaleString("en")} on ${on === 1 ? "one item" : `${on} items`}.`,
         );
+        const { plugin } = choice.votes;
+        if (on && !report.steps.some((step) => step.plugin === plugin))
+          report.steps.push({
+            about: "plugin",
+            plugin,
+            says: `What visitors pressed on the old site is here, and shows once the ${plugin} plugin is on.`,
+          });
         continue;
       }
       let unfit = 0;
@@ -670,26 +742,13 @@ export async function importWordPress(
           if (!id) continue;
           const title = htmlToText(item.title?.rendered ?? "") || item.slug;
           const value = convertField(def, item.fields?.[key] ?? "", {
-            zone: oldZone ?? String(site?.data.timezone ?? "UTC"),
-            image: (of) => mediaById.get(Number(of)) ?? imageByUrl.get(urlKey(of))?.mediaId,
+            ...fieldContext(title),
             item: (type, of) => {
               const chosen = link?.items.find((item) => item.name === of);
               if (chosen && link) return done.get(linkKey(link.to, chosen));
               const place = placeOf.get(of);
               return place?.type === type ? done.get(place.key) : undefined;
             },
-            link: convertContext(title).link,
-            rich: (text) =>
-              htmlToDoc(
-                rawToHtml(text, {
-                  picture: () => undefined,
-                  attached: [],
-                  reusable: () => undefined,
-                  footnotes: [],
-                  warn: (message) => notes.add(`“${title}”: ${message}`),
-                }),
-                convertContext(title),
-              ),
           });
           if (value === undefined) unfit++;
           else {
@@ -744,6 +803,10 @@ export async function importWordPress(
       }
     }
   }
+
+  // So lists and themes know of the old hearts at once.
+  if ([...(options.fields?.values() ?? [])].some((choice) => "votes" in choice))
+    broker.views.rank();
 
   // ---- Publish, then send old addresses to the new ones. Redirects to drafts start working once
   // they're published.
@@ -870,7 +933,8 @@ export async function importWordPress(
         `${waiting} comment${waiting === 1 ? " was" : "s were"} still waiting for approval there, and so here too. Once comments are on, approve them under Content → Comments.`,
       );
     if (report.counts.comments.created && !broker.comments.settings())
-      notes.add(
+      step(
+        "comments",
         "The comments are here but don't show yet. Turn comments on under Content → Comments.",
       );
   }
@@ -998,6 +1062,9 @@ function zoneOf(name: string | undefined, hours: number): string | null {
   // These names count the other way round: Etc/GMT+5 is five hours behind UTC.
   return hours ? `Etc/GMT${hours < 0 ? "+" : "-"}${Math.abs(hours)}` : "UTC";
 }
+
+/** `America/New_York` is New York. */
+const cityOf = (zone: string) => (zone.split("/").pop() ?? zone).replaceAll("_", " ");
 
 function slugOf(item: WpItem): string {
   let slug = item.slug ?? "";

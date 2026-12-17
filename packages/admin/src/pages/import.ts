@@ -23,11 +23,12 @@ import { zonePicker } from "../form-fields.ts";
 import { heldMinutes } from "../frame.ts";
 import type { Html } from "../html.ts";
 import { readFields } from "../read-form.ts";
-import { countOf } from "../role-words.ts";
+import { andList, countOf } from "../role-words.ts";
 import { formData } from "../session.ts";
 import type { Admin } from "../tools.ts";
 import { fieldAnswers, fieldQuestions, likeAnswers } from "./import-fields.ts";
 import { typeAnswers, typeQuestions } from "./import-types.ts";
+import { missingPages } from "./theme.ts";
 
 // The owner's first visit: a passkey, then moving in, then the site's name. Each step can be skipped,
 // and nothing is kept about which were: Home offers whatever is still missing.
@@ -36,10 +37,25 @@ const welcomeSteps = ["Your passkey", "Your content", "Your site"];
 /** The first visit, moving in from WordPress, and comparing with the old site. */
 export function importRoutes(app: Hono, admin: Admin): void {
   const { hidden, me, page, notFor, broker, fieldInput, options, fail, holdForm, takeHeld } = admin;
+  const { pluginLabel } = admin;
 
   /** What old hearts and likes can be added to. */
   const presses = () =>
     likeAnswers((options.plugins?.list() ?? []).map(({ plugin }) => plugin.info));
+
+  /** Plugins with content types or hearts that old content could go to, once the owner approves them. */
+  const waiting = () =>
+    (options.plugins?.list() ?? []).flatMap(({ plugin: { info }, state, unapproved }) => {
+      if (state.status === "disabled" || (state.status === "active" && !unapproved.length))
+        return [];
+      const brings = [
+        ...Object.keys(info.types)
+          .filter((type) => info.types[type]?.route)
+          .map((type) => typeNames(type).toLowerCase()),
+        ...Object.values(info.votes).map(({ what }) => what.toLowerCase()),
+      ];
+      return brings.length ? [{ name: info.name, brings }] : [];
+    });
 
   const choices = (c: Context, first: Html, more: Html, welcome: boolean) => html`
       ${hidden(c)}
@@ -53,7 +69,7 @@ export function importRoutes(app: Hono, admin: Admin): void {
   const importForms = (
     c: Context,
     { url = "", welcome = false } = {},
-  ) => html`<section class="card">
+  ) => html`${waiting().map(({ name, brings }) => html`<p class="notice"><strong>The ${pluginLabel(name)} plugin is waiting for your approval.</strong> It's for ${andList(brings)}. If your old site had those, <a href="/admin/plugins#plugin-${name}">approve it first</a>, so they work as soon as they're here.</p>`)}<section class="card">
       <h2>From its address</h2>
       <p>Copies what visitors can see: posts, pages, categories, tags, images, comments and the menu. You don't need to sign in to WordPress.</p>
       <form method="post" action="/admin/import" data-busy="Copying your site. This can take a minute or two…">
@@ -405,10 +421,10 @@ export function importRoutes(app: Hono, admin: Admin): void {
       body: html`<section class="card">
           <ul class="list">${rows}</ul>
           <p>${report.published} items published. ${report.redirects} old ${report.redirects === 1 ? "address redirects" : "addresses redirect"} to the new ones.</p>
-          <p>Did people there get your posts by email? WordPress's export doesn't have them, but you can <a href="/admin/subscribers/import">bring over that list</a> too.</p>
           ${welcome ? html`<p><a class="button primary" href="/admin/welcome?step=3">Next: check your site's details</a></p>` : ""}
           <p><a href="/" target="_blank" rel="noopener">View your site</a> · <a href="/admin/compare">Compare it with the old site</a> · <a href="/admin">Review drafts</a></p>
         </section>
+        ${leftToDo(report, welcome)}
         ${
           report.notes.length
             ? html`<section class="card"><h2>Worth knowing</h2><ul>${report.notes.map((n) => html`<li>${n}</li>`)}</ul></section>`
@@ -416,6 +432,53 @@ export function importRoutes(app: Hono, admin: Admin): void {
         }`,
     });
   });
+
+  /** What an import can't settle by itself, each with where to do it. */
+  function leftToDo(report: ImportReport, welcome: boolean): Html {
+    const toPlugin = (name: string) =>
+      options.plugins?.has(name)
+        ? `/admin/plugins#plugin-${name}`
+        : `/admin/plugins${options.pluginShelf?.entry(name) ? `/add/${name}` : ""}`;
+    const steps: [says: string, href: string, go: string][] = [
+      ...waiting().map(({ name, brings }): [string, string, string] => [
+        `The ${pluginLabel(name)} plugin, which is for ${andList(brings)}, is waiting for your approval.`,
+        toPlugin(name),
+        "See what it asks for",
+      ]),
+      ...report.steps.flatMap(({ about, says, plugin = "" }): [string, string, string][] => {
+        // The next page of the welcome asks for it.
+        if (about === "timezone")
+          return welcome ? [] : [[says, "/admin/singleton/site", "Check it"]];
+        if (about === "comments") return [[says, "/admin/comments", "Open comments"]];
+        const waits = waiting().some(({ name }) => name === plugin);
+        return waits || options.plugins?.isActive(plugin)
+          ? []
+          : [[says, toPlugin(plugin), "See the plugin"]];
+      }),
+    ];
+    const pages = missingPages(admin);
+    if (pages.length)
+      steps.push([
+        `Your theme has a design for ${pages.length === 1 ? "a page" : "pages"} your site doesn't have yet: ${andList(pages.map((x) => x.label))}.`,
+        "/admin/theme#works-best",
+        pages.length === 1 ? "Make it" : "Make them",
+      ]);
+    if (!broker.publicName(me().id) && report.counts.posts.created)
+      steps.push([
+        `What's yours says it's by “${broker.byline(me().id)}”. Choose the name visitors see.`,
+        "/admin/account#public-name",
+        "Choose a name",
+      ]);
+    if (!broker.subscribers.settings())
+      steps.push([
+        "Did people there get your posts by email? WordPress's export doesn't have them, but you can bring that list over too.",
+        "/admin/subscribers/import",
+        "Bring the list",
+      ]);
+    return steps.length
+      ? html`<section class="card"><h2>Left to do</h2><ul class="list attention">${steps.map(([says, href, go]) => html`<li><div>${says}</div><a class="button" href="${href}">${go}</a></li>`)}</ul></section>`
+      : html``;
+  }
 
   // Side by side: the old site on the left, this site on the right. Old addresses redirect here,
   // so both frames load the same old path.

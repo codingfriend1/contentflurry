@@ -99,6 +99,7 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
         !installed.has(n) &&
         (!shelf?.entry(n) || versions.some((v) => v.name === n && v.status === "proposed")),
     );
+    const adopted = broker.adoptedTypes(me());
     const name = c.req.query("plugin") ?? "";
     const label = pluginLabel(name);
     const done = c.req.query("done");
@@ -169,7 +170,7 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
                 : ""
             }
             <p><strong>It asks to:</strong></p>
-            <ul>${asks.length ? asks.map((a, i) => html`<li>${a}${unapproved.includes(permissions[i] ?? "") && state.status !== "pending" ? html` <em>(new)</em>` : ""}</li>`) : html`<li>Nothing beyond its own data</li>`}</ul>
+            <ul>${asks.length ? asks.map((a, i) => html`<li>${a}${unapproved.includes(permissions[i] ?? "") && state.status !== "pending" ? html` <em>(new)</em>` : ""}</li>`) : html`<li>Nothing beyond its own data</li>`}${adopted.filter(({ type }) => Object.hasOwn(plugin.info.types, type)).map(({ type, items }) => html`<li>See and change your ${plural(type).toLowerCase()}, also drafts. You made that content type here, and this plugin describes it now. ${items ? `${items === 1 ? "The one" : `All ${items}`} you have ${items === 1 ? "is" : "are"} still there.` : ""}</li>`)}</ul>
             ${status === "On" && missingServices(name).length ? html`<div class="plugin-ready"><div class="grow"><strong>It needs ${missingServices(name)[0]}.</strong> Until you add it, part of it doesn't work.</div><a class="button primary" href="/admin/plugins/${name}/settings#services">Add it</a></div>` : ""}
             ${state.lastError ? html`<p class="muted">Last problem: ${state.lastError}</p>` : ""}
             ${nextRuns.length ? html`<p class="muted">Runs next: ${nextRuns.map((r) => localTime(r.at)).join(", ")}</p>` : ""}
@@ -516,9 +517,11 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
     if (!options.plugins?.has(name)) return c.notFound();
     const status = options.plugins.status(name);
     const action = String(formData(c).action ?? "");
-    if (action === "approve")
+    if (action === "approve") {
       broker.approvePlugin(me(), status.plugin.info.name, status.plugin.info.permissions);
-    else if (action === "off") broker.disablePlugin(me(), status.plugin.info.name);
+      // What people chose before, such as hearts from an old site, shows at once.
+      broker.views.rank();
+    } else if (action === "off") broker.disablePlugin(me(), status.plugin.info.name);
     return c.redirect("/admin/plugins");
   });
 }

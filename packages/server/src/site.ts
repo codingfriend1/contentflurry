@@ -318,15 +318,6 @@ export async function createSite(
   });
   const pruned = broker.pruneAllVersions();
   if (pruned) log.info("Removed old versions", { count: pruned, keep: config.site.keepVersions });
-  // The settings file may have changed since last time. The site still starts if this can't be done,
-  // such as with a full disk: nothing is lost, and it's tried again at the next start.
-  try {
-    const fitted = broker.fitContent();
-    if (fitted)
-      log.info("Moved content to its types' new fields, after a backup", { items: fitted });
-  } catch (err) {
-    log.error("Couldn't move content to its types' new fields", { error: String(err) });
-  }
   // Only a plugin added in the admin has a base; a new version of a folder's plugin doesn't.
   const added = () =>
     broker.activeVersions("plugin").flatMap((v) => {
@@ -338,6 +329,8 @@ export async function createSite(
   for (const [entry, name] of [...folderNames]) {
     try {
       refuseTaken(entry, name, added());
+      // Plugin data (e.g. messages from a form) stays away from AI agents unless the owner allows it.
+      broker.setPluginTypes(pluginTypes(loaded.filter((plugin) => plugin.info.name === name)));
     } catch (err) {
       notLoaded(entry, err);
       folderNames.delete(entry);
@@ -347,8 +340,6 @@ export async function createSite(
       );
     }
   }
-  // Plugin data (e.g. messages from a form) stays away from AI agents unless the owner allows it.
-  broker.setPluginTypes(pluginTypes(loaded));
   const plugins = new PluginHost({
     broker,
     plugins: loaded,
@@ -371,6 +362,15 @@ export async function createSite(
     ...npm,
   });
   await pluginVersions.start();
+  // The settings file or a plugin may have changed since last time. The site still starts if this can't
+  // be done, such as with a full disk: nothing is lost, and it's tried again at the next start.
+  try {
+    const fitted = broker.fitContent();
+    if (fitted)
+      log.info("Moved content to its types' new fields, after a backup", { items: fitted });
+  } catch (err) {
+    log.error("Couldn't move content to its types' new fields", { error: String(err) });
+  }
   const themes = new SiteThemes({
     broker,
     folder: themeDir(siteDir, config.theme),

@@ -268,7 +268,6 @@ export {
 } from "./data/updates.ts";
 export {
   type LeftOut,
-  type Likes,
   type Most,
   type StatsBy,
   type StatsQuestion,
@@ -276,6 +275,7 @@ export {
   statsGroups,
   type View,
   type ViewSummary,
+  type VoteKind,
   viewAfterSeconds,
   viewDays,
 } from "./data/views.ts";

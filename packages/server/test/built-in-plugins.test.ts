@@ -343,6 +343,20 @@ describe("plugins that come with ContentFlurry", () => {
 });
 
 describe("the books plugin", () => {
+  it("take over a content type the site made, once the owner was told", async () => {
+    const s = await open(newDir());
+    const { broker, owner } = s;
+    broker.addType(owner, "Book");
+    const { id } = broker.createDraft(owner, "book", { title: "Garlic", slug: "garlic" });
+    broker.publish(owner, id);
+    expect(await s.look("/admin/plugins/add/book")).toContain("See and change every book you have");
+    await s.press("/admin/plugins/add/book", "/admin/plugins/add/book");
+    expect(s.plugins.isActive("book")).toBe(true);
+    expect(await s.look("/admin/plugins")).toContain("See and change your books");
+    expect(broker.types.book?.fields).toHaveProperty("author");
+    expect(await s.publicPage("/books/garlic")).toContain("Garlic");
+  });
+
   it("makes a book of its chapters, in order, once someone adds it", async () => {
     const s = await open(newDir());
     const { broker, owner } = s;
@@ -947,6 +961,22 @@ describe("the reactions plugin", () => {
     expect(await p.slot("content")).toMatch(/<a href="\/blog\/post-1">Soup<\/a>.*2 hearts/);
     await p.post("give", { value: "yes" }, { page, ...sam });
     expect(await p.slot("article.end", page, sam)).toMatch(/aria-pressed="false".*1 heart</);
+  });
+
+  it("says it in the owner's own words", async () => {
+    const settings = {
+      ask: "Say <thanks>",
+      one: "person found this useful",
+      many: "people found this useful",
+    };
+    const p = await testPlugin(folder("reactions"), { settings });
+    const page = p.add("post", { title: "Soup" });
+    await p.post("give", { value: "yes" }, { page, name: "sam" });
+    const one = await p.slot("article.end", page);
+    expect(one).toContain("<small> Say &lt;thanks&gt;</small>");
+    expect(one).toContain("1 person found this useful");
+    await p.post("give", { value: "yes" }, { page, name: "ann" });
+    expect(await p.slot("content")).toContain("2 people found this useful");
   });
 
   it("gives stars an average, and puts many good ones before one perfect one", async () => {

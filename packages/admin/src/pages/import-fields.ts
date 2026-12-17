@@ -13,7 +13,7 @@ import { html } from "hono/html";
 import { fieldKinds, isFieldKind, kindOf, kindWords } from "../field-kinds.ts";
 import type { Html } from "../html.ts";
 import { countOf } from "../role-words.ts";
-import { namedType, oneOf } from "./import-types.ts";
+import { alike, namedType, oneOf } from "./import-types.ts";
 
 // Where each custom field of an old site goes (D-164). Asked once, before anything is copied.
 
@@ -156,7 +156,25 @@ export function fieldQuestions(
     const options = optionsOf(site, found);
     const group = Boolean(site.groups?.[key]?.length);
     const types = options ? linkable(broker, to) : [];
-    const sameType = types.find((t) => [letters(key), letters(field.label)].includes(letters(t)));
+    const sameType = alike(types, key, field.label);
+    const described = options?.some((one) => one.excerpt?.rendered.trim());
+    /** Each way to link to a type. One without an excerpt says where the descriptions go. */
+    const linksTo = (type: string): [string, string][] => {
+      const fields = Object.entries(broker.types[type]?.fields ?? {});
+      if (!described || fields.some(([name]) => name === "excerpt"))
+        return [[`link:${type}`, plural(type)]];
+      const long = fields.filter(
+        ([name, f]) =>
+          !notThese.has(name) && (f.kind === "richText" || (f.kind === "text" && f.multiline)),
+      );
+      return [
+        ...long.map(([name, f]): [string, string] => [
+          `link:${type}>${name}`,
+          `${plural(type)}, with each description in “${called(name, f)}”`,
+        ]),
+        [`link:${type}`, `${plural(type)}, without the descriptions`],
+      ];
+    };
     const chosen =
       typeof sent[`to_${i}`] === "string"
         ? String(sent[`to_${i}`])
@@ -168,7 +186,7 @@ export function fieldQuestions(
               ? ""
               : group
                 ? sameType
-                  ? `link:${sameType}`
+                  ? linksTo(sameType)[0]?.[0]
                   : "link"
                 : `new:${kind}`;
     const option = (value: string, says: string) =>
@@ -196,7 +214,7 @@ export function fieldQuestions(
           options && to.every(({ takes }) => takes)
             ? html`<optgroup label="A list of its own, which ${to.map(({ name }) => name).join(" and ")} link to">
           ${option("link", `A new content type, with ${countOf(options.length, "item")} to choose from`)}
-          ${types.map((t) => option(`link:${t}`, plural(t)))}
+          ${types.map((t) => linksTo(t).map(([value, says]) => option(value, says)))}
         </optgroup>`
             : ""
         }
@@ -237,11 +255,12 @@ export function fieldAnswers(
     }
     if (way === "into") answers.set(String(key), { into: to });
     if (way === "link") {
-      const { choice, problem: wrong } = to
-        ? { choice: { into: to }, problem: null }
+      const [type = "", about] = to.split(">");
+      const { choice, problem: wrong } = type
+        ? { choice: { into: type }, problem: null }
         : namedType(broker, String(body[`fieldname_${n}`] ?? ""), linkable(broker));
       problem ??= wrong;
-      answers.set(String(key), { link: choice });
+      answers.set(String(key), { link: choice, ...(about ? { about } : {}) });
     }
     if (way === "new" && isFieldKind(to))
       answers.set(String(key), {

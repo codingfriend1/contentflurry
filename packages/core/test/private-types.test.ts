@@ -75,7 +75,7 @@ describe("a plugin's types with pages", () => {
 
   it("can't replace the site's own", () => {
     const broker = new Broker({ db: openDatabase(":memory:") });
-    expect(() => broker.setPluginTypes({ post: paged })).toThrow(/can't redefine/);
+    expect(() => broker.setPluginTypes({ post: paged })).toThrow(/already has one/);
   });
 });
 

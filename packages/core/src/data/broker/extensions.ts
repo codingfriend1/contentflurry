@@ -1,5 +1,6 @@
 import type { TypeDef } from "@contentflurry/schema";
 import type { Principal } from "../../access/principal.ts";
+import { typeName } from "../../content/type-names.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { plus } from "../../query/query.ts";
 import { oneLine, openPassword, sealPassword } from "../mail.ts";
@@ -20,6 +21,8 @@ import type {
 
 /** A site has one theme at a time, so its versions share one name. */
 export const siteTheme = "site";
+
+const adoptJob: Principal = { id: "system:types", kind: "system", name: "Content types" };
 
 const toPackage = (r: RowOf<"npmPackages">): NpmPackage => ({
   package: r.package,
@@ -552,15 +555,20 @@ export abstract class Extensions extends Leaving {
   /**
    * Add or update the types plugins own, after a plugin loads or the owner switches its version. One
    * without a `route` is private, also to agents. One with a `route` is content like any other (D-140).
-   * A plugin can't replace a built-in or config type. Returns the types that had to stay private.
+   * A plugin can't replace a built-in or config type. One this site made itself becomes the plugin's, if
+   * it has pages there too, and keeps everything in it. Returns the types that had to stay private.
    */
   setPluginTypes(types: Record<string, TypeDef>): string[] {
     const kept: string[] = [];
+    // Looked at before anything changes, so it's all of a plugin's types or none.
     for (const [name, def] of Object.entries(types)) {
       this.checkNames(name, def);
-      if (name in this.types && !this.pluginDefs.has(name)) {
-        throw new Error(`A plugin can't redefine the type ${name}.`);
-      }
+      if (name in this.types && !this.pluginDefs.has(name) && !(this.made.has(name) && def.route))
+        throw new ContentFlurryError("CF-PLG017", { type: name });
+    }
+    for (const [name, def] of Object.entries(types)) {
+      if (def.route && this.db.customTypes.find({ type: name }).any()) this.adopt(name, def);
+      else this.adopted.delete(name);
       const open = Boolean(def.route) && this.opensType(name);
       if (def.route && !open) kept.push(name);
       const { route: _, ...hidden } = def;
@@ -580,6 +588,62 @@ export abstract class Extensions extends Leaving {
     }
     this.applyFields();
     return kept;
+  }
+
+  /** Kinds of content this site made that a plugin describes now, with how many items each has. */
+  adoptedTypes(p: Principal): { type: string; items: number }[] {
+    this.allow(p, { can: "see", table: "plugins", to: "see what plugins take over" });
+    return [...this.adopted].map((type) => ({
+      type,
+      items: this.db.documents.find({ type }).count(),
+    }));
+  }
+
+  /**
+   * Let a plugin describe a kind of content this site made (D-188), such as books an import brought in
+   * before the plugin for them. The site's own description stays beside it, for when the plugin goes.
+   */
+  private adopt(type: string, def: TypeDef): void {
+    const before = this.types[type]?.fields ?? {};
+    this.made.delete(type);
+    this.adopted.add(type);
+    if (this.db.openPluginTypes.find({ type }).any()) return;
+    const versions = this.db.documents
+      .find({ type })
+      .all()
+      .flatMap(({ id }) => this.db.versions.find({ documentId: id }).all());
+    const filled = (name: string) =>
+      versions.some(({ data }) => data[name] != null && data[name] !== "" && data[name] !== false);
+    const added = new Set(
+      this.db.customFields
+        .find({ type })
+        .all()
+        .map((f) => f.name),
+    );
+    const prefix = this.usualPrefixes.get(type);
+    this.change(() => {
+      this.db.openPluginTypes.add({ type });
+      // What the plugin has no place for stays in sight, as a field the site added.
+      for (const [name, { group: _, ...field }] of Object.entries(before)) {
+        if (Object.hasOwn(def.fields, name) || added.has(name) || !filled(name)) continue;
+        this.db.customFields.add({
+          type,
+          name,
+          field: { ...field, label: field.label ?? typeName(name) },
+          position: (this.db.customFields.newest("position").first()?.position ?? 0) + 1,
+        });
+      }
+      // Its pages stay where they are. The owner can move them, and then the old addresses redirect.
+      if (prefix !== undefined && !this.chosenPrefixes().has(type) && versions.length)
+        this.db.addresses.put({ type, prefix });
+      this.audit(
+        adoptJob,
+        "type.adopt",
+        `type:${type}`,
+        `A plugin describes the content type “${typeName(type)}” now`,
+      );
+    });
+    this.prefixes = null;
   }
 
   /**

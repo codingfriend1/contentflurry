@@ -1,6 +1,6 @@
 # Roadmap
 
-What ContentFlurry does since **0.9.0**, and what comes next.
+What ContentFlurry does since **0.10.0**, and what comes next.
 
 ## Done
 
@@ -50,7 +50,7 @@ What ContentFlurry does since **0.9.0**, and what comes next.
 
 **Running it**
 - One command to install, on a computer or a server
-- WordPress import from an address or an export file, with drafts, private posts, comments and hearts, each old author matched with someone here, and other content types, ways of sorting and custom fields put where you choose
+- WordPress import from an address or an export file, with drafts, private posts, comments and hearts, each old author matched with someone here, other content types, ways of sorting and custom fields put where you choose, and a list of what's left to do
 - Daily backups, also sent elsewhere and locked
 - Updates from the admin that go back by themselves when something breaks
 - Email, feeds, sitemap, search, `llms.txt`, Cloudflare in front, and export as plain files

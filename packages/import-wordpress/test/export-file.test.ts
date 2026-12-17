@@ -2,7 +2,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Broker, openDatabase, type Principal } from "@contentflurry/core";
-import { f } from "@contentflurry/schema";
+import { f, type } from "@contentflurry/schema";
 import { beforeEach, describe, expect, it } from "vitest";
 import { isMarkdown, rawToHtml } from "../src/classic.ts";
 import { htmlToDoc } from "../src/html.ts";
@@ -16,6 +16,7 @@ import {
   writersOf,
 } from "../src/index.ts";
 import { readPhp } from "../src/php.ts";
+import { zoneFrom } from "../src/zone.ts";
 
 const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] };
 const site = "https://old.example";
@@ -32,6 +33,7 @@ interface Item {
   date?: string;
   password?: string;
   parent?: number;
+  order?: number;
   more?: string;
 }
 const item = (id: number, i: Item = {}) => `<item>
@@ -49,7 +51,7 @@ const item = (id: number, i: Item = {}) => `<item>
   <wp:post_name>${cdata(i.name ?? `item-${id}`)}</wp:post_name>
   <wp:status>${cdata(i.status ?? "publish")}</wp:status>
   <wp:post_parent>${i.parent ?? 0}</wp:post_parent>
-  <wp:menu_order>0</wp:menu_order>
+  <wp:menu_order>${i.order ?? 0}</wp:menu_order>
   <wp:post_type>${cdata(i.type ?? "post")}</wp:post_type>
   <wp:post_password>${cdata(i.password ?? "")}</wp:post_password>
   ${i.more ?? ""}
@@ -162,7 +164,7 @@ describe("a WordPress export file", () => {
     expect(notes).toContain("1 item in the old site's trash");
     expect(notes).toContain("1 of “Product”, which stayed behind");
     expect(notes).not.toContain("nav_menu_item");
-    expect(notes).toContain("which time zone");
+    expect(report.steps.map((s) => s.about)).toEqual(["timezone"]);
     // Nothing leads to a draft, and the home page isn't taken by one without an address.
     expect(broker.resolvePath(owner, "/").kind).not.toBe("redirect");
   });
@@ -402,6 +404,50 @@ describe("text as it was typed", () => {
   });
 });
 
+it("leaves out Markdown's names for a page's design, and keeps them in code", () => {
+  const context = {
+    picture: () => undefined,
+    attached: [],
+    reusable: () => undefined,
+    footnotes: [],
+    warn: () => {},
+  };
+  const out = rawToHtml(
+    '## Title {#top .big}\n\n![A cat](https://old.example/cat.png){.alignright} Text\n\n{.lead}\n\nUse `{.alignright}` or [this](https://x.example){: .button target="_blank"} {really}',
+    context,
+  );
+  expect(out).toContain("Title</h2>");
+  expect(out).toContain("<code>{.alignright}</code>");
+  expect(out.match(/alignright/g)).toHaveLength(1);
+  expect(out).not.toMatch(/lead|button|#top/);
+  expect(out).toContain("{really}");
+});
+
+it("works out the time zone from the times of the posts", () => {
+  const at = (month: number, hours: number) => {
+    const utc = new Date(Date.UTC(2023, month, 4, 12));
+    return {
+      utc: utc.toISOString().slice(0, 19),
+      here: new Date(+utc + hours * 3_600_000).toISOString().slice(0, 19),
+    };
+  };
+  const year = (winter: number, summer: number) =>
+    Array.from({ length: 12 }, (_, m) => at(m, m > 3 && m < 10 ? summer : winter));
+  expect(zoneFrom(year(-6, -5).filter((_, m) => m !== 10))).toBe("America/Chicago");
+  expect(zoneFrom(year(1, 2))).toBe("Europe/Berlin");
+  expect(zoneFrom(year(-11, -11))).toBe("Etc/GMT+11");
+  expect(zoneFrom(year(0, 0))).toBe("UTC");
+  expect(zoneFrom(year(-3, 5))).toBeNull();
+  expect(zoneFrom([at(1, -6)])).toBeNull();
+  // It was set to UTC for years, then to hours from it. One post is scheduled for long from now.
+  const then = year(0, 0).map(({ here, utc }) => ({
+    here: here.replace("2023", "2019"),
+    utc: utc.replace("2023", "2019"),
+  }));
+  const later = { here: "2031-01-01T00:00:00", utc: "2031-01-01T05:00:00" };
+  expect(zoneFrom([...then, ...year(-5, -5), later])).toBe("Etc/GMT+5");
+});
+
 describe("custom fields in an export file", () => {
   const acf = (id: number, key: string, label: string, about: string) =>
     item(id, { type: "acf-field", name: key, title: label, content: about });
@@ -478,7 +524,7 @@ describe("custom fields in an export file", () => {
     expect(one?.data).toMatchObject({
       excerpt: "First line\nSecond & last",
       pages: 120,
-      event_day: "2024-05-01T12:00:00.000Z",
+      event_day: "2024-05-01T17:00:00.000Z",
       related: [two?.id],
       level: "h",
       photo: expect.any(String),
@@ -647,6 +693,46 @@ describe("content types in an export file", () => {
       expect(again.notes.join()).toContain("didn't say where the pages of “Genre” were");
     }
     expect(broker.customFields(owner)).toHaveLength(1);
+  });
+
+  it("puts what a type has no excerpt or text for where you say, or in a new field", async () => {
+    const term = `<wp:term><wp:term_taxonomy>genre</wp:term_taxonomy><wp:term_slug>novel</wp:term_slug><wp:term_name>Novel</wp:term_name><wp:term_description>${cdata("A long\n\nstory.")}</wp:term_description></wp:term>`;
+    const bare = (more = {}) => ({
+      title: f.text({ required: true }),
+      slug: f.slug({ from: "title", unique: true, required: true }),
+      ...more,
+    });
+    broker.setPluginTypes({
+      shop_genre: type.collection({
+        route: "/genres/:slug",
+        title: "title",
+        fields: bare({ about: f.text({ multiline: true }) }),
+      }),
+      shop_book: type.collection({ route: "/shop/:slug", title: "title", fields: bare() }),
+    });
+    const old = file(
+      [
+        item(1, { more: `<category domain="genre" nicename="novel">Novel</category>` }),
+        item(20, { type: "books", title: "Emma", content: "Clever.", order: 2 }),
+        item(21, { type: "books", title: "Persuasion", order: 1 }),
+      ],
+      { header: term },
+    );
+    const { fields: found } = fieldsOf(await readWordPress(broker, owner, [old], online));
+    const order = found.find((f) => f.key === "menu_order");
+    expect(order).toMatchObject({ wanted: true, field: { label: "Order", kind: "number" } });
+    const report = await bring([old], {
+      types: new Map([["books", { into: "shop_book" }]]),
+      fields: new Map<string, FieldChoice>([
+        ["genre", { link: { into: "shop_genre" }, about: "about" }],
+        ["menu_order", { add: f.number({ label: "Order" }) }],
+      ]),
+    });
+    expect(drafts("shop_genre")[0]?.data.about).toBe("A long\n\nstory.");
+    const emma = drafts("shop_book").find((d) => d.data.title === "Emma");
+    expect(JSON.stringify(emma?.data.body)).toContain("Clever.");
+    expect(emma?.data.menu_order).toBe(2);
+    expect(report.notes.join()).toContain("a new field: “Text”");
   });
 
   it("makes a field's choices content too, whatever alphabet they're in", async () => {

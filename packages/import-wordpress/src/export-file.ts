@@ -14,6 +14,7 @@ import {
   type WpUser,
   workings,
 } from "./wordpress.ts";
+import { zoneFrom } from "./zone.ts";
 
 /** A file from WordPress's own Tools → Export. A large site's can come in parts. */
 export interface ExportFile {
@@ -251,8 +252,15 @@ export function readExport(files: readonly ExportFile[], get: Fetcher): WordPres
   const held = new Map<string, number>();
   const comments: WpComment[] = [];
   const seen = new Set<number>();
-  const read = (type: string, says = notes): WpItem[] =>
-    items.flatMap((item) => {
+  const read = (type: string, says = notes): WpItem[] => {
+    // The order someone gave them by hand. Posts go by date there, whatever this says.
+    const byHand =
+      type !== "post" &&
+      items.some(
+        ({ text }) => text["wp:post_type"] === type && Number(text["wp:menu_order"] ?? 0) !== 0,
+      );
+    if (byHand) oldFields[orderField] ??= { kind: "number", label: "Order" };
+    return items.flatMap((item) => {
       const { text } = item;
       const id = Number(text["wp:post_id"]);
       if (text["wp:post_type"] !== type || !id || seen.has(id)) return [];
@@ -298,9 +306,13 @@ export function readExport(files: readonly ExportFile[], get: Fetcher): WordPres
         parent: Number(text["wp:post_parent"]),
         ...(author ? { author } : {}),
         comment_status: text["wp:comment_status"] ?? "open",
-        fields: fieldsOn(item),
+        fields: {
+          ...fieldsOn(item),
+          ...(byHand ? { [orderField]: text["wp:menu_order"] ?? "0" } : {}),
+        },
       };
     });
+  };
   const posts = read("post");
   const pages = read("page");
   const types = new Set(items.map(({ text }) => text["wp:post_type"] ?? ""));
@@ -334,10 +346,20 @@ export function readExport(files: readonly ExportFile[], get: Fetcher): WordPres
   if (trashed)
     notes.push(`${some(trashed, "item", "items")} in the old site's trash stayed behind.`);
   const channel = first.text;
+  const timezone = zoneFrom(
+    items.flatMap(({ text }) =>
+      ["wp:post_date", "wp:post_modified"].flatMap((name) => {
+        const here = written(text[name]);
+        const utc = written(text[`${name}_gmt`]);
+        return here && utc && text["wp:post_type"] !== "attachment" ? { here, utc } : [];
+      }),
+    ),
+  );
   return {
     root,
     title: htmlToText(channel.title ?? ""),
     tagline: htmlToText(channel.description ?? ""),
+    ...(timezone ? { timezone, zoneGuessed: true } : {}),
     categories: [...categories.values()],
     tags: [...tags.values()],
     pages,
@@ -359,6 +381,9 @@ export function readExport(files: readonly ExportFile[], get: Fetcher): WordPres
     notes,
   };
 }
+
+/** What WordPress calls the place someone gave a page among the others. */
+const orderField = "menu_order";
 
 const statusWords: Record<string, string> = {
   draft: "not finished",
@@ -385,10 +410,11 @@ function addressOf(channel: Group): string {
 const meta = (item: Group, key: string): string | undefined =>
   item.inside["wp:postmeta"]?.find((m) => m.text["wp:meta_key"] === key)?.text["wp:meta_value"];
 
-/** Dates as WordPress's API writes them. One that was never set is all zeros. */
-function dates(local = "", gmt = ""): { date?: string; date_gmt?: string } {
-  const written = (d: string) =>
-    /^[1-9]\d{3}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(d) ? d.replace(" ", "T") : undefined;
+/** A date as WordPress's API writes it. One that was never set is all zeros. */
+const written = (d = "") =>
+  /^[1-9]\d{3}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(d) ? d.replace(" ", "T") : undefined;
+
+function dates(local?: string, gmt?: string): { date?: string; date_gmt?: string } {
   const date = written(local);
   // A site that had its times moved can be missing this one.
   const date_gmt = written(gmt) ?? date;
