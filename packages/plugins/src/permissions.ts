@@ -9,7 +9,7 @@ import {
 // The permissions a plugin may ask for in this release. Outside services
 // aren't among them: they're worked out from the plugin's `services` (D-117).
 const supported =
-  /^(content:(read|readDrafts|write|publish|delete):([a-z][a-z0-9_]*|\*)|media:(read|write)|email:send)$/;
+  /^(content:(read|readDrafts|write|publish|delete):([a-z][a-z0-9_]*|\*)|media:(read|write)|email:send|readers:read)$/;
 
 export function isSupportedPermission(p: string): boolean {
   const [area, , target = "*"] = p.split(":");
@@ -47,7 +47,9 @@ function canSend(info: {
   votes: Record<string, unknown>;
 }): string[] {
   return [
-    ...info.permissions.filter((p) => /^(content:(read|readDrafts):|media:read$)/.test(p)).sort(),
+    ...info.permissions
+      .filter((p) => /^(content:(read|readDrafts):|media:read$|readers:read$)/.test(p))
+      .sort(),
     ...(Object.keys(info.routes).length ? ["forms"] : []),
     ...(Object.keys(info.types).length ? ["stored"] : []),
     ...(Object.keys(info.votes).length ? ["votes"] : []),
@@ -61,6 +63,7 @@ function sentWords(what: string): string {
   if (what === "votes") return "how often visitors chose something, and on which page";
   if (what === "told") return "what other plugins tell it";
   if (what === "media:read") return "your images";
+  if (what === "readers:read") return "how often your pages are read";
   const [, action, target = "*"] = what.split(":");
   return action === "readDrafts" ? `unpublished drafts of ${things(target)}` : things(target);
 }
@@ -187,6 +190,8 @@ export function describePermission(
   if (p === "media:read") return "See your images";
   if (p === "media:write") return "Add images";
   if (p === "email:send") return "Send email to you, the site owner";
+  if (p === "readers:read")
+    return "See how often your pages are read: views, reads, how long and how far, where readers came from and their kind of device. Never who they are";
   return p;
 }
 
@@ -199,6 +204,7 @@ export function permissionsOf(approved: readonly string[], types: readonly strin
   return approved.map((permission): Permission => {
     const [area, action = "", target = ""] = permission.split(":");
     if (area === "email") return { can: ["create"], tables: ["email"], ...every };
+    if (area === "readers") return { can: ["see"], tables: ["readers"], fields: ["all"], ...every };
     const fields = ["all"];
     if (area === "media")
       return {

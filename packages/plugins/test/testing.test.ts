@@ -163,3 +163,42 @@ export default definePlugin({
     await expect(loadPlugin(withSettings(settings))).rejects.toThrow(message);
   });
 });
+
+describe("reader stats", () => {
+  const stats = (permissions: string) =>
+    folder({
+      "plugin.ts": `import { chart, definePlugin } from "@contentflurry/plugin-sdk";
+export default definePlugin({
+  name: "counts",
+  version: "1.0.0",
+  description: "For tests.",
+  permissions: ${permissions},
+  admin: { stats: { title: "Stats", run: "page" } },
+  fragments: { footer: "piece" },
+  handlers: {
+    page: ({ query }: any, ctx: any) => {
+      const days = ctx.stats({ from: query.from ?? "2026-03-01", to: "2026-03-02", by: "day" });
+      return chart.line({ label: "Views", x: days.map((d: any) => d.key), series: [{ name: "Views", values: days.map((d: any) => d.views) }] });
+    },
+    piece: (_: any, ctx: any) => String(ctx.stats({ from: "2026-03-01", to: "2026-03-02" })[0].views),
+  },
+});`,
+    });
+
+  it("lets an admin page chart them, once the owner allows it, but never a piece of a page", async () => {
+    const t = await testPlugin(stats('["readers:read"]'), { now: "2026-03-02T12:00:00Z" });
+    t.views({ day: "2026-03-01" }, { day: "2026-03-01" }, {});
+    const html = await t.adminPage("stats");
+    expect(html).toContain('aria-label="Views: Views 3 in all, 2026-03-01 to 2026-03-02"');
+    expect(await t.adminPage("stats", { from: "2026-03-02" })).toContain("Views 1 in all");
+    await expect(t.slot("footer")).rejects.toThrow(/a piece of a page can't use it/);
+
+    const without = await testPlugin(stats('["readers:read"]'), { approved: [] });
+    await expect(without.adminPage("stats")).rejects.toThrow(/waiting for your approval/);
+  });
+
+  it("refuses without readers:read", async () => {
+    const t = await testPlugin(stats("[]"), { now: "2026-03-02T12:00:00Z" });
+    await expect(t.adminPage("stats")).rejects.toThrow(/see how often pages are read/);
+  });
+});

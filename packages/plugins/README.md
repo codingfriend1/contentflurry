@@ -25,6 +25,7 @@ It names what it needs in `permissions`:
 | `content:delete:<type>` | Move to the trash |
 | `media:read`, `media:write` | See images, add images |
 | `email:send` | Send email to the owner, and to nobody else |
+| `readers:read` | How often pages are read, in totals, with `ctx.stats` |
 
 `<type>` can be `*`, which leaves out types that hold what other plugins collected.
 

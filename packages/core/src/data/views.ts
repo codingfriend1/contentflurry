@@ -54,6 +54,8 @@ interface ViewHost extends BrokerHost {
   wordsIn(documentId: string): number;
   titleOf(documentId: string): string;
   pathOf(documentId: string): string | null;
+  /** Whether it's live and anyone may open it. */
+  isOpen(documentId: string): boolean;
   changed(tags: string[]): void;
 }
 
@@ -208,6 +210,77 @@ export class Views {
     return this.db.views.find({ day: { $lt: day } }).remove();
   }
 
+  /**
+   * Views grouped one way, for a plugin's charts. Nothing in a row is about one person, since no row
+   * is. A page that isn't open to everyone goes by its address, since a plugin that may see readers
+   * may not see drafts or private pages. Rows in order for `day`, `depth` and `time`, and the most viewed first otherwise.
+   */
+  stats(p: Principal, q: StatsQuestion): StatsRow[] {
+    this.host.allow(p, { can: "see", table: "readers", to: "see how often pages are read" });
+    const wrong = (reason: string): never => {
+      throw new ContentFlurryError("CF-READ001", { reason });
+    };
+    if (!day.test(String(q.from)) || !day.test(String(q.to)))
+      wrong("`from` and `to` need to be days like 2026-12-01");
+    if (q.from > q.to) wrong("`from` is after `to`");
+    // Written this way round so a day that doesn't exist is refused too.
+    if (!(Date.parse(q.to) - Date.parse(q.from) <= viewDays * 86_400_000))
+      wrong(`views are kept for ${viewDays} days`);
+    if (q.by !== undefined && !(statsGroups as readonly string[]).includes(q.by))
+      wrong(`there's no \`by: "${String(q.by)}"\``);
+    const inOrder = q.by === "day" || q.by === "depth" || q.by === "time";
+    // A chart of days would lose its last ones without a word.
+    const limit = Math.min(
+      Math.max(Math.floor(Number(q.limit) || (inOrder ? mostRows : 50)), 1),
+      mostRows,
+    );
+    if (q.by === "leftOut")
+      return this.db
+        .ask<{ key: string; n: number }>(
+          "SELECT reason AS key, SUM(count) AS n FROM views_left_out WHERE day BETWEEN ? AND ? GROUP BY reason ORDER BY n DESC",
+          q.from,
+          q.to,
+        )
+        .map(({ key, n }) => ({ key, views: n, reads: 0, seconds: 0, depth: 0 }));
+    const where = ["day BETWEEN ? AND ?"];
+    const args: string[] = [q.from, q.to];
+    for (const [column, value] of [
+      ["document_id", q.page],
+      ["came_from", q.cameFrom],
+      ["source", q.source],
+    ] as const)
+      if (typeof value === "string") {
+        where.push(`${column} = ?`);
+        args.push(value);
+      }
+    const key = q.by ? groupBy[q.by] : "'all'";
+    const rows = this.db.ask<{
+      key: string;
+      id: string | null;
+      path: string;
+      views: number;
+      reads: number;
+      seconds: number;
+      depth: number;
+    }>(
+      `SELECT ${key} AS key, MAX(document_id) AS id, MAX(path) AS path, COUNT(*) AS views,
+        COALESCE(SUM(read), 0) AS reads, COALESCE(ROUND(AVG(seconds)), 0) AS seconds,
+        COALESCE(ROUND(AVG(depth)), 0) AS depth
+       FROM views WHERE ${where.join(" AND ")}${q.by ? " GROUP BY 1" : ""}
+       ORDER BY ${inOrder ? "1" : "views DESC, 1"} LIMIT ${limit}`,
+      ...args,
+    );
+    return rows.map(({ key: k, id, path, ...counts }) => ({
+      key: String(k),
+      ...counts,
+      ...(q.by === "page"
+        ? id && this.host.isOpen(id)
+          ? { id, title: this.host.titleOf(id), url: this.host.pathOf(id) ?? path }
+          : { title: path, url: path }
+        : {}),
+    }));
+  }
+
   /** The last `days` days in short, for whoever runs the site. */
   summary(p: Principal, days = 30): ViewSummary {
     this.host.allow(p, { can: "see", table: "settings", to: "see how often pages are read" });
@@ -239,6 +312,70 @@ export class Views {
     };
   }
 }
+
+/** What a reader question can group by. */
+export const statsGroups = [
+  "day",
+  "page",
+  "source",
+  "site",
+  "campaign",
+  "device",
+  "cameFrom",
+  "depth",
+  "time",
+  "leftOut",
+] as const;
+export type StatsBy = (typeof statsGroups)[number];
+
+export interface StatsQuestion {
+  /** The first and last day, such as `2026-12-01`, by the site's clock. */
+  from: string;
+  to: string;
+  /** Leave it out for the totals in one row. */
+  by?: StatsBy;
+  /** Only views of this item. */
+  page?: string;
+  /** Only views that came from this path of the site, to see what people read next. */
+  cameFrom?: string;
+  /** Only views that came this way, such as `search`. */
+  source?: VisitSource;
+  /** The most rows. Default every one there is for `day`, `depth` and `time`, and 50 otherwise. */
+  limit?: number;
+}
+
+export interface StatsRow {
+  /** What the row is about: a day, a source, a path, `75-99` for how far, `1-3` minutes for time. */
+  key: string;
+  views: number;
+  reads: number;
+  /** On average, rounded. */
+  seconds: number;
+  depth: number;
+  /** For `by: "page"`, the item it is, when it's one that's open to everyone. */
+  id?: string;
+  title?: string;
+  url?: string;
+}
+
+const mostRows = viewDays + 1;
+const day = /^\d{4}-\d{2}-\d{2}$/;
+// Buckets of how far and how long, with names that sort the way they read.
+const depthKey =
+  "CASE WHEN depth >= 100 THEN '100' WHEN depth >= 75 THEN '75-99' WHEN depth >= 50 THEN '50-74' WHEN depth >= 25 THEN '25-49' ELSE '0-24' END";
+const timeKey =
+  "CASE WHEN seconds >= 600 THEN '10+' WHEN seconds >= 180 THEN '3-10' WHEN seconds >= 60 THEN '1-3' ELSE '0-1' END";
+const groupBy: Record<Exclude<StatsBy, "leftOut">, string> = {
+  day: "day",
+  page: "COALESCE(document_id, path)",
+  source: "source",
+  site: "site",
+  campaign: "campaign",
+  device: "device",
+  cameFrom: "came_from",
+  depth: depthKey,
+  time: timeKey,
+};
 
 export interface ViewSummary {
   views: number;

@@ -386,6 +386,27 @@ export default definePlugin({
 - **Nothing of yours runs in the admin.** An [interactive part](#run-code-in-the-visitors-browser) shows only what it has for browsers without scripts.
 - **Think about who sees it.** Your plugin reads with its own permissions, so the page can show people more than their role lets them open.
 
+### Chart how often pages are read
+
+Once the owner counts readers under **Readers**, a plugin that asks for `readers:read` can chart what came of it with `ctx.stats`. Each answer is a list of rows, grouped one way:
+
+```ts
+const month = { from: "2026-11-17", to: "2026-12-16" };
+const days = ctx.stats({ ...month, by: "day" });
+chart.line({ label: "Views and reads", x: days.map((d) => d.key), series: [
+  { name: "Views", values: days.map((d) => d.views) },
+  { name: "Reads", values: days.map((d) => d.reads) },
+] });
+```
+
+- **A row** has `key`, the number of `views`, how many were `reads`, and on average how many `seconds` they stayed and how far down they got (`depth`, 0 to 100). A view counts after 30 seconds of someone really being there. It's a read when they got most of the way down, in at least a third of the time the text takes to read.
+- **`by`**: `day`, `page` (with `title`, `url` and the item's `id`), `source` (`search`, `social`, `ai`, `email`, `referral`, `internal` or `direct`), `site` (such as Google), `campaign`, `device` (`phone`, `tablet` or `computer`), `cameFrom` (the page of your site before), `depth`, `time` (minutes: `0-1`, `1-3`, `3-10`, `10+`) and `leftOut` (robots, or too many from one place, as `views`). Leave it out for the totals in one row.
+- **Narrow it** with `page` for one item, `cameFrom` for what people read after a page, and `source`. You get every day there is, and the first 50 rows of anything else unless you give a `limit`.
+- **Days come in order, with the days nobody came left out**, so fill those in for a chart. Days are by the site's clock, and are kept for 400 days.
+- **A page that isn't open to everyone** goes by its address instead of its title, and has no `id`.
+- **Nothing in it is about one person**, because the site never knows who read what. There's no count of different or returning visitors.
+- **Only on admin pages, in routes, events and schedules.** A piece of a page would be out of date after every reader. To list what's read most on a page, use `ctx.query("post", { most: "read" })`.
+
 ## Check before publishing
 
 A plugin can warn about something before it goes live. Return what's wrong, as text or a list, or nothing when it's fine:
@@ -619,6 +640,8 @@ test("keeps a message", async () => {
 - **`run(schedule)`**: runs one of its schedules now.
 - **`stored(type)`**: what the plugin stored.
 - **`emails()`**: what it sent the owner.
+- **`views(...views)`**: counts views for `ctx.stats`, such as `plugin.views({ day: "2026-12-01", documentId: post.id, depth: 90 })`. What you leave out is a phone opening `/` directly for a minute.
+- **`adminPage(name, query)`**: the HTML of one of its admin pages.
 
 `testPlugin` takes options too: `approved` for the permissions the owner approved (all of them if you leave it out), `settings` for what the owner chose, `types` for content types of the site, `answer` for what outside services answer, `now` for the time the plugin sees, and `siteUrl` for the site's address.
 

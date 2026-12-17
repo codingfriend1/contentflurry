@@ -31,6 +31,7 @@ import {
   type RuleCondition,
   ruleConditionSchema,
   type SettingField,
+  type StatsQuestion,
   settingField,
   settingName,
   settingValues,
@@ -364,6 +365,7 @@ const ctx = Object.freeze({
   votes: (name, id) => call("votes", { name, id }),
   vote: (name, id, value = "yes") => call("vote", { name, id, value }),
   mostVoted: (name, limit = 10) => call("mostVoted", { name, limit }),
+  stats: (question) => call("stats", question),
   fetch: async (service, path, options) => {
     if (!globalThis.__cf_ask)
       throw new Error("ctx.fetch doesn't work here: a page or a check never waits for another service. Use it in a form, an event or a schedule, and store what you need.");
@@ -931,6 +933,11 @@ export class PluginHost {
       const out = await runInSandbox({
         ...this.setup(plugin, handler, payload, (principal, fn, args) => {
           stillOn();
+          if (tags && fn === "stats")
+            throw new SandboxError(
+              "error",
+              'ctx.stats changes with every reader, so a piece of a page can\'t use it. Use it on an admin page, or order a list with `most: "read"`.',
+            );
           if (tags) for (const tag of this.readTags(fn, args)) tags.add(tag);
           return this.broker.causedBy(name, job?.depth ?? 0, () => {
             if (fn === "votes" || fn === "vote" || fn === "mostVoted")
@@ -1398,6 +1405,8 @@ export class PluginHost {
           if (isContentFlurryError(err, "CF-DOC001")) return null;
           throw err;
         }
+      case "stats":
+        return this.broker.views.stats(p, a as unknown as StatsQuestion);
       case "bySlug": {
         const doc = this.broker.bySlug(p, str(a.type), str(a.slug));
         return doc ? this.toPluginDoc(doc) : null;
