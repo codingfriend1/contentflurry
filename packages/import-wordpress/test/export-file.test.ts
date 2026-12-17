@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { Broker, openDatabase, type Principal } from "@contentflurry/core";
 import { f } from "@contentflurry/schema";
 import { beforeEach, describe, expect, it } from "vitest";
-import { rawToHtml } from "../src/classic.ts";
+import { isMarkdown, rawToHtml } from "../src/classic.ts";
+import { htmlToDoc } from "../src/html.ts";
 import {
   type Fetcher,
   type FieldChoice,
@@ -320,6 +321,39 @@ describe("text as it was typed", () => {
       warn: (m) => warned.push(m),
     }).replace(/\n+/g, "");
   };
+
+  it("is read as Markdown when that's what it is", () => {
+    const text =
+      "One[^1] and <em>two</em>\non a line\n\n## Part\n\n> A quote\n\n    Pushed in, with **bold**\n\nhttps://youtu.be/dQw4w9WgXcQ\n\n[^1]: A [source](https://a.example/)";
+    const made = html(text);
+    for (const part of [
+      "<em>two</em>on a line</p>",
+      "<h2>Part</h2>",
+      "<blockquote><p>A quote</p></blockquote>",
+      "<p>Pushed in, with <strong>bold</strong></p>",
+      '<iframe src="https://youtu.be/dQw4w9WgXcQ">',
+      '<a href="https://a.example/">source</a>',
+    ])
+      expect(made).toContain(part);
+    const doc = JSON.stringify(
+      htmlToDoc(made, { image: () => null, link: (to) => to, html: true, warn() {} }),
+    );
+    expect(doc).toContain('"type":"footnoteRef"');
+    expect(doc).toContain('"type":"footnotes"');
+    expect(html("## A\n[^1][^2]\n\n>\n\n[^1]: <div>\nb</div>\n[^2]: c")).toMatch(/id="fn2"/);
+    expect(html("A list:\n- a\n- b\n- c")).toContain("<li>c</li>");
+  });
+
+  it("isn't taken for Markdown because of a sign or two", () => {
+    for (const text of [
+      "# 1 in the charts\n\nIt's 5 * 3 * 2, or 2**3.",
+      "- by me\n- and you\n\n[gallery ids='1'] (see /more)",
+      "#tag and *this* [1] (2020)",
+      "Write <code>**bold**</code> or\n<pre>## Part\n[a](/b)</pre>",
+      "<!-- wp:paragraph --><p>**Not** ## this</p><!-- /wp:paragraph -->",
+    ])
+      expect(isMarkdown(text), text).toBe(false);
+  });
 
   it("gets its paragraphs and line breaks", () => {
     expect(html("One\ntwo\r\n\r\n<strong>Three</strong>\n<h2>Four</h2>\nFive")).toBe(

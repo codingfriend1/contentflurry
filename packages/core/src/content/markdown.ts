@@ -30,6 +30,15 @@ const htmlFence = "html-block";
 // fenced `html-block`, which takes a permission to add and is cleaned whenever it's drawn.
 const md = new MarkdownIt({ html: false, linkify: true, breaks: false }).use(footnotePlugin);
 
+// What another system kept may mix in HTML, and indents its paragraphs without meaning code.
+const foreign = new MarkdownIt({ html: true, linkify: true }).use(footnotePlugin).disable("code");
+
+/**
+ * Markdown from another system as HTML, with any HTML in it as it was. It isn't cleaned, so it's only
+ * for reading into a document, never for showing.
+ */
+export const foreignMarkdownToHtml = (markdown: string): string => foreign.render(markdown);
+
 /**
  * Blocks made of other blocks, written between `::: callout` and `:::` (D-123). Any other name is a
  * block of some theme's own (D-136).

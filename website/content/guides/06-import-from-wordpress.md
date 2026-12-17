@@ -65,7 +65,7 @@ npx contentflurry import export.xml --no-addresses
 - [Hearts and likes](#hearts-and-likes), if your old site counted them in a custom field.
 - Images, in every size WordPress made, stored in your site.
 - The site's name, tagline, logo, browser icon, time zone and main menu, if you haven't set your own. Every post shows the same day as before.
-- Formatting, turned into structured content: headings, lists, quotes, tables, video embeds and footnotes.
+- Formatting, turned into structured content: headings, lists, quotes, tables, video embeds and footnotes. Posts an old plugin kept as Markdown are recognized and formatted too.
 - Sound and video players, question-and-answer boxes, definition lists, and tables with merged cells or pictures. These are kept as **HTML blocks**. Files they play still load from the old site, so copy those before you switch it off.
 - Old addresses. A new site takes on your old pattern, so posts at `/articles/my-post` stay at `/articles/my-post`. Anything that does move redirects, including image addresses and links with a trailing slash. WordPress's feed and search addresses keep working too.
 

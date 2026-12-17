@@ -8,7 +8,7 @@
         "Bring over a list of email subscribers from MailPoet, Mailchimp or another service.",
         "Emails to subscribers go out 10 minutes after you publish or once a day, with your logo, color and words, or drawn by your theme.",
         "A field with choices can become a content type of its own, which posts link to like categories. The WordPress import offers it too, for the ways of sorting your theme or plugins added.",
-        "An import from a WordPress file keeps the old addresses of categories and tags.",
+        "An import from a WordPress file keeps the old addresses of categories and tags, and formats posts that were written in Markdown.",
         "A Mailchimp plugin, for a list you keep there: a signup form, and an email for each new post.",
         "The Newsletter and MailerLite plugins don't come with ContentFlurry any more. A site that has them keeps them.",
         "Pages are drawn about three times faster after something changed, on a site with many posts, and browsers download the theme's styles only when they change."

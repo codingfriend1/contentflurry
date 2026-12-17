@@ -1,8 +1,9 @@
+import { foreignMarkdownToHtml } from "@contentflurry/core";
 import { videoEmbed } from "@contentflurry/schema/video";
 
 // An export file has posts as they were typed, not as WordPress shows them. This does what WordPress
 // would before showing one: paragraphs from empty lines, players from video addresses, and the
-// shortcodes and blocks that come with it.
+// shortcodes and blocks that come with it. With a Markdown plugin, posts are kept as Markdown.
 
 export interface RawContext {
   /** The address of a picture in the media library. */
@@ -43,7 +44,35 @@ export function rawToHtml(raw: string, ctx: RawContext): string {
   });
   text = text.replace(/<!--[\s\S]*?-->/g, "");
   text = videos(shortcodes(text, ctx));
-  return blocks ? text : paragraphs(text);
+  if (blocks) return text;
+  return isMarkdown(raw) ? marked(text) : paragraphs(text);
+}
+
+const marked = (text: string) =>
+  // A footnote right under a player would be taken for part of its HTML.
+  foreignMarkdownToHtml(text.replace(/\n(?=\[\^[^\]\n]+\]:)/g, "\n\n")).replace(
+    /<blockquote>\s*<\/blockquote>/g,
+    "",
+  );
+
+const code = /<(pre|code)\b[\s\S]*?<\/\1>/gi;
+/** Any one of these is Markdown: a smaller heading, a link, bold words, a footnote or a list of three. */
+const surely =
+  /^#{2,6} \S|\[[^\]\n]+\]\((?:https?:|\/|#|mailto:)[^)\n]*\)|\*\*[^\s*][^*\n]*\*\*|^\[\^[^\]\n]+\]:|(?:^[-*+] \S.*(?:\n|$)){3}/m;
+/** Someone could type one of these without meaning it, so it takes two kinds. */
+const maybe = [
+  /^# \S/m,
+  /^> \S/m,
+  /^[-*+] \S.*\n[-*+] \S/m,
+  /^1\. \S.*\n+2\. \S/m,
+  /^(?:---|\*\*\*)$/m,
+];
+
+/** Whether a post was written in Markdown. WordPress doesn't say, and shows the signs as text without a plugin. */
+export function isMarkdown(raw: string): boolean {
+  if (raw.includes("<!-- wp:")) return false;
+  const text = raw.replace(/\r\n?/g, "\n").replace(code, "");
+  return surely.test(text) || maybe.filter((sign) => sign.test(text)).length > 1;
 }
 
 /** The attributes of a shortcode, such as `[gallery ids="1,2"]`. */
