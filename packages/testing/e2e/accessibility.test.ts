@@ -159,10 +159,21 @@ describe.each(["editorial", "starter"])("the %s theme", (theme) => {
       themeSettings: { [s.site.renderer.themeId]: { darkToo: true } },
     });
     s.site.broker.publish(s.owner, design.id);
-    // Everything it asks for, or it stays off and its form isn't checked.
-    await s.site.pluginVersions.add(s.owner, "newsletter", []);
-    const { permissions } = s.site.plugins.status("newsletter").plugin.info;
-    s.site.broker.approvePlugin(s.owner, "newsletter", permissions);
+    s.site.broker.saveMail(s.owner, s.site.secret, {
+      host: "smtp.example.com",
+      port: 465,
+      password: "pw",
+      fromAddress: "site@example.com",
+      topics: [],
+    });
+    s.site.broker.subscribers.saveSettings(s.owner, {
+      types: ["post"],
+      place: "footer",
+      perDay: 100,
+      heading: "Get new posts by email",
+      intro: "We write when there's something new.",
+      footer: "",
+    });
     await s.site.pluginVersions.add(s.owner, "related-posts", ["content:read:post"]);
     await s.site.pluginVersions.add(s.owner, "reactions", []);
     const reactions = s.site.plugins.status("reactions").plugin.info.permissions;

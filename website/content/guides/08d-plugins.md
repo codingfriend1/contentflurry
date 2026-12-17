@@ -2,7 +2,7 @@
 title: Plugins
 section: Use your site
 order: 18
-summary: Add a contact form, a newsletter signup or books, update them, and see what people sent.
+summary: Add a contact form, hearts or books, update them, and see what people sent.
 ---
 A plugin adds something to your site, such as a form. It can only do what you allow, and it runs in a sandbox with no access to your files or passwords. It can only contact the outside services you approve.
 
@@ -17,8 +17,6 @@ Open **Plugins**. Under **Add a plugin** are the ones that come with ContentFlur
 | Reactions | Visitors give a heart, a thumbs up or stars to what you write. See [below](#hearts-likes-and-stars) |
 | Books | Books made of chapters, with a contents list and links from one chapter to the next. See [below](#write-a-book) |
 | Contact form | Adds a form to your contact page. You get each message without showing your own address |
-| Newsletter signup | Adds a form at the bottom of every page and keeps the list of addresses. You send the newsletter yourself, with the email service you like. To have your site email new posts, use [subscribers](/guides/subscribers) instead |
-| MailerLite | Adds people who sign up to your list in MailerLite, a service that sends newsletters. See [below](#send-sign-ups-to-mailerlite) |
 | Weekly summary | Emails you every Monday at 8:00: the posts that went live last week, and ones that turned a year old. It needs [email](/guides/email), and sends nothing in a week with nothing to say |
 | Slack | Posts in a Slack channel when a post goes live. See [below](#announce-posts-in-slack) |
 
@@ -48,7 +46,7 @@ Choose **Settings** on a plugin to change things like its heading, the text on i
 
 ## Plugins that contact other services
 
-Some plugins work with another company's service, such as one that sends newsletters. Before you approve one, the Plugins page says:
+Some plugins work with another company's service, such as Slack. Before you approve one, the Plugins page says:
 
 - **Which address it contacts**, and why. It can't contact any other.
 - **What it could send there.** That's everything the plugin can read. ContentFlurry can't tell what a plugin really sends, so approve it only if you'd trust that company with all of it.
@@ -127,22 +125,6 @@ Only you and managers can work on your books at first. To let others, or Claude,
 
 If you remove the plugin, your books and chapters stay, with their pages. Only the contents list and the links between chapters go, and come back with the plugin.
 
-## Send sign-ups to MailerLite
-
-The Newsletter signup plugin collects addresses. To write to them, you need a service that sends newsletters. With the MailerLite plugin, new subscribers go there by themselves.
-
-1. [Make a MailerLite account](https://www.mailerlite.com/signup). Check [its prices](https://www.mailerlite.com/pricing) for how much of its API your plan includes.
-2. Open **Plugins** and add **Newsletter signup**, if you don't have it, and then **MailerLite**.
-3. Open [API in MailerLite](https://dashboard.mailerlite.com/integrations/api), choose **Generate new token** and copy the token. MailerLite shows it only once.
-4. Back on your site, choose **Add it** on the MailerLite plugin, paste the token and save.
-
-**Ask people to confirm.** Anyone can type someone else's address in a form. In MailerLite, open **Account settings → Subscribe settings** and turn on **Double opt-in for API and integrations**. MailerLite then emails each new person to ask if it was really them.
-
-**Put them in a group** by adding its ID under the plugin's **Settings**. The IDs are on the same MailerLite page as the token.
-
-**People who signed up before** aren't sent. Choose **Download CSV** on the subscriber list and import the file in MailerLite.
-
-Say in your [privacy notice](/guides/security) that MailerLite gets people's addresses. When someone asks to be removed, remove them in both places. If MailerLite doesn't answer, your site tries again for about half an hour. If that doesn't work, Home tells you.
 
 ## Announce posts in Slack
 

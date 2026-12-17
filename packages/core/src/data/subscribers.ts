@@ -3,8 +3,9 @@ import type { Principal } from "../access/principal.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import { plus } from "../query/query.ts";
 import type { Database } from "./database.ts";
-import { isMailAddress, oneLine } from "./mail.ts";
+import { oneLine } from "./mail.ts";
 import type { BrokerHost } from "./members.ts";
+import { addressOf } from "./subscriber-file.ts";
 import type { RowOf } from "./tables.ts";
 
 /**
@@ -86,12 +87,6 @@ interface SubscriberHost extends BrokerHost {
 
 const refused = (reason: string) => new ContentFlurryError("CF-SUB001", { reason });
 const before = (now: string, ms: number) => new Date(Date.parse(now) - ms).toISOString();
-
-/** One way to write an address. Null if it isn't one, or if a spreadsheet would run it as a formula. */
-const addressOf = (raw: string): string | null => {
-  const email = raw.trim().toLowerCase();
-  return isMailAddress(email) && /^[\p{L}\p{N}_]/u.test(email) ? email : null;
-};
 
 /**
  * Something went live for the first time: subscribers hear about it in a while, if it's news. Called
@@ -282,6 +277,66 @@ export class Subscribers {
       ),
     );
     return subscribers;
+  }
+
+  /** What a list from elsewhere would change: who is new, and who is on the list but stopped there. */
+  compared(
+    p: Principal,
+    { emails, stopped }: { emails: readonly string[]; stopped: readonly string[] },
+  ): { fresh: string[]; gone: string[] } {
+    this.maySee(p);
+    const known = new Set(
+      this.confirmed()
+        .only("email")
+        .all()
+        .map((s) => s.email),
+    );
+    return {
+      fresh: [...new Set(emails)].filter((email) => !known.has(email)),
+      gone: [...new Set(stopped)].filter((email) => known.has(email)),
+    };
+  }
+
+  /**
+   * Bring over people who agreed to these emails somewhere else, and take off who stopped there.
+   * They're on the list right away, and get no email about it. Nothing changes for the others, so the
+   * same list can be brought over again.
+   */
+  bringOver(
+    p: Principal,
+    list: { emails: readonly string[]; stopped?: readonly string[] },
+  ): { added: number; removed: number } {
+    this.mayManage(p, "add subscribers");
+    const valid = (emails: readonly string[]) => emails.flatMap((e) => addressOf(e) ?? []);
+    const { fresh, gone } = this.compared(p, {
+      emails: valid(list.emails),
+      stopped: valid(list.stopped ?? []),
+    });
+    const now = this.host.now();
+    const forget = (email: string) => {
+      const id = this.db.subscribers.find({ email }).first()?.id;
+      if (id) this.forget(id);
+      return id;
+    };
+    this.host.change(() => {
+      for (const email of gone) forget(email);
+      for (const email of fresh)
+        this.db.subscribers.add({
+          // Whoever asked and hasn't confirmed is there already, maybe with that email on its way.
+          id: forget(email) ?? randomUUID(),
+          email,
+          addedAt: now,
+          askedAt: now,
+          confirmedAt: now,
+        });
+      this.host.audit(
+        p,
+        "subscribers.import",
+        "subscribers",
+        `Brought over a list of email subscribers: ${fresh.length} added, ${gone.length} removed`,
+      );
+    });
+    return { added: fresh.length, removed: gone.length };
   }
 
   // ---------- telling them about a page ----------

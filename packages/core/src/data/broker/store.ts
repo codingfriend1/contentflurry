@@ -33,7 +33,7 @@ export interface BrokerOptions {
   /** Where uploaded files are stored. Without it, media can be read but not added. */
   mediaDir?: string;
   /**
-   * Types that hold people's personal data, such as a plugin's newsletter subscribers. AI agents
+   * Types that hold people's personal data, such as messages from a plugin's form. AI agents
    * can't touch them through their defaults or wildcards, only with a grant that names the type.
    */
   collectedTypes?: readonly string[];

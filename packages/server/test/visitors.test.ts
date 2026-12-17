@@ -40,7 +40,7 @@ describe("what a visitor can send", () => {
     "/admin/invite/whatever",
     "/admin/media/upload",
     "/account/sign-in",
-    "/_p/newsletter/subscribe",
+    "/_p/contact/send",
   ])("stops reading a form that's far too long at %s", async (path) => {
     const { app } = await site();
     const big = endless("application/x-www-form-urlencoded");

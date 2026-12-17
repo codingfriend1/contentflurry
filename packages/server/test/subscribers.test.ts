@@ -163,15 +163,27 @@ it("leaves the address to a page of the site, and is gone while it's off", async
   expect(await text("/")).not.toContain("News &lt;by&gt; email");
 });
 
-it("shows the owner the list, what's going out, and how to stop it", async () => {
+const signIn = async () => {
   const link = createLoginLink(site.secret, "http://localhost");
   const entered = await send(new URL(link).pathname + new URL(link).search);
   const form = await entered.text();
   const token = /name="token" value="([^"]+)"/.exec(form)?.[1];
   const res = token ? await send("/admin/login", { token }) : entered;
   const cookie = res.headers.getSetCookie()[0]?.split(";")[0] ?? "";
-  const open = async (path: string) =>
-    (await site.app.request(path, { headers: { host: "localhost", cookie } })).text();
+  return {
+    open: async (path: string) =>
+      (await site.app.request(path, { headers: { host: "localhost", cookie } })).text(),
+    post: async (path: string, body: FormData) =>
+      site.app.request(path, {
+        method: "POST",
+        body,
+        headers: { host: "localhost", origin: "http://localhost", cookie },
+      }),
+  };
+};
+
+it("shows the owner the list, what's going out, and how to stop it", async () => {
+  const { open } = await signIn();
   await subscribe("sam@example.com");
   const doc = site.broker.createDraft(owner, "post", { title: "Hello", slug: "hello" });
   expect(await open(`/admin/edit/${doc.id}`)).toContain(
@@ -182,4 +194,43 @@ it("shows the owner the list, what's going out, and how to stop it", async () =>
   expect(page).toContain("sam@example.com");
   expect(page).toContain("Goes out at");
   expect(await open("/admin/subscribers/settings")).toContain("The most in 24 hours");
+});
+
+it("brings over a list from a file, after showing who would be added", async () => {
+  const { open, post } = await signIn();
+  const path = "/admin/subscribers/import";
+  const csrf = /name="_csrf" value="([^"]+)"/.exec(await open(path))?.[1] ?? "";
+  const give = async (fields: Record<string, string | File>) => {
+    const body = new FormData();
+    for (const [k, v] of Object.entries({ _csrf: csrf, ...fields })) body.append(k, v);
+    return post(path, body);
+  };
+  const file = (text: string, name = "list.csv") => ({ file: new File([text], name) });
+  const list = "Email,Global status\nann@example.com,subscribed\nbo@example.com,unsubscribed\n";
+
+  expect(await (await give(file("PK\u0003\u0004"))).text()).toContain("Excel or zip file");
+  expect(await (await give(file("a,b\n1,2"))).text()).toContain("no email addresses");
+  expect(await (await give(file(list, "unsubscribed_1.csv"))).text()).toContain("By its name");
+
+  const shown = await (await give(file(list))).text();
+  expect(shown).toContain("Add 1 person?");
+  expect(shown).toContain("The file says “unsubscribed”");
+  expect(site.broker.subscribers.count()).toBe(0);
+  const _kept = /name="_kept" value="([^"]+)"/.exec(shown)?.[1] ?? "";
+  expect((await give({ _kept })).status).toBe(422);
+  expect((await give({ _kept, agreed: "1" })).status).toBe(303);
+  expect(site.broker.subscribers.list(owner).subscribers).toMatchObject([
+    { email: "ann@example.com" },
+  ]);
+  await pass(1);
+  expect(letters).toEqual([]);
+
+  // Again later, when someone stopped on the old site.
+  const again = await (await give(file(list.replace("ann", "cy").replace("bo@", "ann@")))).text();
+  expect(again).toContain("Take 1 person off your list here");
+  const kept = /name="_kept" value="([^"]+)"/.exec(again)?.[1] ?? "";
+  await give({ _kept: kept, agreed: "1", takeOff: "1" });
+  expect(site.broker.subscribers.list(owner).subscribers).toMatchObject([
+    { email: "cy@example.com" },
+  ]);
 });

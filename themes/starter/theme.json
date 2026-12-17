@@ -40,9 +40,7 @@
     },
     {
       "version": "1.2.0",
-      "changes": [
-        "Plugins such as the newsletter signup and the contact form can show at the bottom of a page."
-      ]
+      "changes": ["Plugins such as the contact form can show at the bottom of a page."]
     },
     {
       "version": "1.1.0",

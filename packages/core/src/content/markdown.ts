@@ -84,7 +84,7 @@ md.block.ruler.before(
   { alt: ["paragraph", "reference", "blockquote", "list"] },
 );
 
-/** Something a plugin shows, on its own line: `::plugin newsletter`, or `::plugin shop/cart` for one of several. */
+/** Something a plugin shows, on its own line: `::plugin contact`, or `::plugin shop/cart` for one of several. */
 const pluginLine = /^::plugin[ \t]+([a-z][a-z0-9-]{0,39})(?:\/([a-z][a-z0-9.-]{0,39}))?[ \t]*$/;
 
 md.block.ruler.before(

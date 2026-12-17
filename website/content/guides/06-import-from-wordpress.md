@@ -128,6 +128,10 @@ An export file also has the email address each person gave, and you choose wheth
 
 Already imported your posts with an older version? Run the import again and only the comments are added.
 
+## People who get your posts by email
+
+WordPress's export file has no subscribers. Plugins such as MailPoet keep them in tables of their own, and export them as a separate file. [Bring that list over](/guides/subscribers#bring-over-a-list-you-have) under **People → Subscribers**.
+
 ## Check the result
 
 **Settings → Compare with old site** shows an old page and its new version side by side, so you can check them quickly.

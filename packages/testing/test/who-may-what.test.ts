@@ -157,7 +157,7 @@ function address({ path }: Route): string {
     .replace(/:to\{.*\}/, "on")
     .replace(":id", id ?? "none")
     .replace(":type", type)
-    .replace(":name", path.includes("/plugins/add/") ? "newsletter" : "contact")
+    .replace(":name", path.includes("/plugins/add/") ? "reactions" : "contact")
     .replace(":service", "sender")
     .replace(":action", action[path] ?? "none")
     .replace(":area", "settings")

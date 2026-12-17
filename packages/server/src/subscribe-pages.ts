@@ -64,7 +64,7 @@ export function subscriberLetter(
   };
 }
 
-/** The form on the site's pages. Themes style it with the same names as the newsletter plugin's. */
+/** The form on the site's pages. Themes style it as `.cf-newsletter`. */
 export function subscribeForm(broker: Broker): string {
   const s = broker.subscribers.settings();
   if (!s || !broker.subscribers.isOn()) return "";

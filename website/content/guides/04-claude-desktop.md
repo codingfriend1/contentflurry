@@ -40,7 +40,7 @@ Claude works through its own account, and what it may do is listed on the admin'
 - create and edit drafts, and look at a document's history,
 - propose changes to a theme or plugin, which you review and switch on.
 
-It can't publish, change people or settings, or see private data that plugins keep (like newsletter subscribers). You can change its role so it publishes. It can never delete. When Claude drafts something, it replies with a private preview link. It's also told what's [worth fixing](/guides/writing-and-publishing), such as a link to a page that doesn't exist, so it can correct that first. Nothing goes live until it's published.
+It can't publish, change people or settings, or see private data that plugins keep (like messages from your contact form). You can change its role so it publishes. It can never delete. When Claude drafts something, it replies with a private preview link. It's also told what's [worth fixing](/guides/writing-and-publishing), such as a link to a page that doesn't exist, so it can correct that first. Nothing goes live until it's published.
 
 ## Limit what Claude can reach
 

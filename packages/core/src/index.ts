@@ -246,6 +246,7 @@ export {
   storageProviderOf,
   storageProviders,
 } from "./data/storage-providers.ts";
+export { type AddressFile, readAddresses } from "./data/subscriber-file.ts";
 export {
   type Mailing,
   mailingWaitMinutes,

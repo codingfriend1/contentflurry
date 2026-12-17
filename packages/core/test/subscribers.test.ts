@@ -2,7 +2,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
-import { Broker, openDatabase, type Principal } from "../src/index.ts";
+import { Broker, openDatabase, type Principal, readAddresses } from "../src/index.ts";
 
 const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] };
 const editor: Principal = { id: "user:ed", kind: "user", name: "Ed", roles: ["editor"] };
@@ -152,6 +152,59 @@ describe("the list", () => {
     broker.subscribers.stop(id);
     await broker.restore(owner, name);
     expect(broker.subscribers.count()).toBe(0);
+  });
+});
+
+describe("a list from another service", () => {
+  it("is read from MailPoet's file, without who stopped on any list", () => {
+    const file = [
+      '\uFEFFEmail,"First name","List status","Global status",List',
+      'Ann@Example.com,"Ann, ""A""",subscribed,subscribed,News',
+      "ann@example.com,Ann,subscribed,subscribed,Extra",
+      "bo@example.com,,subscribed,unsubscribed,News",
+      "cy@example.com,,subscribed,subscribed,News",
+      "cy@example.com,,unsubscribed,subscribed,Extra",
+      "di@example.com,,subscribed,inactive,News",
+      "ed@example.com,,unconfirmed,unconfirmed,News",
+      ",,subscribed,subscribed,News",
+      "",
+    ].join("\r\n");
+    expect(readAddresses(file)).toEqual({
+      emails: ["ann@example.com"],
+      leftOut: { unsubscribed: 2, inactive: 1, unconfirmed: 1 },
+      stopped: ["bo@example.com", "cy@example.com"],
+      unreadable: 1,
+    });
+  });
+
+  it.each([
+    ["a plain list", "a@example.com\nb@example.com\n"],
+    ["semicolons", "Name;E-Mail;State\nA;a@example.com;Texas\nB;b@example.com;Ohio"],
+    ["tabs", "Email address\tStatus\na@example.com\tActive\nb@example.com\t"],
+    [
+      "when they stopped",
+      "Referred by,Email Address,UNSUB_TIME\nz@example.com,a@example.com,\n,b@example.com,\n,c@example.com,2024-01-02 10:00:00",
+    ],
+  ])("is read with %s", (_, file) => {
+    expect(readAddresses(file).emails).toEqual(["a@example.com", "b@example.com"]);
+  });
+
+  it("puts people on the list without an email, and only for who runs the site", () => {
+    join_("ann@example.com");
+    broker.subscribers.ask("bo@example.com");
+    const all = ["ann@example.com", "bo@example.com", "cy@example.com", "nope", "cy@example.com"];
+    for (const p of [editor, claude])
+      expect(() => broker.subscribers.bringOver(p, { emails: all })).toThrow();
+    expect(broker.subscribers.bringOver(owner, { emails: all })).toEqual({ added: 2, removed: 0 });
+    expect(broker.subscribers.count()).toBe(3);
+    broker.subscribers.prune();
+    expect(sendAll().map((m) => m.to)).toEqual([]);
+    expect(broker.subscribers.bringOver(owner, { emails: all })).toEqual({ added: 0, removed: 0 });
+    const later = { emails: ["di@example.com"], stopped: ["cy@example.com", "ed@example.com"] };
+    expect(broker.subscribers.bringOver(owner, later)).toEqual({ added: 1, removed: 1 });
+    publish("Hello");
+    minutes(11);
+    expect(sendAll()).toHaveLength(3);
   });
 });
 

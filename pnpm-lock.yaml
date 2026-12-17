@@ -457,12 +457,6 @@ importers:
       '@contentflurry/plugin-insights':
         specifier: workspace:*
         version: link:../../plugins/insights
-      '@contentflurry/plugin-mailerlite':
-        specifier: workspace:*
-        version: link:../../plugins/mailerlite
-      '@contentflurry/plugin-newsletter':
-        specifier: workspace:*
-        version: link:../../plugins/newsletter
       '@contentflurry/plugin-reactions':
         specifier: workspace:*
         version: link:../../plugins/reactions
@@ -547,18 +541,6 @@ importers:
         version: link:../../packages/plugin-sdk
 
   plugins/insights:
-    devDependencies:
-      '@contentflurry/plugin-sdk':
-        specifier: workspace:*
-        version: link:../../packages/plugin-sdk
-
-  plugins/mailerlite:
-    devDependencies:
-      '@contentflurry/plugin-sdk':
-        specifier: workspace:*
-        version: link:../../packages/plugin-sdk
-
-  plugins/newsletter:
     devDependencies:
       '@contentflurry/plugin-sdk':
         specifier: workspace:*

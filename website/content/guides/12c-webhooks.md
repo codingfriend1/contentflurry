@@ -27,7 +27,7 @@ Only people who manage the site can set one up, and it asks for your passkey. If
 | `content.trashed` | Something moves to the trash |
 | `review.waiting` | A draft is waiting for someone to look at it |
 | `media.added` | An image is added |
-| `form.received` | A plugin's form is filled in, such as a newsletter sign-up |
+| `form.received` | A plugin's form is filled in, such as the contact form |
 | `site.theme_changed` | The theme is switched |
 | `site.backup_failed` | The daily backup fails |
 

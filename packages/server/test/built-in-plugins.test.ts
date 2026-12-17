@@ -80,49 +80,62 @@ function newDir() {
   return dir;
 }
 
-const { version: newest, permissions: asks } = (await loadPlugin(folder("newsletter"))).info;
+const { version: newest, permissions: asks } = (await loadPlugin(folder("contact"))).info;
 
-/** The newsletter as an older ContentFlurry might have brought it, asking for nothing. */
+/** The contact form as an older ContentFlurry might have brought it, asking for nothing. */
 const older = () => {
-  const files = readPluginSources(folder("newsletter"));
+  const files = readPluginSources(folder("contact"));
   const text = files["plugin.ts"] ?? "";
   return {
     "plugin.ts": text
       .replace(`version: "${newest}"`, 'version: "0.9.0"')
       .replace('permissions: ["email:send"]', "permissions: []")
-      .replace(/\n {2}sends: \{.*?\n {2}\},/s, "")
-      .replace("Get new articles by email", "Old heading"),
+      .replace("Send a message", "Old heading"),
   };
 };
 async function withOlder(s: Awaited<ReturnType<typeof open>>, change = (t: string) => t) {
   const files = older();
   const { id } = s.broker.proposeVersion(s.owner, "plugin", {
-    name: "newsletter",
+    name: "contact",
     files: { "plugin.ts": change(files["plugin.ts"]) },
-    note: "Added Newsletter signup",
-    base: { name: "newsletter", files },
+    note: "Added Contact form",
+    base: { name: "contact", files },
   });
-  await s.broker.useVersion(s.owner, "plugin", "newsletter", id);
-  s.broker.approvePlugin(s.owner, "newsletter", []);
+  await s.broker.useVersion(s.owner, "plugin", "contact", id);
+  s.broker.approvePlugin(s.owner, "contact", []);
   return id;
 }
 
-describe("plugins that come with ContentFlurry", () => {
-  it.each([
-    "newsletter",
-    "contact",
-    "mailerlite",
-    "related-posts",
-    "reactions",
-    "book",
-    "insights",
-    "slack",
-    "weekly-summary",
-  ])("%s says what's new in the version it has", async (name) => {
-    const { info } = await loadPlugin(folder(name));
-    const json = readFileSync(join(folder(name), "package.json"), "utf8");
-    expect(parseThemeReleases(json).releases[0]?.version).toBe(info.version);
+/** One that shows on every page, which none that comes with ContentFlurry does. */
+async function addNewsletter(s: Awaited<ReturnType<typeof open>>) {
+  const { id } = s.broker.proposeVersion(s.owner, "plugin", {
+    name: "newsletter",
+    files: readPluginSources(
+      fileURLToPath(new URL("../../testing/plugins/newsletter", import.meta.url)),
+    ),
+    note: "Add",
   });
+  await s.broker.useVersion(s.owner, "plugin", "newsletter", id);
+  const { permissions } = s.plugins.status("newsletter").plugin.info;
+  s.broker.approvePlugin(s.owner, "newsletter", permissions);
+}
+
+/** A page for the contact form to show on. */
+const contactPage = (s: Awaited<ReturnType<typeof open>>) =>
+  s.broker.publish(
+    s.owner,
+    s.broker.createDraft(s.owner, "page", { title: "Contact", slug: "contact" }).id,
+  );
+
+describe("plugins that come with ContentFlurry", () => {
+  it.each(["contact", "related-posts", "reactions", "book", "insights", "slack", "weekly-summary"])(
+    "%s says what's new in the version it has",
+    async (name) => {
+      const { info } = await loadPlugin(folder(name));
+      const json = readFileSync(join(folder(name), "package.json"), "utf8");
+      expect(parseThemeReleases(json).releases[0]?.version).toBe(info.version);
+    },
+  );
 
   it("stay on when a visitor sends what they can't handle, and limit one who makes up addresses", async () => {
     const s = await open(newDir());
@@ -133,7 +146,7 @@ describe("plugins that come with ContentFlurry", () => {
       ),
     );
     const send = (email: string, i: number) =>
-      s.app.request("/_p/newsletter/subscribe", {
+      s.app.request("/_p/contact/send", {
         method: "POST",
         body: new URLSearchParams({ email }),
         headers: {
@@ -143,14 +156,14 @@ describe("plugins that come with ContentFlurry", () => {
         },
       });
     for (let i = 0; i < 5; i++) expect((await send("boom", i)).status).toBe(500);
-    expect(s.broker.pluginState("newsletter").status).toBe("active");
+    expect(s.broker.pluginState("contact").status).toBe("active");
     for (let i = 5; i < 10; i++) expect((await send("no", i)).status).toBe(200);
     expect((await send("no", 10)).status).toBe(429);
   });
 
   it("answer clearly when an email address or a message is too long", async () => {
     const s = await open(newDir());
-    for (const name of ["newsletter", "contact"]) {
+    for (const name of ["contact"]) {
       const { info } = await loadPlugin(folder(name));
       const { id } = s.broker.proposeVersion(s.owner, "plugin", {
         name,
@@ -166,7 +179,6 @@ describe("plugins that come with ContentFlurry", () => {
       return res.text();
     };
     const email = `${"a".repeat(60)}@${"b".repeat(200)}.example`;
-    expect(await said("/_p/newsletter/subscribe", { email })).toContain("look like an email");
     expect(await said("/_p/contact/send", { email, message: "Hi" })).toContain(
       "look like an email",
     );
@@ -182,41 +194,42 @@ describe("plugins that come with ContentFlurry", () => {
   it("are added from the admin, with what they ask for, and removed with their data kept", async () => {
     const dir = newDir();
     const s = await open(dir);
-    expect(await s.look("/admin/plugins")).toContain("Newsletter signup");
-    const before = await s.look("/admin/plugins/add/newsletter");
+    contactPage(s);
+    expect(await s.look("/admin/plugins")).toContain("Contact form");
+    const before = await s.look("/admin/plugins/add/contact");
     expect(before).toContain("Send email to you, the site owner");
-    expect(before).toContain("newsletter subscribers");
-    expect(await s.publicPage("/")).not.toContain("cf-newsletter");
+    expect(before).toContain("contact messages");
+    expect(await s.publicPage("/contact")).not.toContain("cf-contact");
 
-    const added = await s.press("/admin/plugins/add/newsletter", "/admin/plugins/add/newsletter");
-    expect(added.headers.get("location")).toBe("/admin/plugins?done=added&plugin=newsletter");
-    expect(await s.look("/admin/plugins?done=added&plugin=newsletter")).toContain(
-      "Newsletter signup is on",
+    const added = await s.press("/admin/plugins/add/contact", "/admin/plugins/add/contact");
+    expect(added.headers.get("location")).toBe("/admin/plugins?done=added&plugin=contact");
+    expect(await s.look("/admin/plugins?done=added&plugin=contact")).toContain(
+      "Contact form is on",
     );
-    expect(await s.publicPage("/")).toContain("cf-newsletter");
-    await s.send("/_p/newsletter/subscribe", { email: "ann@example.com" });
+    expect(await s.publicPage("/contact")).toContain("cf-contact");
+    await s.send("/_p/contact/send", { email: "ann@example.com", message: "Hi" });
     // Once is enough.
-    await expect(s.pluginVersions.add(s.owner, "newsletter", [])).rejects.toThrow(/already has it/);
+    await expect(s.pluginVersions.add(s.owner, "contact", [])).rejects.toThrow(/already has it/);
 
-    await s.press("/admin/plugins", "/admin/plugins/newsletter/remove");
-    expect(await s.publicPage("/")).not.toContain("cf-newsletter");
+    await s.press("/admin/plugins", "/admin/plugins/contact/remove");
+    expect(await s.publicPage("/contact")).not.toContain("cf-contact");
     const listed = (site: typeof s) =>
-      site.broker.query(site.owner, "newsletter_subscriber", { drafts: true });
+      site.broker.query(site.owner, "contact_message", { drafts: true });
     expect(listed(s)).toHaveLength(1);
     s.close();
 
     const again = await open(dir);
-    expect(again.plugins.has("newsletter")).toBe(false);
+    expect(again.plugins.has("contact")).toBe(false);
     expect(listed(again)).toHaveLength(1);
-    expect(await again.look("/admin/plugins")).toContain("/admin/content/newsletter_subscriber");
+    expect(await again.look("/admin/plugins")).toContain("/admin/content/contact_message");
     expect(() =>
-      again.broker.query(agent, "newsletter_subscriber", {
+      again.broker.query(agent, "contact_message", {
         drafts: true,
       }),
     ).toThrow();
     // Adding it again asks again, and finds its list.
-    await again.press("/admin/plugins/add/newsletter", "/admin/plugins/add/newsletter");
-    expect(again.plugins.isActive("newsletter")).toBe(true);
+    await again.press("/admin/plugins/add/contact", "/admin/plugins/add/contact");
+    expect(again.plugins.isActive("contact")).toBe(true);
     expect(listed(again)).toHaveLength(1);
   });
 
@@ -235,77 +248,78 @@ describe("plugins that come with ContentFlurry", () => {
 
   it("wait for approval when they ask for something that wasn't shown", async () => {
     const s = await open(newDir());
-    await s.pluginVersions.add(s.owner, "newsletter", []);
-    expect(s.plugins.isActive("newsletter")).toBe(false);
+    await s.pluginVersions.add(s.owner, "contact", []);
+    expect(s.plugins.isActive("contact")).toBe(false);
   });
 
   it("offer a newer version with its new permissions, and go back", async () => {
     const s = await open(newDir());
+    contactPage(s);
     await withOlder(s);
-    expect(await s.publicPage("/")).toContain("Old heading");
-    expect(await s.look("/admin")).toContain(`Newsletter signup ${newest} is ready`);
-    const page = await s.look("/admin/plugins/update/newsletter");
+    expect(await s.publicPage("/contact")).toContain("Old heading");
+    expect(await s.look("/admin")).toContain(`Contact form ${newest} is ready`);
+    const page = await s.look("/admin/plugins/update/contact");
     expect(page).toContain(`From version 0.9.0 to ${newest}`);
     expect(page).toContain("Send email to you, the site owner");
 
-    await s.press("/admin/plugins/update/newsletter", "/admin/plugins/update/newsletter");
-    expect(await s.publicPage("/")).toContain("Get new articles by email");
-    expect(s.broker.pluginState("newsletter").approved).toEqual(asks);
-    expect(s.pluginVersions.update(s.owner, "newsletter")).toBeNull();
+    await s.press("/admin/plugins/update/contact", "/admin/plugins/update/contact");
+    expect(await s.publicPage("/contact")).toContain("Send a message");
+    expect(s.broker.pluginState("contact").approved).toEqual(asks);
+    expect(s.pluginVersions.update(s.owner, "contact")).toBeNull();
 
     const old = s.broker
       .extensionVersions(s.owner, "plugin")
       .find((v) => v.status === "active")?.replaces;
-    await s.press("/admin/plugins", "/admin/plugins/newsletter/use", { version: old ?? "" });
-    expect(await s.publicPage("/")).toContain("Old heading");
-    expect(s.pluginVersions.update(s.owner, "newsletter")?.to).toBe(newest);
+    await s.press("/admin/plugins", "/admin/plugins/contact/use", { version: old ?? "" });
+    expect(await s.publicPage("/contact")).toContain("Old heading");
+    expect(s.pluginVersions.update(s.owner, "contact")?.to).toBe(newest);
   });
 
   it("stay off when they're updated while off", async () => {
     const s = await open(newDir());
     await withOlder(s);
-    s.broker.disablePlugin(s.owner, "newsletter");
-    await s.pluginVersions.applyUpdate(s.owner, "newsletter", { permissions: asks });
-    expect(s.plugins.isActive("newsletter")).toBe(false);
-    expect(s.broker.pluginState("newsletter").status).toBe("disabled");
+    s.broker.disablePlugin(s.owner, "contact");
+    await s.pluginVersions.applyUpdate(s.owner, "contact", { permissions: asks });
+    expect(s.plugins.isActive("contact")).toBe(false);
+    expect(s.broker.pluginState("contact").status).toBe("disabled");
   });
 
   it("keep Claude's changes when they're somewhere else, and say so when they aren't", async () => {
     const s = await open(newDir());
-    await withOlder(s, (t) => t.replace('"Subscribe"', '"Join"'));
-    expect(s.pluginVersions.update(s.owner, "newsletter")).toMatchObject({
+    contactPage(s);
+    await withOlder(s, (t) => t.replace('"Send message"', '"Join"'));
+    expect(s.pluginVersions.update(s.owner, "contact")).toMatchObject({
       changed: true,
       clashes: [],
     });
-    await s.pluginVersions.applyUpdate(s.owner, "newsletter", { permissions: asks });
-    const home = await s.publicPage("/");
-    expect(home).toContain("Get new articles by email");
+    await s.pluginVersions.applyUpdate(s.owner, "contact", { permissions: asks });
+    const home = await s.publicPage("/contact");
+    expect(home).toContain("Send a message");
     expect(home).toContain(">Join<");
 
     const t = await open(newDir());
+    contactPage(t);
     await withOlder(t, (x) => x.replace("Old heading", "My heading"));
-    expect(await t.look("/admin/plugins/update/newsletter")).toContain(
-      "Claude's changes need a hand",
-    );
-    await expect(t.pluginVersions.applyUpdate(t.owner, "newsletter")).rejects.toMatchObject({
+    expect(await t.look("/admin/plugins/update/contact")).toContain("Claude's changes need a hand");
+    await expect(t.pluginVersions.applyUpdate(t.owner, "contact")).rejects.toMatchObject({
       code: "CF-EXT007",
     });
     // Claude can combine them, the same way as for a theme.
     const agent = { ...t.owner, id: "agent:claude", kind: "agent", roles: ["claude"] } as const;
-    await expect(t.pluginVersions.propose(agent, "newsletter", {}, "Update", true)).rejects.toThrow(
+    await expect(t.pluginVersions.propose(agent, "contact", {}, "Update", true)).rejects.toThrow(
       /plugin\.ts/,
     );
-    const both = t.pluginVersions.newSources(agent, "newsletter")["plugin.ts"] ?? "";
+    const both = t.pluginVersions.newSources(agent, "contact")["plugin.ts"] ?? "";
     const made = await t.pluginVersions.propose(
       agent,
-      "newsletter",
-      { "plugin.ts": both.replace("Get new articles by email", "My heading") },
+      "contact",
+      { "plugin.ts": both.replace("Send a message", "My heading") },
       "Update",
       true,
     );
     expect(made.permissions).toEqual(asks);
-    await t.pluginVersions.applyUpdate(t.owner, "newsletter", { plain: true, permissions: asks });
-    expect(await t.publicPage("/")).toContain("Get new articles by email");
+    await t.pluginVersions.applyUpdate(t.owner, "contact", { plain: true, permissions: asks });
+    expect(await t.publicPage("/contact")).toContain("Send a message");
   });
 
   it("remember what Claude's version was made from", async () => {
@@ -473,7 +487,8 @@ describe("where plugins show", () => {
         body: markdownToDoc("## Start here\n\nText."),
       });
     add("page", { title: "Contact", slug: "contact" });
-    for (const name of ["newsletter", "contact", "related-posts"])
+    await addNewsletter(s);
+    for (const name of ["contact", "related-posts"])
       await s.press(`/admin/plugins/add/${name}`, `/admin/plugins/add/${name}`);
     const move = (plugin: string, slot: string, go: string, place = "") =>
       s.press("/admin/places", "/admin/places", { plugin, slot, go, place });
@@ -493,9 +508,7 @@ describe("where plugins show", () => {
     expect(await s.order("/contact")).toEqual(["header", "contact", "newsletter", "footer"]);
 
     const moved = await s.move("newsletter", "footer", "move", "article.start");
-    expect(await s.look(moved.headers.get("location") ?? "")).toContain(
-      "Newsletter signup is moved",
-    );
+    expect(await s.look(moved.headers.get("location") ?? "")).toMatch(/newsletter is moved/i);
     expect(await s.order()).toEqual(["header", "newsletter", "words", "related", "footer"]);
     expect(await s.order("/")).toEqual(["header", "footer"]);
     await s.move("newsletter", "footer", "move", "article.end");
@@ -520,7 +533,7 @@ describe("where plugins show", () => {
     await s.move("newsletter", "footer", "move", "top");
     await s.press("/admin/plugins", "/admin/plugins/newsletter/remove");
     expect(await s.order("/")).toEqual(["header", "footer"]);
-    await s.press("/admin/plugins/add/newsletter", "/admin/plugins/add/newsletter");
+    await addNewsletter(s);
     expect(await s.order("/")).toEqual(["header", "newsletter", "footer"]);
   });
 
@@ -537,10 +550,10 @@ describe("where plugins show", () => {
     await s.broker.useVersion(s.owner, "theme", siteTheme, id);
     expect(await s.order()).toEqual(["header", "words", "footer"]);
     for (const page of ["/admin", "/admin/theme"])
-      expect(await s.look(page)).toMatch(/Newsletter signup.*showing/);
+      expect(await s.look(page)).toMatch(/newsletter.*showing/i);
     const places = await s.look("/admin/places");
     expect(places).toContain("Your theme has no “End of every article”");
-    expect(places.split("<h2>Not showing</h2>")[1]).toContain("Newsletter signup");
+    expect(places.split("<h2>Not showing</h2>")[1]).toMatch(/newsletter/i);
 
     await s.broker.useVersion(s.owner, "theme", siteTheme, null);
     expect(await s.order()).toEqual(["header", "words", "related", "newsletter", "footer"]);
@@ -615,71 +628,41 @@ describe("where plugins show", () => {
   });
 });
 
-describe("the MailerLite plugin", () => {
-  it("gets new newsletter subscribers once it has a token, and nobody else does", async () => {
-    const asked: { url: string; headers: Record<string, string>; body?: string | undefined }[] = [];
+describe("the Slack plugin", () => {
+  it("hears about a post once it has a token, and the privacy notice says so", async () => {
+    const asked: { url: string; headers: Record<string, string> }[] = [];
     const s = await open(newDir(), {
       requestOutside: async (url, message) => {
         asked.push({ url, ...message });
-        return { status: 201, headers: {}, body: "{}" };
+        return { status: 200, headers: {}, body: '{"ok":true}' };
       },
     });
-    await s.press("/admin/plugins/add/newsletter", "/admin/plugins/add/newsletter");
-    const offer = await s.look("/admin/plugins/add/mailerlite");
-    expect(offer).toContain("Contact connect.mailerlite.com.");
-    expect(offer).toContain("It could send there what other plugins tell it");
-    expect(offer).toContain(
-      "Hear from the newsletter plugin when someone signs up for your newsletter, with their email address",
+    const offer = await s.look("/admin/plugins/add/slack");
+    expect(offer).toContain("Contact slack.com.");
+    await s.press("/admin/plugins/add/slack", "/admin/plugins/add/slack");
+    expect(await s.look("/admin/plugins?done=added&plugin=slack")).toContain(
+      "It still needs a key for slack.com",
     );
-    await s.press("/admin/plugins/add/mailerlite", "/admin/plugins/add/mailerlite");
-    expect(await s.look("/admin/plugins?done=added&plugin=mailerlite")).toContain(
-      "It still needs a key for connect.mailerlite.com",
-    );
-    const path = "/admin/plugins/mailerlite";
-    await s.press(`${path}/settings`, `${path}/services/mailerlite`, { key: "test-token" });
-    await s.send("/_p/newsletter/subscribe", { email: "Ann@example.com" });
-    await s.send("/_p/newsletter/subscribe", { email: "ann@example.com" });
+    const path = "/admin/plugins/slack";
+    await s.press(`${path}/settings`, `${path}/services/slack`, { key: "test-token" });
+    await s.press(`${path}/settings`, `${path}/settings`, { opt_channel: "C01" });
+    const post = s.broker.createDraft(s.owner, "post", { title: "Soup", slug: "soup" });
+    s.broker.publish(s.owner, post.id);
     expect(asked).toEqual([]);
     await s.runPluginJobs?.();
     expect(asked).toMatchObject([
       {
-        url: "https://connect.mailerlite.com/api/subscribers",
+        url: "https://slack.com/api/chat.postMessage",
         headers: { Authorization: "Bearer test-token" },
-        body: '{"email":"ann@example.com"}',
       },
     ]);
-    expect(await s.look("/admin/privacy")).toContain("<strong>MailerLite</strong>");
+    expect(await s.look("/admin/privacy")).toContain("<strong>Slack</strong>");
     await s.press("/admin/privacy", "/admin/privacy/notice");
     const [notice] = s.broker.query(s.owner, "page", { drafts: true });
-    expect(JSON.stringify(notice?.data.body)).toContain(
-      "It can send things to connect.mailerlite.com",
-    );
+    expect(JSON.stringify(notice?.data.body)).toContain("It can send things to slack.com");
     s.close();
   });
 
-  const hear = async (status: number, body: unknown, settings = {}) => {
-    const plugin = await testPlugin(folder("mailerlite"), {
-      settings,
-      answer: () => ({ status, body }),
-    });
-    await plugin.happen("newsletter:subscribed", { email: "ann@example.com" });
-    return plugin.requests().map((r) => r.body);
-  };
-  it("puts them in a group, and says what's wrong when it can be fixed", async () => {
-    expect(await hear(200, {}, { group: " 42 " })).toEqual([
-      '{"email":"ann@example.com","groups":["42"]}',
-    ]);
-    await expect(hear(401, {})).rejects.toThrow(/refused the API token/);
-    await expect(hear(429, {})).rejects.toThrow(/answered 429/);
-    await expect(hear(422, { errors: { "groups.0": ["No"] } }, { group: "7" })).rejects.toThrow(
-      /no group 7/,
-    );
-    // Someone who unsubscribed there isn't signed up again, and it isn't tried again.
-    expect(await hear(422, { errors: { status: ["Unsubscribed"] } })).toHaveLength(1);
-  });
-});
-
-describe("the Slack plugin", () => {
   const publish = async (body: unknown, settings: object = { channel: " C01 " }, status = 200) => {
     const plugin = await testPlugin(folder("slack"), {
       settings: settings as Record<string, string>,
@@ -780,8 +763,9 @@ describe("the contact form", () => {
   it("have settings an owner changes in the admin, kept when the plugin is removed", async () => {
     const dir = newDir();
     const s = await open(dir);
-    await s.press("/admin/plugins/add/newsletter", "/admin/plugins/add/newsletter");
-    const path = "/admin/plugins/newsletter/settings";
+    contactPage(s);
+    await s.press("/admin/plugins/add/contact", "/admin/plugins/add/contact");
+    const path = "/admin/plugins/contact/settings";
     const words = {
       opt_heading: "Garden <letters>",
       opt_intro: "",
@@ -789,7 +773,7 @@ describe("the contact form", () => {
       opt_note: "We only write in spring.",
       opt_thanks: "See you in spring!",
     };
-    expect(await s.publicPage("/")).toContain("Get new articles by email");
+    expect(await s.publicPage("/contact")).toContain("Send a message");
 
     // A mistake saves nothing, says what's wrong and keeps what was typed.
     const wrong = await s.press(path, path, { ...words, opt_button: " " });
@@ -797,28 +781,28 @@ describe("the contact form", () => {
     const again = await wrong.text();
     expect(again).toContain("“Button” can&#39;t be empty.");
     expect(again).toContain("We only write in spring.");
-    expect(await s.publicPage("/")).toContain("Get new articles by email");
+    expect(await s.publicPage("/contact")).toContain("Send a message");
 
     expect((await s.press(path, path, words)).headers.get("location")).toBe(
       `${path}?done=settings`,
     );
-    const home = await s.publicPage("/");
+    const home = await s.publicPage("/contact");
     expect(home).toContain("<h2>Garden &lt;letters&gt;</h2>");
     expect(home).toContain(">Join</button>");
-    expect(home).not.toContain("Leave your address");
-    const reply = await s.send("/_p/newsletter/subscribe", { email: "ann@example.com" });
+    expect(home).not.toContain("only used to answer");
+    const reply = await s.send("/_p/contact/send", { email: "ann@example.com", message: "Hi" });
     expect(await reply.text()).toContain("See you in spring!");
     // The log says which settings changed, never what they hold.
     const logged = s.broker.activity(s.owner).entries.find((a) => a.action === "plugin.settings");
-    expect(logged?.summary).toContain("heading, intro, button");
+    expect(logged?.summary).toContain("heading, askName, button");
     expect(logged?.summary).not.toContain("Garden");
 
-    await s.press("/admin/plugins", "/admin/plugins/newsletter/remove");
-    await s.press("/admin/plugins/add/newsletter", "/admin/plugins/add/newsletter");
-    expect(await s.publicPage("/")).toContain(">Join</button>");
+    await s.press("/admin/plugins", "/admin/plugins/contact/remove");
+    await s.press("/admin/plugins/add/contact", "/admin/plugins/add/contact");
+    expect(await s.publicPage("/contact")).toContain(">Join</button>");
     await s.press(path, path, { reset: "1" });
-    expect(await s.publicPage("/")).toContain("Get new articles by email");
-    expect(() => s.plugins.saveSettings(s.broker.principal(agent), "newsletter", words)).toThrow(
+    expect(await s.publicPage("/contact")).toContain("Send a message");
+    expect(() => s.plugins.saveSettings(s.broker.principal(agent), "contact", words)).toThrow(
       /not allowed|role doesn't open/,
     );
     s.close();

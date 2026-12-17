@@ -176,8 +176,8 @@ describe("plugins from npm", () => {
   it("can't take the name of a plugin that comes with ContentFlurry, or a type the site has", async () => {
     const s = await open();
     const text = source()
-      .replace('name: "waves"', 'name: "newsletter"')
-      .replaceAll("waves_note", "newsletter_note");
+      .replace('name: "waves"', 'name: "contact"')
+      .replaceAll("waves_note", "contact_note");
     s.npm.set(pkg, { version: "1.0.0", files: { "plugin.ts": text } });
     await s.post("/admin/plugins/npm/look", { package: pkg });
     expect(await s.look(`/admin/plugins/npm/look?package=${pkg}`)).toContain(
