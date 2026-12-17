@@ -79,6 +79,8 @@ export interface WpItem {
   excerpt?: { rendered: string };
   date?: string;
   date_gmt?: string;
+  /** When it was last changed there, in UTC. */
+  modified_gmt?: string;
   featured_media?: number;
   categories?: (number | string)[];
   tags?: (number | string)[];

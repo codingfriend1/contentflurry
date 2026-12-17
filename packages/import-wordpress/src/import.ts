@@ -315,6 +315,8 @@ export async function importWordPress(
   const placeOf = new Map([...places].map(([item, place]) => [String(item.id), place]));
 
   const done = broker.imported(p, source);
+  // Saying when something was last changed is for who manages people, as saying who wrote it is.
+  const mayDate = broker.may(p, "write", "people");
   const remember = (key: string, id: string) => {
     broker.recordImport(p, source, key, id);
     done.set(key, id);
@@ -662,9 +664,12 @@ export async function importWordPress(
     }
     try {
       const by = item.author ? options.authors?.get(item.author) : undefined;
+      // When it was last changed there, so a theme's “Updated” date stays true.
+      const editedAt = item.modified_gmt && mayDate ? `${item.modified_gmt}Z` : undefined;
       const doc = broker.createDraft(p, type, data, {
         message: `Imported from ${root}`,
         ...(by ? { by } : {}),
+        ...(editedAt ? { editedAt } : {}),
       });
       remember(key, doc.id);
       if (item.status === "private") broker.setAudience(p, doc.id, "team");

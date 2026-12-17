@@ -767,11 +767,16 @@ export abstract class Access extends Store {
         ? row.publishedVersionId
         : (row.draftVersionId ?? row.publishedVersionId);
     if (!versionId) throw new ContentFlurryError("CF-DOC001", { what: row.type, id });
-    return this.asDoc(row, versionId, this.versionData(versionId));
+    return this.asDoc(
+      row,
+      versionId,
+      this.versionData(versionId),
+      this.versionCreatedAt(versionId),
+    );
   }
 
   /** An item as it leaves the broker, before `view` takes out what someone may not read. */
-  protected asDoc(row: DocRow, versionId: string, data: Data): Doc {
+  protected asDoc(row: DocRow, versionId: string, data: Data, editedAt: string): Doc {
     return {
       id: row.id,
       type: row.type,
@@ -786,6 +791,7 @@ export abstract class Access extends Store {
       createdBy: row.createdBy,
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
+      editedAt,
     };
   }
 }

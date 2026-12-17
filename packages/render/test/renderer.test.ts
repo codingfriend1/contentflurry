@@ -187,6 +187,17 @@ describe("Renderer with the starter theme", () => {
     expect(renderer.feedItems()).toEqual([]);
   });
 
+  it("tells a theme when what a post says last changed", async () => {
+    const own = compileTheme({
+      "index.tsx": `import { defineTheme } from "@contentflurry/theme-sdk";
+const Home = ({ ctx }) => <ul>{ctx.query("post").map((p) => <li>{p.data.title} {p.editedAt}</li>)}</ul>;
+export default defineTheme({ Document: (p) => <main>{p.children}</main>, layouts: { home: Home, notFound: Home } });`,
+    });
+    publish("post", { title: "Soup", slug: "soup" });
+    const r = new Renderer({ broker, theme: own, clock });
+    expect((await r.render("/")).html).toContain("Soup 2026-12-14T00:00:00.000Z");
+  });
+
   it("lets a theme show how often something was chosen, and draws those pages again", async () => {
     const own = compileTheme({
       "index.tsx": `import { defineTheme } from "@contentflurry/theme-sdk";

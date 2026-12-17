@@ -31,8 +31,11 @@ export abstract class Documents extends CustomFields {
     p: Principal,
     type: string,
     data: Data,
-    /** `by` is whose it is, when that isn't whoever makes it. For an import, so only for who manages people. */
-    options: { locale?: string; message?: string; by?: string } = {},
+    /**
+     * `by` is whose it is, when that isn't whoever makes it, and `editedAt` when it was last changed
+     * before it came here. For an import, so only for who manages people.
+     */
+    options: { locale?: string; message?: string; by?: string; editedAt?: string } = {},
   ): Doc {
     const def = this.typeDef(type);
     // Which of them it fits is checked below, once it's known what's in it.
@@ -50,6 +53,14 @@ export abstract class Documents extends CustomFields {
       this.allow(p, { can: "write", table: "people", to: "make something for someone else" });
       origin.createdBy = this.userRow(options.by).id;
     }
+    // Only an earlier time: history can't say something was written in the future.
+    const edited = options.editedAt ? new Date(options.editedAt) : null;
+    const editedAt =
+      edited && !Number.isNaN(edited.getTime()) && edited.toISOString() < now
+        ? edited.toISOString()
+        : now;
+    if (editedAt !== now)
+      this.allow(p, { can: "write", table: "people", to: "say when something was last changed" });
     this.change(() => {
       this.db.documents.add({
         id,
@@ -63,7 +74,7 @@ export abstract class Documents extends CustomFields {
         createdAt: now,
         updatedAt: now,
       });
-      this.insertVersion(versionId, id, clean, p, now, options.message ?? null, null);
+      this.insertVersion(versionId, id, clean, p, editedAt, options.message ?? null, null);
       this.audit(p, "content.create", id, `Created ${type} draft`);
       if (this.collectedTypes.has(type)) {
         if (p.kind === "plugin") this.notify("form.received", { id, type });
