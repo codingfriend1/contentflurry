@@ -1,7 +1,7 @@
 ---
 title: Build a plugin
 section: Build
-order: 21
+order: 22
 summary: Add forms, your own data and page pieces, with permissions the owner approves.
 ---
 A plugin adds features: a signup form, a contact form, a new kind of data. Plugins are TypeScript files that run in the same WebAssembly sandbox as themes. They can only do what the site owner approved.
@@ -217,6 +217,7 @@ After a form is sent, the piece draws itself again for that visitor, and the res
 - **`votes(name, id)`** gives the `total`, how many chose each value as `by`, and `mine`: what this visitor chose. Other people never see `mine`, so keep the page right for someone who hasn't pressed yet.
 - **`vote(name, id, value)`** chooses for the visitor, and works only in a route. A second choice replaces the first. `null` takes it back. Without `values`, the only one is `"yes"`.
 - **`mostVoted(name)`** lists the pages with the most, with their title and address.
+- **`likes`** says which values mean someone likes the page, as in `heart: { what: "hearts", likes: ["yes"] }` or `stars: { what: "stars", values: ["1", "2", "3", "4", "5"], likes: ["4", "5"] }`. They count for `query("post", { most: "liked" })`, in themes and plugins.
 - **Only what's in `values` is stored**, so nothing a visitor types can end up there. The site never tells you who pressed, and can't tell itself: each page and question gets its own scrambled number.
 - **`page`** in a route is the page the form was on. The site works it out, so a visitor can't make one up.
 - **A route can return** `{ show: el(...) }` for the piece to say something once, such as the result of a quiz, or `{ message }` as in any form.

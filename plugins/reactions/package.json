@@ -6,6 +6,12 @@
   "type": "module",
   "releases": [
     {
+      "version": "1.1.0",
+      "changes": [
+        "Hearts, likes and 4 or 5 stars count for your theme's lists of what's liked most."
+      ]
+    },
+    {
       "version": "1.0.0",
       "changes": [
         "Visitors can give a heart, a thumbs up or stars to what you write."

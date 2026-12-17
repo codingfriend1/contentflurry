@@ -1220,6 +1220,56 @@ describe("a long list", () => {
   });
 });
 
+describe("counting readers", () => {
+  it("says how long someone was there and how far they got, and stores nothing on their device", async () => {
+    const paragraph = { type: "paragraph", content: [{ type: "text", text: "word ".repeat(80) }] };
+    const post = s.site.broker.createDraft(s.owner, "post", {
+      title: "A long read",
+      slug: "a-long-read",
+      body: { type: "doc", content: Array.from({ length: 12 }, () => paragraph) },
+    });
+    s.site.broker.publish(s.owner, post.id);
+    const admin = await (await s.signedIn()).newPage();
+    await admin.goto("/admin/readers");
+    await admin.getByRole("button", { name: "Count readers" }).click();
+    await admin.getByText("Nothing yet").waitFor();
+
+    const read = async (asks = false) => {
+      const reader = await s.visitor({
+        userAgent: "Mozilla/5.0 (X11; Linux x86_64) Chrome/140 Safari/537.36",
+      });
+      await reader.addInitScript(
+        `Object.defineProperty(navigator,"webdriver",{get:()=>false});${asks ? 'Object.defineProperty(navigator,"globalPrivacyControl",{get:()=>true});' : ""}`,
+      );
+      const page = await reader.newPage();
+      await page.clock.install();
+      await page.goto("/blog/a-long-read");
+      for (let i = 0; i < 12; i++) {
+        await page.mouse.move(100 + i, 200);
+        await page.mouse.wheel(0, 900);
+        await page.clock.runFor(10_000);
+      }
+      // Away from the page for a while, which doesn't count.
+      await page.clock.runFor(600_000);
+      await page.goto("/");
+      const kept = await page.evaluate(() => [localStorage.length, sessionStorage.length]);
+      expect([...kept, (await reader.cookies()).length]).toEqual([0, 0, 0]);
+    };
+    await read(true);
+    expect(s.site.broker.views.summary(s.owner).views).toBe(0);
+    await read();
+    await expect.poll(() => s.site.broker.views.summary(s.owner).reads).toBe(1);
+    const { db } = s.site.broker as unknown as { db: { views: { all(): { seconds: number }[] } } };
+    const [view] = db.views.all();
+    expect(view).toMatchObject({ depth: 100, source: "direct", device: "computer" });
+    expect(view?.seconds).toBeGreaterThan(115);
+    expect(view?.seconds).toBeLessThan(180);
+    await admin.reload();
+    await admin.getByText("1 read of 1 view").waitFor();
+    await shot(admin, "readers");
+  });
+});
+
 describe("a theme's interactive parts", () => {
   it("work, fit their content, and can't reach the site or anywhere else", async () => {
     const b = await browserSite();

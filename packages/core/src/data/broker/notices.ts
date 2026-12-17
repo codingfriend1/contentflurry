@@ -505,6 +505,16 @@ export abstract class Notices extends Access {
     return this.db.routes.find({ documentId: id }).first()?.path ?? null;
   }
 
+  /** The time zone the owner chose, or the server's. */
+  protected zone(): string {
+    const site = this.db.ask<{ zone: unknown }>(
+      "SELECT json_extract(v.data, '$.timezone') AS zone FROM documents d JOIN versions v ON v.id = d.published_version_id WHERE d.type = 'site' AND d.deleted_at IS NULL LIMIT 1",
+    )[0];
+    return isTimeZone(site?.zone)
+      ? site.zone
+      : (Intl.DateTimeFormat().resolvedOptions().timeZone ?? "UTC");
+  }
+
   /** Whether what they write waits for someone else, as `needsReview` lists it. */
   protected leavesForReview(p: Principal, type: string, doc: Origin): boolean {
     return (
@@ -585,12 +595,7 @@ export abstract class Notices extends Access {
   ): void {
     const known = this.db.pluginSchedules.all();
     if (!wanted.length && !known.length) return;
-    const site = this.db.ask<{ zone: unknown }>(
-      "SELECT json_extract(v.data, '$.timezone') AS zone FROM documents d JOIN versions v ON v.id = d.published_version_id WHERE d.type = 'site' AND d.deleted_at IS NULL LIMIT 1",
-    )[0];
-    const zone = isTimeZone(site?.zone)
-      ? site.zone
-      : (Intl.DateTimeFormat().resolvedOptions().timeZone ?? "UTC");
+    const zone = this.zone();
     const now = this.now();
     const left = new Map(known.map((k) => [`${k.plugin} ${k.name}`, k]));
     for (const { plugin, name, schedule } of wanted) {

@@ -151,6 +151,7 @@ function address({ path }: Route): string {
     "/admin/webhooks/:id/:action": "delete",
     "/admin/email/:action": "test",
     "/admin/cdn/:action": "off",
+    "/admin/readers/:action": "on",
   };
   return path
     .replace(/:to\{.*\}/, "on")

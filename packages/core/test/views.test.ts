@@ -1,0 +1,254 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import {
+  Broker,
+  isRobot,
+  openDatabase,
+  type Principal,
+  type View,
+  visitDevice,
+  visitFrom,
+} from "../src/index.ts";
+
+const owner: Principal = { id: "user:o", kind: "user", name: "Owner", roles: ["owner"] };
+const render: Principal = { id: "system:render", kind: "system", name: "Visitor" };
+
+let broker: Broker;
+let db: ReturnType<typeof openDatabase>;
+let now: Date;
+let tags: string[];
+let n = 0;
+
+const words = (count: number) => ({
+  type: "doc",
+  content: [{ type: "paragraph", content: [{ type: "text", text: "word ".repeat(count) }] }],
+});
+const post = (slug: string, day: number, count = 100) =>
+  broker.publish(
+    owner,
+    broker.createDraft(owner, "post", {
+      title: slug,
+      slug,
+      body: words(count),
+      publishedAt: `2026-01-0${day}T00:00:00.000Z`,
+    }).id,
+  ).id;
+const view = (documentId: string | null, more: Partial<View> = {}): View => ({
+  id: `view-${++n}`,
+  path: "/x",
+  documentId,
+  seconds: 60,
+  depth: 100,
+  source: "direct",
+  site: "",
+  campaign: "",
+  cameFrom: "",
+  device: "phone",
+  ...more,
+});
+const order = (options: object) =>
+  broker.query(render, "post", options).map((d) => d.data.slug as string);
+
+beforeEach(() => {
+  now = new Date("2026-03-01T12:00:00Z");
+  tags = [];
+  db = openDatabase(":memory:");
+  broker = new Broker({ db, clock: () => now });
+  broker.onPublicChange((t) => tags.push(...t));
+});
+
+describe("views", () => {
+  it("counts nothing until the owner wants it, and stops when they don't", () => {
+    const a = post("a", 1);
+    broker.views.add(view(a));
+    broker.views.leaveOut("/x", "robot");
+    expect(broker.views.summary(owner)).toEqual({ views: 0, reads: 0, leftOut: 0, pages: [] });
+    tags = [];
+    broker.views.turn(owner, true);
+    // Every page gets the script that counts.
+    expect(tags).toEqual(["*"]);
+    broker.views.add(view(a));
+    broker.views.turn(owner, false);
+    broker.views.add(view(a));
+    expect(broker.views.summary(owner).views).toBe(1);
+    const agent: Principal = { id: "agent:c", kind: "agent", name: "Claude", roles: ["owner"] };
+    expect(() => broker.views.turn(agent, true)).toThrow();
+    expect(() => broker.views.clear(agent)).toThrow();
+  });
+
+  it("tells a view from a read, and a later report changes the same row", () => {
+    broker.views.turn(owner, true);
+    const long = post("long", 1, 2300);
+    const { views } = broker;
+    views.add(view(long, { seconds: 29 }));
+    expect(views.summary(owner).views).toBe(0);
+    const one = view(long, { id: "one", seconds: 30, depth: 90 });
+    views.add(one);
+    // 2300 words take ten minutes, and a third of that is enough.
+    views.add({ ...one, seconds: 199 });
+    expect(views.summary(owner)).toMatchObject({ views: 1, reads: 0 });
+    views.add({ ...one, seconds: 200, depth: 10 });
+    expect(views.summary(owner)).toMatchObject({ views: 1, reads: 1 });
+    views.add({ ...one, seconds: 40, depth: 10 });
+    expect(db.views.all()).toMatchObject([{ seconds: 200, depth: 90, read: true }]);
+    // Skimmed, and a page without a text of its own.
+    views.add(view(long, { seconds: 900, depth: 74 }));
+    views.add(view(null, { path: "/", seconds: 900 }));
+    expect(views.summary(owner)).toMatchObject({ views: 3, reads: 1 });
+    // Taken down while someone was still reading.
+    const gone = post("gone", 2);
+    views.add(view(gone, { id: "two", seconds: 30, depth: 10 }));
+    broker.unpublish(owner, gone);
+    views.add(view(gone, { id: "two", seconds: 90 }));
+    expect(views.summary(owner)).toMatchObject({ views: 4, reads: 1 });
+    // One number can't be used for two pages.
+    views.add({ ...one, path: "/other", seconds: 999 });
+    expect(db.views.find({ id: "one" }).first()?.seconds).toBe(200);
+  });
+
+  it("keeps nothing about who it was, or when", () => {
+    broker.views.turn(owner, true);
+    broker.views.add(view(post("a", 1)));
+    expect(Object.keys(db.views.all()[0] ?? {}).sort()).toEqual([
+      "cameFrom",
+      "campaign",
+      "day",
+      "depth",
+      "device",
+      "documentId",
+      "id",
+      "path",
+      "read",
+      "seconds",
+      "site",
+      "source",
+    ]);
+  });
+
+  it("puts lists in order of what's read and liked most, now and then", () => {
+    broker.views.turn(owner, true);
+    const [a, b, c] = [post("a", 1), post("b", 2), post("c", 3)] as [string, string, string];
+    // Without any, the newest first.
+    expect(order({ most: "read" })).toEqual(["c", "b", "a"]);
+    for (const id of [a, a, b]) broker.views.add(view(id));
+    expect(order({ most: "read" })).toEqual(["c", "b", "a"]);
+    tags = [];
+    broker.views.rank();
+    expect(tags).toEqual(["popularity"]);
+    expect(order({ most: "read" })).toEqual(["a", "b", "c"]);
+    expect(order({ most: "read", limit: 1, where: { slug: "b" } })).toEqual(["b"]);
+    tags = [];
+    broker.views.rank();
+    expect(tags).toEqual([]);
+
+    const stars: Principal = { id: "plugin:stars", kind: "plugin", name: "stars" };
+    broker.votes.cast(stars, "given", b, "5", "one");
+    broker.votes.cast(stars, "given", c, "1", "one");
+    broker.votes.cast(stars, "given", c, "1", "two");
+    broker.views.rank();
+    expect(order({ most: "liked" })).toEqual(["c", "b", "a"]);
+    let on = true;
+    broker.views.setLikes(() =>
+      on ? [{ plugin: "stars", name: "given", values: ["4", "5"] }] : [],
+    );
+    broker.views.rank();
+    expect(order({ most: "liked" })).toEqual(["b", "c", "a"]);
+    // Off, its likes don't count.
+    on = false;
+    broker.views.rank();
+    expect(order({ most: "liked" })).toEqual(["c", "b", "a"]);
+    expect(() => order({ most: "read; DROP TABLE views" })).toThrow(/no order called/);
+  });
+
+  it("forgets old views but not the totals, and everything when asked", () => {
+    broker.views.turn(owner, true);
+    const a = post("a", 1);
+    post("b", 2);
+    broker.views.add(view(a));
+    broker.views.leaveOut("/x", "many");
+    now = new Date("2027-04-04T12:00:00Z");
+    expect(broker.views.prune()).toBe(0);
+    now = new Date("2027-04-07T12:00:00Z");
+    expect(broker.views.prune()).toBe(1);
+    expect(db.viewsLeftOut.all()).toEqual([]);
+    broker.views.rank();
+    expect(order({ most: "read" })).toEqual(["a", "b"]);
+    broker.views.clear(owner);
+    expect(order({ most: "read" })).toEqual(["b", "a"]);
+  });
+
+  it("goes with the page when that's deleted for good", () => {
+    broker.views.turn(owner, true);
+    const a = post("a", 1);
+    broker.views.add(view(a));
+    broker.trash(owner, a);
+    broker.purge(owner, [a]);
+    expect(db.views.all()).toEqual([]);
+    expect(db.popularity.all()).toEqual([]);
+  });
+});
+
+describe("where a visit came from", () => {
+  const from = (referrer: string, search = "") => visitFrom(referrer, search, "blog.example");
+  it("becomes a word or two", () => {
+    for (const [referrer, source, site] of [
+      ["", "direct", ""],
+      ["nonsense", "direct", ""],
+      ["https://www.google.co.uk/", "search", "Google"],
+      ["https://www.google.com/", "search", "Google"],
+      ["https://gemini.google.com/app", "ai", "Gemini"],
+      ["https://mail.google.com/mail/u/0", "email", "Gmail"],
+      ["android-app://com.google.android.gm/", "email", "Gmail"],
+      ["https://l.facebook.com/l.php?u=secret", "social", "Facebook"],
+      ["https://t.co/abc", "social", "X"],
+      ["https://netflix.com/", "referral", "netflix.com"],
+      ["https://www.friend.example/post?me=1", "referral", "friend.example"],
+      ["https://notgoogle.com.evil.example/", "referral", "notgoogle.com.evil.example"],
+    ] as const)
+      expect(from(referrer), referrer).toMatchObject({ source, site, cameFrom: "" });
+    expect(from("https://blog.example/a?q=me#x")).toEqual({
+      source: "internal",
+      site: "",
+      campaign: "",
+      cameFrom: "/a",
+    });
+  });
+
+  it("believes the link first, and keeps nothing that could stand for a person", () => {
+    expect(from("", "?utm_source=Facebook&utm_campaign=Spring sale")).toMatchObject({
+      source: "social",
+      site: "Facebook",
+      campaign: "Spring sale",
+    });
+    expect(from("", "?utm_source=weekly&utm_medium=email")).toMatchObject({
+      source: "email",
+      site: "weekly",
+    });
+    expect(from("https://t.co/x", "?utm_source=partner")).toMatchObject({
+      source: "referral",
+      site: "partner",
+    });
+    for (const mark of ["sam@example.com", "user-1234567", "0123456789abcdef", "a".repeat(61)])
+      expect(from("", `?utm_campaign=${mark}&utm_source=${mark}`)).toMatchObject({
+        source: "direct",
+        site: "",
+        campaign: "",
+      });
+  });
+});
+
+it("tells a phone, a tablet and a computer apart, and a robot from a browser", () => {
+  const mac =
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605 Version/18 Safari/605";
+  const iphone = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile/15E148 Safari/604";
+  expect(visitDevice(mac, false)).toBe("computer");
+  expect(visitDevice(mac, true)).toBe("tablet");
+  expect(visitDevice(iphone, true)).toBe("phone");
+  expect(visitDevice("Mozilla/5.0 (Linux; Android 15; Pixel 9) Mobile Safari", true)).toBe("phone");
+  expect(visitDevice("Mozilla/5.0 (Linux; Android 15; SM-X910) Safari", true)).toBe("tablet");
+  expect(visitDevice("Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/140", true)).toBe(
+    "computer",
+  );
+  expect([mac, iphone].some(isRobot)).toBe(false);
+  for (const robot of ["", "curl/8", "Mozilla/5.0 (compatible; Googlebot/2.1)", "HeadlessChrome/1"])
+    expect(isRobot(robot), robot).toBe(true);
+});

@@ -8,6 +8,7 @@ import {
   removedCommentDays,
   sessionDays,
   unjoinedDays,
+  viewDays,
 } from "@contentflurry/core";
 import type { Hono } from "hono";
 import { html } from "hono/html";
@@ -38,6 +39,7 @@ export function privacyRoutes(app: Hono, admin: Admin): void {
             sessionDays,
             members: broker.members.settings() !== null,
             comments: broker.comments.settings() !== null,
+            viewDays: broker.views.since() ? viewDays : null,
             plugins: broker.may(me(), "write", "settings")
               ? broker
                   .plugins(me())
@@ -75,6 +77,7 @@ export function privacyRoutes(app: Hono, admin: Admin): void {
         .replace("{unjoinedDays}", String(unjoinedDays))
         .replace("{sessionDays}", String(sessionDays))
         .replace("{codeMinutes}", String(codeMinutes))
+        .replace("{viewDays}", String(viewDays))
         .replace("{activityDays}", String(broker.keepActivityDays));
     return page(c, {
       title: "Privacy",
@@ -89,7 +92,7 @@ export function privacyRoutes(app: Hono, admin: Admin): void {
         </section>
         <section class="card">
           <h2>Visitors</h2>
-          <p>ContentFlurry sets no cookies for visitors until they sign in or press something a plugin counts, such as a heart. It has no tracking, and loads nothing from other companies by itself. Plugins, and videos or other embeds you add to a page, can change that.</p>
+          <p>ContentFlurry sets no cookies for visitors until they sign in or press something a plugin counts, such as a heart. ${broker.views.since() ? html`It counts <a href="/admin/readers">how often pages are read</a> without knowing who, stores nothing on their device for that,` : "It has no tracking,"} and loads nothing from other companies by itself. Plugins, and videos or other embeds you add to a page, can change that.</p>
           ${contacts().length ? html`<p>These plugins send things to other companies. If it's about your visitors, say so in your privacy notice:</p><ul>${contacts().map((x) => html`<li><strong>${x.plugin}</strong>: ${x.hosts.join(", ")}</li>`)}</ul>` : ""}
           ${
             canStartNotice()

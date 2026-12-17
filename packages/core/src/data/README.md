@@ -96,7 +96,7 @@ In `allow`, `record` names the item, `confirm` asks for a passkey used in the la
 | [`backups`](broker/backups.ts) | Backing up, restoring, changed content types |
 | [`services`](broker/services.ts) | Cloudflare, and where backups are sent |
 
-[`members.ts`](members.ts), [`comments.ts`](comments.ts) and [`votes.ts`](votes.ts) stand on their own, as `broker.members`, `broker.comments` and `broker.votes`. They're given only what they need.
+[`members.ts`](members.ts), [`comments.ts`](comments.ts), [`votes.ts`](votes.ts) and [`views.ts`](views.ts) stand on their own, as `broker.members`, `broker.comments`, `broker.votes` and `broker.views`. They're given only what they need.
 
 ## The database
 

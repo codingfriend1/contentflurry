@@ -58,6 +58,11 @@ export interface QueryWhere {
 export interface QueryOptions {
   where?: QueryWhere;
   orderBy?: [string, "asc" | "desc"];
+  /**
+   * What's read most or liked most first, instead of by a field. Those with the same go newest first. It's
+   * worked out every ten minutes. Reads are counted once the owner turns that on.
+   */
+  most?: "read" | "liked";
   limit?: number;
 }
 

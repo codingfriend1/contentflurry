@@ -113,6 +113,8 @@ export interface AdminOptions {
     places?(): readonly ThemePlace[];
     /** Whether the theme shows comments under a page. */
     showsComments?(): boolean;
+    /** Whether the live theme has a list of what's read most. */
+    showsMostRead?(): boolean;
     /** Blocks of the live theme's own, for the text of a page. */
     blocks?(): readonly ThemeBlock[];
     renderWithDesign?(path: string, data: Data): Promise<{ status: number; html?: string }>;

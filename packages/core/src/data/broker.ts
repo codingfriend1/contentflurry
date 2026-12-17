@@ -1,5 +1,6 @@
 import { isOwner, type Principal } from "../access/principal.ts";
 import { startingRoles } from "../access/starting-roles.ts";
+import { textOf } from "../content/search.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import type { ErrorEntry } from "../log/error-log.ts";
 import type { SealCheck } from "./activity-seal.ts";
@@ -11,6 +12,7 @@ import { type CommentHost, Comments } from "./comments.ts";
 import { endKeys } from "./erase.ts";
 import { type BrokerHost, type MemberHost, Members } from "./members.ts";
 import { prefixProblem } from "./prefix.ts";
+import { Views } from "./views.ts";
 import { Votes } from "./votes.ts";
 
 /**
@@ -21,7 +23,7 @@ import { Votes } from "./votes.ts";
  * before it, from the database up (`store`, `access`, `notices`, `accounts`, `people`, `images`,
  * `reading`, `search`, `rules`, `custom-types`, `custom-fields`, `documents`, `image-changes`, `leaving`, `extensions`, `backups`,
  * `services`). A layer can only use what's under it, so there are no circles to follow. Members,
- * comments and votes stand on their own, and get only what they need from here.
+ * comments, votes and views stand on their own, and get only what they need from here.
  */
 export class Broker extends Services {
   constructor(options: BrokerOptions) {
@@ -56,6 +58,24 @@ export class Broker extends Services {
     ...this.lent(),
     titleOf: (id) => this.liveTitle(id),
     pathOf: (id) => this.livePath(id),
+  });
+
+  /** How often pages are read, and the orders of lists that come from it. */
+  readonly views = new Views({
+    ...this.lent(),
+    today: () => new Intl.DateTimeFormat("en-CA", { timeZone: this.zone() }).format(this.clock()),
+    wordsIn: (id) => {
+      // It may have been taken down while someone was still reading.
+      if (!this.livePath(id)) return 0;
+      const { type, data } = this.load(id, "published");
+      const text = Object.entries(this.typeDef(type).fields).map(([name, field]) =>
+        field.kind === "richText" ? textOf(data[name]) : "",
+      );
+      return text.join(" ").split(/\s+/).filter(Boolean).length;
+    },
+    titleOf: (id) => this.liveTitle(id),
+    pathOf: (id) => this.livePath(id),
+    changed: (tags) => this.emitTags(tags),
   });
 
   private lent(): BrokerHost {

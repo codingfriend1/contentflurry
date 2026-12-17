@@ -14,6 +14,8 @@ export function privacyNotice(site: {
   members: boolean;
   /** Whether readers can comment. */
   comments: boolean;
+  /** How long each view of a page is kept, or null while they aren't counted. */
+  viewDays: number | null;
 }): string {
   const plugins = site.plugins.map(
     ({ name, hosts }) =>
@@ -30,7 +32,7 @@ export function privacyNotice(site: {
 ${site.members ? "We only set cookies when you sign in" : "We don't set cookies for visitors"}, and we don't track you or show ads.
 
 Our server notes each request, with a shortened version of your internet address, to keep the site working and safe. Our hosting company, [name of your host], may keep its own logs.
-
+${site.viewDays ? `\nWe count how often each page is read: the day, how long and how far down, which website or app the visit came from, and whether it was on a phone, a tablet or a computer. We store nothing on your device for this, and we can't tell who you are or that two visits were yours. We delete each count after ${site.viewDays} days. If your browser asks not to be tracked, we don't count you.\n` : ""}
 [If your pages include videos, maps or other things from another company, say so here: that company can see that you opened the page. Otherwise delete this paragraph.]
 ${plugins.length ? `\n## Other features of this site\n\n${plugins.join("\n")}\n` : ""}
 ${

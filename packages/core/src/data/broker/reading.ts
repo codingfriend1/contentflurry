@@ -3,6 +3,7 @@ import type { Principal } from "../../access/principal.ts";
 import { textOf } from "../../content/search.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { keyIdPrefix } from "../api-keys.ts";
+import { mostColumn } from "../views.ts";
 import { dateField, listed, originOf, trashDays } from "./helpers.ts";
 import { Images } from "./images.ts";
 import type {
@@ -168,7 +169,13 @@ export abstract class Reading extends Images {
     const def = this.typeDef(type);
     const { version, clauses, params } = this.matching(p, type, options);
     let order = "d.created_at DESC";
-    if (options.orderBy && this.sees(p, type, options.orderBy[0])) {
+    if (options.most) {
+      const newest =
+        def.fields[dateField]?.kind === "datetime"
+          ? `COALESCE(${this.indexedColumn(def, type, dateField)}, d.created_at)`
+          : "d.created_at";
+      order = `COALESCE((SELECT ${mostColumn(options.most)} FROM popularity WHERE document_id = d.id), 0) DESC, ${newest} DESC, d.id DESC`;
+    } else if (options.orderBy && this.sees(p, type, options.orderBy[0])) {
       const [field, dir] = options.orderBy;
       const way = dir === "asc" ? "ASC" : "DESC";
       // Something that went live before dates were filled in goes by when it was made.

@@ -13,6 +13,7 @@ import {
   isContentFlurryError,
   kindNameProblem,
   type Logger,
+  type Most,
   type Need,
   needSchema,
   type PluginJob,
@@ -138,7 +139,7 @@ export interface PluginInfo {
   /** What it tells other plugins. */
   sends: Record<string, SentEvent>;
   /** What visitors can choose on a page, each once. */
-  votes: Record<string, { what: string; values: string[] }>;
+  votes: Record<string, { what: string; values: string[]; likes: string[] }>;
   /** Outside services it contacts. */
   services: Record<string, PluginService>;
   handlers: string[];
@@ -281,6 +282,8 @@ const manifestSchema = z.strictObject({
           .min(1)
           .max(50)
           .default(["yes"]),
+        /** Which of them say that someone likes the page, for lists of what's liked most. */
+        likes: z.array(z.string()).max(50).default([]),
       }),
     )
     .default({}),
@@ -580,6 +583,13 @@ export class PluginHost {
     this.broker.setRuleIdeas(() =>
       this.active().flatMap(({ info }) =>
         Object.entries(info.suggests).map(([name, rule]) => ({ plugin: info.name, name, rule })),
+      ),
+    );
+    this.broker.views.setLikes(() =>
+      this.active().flatMap(({ info }) =>
+        Object.entries(info.votes).flatMap(([name, { likes }]) =>
+          likes.length ? [{ plugin: info.name, name, values: likes }] : [],
+        ),
       ),
     );
     this.broker.setPluginsHearing((event, type) =>
@@ -1219,7 +1229,10 @@ export class PluginHost {
     if (fn === "get") return [`doc:${id}`];
     if (fn !== "query" && fn !== "bySlug") return [];
     const where = isRecord(options) && isRecord(options.where) ? options.where : {};
-    return this.broker.typesIn(String(type), where as QueryWhere).map((t) => `type:${t}`);
+    return [
+      ...this.broker.typesIn(String(type), where as QueryWhere).map((t) => `type:${t}`),
+      ...(isRecord(options) && options.most ? ["popularity"] : []),
+    ];
   }
 
   private hostCall(p: Principal, fn: string, args: unknown): unknown {
@@ -1234,6 +1247,7 @@ export class PluginHost {
             ...(Array.isArray(options.orderBy)
               ? { orderBy: options.orderBy as [string, "asc" | "desc"] }
               : {}),
+            ...(options.most ? { most: options.most as Most } : {}),
             limit: Math.min(Number(options.limit) || 20, 200),
             drafts: options.drafts === true,
           })

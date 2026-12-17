@@ -254,6 +254,15 @@ export {
   readNewRelease,
   type UpdateCheck,
 } from "./data/updates.ts";
+export {
+  type LeftOut,
+  type Likes,
+  type Most,
+  type View,
+  type ViewSummary,
+  viewAfterSeconds,
+  viewDays,
+} from "./data/views.ts";
 export type { VoteCount, VotedPage, VoterKey } from "./data/votes.ts";
 export {
   type Delivery,
@@ -293,8 +302,16 @@ export { createLogger, formatPretty, logFormatFor, redact, redactText } from "./
 export { fillMediaSizes, imageWorker, makeMediaSizes } from "./media/fill.ts";
 export { canResize, imageWidths, makeSizes, sizedName } from "./media/sizes.ts";
 export { Counter } from "./net/counter.ts";
-export { answerScript, moreScript, pagePolicy, pageScript, scriptHash } from "./net/page-policy.ts";
+export {
+  answerScript,
+  countScript,
+  moreScript,
+  pagePolicy,
+  pageScript,
+  scriptHash,
+} from "./net/page-policy.ts";
 export { isPublicAddress } from "./net/public-address.ts";
+export { isRobot, readReport, visitDevice, visitFrom } from "./net/visit.ts";
 export { visitorAddress } from "./net/visitor-address.ts";
 export { holdsTest, onlyValues } from "./query/compare.ts";
 export { AgeError, ageDecrypt, ageEncrypt, recipientOf } from "./security/age.ts";

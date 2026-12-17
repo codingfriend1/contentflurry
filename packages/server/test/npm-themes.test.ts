@@ -270,10 +270,10 @@ describe("themes from npm", () => {
     await s.add();
     const rules = (await s.app.request("http://localhost/")).headers.get("content-security-policy");
     // Only named scripts of ours. Nothing by address, so not the admin's.
-    expect(rules).toMatch(/script-src( 'sha256-[\w+/=]+'){3};/);
+    expect(rules).toMatch(/script-src( 'sha256-[\w+/=]+'){4};/);
     const preview = await s.page("/admin/theme/gallery/harbor/preview");
     expect(preview.headers.get("content-security-policy")).toMatch(
-      /script-src( 'sha256-[\w+/=]+'){3};/,
+      /script-src( 'sha256-[\w+/=]+'){4};/,
     );
   });
 

@@ -123,6 +123,11 @@ export const personalData = {
     why: "To count each visitor once, and let them take it back. The number is made from one their own browser keeps.",
     kept: "Until they take it back, or the page is deleted for good. Their browser keeps its number for a year",
   },
+  views: {
+    what: "How often pages are read, if you turn that on: which page and day, for how long, how far down, from which website or app, and whether on a phone, a tablet or a computer. Nothing says who it was, and nothing is stored on their device",
+    why: "To see what people read and how they find it. Browsers that ask not to be followed aren't counted.",
+    kept: "{viewDays} days",
+  },
   erasures: {
     what: "A record that someone was erased, without their name",
     why: "So restoring an older backup erases them again.",
