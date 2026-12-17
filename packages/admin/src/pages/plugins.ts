@@ -1,7 +1,7 @@
-import { keepCallDays, typeNames as plural } from "@contentflurry/core";
+import { isContentFlurryError, keepCallDays, typeNames as plural } from "@contentflurry/core";
 import type { PluginHost } from "@contentflurry/plugins";
 import type { Context, Hono } from "hono";
-import { html } from "hono/html";
+import { html, raw } from "hono/html";
 import { localTime, when } from "../dates.ts";
 import { npmCard, npmLink, npmLookup, updateParts, whoMadeIt } from "../extensions.ts";
 import { andList } from "../role-words.ts";
@@ -27,6 +27,7 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
     whereItShows,
     hasServices,
     settingsPicker,
+    manages,
   } = admin;
 
   // Plugins: the owner sees each permission in plain words and approves exactly that list.
@@ -443,6 +444,34 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
   const hasSettings = (name: string) =>
     Boolean(options.plugins?.has(name)) &&
     Object.keys(options.plugins?.status(name).plugin.info.settings ?? {}).length > 0;
+  // A plugin's own admin page: the plugin says what's on it, and core draws it (charts included).
+  app.get("/admin/plugins/:name/pages/:page", async (c) => {
+    const { name, page: pageName } = c.req.param();
+    const info = options.plugins?.has(name) ? options.plugins.status(name).plugin.info : null;
+    if (!options.plugins || !info || !Object.hasOwn(info.admin, pageName)) return c.notFound();
+    broker.openPluginPage(me(), name, pageName);
+    const asked = Object.fromEntries(new URL(c.req.url).searchParams);
+    try {
+      const drawn = await options.plugins.adminPage(name, pageName, asked);
+      return page(c, {
+        title: drawn.title,
+        ...(drawn.lede ? { lede: drawn.lede } : {}),
+        body: html`<div class="plugin-page">${raw(drawn.html)}</div>`,
+      });
+    } catch (err) {
+      // Turned off, or waiting for approval: that says itself what to do.
+      if (isContentFlurryError(err, "CF-PLG002")) throw err;
+      return page(c, {
+        title: info.admin[pageName]?.title ?? "",
+        status: 500,
+        body: html`<section class="card error" role="alert"><h2>This page didn't work</h2>
+          <p>Something went wrong in the ${pluginLabel(name)} plugin. The rest of your site isn't affected.</p>
+          ${manages() && err instanceof Error ? html`<p class="muted">${err.message}</p>` : ""}
+          <div class="actions"><a class="button primary" href="${c.req.path}">Try again</a></div></section>`,
+      });
+    }
+  });
+
   app.get("/admin/plugins/:name/settings", (c) => {
     const name = c.req.param("name");
     if (!hasSettings(name) && !hasServices(name) && !Object.keys(votesOf(name)).length)

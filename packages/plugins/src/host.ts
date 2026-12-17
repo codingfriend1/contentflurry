@@ -129,6 +129,8 @@ export interface PluginInfo {
   /** What it shows on pages, by the place each piece starts in. */
   fragments: Record<string, PluginPiece>;
   routes: Record<string, string>;
+  /** Pages it adds to the admin, by the name in their address. */
+  admin: Record<string, PluginAdminPage>;
   /** What it checks before it happens, such as `publish:post` → handler. */
   before: Record<string, string>;
   /** Event → handler. */
@@ -145,6 +147,13 @@ export interface PluginInfo {
   handlers: string[];
   /** The names of its interactive parts. */
   parts: string[];
+}
+
+/** A page a plugin adds to the admin, such as one with charts. */
+export interface PluginAdminPage {
+  title: string;
+  run: string;
+  lede?: string | undefined;
 }
 
 export interface LoadedPlugin {
@@ -231,6 +240,18 @@ const manifestSchema = z.strictObject({
     .default({}),
   /** Route name → handler, served at `POST /_p/<plugin>/<route>`. */
   routes: z.record(z.string().regex(/^[a-z][a-z0-9-]*$/), z.string()).default({}),
+  /** Name → a page in the admin, at `/admin/plugins/<plugin>/pages/<name>`. */
+  admin: z
+    .record(
+      z.string().regex(/^[a-z][a-z0-9-]{0,39}$/, "use lowercase letters, digits and dashes"),
+      z.strictObject({
+        title: z.string().min(1).max(40),
+        run: z.string(),
+        lede: z.string().min(1).max(200).optional(),
+      }),
+    )
+    .refine((all) => Object.keys(all).length <= 5, "a plugin can add 5 admin pages at most")
+    .default({}),
   /** What it may stop → handler, e.g. `{ "publish:post": "needsCover" }`. */
   before: z
     .record(
@@ -440,6 +461,7 @@ export async function loadPluginFiles(
   const missing = [
     ...Object.values(info.fragments).map((f) => f.run),
     ...Object.values(info.routes),
+    ...Object.values(info.admin).map((a) => a.run),
     ...Object.values(info.before),
     ...Object.values(info.on),
     ...Object.values(info.schedules).map((s) => s.run),
@@ -1148,7 +1170,13 @@ export class PluginHost {
     return this.toHtml(name, drawn, tags, from);
   }
 
-  private toHtml(name: string, nodes: unknown, tags: Set<string>, from?: string): string {
+  private toHtml(
+    name: string,
+    nodes: unknown,
+    tags: Set<string>,
+    from?: string,
+    adminPage?: string,
+  ): string {
     const picture = (id: string) => {
       tags.add(`media:${id}`);
       try {
@@ -1158,7 +1186,38 @@ export class PluginHost {
       }
     };
     const { parts } = this.status(name).plugin.interactive;
-    return fragmentToHtml(nodes, { plugin: name, picture, from, parts });
+    return fragmentToHtml(nodes, {
+      plugin: name,
+      picture,
+      from,
+      parts,
+      ...(adminPage ? { adminPage } : {}),
+    });
+  }
+
+  /**
+   * HTML for one of a plugin's admin pages. `query` is the page address's own, which the plugin uses
+   * for choices such as a range of dates. Who may open it is the broker's to say, before this runs.
+   */
+  async adminPage(
+    name: string,
+    page: string,
+    query: Record<string, string>,
+  ): Promise<{ title: string; lede?: string | undefined; html: string }> {
+    const plugin = this.plugins.get(name);
+    const it = plugin && Object.hasOwn(plugin.info.admin, page) ? plugin.info.admin[page] : null;
+    if (!it)
+      throw new ContentFlurryError("CF-PLG002", { name, reason: `it has no page "${page}"` });
+    // `visitor`: what's typed in the address can't make it fail often enough to be turned off.
+    const drawn = await this.call(name, it.run, { page, query }, { still: true, visitor: true });
+    const html = this.toHtml(
+      name,
+      drawn,
+      new Set(),
+      undefined,
+      `/admin/plugins/${name}/pages/${page}`,
+    );
+    return { title: it.title, lede: it.lede, html };
   }
 
   /** The handler for `POST /_p/<plugin>/<route>`, or null when there's none. */

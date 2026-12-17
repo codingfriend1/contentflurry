@@ -138,6 +138,7 @@ Made by `who-may-what.test.ts`, which opens every page and sends every form as e
 | POST /admin/places | yes | yes | not there | not there | yes | not there | not there | sign in |
 | GET /admin/plugins | yes | yes | no | no | no | no | no | sign in |
 | POST /admin/plugins/:name | yes | yes | no | no | no | no | no | sign in |
+| GET /admin/plugins/:name/pages/:page | not there | not there | not there | not there | not there | not there | not there | sign in |
 | POST /admin/plugins/:name/problems | yes | yes | no | no | no | no | no | sign in |
 | POST /admin/plugins/:name/remove | yes | yes | no | no | no | no | no | sign in |
 | POST /admin/plugins/:name/services/:service | yes | yes | no | no | no | no | no | sign in |

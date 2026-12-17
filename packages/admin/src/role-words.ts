@@ -68,6 +68,11 @@ export const areaBoxes: readonly (readonly [id: string, words: string, Permissio
     "suggest design changes",
     { can: ["see", "create"], tables: ["themes"], ...whole },
   ],
+  [
+    "plugin-pages",
+    "open plugins' own pages, such as their charts",
+    { can: ["see"], tables: ["plugins"], ...whole },
+  ],
   ["suggest-plugins", "suggest plugins", { can: ["see", "create"], tables: ["plugins"], ...whole }],
 ];
 /** The boxes that one permission, or all of a role, ticks. */

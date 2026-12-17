@@ -309,6 +309,47 @@ export default definePlugin({
 
 A setting always has a value: what the owner chose or your `default`. Without one, text is empty, a switch is off, a number is the smallest allowed and a choice is the first. Only what the owner changed is stored. If a new version of your plugin has a better default, everyone who kept the old one gets it. Don't use a setting for a password or key: everyone who manages the site can read it.
 
+## Add a page to the admin
+
+A plugin can have pages of its own in the admin, such as one with charts of what it counted. Name each in `admin`, and its handler says what's on it. The admin draws the charts as pictures, with their numbers in a table beside them for screen readers:
+
+```ts
+import { chart, definePlugin, el } from "@contentflurry/plugin-sdk";
+
+export default definePlugin({
+  name: "tally",
+  version: "1.0.0",
+  description: "Shows how many posts you publish.",
+  permissions: ["content:read:post"],
+  admin: { counts: { title: "Counts", run: "counts" } },
+  handlers: {
+    counts: ({ query }, ctx) => {
+      const featured = query.only === "featured";
+      const posts = ctx
+        .query("post", { limit: 200 })
+        .filter((post) => !featured || post.data.featured);
+      const years = posts.map((post) => String(post.data.publishedAt).slice(0, 4));
+      return el("section", null,
+        featured ? el("a", { href: "?" }, "All posts") : el("a", { href: "?only=featured" }, "Only featured posts"),
+        chart.stats(chart.stat({ label: "Posts", value: posts.length })),
+        chart.bars({
+          label: "Posts each year",
+          bars: [...new Set(years)].map((name) => ({ name, value: years.filter((y) => y === name).length })),
+        }),
+      );
+    },
+  },
+});
+```
+
+- **It's in the menu** for whoever's role lets them see plugins, at `/admin/plugins/<plugin>/pages/<name>`. The Owner and Managers can. To show it to editors too, tick **open plugins' own pages** for their role under **People → Roles**. That doesn't let them change plugins.
+- **A link that starts with `?`** goes to the same page, and your handler gets what's after it as `query`. Use it for choices such as a range of dates. Anyone who opens the page can type it, so check it.
+- **Charts**: `chart.line` for values over time, `chart.bars` to compare amounts, and `chart.stat` for one number with the change since before and a small line of how it went. Put several `chart.stat` in `chart.stats` to show them in a row. On pages of the site, charts show nothing.
+- **Tables** work like on a page: `el("table", null, el("tr", null, el("th", { scope: "col" }, "Page"), ...))`.
+- **Only show things there.** The page is drawn each time someone opens it, so don't create or change anything in its handler. Like a page of the site, it can't wait for an outside service.
+- **Nothing of yours runs in the admin.** An [interactive part](#run-code-in-the-visitors-browser) shows only what it has for browsers without scripts.
+- **Think about who sees it.** Your plugin reads with its own permissions, so the page can show people more than their role lets them open.
+
 ## Check before publishing
 
 A plugin can warn about something before it goes live. Return what's wrong, as text or a list, or nothing when it's fine:
