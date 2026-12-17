@@ -6,7 +6,8 @@
       "version": "0.12.0",
       "changes": [
         "Call posts, pages, categories or tags something else, such as Books for categories, and add fields of your own to categories and tags, such as a cover.",
-        "Removing a plugin that took over a content type you made gives that type back to you, with everything in it."
+        "Removing a plugin that took over a content type you made gives that type back to you, with everything in it.",
+        "Faster under load: pages that are kept go out while others are still being drawn, publishing a post keeps the pages of the other posts, and pages are sent compressed."
       ]
     },
     {

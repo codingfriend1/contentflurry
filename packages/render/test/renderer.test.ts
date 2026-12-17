@@ -382,6 +382,26 @@ export default defineTheme({ Document: (p) => <main>{p.children}</main>, layouts
     expect((await renderer.render("/")).html).toContain("Version two");
   });
 
+  it("keeps an article's page when something else is published, but not a page that wasn't there", async () => {
+    publish("post", { title: "First", slug: "a" });
+    await renderer.render("/blog/a");
+    expect((await renderer.render("/blog/b")).status).toBe(404);
+    const drawn: string[] = [];
+    const resolve = broker.resolvePath.bind(broker);
+    broker.resolvePath = ((...args: Parameters<typeof resolve>) => {
+      drawn.push(args[1]);
+      return resolve(...args);
+    }) as typeof resolve;
+    publish("post", { title: "Second", slug: "b" });
+    expect((await renderer.render("/blog/a")).status).toBe(200);
+    expect((await renderer.render("/blog/b")).status).toBe(200);
+    expect(drawn).toEqual(["/blog/b"]);
+    // A redirect can change what any address shows.
+    broker.setRedirect(owner, "/blog/a", "/blog/b");
+    await renderer.render("/blog/a");
+    expect(drawn).toContain("/blog/a");
+  });
+
   it("cache off equals cache on over random edits (invariant 6)", async () => {
     const uncached = new Renderer({ broker, theme, clock, cache: false });
     const paths = ["/", "/about", "/blog/a", "/blog/b", "/category/c", "/nope"];
@@ -677,6 +697,21 @@ export default defineTheme({
     broker.updateDraft(owner, post.id, { title: "Stew" }, { baseVersionId: post.versionId });
     broker.publish(owner, post.id);
     expect(await inside(r)).toBe("{&quot;title&quot;:&quot;Stew&quot;}/blog/soup");
+  });
+
+  it("sends a page it keeps while another is still being drawn", async () => {
+    const r = new Renderer({
+      broker,
+      theme: themeWith(
+        "() => { const until = Date.now() + 300; while (Date.now() < until) {} return <p>Slow</p>; }",
+      ),
+    });
+    expect((await r.render("/kept")).status).toBe(404);
+    const done: string[] = [];
+    const slow = r.render("/").then(() => done.push("slow"));
+    await r.render("/kept").then(() => done.push("kept"));
+    await slow;
+    expect(done).toEqual(["kept", "slow"]);
   });
 
   it("refuses fields that aren't a list of names", async () => {

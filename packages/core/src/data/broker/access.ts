@@ -468,8 +468,8 @@ export abstract class Access extends Store {
   }
 
   /** A document with only the fields `p` can read. Everything that leaves the broker goes through here. */
-  protected view(p: Principal, doc: Doc): Doc {
-    const read = this.readable(p, this.row(doc.id), doc.versionId === doc.publishedVersionId);
+  protected view(p: Principal, doc: Doc, row = this.row(doc.id)): Doc {
+    const read = this.readable(p, row, doc.versionId === doc.publishedVersionId);
     return read === "all" ? doc : { ...doc, data: this.visible(read, doc.data) };
   }
 
@@ -767,6 +767,11 @@ export abstract class Access extends Store {
         ? row.publishedVersionId
         : (row.draftVersionId ?? row.publishedVersionId);
     if (!versionId) throw new ContentFlurryError("CF-DOC001", { what: row.type, id });
+    return this.asDoc(row, versionId, this.versionData(versionId));
+  }
+
+  /** An item as it leaves the broker, before `view` takes out what someone may not read. */
+  protected asDoc(row: DocRow, versionId: string, data: Data): Doc {
     return {
       id: row.id,
       type: row.type,
@@ -775,7 +780,7 @@ export abstract class Access extends Store {
       audience: row.audience,
       slug: row.slug,
       versionId,
-      data: this.withoutRemoved(row.type, this.versionData(versionId)),
+      data: this.withoutRemoved(row.type, data),
       publishedVersionId: row.publishedVersionId,
       draftVersionId: row.draftVersionId,
       createdBy: row.createdBy,

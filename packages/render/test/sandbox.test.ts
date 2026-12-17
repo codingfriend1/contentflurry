@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { compileModule, runInSandbox, runInSandboxNow } from "../src/index.ts";
 
 const run = (code: string, limits = {}) =>
@@ -167,10 +167,17 @@ describe("theme sandbox escape suite", () => {
       }),
     );
     expect(await run("return 'a page'")).toBe("a page");
+    // The others go on in their own threads meanwhile, and stop at the limit.
+    await vi.waitFor(() => expect(asked).toHaveLength(16));
+    await new Promise((resolve) => setTimeout(resolve, 100));
     expect(asked).toHaveLength(16);
-    while (asked.length) {
-      for (const answer of asked.splice(0)) answer("done");
-      await new Promise((resolve) => setTimeout(resolve, 50));
+    let answered = 0;
+    while (answered < 20) {
+      for (const answer of asked.splice(0)) {
+        answer("done");
+        answered++;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 20));
     }
     expect(await Promise.all(all)).toHaveLength(20);
   });

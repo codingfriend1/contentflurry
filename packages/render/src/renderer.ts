@@ -364,6 +364,9 @@ const searchMost = 100;
 /** What core adds to every theme's styles. */
 export const addedCss = focusCss + noteCss;
 
+/** How many pages are drawn at the same time. */
+const drawingAtOnce = 2;
+
 export class Renderer {
   private readonly broker: Broker;
   private theme: LoadedTheme;
@@ -381,6 +384,10 @@ export class Renderer {
   private cacheSize = 0;
   private otherParts: ReadonlyMap<string, InteractiveFile>[] = [];
   private readonly inflight = new Map<string, Promise<RenderResult>>();
+
+  /** Pages being drawn now, and those waiting for their turn. */
+  private drawing = 0;
+  private readonly turns: (() => void)[] = [];
 
   /** Counts changes, to notice one that happens while a page is being drawn. */
   private purges = 0;
@@ -640,6 +647,22 @@ export class Renderer {
     }
   }
 
+  /**
+   * Draw in the sandbox, a few at a time. Each takes a thread and its memory, and one CPU is no faster
+   * with more. Pages that are kept go out at once meanwhile (D-170).
+   */
+  private async inTurn(run: Parameters<typeof runInSandbox>[0]): Promise<string> {
+    if (this.drawing >= drawingAtOnce) await new Promise<void>((go) => this.turns.push(go));
+    else this.drawing++;
+    try {
+      return await runInSandbox(run);
+    } finally {
+      const next = this.turns.shift();
+      if (next) next();
+      else this.drawing--;
+    }
+  }
+
   /** Log a render that failed, and answer with only the reference it was logged under. */
   private failed(what: string, err: unknown, fields: Record<string, unknown> = {}): RenderResult {
     const reference = newReference();
@@ -846,7 +869,8 @@ export class Renderer {
   ): Promise<RenderResult> {
     const { path, view, more } = pageAddress(address);
     const viewer = member ? memberPrincipal : renderPrincipal;
-    const tags = new Set<string>(["routes", "type:site", "members"]);
+    // `routes` changes when addresses move for a whole type, or with a redirect. `paths`, when one comes or goes.
+    const tags = new Set<string>(["routes", "paths", "type:site", "members"]);
     let closed = false;
     /** With `fields`, only those fields: a long list a theme only counts needn't carry every text. */
     const toData = (doc: Doc, fields?: readonly string[]) => {
@@ -928,6 +952,8 @@ export class Renderer {
       if (match.kind === "private") {
         closed = true;
       } else if (match.kind === "document") {
+        // Its own changes say when its address changes, and no other item can take it (D-194).
+        tags.delete("paths");
         const found = preview && match.doc.id === preview.id ? preview : match.doc;
         source = found;
         doc = toData(found);
@@ -972,6 +998,7 @@ export class Renderer {
         orderBy: ["publishedAt", "desc"],
         limit: 500,
         locale,
+        fields: [],
       });
       doc = { ...doc, data: { ...doc.data, items: posts.map((post) => post.id) } };
     }
@@ -996,7 +1023,7 @@ export class Renderer {
         slug?: string;
         plugin?: string;
         name?: string;
-        options?: QueryOptions & { fields?: unknown };
+        options?: Omit<QueryOptions, "fields"> & { fields?: unknown };
       };
       switch (name) {
         case "query": {
@@ -1009,8 +1036,16 @@ export class Renderer {
           for (const type of this.broker.typesIn(String(a.type), options.where, options.orderBy))
             tags.add(`type:${type}`);
           if (options.most) tags.add("popularity");
+          // Also what its address is made of.
+          const route = this.broker.types[String(a.type)]?.route;
+          const read = fields && [...fields, ...(route ? routeParams(route) : [])];
           return this.broker
-            .query(viewer, String(a.type), { ...options, locale, drafts: false })
+            .query(viewer, String(a.type), {
+              ...options,
+              ...(read && { fields: read }),
+              locale,
+              drafts: false,
+            })
             .map((d) => toData(draft(d), fields));
         }
         case "get":
@@ -1107,7 +1142,7 @@ export class Renderer {
     });
     if (email) {
       const posts = email.ids.flatMap((id) => host("get", { id }) ?? []);
-      const html = await runInSandbox({
+      const html = await this.inTurn({
         entry: freshEntry(email.module),
         modules: theme.modules,
         host,
@@ -1116,7 +1151,7 @@ export class Renderer {
       });
       return { status: 200, html, tags: [...tags] };
     }
-    const out = await runInSandbox({
+    const out = await this.inTurn({
       entry,
       modules: theme.modules,
       host,
@@ -1152,7 +1187,7 @@ export class Renderer {
     const fresh = new FreshParts(focused);
     const drawFresh = async (module: string, props: unknown, instead: string): Promise<string> => {
       try {
-        const html = await runInSandbox({
+        const html = await this.inTurn({
           entry: freshEntry(module),
           modules: theme.modules,
           host,

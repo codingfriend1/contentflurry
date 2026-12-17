@@ -21,8 +21,9 @@ export abstract class Search extends Reading {
       this.index(id);
       if (this.nameFound(id) !== before) this.renameLinked(id);
     });
-    // Routes and redirects may have changed too, so path lookups are tagged `routes`.
-    this.emitTags([`doc:${id}`, `type:${type}`, "routes", "search"]);
+    // An address may have come or gone. A page found at its own address isn't tagged `paths`: no other
+    // item can take that address, and a change to the item itself is `doc:` (D-194).
+    this.emitTags([`doc:${id}`, `type:${type}`, "paths", "search"]);
   }
 
   /** Keep a document's search entry in step with its published version (none if it isn't live). */
