@@ -20,7 +20,7 @@ Both give a `WordPressSite`, described in [`wordpress.ts`](src/wordpress.ts). Ev
 
 1. Match old addresses with new ones, so links in the text point at the new site.
 2. Copy the images, and say what each shows if the old site did.
-3. Turn the text into [structured content](src/html.ts), with the [shortcodes and paragraphs](src/classic.ts) of the classic editor. HTML with no structure of its own, like an audio player, becomes a block that's cleaned each time it's drawn.
+3. Turn the text into [structured content](src/html.ts), with the [shortcodes and paragraphs](src/classic.ts) of the classic editor, or from Markdown if a plugin kept a post that way. HTML with no structure of its own, like an audio player, becomes a block that's cleaned each time it's drawn.
 4. Save posts and pages as drafts and, with `publish`, put live what was public.
 5. Bring the comments, the [menu](src/menu.ts) and the site's name.
 6. Redirect every old address.

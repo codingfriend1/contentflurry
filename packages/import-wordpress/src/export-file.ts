@@ -1,6 +1,6 @@
 import { ContentFlurryError, htmlToText, typeName } from "@contentflurry/core";
 import { Parser } from "htmlparser2";
-import { rawToHtml } from "./classic.ts";
+import { isMarkdown, rawToHtml } from "./classic.ts";
 import type { Fetcher } from "./fetch.ts";
 import { readPhp, writePhpList } from "./php.ts";
 import {
@@ -247,6 +247,7 @@ export function readExport(files: readonly ExportFile[], get: Fetcher): WordPres
 
   // ---- Posts and pages.
   let trashed = 0;
+  let marked = 0;
   const held = new Map<string, number>();
   const comments: WpComment[] = [];
   const seen = new Set<number>();
@@ -263,6 +264,7 @@ export function readExport(files: readonly ExportFile[], get: Fetcher): WordPres
       seen.add(id);
       // Anyone could read a page with a password here, since there's no such thing on this site.
       const status = text["wp:post_password"] ? "password" : (text["wp:status"] ?? "draft");
+      if (says === notes && isMarkdown(text["content:encoded"] ?? "")) marked++;
       if (status !== "publish" && says === notes) held.set(status, (held.get(status) ?? 0) + 1);
       const title = htmlToText(text.title ?? "");
       comments.push(...commentsOn(id, item));
@@ -324,6 +326,10 @@ export function readExport(files: readonly ExportFile[], get: Fetcher): WordPres
         .join(
           ", ",
         )}. ${held.has("private") ? "The private ones are set to “Only my team”, and any others are drafts." : "Each is a draft here."}`,
+    );
+  if (marked)
+    notes.push(
+      `${some(marked, "post or page was", "posts and pages were")} written in Markdown, so ${marked === 1 ? "it has" : "they have"} the headings, links and footnotes ${marked === 1 ? "its" : "their"} signs stood for.`,
     );
   if (trashed)
     notes.push(`${some(trashed, "item", "items")} in the old site's trash stayed behind.`);
