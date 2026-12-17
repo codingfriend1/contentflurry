@@ -1,6 +1,15 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { createLogger, readEnv } from "@contentflurry/core";
 import { createSite, type FolderChange } from "@contentflurry/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -11,7 +20,7 @@ const dirs: string[] = [];
 afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
-const siteDir = (theme = "@contentflurry/theme-starter") => {
+const siteDir = (theme = "@contentflurry/theme-starter", plugins: string[] = []) => {
   const dir = mkdtempSync(join(tmpdir(), "cf-theme-"));
   dirs.push(dir);
   writeFileSync(join(dir, "package.json"), '{ "type": "module" }');
@@ -20,7 +29,7 @@ const siteDir = (theme = "@contentflurry/theme-starter") => {
   writeFileSync(join(dir, "node_modules/contentflurry/tsconfig.json"), "{}");
   writeFileSync(
     join(dir, "contentflurry.config.ts"),
-    `export default {\n  theme: ${JSON.stringify(theme)},\n  plugins: [],\n};\n`,
+    `export default {\n  theme: ${JSON.stringify(theme)},\n  plugins: ${JSON.stringify(plugins)},\n};\n`,
   );
   return dir;
 };
@@ -82,6 +91,18 @@ describe("a theme that builds on another", () => {
 });
 
 describe("contentflurry theme test", () => {
+  it("has samples for what every built-in plugin adds", async () => {
+    const shelf = fileURLToPath(new URL("../../../plugins", import.meta.url));
+    const plugins = readdirSync(shelf, { withFileTypes: true })
+      .filter((f) => f.isDirectory())
+      .map((f) => join(shelf, f.name));
+    expect(plugins.length).toBeGreaterThan(5);
+    const { code, output } = await run("theme", "test", siteDir(undefined, plugins));
+    expect(output).toContain("[ok] Books: ");
+    expect(output).not.toContain("[problem]");
+    expect(code).toBe(0);
+  }, 30_000);
+
   it("finds nothing wrong with the themes that come with ContentFlurry", async () => {
     for (const name of ["starter", "editorial"]) {
       const { code, output } = await run("theme", "test", siteDir(`@contentflurry/theme-${name}`));
