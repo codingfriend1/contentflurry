@@ -151,7 +151,7 @@ function ownPath(href: string, siteUrl: string | undefined): string | null {
 
 /** Addresses the site answers itself, whatever its content is. */
 const always =
-  /^\/(?:$|search$|(?:feed|sitemap)\.xml$|(?:robots|llms)\.txt$|(?:feed|rss)\/?$|(?:admin|account|media|api)(?:\/|$)|_)/;
+  /^\/(?:$|(?:search|subscribe)$|(?:feed|sitemap)\.xml$|(?:robots|llms)\.txt$|(?:feed|rss)\/?$|(?:admin|account|media|api)(?:\/|$)|_)/;
 
 function whereTo(broker: Reading, p: Principal, path: string): "opens" | "draft" | "nowhere" {
   if (always.test(path)) return "opens";
