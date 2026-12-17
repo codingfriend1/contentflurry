@@ -455,6 +455,7 @@ describe("emails and looks", () => {
       "unbanned",
       "deleted",
       "deletedByStaff",
+      "answered",
     ];
     for (const kind of kinds) {
       const letter = memberLetter(
@@ -468,6 +469,8 @@ describe("emails and looks", () => {
             memberId: "m",
             newAddress: "n@example.com",
             readyAt: "2026-01-04T00:00:00.000Z",
+            title: "Hello",
+            path: "/hello#comment-1",
           },
         } as never,
         {
@@ -475,6 +478,7 @@ describe("emails and looks", () => {
           url: origin,
           waitDays: 3,
           helpUrl: (id) => `${origin}/account/help?m=${id}`,
+          stopUrl: (id) => `${origin}/account/answers/stop?m=${id}`,
         },
       );
       const body = JSON.stringify(letterBody(letter));

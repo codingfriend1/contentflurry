@@ -12,6 +12,7 @@ const messages: Record<string, string> = {
   "comments-off": "Comments are off",
   "comments-open": "This page takes comments now",
   "comments-closed": "No new comments on this page",
+  "addresses-forgotten": "The addresses are gone. The comments are still there",
   "comment-approved": "Approved. It's on your site",
   "comment-removed": "Removed. It's under Removed if you change your mind",
   "comment-restored": "It's back on your site",

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createLoginLink, ownerPrincipal as owner } from "@contentflurry/admin";
 import { createLogger, readEnv } from "@contentflurry/core";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createSite } from "../src/index.ts";
 import type { Letter } from "../src/mail.ts";
 
@@ -170,6 +170,72 @@ describe("comments on the site", () => {
   });
 });
 
+describe("answers and changes", () => {
+  const formOn = async (b: Browser, page: string) =>
+    /name="_csrf" value="([^"]+)"/.exec(await b.text(page))?.[1] ?? "";
+
+  it("emails about an answer, with a link that stops it without signing in", async () => {
+    const { broker } = site;
+    const ann = new Browser();
+    await ann.signIn("ann@example.com");
+    await ann.send("/account/comment", { on: post, name: "Ann", text: "A question" });
+    const id = broker.comments.list(owner).comments[0]?.id ?? "";
+    broker.comments.approve(owner, id);
+    const sam = new Browser();
+    await sam.signIn("sam@example.com");
+    await sam.send("/account/comment", { on: post, name: "Sam", text: "Hi" });
+    broker.comments.approve(owner, broker.comments.list(owner).comments[0]?.id ?? "");
+    await sam.send("/account/comment", { on: post, to: id, name: "Sam", text: "The answer" });
+    const letter = await vi.waitFor(() => {
+      const last = letters.at(-1);
+      expect(last?.stop).toBeDefined();
+      return last;
+    });
+    expect(letter).toMatchObject({
+      to: "ann@example.com",
+      subject: "Sam answered your comment on “Hello”",
+      link: { url: expect.stringMatching(/\/blog\/hello#comment-/) },
+    });
+    expect(JSON.stringify(letter)).not.toContain("The answer");
+
+    const url = new URL(letter?.stop?.url ?? "");
+    const stop = url.pathname + url.search;
+    const anyone = new Browser();
+    expect(await anyone.text(stop)).toContain("Stop emails about answers?");
+    const hears = () => broker.members.list(owner, { q: "ann@" }).members[0]?.answers;
+    expect(hears()).toBe(true);
+    expect((await anyone.send(stop.replace(/t=./, "t=x"), {})).status).toBe(410);
+    expect(hears()).toBe(true);
+    // A mail app's own button sends no origin.
+    const pressed = await anyone.send(stop, { "List-Unsubscribe": "One-Click" }, null);
+    expect(pressed.status).toBe(200);
+    expect(hears()).toBe(false);
+    const _csrf = await formOn(ann, "/account/comments");
+    await ann.send("/account/comments/answers", { _csrf, on: "1" });
+    expect(hears()).toBe(true);
+  });
+
+  it("lets a member change their own, and keeps what they typed when it can't be", async () => {
+    const sam = new Browser();
+    await sam.signIn("sam@example.com");
+    await sam.send("/account/comment", { on: post, name: "Sam", text: "Helo" });
+    const id = site.broker.comments.list(owner).comments[0]?.id ?? "";
+    site.broker.comments.approve(owner, id);
+    const edit = `/account/comments/edit?id=${id}`;
+    expect(await sam.text(edit)).toContain("Helo");
+    const _csrf = await formOn(sam, edit);
+    const save = (text: string, name = "Sam") =>
+      sam.send("/account/comments/edit", { _csrf, id, name, text });
+    const wrong = await save("Hello there", "sam@example.com");
+    expect(wrong.status).toBe(422);
+    expect(await wrong.text()).toContain("Hello there");
+    expect(at(await save("Hello"))).toBe("/account/comments?done=edited");
+    expect(await sam.text(path())).toMatch(/comment-edited">Edited/);
+    expect(at(await save("See www.example.com"))).toBe("/account/comments?done=waiting");
+    expect(await sam.text(path())).not.toContain("www.example.com");
+  });
+});
+
 describe("comments in the admin", () => {
   const admin = async () => {
     const b = new Browser();
@@ -257,5 +323,20 @@ describe("comments in the admin", () => {
     await press(b, `/admin/edit/${post}`, `/admin/comments-on/${post}/close`);
     expect(await b.text(live)).not.toContain('action="/account/comment"');
     expect(await b.text(`/admin/edit/${post}`)).toContain("Take comments again");
+  });
+
+  it("deletes what someone wrote on the old site when they ask", async () => {
+    const row = { on: post, to: null, name: "", at: "2020-01-01T00:00:00.000Z", role: null };
+    const old = (key: string) => ({ ...row, key, text: key, email: `${key}@example.com` });
+    site.broker.comments.bringIn(owner, "old.example", [old("ann"), old("sam")]);
+    const b = await admin();
+    const settings = "/admin/comments/settings";
+    expect(await b.text(settings)).toContain("2 comments still have the email address");
+    const done = await press(b, settings, "/admin/comments/addresses", {
+      address: "ann@example.com",
+    });
+    expect(await b.text(at(done))).toContain("1 old comment was deleted");
+    expect(at(await press(b, settings, "/admin/comments/addresses/all"))).toContain("forgotten");
+    expect(await b.text(settings)).not.toContain("Addresses from your old site");
   });
 });

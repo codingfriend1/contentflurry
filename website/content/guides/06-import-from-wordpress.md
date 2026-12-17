@@ -38,7 +38,7 @@ What wasn't public stays that way:
 - A scheduled post is scheduled again if you leave **Publish what's published** ticked. If its time has passed, it's a draft.
 - Comments waiting for approval still wait. Once [comments](/guides/comments) are on, approve them under **Content → Comments**. WordPress leaves spam out of the file, and what's in its trash stays behind.
 
-The file also holds the email address and IP address of everyone who commented, and your users' usernames and email addresses. None of that is kept, and neither is the file. Delete your own copy when you're done.
+The file also holds the IP address of everyone who commented, and your users' usernames and email addresses. None of that is kept, and neither is the file. You choose whether to keep [commenters' email addresses](#comments). Delete your own copy when you're done.
 
 Files from backup plugins, such as All-in-One WP Migration's `.wpress`, can't be used. Those are copies of the whole server, made for putting back into WordPress.
 
@@ -52,6 +52,7 @@ npx contentflurry import https://example.com --drafts
 npx contentflurry import https://example.com --no-comments
 npx contentflurry import export.xml
 npx contentflurry import export.xml --no-images
+npx contentflurry import export.xml --no-addresses
 ```
 
 ## What comes across
@@ -109,11 +110,11 @@ Changed your mind? Import the same file again. It fills in what's still empty an
 
 ## Comments
 
-Comments arrive as they showed on the old site: the name each person gave, what they wrote and when, with answers under what they answer. Your own answers get a badge. Email addresses, IP addresses, websites and profile pictures stay behind. A name that was really an email address is left out too.
+Comments arrive as they showed on the old site: the name each person gave, what they wrote and when, with answers under what they answer. Your own answers get a badge. IP addresses, websites and profile pictures stay behind. A name that was really an email address is left out too.
 
 They're stored, but hidden until you turn on [comments](/guides/comments). Pages that were closed to new comments stay closed.
 
-Nobody's account is attached to an imported comment, so its writer can't delete it here. If someone asks you to, remove it under **Content → Comments**. Importing again won't bring it back.
+An export file also has the email address each person gave, and you choose whether to keep it. Nobody sees it. It lets someone who signs in here with the same address edit and delete what they wrote, and [hear about answers](/guides/comments#from-wordpress). An import from your site's address can't have these, because WordPress doesn't show them. Comments without one belong to nobody: if someone asks you to delete theirs, remove it under **Content → Comments**. Importing again won't bring it back.
 
 Already imported your posts with an older version? Run the import again and only the comments are added.
 

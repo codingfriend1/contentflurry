@@ -23,7 +23,13 @@ They can type a name to show, or leave it empty and appear as "Reader". Their em
 
 Comments are plain text. Web addresses in them aren't links, so there's nothing to gain from posting one.
 
-Readers see and delete their own comments on their account page. There's no way to edit one: otherwise someone could change a comment after you approved it.
+Readers can edit and delete their own comments on their account page. An edited one says "Edited". It follows the same rules as a new one, so with a web address in it, or if you check every comment, it's hidden until you approve it again. Nobody can have something harmless approved and then change what it says.
+
+## When someone answers
+
+Your site emails whoever wrote the comment, once the answer shows. The email says who answered and on which page, with a link to it. It doesn't repeat the answer, so one that's deleted is really gone.
+
+Each email has a link that stops them, which works without signing in. Readers can also turn them off and on under **Your comments** on their account page.
 
 ## Approve, answer and remove
 
@@ -53,17 +59,17 @@ To turn comments off everywhere, use **Content → Comments → Settings**. They
 
 ## From WordPress
 
-The [importer](/guides/import-from-wordpress#comments) brings your old comments along, with the names people gave and nothing else about them.
+The [importer](/guides/import-from-wordpress#comments) brings your old comments along. From an export file, it can also keep the email address each person gave.
+
+Nobody sees those addresses. When someone signs in with the same one, which they confirm with a code, their old comments become theirs to edit and delete, and they hear about answers from then on. Until then your site doesn't email them: the old site may never have checked the address, so it could be someone else's.
+
+Under **Content → Comments → Settings** you see how many comments still have an address. There you can forget them all, or type one address to delete what that person wrote when they ask you to.
 
 ## What's kept
 
-- What they wrote, the name they typed, when, and which member wrote it. Never an internet address, a website or a picture from elsewhere.
+- What they wrote, the name they typed, when, and which member wrote it. A comment from an old site can have an email address instead, until its writer signs in. Never an internet address, a website or a picture from elsewhere.
 - Deleting an account deletes its comments for good. So does deleting a page forever.
 
 **Settings → Privacy** lists this, and the privacy notice it drafts for you has a part about comments.
 
 Restoring a [backup](/guides/backups) leaves comments as they are now, so one that someone deleted doesn't come back. On a new server with no members, the backup brings them.
-
-## Not built yet
-
-Email when someone answers you.

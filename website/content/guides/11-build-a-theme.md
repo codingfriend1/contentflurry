@@ -97,7 +97,7 @@ Put this where [comments](/guides/comments) belong, usually after the article:
 
 It comes from the SDK and draws nothing until the owner turns comments on for that kind of page. It draws the comments, the answers and the form, all as plain HTML with no script. Style it with its classes, such as `.comments`, `.comment`, `.comment-replies`, `.comment-badge` and `.comment-form`; the end of `styles.css` in either built-in theme has all of them. Pass `title` for another heading.
 
-To draw them yourself, `ctx.comments(doc.id)` gives `{ count, open, threads }`, or `null` when there's nothing to show. Post the form to `/account/comment` with `on` (the page's id), `name` and `text`. Comments are text that anyone can write: show them as text.
+To draw them yourself, `ctx.comments(doc.id)` gives `{ count, open, threads }`, or `null` when there's nothing to show. Post the form to `/account/comment` with `on` (the page's id), `name` and `text`. Comments are text that anyone can write: show them as text. One with `edited` was changed after it was shown, so say so.
 
 ## Styles and fonts
 

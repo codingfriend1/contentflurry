@@ -78,7 +78,7 @@ Choose someone under **People → Members** to:
 - download their data
 - delete their account. If they were banned, that's forgotten too
 
-They get an email about each change you make.
+They get an email about each change you make, and when someone [answers their comment](/guides/comments#when-someone-answers).
 
 You can give this job to someone else without letting them run the site. Under **People → Roles**, make a role with **Look after members of the public site** and nothing else. Claude, plugins and other tools can never see or change members.
 
@@ -86,7 +86,7 @@ You can give this job to someone else without letting them run the site. Under *
 
 - Their email address, when they joined, and whether they're banned.
 - The public half of each passkey, and the name they gave it.
-- The [comments](/guides/comments#whats-kept) they wrote, if you turned those on.
+- The [comments](/guides/comments#whats-kept) they wrote, if you turned those on, and whether they want email about answers.
 - Where they're signed in, for 30 days: the kind of browser and device, never the internet address.
 
 The activity log says that a member did something, but never who by name or address. **Settings → Privacy** lists all of this, and its ready-made privacy notice covers it.

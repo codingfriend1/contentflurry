@@ -44,6 +44,8 @@ export interface Member {
   email: string;
   /** Whether an email to their address can sign them in. */
   byEmail: boolean;
+  /** Whether they hear by email when someone answers their comment. */
+  answers: boolean;
   addedAt: string;
   /** Null until they first sign in. */
   joinedAt: string | null;
@@ -87,7 +89,8 @@ export type MemberMailKind =
   | "bannedNow"
   | "unbanned"
   | "deleted"
-  | "deletedByStaff";
+  | "deletedByStaff"
+  | "answered";
 
 export interface MemberMail {
   to: string;
@@ -101,6 +104,10 @@ export interface MemberMail {
     newAddress?: string;
     readyAt?: string;
     byStaff?: boolean;
+    /** Who answered their comment, if they gave a name, and on which page. */
+    name?: string;
+    title?: string;
+    path?: string;
   };
 }
 
@@ -168,6 +175,7 @@ interface MemberRow {
   id: string;
   email: string;
   byEmail: number;
+  answers: number;
   addedAt: string;
   joinedAt: string | null;
   bannedAt: string | null;
@@ -178,7 +186,7 @@ interface MemberRow {
   lastSeenAt: string | null;
 }
 
-const select = `SELECT m.id, m.email, m.by_email, m.added_at, m.joined_at, m.banned_at, h.asked_at, h.ready_at, h.by_member,
+const select = `SELECT m.id, m.email, m.by_email, m.answers, m.added_at, m.joined_at, m.banned_at, h.asked_at, h.ready_at, h.by_member,
   (SELECT count(*) FROM member_passkeys k WHERE k.person_id = m.id) AS passkeys,
   (SELECT max(s.last_seen_at) FROM member_sessions s WHERE s.person_id = m.id) AS last_seen_at
   FROM members m LEFT JOIN member_help h ON h.member_id = m.id`;
@@ -187,6 +195,7 @@ const toMember = (r: MemberRow): Member => ({
   id: r.id,
   email: r.email,
   byEmail: r.byEmail === 1,
+  answers: r.answers === 1,
   addedAt: r.addedAt,
   joinedAt: r.joinedAt,
   bannedAt: r.bannedAt,
@@ -340,6 +349,7 @@ export class Members {
       const id = known?.id ?? randomUUID();
       if (!known) this.db.members.add({ id, email, addedAt: now, joinedAt: now });
       else if (isNew) this.db.members.find({ id }).set({ joinedAt: now });
+      this.host.comments().claim(id, email);
       const session = this.signIns.start(id, device, { fresh });
       if (isNew) this.did(id, "member.join", "A member joined");
       return { session, member: this.byId(id), isNew };
@@ -513,6 +523,7 @@ export class Members {
       throw new ContentFlurryError("CF-MEM002", {});
     this.host.tx(() => {
       this.db.members.find({ id: member.id }).set({ email: row.email });
+      this.host.comments().claim(member.id, row.email);
       this.codes.forget(member.email);
       this.signIns.endAll(member.id, token);
       // The old address hears about it, in case this wasn't them.
@@ -739,6 +750,24 @@ export class Members {
   }
 
   // ---------- notices ----------
+
+  /** Someone answered their comment. Nothing of what it says, so one that's deleted is really gone. */
+  tellAnswered(id: string, about: { name: string; title: string; path: string }): void {
+    const member = this.find(id);
+    if (!member?.answers || member.bannedAt) return;
+    this.tell(member.email, "answered", { ...about, memberId: id });
+  }
+
+  /** Whether someone hears about answers. From their account, or from the link in such an email. */
+  hearAnswers(id: string, on: boolean): void {
+    this.host.tx(() => this.db.members.find({ id }).set({ answers: on }));
+  }
+
+  /** The member with this address who has signed in with it, so it's known to be theirs. */
+  ownerOfAddress(address: string): string | null {
+    const member = this.byEmail(cleanAddress(address));
+    return member?.joinedAt ? member.id : null;
+  }
 
   /** The next notice that's due, if any. Say how it went with `recordMail`. */
   takeMail(): WaitingMemberMail | null {

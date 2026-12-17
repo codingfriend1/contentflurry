@@ -1083,6 +1083,17 @@ describe("comments", () => {
     await reader.waitForURL(/planting-garlic#comment-/);
     await reader.getByText("I'll try that.").waitFor();
     await reader.goto("/account/comments");
+    await shot(reader, "comments-own");
+    await reader.getByRole("link", { name: "Edit your comment" }).first().click();
+    await reader.getByLabel("Your comment").fill("Changed my mind.");
+    await shot(reader, "comment-edit");
+    await reader.getByRole("button", { name: "Save" }).click();
+    await reader.getByText("Your comment is changed").waitFor();
+    await reader.goto("/blog/planting-garlic#comments");
+    await reader.getByText("Changed my mind.").waitFor();
+    await reader.getByText("Edited", { exact: true }).scrollIntoViewIfNeeded();
+    await shot(reader, "comment-edited");
+    await reader.goto("/account/comments");
     await shot(reader, "comment-own");
     await page.goto("/admin/comments/settings");
     await shot(page, "comment-settings");

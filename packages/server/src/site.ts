@@ -49,6 +49,7 @@ import { getCookie } from "hono/cookie";
 import { logActivity, logRequests } from "./access-log.ts";
 import { apiProblem, keyGate, siteApi } from "./api.ts";
 import { type Cdn, type CdnRequest, cdnSeconds, startCdn } from "./cdn.ts";
+import { stopLink } from "./comment-pages.ts";
 import { developerPage, handleErrors, mayShowDetails, sendProblem } from "./errors.ts";
 import { SitePlugins } from "./extensions/plugins.ts";
 import { SiteThemes } from "./extensions/themes.ts";
@@ -475,6 +476,7 @@ export async function createSite(
       replyTo: settings?.helpAddress ?? "",
       waitDays: settings?.waitDays ?? 0,
       helpUrl: (id) => helpLink(secret, siteUrl(), id),
+      stopUrl: (id) => stopLink(secret, siteUrl(), id),
     });
   };
   const mail: Mailer | undefined =

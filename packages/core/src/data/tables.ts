@@ -564,6 +564,8 @@ const members = table({
     addedAt: time(),
     joinedAt: time().optional(),
     bannedAt: time().optional(),
+    /** Whether they hear by email when someone answers their comment. */
+    answers: yesNo().default(true),
   },
 });
 
@@ -604,12 +606,14 @@ const commentSettings = settings({
 const comments = table({
   about: "comments",
   restore: "members",
-  index: [["documentId", "status"], "memberId"],
+  index: [["documentId", "status"], "memberId", "email"],
   columns: {
     id: text().key(),
     documentId: text().about("nothing"),
     parentId: text().optional(),
     memberId: text().optional(),
+    /** From an old site, until someone signs in with this address. It's then theirs, and this is empty. */
+    email: text().optional(),
     principalId: text().optional(),
     staff: yesNo(),
     /** What they were to the page. */
@@ -618,7 +622,10 @@ const comments = table({
     body: text(),
     status: choice("waiting", "shown", "removed").about("nothing"),
     at: time(),
+    editedAt: time().optional(),
     removedAt: time().optional().about("nothing"),
+    /** What it answers, until whoever wrote that has been told. */
+    tells: text().optional().about("nothing"),
   },
 });
 

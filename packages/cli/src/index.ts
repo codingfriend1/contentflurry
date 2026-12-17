@@ -257,6 +257,7 @@ export async function main(
           {
             publish: !argv.includes("--drafts"),
             comments: !argv.includes("--no-comments"),
+            addresses: !argv.includes("--no-addresses"),
             images: !argv.includes("--no-images"),
             log,
             progress: out,

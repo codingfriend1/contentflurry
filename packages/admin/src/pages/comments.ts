@@ -84,6 +84,7 @@ export function commentRoutes(app: Hono, admin: Admin): void {
             : html`<section class="card"><h2>Turn on members first</h2><p>Readers sign in to comment, so your site needs members. Let anyone join, or only people you add.</p>
               <div class="actions"><a class="button primary" href="/admin/members">Turn on members</a></div></section>`
         }
+        ${addressesCard(c)}
         ${
           on
             ? html`<section class="card"><h2>Turn comments off</h2><p class="muted">Comments disappear from your site and nobody can write one. They're kept, so you can turn it on again.</p>
@@ -92,6 +93,32 @@ export function commentRoutes(app: Hono, admin: Admin): void {
         }`,
     });
   };
+
+  /** Addresses that came with an old site's comments, until their writers sign in here. */
+  const addressesCard = (c: Context) => {
+    const n = broker.may(me(), "write", "members") ? comments.withAddress(me()) : 0;
+    const forgotten = Number(c.req.query("forgotten") ?? Number.NaN);
+    const said = Number.isNaN(forgotten)
+      ? ""
+      : html`<p role="status"><strong>${forgotten === 0 ? "No old comment came with that address." : `${forgotten} old ${forgotten === 1 ? "comment was" : "comments were"} deleted.`}</strong></p>`;
+    if (!n && !said) return "";
+    return html`<section class="card" id="addresses"><h2>Addresses from your old site</h2>${said}
+      <p>${n} ${n === 1 ? "comment still has" : "comments still have"} the email address of whoever wrote ${n === 1 ? "it" : "them"}. Nobody sees these. When someone signs in with the same address, their comments become theirs to edit and delete.</p>
+      <p class="muted">We don't email these addresses, because your old site may never have checked them.</p>
+      <form method="post" action="/admin/comments/addresses" data-confirm="Delete every old comment with this address? It can't be undone." data-confirm-action="Delete them">${hidden(c)}
+        <label for="address">Did someone ask to be forgotten? Type their address to delete what they wrote</label>
+        <input id="address" name="address" type="email" required autocomplete="off" />
+        <div class="actions"><button class="danger">Delete their comments</button></div></form>
+      ${n ? button(c, "/admin/comments/addresses/all", "Forget every address", "quiet", "Forget every address from your old site? The comments stay, but nobody can claim them any more. It can't be undone.") : ""}</section>`;
+  };
+  app.post("/admin/comments/addresses", (c) => {
+    const n = comments.forgetAddresses(me(), String(formData(c).address ?? ""));
+    return c.redirect(`/admin/comments/settings?forgotten=${n}#addresses`, 303);
+  });
+  app.post("/admin/comments/addresses/all", (c) => {
+    comments.forgetAddresses(me());
+    return c.redirect("/admin/comments/settings?done=addresses-forgotten", 303);
+  });
 
   app.get("/admin/comments/settings", (c) => {
     if (!runsSite()) return c.redirect("/admin/comments", 303);
@@ -160,7 +187,7 @@ export function commentRoutes(app: Hono, admin: Admin): void {
       const name = nameOf(r);
       const off = wrong?.id === r.id ? wrong : undefined;
       return html`<li id="c-${r.id}" class="comment-row">
-        <p class="comment-who"><strong>${name}</strong>${r.role ? html` <span class="badge">${{ author: "Author", editor: "Editor", team: "Site team" }[r.role]}</span>` : ""}${r.first && r.status === "waiting" ? html` <span class="badge waiting">First comment</span>` : ""}
+        <p class="comment-who"><strong>${name}</strong>${r.role ? html` <span class="badge">${{ author: "Author", editor: "Editor", team: "Site team" }[r.role]}</span>` : ""}${r.first && r.status === "waiting" ? html` <span class="badge waiting">First comment</span>` : ""}${r.edited ? html` <span class="badge">Edited</span>` : ""}
           <span class="muted">${shortDate(r.at)} on ${r.on.path ? html`<a href="${r.on.path}${r.status === "shown" ? `#comment-${r.id}` : ""}">${r.on.title}</a>` : html`${r.on.title} (not live)`}</span></p>
         ${r.to ? html`<p class="comment-to muted">Answering ${nameOf(r.to)}: “${r.to.text.length > 140 ? `${r.to.text.slice(0, 140)}…` : r.to.text}”</p>` : ""}
         <p class="comment-said">${r.text}</p>

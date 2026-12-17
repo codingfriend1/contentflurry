@@ -2,10 +2,12 @@ import { randomBytes } from "node:crypto";
 import {
   type Broker,
   type ContentFlurryError,
+  checkToken,
   commentLength,
   commentNameLength,
   isContentFlurryError,
   type MemberSession,
+  signedToken,
 } from "@contentflurry/core";
 import type { Context, Hono, Next } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
@@ -28,6 +30,14 @@ interface Held {
   until: number;
 }
 
+const stopPurpose = "comment-answers";
+/** The link in an email about an answer. It works without signing in, and does only this. */
+export const stopLink = (secret: string, siteUrl: string, id: string) =>
+  `${siteUrl}/account/answers/stop?${new URLSearchParams({
+    m: id,
+    t: signedToken(secret, stopPurpose, id, Date.now() + 365 * 86_400_000),
+  })}`;
+
 /** Where a comment is written, as the address of its page. */
 const commentAddress = (on: string, to = "") =>
   `/account/comment?${new URLSearchParams({ on, ...(to ? { to } : {}) })}`;
@@ -41,6 +51,8 @@ export function commentPages(
   app: Hono,
   tools: {
     broker: Broker;
+    secret: string;
+    siteName: () => string;
     page: (
       c: Context,
       title: string,
@@ -211,6 +223,13 @@ export function commentPages(
   // ---------- a member's own comments ----------
 
   const day = (iso: string) => new Date(iso).toLocaleDateString("en", { dateStyle: "medium" });
+  const said: Record<string, string> = {
+    deleted: "Your comment was deleted.",
+    edited: "Your comment is changed.",
+    waiting: "Your comment is changed. It shows on the page once someone here has approved it.",
+    "answers-on": "We'll email you when someone answers.",
+    "answers-off": "You won't get emails about answers any more.",
+  };
   app.get(
     "/account/comments",
     mine((c, s) => {
@@ -219,16 +238,20 @@ export function commentPages(
         c,
         "Your comments",
         html`<h1>Your comments</h1>
-        ${c.req.query("done") === "deleted" ? html`<p class="done" role="status">Your comment was deleted.</p>` : ""}
+        ${said[c.req.query("done") ?? ""] ? html`<p class="done" role="status">${said[c.req.query("done") ?? ""]}</p>` : ""}
+        <section class="card"><div class="row"><div><h2>Email me about answers <span class="state">${s.member.answers ? "On" : "Off"}</span></h2>
+          <p class="soft">${s.member.answers ? "We email you when someone answers a comment of yours." : "You don't hear when someone answers a comment of yours."}</p></div>
+          <form method="post" action="/account/comments/answers">${hidden(s)}<input type="hidden" name="on" value="${s.member.answers ? "" : "1"}" /><button>${s.member.answers ? "Turn off" : "Turn on"}</button></form></div></section>
         <section class="card">${
           own.length
-            ? html`<p class="soft">To change one, delete it and write it again. Deleting your account deletes them all.</p>
+            ? html`<p class="soft">Deleting your account deletes them all.</p>
               <ul>${own.map(
                 (
                   o,
                 ) => html`<li><div class="row"><div><strong>${o.on.path ? html`<a href="${o.on.path}${o.status === "shown" ? `#comment-${o.id}` : ""}">${o.on.title}</a>` : o.on.title}</strong>
                   <span class="soft">${day(o.at)}${o.name ? ` as ${o.name}` : ""}${o.status === "waiting" ? ". Waiting to be approved" : ""}</span><p class="said">${o.text}</p></div>
-                  <a class="button danger" href="/account/comments/delete?id=${o.id}" aria-label="Delete your comment on ${o.on.title}">Delete</a></div></li>`,
+                  <div class="acts"><a class="button" href="/account/comments/edit?id=${o.id}" aria-label="Edit your comment on ${o.on.title}">Edit</a>
+                  <a class="button danger" href="/account/comments/delete?id=${o.id}" aria-label="Delete your comment on ${o.on.title}">Delete</a></div></div></li>`,
               )}</ul>`
             : html`<p class="soft">You haven't written any.</p>`
         }</section>
@@ -237,6 +260,111 @@ export function commentPages(
       );
     }),
   );
+  const edit = (
+    c: Context,
+    s: MemberSession,
+    id: string,
+    typed?: { name: string; text: string },
+    error?: unknown,
+  ) => {
+    const comment = comments.own(s.member).find((o) => o.id === id);
+    if (!comment) return c.redirect("/account/comments", 303);
+    const { name, text } = typed ?? comment;
+    return page(
+      c,
+      "Edit your comment",
+      html`<section class="card"><h1>Edit your comment</h1>
+        <p class="soft">On ${comment.on.path ? html`<a href="${comment.on.path}">${comment.on.title}</a>` : comment.on.title}</p>
+        ${error ? oops(error) : ""}
+        <form method="post" action="/account/comments/edit">${hidden(s)}<input type="hidden" name="id" value="${id}" />
+          <label for="text">Your comment</label>
+          <textarea id="text" name="text" rows="6" maxlength="${Math.max(commentLength, comment.text.length)}" required ${error ? html`aria-invalid="true"` : ""}>${text}</textarea>
+          <label for="name">Name to show <span class="soft">(you can leave it empty)</span></label>
+          <input id="name" name="name" maxlength="${commentNameLength}" autocomplete="nickname" value="${name}" />
+          <button class="main">Save</button></form>
+        ${comment.status === "shown" ? html`<p class="soft status">It will say that it was edited.${comments.settings()?.approve === "every" ? " We check every comment, so it's hidden until someone here has read it again." : " If you add a web address, it's hidden until someone here has read it."}</p>` : ""}
+        <div class="links"><a href="/account/comments">Cancel</a></div></section>`,
+      { status: error ? 422 : 200 },
+    );
+  };
+  app.get(
+    "/account/comments/edit",
+    mine((c, s) => edit(c, s, c.req.query("id") ?? "")),
+  );
+  app.post(
+    "/account/comments/edit",
+    change(
+      "/account/comments",
+      (c, s, body) => {
+        const typed = { name: body.name ?? "", text: body.text ?? "" };
+        try {
+          const { status } = comments.editOwn(tokenOf(c), body.id ?? "", typed);
+          return c.redirect(
+            `/account/comments?done=${status === "shown" ? "edited" : "waiting"}`,
+            303,
+          );
+        } catch (err) {
+          if (!isContentFlurryError(err)) throw err;
+          return edit(c, s, body.id ?? "", typed, err);
+        }
+      },
+      false,
+    ),
+  );
+
+  // ---------- emails about answers ----------
+
+  app.post(
+    "/account/comments/answers",
+    change(
+      "/account/comments",
+      (c, s, body) => {
+        broker.members.hearAnswers(s.member.id, body.on === "1");
+        return c.redirect(`/account/comments?done=answers-${body.on === "1" ? "on" : "off"}`, 303);
+      },
+      false,
+    ),
+  );
+  /** Whose emails the link in one stops. Opening it changes nothing: mail scanners open every link. */
+  const stopFor = (c: Context) => {
+    const id = c.req.query("m") ?? "";
+    return id && checkToken(tools.secret, stopPurpose, id, c.req.query("t") ?? "") ? id : null;
+  };
+  const tooOld = (c: Context) =>
+    page(
+      c,
+      "This link doesn't work any more",
+      html`<section class="card"><h1>This link doesn't work any more</h1><p>Sign in to choose which emails you get.</p><a class="button main" href="/account/comments">Your comments</a></section>`,
+      { status: 410 },
+    );
+  app.get(
+    "/account/answers/stop",
+    on((c) =>
+      stopFor(c)
+        ? page(
+            c,
+            "Stop emails about answers?",
+            html`<section class="card"><h1>Stop emails about answers?</h1><p>${tools.siteName()} won't email you when someone answers your comments. You can turn it on again on your account page.</p>
+              <form method="post"><button class="main">Stop them</button></form></section>`,
+          )
+        : tooOld(c),
+    ),
+  );
+  // The link is the proof here, and not where the request comes from: a mail app sends it by itself.
+  app.post(
+    "/account/answers/stop",
+    on((c) => {
+      const id = stopFor(c);
+      if (!id) return tooOld(c);
+      broker.members.hearAnswers(id, false);
+      return page(
+        c,
+        "You won't get these emails any more",
+        html`<section class="card" role="status"><h1>You won't get these emails any more</h1><p>Changed your mind? Turn them on again under <a href="/account/comments">your comments</a>.</p></section>`,
+      );
+    }),
+  );
+
   app.get(
     "/account/comments/delete",
     mine((c, s) => {

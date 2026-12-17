@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import type { Principal } from "../access/principal.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import type { Database } from "./database.ts";
+import { isMailAddress } from "./mail.ts";
 import type { BrokerHost, Member, Members } from "./members.ts";
 import type { RowOf } from "./tables.ts";
 
@@ -50,6 +51,8 @@ export interface ShownComment {
   staff: boolean;
   /** What they are to this page, for a badge no reader can have. Null for readers. */
   role: StaffRole | null;
+  /** Its writer changed it after others could read it. */
+  edited: boolean;
   /** Gone, and only here because others answered it. It has no name and no text. */
   removed: boolean;
 }
@@ -72,6 +75,7 @@ export interface CommentForReview {
   staff: boolean;
   role: StaffRole | null;
   status: CommentStatus;
+  edited: boolean;
   /** The page it's on. `path` is null while that isn't live. */
   on: { id: string; title: string; path: string | null };
   /** What it answers. */
@@ -100,6 +104,8 @@ export interface ImportedComment {
   /** The key of what it answers, if that came along too. */
   to: string | null;
   name: string;
+  /** The address its writer gave there. Nobody sees it: it's how they can make the comment theirs here. */
+  email?: string;
   text: string;
   at: string;
   /** It was still waiting for approval there. */
@@ -338,8 +344,7 @@ export class Comments {
       });
     this.pace(member.id);
     const known = this.db.comments.find({ memberId: member.id, status: "shown" }).any();
-    const status =
-      known && this.settings()?.approve === "first" && !hasAddress(text) ? "shown" : "waiting";
+    const status = known ? this.statusOf(text) : "waiting";
     const id = randomUUID();
     this.host.tx(() => {
       const before = this.count("waiting");
@@ -353,14 +358,10 @@ export class Comments {
         body: text,
         status,
         at: this.host.now(),
+        tells: to?.id ?? null,
       });
-      // Once, not for each: the next email comes after someone has looked.
-      if (status === "waiting" && !before)
-        this.host.tellOwner({
-          subject: "A comment is waiting for you",
-          text: `Someone wrote a comment on “${this.host.titleOf(input.on)}”. Nobody sees it until you approve it. You won't get an email about the next ones until you've been through those that wait.`,
-          path: "/admin/comments",
-        });
+      if (status === "shown") this.tellWriter(id);
+      else if (!before) this.tellWaiting(input.on);
     });
     if (status === "shown") this.host.changed([tagOf(input.on)]);
     return { id, status, path };
@@ -383,15 +384,54 @@ export class Comments {
     }));
   }
 
+  /**
+   * Change their own comment. It waits where the same words would as a new one, so nobody can have
+   * something harmless approved and then make it say something else.
+   */
+  editOwn(
+    session: string,
+    id: string,
+    input: { name: string; text: string },
+  ): { status: "waiting" | "shown" } {
+    const { row, member } = this.ownOne(session, id);
+    if (row.status === "removed")
+      throw new ContentFlurryError("CF-DOC001", { what: "comment", id });
+    const text = textOf(input.text);
+    const name = nameOf(input.name);
+    const wasShown = row.status === "shown";
+    if (text === row.body && name === row.name) return { status: wasShown ? "shown" : "waiting" };
+    this.pace(member.id);
+    const status = wasShown ? this.statusOf(text) : "waiting";
+    this.host.tx(() => {
+      const before = this.count("waiting");
+      this.db.comments
+        .find({ id })
+        .set({ name, body: text, status, ...(wasShown ? { editedAt: this.host.now() } : {}) });
+      if (status === "waiting" && !before) this.tellWaiting(row.documentId);
+    });
+    if (wasShown) this.host.changed([tagOf(row.documentId)]);
+    return { status };
+  }
+
   /** Their own comment, gone for good. */
   deleteOwn(session: string, id: string): void {
+    const { row } = this.ownOne(session, id);
+    this.host.tx(() => this.drop([row]));
+    this.host.changed([tagOf(row.documentId)]);
+  }
+
+  /** Someone showed that an address is theirs, and so is what was written with it on an old site. */
+  claim(memberId: string, email: string): void {
+    this.db.comments.find({ email }).set({ memberId, email: null });
+  }
+
+  private ownOne(session: string, id: string): { row: Row; member: Member } {
     const signedIn = this.host.members().session(session);
     if (!signedIn) throw new ContentFlurryError("CF-MEM007", {});
     const row = this.find(id);
     if (!row || row.memberId !== signedIn.member.id)
       throw new ContentFlurryError("CF-DOC001", { what: "comment", id });
-    this.host.tx(() => this.drop([row]));
-    this.host.changed([tagOf(row.documentId)]);
+    return { row, member: signedIn.member };
   }
 
   /** Everything a member wrote, also what was removed, for a copy of their data. */
@@ -506,7 +546,10 @@ export class Comments {
         body: text,
         status: "shown",
         at: this.host.now(),
+        tells: id,
       });
+      this.tellWriter(id);
+      this.tellWriter(reply);
       this.host.audit(p, "comment.reply", row.documentId, "Answered a comment");
     });
     this.host.changed([tagOf(row.documentId)]);
@@ -544,8 +587,9 @@ export class Comments {
   }
 
   /**
-   * Bring comments in from another system, as they showed there. They belong to no account here, so
-   * their writers can't be asked or told anything: only a name, the text and the date are kept.
+   * Bring comments in from another system, as they showed there. One belongs to the member who has
+   * signed in with the address it came with. Until someone does, nobody is emailed: the old site may
+   * never have checked whose address it was.
    * `closed` are pages that took no new ones there. Returns how many are new.
    */
   bringIn(
@@ -584,10 +628,15 @@ export class Comments {
         const name = /\S@\S/.test(typed) || hasAddress(typed) ? "" : typed;
         const parent = root(row);
         const id = idOf(row.key);
+        const address = row.role ? "" : (row.email ?? "").trim().toLowerCase();
+        const email = isMailAddress(address) ? address : null;
+        const memberId = email && this.host.members().ownerOfAddress(email);
         const added = this.db.comments.addOnce({
           id,
           documentId: row.on,
           parentId: parent && idOf(parent),
+          memberId,
+          email: memberId ? null : email,
           staff: Boolean(row.role),
           staffRole: row.role,
           name,
@@ -611,6 +660,56 @@ export class Comments {
     if (pages.size || closed.length)
       this.host.changed([...new Set([...pages, ...closed])].map(tagOf));
     return n;
+  }
+
+  /** How many comments still have the address they came with, or were written with this one. */
+  withAddress(p: Principal, address?: string): number {
+    this.host.allow(p, {
+      can: "see",
+      table: "members",
+      to: "see how many comments have an address",
+    });
+    return this.db.comments
+      .find({ email: address === undefined ? { $exists: true } : address.trim().toLowerCase() })
+      .count();
+  }
+
+  /**
+   * Forget the addresses old comments came with, and keep the comments. For one address, someone asked
+   * to be forgotten, so what they wrote goes too. Returns how many comments it was about.
+   */
+  forgetAddresses(p: Principal, address?: string): number {
+    this.host.allow(p, {
+      can: "write",
+      table: "members",
+      to: "forget the addresses of old comments",
+      person: true,
+      confirm: true,
+    });
+    if (address === undefined)
+      return this.host.change(() => {
+        const n = this.db.comments.find({ email: { $exists: true } }).set({ email: null });
+        this.host.audit(
+          p,
+          "comment.addresses",
+          "comments",
+          `Forgot the addresses of ${n} old comments`,
+        );
+        return n;
+      });
+    const rows = this.db.comments.find({ email: address.trim().toLowerCase() }).all();
+    if (!rows.length) return 0;
+    this.host.change(() => {
+      this.drop(rows);
+      this.host.audit(
+        p,
+        "comment.addresses",
+        "comments",
+        `Deleted ${rows.length} old comment${rows.length === 1 ? "" : "s"} by someone who asked to be forgotten`,
+      );
+    });
+    this.host.changed([...new Set(rows.map((r) => tagOf(r.documentId)))]);
+    return rows.length;
   }
 
   countBy(p: Principal, memberId: string): number {
@@ -655,6 +754,35 @@ export class Comments {
   }
 
   // ---------- inside ----------
+
+  /** What someone whose comments show at once can say without it waiting. */
+  private statusOf(text: string): "waiting" | "shown" {
+    return this.settings()?.approve === "first" && !hasAddress(text) ? "shown" : "waiting";
+  }
+
+  /** Once, not for each: the next email comes after someone has looked. */
+  private tellWaiting(documentId: string): void {
+    this.host.tellOwner({
+      subject: "A comment is waiting for you",
+      text: `Someone wrote a comment on “${this.host.titleOf(documentId)}”. Nobody sees it until you approve it. You won't get an email about the next ones until you've been through those that wait.`,
+      path: "/admin/comments",
+    });
+  }
+
+  /** An answer shows now. Tell whoever wrote what it answers, once, and never about their own. */
+  private tellWriter(id: string): void {
+    const answer = this.find(id);
+    if (!answer?.tells) return;
+    this.db.comments.find({ id }).set({ tells: null });
+    const to = this.find(answer.tells);
+    const { title, path } = this.forWriter(answer.documentId);
+    if (!to?.memberId || to.memberId === answer.memberId || to.status !== "shown" || !path) return;
+    this.host.members().tellAnswered(to.memberId, {
+      name: this.nameOn(answer),
+      title,
+      path: `${path}#comment-${id}`,
+    });
+  }
 
   private page(documentId: string): PageRow | null {
     return this.db.documents.find({ id: documentId, deletedAt: { $exists: false } }).first();
@@ -711,6 +839,7 @@ export class Comments {
       this.db.comments
         .find({ id })
         .set({ status, removedAt: status === "removed" ? this.host.now() : null });
+      if (status === "shown") this.tellWriter(id);
       this.host.audit(
         p,
         status === "removed" ? "comment.remove" : "comment.approve",
@@ -756,6 +885,7 @@ export class Comments {
       staff: row.staff,
       role: roleOf(row),
       status: row.status,
+      edited: row.editedAt !== null,
       on: {
         id: row.documentId,
         title: this.host.titleOf(row.documentId),
@@ -782,6 +912,7 @@ export class Comments {
       at: r.at,
       staff: r.staff,
       role: roleOf(r),
+      edited: r.editedAt !== null,
       removed: false,
     };
   }
@@ -822,5 +953,6 @@ const gone = (id: string, at: string): ShownComment => ({
   at,
   staff: false,
   role: null,
+  edited: false,
   removed: true,
 });

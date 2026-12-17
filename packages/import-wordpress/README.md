@@ -73,7 +73,7 @@ Anything left out stays behind, and so does a value that doesn't fit. The report
 
 ## What stays behind
 
-Email addresses, usernames, IP addresses, and the websites and pictures of people who commented. A post that had a password arrives as a draft.
+Usernames and email addresses of accounts, and the IP addresses, websites and pictures of people who commented. Their email address is kept with their comment, unless `addresses` is `false`. A post that had a password arrives as a draft.
 
 ## Fetching
 

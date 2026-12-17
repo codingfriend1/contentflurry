@@ -164,8 +164,18 @@ describe("a WordPress export file", () => {
     expect(broker.resolvePath(owner, "/").kind).not.toBe("redirect");
   });
 
+  it("keeps the address of a commenter with their comment, and nowhere else", async () => {
+    await bring([file([item(1, { title: "Out", more: comment(1, "1", "Hello") })])]);
+    expect(broker.comments.withAddress(owner, "ann@private.example")).toBe(1);
+    const { on } = broker.comments.list(owner, { show: "shown" }).comments[0] ?? {};
+    expect(JSON.stringify(broker.comments.forPage(on?.id ?? ""))).not.toContain("private.example");
+    expect(JSON.stringify(broker.comments.list(owner, { show: "shown" }))).not.toContain(
+      "private.example",
+    );
+  });
+
   it("takes comments still waiting, and nothing private about anyone", async () => {
-    const report = await bring([
+    const files = [
       file([
         item(1, {
           title: "Out",
@@ -175,7 +185,8 @@ describe("a WordPress export file", () => {
             comment(3, "trash", "Thrown away"),
         }),
       ]),
-    ]);
+    ];
+    const report = await bring(files, { addresses: false });
     expect(report.counts.comments.created).toBe(2);
     expect(report.notes.join()).toContain("1 comment was still waiting for approval");
     const rows = db.prepare("SELECT body, status, at FROM comments ORDER BY status").all();

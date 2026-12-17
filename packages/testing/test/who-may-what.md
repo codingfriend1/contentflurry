@@ -61,6 +61,8 @@ Made by `who-may-what.test.ts`, which opens every page and sends every form as e
 | GET /admin/comments | yes | yes | yes | no | no | yes | no | sign in |
 | POST /admin/comments-on/:id/:what | yes | yes | yes | no | no | yes | no | sign in |
 | POST /admin/comments/:id/:action | yes | yes | yes | not there | not there | yes | not there | sign in |
+| POST /admin/comments/addresses | nothing | nothing | no | no | no | nothing | no | sign in |
+| POST /admin/comments/addresses/all | yes | yes | no | no | no | yes | no | sign in |
 | POST /admin/comments/off | yes | yes | no | no | no | no | no | sign in |
 | GET /admin/comments/settings | yes | yes | sent on | sent on | sent on | sent on | sent on | sign in |
 | POST /admin/comments/settings | yes | yes | no | no | no | no | no | sign in |

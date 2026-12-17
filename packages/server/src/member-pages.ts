@@ -555,6 +555,8 @@ export function memberPages(
 
   commentPages(app, {
     broker,
+    secret,
+    siteName: options.siteName,
     page,
     oops,
     on,
@@ -636,7 +638,7 @@ export function memberPages(
           <form method="post" action="/account/sign-out">${hidden(s)}<button>Sign out</button></form></div></section>
       ${
         talks()
-          ? html`<section class="card"><div class="row"><div><h2>Your comments</h2><p class="soft">See what you wrote, and delete any of it.</p></div>
+          ? html`<section class="card"><div class="row"><div><h2>Your comments</h2><p class="soft">See what you wrote, change it or delete it, and choose whether we email you about answers.</p></div>
         <a class="button" href="/account/comments">Show</a></div></section>`
           : ""
       }

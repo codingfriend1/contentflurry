@@ -52,7 +52,8 @@ We keep your email address, so you can sign in and so we can tell you when your 
 We keep what you write, the name you type if you do, and which account it came from. Everyone can see the comment and the name. Only we can see whose account it is, and we never show your email address.
 
 - You confirm your email address first. That keeps spam out, and lets you delete what you wrote.
-- You can delete a comment on your account page at any time. Deleting your account deletes all of them.
+- We email you when someone answers your comment. Each email has a link that stops them.
+- You can change or delete a comment on your account page at any time. Deleting your account deletes all of them.
 - If we remove a comment, we keep it ${removedCommentDays} days in case that was a mistake.
 
 `
