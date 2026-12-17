@@ -1183,6 +1183,43 @@ describe("on a phone", () => {
   });
 });
 
+describe("a long list", () => {
+  it("grows in place, also by its plain link", async () => {
+    for (let n = 1; n <= 25; n++) {
+      const post = s.site.broker.createDraft(s.owner, "post", {
+        title: `Post ${n}`,
+        slug: `post-${n}`,
+        publishedAt: new Date(Date.UTC(2026, 0, n)).toISOString(),
+      });
+      s.site.broker.publish(s.owner, post.id);
+    }
+    const page = await (await s.visitor()).newPage();
+    await page.goto("/");
+    const cards = page.locator("#articles > article");
+    const started = await cards.count();
+    const first = await cards.first().elementHandle();
+    const more = page.getByRole("link", { name: "Show more" });
+    await more.click();
+    await expect.poll(() => cards.count()).toBe(18);
+    expect(started).toBe(9);
+    // The page is the same one, and the keyboard goes on from the first new article.
+    expect(await first?.evaluate((x) => x.isConnected)).toBe(true);
+    expect(page.url()).toBe(`${s.url}/`);
+    expect(await page.evaluate(() => document.activeElement?.id)).toBe("articles-10");
+    await more.press("Enter");
+    await expect.poll(() => cards.count()).toBe(24);
+    expect(await more.count()).toBe(0);
+    const titles = await cards.locator("h3").allTextContents();
+    expect(new Set(titles).size).toBe(24);
+
+    const plain = await (await s.visitor({ javaScriptEnabled: false })).newPage();
+    await plain.goto("/");
+    await plain.getByRole("link", { name: "Show more" }).click();
+    await plain.waitForURL("**/?more=articles-2#articles-10");
+    expect(await plain.locator("#articles > article").count()).toBe(18);
+  });
+});
+
 describe("a theme's interactive parts", () => {
   it("work, fit their content, and can't reach the site or anywhere else", async () => {
     const b = await browserSite();

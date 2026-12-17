@@ -2,7 +2,7 @@
 
 The choices that shape ContentFlurry, and why. How the code works is in [the code docs](README.md).
 
-Add a decision to the subject it belongs to, with the next number: **D-175**. When one changes, rewrite it here under its number or remove it, so this page only says what's true today. The history is in git. Numbers aren't used twice, so some are missing.
+Add a decision to the subject it belongs to, with the next number: **D-176**. When one changes, rewrite it here under its number or remove it, so this page only says what's true today. The history is in git. Numbers aren't used twice, so some are missing.
 
 ## Foundations
 
@@ -121,6 +121,7 @@ Add a decision to the subject it belongs to, with the next number: **D-175**. Wh
 - **D-124. A plugin's piece can be put in a text by its name.** With the plugin gone, visitors see nothing and there's nothing to clean up.
 - **D-127. Interactive parts run in frames that can't reach the site.** The admin is at the same address, so a script in the page itself could act as the owner. Plugins and themes have the same ones. A page can only frame the site itself and video players, or a part could quietly open another website in its frame and take what was typed along. A link the visitor presses still can, as any link.
 - **D-128. Part of a page can be drawn again while the rest is kept.** Everyone sees the same one, because a theme that knew who's looking could send it away.
+- **D-175. "Show more" is a link to the same page with a longer list.** It works without scripts, in any theme and for several lists on a page. A small script of ours puts only the new items in place. An address can name a view and how long each list is, and nothing else reaches the theme, so every page is still the same for everyone and can be kept. Anyone can make up such addresses, so only a few of them are kept at a time.
 - **D-174. A theme can build on one of ours, a file at a time.** A copy never gets our improvements, so only what differs is in the site's folder. The two are joined before anything else looks at them, so previews, updates and Claude see one whole theme. It can't build on a theme from npm, because that one could change or go away.
 - **D-120. Editorial is the flagship, and Starter is the plain one to build on.** ContentFlurry ships with just these two, to stay light.
 - **D-130. Every category and tag has a feed**, at WordPress's addresses too. `llms.txt` follows the same switch as search engines.

@@ -216,7 +216,44 @@ Both built-in themes offer them with a switch, `darkToo`, which adds a class to 
 
 ### Long lists
 
-Put older articles in a `<details>` with "Show more" as its `<summary>`, as Starter's `components/PostList.tsx` does. It needs no script, works in an exported site, and pictures with `loading="lazy"` wait until it's opened.
+`<ShowMore>` starts with a few items and adds more when the visitor asks:
+
+```tsx
+<ShowMore
+  ctx={ctx}
+  name="latest"
+  step={9}
+  class="cards"
+  items={(limit) => ctx.query("post", { orderBy: ["publishedAt", "desc"], limit })}
+>
+  {(post, id) => <Card id={id} post={post} />}
+</ShowMore>
+```
+
+The new items appear under the others, and the page stays where it is. Without JavaScript, the button opens the same page with a longer list, such as `/?more=latest-2`. A site exported as files has the whole list in the page, folded away.
+
+- Give each list on a page its own `name`. It's also the `id` of the list.
+- Draw one element for each item and put `id` on it, so a visitor without JavaScript lands on the first new one.
+- `items` can be a plain list too, such as `ctx.linked(doc, "items")`. A function reads only what's shown.
+- `as="ul"` or `as="ol"` makes it a real list, and `label` changes the words on the button. The button has the classes `more` and `button`.
+
+A list shows 500 items at most.
+
+### More than one order
+
+`ctx.view` is what an address says after `?view=`, so one page can show its list in several ways:
+
+```tsx
+const oldest = ctx.view === "oldest";
+const posts = (limit) => ctx.query("post", { orderBy: ["publishedAt", oldest ? "asc" : "desc"], limit });
+
+<nav aria-label="Order">
+  <a href={ctx.path} aria-current={oldest ? undefined : "true"}>Newest</a>
+  <a href={`${ctx.path}?view=oldest`} aria-current={oldest ? "true" : undefined}>Oldest</a>
+</nav>
+```
+
+You choose the names, in lowercase letters, digits and dashes. `<ShowMore>` keeps the view, and search engines are told it's all one page. An exported site has only the first view, so leave the links out when `ctx.static` is true.
 
 ### Parts that change by themselves
 

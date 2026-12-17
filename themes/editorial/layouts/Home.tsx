@@ -20,7 +20,7 @@ const withoutLinks = (text: string) =>
 export function Home({ ctx }: LayoutProps) {
   const posts = latestPosts(ctx);
   const counts = categoryCounts(posts);
-  const [lead, ...rest] = posts;
+  const [lead] = posts;
   if (!lead) {
     return (
       <section class="wrap empty">
@@ -99,12 +99,17 @@ export function Home({ ctx }: LayoutProps) {
           </ul>
         </section>
       ) : null}
-      {rest.length ? (
+      {posts.length > 1 ? (
         <section class="wrap section" aria-labelledby="latest">
           <h2 class="section-title" id="latest">
             {latestTitle}
           </h2>
-          <CardGrid ctx={ctx} posts={rest} counts={counts} step={listStep(ctx)} />
+          <CardGrid
+            ctx={ctx}
+            posts={(limit) => latestPosts(ctx, limit + 1).slice(1)}
+            counts={counts}
+            step={listStep(ctx)}
+          />
         </section>
       ) : null}
     </>

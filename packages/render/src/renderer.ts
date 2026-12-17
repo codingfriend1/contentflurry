@@ -13,6 +13,7 @@ import {
   isContentFlurryError,
   isTimeZone,
   type Logger,
+  moreScript,
   newReference,
   type Principal,
   pageScript,
@@ -32,6 +33,7 @@ import {
   zoneChanges,
 } from "@contentflurry/core";
 import { routeParams } from "@contentflurry/schema";
+import { pageAddress } from "./address.ts";
 import { compileModule } from "./compile.ts";
 import { type FreshPart, FreshParts, freshSeconds, mostFresh } from "./fresh.ts";
 import { focusCss, focusImages } from "./image-focus.ts";
@@ -119,6 +121,9 @@ export type SlotFiller = (
 
 /** How a piece that answers starts (see the plugin host). */
 const answeringPiece = ' data-answers="/_p/';
+
+/** How the SDK's `ShowMore` marks its link. */
+const moreLink = ' data-more="';
 
 /** See `fresh` in `SlotFiller`. */
 export const freshAt = (n: number): string => `<cf-fresh-here n="${n}"></cf-fresh-here>`;
@@ -277,6 +282,7 @@ const call = (name, args) => {
 };
 const ctx = Object.freeze({
   path: input.path, locale: input.locale, now: input.now, site: input.site, options: Object.freeze(input.options ?? {}), search: input.search ?? undefined, static: input.static === true, member: input.member,
+  view: input.view, more: Object.freeze(input.more),
   query: (type, options) => call("query", { type, options }),
   get: (id) => call("get", { id }),
   bySlug: (type, slug) => call("bySlug", { type, slug }),
@@ -323,9 +329,9 @@ interface CacheEntry extends RenderResult {
   size: number;
 }
 
-/** Pages kept in memory, and how many of them may be for addresses that don't exist. */
+/** Pages kept in memory, and how many of them may be for addresses anyone can make up. */
 const pageMemory = 64 * 1024 * 1024;
-const mostMissing = 200;
+const mostMadeUp = 200;
 
 /** Results on a search page, and how many more each "Show more" adds, up to the most. */
 const searchStep = 20;
@@ -342,7 +348,7 @@ export class Renderer {
   private readonly pieces: PieceFiller | undefined;
   private readonly cache = new Map<string, CacheEntry>();
   private readonly byTag = new Map<string, Set<string>>();
-  private readonly missing = new Set<string>();
+  private readonly madeUp = new Set<string>();
   private readonly cacheBytes: number;
   private cacheSize = 0;
   private otherParts: ReadonlyMap<string, InteractiveFile>[] = [];
@@ -487,13 +493,16 @@ export class Renderer {
     return Object.hasOwn(this.theme.fonts, name) ? this.theme.fonts[name] : undefined;
   }
 
-  /** `member` draws it for a signed-in member. Those are kept apart from everyone else's. */
+  /**
+   * The page at an address, with what follows the `?` if there is any (see `pageAddress`). `member`
+   * draws it for a signed-in member. Those are kept apart from everyone else's.
+   */
   async render(
-    path: string,
+    address: string,
     locale = this.broker.defaultLocale,
     member = false,
   ): Promise<RenderResult> {
-    const key = `${locale}|${member ? "member" : "guest"}|${path}`;
+    const key = `${locale}|${member ? "member" : "guest"}|${pageAddress(address).key}`;
     this.checkOutside();
     if (this.cacheEnabled) {
       const hit = this.cache.get(key);
@@ -509,7 +518,7 @@ export class Renderer {
     // Coalesce: concurrent requests for one key share a single render.
     const started = this.purges;
     const work = this.renderUncached(
-      path,
+      address,
       locale,
       undefined,
       this.theme,
@@ -528,7 +537,7 @@ export class Renderer {
       return await this.complete(result);
     } catch (err) {
       // No stale fallback: a purged page may have been unpublished, and serving it would leak it.
-      return this.failed("Theme render failed", err, { path });
+      return this.failed("Theme render failed", err, { path: address });
     }
   }
 
@@ -574,7 +583,7 @@ export class Renderer {
       const doc = this.broker.get(previewPrincipal, documentId, { draft: true });
       const at = path ?? this.urlOf(doc) ?? "/";
       // A draft that was never published has no address to find it by: show it directly there.
-      const direct = at === this.urlOf(doc) || (!path && !this.urlOf(doc));
+      const direct = pageAddress(at).path === this.urlOf(doc) || (!path && !this.urlOf(doc));
       return await this.drawWhole(at, doc.locale, doc, this.theme, undefined, direct);
     } catch (err) {
       return this.failed("Preview render failed", err, { documentId });
@@ -583,11 +592,12 @@ export class Renderer {
 
   /**
    * A live page that only the team can open, for someone who works here. The rest of the page is what a
-   * visitor gets, so nothing else that's private can show on it. Never cached.
+   * visitor gets, so nothing else that's private can show on it. `search` is the address from its
+   * `?`. Never cached.
    */
-  async renderForTeam(doc: Doc): Promise<RenderResult> {
+  async renderForTeam(doc: Doc, search = ""): Promise<RenderResult> {
     try {
-      return await this.drawWhole(this.urlOf(doc) ?? "/", doc.locale, doc);
+      return await this.drawWhole(`${this.urlOf(doc) ?? "/"}${search}`, doc.locale, doc);
     } catch (err) {
       return this.failed("Theme render failed", err, { documentId: doc.id });
     }
@@ -726,14 +736,14 @@ export class Renderer {
     };
     this.cache.set(key, entry);
     this.cacheSize += entry.size;
-    if (result.status === 404) this.missing.add(key);
+    if (result.status === 404 || key.includes("?")) this.madeUp.add(key);
     for (const tag of result.tags) {
       const keys = this.byTag.get(tag) ?? new Set<string>();
       keys.add(key);
       this.byTag.set(tag, keys);
     }
-    // Addresses that don't exist can be made up without end, so they can't push out the real pages.
-    if (this.missing.size > mostMissing) this.drop(this.missing.keys().next().value ?? "");
+    // Those can be made up without end, so they can't push out the pages people really visit.
+    if (this.madeUp.size > mostMadeUp) this.drop(this.madeUp.keys().next().value ?? "");
     while (this.cacheSize > this.cacheBytes && this.cache.size > 1)
       this.drop(this.cache.keys().next().value ?? "");
   }
@@ -742,7 +752,7 @@ export class Renderer {
     const entry = this.cache.get(key);
     if (!entry) return;
     this.cache.delete(key);
-    this.missing.delete(key);
+    this.madeUp.delete(key);
     this.cacheSize -= entry.size;
     for (const tag of entry.tags) {
       const keys = this.byTag.get(tag);
@@ -753,7 +763,7 @@ export class Renderer {
 
   private forgetAll(): void {
     this.cache.clear();
-    this.missing.clear();
+    this.madeUp.clear();
     this.byTag.clear();
     this.cacheSize = 0;
   }
@@ -774,11 +784,13 @@ export class Renderer {
       html = html.replace(/<\/head>/i, () => `<script>${pageScript}</script></head>`);
     if (html.includes(answeringPiece))
       html = html.replace(/<\/head>/i, () => `<script>${answerScript}</script></head>`);
+    if (html.includes(moreLink))
+      html = html.replace(/<\/head>/i, () => `<script>${moreScript}</script></head>`);
     return html === result.html ? result : { ...result, html };
   }
 
   private async renderUncached(
-    path: string,
+    address: string,
     locale: string,
     preview?: Doc,
     theme = this.theme,
@@ -786,6 +798,7 @@ export class Renderer {
     previewHere = true,
     member = false,
   ): Promise<RenderResult> {
+    const { path, view, more } = pageAddress(address);
     const viewer = member ? memberPrincipal : renderPrincipal;
     const tags = new Set<string>(["routes", "type:site", "members"]);
     let closed = false;
@@ -982,6 +995,8 @@ export class Renderer {
       this.staticSite || !this.broker.members.settings() ? null : member ? "member" : "guest";
     const input = {
       path,
+      view,
+      more,
       locale,
       site: site ? toData(site).data : {},
       options,
@@ -1047,7 +1062,7 @@ export class Renderer {
     let html = await this.fillSlots(
       this.takeFresh(placeParts(parsed.html, theme.interactive.parts), theme, fresh, drawFresh),
       tags,
-      found && status === 200 ? path.replace(/\?.*$/, "") : null,
+      found && status === 200 ? path : null,
       found && source ? { id: source.id, type: source.type } : null,
       fresh,
       visitor,

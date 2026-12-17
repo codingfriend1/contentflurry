@@ -73,7 +73,7 @@ export function Article({ ctx, doc }: LayoutProps) {
             <h2 class="section-title" id="more-in">
               More in {String(category?.data.name)}
             </h2>
-            <CardGrid ctx={ctx} posts={related} counts={counts} />
+            <CardGrid ctx={ctx} posts={related} counts={counts} step={3} />
           </section>
         ) : null}
       </Slot>

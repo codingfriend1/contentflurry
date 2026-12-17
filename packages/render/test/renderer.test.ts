@@ -116,10 +116,14 @@ describe("Renderer with the starter theme", () => {
     const listed = (await renderer.render("/tag/soil")).html;
     expect(listed).toContain("Post 3.");
     expect(listed).not.toContain("Post 4.");
-    const [shown, behind] = (await renderer.render("/")).html?.split("Show more") ?? [];
-    expect(shown).toContain("Post 3.");
-    expect(shown).not.toContain("Post 2.");
-    expect(behind).toContain("Post 2.");
+    const home = (await renderer.render("/")).html ?? "";
+    expect(home).toContain("Post 3.");
+    expect(home).not.toContain("Post 2.");
+    expect(home).toContain('data-more="posts" href="/?more=posts-2#posts-11"');
+    const more = (await renderer.render("/?more=posts-2")).html ?? "";
+    expect(more).toContain('<article class="card" id="posts-11">');
+    expect(more).toContain("Post 1.");
+    expect(more).not.toContain("data-more");
     expect((await renderer.render("/blog/post-3")).html).toContain('<a href="/tag/soil">Soil</a>');
   });
 
@@ -157,6 +161,62 @@ describe("Renderer with the starter theme", () => {
     expect((await renderer.render("/")).html).not.toContain("Plans");
     expect(renderer.sitemapEntries().map((e) => e.url)).not.toContain("/blog/plans");
     expect(renderer.feedItems()).toEqual([]);
+  });
+
+  it("has lists that grow on their own, in a view of the theme's", async () => {
+    for (const n of [1, 2, 3, 4, 5]) publish("post", { title: `P${n}`, slug: `p-${n}` });
+    const own = compileTheme({
+      "index.tsx": `import { defineTheme, ShowMore } from "@contentflurry/theme-sdk";
+const Home = ({ ctx }) => <>
+  <p>View: {ctx.view || "none"}</p>
+  <ShowMore ctx={ctx} name="new" step={2} as="ul" items={(limit) => ctx.query("post", { limit })}>
+    {(p, id) => <li id={id}>{p.data.title}</li>}
+  </ShowMore>
+  <ShowMore ctx={ctx} name="letters" step={1} label="More letters" items={["a", "b", "c"]}>{(x) => <i>{x}</i>}</ShowMore>
+</>;
+export default defineTheme({ Document: (p) => <main>{p.children}</main>, layouts: { home: Home, notFound: Home } });`,
+    });
+    const r = new Renderer({ broker, theme: own, clock });
+    const html = async (address: string) => (await r.render(address)).html ?? "";
+    const items = (text: string) => [text.match(/<li/g)?.length, text.match(/<i>/g)?.length];
+
+    const first = await html("/");
+    expect(items(first)).toEqual([2, 1]);
+    expect(first).toContain("View: none");
+    const both = await html("/?more=new-2.letters-2&view=old&utm_source=x");
+    expect(items(both)).toEqual([4, 2]);
+    expect(both).toContain("View: old");
+    // Each button keeps the view and how far the other list is.
+    expect(both).toContain('href="/?view=old&amp;more=letters-2.new-3#new-5"');
+    expect(both).toContain('href="/?view=old&amp;more=letters-3.new-2#letters-3"');
+    const end = await html("/?more=new-999.letters-99");
+    expect(items(end)).toEqual([5, 3]);
+    expect(end).not.toContain("data-more");
+
+    // Nonsense is the plain page, and the same view is kept once however it's written.
+    for (const odd of [
+      "?",
+      "?more=",
+      "?more=new",
+      "?more=new--3",
+      "?more=new-0",
+      "?view=<b>",
+      "?x=1",
+    ])
+      expect(await html(`/${odd}`), odd).toBe(first);
+    expect(await r.render("/?view=old&more=letters-2.new-2")).toBe(
+      await r.render("/?more=new-2.letters-2&view=old"),
+    );
+    const real = await r.render("/");
+    for (let i = 0; i < 250; i++) await r.render(`/?view=v${i}`);
+    expect(await r.render("/")).toBe(real);
+
+    // As plain files there's nothing to ask, so all of it is there.
+    const files = new Renderer({ broker, theme: own, clock, staticSite: true });
+    const page = (await files.render("/")).html ?? "";
+    expect(items(page)).toEqual([5, 3]);
+    expect(page.match(/<details class="more">/g)).toHaveLength(4);
+    expect(page).not.toContain("data-more");
   });
 
   it("keeps only so many pages, and made-up addresses never push out real ones", async () => {
