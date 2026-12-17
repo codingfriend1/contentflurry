@@ -82,8 +82,10 @@ export function asksOf(info: {
   types: Record<string, { route?: string | undefined }>;
   routes: Record<string, unknown>;
   votes: Record<string, { what: string }>;
+  parts: readonly string[];
 }): string[] {
   return [
+    ...(info.parts.length ? [partsAsk] : []),
     ...openTypes(info.types).map((type) => `pages:${type}`),
     // First, since it reads what's about to be published.
     ...Object.keys(info.before).map((name) => `check:${name}`),
@@ -99,7 +101,10 @@ export function asksOf(info: {
 
 /** Whether something approved is one of those, and so gives no right to read or change anything. */
 export const isAsk = (p: string): boolean =>
-  /^(event|schedule|send|check|service|pages|votes):/.test(p);
+  /^(event|schedule|send|check|service|pages|votes|browser):/.test(p);
+
+/** One for all of them: what they can't do is the same, however many there are. */
+const partsAsk = "browser:parts";
 
 /** Another plugin's event, such as `shop:order-paid`. The site's own have a dot in their first part. */
 const pluginEvent = /^(?!media:)[a-z][a-z0-9-]{0,39}:[a-z][a-z0-9-]{0,39}$/;
@@ -148,6 +153,8 @@ export function describePermission(
       ? `Hear from the ${plugin} plugin when ${sent.when}${including(Object.values(sent.data))}`
       : `Hear about “${event}” from a plugin called ${plugin}, which isn't on your site or doesn't send it`;
   }
+  if (p === partsAsk)
+    return "Run its own code in your visitors' browsers, in a locked frame. It sees what people do inside that frame, but not the page around it or anyone's sign-in";
   if (p.startsWith("votes:"))
     return `Count ${p.slice(p.indexOf(":", 6) + 1)}. Each visitor counts once, and nobody can see who it was`;
   const [area, action, target = "*"] = p.split(":");

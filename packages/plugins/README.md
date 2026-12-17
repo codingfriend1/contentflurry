@@ -28,7 +28,7 @@ It names what it needs in `permissions`:
 
 `<type>` can be `*`, which leaves out types that hold what other plugins collected.
 
-The rest can't be left out by mistake or on purpose, because [`permissions.ts`](src/permissions.ts) works it out from the plugin itself: kinds of content that get pages, checks before publishing, events it reacts to and sends, schedules, what it lets visitors vote on, and services it contacts.
+The rest can't be left out by mistake or on purpose, because [`permissions.ts`](src/permissions.ts) works it out from the plugin itself: kinds of content that get pages, checks before publishing, events it reacts to and sends, schedules, what it lets visitors vote on, code it runs in their browsers, and services it contacts.
 
 `describePermission` writes the line the owner reads. `permissionsOf` turns what was approved into the [permissions](../core/src/access/README.md) of a role, so the broker treats a plugin like anyone else. A plugin runs once everything it asks for is approved. A new version that asks for more waits again.
 
@@ -41,6 +41,12 @@ A piece with `answers: true` has forms that change the piece, for the visitor wh
 3. [`answerScript`](../core/src/net/page-policy.ts) puts that in the page. Without scripts, it opens as a page of its own.
 
 `ctx.vote` counts each browser once. The plugin gets totals, and what the visitor who's asking chose. The number that tells browsers apart stays with [the server](../server/src/plugin-forms.ts), and only what's hashed from it is [stored](../core/src/data/votes.ts).
+
+## Code in the browser
+
+A `.tsx` file in a plugin's `interactive` folder runs in the visitor's browser (D-127). [`interactive.ts`](../render/src/interactive.ts) makes each into one page with everything it needs, and `interactive(…)` in a piece becomes a frame that shows it. Themes have the same.
+
+The browser treats the frame as another website, so it can't reach the page, the cookies or the admin. Its policy loads nothing from elsewhere, the [page's own policy](../core/src/net/page-policy.ts) keeps it from opening another website in its frame, and calls between browsers are removed before its code starts.
 
 ## When one goes wrong
 

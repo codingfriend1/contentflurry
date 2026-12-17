@@ -25,6 +25,7 @@ What ContentFlurry does, and what comes next. The next release is **0.6.0**.
 **Plugins**
 - A sandbox, and permissions you approve in plain words
 - Their own content, pages, forms, settings, events, schedules and outside services
+- Interactive parts, such as a calculator, in a locked frame
 - Buttons visitors press, such as hearts and questions, counted without knowing who
 - Eight to start with: newsletter, MailerLite, contact form, related posts, reactions, books, weekly summary and Slack
 - More from npm, with updates and undo

@@ -693,7 +693,7 @@ export function Interactive({
     h("iframe", {
       class: "cf-interactive",
       // Core swaps in the address of this version.
-      src: `/_theme/interactive/${part}`,
+      src: `/_interactive/${part}`,
       name: JSON.stringify(props),
       title,
       width: "100%",

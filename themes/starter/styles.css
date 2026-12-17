@@ -182,8 +182,9 @@ blockquote { border-inline-start: 3px solid var(--cf-color-border); margin-inlin
 }
 
 /* From plugins. */
-/* Pieces that answer, such as hearts: buttons to press, and what they change. */
-.cf-answers {
+/* Pieces that answer, such as hearts, and parts that run in the browser, such as a calculator. */
+.cf-answers,
+.cf-part {
   margin-block: 2rem;
   font-family: var(--cf-font-ui);
 }

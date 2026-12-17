@@ -377,8 +377,7 @@ export type RouteResponse =
 
 /** A piece of page a plugin adds to a theme slot. Core turns it into safe HTML. */
 export type FragmentNode =
-  | string
-  | { tag: string; attrs?: Record<string, string | number | boolean>; children?: FragmentNode[] };
+  string | { tag: string; attrs?: Record<string, unknown>; children?: FragmentNode[] };
 
 export function el(
   tag: string,
@@ -391,6 +390,26 @@ export function el(
     ...(attrs ? { attrs } : {}),
     children: children.filter((c) => c !== false && c !== null && c !== undefined),
   };
+}
+
+/**
+ * A part of a piece that reacts to the visitor, such as a quiz: the Preact component that
+ * `interactive/<part>.tsx` exports by default. It runs in the visitor's browser, in a frame with the
+ * theme's styles but cut off from the page, cookies and every website. What it needs to know goes in
+ * `props`, which has to survive JSON. The rest shows to visitors without JavaScript.
+ */
+export function interactive(
+  part: string,
+  options: {
+    /** What it is, for people using a screen reader, such as "Quiz about soil". */
+    title: string;
+    props?: Record<string, unknown>;
+    /** About how tall it is, so the page doesn't jump before it has measured itself. Default 240. */
+    height?: number;
+  },
+  ...children: FragmentNode[]
+): FragmentNode {
+  return { tag: "interactive", attrs: { part, ...options }, children };
 }
 
 export function definePlugin<S extends Settings = Record<never, never>>(
