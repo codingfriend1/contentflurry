@@ -63,6 +63,33 @@ describe("testPlugin", () => {
   });
 });
 
+describe("a type shown without pages", () => {
+  it("is asked for, and the plugin keeps its items up to date", async () => {
+    const dir = folder({
+      "plugin.ts": `import { definePlugin, f, type } from "@contentflurry/plugin-sdk";
+export default definePlugin({
+  name: "probe",
+  version: "1.0.0",
+  description: "For tests.",
+  types: { probe_video: type.collection({ title: "title", shown: true, fields: { title: f.text() } }) },
+  routes: { add: "add", rename: "rename", drop: "drop" },
+  handlers: {
+    add: (input: any, ctx: any) => ({ message: ctx.publish(ctx.create("probe_video", { title: "Old" }).id).id }),
+    rename: (input: any, ctx: any) => { ctx.publish(ctx.update(input.form.id, { title: "New" }).id); return { message: "ok" }; },
+    drop: (input: any, ctx: any) => { ctx.trash(input.form.id); return { message: "ok" }; },
+  },
+});`,
+    });
+    expect((await loadPlugin(dir)).info.permissions).toContain("shown:probe_video");
+    const site = await testPlugin(dir);
+    const { message: id } = (await site.post("add")) as { message: string };
+    await site.post("rename", { id });
+    expect(site.stored("probe_video")).toEqual([{ title: "New" }]);
+    await site.post("drop", { id });
+    expect(site.stored("probe_video")).toEqual([]);
+  });
+});
+
 describe("errors for the plugin's author", () => {
   it.each([
     ["a typing mistake", plugin('return el("p", null, "x";'), /\(plugin\.ts, line 12: return el/],

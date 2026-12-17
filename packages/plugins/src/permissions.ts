@@ -82,9 +82,12 @@ function sentWords(what: string): string {
 const list = new Intl.ListFormat("en", { type: "conjunction" });
 const including = (data: readonly string[]) => (data.length ? `, with ${list.format(data)}` : "");
 
-/** The types with pages of their own. The rest is private. */
+/** The types with pages of their own. Those `shown` without pages, and the rest is private. */
 const openTypes = (types: Record<string, { route?: string | undefined }>) =>
   Object.keys(types).filter((t) => types[t]?.route);
+const shownTypes = (
+  types: Record<string, { route?: string | undefined; shown?: boolean | undefined }>,
+) => Object.keys(types).filter((t) => !types[t]?.route && types[t]?.shown);
 
 export function asksOf(info: {
   before: Record<string, string>;
@@ -100,7 +103,7 @@ export function asksOf(info: {
     }
   >;
   permissions: readonly string[];
-  types: Record<string, { route?: string | undefined }>;
+  types: Record<string, { route?: string | undefined; shown?: boolean | undefined }>;
   routes: Record<string, unknown>;
   votes: Record<string, { what: string }>;
   parts: readonly string[];
@@ -108,6 +111,7 @@ export function asksOf(info: {
   return [
     ...(info.parts.length ? [partsAsk] : []),
     ...openTypes(info.types).map((type) => `pages:${type}`),
+    ...shownTypes(info.types).map((type) => `shown:${type}`),
     // First, since it reads what's about to be published.
     ...Object.keys(info.before).map((name) => `check:${name}`),
     ...Object.keys(info.on).map(eventAsk),
@@ -122,7 +126,7 @@ export function asksOf(info: {
 
 /** Whether something approved is one of those, and so gives no right to read or change anything. */
 export const isAsk = (p: string): boolean =>
-  /^(event|schedule|send|check|service|pages|votes|browser):/.test(p);
+  /^(event|schedule|send|check|service|pages|shown|votes|browser):/.test(p);
 
 /** One for all of them: what they can't do is the same, however many there are. */
 const partsAsk = "browser:parts";
@@ -206,6 +210,8 @@ export function describePermission(
   }
   if (area === "pages")
     return `Add ${String(action).replaceAll("_", " ")}s to your content, each with a page that anyone can read once it's published`;
+  if (area === "shown")
+    return `Add ${String(action).replaceAll("_", " ")}s to your content, which anyone can read and your theme can show once they're published, without pages of their own`;
   if (area === "check")
     return `Check ${target === "*" ? "everything with its own page" : things(target)} before publishing, and warn you when something's wrong. It can't stop you`;
   if (area === "schedule") return `Run by itself every ${action}`;

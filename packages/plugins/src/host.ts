@@ -211,6 +211,8 @@ const manifestSchema = z.strictObject({
               "use another address",
           })
           .optional(),
+        /** What's live is for anyone to read and for themes to show, without pages, such as videos from another site. */
+        shown: z.boolean().optional(),
       }),
     )
     .default({}),
@@ -361,6 +363,8 @@ const ctx = Object.freeze({
     [doc.data[field] ?? []].flat().map((id) => ctx.get(id)).filter(Boolean),
   create: (type, data) => call("create", { type, data }),
   publish: (id) => call("publish", { id }),
+  update: (id, data) => call("update", { id, data }),
+  trash: (id) => call("trash", { id }),
   emailOwner: (subject, text) => call("emailOwner", { subject, text }),
   send: (event, data) => call("send", { event, data }),
   votes: (name, id) => call("votes", { name, id }),
@@ -1453,6 +1457,18 @@ export class PluginHost {
         );
       case "publish":
         return this.toPluginDoc(this.broker.publish(p, str(a.id)));
+      case "update": {
+        const head = this.broker.get(p, str(a.id), { draft: true });
+        return this.toPluginDoc(
+          this.broker.updateDraft(p, head.id, isRecord(a.data) ? a.data : {}, {
+            baseVersionId: head.versionId,
+            message: `Changed by the ${p.name} plugin`,
+          }),
+        );
+      }
+      case "trash":
+        this.broker.trash(p, str(a.id));
+        return null;
       case "emailOwner": {
         if (!this.broker.may(p, "create", "email")) {
           throw new SandboxError(

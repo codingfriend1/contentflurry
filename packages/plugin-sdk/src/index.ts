@@ -67,6 +67,13 @@ export interface PluginContext<S = Record<string, SettingValue>> {
   /** Create a draft; returns it. Your plugin's own types need no permission. */
   create(type: string, data: Record<string, unknown>): PluginDoc;
   publish(id: string): PluginDoc;
+  /**
+   * Change some of its fields, as a draft to publish, such as a title that changed where it came from.
+   * Your plugin's own types need no permission.
+   */
+  update(id: string, data: Record<string, unknown>): PluginDoc;
+  /** Move it to the trash, where the owner can bring it back for 30 days. */
+  trash(id: string): void;
   /** Needs `email:send`. Goes to the site owner only. */
   emailOwner(subject: string, text: string): void;
   /**

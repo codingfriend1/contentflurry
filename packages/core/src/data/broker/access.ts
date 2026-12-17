@@ -183,7 +183,8 @@ export abstract class Access extends Store {
 
   /** Whether what's live of this kind is for anyone to read: it has pages, or pages show it. */
   private isPublic(on: string): boolean {
-    return Boolean(this.types[on]?.route) || Object.hasOwn(builtInTypes, on) || on === "images";
+    const def = this.types[on];
+    return Boolean(def?.route || def?.shown) || Object.hasOwn(builtInTypes, on) || on === "images";
   }
 
   protected groupsOf(principalId: string): { id: string; name: string }[] {
