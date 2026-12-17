@@ -24,6 +24,16 @@ export interface VotedPage extends VoteCount {
   url: string | null;
 }
 
+/** One answer to one question of a plugin, such as a heart in Reactions. */
+export interface VoteAnswer {
+  plugin: string;
+  name: string;
+  value: string;
+}
+
+/** On one page. A number beyond this is more likely a mistake. */
+export const mostBrought = 100_000;
+
 /** What votes need from the broker. */
 interface VoteHost extends BrokerHost {
   titleOf(documentId: string): string;
@@ -75,6 +85,20 @@ export class Votes {
       else this.host.db.votes.put({ ...row, value });
     });
     return true;
+  }
+
+  /**
+   * Bring over how often something was chosen on another site. Each becomes a row like any other,
+   * from nobody in particular. Doing it again with a higher number adds only the difference.
+   */
+  bring(p: Principal, what: VoteAnswer, documentId: string, count: number): void {
+    this.host.allow(p, { can: "write", table: "plugins", to: "bring over what visitors chose" });
+    const { plugin, name, value } = what;
+    const here = { plugin: `plugin:${plugin}`, name, documentId, value };
+    this.host.tx(() => {
+      for (let i = 1; i <= Math.min(count, mostBrought); i++)
+        this.host.db.votes.put({ ...here, voter: `old-${i}` });
+    });
   }
 
   /** The live pages with the most of these, the first one the most. */
