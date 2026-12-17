@@ -47,6 +47,7 @@ import {
   type InteractiveFile,
   type InteractiveParts,
   interactiveFiles,
+  type Note,
   readSources,
   runInSandbox,
   runInSandboxNow,
@@ -128,6 +129,8 @@ export interface PluginInfo {
   settings: Record<string, SettingField>;
   /** What it shows on pages, by the place each piece starts in. */
   fragments: Record<string, PluginPiece>;
+  /** Finds words in the text of a page that open a note, and gets what it needs for them. */
+  notes?: { run: string; prepare?: string | undefined } | undefined;
   routes: Record<string, string>;
   /** Pages it adds to the admin, by the name in their address. */
   admin: Record<string, PluginAdminPage>;
@@ -238,6 +241,8 @@ const manifestSchema = z.strictObject({
       ]),
     )
     .default({}),
+  /** Finds words in the text of a page that open a note, and gets what it needs for them. */
+  notes: z.strictObject({ run: z.string(), prepare: z.string().optional() }).optional(),
   /** Route name → handler, served at `POST /_p/<plugin>/<route>`. */
   routes: z.record(z.string().regex(/^[a-z][a-z0-9-]*$/), z.string()).default({}),
   /** Name → a page in the admin, at `/admin/plugins/<plugin>/pages/<name>`. */
@@ -460,6 +465,7 @@ export async function loadPluginFiles(
   if (badEvent) fail(dir, `on: ${badEvent}`);
   const missing = [
     ...Object.values(info.fragments).map((f) => f.run),
+    ...Object.values(info.notes ?? {}).flatMap((run) => run ?? []),
     ...Object.values(info.routes),
     ...Object.values(info.admin).map((a) => a.run),
     ...Object.values(info.before),
@@ -536,6 +542,30 @@ export interface OwnerMessage {
   subject: string;
   text: string;
 }
+
+/** What a plugin says about the text of a page. */
+const foundNotes = z.object({
+  notes: z
+    .array(
+      z.object({
+        find: z.string().trim().min(2).max(200),
+        text: z.string().min(1).max(5000),
+        title: z.string().max(200).optional(),
+        link: z
+          .object({
+            href: z
+              .string()
+              .max(2000)
+              .regex(/^(https?:\/\/|\/(?!\/))/, "use a full link or a path"),
+            text: z.string().min(1).max(100),
+          })
+          .optional(),
+      }),
+    )
+    .max(500)
+    .default([]),
+  missing: z.array(z.string().min(1).max(200)).max(500).default([]),
+});
 
 /** Who a page is drawn for, as far as anyone is told. Null on a site without members. */
 export type Visitor = "guest" | "member" | null;
@@ -837,7 +867,9 @@ export class PluginHost {
               handlerFor(info, name, name.includes(":") ? null : ((data.type as string) ?? null)),
             { id, at, event: name, data },
           ]
-        : [info?.schedules[name]?.run, { id, at, schedule: name }];
+        : job.kind === "notes"
+          ? [info?.notes?.prepare, { id, at, missing: data.missing }]
+          : [info?.schedules[name]?.run, { id, at, schedule: name }];
     // The plugin changed since, and doesn't do this any more.
     if (!handler) return null;
     try {
@@ -1041,6 +1073,53 @@ export class PluginHost {
           voter,
         })
       : this.toHtml(name, shown, new Set(), from);
+  }
+
+  /**
+   * The words in the text of a page that open a note (D-179). A plugin gets only text it may read
+   * anyway, which for a preview (`draft`) means drafts too. What it lacks for a note it gets later, apart from the page, and then the page is drawn
+   * again. A plugin that fails leaves its notes out.
+   */
+  async notes(
+    page: { id: string; type: string },
+    texts: readonly string[],
+    draft = false,
+  ): Promise<{ notes: Note[]; tags: string[] }> {
+    const tags = new Set(["plugins"]);
+    const notes: Note[] = [];
+    for (const { info } of this.plugins.values()) {
+      if (!info.notes) continue;
+      tags.add(`plugin:${info.name}`);
+      if (!texts.length || !this.isActive(info.name)) continue;
+      const principal = this.principalOf(info.name);
+      try {
+        this.broker.get(principal, page.id, { draft });
+      } catch {
+        continue;
+      }
+      try {
+        const said = await this.call(
+          info.name,
+          info.notes.run,
+          { page, texts },
+          { still: true, tags },
+        );
+        const found = foundNotes.safeParse(said ?? {});
+        if (!found.success) {
+          const [issue] = found.error.issues;
+          this.log?.warn("A plugin's notes can't be shown", {
+            plugin: info.name,
+            problem: `${issue?.path.join(".")}: ${issue?.message}`,
+          });
+          continue;
+        }
+        notes.push(...found.data.notes);
+        if (info.notes.prepare) this.broker.prepareNotes(principal, found.data.missing);
+      } catch {
+        // Already logged and counted by `call`.
+      }
+    }
+    return { notes, tags: [...tags] };
   }
 
   /** What can be put in the text of a page, whether its plugin is on or not. */

@@ -45,6 +45,7 @@ import {
   interactiveFrame,
   placeParts,
 } from "./interactive.ts";
+import { type NoteFinder, noteCss, textsOf, withNotes } from "./notes.ts";
 import { runInSandbox, SandboxError, type SandboxLimits } from "./sandbox.ts";
 import {
   type FeedItem,
@@ -254,7 +255,7 @@ export function compileTheme(
     Object.entries(sources).some(([file, text]) => /\.[jt]sx?$/.test(file) && what.test(text));
   return {
     modules,
-    css: css + focusCss,
+    css: css + addedCss,
     fonts,
     options,
     id,
@@ -340,6 +341,9 @@ const mostMadeUp = 200;
 const searchStep = 20;
 const searchMost = 100;
 
+/** What core adds to every theme's styles. */
+export const addedCss = focusCss + noteCss;
+
 export class Renderer {
   private readonly broker: Broker;
   private theme: LoadedTheme;
@@ -349,6 +353,7 @@ export class Renderer {
   private readonly clock: () => Date;
   private readonly slots: SlotFiller | undefined;
   private readonly pieces: PieceFiller | undefined;
+  private readonly notes: NoteFinder | undefined;
   private readonly cache = new Map<string, CacheEntry>();
   private readonly byTag = new Map<string, Set<string>>();
   private readonly madeUp = new Set<string>();
@@ -377,6 +382,8 @@ export class Renderer {
     slots?: SlotFiller;
     /** The same for the `<cf-piece>` markers `RichText` leaves. */
     pieces?: PieceFiller;
+    /** Finds words in the text of a page that open a note. */
+    notes?: NoteFinder;
     /**
      * The site is being exported as plain files: there is no server behind it, so themes are told
      * (`ctx.static`) to leave out search and forms, and plugin slots stay empty.
@@ -388,6 +395,7 @@ export class Renderer {
     this.staticSite = options.staticSite ?? false;
     this.slots = options.slots;
     this.pieces = options.pieces;
+    this.notes = options.notes;
     this.broker = options.broker;
     this.theme = options.theme;
     this.limits = options.limits ?? {};
@@ -927,6 +935,12 @@ export class Renderer {
           }
         }
       }
+    }
+    if (doc && source && this.notes) {
+      const page = { id: source.id, type: source.type };
+      const found = await this.notes(page, textsOf(doc.data), source === preview);
+      for (const tag of found.tags) tags.add(tag);
+      doc = { ...doc, data: withNotes(doc.data, found.notes) as Doc["data"] };
     }
     // In a preview, the draft stands in for its published version in every read.
     const draft = (d: Doc) => (preview && d.id === preview.id ? preview : d);

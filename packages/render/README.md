@@ -66,6 +66,7 @@ Members share a second copy of each page. Search, previews and team-only pages a
 | [Places for plugins](src/renderer.ts) | A theme's `<Slot>` and `::plugin name` in a text are filled after the theme is done |
 | [Fresh parts](src/fresh.ts) | Drawn again every 1 second to 1 day while the page around them stays |
 | [Interactive parts](src/interactive.ts) | Run in the visitor's browser, in a frame that can't reach the site |
+| [Notes](src/notes.ts) | Marks the words in a text that open a note a plugin wrote |
 | [Image focus](src/image-focus.ts) | Keeps the part of an image that matters in view |
 | [Head, feeds and sitemap](src/seo.ts) | Titles, descriptions, sharing pictures, RSS and `llms.txt` |
 

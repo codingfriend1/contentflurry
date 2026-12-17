@@ -213,6 +213,12 @@ export interface PluginManifest<S extends Settings = Settings> {
    * Handlers get `FragmentRequest`.
    */
   fragments?: Record<string, string | PluginPiece>;
+  /**
+   * Words in the text of a page that open a note, such as a verse or what a word means. `run` gets
+   * `NotesRequest` and returns `FoundNotes`. `prepare` gets what `run` said was missing, as
+   * `MissingNotes`, and can contact a service. Your plugin needs to be allowed to read that content.
+   */
+  notes?: { run: string; prepare?: string };
   /** Route name → handler, served at `POST /_p/<plugin>/<route>`. Handlers get `RouteRequest`. */
   routes?: Record<string, string>;
   /**
@@ -385,6 +391,36 @@ export interface AdminPageRequest {
   page: string;
   /** What's after `?` in the page's address. It's typed by whoever opens it, so check it. */
   query: Record<string, string>;
+}
+
+/** What the handler that finds notes receives: the text of the page, in pieces, without headings and links. */
+export interface NotesRequest {
+  page: { id: string; type: string };
+  texts: string[];
+}
+
+/** Words in the text that open a note. */
+export interface Note {
+  /** The words exactly as they are in the text. Every place they're in opens the note. */
+  find: string;
+  text: string;
+  title?: string;
+  /** Where to read more: a full link, or a path on this site. */
+  link?: { href: string; text: string };
+}
+
+export interface FoundNotes {
+  notes: Note[];
+  /** What you don't have yet, in your own words. `prepare` gets these, ten at a time. */
+  missing?: string[];
+}
+
+/** What `prepare` receives. Store what you find, and the page is drawn again with it. */
+export interface MissingNotes {
+  /** The same each time it's tried again after a failure. */
+  id: string;
+  at: string;
+  missing: string[];
 }
 
 /** What a route handler receives. Core checks the request came from this site and limits its rate. */

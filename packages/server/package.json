@@ -11,6 +11,7 @@
     "@contentflurry/admin": "workspace:*",
     "@contentflurry/core": "workspace:*",
     "@contentflurry/mcp": "workspace:*",
+    "@contentflurry/plugin-bible-verses": "workspace:*",
     "@contentflurry/plugin-book": "workspace:*",
     "@contentflurry/plugin-contact": "workspace:*",
     "@contentflurry/plugin-mailerlite": "workspace:*",

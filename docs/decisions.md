@@ -2,7 +2,7 @@
 
 The choices that shape ContentFlurry, and why. How the code works is in [the code docs](README.md).
 
-Add a decision to the subject it belongs to, with the next number: **D-179**. When one changes, rewrite it here under its number or remove it, so this page only says what's true today. The history is in git. Numbers aren't used twice, so some are missing.
+Add a decision to the subject it belongs to, with the next number: **D-180**. When one changes, rewrite it here under its number or remove it, so this page only says what's true today. The history is in git. Numbers aren't used twice, so some are missing.
 
 ## Foundations
 
@@ -144,6 +144,7 @@ Add a decision to the subject it belongs to, with the next number: **D-179**. Wh
 - **D-102. Developing uses the real sandbox.** It loads in milliseconds, and can't differ from a live site.
 - **D-104. Types come with the package.** They list neither a browser nor Node.js, so an editor marks what the sandbox doesn't have.
 - **D-178. A plugin's admin page is described, and the admin draws it.** The admin is at the site's own address, so a plugin's script there could do anything the owner can. So a page is nodes like a piece, and charts are numbers the admin turns into SVG, each with its numbers as a table. It shows to roles that may `see` plugins, so editors can read a plugin's stats without managing plugins.
+- **D-179. A plugin can explain words in the text.** It gets the text it may read, and says which words open what note, as data. Core marks them before the theme draws the page, so no plugin changes HTML, nothing is saved in the text, and headings, links and code stay as they are. The browser's own popover opens a note, so it needs no script. What a plugin lacks, such as a verse, it fetches once, apart from the page. So a page never waits, only what's really on the site is fetched, and visitors never contact another service.
 - **D-134. There's a built-in plugin for each way to build.** Each is short, useful and meant to be copied.
 
 ## AI and other tools

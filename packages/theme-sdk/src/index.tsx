@@ -167,8 +167,56 @@ interface PMNode {
 const safeHref = (href: unknown): string | undefined =>
   typeof href === "string" && /^(https?:|mailto:|tel:|\/|#)/i.test(href) ? href : undefined;
 
-function renderText(node: PMNode): ComponentChildren {
-  let out: ComponentChildren = node.text ?? "";
+/** Words that open a note. The browser does it, so it works without a script. */
+function Noted({
+  note,
+  after,
+  first,
+  children,
+}: {
+  note: NoteMark;
+  after: string;
+  first: boolean;
+  children: ComponentChildren;
+}) {
+  const href = safeHref(note.link?.href);
+  return (
+    <>
+      <span class="cf-noted">
+        <button type="button" class="cf-note" popovertarget={note.id}>
+          {children}
+        </button>
+        {after}
+      </span>
+      {first ? (
+        <span id={note.id} class="cf-note-card" popover="auto" role="note">
+          {note.title ? <strong class="cf-note-title">{note.title}</strong> : null}
+          {note.text}
+          {href ? (
+            <a class="cf-note-link" href={href}>
+              {note.link?.text}
+            </a>
+          ) : null}
+        </span>
+      ) : null}
+    </>
+  );
+}
+
+interface NoteMark {
+  id: string;
+  title?: string;
+  text: string;
+  link?: { href: string; text: string };
+  /** How many characters at the end come after the words, such as a comma. */
+  after: number;
+}
+
+function renderText(node: PMNode, state: RenderState): ComponentChildren {
+  const { text = "" } = node;
+  const note = node.marks?.find((m) => m.type === "note")?.attrs as NoteMark | undefined;
+  const words = text.length - (note?.after ?? 0);
+  let out: ComponentChildren = text.slice(0, words);
   for (const mark of node.marks ?? []) {
     switch (mark.type) {
       case "bold":
@@ -193,6 +241,16 @@ function renderText(node: PMNode): ComponentChildren {
         break;
       }
     }
+  }
+  // Core adds these on the way here. The same words again open the same note.
+  if (note) {
+    const first = !state.noted.has(note.id);
+    state.noted.add(note.id);
+    return (
+      <Noted note={note} after={text.slice(words)} first={first}>
+        {out}
+      </Noted>
+    );
   }
   return out;
 }
@@ -222,6 +280,8 @@ interface RenderState {
   numbers: Map<string, number>;
   /** Labels whose first reference already has its id, so ids stay unique. */
   referenced: Set<string>;
+  /** Notes that are on the page already. */
+  noted: Set<string>;
   /** Heading ids in document order, from `headings`. */
   headingIds: string[];
   /** 0 while rendering top-level blocks. */
@@ -304,7 +364,7 @@ function renderNode(node: PMNode, key: number, state: RenderState): ComponentChi
   const a = node.attrs ?? {};
   switch (node.type) {
     case "text":
-      return renderText(node);
+      return renderText(node, state);
     case "paragraph":
       return <p key={key}>{kids}</p>;
     case "heading": {
@@ -490,6 +550,7 @@ export function RichText({ value }: { value: unknown }): VNode | null {
   const state: RenderState = {
     numbers,
     referenced: new Set(),
+    noted: new Set(),
     headingIds: headings(doc).map((h) => h.id),
     depth: 0,
   };

@@ -38,8 +38,9 @@ export type PluginSchedule =
 export interface PluginJob {
   id: string;
   plugin: string;
-  /** `check`: a check before publishing that didn't run. It's only listed, never run again. */
-  kind: "event" | "schedule" | "check";
+  /** `check`: a check before publishing that didn't run. It's only listed, never run again. `notes`:
+   * get what notes in the text of pages need. */
+  kind: "event" | "schedule" | "check" | "notes";
   /** The event, or the plugin's name for the schedule. */
   name: string;
   at: string;
@@ -110,6 +111,9 @@ export interface PluginProblem {
 export const jobRetries = [60, 5 * 60, 30 * 60] as const;
 /** A change made by a plugin can set off another, and so on, this many times. */
 export const maxChain = 5;
+
+/** Things a plugin gets for notes in one go: one request each, when that's what it takes. */
+export const notesAtOnce = 10;
 
 /** Days what a plugin gave up on stays listed. */
 export const keepJobDays = 30;

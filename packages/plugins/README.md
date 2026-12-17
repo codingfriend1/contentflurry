@@ -57,6 +57,10 @@ Nothing a plugin does can stop a page from showing, or something from being save
 - A check before publishing can warn, and only that. One that fails is skipped and noted.
 - Reactions and schedules wait in a queue, saved with the change that caused them, and run afterwards.
 
+## Notes in the text
+
+A plugin's `notes` handler gets the text of a page and says which words open a note. [`notes.ts`](../render/src/notes.ts) in render marks them, and `RichText` draws them. `PluginHost.notes` passes on only text the plugin may read, as the broker says. What it returns as `missing` waits in the queue, for its `prepare` handler.
+
 ## Pages in the admin
 
 A plugin's `admin` pages are drawn like its pieces: it returns `el(…)` nodes, and [`fragment.ts`](src/fragment.ts) keeps only what's safe. There, and only there, `chart` nodes become SVG in [`charts.ts`](src/charts.ts), and links that start with `?` go to the same page. No plugin code runs in the admin. Who may open one is the broker's to say (`openPluginPage`, which asks for `see` on `plugins`).

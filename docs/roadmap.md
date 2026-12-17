@@ -29,7 +29,8 @@ What ContentFlurry does since **0.6.0**, and what comes next.
 - Pages of their own in the admin, with charts the admin draws
 - Interactive parts, such as a calculator, in a locked frame
 - Buttons visitors press, such as hearts and questions, counted without knowing who
-- Eight to start with: newsletter, MailerLite, contact form, related posts, reactions, books, weekly summary and Slack
+- Notes on words in the text, such as a Bible verse
+- Nine to start with: newsletter, MailerLite, contact form, related posts, reactions, Bible verses, books, weekly summary and Slack
 - More from npm, if npm signed it, with updates and undo
 
 **People**
