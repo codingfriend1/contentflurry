@@ -1,7 +1,7 @@
 ---
 title: Build a theme
 section: Build
-order: 20
+order: 21
 summary: Layouts in JSX, data from the site, and a sandbox that keeps visitors safe.
 ---
 A theme decides how your site looks. It's a folder of TSX files (JSX with TypeScript), written like React components, plus a stylesheet. You can change a theme that comes with ContentFlurry one part at a time, or write all of your own.
@@ -239,17 +239,29 @@ The new items appear under the others, and the page stays where it is. Without J
 
 A list shows 500 items at most.
 
+### What's read and liked most
+
+`most` puts what's read or liked most first. Those with the same number go newest first:
+
+```tsx
+ctx.query("post", { most: "read", limit: 5 });
+ctx.query("post", { most: "liked", where: { categories: doc.id } });
+```
+
+The order is worked out every ten minutes. Reads count once the owner [turns that on](/guides/readers), and likes come from plugins such as Reactions. Until then you get the newest, so the list is never empty.
+
 ### More than one order
 
 `ctx.view` is what an address says after `?view=`, so one page can show its list in several ways:
 
 ```tsx
-const oldest = ctx.view === "oldest";
-const posts = (limit) => ctx.query("post", { orderBy: ["publishedAt", oldest ? "asc" : "desc"], limit });
+const read = ctx.view === "most-read";
+const posts = (limit) =>
+  ctx.query("post", read ? { most: "read", limit } : { orderBy: ["publishedAt", "desc"], limit });
 
 <nav aria-label="Order">
-  <a href={ctx.path} aria-current={oldest ? undefined : "true"}>Newest</a>
-  <a href={`${ctx.path}?view=oldest`} aria-current={oldest ? "true" : undefined}>Oldest</a>
+  <a href={ctx.path} aria-current={read ? undefined : "true"}>Newest</a>
+  <a href={`${ctx.path}?view=most-read`} aria-current={read ? "true" : undefined}>Most read</a>
 </nav>
 ```
 

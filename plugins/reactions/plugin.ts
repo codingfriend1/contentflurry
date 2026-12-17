@@ -29,12 +29,12 @@ const said = (kind: "heart" | "like" | "stars", votes: Omit<Votes, "mine">): str
 
 export default definePlugin({
   name: "reactions",
-  version: "1.0.0",
+  version: "1.1.0",
   description: "Lets visitors give a heart, a thumbs up or stars to what you write.",
   votes: {
-    heart: { what: "hearts" },
-    like: { what: "likes" },
-    stars: { what: "stars", values: stars },
+    heart: { what: "hearts", likes: ["yes"] },
+    like: { what: "likes", likes: ["yes"] },
+    stars: { what: "stars", values: stars, likes: ["4", "5"] },
   },
   settings: {
     kind: f.choice(

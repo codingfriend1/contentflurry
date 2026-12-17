@@ -2,6 +2,7 @@ import type { Ask, Fields, Permission } from "../../access/role.ts";
 import type { Device } from "../../accounts/sign-ins.ts";
 import type { RowOf } from "../tables.ts";
 import type { PackageVersion } from "../updates.ts";
+import type { Most } from "../views.ts";
 
 export type DocStatus = "draft" | "published" | "published_with_changes" | "archived";
 export type Data = Record<string, unknown>;
@@ -194,6 +195,8 @@ export interface QueryOptions {
   /** Go through everything in steps, newest first: the last id of the step before, or "" to start. */
   after?: string;
   orderBy?: [field: string, direction: "asc" | "desc"];
+  /** What's read or liked most first, instead of by a field. Those with the same go newest first. */
+  most?: Most;
   limit?: number;
   locale?: string;
   /** Return drafts where they exist (needs a role that sees them). */

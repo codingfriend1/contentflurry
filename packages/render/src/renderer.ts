@@ -7,6 +7,7 @@ import {
   type Broker,
   blockHtml,
   cleanHtml,
+  countScript,
   type Doc,
   errorFields,
   htmlToText,
@@ -143,6 +144,7 @@ export interface LoadedTheme {
   places: ThemePlace[];
   /** Whether it shows comments, so the owner hears about it when it doesn't. */
   comments: boolean;
+  mostRead: boolean;
   /** Web fonts the theme ships in its `fonts/` folder, by file name. */
   fonts: Record<string, Buffer>;
   /** What the browser loads for its interactive parts, by file name, and the file of each part. */
@@ -248,6 +250,8 @@ export function compileTheme(
     "video.ts",
     "video.js",
   ]);
+  const says = (what: RegExp) =>
+    Object.entries(sources).some(([file, text]) => /\.[jt]sx?$/.test(file) && what.test(text));
   return {
     modules,
     css: css + focusCss,
@@ -257,9 +261,8 @@ export function compileTheme(
     recommends,
     blocks: parseThemeBlocks(sources["theme.json"]),
     places: themePlaces(sources),
-    comments: Object.entries(sources).some(
-      ([file, text]) => /\.[jt]sx?$/.test(file) && /<Comments\b|\.comments\(/.test(text),
-    ),
+    comments: says(/<Comments\b|\.comments\(/),
+    mostRead: says(/\bmost:\s*["']read["']/),
     interactive: interactiveFiles("theme", modules, css),
   };
 }
@@ -439,6 +442,11 @@ export class Renderer {
     return this.theme.comments;
   }
 
+  /** Whether the live theme has a list of what's read most. */
+  get showsMostRead(): boolean {
+    return this.theme.mostRead;
+  }
+
   /** Where plugins can show in the live theme. */
   get places(): ThemePlace[] {
     return this.theme.places;
@@ -510,10 +518,10 @@ export class Renderer {
         // Put back at the end, so the first one is always the one nobody asked for longest.
         this.cache.delete(key);
         this.cache.set(key, hit);
-        return this.complete(hit);
+        return this.counted(await this.complete(hit));
       }
       const pending = this.inflight.get(key);
-      if (pending) return await this.complete(await pending);
+      if (pending) return this.counted(await this.complete(await pending));
     }
     // Coalesce: concurrent requests for one key share a single render.
     const started = this.purges;
@@ -534,7 +542,7 @@ export class Renderer {
       // Something changed while this was drawn, so it may show what was just made private.
       if (this.cacheEnabled && result.status < 500 && this.purges === started)
         this.store(key, result);
-      return await this.complete(result);
+      return this.counted(await this.complete(result));
     } catch (err) {
       // The log leaves out what followed the `?`, which can say something about a visitor.
       // No stale fallback: a purged page may have been unpublished, and serving it would leak it.
@@ -790,6 +798,14 @@ export class Renderer {
     return html === result.html ? result : { ...result, html };
   }
 
+  /** With the script that counts readers, for a page visitors open, while the owner wants that (D-176). */
+  private counted(result: RenderResult): RenderResult {
+    if (result.status !== 200 || !result.html || this.staticSite || !this.broker.views.since())
+      return result;
+    const html = result.html.replace(/<\/head>/i, () => `<script>${countScript}</script></head>`);
+    return { ...result, html };
+  }
+
   private async renderUncached(
     address: string,
     locale: string,
@@ -931,6 +947,7 @@ export class Renderer {
         case "query":
           for (const type of this.broker.typesIn(String(a.type), a.options?.where))
             tags.add(`type:${type}`);
+          if (a.options?.most) tags.add("popularity");
           return this.broker
             .query(viewer, String(a.type), { ...(a.options ?? {}), locale, drafts: false })
             .map((d) => toData(draft(d)));

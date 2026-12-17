@@ -2,6 +2,7 @@ import type { FieldDef } from "@contentflurry/schema";
 import type { Permission } from "../access/role.ts";
 import { codeTable, passkeyTable, sessionTable } from "../accounts/tables.ts";
 import { type Rule, ruleLevels } from "../checks/rules.ts";
+import { visitDevices, visitSources } from "../net/visit.ts";
 import { forADay, queue } from "../query/queue.ts";
 import {
   choice,
@@ -548,6 +549,59 @@ const votes = table({
   },
 });
 
+/** Since when pages count how often they're read. Empty while they don't. */
+const viewSettings = settings({ about: "nothing", restore: "replace", columns: { since: time() } });
+
+/** One opening of one page by someone who stayed a while (D-176). Nothing says who or what time. */
+const views = table({
+  about: "views",
+  restore: "replace",
+  index: ["day", "documentId"],
+  columns: {
+    /** A random number for this opening of the page. */
+    id: text().key(),
+    day: text(),
+    path: text(),
+    /** None for a page that isn't an item, such as a list of posts. */
+    documentId: text().optional(),
+    seconds: number(),
+    depth: number(),
+    read: yesNo(),
+    source: choice(...visitSources),
+    /** Which website or app, such as Google, or the name a link gave. */
+    site: text(),
+    campaign: text(),
+    /** The page of this site they came from, when the source is "internal". */
+    cameFrom: text(),
+    device: choice(...visitDevices),
+  },
+});
+
+/** How many weren't counted, and why, so the owner can see that something was left out. */
+const viewsLeftOut = table({
+  about: "nothing",
+  restore: "replace",
+  columns: {
+    day: text().key(),
+    path: text().key(),
+    reason: choice("robot", "many").key(),
+    count: number(),
+  },
+});
+
+/** How often each item was read in all, and what lists by that go by until it's worked out again. */
+const popularity = table({
+  about: "nothing",
+  restore: "replace",
+  columns: {
+    documentId: text().key(),
+    views: number().default(0),
+    reads: number().default(0),
+    mostRead: number().default(0),
+    mostLiked: number().default(0),
+  },
+});
+
 // Members and comments -------------------------------------------------------------------------------
 
 /**
@@ -803,6 +857,10 @@ export const tables = {
   pluginServices,
   pluginCalls,
   votes,
+  viewSettings,
+  views,
+  viewsLeftOut,
+  popularity,
   memberSettings,
   members,
   memberPasskeys,

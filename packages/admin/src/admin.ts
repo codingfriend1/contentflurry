@@ -21,6 +21,7 @@ import { peopleRoutes } from "./pages/people.ts";
 import { placeRoutes } from "./pages/places.ts";
 import { pluginRoutes } from "./pages/plugins.ts";
 import { privacyRoutes } from "./pages/privacy.ts";
+import { readersRoutes } from "./pages/readers.ts";
 import { roleRoutes } from "./pages/roles.ts";
 import { ruleRoutes } from "./pages/rules.ts";
 import { signInRoutes } from "./pages/sign-in.ts";
@@ -58,6 +59,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     webhookRoutes,
     emailRoutes,
     cdnRoutes,
+    readersRoutes,
     placeRoutes,
     pluginRoutes,
     themeRoutes,

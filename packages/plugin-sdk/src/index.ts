@@ -26,6 +26,8 @@ export interface QueryWhere {
 export interface QueryOptions {
   where?: QueryWhere;
   orderBy?: [string, "asc" | "desc"];
+  /** What's read most or liked most first, instead of by a field. Those with the same go newest first. */
+  most?: "read" | "liked";
   limit?: number;
   drafts?: boolean;
   /** Only these fields in `data`. Faster when you read many items and need just a title. */
@@ -102,6 +104,11 @@ export interface VoteKind {
   what: string;
   /** What can be chosen, e.g. `["1", "2", "3", "4", "5"]`. Default `["yes"]`. Nothing else is stored. */
   values?: string[];
+  /**
+   * Which of `values` say that someone likes the page, such as `["yes"]`. They count for lists of what's
+   * liked most, in themes and plugins: `query("post", { most: "liked" })`.
+   */
+  likes?: string[];
 }
 
 export interface FetchOptions {

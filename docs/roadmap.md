@@ -41,6 +41,10 @@ What ContentFlurry does since **0.6.0**, and what comes next.
 - Claude in its desktop app, and other agents over the web, with drafts you approve
 - A web API with keys, and signed webhooks
 
+**Readers**
+- Counting what's really read and where readers come from, with nothing on their devices and nobody recognized
+- Lists of what's read and liked most
+
 **Running it**
 - One command to install, on a computer or a server
 - WordPress import from an address or an export file, with drafts, private posts and comments, each old author matched with someone here, and other content types and custom fields put where you choose

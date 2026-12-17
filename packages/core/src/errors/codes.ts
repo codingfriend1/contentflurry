@@ -247,6 +247,10 @@ export const errorCodes = {
       "The field `{field}` on {type} can't be looked through, because it doesn't link to other content.",
     fix: "Give the value it should have instead.",
   },
+  "CF-QRY003": {
+    message: "There is no order called `most: {most}`.",
+    fix: 'Use `most: "read"` or `most: "liked"`.',
+  },
   "CF-MEM001": {
     message: "That code isn't right.",
     fix: "Check the latest email we sent you, and type the code again.",

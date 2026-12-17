@@ -2,7 +2,7 @@
 
 The choices that shape ContentFlurry, and why. How the code works is in [the code docs](README.md).
 
-Add a decision to the subject it belongs to, with the next number: **D-176**. When one changes, rewrite it here under its number or remove it, so this page only says what's true today. The history is in git. Numbers aren't used twice, so some are missing.
+Add a decision to the subject it belongs to, with the next number: **D-178**. When one changes, rewrite it here under its number or remove it, so this page only says what's true today. The history is in git. Numbers aren't used twice, so some are missing.
 
 ## Foundations
 
@@ -130,6 +130,8 @@ Add a decision to the subject it belongs to, with the next number: **D-176**. Wh
 ## Plugins
 
 - **D-167. A plugin can count what visitors press, without knowing who.** Hearts and questions are wanted everywhere, and shouldn't need a script from a stranger or a name from a visitor. So the site draws the plugin's piece again after each press, with one small script of ours. Each browser keeps a random number and the site keeps only a hash of it, made differently for every page and question, so two votes can't be traced to one person. A plugin lists its answers up front and nothing else can be stored. The cookie is only for `/_p`, so pages stay the same for everyone and can be cached. Someone who clears their cookies can press again: that's the price of not knowing people.
+- **D-176. The site can count its readers, without knowing who.** Every site wants to know what's read, and other tools answer that by following people. Ours is off at first. A view is one row: the day, the page, how long, how far, where from in a word, and what kind of device. There's no visitor number, not even a scrambled one, and nothing on the device, because storing something there is what most laws ask consent for. The price is no number of different or returning visitors. A browser's name and the address someone came from are read once and dropped. It's in the core and not in a plugin, so there's one script to trust and one set of numbers, which plugins can build on.
+- **D-177. Lists go by what's read and liked most as of the last ten minutes.** Going by the newest number would draw those pages again after every read. Likes are what a plugin says are likes, so one star never counts as one.
 - **D-030. Plugins run in the same sandbox as themes.** There's one kind of wall to test, and Claude can write one without a compiler.
 - **D-140. A kind of content a plugin brings is private, unless it has a `route`.** One that stored something in private can never get pages, so an update can't publish what visitors sent.
 - **D-109. Plugins react after something happened, and on a schedule.** Events say which item, not what it says. They're saved with the change, so none is lost and none holds it up.

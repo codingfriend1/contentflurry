@@ -1,7 +1,7 @@
 ---
 title: Backups and restore
 section: Use your site
-order: 18
+order: 19
 summary: Daily backups, locked copies off your server, and getting a lost site back.
 ---
 ## Automatic backups

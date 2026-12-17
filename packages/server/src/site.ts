@@ -64,8 +64,9 @@ import { type Offsite, startOffsite } from "./offsite.ts";
 import { sendOutside } from "./outbound.ts";
 import { pluginForms } from "./plugin-forms.ts";
 import { startPluginJobs } from "./plugin-jobs.ts";
+import { readingCounts } from "./reading.ts";
 import type { S3Options } from "./s3.ts";
-import { hours, seconds, startTimers } from "./timers.ts";
+import { hours, minutes, seconds, startTimers } from "./timers.ts";
 import { startUpdates, type Updater } from "./updates.ts";
 import { limitBodies, noteVisitors } from "./visitors.ts";
 import { startWebhooks } from "./webhooks.ts";
@@ -643,6 +644,7 @@ export async function createSite(
       recommends: () => renderer.recommends,
       places: () => renderer.places,
       showsComments: () => renderer.showsComments,
+      showsMostRead: () => renderer.showsMostRead,
       blocks: () => renderer.blocks,
       renderWithDesign: (path, data) => renderer.renderWithDesign(path, data),
     },
@@ -674,6 +676,12 @@ export async function createSite(
         blocks: () => renderer.blocks,
       }),
     );
+  readingCounts(app, {
+    broker,
+    renderer,
+    isMember,
+    isTeam: (c) => Boolean(broker.sessionPrincipal(getCookie(c, sessionCookie) ?? "")),
+  });
   pluginForms(app, {
     plugins,
     pageAt: (path, member) => renderer.pageAt(path, member),
@@ -879,6 +887,9 @@ export async function createSite(
     },
     { after: 0 },
   );
+  timers.every(10 * minutes, "Working out what's read most", () => broker.views.rank(), {
+    after: 0,
+  });
   // Personal data past its stated lifetime (see the Privacy page) goes before the backup is taken,
   // and whether or not backups are on or work.
   timers.every(
@@ -891,6 +902,7 @@ export async function createSite(
         trash: broker.pruneTrash(),
         "messages and jobs": broker.tidyQueues(),
         "plugins' requests": broker.prunePluginCalls(),
+        views: broker.views.prune(),
       };
       for (const [what, count] of Object.entries(removed))
         if (count) log.info(`Removed old ${what}`, { count });

@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
 import { videoPlayers } from "@contentflurry/schema/video";
+import { viewAfterSeconds } from "../data/views.ts";
 
 /**
- * One of three scripts a public page can run. It gives each interactive part the height it asks for. Parts
+ * One of four scripts a public page can run. It gives each interactive part the height it asks for. Parts
  * run in frames of their own, cut off from the site (D-127), so they can't do it themselves.
  */
 export const pageScript =
@@ -55,7 +56,7 @@ addEventListener("DOMContentLoaded",()=>{
 })()`;
 
 /**
- * And the last: "Show more" under a list puts the next items in the page, not the visitor in another
+ * The third: "Show more" under a list puts the next items in the page, not the visitor in another
  * one (D-175). The link is the same page with a longer list, and what's new in it is taken over.
  */
 export const moreScript = `addEventListener("click",async(e)=>{
@@ -77,6 +78,33 @@ export const moreScript = `addEventListener("click",async(e)=>{
   }catch{location.href=link.href}
 })`;
 
+/**
+ * And the last, only while the owner counts readers (D-176): for how long someone was really there and how
+ * far they got down the text, told to the site itself when they leave. It stores nothing on their device,
+ * and does nothing in a browser that asks not to be followed.
+ */
+export const countScript = `(()=>{
+const asks=navigator;
+if(asks.globalPrivacyControl||asks.doNotTrack==="1")return;
+const id=btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(15)))).replace(/[+]/g,"-").replace(/[/]/g,"_");
+let seconds=0,depth=0,last=Date.now(),told="",text;
+const tell=()=>{
+  if(seconds<${viewAfterSeconds})return;
+  const says=JSON.stringify({id,path:location.pathname,seconds,depth,referrer:document.referrer,search:location.search,touch:asks.maxTouchPoints>1,robot:!!asks.webdriver});
+  if(says!==told&&asks.sendBeacon("/_read",says))told=says;
+};
+for(const e of ["scroll","pointermove","pointerdown","keydown","touchmove"])addEventListener(e,()=>{last=Date.now()},{passive:true});
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden")tell();else last=Date.now()});
+setInterval(()=>{
+  if(document.visibilityState==="hidden"||Date.now()-last>45e3)return;
+  // The longest text on the page, and not the comments or other articles under it.
+  text??=[...document.querySelectorAll(".rich-text")].sort((a,b)=>b.offsetHeight-a.offsetHeight)[0]||document.querySelector("main")||document.body;
+  const box=text.getBoundingClientRect();
+  depth=Math.max(depth,Math.min(100,Math.round(100*(innerHeight-box.top)/(box.height||1))));
+  if(++seconds===${viewAfterSeconds})tell();
+},1e3);
+})()`;
+
 /** How a page's policy names a script, so that one runs and no other. */
 export const scriptHash = (script: string): string =>
   `'sha256-${createHash("sha256").update(script).digest("base64")}'`;
@@ -88,4 +116,4 @@ export const scriptHash = (script: string): string =>
  * to another website, along with what the visitor typed.
  */
 export const pagePolicy = (forms: "'self'" | "'none'"): string =>
-  `default-src 'self'; script-src ${scriptHash(pageScript)} ${scriptHash(answerScript)} ${scriptHash(moreScript)}; img-src 'self' https: data:; media-src 'self' https:; frame-src 'self' ${videoPlayers}; object-src 'none'; base-uri 'self'; form-action ${forms}`;
+  `default-src 'self'; script-src ${scriptHash(pageScript)} ${scriptHash(answerScript)} ${scriptHash(moreScript)} ${scriptHash(countScript)}; img-src 'self' https: data:; media-src 'self' https:; frame-src 'self' ${videoPlayers}; object-src 'none'; base-uri 'self'; form-action ${forms}`;

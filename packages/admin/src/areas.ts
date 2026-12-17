@@ -238,6 +238,11 @@ export function adminAreas(admin: Session) {
               },
             ]
           : []),
+        {
+          label: "Readers",
+          href: "/admin/readers",
+          blurb: "Count how often each page is read, without knowing who.",
+        },
         ...(options.cdn && manages()
           ? [
               {

@@ -1,7 +1,7 @@
 ---
 title: Your own fields and content types
 section: Build
-order: 19
+order: 20
 summary: Make types like books and recipes, and add fields to anything you write.
 ---
 ## Make a content type
