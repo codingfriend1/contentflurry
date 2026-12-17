@@ -58,6 +58,7 @@ export class Broker extends Services {
   readonly subscribers = new Subscribers({
     ...this.lent(),
     mailIsOn: () => this.readMail() !== null,
+    zone: () => this.zone(),
     pageTypes: () => this.pageTypes(),
     titleOf: (id) => this.liveTitle(id),
     pathOf: (id) => this.livePath(id),

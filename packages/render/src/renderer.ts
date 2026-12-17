@@ -24,6 +24,7 @@ import {
   parseThemeRecommends,
   type QueryOptions,
   resolveThemeOptions,
+  sizedName,
   type ThemeBlock,
   type ThemeOption,
   type ThemePlace,
@@ -154,6 +155,15 @@ export interface LoadedTheme {
 
 /** The largest web font a theme can bring. */
 export const maxFontBytes = 512 * 1024;
+
+/** A new page, as an email about it says it. */
+export interface NewsItem {
+  id: string;
+  title: string;
+  url: string;
+  description: string;
+  image: { url: string; alt: string } | null;
+}
 
 export interface RenderResult {
   status: number;
@@ -318,7 +328,7 @@ globalThis.__cf_result = JSON.stringify({
 });
 `;
 
-/** Draws one of the theme's fresh parts. `module` is a name of ours, checked against the theme's files. */
+/** Draws one part of the theme by itself, such as a fresh part or an email. `module` is a name of ours, checked against the theme's files. */
 const freshEntry = (module: string) => `${start}
 import Part from ${JSON.stringify(module)};
 globalThis.__cf_result = renderToString(h(Fragment, null, await Part({ ...input.props, ctx })));
@@ -831,6 +841,7 @@ export class Renderer {
     searchFor?: { query: string; show: number },
     previewHere = true,
     member = false,
+    email?: { module: string; ids: readonly string[]; words: object },
   ): Promise<RenderResult> {
     const { path, view, more } = pageAddress(address);
     const viewer = member ? memberPrincipal : renderPrincipal;
@@ -1066,6 +1077,17 @@ export class Renderer {
           : [],
       },
     });
+    if (email) {
+      const posts = email.ids.flatMap((id) => host("get", { id }) ?? []);
+      const html = await runInSandbox({
+        entry: freshEntry(email.module),
+        modules: theme.modules,
+        host,
+        limits: this.limits,
+        input: { ...input, ...time(), props: { ...email.words, posts } },
+      });
+      return { status: 200, html, tags: [...tags] };
+    }
     const out = await runInSandbox({
       entry,
       modules: theme.modules,
@@ -1453,7 +1475,7 @@ export class Renderer {
   }
 
   /** What an email about a new page says. Null when it's not on the site. */
-  newsAbout(id: string): { title: string; url: string; description: string } | null {
+  newsAbout(id: string): NewsItem | null {
     let doc: Doc;
     try {
       doc = this.broker.get(renderPrincipal, id);
@@ -1464,11 +1486,71 @@ export class Renderer {
     const d = doc.data;
     return url
       ? {
+          id,
           title: String(d.title ?? d.name ?? ""),
           url,
           description: plainText(d.excerpt || d.description || d.body || "", 300),
+          image: this.picture(d.cover),
         }
       : null;
+  }
+
+  /** The newest pages of these types, by id. */
+  newest(types: readonly string[], limit: number): string[] {
+    return types
+      .flatMap((type) =>
+        this.broker.query(renderPrincipal, type, { orderBy: ["publishedAt", "desc"], limit }),
+      )
+      .map((doc) => ({ id: doc.id, at: String(doc.data.publishedAt ?? doc.createdAt) }))
+      .sort((a, b) => (a.at < b.at ? 1 : -1))
+      .slice(0, limit)
+      .map((doc) => doc.id);
+  }
+
+  /** The site's logo, for an email. */
+  logo(): { url: string; alt: string } | null {
+    return this.picture(this.broker.query(renderPrincipal, "site", { limit: 1 })[0]?.data.logo);
+  }
+
+  /** A picture small enough for an email. */
+  private picture(id: unknown): { url: string; alt: string } | null {
+    if (typeof id !== "string") return null;
+    try {
+      const m = this.broker.media(renderPrincipal, id);
+      const width = m.widths.find((w) => w >= 900);
+      return { url: width ? `/media/${m.id}/${sizedName(width)}` : m.url, alt: m.alt };
+    } catch {
+      return null;
+    }
+  }
+
+  /** The theme's main color with the owner's design, for what it doesn't draw itself. */
+  accent(design: string): string {
+    const said = (css: string) => /--cf-color-accent:\s*(#[0-9a-f]{6})\b/i.exec(css)?.[1];
+    return (said(design) ?? said(this.theme.css) ?? "#2f6f5e").toLowerCase();
+  }
+
+  /**
+   * An email about new pages, drawn by the theme's `email.tsx`. Null if it has none. It's the same for
+   * everyone, like a page, so a theme never learns who is on the list.
+   */
+  async email(
+    ids: readonly string[],
+    words: { opening: string; footer: string; stopUrl: string },
+  ): Promise<string | null> {
+    const module = "theme:email.tsx";
+    if (!this.theme.modules[module]) return null;
+    const { html } = await this.renderUncached(
+      "/",
+      this.broker.defaultLocale,
+      undefined,
+      this.theme,
+      undefined,
+      false,
+      false,
+      { module, ids, words },
+    );
+    return html ?? null;
   }
 
   /** The site's title and tagline, for feeds. */

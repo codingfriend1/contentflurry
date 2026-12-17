@@ -127,6 +127,15 @@ export interface AdminOptions {
     paragraphs: string[];
     link?: { label: string; url: string };
   }) => Promise<string | null>;
+  /** The emails about new pages. */
+  news?: {
+    /** How one looks now, with images from this address. Null before anything is published. */
+    preview(origin: string): Promise<string | null>;
+    /** Send one to this address, and say what went wrong, if anything. Null like `preview`. */
+    test(to: string): Promise<{ problem: string | null } | null>;
+    /** The theme's main color, such as `#2f6f5e`. */
+    color(): string;
+  };
   /** Copies of pages kept by Cloudflare. Without it, it isn't offered. */
   cdn?: {
     /** Clear every copy, or try an account before it's saved. Says what's wrong, if anything. */

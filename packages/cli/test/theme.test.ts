@@ -112,6 +112,23 @@ describe("contentflurry theme test", () => {
     }
   });
 
+  it("also draws the email to subscribers, if the theme has one", async () => {
+    const dir = siteDir();
+    await run("new", "theme", "starter", dir);
+    expect((await run("theme", "test", dir)).output).not.toContain("email.tsx");
+    const email = join(dir, "theme/email.tsx");
+    writeFileSync(email, "export default ({ posts }) => <p>{posts[0].data.title}</p>;");
+    expect(await run("theme", "test", dir)).toMatchObject({
+      code: 0,
+      output: expect.stringContaining("The email to subscribers"),
+    });
+    writeFileSync(email, 'export default () => { throw new Error("no soup"); };');
+    expect(await run("theme", "test", dir)).toMatchObject({
+      code: 1,
+      output: expect.stringContaining("no soup"),
+    });
+  });
+
   it("says which page fails, and why", async () => {
     const dir = siteDir();
     await run("new", "theme", "starter", dir);

@@ -245,6 +245,14 @@ export async function testTheme(siteDir: string, out: Out): Promise<number> {
     await draw(t("themeSearchNone"), "/search", () => renderer.renderSearch("zebra"));
     await draw(t("themeNotFound"), "/not-here", at("/not-here"), 404);
 
+    try {
+      const ids = renderer.newest(["post"], 2);
+      const words = { opening: "Hello", footer: "Goodbye", stopUrl: "/subscribe/stop" };
+      if ((await renderer.email(ids, words)) !== null) say("checkPassed", t("themeEmail"));
+    } catch (err) {
+      say("checkFailed", `${t("themeEmail")}\n    ${err instanceof Error ? err.message : err}`);
+    }
+
     const warn = (line: string) => say("checkWarned", line);
     for (const line of faintColors(site)) warn(line);
     for (const file of leftOut(dir)) warn(t("themeLeftOut", { file }));

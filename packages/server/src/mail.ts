@@ -35,22 +35,28 @@ export interface Letter {
   after?: string[];
   /** Where they stop emails like this one, without signing in. Mail apps show a button for it too. */
   stop?: { label: string; url: string };
+  /** A look of its own for mail apps that show HTML, with the same words. */
+  html?: string;
 }
 
 /** Sends one message. Returns why it didn't work, or null when the server accepted it. */
 export type SendMail = (account: MailAccount, letter: Letter) => Promise<string | null>;
 
-const escapeHtml = (text: string) =>
+export const escapeHtml = (text: string) =>
   text.replace(
     /[&"<>]/g,
     (ch) => ({ "&": "&amp;", '"': "&quot;", "<": "&lt;", ">": "&gt;" })[ch] ?? ch,
   );
 
-/** Both versions of a message. No images, tracking or outside styles: opening it tells nobody. */
+/**
+ * Both versions of a message. No images, tracking or outside styles, unless it has a look of its own
+ * (see `news.ts`).
+ */
 export function letterBody(letter: Letter): { text: string; html: string } {
   const { paragraphs, link, after = [], stop } = letter;
   const written = (x: Letter["link"]) => (x ? [`${x.label}: ${x.url}`] : []);
   const text = [...paragraphs, ...written(link), ...after, ...written(stop)].join("\n\n");
+  if (letter.html) return { text, html: letter.html };
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="color-scheme" content="light dark"><title>${escapeHtml(letter.subject)}</title></head><body style="font:16px/1.5 system-ui,-apple-system,'Segoe UI',sans-serif;max-width:34rem;margin:0 auto;padding:24px">${paragraphs
     .map((p) => `<p>${escapeHtml(p).replaceAll("\n", "<br>")}</p>`)
     .join("")}${
@@ -203,7 +209,7 @@ export function startMail(options: {
   /** Writes a notice to a member. */
   memberLetter: (mail: MemberMail) => Letter;
   /** Writes to a subscriber. Null when the page it's about is gone. */
-  subscriberLetter: (mail: SubscriberMail) => Letter | null;
+  subscriberLetter: (mail: SubscriberMail) => Promise<Letter | null>;
 }): Mailer {
   const { broker, log, timers } = options;
   const post = options.sender ?? smtpSender({ log });
@@ -245,7 +251,7 @@ export function startMail(options: {
       if (!account) return;
       const mail = subscribers.takeMail();
       if (!mail) return;
-      const letter = options.subscriberLetter(mail);
+      const letter = await options.subscriberLetter(mail);
       const problem = !letter
         ? null
         : "password" in account

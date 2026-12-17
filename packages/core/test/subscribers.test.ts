@@ -26,7 +26,12 @@ const on = {
   perDay: 100,
   heading: "New posts by email",
   intro: "",
+  sendAt: "",
+  opening: "",
   footer: "",
+  color: "#2f6f5e",
+  logo: true,
+  pictures: true,
 };
 const refused = expect.objectContaining({ code: "CF-SUB001" });
 
@@ -68,7 +73,7 @@ const sendAll = (problem: string | null = null) => {
     const mail = broker.subscribers.takeMail();
     if (!mail) return sent;
     broker.subscribers.recordMail(mail, problem);
-    sent.push({ to: mail.to, about: mail.documentId, subscriber: mail.subscriberId });
+    sent.push({ to: mail.to, about: mail.about?.join(" ") ?? null, subscriber: mail.subscriberId });
   }
 };
 const join_ = (email: string) => {
@@ -153,6 +158,63 @@ describe("the list", () => {
     await broker.restore(owner, name);
     expect(broker.subscribers.count()).toBe(0);
   });
+});
+
+describe("once a day", () => {
+  beforeEach(() => {
+    const site = broker.createDraft(owner, "site", { title: "S", timezone: "Europe/Berlin" });
+    broker.publish(owner, site.id);
+    broker.subscribers.saveSettings(owner, { ...on, sendAt: "18:00" });
+    join_("sam@example.com");
+  });
+
+  it("sends what's new in one email at that time, by the site's clock, and nothing on a quiet day", () => {
+    const [a, b] = [publish("One"), publish("Two")];
+    expect(broker.subscribers.mailing(a)?.startsAt).toBe("2026-06-01T16:00:00.000Z");
+    minutes(5 * 60);
+    expect(sendAll()).toEqual([]);
+    minutes(61);
+    expect(sendAll()).toMatchObject([{ about: `${a} ${b}` }]);
+    expect(broker.subscribers.mailing(a)).toMatchObject({ status: "sent", sent: 1 });
+    expect(broker.subscribers.mailing(b)).toMatchObject({ status: "sent", sent: 1 });
+    days(1);
+    expect(sendAll()).toEqual([]);
+  });
+
+  it("leaves time to stop it, so what's published right before waits a day", () => {
+    clock = new Date("2026-06-01T15:55:00.000Z");
+    const id = publish("Late");
+    expect(broker.subscribers.mailing(id)?.startsAt).toBe("2026-06-02T16:00:00.000Z");
+  });
+
+  it("leaves out a page that's stopped or taken down, and sends nothing when none is left", () => {
+    join_("kim@example.com");
+    const [a, b] = [publish("One"), publish("Two")];
+    minutes(7 * 60);
+    broker.subscribers.startDue();
+    const first = broker.subscribers.takeMail();
+    expect(first?.about).toEqual([a, b]);
+    if (first) broker.subscribers.recordMail(first, null);
+    broker.subscribers.choose(owner, a, false);
+    expect(broker.subscribers.takeMail()?.about).toEqual([b]);
+    broker.unpublish(owner, b);
+    expect(broker.subscribers.takeMail()).toBeNull();
+    expect(broker.subscribers.mailing(a)).toMatchObject({ status: "sent", sent: 1, total: 2 });
+  });
+
+  it("goes by a new time for what waits already", () => {
+    const id = publish("One");
+    broker.subscribers.saveSettings(owner, { ...on, sendAt: "20:30" });
+    expect(broker.subscribers.mailing(id)?.startsAt).toBe("2026-06-01T18:30:00.000Z");
+    broker.subscribers.saveSettings(owner, on);
+    expect(broker.subscribers.mailing(id)?.startsAt).toBe("2026-06-01T10:10:00.000Z");
+  });
+
+  it.each([{ sendAt: "24:00" }, { sendAt: "8" }, { color: "red" }, { color: "#fff;x" }])(
+    "refuses %j",
+    (wrong) =>
+      expect(() => broker.subscribers.saveSettings(owner, { ...on, ...wrong })).toThrow(refused),
+  );
 });
 
 describe("a list from another service", () => {

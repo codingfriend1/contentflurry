@@ -5,6 +5,7 @@ import { plus } from "../query/query.ts";
 import type { Database } from "./database.ts";
 import { oneLine } from "./mail.ts";
 import type { BrokerHost } from "./members.ts";
+import { nextRun } from "./plugin-jobs.ts";
 import { addressOf } from "./subscriber-file.ts";
 import type { RowOf } from "./tables.ts";
 
@@ -14,7 +15,8 @@ import type { RowOf } from "./tables.ts";
  * and when it was added, and stopping deletes both.
  *
  * Nobody is on the list until they press a button in an email to that address, so nobody can sign up
- * someone else. What's published waits a little before it goes out, because an email can't be taken back.
+ * someone else. What's published waits a little before it goes out, because an email can't be taken
+ * back, or until the time of day the owner chose. What's ready at the same time goes out as one email.
  */
 
 /** Someone who never confirms is forgotten after this long. */
@@ -44,8 +46,17 @@ export interface SubscriberSettings {
   perDay: number;
   heading: string;
   intro: string;
+  /** When they go out: every day at a time such as `08:00`, or "" for a while after each page. */
+  sendAt: string;
+  /** Words at the start of every email. */
+  opening: string;
   /** Words under every email, such as a postal address. */
   footer: string;
+  /** The color of buttons, such as `#2f6f5e`. */
+  color: string;
+  /** Show the site's logo, and the picture of each page. */
+  logo: boolean;
+  pictures: boolean;
 }
 
 export interface Subscriber {
@@ -71,13 +82,15 @@ export interface SubscriberMail {
   id: string;
   subscriberId: string;
   to: string;
-  /** What it's about, or null when it asks them to confirm. */
-  documentId: string | null;
+  /** The pages it's about, or null when it asks them to confirm. */
+  about: string[] | null;
 }
 
 /** What subscribers need from the broker, besides what it lends everyone. */
 interface SubscriberHost extends BrokerHost {
   mailIsOn(): boolean;
+  /** The site's time zone. */
+  zone(): string;
   /** The types with pages of their own. */
   pageTypes(): string[];
   titleOf(documentId: string): string;
@@ -97,19 +110,29 @@ export function announce(
   page: { id: string; type: string; audience: string },
   date: unknown,
   now: string,
+  zone: string,
 ): void {
+  const settings = db.subscriberSettings.get();
   const old = typeof date === "string" && date < before(now, newsHours * hour);
   if (
     old ||
     page.audience !== "everyone" ||
-    !db.subscriberSettings.get()?.types.includes(page.type) ||
+    !settings?.types.includes(page.type) ||
     db.imports.find({ localId: page.id }).any()
   )
     return;
-  db.mailings.addOnce({ documentId: page.id, status: "waiting", startsAt: startFrom(now) });
+  db.mailings.addOnce({
+    documentId: page.id,
+    status: "waiting",
+    startsAt: startFrom(now, settings.sendAt, zone),
+  });
 }
 
-const startFrom = (now: string) => before(now, -mailingWaitMinutes * 60_000);
+/** There's always time to stop it, so what's published right before the time of day waits for the next. */
+const startFrom = (now: string, at: string, zone: string) => {
+  const soon = before(now, -mailingWaitMinutes * 60_000);
+  return at ? nextRun({ every: "day", at }, soon, zone) : soon;
+};
 
 export class Subscribers {
   private readonly host: SubscriberHost;
@@ -125,10 +148,7 @@ export class Subscribers {
   // ---------- how it works here ----------
 
   settings(): SubscriberSettings | null {
-    const row = this.db.subscriberSettings.get();
-    if (!row) return null;
-    const { types, place, perDay, heading, intro, footer } = row;
-    return { types, place, perDay, heading, intro, footer };
+    return this.db.subscriberSettings.get();
   }
 
   /** Whether people can sign up and get emails now. */
@@ -149,7 +169,11 @@ export class Subscribers {
       );
     const heading = oneLine(input.heading, 100);
     if (!heading) throw refused("the form needs a heading, so people know what they sign up for");
-    const on = this.settings() !== null;
+    if (input.sendAt && !/^([01]\d|2[0-3]):[0-5]\d$/.test(input.sendAt))
+      throw refused("the time of day needs hours and minutes, such as 08:00");
+    if (!/^#[0-9a-f]{6}$/i.test(input.color))
+      throw refused("choose a color for the buttons, such as #2f6f5e");
+    const old = this.settings();
     this.host.change(() => {
       this.db.subscriberSettings.save({
         types,
@@ -157,13 +181,21 @@ export class Subscribers {
         perDay: input.perDay,
         heading,
         intro: input.intro.trim().slice(0, 500),
+        sendAt: input.sendAt,
+        opening: input.opening.trim().slice(0, 500),
         footer: input.footer.trim().slice(0, 500),
+        color: input.color,
+        logo: input.logo,
+        pictures: input.pictures,
       });
+      // What waits already goes by the new time.
+      if (old && old.sendAt !== input.sendAt)
+        this.db.mailings.find({ status: "waiting" }).set({ startsAt: this.nextTime() });
       this.host.audit(
         p,
         "subscribers.settings",
         "subscribers",
-        on ? "Changed how email subscribers work" : "Turned on email subscribers",
+        old ? "Changed how email subscribers work" : "Turned on email subscribers",
       );
     });
     this.host.changed(["subscribers"]);
@@ -356,6 +388,11 @@ export class Subscribers {
     return this.isOn() && Boolean(this.settings()?.types.includes(type));
   }
 
+  /** When subscribers hear about something that goes live now. */
+  nextTime(): string {
+    return startFrom(this.host.now(), this.settings()?.sendAt ?? "", this.host.zone());
+  }
+
   mailing(documentId: string): Mailing | null {
     const row = this.db.mailings.find({ documentId }).first();
     return row && this.shown(row);
@@ -389,12 +426,11 @@ export class Subscribers {
       throw refused("only a page that everyone can open can go to subscribers");
     this.host.change(() => {
       if (!send) {
-        this.db.subscriberMail.find({ documentId }).remove();
         if (status === "sending") this.db.mailings.find({ documentId }).set({ status: "sent" });
         else if (status !== "sent")
           this.db.mailings.put({ documentId, status: "off", startsAt: now });
       } else if (page.publishedVersionId)
-        this.db.mailings.put({ documentId, status: "waiting", startsAt: startFrom(now) });
+        this.db.mailings.put({ documentId, status: "waiting", startsAt: this.nextTime() });
       // Not live yet: publishing it starts the wait.
       else this.db.mailings.find({ documentId }).remove();
       this.host.audit(
@@ -410,24 +446,26 @@ export class Subscribers {
 
   // ---------- sending ----------
 
-  /** Start what has waited long enough: one email for everyone who is on the list now. */
+  /** Start what has waited long enough: one email with all of it, for everyone who is on the list now. */
   startDue(): void {
     if (!this.isOn()) return;
     const now = this.host.now();
-    for (const { documentId, startsAt } of this.db.mailings
-      .find({ status: "waiting", startsAt: { $lte: now } })
-      .all())
-      this.host.tx(() => {
-        const mailing = this.db.mailings.find({ documentId });
-        if (!this.isOpen(documentId) || startsAt < before(now, tooLateHours * hour)) {
-          mailing.set({ status: "off" });
-          return;
-        }
-        const ids = this.confirmed().only("id").all();
-        for (const { id } of ids)
-          this.db.subscriberMail.wait(now, { subscriberId: id, documentId });
-        mailing.set({ status: "sending", total: ids.length, sent: 0 });
-      });
+    const due = this.db.mailings.find({ status: "waiting", startsAt: { $lte: now } }).all();
+    if (!due.length) return;
+    this.host.tx(() => {
+      const email = randomUUID();
+      const ids = this.confirmed().only("id").all();
+      let any = false;
+      for (const { documentId, startsAt } of due) {
+        const send = this.isOpen(documentId) && startsAt >= before(now, tooLateHours * hour);
+        any ||= send;
+        this.db.mailings
+          .find({ documentId })
+          .set(send ? { status: "sending", email, total: ids.length, sent: 0 } : { status: "off" });
+      }
+      if (any)
+        for (const { id } of ids) this.db.subscriberMail.wait(now, { subscriberId: id, email });
+    });
   }
 
   /** The next email, if the day's limit allows one. People who wait for a link to confirm go first. */
@@ -437,23 +475,30 @@ export class Subscribers {
     const now = this.host.now();
     for (;;) {
       const mail =
-        this.db.subscriberMail.take(now, { documentId: { $exists: false } }) ??
+        this.db.subscriberMail.take(now, { email: { $exists: false } }) ??
         this.db.subscriberMail.take(now);
       if (!mail) {
         this.finish();
         return null;
       }
-      const { id, subscriberId, documentId } = mail;
+      const { id, subscriberId, email } = mail;
       const to = this.db.subscribers.find({ id: subscriberId }).first()?.email;
-      if (to && (documentId === null || this.isOpen(documentId)))
-        return { id, subscriberId, to, documentId };
-      // They stopped, or the page was taken down or closed meanwhile.
+      // Without what was stopped, taken down or closed meanwhile.
+      const about =
+        email &&
+        this.db.mailings
+          .find({ email, status: "sending" })
+          .oldest("startsAt")
+          .all()
+          .flatMap((m) => (this.isOpen(m.documentId) ? [m.documentId] : []));
+      if (to && (about === null || about.length))
+        return { id, subscriberId, to, about: about || null };
       this.db.subscriberMail.done(now, id);
     }
   }
 
   /** Say how it went. `problem` is null when the mail server took it. */
-  recordMail({ id, documentId }: SubscriberMail, problem: string | null): void {
+  recordMail({ id, about }: SubscriberMail, problem: string | null): void {
     const now = this.host.now();
     this.host.tx(() => {
       if (problem) {
@@ -461,7 +506,8 @@ export class Subscribers {
         return;
       }
       this.db.subscriberMail.done(now, id);
-      if (documentId) this.db.mailings.find({ documentId }).set({ sent: plus(1) });
+      for (const documentId of about ?? [])
+        this.db.mailings.find({ documentId }).set({ sent: plus(1) });
       const thisHour = now.slice(0, 13);
       if (!this.db.subscriberHours.find({ hour: thisHour }).set({ sent: plus(1) }))
         this.db.subscriberHours.add({ hour: thisHour, sent: 1 });
@@ -470,8 +516,8 @@ export class Subscribers {
 
   /** A mailing is over once nobody waits for it. */
   private finish(): void {
-    for (const { documentId } of this.db.mailings.find({ status: "sending" }).all())
-      if (!this.db.subscriberMail.find({ documentId, nextAt: { $exists: true } }).any())
+    for (const { documentId, email } of this.db.mailings.find({ status: "sending" }).all())
+      if (!email || !this.db.subscriberMail.find({ email, nextAt: { $exists: true } }).any())
         this.db.mailings.find({ documentId }).set({ status: "sent" });
   }
 

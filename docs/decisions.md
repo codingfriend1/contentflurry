@@ -2,7 +2,7 @@
 
 The choices that shape ContentFlurry, and why. How the code works is in [the code docs](README.md).
 
-Add a decision to the subject it belongs to, with the next number: **D-185**. When one changes, rewrite it here under its number or remove it, so this page only says what's true today. The history is in git. Numbers aren't used twice, so some are missing.
+Add a decision to the subject it belongs to, with the next number: **D-186**. When one changes, rewrite it here under its number or remove it, so this page only says what's true today. The history is in git. Numbers aren't used twice, so some are missing.
 
 ## Foundations
 
@@ -166,7 +166,8 @@ Add a decision to the subject it belongs to, with the next number: **D-185**. Wh
 - **D-137. Comments are in the core, off at first, and only from members.** Confirming an email address stops most spam without a captcha or another company. Comments are plain text, and agents can't read them, because anyone can write one.
 - **D-168. Whoever is answered gets an email, and can change what they wrote.** An edit waits where the same words would as a new comment, so approval can't be tricked. The email doesn't repeat the answer, and stops with one press.
 
-- **D-183. Emailing new posts to subscribers is in the core, and not a plugin.** It's off at first. A plugin can email only the owner, because one that could write to anyone could send spam in the site's name, and it would have to see the whole list. Nobody is on the list before they press a button in an email, since anyone can type in someone else's address. Subscribers aren't members: they have an address and nothing to sign in to. An email can't be taken back, so a new page waits ten minutes first, and what's old or imported sends nothing. The site counts what it sends and stays under a limit the owner sets, because a mail provider blocks an account that sends too many. Only people who run the site can see the list, and the list survives a restore, so nobody who stopped comes back.
+- **D-183. Emailing new posts to subscribers is in the core, and not a plugin.** It's off at first. A plugin can email only the owner, because one that could write to anyone could send spam in the site's name, and it would have to see the whole list. Nobody is on the list before they press a button in an email, since anyone can type in someone else's address. Subscribers aren't members: they have an address and nothing to sign in to. An email can't be taken back, so a new page waits ten minutes first, or until a time of day the owner chose, and what's old or imported sends nothing. The site counts what it sends and stays under a limit the owner sets, because a mail provider blocks an account that sends too many. Only people who run the site can see the list, and the list survives a restore, so nobody who stopped comes back.
+- **D-185. What goes to subscribers at the same time is one email, and a theme can draw it.** A list that hears about three posts in a day shouldn't get three emails, and each one counts toward the mail account's limit. The email is drawn once for everyone, so a theme never learns who is on the list, and the site puts in each person's own link to stop. Its pictures have the same address for everyone, so they can't tell who opened it. Before a theme's version there's a plain one with the owner's logo, color and words, and it's also what people get when the theme's fails.
 
 ## Moving in
 

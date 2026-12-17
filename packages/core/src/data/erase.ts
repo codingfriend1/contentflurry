@@ -71,7 +71,6 @@ export function purgeDocuments(db: Database, ids: readonly string[]): void {
     db.views.find({ documentId: id }).remove();
     db.popularity.find({ documentId: id }).remove();
     db.mailings.find({ documentId: id }).remove();
-    db.subscriberMail.find({ documentId: id }).remove();
     db.imports.find({ localId: id }).remove();
     for (const sql of [
       "DELETE FROM search WHERE doc_id = ?",

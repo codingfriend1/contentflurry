@@ -11,7 +11,7 @@ import {
 } from "@contentflurry/core";
 import type { Context, Hono } from "hono";
 import { html } from "hono/html";
-import { localTime, shortDate } from "../dates.ts";
+import { clockZone, localTime, shortDate } from "../dates.ts";
 import { loadMore } from "../frame.ts";
 import type { Html } from "../html.ts";
 import { formData, shownOf } from "../session.ts";
@@ -22,13 +22,20 @@ type Changes = { fresh: string[]; gone: string[] };
 
 const people = (n: number) => (n === 1 ? "1 person" : `${n.toLocaleString("en")} people`);
 const step = 50;
+/** What's filled in for someone who chooses a time of day. */
+const morning = "08:00";
 const usual: SubscriberSettings = {
   types: ["post"],
   place: "footer",
   perDay: perDayLimits.usual,
   heading: "Get new posts by email",
   intro: "Leave your address, and we'll write when there's something new to read.",
+  sendAt: "",
+  opening: "",
   footer: "",
+  color: "#2f6f5e",
+  logo: true,
+  pictures: true,
 };
 
 /**
@@ -36,7 +43,20 @@ const usual: SubscriberSettings = {
  * emails are going. Only for who runs the site, since it's a list of addresses.
  */
 export function subscriberRoutes(app: Hono, admin: Admin): void {
-  const { broker, me, page, hidden, button, csv, fail, holdForm, takeHeld, themePlaces } = admin;
+  const {
+    broker,
+    me,
+    page,
+    hidden,
+    button,
+    csv,
+    fail,
+    holdForm,
+    takeHeld,
+    themePlaces,
+    options,
+    originOf,
+  } = admin;
   const { subscribers } = broker;
 
   const problem = (err: unknown): Html => {
@@ -70,7 +90,7 @@ export function subscriberRoutes(app: Hono, admin: Admin): void {
           ? ""
           : html`<section class="card"><h2>How it works</h2>
               <p>Someone types their address in a form on your site, and presses a button in the email they get. Then they're on the list. That way nobody can sign up someone else.</p>
-              <p>When you publish something new, everyone on the list gets an email with its title, its summary and a link. It goes out through your own mail account, ${mailingWaitMinutes} minutes later, so you have time to stop it. Every email has a link that takes them off the list with one press.</p>
+              <p>When you publish something new, everyone on the list gets an email with its title, its summary and a link. It goes out through your own mail account, ${mailingWaitMinutes} minutes later or at a time of day you choose, so you have time to stop it. Every email has a link that takes them off the list with one press.</p>
               <p>Your site keeps their address and nothing else. It can't tell who opened an email.</p></section>`
       }
       ${
@@ -85,11 +105,16 @@ export function subscriberRoutes(app: Hono, admin: Admin): void {
               <p class="muted">It also has a page of its own at <code>/subscribe</code>, for a menu or a button.</p>
               <label>Heading <input name="heading" required maxlength="100" value="${s.heading}" /></label>
               <label>Text under it <textarea name="intro" rows="2" maxlength="500">${s.intro}</textarea></label></section>
-            <section class="card"><h2>The emails</h2>
+            <section class="card"><h2>When they go out</h2>
+              <fieldset class="checks"><legend class="visually-hidden">When they go out</legend>
+                <label class="check"><input type="radio" name="when" value="soon" ${s.sendAt ? "" : "checked"} /> <span><strong>${mailingWaitMinutes} minutes after each one</strong></span></label>
+                <label class="check"><input type="radio" name="when" value="daily" ${s.sendAt ? "checked" : ""} /> <span><strong>Once a day</strong>, on days with something new, in one email</span></label></fieldset>
+              <label>Time of day, for once a day <input name="sendAt" type="time" value="${s.sendAt || morning}" /></label>
+              <p class="muted">By the clock in ${clockZone().replaceAll("_", " ")}, which you can change in <a href="/admin/singleton/site">your site's settings</a>. What you publish less than ${mailingWaitMinutes} minutes before waits for the next day, so there's always time to stop it.</p></section>
+            <section class="card"><h2>How many</h2>
               <label>The most in 24 hours <input name="perDay" type="number" required min="${perDayLimits.least}" max="${perDayLimits.most}" value="${s.perDay}" /></label>
               <p class="muted">Mail providers stop an account that sends too many. Choose less than yours allows, because invites and sign-in codes need some too. A longer list gets the rest the next day. <a href="https://www.hostinger.com/support/4625828-parameters-and-limits-of-hostinger-email" target="_blank" rel="noreferrer">Hostinger's limit</a> is 1,000 or 3,000 a day, depending on your plan, and 100 on a free trial.</p>
-              <label>Words at the end of every email (optional) <textarea name="footer" rows="2" maxlength="500">${s.footer}</textarea></label>
-              <p class="muted">Such as your postal address. Some countries, like the United States, ask for one in emails that sell something.</p></section>
+              ${on ? "" : html`<p class="muted">You choose their look in the next step.</p>`}</section>
             <div class="actions"><button class="primary">${on ? "Save" : "Turn on subscribers"}</button>${on ? html`<a class="button quiet" href="/admin/subscribers">Cancel</a>` : ""}</div></form>`
           : html`<section class="card"><h2>Set up email first</h2><p>The emails go out through a mail account you already have.</p>
             <div class="actions"><a class="button primary" href="/admin/email">Set up email</a></div></section>`
@@ -109,18 +134,22 @@ export function subscriberRoutes(app: Hono, admin: Admin): void {
   });
   app.post("/admin/subscribers/settings", (c) => {
     const body = formData(c);
+    const old = subscribers.settings();
     const s: SubscriberSettings = {
+      ...(old ?? { ...usual, color: options.news?.color() ?? usual.color }),
       types: [body.type ?? []].flat().map(String),
       place: themePlaces().some((p) => p.id === body.place) ? String(body.place) : "",
       perDay: Number(body.perDay),
       heading: String(body.heading ?? ""),
       intro: String(body.intro ?? ""),
-      footer: String(body.footer ?? ""),
+      sendAt: body.when === "daily" ? String(body.sendAt ?? "") || morning : "",
     };
-    const on = subscribers.settings() !== null;
     try {
       subscribers.saveSettings(me(), s);
-      return c.redirect(`/admin/subscribers?done=${on ? "updated" : "subscribers-on"}`, 303);
+      return c.redirect(
+        old ? "/admin/subscribers?done=updated" : "/admin/subscribers/look?done=subscribers-on",
+        303,
+      );
     } catch (err) {
       try {
         return settingsPage(c, s, problem(err));
@@ -128,6 +157,95 @@ export function subscriberRoutes(app: Hono, admin: Admin): void {
         return fail(c, other);
       }
     }
+  });
+
+  // ---------- how the emails look ----------
+
+  const lookPage = (c: Context, s: SubscriberSettings, error?: Html) =>
+    page(c, {
+      title: "How the emails look",
+      back: ["Subscribers", "/admin/subscribers"],
+      status: error ? 422 : 200,
+      frames: true,
+      body: html`${error ?? ""}<div class="places-grid"><form method="post" action="/admin/subscribers/look" class="hook-form">${hidden(c)}
+          <section class="card"><h2>Look</h2>
+            <label class="check"><input type="checkbox" name="logo" value="1" ${s.logo ? "checked" : ""} /> <span>Your logo at the top <span class="muted">From <a href="/admin/singleton/site">your site's settings</a>. Without one, it's your site's name.</span></span></label>
+            <label class="check"><input type="checkbox" name="pictures" value="1" ${s.pictures ? "checked" : ""} /> <span>The cover picture of each post</span></label>
+            <label>Color of the button <span class="swatch-row"><input type="color" name="color" value="${s.color}" /></span></label></section>
+          <section class="card"><h2>Words</h2>
+            <label>At the start (optional) <textarea name="opening" rows="2" maxlength="500">${s.opening}</textarea></label>
+            <label>At the end (optional) <textarea name="footer" rows="2" maxlength="500">${s.footer}</textarea></label>
+            <p class="muted">Such as your postal address. Some countries, like the United States, ask for one in emails that sell something. The link that stops the emails is always there.</p></section>
+          <div class="actions"><button class="primary">Save and show it</button></div>
+          <p class="muted">Want a design of your own? Ask Claude to add <code>email.tsx</code> to your theme. <a href="https://contentflurry.com/guides/build-a-theme#the-email-to-subscribers" target="_blank" rel="noreferrer">How that works</a></p></form>
+        <section class="card places-preview"><h2>What people get</h2>
+          <iframe title="An email with your newest posts" src="/admin/subscribers/preview"></iframe>
+          <div class="actions">${button(c, "/admin/subscribers/test", "Send me this one")}</div></section></div>`,
+    });
+
+  app.get("/admin/subscribers/look", (c) => {
+    subscribers.list(me(), { limit: 0 }); // Refuses anyone who can't manage them.
+    const settings = subscribers.settings();
+    return settings ? lookPage(c, settings) : c.redirect("/admin/subscribers", 303);
+  });
+  app.post("/admin/subscribers/look", (c) => {
+    const body = formData(c);
+    const settings = subscribers.settings();
+    if (!settings) return c.redirect("/admin/subscribers", 303);
+    const s = {
+      ...settings,
+      color: String(body.color ?? ""),
+      logo: body.logo === "1",
+      pictures: body.pictures === "1",
+      opening: String(body.opening ?? ""),
+      footer: String(body.footer ?? ""),
+    };
+    try {
+      subscribers.saveSettings(me(), s);
+      return c.redirect("/admin/subscribers/look?done=updated", 303);
+    } catch (err) {
+      return lookPage(c, s, problem(err));
+    }
+  });
+  app.get("/admin/subscribers/preview", async (c) => {
+    subscribers.list(me(), { limit: 0 });
+    const email = await options.news?.preview(originOf(c));
+    return c.html(
+      // Its links open next to this page.
+      email?.replace(/<head>/i, '<head><base target="_blank">') ??
+        "<!doctype html><title>Nothing yet</title><p>Publish something first. Then you see it here the way people get it.</p>",
+      200,
+      {
+        "Cache-Control": "no-store",
+        // An email runs nothing, and a theme may have drawn this one.
+        "Content-Security-Policy":
+          "default-src 'none'; img-src 'self' https: data:; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'; sandbox allow-popups",
+      },
+    );
+  });
+  app.post("/admin/subscribers/test", async (c) => {
+    subscribers.list(me(), { limit: 0 });
+    const to = broker.mailSettings(me())?.notifyTo;
+    const settings = subscribers.settings();
+    if (!to || !settings) return c.redirect("/admin/subscribers", 303);
+    const sent = await options.news?.test(to);
+    if (!sent)
+      return lookPage(
+        c,
+        settings,
+        html`<p class="warning" role="alert">Publish something first, so there's something to send.</p>`,
+      );
+    return sent.problem
+      ? lookPage(
+          c,
+          settings,
+          html`<p class="warning" role="alert"><strong>It didn't go out.</strong> ${sent.problem}. <a href="/admin/email">Check your email settings</a></p>`,
+        )
+      : lookPage(
+          c,
+          settings,
+          html`<p class="notice" role="status">We sent it to ${to}. If it isn't there in a few minutes, look in your spam folder.</p>`,
+        );
   });
 
   // ---------- the list ----------
@@ -164,11 +282,11 @@ export function subscriberRoutes(app: Hono, admin: Admin): void {
     return page(c, {
       title: "Subscribers",
       lede: "People who get your new posts by email.",
-      actions: html`<div class="actions"><a class="button" href="/admin/subscribers/import">Bring over a list</a><a class="button" href="/admin/subscribers/settings">Settings</a></div>`,
+      actions: html`<div class="actions"><a class="button" href="/admin/subscribers/import">Bring over a list</a><a class="button" href="/admin/subscribers/look">Look</a><a class="button" href="/admin/subscribers/settings">Settings</a></div>`,
       body: html`
         ${hasPlace ? "" : html`<p class="warning" role="status"><strong>Your theme doesn't have the place you chose for the form.</strong> <a href="/admin/subscribers/settings">Choose another</a></p>`}
         ${perDay ? html`<p class="warning" role="status"><strong>Today's limit of ${settings.perDay.toLocaleString("en")} emails is reached.</strong> The rest goes out by itself as soon as there's room.</p>` : ""}
-        <section class="card"><h2>Emails</h2>${sent.length ? html`<ul class="list">${sent.map((m) => progress(c, m))}</ul>` : html`<p class="muted">Nothing yet. The next thing you publish shows here, ${mailingWaitMinutes} minutes before it goes out.</p>`}</section>
+        <section class="card"><h2>Emails</h2>${sent.length ? html`<ul class="list">${sent.map((m) => progress(c, m))}</ul>` : html`<p class="muted">Nothing yet. The next thing you publish shows here before it goes out, ${settings.sendAt ? html`once a day at ${settings.sendAt}` : `${mailingWaitMinutes} minutes later`}.</p>`}</section>
         ${total > 8 || q ? html`<form method="get" action="/admin/subscribers" class="toolbar" role="search" aria-label="Find a subscriber"><label class="search"><svg viewBox="0 0 24 24" class="icon" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" name="q" value="${q}" maxlength="100" placeholder="Find an email address" aria-label="Find an email address" /></label><button>Search</button></form>` : ""}
         <section class="card"><h2>${q ? "Found" : "On the list"}: ${people(total)}</h2>
           ${

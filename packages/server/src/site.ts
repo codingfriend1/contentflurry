@@ -61,13 +61,14 @@ import { agentAddress } from "./mcp.ts";
 import { memberLetter } from "./member-letters.ts";
 import { helpLink, memberCookie, memberPages } from "./member-pages.ts";
 import { memberCss } from "./member-styles.ts";
+import { News } from "./news.ts";
 import { type Offsite, startOffsite } from "./offsite.ts";
 import { sendOutside } from "./outbound.ts";
 import { pluginForms } from "./plugin-forms.ts";
 import { startPluginJobs } from "./plugin-jobs.ts";
 import { readingCounts } from "./reading.ts";
 import type { S3Options } from "./s3.ts";
-import { subscribeForm, subscribePages, subscriberLetter } from "./subscribe-pages.ts";
+import { subscribeForm, subscribePages } from "./subscribe-pages.ts";
 import { hours, minutes, seconds, startTimers } from "./timers.ts";
 import { startUpdates, type Updater } from "./updates.ts";
 import { limitBodies, noteVisitors } from "./visitors.ts";
@@ -496,6 +497,13 @@ export async function createSite(
       stopUrl: (id) => stopLink(secret, siteUrl(), id),
     });
   };
+  const news = new News({
+    broker,
+    renderer,
+    secret,
+    site: () => ({ name: siteName(), url: siteUrl() }),
+    log,
+  });
   const mail: Mailer | undefined =
     options.staticSite || options.noMail
       ? undefined
@@ -505,16 +513,7 @@ export async function createSite(
           siteUrl,
           siteName,
           memberLetter: letterTo,
-          subscriberLetter: (notice) => {
-            const page = notice.documentId ? renderer.newsAbout(notice.documentId) : null;
-            if (notice.documentId && !page) return null;
-            return subscriberLetter(notice, page, {
-              name: siteName(),
-              url: siteUrl(),
-              secret,
-              footer: broker.subscribers.settings()?.footer ?? "",
-            });
-          },
+          subscriberLetter: (notice) => news.letter(notice),
           log,
           timers,
           ...(options.sendMail ? { sender: options.sendMail } : {}),
@@ -643,7 +642,19 @@ export async function createSite(
         }
       : {}),
     sendWebhook: (id) => webhooks?.send(id) ?? Promise.resolve(),
-    ...(mail ? { sendMail: (letter) => mail.send(letter) } : {}),
+    ...(mail
+      ? {
+          sendMail: (letter) => mail.send(letter),
+          news: {
+            preview: (origin) => news.preview(origin),
+            test: async (to) => {
+              const letter = await news.test(to);
+              return letter && { problem: await mail.send(letter) };
+            },
+            color: () => renderer.accent(chosenDesign()),
+          },
+        }
+      : {}),
     agentId: desktopAgentId,
     plugins,
     pluginErrors: () => [...pluginProblems.values()],

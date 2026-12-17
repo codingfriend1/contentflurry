@@ -4,7 +4,6 @@ import {
   checkToken,
   isContentFlurryError,
   problemFor,
-  type SubscriberMail,
   sign,
   signedToken,
   unconfirmedDays,
@@ -27,40 +26,22 @@ const confirmLink = (secret: string, siteUrl: string, id: string) =>
   })}`;
 
 /** It works for as long as they're on the list, so an old email can still stop new ones. */
-const stopLink = (secret: string, siteUrl: string, id: string) =>
+export const stopLink = (secret: string, siteUrl: string, id: string) =>
   `${siteUrl}/subscribe/stop?${new URLSearchParams({ s: id, t: sign(secret, stopPayload(id)) })}`;
 
-/** The wording of every email to a subscriber. `page` is what it's about, or null to confirm. */
-export function subscriberLetter(
-  mail: SubscriberMail,
-  page: { title: string; url: string; description: string } | null,
-  site: { name: string; url: string; secret: string; footer: string },
+/** Asks whoever owns an address whether they want these emails. */
+export function confirmLetter(
+  mail: { to: string; subscriberId: string },
+  { name, url, secret }: { name: string; url: string; secret: string },
 ): Letter {
-  const { name, url, secret, footer } = site;
-  if (!page)
-    return {
-      to: mail.to,
-      subject: `Confirm your subscription to ${name}`,
-      paragraphs: [
-        `Someone asked for new posts from ${name} to be sent to this address. If that was you, press the button.`,
-        `If it wasn't, ignore this email. You won't get another, and your address is deleted after ${unconfirmedDays} days.`,
-      ],
-      link: { label: "Yes, email me", url: confirmLink(secret, url, mail.subscriberId) },
-    };
   return {
     to: mail.to,
-    subject: page.title,
-    paragraphs: [page.title, page.description].filter(Boolean),
-    link: {
-      // Says only that it came from an email, for an owner who counts readers (D-176).
-      url: `${url}${page.url}?utm_medium=email&utm_source=subscribers`,
-      label: "Read it",
-    },
-    after: [
-      `You get this because you asked ${name} for new posts by email.`,
-      ...(footer ? [footer] : []),
+    subject: `Confirm your subscription to ${name}`,
+    paragraphs: [
+      `Someone asked for new posts from ${name} to be sent to this address. If that was you, press the button.`,
+      `If it wasn't, ignore this email. You won't get another, and your address is deleted after ${unconfirmedDays} days.`,
     ],
-    stop: { label: "Stop these emails", url: stopLink(secret, url, mail.subscriberId) },
+    link: { label: "Yes, email me", url: confirmLink(secret, url, mail.subscriberId) },
   };
 }
 

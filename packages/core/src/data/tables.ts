@@ -713,7 +713,13 @@ const subscriberSettings = settings({
     perDay: number(),
     heading: text(),
     intro: text(),
+    /** The time of day they go out, such as `08:00`, or "" for a while after each page. */
+    sendAt: text(),
+    opening: text(),
     footer: text(),
+    color: text(),
+    logo: yesNo(),
+    pictures: yesNo(),
   },
 });
 
@@ -738,19 +744,21 @@ const mailings = table({
     documentId: text().key(),
     status: choice("off", "waiting", "sending", "sent"),
     startsAt: time(),
+    /** The email it's in. What goes out at the same time shares one. */
+    email: text().optional(),
     total: number().default(0),
     sent: number().default(0),
   },
 });
 
-/** Emails on their way. Without a page, it asks someone to confirm. */
+/** Emails on their way, each to one person. Without `email`, it asks them to confirm. */
 const subscriberMail = queue({
   about: "subscribers",
   restore: "never",
   retry: subscriberRetries,
   days: keepSubscriberMailDays,
-  index: ["subscriberId", "documentId"],
-  columns: { subscriberId: text(), documentId: text().optional() },
+  index: ["subscriberId", "email"],
+  columns: { subscriberId: text(), email: text().optional() },
 });
 
 /** How many went out in each hour, to stay under the mail account's limit. */
