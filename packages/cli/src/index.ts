@@ -269,7 +269,6 @@ export async function main(
             pages: n("pages"),
             categories: n("categories"),
             tags: n("tags"),
-            authors: n("authors"),
             comments: n("comments"),
             images: n("images"),
             published: report.published,

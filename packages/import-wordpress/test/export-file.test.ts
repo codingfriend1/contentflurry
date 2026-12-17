@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { Broker, openDatabase, type Principal } from "@contentflurry/core";
 import { beforeEach, describe, expect, it } from "vitest";
 import { rawToHtml } from "../src/classic.ts";
-import { type Fetcher, importWordPress } from "../src/index.ts";
+import { type Fetcher, importWordPress, readWordPress, writersOf } from "../src/index.ts";
 
 const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] };
 const site = "https://old.example";
@@ -218,7 +218,9 @@ describe("a WordPress export file", () => {
       "Faith & life",
     );
     expect(broker.bySlug(owner, "tag", "hope")?.data.name).toBe("Hope");
-    expect(broker.byline(owner, String(post?.id))).toBe("Ruth");
+    expect(writersOf(await readWordPress(broker, owner, [file([item(1)])]))).toMatchObject([
+      { id: 7, name: "Ruth" },
+    ]);
     expect(broker.resolvePath(owner, "/articles/on-coins").kind).toBe("document");
   });
 

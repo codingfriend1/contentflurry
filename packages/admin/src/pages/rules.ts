@@ -172,7 +172,7 @@ export function ruleRoutes(app: Hono, admin: Admin): void {
     const fields = ruleFields(broker.types, rule.type, broker.roleTypes());
     const needed = rule.must.flatMap((n) => ("check" in n ? [n.check] : []));
     const compared = rule.must.flatMap((n) => ("check" in n ? [] : [n]));
-    // "Author: Bio" is the bio of the post's author.
+    // "Parent: Excerpt" is the excerpt of the page's parent.
     const titleOf = (path: string, to?: string) => {
       const [via = "", name = ""] = path.split(".");
       return to

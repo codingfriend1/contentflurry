@@ -218,7 +218,9 @@ describe("comments in the admin", () => {
     const b = await admin();
     const id = await write("Who wrote this?");
     await press(b, "/admin/comments", `/admin/comments/${id}/reply`, { text: "Me." });
-    expect(await b.text(path())).not.toContain("By ");
+    const before = await b.text(path());
+    expect(before).toContain("By Owner");
+    expect(before).not.toContain('"author":');
     expect(
       at(await press(b, "/admin/account", "/admin/account/name", { publicName: "Riya <Rao>" })),
     ).toContain("done=public-name");

@@ -210,6 +210,10 @@ export function describeApi(broker: Broker, key: Principal, types: string[], ori
       locale: { type: "string" },
       status: { type: "string" },
       audience: { type: "string" },
+      author: {
+        type: ["string", "null"],
+        description: "Who made it, as visitors see them: their public name or their role.",
+      },
       version: { type: "string", description: "Send it in `If-Match` to change or publish." },
       createdAt: { type: "string", format: "date-time" },
       updatedAt: { type: "string", format: "date-time" },

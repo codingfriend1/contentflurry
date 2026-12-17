@@ -60,7 +60,7 @@ A role is a list of permissions, and each one opens something. Everything else s
 |---|---|
 | Owner | Everything. There's one owner. |
 | Manager | Everything except the owner's account |
-| Editor | Writing, publishing and deleting posts, pages, categories, tags and authors; images, comments and redirects |
+| Editor | Writing, publishing and deleting posts, pages, categories and tags; images, comments and redirects |
 | Writer | Writing their own posts, and ones shared with them, for someone else to publish; adding images |
 | Designer | The theme, its settings, menus, and adding images |
 | Community | Members and comments |
@@ -156,8 +156,12 @@ There's no public sign-up page for the admin, so nobody can claim your site by f
 
 ## The name visitors see
 
-Visitors never see the name on your account. To put your name on what you write, open **Your account** (the initials at the top) and fill in **Public name**. It can be your name, a username or an email address.
+Whoever makes a post is its author. What Claude or a tool makes for you is yours too.
 
-It shows on posts you made and on your replies to [comments](/guides/comments), also those already there. Leave it empty and your posts don't name you, while replies show your site's name with a badge such as "Author".
+Visitors never see the name on your account. Until you choose a public name, your posts say your role, such as "By Editor". To show your name instead, open **Your account** (the initials at the top) and fill in **Public name**. It can be your name, a username or an email address.
 
-If a post has an author chosen in its details, that name shows instead. An imported post never shows the name of whoever ran the import.
+It shows on posts you made and on your replies to [comments](/guides/comments), also those already there. Until you choose one, replies show your site's name with a badge such as "Author".
+
+If you leave the team, your public name stays on what you wrote, unless your data is erased.
+
+Moving from WordPress? The import asks [who each old author is](/guides/import-from-wordpress#who-wrote-it).

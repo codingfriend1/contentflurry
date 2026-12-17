@@ -18,7 +18,7 @@ import { createFetcher, type Fetcher } from "./fetch.ts";
 import { htmlToDoc, imageSources } from "./html.ts";
 import { type MenuItem, parseMainMenu } from "./menu.ts";
 import { readOnline } from "./online.ts";
-import type { WpItem } from "./wordpress.ts";
+import type { WordPressSite, WpItem } from "./wordpress.ts";
 
 export interface ImportOptions {
   /** Publish what is published on the old site. Without it everything arrives as drafts. */
@@ -28,6 +28,8 @@ export interface ImportOptions {
   /** Copy the images, which the old site has to be online for. Default true. */
   images?: boolean;
   fetcher?: Fetcher;
+  /** Who each old author is here: their number there (see `writersOf`) → an account. Anyone left out is `p`. */
+  authors?: ReadonlyMap<number, string>;
   log?: Logger;
   /** Called with short progress messages, e.g. for a terminal. */
   progress?: (message: string) => void;
@@ -41,14 +43,46 @@ export interface ImportCount {
 
 export interface ImportReport {
   site: { title: string; tagline: string; url: string };
-  counts: Record<
-    "posts" | "pages" | "categories" | "tags" | "authors" | "images" | "comments",
-    ImportCount
-  >;
+  counts: Record<"posts" | "pages" | "categories" | "tags" | "images" | "comments", ImportCount>;
   published: number;
   redirects: number;
   /** Plain-language notes for the owner, most important first. */
   notes: string[];
+}
+
+/** An import fetches from the internet and changes the whole site, so it needs more than drafting. */
+function mayImport(broker: Broker, p: Principal): void {
+  if (!broker.may(p, "write", "settings"))
+    throw new ContentFlurryError("CF-AUTH001", {
+      principal: p.name,
+      action: "import a site",
+      permission: "manage settings",
+    });
+}
+
+/** Read a site without storing anything, to ask about it before it's imported. */
+export async function readWordPress(
+  broker: Broker,
+  p: Principal,
+  from: string | readonly ExportFile[],
+  fetcher: Fetcher = createFetcher(),
+): Promise<WordPressSite> {
+  mayImport(broker, p);
+  return typeof from === "string" ? readOnline(from, fetcher) : readExport(from, fetcher);
+}
+
+/** Who wrote there, most first. `name` is empty when the site doesn't say, or shows an email address. */
+export function writersOf(site: WordPressSite): { id: number; name: string; items: WpItem[] }[] {
+  const names = new Map(site.users?.map((u) => [u.id, htmlToText(u.name ?? "")]));
+  const by = new Map<number, WpItem[]>();
+  for (const item of [...site.posts, ...site.pages])
+    if (item.author) by.set(item.author, [...(by.get(item.author) ?? []), item]);
+  return [...by]
+    .map(([id, items]) => {
+      const name = names.get(id) ?? "";
+      return { id, name: /\S@\S/.test(name) ? "" : name, items };
+    })
+    .sort((a, b) => b.items.length - a.items.length);
 }
 
 /**
@@ -60,20 +94,15 @@ export interface ImportReport {
 export async function importWordPress(
   broker: Broker,
   p: Principal,
-  from: string | readonly ExportFile[],
+  from: string | readonly ExportFile[] | WordPressSite,
   options: ImportOptions = {},
 ): Promise<ImportReport> {
-  // An import fetches from the internet and changes the whole site, so it needs more than drafting.
-  if (!broker.may(p, "write", "settings"))
-    throw new ContentFlurryError("CF-AUTH001", {
-      principal: p.name,
-      action: "import a site",
-      permission: "manage settings",
-    });
+  mayImport(broker, p);
   const get = options.fetcher ?? createFetcher();
   const say = options.progress ?? (() => {});
-  say(typeof from === "string" ? "Reading the site…" : "Reading the file…");
-  const old = typeof from === "string" ? await readOnline(from, get) : readExport(from, get);
+  const read = typeof from === "object" && "root" in from;
+  if (!read) say(typeof from === "string" ? "Reading the site…" : "Reading the file…");
+  const old = read ? from : await readWordPress(broker, p, from, get);
   const { root, categories, tags, pages, posts, users } = old;
   const baseUrl = new URL(root);
   const media = options.images === false ? [] : old.media;
@@ -91,7 +120,6 @@ export async function importWordPress(
       pages: count(),
       categories: count(),
       tags: count(),
-      authors: count(),
       images: count(),
       comments: count(),
     },
@@ -352,50 +380,11 @@ export async function importWordPress(
   const idOf = (prefix: string, wpId: number | string | undefined) =>
     wpId ? done.get(`${prefix}:${wpId}`) : undefined;
 
-  // ---- Authors: the names the old site shows. Their usernames and accounts stay there.
-  const authorType = broker.types.post?.fields.author;
-  const takesAuthors = authorType?.kind === "reference" && authorType.to === "person";
-  const writers = new Set(posts.map((post) => post.author).filter(Boolean));
-  if (takesAuthors) {
-    const here = broker.query(p, "person", { drafts: true });
-    for (const user of (users ?? []).filter((u) => writers.has(u.id))) {
-      const key = `user:${user.id}`;
-      const name = htmlToText(user.name ?? "");
-      if (!name) continue;
-      if (done.has(key)) {
-        report.counts.authors.alreadyImported++;
-        continue;
-      }
-      const same = here.find((person) => person.data.name === name);
-      if (same) {
-        remember(key, same.id);
-        report.counts.authors.alreadyImported++;
-        continue;
-      }
-      try {
-        const bio = htmlToText(user.description ?? "");
-        const person = broker.createDraft(
-          p,
-          "person",
-          { name, ...(bio ? { bio } : {}) },
-          { message: `Imported from ${root}` },
-        );
-        remember(key, person.id);
-        const live = posts.some((post) => post.author === user.id && isPublic(post));
-        created.push({ id: person.id, type: "person", key, live });
-        report.counts.authors.created++;
-      } catch (err) {
-        report.counts.authors.failed++;
-        notes.add(
-          `The author “${name}” couldn't be imported: ${isContentFlurryError(err) ? err.message : String(err)}`,
-        );
-      }
-    }
-    if (writers.size && !users?.length)
-      notes.add(
-        "The old site doesn't say who wrote its posts, so they have no author. Add people under Content → Authors, then choose one on each post.",
-      );
-  }
+  const writers = writersOf(old);
+  if (!options.authors && writers.length > 1)
+    notes.add(
+      `The old site had ${writers.length} authors, and everything is yours now. To choose who each of them is, import from the admin instead.`,
+    );
   say("Creating posts and pages…");
   for (const { type, item, key, slug } of plan) {
     const bucket =
@@ -431,8 +420,6 @@ export async function importWordPress(
         if (dated && item.date && oldZone)
           data.publishedAt = fromZoned(item.date, oldZone).toISOString();
         else if (dated && item.date_gmt) data.publishedAt = `${item.date_gmt}Z`;
-        const by = takesAuthors ? idOf("user", item.author) : undefined;
-        if (by) data.author = by;
         const cats = (item.categories ?? []).map((id) => idOf("category", id)).filter(Boolean);
         const tagIds = (item.tags ?? []).map((id) => idOf("tag", id)).filter(Boolean);
         if (cats.length) data.categories = cats;
@@ -443,7 +430,11 @@ export async function importWordPress(
       }
     }
     try {
-      const doc = broker.createDraft(p, type, data, { message: `Imported from ${root}` });
+      const by = item.author ? options.authors?.get(item.author) : undefined;
+      const doc = broker.createDraft(p, type, data, {
+        message: `Imported from ${root}`,
+        ...(by ? { by } : {}),
+      });
       remember(key, doc.id);
       if (item.status === "private") broker.setAudience(p, doc.id, "team");
       created.push({ id: doc.id, type, key, live: isPublic(item) || item.status === "private" });

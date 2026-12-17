@@ -28,6 +28,12 @@ export abstract class Accounts extends Notices {
     );
   }
 
+  /** What visitors see on someone's posts: their public name, or else their first role. "" once they've left without one. */
+  byline(principalId: string): string {
+    const [role] = this.rolesOf(principalId);
+    return this.publicName(principalId) || (role ? this.roleLabel(role) : "");
+  }
+
   /** Choose your own. Anything goes, also an email address: it's theirs to show. Empty shows none. */
   setPublicName(p: Principal, raw: string): void {
     this.allow(p, { can: "anyone", to: "choose a public name", person: true });
@@ -232,6 +238,34 @@ export abstract class Accounts extends Notices {
         });
     });
     return token;
+  }
+
+  /** Checked before a form about new people is filled in, so a passkey is asked for first. */
+  mayAddPeople(p: Principal): void {
+    this.allow(p, { can: "write", table: "people", to: "add people", confirm: true });
+  }
+
+  /**
+   * An account for someone who wrote for the site before it came here. Nobody can sign in to it until
+   * a manager makes them a link. `publicName` is what visitors already knew them by.
+   */
+  addPerson(p: Principal, input: { name: string; publicName?: string; role?: string }): string {
+    this.mayAddPeople(p);
+    const name = plainName(input.name).slice(0, 100) || "New person";
+    if (input.role) this.checkRole(p, input.role, name);
+    const id = `user:${uuidv7()}`;
+    this.change(() => {
+      this.db.principals.add({
+        id,
+        kind: "user",
+        name,
+        publicName: plainName(input.publicName ?? "").slice(0, commentNameLength) || null,
+        createdAt: this.now(),
+      });
+      this.holdRoles(id, input.role ? [input.role] : []);
+      this.audit(p, "person.add", id, `Added ${name}`, "Added a person");
+    });
+    return id;
   }
 
   /** What an unused, unexpired link is for, without using it. */

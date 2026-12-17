@@ -134,7 +134,12 @@ export abstract class People extends EmailSignIn {
       new ContentFlurryError("CF-AUTH004", { name: name || "(unnamed)", reason });
     if (!name) throw stop("it needs a name");
     if (input.id && isFixed(input.id)) throw stop("this role always opens everything");
-    const world = { types: this.types, groups: this.db.groups.only("kind", "name").all() };
+    const before = this.roles(p).find((r) => r.id === input.id)?.permissions ?? [];
+    const world = {
+      types: this.types,
+      groups: this.db.groups.only("kind", "name").all(),
+      had: before.flatMap((s) => s.tables),
+    };
     const wrong = input.permissions.map((s) => problem(s, world)).find(Boolean);
     if (wrong) throw stop(wrong);
     if (input.permissions.length > 100) throw stop("it has more than 100 permissions");
@@ -160,6 +165,7 @@ export abstract class People extends EmailSignIn {
     const said = { name, description, permissions: [...permissions], updatedAt: at };
     if (isNew) this.db.roles.add({ id, ...said, createdAt: at });
     else this.db.roles.find({ id }).set(said);
+    this.emitTags(["names"]);
     this.audit(
       p,
       isNew ? "role.create" : "role.update",
@@ -439,6 +445,7 @@ export abstract class People extends EmailSignIn {
       for (const role of naming) this.rewriteRole(p, role, (s) => withGroup(s, group, null));
       this.holdRoles(id, []);
       this.db.groupMembers.find({ groupId: id }).remove();
+      this.emitTags(["names"]);
       this.db.groups.find({ id }).remove();
       this.audit(p, "group.delete", id, `Deleted the group ${group.name}`);
     });
@@ -539,6 +546,7 @@ export abstract class People extends EmailSignIn {
       dropViews(this.db, principalId);
       this.db.roleHolders.find({ holder: principalId }).remove();
       this.db.groupMembers.find({ principalId }).remove();
+      this.emitTags(["names"]);
       this.db.invites.find({ principalId, usedAt: { $exists: false } }).set({ usedAt: this.now() });
       this.audit(p, "person.remove", principalId, `Removed ${target.name}`, "Removed a person");
     });

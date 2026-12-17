@@ -78,7 +78,7 @@ export class Broker extends Services {
       seesMembers: (p) => this.holds(p, "see", "members"),
       publicName: (id) => this.publicName(id),
       roleOn: (p, id) => {
-        if (this.bylineOf(id)?.by === p.id) return "author";
+        if (this.row(id).createdBy === p.id) return "author";
         const roles = this.rolesOf(p.id);
         return roles.includes("editor") && !roles.includes("owner") && !roles.includes("manager")
           ? "editor"

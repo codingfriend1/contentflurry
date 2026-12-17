@@ -45,6 +45,7 @@ export function scrubPerson(db: Database, id: string, placeholder: string, now: 
     db.auditLog.find({ action, target: id }).set({ summary });
   const by = (action: string, summary: string) =>
     db.auditLog.find({ action, principalId: id }).set({ summary });
+  about("person.add", `Added ${placeholder}`);
   about("person.join", `${placeholder} accepted an invite`);
   about("person.role", `Changed the role of ${placeholder}`);
   about("person.remove", `Removed ${placeholder}`);

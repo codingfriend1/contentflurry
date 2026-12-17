@@ -83,7 +83,7 @@ Guide: https://contentflurry.com/guides/build-a-plugin`,
     "Give the address of the WordPress site, e.g. `contentflurry import https://example.com`, or the file from its Tools → Export, e.g. `contentflurry import export.xml`.",
   importNoFile: "There's no file at {file}. Check its name, and the folder you're in.",
   importDone:
-    "Imported {posts} posts, {pages} pages, {categories} categories, {tags} tags, {authors} authors, {images} images and {comments} comments. {published} items published, {redirects} old addresses redirected.",
+    "Imported {posts} posts, {pages} pages, {categories} categories, {tags} tags, {images} images and {comments} comments. {published} items published, {redirects} old addresses redirected.",
   importNote: "  - {note}",
   exportNeedsUrl:
     "Give the address the site will live at, e.g. `contentflurry export https://example.com`. It's used for links in the sitemap, feed and page tags.",

@@ -55,7 +55,7 @@ npx contentflurry import export.xml --no-images
 ## What comes across
 
 - Posts, pages, categories and tags, with their dates and addresses.
-- Authors: the name your old site shows and what it says about them, if it shares that. Many sites hide it, and then the report says so. Usernames and accounts stay behind.
+- Who wrote each post and page. See [Who wrote it](#who-wrote-it).
 - [Comments](#comments), if you leave that ticked.
 - Images, in every size WordPress made, stored in your site.
 - The site's name, tagline, logo, browser icon, time zone and main menu, if you haven't set your own. Every post shows the same day as before.
@@ -66,6 +66,18 @@ npx contentflurry import export.xml --no-images
 Scripts, forms and hidden elements are left out, and the import report lists anything it couldn't bring across. You can run the import again: only what's new is added, and what's already here stays as it is.
 
 If the old site's clock was set as hours from UTC instead of a city, the report says so. Choose your city under **Settings → Site** to follow daylight saving.
+
+## Who wrote it
+
+Before anything is copied, the import lists everyone who wrote on the old site, with how much they wrote. For each one, choose:
+
+- **Me**: their posts are yours.
+- **Someone already here**: anyone under **People**. It's chosen for you when the names match.
+- **A new account**: made with the Writer role and the name visitors knew them by. Nobody can sign in to it until you open it under **People** and make a sign-in link, so you can also leave it as it is, for someone who no longer writes for you.
+
+Every post then says it's by [that person's public name](/guides/people-and-sign-in#the-name-visitors-see), and they can work on their own posts if they sign in. Many sites hide their authors' names. Then you see how much each one wrote and the title of something they did, to recognize them by.
+
+Usernames, email addresses and descriptions stay behind. An import with the command doesn't ask, and everything is yours.
 
 ## Comments
 

@@ -27,6 +27,18 @@ Both give a `WordPressSite`, described in [`wordpress.ts`](src/wordpress.ts). Ev
 
 The report counts what came across and says in plain words what didn't.
 
+## Who wrote it
+
+Between reading and storing, you can ask who each old author is:
+
+```ts
+const old = await readWordPress(broker, me, "https://example.com");
+writersOf(old); // [{ id: 7, name: "Ann", items: […] }]
+await importWordPress(broker, me, old, { authors: new Map([[7, annsAccount]]) });
+```
+
+Anyone left out of `authors` becomes whoever runs the import. `broker.addPerson` makes an account for someone new.
+
 ## What stays behind
 
 Email addresses, usernames, IP addresses, and the websites and pictures of people who commented. A post that had a password arrives as a draft.

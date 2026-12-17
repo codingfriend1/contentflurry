@@ -184,11 +184,11 @@ export function contentRoutes(app: Hono, admin: Admin): void {
     const linked = Object.fromEntries(
       filters.filter((f) => f.value).map((f) => [f.field, f.value]),
     );
-    // Shown for types that have an author, and wherever more than one person has made something.
+    // Shown where more than one person has made something.
     const authors = (() => {
       try {
         const all = broker.authors(me(), type).map((a) => ({ id: a.id, name: who(a.id) }));
-        return all.length > 1 || (all.length && broker.types[type]?.fields.author) ? all : [];
+        return all.length > 1 ? all : [];
       } catch {
         return []; // The list itself says what's wrong.
       }
@@ -523,16 +523,9 @@ export function contentRoutes(app: Hono, admin: Admin): void {
     return json(c, { actions, docs });
   });
 
-  // The author chosen on an item, or else whoever made it (the same rule as broker.authors).
-  function authorOf(d: Doc): string {
-    const f = broker.types[d.type]?.fields.author;
-    const chosen = f?.kind === "reference" && !f.many ? d.data.author : null;
-    return typeof chosen === "string" ? chosen : d.createdBy;
-  }
-
   function row(d: Doc, scheduled?: boolean, n?: number, filed: Html[] = []): Html {
     const title = String(d.data.title ?? d.data.name ?? "(untitled)");
-    const by = who(authorOf(d));
+    const by = who(d.createdBy);
     return html`<tr ${n ? html`id="n${n}"` : ""}>
       <td class="pick"><input type="checkbox" name="ids" value="${d.id}" aria-label="Select ${title}" /></td>
       <td class="title"><a href="/admin/edit/${d.id}">${title}</a>${d.slug ? html`<span class="muted">${d.slug}</span>` : ""}</td>

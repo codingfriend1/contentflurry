@@ -154,6 +154,7 @@ export abstract class Access extends Store {
   protected holdRoles(holder: string, roles: readonly string[]): void {
     this.db.roleHolders.find({ holder }).remove();
     for (const role of new Set(roles)) this.db.roleHolders.add({ holder, role });
+    this.emitTags(["names"]);
   }
 
   /** What holding these roles adds up to. */
@@ -198,10 +199,12 @@ export abstract class Access extends Store {
 
   protected joinGroup(group: string, principalId: string): void {
     this.db.groupMembers.addOnce({ groupId: group, principalId, addedAt: this.now() });
+    this.emitTags(["names"]);
   }
 
   protected leaveGroup(group: string, principalId: string): void {
     this.db.groupMembers.find({ groupId: group, principalId }).remove();
+    this.emitTags(["names"]);
   }
 
   private roleRow(id: string): { name: string; description: string } | null {

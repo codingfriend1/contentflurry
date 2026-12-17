@@ -265,10 +265,12 @@ const parts = ["can", "tables", "fields", "whose", "if"];
 export interface World {
   types: Readonly<Record<string, TypeDef>>;
   groups: readonly { kind: string; name: string }[];
+  /** What the role is already about. Content that's gone, like a removed plugin's, may stay for when it's back. */
+  had?: readonly string[];
 }
 
 /** Why a permission can't be saved, in words that finish "it can't be saved, because", or null. */
-export function problem(p: Permission, { types, groups }: World): string | null {
+export function problem(p: Permission, { types, groups, had }: World): string | null {
   const extra = Object.keys(p).find((key) => !parts.includes(key));
   if (extra) return `a permission has no part called ${extra}`;
   const can = p.can as readonly Can[];
@@ -304,6 +306,7 @@ export function problem(p: Permission, { types, groups }: World): string | null 
       ? areas[table as keyof typeof areas]
       : undefined;
     const def = Object.hasOwn(types, table) ? types[table] : undefined;
+    if (!area && !def && had?.includes(table)) continue;
     if (!area && !def) return `there's no table called ${table}`;
     if (area) {
       const asks: Ask[] = [

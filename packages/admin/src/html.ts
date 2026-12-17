@@ -6,8 +6,7 @@ export type Html = ReturnType<typeof html>;
 // Theme output shown in the admin: same limits as the public site, and it can't submit forms.
 export const previewCsp = `${pagePolicy("'none'")}; frame-ancestors 'self'`;
 
-// "People" in the admin means who works on the site, so the built-in `person` type reads as an author.
-export const singular = (s: string) => label(s === "person" ? "author" : s).toLowerCase();
+export const singular = (s: string) => label(s).toLowerCase();
 export const statusLabel = (s: string) =>
   ({
     draft: "Draft",

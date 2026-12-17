@@ -605,12 +605,11 @@ describe("admin", () => {
 
   it("says where an empty list's choices come from", async () => {
     const empty = (await get("/admin/new/post")).text;
-    expect(empty).toContain("No authors to pick from yet.");
-    expect(empty).toContain('href="/admin/new/person"');
-    expect(empty).not.toContain('id="f-author"');
-    broker.createDraft(ownerPrincipal, "person", { name: "Robin" });
+    expect(empty).toContain("No tags to pick from yet.");
+    expect(empty).toContain('href="/admin/new/tag"');
+    broker.createDraft(ownerPrincipal, "tag", { name: "Robin", slug: "robin" });
     const full = (await get("/admin/new/post")).text;
-    expect(full).toContain('id="f-author"');
+    expect(full).not.toContain("No tags to pick from yet.");
     expect(full).toContain("Robin");
   });
 
@@ -665,15 +664,17 @@ describe("admin", () => {
   });
 
   it("names authors in lists and filters by them", async () => {
-    const person = broker.createDraft(ownerPrincipal, "person", { name: "Jane Roe", slug: "jane" });
-    broker.createDraft(ownerPrincipal, "post", { title: "Byjane", slug: "bj", author: person.id });
+    const jane = broker.addPerson(ownerPrincipal, { name: "Jane Roe" });
+    broker.createDraft(ownerPrincipal, "post", { title: "Byjane", slug: "bj" }, { by: jane });
     broker.createDraft(ownerPrincipal, "post", { title: "Byme", slug: "bm" });
     const all = (await get("/admin/content/post")).text;
     expect(all).toContain(">Jane Roe</td>");
-    const { text } = await get(`/admin/content/post?author=${person.id}`);
+    const { text } = await get(`/admin/content/post?author=${jane}`);
     expect(text).toContain("Byjane");
     expect(text).not.toContain("Byme");
-    expect(text).toContain(`href="/admin/content/post?author=${person.id}&amp;status=draft"`);
+    expect(text).toContain(
+      `href="/admin/content/post?author=${encodeURIComponent(jane)}&amp;status=draft"`,
+    );
   });
 
   it("selects everything shown, changes all of it, and returns to the same filtered list", async () => {
@@ -867,6 +868,57 @@ describe("admin", () => {
     expect(done.text).toContain("1 not finished");
     const made = { where: { slug: "half-done" }, drafts: true };
     expect(broker.query(ownerPrincipal, "post", made)[0]?.status).toBe("draft");
+  });
+
+  it("asks who wrote the old site's posts before copying anything", async () => {
+    const jo = broker.addPerson(ownerPrincipal, { name: "Jo" });
+    const csrf = /name="_csrf" value="([^"]+)"/.exec((await get("/admin/import")).text)?.[1] ?? "";
+    const item = (id: number, by: string) =>
+      `<item><title>${by} ${id}</title><dc:creator>${by}</dc:creator><content:encoded>Text</content:encoded><wp:post_id>${id}</wp:post_id><wp:status>draft</wp:status><wp:post_type>post</wp:post_type></item>`;
+    const person = (id: number, login: string, name: string) =>
+      `<wp:author><wp:author_id>${id}</wp:author_id><wp:author_login>${login}</wp:author_login><wp:author_display_name>${name}</wp:author_display_name></wp:author>`;
+    const body = new FormData();
+    body.append("_csrf", csrf);
+    body.append(
+      "files",
+      new File(
+        [
+          `<?xml version="1.0"?><rss xmlns:wp="http://wordpress.org/export/1.2/"><channel><title>Old</title><wp:base_blog_url>https://old.invalid</wp:base_blog_url>
+          ${person(4, "al", "Al Old")}${person(5, "jo", "Jo")}${person(6, "me", "Boss")}${item(1, "al")}${item(2, "al")}${item(3, "jo")}${item(7, "me")}</channel></rss>`,
+        ],
+        "old.xml",
+      ),
+    );
+    const asked = await app.request("/admin/import", { method: "POST", headers: { cookie }, body });
+    const text = await asked.text();
+    expect(text).toContain("Who wrote these?");
+    expect(text).toContain("2 posts and pages, such as “al 1”");
+    expect(text).toContain(`<option value="${jo}" selected>Jo</option>`);
+    const find = (slug: string) =>
+      broker.query(ownerPrincipal, "post", { where: { slug }, drafts: true })[0];
+    expect(find("al-1")).toBeUndefined();
+    const send = (kept: string) =>
+      post("/admin/import", {
+        _kept: kept,
+        writer_4: "new",
+        writer_5: jo,
+        writer_6: ownerPrincipal.id,
+      });
+    const kept = /name="_kept" value="([^"]+)"/.exec(text)?.[1] ?? "";
+    expect(await (await send(kept)).text()).toContain("4 added");
+    const al = broker.people(ownerPrincipal).find((p) => p.name === "Al Old");
+    expect(al).toMatchObject({ held: ["writer"], sessions: [] });
+    expect(["al-1", "al-2", "jo-3", "me-7"].map((slug) => find(slug)?.createdBy)).toEqual([
+      al?.id,
+      al?.id,
+      jo,
+      ownerPrincipal.id,
+    ]);
+    expect(broker.byline(String(al?.id))).toBe("Al Old");
+    // It works once.
+    const again = await send(kept);
+    expect(again.status).toBe(400);
+    expect(await again.text()).toContain("Start the import again");
   });
 
   it("rejects an expired or reused sign-in link", async () => {
@@ -1561,7 +1613,7 @@ describe("sharing", () => {
 
     expect((await get(`/admin/edit/${doc.id}`)).text).toContain("Finn (can see, edit)");
     // The field is on every content type, before the first save too.
-    for (const type of ["page", "category", "tag", "person", "navigation"])
+    for (const type of ["page", "category", "tag", "navigation"])
       expect((await get(`/admin/new/${type}`)).text, type).toContain("Shared with");
     const save = (fields: Record<string, string | string[]>) =>
       post("/admin/save/post", {

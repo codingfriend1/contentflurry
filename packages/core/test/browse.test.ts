@@ -5,7 +5,7 @@ const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", roles:
 const reader: Principal = { id: "user:r", kind: "user", name: "Reader" };
 
 describe("browse", () => {
-  it("filters by author: the one chosen on the item, or else whoever made it", () => {
+  it("filters by author, which is whoever made it", () => {
     const broker = new Broker({ db: openDatabase(":memory:") });
     broker.principal(owner);
     const sam = broker.acceptInvite(
@@ -14,10 +14,10 @@ describe("browse", () => {
         name: "Sam",
       },
     ).principal;
-    const jane = broker.createDraft(owner, "person", { name: "Jane", slug: "jane" }).id;
+    const jane = broker.addPerson(owner, { name: "Jane" });
     broker.createDraft(owner, "post", { title: "Mine", slug: "mine" });
-    broker.createDraft(owner, "post", { title: "Hers", slug: "hers", author: jane });
-    broker.createDraft(sam, "post", { title: "His", slug: "his", author: null });
+    broker.createDraft(owner, "post", { title: "Hers", slug: "hers" }, { by: jane });
+    broker.createDraft(sam, "post", { title: "His", slug: "his" });
     expect(broker.authors(owner, "post")).toEqual([
       { id: jane, name: "Jane" },
       { id: owner.id, name: "Owner" },
@@ -29,6 +29,13 @@ describe("browse", () => {
     expect(by(jane)).toEqual(["Hers"]);
     expect(by(sam.id)).toEqual(["His"]);
     expect(() => broker.authors(reader, "post")).toThrow();
+    // Only who manages people can make something someone else's, and only for someone who's here.
+    const as = (p: Principal, id: string) => () =>
+      broker.createDraft(p, "post", { title: "X", slug: "x" }, { by: id });
+    expect(as(sam, jane)).toThrow(/not allowed/);
+    expect(as(owner, "user:nobody")).toThrow();
+    expect(() => broker.addPerson(sam, { name: "Kim" })).toThrow(/not allowed/);
+    expect(() => broker.addPerson(owner, { name: "Kim", role: "owner" })).toThrow();
   });
 
   it("keeps views of a list, for one person or for everyone", () => {

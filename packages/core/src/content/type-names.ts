@@ -7,7 +7,7 @@ export const typeName = (s: string) =>
 
 /** The same for several of them, such as "Categories". */
 export const typeNames = (s: string) => {
-  const one = typeName(s === "person" ? "author" : s);
+  const one = typeName(s);
   if (/[^aeiou]y$/.test(one)) return `${one.slice(0, -1)}ies`;
   if (/(s|x|ch|sh)$/.test(one)) return `${one}es`;
   return `${one}s`;
