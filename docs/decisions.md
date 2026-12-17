@@ -2,7 +2,7 @@
 
 The choices that shape ContentFlurry, and why. How the code works is in [the code docs](README.md).
 
-Add a decision to the subject it belongs to, with the next number: **D-183**. When one changes, rewrite it here under its number or remove it, so this page only says what's true today. The history is in git. Numbers aren't used twice, so some are missing.
+Add a decision to the subject it belongs to, with the next number: **D-185**. When one changes, rewrite it here under its number or remove it, so this page only says what's true today. The history is in git. Numbers aren't used twice, so some are missing.
 
 ## Foundations
 
@@ -111,6 +111,7 @@ Add a decision to the subject it belongs to, with the next number: **D-183**. Wh
 - **D-005. Pages are kept until something they read changes.** Stale pages are the worst bug, so tags are simple, and a test compares kept pages with fresh ones.
 - **D-020. Themes run in QuickJS, in WebAssembly.** Node's own permissions don't block the network in every version. In the sandbox there's only what we hand in.
 - **D-170. The sandbox has a thread of its own, which the site can end.** QuickJS can't stop in the middle of something built in, so one odd line in a plugin could freeze the whole site for good. The site still stands still while a page is drawn, so what a theme reads can't change halfway. It costs less than half a millisecond a page and about 10 MB.
+- **D-184. A theme reads as little as it can.** Every read crosses from the sandbox to the site and back, so `ctx.get` asks once for each item in a page, and `ctx.query` can name the fields it needs. With 500 posts, an article in Editorial took 160 ms to draw and now takes 45 ms.
 - **D-021. Themes import only from a short list and their own files.** They're compiled in plain JavaScript when the site starts.
 - **D-156. Themes and plugins are both extensions.** One table keeps every version, and one class finds, checks, updates and undoes them.
 - **D-032. Claude proposes a whole version, and a person uses it.** It can be previewed first, and undone without a terminal.

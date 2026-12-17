@@ -52,6 +52,25 @@ beforeEach(() => {
 const ids = (rows: { id: string }[]) => rows.map((r) => r.id).join(" ");
 
 describe("finding", () => {
+  it("gives the same answers when a question is asked again, also while going through the same one row by row", () => {
+    const seen: string[] = [];
+    for (const visit of db.visits.find({ person: "ann" }).each()) {
+      const again = db.visits.find({ person: "ann" });
+      seen.push(`${visit.id}:${ids(again.all())}:${again.count()}`);
+      for (const inner of again.each()) if (inner.id === visit.id) seen.push("found");
+    }
+    expect(seen).toEqual([
+      "v1:v1 v3 v5:3",
+      "found",
+      "v3:v1 v3 v5:3",
+      "found",
+      "v5:v1 v3 v5:3",
+      "found",
+    ]);
+    db.visits.find({ id: "v1" }).set({ times: plus(1) });
+    expect(db.visits.find({ id: "v1" }).first()?.times).toBe(2);
+  });
+
   it("gives rows as they were described, with what was left out filled in", () => {
     db.visits.find({ id: "v1" }).set({ tags: ["a", "b"], trusted: true });
     expect(db.visits.find({ id: "v1" }).first()).toEqual({

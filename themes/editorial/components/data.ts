@@ -1,7 +1,7 @@
 import type { DocData, MediaData, RenderContext } from "@contentflurry/theme-sdk";
 
 /** Posts newest first. */
-export function latestPosts(ctx: RenderContext, limit = 200): DocData[] {
+export function latestPosts(ctx: RenderContext, limit: number): DocData[] {
   return ctx.query("post", { orderBy: ["publishedAt", "desc"], limit });
 }
 
@@ -13,8 +13,16 @@ export function mainCategory(ctx: RenderContext, post: DocData, counts: Counts):
 
 export type Counts = Map<string, number> & { total: number };
 
-/** How many posts each category has, and how many posts there are. */
-export function categoryCounts(posts: DocData[]): Counts {
+/** For a list that isn't of posts, where no category is a catch-all. */
+export const noCounts: Counts = Object.assign(new Map<string, number>(), { total: 0 });
+
+/** How many of the latest posts each category has, and how many posts that is. Reads only their categories. */
+export function categoryCounts(ctx: RenderContext): Counts {
+  const posts = ctx.query("post", {
+    orderBy: ["publishedAt", "desc"],
+    limit: 200,
+    fields: ["categories"],
+  });
   const counts = Object.assign(new Map<string, number>(), { total: posts.length });
   for (const p of posts) {
     for (const id of Array.isArray(p.data.categories) ? (p.data.categories as string[]) : []) {

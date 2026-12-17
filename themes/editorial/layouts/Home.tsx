@@ -18,9 +18,8 @@ const withoutLinks = (text: string) =>
     .replace(/[\s:]+$/, "");
 
 export function Home({ ctx }: LayoutProps) {
-  const posts = latestPosts(ctx);
-  const counts = categoryCounts(posts);
-  const [lead] = posts;
+  const counts = categoryCounts(ctx);
+  const [lead] = latestPosts(ctx, 1);
   if (!lead) {
     return (
       <section class="wrap empty">
@@ -43,7 +42,7 @@ export function Home({ ctx }: LayoutProps) {
   // Topics: categories that hold some but not all posts (a catch-all category says nothing).
   const topics = ctx
     .query("category", { limit: 100 })
-    .filter((c) => (counts.get(c.id) ?? 0) > 0 && (counts.get(c.id) ?? 0) < posts.length)
+    .filter((c) => (counts.get(c.id) ?? 0) > 0 && (counts.get(c.id) ?? 0) < counts.total)
     .sort((a, b) =>
       ctx.options.topicsOrder === "name"
         ? String(a.data.name).localeCompare(String(b.data.name))
@@ -99,7 +98,7 @@ export function Home({ ctx }: LayoutProps) {
           </ul>
         </section>
       ) : null}
-      {posts.length > 1 ? (
+      {counts.total > 1 ? (
         <section class="wrap section" aria-labelledby="latest">
           <h2 class="section-title" id="latest">
             {latestTitle}

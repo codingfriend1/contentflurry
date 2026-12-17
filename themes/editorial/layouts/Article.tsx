@@ -1,20 +1,22 @@
 import { Comments, headings, type LayoutProps, RichText, Slot } from "@contentflurry/theme-sdk";
 import { CardGrid, Meta } from "../components/Card.tsx";
-import { categoryCounts, latestPosts, mainCategory } from "../components/data.ts";
+import { categoryCounts, mainCategory } from "../components/data.ts";
 import { NotFound } from "./Page.tsx";
 
 export function Article({ ctx, doc }: LayoutProps) {
   if (!doc) return NotFound({ ctx, doc });
-  const posts = latestPosts(ctx);
-  const counts = categoryCounts(posts);
+  const counts = categoryCounts(ctx);
   const category = mainCategory(ctx, doc, counts);
   const cover = doc.data.cover ? ctx.media(doc.data.cover) : null;
   const toc = headings(doc.data.body);
   const related = category
-    ? posts
-        .filter(
-          (p) => p.id !== doc.id && ctx.linked(p, "categories").some((c) => c.id === category.id),
-        )
+    ? ctx
+        .query("post", {
+          where: { categories: category.id },
+          orderBy: ["publishedAt", "desc"],
+          limit: 4,
+        })
+        .filter((p) => p.id !== doc.id)
         .slice(0, 3)
     : [];
   const topics = [...ctx.linked(doc, "categories"), ...ctx.linked(doc, "tags")];

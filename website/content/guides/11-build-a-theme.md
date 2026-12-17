@@ -120,7 +120,8 @@ export function Article({ ctx, doc }: LayoutProps) {
 Layouts get `ctx`, which reads the site's published content:
 
 - `ctx.query("post", { orderBy: ["publishedAt", "desc"], limit: 10 })` lists items. Add `where: { categories: doc.id }` for the posts in a category, or `where: { categories: { slug: "dinner" } }` when you know its slug but not its id.
-- `ctx.get(id)` and `ctx.bySlug("page", "about")` fetch one.
+- Add `fields: ["categories"]` when you need only some fields, such as to count the posts in each category. Each item's `data` then has only those, and a long list is much quicker to read.
+- `ctx.get(id)` and `ctx.bySlug("page", "about")` fetch one. Asking for the same item again in one page costs nothing.
 - `ctx.linked(doc, "categories")` gives the items a field links to, always as a list, without those that aren't live.
 - `ctx.media(doc.data.cover)` gives an image's address, size and alt text. Crop it with `object-fit: cover`, and the part its owner chose stays in view by itself.
 - `mainMenu(ctx)`, from the SDK, gives the menu the owner made, with its dropdowns, or the site's pages when there's none.

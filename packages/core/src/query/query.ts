@@ -13,6 +13,33 @@ export interface Connection {
   };
 }
 
+type Statement = ReturnType<Connection["prepare"]>;
+const prepared = new WeakMap<Connection, Map<string, Statement>>();
+/** Statements kept per SQL. A site asks the same few hundred questions over and over. */
+const keep = 500;
+
+/**
+ * A statement made once and used again, for what runs to the end in one go. Not for `iterate`: code
+ * between two rows could run the same statement again, which would start the first one over.
+ */
+function statement(db: Connection, sql: string): Statement {
+  let kept = prepared.get(db);
+  if (!kept) {
+    kept = new Map();
+    prepared.set(db, kept);
+  }
+  let made = kept.get(sql);
+  if (made) {
+    // The ones used last stay.
+    kept.delete(sql);
+  } else {
+    made = db.prepare(sql);
+    if (kept.size >= keep) kept.delete(kept.keys().next().value as string);
+  }
+  kept.set(sql, made);
+  return made;
+}
+
 /** What to look for: a value for each column, or a way to compare it, such as `{ $gt: 5 }`. */
 export type Find<R> = { [K in keyof R]?: NonNullable<R[K]> | Test<NonNullable<R[K]>> };
 
@@ -89,38 +116,30 @@ export class Query<C extends Columns, R = Row<C>> {
 
   /** In the order they were added, unless you choose another. */
   all(): R[] {
-    return [...this.each()];
+    const { sql, values } = this.select();
+    return (statement(this.db, sql).all(...values) as Record<string, Value>[]).map((row) =>
+      this.read(row),
+    );
   }
   /** One row at a time, for when there may be many, or you stop early. */
   *each(): Generator<R> {
-    const { only, order, limit, skip } = this.parts;
-    const { sql, values } = this.where();
-    const rows = this.db
-      .prepare(
-        `SELECT ${only.map(inSql).join(", ")} FROM ${this.table}${sql}${order}${limit === null ? "" : ` LIMIT ${limit} OFFSET ${skip}`}`,
-      )
-      .iterate(...values) as Iterable<Record<string, Value>>;
-    for (const row of rows)
-      yield Object.fromEntries(
-        only.map((key) => {
-          const stored = row[inSql(key)] ?? null;
-          return [key, stored === null ? null : this.columns[key]?.read(stored)];
-        }),
-      ) as R;
+    const { sql, values } = this.select();
+    const rows = this.db.prepare(sql).iterate(...values) as Iterable<Record<string, Value>>;
+    for (const row of rows) yield this.read(row);
   }
   first(): R | null {
     return this.limit(1, this.parts.skip).all()[0] ?? null;
   }
   count(): number {
     const { sql, values } = this.where();
-    const row = this.db.prepare(`SELECT count(*) AS n FROM ${this.table}${sql}`).get(...values);
+    const row = statement(this.db, `SELECT count(*) AS n FROM ${this.table}${sql}`).get(...values);
     return (row as { n: number }).n;
   }
   /** Whether there are any. */
   any(): boolean {
     const { sql, values } = this.where();
     return (
-      this.db.prepare(`SELECT 1 FROM ${this.table}${sql} LIMIT 1`).get(...values) !== undefined
+      statement(this.db, `SELECT 1 FROM ${this.table}${sql} LIMIT 1`).get(...values) !== undefined
     );
   }
 
@@ -136,13 +155,13 @@ export class Query<C extends Columns, R = Row<C>> {
     const to = entries.map(([key, value]) =>
       value instanceof Plus ? value.amount : this.stored(key, value),
     );
-    const statement = this.db.prepare(`UPDATE ${this.table} SET ${sets.join(", ")}${sql}`);
-    return Number(statement.run(...to, ...values).changes);
+    const update = statement(this.db, `UPDATE ${this.table} SET ${sets.join(", ")}${sql}`);
+    return Number(update.run(...to, ...values).changes);
   }
   /** Delete the rows found, and say how many there were. */
   remove(): number {
     const { sql, values } = this.picked("remove");
-    return Number(this.db.prepare(`DELETE FROM ${this.table}${sql}`).run(...values).changes);
+    return Number(statement(this.db, `DELETE FROM ${this.table}${sql}`).run(...values).changes);
   }
 
   /** Add a row. One with the same key is an error. */
@@ -177,14 +196,29 @@ export class Query<C extends Columns, R = Row<C>> {
     const names = entries.map(([key]) => this.column(key));
     const marks = names.map(() => "?");
     return Number(
-      this.db
-        .prepare(
-          `${insert} INTO ${this.table} (${names.join(", ")}) VALUES (${marks.join(", ")})${conflict}`,
-        )
-        .run(...entries.map(([key, value]) => this.stored(key, value))).changes,
+      statement(
+        this.db,
+        `${insert} INTO ${this.table} (${names.join(", ")}) VALUES (${marks.join(", ")})${conflict}`,
+      ).run(...entries.map(([key, value]) => this.stored(key, value))).changes,
     );
   }
 
+  private select(): { sql: string; values: Value[] } {
+    const { only, order, limit, skip } = this.parts;
+    const { sql, values } = this.where();
+    return {
+      sql: `SELECT ${only.map(inSql).join(", ")} FROM ${this.table}${sql}${order}${limit === null ? "" : ` LIMIT ${limit} OFFSET ${skip}`}`,
+      values,
+    };
+  }
+  private read(row: Record<string, Value>): R {
+    const out: Record<string, unknown> = {};
+    for (const key of this.parts.only) {
+      const stored = row[inSql(key)] ?? null;
+      out[key] = stored === null ? null : this.columns[key]?.read(stored);
+    }
+    return out as R;
+  }
   private get table(): string {
     return inSql(this.name);
   }
@@ -290,6 +324,6 @@ export class Saved<C extends Columns> {
 export const ask =
   (db: Connection) =>
   <R>(sql: string, ...values: Value[]): R[] =>
-    (db.prepare(sql).all(...values) as Record<string, Value>[]).map(
+    (statement(db, sql).all(...values) as Record<string, Value>[]).map(
       (row) => Object.fromEntries(Object.entries(row).map(([k, v]) => [inCode(k), v])) as R,
     );

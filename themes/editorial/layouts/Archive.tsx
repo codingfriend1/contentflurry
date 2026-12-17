@@ -1,6 +1,6 @@
 import type { LayoutProps } from "@contentflurry/theme-sdk";
 import { CardGrid, listStep } from "../components/Card.tsx";
-import { categoryCounts, latestPosts, textParts } from "../components/data.ts";
+import { categoryCounts, noCounts, textParts } from "../components/data.ts";
 import { NotFound } from "./Page.tsx";
 
 /** Everything of a kind, such as `/books`. */
@@ -18,7 +18,7 @@ export function List({ ctx, doc }: LayoutProps) {
           <CardGrid
             ctx={ctx}
             posts={ctx.linked(doc, "items")}
-            counts={categoryCounts([])}
+            counts={noCounts}
             step={listStep(ctx)}
             title="h2"
           />
@@ -30,11 +30,11 @@ export function List({ ctx, doc }: LayoutProps) {
 
 export function Archive({ ctx, doc }: LayoutProps) {
   if (!doc) return NotFound({ ctx, doc });
-  const posts = ctx.query("post", {
-    where: { [doc.type === "tag" ? "tags" : "categories"]: doc.id },
-    orderBy: ["publishedAt", "desc"],
-    limit: 500,
-  });
+  const where = { [doc.type === "tag" ? "tags" : "categories"]: doc.id };
+  // Counted without their texts; only the ones shown are read whole.
+  const total = ctx.query("post", { where, limit: 500, fields: [] }).length;
+  const posts = (limit: number) =>
+    ctx.query("post", { where, orderBy: ["publishedAt", "desc"], limit });
   return (
     <>
       <section class="archive-head">
@@ -53,7 +53,7 @@ export function Archive({ ctx, doc }: LayoutProps) {
               )}
             </p>
           ) : null}
-          <p class="meta">{posts.length === 1 ? "1 article" : `${posts.length} articles`}</p>
+          <p class="meta">{total === 1 ? "1 article" : `${total} articles`}</p>
         </div>
       </section>
       <section class="section">
@@ -61,7 +61,7 @@ export function Archive({ ctx, doc }: LayoutProps) {
           <CardGrid
             ctx={ctx}
             posts={posts}
-            counts={categoryCounts(latestPosts(ctx))}
+            counts={categoryCounts(ctx)}
             step={listStep(ctx)}
             title="h2"
           />
