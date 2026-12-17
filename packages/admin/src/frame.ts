@@ -89,7 +89,8 @@ export function adminFrame(admin: Session & Areas) {
       <input type="checkbox" id="nav-toggle" class="nav-toggle" aria-label="Menu" />
       <label for="nav-toggle" class="hamburger" aria-hidden="true"><span class="burger"></span></label>
       <label for="nav-toggle" class="nav-backdrop" aria-hidden="true"></label>
-      <button type="button" class="palette-open" data-palette hidden aria-keyshortcuts="Meta+K Control+K"><svg viewBox="0 0 24 24" class="icon" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>Search</span><kbd aria-hidden="true">⌘K</kbd></button>
+      ${/* Always drawn, so the menu never moves. Only a browser without scripts hides it. */ ""}
+      <button type="button" class="palette-open" data-palette aria-keyshortcuts="Meta+K Control+K"><svg viewBox="0 0 24 24" class="icon" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>Search</span><kbd aria-hidden="true">⌘K</kbd></button>
       <nav aria-label="Admin">
         ${areas().map(
           (a) =>

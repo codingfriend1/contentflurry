@@ -1102,6 +1102,29 @@ describe("comments", () => {
   });
 });
 
+describe("the admin's menu", () => {
+  it("stays where it is from page to page, even before the page's script has loaded", async () => {
+    const page = await (await s.signedIn()).newPage();
+    await page.goto("/admin");
+    const links = page.locator(".bar nav > a:not(.viewsite)");
+    const pages = await links.evaluateAll((all) => all.map((a) => (a as HTMLAnchorElement).href));
+    const top = async () => {
+      const search = await page.locator(".palette-open").boundingBox();
+      const first = await links.first().boundingBox();
+      return { search, first: first?.y };
+    };
+    const usual = await top();
+    expect(usual.search).not.toBeNull();
+    // As on a slow connection.
+    await page.route("**/admin/admin.js", () => {});
+    for (const href of pages) {
+      await page.goto(href, { waitUntil: "commit" });
+      await links.last().waitFor();
+      expect({ href, ...(await top()) }).toEqual({ href, ...usual });
+    }
+  });
+});
+
 describe("on a phone", () => {
   it("writes and publishes a post", async () => {
     const page = await (
