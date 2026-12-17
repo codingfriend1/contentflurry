@@ -1430,6 +1430,25 @@ export class Renderer {
       });
   }
 
+  /** What an email about a new page says. Null when it's not on the site. */
+  newsAbout(id: string): { title: string; url: string; description: string } | null {
+    let doc: Doc;
+    try {
+      doc = this.broker.get(renderPrincipal, id);
+    } catch {
+      return null;
+    }
+    const url = this.urlOf(doc);
+    const d = doc.data;
+    return url
+      ? {
+          title: String(d.title ?? d.name ?? ""),
+          url,
+          description: plainText(d.excerpt || d.description || d.body || "", 300),
+        }
+      : null;
+  }
+
   /** The site's title and tagline, for feeds. */
   siteInfo(): { title: string; description: string } {
     const site = this.broker.query(renderPrincipal, "site", { limit: 1 })[0];

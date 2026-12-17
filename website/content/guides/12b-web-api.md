@@ -1,7 +1,7 @@
 ---
 title: The web API
 section: Build
-order: 23
+order: 24
 summary: Let another app or script read content and write drafts, with a key that has its own limits.
 ---
 Other apps and scripts can work with your content over the web: a form that files new posts, a script that reads your latest articles, or an automation service. Each one gets its own key.

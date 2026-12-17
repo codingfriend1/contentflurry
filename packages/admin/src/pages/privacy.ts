@@ -7,6 +7,7 @@ import {
   personalData,
   removedCommentDays,
   sessionDays,
+  unconfirmedDays,
   unjoinedDays,
   viewDays,
 } from "@contentflurry/core";
@@ -39,6 +40,7 @@ export function privacyRoutes(app: Hono, admin: Admin): void {
             sessionDays,
             members: broker.members.settings() !== null,
             comments: broker.comments.settings() !== null,
+            subscribers: broker.subscribers.settings() !== null,
             viewDays: broker.views.since() ? viewDays : null,
             plugins: broker.may(me(), "write", "settings")
               ? broker
@@ -74,6 +76,7 @@ export function privacyRoutes(app: Hono, admin: Admin): void {
         .replace("{mailDays}", String(keepMailDays))
         .replace("{jobDays}", String(keepJobDays))
         .replace("{removedCommentDays}", String(removedCommentDays))
+        .replace("{unconfirmedDays}", String(unconfirmedDays))
         .replace("{unjoinedDays}", String(unjoinedDays))
         .replace("{sessionDays}", String(sessionDays))
         .replace("{codeMinutes}", String(codeMinutes))

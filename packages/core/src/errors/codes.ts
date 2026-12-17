@@ -287,6 +287,10 @@ export const errorCodes = {
     message: "That can't be done: {reason}.",
     fix: "Nothing was changed.",
   },
+  "CF-SUB001": {
+    message: "That can't be done: {reason}.",
+    fix: "Nothing was changed.",
+  },
   "CF-COM001": {
     message: "That can't be done: {reason}.",
     fix: "Nothing was changed.",

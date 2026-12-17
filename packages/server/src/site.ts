@@ -66,6 +66,7 @@ import { pluginForms } from "./plugin-forms.ts";
 import { startPluginJobs } from "./plugin-jobs.ts";
 import { readingCounts } from "./reading.ts";
 import type { S3Options } from "./s3.ts";
+import { subscribeForm, subscribePages, subscriberLetter } from "./subscribe-pages.ts";
 import { hours, minutes, seconds, startTimers } from "./timers.ts";
 import { startUpdates, type Updater } from "./updates.ts";
 import { limitBodies, noteVisitors } from "./visitors.ts";
@@ -391,8 +392,16 @@ export async function createSite(
     ...(cdn ? { onPurge: cdn.changed } : {}),
     theme: themes.live(),
     log,
-    slots: (slot, path, page, inText, visitor) =>
-      plugins.renderSlot(slot, path, page, inText, visitor),
+    slots: async (slot, path, page, inText, visitor) => {
+      const drawn = await plugins.renderSlot(slot, path, page, inText, visitor);
+      // Pages without the form carry the tag too, so turning it on draws them again.
+      const here = !options.noMail && broker.subscribers.settings()?.place === slot;
+      return {
+        ...drawn,
+        html: (here ? subscribeForm(broker) : "") + drawn.html,
+        tags: [...drawn.tags, "subscribers"],
+      };
+    },
     pieces: (plugin, slot, path, page, visitor) =>
       plugins.renderInText(plugin, slot, path, page, visitor),
     notes: (page, texts, draft) => plugins.notes(page, texts, draft),
@@ -509,6 +518,16 @@ export async function createSite(
           siteUrl,
           siteName,
           memberLetter: letterTo,
+          subscriberLetter: (notice) => {
+            const page = notice.documentId ? renderer.newsAbout(notice.documentId) : null;
+            if (notice.documentId && !page) return null;
+            return subscriberLetter(notice, page, {
+              name: siteName(),
+              url: siteUrl(),
+              secret,
+              footer: broker.subscribers.settings()?.footer ?? "",
+            });
+          },
           log,
           timers,
           ...(options.sendMail ? { sender: options.sendMail } : {}),
@@ -658,6 +677,15 @@ export async function createSite(
     },
     publicUrl,
   });
+  if (mail)
+    subscribePages(app, {
+      broker,
+      secret,
+      siteName,
+      css: () => memberCss(renderer.css, chosenDesign()),
+      flush: () => void mail.flush(),
+      hasPage: (path) => renderer.pageAt(path, true) !== null,
+    });
   if (mail)
     memberPages(app, {
       broker,
@@ -911,6 +939,7 @@ export async function createSite(
         "messages and jobs": broker.tidyQueues(),
         "plugins' requests": broker.prunePluginCalls(),
         views: broker.views.prune(),
+        "subscribers who never confirmed": broker.subscribers.prune(),
       };
       for (const [what, count] of Object.entries(removed))
         if (count) log.info(`Removed old ${what}`, { count });

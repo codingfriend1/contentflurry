@@ -1,7 +1,7 @@
 ---
 title: Build a theme
 section: Build
-order: 21
+order: 22
 summary: Layouts in JSX, data from the site, and a sandbox that keeps visitors safe.
 ---
 A theme decides how your site looks. It's a folder of TSX files (JSX with TypeScript), written like React components, plus a stylesheet. You can change a theme that comes with ContentFlurry one part at a time, or write all of your own.

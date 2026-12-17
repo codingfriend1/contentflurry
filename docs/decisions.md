@@ -165,6 +165,8 @@ Add a decision to the subject it belongs to, with the next number: **D-183**. Wh
 - **D-137. Comments are in the core, off at first, and only from members.** Confirming an email address stops most spam without a captcha or another company. Comments are plain text, and agents can't read them, because anyone can write one.
 - **D-168. Whoever is answered gets an email, and can change what they wrote.** An edit waits where the same words would as a new comment, so approval can't be tricked. The email doesn't repeat the answer, and stops with one press.
 
+- **D-183. Emailing new posts to subscribers is in the core, and not a plugin.** It's off at first. A plugin can email only the owner, because one that could write to anyone could send spam in the site's name, and it would have to see the whole list. Nobody is on the list before they press a button in an email, since anyone can type in someone else's address. Subscribers aren't members: they have an address and nothing to sign in to. An email can't be taken back, so a new page waits ten minutes first, and what's old or imported sends nothing. The site counts what it sends and stays under a limit the owner sets, because a mail provider blocks an account that sends too many. Only people who run the site can see the list, and the list survives a restore, so nobody who stopped comes back.
+
 ## Moving in
 
 - **D-028. The address of a WordPress site is enough to import it**, without a plugin or a password. Only public addresses are fetched.

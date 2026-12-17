@@ -48,6 +48,53 @@ CREATE TABLE popularity (
   most_liked INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (document_id)
 );`,
+  // 0.7.0: people who get new posts by email.
+  `
+CREATE TABLE subscriber_settings (
+  id INTEGER NOT NULL,
+  types TEXT NOT NULL,
+  place TEXT NOT NULL,
+  per_day INTEGER NOT NULL,
+  heading TEXT NOT NULL,
+  intro TEXT NOT NULL,
+  footer TEXT NOT NULL,
+  PRIMARY KEY (id)
+);
+CREATE TABLE subscribers (
+  id TEXT NOT NULL,
+  email TEXT NOT NULL UNIQUE,
+  added_at TEXT NOT NULL,
+  asked_at TEXT NOT NULL,
+  confirmed_at TEXT,
+  PRIMARY KEY (id)
+);
+CREATE TABLE mailings (
+  document_id TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('off', 'waiting', 'sending', 'sent')),
+  starts_at TEXT NOT NULL,
+  total INTEGER NOT NULL DEFAULT 0,
+  sent INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (document_id)
+);
+CREATE TABLE subscriber_mail (
+  id TEXT NOT NULL,
+  at TEXT NOT NULL,
+  tries INTEGER NOT NULL DEFAULT 0,
+  next_at TEXT,
+  done_at TEXT,
+  problem TEXT,
+  subscriber_id TEXT NOT NULL,
+  document_id TEXT,
+  PRIMARY KEY (id)
+);
+CREATE INDEX subscriber_mail_by_subscriber_id ON subscriber_mail (subscriber_id);
+CREATE INDEX subscriber_mail_by_document_id ON subscriber_mail (document_id);
+CREATE INDEX subscriber_mail_by_next_at ON subscriber_mail (next_at);
+CREATE TABLE subscriber_hours (
+  hour TEXT NOT NULL,
+  sent INTEGER NOT NULL,
+  PRIMARY KEY (hour)
+);`,
 ];
 
 /** The version of a database that has everything. */

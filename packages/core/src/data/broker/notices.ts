@@ -138,7 +138,7 @@ export abstract class Notices extends Access {
       if (!input.signIn) this.forgetAddresses();
       // What waited for the old settings to work is tried with the new ones.
       const now = this.now();
-      for (const queue of [this.db.mailWaiting, this.db.memberMail])
+      for (const queue of [this.db.mailWaiting, this.db.memberMail, this.db.subscriberMail])
         queue.again(now, { at: { $lte: now } });
       // Addresses aren't logged: the log is kept longer than they are.
       this.audit(

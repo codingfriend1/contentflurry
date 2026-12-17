@@ -38,6 +38,7 @@ What ContentFlurry does since **0.7.0**, and what comes next.
 - Roles made of permissions, down to single fields, and for a team or region
 - Groups, sharing, access that ends, and an activity log that shows when something else changed it
 - Members and comments, with email about answers
+- Subscribers who get new posts by email, through the site's own mail account
 
 **AI and other tools**
 - Claude in its desktop app, and other agents over the web, with drafts you approve

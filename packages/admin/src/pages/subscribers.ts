@@ -1,0 +1,213 @@
+import {
+  type ContentFlurryError,
+  isContentFlurryError,
+  type Mailing,
+  mailingWaitMinutes,
+  perDayLimits,
+  typeNames as plural,
+  type SubscriberSettings,
+  unconfirmedDays,
+} from "@contentflurry/core";
+import type { Context, Hono } from "hono";
+import { html } from "hono/html";
+import { localTime, shortDate } from "../dates.ts";
+import { loadMore } from "../frame.ts";
+import type { Html } from "../html.ts";
+import { formData, shownOf } from "../session.ts";
+import type { Admin } from "../tools.ts";
+
+const people = (n: number) => (n === 1 ? "1 person" : `${n.toLocaleString("en")} people`);
+const step = 50;
+const usual: SubscriberSettings = {
+  types: ["post"],
+  place: "footer",
+  perDay: perDayLimits.usual,
+  heading: "Get new posts by email",
+  intro: "Leave your address, and we'll write when there's something new to read.",
+  footer: "",
+};
+
+/**
+ * People → Subscribers (D-183): who gets an email when something new is published, and how those
+ * emails are going. Only for who runs the site, since it's a list of addresses.
+ */
+export function subscriberRoutes(app: Hono, admin: Admin): void {
+  const { broker, me, page, hidden, button, csv, fail, options, themePlaces } = admin;
+  const { subscribers } = broker;
+
+  const problem = (err: unknown): Html => {
+    if (!isContentFlurryError(err, "CF-SUB001")) throw err;
+    const said = (err as ContentFlurryError).message.replace(/^That can't be done: /, "");
+    return html`<p class="warning" role="alert">${said[0]?.toUpperCase()}${said.slice(1)}</p>`;
+  };
+
+  // ---------- how it works ----------
+
+  const settingsPage = (c: Context, s: SubscriberSettings, error?: Html) => {
+    const on = subscribers.settings() !== null;
+    const places = themePlaces();
+    const types = Object.entries(broker.types).flatMap(([type, def]) =>
+      // Something to read is news. A list of posts under a category isn't.
+      def.route &&
+      !broker.isCollected(type) &&
+      Object.values(def.fields).some((f) => f.kind === "richText")
+        ? [type]
+        : [],
+    );
+    const at = (on || places.some((p) => p.id === s.place)) && s.place;
+    return page(c, {
+      title: on ? "How subscribers work" : "Subscribers",
+      ...(on
+        ? { back: ["Subscribers", "/admin/subscribers"] as const }
+        : { lede: "Let people get your new posts by email, without an account." }),
+      status: error ? 422 : 200,
+      body: html`${
+        on
+          ? ""
+          : html`<section class="card"><h2>How it works</h2>
+              <p>Someone types their address in a form on your site, and presses a button in the email they get. Then they're on the list. That way nobody can sign up someone else.</p>
+              <p>When you publish something new, everyone on the list gets an email with its title, its summary and a link. It goes out through your own mail account, ${mailingWaitMinutes} minutes later, so you have time to stop it. Every email has a link that takes them off the list with one press.</p>
+              <p>Your site keeps their address and nothing else. It can't tell who opened an email.</p></section>`
+      }
+      ${
+        broker.mailSettings(me())
+          ? html`${error ?? ""}<form method="post" action="/admin/subscribers/settings" class="hook-form">${hidden(c)}
+            <section class="card"><h2>What they hear about</h2>
+              <fieldset class="checks"><legend class="visually-hidden">What they hear about</legend>
+                ${types.map((t) => html`<label class="check"><input type="checkbox" name="type" value="${t}" ${s.types.includes(t) ? "checked" : ""} /> <span>New ${plural(t).toLowerCase()}</span></label>`)}</fieldset>
+              <p class="muted">Only what everyone can open, once, when it first goes live. Changes to something that's live, what you import, and anything dated more than a day ago send nothing. You can leave a single page out under its <strong>Publish</strong> tab.</p></section>
+            <section class="card"><h2>The form</h2>
+              <label>Where it shows <select name="place">${places.map((p) => html`<option value="${p.id}" ${p.id === at ? "selected" : ""}>${p.label}</option>`)}<option value="" ${at ? "" : "selected"}>Nowhere, I'll link to it</option></select></label>
+              <p class="muted">It also has a page of its own at <code>/subscribe</code>, for a menu or a button.</p>
+              <label>Heading <input name="heading" required maxlength="100" value="${s.heading}" /></label>
+              <label>Text under it <textarea name="intro" rows="2" maxlength="500">${s.intro}</textarea></label></section>
+            <section class="card"><h2>The emails</h2>
+              <label>The most in 24 hours <input name="perDay" type="number" required min="${perDayLimits.least}" max="${perDayLimits.most}" value="${s.perDay}" /></label>
+              <p class="muted">Mail providers stop an account that sends too many. Choose less than yours allows, because invites and sign-in codes need some too. A longer list gets the rest the next day. <a href="https://www.hostinger.com/support/4625828-parameters-and-limits-of-hostinger-email" target="_blank" rel="noreferrer">Hostinger's limit</a> is 1,000 or 3,000 a day, depending on your plan, and 100 on a free trial.</p>
+              <label>Words at the end of every email (optional) <textarea name="footer" rows="2" maxlength="500">${s.footer}</textarea></label>
+              <p class="muted">Such as your postal address. Some countries, like the United States, ask for one in emails that sell something.</p></section>
+            <div class="actions"><button class="primary">${on ? "Save" : "Turn on subscribers"}</button>${on ? html`<a class="button quiet" href="/admin/subscribers">Cancel</a>` : ""}</div></form>`
+          : html`<section class="card"><h2>Set up email first</h2><p>The emails go out through a mail account you already have.</p>
+            <div class="actions"><a class="button primary" href="/admin/email">Set up email</a></div></section>`
+      }
+      ${
+        on
+          ? html`<section class="card"><h2>Turn subscribers off</h2><p class="muted">The form goes away and nothing more is sent, also not what's on its way. The list is kept, so you can turn it on again.</p>
+            ${button(c, "/admin/subscribers/off", "Turn subscribers off", "danger", "Turn subscribers off? Nothing more is sent until you turn it on again. The list is kept.")}</section>`
+          : ""
+      }`,
+    });
+  };
+
+  app.get("/admin/subscribers/settings", (c) => {
+    subscribers.list(me(), { limit: 0 }); // Refuses anyone who can't manage them.
+    return settingsPage(c, subscribers.settings() ?? usual);
+  });
+  app.post("/admin/subscribers/settings", (c) => {
+    const body = formData(c);
+    const s: SubscriberSettings = {
+      types: [body.type ?? []].flat().map(String),
+      place: themePlaces().some((p) => p.id === body.place) ? String(body.place) : "",
+      perDay: Number(body.perDay),
+      heading: String(body.heading ?? ""),
+      intro: String(body.intro ?? ""),
+      footer: String(body.footer ?? ""),
+    };
+    const on = subscribers.settings() !== null;
+    try {
+      subscribers.saveSettings(me(), s);
+      return c.redirect(`/admin/subscribers?done=${on ? "updated" : "subscribers-on"}`, 303);
+    } catch (err) {
+      try {
+        return settingsPage(c, s, problem(err));
+      } catch (other) {
+        return fail(c, other);
+      }
+    }
+  });
+
+  // ---------- the list ----------
+
+  const progress = (c: Context, m: Mailing) => {
+    const stop = (text: string, ask: string) =>
+      button(c, `/admin/subscribers/about/${m.documentId}/stop`, text, "", ask);
+    const at = html`<a href="/admin/edit/${m.documentId}">${m.title}</a>`;
+    if (m.status === "waiting")
+      return html`<li><div class="grow"><strong>${at}</strong><br /><span class="muted">Goes out at ${localTime(m.startsAt)}</span></div>${stop("Don't send it", "Don't email subscribers about this? The page stays live.")}</li>`;
+    if (m.status === "sending")
+      return html`<li><div class="grow"><strong>${at}</strong><br /><span class="muted">Sending: ${m.sent.toLocaleString("en")} of ${m.total.toLocaleString("en")} so far</span></div>${stop("Stop sending", "Stop sending this? Whoever has it already keeps it, and you can't send it to the rest later.")}</li>`;
+    return html`<li><div class="grow"><strong>${at}</strong><br /><span class="muted">Sent to ${people(m.sent)}${m.sent < m.total ? ` of ${m.total.toLocaleString("en")}` : ""}, ${shortDate(m.startsAt)}</span></div></li>`;
+  };
+
+  app.get("/admin/subscribers", (c) => {
+    const q = (c.req.query("q") ?? "").trim().slice(0, 100);
+    const shown = shownOf(c, step, 500);
+    const {
+      subscribers: rows,
+      total,
+      unconfirmed,
+    } = subscribers.list(me(), {
+      search: q,
+      limit: shown,
+    });
+    const settings = subscribers.settings();
+    if (!settings) return settingsPage(c, usual);
+    const sent = subscribers.mailings(me());
+    const perDay = subscribers.sentToday() >= settings.perDay;
+    const plugin = options.plugins?.active().some((p) => p.info.name === "newsletter");
+    const hasPlace = !settings.place || themePlaces().some((p) => p.id === settings.place);
+    const link = (more: Record<string, string | number>) =>
+      `/admin/subscribers?${new URLSearchParams({ ...(q ? { q } : {}), ...Object.fromEntries(Object.entries(more).map(([k, v]) => [k, String(v)])) })}`;
+    return page(c, {
+      title: "Subscribers",
+      lede: "People who get your new posts by email.",
+      actions: html`<a class="button" href="/admin/subscribers/settings">Settings</a>`,
+      body: html`
+        ${plugin ? html`<p class="warning" role="status"><strong>The Newsletter plugin has a form and a list of its own.</strong> People on that list don't get these emails. <a href="/admin/plugins">Turn the plugin off</a>, so visitors see one form.</p>` : ""}
+        ${hasPlace ? "" : html`<p class="warning" role="status"><strong>Your theme doesn't have the place you chose for the form.</strong> <a href="/admin/subscribers/settings">Choose another</a></p>`}
+        ${perDay ? html`<p class="warning" role="status"><strong>Today's limit of ${settings.perDay.toLocaleString("en")} emails is reached.</strong> The rest goes out by itself as soon as there's room.</p>` : ""}
+        <section class="card"><h2>Emails</h2>${sent.length ? html`<ul class="list">${sent.map((m) => progress(c, m))}</ul>` : html`<p class="muted">Nothing yet. The next thing you publish shows here, ${mailingWaitMinutes} minutes before it goes out.</p>`}</section>
+        ${total > 8 || q ? html`<form method="get" action="/admin/subscribers" class="toolbar" role="search" aria-label="Find a subscriber"><label class="search"><svg viewBox="0 0 24 24" class="icon" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" name="q" value="${q}" maxlength="100" placeholder="Find an email address" aria-label="Find an email address" /></label><button>Search</button></form>` : ""}
+        <section class="card"><h2>${q ? "Found" : "On the list"}: ${people(total)}</h2>
+          ${
+            rows.length
+              ? html`<ul class="list">${rows.map(
+                  (s, i) =>
+                    html`<li id="n${i + 1}"><div class="grow">${s.email}<br /><span class="muted">${shortDate(s.addedAt)}</span></div>${button(c, `/admin/subscribers/${s.id}/remove`, "Remove", "danger", `Take ${s.email} off the list? They can sign up again.`)}</li>`,
+                )}</ul>`
+              : html`<p class="muted">${q ? "Nobody has that in their address." : html`Nobody yet. Try it yourself at <a href="/subscribe">/subscribe</a>.`}</p>`
+          }
+          ${shown < 500 ? loadMore(`${link({ shown: shown + step })}#n${rows.length + 1}`, step, total - rows.length) : ""}
+          ${unconfirmed && !q ? html`<p class="muted">${people(unconfirmed)} asked and ${unconfirmed === 1 ? "hasn't" : "haven't"} confirmed yet. Addresses that aren't confirmed in ${unconfirmedDays} days are deleted.</p>` : ""}
+          ${total && !q ? html`<div class="actions">${button(c, "/admin/subscribers/download", "Download the list")}</div>` : ""}</section>`,
+    });
+  });
+
+  app.post("/admin/subscribers/off", (c) => {
+    subscribers.turnOff(me());
+    return c.redirect("/admin/subscribers?done=subscribers-off", 303);
+  });
+  app.post("/admin/subscribers/download", (c) =>
+    csv(c, "subscribers", [
+      ["Email", "On the list since"],
+      ...subscribers.exported(me()).map((s) => [s.email, s.addedAt]),
+    ]),
+  );
+  app.post("/admin/subscribers/:id/remove", (c) => {
+    subscribers.remove(me(), c.req.param("id"));
+    return c.redirect("/admin/subscribers?done=subscriber-removed", 303);
+  });
+
+  // From the list, and from the page in the editor.
+  app.post("/admin/subscribers/about/:id/:what", (c) => {
+    const id = c.req.param("id");
+    const what = c.req.param("what");
+    if (what !== "stop" && what !== "skip" && what !== "send") return c.notFound();
+    subscribers.choose(me(), id, what === "send");
+    const done = what === "send" ? "mailing-on" : "mailing-off";
+    return c.redirect(
+      `${what === "stop" ? "/admin/subscribers" : `/admin/edit/${id}`}?done=${done}`,
+      303,
+    );
+  });
+}

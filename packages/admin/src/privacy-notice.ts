@@ -1,4 +1,4 @@
-import { removedCommentDays } from "@contentflurry/core";
+import { removedCommentDays, unconfirmedDays } from "@contentflurry/core";
 
 /**
  * A first draft of a privacy notice for the public site, in Markdown. It says only what the site
@@ -14,6 +14,8 @@ export function privacyNotice(site: {
   members: boolean;
   /** Whether readers can comment. */
   comments: boolean;
+  /** Whether people can get new pages by email. */
+  subscribers: boolean;
   /** How long each view of a page is kept, or null while they aren't counted. */
   viewDays: number | null;
 }): string {
@@ -57,6 +59,17 @@ We keep what you write, the name you type if you do, and which account it came f
 - We email you when someone answers your comment. Each email has a link that stops them.
 - You can change or delete a comment on your account page at any time. Deleting your account deletes all of them.
 - If we remove a comment, we keep it ${removedCommentDays} days in case that was a mistake.
+
+`
+    : ""
+}${
+  site.subscribers
+    ? `## If you get our emails
+
+We keep your email address, so we can tell you when we publish something new. We ask you to confirm it first, and delete it after ${unconfirmedDays} days if you don't. We can't see whether you open an email.
+
+- Every email has a link that stops them. Pressing it deletes your address. Backups made before then can hold it for about five weeks, or until we delete them.
+- A company sends our emails for us, so it handles your address too: [name of your mail provider].
 
 `
     : ""

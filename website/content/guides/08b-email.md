@@ -8,6 +8,7 @@ Your site works without email. Connect a mail account and it can do more:
 
 - **Send invites and sign-in links** straight to the person, instead of you copying the link.
 - **Tell you when something needs you**, so you don't have to keep checking.
+- **Send your new posts to [subscribers](/guides/subscribers)** who asked for them.
 - **Let members sign in by email**, if you [give visitors an account](/guides/members).
 - **Let people who run the site sign in by email** as well as with a passkey, if you [turn that on](/guides/people-and-sign-in#signing-in-by-email-if-you-want-it).
 
@@ -62,8 +63,8 @@ If you use an address at a large provider, such as Gmail, this is already done. 
 
 If you change your site's secret, type the mail password again. Restoring a backup leaves your email settings as they are now.
 
-Messages carry no tracking and load nothing from anywhere, so your site can't tell whether one was opened. They do pass through your mail provider and the other person's, as all email does. Newsletters to readers aren't part of this: it's for your site's own messages.
+Messages carry no tracking and load nothing from anywhere, so your site can't tell whether one was opened. They do pass through your mail provider and the other person's, as all email does.
 
 ## Turn it off
 
-**Settings → Email → Turn email off** deletes the saved account, anything still waiting, and the addresses people added to sign in with. You go back to copying links. If your site has members, turn those off first, because they sign in by email.
+**Settings → Email → Turn email off** deletes the saved account, anything still waiting, and the addresses people added to sign in with. You go back to copying links. If your site has members or subscribers, turn those off first, because they need it.

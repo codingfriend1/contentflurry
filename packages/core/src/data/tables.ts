@@ -20,6 +20,7 @@ import type { ExtensionBase } from "./broker/types.ts";
 import { keepMailDays, mailRetries } from "./mail.ts";
 import type { MemberMail } from "./members.ts";
 import { jobRetries, keepJobDays } from "./plugin-jobs.ts";
+import { keepSubscriberMailDays, subscriberRetries } from "./subscribers.ts";
 import type { NpmPackage, PackageVersion } from "./updates.ts";
 import { keepDeliveryDays } from "./webhooks.ts";
 
@@ -700,6 +701,65 @@ const commentsClosed = table({
   columns: { documentId: text().key() },
 });
 
+// Subscribers ----------------------------------------------------------------------------------------
+
+/** How emails about new pages work (D-183). */
+const subscriberSettings = settings({
+  about: "nothing",
+  restore: "keep",
+  columns: {
+    types: json<string[]>(),
+    place: text(),
+    perDay: number(),
+    heading: text(),
+    intro: text(),
+    footer: text(),
+  },
+});
+
+/** People who get an email about new pages. Until they confirm, only their own request is sent to them. */
+const subscribers = table({
+  about: "subscribers",
+  restore: "keep",
+  columns: {
+    id: text().key(),
+    email: text().unique(),
+    addedAt: time(),
+    askedAt: time(),
+    confirmedAt: time().optional(),
+  },
+});
+
+/** Each page that subscribers hear about, or won't. Never twice about the same one. */
+const mailings = table({
+  about: "nothing",
+  restore: "keep",
+  columns: {
+    documentId: text().key(),
+    status: choice("off", "waiting", "sending", "sent"),
+    startsAt: time(),
+    total: number().default(0),
+    sent: number().default(0),
+  },
+});
+
+/** Emails on their way. Without a page, it asks someone to confirm. */
+const subscriberMail = queue({
+  about: "subscribers",
+  restore: "never",
+  retry: subscriberRetries,
+  days: keepSubscriberMailDays,
+  index: ["subscriberId", "documentId"],
+  columns: { subscriberId: text(), documentId: text().optional() },
+});
+
+/** How many went out in each hour, to stay under the mail account's limit. */
+const subscriberHours = table({
+  about: "nothing",
+  restore: "never",
+  columns: { hour: text().key(), sent: number() },
+});
+
 // Outside services -----------------------------------------------------------------------------------
 
 const webhooks = table({
@@ -871,6 +931,11 @@ export const tables = {
   commentSettings,
   comments,
   commentsClosed,
+  subscriberSettings,
+  subscribers,
+  mailings,
+  subscriberMail,
+  subscriberHours,
   webhooks,
   webhookDeliveries,
   mailSettings,

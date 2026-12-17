@@ -1,0 +1,79 @@
+---
+title: Subscribers
+section: Use your site
+order: 17
+summary: Let people get your new posts by email, sent from your own mail account, with no newsletter service.
+---
+People can leave their email address, and your site writes to them when you publish something new. They need no account, so they aren't [members](/guides/members). Your own mail account sends the emails, and no other company gets the list.
+
+Subscribers are off until you turn them on.
+
+## Turn them on
+
+1. Set up [email](/guides/email).
+2. Open **People → Subscribers**. Choose what they hear about. Posts are ticked to start with.
+3. Choose where the form shows, such as the bottom of every page. It also has a page of its own at `/subscribe`, for a menu or a button. If you have a page of your own at that address, yours is the one that shows.
+4. Set the most emails your site may send in 24 hours. [More about that below](#how-many-you-can-send).
+5. Press **Turn on subscribers**.
+
+Try it with your own address first.
+
+## How someone gets on the list
+
+They type their address, and your site emails them a button to press. They're on the list once they press it. So nobody can sign up someone else, and you don't write to addresses that don't exist. If they never press it, their address is deleted after 3 days.
+
+## What goes out, and when
+
+When something goes live for the first time, everyone on the list gets one email with its title, its summary and a link. If it has no summary, it's the start of the text.
+
+**It goes out 10 minutes after you publish.** An email can't be taken back, so that's your time to notice a mistake. Until then, **People → Subscribers** has **Don't send it**. Taking the page down stops it too. The email says what the page says when it's sent, so a typo you fix in those 10 minutes is fixed there as well.
+
+Nothing goes out for:
+
+- changes to something that's already live, or publishing it again
+- what isn't open to everyone
+- what you import from another site
+- anything with a date more than a day ago
+
+In the editor, the **Publish** tab says what will happen to this one. You can leave it out before you publish, or send it later if it never went out. A page is never sent twice.
+
+## How many you can send
+
+Mail providers stop an account that sends too many. Your site stays under the number you choose and sends the rest the next day, so a long list takes longer and nobody is missed. Sign-in codes and invites use the same account, so leave some room for them.
+
+| Provider | Emails a day |
+|---|---|
+| Hostinger Email, Business Starter | [1,000](https://www.hostinger.com/support/4625828-parameters-and-limits-of-hostinger-email) |
+| Hostinger Email, Business Standard and Premium | 3,000 |
+| Hostinger Email, free or on trial | 100 |
+| Another provider | Look for “sending limit” in its help |
+
+If your domain is less than a month old, Hostinger has [a lower limit](https://www.hostinger.com/support/hostinger-mail-sending-limit-for-newly-registered-domains/) at first. Hostinger [allows newsletters](https://www.hostinger.com/support/1583510-is-mass-mailing-supported-at-hostinger/) to people who asked for them, which everyone on this list did.
+
+Your site sends about 60 a minute at most. An address that doesn't work is tried a few times over about a day and a half. If several fail one after the other, it waits ten minutes and tells you on Home.
+
+To stay out of spam folders, set up [SPF and DKIM](/guides/email#keeping-messages-out-of-spam) for your domain.
+
+## Stopping
+
+Every email has a link that stops them. It opens a page with one button, and pressing it deletes the address. Mail apps such as Gmail also show an unsubscribe button of their own, if your site has an `https` address. The links keep working after you turn subscribers off.
+
+If someone writes to you instead, find their address under **People → Subscribers** and press **Remove**.
+
+If an address stops existing, your mail provider sends a message about it to the mailbox you send from. Remove those by hand.
+
+## What's kept
+
+- The address, when they signed up, and which emails are on their way. Nothing else.
+- Emails have no pictures and no tracking, so your site can't tell who opened one. If you [count readers](/guides/readers), visits from these emails are counted as coming from email, without saying who.
+- Only the owner and managers can see the list. Claude, other tools and plugins can't.
+- **Download the list** gives you a file you can open in a spreadsheet, so you can always take it with you.
+- Restoring a backup leaves the list as it is now, so nobody who stopped comes back.
+
+The draft of a privacy notice under **Site health → Privacy** has a part about this once it's on.
+
+Some countries, like the United States, ask for a postal address in emails that sell something. **Settings** has a box for words at the end of every email.
+
+## The Newsletter plugin
+
+The [Newsletter signup plugin](/guides/plugins) has a form and a list of its own, for when you send with another company's service, such as MailerLite. It doesn't email anyone. Use one or the other, so visitors see one form.

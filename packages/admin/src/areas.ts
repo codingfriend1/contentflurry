@@ -20,6 +20,11 @@ const membersPage = {
   href: "/admin/members",
   blurb: "People with an account on your public site.",
 };
+const subscribersPage = {
+  label: "Subscribers",
+  href: "/admin/subscribers",
+  blurb: "People who get your new posts by email.",
+};
 const commentsPage = {
   label: "Comments",
   href: "/admin/comments",
@@ -187,6 +192,7 @@ export function adminAreas(admin: Session) {
           blurb: "Invite people, and see and change what each one can do.",
         },
         ...(seesMembers() ? [membersPage] : []),
+        ...(options.sendMail && manages() ? [subscribersPage] : []),
         {
           label: "Groups",
           href: "/admin/groups",

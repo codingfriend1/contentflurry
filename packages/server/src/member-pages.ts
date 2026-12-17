@@ -21,6 +21,7 @@ import { commentPages, heldCookie } from "./comment-pages.ts";
 import { sendProblem } from "./errors.ts";
 import type { Letter } from "./mail.ts";
 import { daysText } from "./member-letters.ts";
+import { fromHere, type Html, plainPage, plainStyles } from "./plain-page.ts";
 import { visitorOf } from "./visitors.ts";
 
 export const memberCookie = "cf_member";
@@ -31,7 +32,6 @@ const helpHours = 24;
 
 const capital = (text: string) => `${text[0]?.toUpperCase()}${text.slice(1)}`;
 
-type Html = ReturnType<typeof html>;
 type Purpose = "signin" | "confirm" | "address";
 interface Waiting {
   handle: string;
@@ -99,32 +99,17 @@ export function memberPages(
     body: Html | Html[],
     extra: { status?: number; wide?: boolean; passkey?: boolean } = {},
   ) => {
-    const name = options.siteName();
-    return c.html(
-      html`<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="robots" content="noindex" />
-    <title>${title} · ${name}</title>
-    <link rel="stylesheet" href="/account/style.css" />
-    ${extra.passkey ? html`<script src="/account/passkey.js" data-base="/account/passkey" defer></script>` : ""}
-  </head>
-  <body>
-    <header class="top"><a href="/">${name}</a></header>
-    <main class="${extra.wide ? "wide" : ""}">${body}</main>
-  </body>
-</html>`,
-      (extra.status ?? 200) as 200,
-      {
-        "Content-Security-Policy":
-          "default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; font-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
-        "Cache-Control": "no-store",
-        "Referrer-Policy": "same-origin",
-        "X-Content-Type-Options": "nosniff",
-      },
-    );
+    return plainPage(c, {
+      siteName: options.siteName(),
+      title,
+      body,
+      css: "/account/style.css",
+      script: extra.passkey
+        ? html`<script src="/account/passkey.js" data-base="/account/passkey" defer></script>`
+        : undefined,
+      status: extra.status,
+      wide: extra.wide,
+    });
   };
   const oops = (err: unknown): Html => {
     if (!isContentFlurryError(err)) throw err;
@@ -139,14 +124,12 @@ export function memberPages(
   const on = (handler: Handler) => (c: Context, next: Next) =>
     members.settings() ? handler(c) : next();
   const talks = () => broker.comments.settings() !== null;
-  /** Forms only from this site. A browser always says where one came from. */
+  /** Forms only from this site. */
   const form = (
     handler: (c: Context, body: Record<string, string>) => Response | Promise<Response>,
   ) =>
     on(async (c) => {
-      const origin = c.req.header("origin");
-      const host = c.req.header("host") ?? new URL(c.req.url).host;
-      if (!origin || !URL.canParse(origin) || new URL(origin).host !== host)
+      if (!fromHere(c))
         return sendProblem(c, problemFor(403, "This form must be sent from the site itself."));
       const body: Record<string, string> = {};
       for (const [k, v] of Object.entries(await c.req.parseBody()))
@@ -291,13 +274,7 @@ export function memberPages(
 
   app.get(
     "/account/style.css",
-    on((c) =>
-      c.body(options.css(), 200, {
-        "Content-Type": "text/css; charset=utf-8",
-        "Cache-Control": "no-cache",
-        "X-Content-Type-Options": "nosniff",
-      }),
-    ),
+    on((c) => plainStyles(c, options.css())),
   );
   app.get(
     "/account/passkey.js",

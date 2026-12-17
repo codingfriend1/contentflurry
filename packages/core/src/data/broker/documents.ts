@@ -5,6 +5,7 @@ import { ContentFlurryError, isContentFlurryError } from "../../errors/content-f
 import { purgeDocuments } from "../erase.ts";
 import { oneLine } from "../mail.ts";
 import { allSaid, PublishStopped } from "../plugin-jobs.ts";
+import { announce } from "../subscribers.ts";
 import { CustomFields } from "./custom-fields.ts";
 import { dateField, originOf, sameData, scheduler, uuidv7 } from "./helpers.ts";
 import type { Audience, Data, Doc, DocRow, Schedule } from "./types.ts";
@@ -282,6 +283,7 @@ export abstract class Documents extends CustomFields {
         row,
         path,
       );
+      if (!row.publishedVersionId) announce(this.db, row, data[dateField], now);
     });
     this.emit(row.type, id);
     return this.view(p, this.load(id, "published"));

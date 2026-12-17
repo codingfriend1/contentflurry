@@ -1,7 +1,7 @@
 ---
 title: Plugins
 section: Use your site
-order: 17
+order: 18
 summary: Add a contact form, a newsletter signup or books, update them, and see what people sent.
 ---
 A plugin adds something to your site, such as a form. It can only do what you allow, and it runs in a sandbox with no access to your files or passwords. It can only contact the outside services you approve.
@@ -17,7 +17,7 @@ Open **Plugins**. Under **Add a plugin** are the ones that come with ContentFlur
 | Reactions | Visitors give a heart, a thumbs up or stars to what you write. See [below](#hearts-likes-and-stars) |
 | Books | Books made of chapters, with a contents list and links from one chapter to the next. See [below](#write-a-book) |
 | Contact form | Adds a form to your contact page. You get each message without showing your own address |
-| Newsletter signup | Adds a form at the bottom of every page and keeps the list of addresses. You send the newsletter yourself, with the email service you like |
+| Newsletter signup | Adds a form at the bottom of every page and keeps the list of addresses. You send the newsletter yourself, with the email service you like. To have your site email new posts, use [subscribers](/guides/subscribers) instead |
 | MailerLite | Adds people who sign up to your list in MailerLite, a service that sends newsletters. See [below](#send-sign-ups-to-mailerlite) |
 | Weekly summary | Emails you every Monday at 8:00: the posts that went live last week, and ones that turned a year old. It needs [email](/guides/email), and sends nothing in a week with nothing to say |
 | Slack | Posts in a Slack channel when a post goes live. See [below](#announce-posts-in-slack) |

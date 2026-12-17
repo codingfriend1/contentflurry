@@ -10,11 +10,17 @@ import {
   type MemberMail,
   type OwnerMail,
   oneLine,
+  type SubscriberMail,
 } from "@contentflurry/core";
 import nodemailer from "nodemailer";
-import { seconds, type Timers } from "./timers.ts";
+import { minutes, seconds, type Timers } from "./timers.ts";
 
 const limitMs = 20_000;
+/** The most emails to subscribers in one go, every ten seconds, so a provider doesn't see a flood. */
+const subscribersAtOnce = 10;
+/** After this many in a row fail, it's the mail account and not an address. Wait before trying more. */
+const failuresInARow = 3;
+const restMs = 10 * minutes;
 
 /** A message in plain parts. The same words make the text and the HTML version. */
 export interface Letter {
@@ -25,6 +31,8 @@ export interface Letter {
   paragraphs: string[];
   /** A button, with its address also written out for mail apps that show plain text. */
   link?: { label: string; url: string };
+  /** Smaller, after the button: why they get this. */
+  after?: string[];
   /** Where they stop emails like this one, without signing in. Mail apps show a button for it too. */
   stop?: { label: string; url: string };
 }
@@ -40,16 +48,16 @@ const escapeHtml = (text: string) =>
 
 /** Both versions of a message. No images, tracking or outside styles: opening it tells nobody. */
 export function letterBody(letter: Letter): { text: string; html: string } {
-  const { paragraphs, link, stop } = letter;
-  const links = [link, stop].flatMap((x) => (x ? [`${x.label}: ${x.url}`] : []));
-  const text = [...paragraphs, ...links].join("\n\n");
+  const { paragraphs, link, after = [], stop } = letter;
+  const written = (x: Letter["link"]) => (x ? [`${x.label}: ${x.url}`] : []);
+  const text = [...paragraphs, ...written(link), ...after, ...written(stop)].join("\n\n");
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="color-scheme" content="light dark"><title>${escapeHtml(letter.subject)}</title></head><body style="font:16px/1.5 system-ui,-apple-system,'Segoe UI',sans-serif;max-width:34rem;margin:0 auto;padding:24px">${paragraphs
     .map((p) => `<p>${escapeHtml(p).replaceAll("\n", "<br>")}</p>`)
     .join("")}${
     link
       ? `<p><a href="${escapeHtml(link.url)}" style="display:inline-block;padding:10px 18px;border-radius:6px;background:#2f6f5e;color:#ffffff;text-decoration:none">${escapeHtml(link.label)}</a></p><p style="font-size:14px">Or copy this address: ${escapeHtml(link.url)}</p>`
       : ""
-  }${stop ? `<p style="font-size:14px"><a href="${escapeHtml(stop.url)}">${escapeHtml(stop.label)}</a></p>` : ""}</body></html>`;
+  }${after.map((p) => `<p style="font-size:14px">${escapeHtml(p).replaceAll("\n", "<br>")}</p>`).join("")}${stop ? `<p style="font-size:14px"><a href="${escapeHtml(stop.url)}">${escapeHtml(stop.label)}</a></p>` : ""}</body></html>`;
   return { text, html };
 }
 
@@ -158,7 +166,7 @@ function describe(err: SmtpError): { problem: string; code: string; status: numb
 export interface Mailer {
   /** Send one message now. Returns why it didn't work, or null. */
   send(letter: Letter): Promise<string | null>;
-  /** Send what's waiting for the owner, if it's time. */
+  /** Send what's waiting, if it's time. */
   flush(): Promise<void>;
 }
 
@@ -194,6 +202,8 @@ export function startMail(options: {
   sender?: SendMail;
   /** Writes a notice to a member. */
   memberLetter: (mail: MemberMail) => Letter;
+  /** Writes to a subscriber. Null when the page it's about is gone. */
+  subscriberLetter: (mail: SubscriberMail) => Letter | null;
 }): Mailer {
   const { broker, log, timers } = options;
   const post = options.sender ?? smtpSender({ log });
@@ -222,6 +232,39 @@ export function startMail(options: {
       if (problem) log.warn("Couldn't email a member; it's tried again later", { why: problem });
     }
   };
+  let restUntil = 0;
+  // New pages go to subscribers a few at a time. One address that doesn't work says nothing about the
+  // site's email, so the owner hears of it only when several in a row fail.
+  const tellSubscribers = async () => {
+    const { subscribers } = broker;
+    if (!subscribers.isOn() || Date.now() < restUntil) return;
+    subscribers.startDue();
+    let failed = 0;
+    for (let n = 0; n < subscribersAtOnce && !timers.closing.aborted; n++) {
+      const account = broker.mailAccount(options.secret);
+      if (!account) return;
+      const mail = subscribers.takeMail();
+      if (!mail) return;
+      const letter = options.subscriberLetter(mail);
+      const problem = !letter
+        ? null
+        : "password" in account
+          ? await post(account, letter)
+          : account.problem;
+      if (timers.closing.aborted) return;
+      subscribers.recordMail(mail, problem);
+      if (!problem) {
+        failed = 0;
+        continue;
+      }
+      log.warn("Couldn't email a subscriber; it's tried again later", { why: problem });
+      failed++;
+      if (failed < failuresInARow && "password" in account) continue;
+      broker.recordMail(problem);
+      restUntil = Date.now() + restMs;
+      return;
+    }
+  };
   const tellOwner = async () => {
     const waiting = broker.takeOwnerMail();
     const account = waiting.length ? broker.mailAccount(options.secret) : null;
@@ -246,6 +289,7 @@ export function startMail(options: {
   };
   const now = [
     timers.every(10 * seconds, "Emailing members", tellMembers),
+    timers.every(10 * seconds, "Emailing subscribers", tellSubscribers),
     timers.every(10 * seconds, "Emailing the owner", tellOwner),
   ];
   return { send, flush: async () => void (await Promise.all(now.map((tell) => tell()))) };
