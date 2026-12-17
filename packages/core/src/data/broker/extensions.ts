@@ -590,6 +590,33 @@ export abstract class Extensions extends Leaving {
     return kept;
   }
 
+  /**
+   * A plugin with these kinds of content was removed. One this site made is the site's own again, with
+   * its items and the fields it had (D-188). One the plugin made stays for what's in it, to be read,
+   * and goes if it holds nothing.
+   */
+  pluginGone(types: readonly string[]): void {
+    const back = types.filter((type) => this.adopted.has(type));
+    const empty = types.filter(
+      (type) =>
+        this.pluginDefs.has(type) &&
+        !back.includes(type) &&
+        !this.db.documents.find({ type }).any(),
+    );
+    for (const type of [...back, ...empty]) {
+      this.adopted.delete(type);
+      this.pluginDefs.delete(type);
+      this.collectedTypes.delete(type);
+      this.comesWith.delete(type);
+      this.validators.delete(type);
+      delete this.types[type];
+    }
+    if (!back.length && !empty.length) return;
+    this.applyTypes();
+    this.applyFields();
+    this.prefixes = null;
+  }
+
   /** Kinds of content this site made that a plugin describes now, with how many items each has. */
   adoptedTypes(p: Principal): { type: string; items: number }[] {
     this.allow(p, { can: "see", table: "plugins", to: "see what plugins take over" });

@@ -2,7 +2,7 @@ import { isOwner, type Principal, siteTheme } from "@contentflurry/core";
 import type { Hono } from "hono";
 import { html } from "hono/html";
 import { localTime, shortDate, when } from "../dates.ts";
-import { type Html, icon, singular } from "../html.ts";
+import { type Html, icon, typeWords } from "../html.ts";
 import { andList } from "../role-words.ts";
 import { size } from "../size.ts";
 import type { Admin } from "../tools.ts";
@@ -27,6 +27,7 @@ export function homeRoutes(app: Hono, admin: Admin): void {
     seesMembers,
     workTypes,
   } = admin;
+  const { singular } = typeWords(broker);
 
   // A plain summary of how the site is doing, for the Site health area.
   const health = () => {

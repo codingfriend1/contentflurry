@@ -103,7 +103,9 @@ export class SitePlugins extends SiteExtensions {
     for (const { name, files } of this.broker.removedPlugins()) {
       if (this.folders.has(name)) continue;
       try {
-        this.broker.setPluginTypes(pluginTypes([await loadPluginFiles(files, name)]));
+        const types = pluginTypes([await loadPluginFiles(files, name)]);
+        this.broker.setPluginTypes(types);
+        this.broker.pluginGone(Object.keys(types));
       } catch (err) {
         this.log.error("A removed plugin's data can't be shown", {
           plugin: name,
@@ -413,6 +415,8 @@ export class SitePlugins extends SiteExtensions {
     try {
       const plugin = files ? await loadPluginFiles(files, name, version) : this.folders.get(name);
       if (!plugin) {
+        if (this.host.has(name))
+          this.broker.pluginGone(Object.keys(this.host.status(name).plugin.info.types));
         this.host.remove(name);
         return;
       }

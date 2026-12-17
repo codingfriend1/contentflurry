@@ -6,7 +6,6 @@ import {
   isTimeZone,
   typeName as label,
   type Media,
-  typeNames as plural,
   resolveThemeOptions,
   type ThemeOption,
   timeZones,
@@ -17,7 +16,7 @@ import { textPieceName } from "@contentflurry/plugins";
 import type { FieldDef } from "@contentflurry/schema";
 import { html } from "hono/html";
 import { shortDate, siteZone, when } from "./dates.ts";
-import { type Html, singular } from "./html.ts";
+import { type Html, typeWords } from "./html.ts";
 import { flattenMenu } from "./read-form.ts";
 import type { Areas, Frame, RoleWords, Session, SiteWords } from "./tools.ts";
 
@@ -43,6 +42,7 @@ export function zonePicker(id: string, name: string, value: unknown, guess = fal
 /** A control for each kind of field: on content, and in the settings of themes and plugins. */
 export function formFields(admin: Session & Areas & Frame & SiteWords & RoleWords) {
   const { options, pluginLabel, broker, me } = admin;
+  const { plural, singular } = typeWords(broker);
 
   /** What plugins can show in the text of a page, for the editor. `name` is how the text says it. */
   const textPieces = () => {

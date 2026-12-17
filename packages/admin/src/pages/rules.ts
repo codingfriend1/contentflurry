@@ -3,7 +3,6 @@ import {
   isContentFlurryError,
   typeName as label,
   type Need,
-  typeNames as plural,
   type ReadyCheck,
   type Rule,
   type RuleCondition,
@@ -17,7 +16,7 @@ import {
 } from "@contentflurry/core";
 import type { Context, Hono } from "hono";
 import { html } from "hono/html";
-import { singular } from "../html.ts";
+import { typeWords } from "../html.ts";
 import { countOf, readCondition } from "../role-words.ts";
 import { formData } from "../session.ts";
 import type { Admin } from "../tools.ts";
@@ -39,6 +38,7 @@ const levelChoice = (name: string, now: RuleLevel, about: string) =>
 export function ruleRoutes(app: Hono, admin: Admin): void {
   const { broker, me, page, button, hidden, fail, roleTypes, typeName, fieldName, conditionInput } =
     admin;
+  const { plural, singular } = typeWords(broker);
 
   // Where each kind of page lives. One box per kind, with a real address under it.
   const addressesPage = (c: Context, sent: Record<string, unknown> = {}, problem?: unknown) => {

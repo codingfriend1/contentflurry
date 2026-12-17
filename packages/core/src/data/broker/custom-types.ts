@@ -1,12 +1,16 @@
 import { pageType, type TypeDef } from "@contentflurry/schema";
 import type { Principal } from "../../access/principal.ts";
 import { kindNameProblem } from "../../access/role.ts";
-import { typeName, typeNames } from "../../content/type-names.ts";
+import { type Called, typeName, typeNames } from "../../content/type-names.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
+import { oneLine } from "../mail.ts";
 import { prefixProblem } from "../prefix.ts";
 import { Rules } from "./rules.ts";
 
 const mostTypes = 30;
+
+/** The kinds every site has that it can add fields to, and call something else. */
+const usual = ["post", "page", "category", "tag"];
 
 /** “In short” becomes `in_short`. */
 export const nameFrom = (label: string) =>
@@ -27,7 +31,7 @@ const refuse = (reason: string): never => {
 export abstract class CustomTypes extends Rules {
   /** What each kind a site can add fields to comes with. */
   protected readonly comesWith = new Map<string, TypeDef["fields"]>(
-    ["post", "page"].map((type) => [type, this.types[type]?.fields ?? {}]),
+    usual.map((type) => [type, this.types[type]?.fields ?? {}]),
   );
   protected readonly made = new Set<string>();
   /** Kinds this site made that a plugin describes now (D-188). */
@@ -54,6 +58,61 @@ export abstract class CustomTypes extends Rules {
     }
   }
 
+  /** What people here call a kind of content, such as “Books” where categories are books. */
+  called(type: string): Called {
+    const row = this.db.typeCalled.find({ type }).first();
+    return row ? { one: row.one, many: row.many } : { one: typeName(type), many: typeNames(type) };
+  }
+
+  /** Whether it can be called something else here. One that was made here has a name of its own, to change. */
+  canCall(type: string): boolean {
+    return usual.includes(type) && type in this.types;
+  }
+
+  /** Whether another kind of content goes by this name already. */
+  private callsAnother(type: string, words: string): boolean {
+    const said = words.toLowerCase();
+    return Object.keys(this.types).some((other) => {
+      const { one, many } = this.called(other);
+      return other !== type && [one, many].some((name) => name.toLowerCase() === said);
+    });
+  }
+
+  /**
+   * Call posts, pages, categories or tags something else in the admin, or what they were called first:
+   *
+   *     broker.callType(p, "category", { one: "Book", many: "Books" });
+   *     broker.callType(p, "category", null);
+   *
+   * Only the words change. Code, addresses and the web API still say `category`.
+   */
+  callType(p: Principal, type: string, to: Called | null): void {
+    this.allow(p, { can: "write", table: "settings", to: "rename a content type", person: true });
+    if (!this.canCall(type)) throw new ContentFlurryError("CF-DOC001", { what: "type", id: type });
+    const one = oneLine(to?.one ?? "", 40);
+    const many = oneLine(to?.many ?? "", 40);
+    if (to)
+      for (const words of [one, many]) {
+        if (!/\p{L}/u.test(words)) refuse("it needs a name for one and a name for several");
+        if (this.callsAnother(type, words)) refuse(`there is already one called “${words}”`);
+      }
+    const before = this.called(type);
+    this.change(() => {
+      if (to) this.db.typeCalled.put({ type, one, many });
+      else this.db.typeCalled.find({ type }).remove();
+      this.audit(
+        p,
+        "type.call",
+        `type:${type}`,
+        `“${before.many}” are called “${this.called(type).many}” now`,
+      );
+    });
+    this.applyFields();
+  }
+
+  /** Give the kinds of content their fields. */
+  protected abstract applyFields(): void;
+
   /** Whether this type was made in the admin, also when a plugin describes it now. */
   isMade(type: string): boolean {
     return this.made.has(type) || this.adopted.has(type);
@@ -70,7 +129,8 @@ export abstract class CustomTypes extends Rules {
     if (!/[a-z]/i.test(called.normalize("NFKD"))) return "it needs a name with letters in it";
     const type = nameFrom(called);
     const words = typeName(type);
-    if (type in this.types) return `there is already one called “${words}”`;
+    if (type in this.types || this.callsAnother(type, words))
+      return `there is already one called “${words}”`;
     const problem = kindNameProblem(type) ?? prefixProblem(prefixFor(type));
     if (problem) return `it can't be called “${words}”, because ${problem}`;
     return this.db.documents.find({ type }).any()

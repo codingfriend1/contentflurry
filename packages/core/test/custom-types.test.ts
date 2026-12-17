@@ -158,6 +158,37 @@ describe("content types of your own", () => {
     expect(without.types.film?.route).toBe("/films/:slug");
   });
 
+  it("is the site's own again as soon as the plugin that took it over is removed", () => {
+    const { broker } = site();
+    broker.addType(owner, "Film");
+    broker.addField(owner, "film", f.text({ label: "Crew" }));
+    broker.setPluginTypes({
+      film: type.collection({
+        route: "/movies/:slug",
+        title: "title",
+        fields: { title: f.text(), slug: f.slug({ from: "title" }) },
+      }),
+    });
+    broker.setPluginTypes({
+      scene: type.collection({
+        route: "/scenes/:slug",
+        title: "title",
+        fields: {
+          title: f.text(),
+          slug: f.slug({ from: "title" }),
+          film: f.reference("film"),
+        },
+      }),
+    });
+    expect(() => broker.removeType(owner, "film")).toThrow();
+    broker.pluginGone(["film", "scene", "navigation"]);
+    expect(broker.customTypes(owner)).toEqual(["film"]);
+    expect(broker.types.scene).toBeUndefined();
+    expect(broker.types.film?.fields).toHaveProperty("crew");
+    expect(broker.types.navigation).toBeDefined();
+    broker.removeType(owner, "film");
+  });
+
   it("comes back with a backup", async () => {
     const { broker } = site();
     broker.addType(owner, "Book");
@@ -179,5 +210,44 @@ describe("content types of your own", () => {
     expect(plugin.film.fields).not.toHaveProperty("minutes");
     expect(broker.takesFields("signup")).toBe(false);
     expect(broker.takesFields("navigation")).toBe(false);
+  });
+});
+
+describe("calling categories something else", () => {
+  const books = { one: "Book", many: "Books" };
+
+  it("changes the words and nothing else, until they're changed back", async () => {
+    const { broker, open } = site();
+    broker.callType(owner, "category", books);
+    expect(broker.called("category")).toEqual(books);
+    expect(open().types.post?.fields.categories).toMatchObject({ label: "Books", to: "category" });
+    expect(broker.types.category?.route).toBe("/category/:slug");
+    const backup = broker.backup(owner);
+    broker.callType(owner, "category", null);
+    expect(broker.called("category")).toEqual({ one: "Category", many: "Categories" });
+    expect(broker.types.post?.fields.categories?.label).toBeUndefined();
+    await broker.restore(owner, backup.name);
+    expect(broker.types.post?.fields.categories?.label).toBe("Books");
+  });
+
+  it("never gives two the same name", () => {
+    const { broker } = site();
+    broker.callType(owner, "category", books);
+    expect(fix(() => broker.callType(owner, "tag", books))).toContain("already one called");
+    expect(fix(() => broker.callType(owner, "tag", { one: "Post", many: "Topics" }))).toContain(
+      "already one called",
+    );
+    expect(fix(() => broker.addType(owner, "Book"))).toContain("already one called");
+    expect(fix(() => broker.callType(owner, "tag", { one: "", many: "Topics" }))).toContain("name");
+    // What they were called first is free for something else.
+    broker.callType(owner, "tag", { one: "Category", many: "Categories" });
+  });
+
+  it("is for the owner and managers, and for what every site has", () => {
+    const { broker } = site();
+    expect(() => broker.callType(editor, "category", books)).toThrow();
+    expect(() => broker.callType(owner, "navigation", books)).toThrow();
+    broker.addType(owner, "Recipe");
+    expect(() => broker.callType(owner, "recipe", books)).toThrow();
   });
 });

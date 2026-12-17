@@ -11,7 +11,7 @@ import type { Context, Hono } from "hono";
 import { html } from "hono/html";
 import { clockZone, shortDate } from "../dates.ts";
 import { loadMore } from "../frame.ts";
-import { icon, singular } from "../html.ts";
+import { icon, typeWords } from "../html.ts";
 import { formData, json, shownOf } from "../session.ts";
 import { size } from "../size.ts";
 import type { Admin } from "../tools.ts";
@@ -60,6 +60,7 @@ const imagesAddress = (view: Record<string, string>) => {
 /** Images: adding, describing, sorting, replacing and deleting them. */
 export function mediaRoutes(app: Hono, admin: Admin): void {
   const { me, broker, page, hidden, mediaInput } = admin;
+  const { singular } = typeWords(broker);
 
   // The image library. Works as plain links and forms; the page script (client/library.ts) turns
   // it into a photo wall with details beside it, uploads by dropping, and a chooser for the editor.

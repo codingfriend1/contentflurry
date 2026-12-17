@@ -45,12 +45,16 @@ export abstract class CustomFields extends CustomTypes {
       if (!def) continue;
       // One that comes with ContentFlurry wins, if a later version brings the same name.
       const added = saved.filter((f) => f.type === type && !Object.hasOwn(own, f.name));
+      const names = Object.entries(own).map(([name, f]): [string, FieldDef] => [
+        name,
+        this.sayLink(f),
+      ]);
       const shown = added
         .filter((f) => !f.removed)
         .map((f): [string, FieldDef] => [f.name, { ...f.field, group }]);
       // After what it comes with, and before what's under a heading, such as “Search engines”.
       const [plain, headed] = [false, true].map((has) =>
-        Object.entries(own).filter(([, f]) => Boolean(f.group) === has),
+        names.filter(([, f]) => Boolean(f.group) === has),
       );
       def.fields = Object.fromEntries([...(plain ?? []), ...shown, ...(headed ?? [])]);
       this.removedFields.set(type, new Set(added.filter((f) => f.removed).map((f) => f.name)));
@@ -58,8 +62,16 @@ export abstract class CustomFields extends CustomTypes {
     }
   }
 
+  /** A field that links to something this site calls something else is called that too. */
+  private sayLink(field: FieldDef): FieldDef {
+    if (field.kind !== "reference" || field.label) return field;
+    if (!this.db.typeCalled.find({ type: field.to }).any()) return field;
+    const { one, many } = this.called(field.to);
+    return { ...field, label: field.many ? many : one };
+  }
+
   /**
-   * Whether a site can add fields to this kind of content: posts, pages, kinds it made, and a plugin's
+   * Whether a site can add fields to this kind of content: posts, pages, categories, tags, kinds it made, and a plugin's
    * kinds that have pages. A type in the settings file gets its fields there.
    */
   takesFields(type: string): boolean {

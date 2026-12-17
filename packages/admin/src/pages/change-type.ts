@@ -2,11 +2,12 @@ import {
   isContentFlurryError,
   typeName as label,
   type Place,
-  typeNames as plural,
+  typeNames,
 } from "@contentflurry/core";
 import type { Context, Hono } from "hono";
 import { html } from "hono/html";
 import type { Html } from "../html.ts";
+import { typeWords } from "../html.ts";
 import { countOf } from "../role-words.ts";
 import { formData } from "../session.ts";
 import type { Admin } from "../tools.ts";
@@ -20,6 +21,7 @@ type Problem = { message: string; fix: string };
  */
 export function changeTypeRoutes(app: Hono, admin: Admin): (c: Context) => Html | "" {
   const { broker, me, page, hidden } = admin;
+  const { plural } = typeWords(broker);
   const many = (type: string) => plural(type).toLowerCase();
   const at = (type: string) => broker.types[type]?.route?.replace(":slug", "…");
   const query = (values: Record<string, string>) => new URLSearchParams(values).toString();
@@ -41,12 +43,21 @@ export function changeTypeRoutes(app: Hono, admin: Admin): (c: Context) => Html 
     }
   };
 
-  const change = (c: Context, type: string, name?: string, problem?: Problem) => {
+  const change = (
+    c: Context,
+    type: string,
+    name?: string,
+    problem?: Problem,
+    sent?: { one: string; many: string },
+  ) => {
     const own = broker.customTypes(me()).includes(type);
     const places = broker.movesTo(type);
-    if (!own && !places.length) return c.notFound();
+    const calls = broker.canCall(type);
+    if (!own && !calls && !places.length) return c.notFound();
     // A plugin's books are what books most often go to.
     const likely = alike(places, type);
+    const now = broker.called(type);
+    const first = { one: label(type), many: typeNames(type) };
     const inside = own ? broker.typeContents(me(), type) : null;
     return page(c, {
       title: plural(type),
@@ -58,6 +69,15 @@ export function changeTypeRoutes(app: Hono, admin: Admin): (c: Context) => Html 
             ? html`<section class="card"><h2>Rename</h2><form method="post" action="/admin/types/rename?${query({ type })}">${hidden(c)}
           <div class="field"><label for="name">What is one of them called?</label><input id="name" name="name" value="${name ?? label(type)}" maxlength="40" required aria-describedby="name-about" /><small id="name-about" class="muted">Their pages stay at <code>${at(type)}</code>, until you change that under <a href="/admin/addresses">Addresses</a>. If your theme or an app uses the name <code>${type}</code>, change it there too.</small></div>
           <div class="actions"><button class="primary">Rename</button></div></form></section>`
+            : ""
+        }
+        ${
+          calls
+            ? html`<section class="card"><h2>What you call them</h2><form method="post" action="/admin/types/call?${query({ type })}">${hidden(c)}
+          <div class="field"><label for="one">One of them</label><input id="one" name="one" value="${sent?.one ?? now.one}" maxlength="40" required aria-describedby="called-about" /></div>
+          <div class="field"><label for="many">Several of them</label><input id="many" name="many" value="${sent?.many ?? now.many}" maxlength="40" required aria-describedby="called-about" /></div>
+          <p id="called-about" class="muted">Everyone who works here sees these words. Addresses stay as they are, and in a theme it's still <code>${type}</code>.</p>
+          <div class="actions"><button class="primary">Rename</button>${now.many === first.many ? "" : html`<button class="quiet" name="first" value="1" formnovalidate>Call them ${first.many.toLowerCase()} again</button>`}</div></form></section>`
             : ""
         }
         ${
@@ -95,6 +115,19 @@ export function changeTypeRoutes(app: Hono, admin: Admin): (c: Context) => Html 
         return c.redirect(`/admin/types?${query({ renamed: now })}`, 303);
       },
       (problem) => change(c, type, name, problem),
+    );
+  });
+
+  app.post("/admin/types/call", (c) => {
+    const type = asked(c);
+    const { one, many, first } = formData(c);
+    const sent = { one: String(one ?? ""), many: String(many ?? "") };
+    return orAgain(
+      () => {
+        broker.callType(me(), type, first ? null : sent);
+        return c.redirect(`/admin/types?${query({ called: type })}`, 303);
+      },
+      (problem) => change(c, type, undefined, problem, sent),
     );
   });
 
@@ -183,7 +216,7 @@ export function changeTypeRoutes(app: Hono, admin: Admin): (c: Context) => Html 
   });
 
   return (c) => {
-    const { renamed = "", gone = "", items = "", moved = "", to = "" } = c.req.query();
+    const { renamed = "", called = "", gone = "", items = "", moved = "", to = "" } = c.req.query();
     const n = (text: string) => Number.parseInt(text, 10) || 0;
     const done = (title: string, body: Html) =>
       html`<section class="card theme-updated" role="status"><h2>${title}</h2><p>${body}</p></section>`;
@@ -191,6 +224,11 @@ export function changeTypeRoutes(app: Hono, admin: Admin): (c: Context) => Html 
       return done(
         `They're called ${many(renamed)} now`,
         html`You find them under Content, as <a href="/admin/content/${renamed}">${plural(renamed)}</a>. Their pages are still at <code>${at(renamed)}</code>. If your theme has a layout for them, it goes by the name <code>${renamed}</code> now.`,
+      );
+    if (broker.types[called])
+      return done(
+        `They're called ${many(called)} now`,
+        html`You find them under Content, as <a href="/admin/content/${called}">${plural(called)}</a>.`,
       );
     if (broker.types[to])
       return done(

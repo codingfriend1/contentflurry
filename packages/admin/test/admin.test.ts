@@ -2202,6 +2202,26 @@ describe("content types of your own", () => {
     expect((await get("/admin/types")).text).not.toContain("Field trip");
   });
 
+  it("calls categories something else everywhere, with fields of their own", async () => {
+    const named = { one: "Book", many: "Books" };
+    const taken = await post("/admin/types/call?type=category", { one: "Post", many: "Posts" });
+    expect(taken.status).toBe(422);
+    expect(await taken.text()).toContain('value="Posts"');
+    const said = await post("/admin/types/call?type=category", named);
+    expect(said.headers.get("location")).toBe("/admin/types?called=category");
+    expect((await get("/admin/types?called=category")).text).toContain("re called books now");
+    await post("/admin/types/field?type=category", { label: "Subtitle", kind: "text" });
+    const form = (await get("/admin/new/category")).text;
+    expect(form).toContain("New book");
+    expect(form).toContain('name="subtitle"');
+    const list = (await get("/admin/content/post")).text;
+    expect(list).toContain('href="/admin/content/category"');
+    expect(list).not.toMatch(/categories<|Categories|>Category/);
+    expect((await get("/admin/new/post")).text).toMatch(/Books/);
+    await post("/admin/types/call?type=category", { ...named, first: "1" });
+    expect((await get("/admin/content/category")).text).toContain("New category");
+  });
+
   it("renames one, moves what's in it, and deletes the rest once someone is sure", async () => {
     broker.addType(ownerPrincipal, "Tale");
     broker.addField(ownerPrincipal, "tale", { kind: "text", label: "Teller" });

@@ -9,7 +9,6 @@ import {
   ifOf,
   typeName as label,
   type Permission,
-  typeNames as plural,
   published,
   type RuleCondition,
   type Whose,
@@ -19,6 +18,7 @@ import type { FieldDef, TypeDef } from "@contentflurry/schema";
 import { html } from "hono/html";
 import { localTime } from "./dates.ts";
 import type { Html } from "./html.ts";
+import { typeWords } from "./html.ts";
 import type { formData } from "./session.ts";
 import type { Areas, Frame, Session, SiteWords } from "./tools.ts";
 
@@ -199,6 +199,7 @@ function whoseWords(whose: Whose): string {
 /** Roles in plain words, and the controls that make a line of one. */
 export function roleWords(admin: Session & Areas & Frame & SiteWords) {
   const { broker, me } = admin;
+  const { plural } = typeWords(broker);
 
   const roleName = (r: string) => broker.roleLabel(r);
   /** The roles that can be given to a person, a group, Claude or a key: all but the fixed two. */

@@ -4,7 +4,6 @@ import {
   type Doc,
   isContentFlurryError,
   typeName as label,
-  typeNames as plural,
   trashDays,
 } from "@contentflurry/core";
 import type { TypeDef } from "@contentflurry/schema";
@@ -12,7 +11,7 @@ import type { Context, Hono } from "hono";
 import { html } from "hono/html";
 import { localTime, shortDate, when } from "../dates.ts";
 import { loadMore } from "../frame.ts";
-import { type Html, icon, singular, statusLabel } from "../html.ts";
+import { type Html, icon, statusLabel, typeWords } from "../html.ts";
 import { readFields } from "../read-form.ts";
 import { formData, json, shownOf } from "../session.ts";
 import type { Admin } from "../tools.ts";
@@ -52,6 +51,7 @@ const bulkVerbs = { publish: "Publish", unpublish: "Unpublish", trash: "Move to 
 export function contentRoutes(app: Hono, admin: Admin): void {
   const { broker, me, csv, fail, page, hidden, who, contentTypes, options, fieldInput, notFor } =
     admin;
+  const { plural, singular } = typeWords(broker);
 
   // What people sent through a plugin's form, such as messages. It's read and cleared out here, never
   // edited or published, so it's a list of its own with everything in view.
@@ -167,6 +167,7 @@ export function contentRoutes(app: Hono, admin: Admin): void {
   app.get("/admin/content/:type", (c) => {
     const type = c.req.param("type");
     if (broker.isCollected(type)) return collected(c, type);
+    const fieldLabel = (name: string) => broker.types[type]?.fields[name]?.label ?? label(name);
     const q = c.req.query("q") ?? "";
     const status = statuses.find(([v]) => v === c.req.query("status"))?.[0] ?? "";
     const sort = sorts.find(([v]) => v === c.req.query("sort"))?.[0] ?? "updated";
@@ -265,7 +266,7 @@ export function contentRoutes(app: Hono, admin: Admin): void {
         });
         // A draft this person can't see.
         const missing = idsOf(d, field).length - found.length;
-        return html`<td class="filed${found.length || missing ? "" : " none"}" data-label="${label(field)}">${
+        return html`<td class="filed${found.length || missing ? "" : " none"}" data-label="${fieldLabel(field)}">${
           found.length || missing
             ? html`${found.map(
                 (o, i) =>
@@ -286,10 +287,10 @@ export function contentRoutes(app: Hono, admin: Admin): void {
             ${filters.map(
               (
                 f,
-              ) => html`<label class="sort"><span class="visually-hidden">${label(f.field)}</span><select name="in_${f.field}">
-                <option value="">All ${label(f.field).toLowerCase()}</option>
+              ) => html`<label class="sort"><span class="visually-hidden">${fieldLabel(f.field)}</span><select name="in_${f.field}">
+                <option value="">All ${fieldLabel(f.field).toLowerCase()}</option>
                 ${f.options.map((o) => html`<option value="${o.id}" ${o.id === f.value ? "selected" : ""}>${o.name}</option>`)}
-                <option value="none" ${f.value === "none" ? "selected" : ""}>No ${label(f.field).toLowerCase()}</option>
+                <option value="none" ${f.value === "none" ? "selected" : ""}>No ${fieldLabel(f.field).toLowerCase()}</option>
               </select></label>`,
             )}
             ${
@@ -320,7 +321,7 @@ export function contentRoutes(app: Hono, admin: Admin): void {
               ? html`<form method="post" action="${editing ? `/admin/quick/${editing.id}` : `/admin/bulk/${type}`}" class="card flush">
                   ${hidden(c)}<input type="hidden" name="view" value="${link({}).split("?")[1] ?? ""}" />
                   <table class="table selectable ${columns.length ? "has-filed" : ""}">
-                    <thead><tr><th class="pick"><label><input type="checkbox" data-select-all ${editing ? "disabled" : ""} /> <span>Select all ${docs.length} shown</span></label></th><th>Title</th><th>Status</th><th>Author</th>${columns.map((f) => html`<th>${label(f.field)}</th>`)}<th>Updated</th></tr></thead>
+                    <thead><tr><th class="pick"><label><input type="checkbox" data-select-all ${editing ? "disabled" : ""} /> <span>Select all ${docs.length} shown</span></label></th><th>Title</th><th>Status</th><th>Author</th>${columns.map((f) => html`<th>${fieldLabel(f.field)}</th>`)}<th>Updated</th></tr></thead>
                     <tbody>${docs.map((d, i) =>
                       d === editing
                         ? quickRow(d, 5 + columns.length, link({}))
@@ -584,10 +585,10 @@ export function contentRoutes(app: Hono, admin: Admin): void {
         if (!broker.may(me(), "see", t)) continue;
         try {
           for (const doc of broker.browse(me(), t, { search: q, pageSize: 5 }).docs) {
-            const title = String(doc.data[d.title ?? "title"] ?? doc.slug ?? label(t));
+            const title = String(doc.data[d.title ?? "title"] ?? doc.slug ?? broker.called(t).one);
             docs.push({
               label: title || "Untitled",
-              hint: label(t),
+              hint: broker.called(t).one,
               url: `/admin/edit/${doc.id}`,
               group: "Content",
             });
@@ -605,7 +606,7 @@ export function contentRoutes(app: Hono, admin: Admin): void {
         if (docs.some((d) => d.url === url) || !broker.may(me(), "see", doc.type)) continue;
         docs.push({
           label: String(doc.data[broker.types[doc.type]?.title ?? "title"] ?? "") || "Untitled",
-          hint: `${label(doc.type)}, in the text`,
+          hint: `${broker.called(doc.type).one}, in the text`,
           url,
           group: "Content",
         });

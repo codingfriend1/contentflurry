@@ -4,7 +4,6 @@ import {
   type Mailing,
   mailingWaitMinutes,
   perDayLimits,
-  typeNames as plural,
   readAddresses,
   type SubscriberSettings,
   unconfirmedDays,
@@ -14,6 +13,7 @@ import { html } from "hono/html";
 import { clockZone, localTime, shortDate } from "../dates.ts";
 import { loadMore } from "../frame.ts";
 import type { Html } from "../html.ts";
+import { typeWords } from "../html.ts";
 import { formData, shownOf } from "../session.ts";
 import type { Admin } from "../tools.ts";
 
@@ -57,6 +57,7 @@ export function subscriberRoutes(app: Hono, admin: Admin): void {
     options,
     originOf,
   } = admin;
+  const { plural } = typeWords(broker);
   const { subscribers } = broker;
 
   const problem = (err: unknown): Html => {

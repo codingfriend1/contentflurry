@@ -15,7 +15,6 @@ import {
   isContentFlurryError,
   typeName as label,
   mailingWaitMinutes,
-  typeNames as plural,
   previewPath,
   themeSettingsFor,
   toProblem,
@@ -26,7 +25,7 @@ import type { Context, Hono } from "hono";
 import { html } from "hono/html";
 import { clockZone, localTime, when } from "../dates.ts";
 import { diffText } from "../diff.ts";
-import { type Html, icon, singular, statusLabel } from "../html.ts";
+import { type Html, icon, statusLabel, typeWords } from "../html.ts";
 import { describePictures, readFields } from "../read-form.ts";
 import { formData, json, problem } from "../session.ts";
 import type { Admin } from "../tools.ts";
@@ -85,6 +84,7 @@ export function editorRoutes(app: Hono, admin: Admin): void {
     pluginLabel,
     designPreviewSrc,
   } = admin;
+  const { plural, singular } = typeWords(broker);
 
   app.get("/admin/singleton/:type", (c) => {
     const type = c.req.param("type");

@@ -1,4 +1,4 @@
-import { type CustomField, isContentFlurryError, typeNames as plural } from "@contentflurry/core";
+import { type CustomField, isContentFlurryError } from "@contentflurry/core";
 import type { FieldDef } from "@contentflurry/schema";
 import type { Context, Hono } from "hono";
 import { html } from "hono/html";
@@ -10,7 +10,7 @@ import {
   kindOf,
   kindWords,
 } from "../field-kinds.ts";
-import { singular } from "../html.ts";
+import { typeWords } from "../html.ts";
 import { countOf } from "../role-words.ts";
 import { formData } from "../session.ts";
 import type { Admin } from "../tools.ts";
@@ -20,9 +20,19 @@ import { oneOf } from "./import-types.ts";
 /** What can be written on the site: types it makes (D-165), and fields it adds (D-163). */
 export function typeRoutes(app: Hono, admin: Admin): void {
   const { broker, me, page, button, hidden } = admin;
+  const { plural, singular } = typeWords(broker);
   const changed = changeTypeRoutes(app, admin);
 
   const takesFields = () => Object.keys(broker.types).filter((type) => broker.takesFields(type));
+  const hasText = (type: string) =>
+    Object.values(broker.types[type]?.fields ?? {}).some((f) => f.kind === "richText");
+  const otherwise = (type: string) =>
+    [
+      ...(broker.canCall(type) ? ["Rename"] : []),
+      ...(broker.movesTo(type).length ? ["Move all to another type"] : []),
+    ]
+      .join(" or ")
+      .replace("or Move", "or move");
   const about = (type: string, name = "") =>
     `type=${encodeURIComponent(type)}${name ? `&name=${encodeURIComponent(name)}` : ""}`;
 
@@ -32,7 +42,7 @@ export function typeRoutes(app: Hono, admin: Admin): void {
     const row = ({ type, name, field }: CustomField, i: number, list: CustomField[]) => {
       const move = (way: "up" | "down", off: boolean) =>
         html`<button name="way" value="${way}" class="quiet" aria-label="Move ${field.label} ${way}" title="Move ${way}" ${off ? "disabled" : ""}>${way === "up" ? "↑" : "↓"}</button>`;
-      return html`<li><div class="grow"><strong>${field.label}</strong><br /><span class="muted">${kindWords(field)}. In a theme: <code>${name}</code></span></div>
+      return html`<li><div class="grow"><strong>${field.label}</strong><br /><span class="muted">${kindWords(field, plural)}. In a theme: <code>${name}</code></span></div>
         <div class="actions">${
           list.length > 1
             ? html`<form method="post" action="/admin/types/move?${about(type, name)}" class="inline">${hidden(c)}${move("up", i === 0)}${move("down", i === list.length - 1)}</form>`
@@ -52,8 +62,8 @@ export function typeRoutes(app: Hono, admin: Admin): void {
         ${
           own.includes(type)
             ? html`<div class="actions"><span class="muted grow">At <code>${address(type)}</code></span><a class="button small quiet" href="/admin/roles/type/${type}" aria-label="Who works with these: ${plural(type).toLowerCase()}">Who works with these</a><a class="button small quiet" href="/admin/types/change?${about(type)}" aria-label="Rename, move or remove ${plural(type).toLowerCase()}">Rename, move or remove</a></div>`
-            : broker.movesTo(type).length
-              ? html`<div class="actions"><a class="button small quiet" href="/admin/types/change?${about(type)}" aria-label="Move all to another type: ${plural(type).toLowerCase()}">Move all to another type</a></div>`
+            : broker.canCall(type) || broker.movesTo(type).length
+              ? html`<div class="actions"><a class="button small quiet" href="/admin/types/change?${about(type)}" aria-label="${otherwise(type)}: ${plural(type).toLowerCase()}">${otherwise(type)}</a></div>`
               : ""
         }
         ${
@@ -82,7 +92,7 @@ export function typeRoutes(app: Hono, admin: Admin): void {
           ? html`<section class="card theme-updated" role="status"><h2>${done.removed ? `“${done.field.label}” is removed` : `“${done.field.label}” is saved`}</h2><p>${
               done.removed
                 ? "It's out of the editor and off your site. What was written in it is kept, so you can bring it back."
-                : html`It's in every ${singular(done.type)}, under <strong>Details</strong>${done.field.kind === "richText" ? " and next to the text" : ""}. Visitors see it where your theme shows <code>${done.name}</code>.`
+                : html`It's in every ${singular(done.type)}${hasText(done.type) ? html`, under <strong>Details</strong>` : ""}${done.field.kind === "richText" ? " and next to the text" : ""}. Visitors see it where your theme shows <code>${done.name}</code>.`
             }</p></section>`
           : ""
       }

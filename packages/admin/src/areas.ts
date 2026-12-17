@@ -1,5 +1,6 @@
-import { type Ask, typeNames as plural, trashDays } from "@contentflurry/core";
+import { type Ask, trashDays } from "@contentflurry/core";
 import { html } from "hono/html";
+import { typeWords } from "./html.ts";
 import type { Session } from "./tools.ts";
 
 // The admin's areas, by task: each lists its pages, which also make its landing page.
@@ -69,6 +70,7 @@ const trashPage = {
 /** The parts of the admin someone can use, for the menu at the side and the tabs of each part. */
 export function adminAreas(admin: Session) {
   const { broker, signedIn, options, manages, me } = admin;
+  const { plural } = typeWords(broker);
 
   const contentTypes = () =>
     Object.entries(broker.types).filter(
