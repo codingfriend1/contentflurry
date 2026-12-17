@@ -42,6 +42,8 @@ it("brings a site from 0.6.0 up to date, so it's the same as a new one, with eve
   old.exec(`
     INSERT INTO addresses (type, prefix) VALUES ('post', 'articles');
     DROP TABLE view_settings; DROP TABLE views; DROP TABLE views_left_out; DROP TABLE popularity;
+    DROP TABLE subscriber_settings; DROP TABLE subscribers; DROP TABLE mailings;
+    DROP TABLE subscriber_mail; DROP TABLE subscriber_hours;
     PRAGMA user_version = ${firstVersion};
   `);
   old.close();
@@ -57,5 +59,5 @@ it("has a new version number whenever the schema changes", () => {
   // fails: add the change to `upgrades`, then run the test again with `-u`.
   const without = schema.replace(/--.*/g, "").replace(/\s+/g, " ");
   const mark = createHash("sha256").update(without).digest("hex").slice(0, 12);
-  expect(`${latestVersion} ${mark}`).toMatchInlineSnapshot(`"76 759eb871d6a2"`);
+  expect(`${latestVersion} ${mark}`).toMatchInlineSnapshot(`"77 a278a51bccb5"`);
 });

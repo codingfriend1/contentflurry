@@ -40,6 +40,7 @@ button.danger,.button.danger{border-color:var(--danger);color:var(--danger)}
 button.danger.main{background:var(--danger);color:#fff}
 button.danger.main:hover{background:#8f1d17}
 [hidden]{display:none!important}
+input.cf-hp:not([type=hidden]){position:absolute;width:1px;height:1px;min-height:0;padding:0;border:0;clip-path:inset(50%)}
 .or{display:flex;align-items:center;gap:.75rem;margin:1.25rem 0;color:var(--soft);font-size:.9rem}
 .or::before,.or::after{content:"";flex:1;border-top:1px solid var(--line)}
 .links{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.25rem 1rem;margin-top:1rem}

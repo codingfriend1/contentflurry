@@ -1,0 +1,298 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { beforeEach, describe, expect, it } from "vitest";
+import { Broker, openDatabase, type Principal } from "../src/index.ts";
+
+const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] };
+const editor: Principal = { id: "user:ed", kind: "user", name: "Ed", roles: ["editor"] };
+const claude: Principal = {
+  id: "agent:claude",
+  kind: "agent",
+  name: "Claude",
+  permissions: [
+    {
+      can: ["see", "write"],
+      tables: ["all"],
+      fields: ["all", "published"],
+      whose: "any",
+      if: true,
+    },
+  ],
+};
+const on = {
+  types: ["post"],
+  place: "footer",
+  perDay: 100,
+  heading: "New posts by email",
+  intro: "",
+  footer: "",
+};
+const refused = expect.objectContaining({ code: "CF-SUB001" });
+
+let broker: Broker;
+let db: ReturnType<typeof openDatabase>;
+let clock: Date;
+const minutes = (n: number) => {
+  clock = new Date(clock.getTime() + n * 60_000);
+};
+const days = (n: number) => minutes(n * 1440);
+
+beforeEach(() => {
+  clock = new Date("2026-06-01T10:00:00.000Z");
+  const dir = mkdtempSync(join(tmpdir(), "cf-subscribers-"));
+  db = openDatabase(join(dir, "site.db"));
+  broker = new Broker({
+    db,
+    mediaDir: join(dir, "media"),
+    backupDir: join(dir, "backups"),
+    clock: () => clock,
+    confirmChanges: false,
+  });
+  for (const p of [owner, editor, claude]) broker.principal(p);
+  broker.saveMail(owner, "secret", {
+    host: "smtp.example.com",
+    port: 465,
+    password: "pw",
+    fromAddress: "site@example.com",
+    topics: [],
+  });
+  broker.subscribers.saveSettings(owner, on);
+});
+
+/** Take everything that can go out now, as if the mail server took it. */
+const sendAll = (problem: string | null = null) => {
+  const sent: { to: string; about: string | null; subscriber: string }[] = [];
+  broker.subscribers.startDue();
+  for (;;) {
+    const mail = broker.subscribers.takeMail();
+    if (!mail) return sent;
+    broker.subscribers.recordMail(mail, problem);
+    sent.push({ to: mail.to, about: mail.documentId, subscriber: mail.subscriberId });
+  }
+};
+const join_ = (email: string) => {
+  broker.subscribers.ask(email);
+  const id = sendAll().at(-1)?.subscriber ?? "";
+  expect(broker.subscribers.confirm(id)).toBe(true);
+  return id;
+};
+const publish = (title: string, data: object = {}, p = owner) => {
+  const doc = broker.createDraft(p, "post", { title, slug: title.toLowerCase(), ...data });
+  broker.publish(p, doc.id);
+  return doc.id;
+};
+
+describe("the list", () => {
+  it("has someone on it only once they confirm, and keeps nothing after they stop", () => {
+    broker.subscribers.ask("  Sam@Example.com ");
+    expect(broker.subscribers.count()).toBe(0);
+    const [mail] = sendAll();
+    expect(mail).toMatchObject({ to: "sam@example.com", about: null });
+    broker.subscribers.confirm(mail?.subscriber ?? "");
+    expect(broker.subscribers.list(owner).subscribers).toMatchObject([
+      { email: "sam@example.com" },
+    ]);
+
+    publish("Hello");
+    minutes(11);
+    broker.subscribers.startDue();
+    broker.subscribers.stop(mail?.subscriber ?? "");
+    expect(sendAll()).toEqual([]);
+    expect(db.subscribers.all()).toEqual([]);
+    expect(db.subscriberMail.all()).toEqual([]);
+  });
+
+  it("emails an address once, however often someone types it in", () => {
+    broker.subscribers.ask("sam@example.com");
+    broker.subscribers.ask("SAM@example.com");
+    expect(sendAll()).toHaveLength(1);
+    broker.subscribers.ask("sam@example.com");
+    expect(sendAll()).toEqual([]);
+    minutes(11);
+    broker.subscribers.ask("sam@example.com");
+    const [again] = sendAll();
+    broker.subscribers.confirm(again?.subscriber ?? "");
+    minutes(60);
+    broker.subscribers.ask("sam@example.com");
+    expect(sendAll()).toEqual([]);
+  });
+
+  it.each(["", "sam", "a@b", "a@b.co, c@d.co", "=1+1@example.com", "a@b.co\nBcc: x@y.co"])(
+    "refuses %j",
+    (email) => expect(() => broker.subscribers.ask(email)).toThrow(refused),
+  );
+
+  it("forgets who never confirms", () => {
+    broker.subscribers.ask("sam@example.com");
+    const [mail] = sendAll();
+    join_("kim@example.com");
+    days(4);
+    broker.subscribers.prune();
+    expect(db.subscribers.all().map((s) => s.email)).toEqual(["kim@example.com"]);
+    expect(broker.subscribers.confirm(mail?.subscriber ?? "")).toBe(false);
+  });
+
+  it("is only for people who run the site", () => {
+    const id = join_("sam@example.com");
+    for (const p of [editor, claude]) {
+      expect(() => broker.subscribers.list(p)).toThrow();
+      expect(() => broker.subscribers.exported(p)).toThrow();
+      expect(() => broker.subscribers.remove(p, id)).toThrow();
+      expect(() => broker.subscribers.saveSettings(p, on)).toThrow();
+      expect(() => broker.subscribers.turnOff(p)).toThrow();
+    }
+    expect(broker.subscribers.exported(owner)).toHaveLength(1);
+    expect(JSON.stringify(db.auditLog.all())).not.toContain("sam@");
+  });
+
+  it("stays when a backup is restored, so nobody who stopped comes back", async () => {
+    const id = join_("sam@example.com");
+    const { name } = broker.backup(owner);
+    broker.subscribers.stop(id);
+    await broker.restore(owner, name);
+    expect(broker.subscribers.count()).toBe(0);
+  });
+});
+
+describe("a new page", () => {
+  beforeEach(() => void join_("sam@example.com"));
+
+  it("goes to everyone once, a while after it's published", () => {
+    const id = publish("Hello");
+    expect(sendAll()).toEqual([]);
+    minutes(11);
+    expect(sendAll()).toMatchObject([{ to: "sam@example.com", about: id }]);
+    expect(broker.subscribers.mailing(id)).toMatchObject({ status: "sent", sent: 1, total: 1 });
+
+    const { versionId } = broker.get(owner, id, { draft: true });
+    broker.updateDraft(owner, id, { title: "Hello again" }, { baseVersionId: versionId });
+    broker.publish(owner, id);
+    broker.unpublish(owner, id);
+    broker.publish(owner, id);
+    minutes(11);
+    expect(sendAll()).toEqual([]);
+  });
+
+  it("goes out when it's published on schedule too", () => {
+    const doc = broker.createDraft(owner, "post", { title: "Later", slug: "later" });
+    broker.schedulePublish(owner, doc.id, new Date(clock.getTime() + 3_600_000));
+    minutes(61);
+    broker.publishDue();
+    minutes(11);
+    expect(sendAll()).toMatchObject([{ about: doc.id }]);
+  });
+
+  it.each([
+    ["an old one", () => publish("Old", { publishedAt: "2020-01-01T00:00:00.000Z" })],
+    [
+      "another kind",
+      () => {
+        const page = broker.createDraft(owner, "page", { title: "About", slug: "about" });
+        broker.publish(owner, page.id);
+        return page.id;
+      },
+    ],
+    [
+      "one for the team",
+      () => {
+        const doc = broker.createDraft(owner, "post", { title: "Inside", slug: "inside" });
+        broker.setAudience(owner, doc.id, "team");
+        broker.publish(owner, doc.id);
+        return doc.id;
+      },
+    ],
+    [
+      "an imported one",
+      () => {
+        const doc = broker.createDraft(owner, "post", { title: "Moved", slug: "moved" });
+        broker.recordImport(owner, "old.example", "post:1", doc.id);
+        broker.publish(owner, doc.id);
+        return doc.id;
+      },
+    ],
+  ])("isn't sent by itself when it's %s", (_, make) => {
+    expect(broker.subscribers.mailing(make())).toBeNull();
+    minutes(11);
+    expect(sendAll()).toEqual([]);
+  });
+
+  it("can be stopped while it waits, and sent after all", () => {
+    const id = publish("Hello");
+    broker.subscribers.choose(editor, id, false);
+    minutes(11);
+    expect(sendAll()).toEqual([]);
+    broker.subscribers.choose(editor, id, true);
+    minutes(11);
+    expect(sendAll()).toHaveLength(1);
+    expect(() => broker.subscribers.choose(editor, id, true)).toThrow(refused);
+    expect(() => broker.subscribers.choose(claude, id, false)).toThrow();
+  });
+
+  it("can be left out before it's published", () => {
+    const doc = broker.createDraft(owner, "post", { title: "Quiet", slug: "quiet" });
+    broker.subscribers.choose(owner, doc.id, false);
+    broker.publish(owner, doc.id);
+    minutes(11);
+    expect(sendAll()).toEqual([]);
+  });
+
+  it("isn't sent once it's taken down", () => {
+    const id = publish("Oops");
+    broker.unpublish(owner, id);
+    minutes(11);
+    expect(sendAll()).toEqual([]);
+    expect(broker.subscribers.mailing(id)?.status).toBe("off");
+  });
+
+  it("stops halfway when it's taken down or closed", () => {
+    join_("kim@example.com");
+    const id = publish("Oops");
+    minutes(11);
+    broker.subscribers.startDue();
+    const mail = broker.subscribers.takeMail();
+    if (mail) broker.subscribers.recordMail(mail, null);
+    broker.setAudience(owner, id, "members");
+    expect(sendAll()).toEqual([]);
+    expect(broker.subscribers.mailing(id)).toMatchObject({ status: "sent", sent: 1, total: 2 });
+  });
+
+  it("keeps to the limit of 24 hours, and goes on after it", () => {
+    for (let i = 0; i < 14; i++) join_(`p${i}@example.com`);
+    days(2);
+    broker.subscribers.saveSettings(owner, { ...on, perDay: 10 });
+    const id = publish("Hello");
+    minutes(11);
+    const first = sendAll();
+    expect(first).toHaveLength(10);
+    minutes(23 * 60);
+    expect(sendAll()).toEqual([]);
+    expect(broker.subscribers.mailing(id)).toMatchObject({ status: "sending", sent: 10 });
+    minutes(180);
+    const rest = sendAll();
+    expect(new Set([...first, ...rest].map((m) => m.to)).size).toBe(15);
+    expect(broker.subscribers.mailing(id)).toMatchObject({ status: "sent", sent: 15 });
+  });
+
+  it("tries an address again that didn't work, and then gives up", () => {
+    const id = publish("Hello");
+    minutes(11);
+    for (let i = 0; i < 5; i++) {
+      expect(sendAll("No such person")).toHaveLength(1);
+      days(2);
+    }
+    expect(sendAll()).toEqual([]);
+    expect(broker.subscribers.mailing(id)).toMatchObject({ status: "sent", sent: 0, total: 1 });
+  });
+
+  it("goes nowhere while subscribers are off, and email can't be turned off under them", () => {
+    publish("Hello");
+    expect(() => broker.removeMail(owner)).toThrow(/Turn subscribers off first/);
+    broker.subscribers.turnOff(owner);
+    expect(() => broker.subscribers.ask("kim@example.com")).toThrow(refused);
+    minutes(11);
+    broker.subscribers.saveSettings(owner, on);
+    expect(sendAll()).toEqual([]);
+    expect(broker.subscribers.count()).toBe(1);
+  });
+});

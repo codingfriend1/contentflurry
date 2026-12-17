@@ -247,6 +247,15 @@ export {
   storageProviders,
 } from "./data/storage-providers.ts";
 export {
+  type Mailing,
+  mailingWaitMinutes,
+  perDayLimits,
+  type Subscriber,
+  type SubscriberMail,
+  type SubscriberSettings,
+  unconfirmedDays,
+} from "./data/subscribers.ts";
+export {
   type ExtensionUpdate,
   type NewRelease,
   type NpmPackage,

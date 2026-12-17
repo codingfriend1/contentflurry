@@ -12,6 +12,7 @@ import { type CommentHost, Comments } from "./comments.ts";
 import { endKeys } from "./erase.ts";
 import { type BrokerHost, type MemberHost, Members } from "./members.ts";
 import { prefixProblem } from "./prefix.ts";
+import { Subscribers } from "./subscribers.ts";
 import { Views } from "./views.ts";
 import { Votes } from "./votes.ts";
 
@@ -23,7 +24,7 @@ import { Votes } from "./votes.ts";
  * before it, from the database up (`store`, `access`, `notices`, `accounts`, `people`, `images`,
  * `reading`, `search`, `rules`, `custom-types`, `custom-fields`, `documents`, `image-changes`, `leaving`, `extensions`, `backups`,
  * `services`). A layer can only use what's under it, so there are no circles to follow. Members,
- * comments, votes and views stand on their own, and get only what they need from here.
+ * comments, subscribers, votes and views stand on their own, and get only what they need from here.
  */
 export class Broker extends Services {
   constructor(options: BrokerOptions) {
@@ -52,6 +53,16 @@ export class Broker extends Services {
 
   /** What members write under pages. */
   readonly comments = new Comments(this.commentHost());
+
+  /** People who get an email when something new is published. */
+  readonly subscribers = new Subscribers({
+    ...this.lent(),
+    mailIsOn: () => this.readMail() !== null,
+    pageTypes: () => this.pageTypes(),
+    titleOf: (id) => this.liveTitle(id),
+    pathOf: (id) => this.livePath(id),
+    changed: (tags) => this.emitTags(tags),
+  });
 
   /** What visitors press in a plugin's piece of a page. */
   readonly votes = new Votes({
@@ -85,6 +96,13 @@ export class Broker extends Services {
     return new Intl.DateTimeFormat("en-CA", { timeZone: this.zone() }).format(this.clock());
   }
 
+  /** The types with pages of their own. */
+  private pageTypes(): string[] {
+    return Object.entries(this.types).flatMap(([type, def]) =>
+      def.route && !this.collectedTypes.has(type) ? [type] : [],
+    );
+  }
+
   private lent(): BrokerHost {
     return {
       db: this.db,
@@ -110,10 +128,7 @@ export class Broker extends Services {
           ? "editor"
           : "team";
       },
-      pageTypes: () =>
-        Object.entries(this.types).flatMap(([type, def]) =>
-          def.route && !this.collectedTypes.has(type) ? [type] : [],
-        ),
+      pageTypes: () => this.pageTypes(),
       titleOf: (id) => this.liveTitle(id),
       pathOf: (id) => this.livePath(id),
       tellOwner: (message) => void this.tellOwner("comment", message),
@@ -295,6 +310,10 @@ export class Broker extends Services {
     if (this.members.settings())
       throw new ContentFlurryError("CF-MAIL001", {
         reason: "members sign in by email. Turn members off first",
+      });
+    if (this.subscribers.settings())
+      throw new ContentFlurryError("CF-MAIL001", {
+        reason: "subscribers get your new posts by email. Turn subscribers off first",
       });
     this.change(() => {
       this.db.mailSettings.remove();

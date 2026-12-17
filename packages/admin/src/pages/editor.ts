@@ -14,6 +14,7 @@ import {
   gettingInTheWay,
   isContentFlurryError,
   typeName as label,
+  mailingWaitMinutes,
   typeNames as plural,
   previewPath,
   themeSettingsFor,
@@ -627,6 +628,7 @@ export function editorRoutes(app: Hono, admin: Admin): void {
         )}
         ${audience && doc?.publishedVersionId ? section("Who can open it", audience) : ""}
         ${doc && mayPublish && options.sendMail && broker.comments.isOn(type) ? section("Comments", commentChoice(doc, act)) : ""}
+        ${doc && mayPublish && options.sendMail && broker.subscribers.hearAbout(type) ? section("Subscribers", subscriberChoice(doc, act)) : ""}
         ${dateFields.length ? section("Publish date", dateFields.map(field)) : ""}
         ${
           doc
@@ -775,6 +777,33 @@ export function editorRoutes(app: Hono, admin: Admin): void {
           : html`<p class="checks-fine">${icon("Check")} Nothing gets in your readers' way.</p>`
     }${others.length ? html`<details class="checks-more"><summary>${others.length === 1 ? "One more idea" : `${others.length} more ideas`}</summary><ul class="checks">${others.map(show)}</ul></details>` : ""}
     ${first.length || warnings.length || others.length || !stuck ? html`<p class="muted">${stuck ? "The rest are suggestions." : "These are suggestions. You can publish either way."}</p>` : ""}`;
+  }
+
+  // Whether subscribers hear about this page.
+  function subscriberChoice(
+    doc: Doc,
+    act: (action: string, text: string, kind?: string, confirm?: string) => Html,
+  ): Html {
+    const { subscribers } = broker;
+    const mailing = subscribers.mailing(doc.id);
+    const n = subscribers.count();
+    const all =
+      n === 1 ? "The one person on your list" : `The ${n.toLocaleString("en")} people on your list`;
+    const at = `/admin/subscribers/about/${doc.id}`;
+    const skip = act(`${at}/skip`, "Don't email subscribers");
+    if (mailing?.status === "sent")
+      return html`<p><strong>Sent</strong> to ${mailing.sent === 1 ? "1 person" : `${mailing.sent.toLocaleString("en")} people`}.</p>`;
+    if (mailing?.status === "sending")
+      return html`<p><strong>Sending now:</strong> ${mailing.sent} of ${mailing.total} so far.</p>`;
+    if (mailing?.status === "waiting")
+      return html`<p>${all} ${n === 1 ? "gets" : "get"} an email about this at <strong>${localTime(mailing.startsAt)}</strong>.</p>${skip}`;
+    if (doc.publishedVersionId)
+      return doc.audience === "everyone"
+        ? html`<p>Subscribers haven't had an email about this.</p>${act(`${at}/send`, "Email subscribers", "", `Email subscribers about this page? It goes out in ${mailingWaitMinutes} minutes, and you can stop it until then.`)}`
+        : html`<p class="muted">Subscribers only hear about what everyone can open.</p>`;
+    if (mailing)
+      return html`<p>Subscribers <strong>won't</strong> get an email when this goes live.</p>${act(`${at}/send`, "Email them after all")}`;
+    return html`<p>${n ? html`${all} ${n === 1 ? "gets" : "get"} an email ${mailingWaitMinutes} minutes after this goes live, if everyone can open it.` : "Nobody is on your list yet. Whoever is when this goes live gets an email."}</p>${skip}`;
   }
 
   // Whether this page takes comments, and a way to the ones it has.

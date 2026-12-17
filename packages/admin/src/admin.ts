@@ -25,6 +25,7 @@ import { readersRoutes } from "./pages/readers.ts";
 import { roleRoutes } from "./pages/roles.ts";
 import { ruleRoutes } from "./pages/rules.ts";
 import { signInRoutes } from "./pages/sign-in.ts";
+import { subscriberRoutes } from "./pages/subscribers.ts";
 import { themeRoutes } from "./pages/theme.ts";
 import { trashRoutes } from "./pages/trash.ts";
 import { typeRoutes } from "./pages/types.ts";
@@ -82,6 +83,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
   if (options.sendMail) {
     memberRoutes(pages, admin);
     commentRoutes(pages, admin);
+    subscriberRoutes(pages, admin);
   }
   app.route("/", pages);
 }

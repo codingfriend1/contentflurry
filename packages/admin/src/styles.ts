@@ -799,7 +799,7 @@ main:has(.design-grid) { max-width:none; }
 button.quiet { background:transparent; border-color:transparent; box-shadow:none; color:var(--muted); }
 button.quiet:hover { color:var(--danger); border-color:transparent; background:var(--danger-soft); }
 @media (max-width: 50rem) { .current-theme { grid-template-columns:1fr; } .current-theme .theme-shot { border-right:0; border-bottom:1px solid var(--line); } }
-.grow { flex:1; min-width:0; }
+.grow { flex:1; min-width:0; overflow-wrap:anywhere; }
 /* Style kits: each card drawn in its own colors; the picked one is ringed. */
 .kits { border:0; padding:0; margin:0 0 1rem; min-width:0; }
 .kits legend { font-weight:600; padding:0; margin-bottom:.25rem; }

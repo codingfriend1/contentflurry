@@ -118,6 +118,11 @@ export const personalData = {
     why: "To show them under the page, and to let people change or delete their own. The address is how someone finds theirs from before. Nobody but you and those who look after members can see whose account one is from.",
     kept: "An address until that person signs in with it, or you forget it. A comment until they delete it or their account, or the page is deleted for good. One you remove is kept {removedCommentDays} more days, in case it was a mistake",
   },
+  subscribers: {
+    what: "Subscribers: the email address of someone who asked to hear about new pages, when they did, and which emails are on their way to them. Nothing says whether they opened one",
+    why: "To send them those emails. Nobody is on the list until they press a button in an email to that address.",
+    kept: "Until they stop the emails, which every one has a link for. At most {unconfirmedDays} days for someone who never confirms",
+  },
   votes: {
     what: "What visitors press, such as a heart: which page, which answer, and a scrambled number. Nothing says who it was, when, or that two came from the same person",
     why: "To count each visitor once, and let them take it back. The number is made from one their own browser keeps.",
