@@ -263,7 +263,7 @@ export {
   viewAfterSeconds,
   viewDays,
 } from "./data/views.ts";
-export type { VoteCount, VotedPage, VoterKey } from "./data/votes.ts";
+export type { VoteAnswer, VoteCount, VotedPage, VoterKey } from "./data/votes.ts";
 export {
   type Delivery,
   type DeliveryEvent,

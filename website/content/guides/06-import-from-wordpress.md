@@ -62,6 +62,7 @@ npx contentflurry import export.xml --no-addresses
 - [Other content types](#other-content-types), such as books.
 - [Custom fields](#custom-fields), where you want them.
 - [Comments](#comments), if you leave that ticked.
+- [Hearts and likes](#hearts-and-likes), if your old site counted them in a custom field.
 - Images, in every size WordPress made, stored in your site.
 - The site's name, tagline, logo, browser icon, time zone and main menu, if you haven't set your own. Every post shows the same day as before.
 - Formatting, turned into structured content: headings, lists, quotes, tables, video embeds and footnotes.
@@ -107,6 +108,15 @@ Something is chosen for you, from the name and from what's in it. Fields that lo
 Groups a theme or plugin added, such as genres, are listed here too and become a choice. Fields from Advanced Custom Fields keep their name, kind and choices, if you exported **All content**. Its repeating rows and groups stay behind, and the report names them.
 
 Changed your mind? Import the same file again. It fills in what's still empty and leaves what you wrote alone. Your theme decides [where a field shows](/guides/content-types#add-a-field).
+
+## Hearts and likes
+
+If your old theme or a plugin counted hearts or likes on each post, the count is in the export file. It's listed with your custom fields, with **Hearts in the Reactions plugin** chosen. They then count like the ones people give here, also in a list of what's liked most.
+
+- **Add the [Reactions](/guides/plugins#hearts-likes-and-stars) plugin** to show them, before or after the import.
+- **Import again before you switch over**, and only the hearts people gave since are added.
+- **Nobody knows who gave the old ones**, so someone who gave one there can give another here.
+- **Ratings and numbers of visits** can't come over this way. A count of ratings doesn't say how good they were, and visits are [counted differently here](/guides/readers).
 
 ## Comments
 

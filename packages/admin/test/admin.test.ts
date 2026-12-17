@@ -1008,6 +1008,8 @@ describe("admin", () => {
             ["pages", "12"],
             ["excerpt", "Brief"],
             ["wp_seen", "3"],
+            ["_post_hearts", "41"],
+            ["_love_letter", "Dear"],
           ]
             .map(
               ([k, v]) =>
@@ -1024,6 +1026,10 @@ describe("admin", () => {
     expect(text).toContain('<option value="new:number" selected>New: Number</option>');
     expect(text).toContain('<option value="into:excerpt" selected>Excerpt</option>');
     expect(text).toContain("1 more that looks like a plugin");
+    expect(text).toContain(
+      '<option value="votes:reactions/heart" selected>Hearts in the Reactions plugin</option>',
+    );
+    expect(text).not.toContain("_love_letter");
     const kept = /name="_kept" value="([^"]+)"/.exec(text)?.[1] ?? "";
     const done = await post("/admin/import", {
       _kept: kept,
@@ -1034,8 +1040,12 @@ describe("admin", () => {
       to_1: "into:excerpt",
       field_2: "wp_seen",
       to_2: "",
+      field_3: "_post_hearts",
+      to_3: "votes:reactions/heart",
     });
-    expect(await done.text()).toContain("1 added");
+    const report = await done.text();
+    expect(report).toContain("1 added");
+    expect(report).toContain("“Post hearts” came over: 41 on one item.");
     expect(
       broker.query(ownerPrincipal, "post", { where: { slug: "one" }, drafts: true })[0]?.data,
     ).toMatchObject({ pages: 12, excerpt: "Brief" });

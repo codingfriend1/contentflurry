@@ -1,4 +1,4 @@
-import { type Data, fromZoned, htmlToText, typeName } from "@contentflurry/core";
+import { type Data, fromZoned, htmlToText, typeName, type VoteAnswer } from "@contentflurry/core";
 import { type FieldDef, f } from "@contentflurry/schema";
 import { readPhp } from "./php.ts";
 import { plainText } from "./plain-text.ts";
@@ -21,10 +21,16 @@ export interface FoundField {
   wanted: boolean;
   /** A field every site has that it fits in, such as the description in search results. */
   fits?: string;
+  /** It counts hearts or likes, so it can go to a plugin that does. */
+  likes: boolean;
 }
 
-/** What to do with one: put it in a field there is, or in a new one. */
-export type FieldChoice = { into: string } | { add: FieldDef };
+/** What to do with one: put it in a field there is, in a new one, or with what visitors press. */
+export type FieldChoice = { into: string } | { add: FieldDef } | { votes: VoteAnswer };
+
+/** A count of likes, such as `_post_like_count`. Not one of ratings, which says nothing about how good. */
+const likeCount = /(^|[_-])(hearts?|likes?|loves?|claps?|applause|kudos)([_-]|$)/i;
+const wholeNumber = /^\d{1,9}$/;
 
 /** WordPress's own notes and what well-known plugins keep beside a post, which nobody typed. */
 const bookkeeping =
@@ -161,8 +167,8 @@ export function fieldsOf(
   const rows = new Map<string, Set<WpItem>>();
   for (const item of from)
     for (const [key, value] of Object.entries(item.fields ?? {})) {
-      if (!value.trim() || key === "footnotes" || (key.startsWith("_") && !described[key]))
-        continue;
+      const kept = !key.startsWith("_") || described[key] || likeCount.test(key);
+      if (!value.trim() || key === "footnotes" || !kept) continue;
       const row = isRow(key, item.fields ?? {});
       if (row) rows.set(row, (rows.get(row) ?? new Set()).add(item));
       else used.set(key, [...(used.get(key) ?? []), { item, value }]);
@@ -172,6 +178,8 @@ export function fieldsOf(
     if (rows.has(key)) return [];
     const old = site.oldFields?.[key];
     const values = all.map((u) => u.value);
+    const likes = likeCount.test(key) && values.every((v) => wholeNumber.test(v.trim()));
+    if (key.startsWith("_") && !described[key] && !likes) return [];
     const label = (old?.label || typeName(key.replace(/^[_-]+/, ""))).trim().slice(0, 60) || key;
     const told = old && toldKind(old, label);
     const field = told === undefined ? seenKind(values, old, site, label) : told;
@@ -185,7 +193,8 @@ export function fieldsOf(
         field: { ...field, label },
         items: all.map((u) => u.item),
         example: plainText(values[0] ?? "").slice(0, 100),
-        wanted: Boolean(old) || !bookkeeping.test(key),
+        wanted: Boolean(old) || likes || !bookkeeping.test(key),
+        likes,
         ...(described[key] ? { fits: described[key] } : {}),
       },
     ];

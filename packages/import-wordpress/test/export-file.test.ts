@@ -571,3 +571,34 @@ describe("content types in an export file", () => {
     expect((await bring([all()])).notes.join()).toContain("The old site also had 2 of “Books”");
   });
 });
+
+it("adds old hearts to what visitors press, and only the difference the next time", async () => {
+  const broker = new Broker({ db: openDatabase(":memory:") });
+  const plugin: Principal = {
+    id: "plugin:reactions",
+    kind: "plugin",
+    name: "reactions",
+    roles: [],
+  };
+  const bring = async (hearts: string) => {
+    const old = [
+      file([
+        item(1, { title: "Soup", more: meta("_hearts", hearts) }),
+        item(2, { title: "Bread", more: meta("_hearts", "0") }),
+      ]),
+    ];
+    const report = await importWordPress(broker, owner, old, {
+      publish: true,
+      images: false,
+      fields: new Map([
+        ["_hearts", { votes: { plugin: "reactions", name: "heart", value: "yes" } }],
+      ]),
+    });
+    expect(report.notes.join(" ")).toContain(`came over: ${hearts} on one item`);
+    return broker.votes.most(plugin, "heart", 5).map((page) => [page.title, page.total]);
+  };
+  expect(await bring("12")).toEqual([["Soup", 12]]);
+  const soup = broker.votes.most(plugin, "heart", 1)[0]?.id ?? "";
+  broker.votes.cast(plugin, "heart", soup, "yes", "a visitor here");
+  expect(await bring("15")).toEqual([["Soup", 16]]);
+});

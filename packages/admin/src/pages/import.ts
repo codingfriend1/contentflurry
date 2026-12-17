@@ -26,7 +26,7 @@ import { readFields } from "../read-form.ts";
 import { countOf } from "../role-words.ts";
 import { formData } from "../session.ts";
 import type { Admin } from "../tools.ts";
-import { fieldAnswers, fieldQuestions } from "./import-fields.ts";
+import { fieldAnswers, fieldQuestions, likeAnswers } from "./import-fields.ts";
 import { typeAnswers, typeQuestions } from "./import-types.ts";
 
 // The owner's first visit: a passkey, then moving in, then the site's name. Each step can be skipped,
@@ -36,6 +36,10 @@ const welcomeSteps = ["Your passkey", "Your content", "Your site"];
 /** The first visit, moving in from WordPress, and comparing with the old site. */
 export function importRoutes(app: Hono, admin: Admin): void {
   const { hidden, me, page, notFor, broker, fieldInput, options, fail, holdForm, takeHeld } = admin;
+
+  /** What old hearts and likes can be added to. */
+  const presses = () =>
+    likeAnswers((options.plugins?.list() ?? []).map(({ plugin }) => plugin.info));
 
   const choices = (c: Context, first: Html, more: Html, welcome: boolean) => html`
       ${hidden(c)}
@@ -350,7 +354,8 @@ export function importRoutes(app: Hono, admin: Admin): void {
           html`${problem ? html`<p class="warning" role="alert">That name can't be used: ${problem}.</p>` : ""}<input type="hidden" name="types" value="1" />${typed}`,
           fieldsOf(held.site).fields.length ? "Next" : "Import",
         );
-      const questions = body.fields === "1" ? null : fieldQuestions(broker, held.site, types);
+      const questions =
+        body.fields === "1" ? null : fieldQuestions(broker, held.site, types, presses());
       if (questions)
         return ask(
           c,
@@ -374,7 +379,7 @@ export function importRoutes(app: Hono, admin: Admin): void {
         images: held.images,
         authors: people,
         types,
-        fields: fieldAnswers(held.site, body),
+        fields: fieldAnswers(held.site, body, presses()),
       });
     } catch (err) {
       if (isContentFlurryError(err, "CF-IMP"))
