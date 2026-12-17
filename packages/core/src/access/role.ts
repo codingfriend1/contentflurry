@@ -69,8 +69,17 @@ export const areas = {
 /**
  * What only the Owner and Manager have: no saved role can hold it, so no role can give itself more.
  * `site` is the site's own settings page, and `html` is raw HTML, which can do what it likes to a page.
+ * `readers` is how often pages are read, which a plugin can be allowed to see too.
  */
-export const reserved = ["people", "settings", "site", "backups", "activity", "html"] as const;
+export const reserved = [
+  "people",
+  "settings",
+  "site",
+  "readers",
+  "backups",
+  "activity",
+  "html",
+] as const;
 /** Every table there is, or every field except `published`. */
 export const all = "all";
 export const published = "published";

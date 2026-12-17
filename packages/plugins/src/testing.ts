@@ -3,6 +3,7 @@ import {
   type Principal as CorePrincipal,
   inTheText,
   openDatabase,
+  type View,
 } from "@contentflurry/core";
 import type { EventName, RouteResponse, SiteEvent, TypeDef } from "@contentflurry/plugin-sdk";
 import { loadPlugin, PluginHost, pluginTypes } from "./host.ts";
@@ -29,6 +30,12 @@ interface SentRequest {
   method: string;
   path: string;
   body: string | undefined;
+}
+
+/** A view of a page, as the site counts one. Anything left out is a phone opening `/`, direct. */
+export interface TestView extends Partial<Omit<View, "id">> {
+  /** Default: today, by `now`. */
+  day?: string;
 }
 
 /** Who is looking or pressing. Each `name` votes once, as each browser does on a site. */
@@ -68,6 +75,10 @@ export interface TestPlugin {
   stored(type: string): Record<string, unknown>[];
   /** What the plugin sent the owner, oldest first. */
   emails(): { subject: string; text: string }[];
+  /** Count these views, for `ctx.stats`. A read is worked out as on a site. */
+  views(...views: TestView[]): void;
+  /** The HTML of one of its admin pages, with what's after `?` in its address. */
+  adminPage(name: string, query?: Record<string, string>): Promise<string>;
 }
 
 /**
@@ -81,7 +92,8 @@ export async function testPlugin(
   const plugin = await loadPlugin(dir);
   const { name, permissions, fragments, routes, on, schedules } = plugin.info;
   const clock = options.now ? { clock: () => new Date(options.now as string) } : {};
-  const broker = new Broker({ db: openDatabase(":memory:"), types: options.types ?? {}, ...clock });
+  const db = openDatabase(":memory:");
+  const broker = new Broker({ db, types: options.types ?? {}, ...clock });
   broker.setPluginTypes(pluginTypes([plugin]));
   // A test may fail a handler on purpose, more often than a site would put up with.
   const requests: SentRequest[] = [];
@@ -205,5 +217,27 @@ export async function testPlugin(
     },
     stored: (type) => broker.query(owner, type, { drafts: true, limit: 200 }).map((d) => d.data),
     emails: () => host.outbox.map(({ subject, text }) => ({ subject, text })).reverse(),
+    views(...views) {
+      if (!broker.views.since()) broker.views.turn(owner, true);
+      for (const { day, ...view } of views) {
+        const id = `test-view-${++added}`;
+        broker.views.add({
+          path: "/",
+          documentId: null,
+          seconds: 60,
+          depth: 100,
+          source: "direct",
+          site: "",
+          campaign: "",
+          cameFrom: "",
+          device: "phone",
+          ...view,
+          id,
+        });
+        if (day) db.views.find({ id }).set({ day });
+      }
+    },
+    adminPage: (page, query = {}) =>
+      explained(async () => (await host.adminPage(name, page, query)).html),
   };
 }

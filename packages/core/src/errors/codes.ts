@@ -347,6 +347,10 @@ export const errorCodes = {
     message: "You have {most} saved views for this list, which is the most there can be.",
     fix: "Open one you don't use and choose Remove this view, then save again.",
   },
+  "CF-READ001": {
+    message: "That question about readers can't be answered: {reason}.",
+    fix: "Ask with `from` and `to` as days like 2026-12-01, at most 400 days apart, and `by` as one of day, page, source, site, campaign, device, cameFrom, depth, time or leftOut.",
+  },
   "CF-RED001": {
     message: "A redirect from {from} to {to} can't be saved: {reason}.",
     fix: "Use paths on this site that start with a single /, and don't redirect a path to itself.",

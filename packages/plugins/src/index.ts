@@ -23,5 +23,5 @@ export {
 } from "./host.ts";
 export { describePermission, isSupportedPermission, permissionsOf } from "./permissions.ts";
 export type { OutsideRequest, PluginService, ServiceStatus } from "./services.ts";
-export type { TestPlugin, TestPluginOptions } from "./testing.ts";
+export type { TestPlugin, TestPluginOptions, TestView } from "./testing.ts";
 export { testPlugin } from "./testing.ts";

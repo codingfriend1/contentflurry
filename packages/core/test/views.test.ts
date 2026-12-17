@@ -252,3 +252,112 @@ it("tells a phone, a tablet and a computer apart, and a robot from a browser", (
   for (const robot of ["", "curl/8", "Mozilla/5.0 (compatible; Googlebot/2.1)", "HeadlessChrome/1"])
     expect(isRobot(robot), robot).toBe(true);
 });
+
+describe("stats for plugins", () => {
+  it("groups views by day, page, source and how far, for whoever may see readers", () => {
+    broker.views.turn(owner, true);
+    const a = post("a", 1, 100);
+    const b = post("b", 2, 100);
+    broker.views.add(view(a, { source: "search", site: "Google" }));
+    broker.views.add(view(a, { seconds: 40, depth: 30 }));
+    broker.views.add(view(b, { source: "internal", cameFrom: "/a", path: "/b" }));
+    now = new Date("2026-03-02T12:00:00Z");
+    broker.views.add(view(null, { path: "/tags/x", depth: 50, seconds: 700 }));
+    broker.views.leaveOut("/x", "robot");
+    const range = { from: "2026-03-01", to: "2026-03-02" };
+
+    expect(broker.views.stats(owner, range)).toEqual([
+      { key: "all", views: 4, reads: 2, seconds: 215, depth: 70 },
+    ]);
+    expect(broker.views.stats(owner, { ...range, by: "day" }).map((r) => [r.key, r.views])).toEqual(
+      [
+        ["2026-03-01", 3],
+        ["2026-03-02", 1],
+      ],
+    );
+    const pages = broker.views.stats(owner, { ...range, by: "page" });
+    expect(pages.map((r) => [r.title, r.views, r.reads])).toEqual([
+      ["a", 2, 1],
+      ["/tags/x", 1, 0],
+      ["b", 1, 1],
+    ]);
+    expect(pages[0]).toMatchObject({ id: a, url: "/blog/a" });
+    expect(broker.views.stats(owner, { ...range, by: "depth" }).map((r) => r.key)).toEqual([
+      "100",
+      "25-49",
+      "50-74",
+    ]);
+    expect(broker.views.stats(owner, { ...range, by: "time" }).map((r) => r.key)).toEqual([
+      "0-1",
+      "1-3",
+      "10+",
+    ]);
+    // What people read after a page.
+    expect(
+      broker.views.stats(owner, { ...range, by: "page", cameFrom: "/a" }).map((r) => r.title),
+    ).toEqual(["b"]);
+    expect(broker.views.stats(owner, { ...range, by: "site", source: "search" })).toEqual([
+      { key: "Google", views: 1, reads: 1, seconds: 60, depth: 100 },
+    ]);
+    expect(broker.views.stats(owner, { ...range, by: "leftOut" })).toEqual([
+      { key: "robot", views: 1, reads: 0, seconds: 0, depth: 0 },
+    ]);
+    expect(broker.views.stats(owner, { from: "2026-04-01", to: "2026-04-02" })).toEqual([
+      { key: "all", views: 0, reads: 0, seconds: 0, depth: 0 },
+    ]);
+
+    expect(() => broker.views.stats(owner, { from: "March", to: "2026-03-02" })).toThrow(
+      /days like/,
+    );
+    expect(() => broker.views.stats(owner, { ...range, by: "person" as "day" })).toThrow(
+      /by: "person"/,
+    );
+    const writer: Principal = { id: "user:w", kind: "user", name: "W", roles: ["writer"] };
+    expect(() => broker.views.stats(writer, range)).toThrow(/see how often pages are read/);
+  });
+
+  it("has every day of a year, and doesn't name pages that aren't open to everyone", () => {
+    broker.views.turn(owner, true);
+    for (let i = 0; i < 90; i++) {
+      now = new Date(Date.UTC(2026, 2, 1 + i, 12));
+      broker.views.add(view(null));
+    }
+    const range = { from: "2026-03-01", to: "2026-12-01" };
+    expect(broker.views.stats(owner, { ...range, by: "day" })).toHaveLength(90);
+    const a = post("a", 1);
+    const b = post("b", 2);
+    broker.views.add(view(a, { path: "/blog/a" }));
+    broker.views.add(view(b, { path: "/blog/b" }));
+    broker.setAudience(owner, a, "team");
+    broker.unpublish(owner, b);
+    broker.updateDraft(
+      owner,
+      b,
+      { title: "Secret draft" },
+      { baseVersionId: broker.get(owner, b, { draft: true }).versionId },
+    );
+    const plugin: Principal = {
+      id: "plugin:x",
+      kind: "plugin",
+      name: "x",
+      permissions: [{ can: ["see"], tables: ["readers"], fields: ["all"], whose: "any", if: true }],
+    };
+    const pages = broker.views.stats(plugin, { ...range, by: "page" });
+    expect(pages.map((row) => [row.title, row.id])).toEqual([
+      ["/x", undefined],
+      ["/blog/a", undefined],
+      ["/blog/b", undefined],
+    ]);
+    expect(pages.map((row) => row.key)).not.toContain("Secret draft");
+    expect(() => broker.views.stats(owner, { from: "2026-99-99", to: "2026-99-99" })).toThrow(
+      /400 days/,
+    );
+    expect(() =>
+      broker.saveRole(owner, {
+        name: "Stats",
+        description: "",
+        permissions: plugin.permissions ?? [],
+      }),
+    ).toThrow(/Owner and Manager/);
+  });
+});

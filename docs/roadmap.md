@@ -26,7 +26,7 @@ What ContentFlurry does since **0.6.0**, and what comes next.
 **Plugins**
 - A sandbox the site can always stop, and permissions you approve in plain words
 - Their own content, pages, forms, settings, events, schedules and outside services
-- Pages of their own in the admin, with charts the admin draws
+- Pages of their own in the admin, with charts the admin draws, and how often pages are read to chart
 - Interactive parts, such as a calculator, in a locked frame
 - Buttons visitors press, such as hearts and questions, counted without knowing who
 - Notes on words in the text, such as a Bible verse

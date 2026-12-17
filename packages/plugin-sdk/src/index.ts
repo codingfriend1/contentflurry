@@ -88,7 +88,61 @@ export interface PluginContext<S = Record<string, SettingValue>> {
    * and schedules, never while a page is drawn. It throws when there's no answer.
    */
   fetch(service: string, path: string, options?: FetchOptions): Promise<ServiceAnswer>;
+  /**
+   * How often pages were read, grouped one way, such as `ctx.stats({ from, to, by: "day" })`. Needs
+   * `readers:read`. Nothing in it is about one person. It works on admin pages, in routes, events and
+   * schedules, but not in a piece of a page, which would be out of date after every reader.
+   */
+  stats(question: StatsQuestion): StatsRow[];
   log(message: string): void;
+}
+
+/** A question about readers, once the owner counts them under **Readers**. */
+export interface StatsQuestion {
+  /** The first and last day, such as `2026-12-01`, at most 400 days apart. */
+  from: string;
+  to: string;
+  /**
+   * Leave it out for the totals in one row. `depth` groups how far down they got (`0-24` … `100`),
+   * `time` how many minutes they stayed (`0-1`, `1-3`, `3-10`, `10+`), and `leftOut` what wasn't
+   * counted (`robot`, or `many` from one place), in `views`.
+   */
+  by?:
+    | "day"
+    | "page"
+    | "source"
+    | "site"
+    | "campaign"
+    | "device"
+    | "cameFrom"
+    | "depth"
+    | "time"
+    | "leftOut";
+  /** Only views of this item, by its id. */
+  page?: string;
+  /** Only views that came from this path of the site: what people read next. */
+  cameFrom?: string;
+  /** Only views that came this way. */
+  source?: "direct" | "internal" | "search" | "social" | "ai" | "email" | "referral";
+  /** The most rows. Default every one there is for `day`, `depth` and `time`, and 50 otherwise. */
+  limit?: number;
+}
+
+/** One group of views. Days, `depth` and `time` come in order, the rest the most viewed first. */
+export interface StatsRow {
+  /** What it's about, such as `2026-12-01`, `search`, `Google`, `phone` or a path. */
+  key: string;
+  views: number;
+  /** Views where they got most of the way down, in a time that fits how long the text is. */
+  reads: number;
+  /** Seconds they were really there, on average. */
+  seconds: number;
+  /** How far down, from 0 to 100, on average. */
+  depth: number;
+  /** With `by: "page"`: the title and address, and the id of an item that's open to everyone. */
+  id?: string;
+  title?: string;
+  url?: string;
 }
 
 export interface Votes {

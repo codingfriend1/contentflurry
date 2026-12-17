@@ -58,7 +58,7 @@ The parts of the site, such as `images`, `themes` and `comments`, are in `areas`
 - **A change has to fit before and after.** The Organizer can't change a post so that it no longer fits, because that takes it out of their reach.
 - **Publishing doesn't reveal.** Someone who may publish a record still sees only the fields opened to them.
 - **A new kind of content is closed** to everyone but the Owner and Managers until a role names it.
-- **Some parts are never in a role you can edit**: people, settings, backups, raw HTML and the activity log (`reserved`). So no role can give itself more.
+- **Some parts are never in a role you can edit**: people, settings, how often pages are read, backups, raw HTML and the activity log (`reserved`). So no role can give itself more.
 - **Claude never does more than the person it works for**, whatever its own role says. It never deletes, shares, or chooses the theme or plugins.
 
 ## Ask before doing something

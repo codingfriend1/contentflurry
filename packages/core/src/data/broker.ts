@@ -75,6 +75,8 @@ export class Broker extends Services {
     },
     titleOf: (id) => this.liveTitle(id),
     pathOf: (id) => this.livePath(id),
+    isOpen: (id) =>
+      this.livePath(id) !== null && this.db.documents.find({ id, audience: "everyone" }).any(),
     changed: (tags) => this.emitTags(tags),
   });
 
