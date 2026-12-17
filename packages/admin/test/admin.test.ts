@@ -954,6 +954,53 @@ describe("admin", () => {
     expect(await again.text()).toContain("Start the import again");
   });
 
+  it("asks where the old site's custom fields go", async () => {
+    const csrf = /name="_csrf" value="([^"]+)"/.exec((await get("/admin/import")).text)?.[1] ?? "";
+    const body = new FormData();
+    body.append("_csrf", csrf);
+    body.append(
+      "files",
+      new File(
+        [
+          `<?xml version="1.0"?><rss xmlns:wp="http://wordpress.org/export/1.2/"><channel><title>Old</title><wp:base_blog_url>https://old.invalid</wp:base_blog_url>
+          <item><title>One</title><content:encoded>Text</content:encoded><wp:post_id>1</wp:post_id><wp:status>draft</wp:status><wp:post_type>post</wp:post_type>
+          ${[
+            ["pages", "12"],
+            ["excerpt", "Brief"],
+            ["wp_seen", "3"],
+          ]
+            .map(
+              ([k, v]) =>
+                `<wp:postmeta><wp:meta_key>${k}</wp:meta_key><wp:meta_value>${v}</wp:meta_value></wp:postmeta>`,
+            )
+            .join("")}</item></channel></rss>`,
+        ],
+        "old.xml",
+      ),
+    );
+    const asked = await app.request("/admin/import", { method: "POST", headers: { cookie }, body });
+    const text = await asked.text();
+    expect(text).toContain("Where do your custom fields go?");
+    expect(text).toContain('<option value="new:number" selected>New: Number</option>');
+    expect(text).toContain('<option value="into:excerpt" selected>Excerpt</option>');
+    expect(text).toContain("1 more that looks like a plugin");
+    const kept = /name="_kept" value="([^"]+)"/.exec(text)?.[1] ?? "";
+    const done = await post("/admin/import", {
+      _kept: kept,
+      fields: "1",
+      field_0: "pages",
+      to_0: "new:number",
+      field_1: "excerpt",
+      to_1: "into:excerpt",
+      field_2: "wp_seen",
+      to_2: "",
+    });
+    expect(await done.text()).toContain("1 added");
+    expect(
+      broker.query(ownerPrincipal, "post", { where: { slug: "one" }, drafts: true })[0]?.data,
+    ).toMatchObject({ pages: 12, excerpt: "Brief" });
+  });
+
   it("rejects an expired or reused sign-in link", async () => {
     const link = new URL(createLoginLink("s", "http://localhost", Date.now() - 11 * 60_000));
     expect((await app.request(link.pathname + link.search)).status).toBe(403);

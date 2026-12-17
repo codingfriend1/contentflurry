@@ -2,7 +2,8 @@ import { ContentFlurryError, htmlToText } from "@contentflurry/core";
 import { Parser } from "htmlparser2";
 import { rawToHtml } from "./classic.ts";
 import type { Fetcher } from "./fetch.ts";
-import type { WordPressSite, WpComment, WpItem, WpMedia, WpUser } from "./wordpress.ts";
+import { readPhp } from "./php.ts";
+import type { OldField, WordPressSite, WpComment, WpItem, WpMedia, WpUser } from "./wordpress.ts";
 
 /** A file from WordPress's own Tools → Export. A large site's can come in parts. */
 export interface ExportFile {
@@ -82,7 +83,7 @@ interface Group {
 
 /** Types WordPress keeps its own workings in. */
 const workings =
-  /^(attachment|revision|nav_menu_item|custom_css|customize_changeset|oembed_cache|user_request|wp_.*)$/;
+  /^(attachment|revision|acf-.*|nav_menu_item|custom_css|customize_changeset|oembed_cache|user_request|wp_.*)$/;
 
 /** Read a WordPress site from the files its owner exported, including what was never published. */
 export function readExport(files: readonly ExportFile[], get: Fetcher): WordPressSite {
@@ -167,6 +168,35 @@ export function readExport(files: readonly ExportFile[], get: Fetcher): WordPres
       .map((item) => [Number(item.text["wp:post_id"]), item.text["content:encoded"] ?? ""]),
   );
 
+  // ---- Custom fields made with Advanced Custom Fields, which the file describes if it has everything.
+  const described = new Map<string, OldField>();
+  for (const { text } of items) {
+    if (text["wp:post_type"] !== "acf-field") continue;
+    const about = readPhp(text["content:encoded"] ?? "");
+    if (!(about instanceof Map)) continue;
+    const kind = String(about.get("type") ?? "");
+    const choices = about.get("choices");
+    described.set(text["wp:post_name"] ?? "", {
+      kind,
+      label: htmlToText(text.title ?? ""),
+      ...(choices instanceof Map
+        ? { choices: Object.fromEntries([...choices].map(([id, words]) => [id, String(words)])) }
+        : {}),
+      ...(kind === "checkbox" || about.get("multiple") ? { many: true } : {}),
+    });
+  }
+  const oldFields: Record<string, OldField> = Object.create(null);
+  const fieldsOn = (item: Group) => {
+    const fields: Record<string, string> = Object.create(null);
+    for (const { text } of item.inside["wp:postmeta"] ?? [])
+      fields[text["wp:meta_key"] ?? ""] ??= text["wp:meta_value"] ?? "";
+    // Beside `subtitle`, that plugin keeps `_subtitle`, with the number of the field's description.
+    for (const [key, value] of Object.entries(fields))
+      if (key.startsWith("_") && value.startsWith("field_"))
+        oldFields[key.slice(1)] ??= described.get(value) ?? {};
+    return fields;
+  };
+
   // ---- Posts and pages.
   const left = { trash: 0, others: new Map<string, number>() };
   const held = new Map<string, number>();
@@ -218,6 +248,7 @@ export function readExport(files: readonly ExportFile[], get: Fetcher): WordPres
         parent: Number(text["wp:post_parent"]),
         ...(author ? { author } : {}),
         comment_status: text["wp:comment_status"] ?? "open",
+        fields: fieldsOn(item),
       };
     });
   const posts = read("post");
@@ -268,6 +299,7 @@ export function readExport(files: readonly ExportFile[], get: Fetcher): WordPres
         return null;
       }
     },
+    oldFields,
     complete: true,
     notes,
   };

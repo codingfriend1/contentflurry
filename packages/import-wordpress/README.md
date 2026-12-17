@@ -39,6 +39,23 @@ await importWordPress(broker, me, old, { authors: new Map([[7, annsAccount]]) })
 
 Anyone left out of `authors` becomes whoever runs the import. `broker.addPerson` makes an account for someone new.
 
+## Custom fields
+
+Only a file has them. WordPress keeps each as a name and some text, so [`fields.ts`](src/fields.ts) works out what kind of field it would be: from Advanced Custom Fields' own description when the file has it, or else from the values.
+
+```ts
+const old = await readWordPress(broker, me, files);
+const { fields } = fieldsOf(old); // [{ key: "in_short", field: f.text({ label: "In short" }), items, example, wanted }]
+await importWordPress(broker, me, old, {
+  fields: new Map([
+    ["in_short", { into: "excerpt" }], // a field there is, where it's empty
+    ["pages", { add: f.number({ label: "Pages" }) }], // a new one
+  ]),
+});
+```
+
+Anything left out stays behind, and so does a value that doesn't fit. The report says which. Lists are stored as PHP wrote them, and [`php.ts`](src/php.ts) reads those without running anything.
+
 ## What stays behind
 
 Email addresses, usernames, IP addresses, and the websites and pictures of people who commented. A post that had a password arrives as a draft.

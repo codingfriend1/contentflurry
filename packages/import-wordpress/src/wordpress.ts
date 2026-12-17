@@ -25,6 +25,8 @@ export interface WordPressSite {
   comments(): Promise<WpComment[] | null>;
   /** Its home page, for the menu. Null when it can't be reached. */
   home(): Promise<FetchResult | null>;
+  /** What Advanced Custom Fields said about its fields, by name. Only in a file. */
+  oldFields?: Record<string, OldField>;
   /** Whether what isn't published there came along too. */
   complete: boolean;
   /** What the owner should know about what was read. */
@@ -51,6 +53,16 @@ export interface WpItem {
   parent?: number;
   author?: number;
   comment_status?: string;
+  /** Its custom fields, as WordPress stored them. Only in a file. */
+  fields?: Record<string, string>;
+}
+
+/** A field made with Advanced Custom Fields. Without a `kind`, the file only says it's one of them. */
+export interface OldField {
+  kind?: string;
+  label?: string;
+  choices?: Record<string, string>;
+  many?: boolean;
 }
 
 export interface WpUser {

@@ -2,6 +2,7 @@ import {
   type Broker,
   ContentFlurryError,
   type Data,
+  type Doc,
   fromZoned,
   htmlToText,
   type ImportedComment,
@@ -13,11 +14,14 @@ import {
   prefixProblem,
 } from "@contentflurry/core";
 import { routeParams } from "@contentflurry/schema";
+import { rawToHtml } from "./classic.ts";
 import { type ExportFile, readExport } from "./export-file.ts";
 import { createFetcher, type Fetcher } from "./fetch.ts";
+import { convertField, type FieldChoice, fieldsOf, isBlank } from "./fields.ts";
 import { htmlToDoc, imageSources } from "./html.ts";
 import { type MenuItem, parseMainMenu } from "./menu.ts";
 import { readOnline } from "./online.ts";
+import { plainText } from "./plain-text.ts";
 import type { WordPressSite, WpItem } from "./wordpress.ts";
 
 export interface ImportOptions {
@@ -28,6 +32,8 @@ export interface ImportOptions {
   /** Copy the images, which the old site has to be online for. Default true. */
   images?: boolean;
   fetcher?: Fetcher;
+  /** Where each old custom field goes, by its name there (see `fieldsOf`). The others stay behind. */
+  fields?: ReadonlyMap<string, FieldChoice>;
   /** Who each old author is here: their number there (see `writersOf`) → an account. Anyone left out is `p`. */
   authors?: ReadonlyMap<number, string>;
   log?: Logger;
@@ -447,6 +453,98 @@ export async function importWordPress(
     }
   }
 
+  fillFields();
+  /** What was in the old custom fields. On a second import it only fills what's empty. */
+  function fillFields() {
+    const { fields: found, notes: left } = fieldsOf(old);
+    for (const note of left) notes.add(note);
+    const wanted = found.filter((field) => field.wanted);
+    if (!options.fields && wanted.length)
+      notes.add(
+        `The old site had custom fields, and they stayed behind: ${wanted.map((field) => field.field.label).join(", ")}. To choose where each goes, import the file again in the admin.`,
+      );
+    const onPages = new Set<unknown>(pages);
+    const typeOf = (item: WpItem) => (onPages.has(item) ? "page" : "post");
+    const filling = new Map<string, Data>();
+    for (const { key, field, items } of found) {
+      const choice = options.fields?.get(key);
+      if (!choice) continue;
+      let unfit = 0;
+      for (const type of new Set(items.map(typeOf))) {
+        let name = "into" in choice ? choice.into : "";
+        if ("add" in choice)
+          try {
+            name = broker.addField(p, type, choice.add, key);
+          } catch (err) {
+            if (!isContentFlurryError(err)) throw err;
+            notes.add(`The field “${field.label}” couldn't be added: ${err.message}`);
+            continue;
+          }
+        const def = broker.types[type]?.fields[name];
+        if (!def) continue;
+        for (const item of items.filter((i) => typeOf(i) === type)) {
+          const id = idOf(type, item.id);
+          if (!id) continue;
+          const title = htmlToText(item.title?.rendered ?? "") || item.slug;
+          const value = convertField(def, item.fields?.[key] ?? "", {
+            zone: oldZone ?? String(site?.data.timezone ?? "UTC"),
+            image: (of) => mediaById.get(Number(of)) ?? imageByUrl.get(urlKey(of))?.mediaId,
+            item: idOf,
+            link: convertContext(title).link,
+            rich: (text) =>
+              htmlToDoc(
+                rawToHtml(text, {
+                  picture: () => undefined,
+                  attached: [],
+                  reusable: () => undefined,
+                  footnotes: [],
+                  warn: (message) => notes.add(`“${title}”: ${message}`),
+                }),
+                convertContext(title),
+              ),
+          });
+          if (value === undefined) unfit++;
+          else {
+            const data = filling.get(id) ?? {};
+            if (isBlank(data, name)) filling.set(id, { ...data, [name]: value });
+          }
+        }
+      }
+      if (unfit)
+        notes.add(
+          `${unfit === 1 ? "One post or page had" : `${unfit} posts and pages had`} something in “${field.label}” that doesn't fit the field you chose, so it stayed behind.`,
+        );
+    }
+    const fresh = new Set(created.map((doc) => doc.id));
+    for (const [id, all] of filling) {
+      let doc: Doc;
+      try {
+        doc = broker.get(p, id, { draft: true });
+      } catch {
+        // One that was imported before and is in the trash now.
+        continue;
+      }
+      const data = Object.fromEntries(
+        Object.entries(all).filter(([name]) => isBlank(doc.data, name)),
+      );
+      if (!Object.keys(data).length) continue;
+      try {
+        const saved = broker.updateDraft(p, id, data, {
+          baseVersionId: doc.versionId,
+          message: `Custom fields from ${root}`,
+        });
+        // One that was live stays live with it. One someone is still working on waits for them.
+        if (options.publish && !fresh.has(id) && doc.status === "published" && saved.draftVersionId)
+          broker.publish(p, id);
+      } catch (err) {
+        if (!isContentFlurryError(err)) throw err;
+        notes.add(
+          `“${String(doc.data.title)}”: its custom fields couldn't be added: ${err.message}`,
+        );
+      }
+    }
+  }
+
   // ---- Publish, then send old addresses to the new ones. Redirects to drafts start working once
   // they're published.
   if (options.publish) {
@@ -660,17 +758,11 @@ function sourceOf(broker: Broker, p: Principal, url: URL): string {
 
 /** A comment's HTML as plain text, with its lines and paragraphs. Emoji come as pictures there. */
 function commentText(source: string): string {
-  return htmlToText(
-    source
-      .replace(/<img\b[^<>]*>/gi, (tag) =>
-        /\bemoji\b/.test(tag) ? (/\balt="([^"]*)"/.exec(tag)?.[1] ?? "") : "",
-      )
-      .replace(/<br\b[^<>]*>/gi, "\uE000")
-      .replace(/<\/(?:p|div|li|blockquote|pre|h[1-6])>/gi, "\uE001"),
-  )
-    .replace(/ ?\uE000 ?/g, "\n")
-    .replace(/ ?\uE001 ?/g, "\n\n")
-    .trim();
+  return plainText(
+    source.replace(/<img\b[^<>]*>/gi, (tag) =>
+      /\bemoji\b/.test(tag) ? (/\balt="([^"]*)"/.exec(tag)?.[1] ?? "") : "",
+    ),
+  );
 }
 
 /** What comes before the last part in every one of these addresses, or null when they differ. */
