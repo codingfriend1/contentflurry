@@ -414,11 +414,12 @@ export class Renderer {
     return this.theme.options;
   }
 
-  /** Where plugins can show in the live theme. */
+  /** Whether the live theme shows comments. */
   get showsComments(): boolean {
     return this.theme.comments;
   }
 
+  /** Where plugins can show in the live theme. */
   get places(): ThemePlace[] {
     return this.theme.places;
   }
@@ -539,7 +540,6 @@ export class Renderer {
     }
   }
 
-  /** Render a document's latest draft (or live version) as it would look when published. Never cached. */
   /**
    * Render a page with a draft in place of its published version. With `path`, any page of the
    * site can be browsed that way (a draft menu shows on every page); without it, the draft's own
@@ -1182,7 +1182,7 @@ export class Renderer {
       entries.push({ url: posts, updatedAt: new Date().toISOString() });
     for (const [type, def] of Object.entries(this.broker.types)) {
       if (!def.route) continue;
-      // shortcut: 500 per type is plenty for the sites this slice targets; a sitemap index comes later.
+      // shortcut: 500 per type is plenty for most sites. One with more needs a sitemap index.
       for (const doc of this.broker.query(renderPrincipal, type, { limit: 500 })) {
         const url = this.urlOf(doc);
         if (doc.id === front?.id || doc.data.hideFromSearch === true) continue;

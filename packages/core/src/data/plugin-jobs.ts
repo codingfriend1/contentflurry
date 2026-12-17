@@ -48,7 +48,7 @@ export interface PluginJob {
   depth: number;
 }
 
-/** What a plugin checks before it's published (D-111). */
+/** What a plugin checks before it's published (D-113). */
 export interface PublishItem {
   id: string;
   type: string;

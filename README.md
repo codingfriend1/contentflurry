@@ -15,19 +15,17 @@ An open-source publishing platform that keeps what made WordPress win (you own i
 
 An early build: ready to try and contribute to, but not yet for sites where a breach would hurt.
 
-**Working today**
-
 - Writing: a visual editor with autosave, drafts of live pages, previews, scheduling, history and compare
 - Design: two themes with settings and a live preview, menus, and themes of your own
-- Plugins: sandboxed, with permissions the owner approves
+- Plugins: sandboxed, with permissions the owner approves, and seven to start with
 - People: passkeys, roles down to single fields, groups, access that ends, and an activity log
 - Claude: its own account that proposes changes, and never goes beyond the person it works for
 - Other tools: a web API with keys, and signed webhooks
-- Members: accounts for visitors with no passwords, and pages only they can open
+- Members: accounts for visitors with no passwords, comments, and pages only they can open
 - Email, through a mail account you already have: invites, and a note when something needs you
-- Moving and keeping: WordPress import, daily backups, and export to plain files
+- Moving and keeping: WordPress import, daily backups, updates from the admin, and export to plain files
 
-**Not yet:** plugin events and outbound requests, and per-user parts of cached pages. The [roadmap](docs/design/14-roadmap.md#where-things-stand-2026-12-15) has the full list.
+The [roadmap](docs/roadmap.md) has the full list, and what comes next.
 
 ## Start a site
 
@@ -61,28 +59,9 @@ pnpm dev    # serves the fixture site at http://localhost:4321
 pnpm test
 ```
 
-## Design documents
+## How it works inside
 
-These describe the whole plan. Each one opens with what's built so far.
-
-| Doc | What it covers |
-|---|---|
-| [00 Vision](docs/design/00-vision.md) | Values, personas, scope, success measures |
-| [01 Self-critique](docs/design/01-self-critique.md) | What the first ideas got wrong and how the design changed |
-| [02 Architecture](docs/design/02-architecture.md) | Processes, trust boundaries, stack, request flows |
-| [03 Content model](docs/design/03-content-model.md) | Schema DSL, storage, rich text, lifecycle, query API, migrations |
-| [04 Rendering](docs/design/04-rendering.md) | Routes, render contexts, holes, segments, cache tags, previews |
-| [05 Themes](docs/design/05-themes.md) | Tokens, components, overrides, blocks, islands, starter theme |
-| [06 Plugins](docs/design/06-plugins.md) | Manifest, permissions, runtime, events, fragments, routes, DX |
-| [07 Admin UX](docs/design/07-admin-ux.md) | Information architecture, editor, lists, media, design, health |
-| [08 Security & privacy](docs/design/08-security-privacy.md) | Threat model, auth, web security, uploads, SSRF, audit, privacy |
-| [09 AI](docs/design/09-ai.md) | Agent accounts, MCP tools, prompt-injection defenses, spec-first plugins |
-| [10 API & integrations](docs/design/10-api-integrations.md) | REST, webhooks, email, SEO, search, export, future commerce |
-| [11 Operations](docs/design/11-operations.md) | Install, deploy, updates, backups, observability, CLI |
-| [12 WordPress migration](docs/design/12-wordpress-migration.md) | Importer, mapping, redirects, plugin equivalents |
-| [13 Quality](docs/design/13-quality.md) | Test layers, performance budgets, definition of done |
-| [14 Roadmap](docs/design/14-roadmap.md) | MVP milestones with acceptance criteria, phases, risks, open decisions |
-| [Decision log](docs/decisions.md) | Decisions and their reasons |
+[Inside ContentFlurry](docs/README.md) shows how the code fits together and leads to a page for each part. [Decisions](docs/decisions.md) says what was chosen and why.
 
 ## For AI agents
 

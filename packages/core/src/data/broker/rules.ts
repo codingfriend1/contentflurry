@@ -275,7 +275,7 @@ export abstract class Rules extends Search {
     return { id, says, level: "waiting" };
   }
 
-  // ---------- plugins that check before publishing (D-111, D-113) ----------
+  // ---------- plugins that check before publishing (D-113) ----------
 
   private publishCheck: (item: PublishItem, ahead: boolean) => PublishVerdict[] = () => [];
 

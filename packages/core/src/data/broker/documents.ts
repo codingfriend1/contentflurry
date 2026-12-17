@@ -9,10 +9,6 @@ import { dateField, originOf, sameData, scheduler, uuidv7 } from "./helpers.ts";
 import { Rules } from "./rules.ts";
 import type { Audience, Data, Doc, DocRow, Schedule } from "./types.ts";
 
-/**
- * The only path to data (invariant 1). Every method takes the calling principal and
- * checks permissions here, never in callers (invariant 2).
- */
 /** The message on versions the admin saves on its own while someone writes. */
 export const autosaveMessage = "Autosaved";
 

@@ -5,7 +5,7 @@ import { textOf } from "../content/search.ts";
 import { fieldLabel, isEmptyField } from "./fields.ts";
 import { checksFor, type ReadyCheck, readyChecks } from "./ready.ts";
 
-// What has to be right before something is published: "when this, that must be so" (D-114, D-155).
+// What has to be right before something is published: "when this, that must be so" (D-155).
 // A rule is data, never code, and the sentence people read is made here, so it says what it does
 // whoever wrote it.
 

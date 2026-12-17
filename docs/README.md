@@ -1,0 +1,88 @@
+# Inside ContentFlurry
+
+How the code fits together, for whoever changes it. Each part has a page beside its code, and this one says where to start. Using ContentFlurry, and making themes and plugins, is in the [guides](https://contentflurry.com/guides/what-is-contentflurry).
+
+```mermaid
+flowchart TD
+  visitor([Visitor]) --> server[Server]
+  team([Team]) --> server
+  agent([AI agent or tool]) --> server
+  claude([Claude desktop app]) --> tools[AI tools]
+  server --> admin[Admin]
+  server --> tools
+  server --> render[Renderer]
+  render --> theme[/Theme in the sandbox/]
+  render --> plugin[/Plugins in the sandbox/]
+  admin --> broker
+  tools --> broker
+  theme -. asks .-> broker
+  plugin -. asks .-> broker
+  broker{{Broker: who may do what}} --> db[(SQLite and images)]
+```
+
+Everything that reads or changes the site goes through one door, the broker, which knows who is asking. Themes and plugins are code we didn't write, so they run in a sandbox and can only ask.
+
+## The parts
+
+| | |
+| --- | --- |
+| **The core** | |
+| [The broker](../packages/core/src/data/README.md) | Reading and changing everything, drafts, versions, the activity log |
+| [Access](../packages/core/src/access/README.md) | Roles and permissions |
+| [Accounts](../packages/core/src/accounts/README.md) | Signing in: passkeys, links, codes |
+| [Checks](../packages/core/src/checks/README.md) | What has to be right before publishing |
+| [Queries](../packages/core/src/query/README.md) | Describing tables and asking them questions |
+| [Content types](../packages/schema/README.md) | Describing kinds of content and settings |
+| **The site** | |
+| [Server](../packages/server/README.md) | Opening a site, answering requests, timers, reaching other servers |
+| [Rendering](../packages/render/README.md) | The sandbox, the cache, pages |
+| [Plugins](../packages/plugins/README.md) | Running plugins, and what they may do |
+| [Extensions](../packages/server/src/extensions/README.md) | Finding, updating and undoing themes and plugins |
+| **Around it** | |
+| [Admin](../packages/admin/README.md) | The admin, its [pages](../packages/admin/src/pages/README.md), scripts and editor |
+| [AI tools](../packages/mcp/README.md) | What Claude and other agents can do |
+| [Desktop extension](../packages/desktop/README.md) | A site inside the Claude app |
+| [The command](../packages/cli/src/README.md) | `contentflurry`, and updating a running site |
+| [WordPress import](../packages/import-wordpress/README.md) | Reading an old site |
+| [Tests](../packages/testing/README.md) | Running and writing them |
+
+What themes and plugins import is in `packages/theme-sdk` and `packages/plugin-sdk`. The built-in ones are in `themes/` and `plugins/`, and are meant to be copied.
+
+## Opening a page
+
+Someone asks for `/blog/hours`.
+
+1. The [server](../packages/server/README.md) works out who's asking: a visitor, a member or someone on the team.
+2. The [renderer](../packages/render/README.md) looks for the page in memory. Usually it's there, and that's all.
+3. Otherwise the broker finds what lives at that address.
+4. The theme draws it in the sandbox. Each thing it reads is noted.
+5. Plugins fill their places, the head gets its titles, and the page is kept.
+
+## Publishing one
+
+Someone presses **Publish**. An agent, a key or a schedule takes the same path.
+
+1. The admin calls `broker.publish(me, id)`.
+2. The broker asks [their permissions](../packages/core/src/access/README.md) whether one opens it.
+3. Every field is checked, then the owner's [rules](../packages/core/src/checks/README.md), and plugins may warn.
+4. In one step, the version goes live, the address moves, the activity log gets a line, and webhooks and plugins get theirs to send later.
+5. The renderer hears what changed, and drops each page that read it.
+
+## A site on disk
+
+```
+my-site/
+  contentflurry.config.ts   content types, theme, plugins
+  plugins/                  plugins of its own
+  data/                     or wherever CONTENTFLURRY_DATA_DIR says
+    site.db                 everything written, and who may do what
+    media/                  images
+    backups/
+    versions/               ContentFlurry, when it's updated in the admin
+```
+
+## Read next
+
+- [Decisions](decisions.md): what was chosen, and why
+- [Roadmap](roadmap.md): what's there, and what's next
+- [AGENTS.md](../AGENTS.md): the rules every change keeps

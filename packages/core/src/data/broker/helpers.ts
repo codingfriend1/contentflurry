@@ -37,7 +37,7 @@ export const owns = (p: Principal, item: Origin): boolean =>
 /** The date a post shows and is sorted by. Filled in when it goes live, unless someone chose one. */
 export const dateField = "publishedAt";
 
-/** UUIDv7: time-sortable ids (docs/design/03-content-model.md#ids). */
+/** UUIDv7: ids that sort by when they were made. */
 export function uuidv7(now = Date.now()): string {
   const b = randomBytes(16);
   b.writeUIntBE(now, 0, 6);
