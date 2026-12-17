@@ -299,11 +299,14 @@ pre { overflow:auto; max-height:70vh; padding:.75rem; background:var(--line); bo
 .facts dd { margin:0; }
 /* Plugin admin pages: charts core draws from what a plugin describes. */
 .plugin-page { display:flex; flex-direction:column; gap:1.25rem; }
-.plugin-page section { background:var(--card); border:1px solid var(--line); border-radius:var(--radius); padding:1.1rem 1.25rem; box-shadow:var(--shadow-sm); }
-.plugin-page h2 { font-size:1.05rem; margin:0 0 .75rem; }
+.plugin-page section { display:flex; flex-direction:column; gap:1.25rem; background:var(--card); border:1px solid var(--line); border-radius:var(--radius); padding:1.1rem 1.25rem; box-shadow:var(--shadow-sm); }
+.plugin-page h2 { font-size:1.05rem; margin:0; }
 .plugin-page table { width:100%; border-collapse:collapse; font-size:.92rem; }
 .plugin-page th, .plugin-page td { padding:.45rem .5rem; border-bottom:1px solid var(--line); text-align:left; }
 .plugin-page td { font-variant-numeric:tabular-nums; }
+.plugin-page td:first-child { min-width:7rem; overflow-wrap:anywhere; }
+.plugin-page h2 { overflow-wrap:anywhere; }
+@media (max-width: 40rem) { .plugin-page table { display:block; overflow-x:auto; } }
 .cf-stats { display:grid; grid-template-columns:repeat(auto-fill, minmax(11rem, 1fr)); gap:.75rem; }
 .cf-stat { display:flex; flex-direction:column; gap:.15rem; padding:.85rem 1rem; background:var(--card); border:1px solid var(--line); border-radius:var(--radius-sm); }
 .cf-stat-label { font-size:.85rem; color:var(--muted); }

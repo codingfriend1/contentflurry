@@ -14,6 +14,7 @@
     "@contentflurry/plugin-bible-verses": "workspace:*",
     "@contentflurry/plugin-book": "workspace:*",
     "@contentflurry/plugin-contact": "workspace:*",
+    "@contentflurry/plugin-insights": "workspace:*",
     "@contentflurry/plugin-mailerlite": "workspace:*",
     "@contentflurry/plugin-newsletter": "workspace:*",
     "@contentflurry/plugin-reactions": "workspace:*",

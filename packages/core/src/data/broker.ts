@@ -63,7 +63,7 @@ export class Broker extends Services {
   /** How often pages are read, and the orders of lists that come from it. */
   readonly views = new Views({
     ...this.lent(),
-    today: () => new Intl.DateTimeFormat("en-CA", { timeZone: this.zone() }).format(this.clock()),
+    today: () => this.today(),
     wordsIn: (id) => {
       // It may have been taken down while someone was still reading.
       if (!this.livePath(id)) return 0;
@@ -79,6 +79,11 @@ export class Broker extends Services {
       this.livePath(id) !== null && this.db.documents.find({ id, audience: "everyone" }).any(),
     changed: (tags) => this.emitTags(tags),
   });
+
+  /** The day it is where the site is, such as `2026-12-01`. */
+  today(): string {
+    return new Intl.DateTimeFormat("en-CA", { timeZone: this.zone() }).format(this.clock());
+  }
 
   private lent(): BrokerHost {
     return {

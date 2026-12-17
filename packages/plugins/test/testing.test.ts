@@ -202,3 +202,20 @@ export default definePlugin({
     await expect(t.adminPage("stats")).rejects.toThrow(/see how often pages are read/);
   });
 });
+
+it("tells a plugin which day it is where the site is", async () => {
+  const dir = folder({
+    "plugin.ts": `import { definePlugin } from "@contentflurry/plugin-sdk";
+export default definePlugin({
+  name: "today",
+  version: "1.0.0",
+  description: "For tests.",
+  permissions: [],
+  fragments: { footer: "piece" },
+  handlers: { piece: (_: any, ctx: any) => ctx.today },
+});`,
+  });
+  const t = await testPlugin(dir, { now: "2026-03-02T01:00:00Z" });
+  t.add("site", { title: "Away", timezone: "America/Chicago" });
+  expect(await t.slot("footer")).toContain("2026-03-01");
+});

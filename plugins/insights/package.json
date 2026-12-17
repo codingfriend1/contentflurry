@@ -1,0 +1,18 @@
+{
+  "name": "@contentflurry/plugin-insights",
+  "version": "0.0.0",
+  "license": "Apache-2.0",
+  "private": true,
+  "type": "module",
+  "releases": [
+    {
+      "version": "1.0.0",
+      "changes": [
+        "A page of charts in the admin: what's read, where readers came from, how far they got and on what device."
+      ]
+    }
+  ],
+  "devDependencies": {
+    "@contentflurry/plugin-sdk": "workspace:*"
+  }
+}

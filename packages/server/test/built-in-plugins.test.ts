@@ -116,6 +116,7 @@ describe("plugins that come with ContentFlurry", () => {
     "reactions",
     "bible-verses",
     "book",
+    "insights",
     "slack",
     "weekly-summary",
   ])("%s says what's new in the version it has", async (name) => {
@@ -860,5 +861,69 @@ describe("the reactions plugin", () => {
     expect(no).toEqual({ message: "Sign in to do this." });
     await p.post("give", { value: "yes" }, { page, member: true });
     expect(await p.slot("article.end", page, { member: true })).toContain("1 heart");
+  });
+});
+
+describe("the insights plugin", () => {
+  const now = "2026-03-10T12:00:00Z";
+  it("says how to start before anything is counted", async () => {
+    const p = await testPlugin(folder("insights"), { now });
+    const html = await p.adminPage("insights");
+    expect(html).toContain("Nothing counted in these days");
+    expect(html).toContain('href="/admin/readers"');
+  });
+
+  it("charts views and reads, what's read, where from and how far, and one page alone", async () => {
+    const p = await testPlugin(folder("insights"), { now });
+    const words = {
+      type: "doc",
+      content: [{ type: "paragraph", content: [{ type: "text", text: "word ".repeat(100) }] }],
+    };
+    const soup = p.add("post", { title: "Garlic soup", body: words });
+    const roses = p.add("post", { title: "Roses", body: words });
+    p.views(
+      {
+        day: "2026-03-09",
+        documentId: soup.id,
+        path: "/blog/post-1",
+        source: "search",
+        site: "Google",
+      },
+      { day: "2026-03-10", documentId: soup.id, path: "/blog/post-1", depth: 20, seconds: 40 },
+      {
+        day: "2026-03-10",
+        documentId: roses.id,
+        path: "/blog/post-2",
+        source: "internal",
+        cameFrom: "/blog/post-1",
+        device: "computer",
+      },
+      { day: "2026-01-20", documentId: roses.id, path: "/blog/post-2" },
+    );
+    const html = await p.adminPage("insights");
+    expect(html).toContain(
+      '<span class="cf-stat-label">Views</span><strong>3</strong><span class="cf-change cf-up">up 200%</span>',
+    );
+    expect(html).toContain('<span class="cf-stat-label">Reads</span><strong>2</strong>');
+    expect(html).toContain("Views and reads a day");
+    expect(html).toContain(
+      `<a href="/admin/plugins/insights/pages/insights?days=30&amp;page=${soup.id}">Garlic soup</a>`,
+    );
+    expect(html).toContain("Search engines");
+    expect(html).toContain("<td>Google</td>");
+    expect(html).toContain("To the end");
+    expect(html.indexOf("Less than a quarter")).toBeLessThan(html.indexOf("To the end"));
+    expect(await p.adminPage("insights", { days: "7" })).toContain("<strong>Last 7 days</strong>");
+    // The year before isn't kept, so there's nothing to compare with.
+    const year = await p.adminPage("insights", { days: "365" });
+    expect(year).toContain("<strong>4</strong>");
+    expect(year).not.toContain("cf-change");
+
+    const one = await p.adminPage("insights", { page: soup.id });
+    expect(one).toContain(">Garlic soup</a></h2>");
+    expect(one).toContain('<th scope="col">Read next</th>');
+    expect(one).toContain("<td>Roses</td>");
+    expect(one).not.toContain("<td>Google</td>");
+    expect(await p.adminPage("insights", { page: "nothing" })).toContain("No views of this page");
   });
 });
