@@ -11,7 +11,7 @@ export const errorCodes = {
   },
   "CF-CFG003": {
     message: "contentflurry.config.ts has invalid settings: {issues}",
-    fix: "Correct the settings listed above. See docs/design/02-architecture.md#configuration.",
+    fix: "Correct the settings listed above, then run the command again.",
   },
   "CF-ENV001": {
     message: "Environment variable {name} is invalid: {reason}",

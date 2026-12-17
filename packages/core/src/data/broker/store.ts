@@ -186,7 +186,7 @@ export abstract class Store {
     this.announce(entry);
   }
 
-  // ---------- what has to be right before publishing (D-112) ----------
+  // ---------- types and their fields ----------
 
   protected readonly siteUrl: string | undefined;
 

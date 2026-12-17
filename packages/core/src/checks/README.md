@@ -29,7 +29,7 @@ broker.setRules(me, { [id]: "warn" });
 
 ## Comparing fields
 
-The comparisons are the ones [roles](../access/README.md) use in `where`, and more that only make sense for writing, such as `shorter`, `contains` and `atLeast`. `ruleOps` says which fit a field. `author.bio` is a field of the one item this one points to, and `than` compares with another field of the same item.
+The comparisons are the ones [roles](../access/README.md) use in `if`, and more that only make sense for writing, such as `shorter`, `contains` and `atLeast`. `ruleOps` says which fit a field. `author.bio` is a field of the one item this one points to, and `than` compares with another field of the same item.
 
 A pattern in `looks` is never a regular expression, so no rule can make the site slow.
 

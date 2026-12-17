@@ -1,0 +1,63 @@
+# The server
+
+Puts a site together from its folder, and answers every request.
+
+```ts
+const site = await createSite("./my-site", readEnv(process.env), log);
+
+site.app.fetch(request); // a Hono app
+site.broker;             // the same site, from code
+site.close();
+```
+
+Everything runs in one Node.js process. There's no database server, queue or cache to set up beside it.
+
+## Opening a site
+
+[`createSite`](src/site.ts) reads the settings file, loads the plugins and theme, opens the database and gives every part what it needs. If a content type changed since last time, it backs up and brings what's saved in line with it. Then it starts the timers.
+
+The address, secret and data folder come from the environment, listed in [`env.ts`](../core/src/config/env.ts). `contentflurry start` refuses to run with a missing or weak secret, and says how to fix it.
+
+## A request
+
+Each step answers, or hands it on:
+
+1. **The visitor's address** is worked out, passing over only the proxies the owner named.
+2. **The log** gets one line, with the address shortened and no query.
+3. **Size limits** apply: 64 KB, or 110 MB for someone signed in to the admin.
+4. **Previews**, at `/_preview`, for whoever has a signed link.
+5. **The admin**, from [its own package](../admin/README.md).
+6. **Members** signing in, their account and comments.
+7. **The web API** at `/api/v1`, and **AI agents** at `/mcp`. Both take the same keys.
+8. **Forms of plugins**, at `/_p/<plugin>/<route>`, ten a minute for each visitor.
+9. **Files**: the theme's styles, fonts and scripts, and images. An image nothing live uses answers 404.
+10. **Feeds**, the sitemap, `robots.txt`, `llms.txt` and search.
+11. **Pages**, from the [renderer](../render/README.md).
+
+Anything thrown on the way ends up in [`errors.ts`](src/errors.ts). Scripts get [Problem Details](https://www.rfc-editor.org/rfc/rfc9457), and people get a page. An error nobody expected shows only a reference. What happened is in the log under it, with secrets and addresses removed.
+
+## What it does by itself
+
+Each is one line with `timers.every(wait, name, run)`, which never runs the same thing twice at once and tries again next time when it fails.
+
+| | |
+| --- | --- |
+| Scheduled posts | every 30 seconds |
+| Webhooks, and what plugins do by themselves | every 5 seconds |
+| Email | every 10 seconds |
+| Tidying up, the daily backup, sending backups elsewhere | looked at every hour |
+
+What has to be sent or done waits in the database, saved together with the change that caused it. So nothing is lost when the server stops halfway, and it's tried again later if the other side doesn't answer.
+
+## Reaching other servers
+
+A site contacts nobody until its owner asks it to. An address someone typed is only reached when it's a public one, checked as the connection is made, and redirects aren't followed. That's in [`outbound.ts`](src/outbound.ts).
+
+| | |
+| --- | --- |
+| [`mail.ts`](src/mail.ts) | The owner's email account |
+| [`webhooks.ts`](src/webhooks.ts) | Signed messages to other tools |
+| [`offsite.ts`](src/offsite.ts), [`s3.ts`](src/s3.ts) | Backups, locked before they leave |
+| [`cdn.ts`](src/cdn.ts) | Telling Cloudflare which pages changed |
+| [`updates.ts`](src/updates.ts) | Whether npm has a newer ContentFlurry |
+| [`extensions/`](src/extensions/README.md) | Themes and plugins from npm |

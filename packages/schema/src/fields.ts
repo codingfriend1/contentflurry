@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { FieldDef } from "./f.ts";
 
 const id = z.uuid();
-// ProseMirror JSON: a typed node tree. Node-level validation lands with the editor (step 4).
+// ProseMirror JSON: a tree of nodes. Which nodes there are is for the editor and Markdown to know.
 const pmNode: z.ZodType<unknown> = z.lazy(() =>
   z.looseObject({
     type: z.string().min(1),

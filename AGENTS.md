@@ -2,18 +2,14 @@
 
 This file is for AI coding agents (and humans) working in this repository. Read it fully before your first change.
 
-## Project status
-
-Slices 1 to 4 and milestones M9 and M10 are built, and ContentFlurry is on npm. [The roadmap](docs/design/14-roadmap.md#where-things-stand-2026-12-15) shows what's done and what's next in each milestone. The design documents in `docs/design/` describe the whole intent, so each opens with what's built so far and what changed. The user guides live in `website/content/guides`.
-
 ## Read in this order
 
-1. [docs/design/00-vision.md](docs/design/00-vision.md): values (binding) and scope
-2. [docs/design/01-self-critique.md](docs/design/01-self-critique.md): why the design is shaped the way it is
-3. [docs/design/14-roadmap.md](docs/design/14-roadmap.md): milestones and acceptance criteria
-4. [docs/design/02-architecture.md](docs/design/02-architecture.md): processes, trust boundaries, stack
-5. The design doc for the area you're working on
-6. [docs/decisions.md](docs/decisions.md): decisions made since the design was written
+1. [docs/README.md](docs/README.md): how the code fits together, with a page for each part
+2. The README of the part you're changing
+3. [docs/decisions.md](docs/decisions.md): what was chosen, and why
+4. [docs/roadmap.md](docs/roadmap.md): what's done and what's next
+
+The [values](website/content/guides/01b-values.md) are binding. When a change conflicts with one, the value wins, or the conflict is written down as a decision.
 
 ## Architectural invariants
 
@@ -21,12 +17,12 @@ Never break these. If a task seems to require breaking one, stop and ask a human
 
 1. **One path to data.** Only the data broker (`packages/core`) talks to the database. Nothing else imports the database client.
 2. **Permissions are checked in the broker** for every principal (user, agent, plugin, render context). Never only in UI or API handlers.
-3. **Untrusted code is isolated.** Themes run in the QuickJS WebAssembly sandbox (D-020) with no filesystem, network, environment or process access. Plugins run in the WebAssembly host. Core never loads third-party code into the main process's own JavaScript realm; sandboxes may run inside it.
+3. **Untrusted code is isolated.** Themes and plugins run in the QuickJS WebAssembly sandbox (D-020, D-030) with no filesystem, network, environment or process access. Core never loads third-party code into the main process's own JavaScript realm; sandboxes may run inside it.
 4. **Shared renders have no user.** Shared and segment render contexts never contain user, session or cookie data, enforced at runtime.
 5. **Every render read records cache tags.** No data reaches a render without going through the broker.
 6. **Cache off equals cache on.** Output with the cache disabled must match cached output; the differential suite enforces it.
 7. **Content is structured.** Rich text is stored as ProseMirror JSON, never HTML. Raw HTML exists only in legacy HTML blocks, sanitized on render.
-8. **Plugins never block the core loop.** Plugin failures or timeouts can't prevent saving, publishing or serving pages. A plugin can warn before publishing, but only rules the owner chose and core checks can stop it (D-112, D-113).
+8. **Plugins never block the core loop.** Plugin failures or timeouts can't prevent saving, publishing or serving pages. A plugin can warn before publishing, but only rules the owner chose and core checks can stop it (D-113, D-155).
 9. **Agents propose by default.** MCP writes create drafts. Publishing requires an explicit grant.
 10. **No third-party requests by default** from the admin or the public site (fonts, scripts, analytics, update checks).
 11. **Locale-aware from day one.** Documents have a locale; queries and routes take it into account even with one locale.
@@ -69,36 +65,41 @@ pnpm website:build     # build contentflurry.com into website/dist
 pnpm contentflurry import <wordpress-url> [site-folder] [--drafts]   # copy a WordPress site in
 ```
 
-Planned: `pnpm test:security`, `pnpm bench`.
-
 ## How to do a task
 
-1. Find the milestone item in the roadmap and the design doc section it belongs to.
-2. If the docs are ambiguous or wrong, propose a doc change first (small PR or a note in the PR description), then implement.
-3. Write a failing test that captures the acceptance criterion.
+1. Read the README of the part it belongs to, and look for a decision about it.
+2. Say what someone will be able to do when it's done.
+3. Write a failing test for that.
 4. Make the smallest change that passes it. Prefer boring code.
 5. Run `pnpm typecheck && pnpm lint && pnpm test`, and `pnpm test:e2e` if you changed the admin, the editor or a theme.
-6. Update the docs if behavior or public APIs changed: the user guide in `website/content/guides`, and the note at the top of the design doc. Record any design decision in `docs/decisions.md`.
+6. Update the docs in the same change: the user guide in `website/content/guides`, the README beside the code, and the roadmap. Record a design decision in `docs/decisions.md`.
 7. Keep pull requests small (aim for under 400 changed lines, excluding generated files and fixtures), with a description of what, why, and how it was verified.
 
 ## Definition of done
 
-See [docs/design/13-quality.md](docs/design/13-quality.md#definition-of-done-for-any-change).
+1. It does what was asked, and nothing else changed.
+2. It has tests where the behavior is, and they pass. A fix has a test that failed before it.
+3. `pnpm typecheck`, `pnpm lint` and `pnpm test` pass, and `pnpm test:e2e` when pages changed.
+4. New pages work with a keyboard and pass the accessibility check.
+5. Errors have a code, a plain message and a fix.
+6. There's no new runtime dependency that nobody agreed to.
+7. The docs say how it works now.
+8. The invariants above still hold.
 
 ## Ask a human before
 
 - Adding a runtime dependency (include: what it replaces, size, maintenance, license).
 - Changing anything in the invariants list, what `packages/core/src/access` opens or keeps closed, or the security model.
 - Changing a public API (plugin SDK, theme SDK, REST, MCP, CLI) in a breaking way.
-- Choosing a license, name, or anything listed under Open decisions in the roadmap.
+- Changing the license or the name.
 - Deleting data in a database upgrade (`upgrades` in `schema.ts`) or changing backup/restore behavior.
 
 ## Security-sensitive areas
 
 Changes here need a human reviewer: data broker, auth, plugin host, render worker, sanitizer, uploads, outbound requests, MCP permission filtering, audit log, backups.
 
-## Working with the design docs
+## Writing docs
 
-- The docs describe intent. Code is the truth once it exists; when they disagree, fix one of them in the same PR.
-- Don't add features that aren't in the current milestone without recording why in `docs/decisions.md`.
-- Use the self-critique format (original, problem, revision) when you find a design flaw.
+- Say how things are today. When something changes, rewrite or remove what was there: no “this used to”, no notes about what was corrected. The history is in git.
+- Start a README with what the part is for and an example, then what someone changing it has to know. Link to the code for the rest.
+- Code is the truth. When a page disagrees with it, fix one of them in the same change.

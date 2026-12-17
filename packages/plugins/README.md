@@ -1,0 +1,59 @@
+# Plugins
+
+Loads plugins, runs them in the [sandbox](../render/README.md#the-sandbox), and hands them only what the owner approved. How to write one is in the [plugin guide](https://contentflurry.com/guides/build-a-plugin).
+
+```ts
+const plugin = await loadPlugin("./plugins/guestbook");
+plugin.info.permissions; // what it asks for
+
+await host.renderSlot("footer", "/about");
+await host.call("guestbook", "sign", { name: "Ada" });
+```
+
+A handler runs in a new sandbox each time, with a second and 32 MB. It has no memory of the last run: what it wants to keep, it saves as content of its own type.
+
+## What a plugin may do
+
+It names what it needs in `permissions`:
+
+| | |
+| --- | --- |
+| `content:read:<type>` | Read what's live |
+| `content:readDrafts:<type>` | Read drafts too |
+| `content:write:<type>` | Create and change drafts |
+| `content:publish:<type>` | Publish and unpublish |
+| `content:delete:<type>` | Move to the trash |
+| `media:read`, `media:write` | See images, add images |
+| `email:send` | Send email to the owner, and to nobody else |
+
+`<type>` can be `*`, which leaves out types that hold what other plugins collected.
+
+The rest can't be left out by mistake or on purpose, because [`permissions.ts`](src/permissions.ts) works it out from the plugin itself: kinds of content that get pages, checks before publishing, events it reacts to and sends, schedules, and services it contacts.
+
+`describePermission` writes the line the owner reads. `permissionsOf` turns what was approved into the [permissions](../core/src/access/README.md) of a role, so the broker treats a plugin like anyone else. A plugin runs once everything it asks for is approved. A new version that asks for more waits again.
+
+## When one goes wrong
+
+Nothing a plugin does can stop a page from showing, or something from being saved or published.
+
+- A piece that fails is left out of the page.
+- After three failures in a row a plugin is turned off and the owner is told. What a visitor sends to a form doesn't count, or anyone could turn it off.
+- A check before publishing can warn, and only that. One that fails is skipped and noted.
+- Reactions and schedules wait in a queue, saved with the change that caused them, and run afterwards.
+
+## Contacting a service
+
+A plugin names a service and a path. [`services.ts`](src/services.ts) adds the address the owner approved and the owner's key, so the plugin never has either in its hands. Other hosts, redirects and private addresses are refused. Pages and checks before publishing can't wait for one.
+
+## Where things are
+
+| | |
+| --- | --- |
+| [`host.ts`](src/host.ts) | Reading a plugin, running its handlers, its pieces on pages |
+| [`permissions.ts`](src/permissions.ts) | What it asks for, in words and as permissions |
+| [`services.ts`](src/services.ts) | Requests to other companies |
+| [`fragment.ts`](src/fragment.ts) | Turns what `el(…)` describes into safe HTML |
+| [`where.ts`](src/where.ts) | The file and line of an error |
+| [`testing.ts`](src/testing.ts) | `testPlugin`, a small site in memory for a plugin's tests |
+
+Finding, updating and undoing plugins is the same for themes, in [Extensions](../server/src/extensions/README.md).

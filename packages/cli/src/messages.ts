@@ -1,5 +1,5 @@
 // CLI strings live in one catalog so they can be translated (invariant 12).
-// shortcut: English only until the i18n package lands with the admin in step 4.
+// shortcut: English is the only one so far.
 export const messages = {
   help: `Usage: contentflurry <command> [site-folder]
 

@@ -2,7 +2,7 @@ import { type Ask, typeNames as plural, trashDays } from "@contentflurry/core";
 import { html } from "hono/html";
 import type { Session } from "./tools.ts";
 
-// The admin's areas, by task (design doc 07): each lists its pages, which also make its landing page.
+// The admin's areas, by task: each lists its pages, which also make its landing page.
 interface Area {
   label: string;
   href: string;

@@ -1,0 +1,36 @@
+# WordPress import
+
+Copies a WordPress site in, from its address or from the files it exported.
+
+```ts
+await importWordPress(broker, me, "https://example.com", { publish: true });
+await importWordPress(broker, me, [{ name: "site.xml", bytes }]);
+```
+
+Running it again only adds what's new, and one way can follow the other: the [broker](../core/src/data/README.md) remembers which old item became which new one.
+
+## Two ways to read, one way to store
+
+| | What it sees |
+| --- | --- |
+| [`online.ts`](src/online.ts) | What anyone can read through WordPress's public API |
+| [`export-file.ts`](src/export-file.ts) | Everything in a file from **Tools → Export**, so also drafts, private and scheduled posts, and waiting comments |
+
+Both give a `WordPressSite`, described in [`wordpress.ts`](src/wordpress.ts). Everything after that is shared, in [`import.ts`](src/import.ts):
+
+1. Match old addresses with new ones, so links in the text point at the new site.
+2. Copy the images, and say what each shows if the old site did.
+3. Turn the text into [structured content](src/html.ts), with the [shortcodes and paragraphs](src/classic.ts) of the classic editor. HTML with no structure of its own, like an audio player, becomes a block that's cleaned each time it's drawn.
+4. Save posts and pages as drafts and, with `publish`, put live what was public.
+5. Bring the comments, the [menu](src/menu.ts) and the site's name.
+6. Redirect every old address.
+
+The report counts what came across and says in plain words what didn't.
+
+## What stays behind
+
+Email addresses, usernames, IP addresses, and the websites and pictures of people who commented. A post that had a password arrives as a draft.
+
+## Fetching
+
+[`fetch.ts`](src/fetch.ts) only asks public addresses, and checks again after each redirect, so an import can't be used to reach the network the server is on. Tests pass a `fetcher` of their own.

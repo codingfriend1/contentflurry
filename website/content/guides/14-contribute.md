@@ -34,7 +34,7 @@ pnpm dev
 | `themes/`, `plugins/` | Built-in themes and plugins |
 | `website/` | contentflurry.com, including these guides |
 | `examples/demo` | demo.contentflurry.com |
-| `docs/` | The design, build plans and decision log |
+| `docs/` | How the code fits together, the decisions and the roadmap |
 
 ## Run the checks
 
@@ -49,7 +49,7 @@ The last one uses a real site in Chrome, which needs to be installed, and checks
 
 ## Before you start
 
-Read `AGENTS.md` and the design documents in `docs/design/`. A few rules matter most: only the broker talks to the database, permissions are checked there for everyone, plugins and themes stay sandboxed, AI proposes by default, and nothing contacts another company unless the owner asks.
+Read [how the code fits together](https://github.com/codingfriend1/contentflurry/blob/main/docs/README.md) and `AGENTS.md`. The [roadmap](https://github.com/codingfriend1/contentflurry/blob/main/docs/roadmap.md) has ideas for where to start. A few rules matter most: only the broker talks to the database, permissions are checked there for everyone, plugins and themes stay sandboxed, AI proposes by default, and nothing contacts another company unless the owner asks.
 
 ## Licenses
 

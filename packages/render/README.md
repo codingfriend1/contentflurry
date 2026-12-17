@@ -1,0 +1,68 @@
+# Rendering
+
+Turns an address into a page, by running the theme in a sandbox.
+
+```ts
+const renderer = new Renderer({ broker, theme: loadTheme(dir) });
+
+const page = await renderer.render("/blog/hours");
+page.status; // 200
+page.html;
+page.tags;   // everything it read
+```
+
+## The sandbox
+
+Themes and plugins are code we didn't write, so neither runs in the site's own JavaScript. [`sandbox.ts`](src/sandbox.ts) runs them in QuickJS, a small JavaScript engine compiled to WebAssembly.
+
+```ts
+await runInSandbox({
+  entry: 'globalThis.__cf_result = "Hello"',
+  modules: {},                        // all it can import, besides a short list
+  host: (name, args) => …,            // all it can call
+  input: null,
+  limits: { timeoutMs: 2000, memoryBytes: 64 * 1024 * 1024 },
+});
+```
+
+There are no files, network, environment or processes inside, because nothing hands them in. Each run gets a new engine, so nothing is left from the one before. Time spent waiting for `later` calls doesn't count towards the limit.
+
+A theme's `ctx.query(…)` is one of those `host` calls. It goes to the [broker](../core/src/data/README.md) as a principal that can only read what's live, with no visitor in it. A shared page can't contain what one person may see, because the theme is never told who is looking, only whether it's a member.
+
+## The cache
+
+Pages are kept in memory until something they read changes.
+
+1. While a page is drawn, every read adds a tag: `doc:<id>` for an item, `type:post` for a list, `media:<id>` for an image.
+2. A change in the broker emits tags.
+3. `purge` drops every page with one of them.
+
+Pages that are kept and pages drawn fresh have to be identical, and a test makes many random changes to check it. Three details keep that true:
+
+- Visitors asking for the same page at once share one drawing of it.
+- A page that was being drawn during a change is shown but not kept.
+- When another process changed the database, such as an import in a terminal, everything is dropped.
+
+Members share a second copy of each page. Search, previews and team-only pages are never kept.
+
+## Parts of a page
+
+| | |
+| --- | --- |
+| [Places for plugins](src/renderer.ts) | A theme's `<Slot>` and `::plugin name` in a text are filled after the theme is done |
+| [Fresh parts](src/fresh.ts) | Drawn again every 1 second to 1 day while the page around them stays |
+| [Interactive parts](src/interactive.ts) | Run in the visitor's browser, in a frame that can't reach the site |
+| [Image focus](src/image-focus.ts) | Keeps the part of an image that matters in view |
+| [Head, feeds and sitemap](src/seo.ts) | Titles, descriptions, sharing pictures, RSS and `llms.txt` |
+
+## Other ways to draw a page
+
+| | |
+| --- | --- |
+| `renderPreview(id)` | With a draft in place of what's live |
+| `renderWithTheme(theme, path)` | In another theme, before it's used |
+| `renderWithDesign(path, settings)` | With settings that aren't saved yet |
+| `renderSearch(words)` | Search results |
+| `renderForTeam(doc)` | A page only the team can open |
+
+When a theme fails, the visitor gets a plain page with a reference, and the error goes to the log under it.

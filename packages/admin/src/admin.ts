@@ -30,8 +30,7 @@ import { updateRoutes } from "./pages/updates.ts";
 import { webhookRoutes } from "./pages/webhooks.ts";
 import { adminTools } from "./tools.ts";
 
-// shortcut: a small server-rendered admin with plain forms, English only. The React admin (D-009)
-// and i18n (invariant 12) replace it after the slice.
+// shortcut: English only. Its words have to move to a catalog before it can be translated (invariant 12).
 
 /**
  * The admin. Each area has a file of its own in `pages/`, and what they share comes from `tools.ts`.

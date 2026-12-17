@@ -4,7 +4,7 @@ import { purgeDocuments, scrubPerson } from "../erase.ts";
 import { ImageChanges } from "./image-changes.ts";
 import type { EraseChoice, PersonExport, PersonWork } from "./types.ts";
 
-/** A person's own data: a copy to keep, and erasing them (D-047). */
+/** A person's own data: a copy to keep, and erasing them (D-062). */
 export abstract class Leaving extends ImageChanges {
   /** Anyone can see their own; only someone who manages people can see another person's. Never an agent. */
   private personRow(p: Principal, id: string, action: string) {

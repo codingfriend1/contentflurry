@@ -520,7 +520,7 @@ body:has(#focus:checked) .writer-bar, body:has(#focus:checked) .title-input, bod
   .editor .form-actions button { width:100%; min-height:3rem; }
 }
 
-/* ---------- Refresh: motion, depth and controls (slice 5). Visual only; layout stays above. ---------- */
+/* ---------- Refresh: motion, depth and controls. Visual only; layout stays above. ---------- */
 @view-transition { navigation:auto; }
 .bar { view-transition-name:sidebar; }
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration:.16s; }

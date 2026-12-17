@@ -77,7 +77,7 @@ A plugin's name is its own: it decides whose data and events are whose. If two p
 - **`sends`**: what it tells other plugins. See [below](#work-with-other-plugins).
 - **`schedules`**: handlers that run by themselves, such as every morning. See [below](#run-on-a-schedule).
 - **`services`**: other companies' services it contacts. See [below](#contact-an-outside-service).
-- **`permissions`**: anything beyond its own types, like `content:read:post`. The full list is in [the design document](https://github.com/codingfriend1/contentflurry/blob/main/docs/design/06-plugins.md#permission-vocabulary), which marks what works today.
+- **`permissions`**: anything beyond its own types, like `content:read:post`. Here's [the full list](https://github.com/codingfriend1/contentflurry/blob/main/packages/plugins/README.md#what-a-plugin-may-do).
 
 ## Show something from the site
 

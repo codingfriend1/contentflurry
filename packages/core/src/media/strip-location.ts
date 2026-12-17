@@ -1,5 +1,5 @@
-// Removes where a photo was taken from an image's metadata before it is stored (roadmap M4,
-// design doc 08). Done without re-encoding, so the picture itself is untouched:
+// Removes where a photo was taken from an image's metadata before it is stored.
+// Done without re-encoding, so the picture itself is untouched:
 // - EXIF (JPEG, WebP, AVIF): the GPS entries and the values they point to are zeroed and the
 //   GPS directory is emptied. Orientation and the other camera fields stay, so photos still
 //   display the right way up.

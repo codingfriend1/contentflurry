@@ -1,8 +1,5 @@
 import { type Principal, sign, signedToken } from "@contentflurry/core";
 
-// shortcut: a small server-rendered admin with plain forms, English only. The React admin (D-009)
-// and i18n (invariant 12) replace it after the slice.
-
 export const ownerPrincipal: Principal = {
   id: "user:owner",
   kind: "user",
