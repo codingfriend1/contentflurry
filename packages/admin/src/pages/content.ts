@@ -536,7 +536,7 @@ export function contentRoutes(app: Hono, admin: Admin): void {
     return html`<tr ${n ? html`id="n${n}"` : ""}>
       <td class="pick"><input type="checkbox" name="ids" value="${d.id}" aria-label="Select ${title}" /></td>
       <td class="title"><a href="/admin/edit/${d.id}">${title}</a>${d.slug ? html`<span class="muted">${d.slug}</span>` : ""}</td>
-      <td>${scheduled ? html`<span class="badge scheduled">Scheduled</span>` : html`<span class="badge ${d.status}">${statusLabel(d.status)}</span>`}${d.audience === "members" ? html` <span class="badge">Members</span>` : ""}</td>
+      <td>${scheduled ? html`<span class="badge scheduled">Scheduled</span>` : html`<span class="badge ${d.status}">${statusLabel(d.status)}</span>`}${d.audience === "everyone" ? "" : html` <span class="badge">${d.audience === "members" ? "Members" : "Team"}</span>`}</td>
       <td class="${by === "Claude" ? "by-claude" : "muted"}">${by}</td>
       ${filed}
       <td class="muted nowrap"><time datetime="${d.updatedAt}" title="${localTime(d.updatedAt)}">${shortDate(d.updatedAt)}</time></td>

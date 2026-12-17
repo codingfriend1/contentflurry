@@ -10,7 +10,7 @@ export interface Principal {
   /** What opens things for them. Left out, the broker takes the permissions of their roles. */
   permissions?: readonly Permission[];
   /** Stands for a signed-in member on the public site, so it also sees pages that only members can open. */
-  members?: true;
+  member?: true;
   /** For an agent: the person it's working for. It can never do more than they can. */
   for?: { id: string };
   /**

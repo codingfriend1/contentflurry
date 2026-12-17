@@ -107,7 +107,7 @@ const drafts = (type = "post") => broker.query(owner, type, { drafts: true, limi
 const find = (title: string) => drafts().find((d) => d.data.title === title);
 
 describe("a WordPress export file", () => {
-  it("brings what was never published, as drafts", async () => {
+  it("brings what was never public, as drafts or for the team", async () => {
     const report = await bring([
       file([
         item(1, { title: "Out" }),
@@ -130,7 +130,12 @@ describe("a WordPress export file", () => {
       ]),
     ]);
     expect(report.counts.posts).toEqual({ created: 7, alreadyImported: 0, failed: 0 });
-    expect(broker.query(owner, "post", { limit: 50 }).map((d) => d.data.title)).toEqual(["Out"]);
+    expect(
+      broker.query(owner, "post", { limit: 50 }).map((d) => [d.data.title, d.audience]),
+    ).toEqual([
+      ["Mine only", "team"],
+      ["Out", "everyone"],
+    ]);
     expect(find("Half done & dusted")).toMatchObject({ slug: "half-done-dusted" });
     expect(find("Half done & dusted")?.data.publishedAt).toBeUndefined();
     expect(find("Mine only")?.data.publishedAt).toBe("2024-03-03T23:00:00Z");

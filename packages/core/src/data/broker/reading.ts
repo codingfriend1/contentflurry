@@ -3,7 +3,7 @@ import type { Principal } from "../../access/principal.ts";
 import { textOf } from "../../content/search.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { keyIdPrefix } from "../api-keys.ts";
-import { dateField, originOf, trashDays } from "./helpers.ts";
+import { dateField, listed, originOf, trashDays } from "./helpers.ts";
 import { Images } from "./images.ts";
 import type {
   Data,
@@ -40,7 +40,7 @@ export abstract class Reading extends Images {
     const chosen = (data ?? (row.data ? (JSON.parse(row.data) as Data) : {})).author;
     if (field?.kind === "reference" && !field.many && typeof chosen === "string" && chosen) {
       const person = this.db.ask<{ type: string; data: string }>(
-        "SELECT d.type, v.data FROM documents d JOIN versions v ON v.id = d.published_version_id WHERE d.id = ? AND d.deleted_at IS NULL AND d.audience != 'members'",
+        "SELECT d.type, v.data FROM documents d JOIN versions v ON v.id = d.published_version_id WHERE d.id = ? AND d.deleted_at IS NULL AND d.audience = 'everyone'",
         chosen,
       )[0];
       const name = person && (JSON.parse(person.data) as Data)[this.titleOf(person.type) ?? "name"];
@@ -240,7 +240,7 @@ export abstract class Reading extends Images {
     if (scope) {
       clauses.push(scope.sql);
       params.push(...scope.params);
-    } else if (!this.seesMembersOnly(p, type)) clauses.push("d.audience = 'everyone'");
+    } else clauses.push(`d.audience IN (${listed(this.audiencesOf(p, type))})`);
     for (const [name, value] of Object.entries(options.where ?? {})) {
       const field = Object.hasOwn(def.fields, name) ? def.fields[name] : undefined;
       if (field?.kind === "reference") {
@@ -329,9 +329,7 @@ export abstract class Reading extends Images {
     const scope = this.draftScope(p, type) ?? { sql: "1 = 0", params: [] };
     const live = !this.holds(p, "read", type)
       ? "NULL"
-      : this.seesMembersOnly(p, type)
-        ? "d.published_version_id"
-        : "CASE WHEN d.audience = 'everyone' THEN d.published_version_id END";
+      : `CASE WHEN d.audience IN (${listed(this.audiencesOf(p, type))}) THEN d.published_version_id END`;
     const version = `CASE WHEN ${scope.sql} THEN COALESCE(d.draft_version_id, d.published_version_id) ELSE ${live} END`;
     const rows = this.db.ask<{
       id: string;
@@ -633,9 +631,16 @@ export abstract class Reading extends Images {
   /** Resolve a public URL path to a published document or a redirect. */
   resolvePath(p: Principal, path: string, locale = this.defaultLocale): PathMatch {
     const route = this.db.routes.find({ path, locale }).first();
-    if (route && !this.opens(p, this.row(route.documentId))) return { kind: "private" };
-    if (route) return { kind: "document", doc: this.get(p, route.documentId) };
+    const page = route && this.row(route.documentId);
+    if (page && this.opens(p, page)) return { kind: "document", doc: this.get(p, page.id) };
+    if (page) return { kind: page.audience === "members" ? "private" : "none" };
     const redirect = this.db.redirects.find({ fromPath: path, locale }).first();
+    // Going on to a page for the team would tell anyone that it's there.
+    const to = redirect && this.db.routes.find({ path: redirect.toPath, locale }).first();
+    if (to) {
+      const target = this.row(to.documentId);
+      if (target.audience === "team" && !this.opens(p, target)) return { kind: "none" };
+    }
     return redirect
       ? { kind: "redirect", to: redirect.toPath, status: redirect.status }
       : { kind: "none" };

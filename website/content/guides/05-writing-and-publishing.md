@@ -138,11 +138,23 @@ To find the same problems on pages that are already live, open **Content → Wor
 
 A post gets its date when it goes live, and keeps it when you change the post later. To show another date, such as for something you wrote years ago, choose it under **Publish → Publish date**.
 
+## Choose who can open a page
+
+In the editor, go to **Publish** and look under **Who can open it**:
+
+- **Everyone.** Anyone who visits your site.
+- **Only members.** Visitors are asked to sign in. You see this choice once your site has [members](/guides/members).
+- **Only my team.** People who work on your site and whose role lets them read it. Use it for notes to each other, or a page you want to see live before anyone else does. This is what WordPress calls a private post.
+
+Everyone else who opens a page for your team sees the ordinary “page not found”, so they can't tell it's there. It's left out of lists, search, the sitemap, the feed and an exported copy of your site, and its images stay private too. It doesn't take comments. A menu you made by hand stays as you made it, so don't name the page there.
+
+Once the page is live, the same place has buttons to change it. That counts at once, even with changes waiting to be published. Claude can read these pages to help you, but can't change who opens one.
+
 ## Search engines
 
 Under **Details → Search engines** you can give a post or page its own title and description for search results, or ask search engines not to list it. That also takes it out of your sitemap. Leave these empty and your site uses the page's title and its excerpt or first lines.
 
-Hiding a page only asks search engines to leave it out. Anyone with the address can still open it. To keep a page private, use [members](/guides/members) or leave it as a draft.
+Hiding a page only asks search engines to leave it out. Anyone with the address can still open it. To keep a page private, [choose who can open it](#choose-who-can-open-a-page) or leave it as a draft.
 
 ## Feeds and AI tools
 

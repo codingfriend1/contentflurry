@@ -716,6 +716,39 @@ describe("pages only members can open", () => {
     expect(res.headers.get("cache-control")).toBe("private, no-store");
   });
 
+  it("shows a page for the team to people who work here, and not found to anyone else", async () => {
+    const { id, path } = page("plans", "The quokka plan", false);
+    site.broker.setAudience(owner, id, "team");
+    const guest = new Visitor();
+    const none = await guest.get("/blog/nothing-here");
+    const res = await guest.get(path);
+    expect(res.status).toBe(404);
+    const plain = (html: string) => html.replaceAll("plans", "nothing-here");
+    expect(plain(await res.text())).toBe(await none.text());
+    const sent = (r: Response) => [...r.headers].filter(([name]) => name !== "x-request-id");
+    expect(sent(res)).toEqual(sent(none));
+    const reader = new Visitor();
+    await reader.signIn();
+    expect((await reader.get(path)).status).toBe(404);
+    for (const at of ["/", "/blog", "/search?q=quokka", "/sitemap.xml", "/feed.xml"])
+      expect(await reader.text(at), at).not.toContain("Title plans");
+
+    const staff = new Visitor();
+    const link = new URL(createLoginLink(site.secret, origin));
+    await staff.get(link.pathname + link.search);
+    const shown = await staff.get(path);
+    expect(shown.status).toBe(200);
+    expect(shown.headers.get("cache-control")).toBe("private, no-store");
+    expect(await shown.text()).toContain("Title plans");
+    expect((await staff.get(`${path}/`)).status).toBe(200);
+    expect((await guest.get(`${path}/`)).status).toBe(404);
+    // Without members too, since it has nothing to do with them.
+    site.broker.members.turnOff(owner);
+    expect((await staff.get(path)).status).toBe(200);
+    expect(await staff.text(`/admin/edit/${id}`)).toContain("Only my team.");
+    expect(await staff.text("/admin/content/post")).toContain(">Team</span>");
+  });
+
   it("is chosen in the editor: with the draft before it's live, and with its own button after", async () => {
     const staff = new Visitor();
     const link = new URL(createLoginLink(site.secret, origin));

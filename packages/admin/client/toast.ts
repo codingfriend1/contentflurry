@@ -5,6 +5,7 @@ const messages: Record<string, string> = {
   published: "Published",
   unpublished: "Unpublished",
   "for-members": "Only members can open this now",
+  "for-team": "Only your team can open this now",
   "for-everyone": "Everyone can open this now",
   "public-name": "Saved. It can take a moment to show on your site",
   "comments-on": "Comments are on",

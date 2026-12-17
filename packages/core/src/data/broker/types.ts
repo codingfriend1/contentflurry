@@ -149,8 +149,9 @@ export interface FieldAccess {
   edit: Fields;
 }
 
-/** Who can open a live page: everyone, or only members who are signed in. */
-export type Audience = "everyone" | "members";
+/** Who can open a live page: everyone, only members who are signed in, or only people who work on the site. */
+export const audiences = ["everyone", "members", "team"] as const;
+export type Audience = (typeof audiences)[number];
 
 export interface Doc {
   id: string;

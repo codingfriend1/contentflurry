@@ -199,6 +199,7 @@ function fillForms(): void {
     "/admin/unschedule/:id": { to: `/admin/unschedule/${ids.scheduled}` },
     "/admin/unpublish/:id": { to: `/admin/unpublish/${ids.post}` },
     "/admin/audience/:id/members": { to: `/admin/audience/${ids.draft}/members` },
+    "/admin/audience/:id/team": { to: `/admin/audience/${ids.draft}/team` },
     "/admin/audience/:id/everyone": { to: `/admin/audience/${ids.members}/everyone` },
     "/admin/restore/:id/:version": { to: `/admin/restore/${ids.post}/${ids.version}` },
     "/admin/trash/:id": { to: `/admin/trash/${ids.post}` },

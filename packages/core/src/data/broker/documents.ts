@@ -441,7 +441,7 @@ export abstract class Documents extends Rules {
   }
 
   /**
-   * Choose who can open a page: everyone, or only members. It counts at once, and isn't part of a
+   * Choose who can open a page: everyone, only members or only the team. It counts at once, and isn't part of a
    * version, so neither an old version nor a waiting draft can change it. Only people decide this:
    * an agent, a key or a plugin could otherwise put a private page in front of everyone.
    */
@@ -473,9 +473,7 @@ export abstract class Documents extends Rules {
         p,
         "content.audience",
         id,
-        audience === "members"
-          ? `Let only members open this ${row.type}`
-          : `Let everyone open this ${row.type}`,
+        `Let ${audience === "everyone" ? audience : `only ${audience === "team" ? "the team" : audience}`} open this ${row.type}`,
       );
       if (live) this.notifyContent("content.published", changed, path);
       // Pages open to everyone aren't found by the name of one that isn't.
