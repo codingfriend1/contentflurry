@@ -12,7 +12,7 @@ Add a decision to the subject it belongs to, with the next number: **D-183**. Wh
 - **D-142. One broker, in layers.** Everything calls `broker.publish(…)` and the like. One door to the data keeps the permission checks in one place, and layers keep the file sizes readable.
 - **D-146. Each table is described once, and asked in code.** The database, the Privacy page and restoring all read the same description. The query library is our own and small: it fits how versions and permissions work here, and adds no package.
 - **D-149. One way to do work later.** A table made with `queue` is a waiting list, and `timers.every` does something every so often. Retrying, giving up and tidying up are the same for all of them.
-- **D-143. Nothing is kept for older sites yet.** Until people rely on a release, a change replaces what was there. The database is described as it is now, and one made before 0.6.0 isn't opened.
+- **D-143. Nothing is kept for older sites yet, except their data.** Until people rely on a release, a change replaces what was there. The database is described as it is now, and sites since 0.6.0 are brought up to date when they start. One made before that isn't opened.
 - **D-015. AGPL-3.0 for the core, Apache-2.0 for the SDKs, themes and plugins.** Whoever offers a changed core to others shares the changes. Whoever makes a theme or plugin picks any license.
 - **D-035. What one site needs stays in that site.** The core and the built-in themes only get what most sites would use.
 

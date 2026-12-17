@@ -195,4 +195,4 @@ In SQL, names have underscores. They come back the way code writes them. Values 
 
 ## Change a table
 
-Until people use a release with the new tables, change the description and raise `firstVersion` in [`schema.ts`](../data/schema.ts). A test tells you when you forgot. After that, add a statement to `upgrades` there, so existing sites get the change too.
+Change the description, which is what new sites start with. Then add a statement with the same change to `upgrades` in [`schema.ts`](../data/schema.ts), so existing sites get it too. One statement is enough for everything between two releases. Tests tell you when you forgot, and when the two aren't the same.

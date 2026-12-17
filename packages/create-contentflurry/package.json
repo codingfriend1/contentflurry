@@ -1,6 +1,6 @@
 {
   "name": "create-contentflurry",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Make a ContentFlurry site with one command.",
   "license": "AGPL-3.0-only",
   "type": "module",
