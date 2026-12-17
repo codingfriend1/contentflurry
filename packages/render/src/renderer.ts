@@ -279,16 +279,25 @@ import { Fragment, h } from "preact";
 import { renderToString } from "preact-render-to-string";
 const input = JSON.parse(globalThis.__cf_input);
 globalThis.__cf_dates = input.dates;
-const call = (name, args) => {
-  const r = JSON.parse(globalThis.__cf_call(name, JSON.stringify(args ?? null)));
+const answer = (text) => {
+  const r = JSON.parse(text);
   if ("error" in r) throw new Error(r.error);
   return r.value;
+};
+const call = (name, args) => answer(globalThis.__cf_call(name, JSON.stringify(args ?? null)));
+// An item can't change during one drawing, and themes ask for the same ones often, such as each post's
+// categories. Each read still gets its own copy, so a theme that changes one changes nothing else.
+const items = new Map();
+const get = (id) => {
+  const key = String(id);
+  if (!items.has(key)) items.set(key, globalThis.__cf_call("get", JSON.stringify({ id: key })));
+  return answer(items.get(key));
 };
 const ctx = Object.freeze({
   path: input.path, locale: input.locale, now: input.now, site: input.site, options: Object.freeze(input.options ?? {}), search: input.search ?? undefined, static: input.static === true, member: input.member,
   view: input.view, more: Object.freeze(input.more),
   query: (type, options) => call("query", { type, options }),
-  get: (id) => call("get", { id }),
+  get,
   bySlug: (type, slug) => call("bySlug", { type, slug }),
   linked: (doc, field) =>
     [doc.data[field] ?? []].flat().map((id) => ctx.get(id)).filter(Boolean),
@@ -827,14 +836,20 @@ export class Renderer {
     const viewer = member ? memberPrincipal : renderPrincipal;
     const tags = new Set<string>(["routes", "type:site", "members"]);
     let closed = false;
-    const toData = (doc: Doc) => {
+    /** With `fields`, only those fields: a long list a theme only counts needn't carry every text. */
+    const toData = (doc: Doc, fields?: readonly string[]) => {
       tags.add(`doc:${doc.id}`);
+      const data = fields
+        ? Object.fromEntries(
+            fields.filter((f) => Object.hasOwn(doc.data, f)).map((f) => [f, doc.data[f]]),
+          )
+        : doc.data;
       return {
         id: doc.id,
         type: doc.type,
         slug: doc.slug,
         url: this.urlOf(doc),
-        data: this.sized(doc.data, tags) as Doc["data"],
+        data: this.sized(data, tags) as Doc["data"],
       };
     };
 
@@ -955,16 +970,23 @@ export class Renderer {
         type?: string;
         id?: string;
         slug?: string;
-        options?: QueryOptions;
+        options?: QueryOptions & { fields?: unknown };
       };
       switch (name) {
-        case "query":
-          for (const type of this.broker.typesIn(String(a.type), a.options?.where))
+        case "query": {
+          const { fields, ...options } = a.options ?? {};
+          if (
+            fields !== undefined &&
+            !(Array.isArray(fields) && fields.every((f) => typeof f === "string"))
+          )
+            throw new SandboxError("error", "A query's fields are a list of field names.");
+          for (const type of this.broker.typesIn(String(a.type), options.where))
             tags.add(`type:${type}`);
-          if (a.options?.most) tags.add("popularity");
+          if (options.most) tags.add("popularity");
           return this.broker
-            .query(viewer, String(a.type), { ...(a.options ?? {}), locale, drafts: false })
-            .map((d) => toData(draft(d)));
+            .query(viewer, String(a.type), { ...options, locale, drafts: false })
+            .map((d) => toData(draft(d), fields));
+        }
         case "get":
           try {
             return toData(draft(this.broker.get(viewer, String(a.id))));

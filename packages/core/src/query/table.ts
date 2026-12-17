@@ -136,11 +136,27 @@ export const settings = <C extends Columns>(
 });
 
 /** `lastUsedAt` in code is `last_used_at` in the database. */
-export const inSql = (name: string): string =>
-  name.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
+// Column names come from code, and from the SQL a site writes, so there are only so many of them.
+const sqlNames = new Map<string, string>();
+const codeNames = new Map<string, string>();
 
-export const inCode = (name: string): string =>
-  name.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase());
+export const inSql = (name: string): string => {
+  let named = sqlNames.get(name);
+  if (named === undefined) {
+    named = name.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
+    sqlNames.set(name, named);
+  }
+  return named;
+};
+
+export const inCode = (name: string): string => {
+  let named = codeNames.get(name);
+  if (named === undefined) {
+    named = name.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase());
+    codeNames.set(name, named);
+  }
+  return named;
+};
 
 /** The statements that make a table. */
 export function createSql(name: string, { columns, index = [], sql = [] }: Table): string {

@@ -193,6 +193,8 @@ db.ask<{ lastSeenAt: string }>("SELECT last_seen_at FROM … WHERE term = ?", wo
 
 In SQL, names have underscores. They come back the way code writes them. Values come back as they're stored: 1 for yes, and JSON as text.
 
+Each statement is made once and used again, up to the last 500 different ones, so put values after `?` instead of into the SQL. `each()` makes its own, because the same question can be asked again between two of its rows.
+
 ## Change a table
 
 Change the description, which is what new sites start with. Then add a statement with the same change to `upgrades` in [`schema.ts`](../data/schema.ts), so existing sites get it too. One statement is enough for everything between two releases. Tests tell you when you forgot, and when the two aren't the same.

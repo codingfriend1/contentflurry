@@ -604,3 +604,59 @@ export default defineTheme({
     expect(await home()).toBe("Soup:Dinner:0");
   });
 });
+
+describe("reading less", () => {
+  const themeWith = (home: string) =>
+    compileTheme({
+      "index.tsx": `import { defineTheme } from "@contentflurry/theme-sdk";
+export default defineTheme({
+  Document: ({ children }) => <html><body>{children}</body></html>,
+  layouts: { home: ${home}, notFound: () => <p>Nothing here</p> },
+});`,
+    });
+  const inside = async (r: Renderer) => /<p>(.*)<\/p>/.exec((await r.render("/")).html ?? "")?.[1];
+
+  it("gives only the fields a query names, and still draws the page again when one changes", async () => {
+    const post = publish("post", { title: "Soup", slug: "soup", body: para("Long words") });
+    const r = new Renderer({
+      broker,
+      theme: themeWith(
+        `({ ctx }) => <p>{ctx.query("post", { fields: ["title", "nothing"] }).map((p) => JSON.stringify(p.data) + p.url)}</p>`,
+      ),
+    });
+    expect(await inside(r)).toBe("{&quot;title&quot;:&quot;Soup&quot;}/blog/soup");
+    broker.updateDraft(owner, post.id, { title: "Stew" }, { baseVersionId: post.versionId });
+    broker.publish(owner, post.id);
+    expect(await inside(r)).toBe("{&quot;title&quot;:&quot;Stew&quot;}/blog/soup");
+  });
+
+  it("refuses fields that aren't a list of names", async () => {
+    const r = new Renderer({
+      broker,
+      theme: themeWith(`({ ctx }) => <p>{ctx.query("post", { fields: "title" }).length}</p>`),
+    });
+    expect((await r.render("/")).status).toBe(500);
+  });
+
+  it("asks the site once for an item read many times, and gives each read its own copy", async () => {
+    const cat = publish("category", { name: "Dinner", slug: "dinner" });
+    publish("post", { title: "Soup", slug: "soup", categories: [cat.id] });
+    let gets = 0;
+    const get = broker.get.bind(broker);
+    broker.get = ((...args: Parameters<typeof get>) => {
+      gets++;
+      return get(...args);
+    }) as typeof get;
+    const r = new Renderer({
+      broker,
+      theme: themeWith(`({ ctx }) => {
+  const [post] = ctx.query("post");
+  const first = ctx.linked(post, "categories")[0];
+  first.data.name = "Changed";
+  return <p>{[1, 2, 3].map(() => ctx.linked(post, "categories")[0].data.name).join(",")}</p>;
+}`),
+    });
+    expect(await inside(r)).toBe("Dinner,Dinner,Dinner");
+    expect(gets).toBe(1);
+  });
+});

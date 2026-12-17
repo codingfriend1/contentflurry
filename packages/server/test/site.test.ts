@@ -95,6 +95,12 @@ describe("site server", () => {
     expect((await app.request(expired)).status).toBe(403);
     const css = await app.request("/_theme/styles.css");
     expect(css.headers.get("content-type")).toContain("text/css");
+    // Asked again, unchanged: a few bytes instead of the whole file.
+    const tag = css.headers.get("etag") ?? "";
+    expect(tag).not.toBe("");
+    const again = await app.request("/_theme/styles.css", { headers: { "If-None-Match": tag } });
+    expect(again.status).toBe(304);
+    expect(await again.text()).toBe("");
   });
 
   it("passes the owner's theme settings to layouts, and their colors to the design tokens", async () => {
@@ -153,6 +159,10 @@ describe("site server", () => {
     const tokens = await app.request("/_theme/tokens.css");
     expect(tokens.headers.get("content-type")).toContain("text/css");
     expect(await tokens.text()).toContain("--cf-color-accent: #123456;");
+    // Unchanged, the browser keeps what it has; any change makes a new fingerprint.
+    const before = tokens.headers.get("etag") ?? "";
+    const stale = await app.request("/_theme/tokens.css", { headers: { "If-None-Match": before } });
+    expect(stale.status).toBe(304);
     expect((await app.request("/_theme/fonts/missing.woff2")).status).toBe(404);
     expect((await app.request("/_theme/fonts/..%2Fstyles.css")).status).toBe(404);
   });

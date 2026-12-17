@@ -46,6 +46,7 @@ import {
 } from "@contentflurry/render";
 import { type Context, Hono } from "hono";
 import { getCookie } from "hono/cookie";
+import { etag } from "hono/etag";
 import { logActivity, logRequests } from "./access-log.ts";
 import { apiProblem, keyGate, siteApi } from "./api.ts";
 import { type Cdn, type CdnRequest, cdnSeconds, startCdn } from "./cdn.ts";
@@ -712,6 +713,9 @@ export async function createSite(
     headers: publicHeaders,
   });
 
+  // Browsers ask again before each use, and a fingerprint lets the site answer "unchanged" in a few bytes.
+  app.use("/_theme/styles.css", etag());
+  app.use("/_theme/tokens.css", etag());
   app.get("/_theme/styles.css", (c) =>
     c.body(renderer.css, 200, {
       "Content-Type": "text/css; charset=utf-8",

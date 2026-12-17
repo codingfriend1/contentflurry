@@ -64,6 +64,11 @@ export interface QueryOptions {
    */
   most?: "read" | "liked";
   limit?: number;
+  /**
+   * Only these fields in each item's `data`, such as `["categories"]` to count the posts in each. A long
+   * list without its texts is much quicker to read. Leave it out for every field.
+   */
+  fields?: string[];
 }
 
 export interface RenderContext {
