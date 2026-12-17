@@ -19,8 +19,8 @@ import type {
 
 /** Reading content: one item, lists, what waits for review, and what lives at an address. */
 export abstract class Reading extends Images {
-  /** The live title of a page with comments, or of its draft when it isn't live. */
-  protected commentedTitle(id: string): string {
+  /** The title of a live page, or of its draft when it isn't live. */
+  protected liveTitle(id: string): string {
     const row = this.db.ask<{ type: string; data: string }>(
       "SELECT d.type, v.data FROM documents d JOIN versions v ON v.id = COALESCE(d.published_version_id, d.draft_version_id) WHERE d.id = ?",
       id,

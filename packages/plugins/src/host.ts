@@ -34,6 +34,7 @@ import {
   settingName,
   settingValues,
   type ThemePlace,
+  type VoterKey,
   weekdays,
 } from "@contentflurry/core";
 import type { FragmentRequest, PluginDoc } from "@contentflurry/plugin-sdk";
@@ -92,6 +93,8 @@ export interface PluginPiece {
   instead: boolean;
   /** Drawn again once it's this many seconds old, while its page is kept. */
   fresh?: number | undefined;
+  /** Its forms change the piece itself, for the visitor who sent one (D-167). */
+  answers?: boolean | undefined;
 }
 
 /** A piece and where it shows now. */
@@ -131,6 +134,8 @@ export interface PluginInfo {
   suggests: Record<string, Rule>;
   /** What it tells other plugins. */
   sends: Record<string, SentEvent>;
+  /** What visitors can choose on a page, each once. */
+  votes: Record<string, { what: string; values: string[] }>;
   /** Outside services it contacts. */
   services: Record<string, PluginService>;
   handlers: string[];
@@ -206,9 +211,13 @@ const manifestSchema = z.strictObject({
             places: z.array(place).max(20).optional(),
             instead: z.boolean().default(false),
             fresh: z.number().int().min(freshSeconds.least).max(freshSeconds.most).optional(),
+            answers: z.boolean().optional(),
           })
           // Whether the theme's own version shows is decided once, when the page is drawn.
-          .refine((f) => !(f.instead && f.fresh), "`fresh` and `instead` don't go together"),
+          .refine(
+            (f) => !(f.instead && (f.fresh || f.answers)),
+            "`instead` and `fresh` or `answers` don't go together",
+          ),
       ]),
     )
     .default({}),
@@ -250,6 +259,21 @@ const manifestSchema = z.strictObject({
         data: z
           .record(z.string().regex(/^[a-zA-Z]\w{0,39}$/), z.string().min(1).max(80))
           .default({}),
+      }),
+    )
+    .default({}),
+  /** Name → what visitors can choose on a page, each once (D-167). */
+  votes: z
+    .record(
+      z.string().regex(/^[a-z][a-z0-9-]{0,39}$/, "use lowercase letters, digits and dashes"),
+      z.strictObject({
+        what: z.string().min(1).max(120),
+        // Only these can be stored, so nothing a visitor types can end up among them.
+        values: z
+          .array(z.string().regex(/^[\w-]{1,40}$/, "use letters, digits, dashes and underscores"))
+          .min(1)
+          .max(50)
+          .default(["yes"]),
       }),
     )
     .default({}),
@@ -301,6 +325,9 @@ const ctx = Object.freeze({
   publish: (id) => call("publish", { id }),
   emailOwner: (subject, text) => call("emailOwner", { subject, text }),
   send: (event, data) => call("send", { event, data }),
+  votes: (name, id) => call("votes", { name, id }),
+  vote: (name, id, value = "yes") => call("vote", { name, id, value }),
+  mostVoted: (name, limit = 10) => call("mostVoted", { name, limit }),
   fetch: async (service, path, options) => {
     if (!globalThis.__cf_ask)
       throw new Error("ctx.fetch doesn't work here: a page or a check never waits for another service. Use it in a form, an event or a schedule, and store what you need.");
@@ -464,6 +491,19 @@ export interface OwnerMessage {
   subject: string;
   text: string;
 }
+
+/** Who a page is drawn for, as far as anyone is told. Null on a site without members. */
+export type Visitor = "guest" | "member" | null;
+
+/** One visitor's number, from their own browser. `voted` is set once something is stored with it. */
+export interface Voter {
+  key: VoterKey;
+  voted?: boolean;
+}
+
+/** Says which piece a form is in, so it can be drawn again where it was. */
+const cameFrom = (piece: string, path: string | null) =>
+  `?${new URLSearchParams({ piece, ...(path === null ? {} : { path }) })}`;
 
 const systemPrincipal: Principal = {
   id: "system:plugin-host",
@@ -761,7 +801,15 @@ export class PluginHost {
       visitor = false,
       still = false,
       tags,
-    }: { job?: PluginJob; visitor?: boolean; still?: boolean; tags?: Set<string> } = {},
+      voter,
+    }: {
+      job?: PluginJob;
+      visitor?: boolean;
+      still?: boolean;
+      tags?: Set<string>;
+      /** Whoever is asking, when it's for one visitor. The plugin is never told. */
+      voter?: Voter | undefined;
+    } = {},
   ): Promise<unknown> {
     const { plugin, state, unapproved } = this.status(name);
     if (state.status === "disabled") {
@@ -791,6 +839,8 @@ export class PluginHost {
           stillOn();
           if (tags) for (const tag of this.readTags(fn, args)) tags.add(tag);
           return this.broker.causedBy(name, job?.depth ?? 0, () => {
+            if (fn === "votes" || fn === "vote" || fn === "mostVoted")
+              return this.voting(principal, plugin.info, fn, args, voter, still);
             if (fn !== "send") return this.hostCall(principal, fn, args);
             if (++sent > maxSends)
               throw new SandboxError("error", `A handler can send ${maxSends} events at most.`);
@@ -857,6 +907,7 @@ export class PluginHost {
     page: { id: string; type: string } | null = null,
     /** Pieces someone put in the text of this page, as `plugin/slot`. They don't show a second time. */
     inText: ReadonlySet<string> = new Set(),
+    visitor: Visitor = null,
   ): Promise<{ html: string; tags: string[]; instead: boolean; fresh: FreshPart[] }> {
     // Pages drawn before a plugin is added or moved here carry no tag of its own, so that refreshes this.
     const tags = new Set(["plugins"]);
@@ -871,13 +922,13 @@ export class PluginHost {
         if (piece.instead) instead = true;
         continue;
       }
-      if (piece.fresh) {
+      if (piece.fresh || piece.answers) {
         html += freshAt(fresh.length);
-        fresh.push(this.freshPiece(name, piece.run, piece.fresh, { slot, path, page }));
+        fresh.push(this.freshPiece(name, own, piece, { slot, path, page, visitor }));
         continue;
       }
       try {
-        const drawn = await this.fragment(name, piece.run, { slot, path, page }, tags);
+        const drawn = await this.fragment(name, piece.run, { slot, path, page, visitor }, tags);
         html += drawn;
         if (drawn && piece.instead) instead = true;
       } catch {
@@ -890,16 +941,44 @@ export class PluginHost {
   /** A piece drawn again while its page is kept. What it reads needs no tags: any change redraws it. */
   private freshPiece(
     name: string,
-    run: string,
-    seconds: number,
-    request: { slot: string; path: string | null; page: { id: string; type: string } | null },
+    own: string,
+    { run, fresh = freshSeconds.usual, answers = false }: PluginInfo["fragments"][string],
+    request: FragmentRequest,
   ): FreshPart {
-    return {
-      seconds,
-      // A failure is already logged and counted by `call`.
-      draw: async () =>
-        this.isActive(name) ? this.fragment(name, run, request, new Set()).catch(() => "") : "",
+    const draw = async () => {
+      if (!this.isActive(name)) return "";
+      if (!answers) return this.fragment(name, run, request, new Set());
+      const from = cameFrom(own, request.path);
+      const html = await this.fragment(name, run, request, new Set(), { from });
+      return (
+        html &&
+        `<div class="cf-answers" aria-live="polite" data-answers="/_p/${name}${from.replaceAll("&", "&amp;")}" data-problem="That didn't work. Check your connection and try again.">${html}</div>`
+      );
     };
+    // A failure is already logged and counted by `call`.
+    return { seconds: fresh, draw: () => draw().catch(() => "") };
+  }
+
+  /**
+   * What's inside a piece that answers, as one visitor sees it. Null when there's no such piece, or
+   * its plugin is off. With `shown`, that's what it says this time, instead of drawing itself.
+   */
+  async answer(
+    name: string,
+    own: string,
+    at: Omit<FragmentRequest, "slot">,
+    voter?: Voter,
+    shown?: unknown,
+  ): Promise<string | null> {
+    const it = this.pieces().find((x) => x.plugin === name && x.slot === own);
+    if (!it?.piece.answers || !this.isActive(name)) return null;
+    const from = cameFrom(own, at.path);
+    return shown === undefined
+      ? this.fragment(name, it.piece.run, { slot: it.place ?? inTheText, ...at }, new Set(), {
+          from,
+          voter,
+        })
+      : this.toHtml(name, shown, new Set(), from);
   }
 
   /** What can be put in the text of a page, whether its plugin is on or not. */
@@ -918,6 +997,7 @@ export class PluginHost {
     slot: string | null,
     path: string | null = null,
     page: { id: string; type: string } | null = null,
+    visitor: Visitor = null,
   ): Promise<{ html: string; tags: string[]; piece: string | null; fresh?: FreshPart }> {
     const tags = new Set(["plugins", `plugin:${plugin}`]);
     const nothing = () => ({ html: "", tags: [...tags], piece: null });
@@ -925,19 +1005,25 @@ export class PluginHost {
       (x) => x.plugin === plugin && (slot === null || x.slot === slot),
     );
     if (!it || !this.isActive(plugin)) return nothing();
-    if (it.piece.fresh)
+    if (it.piece.fresh || it.piece.answers)
       return {
         html: "",
         tags: [...tags],
         piece: `${plugin}/${it.slot}`,
-        fresh: this.freshPiece(plugin, it.piece.run, it.piece.fresh, {
+        fresh: this.freshPiece(plugin, it.slot, it.piece, {
           slot: inTheText,
           path,
           page,
+          visitor,
         }),
       };
     try {
-      const html = await this.fragment(plugin, it.piece.run, { slot: inTheText, path, page }, tags);
+      const html = await this.fragment(
+        plugin,
+        it.piece.run,
+        { slot: inTheText, path, page, visitor },
+        tags,
+      );
       return html ? { html, tags: [...tags], piece: `${plugin}/${it.slot}` } : nothing();
     } catch {
       // Already logged and counted by `call`.
@@ -1016,16 +1102,22 @@ export class PluginHost {
     handler: string,
     request: FragmentRequest,
     tags: Set<string>,
+    { from, voter }: { from?: string; voter?: Voter | undefined } = {},
   ): Promise<string> {
-    const drawn = await this.call(name, handler, request, { still: true, tags });
-    return fragmentToHtml(drawn, name, 0, (id) => {
+    const drawn = await this.call(name, handler, request, { still: true, tags, voter });
+    return this.toHtml(name, drawn, tags, from);
+  }
+
+  private toHtml(name: string, nodes: unknown, tags: Set<string>, from?: string): string {
+    const picture = (id: string) => {
       tags.add(`media:${id}`);
       try {
         return this.broker.media(systemPrincipal, id);
       } catch {
         return null;
       }
-    });
+    };
+    return fragmentToHtml(nodes, name, 0, picture, from);
   }
 
   /** The handler for `POST /_p/<plugin>/<route>`, or null when there's none. */
@@ -1034,6 +1126,40 @@ export class PluginHost {
     return plugin && Object.hasOwn(plugin.info.routes, route)
       ? (plugin.info.routes[route] ?? null)
       : null;
+  }
+
+  /** What visitors chose, and choosing for the one who's asking (D-167). */
+  private voting(
+    p: Principal,
+    info: PluginInfo,
+    fn: "votes" | "vote" | "mostVoted",
+    args: unknown,
+    voter: Voter | undefined,
+    still: boolean,
+  ): unknown {
+    const { name, id, value, limit } = (isRecord(args) ? args : {}) as Record<string, unknown>;
+    const stop = (why: string): never => {
+      throw new SandboxError("error", `ctx.${fn}: ${why}`);
+    };
+    const known = typeof name === "string" && Object.hasOwn(info.votes, name) && info.votes[name];
+    if (typeof name !== "string" || !known)
+      return stop(`"${String(name)}" isn't in the plugin's \`votes\`.`);
+    if (fn === "mostVoted")
+      return this.broker.votes.most(p, name, Math.min(Math.max(Number(limit) || 10, 1), 100));
+    if (typeof id !== "string") return stop("it needs the id of a page, such as `page.id`.");
+    if (fn === "votes") return this.broker.votes.count(p, name, id, voter?.key);
+    if (still || !voter) return stop("it only works in a route, when a visitor presses something.");
+    if (value !== null && !known.values.includes(String(value)))
+      return stop(`"${String(value)}" isn't one of its \`values\`.`);
+    const done = this.broker.votes.cast(
+      p,
+      name,
+      id,
+      value === null ? null : String(value),
+      voter.key,
+    );
+    if (done && value !== null) voter.voted = true;
+    return this.broker.votes.count(p, name, id, voter.key);
   }
 
   private send(p: Principal, info: PluginInfo, args: unknown): null {

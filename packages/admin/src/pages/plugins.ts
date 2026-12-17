@@ -189,7 +189,7 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
                     : html`<button class="primary" name="action" value="approve" aria-label="Approve and turn on ${label}">Approve and turn on</button>`
                 }
               </form>
-              ${hasSettings(name) || hasServices(name) ? html`<a class="button" href="/admin/plugins/${name}/settings" aria-label="${label} settings">Settings</a>` : ""}
+              ${hasSettings(name) || hasServices(name) || Object.keys(votesOf(name)).length ? html`<a class="button" href="/admin/plugins/${name}/settings" aria-label="${label} settings">Settings</a>` : ""}
               ${live?.replaces ? html`<form method="post" action="/admin/plugins/${name}/use" class="inline" data-confirm="Go back to ${label} as it was before the update? You can update again at any time." data-confirm-action="Go back">${hidden(c)}<button name="version" value="${live.replaces}" aria-label="Go back to ${label} before the update">Go back</button></form>` : ""}
               ${source && shelf?.offersNpm && !ready ? html`<form method="post" action="/admin/plugins/npm/check" class="inline" data-busy="Asking npm…">${hidden(c)}<button name="plugin" value="${name}" aria-label="Check for a new version of ${label}">Check for a new version</button></form>` : ""}
               ${folder || !shelf ? "" : html`<form method="post" action="/admin/plugins/${name}/remove" class="inline" data-confirm="Remove ${label} from your site? What it collected is kept, and you can add it again at any time." data-confirm-action="Remove">${hidden(c)}<button class="quiet" aria-label="Remove ${label}">Remove</button></form>`}
@@ -402,6 +402,7 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
           <div class="actions"><button class="primary">Save settings</button><a class="button" href="/admin/plugins">Cancel</a></div></form></section>`
             : ""
         }
+        ${votesCard(name)}
         ${servicesCards(c, name, service)}
         ${
           Object.keys(saved).length
@@ -410,12 +411,42 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
         }`,
     });
   };
+  /** What visitors pressed, for the pages with the most (D-167). */
+  const votesCard = (name: string) => {
+    const asked = Object.entries(votesOf(name)).map(([vote, { what, values }]) => ({
+      what,
+      several: values.length > 1,
+      top: broker.votes.forOwner(me(), name, vote),
+    }));
+    if (!asked.length) return "";
+    const pressed = asked.filter(({ top }) => top.length);
+    return html`<section class="card" id="votes"><h2>What visitors chose</h2>
+      <p class="muted">Each browser counts once. Nobody can see who it was.</p>
+      ${pressed.length ? "" : html`<p>Nothing yet. It shows here when someone presses something.</p>`}
+      ${pressed.map(
+        ({ what, several, top }) => html`<h3>The most ${what}</h3>
+        <div class="table-wrap"><table><thead><tr><th>Page</th><th>How many</th>${several ? html`<th>Which</th>` : ""}</tr></thead><tbody>${top.map(
+          ({ id, title, total, by }) =>
+            html`<tr><td><a href="/admin/edit/${id}">${title}</a></td><td>${total}</td>${
+              several
+                ? html`<td>${Object.entries(by)
+                    .sort(([, a], [, b]) => b - a)
+                    .map(([value, n]) => `${value}: ${n}`)
+                    .join(", ")}</td>`
+                : ""
+            }</tr>`,
+        )}</tbody></table></div>`,
+      )}</section>`;
+  };
+  const votesOf = (name: string) =>
+    options.plugins?.has(name) ? options.plugins.status(name).plugin.info.votes : {};
   const hasSettings = (name: string) =>
     Boolean(options.plugins?.has(name)) &&
     Object.keys(options.plugins?.status(name).plugin.info.settings ?? {}).length > 0;
   app.get("/admin/plugins/:name/settings", (c) => {
     const name = c.req.param("name");
-    if (!hasSettings(name) && !hasServices(name)) return c.notFound();
+    if (!hasSettings(name) && !hasServices(name) && !Object.keys(votesOf(name)).length)
+      return c.notFound();
     return pluginSettingsPage(c, name);
   });
   app.post("/admin/plugins/:name/settings", (c) => {

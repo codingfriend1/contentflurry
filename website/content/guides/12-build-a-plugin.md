@@ -71,6 +71,7 @@ A plugin's name is its own: it decides whose data and events are whose. If two p
 - **`settings`**: what the owner can change in the admin, such as a heading. See [below](#let-the-owner-change-things).
 - **`fragments`**: pieces of page, by the place in the theme each starts in, like `footer`. The owner can move or hide them. See [below](#choose-where-it-starts). Build them with `el(...)`; the site turns them into safe HTML. The handler gets the page's address as `path`, so it can show on some pages only, and `page` with the `id` and `type` of the post or page it is. See [below](#show-something-from-the-site).
 - **`routes`**: form handlers, served at `POST /_p/<plugin>/<route>`. The site checks that the form came from itself and limits how often it's sent.
+- **`votes`**: what visitors can choose on a page, such as a heart. See [below](#let-visitors-press-something).
 - **`before`**: what it checks before something is published, to warn about it. See [below](#check-before-publishing).
 - **`suggests`**: rules for publishing the owner can turn on. See [below](#suggest-rules-for-publishing).
 - **`on`**: things on the site the plugin reacts to. See [below](#react-to-what-happens).
@@ -160,9 +161,69 @@ fragments: {
 - **`places`**: the only places it makes sense in. Leave it out if it can go anywhere. `content` is the text of a page, where someone puts the piece while writing. If you list places, add it when your piece works there too.
 - **`instead`**: show it in place of what the theme puts there itself, such as the theme's own list of posts. Without it, yours comes after.
 - **`fresh`**: draw it again once it's this many seconds old, from 1 to 86400, for what changes by itself, such as "Open now". Pages are otherwise kept until your content changes. It can't be used with `instead`.
+- **`answers`**: its forms change the piece, not the page. See [below](#let-visitors-press-something).
 - **`label`**: what the owner calls it, for a plugin with more than one piece.
 
 The place you name also tells the pieces of your plugin apart. If a new version changes it, the owner's choice for that piece is forgotten.
+
+## Let visitors press something
+
+A heart, a rating, or a question that leads to another one: give the piece `answers: true`, and say in `votes` what can be chosen. This one asks whether a post helped, and then why:
+
+```ts
+import { definePlugin, el, type FragmentRequest, type RouteRequest } from "@contentflurry/plugin-sdk";
+
+export default definePlugin({
+  name: "helpful",
+  version: "1.0.0",
+  description: "Asks whether a post helped, and why.",
+  votes: {
+    helped: { what: "people it helped" },
+    why: { what: "reasons it helped", values: ["clear", "new"] },
+  },
+  fragments: { "article.end": { run: "draw", answers: true } },
+  routes: { answer: "answer" },
+  handlers: {
+    draw: ({ page }: FragmentRequest, { votes }) => {
+      if (!page) return "";
+      const form = (...inside: ReturnType<typeof el>[]) =>
+        el("form", { action: "/_p/helpful/answer", method: "post" }, ...inside);
+      const helped = votes("helped", page.id);
+      if (!helped.mine)
+        return form(
+          el("button", { type: "submit", name: "helped", value: "yes" }, "This helped me"),
+          el("span", null, `${helped.total} so far`),
+        );
+      if (!votes("why", page.id).mine)
+        return form(
+          el("p", null, "Thanks! What did you like?"),
+          el("button", { type: "submit", name: "why", value: "clear" }, "It was clear"),
+          el("button", { type: "submit", name: "why", value: "new" }, "I learned something"),
+        );
+      return el("p", null, "Thank you!");
+    },
+    answer: ({ form, page }: RouteRequest, { vote }) => {
+      if (!page) return;
+      if (form.helped) vote("helped", page.id);
+      if (form.why) vote("why", page.id, form.why);
+    },
+  },
+});
+```
+
+After a form is sent, the piece draws itself again for that visitor, and the rest of the page stays as it is. You write no script for this. Without scripts, the same form opens the answer as a page.
+
+- **`votes(name, id)`** gives the `total`, how many chose each value as `by`, and `mine`: what this visitor chose. Other people never see `mine`, so keep the page right for someone who hasn't pressed yet.
+- **`vote(name, id, value)`** chooses for the visitor, and works only in a route. A second choice replaces the first. `null` takes it back. Without `values`, the only one is `"yes"`.
+- **`mostVoted(name)`** lists the pages with the most, with their title and address.
+- **Only what's in `values` is stored**, so nothing a visitor types can end up there. The site never tells you who pressed, and can't tell itself: each page and question gets its own scrambled number.
+- **`page`** in a route is the page the form was on. The site works it out, so a visitor can't make one up.
+- **A route can return** `{ show: el(...) }` for the piece to say something once, such as the result of a quiz, or `{ message }` as in any form.
+- **Others see new numbers** within 60 seconds. Set `fresh` to change that.
+- **Give each button an `id`**, so someone using a keyboard stays where they were.
+- **`visitor`** is `"member"`, `"guest"`, or null on a site without members.
+
+The owner finds the totals on your plugin's **Settings** page.
 
 ## Let the owner change things
 
@@ -464,6 +525,7 @@ The plugins that [come with ContentFlurry](/guides/plugins) each show one way to
 | To build | Look at |
 |---|---|
 | A piece of a page that shows your content | [Related posts](https://github.com/codingfriend1/contentflurry/tree/main/plugins/related-posts) |
+| Buttons visitors press, and counting them | [Reactions](https://github.com/codingfriend1/contentflurry/tree/main/plugins/reactions) |
 | A kind of content with its own pages | [Books](https://github.com/codingfriend1/contentflurry/tree/main/plugins/book) |
 | A form, and a list of what people send | [Contact form](https://github.com/codingfriend1/contentflurry/tree/main/plugins/contact) |
 | The same, that tells other plugins about it | [Newsletter signup](https://github.com/codingfriend1/contentflurry/tree/main/plugins/newsletter) |

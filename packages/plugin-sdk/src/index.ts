@@ -66,12 +66,42 @@ export interface PluginContext<S = Record<string, SettingValue>> {
    */
   send(event: string, data?: Record<string, unknown>): void;
   /**
+   * What visitors chose on a page, such as `ctx.votes("heart", page.id)`. `mine` is what the visitor
+   * who's asking chose, once they've pressed something. It's null in a page everyone gets.
+   */
+  votes(name: string, id: string): Votes;
+  /**
+   * Choose for the visitor who pressed something, or take it back with `null`. It works in routes, on
+   * a page that's live. A second choice replaces the first.
+   */
+  vote(name: string, id: string, value?: string | null): Votes;
+  /** The pages everyone can open with the most of these, the most first. It needs no permission. */
+  mostVoted(
+    name: string,
+    limit?: number,
+  ): (Omit<Votes, "mine"> & { id: string; title: string; url: string | null })[];
+  /**
    * Contact an outside service from your `services`, such as `await ctx.fetch("mailer", "/v1/people",
    * { method: "POST", body: { email } })`. The owner's key is added for you. It works in routes, events
    * and schedules, never while a page is drawn. It throws when there's no answer.
    */
   fetch(service: string, path: string, options?: FetchOptions): Promise<ServiceAnswer>;
   log(message: string): void;
+}
+
+export interface Votes {
+  total: number;
+  /** How many chose each value, such as `{ yes: 12 }`. A value nobody chose isn't there. */
+  by: Record<string, number>;
+  mine: string | null;
+}
+
+/** Something visitors can choose on a page. Each browser counts once. */
+export interface VoteKind {
+  /** Finishes the sentence "Count …" for the owner, e.g. `hearts on your posts`. */
+  what: string;
+  /** What can be chosen, e.g. `["1", "2", "3", "4", "5"]`. Default `["yes"]`. Nothing else is stored. */
+  values?: string[];
 }
 
 export interface FetchOptions {
@@ -141,6 +171,12 @@ export interface PluginPiece {
    * drawing costs a little, so choose the longest that's still right. Not together with `instead`.
    */
   fresh?: number;
+  /**
+   * Its forms change the piece itself, not the page. After one is sent, the piece is drawn again for
+   * that visitor, or shows what the route returns. The rest of the time it's `fresh`, every 60
+   * seconds unless you say otherwise. Not together with `instead`.
+   */
+  answers?: boolean;
 }
 
 /** What the owner can change, each with a `label`: `f.text`, `number`, `int`, `boolean`, `choice` or `media`. */
@@ -188,6 +224,11 @@ export interface PluginManifest<S extends Settings = Settings> {
    * The owner reads `when` and the words for each piece of data, and approves them.
    */
   sends?: Record<string, SentEvent>;
+  /**
+   * What visitors can choose on a page → in words for the owner, e.g. `{ heart: { what: "hearts on
+   * your posts" } }`. The site counts each browser once and never knows whose it is.
+   */
+  votes?: Record<string, VoteKind>;
   /** Outside services → what `ctx.fetch` can reach, e.g. `{ mailer: { host: "api.example.com", why: "…", key: {} } }`. */
   services?: Record<string, Service>;
   /** Handlers that run by themselves, e.g. `{ digest: { every: "day", at: "08:00", run: "sendDigest" } }`. They get `ScheduledRun`. */
@@ -308,6 +349,8 @@ export interface FragmentRequest {
   path: string | null;
   /** The item whose page it is, such as a post. `ctx.get(page.id)` has the rest. */
   page: { id: string; type: string } | null;
+  /** Whether it's for someone signed in as a member. Null on a site without members. */
+  visitor: "guest" | "member" | null;
 }
 
 /** What a route handler receives. Core checks the request came from this site and limits its rate. */
@@ -315,10 +358,22 @@ export interface RouteRequest {
   route: string;
   /** Form fields, as strings. */
   form: Record<string, string>;
+  /** The page the form was on, when it's in a piece that `answers`. The site worked it out itself. */
+  page: { id: string; type: string } | null;
+  /** Whether it's from someone signed in as a member. Null on a site without members. */
+  visitor: "guest" | "member" | null;
 }
 
-/** What a route handler returns: a message to show, or a site path to go to. */
-export type RouteResponse = { message: string; back?: string } | { redirect: string };
+/**
+ * What a route handler returns: a message to show, a site path to go to, or what a piece that
+ * `answers` shows now. Such a piece draws itself again when the route returns nothing.
+ */
+export type RouteResponse =
+  | { message: string; back?: string }
+  | { redirect: string }
+  | { show: FragmentNode | FragmentNode[] }
+  // biome-ignore lint/suspicious/noConfusingVoidType: a handler may have no `return`
+  | void;
 
 /** A piece of page a plugin adds to a theme slot. Core turns it into safe HTML. */
 export type FragmentNode =

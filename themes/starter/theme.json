@@ -4,7 +4,10 @@
   "releases": [
     {
       "version": "1.5.0",
-      "changes": ["A page that lists each type of your own, such as /books."]
+      "changes": [
+        "A page that lists each type of your own, such as /books.",
+        "Hearts, stars and other buttons from plugins have a look of their own."
+      ]
     },
     {
       "version": "1.4.1",

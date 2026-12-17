@@ -822,3 +822,41 @@ describe("the contact form", () => {
     s.close();
   });
 });
+
+describe("the reactions plugin", () => {
+  it("counts a heart once, shows who pressed it, and takes it back", async () => {
+    const p = await testPlugin(folder("reactions"));
+    const page = p.add("post", { title: "Soup" });
+    const sam = { name: "sam" };
+    expect(await p.slot("article.end", page)).not.toContain("cf-count");
+    await p.post("give", { value: "yes" }, { page, ...sam });
+    await p.post("give", { value: "yes" }, { page, name: "ann" });
+    expect(await p.slot("article.end", page, sam)).toMatch(/aria-pressed="true".*2 hearts/);
+    // What everyone gets doesn't say who pressed.
+    expect(await p.slot("article.end", page)).toMatch(/aria-pressed="false".*2 hearts/);
+    expect(await p.slot("content")).toMatch(/<a href="\/blog\/post-1">Soup<\/a>.*2 hearts/);
+    await p.post("give", { value: "yes" }, { page, ...sam });
+    expect(await p.slot("article.end", page, sam)).toMatch(/aria-pressed="false".*1 heart</);
+  });
+
+  it("gives stars an average, and puts many good ones before one perfect one", async () => {
+    const p = await testPlugin(folder("reactions"), { settings: { kind: "stars" } });
+    const [few, many] = [p.add("post", { title: "Few" }), p.add("post", { title: "Many" })];
+    await p.post("give", { value: "5" }, { page: few });
+    for (const name of ["a", "b", "c", "d", "e"])
+      await p.post("give", { value: name === "a" ? "5" : "4" }, { page: many, name });
+    expect(await p.slot("article.end", many)).toContain("4.2 of 5, from 5 ratings");
+    expect(await p.slot("content")).toMatch(/Many.*Few/);
+    await expect(p.post("give", { value: "6" }, { page: few })).rejects.toThrow(/values/);
+  });
+
+  it("can be for members only, and for pages too", async () => {
+    const p = await testPlugin(folder("reactions"), { settings: { members: true, where: "all" } });
+    const page = p.add("page", { title: "About" });
+    expect(await p.slot("article.end", page, { member: false })).toBe("");
+    const no = await p.post("give", { value: "yes" }, { page, member: false });
+    expect(no).toEqual({ message: "Sign in to do this." });
+    await p.post("give", { value: "yes" }, { page, member: true });
+    expect(await p.slot("article.end", page, { member: true })).toContain("1 heart");
+  });
+});

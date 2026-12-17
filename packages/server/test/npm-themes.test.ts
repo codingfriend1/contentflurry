@@ -270,9 +270,11 @@ describe("themes from npm", () => {
     await s.add();
     const rules = (await s.app.request("http://localhost/")).headers.get("content-security-policy");
     // One named script of ours, which only sizes frames. Nothing by address, so not the admin's.
-    expect(rules).toMatch(/script-src 'sha256-[\w+/=]+';/);
+    expect(rules).toMatch(/script-src 'sha256-[\w+/=]+' 'sha256-[\w+/=]+';/);
     const preview = await s.page("/admin/theme/gallery/harbor/preview");
-    expect(preview.headers.get("content-security-policy")).toMatch(/script-src 'sha256-[\w+/=]+';/);
+    expect(preview.headers.get("content-security-policy")).toMatch(
+      /script-src 'sha256-[\w+/=]+' 'sha256-[\w+/=]+';/,
+    );
   });
 
   it("can't make the sign-in page load anything from elsewhere", () => {

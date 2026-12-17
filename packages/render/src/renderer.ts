@@ -3,6 +3,7 @@ import { createRequire } from "node:module";
 import { dirname, join, relative, sep } from "node:path";
 import {
   all,
+  answerScript,
   type Broker,
   blockHtml,
   cleanHtml,
@@ -91,6 +92,7 @@ type PieceFiller = (
   slot: string | null,
   path: string | null,
   page: { id: string; type: string } | null,
+  visitor: "guest" | "member" | null,
 ) => Promise<{ html: string; tags: string[]; piece: string | null; fresh?: FreshPart }>;
 
 /** Most different plugin pieces in the text of one page. */
@@ -103,6 +105,8 @@ export type SlotFiller = (
   page: { id: string; type: string } | null,
   /** Pieces already shown in the text, as `plugin/slot`. */
   inText: ReadonlySet<string>,
+  /** Who the page is for. Null on a site without members. */
+  visitor: "guest" | "member" | null,
 ) => Promise<{
   html: string;
   tags: string[];
@@ -111,6 +115,9 @@ export type SlotFiller = (
   /** Parts drawn again while the page is kept. Each goes where `html` has `freshAt` with its number. */
   fresh?: FreshPart[];
 }>;
+
+/** How a piece that answers starts (see the plugin host). */
+const answeringPiece = ' data-answers="/_p/';
 
 /** See `fresh` in `SlotFiller`. */
 export const freshAt = (n: number): string => `<cf-fresh-here n="${n}"></cf-fresh-here>`;
@@ -524,6 +531,16 @@ export class Renderer {
     }
   }
 
+  /** The item a visitor finds at an address, for a plugin's piece there. */
+  pageAt(path: string, member = false): { id: string; type: string } | null {
+    const viewer = member ? memberPrincipal : renderPrincipal;
+    const locale = this.broker.defaultLocale;
+    const match = path === "/" ? null : this.broker.resolvePath(viewer, path, locale);
+    const doc =
+      path === "/" ? this.homePage(viewer, locale) : match?.kind === "document" ? match.doc : null;
+    return doc ? { id: doc.id, type: doc.type } : null;
+  }
+
   /** The search page for some words. Never cached: every search is different. */
   async renderSearch(
     query: string,
@@ -597,8 +614,9 @@ export class Renderer {
     path: string | null,
     page: { id: string; type: string } | null,
     fresh: FreshParts,
+    visitor: "guest" | "member" | null,
   ): Promise<string> {
-    const { html, inText } = await this.fillPieces(drawn, tags, path, page, fresh);
+    const { html, inText } = await this.fillPieces(drawn, tags, path, page, fresh, visitor);
     const marker = /<cf-slot name="([a-z][a-z0-9.-]*)">([\s\S]*?)<\/cf-slot>/g;
     const names = new Set([...html.matchAll(marker)].map((m) => m[1] as string));
     if (!names.size) return html;
@@ -606,7 +624,7 @@ export class Renderer {
     const filled = new Map<string, { html: string; instead?: boolean }>();
     for (const name of names) {
       const result = this.slots
-        ? await this.slots(name, path, page, inText)
+        ? await this.slots(name, path, page, inText, visitor)
         : { html: "", tags: [] };
       for (const t of result.tags) tags.add(t);
       // A theme can have a place twice. Its parts are the same ones, so they're taken once.
@@ -633,6 +651,7 @@ export class Renderer {
     path: string | null,
     page: { id: string; type: string } | null,
     fresh: FreshParts,
+    visitor: "guest" | "member" | null,
   ): Promise<{ html: string; inText: Set<string> }> {
     const marker = /<cf-piece name="([a-z][a-z0-9-]*)(?:\/([a-z][a-z0-9.-]*))?"><\/cf-piece>/g;
     const inText = new Set<string>();
@@ -642,7 +661,7 @@ export class Renderer {
         const key = `${plugin}/${slot ?? ""}`;
         // A page can't be made slow by asking for very many.
         if (filled.has(key) || filled.size >= mostPieces) continue;
-        const result = await this.pieces(plugin, slot ?? null, path, page);
+        const result = await this.pieces(plugin, slot ?? null, path, page, visitor);
         for (const t of result.tags) tags.add(t);
         const again = result.piece === null || inText.has(result.piece);
         const drawn = result.fresh ? fresh.add(result.fresh) : result.html;
@@ -752,6 +771,8 @@ export class Renderer {
     // Only a page with an interactive part carries a script.
     if (html.includes(interactiveFrame))
       html = html.replace(/<\/head>/i, () => `<script>${pageScript}</script></head>`);
+    if (html.includes(answeringPiece))
+      html = html.replace(/<\/head>/i, () => `<script>${answerScript}</script></head>`);
     return html === result.html ? result : { ...result, html };
   }
 
@@ -956,13 +977,14 @@ export class Renderer {
           throw new SandboxError("error", `Unknown host function ${name}`);
       }
     };
+    const visitor =
+      this.staticSite || !this.broker.members.settings() ? null : member ? "member" : "guest";
     const input = {
       path,
       locale,
       site: site ? toData(site).data : {},
       options,
-      member:
-        this.staticSite || !this.broker.members.settings() ? null : member ? "member" : "guest",
+      member: visitor,
       static: this.staticSite,
     };
     const time = () => ({
@@ -1027,6 +1049,7 @@ export class Renderer {
       found && status === 200 ? path.replace(/\?.*$/, "") : null,
       found && source ? { id: source.id, type: source.type } : null,
       fresh,
+      visitor,
     );
     html = focused(html);
     if (found && status === 200) {
