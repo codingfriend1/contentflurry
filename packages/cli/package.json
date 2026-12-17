@@ -1,7 +1,24 @@
 {
   "name": "@contentflurry/cli",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "releases": [
+    {
+      "version": "0.6.0",
+      "security": true,
+      "changes": [
+        "Sites made before 0.6.0 have to start again: this version can't open their data or their backups. Stay on 0.5.0 to keep one as it is.",
+        "Security fixes: plugins and themes can always be stopped, plugin forms stay on their own pages, updates are checked against npm's signatures, and the activity log shows if something else changed it.",
+        "Import WordPress's own export file, with drafts, private posts, authors, custom fields and other content types.",
+        "Make content types of your own in the admin, and add your own fields to posts and pages.",
+        "Roles made of plain permissions, down to single fields, and for a team or region.",
+        "Pages only your team can open, and authors you can change.",
+        "YouTube and Vimeo videos in the text of a page.",
+        "Hearts, likes, stars and questions from plugins, and interactive parts in a locked frame.",
+        "Sign in by email if you turn it on. Members sign in with a link, hear about answers, and can edit their own comments.",
+        "Quick edits in lists, tags for images, smaller backups, and a menu that stays in place.",
+        "Themes that start from Editorial or Starter and change only some parts, with a command that checks them."
+      ]
+    },
     {
       "version": "0.5.0",
       "security": true,

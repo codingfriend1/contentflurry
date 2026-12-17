@@ -1,6 +1,6 @@
 # Roadmap
 
-What ContentFlurry does, and what comes next. The next release is **0.6.0**.
+What ContentFlurry does since **0.6.0**, and what comes next.
 
 ## Done
 
