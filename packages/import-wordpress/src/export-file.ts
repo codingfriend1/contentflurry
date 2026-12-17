@@ -64,6 +64,7 @@ const taken = new Set([
   "wp:term_description",
   "wp:tag_slug",
   "wp:tag_name",
+  "wp:tag_description",
   "wp:post_id",
   "wp:post_date",
   "wp:post_date_gmt",
@@ -123,8 +124,16 @@ export function readExport(files: readonly ExportFile[], get: Fetcher): WordPres
     });
 
   // ---- Categories and tags. A file with only some of the site names them on each post instead.
+  /** A category's or tag's own fields, as a plugin or theme kept them. */
+  const termFields = (term: Group) => {
+    const fields: Record<string, string> = Object.create(null);
+    for (const { text } of term.inside["wp:termmeta"] ?? [])
+      fields[text["wp:meta_key"] ?? ""] ??= text["wp:meta_value"] ?? "";
+    return Object.keys(fields).length ? { fields } : {};
+  };
   const categories = new Map<string, WpItem>();
-  for (const { text } of all("wp:category")) {
+  for (const term of all("wp:category")) {
+    const { text } = term;
     const slug = text["wp:category_nicename"] ?? "";
     const parent = categories.get(text["wp:category_parent"] ?? "");
     categories.set(slug, {
@@ -134,13 +143,20 @@ export function readExport(files: readonly ExportFile[], get: Fetcher): WordPres
       description: text["wp:category_description"] ?? "",
       link: parent ? `${parent.link}${slug}/` : `${root}/category/${slug}/`,
       ...(parent ? { parent: Number(parent.id) } : {}),
+      ...termFields(term),
     });
   }
   const tags = new Map<string, WpItem>();
-  const tag = (slug: string, name = slug, id: number | string = slug) =>
-    tags.set(slug, { id, slug, name, link: `${root}/tag/${slug}/` });
-  for (const { text } of all("wp:tag"))
-    tag(text["wp:tag_slug"] ?? "", text["wp:tag_name"], Number(text["wp:term_id"]) || undefined);
+  const tag = (slug: string, name = slug, id: number | string = slug, more: Partial<WpItem> = {}) =>
+    tags.set(slug, { id, slug, name, link: `${root}/tag/${slug}/`, ...more });
+  for (const term of all("wp:tag")) {
+    const { text } = term;
+    const description = text["wp:tag_description"] ?? "";
+    tag(text["wp:tag_slug"] ?? "", text["wp:tag_name"], Number(text["wp:term_id"]) || undefined, {
+      ...(description ? { description } : {}),
+      ...termFields(term),
+    });
+  }
   for (const { text, terms } of items)
     if (!workings.test(text["wp:post_type"] ?? ""))
       for (const { kind, slug, name } of terms) {

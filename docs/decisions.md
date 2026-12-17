@@ -2,7 +2,7 @@
 
 The choices that shape ContentFlurry, and why. How the code works is in [the code docs](README.md).
 
-Add a decision to the subject it belongs to, with the next number: **D-196**. When one changes, rewrite it here under its number or remove it, so this page only says what's true today. The history is in git. Numbers aren't used twice, so some are missing.
+Add a decision to the subject it belongs to, with the next number: **D-197**. When one changes, rewrite it here under its number or remove it, so this page only says what's true today. The history is in git. Numbers aren't used twice, so some are missing.
 
 ## Foundations
 
@@ -41,6 +41,7 @@ Add a decision to the subject it belongs to, with the next number: **D-196**. Wh
 - **D-189. A theme can name pages it has a design for, and the owner makes them with a button.** A theme can't add content itself. Without a list, nobody knows that a page called `/books` would come out special, and a moved site has menus that lead nowhere.
 - **D-191. The order of a series belongs to the category or tag, not to each post.** A post can be in several, with a different place in each, and a number on every post would have to be changed on all of them to move one. It's one list, saved, published and undone with the category. A theme asks for it like any other order, and what has no place yet comes last, so a new part of a series shows up where people expect it.
 - **D-164. An import asks where each old custom field goes.** Nobody can tell from a file which ones matter, so it lists them with an example and a suggestion before anything is copied. An old value never replaces what's here, so the same file can be imported again.
+- **D-196. An import from a terminal does what the admin suggests.** It can't ask, and leaving every other type and field behind gave a different site from the same file. It says what it chose, and the admin is there for choosing otherwise. A file of answers would be one more format to learn for something done once.
 - **D-141. A post gets its date when it first goes live**, unless someone chose one. Nobody should have to fill in today's date.
 - **D-091. Site settings are fields of the `site` item.** There's one time zone for the site, so a post shows the same day to everyone.
 - **D-090. The owner chooses where each kind of page lives.** All of them move at once or none do, and every old address redirects.

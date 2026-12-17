@@ -135,6 +135,14 @@ Guide: https://contentflurry.com/guides/build-a-theme`,
   importDone:
     "Imported {posts} posts, {pages} pages, {categories} categories, {tags} tags, {images} images and {comments} comments. {published} items published, {redirects} old addresses redirected.",
   importNote: "  - {note}",
+  importReadingSite: "Reading the site…",
+  importReadingFile: "Reading the file…",
+  importKind: "{what}: {to}",
+  importBehind: "left behind",
+  importNewType: "a new content type, {name}",
+  importFields:
+    "Custom fields that come along, as the admin's import suggests: {fields}. To choose otherwise, import in the admin under Settings → Import from WordPress.",
+  importOthers: "Also {what}.",
   exportNeedsUrl:
     "Give the address the site will live at, e.g. `contentflurry export https://example.com`. It's used for links in the sitemap, feed and page tags.",
   exportDone:

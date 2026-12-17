@@ -16,7 +16,7 @@ import {
 const owner: Principal = { id: "u-owner", kind: "user", name: "Owner", roles: ["owner"] };
 
 /** A real 1200×300 PNG, made with the same codecs. */
-async function photo(): Promise<Uint8Array> {
+async function photo(shade = 120): Promise<Uint8Array> {
   const { default: encode, init } = await import("@jsquash/png/encode.js");
   const { createRequire } = await import("node:module");
   const { dirname } = await import("node:path");
@@ -27,7 +27,7 @@ async function photo(): Promise<Uint8Array> {
   const data = new Uint8ClampedArray(width * height * 4);
   for (let i = 0; i < data.length; i += 4) {
     data[i] = (i / 4) % 256;
-    data[i + 1] = 120;
+    data[i + 1] = shade;
     data[i + 2] = 200;
     data[i + 3] = 255;
   }
@@ -65,6 +65,27 @@ describe("resized images", () => {
     expect(await fillMediaSizes(broker)).toBe(1);
     expect(broker.media(owner, broken.id).widths).toEqual([]);
     expect(await fillMediaSizes(broker)).toBe(0);
+  });
+
+  it("makes them in a thread of its own, so the site answers meanwhile, and stops when the site closes", async () => {
+    const mediaDir = mkdtempSync(join(tmpdir(), "cf-sizes-"));
+    const broker = new Broker({ db: openDatabase(":memory:"), mediaDir });
+    const added = broker.addMedia(owner, { bytes: await photo(), filename: "wide.png" });
+    const order: string[] = [];
+    const making = makeMediaSizes(broker, added).then(() => order.push("made"));
+    await new Promise((resolve) => setTimeout(resolve, 1));
+    order.push("answered");
+    await making;
+    expect(order).toEqual(["answered", "made"]);
+
+    const other = broker.addMedia(owner, { bytes: await photo(60), filename: "other.png" });
+    const stop = new AbortController();
+    const filling = fillMediaSizes(broker, stop.signal);
+    stop.abort();
+    await filling;
+    // Nothing is written after that, not even that it couldn't be done.
+    expect(broker.media(owner, other.id).widths).toEqual([]);
+    expect(broker.mediaWithoutSizes(imageWorker, 5).map((m) => m.id)).toEqual([other.id]);
   });
 
   it("can't be used to change content", () => {

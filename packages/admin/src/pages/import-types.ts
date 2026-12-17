@@ -40,11 +40,11 @@ export function typeQuestions(
   sent: Record<string, unknown> = {},
 ): Html | null {
   if (!site.kinds.length) return null;
-  const question = ({ type, label, items, wanted }: WpKind, i: number) => {
+  const question = (kind: WpKind, i: number) => {
+    const { type, label, items } = kind;
     const name = oneOf(label);
     const there = holders(broker);
-    const same = alike(there, type, label, name);
-    const chosen = String(sent[`kindto_${i}`] ?? (same ? `into:${same}` : wanted ? "new" : ""));
+    const chosen = String(sent[`kindto_${i}`] ?? suggestedFor(broker, kind));
     const title = htmlToText(items[0]?.title?.rendered ?? "");
     const option = (value: string, words: string) =>
       html`<option value="${value}" ${value === chosen ? "selected" : ""}>${words}</option>`;
@@ -64,6 +64,28 @@ export function typeQuestions(
   );
   return html`${likely}
     ${others?.length ? html`<details ${likely?.length ? "" : "open"}><summary>${countOf(others.length, "more that visitors", "more that visitors")} couldn't open there</summary>${others}</details>` : ""}`;
+}
+
+/** What the question suggests: the type here that's called the same, a new one if visitors could open them, or nothing. */
+function suggestedFor(broker: Broker, { type, label, wanted }: WpKind): string {
+  const same = alike(holders(broker), type, label, oneOf(label));
+  return same ? `into:${same}` : wanted ? "new" : "";
+}
+
+/** The answers as they're suggested, for an import that asks nobody, such as one in a terminal. */
+export function suggestedTypes(broker: Broker, site: WordPressSite): Map<string, KindChoice> {
+  const body = Object.fromEntries(
+    site.kinds.flatMap((kind, i) => [
+      [`kind_${i}`, kind.type],
+      [`kindto_${i}`, suggestedFor(broker, kind)],
+      [`kindname_${i}`, oneOf(kind.label)],
+    ]),
+  );
+  // A name that can't be used, such as one taken by a plugin, leaves that type behind.
+  const types = new Map<string, KindChoice>();
+  for (const [type, choice] of typeAnswers(broker, body).types)
+    if (!("add" in choice) || !broker.typeProblem(choice.add)) types.set(type, choice);
+  return types;
 }
 
 /** A type by what one of them is called: one that's here, or a new one if it can have that name. */

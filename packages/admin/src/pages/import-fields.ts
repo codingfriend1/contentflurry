@@ -41,6 +41,8 @@ function going(
   return [
     { going: here("post"), items: new Set(site.posts) },
     { going: here("page"), items: new Set(site.pages) },
+    { going: here("category"), items: new Set(site.categories) },
+    { going: here("tag"), items: new Set(site.tags) },
     ...site.kinds.flatMap(({ type, items }) => {
       const choice = types.get(type);
       if (!choice) return [];
@@ -116,6 +118,93 @@ const linkable = (broker: Broker, from: Going[] = []): string[] =>
       from.every(({ name }) => name !== plural(type).toLowerCase()),
   );
 
+/** Where a field can go, and where the question suggests. */
+function aboutField(
+  broker: Broker,
+  site: WordPressSite,
+  all: ReturnType<typeof going>,
+  found: FoundField,
+  presses: readonly LikeAnswer[],
+) {
+  const { key, field, items, wanted, fits, likes } = found;
+  const to = all.filter((one) => items.some((item) => one.items.has(item))).map((one) => one.going);
+  const there = places(to);
+  const same = there.find(
+    ([name, f]) =>
+      letters(name) === letters(key) || letters(called(name, f)) === letters(field.label),
+  );
+  // The one that's called the same, such as likes for likes.
+  const press =
+    likes && !same
+      ? (presses.find(({ name }) => key.toLowerCase().includes(name)) ?? presses[0])
+      : undefined;
+  const into = same?.[0] ?? (there.some(([name]) => name === fits) ? fits : undefined);
+  const kind = kindOf(field);
+  // What a theme or plugin sorted things by was a list of its own there too, like categories.
+  const options = optionsOf(site, found);
+  const group = Boolean(site.groups?.[key]?.length);
+  const types = options ? linkable(broker, to) : [];
+  const sameType = alike(types, key, field.label);
+  const described = options?.some((one) => one.excerpt?.rendered.trim());
+  /** Each way to link to a type. One without an excerpt says where the descriptions go. */
+  const linksTo = (type: string): [string, string][] => {
+    const fields = Object.entries(broker.types[type]?.fields ?? {});
+    if (!described || fields.some(([name]) => name === "excerpt"))
+      return [[`link:${type}`, plural(type)]];
+    const long = fields.filter(
+      ([name, f]) =>
+        !notThese.has(name) && (f.kind === "richText" || (f.kind === "text" && f.multiline)),
+    );
+    return [
+      ...long.map(([name, f]): [string, string] => [
+        `link:${type}>${name}`,
+        `${plural(type)}, with each description in “${called(name, f)}”`,
+      ]),
+      [`link:${type}`, `${plural(type)}, without the descriptions`],
+    ];
+  };
+  const suggested = press
+    ? `votes:${answerName(press)}`
+    : into
+      ? `into:${into}`
+      : !wanted
+        ? ""
+        : group
+          ? sameType
+            ? (linksTo(sameType)[0]?.[0] ?? "link")
+            : "link"
+          : `new:${kind}`;
+  return { to, there, kind, options, types, linksTo, suggested };
+}
+
+/** The answers as they're suggested, for an import that asks nobody, such as one in a terminal. */
+export function suggestedFields(
+  broker: Broker,
+  site: WordPressSite,
+  types: ReadonlyMap<string, KindChoice>,
+  presses: readonly LikeAnswer[],
+): Map<string, FieldChoice> {
+  const all = going(broker, site, types);
+  const { fields } = fieldsOf(
+    site,
+    all.flatMap(({ items }) => [...items]),
+  );
+  const body = Object.fromEntries(
+    fields.flatMap((found, i) => [
+      [`field_${i}`, found.key],
+      [`to_${i}`, aboutField(broker, site, all, found, presses).suggested],
+      [`fieldname_${i}`, oneOf(found.field.label)],
+    ]),
+  );
+  const answers = fieldAnswers(broker, site, body, presses);
+  // A list whose name can't be used is left behind, as a type is.
+  if (answers.problem)
+    for (const [key, choice] of answers.fields)
+      if ("link" in choice && "add" in choice.link && broker.typeProblem(choice.link.add))
+        answers.fields.delete(key);
+  return answers.fields;
+}
+
 /** The question for each field, or `null` when the old site has none. */
 export function fieldQuestions(
   broker: Broker,
@@ -136,59 +225,15 @@ export function fieldQuestions(
     return kind ? `${fieldKinds.reference[0]}: ${kind.label.toLowerCase()}` : kindWords(field);
   };
   const question = (found: FoundField, i: number) => {
-    const { key, field, items, example, wanted, fits, likes } = found;
-    const to = all
-      .filter((one) => items.some((item) => one.items.has(item)))
-      .map((one) => one.going);
-    const there = places(to);
-    const same = there.find(
-      ([name, f]) =>
-        letters(name) === letters(key) || letters(called(name, f)) === letters(field.label),
+    const { key, field, items, example, likes } = found;
+    const { to, there, kind, options, types, linksTo, suggested } = aboutField(
+      broker,
+      site,
+      all,
+      found,
+      presses,
     );
-    // The one that's called the same, such as likes for likes.
-    const press =
-      likes && !same
-        ? (presses.find(({ name }) => key.toLowerCase().includes(name)) ?? presses[0])
-        : undefined;
-    const suggested = same?.[0] ?? (there.some(([name]) => name === fits) ? fits : undefined);
-    const kind = kindOf(field);
-    // What a theme or plugin sorted things by was a list of its own there too, like categories.
-    const options = optionsOf(site, found);
-    const group = Boolean(site.groups?.[key]?.length);
-    const types = options ? linkable(broker, to) : [];
-    const sameType = alike(types, key, field.label);
-    const described = options?.some((one) => one.excerpt?.rendered.trim());
-    /** Each way to link to a type. One without an excerpt says where the descriptions go. */
-    const linksTo = (type: string): [string, string][] => {
-      const fields = Object.entries(broker.types[type]?.fields ?? {});
-      if (!described || fields.some(([name]) => name === "excerpt"))
-        return [[`link:${type}`, plural(type)]];
-      const long = fields.filter(
-        ([name, f]) =>
-          !notThese.has(name) && (f.kind === "richText" || (f.kind === "text" && f.multiline)),
-      );
-      return [
-        ...long.map(([name, f]): [string, string] => [
-          `link:${type}>${name}`,
-          `${plural(type)}, with each description in “${called(name, f)}”`,
-        ]),
-        [`link:${type}`, `${plural(type)}, without the descriptions`],
-      ];
-    };
-    const chosen =
-      typeof sent[`to_${i}`] === "string"
-        ? String(sent[`to_${i}`])
-        : press
-          ? `votes:${answerName(press)}`
-          : suggested
-            ? `into:${suggested}`
-            : !wanted
-              ? ""
-              : group
-                ? sameType
-                  ? linksTo(sameType)[0]?.[0]
-                  : "link"
-                : `new:${kind}`;
+    const chosen = typeof sent[`to_${i}`] === "string" ? String(sent[`to_${i}`]) : suggested;
     const option = (value: string, says: string) =>
       html`<option value="${value}" ${value === chosen ? "selected" : ""}>${says}</option>`;
     // Any text can hold what's there. What it looks like comes first.
