@@ -54,6 +54,7 @@ beforeAll(async () => {
   ids.theme = broker.extensionVersions(owner, "theme")[0]?.id as string;
   ids.plugin = broker.extensionVersions(owner, "plugin").find((v) => v.name === "contact")
     ?.id as string;
+  ids.field = broker.addField(owner, "post", { kind: "text", label: "In short" });
   ids.webhook = broker.saveWebhook(owner, {
     name: "Hook",
     url: "https://example.com/hook",
@@ -170,6 +171,7 @@ const pages: Record<string, () => string> = {
   "/admin/roles/permission": () =>
     `/admin/roles/permission?${new URLSearchParams({ role: ids.partRole as string, n: "0", was: ids.mark as string })}`,
   "/admin/rules/one": () => "/admin/rules/one?type=post",
+  "/admin/fields/one": () => "/admin/fields/one?type=post",
   "/admin/backups/restored": () =>
     `/admin/backups/restored?${new URLSearchParams({ name: ids.backup as string, undo: "" })}`,
 };
@@ -178,6 +180,7 @@ const pages: Record<string, () => string> = {
 const forms: Record<string, { to?: string; fields?: Fields }> = {};
 function fillForms(): void {
   const contact = { plugin: "contact", slot: "footer" };
+  const ownField = (what: string) => `/admin/fields/${what}?type=post&name=${ids.field}`;
   const oneRule = { type: "post", must_op_title: "shorter", must_v_title: "60" };
   Object.assign(forms, {
     "/admin/account/name": { fields: { publicName: "Riley" } },
@@ -258,6 +261,13 @@ function fillForms(): void {
     },
     "/admin/roles/permission/preview": { fields: { table: "post", can: "write", whose: "own" } },
     "/admin/roles/type/:type": { fields: { like: "navigation" } },
+    "/admin/fields/one": {
+      to: "/admin/fields/one?type=post",
+      fields: { label: "Subtitle", kind: "text" },
+    },
+    "/admin/fields/move": { to: ownField("move"), fields: { way: "down" } },
+    "/admin/fields/remove": { to: ownField("remove") },
+    "/admin/fields/back": { to: ownField("back") },
     "/admin/rules": { fields: { "ready:post:pictures": "warn" } },
     "/admin/rules/one": { fields: oneRule },
     "/admin/rules/one/preview": { fields: oneRule },

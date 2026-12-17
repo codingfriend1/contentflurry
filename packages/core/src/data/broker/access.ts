@@ -775,7 +775,7 @@ export abstract class Access extends Store {
       audience: row.audience,
       slug: row.slug,
       versionId,
-      data: this.versionData(versionId),
+      data: this.withoutRemoved(row.type, this.versionData(versionId)),
       publishedVersionId: row.publishedVersionId,
       draftVersionId: row.draftVersionId,
       createdBy: row.createdBy,

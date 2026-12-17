@@ -126,6 +126,7 @@ export {
   readBackupName,
   recoverSite,
 } from "./data/backups.ts";
+export { type CustomField, typesWithFields } from "./data/broker/custom-fields.ts";
 export { autosaveMessage } from "./data/broker/documents.ts";
 export { siteTheme } from "./data/broker/extensions.ts";
 export { trashDays, uuidv7 } from "./data/broker/helpers.ts";

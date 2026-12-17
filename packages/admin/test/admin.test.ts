@@ -1942,3 +1942,44 @@ describe("the trash page", () => {
     expect(broker.get(ownerPrincipal, a.id, { draft: true }).id).toBe(a.id);
   });
 });
+
+describe("fields of your own", () => {
+  it("adds one, shows it in the editor, and removes it again", async () => {
+    const add = (fields: Record<string, string>) =>
+      post("/admin/fields/one?type=post", { label: "", help: "", ...fields });
+    const none = await add({ label: "Level", kind: "choice" });
+    expect(none.status).toBe(422);
+    const again = await none.text();
+    expect(again).toContain("at least one thing to choose from");
+    expect(again).toContain('value="Level"');
+
+    const made = await add({ label: "Level", kind: "choice", choices: "Easy\nQuite hard\n" });
+    expect(made.headers.get("location")).toBe("/admin/fields?done=post%2Flevel");
+    expect((await get("/admin/fields?done=post%2Flevel")).text).toContain("“Level” is saved");
+    const writing = (await get("/admin/new/post")).text;
+    expect(writing).toContain("Your fields");
+    expect(writing).toContain('<option value="quite-hard" >Quite hard</option>');
+
+    await post("/admin/fields/one?type=post&name=level", {
+      label: "Difficulty",
+      "choice:easy": "Easy",
+      "choice:quite-hard": "Hard",
+      choices: "Very hard",
+    });
+    expect(broker.types.post?.fields.level).toMatchObject({
+      label: "Difficulty",
+      choices: { easy: "Easy", "quite-hard": "Hard", "very-hard": "Very hard" },
+    });
+    await post("/admin/fields/remove?type=post&name=level", {});
+    expect((await get("/admin/new/post")).text).not.toContain("Difficulty");
+    await post("/admin/fields/back?type=post&name=level", {});
+    expect((await get("/admin/new/post")).text).toContain("Difficulty");
+  });
+
+  it("shows a second formatted text once, next to the text", async () => {
+    await post("/admin/fields/one?type=post", { label: "In short", kind: "rich" });
+    const { text } = await get("/admin/new/post");
+    expect(text.match(/name="in_short"/g)).toHaveLength(1);
+    expect(text.match(/id="focus"/g)).toHaveLength(1);
+  });
+});

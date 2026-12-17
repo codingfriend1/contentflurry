@@ -18,6 +18,7 @@ import {
   previewPath,
   themeSettingsFor,
   toProblem,
+  typesWithFields,
   type Unmet,
 } from "@contentflurry/core";
 import { type FieldDef, startingData, type TypeDef } from "@contentflurry/schema";
@@ -521,7 +522,9 @@ export function editorRoutes(app: Hono, admin: Admin): void {
       /excerpt|summary|description|subtitle/i.test(n);
     const inWriting = ([n, f]: [string, FieldDef]) =>
       n === titleName || f.kind === "richText" || isSummary(n, f);
-    const own = grouped(fields).filter(([heading]) => heading);
+    const own = grouped(fields.filter(([, f]) => f.kind !== "richText")).filter(
+      ([heading]) => heading,
+    );
     const rest = fields.filter((e) => !inWriting(e) && !e[1].group);
     const urlFields = rest.filter(([, f]) => f.kind === "slug" || f.kind === "url");
     const dateFields = rest.filter(([, f]) => f.kind === "datetime");
@@ -529,9 +532,10 @@ export function editorRoutes(app: Hono, admin: Admin): void {
     const otherFields = rest.filter(
       (e) => !urlFields.includes(e) && !dateFields.includes(e) && !mediaFields.includes(e),
     );
+    const firstRich = fields.find(([, f]) => f.kind === "richText")?.[0];
     const field = ([n, f]: [string, FieldDef]) =>
       covers(access.edit, n)
-        ? fieldInput(n, f, value(n), { visual, focus: true })
+        ? fieldInput(n, f, value(n), { visual, focus: n === firstRich })
         : fieldShown(n, f, value(n));
     const slug = typeof value("slug") === "string" ? String(value("slug")) : "";
     const path = def.route && slug ? def.route.replace(":slug", slug) : null;
@@ -602,6 +606,7 @@ export function editorRoutes(app: Hono, admin: Admin): void {
         ${otherFields.length ? section("Organize", otherFields.map(field)) : ""}
         ${own.map(([heading, mine]) => section(heading, mine.map(field)))}
         ${people.length ? section("People", people) : ""}
+        ${manages() && (typesWithFields as readonly string[]).includes(type) ? html`<p class="muted">Need another field? <a href="/admin/fields">Add your own</a>.</p>` : ""}
       </div>
       <div class="pane pane-publish">
         ${/* Chosen before publishing, so it comes before the button that does. */ audience && !doc?.publishedVersionId ? section("Who can open it", audience) : ""}

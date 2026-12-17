@@ -78,6 +78,12 @@ Made by `who-may-what.test.ts`, which opens every page and sends every form as e
 | POST /admin/email/edit | nothing | nothing | no | no | no | no | no | sign in |
 | GET /admin/errors | yes | no | no | no | no | no | no | sign in |
 | POST /admin/errors/clear | yes | no | no | no | no | no | no | sign in |
+| GET /admin/fields | yes | yes | no | no | no | no | no | sign in |
+| POST /admin/fields/back | yes | yes | no | no | no | no | no | sign in |
+| POST /admin/fields/move | nothing | nothing | no | no | no | no | no | sign in |
+| GET /admin/fields/one | yes | yes | no | no | no | no | no | sign in |
+| POST /admin/fields/one | yes | yes | no | no | no | no | no | sign in |
+| POST /admin/fields/remove | yes | yes | no | no | no | no | no | sign in |
 | GET /admin/find.json | yes | yes | yes | yes | yes | yes | yes | sign in |
 | GET /admin/fixes | yes | yes | yes | yes | yes | yes | yes | sign in |
 | GET /admin/groups | yes | yes | no | no | no | no | no | sign in |

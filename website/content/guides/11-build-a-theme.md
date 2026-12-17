@@ -66,6 +66,21 @@ Layouts get `ctx`, which reads the site's published content:
 
 The SDK also has `RichText`, `headings` (for a table of contents), `readingTime`, `plainText`, `formatDate`, `Video` and `Highlight`.
 
+## Fields the owner added
+
+The owner can [add fields](/guides/content-types#add-a-field-to-posts-or-pages) to posts and pages. Read one by the name on the **Content → Fields** page. It may be empty, or not be there on another site, so check first:
+
+```tsx
+{typeof doc.data.in_short === "string" && doc.data.in_short && (
+  <aside>
+    <h2>In short</h2>
+    <p>{doc.data.in_short}</p>
+  </aside>
+)}
+```
+
+Formatted text goes in `<RichText value={doc.data.in_short} />`, and an image in `ctx.media(doc.data.photo)`.
+
 ## Comments
 
 Put this where [comments](/guides/comments) belong, usually after the article:

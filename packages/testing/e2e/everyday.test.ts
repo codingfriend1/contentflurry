@@ -63,6 +63,33 @@ describe("the first visit", () => {
 });
 
 describe("writing", () => {
+  it("adds a field, and fills it in on a post", async () => {
+    const page = await (await s.signedIn()).newPage();
+    await page.goto("/admin/fields");
+    await page.getByRole("link", { name: "Add a field to posts" }).click();
+    await page.getByLabel("Name", { exact: true }).fill("Level");
+    // Only what the kind needs is asked for.
+    expect(await page.getByLabel("Choices").isVisible()).toBe(false);
+    await page.getByRole("radio", { name: /^Choice/ }).check();
+    await page.getByLabel("Choices").fill("Easy\nHard");
+    await shot(page, "field-new");
+    await page.getByRole("button", { name: "Add field" }).click();
+    await page.getByRole("heading", { name: "“Level” is saved" }).waitFor();
+    await shot(page, "fields");
+    await page.goto("/admin/new/post");
+    await page.getByLabel("Title", { exact: true }).fill("Grafting roses");
+    await section(page, "Details");
+    await page.getByLabel("Level").selectOption("Hard");
+    await page.getByLabel("Level").scrollIntoViewIfNeeded();
+    await shot(page, "field-in-editor");
+    await page.getByRole("button", { name: "Save draft" }).click();
+    await page.waitForURL(/\/admin\/edit\//);
+    await section(page, "Details");
+    expect(await page.getByLabel("Level").inputValue()).toBe("hard");
+    await page.goto("/admin/fields/one?type=post&name=level");
+    await shot(page, "field-change");
+  });
+
   it("keeps a draft private, publishes it, and keeps later changes back until they're published", async () => {
     const page = await (await s.signedIn()).newPage();
     await page.goto("/admin/new/post");

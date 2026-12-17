@@ -1,9 +1,25 @@
 ---
-title: Your own content types
+title: Your own fields and content types
 section: Build
 order: 19
-summary: Add types like events, recipes or books, with their own fields and addresses.
+summary: Add fields to posts and pages, or whole types like events and recipes.
 ---
+## Add a field to posts or pages
+
+Posts and pages come with a title, a text, a cover and a few more. Add your own under **Content → Fields**, such as a subtitle, a reading level or an event date:
+
+1. Choose **Add a field** next to Posts or Pages.
+2. Give it a name and choose its kind: short, long or formatted text, a number, yes or no, a choice, a date, a web address, an image, or a link to other content.
+3. Save it. It's now in every post or page, under **Details**. Formatted text is next to the main text.
+
+It's a field like any other from then on: it has drafts and history, Claude and the [web API](/guides/web-api) can read it, and a [rule](/guides/writing-and-publishing#make-it-a-rule) can ask for it before publishing. What's in it is public once the post is, like its title. Only the owner and managers add and change fields.
+
+**To show it on your site, your theme needs to know about it.** The Fields page shows the name a theme uses, such as `in_short`. Ask Claude to put it where you want it, or [do it yourself](/guides/build-a-theme#fields-the-owner-added).
+
+You can change a field's name, hint and choices later, but not its kind. If you remove one, it leaves the editor and your site, and what was written in it is kept. **Bring back** under **Removed** shows it again.
+
+## Make a type of your own
+
 Besides posts, pages, categories and tags, a site can have its own types. Add them to `types` in `contentflurry.config.ts`:
 
 ```ts

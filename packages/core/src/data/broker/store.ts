@@ -81,6 +81,8 @@ export abstract class Store {
   protected readonly clock: () => Date;
   /** The types in the site's settings file. Its owner changes those; nobody else does. */
   protected readonly ownTypes: string[];
+  /** Fields the site added and removed again, by type. Nobody sees what's in them, and it's kept. */
+  protected readonly removedFields = new Map<string, ReadonlySet<string>>();
   protected readonly validators = new Map<string, { full: z.ZodObject; draft: z.ZodObject }>();
   protected readonly listeners = new Set<(tags: string[]) => void>();
 
@@ -105,7 +107,8 @@ export abstract class Store {
     this.ownTypes = Object.keys(options.types ?? {});
     for (const [type, def] of Object.entries(this.types)) {
       this.checkNames(type, def);
-      this.types[type] = this.addressed(type, def);
+      // A copy, since a site can add fields to it.
+      this.types[type] = this.addressed(type, { ...def });
     }
     this.defaultLocale = options.defaultLocale ?? "en";
     this.clock = options.clock ?? (() => new Date());
@@ -248,6 +251,13 @@ export abstract class Store {
   protected known(type: string, data: Data): Data {
     const fields = this.types[type]?.fields ?? {};
     return Object.fromEntries(Object.entries(data).filter(([k]) => Object.hasOwn(fields, k)));
+  }
+
+  /** The data without what's in fields that were removed. */
+  protected withoutRemoved(type: string, data: Data): Data {
+    const removed = this.removedFields.get(type);
+    if (!removed?.size) return data;
+    return Object.fromEntries(Object.entries(data).filter(([k]) => !removed.has(k)));
   }
 
   protected validate(type: string, data: Data, mode: "draft" | "full"): Data {

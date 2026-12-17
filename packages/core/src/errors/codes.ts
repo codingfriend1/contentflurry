@@ -230,6 +230,10 @@ export const errorCodes = {
     message: "This rule can't be saved: {reason}.",
     fix: "Change that and save it again. Nothing on your site changed.",
   },
+  "CF-DOC014": {
+    message: "This field can't be saved: {reason}.",
+    fix: "Change that and save it again. Nothing on your site changed.",
+  },
   "CF-QRY001": {
     message: "The field `{field}` on {type} can't be filtered or sorted because it isn't indexed.",
     fix: "Add `indexed: true` to the field in contentflurry.config.ts.",

@@ -185,6 +185,7 @@ export abstract class Backups extends Extensions {
     this.db.documents.find({ deletedAt: { $exists: true } }).set({ deletedAt: this.now() });
     this.prefixes = null;
     this.repeatErasures();
+    this.applyFields();
     this.setPluginTypes(Object.fromEntries(this.pluginDefs));
     this.fitContent();
     this.db.exec("DELETE FROM search");
