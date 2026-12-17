@@ -1,4 +1,4 @@
-import { typeNames as plural } from "@contentflurry/core";
+import { typeNames } from "@contentflurry/core";
 import { type FieldDef, f } from "@contentflurry/schema";
 
 /** The kinds of fields someone can add, in their words. */
@@ -37,7 +37,7 @@ export const kindOf = (field: FieldDef): FieldKind => {
 };
 
 /** “Choice: Easy, Medium, Hard”. */
-export const kindWords = (field: FieldDef): string => {
+export const kindWords = (field: FieldDef, plural = typeNames): string => {
   const [name] = fieldKinds[kindOf(field)];
   if (field.kind === "choice") {
     const choices = Object.values(field.choices);

@@ -1,20 +1,21 @@
-import { isContentFlurryError, typeNames as plural, trashDays } from "@contentflurry/core";
+import { isContentFlurryError, trashDays } from "@contentflurry/core";
 import type { Hono } from "hono";
 import { html } from "hono/html";
 import { localTime } from "../dates.ts";
 import { loadMore } from "../frame.ts";
-import { singular } from "../html.ts";
+import { typeWords } from "../html.ts";
 import { formData, shownOf } from "../session.ts";
 import type { Admin } from "../tools.ts";
 
 // Images share the trash with content. No content type can have this name.
 export const imageKind = "~image";
-const kindOf = (type: string) => (type === imageKind ? "image" : singular(type));
-const kindsOf = (type: string) => (type === imageKind ? "Images" : plural(type));
 
 /** What was deleted, for as long as it can come back. */
 export function trashRoutes(app: Hono, admin: Admin): void {
   const { broker, me, page, hidden } = admin;
+  const { plural, singular } = typeWords(broker);
+  const kindOf = (type: string) => (type === imageKind ? "image" : singular(type));
+  const kindsOf = (type: string) => (type === imageKind ? "Images" : plural(type));
 
   const inTrash = () =>
     [

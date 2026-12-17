@@ -53,7 +53,17 @@ describe("fields of your own", () => {
     const { broker } = site();
     for (const p of [editor, claude, visitor])
       expect(() => broker.addField(p, "post", f.text({ label: "Mood" }))).toThrow();
-    expect(() => broker.addField(owner, "category", f.text({ label: "Mood" }))).toThrow();
+    expect(() => broker.addField(owner, "navigation", f.text({ label: "Mood" }))).toThrow();
+  });
+
+  it("goes on categories and tags too", () => {
+    const { broker, open } = site();
+    broker.addField(owner, "category", f.text({ label: "Subtitle" }));
+    const data = { name: "Soups", slug: "soups", subtitle: "For cold days" };
+    const { id } = broker.createDraft(owner, "category", data);
+    broker.publish(owner, id);
+    expect(open().get(visitor, id).data).toEqual(data);
+    expect(broker.types.tag?.fields).not.toHaveProperty("subtitle");
   });
 
   it("gets a name that nothing else uses", () => {

@@ -20,11 +20,11 @@ You can [rename it, move what's in it to another type, or remove it](#rename-com
 
 ## Add a field
 
-Posts and pages come with a title, a text, a cover and a few more. Add your own under **Content → Content types**, such as a subtitle, a reading level or an event date:
+Posts and pages come with a title, a text, a cover and a few more. Categories and tags start with only a name. Add your own under **Content → Content types**, such as a subtitle, a reading level or an event date:
 
 1. Choose **Add a field** next to the type, such as Posts.
 2. Give it a name and choose its kind: short, long or formatted text, a number, yes or no, a choice, a date, a web address, an image, or a link to other content.
-3. Save it. It's now in every post, under **Details**. Formatted text is next to the main text.
+3. Save it. It's now in every post, under **Details**. Formatted text is next to the main text. Categories and tags have no tabs, so it's with the rest.
 
 It's a field like any other from then on: it has drafts and history, Claude and the [web API](/guides/web-api) can read it, and a [rule](/guides/writing-and-publishing#make-it-a-rule) can ask for it before publishing. What's in it is public once the post is, like its title. Only the owner and managers add and change fields.
 
@@ -43,6 +43,12 @@ A field with choices is good for a short list, such as a level. Once you want to
 You can also use a type you already have. Anything there with the same title is used as it is.
 
 This can't be turned back. It also doesn't work while a role or a publishing rule goes by what's chosen in the field, so take that out first. The message says which one.
+
+## Call categories something else
+
+If your categories are books, courses or albums, let them be that. Under **Content → Content types**, choose **Rename** on Categories, and say what one and several are called, such as "Book" and "Books". Everyone who works on the site sees those words from then on. Then [add fields](#add-a-field) to them, such as a cover and a link to buy it, so everything about a book is in one place, with its posts.
+
+Only the words change: addresses stay as they are, and a theme still calls them `category`. It works for posts, pages and tags too, and you can go back any time.
 
 ## Rename, combine or remove a type
 

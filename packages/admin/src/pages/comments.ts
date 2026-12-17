@@ -5,7 +5,6 @@ import {
   type ContentFlurryError,
   commentLength,
   isContentFlurryError,
-  typeNames as plural,
   removedCommentDays,
 } from "@contentflurry/core";
 import type { Context, Hono } from "hono";
@@ -13,6 +12,7 @@ import { html } from "hono/html";
 import { shortDate } from "../dates.ts";
 import { loadMore } from "../frame.ts";
 import type { Html } from "../html.ts";
+import { typeWords } from "../html.ts";
 import { formData } from "../session.ts";
 import type { Admin } from "../tools.ts";
 
@@ -29,6 +29,7 @@ const step = 50;
  */
 export function commentRoutes(app: Hono, admin: Admin): void {
   const { broker, me, page, hidden, button, fail, options, siteTitle } = admin;
+  const { plural } = typeWords(broker);
   const siteName = () => siteTitle() || "This site";
   const comments = broker.comments;
   const runsSite = () => broker.may(me(), "write", "settings");

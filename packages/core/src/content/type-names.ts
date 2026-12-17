@@ -12,3 +12,9 @@ export const typeNames = (s: string) => {
   if (/(s|x|ch|sh)$/.test(one)) return `${one}es`;
   return `${one}s`;
 };
+
+/** What one of a kind of content is called, and several of them. */
+export interface Called {
+  one: string;
+  many: string;
+}

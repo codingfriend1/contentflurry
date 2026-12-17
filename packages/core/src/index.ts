@@ -111,7 +111,7 @@ export {
   zoneChanges,
   zoneOffset,
 } from "./content/time-zones.ts";
-export { typeName, typeNames } from "./content/type-names.ts";
+export { type Called, typeName, typeNames } from "./content/type-names.ts";
 export {
   type ApiKey,
   endedKeyDays,

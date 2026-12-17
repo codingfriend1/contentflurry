@@ -161,6 +161,14 @@ CREATE TABLE popularity (
 INSERT INTO popularity
   SELECT document_id, views, reads, most_read, most_liked, '{}' FROM before_popularity;
 DROP TABLE before_popularity;`,
+  // 0.12.0: what a site calls a kind of content.
+  `
+CREATE TABLE type_called (
+  type TEXT NOT NULL,
+  one TEXT NOT NULL,
+  many TEXT NOT NULL,
+  PRIMARY KEY (type)
+);`,
 ];
 
 /** The version of a database that has everything. */

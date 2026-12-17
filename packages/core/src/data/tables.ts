@@ -330,6 +330,13 @@ const customTypes = table({
   columns: { type: text().key(), position: number() },
 });
 
+/** What this site calls a kind of content, such as “Books” for categories (D-193). */
+const typeCalled = table({
+  about: "nothing",
+  restore: "replace",
+  columns: { type: text().key(), one: text(), many: text() },
+});
+
 /** Fields the site added to its content (D-163). */
 const customFields = table({
   about: "nothing",
@@ -913,6 +920,7 @@ export const tables = {
   imports,
   savedViews,
   customTypes,
+  typeCalled,
   customFields,
   rules,
   media,

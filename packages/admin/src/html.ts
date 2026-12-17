@@ -1,4 +1,4 @@
-import { typeName as label, pagePolicy } from "@contentflurry/core";
+import { type Broker, typeName as label, pagePolicy } from "@contentflurry/core";
 import { type html, raw } from "hono/html";
 
 export type Html = ReturnType<typeof html>;
@@ -7,6 +7,11 @@ export type Html = ReturnType<typeof html>;
 export const previewCsp = `${pagePolicy("'none'")}; frame-ancestors 'self'`;
 
 export const singular = (s: string) => label(s).toLowerCase();
+/** What this site calls its kinds of content: `singular` in the middle of a sentence, `plural` as a title. */
+export const typeWords = (broker: Broker) => ({
+  singular: (type: string) => broker.called(type).one.toLowerCase(),
+  plural: (type: string) => broker.called(type).many,
+});
 export const statusLabel = (s: string) =>
   ({
     draft: "Draft",
