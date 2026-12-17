@@ -167,6 +167,13 @@ const builtInPlugins = [
       "An email every Monday with the posts that went live last week, and ones that turned a year old. Your site needs email for it.",
   },
   {
+    id: "mailchimp",
+    pkg: "@contentflurry/plugin-mailchimp",
+    label: "Mailchimp",
+    blurb:
+      "For a list you keep in Mailchimp: a signup form, and an email there for each new post. You need an account. Without one, use Subscribers under People instead.",
+  },
+  {
     id: "slack",
     pkg: "@contentflurry/plugin-slack",
     label: "Slack",

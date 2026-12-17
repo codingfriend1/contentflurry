@@ -95,7 +95,7 @@ CREATE TABLE subscriber_hours (
   sent INTEGER NOT NULL,
   PRIMARY KEY (hour)
 );`,
-  // 0.7.0: their look and time, and several pages in one email. What was on its way isn't sent.
+  // 0.8.0: their look and time, and several pages in one email. What was on its way isn't sent.
   `
 CREATE TABLE before_settings AS SELECT * FROM subscriber_settings;
 CREATE TABLE before_mailings AS SELECT * FROM mailings;

@@ -457,6 +457,9 @@ importers:
       '@contentflurry/plugin-insights':
         specifier: workspace:*
         version: link:../../plugins/insights
+      '@contentflurry/plugin-mailchimp':
+        specifier: workspace:*
+        version: link:../../plugins/mailchimp
       '@contentflurry/plugin-reactions':
         specifier: workspace:*
         version: link:../../plugins/reactions
@@ -541,6 +544,12 @@ importers:
         version: link:../../packages/plugin-sdk
 
   plugins/insights:
+    devDependencies:
+      '@contentflurry/plugin-sdk':
+        specifier: workspace:*
+        version: link:../../packages/plugin-sdk
+
+  plugins/mailchimp:
     devDependencies:
       '@contentflurry/plugin-sdk':
         specifier: workspace:*
