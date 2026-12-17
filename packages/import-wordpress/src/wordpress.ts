@@ -11,6 +11,8 @@ export interface WordPressSite {
   title: string;
   tagline: string;
   timezone?: string;
+  /** It didn't say, and this one fits the times of its posts. */
+  zoneGuessed?: true;
   /** Hours from UTC, when it has no named time zone. */
   hours?: number;
   logo?: number;

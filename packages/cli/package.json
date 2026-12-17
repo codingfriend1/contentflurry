@@ -1,7 +1,16 @@
 {
   "name": "@contentflurry/cli",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "releases": [
+    {
+      "version": "0.10.0",
+      "changes": [
+        "The WordPress import ends with a list of what's left to do, works out your time zone from an export file, keeps the order you set by hand, and lets you choose where descriptions go.",
+        "A plugin can take over a content type you made or imported, with everything in it. Before, the site didn't start.",
+        "Themes can show how many hearts a page has, and name pages they have a design for, which you make with one button.",
+        "Reactions: choose the words beside the heart and after the number."
+      ]
+    },
     {
       "version": "0.9.0",
       "changes": [

@@ -29,7 +29,9 @@ export abstract class CustomTypes extends Rules {
   protected readonly comesWith = new Map<string, TypeDef["fields"]>(
     ["post", "page"].map((type) => [type, this.types[type]?.fields ?? {}]),
   );
-  private readonly made = new Set<string>();
+  protected readonly made = new Set<string>();
+  /** Kinds this site made that a plugin describes now (D-188). */
+  protected readonly adopted = new Set<string>();
 
   /** Have the kinds that were made, and no others. Called at start, after a change and a restore. */
   protected applyTypes(): void {
@@ -52,12 +54,12 @@ export abstract class CustomTypes extends Rules {
     }
   }
 
-  /** Whether this type was made in the admin. */
+  /** Whether this type was made in the admin, also when a plugin describes it now. */
   isMade(type: string): boolean {
-    return this.made.has(type);
+    return this.made.has(type) || this.adopted.has(type);
   }
 
-  /** The kinds of content this site made. */
+  /** The kinds of content this site made, without the ones a plugin describes now. */
   customTypes(p: Principal): string[] {
     this.allow(p, { can: "see", table: "settings", to: "see the content types you made" });
     return [...this.made];

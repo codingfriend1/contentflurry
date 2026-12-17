@@ -99,6 +99,65 @@ describe("content types of your own", () => {
     expect(broker.types.book?.fields).not.toHaveProperty("writer");
   });
 
+  it("becomes a plugin's when one brings the same type, with everything in it", () => {
+    const { broker, open } = site();
+    broker.addType(owner, "Film");
+    const year = broker.addField(owner, "film", f.number({ label: "Year" }));
+    broker.addField(owner, "film", f.text({ label: "Crew" }));
+    const { id } = broker.createDraft(owner, "film", {
+      title: "Heat",
+      slug: "heat",
+      excerpt: "Two men",
+      [year]: 1995,
+      crew: "Ann",
+    });
+    broker.publish(owner, id);
+    const film = type.collection({
+      route: "/movies/:slug",
+      title: "title",
+      fields: {
+        title: f.text({ required: true }),
+        slug: f.slug({ from: "title", unique: true, required: true }),
+        year: f.text(),
+      },
+    });
+    for (const b of [broker, open()]) {
+      b.setPluginTypes({ film });
+      b.fitContent();
+      const { fields = {}, route } = b.types.film ?? {};
+      // The year is the plugin's field now, and what it has no place for is still there.
+      expect(fields.year?.kind).toBe("text");
+      expect(Object.keys(fields)).toEqual(expect.arrayContaining(["crew", "excerpt"]));
+      expect(fields).not.toHaveProperty("body");
+      expect(b.get(visitor, id).data).toMatchObject({ year: "1995", excerpt: "Two men" });
+      // Nothing moves by itself.
+      expect(route).toBe("/films/:slug");
+      expect(b.resolvePath(visitor, "/films/heat").kind).toBe("document");
+      expect(b.customTypes(owner)).toEqual([]);
+      expect(b.adoptedTypes(owner)).toEqual([{ type: "film", items: 1 }]);
+      expect(() => b.removeType(owner, "film")).toThrow();
+    }
+    // Without the plugin it's the site's own again.
+    const without = open();
+    without.fitContent();
+    expect(without.customTypes(owner)).toEqual(["film"]);
+    expect(without.get(visitor, id).data.title).toBe("Heat");
+    // What only the plugin had a field for stays saved, also after an edit.
+    const { versionId } = without.get(owner, id);
+    without.updateDraft(owner, id, { title: "Heat!" }, { baseVersionId: versionId });
+    const back = open();
+    back.setPluginTypes({ film });
+    back.fitContent();
+    expect(back.get(owner, id, { draft: true }).data).toMatchObject({
+      title: "Heat!",
+      year: "1995",
+    });
+    // One that would hide it can't have it.
+    const { route: _, ...hidden } = film;
+    expect(fix(() => without.setPluginTypes({ film: hidden }))).toContain("already has one");
+    expect(without.types.film?.route).toBe("/films/:slug");
+  });
+
   it("comes back with a backup", async () => {
     const { broker } = site();
     broker.addType(owner, "Book");

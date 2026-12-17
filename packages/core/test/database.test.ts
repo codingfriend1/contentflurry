@@ -89,5 +89,5 @@ it("has a new version number whenever the schema changes", () => {
   // fails: add the change to `upgrades`, then run the test again with `-u`.
   const without = schema.replace(/--.*/g, "").replace(/\s+/g, " ");
   const mark = createHash("sha256").update(without).digest("hex").slice(0, 12);
-  expect(`${latestVersion} ${mark}`).toMatchInlineSnapshot(`"78 e2c720047b49"`);
+  expect(`${latestVersion} ${mark}`).toMatchInlineSnapshot(`"79 2f6a36d82c67"`);
 });

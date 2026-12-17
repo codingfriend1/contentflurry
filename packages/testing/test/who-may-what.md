@@ -217,6 +217,7 @@ Made by `who-may-what.test.ts`, which opens every page and sends every form as e
 | GET /admin/theme/npm/styles.css | not there | not there | not there | not there | not there | not there | not there | sign in |
 | POST /admin/theme/npm/use | yes | yes | no | no | no | no | no | sign in |
 | POST /admin/theme/original | yes | yes | no | no | yes | no | no | sign in |
+| POST /admin/theme/pages/:slug | nothing | nothing | nothing | nothing | nothing | nothing | nothing | sign in |
 | POST /admin/theme/settings/:theme/erase | yes | yes | no | no | yes | no | no | sign in |
 | GET /admin/theme/update | sent on | sent on | no | no | sent on | no | no | sign in |
 | POST /admin/theme/update | asks | asks | no | no | asks | no | no | sign in |

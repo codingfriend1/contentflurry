@@ -146,6 +146,21 @@ INSERT INTO mailings
   SELECT document_id, status, starts_at, NULL, total, sent FROM before_mailings;
 DROP TABLE before_settings;
 DROP TABLE before_mailings;`,
+  // 0.10.0: how many hearts a page has, for themes.
+  `
+ALTER TABLE popularity RENAME TO before_popularity;
+CREATE TABLE popularity (
+  document_id TEXT NOT NULL,
+  views INTEGER NOT NULL DEFAULT 0,
+  reads INTEGER NOT NULL DEFAULT 0,
+  most_read INTEGER NOT NULL DEFAULT 0,
+  most_liked INTEGER NOT NULL DEFAULT 0,
+  votes TEXT NOT NULL DEFAULT '{}',
+  PRIMARY KEY (document_id)
+);
+INSERT INTO popularity
+  SELECT document_id, views, reads, most_read, most_liked, '{}' FROM before_popularity;
+DROP TABLE before_popularity;`,
 ];
 
 /** The version of a database that has everything. */

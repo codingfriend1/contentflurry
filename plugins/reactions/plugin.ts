@@ -20,16 +20,19 @@ const average = ({ total, by }: Omit<Votes, "mine">) =>
   total ? stars.reduce((sum, n) => sum + Number(n) * (by[n] ?? 0), 0) / total : 0;
 
 /** “12 hearts”, or “4.3 of 5, from 12 ratings”. */
-const said = (kind: "heart" | "like" | "stars", votes: Omit<Votes, "mine">): string => {
+const said = (
+  { kind, one, many }: { kind: keyof typeof kinds | "stars"; one?: string; many?: string },
+  votes: Omit<Votes, "mine">,
+): string => {
   const { total } = votes;
-  if (kind === "stars")
-    return `${average(votes).toFixed(1)} of 5, from ${total} ${total === 1 ? "rating" : "ratings"}`;
-  return `${total} ${total === 1 ? kinds[kind].one : kinds[kind].many}`;
+  const usual = kind === "stars" ? { one: "rating", many: "ratings" } : kinds[kind];
+  const count = `${total} ${total === 1 ? one || usual.one : many || usual.many}`;
+  return kind === "stars" ? `${average(votes).toFixed(1)} of 5, from ${count}` : count;
 };
 
 export default definePlugin({
   name: "reactions",
-  version: "1.1.0",
+  version: "1.2.0",
   description: "Lets visitors give a heart, a thumbs up or stars to what you write.",
   votes: {
     heart: { what: "hearts", likes: ["yes"] },
@@ -47,6 +50,21 @@ export default definePlugin({
     ),
     members: f.boolean({ label: "Only members can", default: false }),
     count: f.boolean({ label: "Show visitors how many there are", default: true }),
+    ask: f.text({
+      label: "What pressing it says",
+      help: "Such as “Say thanks”, beside the heart or thumbs up. Leave it empty for the sign alone.",
+      maxLength: 60,
+    }),
+    one: f.text({
+      label: "Words after the number 1",
+      help: "Such as “person found this useful”. Leave it empty for “heart”, “like” or “rating”.",
+      maxLength: 60,
+    }),
+    many: f.text({
+      label: "Words after any other number",
+      help: "Such as “people found this useful”.",
+      maxLength: 60,
+    }),
   },
   fragments: {
     "article.end": {
@@ -66,10 +84,10 @@ export default definePlugin({
       const now = votes(kind, page.id);
       const closed = settings.members && visitor !== "member";
       const count =
-        settings.count && now.total > 0 && el("p", { class: "cf-count" }, said(kind, now));
+        settings.count && now.total > 0 && el("p", { class: "cf-count" }, said(settings, now));
       if (closed && !count) return "";
 
-      const button = (value: string, pressed: boolean, label: string, sign: string) =>
+      const button = (value: string, pressed: boolean, label: string, sign: string, words = "") =>
         el(
           "button",
           {
@@ -83,6 +101,7 @@ export default definePlugin({
             title: label,
           },
           sign,
+          words && el("small", null, ` ${words}`),
         );
       return el(
         "section",
@@ -104,8 +123,9 @@ export default definePlugin({
                   button(
                     "yes",
                     now.mine === "yes",
-                    kinds[kind].ask,
+                    settings.ask || kinds[kind].ask,
                     kinds[kind].signs[now.mine ? 1 : 0],
+                    settings.ask,
                   ),
                 ]),
           ),
@@ -137,7 +157,7 @@ export default definePlugin({
               "li",
               null,
               el("a", { href: String(page.url) }, page.title),
-              settings.count && el("small", null, ` ${said(kind, page)}`),
+              settings.count && el("small", null, ` ${said(settings, page)}`),
             ),
           ),
         )

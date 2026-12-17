@@ -43,6 +43,13 @@ function converted(field: FieldDef, value: unknown): unknown {
   }
   if (field.kind === "richText" && typeof value === "string") return paragraphs(value);
   if (field.kind === "text" && typeof value === "number") return String(value);
+  // “007” and “1e3” say more than the number does.
+  if (
+    field.kind === "number" &&
+    typeof value === "string" &&
+    String(Number(value)) === value.trim()
+  )
+    return Number(value);
   return value;
 }
 

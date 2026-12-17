@@ -23,6 +23,14 @@ export const oneOf = (label: string) =>
     .slice(0, 40);
 const letters = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, "");
 
+/** The type that's called one of these. One a plugin brings can have its name in front, as in `shop_book`. */
+export function alike(types: readonly string[], ...called: string[]): string | undefined {
+  const words = called.map(letters).filter(Boolean);
+  const is = (type: string) =>
+    words.some((word) => word === letters(type) || word === letters(plural(type)));
+  return types.find(is) ?? types.find((t) => t.includes("_") && is(t.slice(t.indexOf("_") + 1)));
+}
+
 const holders = (broker: Broker) => Object.keys(broker.types).filter((t) => canHold(broker, t));
 
 /** The question for each, or `null` when the old site only had posts and pages. */
@@ -35,11 +43,7 @@ export function typeQuestions(
   const question = ({ type, label, items, wanted }: WpKind, i: number) => {
     const name = oneOf(label);
     const there = holders(broker);
-    const same = there.find((t) =>
-      [letters(type), letters(label), letters(name)].some(
-        (w) => w === letters(t) || w === letters(plural(t)),
-      ),
-    );
+    const same = alike(there, type, label, name);
     const chosen = String(sent[`kindto_${i}`] ?? (same ? `into:${same}` : wanted ? "new" : ""));
     const title = htmlToText(items[0]?.title?.rendered ?? "");
     const option = (value: string, words: string) =>

@@ -145,6 +145,7 @@ types: {
 - **The theme draws the page**, with its layout for that type if it has one, and its ordinary page if not. The built-in themes show the title, the text and the pieces plugins put at `article.start` and `article.end`. So add what's special, such as the minutes, as a piece. Look at `page.type` first: your piece is asked about every page.
 - **Use `excerpt` and `cover`** for a summary and a picture. Search results and link previews pick those up.
 - **Decide before anyone uses it.** A type that stored things in private stays private, even if a later version gives it a `route`, since what's there may be about people. Use a new type instead. Taking a `route` away takes the pages down.
+- **It can take over what the site has.** If the owner made a type with the same name, such as while importing from WordPress, yours takes it over with everything in it. Fields you don't have stay as the site's own. They're told before they approve it.
 - **What people wrote outlives the plugin.** When it's removed, its content and pages stay.
 
 The [Books](https://github.com/codingfriend1/contentflurry/tree/main/plugins/book) plugin is a complete example, with two types that belong together.

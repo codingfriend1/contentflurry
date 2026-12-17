@@ -14,7 +14,8 @@ There are two ways, both under **Settings → Import from WordPress**. You don't
 | Comments waiting for approval | No | Yes |
 | Content types such as books | If the old site shows them to apps | Yes |
 | Custom fields | No | Yes |
-| Time zone, logo and browser icon | Yes | No |
+| Time zone | Yes | Worked out from the times of your posts |
+| Logo and browser icon | Yes | No |
 
 You can do both, in either order. Only what's new is added the second time, so start with the address and then bring the file for what visitors couldn't see.
 
@@ -71,7 +72,7 @@ npx contentflurry import export.xml --no-addresses
 
 Scripts, forms and hidden elements are left out, and the import report lists anything it couldn't bring across. You can run the import again: only what's new is added, and what's already here stays as it is.
 
-If the old site's clock was set as hours from UTC instead of a city, the report says so. Choose your city under **Settings → Site** to follow daylight saving.
+A file doesn't say which time zone your site used, so the import works it out from the times of your last posts. If that gives hours from UTC instead of a city, the report says so. Choose your city under **Settings → Site** to follow daylight saving.
 
 ## Who wrote it
 
@@ -90,8 +91,12 @@ Usernames, email addresses and descriptions stay behind. An import with the comm
 If you wrote something there besides posts and pages, such as books, events or recipes, the import lists each with how many there are. You don't have to make the type first. For each, choose:
 
 - **A new content type**: say what one of them is called, such as "Book". It's made [like one of your own](/guides/content-types#make-a-content-type), keeps the old addresses, and gets its categories and tags.
-- **A content type you have**: such as the one from the [Books](/guides/plugins#write-a-book) plugin, or your posts. Only what it has a place for comes along.
+- **A content type you have**: such as the one from the [Books](/guides/plugins#write-a-book) plugin, or your posts. If it has no place for the text, the summary or the picture, it gets a new field for that. A type in your settings file gets its fields there, so the report says what stayed behind.
 - **Leave them behind**.
+
+If you put them in an order by hand, that's listed with your custom fields as **Order**, a number to sort by.
+
+Do you have a plugin for one of these that waits for your approval? The import says so before you start, so you can turn it on first. If you find the plugin later, [it can take over](/guides/content-types#make-a-content-type) the type the import made.
 
 They look like posts until your theme has [a layout for them](/guides/build-a-theme#a-layout-for-each-type). Only their text, fields and pictures come across: what a plugin did with them, such as selling products, stays behind. What visitors couldn't open there, such as a form, is folded away.
 
@@ -117,6 +122,8 @@ WordPress themes and plugins can add their own version of categories, such as ge
 - **Genres** under **Content**, where you manage them the way you do there, each with its description. Ones that no post uses come along too.
 - A field on your posts to pick them from, filled in as it was.
 - A page for each that lists its posts, at its old address. Only the old site knows those addresses, so keep it online until the import is done.
+
+If you have a content type they fit, choose that instead. Then also choose where their descriptions go, such as a field called “Short answer”.
 
 Only the owner and managers can work with them, until you [choose who else](/guides/content-types#make-a-content-type).
 
@@ -146,6 +153,8 @@ Already imported your posts with an older version? Run the import again and only
 WordPress's export file has no subscribers. Plugins such as MailPoet keep them in tables of their own, and export them as a separate file. [Bring that list over](/guides/subscribers#bring-over-a-list-you-have) under **People → Subscribers**.
 
 ## Check the result
+
+The report ends with **Left to do**: what came over but doesn't show yet, such as comments that are off or hearts without their plugin, and what only you know, such as your public name and time zone. If your theme has a design for a page you don't have, you can [make it there](/guides/design-and-menus) too. Each has a button to where you do it.
 
 **Settings → Compare with old site** shows an old page and its new version side by side, so you can check them quickly.
 

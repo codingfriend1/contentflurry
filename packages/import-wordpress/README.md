@@ -25,7 +25,9 @@ Both give a `WordPressSite`, described in [`wordpress.ts`](src/wordpress.ts). Ev
 5. Bring the comments, the [menu](src/menu.ts) and the site's name.
 6. Redirect every old address.
 
-The report counts what came across and says in plain words what didn't.
+The report counts what came across and says in plain words what didn't, in `notes`. In `steps` is what's left for a person to do, such as turning comments on.
+
+A file doesn't say which time zone the site used, but it has each time twice: on the site's clock and in UTC. [`zone.ts`](src/zone.ts) finds a place that fits.
 
 ## Who wrote it
 
@@ -66,6 +68,7 @@ await importWordPress(broker, me, old, {
     ["in_short", { into: "excerpt" }], // a field there is, where it's empty
     ["pages", { add: f.number({ label: "Pages" }) }], // a new one
     ["genre", { link: { add: "Genre" } }], // a content type of its own, which posts link to
+    ["mood", { link: { into: "feeling" }, about: "summary" }], // one there is, and the field for descriptions
   ]),
 });
 ```

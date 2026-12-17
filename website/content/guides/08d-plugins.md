@@ -105,6 +105,7 @@ Under **Settings** you choose:
 - **What they can give it to:** only posts, your own content types too, or pages as well.
 - **Only members can**, if your site has [members](/guides/members).
 - **Show visitors how many there are.**
+- **The words** beside the heart or thumbs up, and after the number, such as “12 people found this useful”.
 
 The same page lists what people like most. To show that list on your site, open a page, press **+ Block** and choose the list under Reactions.
 

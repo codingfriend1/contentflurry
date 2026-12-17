@@ -187,6 +187,31 @@ describe("Renderer with the starter theme", () => {
     expect(renderer.feedItems()).toEqual([]);
   });
 
+  it("lets a theme show how often something was chosen, and draws those pages again", async () => {
+    const own = compileTheme({
+      "index.tsx": `import { defineTheme } from "@contentflurry/theme-sdk";
+const Home = ({ ctx }) => <ul>{ctx.query("post").map((p) =>
+  <li>{p.data.title}: {JSON.stringify(ctx.votes(p.id, "shop", "thumb"))}</li>)}
+  <li>Nobody: {JSON.stringify(ctx.votes("draft-id", "shop", "thumb"))}</li></ul>;
+export default defineTheme({ Document: (p) => <main>{p.children}</main>, layouts: { home: Home, notFound: Home } });`,
+    });
+    const post = publish("post", { title: "Soup", slug: "soup" });
+    const r = new Renderer({ broker, theme: own, clock });
+    const shown = async () => (await r.render("/")).html?.replaceAll("&quot;", '"');
+    // No plugin asks for it.
+    expect(await shown()).toContain("Soup: null");
+    broker.views.setVoteKinds(() => [{ plugin: "shop", name: "thumb", likes: ["up"] }]);
+    broker.approvePlugin(owner, "shop", []);
+    expect(await shown()).toContain('Soup: {"total":0,"by":{}}');
+    expect(await shown()).toContain("Nobody: null");
+    const shop: Principal = { id: "plugin:shop", kind: "plugin", name: "shop" };
+    broker.votes.cast(shop, "thumb", post.id, "up", "one");
+    broker.votes.cast(shop, "thumb", post.id, "down", "two");
+    expect(await shown()).toContain('{"total":0');
+    broker.views.rank();
+    expect(await shown()).toContain('Soup: {"total":2,"by":{"down":1,"up":1}}');
+  });
+
   it("has lists that grow on their own, in a view of the theme's", async () => {
     for (const n of [1, 2, 3, 4, 5]) publish("post", { title: `P${n}`, slug: `p-${n}` });
     const own = compileTheme({

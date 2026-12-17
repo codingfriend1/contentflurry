@@ -184,21 +184,23 @@ export interface ThemeRecommendation {
 }
 export interface ThemeRecommendations {
   types: ThemeRecommendation[];
+  /** Pages it draws in a way of its own, by their slug. */
+  pages: ThemeRecommendation[];
   plugins: ThemeRecommendation[];
 }
 
 const recommendId = /^[a-z][a-z0-9-]{0,59}$/;
 
 /**
- * The content types and plugins a theme's `theme.json` recommends under `recommends`. A theme can't
- * add types or install plugins itself (D-054): the admin shows these, and the owner decides.
+ * The content types, pages and plugins a theme's `theme.json` recommends under `recommends`. A theme
+ * can't add any of them itself (D-054): the admin shows these, and the owner decides.
  */
 export function parseThemeRecommends(json: string | undefined): ThemeRecommendations {
   let raw: unknown;
   try {
     raw = (JSON.parse(json ?? "") as { recommends?: unknown })?.recommends;
   } catch {
-    return { types: [], plugins: [] };
+    return { types: [], pages: [], plugins: [] };
   }
   const list = (v: unknown): ThemeRecommendation[] =>
     (Array.isArray(v) ? v : []).slice(0, 10).flatMap((item) => {
@@ -207,8 +209,8 @@ export function parseThemeRecommends(json: string | undefined): ThemeRecommendat
       const label = shortText(o?.label, 60) ?? id;
       return id && label ? [{ id, label, why: shortText(o?.why, 160) ?? "" }] : [];
     });
-  const r = raw as { types?: unknown; plugins?: unknown } | undefined;
-  return { types: list(r?.types), plugins: list(r?.plugins) };
+  const r = raw as { types?: unknown; pages?: unknown; plugins?: unknown } | undefined;
+  return { types: list(r?.types), pages: list(r?.pages), plugins: list(r?.plugins) };
 }
 
 /** What a theme's own block can start out with. */

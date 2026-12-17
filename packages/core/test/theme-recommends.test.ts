@@ -10,15 +10,17 @@ describe("theme recommendations", () => {
           { id: "Bad Id!", label: "Nope" },
           "not an object",
         ],
+        pages: [{ id: "books", label: "Books" }, { id: "/no" }],
         plugins: [{ id: "reading-time" }, { id: "x".repeat(80) }],
       },
     });
     expect(parseThemeRecommends(json)).toEqual({
       types: [{ id: "book", label: "Books", why: "The home page shows a shelf of books" }],
+      pages: [{ id: "books", label: "Books", why: "" }],
       plugins: [{ id: "reading-time", label: "reading-time", why: "" }],
     });
-    expect(parseThemeRecommends("{")).toEqual({ types: [], plugins: [] });
-    expect(parseThemeRecommends(undefined)).toEqual({ types: [], plugins: [] });
+    expect(parseThemeRecommends("{")).toEqual({ types: [], pages: [], plugins: [] });
+    expect(parseThemeRecommends(undefined)).toEqual({ types: [], pages: [], plugins: [] });
   });
 });
 

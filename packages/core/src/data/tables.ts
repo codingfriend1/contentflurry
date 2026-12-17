@@ -590,7 +590,7 @@ const viewsLeftOut = table({
   },
 });
 
-/** How often each item was read in all, and what lists by that go by until it's worked out again. */
+/** How often each item was read in all, and the totals that pages show until they're worked out again. */
 const popularity = table({
   about: "nothing",
   restore: "replace",
@@ -600,6 +600,8 @@ const popularity = table({
     reads: number().default(0),
     mostRead: number().default(0),
     mostLiked: number().default(0),
+    /** `reactions/heart` → how many chose each answer, for themes. */
+    votes: json<Record<string, Record<string, number>>>().default({}),
   },
 });
 

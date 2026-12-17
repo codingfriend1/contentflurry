@@ -34,10 +34,14 @@ export interface FoundField {
 
 /**
  * What to do with one: put it in a field there is, in a new one, or with what visitors press. With
- * `link`, what was chosen in it becomes content of that type, and a new field links to it.
+ * `link`, what was chosen in it becomes content of that type, and a new field links to it. `about` is
+ * the field of that type for what the old site said about each, where it isn't the excerpt.
  */
 export type FieldChoice =
-  { into: string } | { add: FieldDef } | { link: KindChoice } | { votes: VoteAnswer };
+  | { into: string }
+  | { add: FieldDef }
+  | { link: KindChoice; about?: string }
+  | { votes: VoteAnswer };
 
 /** Everything that could be chosen in a field, or `null` when anything could be written in it. */
 export function optionsOf(site: WordPressSite, { key, field }: FoundField): WpItem[] | null {

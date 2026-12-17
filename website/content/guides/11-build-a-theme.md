@@ -251,6 +251,16 @@ ctx.query("post", { most: "liked", where: { categories: doc.id } });
 
 The order is worked out every ten minutes. Reads count once the owner [turns that on](/guides/readers), and likes come from plugins such as Reactions. Until then you get the newest, so the list is never empty.
 
+To show a number beside a title, ask for what visitors chose with a plugin:
+
+```tsx
+const hearts = ctx.votes(doc.id, "reactions", "heart");
+
+{hearts && hearts.total > 0 && <span>{hearts.total} hearts</span>}
+```
+
+It's `{ total, by }`, where `by` has the number for each answer, such as `{ yes: 12 }`, and `null` when that plugin isn't on. Reactions counts `heart`, `like` and `stars`. These numbers are from the last ten minutes too.
+
 ### More than one order
 
 `ctx.view` is what an address says after `?view=`, so one page can show its list in several ways:
@@ -448,16 +458,19 @@ export default function Email({ ctx, posts, opening, footer, stopUrl }: EmailPro
 
 The owner sees it under **People → Subscribers → Look**, and `contentflurry theme test` checks that it can be drawn.
 
-### Suggesting content types and plugins
+### Suggesting content types, pages and plugins
 
-A theme can't add content types or install plugins. If it works best with them, say so under `recommends`, and the Theme page lists each one, marks what the site already has, and explains how to add the rest:
+A theme can't add content or install plugins. If it works best with them, say so under `recommends`, and the Theme page lists each one, marks what the site already has, and explains how to add the rest:
 
 ```json
 "recommends": {
   "types": [{ "id": "book", "label": "Books", "why": "The home page shows a shelf of books" }],
+  "pages": [{ "id": "books", "label": "Books", "why": "Every book, with its cover" }],
   "plugins": [{ "id": "reading-time", "label": "Reading time" }]
 }
 ```
+
+`pages` are ones your theme draws in a way of its own, by `doc.slug`. The `id` is the page's address, here `/books`, and the `label` its title. The owner makes one with a button, also right after an import, and it's live with your design at once.
 
 Write the theme so it still works without them: a site that hasn't added books should simply show no shelf.
 

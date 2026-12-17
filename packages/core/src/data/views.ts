@@ -1,7 +1,9 @@
+import { isDeepStrictEqual } from "node:util";
 import type { Principal } from "../access/principal.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import type { VisitDevice, VisitSource } from "../net/visit.ts";
 import type { BrokerHost } from "./members.ts";
+import type { VoteCount } from "./votes.ts";
 
 /**
  * How often pages are read (D-176), once the owner turns that on. Each view is one row: the day, the
@@ -40,11 +42,12 @@ export type LeftOut = "robot" | "many";
 export const mostOrders = { read: "most_read", liked: "most_liked" } as const;
 export type Most = keyof typeof mostOrders;
 
-/** Votes that say someone liked a page, from a plugin that's on. */
-export interface Likes {
+/** Something visitors can choose on a page, from a plugin that's on. */
+export interface VoteKind {
   plugin: string;
   name: string;
-  values: readonly string[];
+  /** The answers that say someone liked the page. */
+  likes: readonly string[];
 }
 
 interface ViewHost extends BrokerHost {
@@ -61,7 +64,7 @@ interface ViewHost extends BrokerHost {
 
 export class Views {
   private readonly host: ViewHost;
-  private likes: () => Likes[] = () => [];
+  private kinds: () => VoteKind[] = () => [];
 
   constructor(host: ViewHost) {
     this.host = host;
@@ -167,38 +170,60 @@ export class Views {
     this.db.viewsLeftOut.put({ ...here, count: (now?.count ?? 0) + 1 });
   }
 
-  /** Which votes are likes. The plugin host knows. */
-  setLikes(likes: () => Likes[]): void {
-    this.likes = likes;
+  /** What visitors can choose now. The plugin host knows. */
+  setVoteKinds(kinds: () => VoteKind[]): void {
+    this.kinds = kinds;
   }
 
   /**
-   * Work out the order of lists by what's read or liked most. Now and then instead of after each one:
-   * a page is the same for everyone until then, and drawn again only if something changed.
+   * How often each answer was chosen on a page, as of the last `rank`, or null when no plugin that's on
+   * asks for it. For whoever may open the page: it doesn't check.
+   */
+  votesOn(documentId: string, plugin: string, name: string): VoteCount | null {
+    if (!this.kinds().some((kind) => kind.plugin === plugin && kind.name === name)) return null;
+    const by = this.db.popularity.find({ documentId }).first()?.votes[`${plugin}/${name}`] ?? {};
+    return { total: Object.values(by).reduce((sum, n) => sum + n, 0), by };
+  }
+
+  /**
+   * Work out the order of lists by what's read or liked most, and the totals themes show. Now and then
+   * instead of after each one: a page is the same for everyone until then, and drawn again only if
+   * something changed.
    */
   rank(): void {
     const likes = new Map<string, number>();
-    for (const { plugin, name, values } of this.likes())
-      for (const { id, n } of this.db.ask<{ id: string; n: number }>(
-        "SELECT document_id AS id, COUNT(*) AS n FROM votes WHERE plugin = ? AND name = ? AND value IN (SELECT value FROM json_each(?)) GROUP BY document_id",
+    const votes = new Map<string, Record<string, Record<string, number>>>();
+    for (const { plugin, name, likes: liked } of this.kinds())
+      for (const { id, value, n } of this.db.ask<{ id: string; value: string; n: number }>(
+        "SELECT document_id AS id, value, COUNT(*) AS n FROM votes WHERE plugin = ? AND name = ? GROUP BY document_id, value ORDER BY value",
         `plugin:${plugin}`,
         name,
-        JSON.stringify(values),
-      ))
-        likes.set(id, (likes.get(id) ?? 0) + n);
+      )) {
+        const on = votes.get(id) ?? {};
+        on[`${plugin}/${name}`] = { ...on[`${plugin}/${name}`], [value]: n };
+        votes.set(id, on);
+        if (liked.includes(value)) likes.set(id, (likes.get(id) ?? 0) + n);
+      }
     const rows = new Map(this.db.popularity.all().map((row) => [row.documentId, row]));
-    let changed = false;
+    const changed = new Set<string>();
     this.host.tx(() => {
-      for (const documentId of new Set([...rows.keys(), ...likes.keys()])) {
+      for (const documentId of new Set([...rows.keys(), ...votes.keys()])) {
         const row = rows.get(documentId);
-        const now = { mostRead: row?.reads ?? 0, mostLiked: likes.get(documentId) ?? 0 };
-        if (row && row.mostRead === now.mostRead && row.mostLiked === now.mostLiked) continue;
-        changed = true;
+        const now = {
+          mostRead: row?.reads ?? 0,
+          mostLiked: likes.get(documentId) ?? 0,
+          votes: votes.get(documentId) ?? {},
+        };
+        const sameOrder = row?.mostRead === now.mostRead && row.mostLiked === now.mostLiked;
+        const sameVotes = isDeepStrictEqual(row?.votes ?? {}, now.votes);
+        if (sameOrder && sameVotes) continue;
+        if (!sameOrder) changed.add("popularity");
+        if (!sameVotes) changed.add(`votes:${documentId}`);
         if (row) this.db.popularity.find({ documentId }).set(now);
         else this.db.popularity.add({ documentId, ...now });
       }
     });
-    if (changed) this.host.changed(["popularity"]);
+    if (changed.size) this.host.changed([...changed]);
   }
 
   /** Views older than `viewDays` go. How often a page was read in all stays. */

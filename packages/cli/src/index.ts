@@ -300,7 +300,8 @@ export async function main(
             redirects: report.redirects,
           }),
         );
-        for (const note of report.notes) out(t("importNote", { note }));
+        for (const note of [...report.steps.map((step) => step.says), ...report.notes])
+          out(t("importNote", { note }));
         return 0;
       }
       default:

@@ -1,5 +1,6 @@
 import { rmSync } from "node:fs";
 import { join } from "node:path";
+import type { TypeDef } from "@contentflurry/schema";
 import type { Principal } from "../../access/principal.ts";
 import { olderVersion } from "../../content/design.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
@@ -58,14 +59,22 @@ export abstract class Backups extends Extensions {
     return info;
   }
 
+  /** The types whose content is the site's own: from its settings file, or made here. */
+  private settledTypes(): Record<string, TypeDef> {
+    return Object.fromEntries(
+      [...this.ownTypes, ...this.made, ...this.adopted].map((t) => [t, this.typeDef(t)] as const),
+    );
+  }
+
   /**
-   * Bring what's saved in line with the types in the site's settings file: a field that says
-   * `renamedFrom` gets what was under its old name, and a value that only needs another shape gets
-   * it (D-135). It backs up the site first. Returns how many items changed. Called at start and
-   * after a restore, and does nothing when the types are the same as last time.
+   * Bring what's saved in line with the types in the site's settings file, and those made here, which
+   * a plugin may describe now: a field that says `renamedFrom` gets what was under its old name, and a
+   * value that only needs another shape gets it (D-135). It backs up the site first. Returns how many
+   * items changed. Called at start and after a restore, and does nothing when the types are the same as
+   * last time.
    */
   fitContent(): number {
-    const own = Object.fromEntries(this.ownTypes.map((t) => [t, this.typeDef(t)] as const));
+    const own = this.settledTypes();
     const shape = JSON.stringify(
       Object.entries(own).map(([t, def]) => [
         t,
@@ -113,8 +122,10 @@ export abstract class Backups extends Extensions {
       to: "see what doesn't fit the site's content types",
       person: true,
     });
-    const own = Object.fromEntries(this.ownTypes.map((t) => [t, this.typeDef(t)] as const));
-    return misfits(this.db, own, new Set(Object.keys(this.types)));
+    // What was in a field they removed themselves is no surprise.
+    return misfits(this.db, this.settledTypes(), new Set(Object.keys(this.types))).filter(
+      ({ type, field }) => !field || !this.removedFields.get(type)?.has(field),
+    );
   }
 
   backups(p: Principal): BackupInfo[] {

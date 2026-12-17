@@ -314,6 +314,7 @@ const ctx = Object.freeze({
   media: (id) => call("media", { id }),
   author: (id) => call("author", { id }),
   comments: (id) => call("comments", { id }),
+  votes: (id, plugin, name) => call("votes", { id, plugin, name }),
 });
 `;
 
@@ -993,6 +994,8 @@ export class Renderer {
         type?: string;
         id?: string;
         slug?: string;
+        plugin?: string;
+        name?: string;
         options?: QueryOptions & { fields?: unknown };
       };
       switch (name) {
@@ -1063,6 +1066,19 @@ export class Renderer {
           }
           const comments = this.broker.comments.forPage(id);
           return comments && { ...comments, open: comments.open && !this.staticSite && !preview };
+        }
+        case "votes": {
+          const id = String(a.id);
+          tags.add(`votes:${id}`);
+          // It says nothing while the plugin is off.
+          tags.add(`plugin:${a.plugin}`);
+          try {
+            this.broker.get(viewer, id); // Only for a page this visitor can open.
+          } catch {
+            tags.add(`doc:${id}`);
+            return null;
+          }
+          return this.broker.views.votesOn(id, String(a.plugin), String(a.name));
         }
         default:
           throw new SandboxError("error", `Unknown host function ${name}`);

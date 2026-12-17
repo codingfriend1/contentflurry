@@ -48,12 +48,29 @@ export function rawToHtml(raw: string, ctx: RawContext): string {
   return isMarkdown(raw) ? marked(text) : paragraphs(text);
 }
 
-const marked = (text: string) =>
+/** Names for a page's design after a link or a picture, or on their own: `{.alignright}`, `{#top}`. */
+const designNames =
+  /(?<=[)\]])\{:?[ \t]*[.#][\w-][^{}\n]*\}|^[ \t]*\{:?[ \t]*[.#][\w-][^{}\n]*\}[ \t]*$/gm;
+/** The same at the end of a heading. */
+const headingNames = /^(#{1,6} [^\n{]*)\{:?[ \t]*[.#][\w-][^{}\n]*\}[ \t]*$/gm;
+
+const marked = (source: string) => {
+  const text = outsideCode(source, (part) =>
+    part.replace(designNames, "").replace(headingNames, "$1"),
+  );
   // A footnote right under a player would be taken for part of its HTML.
-  foreignMarkdownToHtml(text.replace(/\n(?=\[\^[^\]\n]+\]:)/g, "\n\n")).replace(
+  return foreignMarkdownToHtml(text.replace(/\n(?=\[\^[^\]\n]+\]:)/g, "\n\n")).replace(
     /<blockquote>\s*<\/blockquote>/g,
     "",
   );
+};
+
+/** Change the text around code, which is kept as it was written. */
+const outsideCode = (text: string, change: (part: string) => string) =>
+  text
+    .split(/(^```[\s\S]*?^```|`[^`\n]+`|<pre\b[\s\S]*?<\/pre>)/m)
+    .map((part, i) => (i % 2 ? part : change(part)))
+    .join("");
 
 const code = /<(pre|code)\b[\s\S]*?<\/\1>/gi;
 /** Any one of these is Markdown: a smaller heading, a link, bold words, a footnote or a list of three. */

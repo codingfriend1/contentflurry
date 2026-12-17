@@ -83,6 +83,12 @@ export interface EmailProps {
   stopUrl: string;
 }
 
+/** How often something was chosen on a page: in all, and each answer, such as `{ total: 3, by: { yes: 3 } }`. */
+export interface VotesData {
+  total: number;
+  by: Record<string, number>;
+}
+
 export interface RenderContext {
   path: string;
   locale: string;
@@ -102,6 +108,11 @@ export interface RenderContext {
   author(id: string): { name: string } | null;
   /** The comments under a page, or null when it doesn't take any. `<Comments>` shows them. */
   comments(id: string): CommentsData | null;
+  /**
+   * What visitors chose on a page with a plugin, such as `ctx.votes(doc.id, "reactions", "heart")`, to show
+   * a total beside a title. It's worked out every ten minutes. Null when that plugin isn't on.
+   */
+  votes(id: string, plugin: string, name: string): VotesData | null;
   /** On the search page (layout `search`): the visitor's words and the matching pages, best first. */
   search?: {
     query: string;
