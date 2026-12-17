@@ -300,7 +300,7 @@ Themes share four names. Use them where they fit, so an owner's choices still wo
 - For a place of your own, name it in `theme.json`: `"places": { "sidebar": "Beside every article" }`.
 - An empty place leaves nothing behind, so don't wrap it in a box with a border or padding.
 - What you put inside a slot shows before the plugins. A plugin made to replace it, like Related posts, takes its place.
-- An owner can put any plugin in any place, so style pieces such as `.cf-newsletter` to look right in all of them. `.cf-answers` is around any piece with buttons that change it, such as hearts, and a pressed one has `aria-pressed="true"`.
+- An owner can put any plugin in any place, so style pieces such as `.cf-newsletter` to look right in all of them. `.cf-answers` is around any piece with buttons that change it, such as hearts, and a pressed one has `aria-pressed="true"`. `.cf-part` is around a plugin's interactive part, which gets your styles inside too.
 
 ### Suggesting content types and plugins
 

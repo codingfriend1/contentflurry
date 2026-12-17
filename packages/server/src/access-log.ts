@@ -6,7 +6,7 @@ import { visitorOf } from "./visitors.ts";
 
 // Files a page pulls in; logged only at debug so the log shows what people did, not every image.
 const asset =
-  /^\/(?:_theme|_cf|media|admin\/assets|favicon)|\.(?:css|js|png|jpe?g|webp|gif|svg|ico|woff2?)$/;
+  /^\/(?:_theme|_interactive|_cf|media|admin\/assets|favicon)|\.(?:css|js|png|jpe?g|webp|gif|svg|ico|woff2?)$/;
 
 // The request being handled, so an activity line can name the request that caused it.
 const currentRequest = new AsyncLocalStorage<string>();

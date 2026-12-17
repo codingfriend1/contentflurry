@@ -99,9 +99,9 @@ export async function exportSite(
     const file = fileFor(path, isHtml && !path.endsWith(".html"));
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, body);
-    const part = isHtml && path.startsWith("/_theme/interactive/");
+    const part = isHtml && path.startsWith("/_interactive/");
     // These rules cover every file, so they have to name what the interactive parts run. With no
-    // admin or sign-in here, there's nothing a theme's script could reach.
+    // admin or sign-in here, there's nothing their scripts could reach.
     if (part)
       partScripts.add(
         /'sha256-[^']+'/.exec(res.headers.get("content-security-policy") ?? "")?.[0] ?? "",

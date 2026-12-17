@@ -43,6 +43,9 @@ import {
   type FreshPart,
   freshAt,
   freshSeconds,
+  type InteractiveFile,
+  type InteractiveParts,
+  interactiveFiles,
   readSources,
   runInSandbox,
   runInSandboxNow,
@@ -139,6 +142,8 @@ export interface PluginInfo {
   /** Outside services it contacts. */
   services: Record<string, PluginService>;
   handlers: string[];
+  /** The names of its interactive parts. */
+  parts: string[];
 }
 
 export interface LoadedPlugin {
@@ -147,6 +152,8 @@ export interface LoadedPlugin {
   modules: Record<string, string>;
   /** The source it was compiled from, so an agent can read it and propose changes. */
   sources: Record<string, string>;
+  /** What visitors' browsers load for its interactive parts. */
+  interactive: InteractiveParts;
   /** The proposed version it came from; absent for a plugin folder. */
   version?: string;
 }
@@ -346,10 +353,10 @@ function fail(dir: string, reason: string): never {
   throw new ContentFlurryError("CF-PLG001", { dir: basename(dir), reason });
 }
 
-/** Whether a path may be part of a plugin's source: .ts or .js files, no tests, nothing outside it. */
+/** Whether a path may be part of a plugin's source: code and interactive parts, no tests, nothing outside it. */
 export function isPluginSource(path: string): boolean {
   return (
-    /^(?:[\w-]+\/)*[\w.-]+\.(?:ts|js)$/.test(path) &&
+    /^(?:(?:[\w-]+\/)*[\w.-]+\.(?:ts|js)|interactive\/[\w-]+\.[jt]sx)$/.test(path) &&
     !path.split("/").includes("..") &&
     !/\.test\./.test(path)
   );
@@ -390,6 +397,12 @@ export async function loadPluginFiles(
   }
   if (!modules["plugin:plugin.ts"]) fail(dir, "there is no plugin.ts");
   Object.assign(modules, sdkModules());
+  let interactive: InteractiveParts;
+  try {
+    interactive = interactiveFiles("plugin", modules);
+  } catch (err) {
+    fail(dir, `interactive: ${(err as Error).message}`);
+  }
 
   let raw: unknown;
   try {
@@ -412,7 +425,7 @@ export async function loadPluginFiles(
     const why = (issue?.code === "invalid_key" && issue.issues[0]?.message) || issue?.message;
     fail(dir, `${issue?.path.join(".") || "manifest"}: ${why ?? "is not valid"}`);
   }
-  const info = parsed.data;
+  const info = { ...parsed.data, parts: [...interactive.parts.keys()] };
   const unsupported = info.permissions.find((p) => !isSupportedPermission(p));
   if (unsupported)
     fail(
@@ -453,7 +466,14 @@ export async function loadPluginFiles(
   if (own)
     fail(dir, `on: "${own}" is about the plugin's own data, which isn't announced to any plugin`);
   info.permissions.push(...asksOf(info));
-  return { dir, info: info as PluginInfo, modules, sources, ...(version ? { version } : {}) };
+  return {
+    dir,
+    info: info as PluginInfo,
+    modules,
+    sources,
+    interactive,
+    ...(version ? { version } : {}),
+  };
 }
 
 // What a plugin imports. Source in development; the desktop extension ships it already compiled to .js.
@@ -527,6 +547,8 @@ export class PluginHost {
   private readonly clock: () => Date;
   private readonly keepOn: boolean;
   private readonly outside: Services | undefined;
+  /** Of versions replaced lately, for pages that are still open. */
+  private otherParts: InteractiveParts["files"][] = [];
   private readonly stopping = new AbortController();
   /** Called with what plugins send each other, for a plugin's own tests. */
   onSend?: (event: string, data: Record<string, unknown>) => void;
@@ -589,7 +611,15 @@ export class PluginHost {
 
   /** Swap in another version of a plugin, or add a new one. Its permissions are checked on each call. */
   replace(plugin: LoadedPlugin): void {
+    const before = this.plugins.get(plugin.info.name)?.interactive.files;
+    if (before?.size) this.otherParts = [before, ...this.otherParts].slice(0, 10);
     this.plugins.set(plugin.info.name, plugin);
+  }
+
+  /** A file an interactive part needs, from a plugin that's on or was just updated. */
+  interactiveFile(file: string): InteractiveFile | undefined {
+    const now = this.active().map((plugin) => plugin.interactive.files);
+    return [...now, ...this.otherParts].find((files) => files.has(file))?.get(file);
   }
 
   /** Take a plugin off the site. What it stored stays. */
@@ -1117,7 +1147,8 @@ export class PluginHost {
         return null;
       }
     };
-    return fragmentToHtml(nodes, name, 0, picture, from);
+    const { parts } = this.status(name).plugin.interactive;
+    return fragmentToHtml(nodes, { plugin: name, picture, from, parts });
   }
 
   /** The handler for `POST /_p/<plugin>/<route>`, or null when there's none. */

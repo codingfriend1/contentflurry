@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { videoPlayers } from "@contentflurry/schema/video";
 
 /**
  * One of two scripts a public page can run. It gives each interactive part the height it asks for. Parts
@@ -60,7 +61,8 @@ export const scriptHash = (script: string): string =>
 /**
  * What a page made by a theme may load and do. No third-party requests by default (invariant 10). No
  * scripts but ours: a stranger's theme could otherwise act as whoever is signed in, with the admin at
- * the same address.
+ * the same address. No frames but video players: an interactive part could otherwise send its own frame
+ * to another website, along with what the visitor typed.
  */
 export const pagePolicy = (forms: "'self'" | "'none'"): string =>
-  `default-src 'self'; script-src ${scriptHash(pageScript)} ${scriptHash(answerScript)}; img-src 'self' https: data:; media-src 'self' https:; frame-src 'self' https:; object-src 'none'; base-uri 'self'; form-action ${forms}`;
+  `default-src 'self'; script-src ${scriptHash(pageScript)} ${scriptHash(answerScript)}; img-src 'self' https: data:; media-src 'self' https:; frame-src 'self' ${videoPlayers}; object-src 'none'; base-uri 'self'; form-action ${forms}`;

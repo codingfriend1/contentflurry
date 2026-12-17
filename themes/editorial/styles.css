@@ -761,8 +761,9 @@ main {
 }
 
 /* Plugin fragments */
-/* Pieces that answer, such as hearts: buttons to press, and what they change. */
-.cf-answers {
+/* Pieces that answer, such as hearts, and parts that run in the browser, such as a calculator. */
+.cf-answers,
+.cf-part {
   width: min(700px, 100% - 2.5rem);
   margin: 0 auto 2.5rem;
   font-family: var(--cf-font-ui);
@@ -825,8 +826,12 @@ main {
   color: var(--muted);
   font: 0.95rem/1.5 var(--cf-font-ui);
 }
-.article-body .cf-answers {
+.article-body :is(.cf-answers, .cf-part),
+.cf-answers .cf-part {
   width: 100%;
+}
+.cf-answers .cf-part {
+  margin: 0;
 }
 .cf-related {
   padding-block: clamp(1.75rem, 4vw, 2.75rem);

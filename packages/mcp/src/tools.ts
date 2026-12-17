@@ -660,6 +660,8 @@ export function siteTools(ctx: McpContext): { instructions: string; tools: SiteT
         'schedules: { digest: { every: "day", at: "08:00", run: "handler" } } (or "hour", or "week" with on: "monday"). ' +
         'To warn about something before it goes live: before: { "publish:post": "handler" }; return what is wrong as text, or nothing. It never stops publishing; only the owner\'s own rules do. To tell other plugins something: sends: { "order-paid": { when: "an order is paid", data: { email: "the buyer\'s email" } } } ' +
         'and ctx.send("order-paid", { email }); they hear it with on: { "shop:order-paid": "handler" }. ' +
+        "For something that has to run in the visitor's browser, such as a calculator, export a Preact component from interactive/<name>.tsx and return " +
+        'interactive("name", { title, props }, el("p", null, "shown without JavaScript")) in a piece: it runs in a frame of its own, with no network, storage or access to the page. ' +
         updateHelp("plugin"),
       { name: z.string().optional(), path: z.string().optional(), version: sourceVersion },
       ({ name, path, version }) =>

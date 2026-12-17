@@ -37,6 +37,7 @@ import { type FreshPart, FreshParts, freshSeconds, mostFresh } from "./fresh.ts"
 import { focusCss, focusImages } from "./image-focus.ts";
 import {
   type InteractiveFile,
+  type InteractiveParts,
   interactiveFiles,
   interactiveFrame,
   placeParts,
@@ -140,7 +141,7 @@ export interface LoadedTheme {
   /** Web fonts the theme ships in its `fonts/` folder, by file name. */
   fonts: Record<string, Buffer>;
   /** What the browser loads for its interactive parts, by file name, and the file of each part. */
-  interactive: ReturnType<typeof interactiveFiles>;
+  interactive: InteractiveParts;
 }
 
 /** The largest web font a theme can bring. */
@@ -254,7 +255,7 @@ export function compileTheme(
     comments: Object.entries(sources).some(
       ([file, text]) => /\.[jt]sx?$/.test(file) && /<Comments\b|\.comments\(/.test(text),
     ),
-    interactive: interactiveFiles(modules, css),
+    interactive: interactiveFiles("theme", modules, css),
   };
 }
 
@@ -768,8 +769,8 @@ export class Renderer {
     let html = result.fresh
       ? await result.fresh.fill(result.html, this.clock().getTime(), this.purges)
       : result.html;
-    // Only a page with an interactive part carries a script.
-    if (html.includes(interactiveFrame))
+    // Only a page with an interactive part carries this, or one whose piece can show one later.
+    if (html.includes(interactiveFrame) || html.includes(answeringPiece))
       html = html.replace(/<\/head>/i, () => `<script>${pageScript}</script></head>`);
     if (html.includes(answeringPiece))
       html = html.replace(/<\/head>/i, () => `<script>${answerScript}</script></head>`);

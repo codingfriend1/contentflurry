@@ -685,8 +685,9 @@ export async function createSite(
       ...keptByCdn(["type:design"]),
     }),
   );
-  app.get("/_theme/interactive/:name", (c) => {
-    const file = renderer.interactiveFile(c.req.param("name"));
+  app.get("/_interactive/:name", (c) => {
+    const name = c.req.param("name");
+    const file = renderer.interactiveFile(name) ?? plugins.interactiveFile(name);
     if (!file) return c.notFound();
     return c.body(file.body, 200, {
       "Content-Type": file.type,
@@ -701,7 +702,7 @@ export async function createSite(
     if (!font) return c.notFound();
     return c.body(new Uint8Array(font), 200, {
       "Content-Type": "font/woff2",
-      // A theme's interactive parts count as another website, and browsers ask for this for fonts.
+      // Interactive parts count as another website, and browsers ask for this for fonts.
       "Access-Control-Allow-Origin": "*",
       "Cache-Control": "public, max-age=86400",
       "X-Content-Type-Options": "nosniff",

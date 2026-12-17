@@ -71,6 +71,7 @@ A plugin's name is its own: it decides whose data and events are whose. If two p
 - **`settings`**: what the owner can change in the admin, such as a heading. See [below](#let-the-owner-change-things).
 - **`fragments`**: pieces of page, by the place in the theme each starts in, like `footer`. The owner can move or hide them. See [below](#choose-where-it-starts). Build them with `el(...)`; the site turns them into safe HTML. The handler gets the page's address as `path`, so it can show on some pages only, and `page` with the `id` and `type` of the post or page it is. See [below](#show-something-from-the-site).
 - **`routes`**: form handlers, served at `POST /_p/<plugin>/<route>`. The site checks that the form came from itself and limits how often it's sent.
+- **`interactive/`**: a folder of parts that run in the visitor's browser. See [below](#run-code-in-the-visitors-browser).
 - **`votes`**: what visitors can choose on a page, such as a heart. See [below](#let-visitors-press-something).
 - **`before`**: what it checks before something is published, to warn about it. See [below](#check-before-publishing).
 - **`suggests`**: rules for publishing the owner can turn on. See [below](#suggest-rules-for-publishing).
@@ -224,6 +225,56 @@ After a form is sent, the piece draws itself again for that visitor, and the res
 - **`visitor`** is `"member"`, `"guest"`, or null on a site without members.
 
 The owner finds the totals on your plugin's **Settings** page.
+
+## Run code in the visitor's browser
+
+Buttons that count and questions that follow each other need no code in the browser: [let visitors press something](#let-visitors-press-something). For a calculator, a game or a list people can sort, add an interactive part. Put it in your plugin's `interactive` folder, with a [Preact](https://preactjs.com/guide/v10/hooks) component as its default export:
+
+```tsx
+// interactive/tip.tsx
+import { useState } from "preact/hooks";
+
+export default function Tip({ rate }: { rate: number }) {
+  const [bill, setBill] = useState(20);
+  return (
+    <label>
+      Your bill
+      <input type="number" value={bill} onInput={(e) => setBill(Number(e.currentTarget.value))} />
+      Tip: {((bill * rate) / 100).toFixed(2)}
+    </label>
+  );
+}
+```
+
+Then show it in a piece:
+
+```ts
+import { definePlugin, el, interactive } from "@contentflurry/plugin-sdk";
+
+export default definePlugin({
+  name: "tip",
+  version: "1.0.0",
+  description: "Adds a tip calculator you can put in a text.",
+  fragments: { content: "draw" },
+  handlers: {
+    draw: () =>
+      interactive(
+        "tip",
+        { title: "Tip calculator", height: 80, props: { rate: 15 } },
+        el("p", null, "At 15%, the tip on 20 is 3."),
+      ),
+  },
+});
+```
+
+- **`title`** says what it is to people using a screen reader.
+- **`props`** is all it knows. Read what it needs in your handler and pass it on. Anyone can read it, like the rest of the page.
+- **`height`** is about how tall it starts. It then grows and shrinks with its content.
+- **What comes after the options** shows to visitors without JavaScript.
+
+It runs in a locked frame of its own, with the theme's styles. It can't see or change the page around it, read cookies, call your plugin, keep anything after the visitor leaves, or load from other websites. Links in it open in the page, and like any link, one can carry what was typed to where it goes. The admin is at the same address as the site, so without the frame a plugin's script could do anything the signed-in owner can.
+
+Before they approve it, the owner reads that your plugin runs code in visitors' browsers, and what that code can see.
 
 ## Let the owner change things
 
@@ -512,7 +563,7 @@ Once your plugin is on npm, anyone can add it to their site by its name.
 
 For a new version, raise both version numbers, add to `releases` and publish again. Sites don't update by themselves. Each owner sees what's new and decides.
 
-A site takes only the `.ts` and `.js` files in your package, with `plugin.ts` at the top. It never installs other packages yours depends on, so a plugin can import its own files and the plugin SDK only. It can have 50 of those files at most, and 256 KB in all.
+A site takes only the `.ts` and `.js` files in your package, with `plugin.ts` at the top, and the `.tsx` files in `interactive`. It never installs other packages yours depends on, so a plugin can import its own files and the plugin SDK only, and Preact in interactive parts. It can have 50 of those files at most, and 256 KB in all.
 
 ## Limits
 

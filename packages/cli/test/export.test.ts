@@ -82,17 +82,13 @@ export default defineTheme({
     const out = mkdtempSync(join(tmpdir(), "cf-export-out-"));
     const report = await exportSite(dir, out, "https://docs.example.com", env, log);
 
-    const at = /src="(\/_theme\/interactive\/[^"]+)"/.exec(
-      readFileSync(join(out, "index.html"), "utf8"),
-    );
+    const at = /src="(\/_interactive\/[^"]+)"/.exec(readFileSync(join(out, "index.html"), "utf8"));
     const part = readFileSync(join(out, at?.[1] ?? ""), "utf8");
     const script = /<script>([\s\S]*)<\/script>/.exec(part)?.[1] ?? "";
     const hash = createHash("sha256").update(script).digest("base64");
     expect(readFileSync(join(out, "_headers"), "utf8")).toContain(`'sha256-${hash}'`);
     expect(readFileSync(join(out, ".htaccess"), "utf8")).toContain(`'sha256-${hash}'`);
-    expect(existsSync(join(out, /\/_theme\/interactive\/styles[^"]+/.exec(part)?.[0] ?? "x"))).toBe(
-      true,
-    );
+    expect(existsSync(join(out, /\/_interactive\/styles[^"]+/.exec(part)?.[0] ?? "x"))).toBe(true);
     expect(report.pages).toBe(1);
   });
 

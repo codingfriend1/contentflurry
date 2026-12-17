@@ -1,6 +1,8 @@
 // Plugins return a small node tree, never HTML. Core turns it into HTML here, keeping only the
 // elements and attributes listed below and escaping everything else, so a plugin can't add scripts,
-// styles, iframes or event handlers to a page.
+// styles, iframes or event handlers to a page. What its interactive parts run stays in a locked frame.
+
+import { escapeHtml, partFrame, SandboxError } from "@contentflurry/render";
 
 export type FragmentNode =
   | string
@@ -44,13 +46,6 @@ const allowed: Record<string, readonly string[]> = {
 const voidTags = new Set(["br", "input", "img"]);
 const inputTypes = new Set(["text", "email", "hidden", "checkbox", "radio", "url"]);
 
-const escapeHtml = (s: string) =>
-  s
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
-
 /** One of the site's own pictures, by the id it has in an image field. Null when there's none. */
 type FindPicture = (id: string) => {
   url: string;
@@ -60,36 +55,37 @@ type FindPicture = (id: string) => {
   srcset: string | null;
 } | null;
 
+export interface FragmentOptions {
+  plugin: string;
+  picture?: FindPicture;
+  /** Added to where forms go, so a piece that answers is found again. */
+  from?: string | undefined;
+  /** The file of each of the plugin's interactive parts. */
+  parts?: ReadonlyMap<string, string>;
+}
+
 /**
  * HTML for a plugin's fragment. Links may go to site paths or http(s) addresses; forms may only post
  * to the plugin's own routes (`/_p/<plugin>/…`). Pictures are the site's own, named by id, so a page
  * never loads one from somewhere else. Anything else is dropped.
  */
-export function fragmentToHtml(
-  node: unknown,
-  plugin: string,
-  depth = 0,
-  picture: FindPicture = () => null,
-  /** Added to where forms go, so a piece that answers is found again. */
-  from = "",
-): string {
+export function fragmentToHtml(node: unknown, options: FragmentOptions, depth = 0): string {
+  const { plugin, from = "" } = options;
   if (depth > 30) return "";
   if (typeof node === "string" || typeof node === "number") return escapeHtml(String(node));
-  if (Array.isArray(node))
-    return node.map((n) => fragmentToHtml(n, plugin, depth, picture, from)).join("");
+  if (Array.isArray(node)) return node.map((n) => fragmentToHtml(n, options, depth)).join("");
   if (typeof node !== "object" || node === null) return "";
   const { tag, attrs, children } = node as { tag?: unknown; attrs?: unknown; children?: unknown };
+  if (tag === "interactive") return partOf(attrs, children, options, depth);
   if (typeof tag !== "string" || !Object.hasOwn(allowed, tag)) {
     // Unknown elements are dropped, but their text is kept.
-    return Array.isArray(children)
-      ? fragmentToHtml(children, plugin, depth + 1, picture, from)
-      : "";
+    return Array.isArray(children) ? fragmentToHtml(children, options, depth + 1) : "";
   }
   const names = allowed[tag] ?? [];
   let out = `<${tag}`;
   if (tag === "img") {
     const { media, alt } = (attrs ?? {}) as { media?: unknown; alt?: unknown };
-    const found = typeof media === "string" ? picture(media) : null;
+    const found = typeof media === "string" ? options.picture?.(media) : null;
     if (!found) return "";
     const shown = {
       src: found.url,
@@ -130,6 +126,29 @@ export function fragmentToHtml(
   }
   out += ">";
   if (voidTags.has(tag)) return out;
-  if (Array.isArray(children)) out += fragmentToHtml(children, plugin, depth + 1, picture, from);
+  if (Array.isArray(children)) out += fragmentToHtml(children, options, depth + 1);
   return `${out}</${tag}>`;
+}
+
+/** A part that runs in the visitor's browser, in a frame that can't reach the page or anyone else. */
+function partOf(
+  attrs: unknown,
+  children: unknown,
+  options: FragmentOptions,
+  depth: number,
+): string {
+  const { part, title, props, height } = (attrs ?? {}) as Record<string, unknown>;
+  const file = options.parts?.get(String(part));
+  if (!file)
+    throw new SandboxError(
+      "error",
+      `The plugin shows an interactive part called "${String(part)}", but it has no interactive/${String(part)}.tsx`,
+    );
+  const frame = partFrame(file, {
+    title: String(title ?? ""),
+    props: JSON.stringify(props ?? {}),
+    height: Math.min(Math.max(Math.round(Number(height)) || 240, 1), 5000),
+  });
+  const instead = Array.isArray(children) ? fragmentToHtml(children, options, depth + 1) : "";
+  return `<div class="cf-interactive-part cf-part">${frame}${instead && `<noscript>${instead}</noscript>`}</div>`;
 }

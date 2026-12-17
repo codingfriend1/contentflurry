@@ -115,7 +115,7 @@ Add a decision to the subject it belongs to, with the next number: **D-169**. Wh
 - **D-121. A theme can come from npm.** One file is read in memory and nothing in it is run. It has to show the home page in the sandbox before it's offered.
 - **D-122. A theme has places, and the owner chooses what plugins show in each.** Every piece has a place to start, so nobody has to set it up, and changing themes loses nothing.
 - **D-124. A plugin's piece can be put in a text by its name.** With the plugin gone, visitors see nothing and there's nothing to clean up.
-- **D-127. Interactive parts run in frames that can't reach the site.** The admin is at the same address, so a script in the page itself could act as the owner.
+- **D-127. Interactive parts run in frames that can't reach the site.** The admin is at the same address, so a script in the page itself could act as the owner. Plugins and themes have the same ones. A page can only frame the site itself and video players, or a part could quietly open another website in its frame and take what was typed along. A link the visitor presses still can, as any link.
 - **D-128. Part of a page can be drawn again while the rest is kept.** Everyone sees the same one, because a theme that knew who's looking could send it away.
 - **D-120. Editorial is the flagship, and Starter is the plain one to build on.** ContentFlurry ships with just these two, to stay light.
 - **D-130. Every category and tag has a feed**, at WordPress's addresses too. `llms.txt` follows the same switch as search engines.

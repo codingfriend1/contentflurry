@@ -10,7 +10,7 @@ describe("fragmentToHtml", () => {
           attrs: { class: "x", onclick: "evil()" },
           children: ["<b>hi</b> & ", { tag: "strong", children: ["yo"] }],
         },
-        "demo",
+        { plugin: "demo" },
       ),
     ).toBe('<p class="x">&lt;b&gt;hi&lt;/b&gt; &amp; <strong>yo</strong></p>');
   });
@@ -24,20 +24,26 @@ describe("fragmentToHtml", () => {
         { tag: "a", attrs: { href: "//evil.example" }, children: ["x"] },
         { tag: "input", attrs: { type: "image", src: "x", onfocus: "y" } },
       ],
-      "demo",
+      { plugin: "demo" },
     );
     expect(html).toBe("alert(1)<a>click</a><a>x</a><input>");
   });
 
   it("lets forms post only to the plugin's own routes and marks outside links", () => {
     expect(
-      fragmentToHtml({ tag: "form", attrs: { action: "/_p/demo/go", method: "post" } }, "demo"),
+      fragmentToHtml(
+        { tag: "form", attrs: { action: "/_p/demo/go", method: "post" } },
+        { plugin: "demo" },
+      ),
     ).toBe('<form action="/_p/demo/go" method="post"></form>');
-    expect(fragmentToHtml({ tag: "form", attrs: { action: "/_p/other/go" } }, "demo")).toBe(
-      "<form></form>",
-    );
     expect(
-      fragmentToHtml({ tag: "a", attrs: { href: "https://x.example" }, children: ["x"] }, "demo"),
+      fragmentToHtml({ tag: "form", attrs: { action: "/_p/other/go" } }, { plugin: "demo" }),
+    ).toBe("<form></form>");
+    expect(
+      fragmentToHtml(
+        { tag: "a", attrs: { href: "https://x.example" }, children: ["x"] },
+        { plugin: "demo" },
+      ),
     ).toBe('<a href="https://x.example" rel="noopener noreferrer">x</a>');
   });
 
@@ -47,12 +53,29 @@ describe("fragmentToHtml", () => {
         ? { url: "/media/a.webp", alt: 'A "b"', width: 4, height: 3, srcset: null }
         : null;
     const img = (attrs: Record<string, string>) =>
-      fragmentToHtml({ tag: "p", children: [{ tag: "img", attrs }] }, "demo", 0, picture);
+      fragmentToHtml({ tag: "p", children: [{ tag: "img", attrs }] }, { plugin: "demo", picture });
     expect(img({ media: "m1", src: "https://evil.example/x.png", onerror: "x()" })).toBe(
       '<p><img src="/media/a.webp" alt="A &quot;b&quot;" width="4" height="3" loading="lazy"></p>',
     );
     expect(img({ media: "m1", alt: "", class: "c" })).toContain('alt=""');
     expect(img({ media: "m2" })).toBe("<p></p>");
     expect(img({ src: "https://evil.example/x.png" })).toBe("<p></p>");
+  });
+
+  it("shows an interactive part in a locked frame, and what it's given stays text", () => {
+    const parts = new Map([["quiz", "quiz-1.html"]]);
+    const draw = (attrs: Record<string, unknown>) =>
+      fragmentToHtml(
+        { tag: "interactive", attrs, children: [{ tag: "p", children: ["<i>"] }] },
+        { plugin: "demo", parts },
+      );
+    const html = draw({ part: "quiz", title: '"><script>', props: { a: '"<' }, height: "9e9" });
+    expect(html).toContain(
+      'src="/_interactive/quiz-1.html" name="{&quot;a&quot;:&quot;\\&quot;&lt;&quot;}"',
+    );
+    expect(html).toContain('title="&quot;&gt;&lt;script&gt;" width="100%" height="5000"');
+    expect(html).toContain('sandbox="allow-scripts allow-top-navigation-by-user-activation"');
+    expect(html).toContain("<noscript><p>&lt;i&gt;</p></noscript>");
+    expect(() => draw({ part: "other", title: "x" })).toThrow("has no interactive/other.tsx");
   });
 });
