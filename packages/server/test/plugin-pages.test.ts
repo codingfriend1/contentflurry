@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createLoginLink, ownerPrincipal } from "@contentflurry/admin";
-import { createLogger, readEnv } from "@contentflurry/core";
+import { createLogger, type Principal, readEnv } from "@contentflurry/core";
 import { expect, it } from "vitest";
 import { createSite } from "../src/index.ts";
 
@@ -77,5 +77,31 @@ export default definePlugin({
 
   const reviewer = { id: "user:r", kind: "user", name: "R", roles: ["reviewer"] } as const;
   expect(() => s.broker.openPluginPage(reviewer, "tally", "counts")).toThrow(/open the page/);
+
+  // Someone whose role opens these pages sees this one, until it can show how often pages are read.
+  // Only the Owner and Managers may see that, so a plugin isn't a way around it.
+  const opens = {
+    can: ["see"],
+    tables: ["plugins"],
+    fields: ["all"],
+    whose: "any",
+    if: true,
+  } as const;
+  const editor = {
+    id: "user:e",
+    kind: "user",
+    name: "E",
+    roles: [],
+    permissions: [opens],
+  } as const;
+  const manager = { id: "user:m", kind: "user", name: "M", roles: ["manager"] } as const;
+  const open = (p: Principal) => () => s.broker.openPluginPage(p, "tally", "counts");
+  expect(open(editor)).not.toThrow();
+  expect(s.broker.mayOpenPluginPages(editor, "tally")).toBe(true);
+  s.broker.approvePlugin(owner, "tally", ["content:read:post", "readers:read"]);
+  expect(open(editor)).toThrow(/open the page/);
+  expect(s.broker.mayOpenPluginPages(editor, "tally")).toBe(false);
+  expect(open(manager)).not.toThrow();
+  expect(open(owner)).not.toThrow();
   s.close();
 });

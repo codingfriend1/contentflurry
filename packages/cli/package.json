@@ -1,7 +1,17 @@
 {
   "name": "@contentflurry/cli",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "releases": [
+    {
+      "version": "0.7.0",
+      "changes": [
+        "Insights: a page of charts about what's read, where readers come from and how far they get, without knowing who anyone is. It can also show your Google Search Console numbers.",
+        "Counting readers, off until you turn it on, and lists of what's read and liked most.",
+        "Show more: lists that grow on the same page.",
+        "Hearts and likes come along when you import WordPress's export file.",
+        "For plugin makers: pages in the admin with charts, notes on words in the text, reading numbers, and signing in to Google."
+      ]
+    },
     {
       "version": "0.6.0",
       "security": true,

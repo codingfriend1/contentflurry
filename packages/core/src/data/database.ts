@@ -2,7 +2,7 @@ import { DatabaseSync } from "node:sqlite";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import { type Bound, bind } from "../query/bind.ts";
 import { ask } from "../query/query.ts";
-import { firstVersion, schema, upgrades } from "./schema.ts";
+import { firstVersion, latestVersion, schema, upgrades } from "./schema.ts";
 import { tables } from "./tables.ts";
 
 /** The site's database: `db.sessions.find({ … })`, and `db.ask("SELECT …")` for several tables. */
@@ -21,14 +21,14 @@ export function openDatabase(file: string): Database {
     db.close();
     throw new ContentFlurryError(code, {});
   };
-  if (version > firstVersion + upgrades.length) refuse("CF-UPD001");
+  if (version > latestVersion) refuse("CF-UPD001");
   if (version && version < firstVersion) refuse("CF-UPD004");
-  const steps = version ? upgrades.slice(version - firstVersion) : [schema, ...upgrades];
+  const steps = version ? upgrades.slice(version - firstVersion) : [schema];
   for (const [i, sql] of steps.entries()) {
     db.exec("BEGIN");
     try {
       db.exec(sql);
-      db.exec(`PRAGMA user_version = ${(version ? version + 1 : firstVersion) + i}`);
+      db.exec(`PRAGMA user_version = ${version ? version + 1 + i : latestVersion}`);
       db.exec("COMMIT");
     } catch (err) {
       db.exec("ROLLBACK");

@@ -311,7 +311,32 @@ export default definePlugin({
 - **Headings, links, code and HTML blocks** are left out, and never get a note.
 - **What you don't have yet**, return as `missing`, in words of your own. Name a second handler as `prepare`. It gets them a few seconds later, ten at a time, as `MissingNotes`, and can use [`ctx.fetch`](#contact-an-outside-service). Store what you find, and the page is drawn again with it.
 
-The [Bible verses plugin](https://github.com/codingfriend1/contentflurry/tree/main/plugins/bible-verses) does all of this.
+With a dictionary your plugin contacts as `dictionary`, and a type of its own called `terms_word`, that looks like this:
+
+```ts
+notes: { run: "explain", prepare: "lookUp" },
+handlers: {
+  explain: ({ texts }: NotesRequest, ctx): FoundNotes => {
+    const notes: FoundNotes["notes"] = [];
+    const missing: string[] = [];
+    for (const term of ["roux", "braise"]) {
+      if (!texts.some((text) => text.includes(term))) continue;
+      const word = ctx.bySlug("terms_word", term);
+      if (word) notes.push({ find: term, title: term, text: String(word.data.meaning) });
+      else missing.push(term);
+    }
+    return { notes, missing };
+  },
+  lookUp: async ({ missing }: MissingNotes, ctx) => {
+    for (const term of missing) {
+      const answer = await ctx.fetch("dictionary", `/words/${term}`);
+      if (!answer.ok) throw new Error(`The dictionary answered ${answer.status}.`);
+      const { meaning } = answer.json();
+      ctx.publish(ctx.create("terms_word", { title: term, slug: term, meaning }).id);
+    }
+  },
+},
+```
 
 ## Let the owner change things
 
@@ -378,7 +403,7 @@ export default definePlugin({
 });
 ```
 
-- **It's in the menu** for whoever's role lets them see plugins, at `/admin/plugins/<plugin>/pages/<name>`. The Owner and Managers can. To show it to editors too, tick **open plugins' own pages** for their role under **People → Roles**. That doesn't let them change plugins.
+- **It's in the menu** for whoever's role lets them see plugins, at `/admin/plugins/<plugin>/pages/<name>`. The Owner and Managers can. To show it to editors too, tick **open plugins' own pages** for their role under **People → Roles**. That doesn't let them change plugins. A page shows what your plugin may read, even to someone who can't open that themselves, so show only what its readers should see. If your plugin asks for `readers:read`, its pages are for the Owner and Managers only.
 - **A link that starts with `?`** goes to the same page, and your handler gets what's after it as `query`. Use it for choices such as a range of dates. Anyone who opens the page can type it, so check it.
 - **Charts**: `chart.line` for values over time, `chart.bars` to compare amounts, and `chart.stat` for one number with the change since before and a small line of how it went. Put several `chart.stat` in `chart.stats` to show them in a row. On pages of the site, charts show nothing.
 - **Tables** work like on a page: `el("table", null, el("tr", null, el("th", { scope: "col" }, "Page"), ...))`.
@@ -709,7 +734,6 @@ The plugins that [come with ContentFlurry](/guides/plugins) each show one way to
 |---|---|
 | A piece of a page that shows your content | [Related posts](https://github.com/codingfriend1/contentflurry/tree/main/plugins/related-posts) |
 | Buttons visitors press, and counting them | [Reactions](https://github.com/codingfriend1/contentflurry/tree/main/plugins/reactions) |
-| Words in the text that open a note, with what a service knows about them | [Bible verses](https://github.com/codingfriend1/contentflurry/tree/main/plugins/bible-verses) |
 | A kind of content with its own pages | [Books](https://github.com/codingfriend1/contentflurry/tree/main/plugins/book) |
 | A form, and a list of what people send | [Contact form](https://github.com/codingfriend1/contentflurry/tree/main/plugins/contact) |
 | The same, that tells other plugins about it | [Newsletter signup](https://github.com/codingfriend1/contentflurry/tree/main/plugins/newsletter) |

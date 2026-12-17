@@ -283,7 +283,7 @@ export interface PluginManifest<S extends Settings = Settings> {
    */
   fragments?: Record<string, string | PluginPiece>;
   /**
-   * Words in the text of a page that open a note, such as a verse or what a word means. `run` gets
+   * Words in the text of a page that open a note, such as what a term means. `run` gets
    * `NotesRequest` and returns `FoundNotes`. `prepare` gets what `run` said was missing, as
    * `MissingNotes`, and can contact a service. Your plugin needs to be allowed to read that content.
    */
