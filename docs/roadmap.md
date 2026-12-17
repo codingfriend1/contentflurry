@@ -9,7 +9,7 @@ What ContentFlurry does since **0.10.0**, and what comes next.
 - Drafts of live pages, previews, scheduling, history, comparing and undoing
 - Checks before publishing, and rules of your own
 - Pages for everyone, for members, or only for the team
-- Content types of your own, such as books, and fields of your own on anything
+- Content types of your own, such as books, which you can rename, combine and remove, and fields of your own on anything
 - Filters, saved views, bulk changes, quick edits in the list and a trash
 
 **Images**

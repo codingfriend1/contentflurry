@@ -9,14 +9,14 @@ summary: Make types like books and recipes, and add fields to anything you write
 Besides posts and pages, you can write anything that deserves a list of its own, such as books, recipes or case studies. Under **Content → Content types**:
 
 1. Choose **Add a content type**.
-2. Say what one of them is called, such as "Book". That can't change later.
+2. Say what one of them is called, such as "Book".
 3. [Add its fields](#add-a-field).
 
 **Books** is now under **Content**, with a title, text, excerpt, picture and date to start from. Each gets a page at `/books/my-book`, and `/books` lists them all, newest first. Change `books` to something else under **Settings → Addresses**. If you'd rather make the list yourself, publish a page at `/books` and it shows instead.
 
 Books look like your posts until your theme has [a layout for them](/guides/build-a-theme#a-layout-for-each-type). Only the owner and managers can work with them, until you choose **Who works with these**. That goes for Claude's role too.
 
-A type can be removed once nothing is left in it, also not in the trash.
+You can [rename it, move what's in it to another type, or remove it](#rename-combine-or-remove-a-type) later.
 
 ## Add a field
 
@@ -43,6 +43,28 @@ A field with choices is good for a short list, such as a level. Once you want to
 You can also use a type you already have. Anything there with the same title is used as it is.
 
 This can't be turned back. It also doesn't work while a role or a publishing rule goes by what's chosen in the field, so take that out first. The message says which one.
+
+## Rename, combine or remove a type
+
+Under **Content → Content types**, choose **Rename, move or remove** on a type you made. Only the owner and managers can.
+
+**Rename it.** Everything in it stays, and so do the links to it and the roles and rules about it. Its pages keep their address, such as `/books/…`, until you change that under **Settings → Addresses**. A theme layout or an app that uses the old name, such as `book`, needs the new one.
+
+**Move everything to another type.** Use this when you have two that should be one, or when a plugin brings a better one than you imported into.
+
+1. Choose the type to move to, then **Choose the fields**.
+2. Say where each field goes: a field there, a new one like it, or nowhere. What you leave out is gone for good.
+3. Move them. If something doesn't fit the field you chose, you're told which, and nothing has moved.
+
+Drafts, history, comments, authors and dates come along. What's live stays live, and old addresses redirect. If something there already has the same address, the one you move gets a number after it, such as `/books/dune-2`. Fields that link to the old type link to the new one.
+
+Who can work with them follows the type they're in now. Moving private drafts into Posts, for example, lets everyone who edits posts see them.
+
+You can also move all your posts this way, or the items of a plugin's type. Pages, categories and tags can't move, because other parts of the site count on them. To move only some items, add them to the other type by hand for now.
+
+**Remove it.** This deletes everything in it for good, also what's in the trash, along with any field that links to it. You see how much that is, and type the name of the type to confirm.
+
+The site is backed up before a move or a removal. Bringing that backup back undoes it, with everything else since.
 
 ## Describe a type in code
 

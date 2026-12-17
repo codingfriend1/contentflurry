@@ -73,9 +73,9 @@ export abstract class CustomTypes extends Rules {
     if (type in this.types) return `there is already one called “${words}”`;
     const problem = kindNameProblem(type) ?? prefixProblem(prefixFor(type));
     if (problem) return `it can't be called “${words}”, because ${problem}`;
-    if (this.db.documents.find({ type }).any())
-      return `something a plugin kept is already called “${words}”`;
-    return this.made.size < mostTypes ? null : `${mostTypes} is the most a site can make`;
+    return this.db.documents.find({ type }).any()
+      ? `something a plugin kept is already called “${words}”`
+      : null;
   }
 
   /**
@@ -95,6 +95,7 @@ export abstract class CustomTypes extends Rules {
     });
     const problem = this.typeProblem(called);
     if (problem) refuse(problem);
+    if (this.made.size >= mostTypes) refuse(`${mostTypes} is the most a site can make`);
     const type = nameFrom(called);
     this.change(() => {
       this.db.customTypes.add({
@@ -107,33 +108,7 @@ export abstract class CustomTypes extends Rules {
     this.emitTags(["*"]);
     return type;
   }
-
-  /** Remove a kind this site made. Only once nothing is left of it, also in the trash. */
-  removeType(p: Principal, type: string): void {
-    this.allow(p, {
-      can: "write",
-      table: "settings",
-      to: "remove a content type",
-      person: true,
-    });
-    if (!this.made.has(type))
-      throw new ContentFlurryError("CF-DOC005", { type, known: [...this.made].join(", ") });
-    const left = this.db.documents.find({ type }).count();
-    if (left)
-      refuse(
-        `${left} ${left === 1 ? `${typeName(type).toLowerCase()} is` : `${typeNames(type).toLowerCase()} are`} still here or in the trash. Delete ${left === 1 ? "it" : "them"} for good first`,
-      );
-    this.change(() => {
-      this.db.customTypes.find({ type }).remove();
-      this.db.customFields.find({ type }).remove();
-      this.db.addresses.find({ type }).remove();
-      this.audit(p, "type.remove", `type:${type}`, `Removed the content type “${typeName(type)}”`);
-    });
-    this.prefixes = null;
-    this.applyTypes();
-    this.emitTags(["*"]);
-  }
 }
 
 /** `case_study` lives under `case-studies`. */
-const prefixFor = (type: string) => typeNames(type).toLowerCase().replace(/\s+/g, "-");
+export const prefixFor = (type: string) => typeNames(type).toLowerCase().replace(/\s+/g, "-");

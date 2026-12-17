@@ -152,7 +152,7 @@ describe("views", () => {
     );
     tags = [];
     broker.views.rank();
-    expect(tags.sort()).toEqual(["popularity", `votes:${b}`, `votes:${c}`]);
+    expect(tags.sort()).toEqual(["popularity", `votes:${b}`, `votes:${c}`].sort());
     expect(broker.views.votesOn(c, "stars", "given")).toEqual({ total: 2, by: { 1: 2 } });
     expect(broker.views.votesOn(a, "stars", "given")).toEqual({ total: 0, by: {} });
     // Pages say the same until it's worked out again.

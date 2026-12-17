@@ -39,6 +39,17 @@ const save = (broker: Broker, data: Record<string, unknown>) =>
   );
 
 describe("when a content type changes", () => {
+  it("also moves what's in the trash, so the site starts", () => {
+    const open = site();
+    const before = open(event({ place: f.text() }));
+    const { id } = save(before, { place: "Barn" });
+    before.trash(owner, id);
+    const after = open(event({ venue: f.text({ renamedFrom: "place" }) }));
+    expect(after.fitContent()).toBe(1);
+    after.untrash(owner, id);
+    expect(after.get(owner, id, { draft: true }).data.venue).toBe("Barn");
+  });
+
   it("moves a renamed field along, live, in drafts and in history, after a backup", () => {
     const open = site();
     const before = open(event({ place: f.text({ indexed: true }), note: f.text() }));

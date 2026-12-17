@@ -29,7 +29,7 @@ const refuse = (reason: string): never => {
 
 /** Fields a site adds to its content (D-163). They're fields like any other from then on. */
 export abstract class CustomFields extends CustomTypes {
-  private savedFields(type?: string): CustomField[] {
+  protected savedFields(type?: string): CustomField[] {
     return this.db.customFields
       .oldest("position")
       .all()
@@ -162,6 +162,21 @@ export abstract class CustomFields extends CustomTypes {
    */
   addField(p: Principal, type: string, field: FieldDef, wanted?: string): string {
     this.allowFields(p, type);
+    let name = "";
+    this.changeFields(
+      p,
+      "add",
+      type,
+      `Added the field “${oneLine(field.label ?? "", 60)}” to every ${type}`,
+      () => {
+        name = this.saveField(type, field, wanted);
+      },
+    );
+    return name;
+  }
+
+  /** Put a new field with the others, and get its name. */
+  protected saveField(type: string, field: FieldDef, wanted?: string): string {
     const clean = this.cleanField(field);
     const saved = this.savedFields(type);
     if (saved.filter((f) => !f.removed).length >= mostFields)
@@ -182,14 +197,12 @@ export abstract class CustomFields extends CustomTypes {
       saved.some((f) => f.name === name);
     let name = base;
     for (let n = 2; used(name); n++) name = `${base}_${n}`;
-    this.changeFields(p, "add", type, `Added the field “${clean.label}” to every ${type}`, () =>
-      this.db.customFields.add({
-        type,
-        name,
-        field: clean,
-        position: (this.db.customFields.newest("position").first()?.position ?? 0) + 1,
-      }),
-    );
+    this.db.customFields.add({
+      type,
+      name,
+      field: clean,
+      position: (this.db.customFields.newest("position").first()?.position ?? 0) + 1,
+    });
     return name;
   }
 

@@ -11,11 +11,11 @@ import {
   type OffsiteFile,
   type OffsiteSettings,
 } from "../offsite.ts";
-import { Backups } from "./backups.ts";
+import { MovingTypes } from "./moving-types.ts";
 import type { CdnAccount } from "./types.ts";
 
 /** Accounts with other companies: Cloudflare's copies of pages, and storage for backups. */
-export abstract class Services extends Backups {
+export abstract class Services extends MovingTypes {
   // ---------- content delivery network (D-129) ----------
 
   private cdnRow() {
