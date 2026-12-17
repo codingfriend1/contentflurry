@@ -63,7 +63,7 @@ const Feature = box(
 
 /** A piece a plugin can show in the text, as the page lists them. */
 export interface PluginPiece {
-  /** `newsletter`, or `shop/cart` for one of several. */
+  /** `contact`, or `shop/cart` for one of several. */
   name: string;
   label: string;
   on: boolean;

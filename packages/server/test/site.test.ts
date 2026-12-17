@@ -211,7 +211,7 @@ export default definePlugin({
 
   it("runs the newsletter plugin: a signup form on every page that stores subscribers", async () => {
     const dir = mkdtempSync(join(tmpdir(), "cf-site-"));
-    const newsletter = fileURLToPath(new URL("../../../plugins/newsletter", import.meta.url));
+    const newsletter = fileURLToPath(new URL("../../testing/plugins/newsletter", import.meta.url));
     writeFileSync(
       join(dir, "contentflurry.config.ts"),
       `export default { theme: "@contentflurry/theme-editorial", plugins: [${JSON.stringify(newsletter)}] };\n`,

@@ -227,7 +227,7 @@ export function siteTools(ctx: McpContext): { instructions: string; tools: SiteT
       ? `The site's theme has blocks of its own, written like a callout: ${blocks.join(", ")}. `
       : "") +
     (ctx.plugins
-      ? "Something a plugin shows, such as a signup form, can go in the text too: `::plugin newsletter` alone on its line. Only use the lines `plugin_files` lists under `inText`. "
+      ? "Something a plugin shows, such as a signup form, can go in the text too: `::plugin contact` alone on its line. Only use the lines `plugin_files` lists under `inText`. "
       : "Keep any line that starts with `::plugin` as it is: a plugin shows something there. ") +
     "A picture from the site's images goes in the text as `![what it shows](address)`, with the address media_search gives, and in an image field as its id. " +
     "The owner can limit what you do, and you can never do more than the person you're working for. If something is refused, say so and don't look for another way to do it. " +
@@ -671,7 +671,7 @@ export function siteTools(ctx: McpContext): { instructions: string; tools: SiteT
     tool(
       "plugin_files",
       "Read the site's plugins: with no arguments, the installed plugins; with `name`, that plugin's files; with " +
-        "`name` and `path`, a file's source. Read one (e.g. newsletter) before writing your own: plugin.ts default-exports " +
+        "`name` and `path`, a file's source. Read one (e.g. contact) before writing your own: plugin.ts default-exports " +
         "definePlugin({ name, version, description, permissions, types, fragments, routes, on, schedules, handlers }) from @contentflurry/plugin-sdk. " +
         'To react to something: on: { "content.published:post": "handler" } (also content.updated, content.unpublished, ' +
         "content.trashed and media.added); its input is { id, event, at, data: { id, type, path } }. To run by itself: " +

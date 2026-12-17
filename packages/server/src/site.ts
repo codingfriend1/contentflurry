@@ -123,20 +123,6 @@ const builtInThemes = [
 // Plugins that ship with ContentFlurry, offered on the admin's Plugins page.
 const builtInPlugins = [
   {
-    id: "newsletter",
-    pkg: "@contentflurry/plugin-newsletter",
-    label: "Newsletter signup",
-    blurb:
-      "A form at the bottom of every page that collects email addresses. You send the newsletter yourself, with the email service you like.",
-  },
-  {
-    id: "mailerlite",
-    pkg: "@contentflurry/plugin-mailerlite",
-    label: "MailerLite",
-    blurb:
-      "Adds people who sign up with the Newsletter signup plugin to your list in MailerLite, a service that sends newsletters. You need an account there.",
-  },
-  {
     id: "related-posts",
     pkg: "@contentflurry/plugin-related-posts",
     label: "Related posts",
@@ -352,7 +338,7 @@ export async function createSite(
       );
     }
   }
-  // Plugin data (e.g. newsletter subscribers) stays away from AI agents unless the owner allows it.
+  // Plugin data (e.g. messages from a form) stays away from AI agents unless the owner allows it.
   broker.setPluginTypes(pluginTypes(loaded));
   const plugins = new PluginHost({
     broker,

@@ -260,7 +260,7 @@ type Settings = Record<string, Field<SettingValue>>;
 export type SettingValues<S extends Settings> = { [K in keyof S]: Holds<S[K]> };
 
 export interface PluginManifest<S extends Settings = Settings> {
-  /** Lowercase letters, digits and dashes, e.g. `newsletter`. */
+  /** Lowercase letters, digits and dashes, e.g. `contact`. */
   name: string;
   version: string;
   /** One plain sentence, shown to the owner before they approve the plugin. */

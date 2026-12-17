@@ -736,7 +736,5 @@ The plugins that [come with ContentFlurry](/guides/plugins) each show one way to
 | Buttons visitors press, and counting them | [Reactions](https://github.com/codingfriend1/contentflurry/tree/main/plugins/reactions) |
 | A kind of content with its own pages | [Books](https://github.com/codingfriend1/contentflurry/tree/main/plugins/book) |
 | A form, and a list of what people send | [Contact form](https://github.com/codingfriend1/contentflurry/tree/main/plugins/contact) |
-| The same, that tells other plugins about it | [Newsletter signup](https://github.com/codingfriend1/contentflurry/tree/main/plugins/newsletter) |
-| Something that hears from another plugin and contacts a service | [MailerLite](https://github.com/codingfriend1/contentflurry/tree/main/plugins/mailerlite) |
-| Something that reacts when content goes live | [Slack](https://github.com/codingfriend1/contentflurry/tree/main/plugins/slack) |
+| Something that reacts when content goes live, and contacts a service | [Slack](https://github.com/codingfriend1/contentflurry/tree/main/plugins/slack) |
 | Something that runs by itself, every day or week | [Weekly summary](https://github.com/codingfriend1/contentflurry/tree/main/plugins/weekly-summary) |

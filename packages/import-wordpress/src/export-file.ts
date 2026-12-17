@@ -459,6 +459,7 @@ function whatItIs(name: string, start: string): string {
   if (start.startsWith("PK") || start.startsWith("\x1f\x8b"))
     return "it's a compressed folder. Open it first, then choose the .xml files inside";
   if (/\.sql$/i.test(name)) return "it's a copy of the database";
-  if (/\.csv$/i.test(name)) return "it's a spreadsheet, which leaves out much of a site";
+  if (/\.csv$/i.test(name))
+    return "it's a spreadsheet, which leaves out much of a site. A list of subscribers goes under People → Subscribers";
   return "it isn't WordPress's own export file";
 }

@@ -42,7 +42,7 @@ export const webhookEvents = {
   "form.received": {
     area: "Forms",
     label: "Someone fills in a form",
-    help: "Such as a newsletter sign-up. What they wrote isn't sent.",
+    help: "Such as a message from the contact form. What they wrote isn't sent.",
   },
   "site.theme_changed": {
     area: "Site",

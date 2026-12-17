@@ -22,6 +22,22 @@ Try it with your own address first.
 
 They type their address, and your site emails them a button to press. They're on the list once they press it. So nobody can sign up someone else, and you don't write to addresses that don't exist. If they never press it, their address is deleted after 3 days.
 
+## Bring over a list you have
+
+Choose **Bring over a list** under **People → Subscribers**, and give it a CSV file from the service you used.
+
+- **MailPoet:** in WordPress, open **MailPoet → Subscribers → Export**. Choose the list and keep the email and status fields. Choose **CSV**, not Excel.
+- **Mailchimp:** open **Audience → Export audience** and choose **Export CSV**. Mailchimp emails you when it's ready. Use the file of subscribed contacts.
+- **Anything else:** any CSV file with a column of email addresses.
+
+You see how many people would be added before anything happens. If the file says who unsubscribed, bounced or never confirmed, they're left out. Someone who stopped on one of your lists there is left out too. MailPoet calls people “inactive” when it hasn't seen them open an email for a long time, and they're left out as well.
+
+Those who are added don't have to confirm again, so bring over only people who asked for these emails. They hear nothing until you publish the next new thing. Turn off the emails of the old service first, so nobody gets two.
+
+**You can do it again.** While your old site still runs, export the list again later and bring it over. New people are added, and nobody is there twice. If someone on your list here has stopped in the new file, you can take them off in the same step.
+
+Always use a file you just exported. Someone who stops here is deleted, so your site can't recognize them in an old file.
+
 ## What goes out, and when
 
 When something goes live for the first time, everyone on the list gets one email with its title, its summary and a link. If it has no summary, it's the start of the text.
@@ -73,7 +89,3 @@ If an address stops existing, your mail provider sends a message about it to the
 The draft of a privacy notice under **Site health → Privacy** has a part about this once it's on.
 
 Some countries, like the United States, ask for a postal address in emails that sell something. **Settings** has a box for words at the end of every email.
-
-## The Newsletter plugin
-
-The [Newsletter signup plugin](/guides/plugins) has a form and a list of its own, for when you send with another company's service, such as MailerLite. It doesn't email anyone. Use one or the other, so visitors see one form.

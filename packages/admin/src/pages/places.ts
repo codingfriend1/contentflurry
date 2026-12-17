@@ -76,7 +76,7 @@ export function placeRoutes(app: Hono, admin: Admin): void {
               <iframe title="${see === "home" ? "Your home page" : "Your newest article"}" src="${designPreviewSrc(design)}&amp;_path=${encodeURIComponent(at)}"></iframe>
               <div class="actions">${article ? html`<a class="button" href="/admin/places?see=${see === "home" ? "article" : "home"}">${see === "home" ? "Show an article" : "Show the home page"}</a>` : ""}<a class="button" href="${at}" target="_blank" rel="noopener">Open it</a></div>
             </section></div>`
-            : html`<section class="card"><h2>No plugin shows on your pages yet</h2><p>When you add one that does, such as a newsletter signup, you choose its place here.</p><div class="actions"><a class="button primary" href="/admin/plugins">See the plugins</a></div></section>`
+            : html`<section class="card"><h2>No plugin shows on your pages yet</h2><p>When you add one that does, such as a contact form, you choose its place here.</p><div class="actions"><a class="button primary" href="/admin/plugins">See the plugins</a></div></section>`
         }`,
     });
   });

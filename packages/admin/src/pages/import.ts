@@ -402,6 +402,7 @@ export function importRoutes(app: Hono, admin: Admin): void {
       body: html`<section class="card">
           <ul class="list">${rows}</ul>
           <p>${report.published} items published. ${report.redirects} old ${report.redirects === 1 ? "address redirects" : "addresses redirect"} to the new ones.</p>
+          <p>Did people there get your posts by email? WordPress's export doesn't have them, but you can <a href="/admin/subscribers/import">bring over that list</a> too.</p>
           ${welcome ? html`<p><a class="button primary" href="/admin/welcome?step=3">Next: check your site's details</a></p>` : ""}
           <p><a href="/" target="_blank" rel="noopener">View your site</a> · <a href="/admin/compare">Compare it with the old site</a> · <a href="/admin">Review drafts</a></p>
         </section>

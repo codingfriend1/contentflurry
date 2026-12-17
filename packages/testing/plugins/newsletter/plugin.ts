@@ -1,8 +1,6 @@
 import { definePlugin, el, f, type RouteRequest, type } from "@contentflurry/plugin-sdk";
 
-// Collects email signups from a form at the bottom of every page. Subscribers are stored on the
-// site (newsletter_subscriber), and the owner is told about each one. Other plugins the owner adds can
-// hear about new ones too, such as one that adds them to an email service.
+// Only for tests: a plugin with a form on every page, a private list, and news for other plugins.
 
 const looksLikeEmail = (s: string) =>
   s.length <= 254 && /^[^\s@]{1,64}@[^\s@]+\.[^\s@]{2,}$/.test(s);

@@ -5,6 +5,7 @@ import {
   mailingWaitMinutes,
   perDayLimits,
   typeNames as plural,
+  readAddresses,
   type SubscriberSettings,
   unconfirmedDays,
 } from "@contentflurry/core";
@@ -15,6 +16,9 @@ import { loadMore } from "../frame.ts";
 import type { Html } from "../html.ts";
 import { formData, shownOf } from "../session.ts";
 import type { Admin } from "../tools.ts";
+
+/** What a file would change, kept while someone looks at it. */
+type Changes = { fresh: string[]; gone: string[] };
 
 const people = (n: number) => (n === 1 ? "1 person" : `${n.toLocaleString("en")} people`);
 const step = 50;
@@ -32,7 +36,7 @@ const usual: SubscriberSettings = {
  * emails are going. Only for who runs the site, since it's a list of addresses.
  */
 export function subscriberRoutes(app: Hono, admin: Admin): void {
-  const { broker, me, page, hidden, button, csv, fail, options, themePlaces } = admin;
+  const { broker, me, page, hidden, button, csv, fail, holdForm, takeHeld, themePlaces } = admin;
   const { subscribers } = broker;
 
   const problem = (err: unknown): Html => {
@@ -154,16 +158,14 @@ export function subscriberRoutes(app: Hono, admin: Admin): void {
     if (!settings) return settingsPage(c, usual);
     const sent = subscribers.mailings(me());
     const perDay = subscribers.sentToday() >= settings.perDay;
-    const plugin = options.plugins?.active().some((p) => p.info.name === "newsletter");
     const hasPlace = !settings.place || themePlaces().some((p) => p.id === settings.place);
     const link = (more: Record<string, string | number>) =>
       `/admin/subscribers?${new URLSearchParams({ ...(q ? { q } : {}), ...Object.fromEntries(Object.entries(more).map(([k, v]) => [k, String(v)])) })}`;
     return page(c, {
       title: "Subscribers",
       lede: "People who get your new posts by email.",
-      actions: html`<a class="button" href="/admin/subscribers/settings">Settings</a>`,
+      actions: html`<div class="actions"><a class="button" href="/admin/subscribers/import">Bring over a list</a><a class="button" href="/admin/subscribers/settings">Settings</a></div>`,
       body: html`
-        ${plugin ? html`<p class="warning" role="status"><strong>The Newsletter plugin has a form and a list of its own.</strong> People on that list don't get these emails. <a href="/admin/plugins">Turn the plugin off</a>, so visitors see one form.</p>` : ""}
         ${hasPlace ? "" : html`<p class="warning" role="status"><strong>Your theme doesn't have the place you chose for the form.</strong> <a href="/admin/subscribers/settings">Choose another</a></p>`}
         ${perDay ? html`<p class="warning" role="status"><strong>Today's limit of ${settings.perDay.toLocaleString("en")} emails is reached.</strong> The rest goes out by itself as soon as there's room.</p>` : ""}
         <section class="card"><h2>Emails</h2>${sent.length ? html`<ul class="list">${sent.map((m) => progress(c, m))}</ul>` : html`<p class="muted">Nothing yet. The next thing you publish shows here, ${mailingWaitMinutes} minutes before it goes out.</p>`}</section>
@@ -175,11 +177,95 @@ export function subscriberRoutes(app: Hono, admin: Admin): void {
                   (s, i) =>
                     html`<li id="n${i + 1}"><div class="grow">${s.email}<br /><span class="muted">${shortDate(s.addedAt)}</span></div>${button(c, `/admin/subscribers/${s.id}/remove`, "Remove", "danger", `Take ${s.email} off the list? They can sign up again.`)}</li>`,
                 )}</ul>`
-              : html`<p class="muted">${q ? "Nobody has that in their address." : html`Nobody yet. Try it yourself at <a href="/subscribe">/subscribe</a>.`}</p>`
+              : html`<p class="muted">${q ? "Nobody has that in their address." : html`Nobody yet. Try it yourself at <a href="/subscribe">/subscribe</a>, or <a href="/admin/subscribers/import">bring over a list</a> you already have.`}</p>`
           }
           ${shown < 500 ? loadMore(`${link({ shown: shown + step })}#n${rows.length + 1}`, step, total - rows.length) : ""}
           ${unconfirmed && !q ? html`<p class="muted">${people(unconfirmed)} asked and ${unconfirmed === 1 ? "hasn't" : "haven't"} confirmed yet. Addresses that aren't confirmed in ${unconfirmedDays} days are deleted.</p>` : ""}
           ${total && !q ? html`<div class="actions">${button(c, "/admin/subscribers/download", "Download the list")}</div>` : ""}</section>`,
+    });
+  });
+
+  // ---------- bringing over a list ----------
+
+  const importPage = (c: Context, error = "") => {
+    subscribers.list(me(), { limit: 0 }); // Refuses anyone who can't manage them.
+    return page(c, {
+      title: "Bring over a list",
+      back: ["Subscribers", "/admin/subscribers"],
+      lede: "People who already get emails from you, from the service you used until now.",
+      status: error ? 422 : 200,
+      body: html`${error ? html`<p class="warning" role="alert">${error}</p>` : ""}
+        <section class="card"><h2>Get the file</h2><ul>
+          <li><strong>MailPoet</strong>: in WordPress, open <strong>MailPoet → Subscribers → Export</strong>. Choose the list, keep the email and status fields, and choose <strong>CSV</strong>.</li>
+          <li><strong>Mailchimp</strong>: open <strong>Audience → Export audience</strong> and choose <strong>Export CSV</strong>. Unpack what you get, and use the file of <strong>subscribed</strong> contacts.</li>
+          <li><strong>Anything else</strong>: a CSV file with a column of email addresses.</li></ul></section>
+        <section class="card"><h2>Look at it first</h2>
+          <form method="post" action="/admin/subscribers/import" enctype="multipart/form-data">${hidden(c)}
+            <label>CSV file <input type="file" name="file" accept=".csv,.txt,text/csv,text/plain" required /></label>
+            <p class="muted">Only the addresses are used. Names and anything else in the file are ignored, and the file isn't kept. The next page says who would be added.</p>
+            <div class="actions"><button class="primary">Next</button></div></form></section>`,
+    });
+  };
+  app.get("/admin/subscribers/import", (c) =>
+    subscribers.settings() ? importPage(c) : c.redirect("/admin/subscribers", 303),
+  );
+  app.post("/admin/subscribers/import", async (c) => {
+    const { file, _kept, agreed, takeOff } = formData(c);
+    const perDay = subscribers.settings()?.perDay;
+    if (!perDay) return c.redirect("/admin/subscribers", 303);
+    if (typeof _kept === "string") {
+      const kept = agreed === "1" ? (takeHeld(c, _kept) as Changes | null) : null;
+      if (!kept) return importPage(c, "Nothing was changed. Choose the file again.");
+      subscribers.bringOver(me(), {
+        emails: kept.fresh,
+        stopped: takeOff === "1" ? kept.gone : [],
+      });
+      return c.redirect("/admin/subscribers?done=subscribers-added", 303);
+    }
+    if (!(file instanceof File) || !file.size) return importPage(c, "Choose a file first.");
+    // Mailchimp puts each kind of contact in a file of its own, and only the name says which.
+    if (/unsub|non-?sub|cleaned/i.test(file.name))
+      return importPage(
+        c,
+        `By its name, ${file.name} has people who don't get emails. Choose the file of subscribed contacts.`,
+      );
+    const text = await file.text();
+    // Excel's own files are a zip.
+    if (text.startsWith("PK"))
+      return importPage(
+        c,
+        "That's an Excel or zip file. Choose CSV when you export the list, or open it in a spreadsheet and save it as CSV.",
+      );
+    const { emails, leftOut, stopped, unreadable } = readAddresses(text);
+    const changes: Changes = subscribers.compared(me(), { emails, stopped });
+    const { fresh, gone } = changes;
+    const known = emails.length - fresh.length;
+    const left = Object.entries(leftOut);
+    if (!emails.length && !left.length)
+      return importPage(
+        c,
+        "There are no email addresses in that file. Check that it's the right one.",
+      );
+    const all = subscribers.count() + fresh.length - gone.length;
+    const save = fresh.length ? `Add ${people(fresh.length)}` : `Take off ${people(gone.length)}`;
+    return page(c, {
+      title: fresh.length || gone.length ? `${save}?` : "Nothing to change from that file",
+      back: ["Bring over a list", "/admin/subscribers/import"],
+      body: html`<section class="card"><h2>In ${file.name}</h2><ul class="list">
+          <li><span>${people(fresh.length)} to add</span><span class="muted">Such as ${fresh.slice(0, 3).join(", ") || "nobody"}</span></li>
+          ${known ? html`<li><span>${people(known)} on your list already</span><span class="muted">Nothing changes for them</span></li>` : ""}
+          ${left.map(([why, n]) => html`<li><span>${people(n)} left out</span><span class="muted">The file says “${why}”</span></li>`)}
+          ${unreadable ? html`<li><span>${unreadable === 1 ? "1 row" : `${unreadable.toLocaleString("en")} rows`} left out</span><span class="muted">No address that could work</span></li>` : ""}</ul></section>
+        ${
+          fresh.length || gone.length
+            ? html`<section class="card"><form method="post" action="/admin/subscribers/import">${hidden(c)}<input type="hidden" name="_kept" value="${holdForm(c, changes)}" />
+              ${gone.length ? html`<label class="check"><input type="checkbox" name="takeOff" value="1" checked /> <span>Take ${people(gone.length)} off your list here, because the file says they stopped</span></label>` : ""}
+              <label class="check"><input type="checkbox" name="agreed" value="1" required /> <span>These people asked for emails from this site, and haven't stopped them since</span></label>
+              <p class="muted">They're on the list right away and don't have to confirm again. They hear from you when you publish the next new thing. An old file can have people in it who stopped later, so use a fresh one.</p>
+              ${all > perDay ? html`<p class="muted">With ${people(all)} on the list and ${perDay.toLocaleString("en")} emails a day, each new post takes ${Math.ceil(all / perDay)} days to reach everyone. You can change that number in <a href="/admin/subscribers/settings">Settings</a>.</p>` : ""}
+              <div class="actions"><button class="primary">${save}</button><a class="button quiet" href="/admin/subscribers">Cancel</a></div></form></section>`
+            : html`<p><a class="button" href="/admin/subscribers">Back to subscribers</a></p>`
+        }`,
     });
   });
 

@@ -17,7 +17,7 @@ export const mailTopics = {
   },
   plugin: {
     label: "A plugin has a message for you",
-    help: "Such as a newsletter sign-up. Only from plugins you let email you.",
+    help: "Such as a message from the contact form. Only from plugins you let email you.",
   },
   access: {
     label: "Someone gets access",

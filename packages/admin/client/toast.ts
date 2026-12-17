@@ -10,6 +10,7 @@ const messages: Record<string, string> = {
   "public-name": "Saved. It can take a moment to show on your site",
   "subscribers-on": "Subscribers are on",
   "subscribers-off": "Subscribers are off. The list is kept",
+  "subscribers-added": "Your list is up to date",
   "subscriber-removed": "Taken off the list",
   "mailing-on": "Subscribers will get an email about this",
   "mailing-off": "Subscribers won't get an email about this",
