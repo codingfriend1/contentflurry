@@ -2,25 +2,39 @@
 title: Your own fields and content types
 section: Build
 order: 19
-summary: Add fields to posts and pages, or whole types like events and recipes.
+summary: Make types like books and recipes, and add fields to anything you write.
 ---
-## Add a field to posts or pages
+## Make a content type
 
-Posts and pages come with a title, a text, a cover and a few more. Add your own under **Content → Fields**, such as a subtitle, a reading level or an event date:
+Besides posts and pages, you can write anything that deserves a list of its own, such as books, recipes or case studies. Under **Content → Content types**:
 
-1. Choose **Add a field** next to Posts or Pages.
+1. Choose **Add a content type**.
+2. Say what one of them is called, such as "Book". That can't change later.
+3. [Add its fields](#add-a-field).
+
+**Books** is now under **Content**, with a title, text, excerpt, picture and date to start from. Each gets a page at `/books/my-book`, and `/books` lists them all, newest first. Change `books` to something else under **Settings → Addresses**. If you'd rather make the list yourself, publish a page at `/books` and it shows instead.
+
+Books look like your posts until your theme has [a layout for them](/guides/build-a-theme#a-layout-for-each-type). Only the owner and managers can work with them, until you choose **Who works with these**. That goes for Claude's role too.
+
+A type can be removed once nothing is left in it, also not in the trash.
+
+## Add a field
+
+Posts and pages come with a title, a text, a cover and a few more. Add your own under **Content → Content types**, such as a subtitle, a reading level or an event date:
+
+1. Choose **Add a field** next to the type, such as Posts.
 2. Give it a name and choose its kind: short, long or formatted text, a number, yes or no, a choice, a date, a web address, an image, or a link to other content.
-3. Save it. It's now in every post or page, under **Details**. Formatted text is next to the main text.
+3. Save it. It's now in every post, under **Details**. Formatted text is next to the main text.
 
 It's a field like any other from then on: it has drafts and history, Claude and the [web API](/guides/web-api) can read it, and a [rule](/guides/writing-and-publishing#make-it-a-rule) can ask for it before publishing. What's in it is public once the post is, like its title. Only the owner and managers add and change fields.
 
-**To show it on your site, your theme needs to know about it.** The Fields page shows the name a theme uses, such as `in_short`. Ask Claude to put it where you want it, or [do it yourself](/guides/build-a-theme#fields-the-owner-added).
+**To show it on your site, your theme needs to know about it.** The Content types page shows the name a theme uses, such as `in_short`. Ask Claude to put it where you want it, or [do it yourself](/guides/build-a-theme#fields-the-owner-added).
 
 You can change a field's name, hint and choices later, but not its kind. If you remove one, it leaves the editor and your site, and what was written in it is kept. **Bring back** under **Removed** shows it again.
 
-## Make a type of your own
+## Describe a type in code
 
-Besides posts, pages, categories and tags, a site can have its own types. Add them to `types` in `contentflurry.config.ts`:
+The admin is the easy way. If you keep your site's files in Git, or want full control over a type's fields and address, describe it under `types` in `contentflurry.config.ts`:
 
 ```ts
 import { f, type } from "@contentflurry/schema";
@@ -46,7 +60,7 @@ export default {
 };
 ```
 
-Restart the site and **Event** appears under **Content**, with a form built from its fields. Claude can read and draft events too.
+Restart the site and **Events** appears under **Content**, with a form built from its fields. Change its fields in this file, not in the admin.
 
 A plugin can bring types too. For books, add the [Books](/guides/plugins#write-a-book) plugin.
 
@@ -100,4 +114,4 @@ At the next start, everything under `place` moves to `venue`: what's live, draft
 
 `renamedFrom` is for types in your settings file. It does nothing in a plugin's types yet.
 
-To show your type on the site, give it a layout in your theme: the layout's name is the type's name. See [Build a theme](/guides/build-a-theme).
+To show your type on the site, give it [a layout in your theme](/guides/build-a-theme#a-layout-for-each-type).

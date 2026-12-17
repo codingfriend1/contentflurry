@@ -3,7 +3,7 @@ import type { Principal } from "../../access/principal.ts";
 import { fieldNameProblem } from "../../access/role.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { oneLine } from "../mail.ts";
-import { Rules } from "./rules.ts";
+import { CustomTypes, nameFrom } from "./custom-types.ts";
 
 /** A field this site added to a kind of content. */
 export interface CustomField {
@@ -15,9 +15,6 @@ export interface CustomField {
   removed: boolean;
 }
 
-/** The kinds of content a site can add fields to. */
-export const typesWithFields = ["post", "page"] as const;
-
 /** The heading they're under in the editor. */
 const group = "Your fields";
 const mostFields = 50;
@@ -26,28 +23,12 @@ const mostChoices = 100;
 /** Words the editor's own form uses, or that mean something else next to a field in the web API. */
 const taken = ["id", "type", "url", "author", "items", "publish_at", "menu_rows"];
 
-/** “In short” becomes `in_short`. */
-const nameFrom = (label: string) =>
-  label
-    .normalize("NFKD")
-    .replace(/[̀-ͯ'’]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "_")
-    .replace(/^[^a-z]+|_+$/g, "")
-    .slice(0, 40)
-    .replace(/_+$/, "") || "field";
-
 const refuse = (reason: string): never => {
   throw new ContentFlurryError("CF-DOC014", { reason });
 };
 
-/** Fields a site adds to its posts and pages (D-163). They're fields like any other from then on. */
-export abstract class CustomFields extends Rules {
-  /** What each kind comes with. */
-  private readonly comesWith = new Map(
-    typesWithFields.map((type) => [type as string, this.types[type]?.fields ?? {}]),
-  );
-
+/** Fields a site adds to its content (D-163). They're fields like any other from then on. */
+export abstract class CustomFields extends CustomTypes {
   private savedFields(type?: string): CustomField[] {
     return this.db.customFields
       .oldest("position")
@@ -75,6 +56,14 @@ export abstract class CustomFields extends Rules {
       this.removedFields.set(type, new Set(added.filter((f) => f.removed).map((f) => f.name)));
       this.validators.delete(type);
     }
+  }
+
+  /**
+   * Whether a site can add fields to this kind of content: posts, pages, kinds it made, and a plugin's
+   * kinds that have pages. A type in the settings file gets its fields there.
+   */
+  takesFields(type: string): boolean {
+    return this.comesWith.has(type);
   }
 
   /** The fields this site added, in their order, with the ones that were removed. */

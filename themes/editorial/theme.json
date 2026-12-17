@@ -1,7 +1,11 @@
 {
   "id": "editorial",
-  "version": "2.1.1",
+  "version": "2.2.0",
   "releases": [
+    {
+      "version": "2.2.0",
+      "changes": ["A page that lists each type of your own, such as /books."]
+    },
     {
       "version": "2.1.1",
       "changes": [
@@ -179,7 +183,7 @@
     },
     "latestCount": {
       "kind": "number",
-      "label": "Articles to show before \"Show more articles\"",
+      "label": "Articles to show before \"Show more\"",
       "default": 9,
       "min": 3,
       "max": 24,

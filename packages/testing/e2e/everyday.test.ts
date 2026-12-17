@@ -65,7 +65,7 @@ describe("the first visit", () => {
 describe("writing", () => {
   it("adds a field, and fills it in on a post", async () => {
     const page = await (await s.signedIn()).newPage();
-    await page.goto("/admin/fields");
+    await page.goto("/admin/types");
     await page.getByRole("link", { name: "Add a field to posts" }).click();
     await page.getByLabel("Name", { exact: true }).fill("Level");
     // Only what the kind needs is asked for.
@@ -86,8 +86,27 @@ describe("writing", () => {
     await page.waitForURL(/\/admin\/edit\//);
     await section(page, "Details");
     expect(await page.getByLabel("Level").inputValue()).toBe("hard");
-    await page.goto("/admin/fields/one?type=post&name=level");
+    await page.goto("/admin/types/field?type=post&name=level");
     await shot(page, "field-change");
+  });
+
+  it("makes a content type, writes one, and finds it on its list", async () => {
+    const page = await (await s.signedIn()).newPage();
+    await page.goto("/admin/types");
+    await page.getByRole("link", { name: "Add a content type" }).click();
+    await page.getByLabel("What is one of them called?").fill("Recipe");
+    await shot(page, "type-new");
+    await page.getByRole("button", { name: "Add content type" }).click();
+    await page.getByRole("heading", { name: "Recipes are ready" }).waitFor();
+    await shot(page, "type-made");
+    await page.getByRole("link", { name: "Write the first recipe" }).click();
+    await page.getByLabel("Title", { exact: true }).fill("Plum cake");
+    await section(page, "Publish");
+    await page.getByRole("button", { name: /^(Save and )?publish/i }).click();
+    await expect.poll(async () => (await visit("/recipes/plum-cake")).status).toBe(200);
+    expect((await visit("/recipes")).text).toContain("Plum cake");
+    await page.goto("/recipes");
+    await shot(page, "type-list");
   });
 
   it("keeps a draft private, publishes it, and keeps later changes back until they're published", async () => {

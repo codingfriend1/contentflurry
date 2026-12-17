@@ -1,0 +1,124 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { f, type } from "@contentflurry/schema";
+import { describe, expect, it } from "vitest";
+import { Broker, openDatabase, type Principal, toProblem } from "../src/index.ts";
+
+const owner: Principal = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] };
+const editor: Principal = { id: "user:e", kind: "user", name: "E", roles: ["editor"] };
+const visitor: Principal = { id: "system:public", kind: "system", name: "Visitor", roles: [] };
+
+function site() {
+  const dir = mkdtempSync(join(tmpdir(), "cf-types-"));
+  const db = openDatabase(":memory:");
+  const open = () =>
+    new Broker({
+      db,
+      mediaDir: join(dir, "media"),
+      backupDir: join(dir, "backups"),
+      confirmChanges: false,
+    });
+  return { broker: open(), open };
+}
+const fix = (run: () => unknown) => {
+  try {
+    run();
+  } catch (err) {
+    return toProblem(err).detail;
+  }
+  return "nothing went wrong";
+};
+const plugin = {
+  film: type.collection({
+    route: "/films/:slug",
+    title: "title",
+    fields: { title: f.text({ required: true }), slug: f.slug({ required: true, unique: true }) },
+  }),
+  signup: type.collection({ fields: { email: f.text() } }),
+};
+
+describe("content types of your own", () => {
+  it("is a type like any other, also after the site starts again", () => {
+    const { broker, open } = site();
+    expect(broker.addType(owner, "Case study")).toBe("case_study");
+    broker.addField(owner, "case_study", f.text({ label: "Client" }));
+    const { id } = broker.createDraft(owner, "case_study", {
+      title: "A bridge",
+      slug: "a-bridge",
+      client: "The town",
+    });
+    broker.publish(owner, id);
+    for (const b of [broker, open()]) {
+      expect(b.resolvePath(visitor, "/case-studies/a-bridge")).toMatchObject({ kind: "document" });
+      expect(b.get(visitor, id).data).toMatchObject({ client: "The town" });
+      expect(b.get(visitor, id).data.publishedAt).toBeTruthy();
+    }
+    expect(site().broker.types).not.toHaveProperty("case_study");
+  });
+
+  it("is closed until a role opens it, and only the owner and managers make one", () => {
+    const { broker } = site();
+    broker.addType(owner, "Book");
+    expect(broker.may(editor, "see", "book")).toBe(false);
+    expect(() => broker.createDraft(editor, "book", { title: "X", slug: "x" })).toThrow();
+    for (const p of [editor, visitor, { ...owner, id: "agent:c", kind: "agent" } as Principal])
+      expect(() => broker.addType(p, "Film")).toThrow();
+  });
+
+  it("refuses a name that means something else", () => {
+    const { broker } = site();
+    broker.setPluginTypes(plugin);
+    for (const [name, why] of [
+      ["Post", "already one called “Post”"],
+      ["Film", "already one called “Film”"],
+      ["Settings", "part of the site"],
+      ["12", "letters in it"],
+      ["日本", "letters in it"],
+      ["", "letters in it"],
+    ] as const)
+      expect(fix(() => broker.addType(owner, name))).toContain(why);
+  });
+
+  it("goes away once nothing is left in it", () => {
+    const { broker } = site();
+    broker.addType(owner, "Book");
+    broker.addField(owner, "book", f.text({ label: "Writer" }));
+    broker.setAddresses(owner, { book: "library" });
+    const { id } = broker.createDraft(owner, "book", { title: "X", slug: "x" });
+    expect(fix(() => broker.removeType(owner, "book"))).toContain("1 book is still here");
+    broker.trash(owner, id);
+    expect(fix(() => broker.removeType(owner, "book"))).toContain("in the trash");
+    broker.purge(owner, [id]);
+    broker.removeType(owner, "book");
+    expect(broker.types.book).toBeUndefined();
+    expect(() => broker.removeType(owner, "post")).toThrow();
+    // Made again, it starts empty.
+    broker.addType(owner, "Book");
+    expect(broker.types.book?.route).toBe("/books/:slug");
+    expect(broker.types.book?.fields).not.toHaveProperty("writer");
+  });
+
+  it("comes back with a backup", async () => {
+    const { broker } = site();
+    broker.addType(owner, "Book");
+    broker.addField(owner, "book", f.text({ label: "Writer" }));
+    const backup = broker.backup(owner);
+    broker.removeType(owner, "book");
+    broker.addType(owner, "Recipe");
+    await broker.restore(owner, backup.name);
+    expect(broker.types.book?.fields).toHaveProperty("writer");
+    expect(broker.types.recipe).toBeUndefined();
+  });
+
+  it("adds fields to a plugin's type that has pages, and to no other", () => {
+    const { broker } = site();
+    broker.setPluginTypes(plugin);
+    broker.addField(owner, "film", f.number({ label: "Minutes" }));
+    broker.setPluginTypes(plugin);
+    expect(Object.keys(broker.types.film?.fields ?? {})).toEqual(["title", "slug", "minutes"]);
+    expect(plugin.film.fields).not.toHaveProperty("minutes");
+    expect(broker.takesFields("signup")).toBe(false);
+    expect(broker.takesFields("navigation")).toBe(false);
+  });
+});

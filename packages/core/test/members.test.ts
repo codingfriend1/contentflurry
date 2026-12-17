@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -142,6 +142,21 @@ describe("codes", () => {
     });
     minutes(2);
     expect(join1().isNew).toBe(false);
+  });
+
+  it("leaves nothing in the database that could sign someone in", () => {
+    const { handle, mail } = broker.members.askToSignIn(sam, ip);
+    const { code: sent = "", link = "" } = mail.data;
+    const files = () =>
+      ["site.db", "site.db-wal"]
+        .map((name) => join(dir, name))
+        .filter((path) => existsSync(path))
+        .map((path) => readFileSync(path).toString("latin1"))
+        .join("");
+    expect(files()).toContain(sam);
+    for (const secret of [sent, link, handle]) expect(files()).not.toContain(secret);
+    const { session } = broker.members.signInWithCode(handle, sent, "", ip);
+    expect(files()).not.toContain(session);
   });
 
   it("works once, for ten minutes, and only with the browser that asked", () => {

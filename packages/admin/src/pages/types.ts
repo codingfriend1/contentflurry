@@ -1,9 +1,4 @@
-import {
-  type CustomField,
-  isContentFlurryError,
-  typeNames as plural,
-  typesWithFields,
-} from "@contentflurry/core";
+import { type CustomField, isContentFlurryError, typeNames as plural } from "@contentflurry/core";
 import type { FieldDef } from "@contentflurry/schema";
 import type { Context, Hono } from "hono";
 import { html } from "hono/html";
@@ -19,14 +14,15 @@ import { singular } from "../html.ts";
 import { formData } from "../session.ts";
 import type { Admin } from "../tools.ts";
 
-/** Fields the site adds to its posts and pages (D-163). */
-export function fieldRoutes(app: Hono, admin: Admin): void {
+/** What can be written on the site: types it makes (D-165), and fields it adds (D-163). */
+export function typeRoutes(app: Hono, admin: Admin): void {
   const { broker, me, page, button, hidden } = admin;
 
+  const takesFields = () => Object.keys(broker.types).filter((type) => broker.takesFields(type));
   const about = (type: string, name = "") =>
     `type=${encodeURIComponent(type)}${name ? `&name=${encodeURIComponent(name)}` : ""}`;
 
-  app.get("/admin/fields", (c) => {
+  app.get("/admin/types", (c) => {
     const all = broker.customFields(me());
     const done = all.find((f) => `${f.type}/${f.name}` === c.req.query("done"));
     const row = ({ type, name, field }: CustomField, i: number, list: CustomField[]) => {
@@ -35,28 +31,37 @@ export function fieldRoutes(app: Hono, admin: Admin): void {
       return html`<li><div class="grow"><strong>${field.label}</strong><br /><span class="muted">${kindWords(field)}. In a theme: <code>${name}</code></span></div>
         <div class="actions">${
           list.length > 1
-            ? html`<form method="post" action="/admin/fields/move?${about(type, name)}" class="inline">${hidden(c)}${move("up", i === 0)}${move("down", i === list.length - 1)}</form>`
+            ? html`<form method="post" action="/admin/types/move?${about(type, name)}" class="inline">${hidden(c)}${move("up", i === 0)}${move("down", i === list.length - 1)}</form>`
             : ""
-        }<a class="button small" href="/admin/fields/one?${about(type, name)}" aria-label="Change ${field.label}">Change</a></div></li>`;
+        }<a class="button small" href="/admin/types/field?${about(type, name)}" aria-label="Change ${field.label}">Change</a></div></li>`;
     };
+    const own = broker.customTypes(me());
+    const made = own.find((type) => type === c.req.query("made"));
+    const address = (type: string) => broker.types[type]?.route?.replace(":slug", "…");
     const card = (type: string) => {
       const shown = all.filter((f) => f.type === type && !f.removed);
       const removed = all.filter((f) => f.type === type && f.removed);
-      return html`<section class="card"><div class="card-head"><h2>${plural(type)}</h2><a class="button" href="/admin/fields/one?${about(type)}" aria-label="Add a field to ${plural(type).toLowerCase()}">Add a field</a></div>
+      return html`<section class="card"><div class="card-head"><h2>${plural(type)}</h2><a class="button" href="/admin/types/field?${about(type)}" aria-label="Add a field to ${plural(type).toLowerCase()}">Add a field</a></div>
         ${shown.length ? html`<ul class="list">${shown.map(row)}</ul>` : html`<p class="muted">No fields of your own yet.</p>`}
+        ${own.includes(type) ? html`<div class="actions"><span class="muted grow">At <code>${address(type)}</code></span><a class="button small quiet" href="/admin/roles/type/${type}" aria-label="Choose who works with ${plural(type).toLowerCase()}">Who works with these</a>${button(c, `/admin/types/remove-type?${about(type)}`, "Remove", "small danger", `Remove “${plural(type)}” and its fields? This can't be undone.`)}</div>` : ""}
         ${
           removed.length
             ? html`<details><summary>Removed (${removed.length})</summary><p class="muted">What was written in these is kept.</p><ul class="list">${removed.map(
                 (f) =>
-                  html`<li><div class="grow"><strong>${f.field.label}</strong></div>${button(c, `/admin/fields/back?${about(type, f.name)}`, "Bring back", "small")}</li>`,
+                  html`<li><div class="grow"><strong>${f.field.label}</strong></div>${button(c, `/admin/types/back?${about(type, f.name)}`, "Bring back", "small")}</li>`,
               )}</ul></details>`
             : ""
         }</section>`;
     };
     return page(c, {
-      title: "Fields",
-      lede: "Add your own fields to posts and pages, such as a subtitle or an event date.",
+      title: "Content types",
+      lede: "What you can write here. Add fields to any of them, such as a subtitle, or a type of your own, such as books.",
+      actions: html`<a class="button primary" href="/admin/types/new">Add a content type</a>`,
       body: html`${
+        made
+          ? html`<section class="card theme-updated" role="status"><h2>${plural(made)} are ready</h2><p>Each gets a page at <code>${address(made)}</code>, with a title, text, excerpt, picture and date. Add what else it needs below. Only the owner and managers can write them, until you <a href="/admin/roles/type/${made}">choose who else</a>.</p><p><a class="button" href="/admin/new/${made}">Write the first ${singular(made)}</a></p></section>`
+          : ""
+      }${
         done
           ? html`<section class="card theme-updated" role="status"><h2>${done.removed ? `“${done.field.label}” is removed` : `“${done.field.label}” is saved`}</h2><p>${
               done.removed
@@ -65,9 +70,38 @@ export function fieldRoutes(app: Hono, admin: Admin): void {
             }</p></section>`
           : ""
       }
-        ${typesWithFields.map(card)}
+        ${takesFields().map(card)}
         <p class="muted">Your theme decides where a field shows on the page. If it doesn't show yours yet, give Claude the name in <code>code letters</code> and say where you want it. To make sure one is always filled in, make a rule under <a href="/admin/rules">Before publishing</a>.</p>`,
     });
+  });
+
+  const newType = (c: Context, name = "", problem?: { message: string; fix: string }) =>
+    page(c, {
+      title: "Add a content type",
+      back: ["Content types", "/admin/types"],
+      status: problem ? 422 : 200,
+      body: html`${problem ? html`<section class="card error" role="alert"><h2>${problem.message}</h2><p>${problem.fix}</p></section>` : ""}
+        <section class="card"><form method="post" action="/admin/types/new">${hidden(c)}
+          <div class="field"><label for="name">What is one of them called?</label><input id="name" name="name" value="${name}" maxlength="40" required placeholder="Book" aria-describedby="name-about" /><small id="name-about" class="muted">Such as Book, Recipe or Case study. It can't change later. You add its fields next.</small></div>
+          <div class="actions"><button class="primary">Add content type</button><a class="button quiet" href="/admin/types">Cancel</a></div>
+        </form></section>`,
+    });
+  app.get("/admin/types/new", (c) => {
+    broker.customTypes(me());
+    return newType(c);
+  });
+  app.post("/admin/types/new", (c) => {
+    const name = String(formData(c).name ?? "");
+    try {
+      return c.redirect(`/admin/types?made=${broker.addType(me(), name)}`, 303);
+    } catch (err) {
+      if (isContentFlurryError(err, "CF-DOC015")) return newType(c, name, err);
+      throw err;
+    }
+  });
+  app.post("/admin/types/remove-type", (c) => {
+    broker.removeType(me(), c.req.query("type") ?? "");
+    return c.redirect("/admin/types", 303);
   });
 
   const form = (
@@ -90,10 +124,10 @@ export function fieldRoutes(app: Hono, admin: Admin): void {
     );
     return page(c, {
       title: saved ? saved.field.label : `Add a field to ${plural(type).toLowerCase()}`,
-      back: ["Fields", "/admin/fields"],
+      back: ["Content types", "/admin/types"],
       status: problem ? 422 : 200,
       body: html`${problem ? html`<section class="card error" role="alert"><h2>${problem.message}</h2><p>${problem.fix}</p></section>` : ""}
-        <section class="card"><form method="post" action="/admin/fields/one?${about(type, saved?.name)}" class="field-form">${hidden(c)}
+        <section class="card"><form method="post" action="/admin/types/field?${about(type, saved?.name)}" class="field-form">${hidden(c)}
           <div class="field"><label for="label">Name</label><input id="label" name="label" value="${text("label", saved?.field.label)}" maxlength="60" required placeholder="In short" /></div>
           ${
             saved
@@ -120,9 +154,9 @@ export function fieldRoutes(app: Hono, admin: Admin): void {
           }
           <div class="field"><label for="help">Hint <span class="muted">(optional)</span></label><input id="help" name="help" value="${text("help", saved?.field.help)}" maxlength="200" aria-describedby="help-about" /><small id="help-about" class="muted">Shown under the field, for whoever writes.</small></div>
           <p class="muted">What's in a field is public once the ${singular(type)} is, like its title.</p>
-          <div class="actions"><button class="primary">${saved ? "Save field" : "Add field"}</button><a class="button quiet" href="/admin/fields">Cancel</a></div>
+          <div class="actions"><button class="primary">${saved ? "Save field" : "Add field"}</button><a class="button quiet" href="/admin/types">Cancel</a></div>
         </form></section>
-        ${saved ? html`<section class="card"><h2>Remove this field</h2><p class="muted">It leaves the editor and your site. What was written in it is kept, and you can bring it back.</p>${button(c, `/admin/fields/remove?${about(type, saved.name)}`, "Remove field", "danger", `Remove “${saved.field.label}” from every ${singular(type)}?`)}</section>` : ""}`,
+        ${saved ? html`<section class="card"><h2>Remove this field</h2><p class="muted">It leaves the editor and your site. What was written in it is kept, and you can bring it back.</p>${button(c, `/admin/types/remove?${about(type, saved.name)}`, "Remove field", "danger", `Remove “${saved.field.label}” from every ${singular(type)}?`)}</section>` : ""}`,
     });
   };
   const which = (c: Context) => {
@@ -131,14 +165,14 @@ export function fieldRoutes(app: Hono, admin: Admin): void {
     const saved = broker
       .customFields(me())
       .find((f) => f.type === type && f.name === name && !f.removed);
-    const known = (typesWithFields as readonly string[]).includes(type) && (!name || saved);
+    const known = broker.takesFields(type) && (!name || saved);
     return { type, name, saved, known };
   };
-  app.get("/admin/fields/one", (c) => {
+  app.get("/admin/types/field", (c) => {
     const { type, saved, known } = which(c);
     return known ? form(c, type, saved) : c.notFound();
   });
-  app.post("/admin/fields/one", (c) => {
+  app.post("/admin/types/field", (c) => {
     const { type, saved, known } = which(c);
     if (!known) return c.notFound();
     const body = formData(c);
@@ -172,7 +206,7 @@ export function fieldRoutes(app: Hono, admin: Admin): void {
           made.many = true;
         name = broker.addField(me(), type, made);
       }
-      return c.redirect(`/admin/fields?done=${encodeURIComponent(`${type}/${name}`)}`, 303);
+      return c.redirect(`/admin/types?done=${encodeURIComponent(`${type}/${name}`)}`, 303);
     } catch (err) {
       // Stay on the page, with everything as it was typed.
       if (isContentFlurryError(err, "CF-DOC014")) return form(c, type, saved, body, err);
@@ -189,14 +223,14 @@ export function fieldRoutes(app: Hono, admin: Admin): void {
       const [type, name] = [c.req.query("type") ?? "", c.req.query("name") ?? ""];
       run(type, name, formData(c));
       return c.redirect(
-        `/admin/fields${say ? `?done=${encodeURIComponent(`${type}/${name}`)}` : ""}`,
+        `/admin/types${say ? `?done=${encodeURIComponent(`${type}/${name}`)}` : ""}`,
         303,
       );
     });
-  then("/admin/fields/remove", (type, name) => broker.removeField(me(), type, name));
-  then("/admin/fields/back", (type, name) => broker.bringBackField(me(), type, name));
+  then("/admin/types/remove", (type, name) => broker.removeField(me(), type, name));
+  then("/admin/types/back", (type, name) => broker.bringBackField(me(), type, name));
   then(
-    "/admin/fields/move",
+    "/admin/types/move",
     (type, name, body) => broker.moveField(me(), type, name, body.way === "up" ? "up" : "down"),
     false,
   );

@@ -1993,7 +1993,7 @@ describe("the trash page", () => {
 describe("fields of your own", () => {
   it("adds one, shows it in the editor, and removes it again", async () => {
     const add = (fields: Record<string, string>) =>
-      post("/admin/fields/one?type=post", { label: "", help: "", ...fields });
+      post("/admin/types/field?type=post", { label: "", help: "", ...fields });
     const none = await add({ label: "Level", kind: "choice" });
     expect(none.status).toBe(422);
     const again = await none.text();
@@ -2001,13 +2001,13 @@ describe("fields of your own", () => {
     expect(again).toContain('value="Level"');
 
     const made = await add({ label: "Level", kind: "choice", choices: "Easy\nQuite hard\n" });
-    expect(made.headers.get("location")).toBe("/admin/fields?done=post%2Flevel");
-    expect((await get("/admin/fields?done=post%2Flevel")).text).toContain("“Level” is saved");
+    expect(made.headers.get("location")).toBe("/admin/types?done=post%2Flevel");
+    expect((await get("/admin/types?done=post%2Flevel")).text).toContain("“Level” is saved");
     const writing = (await get("/admin/new/post")).text;
     expect(writing).toContain("Your fields");
     expect(writing).toContain('<option value="quite-hard" >Quite hard</option>');
 
-    await post("/admin/fields/one?type=post&name=level", {
+    await post("/admin/types/field?type=post&name=level", {
       label: "Difficulty",
       "choice:easy": "Easy",
       "choice:quite-hard": "Hard",
@@ -2017,16 +2017,35 @@ describe("fields of your own", () => {
       label: "Difficulty",
       choices: { easy: "Easy", "quite-hard": "Hard", "very-hard": "Very hard" },
     });
-    await post("/admin/fields/remove?type=post&name=level", {});
+    await post("/admin/types/remove?type=post&name=level", {});
     expect((await get("/admin/new/post")).text).not.toContain("Difficulty");
-    await post("/admin/fields/back?type=post&name=level", {});
+    await post("/admin/types/back?type=post&name=level", {});
     expect((await get("/admin/new/post")).text).toContain("Difficulty");
   });
 
   it("shows a second formatted text once, next to the text", async () => {
-    await post("/admin/fields/one?type=post", { label: "In short", kind: "rich" });
+    await post("/admin/types/field?type=post", { label: "In short", kind: "rich" });
     const { text } = await get("/admin/new/post");
     expect(text.match(/name="in_short"/g)).toHaveLength(1);
     expect(text.match(/id="focus"/g)).toHaveLength(1);
+  });
+});
+
+describe("content types of your own", () => {
+  it("makes one, lists it under Content, and removes it while it's empty", async () => {
+    const refused = await post("/admin/types/new", { name: "Post" });
+    expect(refused.status).toBe(422);
+    expect(await refused.text()).toContain("already one called “Post”");
+    const made = await post("/admin/types/new", { name: "Field trip" });
+    expect(made.headers.get("location")).toBe("/admin/types?made=field_trip");
+    const { text } = await get("/admin/types?made=field_trip");
+    expect(text).toContain("Field trips are ready");
+    expect(text).toContain("/field-trips/…");
+    expect(text).toContain('href="/admin/content/field_trip"');
+    await post("/admin/types/field?type=field_trip", { label: "Distance", kind: "number" });
+    expect((await get("/admin/new/field_trip")).text).toContain('name="distance"');
+    expect((await get("/admin/roles")).text).toContain('href="/admin/roles/type/field_trip"');
+    await post("/admin/types/remove-type?type=field_trip", {});
+    expect((await get("/admin/types")).text).not.toContain("Field trip");
   });
 });

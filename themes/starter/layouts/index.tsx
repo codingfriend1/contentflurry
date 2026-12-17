@@ -84,6 +84,17 @@ export function Page({ doc, ctx }: LayoutProps) {
   );
 }
 
+/** Everything of a kind, such as `/books`. */
+export function List({ ctx, doc }: LayoutProps) {
+  if (!doc) return NotFound({ ctx, doc });
+  return (
+    <section>
+      <h1>{String(doc.data.title)}</h1>
+      <PostList ctx={ctx} posts={ctx.linked(doc, "items")} />
+    </section>
+  );
+}
+
 /** The posts in a category or with a tag. */
 export function Archive({ ctx, doc }: LayoutProps) {
   if (!doc) return NotFound({ ctx, doc });

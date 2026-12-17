@@ -64,7 +64,28 @@ const seoFields = {
     help: "Anyone with the address can still open it. It can take search engines a few weeks to notice.",
   }),
 };
+const publishedAt = () =>
+  f.datetime({
+    indexed: true,
+    help: "The date readers see. Leave it empty to use the moment it goes live.",
+  });
 const dates = { group: "Dates" };
+
+/** A kind of content made in the admin, such as a book at `/books/:slug`. The site adds its own fields. */
+export const pageType = (prefix: string): TypeDef =>
+  type.collection({
+    route: `/${prefix}/:slug`,
+    title: "title",
+    fields: {
+      title: f.text({ required: true }),
+      slug: f.slug({ from: "title", unique: true, required: true }),
+      excerpt: f.text({ multiline: true }),
+      body: f.richText(),
+      cover: f.media({ accept: ["image/*"] }),
+      publishedAt: publishedAt(),
+      ...seoFields,
+    },
+  });
 
 export const builtInTypes: Record<string, TypeDef> = {
   page: type.collection({
@@ -91,10 +112,7 @@ export const builtInTypes: Record<string, TypeDef> = {
       cover: f.media({ accept: ["image/*"] }),
       categories: f.reference("category", { many: true }),
       tags: f.reference("tag", { many: true }),
-      publishedAt: f.datetime({
-        indexed: true,
-        help: "The date readers see. Leave it empty to use the moment it goes live.",
-      }),
+      publishedAt: publishedAt(),
       featured: f.boolean(),
       ...seoFields,
     },

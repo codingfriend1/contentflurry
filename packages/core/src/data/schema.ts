@@ -8,7 +8,7 @@ import { tables } from "./tables.ts";
  * A database with a lower number was made before this schema, and can't be opened. Until people use a
  * release that has it, changing the schema means raising this; a test says when it was forgotten.
  */
-export const firstVersion = 70;
+export const firstVersion = 71;
 
 /** Statements that bring an existing site up to date, oldest first. A new site runs them too. */
 export const upgrades: readonly string[] = [];

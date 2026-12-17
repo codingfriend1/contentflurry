@@ -33,10 +33,10 @@ const menusPage = {
   href: "/admin/content/navigation",
   blurb: "The links in your site's header and footer.",
 };
-const fieldsPage = {
-  label: "Fields",
-  href: "/admin/fields",
-  blurb: "Add fields of your own to posts and pages.",
+const typesPage = {
+  label: "Content types",
+  href: "/admin/types",
+  blurb: "What you can write here, and the fields each has.",
 };
 const fixesPage = {
   label: "Worth fixing",
@@ -123,7 +123,7 @@ export function adminAreas(admin: Session) {
         ...(opens("see", "images") ? [imagesPage] : []),
         ...(seesComments() ? [commentsPage] : []),
         ...(opens("see", "navigation") ? [menusPage] : []),
-        ...(manages() ? [fieldsPage] : []),
+        ...(manages() ? [typesPage] : []),
         ...(workTypes().length ? [fixesPage] : []),
         ...(deletes() ? [trashPage] : []),
       ],

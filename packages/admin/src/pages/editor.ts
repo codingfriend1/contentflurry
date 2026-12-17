@@ -18,7 +18,6 @@ import {
   previewPath,
   themeSettingsFor,
   toProblem,
-  typesWithFields,
   type Unmet,
 } from "@contentflurry/core";
 import { type FieldDef, startingData, type TypeDef } from "@contentflurry/schema";
@@ -606,7 +605,7 @@ export function editorRoutes(app: Hono, admin: Admin): void {
         ${otherFields.length ? section("Organize", otherFields.map(field)) : ""}
         ${own.map(([heading, mine]) => section(heading, mine.map(field)))}
         ${people.length ? section("People", people) : ""}
-        ${manages() && (typesWithFields as readonly string[]).includes(type) ? html`<p class="muted">Need another field? <a href="/admin/fields">Add your own</a>.</p>` : ""}
+        ${manages() && broker.takesFields(type) ? html`<p class="muted">Need another field? <a href="/admin/types">Add your own</a>.</p>` : ""}
       </div>
       <div class="pane pane-publish">
         ${/* Chosen before publishing, so it comes before the button that does. */ audience && !doc?.publishedVersionId ? section("Who can open it", audience) : ""}

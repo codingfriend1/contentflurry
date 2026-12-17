@@ -1,6 +1,6 @@
 import { defineTheme } from "@contentflurry/theme-sdk";
 import { Shell } from "./components/Shell.tsx";
-import { Archive, Article, Home, NotFound, Page, Search } from "./layouts/index.tsx";
+import { Archive, Article, Home, List, NotFound, Page, Search } from "./layouts/index.tsx";
 
 export default defineTheme({
   Document: Shell,
@@ -12,6 +12,7 @@ export default defineTheme({
     page: Page,
     category: Archive,
     tag: Archive,
+    list: List,
     search: Search,
   },
   title: (doc, ctx) => {

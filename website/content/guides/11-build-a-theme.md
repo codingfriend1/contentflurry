@@ -27,7 +27,13 @@ export default defineTheme({
 });
 ```
 
-Layouts are chosen by content type (`post`, `page`, `event`), plus `home`, `notFound`, an optional `search` and an optional `default` for types without their own.
+### A layout for each type
+
+A layout has the name of the content type it's for: `post`, `page`, or one of the site's own, such as `book`. There's also `home`, `notFound`, and three you can leave out:
+
+- `default` is for types without a layout. One made in the admin uses `post` first, since it has the same fields to start with.
+- `list` is for a page such as `/books`, which lists everything of a type. `doc.data.title` is "Books", `doc.data.type` is `book`, and `ctx.linked(doc, "items")` gives the books, newest first. Without it, the page is a plain list of links in your `page` or `default` layout.
+- `search` is for the search page.
 
 A `search` layout gets `ctx.search`: the visitor's `query` and the `results`. If `close` is true, no page had every word and these are the nearest, so say that. If `more` has an address, link to it with "Show more", and give the results the ids `result-1`, `result-2` and so on, so the page opens at the first new one. The themes that come with ContentFlurry show how.
 
@@ -68,7 +74,7 @@ The SDK also has `RichText`, `headings` (for a table of contents), `readingTime`
 
 ## Fields the owner added
 
-The owner can [add fields](/guides/content-types#add-a-field-to-posts-or-pages) to posts and pages. Read one by the name on the **Content → Fields** page. It may be empty, or not be there on another site, so check first:
+The owner can [add fields](/guides/content-types#add-a-field) to their content. Read one by the name on the **Content → Content types** page. It may be empty, or not be there on another site, so check first:
 
 ```tsx
 {typeof doc.data.in_short === "string" && doc.data.in_short && (
@@ -151,7 +157,7 @@ Both built-in themes offer them with a switch, `darkToo`, which adds a class to 
 
 ### Long lists
 
-Put older articles in a `<details>` with "Show more posts" as its `<summary>`, as Starter's `components/PostList.tsx` does. It needs no script, works in an exported site, and pictures with `loading="lazy"` wait until it's opened.
+Put older articles in a `<details>` with "Show more" as its `<summary>`, as Starter's `components/PostList.tsx` does. It needs no script, works in an exported site, and pictures with `loading="lazy"` wait until it's opened.
 
 ### Parts that change by themselves
 

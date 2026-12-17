@@ -79,7 +79,32 @@ describe("Renderer with the starter theme", () => {
     expect((await renderer.render("/category/faith")).html).toContain("On grace");
   });
 
-  it("lists a tag's posts, and keeps older posts behind Show more posts", async () => {
+  it("shows a type made in the admin like a post, and lists them all", async () => {
+    expect((await renderer.render("/books")).status).toBe(404);
+    broker.addType(owner, "Book");
+    expect((await renderer.render("/books")).status).toBe(404);
+    publish("book", {
+      title: "Emma",
+      slug: "emma",
+      body: para("Handsome, clever"),
+      excerpt: "Wit",
+    });
+    const book = await renderer.render("/books/emma");
+    expect(book.html).toContain("<h1>Emma</h1>");
+    expect(book.html).toContain("min read");
+    const list = await renderer.render("/books");
+    expect(list.status).toBe(200);
+    expect(list.html).toContain("<h1>Books</h1>");
+    expect(list.html).toContain('<a href="/books/emma">Emma</a>');
+    expect(list.html).toContain("<title>Books · ");
+    expect(list.tags).toContain("type:book");
+    expect(renderer.sitemapEntries().map((e) => e.url)).toContain("/books");
+    // A page of the owner's own goes first.
+    publish("page", { title: "Our library", slug: "books" });
+    expect((await renderer.render("/books")).html).toContain("<h1>Our library</h1>");
+  });
+
+  it("lists a tag's posts, and keeps older posts behind Show more", async () => {
     const tag = publish("tag", { name: "Soil", slug: "soil" });
     for (let i = 1; i <= 12; i++)
       publish("post", {
@@ -91,7 +116,7 @@ describe("Renderer with the starter theme", () => {
     const listed = (await renderer.render("/tag/soil")).html;
     expect(listed).toContain("Post 3.");
     expect(listed).not.toContain("Post 4.");
-    const [shown, behind] = (await renderer.render("/")).html?.split("Show more posts") ?? [];
+    const [shown, behind] = (await renderer.render("/")).html?.split("Show more") ?? [];
     expect(shown).toContain("Post 3.");
     expect(shown).not.toContain("Post 2.");
     expect(behind).toContain("Post 2.");

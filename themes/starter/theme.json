@@ -1,7 +1,11 @@
 {
   "id": "starter",
-  "version": "1.4.1",
+  "version": "1.5.0",
   "releases": [
+    {
+      "version": "1.5.0",
+      "changes": ["A page that lists each type of your own, such as /books."]
+    },
     {
       "version": "1.4.1",
       "changes": ["Its settings are described in the new, shorter way. Nothing looks different."]
@@ -93,7 +97,7 @@
     },
     "perPage": {
       "kind": "number",
-      "label": "Posts to show before \"Show more posts\"",
+      "label": "Posts to show before \"Show more\"",
       "default": 10,
       "min": 5,
       "max": 50,

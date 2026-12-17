@@ -11,7 +11,7 @@ function PostCard({ ctx, post }: { ctx: RenderContext; post: DocData }) {
       ) : null}
       <div class="card-words">
         <h2>
-          <a href={post.url ?? "#"}>{String(post.data.title)}</a>
+          <a href={post.url ?? "#"}>{String(post.data.title ?? post.data.name)}</a>
         </h2>
         {excerpt ? <p class="summary">{excerpt}</p> : null}
       </div>
@@ -29,7 +29,7 @@ function PostCard({ ctx, post }: { ctx: RenderContext; post: DocData }) {
   );
 }
 
-/** Posts past the first few wait behind "Show more posts", which needs no script. */
+/** Posts past the first few wait behind "Show more", which needs no script. */
 export function PostList({ ctx, posts }: { ctx: RenderContext; posts: DocData[] }) {
   const step = typeof ctx.options.perPage === "number" ? ctx.options.perPage : 10;
   const rest = posts.slice(step);
@@ -40,7 +40,7 @@ export function PostList({ ctx, posts }: { ctx: RenderContext; posts: DocData[] 
       ))}
       {rest.length ? (
         <details class="more">
-          <summary class="button">Show more posts</summary>
+          <summary class="button">Show more</summary>
           <PostList ctx={ctx} posts={rest} />
         </details>
       ) : null}
