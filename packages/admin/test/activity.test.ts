@@ -9,6 +9,7 @@ const agent: Principal = {
   name: "Claude",
   roles: ["claude"],
 };
+let db: ReturnType<typeof openDatabase>;
 let broker: Broker;
 let app: Hono;
 let cookie: string;
@@ -26,8 +27,9 @@ const get = async (path: string) => (await app.request(path, { headers: { cookie
 
 beforeEach(async () => {
   clock = Date.now();
+  db = openDatabase(":memory:");
   broker = new Broker({
-    db: openDatabase(":memory:"),
+    db,
     clock: () => {
       clock += 1000;
       return new Date(clock);
@@ -112,7 +114,7 @@ describe("activity", () => {
 
     const csv = await (await app.request("/admin/activity.csv", { headers: { cookie } })).text();
     expect(csv.split("\r\n")[0]).toBe(
-      '"time","person","for","action","summary","target","address"',
+      '"time","person","for","action","summary","target","address","seal"',
     );
     expect(csv).not.toMatch(/(^|,)"=/m);
     expect(await get(`/admin/activity?person=${encodeURIComponent(agent.id)}`)).toContain(
@@ -126,6 +128,25 @@ describe("activity", () => {
     broker.recordSecurity({ action: "signin.failed", summary: "Later" });
     expect(broker.pruneActivity()).toBe(1);
     expect(broker.activity(ownerPrincipal).entries.map((e) => e.summary)).toEqual(["Later"]);
+  });
+
+  it("says when something else changed the log, until the owner has looked into it", async () => {
+    await signIn();
+    const said = "Something changed this log";
+    expect(await get("/admin/activity")).not.toContain(said);
+    db.exec("UPDATE audit_log SET summary = 'Nothing to see'");
+    expect(await get("/admin/activity")).toContain(said);
+    expect(await get("/admin")).toContain("Something changed your activity log");
+
+    const csrf = /name="_csrf" value="([^"]+)"/.exec(await get("/admin/activity"))?.[1] ?? "";
+    const res = await app.request("/admin/activity/accept", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ _csrf: csrf, confirm: "yes" }),
+    });
+    expect(res.headers.get("location")).toBe("/admin/activity?done=activity-accepted");
+    expect(await get("/admin/activity")).not.toContain(said);
+    expect(await get("/admin/activity")).toContain("Saw that this log had been changed");
   });
 
   it("only people who may read the log can see it", () => {

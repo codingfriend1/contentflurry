@@ -25,7 +25,15 @@ await runInSandbox({
 });
 ```
 
-There are no files, network, environment or processes inside, because nothing hands them in. Each run gets a new engine, so nothing is left from the one before. Time spent waiting for `later` calls doesn't count towards the limit.
+There are no files, network, environment or processes inside, because nothing hands them in. Each run gets a new runtime, so nothing is left from the one before. Time spent waiting for `later` calls doesn't count towards the limit.
+
+It happens in a thread of its own, [`sandbox-worker.ts`](src/sandbox-worker.ts):
+
+1. The site gives the thread a job, then stands still until it says something.
+2. A `host` call comes back over the [line](src/sandbox-line.ts) between them. The site answers, and the code goes on.
+3. At the limit, QuickJS stops the code. If it can't, because it's in the middle of something built in, the site ends the thread half a second later and starts another for the next run.
+
+Two threads are kept ready. A run that waits for another service keeps its thread, so 16 of those go at once and the rest wait their turn. Drawing pages never waits for them.
 
 A theme's `ctx.query(…)` is one of those `host` calls. It goes to the [broker](../core/src/data/README.md) as a principal that can only read what's live, with no visitor in it. A shared page can't contain what one person may see, because the theme is never told who is looking, only whether it's a member.
 

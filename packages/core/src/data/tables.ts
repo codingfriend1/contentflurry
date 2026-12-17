@@ -187,7 +187,16 @@ const auditLog = table({
     summary: text(),
     /** Where a sign-in or refused request came from, shortened (see shortIp). */
     ip: text().optional(),
+    /** Shows whether it was changed since (see `ActivitySeal`). */
+    seal: text().about("nothing"),
   },
+});
+
+/** Where the activity log ends, so entries can't go missing there either. */
+const activityEnd = settings({
+  about: "nothing",
+  restore: "replace",
+  columns: { start: text(), entries: number(), seal: text() },
 });
 
 // Content --------------------------------------------------------------------------------------------
@@ -766,6 +775,7 @@ export const tables = {
   shares,
   sensitiveActions,
   auditLog,
+  activityEnd,
   documents,
   versions,
   refs,

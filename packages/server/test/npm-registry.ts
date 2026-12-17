@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -32,10 +32,25 @@ export const tarOf = (files: Record<string, string | Buffer>) =>
     Buffer.alloc(1024),
   ]);
 
+const { publicKey, privateKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
+/** The key that the npm below signs with. */
+export const npmKeys = {
+  "SHA256:test": publicKey.export({ format: "der", type: "spki" }).toString("base64"),
+};
+export const signed = (name: string, version: string, integrity: string) => [
+  {
+    keyid: "SHA256:test",
+    sig: sign("sha256", Buffer.from(`${name}@${version}:${integrity}`), privateKey).toString(
+      "base64",
+    ),
+  },
+];
+
 export interface Published {
   version: string;
   files: Record<string, string | Buffer>;
   integrity?: string;
+  signatures?: unknown;
   manifest?: object;
 }
 
@@ -51,7 +66,9 @@ export async function openWithNpm(options: SiteOptions = { version: "0.4.1" }) {
     if (!it) return new Response("{}", { status: 404 });
     const packed = gzipSync(tarOf(it.files));
     if (url.endsWith(".tgz")) return new Response(packed);
-    const integrity = `sha512-${createHash("sha512").update(packed).digest("base64")}`;
+    const integrity =
+      it.integrity ?? `sha512-${createHash("sha512").update(packed).digest("base64")}`;
+    const signatures = it.signatures ?? signed(name, it.version, integrity);
     return Response.json({
       name,
       version: it.version,
@@ -59,7 +76,7 @@ export async function openWithNpm(options: SiteOptions = { version: "0.4.1" }) {
       _npmUser: { name: "ada", email: "ada@example.com" },
       repository: { url: "git+https://github.com/ada/waves.git" },
       // Never asked for: the file comes from npm's own address.
-      dist: { integrity: it.integrity ?? integrity, tarball: "https://evil.example/x.tgz" },
+      dist: { integrity, signatures, tarball: "https://evil.example/x.tgz" },
       ...it.manifest,
     });
   }) as typeof fetch;
@@ -72,7 +89,7 @@ export async function openWithNpm(options: SiteOptions = { version: "0.4.1" }) {
     dir,
     readEnv({ CONTENTFLURRY_DATA_DIR: join(dir, "data") }),
     createLogger({ sink: () => {} }),
-    { ...options, askNpm },
+    { ...options, askNpm, npmKeys },
   );
   closing.push(() => s.close());
   const link = new URL(createLoginLink(s.secret, "http://localhost"));

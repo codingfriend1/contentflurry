@@ -3,6 +3,7 @@ import { join, resolve } from "node:path";
 import {
   ContentFlurryError,
   checkOffsite,
+  ensureSecret,
   readEnv,
   recipientOf,
   recoverSite,
@@ -58,12 +59,13 @@ export async function runRecover(
     if (!backup) throw new ContentFlurryError("CF-DOC001", { what: "backup", id: picked });
     const identity = await ask(hidden + t("recoverKey"));
     if (!recipientOf(identity)) throw new ContentFlurryError("CF-BAK002", {});
-    const dataDir = resolve(siteDir, readEnv(env).dataDir);
+    const settings = readEnv(env);
+    const dataDir = resolve(siteDir, settings.dataDir);
     const backupDir = join(dataDir, "backups");
     mkdirSync(backupDir, { recursive: true });
     out(t("recoverFetching"));
     const name = await fetchBackup({ store, id: backup.id, identity, backupDir });
-    await recoverSite(dataDir, join(backupDir, name));
+    await recoverSite(dataDir, join(backupDir, name), ensureSecret(dataDir, settings.secret));
     out(t("recoverDone"));
     return 0;
   } catch (err) {

@@ -67,6 +67,10 @@ pnpm test
 
 Start with [AGENTS.md](AGENTS.md).
 
+## Security
+
+Found a problem? [Report it privately](SECURITY.md), so it can be fixed before others know.
+
 ## License
 
 The core is licensed under the [GNU Affero General Public License v3.0](LICENSE) (`AGPL-3.0-only`): you can use, change and self-host it freely, and if you run a changed version for others over a network, you share your changes.

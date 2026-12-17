@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import { scriptHash } from "@contentflurry/core";
 import { transform } from "sucrase";
-import { resolveModule, SandboxError, type SandboxKind } from "./sandbox.ts";
+import { resolveModule, type SandboxKind } from "./resolve-module.ts";
+import { SandboxError } from "./sandbox.ts";
 import { vendorModules } from "./vendor.ts";
 
 /**

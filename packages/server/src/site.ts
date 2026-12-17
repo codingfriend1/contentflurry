@@ -51,6 +51,7 @@ import { apiProblem, keyGate, siteApi } from "./api.ts";
 import { type Cdn, type CdnRequest, cdnSeconds, startCdn } from "./cdn.ts";
 import { stopLink } from "./comment-pages.ts";
 import { developerPage, handleErrors, mayShowDetails, sendProblem } from "./errors.ts";
+import type { NpmKeys } from "./extensions/npm-signature.ts";
 import { SitePlugins } from "./extensions/plugins.ts";
 import { SiteThemes } from "./extensions/themes.ts";
 import { type Mailer, type SendMail, startMail } from "./mail.ts";
@@ -238,6 +239,8 @@ export interface SiteOptions {
   updater?: Updater;
   /** How npm is asked for a newer version, for tests. */
   askNpm?: typeof fetch;
+  /** The keys that npm signs with, for tests. */
+  npmKeys?: NpmKeys;
   /** How mail goes out, for tests. */
   sendMail?: SendMail;
   /**
@@ -294,8 +297,10 @@ export async function createSite(
     }
   }
   const db = openDatabase(join(dataDir, "site.db"));
+  const secret = ensureSecret(dataDir, env.secret);
   const broker = new Broker({
     db,
+    secret,
     types: config.types,
     defaultLocale: config.site.defaultLocale,
     siteUrl: env.publicUrl ?? config.site.url,
@@ -340,7 +345,6 @@ export async function createSite(
   }
   // Plugin data (e.g. newsletter subscribers) stays away from AI agents unless the owner allows it.
   broker.setPluginTypes(pluginTypes(loaded));
-  const secret = ensureSecret(dataDir, env.secret);
   const plugins = new PluginHost({
     broker,
     plugins: loaded,
@@ -352,14 +356,15 @@ export async function createSite(
         ? undefined
         : { secret, request: options.requestOutside ?? sendOutside },
   });
+  // Only where ContentFlurry itself comes from npm: not on the demo or in a static copy.
+  const npm = options.version ? { npm: options.askNpm ?? fetch, npmKeys: options.npmKeys } : {};
   const pluginVersions = new SitePlugins({
     broker,
     host: plugins,
     folders: loaded,
     log,
     shelf: builtInPlugins.map((b) => ({ ...b, folder: themeDir(siteDir, b.pkg) })),
-    // Only where ContentFlurry itself comes from npm: not on the demo or in a static copy.
-    ...(options.version ? { npm: options.askNpm ?? fetch } : {}),
+    ...npm,
   });
   await pluginVersions.start();
   const themes = new SiteThemes({
@@ -367,7 +372,7 @@ export async function createSite(
     folder: themeDir(siteDir, config.theme),
     log,
     gallery: builtInThemes.map((t) => ({ ...t, folder: themeDir(siteDir, t.pkg) })),
-    ...(options.version ? { npm: options.askNpm ?? fetch } : {}),
+    ...npm,
   });
   const cdn: Cdn | undefined =
     options.staticSite || options.noCdn

@@ -119,11 +119,16 @@ describe("the space backups take", () => {
     expect(readdirSync(join(dir, "backups", name)).sort()).toEqual(["backup.json", "site.db.zst"]);
 
     const fresh = mkdtempSync(join(tmpdir(), "cf-recover-"));
-    await recoverSite(fresh, join(dir, "backups", name));
+    await recoverSite(fresh, join(dir, "backups", name), "a new secret");
     const size = statSync(join(fresh, "site.db")).size;
     expect(size).toBeGreaterThan(20 * 1024 * 1024);
     expect(statSync(packed(dir, name)).size).toBeLessThan(size * 0.8);
-    const back = new Broker({ db: openDatabase(join(fresh, "site.db")) });
+    const back = new Broker({
+      db: openDatabase(join(fresh, "site.db")),
+      secret: "a new secret",
+    });
+    // Nobody is told that something changed the activity log, only because the secret is another.
+    expect(back.checkActivity(owner)).toMatchObject({ broken: null });
     expect(back.get(owner, a.id, { draft: true }).data.excerpt === text).toBe(true);
 
     // With its last piece gone, what's left is still valid Zstandard, but not a whole database.

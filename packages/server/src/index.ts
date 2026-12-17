@@ -1,3 +1,4 @@
+export { type NpmKeys, npmSigned } from "./extensions/npm-signature.ts";
 export { SitePlugins } from "./extensions/plugins.ts";
 export { SiteThemes } from "./extensions/themes.ts";
 export { findPort, openInBrowser } from "./local.ts";

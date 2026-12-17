@@ -22,6 +22,7 @@ import { pipeline } from "node:stream/promises";
 import { constants, createZstdDecompress, zstdCompressSync } from "node:zlib";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import { inSql, type Restore } from "../query/table.ts";
+import { ActivitySeal } from "./activity-seal.ts";
 import { type Database, openDatabase } from "./database.ts";
 import { tables } from "./tables.ts";
 
@@ -240,9 +241,10 @@ export function readBackupName(
 /**
  * Put a whole backup in place on a new server: content, people, roles and passkeys too, unlike a
  * restore. Only where there's no content yet and the site isn't running. Nobody is signed in
- * afterwards, and old invites and keys for outside tools don't come back.
+ * afterwards, and old invites and keys for outside tools don't come back. `secret` is the one that the
+ * new server has.
  */
-export async function recoverSite(dataDir: string, backup: string): Promise<void> {
+export async function recoverSite(dataDir: string, backup: string, secret: string): Promise<void> {
   const site = join(dataDir, "site.db");
   if (existsSync(site)) {
     const db = openDatabase(site);
@@ -266,6 +268,7 @@ export async function recoverSite(dataDir: string, backup: string): Promise<void
   const db = openDatabase(temp);
   try {
     for (const { name } of tablesThat("never")) db.exec(`DELETE FROM ${name}`);
+    new ActivitySeal(db, secret).moveHere();
     db.exec("PRAGMA journal_mode = DELETE");
   } finally {
     db.close();

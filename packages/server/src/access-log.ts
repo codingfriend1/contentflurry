@@ -69,6 +69,7 @@ export function logActivity(log: Logger): (entry: ActivityEntry) => void {
       ...(entry.target ? { target: entry.target } : {}),
       ...(entry.ip ? { ip: entry.ip } : {}),
       at: entry.at,
+      seal: entry.seal,
       requestId: currentRequest.getStore(),
     });
   };

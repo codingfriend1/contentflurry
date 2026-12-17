@@ -5,6 +5,7 @@ import { type Conditions, fieldNameProblem, kindNameProblem, matches } from "../
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import type { ErrorLog } from "../../log/error-log.ts";
 import { shortIp } from "../../security/short-ip.ts";
+import { ActivitySeal } from "../activity-seal.ts";
 import type { Database } from "../database.ts";
 import { sameData, uuidv7 } from "./helpers.ts";
 import type {
@@ -52,6 +53,8 @@ export interface BrokerOptions {
   /** False: don't ask people to confirm it's them first (a demo sandbox has no passkeys). */
   confirmChanges?: boolean;
   clock?: () => Date;
+  /** The site's secret, which seals the activity log. Only tests go without. */
+  secret?: string;
   /** The site's own address, so a full link to it counts as one to the site itself. */
   siteUrl?: string | undefined;
 }
@@ -75,6 +78,7 @@ export abstract class Store {
   /** Where each kind of page lives unless the owner chose otherwise (see `addresses`). */
   protected readonly usualPrefixes = new Map<string, string>();
   protected prefixes: { version: number; chosen: Map<string, string> } | null = null;
+  protected readonly activitySeal: ActivitySeal;
   private readonly onActivity: ((entry: ActivityEntry) => void) | undefined;
   protected readonly backupDir: string | undefined;
   protected readonly errorLog: ErrorLog | undefined;
@@ -101,6 +105,7 @@ export abstract class Store {
     this.onActivity = options.onActivity;
     this.collectedTypes = new Set(options.collectedTypes ?? []);
     this.db = options.db;
+    this.activitySeal = new ActivitySeal(options.db, options.secret ?? "");
     this.mediaDir = options.mediaDir;
     // No prototype, so an address like /admin/new/constructor finds nothing.
     this.types = Object.assign(Object.create(null), builtInTypes, options.types);
@@ -175,18 +180,7 @@ export abstract class Store {
       summary: event.summary.slice(0, 200),
       ip: event.ip ? shortIp(event.ip) : null,
     };
-    this.logged++;
-    this.db.auditLog.add({
-      id: uuidv7(),
-      at: entry.at,
-      principalId: entry.principalId,
-      forId: entry.forId ?? null,
-      action: entry.action,
-      target: entry.target,
-      summary: entry.summary,
-      ip: entry.ip,
-    });
-    this.announce(entry);
+    this.logEntry(entry);
   }
 
   // ---------- types and their fields ----------
@@ -304,26 +298,18 @@ export abstract class Store {
     summary: string,
     logged = summary,
   ): void {
-    const at = this.now();
+    const who = { principalId: p.id, ...(p.for ? { forId: p.for.id } : {}) };
+    this.logEntry({ at: this.now(), ...who, action, target, summary, ip: null }, logged);
+  }
+
+  private logEntry(entry: ActivityEntry, logged = entry.summary): void {
     this.logged++;
-    this.db.auditLog.add({
-      id: uuidv7(),
-      at,
-      principalId: p.id,
-      forId: p.for?.id ?? null,
-      action,
-      target,
-      summary,
-    });
-    this.announce({
-      at,
-      principalId: p.id,
-      ...(p.for ? { forId: p.for.id } : {}),
-      action,
-      target,
-      summary: logged,
-      ip: null,
-    });
+    const row = { ...entry, id: uuidv7(), forId: entry.forId ?? null };
+    // Reading the last seal and adding one after it has to be one step, for a command that runs
+    // beside the server.
+    const add = () => this.activitySeal.add(row);
+    const seal = this.pendingActivity ? add() : this.tx(add);
+    this.announce({ ...entry, summary: logged, seal });
   }
 
   // Entries written inside a transaction are announced only once it commits, so the log never
