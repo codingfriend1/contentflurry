@@ -620,7 +620,7 @@ describe("content types in an export file", () => {
     const old = await readWordPress(broker, owner, [file([item(1, { more: meta })])], offline);
     const [found] = fieldsOf(old).fields;
     if (!found) throw new Error("It wasn't found");
-    const field = f.choice(["うれしい", "かなしい"], { label: "Mood" });
+    const field = { ...f.choice(["うれしい", "かなしい"]), label: "Mood" };
     const items = optionsOf(old, { ...found, field });
     expect(items?.map(({ id, slug }) => [id, slug])).toEqual([
       ["うれしい", "item"],
