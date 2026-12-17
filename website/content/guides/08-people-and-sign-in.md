@@ -162,6 +162,8 @@ Visitors never see the name on your account. Until you choose a public name, you
 
 It shows on posts you made and on your replies to [comments](/guides/comments), also those already there. Until you choose one, replies show your site's name with a badge such as "Author".
 
+The owner and managers can change who a post is by, under **Details → People** in the editor. For many at once, tick them in the list and choose **Change the author**. The post is then the new author's own: a role that only opens someone's own work opens it for them, and no longer for who had it before.
+
 If you leave the team, your public name stays on what you wrote, unless your data is erased.
 
 Moving from WordPress? The import asks [who each old author is](/guides/import-from-wordpress#who-wrote-it).

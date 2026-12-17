@@ -81,9 +81,11 @@ export const setupConfirm = () => {
         message =
           pick.value === "trash"
             ? `Move ${what} to the trash? You can restore them from the trash.`
-            : target
-              ? `${pick.value.startsWith("add:") ? "Add" : "Remove"} “${target.selectedOptions[0]?.textContent?.trim()}” ${pick.value.startsWith("add:") ? "to" : "from"} ${what}? Live items change on the site straight away, unless they have unpublished changes or you can't publish them. Those are saved as drafts.`
-              : `${verb} ${what}?`;
+            : pick.value === "give:author"
+              ? `Make ${target?.selectedOptions[0]?.textContent?.trim()} the author of ${what}? Live items show the new name straight away.`
+              : target
+                ? `${pick.value.startsWith("add:") ? "Add" : "Remove"} “${target.selectedOptions[0]?.textContent?.trim()}” ${pick.value.startsWith("add:") ? "to" : "from"} ${what}? Live items change on the site straight away, unless they have unpublished changes or you can't publish them. Those are saved as drafts.`
+                : `${verb} ${what}?`;
         action = pick.value === "trash" ? "Move to trash" : verb;
         danger = pick.value === "trash";
       }

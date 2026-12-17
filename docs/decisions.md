@@ -87,7 +87,7 @@ Add a decision to the subject it belongs to, with the next number: **D-162**. Wh
 - **D-058. The activity log has sign-ins and refusals too.** Addresses are shortened, what was sent isn't kept, and lines go after 90 days.
 - **D-066. Server logs have ids, not names.** Logs leave the site, so an erasure can't reach them.
 - **D-138. A public name is the person's own choice.** The name on their account was given for the admin, so it isn't shown without asking. Someone made from an old WordPress author starts with the name visitors already saw there.
-- **D-161. Whoever makes a post is its author.** There's no separate list of authors to keep in step with the team. A post shows its maker's public name, or else their role. An import asks who each old author is: you, someone here or a new account.
+- **D-161. Whoever makes a post is its author.** There's no separate list of authors to keep in step with the team. A post shows its maker's public name, or else their role. An import asks who each old author is: you, someone here or a new account. Who manages people can give a post to someone else, and what a role opens as “own” goes with it.
 
 ## Errors and logs
 

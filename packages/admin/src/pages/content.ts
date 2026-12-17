@@ -42,6 +42,7 @@ const listQuery = (query: string, also: string[] = []) => {
 // Bulk actions ask once, naming how many and which, then run each as its own audited change.
 const organizeNote =
   "Live items change on the site straight away, unless they have unpublished changes or you can't publish them. Those are saved as drafts.";
+const authorNote = "Live items show the new name straight away.";
 const bulkVerbs = { publish: "Publish", unpublish: "Unpublish", trash: "Move to trash" } as const;
 
 /** Lists of content: searching, sorting, saved views, and doing one thing to many items. */
@@ -317,8 +318,17 @@ export function contentRoutes(app: Hono, admin: Admin): void {
                         (o) => html`<option value="add:${o.field}">Add ${o.one}</option>
                           <option value="remove:${o.field}">Remove ${o.one}</option>`,
                       )}
+                      ${givenTo(type).length ? html`<option value="give:author">Change the author</option>` : ""}
                       <option value="trash">Move to trash</option>
                     </select></label>
+                    ${
+                      givenTo(type).length
+                        ? html`<label class="bulk-target" data-field="author">New author <select name="to_author" aria-label="New author">
+                        <option value="">Choose someone</option>
+                        ${givenTo(type).map((x) => html`<option value="${x.id}">${x.name}</option>`)}
+                      </select></label>`
+                        : ""
+                    }
                     ${organizers(type).map(
                       (
                         o,
@@ -356,6 +366,11 @@ export function contentRoutes(app: Hono, admin: Admin): void {
       return options.length ? [{ field, one: singular(f.to), options }] : [];
     });
   };
+  // Who items can be given to: everyone here, for who manages people.
+  const givenTo = (type: string) =>
+    broker.may(me(), "write", "people") && broker.may(me(), "write", type)
+      ? broker.people(me())
+      : [];
 
   // Adds or removes one category, tag or the like. An item that's live with nothing waiting stays
   // live with the change; one with unpublished changes keeps them, so they don't go live by
@@ -390,6 +405,8 @@ export function contentRoutes(app: Hono, admin: Admin): void {
         ? organizers(type).find((o) => o.field === field)
         : undefined;
     const target = organizer?.options.find((o) => o.id === body[`to_${field}`]);
+    const author =
+      chosen === "give:author" ? givenTo(type).find((x) => x.id === body.to_author) : undefined;
     const ids = [body.ids ?? []].flat().map(String).slice(0, 1000);
     // Back to the same search, filter and length of list. Only known settings are passed on.
     const view = listQuery(typeof body.view === "string" ? body.view : "", ["shown"]);
@@ -398,7 +415,8 @@ export function contentRoutes(app: Hono, admin: Admin): void {
       if (done) params.set("done", done);
       return `/admin/content/${type}${params.size ? `?${params}` : ""}`;
     };
-    if ((!Object.hasOwn(bulkVerbs, action) && !target) || !ids.length) return c.redirect(list());
+    if ((!Object.hasOwn(bulkVerbs, action) && !target && !author) || !ids.length)
+      return c.redirect(list());
     const docs = ids.flatMap((id) => {
       try {
         const d = broker.get(me(), id, { draft: true });
@@ -415,7 +433,9 @@ export function contentRoutes(app: Hono, admin: Admin): void {
           : `${docs.length} ${plural(type).toLowerCase()}`;
       const ask = target
         ? `${way === "add" ? "Add" : "Remove"} ${target.name} ${way === "add" ? "to" : "from"} ${what}`
-        : `${bulkVerbs[action]} ${what}`;
+        : author
+          ? `Make ${author.name} the author of ${what}`
+          : `${bulkVerbs[action]} ${what}`;
       return page(c, {
         title: "Confirm",
         heading: html`${ask}?`,
@@ -423,8 +443,9 @@ export function contentRoutes(app: Hono, admin: Admin): void {
             <ul>${docs.map((d) => html`<li>${String(d.data[broker.types[type]?.title ?? "title"] ?? d.data.name ?? "(untitled)")}</li>`)}</ul>
             ${action === "trash" ? html`<p class="muted">You can bring them back from the trash for ${trashDays} days.</p>` : ""}
             ${target ? html`<p class="muted">${organizeNote}</p>` : ""}
+            ${author ? html`<p class="muted">${authorNote}</p>` : ""}
             <form method="post" action="/admin/bulk/${type}" class="inline">
-              ${hidden(c)}<input type="hidden" name="action" value="${chosen}" />${target ? html`<input type="hidden" name="to_${field}" value="${target.id}" />` : ""}<input type="hidden" name="confirm" value="yes" /><input type="hidden" name="view" value="${view.toString()}" />
+              ${hidden(c)}<input type="hidden" name="action" value="${chosen}" />${target ? html`<input type="hidden" name="to_${field}" value="${target.id}" />` : ""}${author ? html`<input type="hidden" name="to_author" value="${author.id}" />` : ""}<input type="hidden" name="confirm" value="yes" /><input type="hidden" name="view" value="${view.toString()}" />
               ${docs.map((d) => html`<input type="hidden" name="ids" value="${d.id}" />`)}
               <button class="primary">${ask}</button>
             </form>
@@ -436,7 +457,8 @@ export function contentRoutes(app: Hono, admin: Admin): void {
     let waiting = false;
     for (const d of docs) {
       try {
-        if (target) waiting = organize(d, field, way === "add", target.id) || waiting;
+        if (author) broker.setAuthor(me(), d.id, author.id);
+        else if (target) waiting = organize(d, field, way === "add", target.id) || waiting;
         else if (action === "publish") {
           if (d.draftVersionId) broker.publish(me(), d.id);
         } else if (action === "unpublish") {
