@@ -40,8 +40,9 @@ export function readFields(def: TypeDef, body: Record<string, string | string[] 
       data[name] = readMenu(body);
       continue;
     }
-    if (name === "postOrder" && body.post_order === "1") {
-      data[name] = readPostOrder(body);
+    // Only a form with the order in it changes it, so the site's settings leave it alone.
+    if (name === "postOrder") {
+      if (body.post_order === "1") data[name] = readPostOrder(body);
       continue;
     }
     const raw = body[name];

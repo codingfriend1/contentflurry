@@ -1,7 +1,13 @@
 {
   "id": "starter",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "releases": [
+    {
+      "version": "1.8.0",
+      "changes": [
+        "The home page lists posts in the order you put them on the Posts page. New posts come first, as before."
+      ]
+    },
     {
       "version": "1.7.0",
       "changes": [

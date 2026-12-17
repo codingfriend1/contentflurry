@@ -379,7 +379,10 @@ export function editorRoutes(app: Hono, admin: Admin): void {
     // Writing fields stay in the main column; settings such as the address, dates, categories and
     // the cover go in a Details panel beside it. Design and menus keep their own single column.
     const settings = type === "design" ? declaredOptions() : {};
-    const fields = Object.entries(def.fields).filter(([n]) => covers(access.read, n));
+    // The order of all posts is put on the Posts page.
+    const fields = Object.entries(def.fields).filter(
+      ([n]) => covers(access.read, n) && !(type === "site" && n === "postOrder"),
+    );
     const render = ([name, field]: [string, FieldDef]) =>
       !covers(access.edit, name)
         ? fieldShown(name, field, doc?.data[name])

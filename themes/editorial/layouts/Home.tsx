@@ -2,9 +2,9 @@ import { type LayoutProps, plainText, Video } from "@contentflurry/theme-sdk";
 import { CardGrid, listStep, Meta } from "../components/Card.tsx";
 import {
   categoryCounts,
-  latestPosts,
   mainCategory,
   pictureOf,
+  postsInOrder,
   textParts,
   videoOf,
 } from "../components/data.ts";
@@ -19,7 +19,7 @@ const withoutLinks = (text: string) =>
 
 export function Home({ ctx }: LayoutProps) {
   const counts = categoryCounts(ctx);
-  const [lead] = latestPosts(ctx, 1);
+  const [lead] = postsInOrder(ctx, 1);
   if (!lead) {
     return (
       <section class="wrap empty">
@@ -105,7 +105,7 @@ export function Home({ ctx }: LayoutProps) {
           </h2>
           <CardGrid
             ctx={ctx}
-            posts={(limit) => latestPosts(ctx, limit + 1).slice(1)}
+            posts={(limit) => postsInOrder(ctx, limit + 1).slice(1)}
             counts={counts}
             step={listStep(ctx)}
           />

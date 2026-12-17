@@ -71,7 +71,7 @@ const publishedAt = () =>
   });
 const dates = { group: "Dates" };
 /** The ids of the posts filed under something, in the order its owner put them. Empty goes by date. */
-const postOrder = () => f.json({ label: "Order of its posts" });
+const postOrder = (label = "Order of its posts") => f.json({ label });
 
 /** A kind of content made in the admin, such as a book at `/books/:slug`. The site adds its own fields. */
 export const pageType = (prefix: string): TypeDef =>
@@ -200,6 +200,8 @@ export const builtInTypes: Record<string, TypeDef> = {
         label: "Ask search engines not to list this site",
         help: "For a site that isn't ready yet. Anyone with the address can still open it.",
       }),
+      // Put in order on the Posts page, not with the settings.
+      postOrder: postOrder("Order of all posts"),
     },
   }),
 };

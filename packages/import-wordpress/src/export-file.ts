@@ -269,7 +269,7 @@ export function readExport(files: readonly ExportFile[], get: Fetcher): WordPres
   const comments: WpComment[] = [];
   const seen = new Set<number>();
   const read = (type: string, says = notes): WpItem[] => {
-    // The order someone gave them by hand. Posts go by date there, whatever this says.
+    // The order someone gave them by hand. That of posts is the site's own (D-197).
     const byHand =
       type !== "post" &&
       items.some(
@@ -322,6 +322,7 @@ export function readExport(files: readonly ExportFile[], get: Fetcher): WordPres
         parent: Number(text["wp:post_parent"]),
         ...(author ? { author } : {}),
         comment_status: text["wp:comment_status"] ?? "open",
+        ...(type === "post" ? { menu_order: Number(text["wp:menu_order"] ?? 0) || 0 } : {}),
         fields: {
           ...fieldsOn(item),
           ...(byHand ? { [orderField]: text["wp:menu_order"] ?? "0" } : {}),

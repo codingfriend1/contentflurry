@@ -60,7 +60,9 @@ export interface QueryOptions {
   /**
    * By an indexed field, such as `publishedAt`. Or by what they're filed under, in the order the owner
    * put them: `where: { categories: doc.id }, orderBy: ["categories", "asc"]`, and `"desc"` for the
-   * reverse. What has no place in that order yet comes after it, oldest first.
+   * reverse. What has no place in that order yet comes after it, oldest first. Posts by `"postOrder"`
+   * follow the order the owner gave all posts on the Posts page, with those not placed yet first,
+   * newest first.
    */
   orderBy?: [string, "asc" | "desc"];
   /**

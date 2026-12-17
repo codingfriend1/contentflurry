@@ -4,7 +4,7 @@ import { textOf } from "../../content/search.ts";
 import { ContentFlurryError, isContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { keyIdPrefix } from "../api-keys.ts";
 import { mostColumn } from "../views.ts";
-import { dateField, listed, originOf, trashDays } from "./helpers.ts";
+import { dateField, listed, originOf, sitePostOrder, trashDays } from "./helpers.ts";
 import { Images } from "./images.ts";
 import type {
   Data,
@@ -176,6 +176,21 @@ export abstract class Reading extends Images {
           : "d.created_at";
       order = `COALESCE((SELECT ${mostColumn(options.most)} FROM popularity WHERE document_id = d.id), 0) DESC, ${newest} DESC, d.id DESC`;
     } else if (
+      options.orderBy?.[0] === sitePostOrder &&
+      type === "post" &&
+      options.after === undefined
+    ) {
+      // The order the site gives all its posts (D-197). What has no place yet comes first, newest
+      // first, so a new post leads until someone places it.
+      const way = options.orderBy[1] === "asc" ? "ASC" : "DESC";
+      const back = way === "ASC" ? "DESC" : "ASC";
+      const site = this.may(p, "read", "site")
+        ? this.query(p, "site", { limit: 1, fields: [] })[0]
+        : null;
+      params.push(JSON.stringify(site ? this.arranged(p, site.id) : []));
+      const date = `COALESCE(${this.indexedColumn(def, type, dateField)}, d.created_at)`;
+      order = `COALESCE((SELECT min(key) FROM json_each(?) WHERE value = d.id), -1) ${way}, ${date} ${back}, d.id ${back}`;
+    } else if (
       options.orderBy &&
       options.after === undefined &&
       this.sees(p, type, options.orderBy[0])
@@ -299,6 +314,8 @@ export abstract class Reading extends Images {
 
   /** The types a query looks at: its own, and those it looks through. A page is drawn again when one changes. */
   typesIn(type: string, where?: QueryWhere | null, orderBy?: QueryOptions["orderBy"]): string[] {
+    if (orderBy?.[0] === sitePostOrder && type === "post")
+      return [...new Set([...this.typesIn(type, where), "site"])];
     const by = this.types[type]?.fields[orderBy?.[0] ?? ""];
     const through = Object.entries(where ?? {}).flatMap(([name, value]) => {
       const field = this.types[type]?.fields[name];

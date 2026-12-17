@@ -67,6 +67,7 @@ A terminal can't ask where your [other content types](#other-content-types) and 
 - [Comments](#comments), if you leave that ticked.
 - [Hearts and likes](#hearts-and-likes), if your old site counted them in a custom field.
 - Images, in every size WordPress made, stored in your site.
+- The order you gave all posts there by hand, such as with a plugin for that, if you haven't [put them in order](/guides/writing-and-publishing#put-all-your-posts-in-order) here.
 - The site's name, tagline, logo, browser icon, time zone and main menu, if you haven't set your own. Every post shows the same day as before.
 - Formatting, turned into structured content: headings, lists, quotes, tables, video embeds and footnotes. Posts an old plugin kept as Markdown are recognized and formatted too.
 - Sound and video players, question-and-answer boxes, definition lists, and tables with merged cells or pictures. These are kept as **HTML blocks**. Files they play still load from the old site, so copy those before you switch it off.

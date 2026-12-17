@@ -171,18 +171,23 @@ export function formFields(admin: Session & Areas & Frame & SiteWords & RoleWord
   }
 
   /**
-   * The posts filed under a category or tag, to put in order by hand. Rows with numbers, so it works
-   * without scripts; `client/menu.ts` adds the dragging.
+   * The posts filed under a category or tag, or all of them for the site, to put in order by hand.
+   * Rows with numbers, so it works without scripts; `client/menu.ts` adds the dragging.
    */
   function postOrderInput(doc: Doc | null, value: unknown): Html {
+    const all = doc?.type === "site";
     const field = Object.entries(broker.types.post?.fields ?? {}).find(
       ([, f]) => f.kind === "reference" && f.to === doc?.type,
     )?.[0];
     const order = Array.isArray(value) ? value.filter((x) => typeof x === "string") : [];
-    const filed = doc && field ? postsIn(field, doc.id) : [];
+    const filed = all ? postsIn() : doc && field ? postsIn(field, doc.id) : [];
     const date = (d: Doc) => String(d.data.publishedAt ?? d.createdAt);
-    const place = (d: Doc) => (order.includes(d.id) ? order.indexOf(d.id) : order.length);
-    const rows = filed.sort((a, b) => place(a) - place(b) || (date(a) < date(b) ? -1 : 1));
+    // What has no place yet goes where a list shows it: first and newest first among all posts,
+    // last and oldest first in a series (D-191, D-197).
+    const place = (d: Doc) =>
+      order.includes(d.id) ? order.indexOf(d.id) : all ? -1 : order.length;
+    const byDate = (a: Doc, b: Doc) => (date(a) < date(b) ? -1 : 1) * (all ? -1 : 1);
+    const rows = filed.sort((a, b) => place(a) - place(b) || byDate(a, b));
     // One this person can't see keeps its place. One that was taken out of here loses it.
     const seen = new Set([
       ...rows.map((d) => d.id),
@@ -190,15 +195,15 @@ export function formFields(admin: Session & Areas & Frame & SiteWords & RoleWord
     ]);
     const kept = order.filter((id) => !seen.has(id));
     const before = (id: string) =>
-      rows.filter((d) => order.includes(d.id) && place(d) < order.indexOf(id)).length;
+      rows.filter((d) => (order.includes(d.id) ? place(d) < order.indexOf(id) : all)).length;
     return html`<fieldset class="field menu post-order" id="order">
-      <legend>Order of its posts</legend>
+      <legend>${all ? "Order of all posts" : "Order of its posts"}</legend>
       <input type="hidden" name="post_order" value="1" />
       ${kept.map((id) => html`<input type="hidden" name="order_id" value="${id}" /><input type="hidden" name="order_place" value="${before(id) + 0.5}" />`)}
       ${
         rows.length
           ? html`<label class="toggle"><input type="checkbox" name="order_on" value="1" ${order.length ? "checked" : ""} /> Use my own order</label>
-      <p class="muted">Drag the ⠿ handle, or use the up and down arrow keys on it. The first one is read first. Posts you add later go at the end. Turn this off to go by date again.</p>
+      <p class="muted">Drag the ⠿ handle, or use the up and down arrow keys on it. ${all ? "Your theme can list them in this order, such as on your home page. Posts you add later go first." : "The first one is read first. Posts you add later go at the end."} Turn this off to go by date again.</p>
       <table>
         <thead><tr><th scope="col">Order</th><th scope="col">Post</th><th scope="col">Date</th></tr></thead>
         <tbody>${rows.map((d, i) => {
@@ -215,10 +220,11 @@ export function formFields(admin: Session & Areas & Frame & SiteWords & RoleWord
     </fieldset>`;
   }
 
-  /** Posts filed under this, with drafts for who can see them. */
-  const postsIn = (field: string, id: string): Doc[] => {
+  /** Posts filed under this, or all of them, with drafts for who can see them. */
+  const postsIn = (field?: string, id?: string): Doc[] => {
     try {
-      return broker.browse(me(), "post", { linked: { [field]: id }, pageSize: 1000 }).docs;
+      const linked = field && id ? { [field]: id } : {};
+      return broker.browse(me(), "post", { linked, pageSize: 1000 }).docs;
     } catch (err) {
       if (!isContentFlurryError(err)) throw err;
       return []; // Someone who can't see posts here has none to put in order.
