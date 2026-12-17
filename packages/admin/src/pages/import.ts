@@ -354,8 +354,11 @@ export function importRoutes(app: Hono, admin: Admin): void {
           html`${problem ? html`<p class="warning" role="alert">That name can't be used: ${problem}.</p>` : ""}<input type="hidden" name="types" value="1" />${typed}`,
           fieldsOf(held.site).fields.length ? "Next" : "Import",
         );
+      const answers = fieldAnswers(broker, held.site, body, presses());
       const questions =
-        body.fields === "1" ? null : fieldQuestions(broker, held.site, types, presses());
+        body.fields === "1" && !answers.problem
+          ? null
+          : fieldQuestions(broker, held.site, types, presses(), body);
       if (questions)
         return ask(
           c,
@@ -363,7 +366,7 @@ export function importRoutes(app: Hono, admin: Admin): void {
           welcome,
           "Where do your custom fields go?",
           "Nothing is copied yet. The old site had fields of its own next to what you wrote. Choose where each goes here, or leave it behind.",
-          html`<input type="hidden" name="fields" value="1" />${questions}`,
+          html`${answers.problem ? html`<p class="warning" role="alert">That name can't be used: ${answers.problem}.</p>` : ""}<input type="hidden" name="fields" value="1" />${questions}`,
           "Import",
           true,
         );
@@ -379,7 +382,7 @@ export function importRoutes(app: Hono, admin: Admin): void {
         images: held.images,
         authors: people,
         types,
-        fields: fieldAnswers(held.site, body, presses()),
+        fields: answers.fields,
       });
     } catch (err) {
       if (isContentFlurryError(err, "CF-IMP"))

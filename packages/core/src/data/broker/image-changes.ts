@@ -7,8 +7,8 @@ import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { sizedName } from "../../media/sizes.ts";
 import { stripLocation } from "../../media/strip-location.ts";
 import { namesImage, swapImage } from "../../media/swap.ts";
-import { Documents } from "./documents.ts";
 import { trashDays, uuidv7 } from "./helpers.ts";
+import { LinkedChoices } from "./linked-choices.ts";
 import type { Data, DocRow, ImageSwap, Media, NewMedia } from "./types.ts";
 
 const trashJob: Principal = { id: "system:trash", kind: "system", name: "Trash", permissions: [] };
@@ -55,7 +55,7 @@ function withExtension(name: string, mime: string): string {
 }
 
 /** Adding, replacing and deleting images, in pages as well as in the library. */
-export abstract class ImageChanges extends Documents {
+export abstract class ImageChanges extends LinkedChoices {
   /** Delete what has been in the trash for `trashDays`. Returns how many went. */
   pruneTrash(): number {
     const cutoff = new Date(Date.parse(this.now()) - trashDays * 86_400_000).toISOString();

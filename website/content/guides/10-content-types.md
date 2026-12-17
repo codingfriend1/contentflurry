@@ -32,6 +32,18 @@ It's a field like any other from then on: it has drafts and history, Claude and 
 
 You can change a field's name, hint and choices later, but not its kind. If you remove one, it leaves the editor and your site, and what was written in it is kept. **Bring back** under **Removed** shows it again.
 
+## Give choices a page of their own
+
+A field with choices is good for a short list, such as a level. Once you want to say something about each choice, or show everything that has it, make it a list of its own. Open the field under **Content → Content types** and, under **Make it a list of its own**, say what one of them is called, such as "Genre".
+
+- Each choice becomes an item under **Content**, where you add to them and describe them, the way you do with categories.
+- Each gets a page, such as `/genres/crime`, that shows what you wrote about it and then its posts.
+- Your posts keep what was chosen, also in drafts and older versions.
+
+You can also use a type you already have. Anything there with the same title is used as it is.
+
+This can't be turned back. It also doesn't work while a role or a publishing rule goes by what's chosen in the field, so take that out first. The message says which one.
+
 ## Describe a type in code
 
 The admin is the easy way. If you keep your site's files in Git, or want full control over a type's fields and address, describe it under `types` in `contentflurry.config.ts`:

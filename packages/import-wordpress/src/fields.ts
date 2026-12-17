@@ -1,8 +1,15 @@
-import { type Data, fromZoned, htmlToText, typeName, type VoteAnswer } from "@contentflurry/core";
+import {
+  type Data,
+  fromZoned,
+  htmlToText,
+  slugify,
+  typeName,
+  type VoteAnswer,
+} from "@contentflurry/core";
 import { type FieldDef, f } from "@contentflurry/schema";
 import { readPhp } from "./php.ts";
 import { plainText } from "./plain-text.ts";
-import type { OldField, WordPressSite, WpItem } from "./wordpress.ts";
+import type { KindChoice, OldField, WordPressSite, WpItem } from "./wordpress.ts";
 
 // Custom fields of an old site (D-164). WordPress keeps each as a name and some text, and nothing
 // says what kind it is, so that comes from Advanced Custom Fields when it was used, or from a look at
@@ -25,8 +32,28 @@ export interface FoundField {
   likes: boolean;
 }
 
-/** What to do with one: put it in a field there is, in a new one, or with what visitors press. */
-export type FieldChoice = { into: string } | { add: FieldDef } | { votes: VoteAnswer };
+/**
+ * What to do with one: put it in a field there is, in a new one, or with what visitors press. With
+ * `link`, what was chosen in it becomes content of that type, and a new field links to it.
+ */
+export type FieldChoice =
+  { into: string } | { add: FieldDef } | { link: KindChoice } | { votes: VoteAnswer };
+
+/** Everything that could be chosen in a field, or `null` when anything could be written in it. */
+export function optionsOf(site: WordPressSite, { key, field }: FoundField): WpItem[] | null {
+  const group = site.groups?.[key];
+  if (group?.length) return group;
+  if (field.kind !== "choice") return null;
+  const taken = new Set<string>();
+  return Object.values(field.choices).map((name) => {
+    // Two names can look the same in an address, or have nothing that fits in one.
+    const start = slugify(name) || "item";
+    let slug = start;
+    for (let n = 2; taken.has(slug); n++) slug = `${start}-${n}`;
+    taken.add(slug);
+    return { id: name, slug, name, title: { rendered: name }, link: "" };
+  });
+}
 
 /** A count of likes, such as `_post_like_count`. Not one of ratings, which says nothing about how good. */
 const likeCount = /(^|[_-])(hearts?|likes?|loves?|claps?|applause|kudos)([_-]|$)/i;
@@ -192,7 +219,7 @@ export function fieldsOf(
         key,
         field: { ...field, label },
         items: all.map((u) => u.item),
-        example: plainText(values[0] ?? "").slice(0, 100),
+        example: plainText((listOf(values[0] ?? "") ?? values).slice(0, 1).join()).slice(0, 100),
         wanted: Boolean(old) || likes || !bookkeeping.test(key),
         likes,
         ...(described[key] ? { fits: described[key] } : {}),

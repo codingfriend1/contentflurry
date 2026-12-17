@@ -319,7 +319,7 @@ const ctx = Object.freeze({
 
 const entry = `${start}
 import theme from "theme:index.tsx";
-const layout = theme.layouts[input.layout] ?? (input.doc ? (theme.layouts[input.like] ?? theme.layouts.default) : undefined);
+const layout = theme.layouts[input.layout] ?? (input.doc ? (input.like.map((name) => theme.layouts[name]).find(Boolean) ?? theme.layouts.default) : undefined);
 const body = await (layout ?? theme.layouts.notFound)({ ctx, doc: layout ? input.doc : null });
 const title = theme.title ? theme.title(layout ? input.doc : null, ctx) : String(input.site.title ?? "");
 globalThis.__cf_result = JSON.stringify({
@@ -962,6 +962,18 @@ export class Renderer {
         }
       }
     }
+    // What posts link to, such as a genre, lists them, as a category does.
+    const sorts = doc && source && this.broker.isMade(layout) ? this.postsBy(layout) : undefined;
+    if (doc && sorts) {
+      tags.add("type:post");
+      const posts = this.broker.query(viewer, "post", {
+        where: { [sorts]: doc.id },
+        orderBy: ["publishedAt", "desc"],
+        limit: 500,
+        locale,
+      });
+      doc = { ...doc, data: { ...doc.data, items: posts.map((post) => post.id) } };
+    }
     if (doc && source && this.notes) {
       const page = { id: source.id, type: source.type };
       const found = await this.notes(page, textsOf(doc.data), source === preview);
@@ -1098,7 +1110,12 @@ export class Renderer {
         ...input,
         ...time(),
         layout,
-        like: layout === "list" ? "page" : this.broker.isMade(layout) ? "post" : "",
+        like:
+          layout === "list"
+            ? ["page"]
+            : this.broker.isMade(layout)
+              ? [...(sorts ? ["list"] : []), "post"]
+              : [],
         doc,
         search,
       },
@@ -1320,8 +1337,9 @@ export class Renderer {
   /** Where everything of a kind is listed, such as `/books`. Posts have a place of their own. */
   private listPath(type: string): string | null {
     const route = this.broker.types[type]?.route ?? "";
-    // A category's or tag's page is a list itself.
-    if (type === "post" || this.postsBy(type) || !route.endsWith("/:slug")) return null;
+    // Categories and tags have no list of their own: each one's page is a list itself.
+    const sorts = this.postsBy(type) && !this.broker.isMade(type);
+    if (type === "post" || sorts || !route.endsWith("/:slug")) return null;
     return route.slice(0, -"/:slug".length) || null;
   }
 

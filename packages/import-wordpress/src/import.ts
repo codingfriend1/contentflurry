@@ -19,15 +19,25 @@ import { type FieldDef, f, routeParams } from "@contentflurry/schema";
 import { rawToHtml } from "./classic.ts";
 import { type ExportFile, readExport } from "./export-file.ts";
 import { createFetcher, type Fetcher } from "./fetch.ts";
-import { convertField, everythingIn, type FieldChoice, fieldsOf, isBlank } from "./fields.ts";
+import {
+  convertField,
+  everythingIn,
+  type FieldChoice,
+  fieldsOf,
+  isBlank,
+  optionsOf,
+} from "./fields.ts";
 import { htmlToDoc, imageSources } from "./html.ts";
 import { type MenuItem, parseMainMenu } from "./menu.ts";
 import { readOnline } from "./online.ts";
 import { plainText } from "./plain-text.ts";
-import type { WordPressSite, WpItem, WpKind } from "./wordpress.ts";
-
-/** What to do with a content type of the old site: use one there is, or make one, from what one of them is called. */
-export type KindChoice = { into: string } | { add: string };
+import {
+  hasPage,
+  type KindChoice,
+  type WordPressSite,
+  type WpItem,
+  type WpKind,
+} from "./wordpress.ts";
 
 export interface ImportOptions {
   /** Publish what is published on the old site. Without it everything arrives as drafts. */
@@ -178,7 +188,11 @@ export async function importWordPress(
       );
       return null;
     }
-    if ("into" in choice) return canHold(broker, choice.into) ? choice.into : null;
+    if ("into" in choice && !canHold(broker, choice.into)) return null;
+    return typeFor(choice, label);
+  }
+  function typeFor(choice: KindChoice, label: string): string | null {
+    if ("into" in choice) return broker.types[choice.into]?.route ? choice.into : null;
     const same = Object.keys(broker.types).find(
       (t) => canHold(broker, t) && typeName(t).toLowerCase() === choice.add.trim().toLowerCase(),
     );
@@ -191,6 +205,73 @@ export async function importWordPress(
       return null;
     }
   }
+  // A file doesn't say where the pages of its categories and tags were.
+  if (old.groups)
+    for (const [group, items] of [
+      ["category", categories],
+      ["post_tag", tags],
+    ] as const) {
+      if (!items.length) continue;
+      const pages = await groupPages(group);
+      for (const item of items) item.link = pages.get(item.slug) ?? item.link;
+    }
+
+  // ---- What was chosen in some custom fields becomes content of its own, which a field links to.
+  const links = new Map<string, { to: string; items: WpItem[] }>();
+  const coming = [...posts, ...pages, ...kinds.flatMap((kind) => kind.items)];
+  for (const found of fieldsOf(old, coming).fields) {
+    const { key, field } = found;
+    const choice = options.fields?.get(key);
+    const into =
+      choice && "into" in choice && old.groups?.[key]
+        ? ["post", "page", ...kinds.map((kind) => kind.to)]
+            .map((type) => broker.types[type]?.fields[choice.into])
+            .find((def) => def?.kind === "reference")
+        : undefined;
+    const where =
+      choice && "link" in choice
+        ? choice.link
+        : into?.kind === "reference"
+          ? { into: into.to }
+          : undefined;
+    const items = where && optionsOf(old, found);
+    const to = items && typeFor(where, field.label);
+    if (!to) continue;
+    if (!countedAs[to]) report.others[to] ??= count();
+    const pages = old.groups?.[key] ? await groupPages(key) : new Map<string, string>();
+    if (old.groups?.[key] && !pages.size)
+      notes.add(
+        `The old site didn't say where the pages of “${field.label}” were, so their old addresses don't redirect.`,
+      );
+    links.set(key, { to, items: items.map((i) => ({ ...i, link: pages.get(i.slug) ?? "" })) });
+  }
+  /** What an item chosen in a field is remembered as. Two fields can share a type, and then they share its items. */
+  const linkKey = (to: string, item: WpItem) => `chosen:${to}:${item.id}`;
+  /** The address of each page that lists what was sorted there, such as `/genre/crime/`. Only the old site knows. */
+  async function groupPages(group: string): Promise<Map<string, string>> {
+    const found = new Map<string, string>();
+    const ask = async (path: string): Promise<unknown> => {
+      const res = await get(`${root}/wp-json/wp/v2/${path}`, { maxBytes: 2 * 1024 * 1024 });
+      return res.status === 200 ? JSON.parse(new TextDecoder().decode(res.bytes)) : null;
+    };
+    try {
+      const about = (await ask(`taxonomies/${encodeURIComponent(group)}`)) as {
+        rest_base?: unknown;
+      } | null;
+      const base = encodeURIComponent(String(about?.rest_base || group));
+      for (let page = 1; page <= 20; page++) {
+        const some = await ask(`${base}?per_page=100&page=${page}&_fields=slug,link`);
+        if (!Array.isArray(some)) break;
+        for (const one of some as WpItem[])
+          if (typeof one?.link === "string" && hasPage(one)) found.set(String(one.slug), one.link);
+        if (some.length < 100) break;
+      }
+    } catch {
+      // It's offline, or keeps this to itself.
+    }
+    return found;
+  }
+
   /** Where each old item goes, and what it's remembered as. */
   const places = new Map<WpItem, { type: string; key: string }>([
     ...posts.map((item) => [item, { type: "post", key: `post:${item.id}` }] as const),
@@ -260,6 +341,12 @@ export async function importWordPress(
   };
   keep("post", posts.filter(isPublic), "Posts");
   for (const { to, items } of kinds) keep(to, items.filter(isPublic), typeNames(to));
+  for (const { to, items } of links.values())
+    keep(
+      to,
+      items.filter((item) => item.link),
+      typeNames(to),
+    );
   // A category inside another one has its parent's name in its address too.
   keep(
     "category",
@@ -269,25 +356,31 @@ export async function importWordPress(
   keep("tag", tags, "Tags");
 
   // One that's here already under the same address is the same one, whoever made it.
-  for (const [type, items] of [
-    ["category", categories],
-    ["tag", tags],
-  ] as const)
-    for (const item of items) {
-      if (done.has(`${type}:${item.id}`)) continue;
-      const same = broker.query(p, type, {
-        where: { slug: slugOf(item) },
-        drafts: true,
-        limit: 1,
-      })[0];
-      if (same) remember(`${type}:${item.id}`, same.id);
-    }
+  const sorts = [
+    ...categories.map((item) => ({ type: "category", item, key: `category:${item.id}` })),
+    ...tags.map((item) => ({ type: "tag", item, key: `tag:${item.id}` })),
+    ...new Map(
+      [...links.values()].flatMap(({ to, items }) =>
+        items.map(
+          (item) => [linkKey(to, item), { type: to, item, key: linkKey(to, item) }] as const,
+        ),
+      ),
+    ).values(),
+  ];
+  for (const { type, item, key } of sorts) {
+    if (done.has(key)) continue;
+    const same = broker.query(p, type, {
+      where: { slug: slugOf(item) },
+      drafts: true,
+      limit: 1,
+    })[0];
+    if (same) remember(key, same.id);
+  }
 
   const paths = new Map<string, string>();
   const keyOf = (path: string) => path.replace(/\/+$/, "") || "/";
   const plan: { type: string; item: WpItem; key: string; slug: string }[] = [
-    ...categories.map((item) => ({ type: "category", item, key: `category:${item.id}` })),
-    ...tags.map((item) => ({ type: "tag", item, key: `tag:${item.id}` })),
+    ...sorts,
     // Parents first, so child pages can point at them.
     ...[...pages]
       .sort((a, b) => (a.parent ? 1 : 0) - (b.parent ? 1 : 0))
@@ -474,7 +567,8 @@ export async function importWordPress(
       if (type === "category" && item.description) data.description = htmlToText(item.description);
     } else {
       const { fields = {} } = broker.types[type] ?? {};
-      data = { title, slug, body: htmlToDoc(item.content?.rendered ?? "", convertContext(title)) };
+      data = { title, slug };
+      if (item.content) data.body = htmlToDoc(item.content.rendered, convertContext(title));
       const excerpt = htmlToText(item.excerpt?.rendered ?? "").replace(
         /\s*(\[(…|&hellip;|\.\.\.)\]|Continue reading.*)$/i,
         "",
@@ -552,10 +646,18 @@ export async function importWordPress(
       }
       let unfit = 0;
       for (const type of new Set(items.map(typeOf))) {
+        const link = links.get(key);
         let name = "into" in choice ? choice.into : "";
-        if ("add" in choice)
+        if ("link" in choice) {
+          if (!link) continue;
+          // A second import finds the field the first one made.
+          const there = Object.entries(broker.types[type]?.fields ?? {});
+          name = there.find(([, f]) => f.kind === "reference" && f.to === link.to)?.[0] ?? "";
+        }
+        const add = "add" in choice ? here(choice.add) : link && !name && linkTo(link.to, field);
+        if (add)
           try {
-            name = broker.addField(p, type, here(choice.add), key);
+            name = broker.addField(p, type, add, key);
           } catch (err) {
             if (!isContentFlurryError(err)) throw err;
             notes.add(`The field “${field.label}” couldn't be added: ${err.message}`);
@@ -571,6 +673,8 @@ export async function importWordPress(
             zone: oldZone ?? String(site?.data.timezone ?? "UTC"),
             image: (of) => mediaById.get(Number(of)) ?? imageByUrl.get(urlKey(of))?.mediaId,
             item: (type, of) => {
+              const chosen = link?.items.find((item) => item.name === of);
+              if (chosen && link) return done.get(linkKey(link.to, chosen));
               const place = placeOf.get(of);
               return place?.type === type ? done.get(place.key) : undefined;
             },
@@ -598,6 +702,14 @@ export async function importWordPress(
         notes.add(
           `${unfit === 1 ? "One item had" : `${unfit} items had`} something in “${field.label}” that doesn't fit the field you chose, so it stayed behind.`,
         );
+    }
+    /** A field for what's of its own type now, such as “Genres”. */
+    function linkTo(to: string, { kind, ...was }: FieldDef): FieldDef {
+      const many = "many" in was && Boolean(was.many);
+      return f.reference(to, {
+        label: many ? typeNames(to) : typeName(to),
+        ...(many ? { many: true } : {}),
+      });
     }
     /** A field that linked to books there links to them here. */
     function here(def: FieldDef): FieldDef {

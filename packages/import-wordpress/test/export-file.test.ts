@@ -2,6 +2,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Broker, openDatabase, type Principal } from "@contentflurry/core";
+import { f } from "@contentflurry/schema";
 import { beforeEach, describe, expect, it } from "vitest";
 import { rawToHtml } from "../src/classic.ts";
 import {
@@ -9,6 +10,7 @@ import {
   type FieldChoice,
   fieldsOf,
   importWordPress,
+  optionsOf,
   readWordPress,
   writersOf,
 } from "../src/index.ts";
@@ -561,6 +563,69 @@ describe("content types in an export file", () => {
     const again = await bring([all()], { types });
     expect(again.others.book).toMatchObject({ created: 0, alreadyImported: 2 });
     expect(drafts("book")).toHaveLength(2);
+  });
+
+  it("makes what they were sorted by content of its own, which they link to", async () => {
+    const term = (slug: string, name: string, about: string) =>
+      `<wp:term><wp:term_id>9</wp:term_id><wp:term_taxonomy>genre</wp:term_taxonomy><wp:term_slug>${slug}</wp:term_slug><wp:term_name>${cdata(name)}</wp:term_name><wp:term_description>${cdata(about)}</wp:term_description></wp:term>`;
+    const sorted = (slug: string, name: string) =>
+      `<category domain="genre" nicename="${slug}">${cdata(name)}</category>`;
+    const old = () =>
+      file(
+        [
+          item(1, {
+            title: "Both",
+            more: sorted("novel", "Novel") + sorted("old", "Old &amp; good"),
+          }),
+          item(2, { title: "None" }),
+        ],
+        { header: term("novel", "Novel", "A long story.") + term("poem", "Poem", "") },
+      );
+    const json = (value: unknown) => new TextEncoder().encode(JSON.stringify(value));
+    const fetcher: Fetcher = async (url) => {
+      const bytes = url.endsWith("/taxonomies/genre")
+        ? json({ rest_base: "genres" })
+        : url.includes("/genres?")
+          ? json(["novel", "old"].map((slug) => ({ slug, link: `${site}/kind/${slug}/` })))
+          : undefined;
+      return { url, status: bytes ? 200 : 404, headers: new Headers(), bytes: bytes ?? png };
+    };
+    const fields = new Map<string, FieldChoice>([["genre", { link: { add: "Genre" } }]]);
+    const report = await bring([old()], { fields, fetcher });
+    expect(report.others.genre).toEqual({ created: 3, alreadyImported: 0, failed: 0 });
+    const novel = broker.resolvePath(owner, "/kind/novel");
+    if (novel.kind !== "document") throw new Error("It isn't there");
+    expect(novel.doc.data).toMatchObject({ title: "Novel", excerpt: "A long story." });
+    const both = find("Both")?.data.genre;
+    expect(both).toHaveLength(2);
+    expect((both as string[])[0]).toBe(novel.doc.id);
+    expect(find("None")?.data.genre ?? null).toBeNull();
+    expect(broker.types.post?.fields.genre).toMatchObject({ to: "genre", many: true });
+    expect(drafts("genre").map((d) => d.data.title)).toContain("Old & good");
+
+    // Again, also into the field it made, and without the old site.
+    for (const choice of [{ link: { add: "Genre" } }, { into: "genre" }]) {
+      const again = await bring([old()], {
+        fields: new Map([["genre", choice]]),
+        fetcher: offline,
+      });
+      expect(again.others.genre).toEqual({ created: 0, alreadyImported: 3, failed: 0 });
+      expect(again.notes.join()).toContain("didn't say where the pages of “Genre” were");
+    }
+    expect(broker.customFields(owner)).toHaveLength(1);
+  });
+
+  it("makes a field's choices content too, whatever alphabet they're in", async () => {
+    const meta = `<wp:postmeta><wp:meta_key>mood</wp:meta_key><wp:meta_value>うれしい</wp:meta_value></wp:postmeta>`;
+    const old = await readWordPress(broker, owner, [file([item(1, { more: meta })])], offline);
+    const [found] = fieldsOf(old).fields;
+    if (!found) throw new Error("It wasn't found");
+    const field = f.choice(["うれしい", "かなしい"], { label: "Mood" });
+    const items = optionsOf(old, { ...found, field });
+    expect(items?.map(({ id, slug }) => [id, slug])).toEqual([
+      ["うれしい", "item"],
+      ["かなしい", "item-2"],
+    ]);
   });
 
   it("can put them with the posts, and says so when nobody chose", async () => {

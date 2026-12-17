@@ -12,7 +12,7 @@ import { countOf } from "../role-words.ts";
 // Where each content type of an old site goes, such as its books (D-166). Asked before its fields.
 
 /** “Books” becomes “Book”, as a start: whoever imports can change it. */
-const oneOf = (label: string) =>
+export const oneOf = (label: string) =>
   label
     .replace(/([^aeiou\s])ies$/i, (all, letter) =>
       /^(mov|ser|cook)/i.test(all) ? all : `${letter}y`,
@@ -62,6 +62,19 @@ export function typeQuestions(
     ${others?.length ? html`<details ${likely?.length ? "" : "open"}><summary>${countOf(others.length, "more that visitors", "more that visitors")} couldn't open there</summary>${others}</details>` : ""}`;
 }
 
+/** A type by what one of them is called: one that's here, or a new one if it can have that name. */
+export function namedType(
+  broker: Broker,
+  called: string,
+  among = holders(broker),
+): { choice: KindChoice; problem: string | null } {
+  const name = called.trim();
+  const same = among.find((t) => typeName(t).toLowerCase() === name.toLowerCase());
+  return same
+    ? { choice: { into: same }, problem: null }
+    : { choice: { add: name }, problem: broker.typeProblem(name) };
+}
+
 /** What was chosen for each, and why one of the new names can't be used. */
 export function typeAnswers(
   broker: Broker,
@@ -75,10 +88,9 @@ export function typeAnswers(
     const to = String(body[`kindto_${n}`] ?? "");
     if (to.startsWith("into:")) types.set(String(type), { into: to.slice(5) });
     if (to !== "new") continue;
-    const name = String(body[`kindname_${n}`] ?? "").trim();
-    const same = holders(broker).find((t) => typeName(t).toLowerCase() === name.toLowerCase());
-    if (!same) problem ??= broker.typeProblem(name);
-    types.set(String(type), same ? { into: same } : { add: name });
+    const { choice, problem: wrong } = namedType(broker, String(body[`kindname_${n}`] ?? ""));
+    problem ??= wrong;
+    types.set(String(type), choice);
   }
   return { types, problem };
 }

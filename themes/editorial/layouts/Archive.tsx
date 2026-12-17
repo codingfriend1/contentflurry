@@ -1,27 +1,44 @@
-import type { LayoutProps } from "@contentflurry/theme-sdk";
+import { type LayoutProps, RichText } from "@contentflurry/theme-sdk";
 import { CardGrid, listStep } from "../components/Card.tsx";
 import { categoryCounts, noCounts, textParts } from "../components/data.ts";
 import { NotFound } from "./Page.tsx";
 
-/** Everything of a kind, such as `/books`. */
+/** Everything of a kind, such as `/books`, or the posts that link to one of the owner's own, such as a genre. */
 export function List({ ctx, doc }: LayoutProps) {
   if (!doc) return NotFound({ ctx, doc });
+  const written = doc.type !== "page";
+  const cover = written && doc.data.cover ? ctx.media(doc.data.cover) : null;
+  const posts = ctx.linked(doc, "items");
   return (
     <>
       <section class="archive-head">
         <div class="wrap">
           <h1>{String(doc.data.title)}</h1>
+          {written && doc.data.excerpt ? (
+            <p class="archive-text">{String(doc.data.excerpt)}</p>
+          ) : null}
         </div>
       </section>
+      {cover ? (
+        <figure class="wrap article-cover">
+          <img
+            src={cover.url}
+            alt={cover.alt}
+            srcset={cover.srcset || undefined}
+            sizes={cover.srcset ? "(max-width: 70rem) 100vw, 70rem" : undefined}
+            width={cover.width ?? undefined}
+            height={cover.height ?? undefined}
+          />
+        </figure>
+      ) : null}
+      {written && doc.data.body ? (
+        <div class="wrap narrow article-body">
+          <RichText value={doc.data.body} />
+        </div>
+      ) : null}
       <section class="section">
         <div class="wrap">
-          <CardGrid
-            ctx={ctx}
-            posts={ctx.linked(doc, "items")}
-            counts={noCounts}
-            step={listStep(ctx)}
-            title="h2"
-          />
+          <CardGrid ctx={ctx} posts={posts} counts={noCounts} step={listStep(ctx)} title="h2" />
         </div>
       </section>
     </>

@@ -1,7 +1,13 @@
 {
   "id": "starter",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "releases": [
+    {
+      "version": "1.7.0",
+      "changes": [
+        "The page of something posts link to, such as a genre, shows what you wrote about it and then its posts."
+      ]
+    },
     {
       "version": "1.6.0",
       "changes": ["Show more loads the next articles when it's pressed, so long lists open faster."]

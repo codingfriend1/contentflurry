@@ -2,7 +2,7 @@
 
 The choices that shape ContentFlurry, and why. How the code works is in [the code docs](README.md).
 
-Add a decision to the subject it belongs to, with the next number: **D-187**. When one changes, rewrite it here under its number or remove it, so this page only says what's true today. The history is in git. Numbers aren't used twice, so some are missing.
+Add a decision to the subject it belongs to, with the next number: **D-188**. When one changes, rewrite it here under its number or remove it, so this page only says what's true today. The history is in git. Numbers aren't used twice, so some are missing.
 
 ## Foundations
 
@@ -34,6 +34,7 @@ Add a decision to the subject it belongs to, with the next number: **D-187**. Wh
 - **D-165. A site can make its own content types, in the admin.** Someone who doesn't write code should be able to keep books or recipes. One is made from a single word, starts with what a post has, and looks like a post until the theme knows it, so it's useful at once. It's closed until a role opens it, like any new type, and it can only be removed when it's empty, so nothing is lost. A plugin is for when a type has to do something.
 - **D-166. An import makes the content types it needs.** Nobody should have to write a plugin before moving their books in. It asks first, because only the owner knows whether something deserves a type of its own, belongs with the posts, or was a plugin's own business.
 - **D-180. Old hearts become ordinary ones, from nobody.** Each is a row like a visitor's own, so every count, list and deletion works without knowing about imports. They're numbered, so importing again adds only the difference.
+- **D-187. The choices of a field can become content of their own.** A list such as genres often outgrows its field: each needs a description, or a page that shows what's in it. Then each choice becomes an item that posts link to, the way they link to categories. Nothing anyone chose is lost, also not in the history. WordPress themes and plugins often bring such a list, so an import suggests this for each one and keeps its old addresses. It's refused while a role or a publishing rule goes by the choices, because who sees what would change without anyone saying so.
 - **D-164. An import asks where each old custom field goes.** Nobody can tell from a file which ones matter, so it lists them with an example and a suggestion before anything is copied. An old value never replaces what's here, so the same file can be imported again.
 - **D-141. A post gets its date when it first goes live**, unless someone chose one. Nobody should have to fill in today's date.
 - **D-091. Site settings are fields of the `site` item.** There's one time zone for the site, so a post shows the same day to everyone.

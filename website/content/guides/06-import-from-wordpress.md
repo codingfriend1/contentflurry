@@ -100,14 +100,27 @@ They look like posts until your theme has [a layout for them](/guides/build-a-th
 If what you wrote had custom fields, the import lists each one with how many use it and an example. For each, choose:
 
 - **A new field**: it's added to whatever had it, with the kind that fits what's in it. Change its name or order later under **Content → Content types**.
+- **A list of its own**: a content type that your posts link to. It's there for [what your posts were sorted by](#genres-series-and-other-groups).
 - **A field you have**: such as the excerpt. It's only filled in where it's empty.
 - **Leave it behind**.
 
 Something is chosen for you, from the name and from what's in it. Fields that look like a plugin's own notes, such as a view counter, are folded away and stay behind unless you say otherwise. Those WordPress keeps for itself aren't listed.
 
-Groups a theme or plugin added, such as genres, are listed here too and become a choice. Fields from Advanced Custom Fields keep their name, kind and choices, if you exported **All content**. Its repeating rows and groups stay behind, and the report names them.
+Fields from Advanced Custom Fields keep their name, kind and choices, if you exported **All content**. Its repeating rows and groups stay behind, and the report names them.
 
 Changed your mind? Import the same file again. It fills in what's still empty and leaves what you wrote alone. Your theme decides [where a field shows](/guides/content-types#add-a-field).
+
+### Genres, series and other groups
+
+WordPress themes and plugins can add their own version of categories, such as genres, series or places. Each is listed with your custom fields, with **A new content type** chosen. Say what one of them is called, such as "Genre", and you get:
+
+- **Genres** under **Content**, where you manage them the way you do there, each with its description. Ones that no post uses come along too.
+- A field on your posts to pick them from, filled in as it was.
+- A page for each that lists its posts, at its old address. Only the old site knows those addresses, so keep it online until the import is done.
+
+Only the owner and managers can work with them, until you [choose who else](/guides/content-types#make-a-content-type).
+
+If you only need a short list to choose from, without pages, pick the **New: Choice** kind instead. You can [make it a list of its own](/guides/content-types#give-choices-a-page-of-their-own) later.
 
 ## Hearts and likes
 
