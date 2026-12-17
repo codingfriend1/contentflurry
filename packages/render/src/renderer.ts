@@ -885,6 +885,7 @@ export class Renderer {
         type: doc.type,
         slug: doc.slug,
         url: this.urlOf(doc),
+        editedAt: doc.editedAt,
         data: this.sized(data, tags) as Doc["data"],
       };
     };
@@ -1427,7 +1428,17 @@ export class Renderer {
     });
     const body = { type: "doc", content: [{ type: "bulletList", content: items.map(line) }] };
     const data = { title, body, type, items: items.map((doc) => doc.id) };
-    return { type, title, doc: { id: `list:${type}`, type: "page", slug: null, url: path, data } };
+    // It changes when one of them does.
+    const editedAt =
+      items
+        .map((d) => d.editedAt)
+        .sort()
+        .at(-1) ?? "";
+    return {
+      type,
+      title,
+      doc: { id: `list:${type}`, type: "page", slug: null, url: path, editedAt, data },
+    };
   }
 
   /** Every published page with an address, for the sitemap. */

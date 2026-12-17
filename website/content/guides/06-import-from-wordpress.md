@@ -60,7 +60,7 @@ A terminal can't ask where your [other content types](#other-content-types) and 
 
 ## What comes across
 
-- Posts, pages, categories and tags, with their dates, addresses and descriptions.
+- Posts, pages, categories and tags, with their dates, addresses and descriptions. When a post was last changed comes too, for a theme that says so.
 - Who wrote each post and page. See [Who wrote it](#who-wrote-it).
 - [Other content types](#other-content-types), such as books.
 - [Custom fields](#custom-fields), where you want them.

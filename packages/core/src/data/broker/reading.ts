@@ -234,12 +234,12 @@ export abstract class Reading extends Images {
     // Read apart from the sorting, which would otherwise carry every text along.
     const texts = new Map(
       this.db
-        .ask<{ id: string; data: string }>(
-          `SELECT id, ${data} AS data FROM versions v WHERE id IN (SELECT value FROM json_each(?))`,
+        .ask<{ id: string; data: string; createdAt: string }>(
+          `SELECT id, ${data} AS data, created_at FROM versions v WHERE id IN (SELECT value FROM json_each(?))`,
           ...(options.fields ? [JSON.stringify(options.fields)] : []),
           JSON.stringify(rows.map((r) => r.versionId)),
         )
-        .map((v) => [v.id, v.data]),
+        .map((v) => [v.id, v]),
     );
     const found = new Map(
       this.db.documents
@@ -249,8 +249,9 @@ export abstract class Reading extends Images {
     );
     return rows.map((r) => {
       const row = found.get(r.id) ?? this.row(r.id);
-      const data = JSON.parse(texts.get(r.versionId) ?? "{}") as Data;
-      return this.view(p, this.asDoc(row, r.versionId, data), row);
+      const version = texts.get(r.versionId);
+      const data = JSON.parse(version?.data ?? "{}") as Data;
+      return this.view(p, this.asDoc(row, r.versionId, data, version?.createdAt ?? ""), row);
     });
   }
 

@@ -68,6 +68,8 @@ const taken = new Set([
   "wp:post_id",
   "wp:post_date",
   "wp:post_date_gmt",
+  "wp:post_modified",
+  "wp:post_modified_gmt",
   "wp:comment_status",
   "wp:post_name",
   "wp:status",
@@ -316,6 +318,7 @@ export function readExport(files: readonly ExportFile[], get: Fetcher): WordPres
         },
         excerpt: { rendered: text["excerpt:encoded"] ?? "" },
         ...dates(text["wp:post_date"], text["wp:post_date_gmt"]),
+        ...modified(text["wp:post_modified_gmt"]),
         featured_media: Number(meta(item, "_thumbnail_id")) || 0,
         categories: of("category", categories),
         tags: of("post_tag", tags),
@@ -430,6 +433,11 @@ const meta = (item: Group, key: string): string | undefined =>
 /** A date as WordPress's API writes it. One that was never set is all zeros. */
 const written = (d = "") =>
   /^[1-9]\d{3}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(d) ? d.replace(" ", "T") : undefined;
+
+const modified = (gmt?: string): { modified_gmt?: string } => {
+  const at = written(gmt);
+  return at ? { modified_gmt: at } : {};
+};
 
 function dates(local?: string, gmt?: string): { date?: string; date_gmt?: string } {
   const date = written(local);

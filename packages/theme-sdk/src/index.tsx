@@ -8,6 +8,11 @@ export interface DocData {
   type: string;
   slug: string | null;
   url: string | null;
+  /**
+   * When what it says last changed, as an ISO time, such as for “Updated 3 May”. Publishing alone
+   * doesn't change it. An import keeps the old site's.
+   */
+  editedAt: string;
   data: Record<string, unknown>;
 }
 

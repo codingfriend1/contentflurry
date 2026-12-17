@@ -788,6 +788,13 @@ describe("content types in an export file", () => {
     expect(listed()).toEqual(["Post 1", "Post 2", "Post 3", "Post 4"]);
   });
 
+  it("keeps when each was last changed there", async () => {
+    const more = "<wp:post_modified_gmt><![CDATA[2025-05-06 12:30:00]]></wp:post_modified_gmt>";
+    await bring([file([item(1, { title: "Changed", more }), item(2, { title: "Never" })])]);
+    expect(find("Changed")?.editedAt).toBe("2025-05-06T12:30:00.000Z");
+    expect(find("Never")?.editedAt.startsWith("2024")).toBe(false);
+  });
+
   it("leaves posts by date when nobody put them in order there", async () => {
     await bring([file([item(1), item(2)])]);
     const site = broker.query(owner, "site", { limit: 1 })[0];

@@ -170,7 +170,10 @@ export interface Doc {
   draftVersionId: string | null;
   createdBy: string;
   createdAt: string;
+  /** When anything about it last changed, publishing included. */
   updatedAt: string;
+  /** When these fields were saved: what it says last changed then, which publishing alone doesn't do. */
+  editedAt: string;
 }
 
 export interface VersionInfo {
