@@ -17,9 +17,7 @@ Open **Plugins**. Under **Add a plugin** are the ones that come with ContentFlur
 | Reactions | Visitors give a heart, a thumbs up or stars to what you write. See [below](#hearts-likes-and-stars) |
 | Books | Books made of chapters, with a contents list and links from one chapter to the next. See [below](#write-a-book) |
 | Contact form | Adds a form to your contact page. You get each message without showing your own address |
-| Weekly summary | Emails you every Monday at 8:00: the posts that went live last week, and ones that turned a year old. It needs [email](/guides/email), and sends nothing in a week with nothing to say |
 | Mailchimp | A signup form for your Mailchimp audience, and an email there for each new post. See [below](#keep-your-list-in-mailchimp) |
-| Slack | Posts in a Slack channel when a post goes live. See [below](#announce-posts-in-slack) |
 
 Choose **Add** to see what the plugin may do, then **Add and turn on**. ContentFlurry asks for your passkey first, unless you used it in the last five minutes.
 
@@ -47,7 +45,7 @@ Choose **Settings** on a plugin to change things like its heading, the text on i
 
 ## Plugins that contact other services
 
-Some plugins work with another company's service, such as Slack or Mailchimp. Before you approve one, the Plugins page says:
+Some plugins work with another company's service, such as Mailchimp. Before you approve one, the Plugins page says:
 
 - **Which address it contacts**, and why. It can't contact any other.
 - **What it could send there.** That's everything the plugin can read. ContentFlurry can't tell what a plugin really sends, so approve it only if you'd trust that company with all of it.
@@ -127,19 +125,6 @@ Only you and managers can work on your books at first. To let others, or Claude,
 
 If you remove the plugin, your books and chapters stay, with their pages. Only the contents list and the links between chapters go, and come back with the plugin.
 
-
-## Announce posts in Slack
-
-1. Open [Create an app in Slack](https://api.slack.com/apps?new_app=1), choose to make it yourself instead of from a manifest, give it a name such as your site's, and pick your workspace.
-2. In the app, open **OAuth & Permissions**. Under **Bot Token Scopes**, add `chat:write`.
-3. At the top of the same page, choose **Install to Workspace** and allow it. Copy the bot token it shows, which starts with `xoxb-`.
-4. In Slack, open the channel and type `/invite @` and the app's name.
-5. On your site, open **Plugins** and add **Slack**. Choose **Add it**, paste the token and save.
-6. Under **Settings**, fill in the channel's ID. In Slack, choose the channel's name at the top: the ID is at the bottom of the window.
-
-From then on, each post that goes live is announced with its title, summary and link. Changes to a post that's already live aren't. If Slack refuses a message, Home tells you why.
-
-The link needs your site's address. If it's missing, [set it](/guides/publish-and-host).
 
 ## Keep your list in Mailchimp
 

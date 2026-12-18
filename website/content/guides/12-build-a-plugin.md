@@ -755,5 +755,5 @@ The plugins that [come with ContentFlurry](/guides/plugins) each show one way to
 | A kind of content with its own pages | [Books](https://github.com/codingfriend1/contentflurry/tree/main/plugins/book) |
 | A form, and a list of what people send | [Contact form](https://github.com/codingfriend1/contentflurry/tree/main/plugins/contact) |
 | A form that hands what people type to a service, without keeping it | [Mailchimp](https://github.com/codingfriend1/contentflurry/tree/main/plugins/mailchimp) |
-| Something that reacts when content goes live, and contacts a service | [Slack](https://github.com/codingfriend1/contentflurry/tree/main/plugins/slack) |
-| Something that runs by itself, every day or week | [Weekly summary](https://github.com/codingfriend1/contentflurry/tree/main/plugins/weekly-summary) |
+| Something that reacts when content goes live, and contacts a service | [Mailchimp](https://github.com/codingfriend1/contentflurry/tree/main/plugins/mailchimp) |
+| Something that runs by itself, every hour or day | [Insights](https://github.com/codingfriend1/contentflurry/tree/main/plugins/insights) |

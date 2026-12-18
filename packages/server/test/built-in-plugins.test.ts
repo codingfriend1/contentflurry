@@ -128,20 +128,14 @@ const contactPage = (s: Awaited<ReturnType<typeof open>>) =>
   );
 
 describe("plugins that come with ContentFlurry", () => {
-  it.each([
-    "contact",
-    "related-posts",
-    "reactions",
-    "book",
-    "insights",
-    "mailchimp",
-    "slack",
-    "weekly-summary",
-  ])("%s says what's new in the version it has", async (name) => {
-    const { info } = await loadPlugin(folder(name));
-    const json = readFileSync(join(folder(name), "package.json"), "utf8");
-    expect(parseThemeReleases(json).releases[0]?.version).toBe(info.version);
-  });
+  it.each(["contact", "related-posts", "reactions", "book", "insights", "mailchimp"])(
+    "%s says what's new in the version it has",
+    async (name) => {
+      const { info } = await loadPlugin(folder(name));
+      const json = readFileSync(join(folder(name), "package.json"), "utf8");
+      expect(parseThemeReleases(json).releases[0]?.version).toBe(info.version);
+    },
+  );
 
   it("stay on when a visitor sends what they can't handle, and limit one who makes up addresses", async () => {
     const s = await open(newDir());
@@ -773,91 +767,6 @@ describe("the Mailchimp plugin", () => {
       "what's missing",
     );
     expect(await problem({ "POST /3.0/campaigns": { status: 503 } })).toContain("answered 503");
-  });
-});
-
-describe("the Slack plugin", () => {
-  it("hears about a post once it has a token, and the privacy notice says so", async () => {
-    const asked: { url: string; headers: Record<string, string> }[] = [];
-    const s = await open(newDir(), {
-      requestOutside: async (url, message) => {
-        asked.push({ url, ...message });
-        return { status: 200, headers: {}, body: '{"ok":true}' };
-      },
-    });
-    const offer = await s.look("/admin/plugins/add/slack");
-    expect(offer).toContain("Contact slack.com.");
-    await s.press("/admin/plugins/add/slack", "/admin/plugins/add/slack");
-    expect(await s.look("/admin/plugins?done=added&plugin=slack")).toContain(
-      "It still needs a key for slack.com",
-    );
-    const path = "/admin/plugins/slack";
-    await s.press(`${path}/settings`, `${path}/services/slack`, { key: "test-token" });
-    await s.press(`${path}/settings`, `${path}/settings`, { opt_channel: "C01" });
-    const post = s.broker.createDraft(s.owner, "post", { title: "Soup", slug: "soup" });
-    s.broker.publish(s.owner, post.id);
-    expect(asked).toEqual([]);
-    await s.runPluginJobs?.();
-    expect(asked).toMatchObject([
-      {
-        url: "https://slack.com/api/chat.postMessage",
-        headers: { Authorization: "Bearer test-token" },
-      },
-    ]);
-    expect(await s.look("/admin/privacy")).toContain("<strong>Slack</strong>");
-    await s.press("/admin/privacy", "/admin/privacy/notice");
-    const [notice] = s.broker.query(s.owner, "page", { drafts: true });
-    expect(JSON.stringify(notice?.data.body)).toContain("It can send things to slack.com");
-    s.close();
-  });
-
-  const publish = async (body: unknown, settings: object = { channel: " C01 " }, status = 200) => {
-    const plugin = await testPlugin(folder("slack"), {
-      settings: settings as Record<string, string>,
-      answer: () => ({ status, body }),
-    });
-    const post = { title: "Soup <& bread>", slug: "soup", excerpt: "Warm." };
-    await plugin.happen("content.published:post", plugin.add("post", post));
-    return plugin.requests();
-  };
-  it("posts the title, link and summary, and says what to fix when Slack won't", async () => {
-    const [sent] = await publish({ ok: true });
-    expect(sent?.path).toBe("/api/chat.postMessage");
-    expect(JSON.parse(sent?.body ?? "")).toEqual({
-      channel: "C01",
-      text: "New on our site: <https://site.example/blog/soup|Soup &lt;&amp; bread&gt;>\nWarm.",
-    });
-    await expect(publish({ ok: true }, {})).rejects.toThrow(/Choose a channel/);
-    await expect(publish({ ok: false, error: "not_in_channel" })).rejects.toThrow(/Invite it/);
-    await expect(publish({ ok: false, error: "odd" })).rejects.toThrow(/“odd”/);
-    await expect(publish({}, { channel: "C01" }, 503)).rejects.toThrow(/answered 503/);
-  });
-});
-
-describe("the weekly summary", () => {
-  it("lists last week's posts and year-old ones, and says nothing when there are none", async () => {
-    const now = "2026-12-14T08:00:00.000Z";
-    const write = async (settings = {}) => {
-      const plugin = await testPlugin(folder("weekly-summary"), { now, settings });
-      for (const [title, publishedAt] of [
-        ["New", "2026-12-10T09:00:00.000Z"],
-        ["Before", "2026-12-01T09:00:00.000Z"],
-        ["Old", "2025-12-12T09:00:00.000Z"],
-      ])
-        plugin.add("post", { title, slug: title?.toLowerCase(), publishedAt });
-      await plugin.run("monday");
-      return plugin.emails();
-    };
-    expect(await write()).toEqual([
-      {
-        subject: "Your week",
-        text: "Went live last week\n- New\n  https://site.example/blog/new\n\nA year old, worth another look\n- Old\n  https://site.example/blog/old",
-      },
-    ]);
-    expect((await write({ old: false }))[0]?.text).not.toContain("Old");
-    const quiet = await testPlugin(folder("weekly-summary"), { now });
-    await quiet.run("monday");
-    expect(quiet.emails()).toEqual([]);
   });
 });
 
