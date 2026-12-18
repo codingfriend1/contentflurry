@@ -291,6 +291,36 @@ handlers: {
 - **`ctx.email(to, subject, text)`** sends plain text to one address that someone gave you or that the service sent. Core adds your site's name and address, and `emails.what` as the reason they got it. It returns false when email is off, after 100 in an hour from your plugin, or after 5 in an hour to one address. Once sent, only the address is kept, for counting.
 - It works in routes, hooks, events and schedules, not while a page or a check waits.
 
+## Keep things about people, such as orders
+
+An order, a booking or a donation is about one person. Say so on its type, with the field that has their email address and how many days to keep each one after it last changed:
+
+```ts
+types: {
+  shop_order: type.collection({
+    title: "number",
+    fields: { number: f.text(), email: f.text(), total: f.money({ currency: "USD" }) },
+    personal: { email: "email", days: 2555 },
+  }),
+},
+handlers: {
+  checkout: ({ form }, ctx) => {
+    // A member who's signed in, or a guest who typed their address.
+    const email = (ctx.member()?.email ?? form.email).trim().toLowerCase();
+    ctx.create("shop_order", { number: crypto.randomUUID().slice(0, 8), email, total: 2500 });
+  },
+  orders: (_, ctx) => {
+    const me = ctx.member();
+    return me ? ctx.query("shop_order", { where: { email: me.email }, drafts: true }) : [];
+  },
+},
+```
+
+- **The owner approves it** in words: what you keep, for how long, and that it goes when the person is erased.
+- **A person's data** has their items when they download it or the owner does it for them, and erasing them removes every version of each.
+- **After `days`** without a change, an item goes by itself. Choose what the law asks of a shop where you sell, such as seven years for receipts.
+- **`ctx.member()`** is the member who's signed in and sent the form, or null, and only for a plugin with a `personal` type. Orders from before they had an account are found by the same address, so a guest who signs up later sees theirs. Keep addresses in lowercase, as members' are, and the field is indexed for you.
+
 ## Keep something for a visitor, such as a cart
 
 A visitor who hasn't signed in can still have a cart, a half-finished booking or a saved choice. Say what you keep and for how long, and the owner approves it:

@@ -1,0 +1,61 @@
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { describePermission, testPlugin } from "../src/index.ts";
+
+// Keeps orders, each about the person who placed it, the way a shop plugin would.
+const shop = (personal = 'personal: { email: "email", days: 2555 },') => `
+import { definePlugin, f, type } from "@contentflurry/plugin-sdk";
+export default definePlugin({
+  name: "shop", version: "1.0.0", description: "Sells things.",
+  types: { shop_order: type.collection({ title: "item", fields: { item: f.text(), email: f.text() }, ${personal} }) },
+  routes: { order: "order", mine: "mine" },
+  handlers: {
+    order: ({ form }, ctx) => {
+      const email = ctx.member()?.email ?? form.email;
+      ctx.create("shop_order", { item: form.item, email });
+    },
+    mine: (_, ctx) => {
+      const me = ctx.member();
+      if (!me) return { message: "Sign in to see your orders" };
+      const all = ctx.query("shop_order", { where: { email: me.email }, drafts: true });
+      return { message: all.map((o) => o.data.item).join(", ") };
+    },
+  },
+});
+`;
+const folder = (text: string) => {
+  const dir = mkdtempSync(join(tmpdir(), "cf-personal-"));
+  writeFileSync(join(dir, "plugin.ts"), text);
+  return dir;
+};
+
+describe("a type about people", () => {
+  it("lets a plugin file a guest's order and find it again once they've signed in", async () => {
+    const p = await testPlugin(folder(shop()));
+    await p.post("order", { item: "Mug", email: "ann@example.com" });
+    await p.post("order", { item: "Cup" }, { email: "ann@example.com" });
+    await p.post("order", { item: "Hat", email: "bob@example.com" });
+    expect(await p.post("mine")).toEqual({ message: "Sign in to see your orders" });
+    expect(await p.post("mine", {}, { email: "ann@example.com" })).toEqual({
+      message: expect.stringMatching(/^(Mug, Cup|Cup, Mug)$/),
+    });
+    expect(describePermission("personal:shop_order:2555")).toContain(
+      "each about one person with their email address, for 2555 days",
+    );
+  });
+
+  it("keeps who's signed in from a plugin that keeps nothing about people", async () => {
+    const p = await testPlugin(folder(shop("")));
+    await expect(p.post("mine", {}, { email: "ann@example.com" })).rejects.toThrow(
+      /only a plugin with a type that's `personal`/,
+    );
+  });
+
+  it("needs the field with the address to be text", async () => {
+    await expect(
+      testPlugin(folder(shop('personal: { email: "item2", days: 30 },'))),
+    ).rejects.toThrow(/name one of its text fields/);
+  });
+});

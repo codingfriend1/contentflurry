@@ -98,6 +98,11 @@ export interface PluginContext<S = Record<string, SettingValue>> {
    * null in a page everyone gets: use a piece that `answers` to show it.
    */
   recall(name: string): unknown;
+  /**
+   * The member who's signed in and sent this form, or null, such as to file an order under their
+   * account or find their earlier ones by email. Only for a plugin with a `personal` type, in routes.
+   */
+  member(): { id: string; email: string } | null;
   /** An amount from a money field for people to read: `ctx.money(1250, "USD")` → `$12.50`. */
   money(amount: number, currency: string): string;
   /**

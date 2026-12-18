@@ -20,6 +20,8 @@ export function pluginForms(
     plugins: PluginHost;
     pageAt: (path: string, member: boolean) => { id: string; type: string } | null;
     visitor: (c: Context) => Visitor;
+    /** The member who's signed in, for plugins that keep things about people (D-211). */
+    member?: (c: Context) => { id: string; email: string } | null;
     secure: boolean;
     /** What every page is sent with. */
     headers: Record<string, string>;
@@ -81,7 +83,7 @@ export function pluginForms(
         name,
         handler,
         { route, form, page: at.page, visitor: at.visitor },
-        { visitor: true, voter },
+        { visitor: true, voter, member: options.member?.(c) ?? null },
       )) ?? {}) as typeof answer;
       if (piece && !answer.message && !answer.redirect)
         html = await plugins.answer(name, piece, at, voter, answer.show);

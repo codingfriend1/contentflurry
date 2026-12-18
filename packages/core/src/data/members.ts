@@ -5,6 +5,7 @@ import type { Ask } from "../access/role.ts";
 import { EmailCodes } from "../accounts/email-codes.ts";
 import { type Device, type PasskeyToCheck, SignIns } from "../accounts/sign-ins.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
+import type { KeptAbout } from "./about-people.ts";
 import type { NewPasskey, PasskeyInfo } from "./broker/types.ts";
 import type { Comments } from "./comments.ts";
 import type { Database } from "./database.ts";
@@ -130,6 +131,8 @@ export interface MemberExport {
   signIns: { device: string; createdAt: string; lastSeenAt: string; expiresAt: string }[];
   helpRequest: { askedAt: string; readyAt: string } | null;
   comments: { at: string; name: string; text: string; status: string; page: string }[];
+  /** What plugins and the site keep about them, such as orders, with what each says. */
+  kept: KeptAbout[];
   activity: { at: string; summary: string }[];
 }
 
@@ -162,6 +165,10 @@ export interface MemberHost extends BrokerHost {
   mailIsOn(): boolean;
   /** What members wrote under pages. */
   comments(): Comments;
+  /** Items about whoever has this address, such as their orders (D-211). */
+  keptAbout(email: string): KeptAbout[];
+  /** Remove them. */
+  forgetAbout(email: string): void;
   /** Members were turned on or off, so pages that offer signing in have to be drawn again. */
   changed(): void;
 }
@@ -881,6 +888,7 @@ export class Members {
         ? { askedAt: member.help.askedAt, readyAt: member.help.readyAt }
         : null,
       comments: this.host.comments().exported(member.id),
+      kept: this.host.keptAbout(member.email),
       activity: this.db.auditLog
         .find({ principalId: key }, { target: key })
         .oldest("at")
@@ -899,6 +907,7 @@ export class Members {
     this.signIns.endAll(id);
     this.db.memberHelp.find({ memberId: id }).remove();
     this.host.comments().forget(id);
+    this.host.forgetAbout(email);
     this.db.members.find({ id }).remove();
   }
 

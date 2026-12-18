@@ -3,6 +3,7 @@ import { startingRoles } from "../access/starting-roles.ts";
 import { textOf } from "../content/search.ts";
 import { ContentFlurryError } from "../errors/content-flurry-error.ts";
 import type { ErrorEntry } from "../log/error-log.ts";
+import { forgetAbout, keptAbout, overdueAbout } from "./about-people.ts";
 import type { SealCheck } from "./activity-seal.ts";
 import { endedKeyDays } from "./api-keys.ts";
 import { Services } from "./broker/services.ts";
@@ -10,7 +11,16 @@ import type { BrokerOptions } from "./broker/store.ts";
 import type { ActivityEntry } from "./broker/types.ts";
 import { type CommentHost, Comments } from "./comments.ts";
 import { Counts } from "./counts.ts";
-import { endKeys } from "./erase.ts";
+import { endKeys, purgeDocuments } from "./erase.ts";
+
+/** Who removes what's been kept long enough, in the activity log. */
+const keeping: Principal = {
+  id: "system:keeping",
+  kind: "system",
+  name: "Keeping",
+  permissions: [],
+};
+
 import { type BrokerHost, type MemberHost, Members } from "./members.ts";
 import { prefixProblem } from "./prefix.ts";
 import { Remembered } from "./remembered.ts";
@@ -157,6 +167,8 @@ export class Broker extends Services {
       tellOwner: (message) => void this.tellOwner("access", message),
       mailIsOn: () => this.readMail() !== null,
       comments: () => this.comments,
+      keptAbout: (email) => keptAbout(this.db, this.types, email),
+      forgetAbout: (email) => void forgetAbout(this.db, this.types, email),
       changed: () => this.emitTags(["members"]),
     };
   }
@@ -315,6 +327,26 @@ export class Broker extends Services {
   }
 
   /** Delete sign-ins that have ended and links that were used or ran out. Returns how many went. */
+  /** Remove items about people that their type keeps no longer (D-211). */
+  pruneKeptAbout(): number {
+    const due = overdueAbout(this.db, this.types, this.now());
+    if (due.length)
+      this.erase(() => {
+        purgeDocuments(
+          this.db,
+          due.map((d) => d.id),
+        );
+        for (const { id, type } of due)
+          this.audit(
+            keeping,
+            "content.expire",
+            id,
+            `Deleted a ${type} kept as long as its kind says`,
+          );
+      });
+    return due.length;
+  }
+
   pruneSignIns(): number {
     const now = this.now();
     const sessions = this.signIns.prune() + this.emailCodes.prune();

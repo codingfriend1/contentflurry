@@ -44,6 +44,12 @@ export const configSchema = z.strictObject({
             if (wrong)
               ctx.addIssue({ code: "custom", message: wrong, path: ["fields", name, "currency"] });
           }
+          if (def.personal && def.fields[def.personal.email]?.kind !== "text")
+            ctx.addIssue({
+              code: "custom",
+              message: "`personal.email` has to name a text field",
+              path: ["personal", "email"],
+            });
         }),
     )
     .default({}),
