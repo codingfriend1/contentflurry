@@ -287,6 +287,12 @@ export abstract class Store {
     return this.db.versions.find({ id: versionId }).only("createdAt").first()?.createdAt ?? "";
   }
 
+  /** When what this version says last changed: when it was saved, unless an import or a tidy-up said. */
+  protected versionEditedAt(versionId: string): string {
+    const row = this.db.versions.find({ id: versionId }).only("createdAt", "editedAt").first();
+    return row?.editedAt ?? row?.createdAt ?? "";
+  }
+
   /**
    * `logged` is what the server log says when the summary names a person: that log leaves the site
    * (to the host, or an auditor's tools), where erasing someone can't reach. The ids are there too.

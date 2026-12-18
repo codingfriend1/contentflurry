@@ -59,8 +59,7 @@ export abstract class Documents extends CustomFields {
       edited && !Number.isNaN(edited.getTime()) && edited.toISOString() < now
         ? edited.toISOString()
         : now;
-    if (editedAt !== now)
-      this.allow(p, { can: "write", table: "people", to: "say when something was last changed" });
+    if (editedAt !== now) this.mayDate(p);
     this.change(() => {
       this.db.documents.add({
         id,
@@ -74,7 +73,9 @@ export abstract class Documents extends CustomFields {
         createdAt: now,
         updatedAt: now,
       });
-      this.insertVersion(versionId, id, clean, p, editedAt, options.message ?? null, null);
+      this.insertVersion(versionId, id, clean, p, now, options.message ?? null, null, {
+        editedAt: editedAt === now ? null : editedAt,
+      });
       this.audit(p, "content.create", id, `Created ${type} draft`);
       if (this.collectedTypes.has(type)) {
         if (p.kind === "plugin") this.notify("form.received", { id, type });
@@ -100,6 +101,11 @@ export abstract class Documents extends CustomFields {
        * one version per writing session instead of one per pause.
        */
       autosave?: boolean;
+      /**
+       * It doesn't change what it says, such as a tidier title or a script's fix, so a theme's
+       * “Updated” date stays. Only for who manages people, as with an import's dates.
+       */
+      keepEditedAt?: boolean;
     },
   ): Doc {
     const row = this.row(id);
@@ -177,6 +183,8 @@ export abstract class Documents extends CustomFields {
       }
     }
     const versionId = uuidv7();
+    if (options.keepEditedAt) this.mayDate(p);
+    const editedAt = options.keepEditedAt && head ? this.versionEditedAt(head) : null;
     this.change(() => {
       this.insertVersion(
         versionId,
@@ -186,6 +194,7 @@ export abstract class Documents extends CustomFields {
         now,
         options.autosave ? autosaveMessage : (options.message ?? null),
         head,
+        { editedAt },
       );
       this.db.documents.find({ id }).set({
         draftVersionId: versionId,
@@ -651,6 +660,7 @@ export abstract class Documents extends CustomFields {
           now,
           "Brought back with a new address",
           head,
+          { editedAt: this.versionEditedAt(head) },
         );
       this.audit(p, "content.untrash", id, `Took ${row.type} out of the trash`);
     });
@@ -699,6 +709,11 @@ export abstract class Documents extends CustomFields {
     }
   }
 
+  /** Saying when something last changed, other than now, is for who manages people. */
+  private mayDate(p: Principal): void {
+    this.allow(p, { can: "write", table: "people", to: "say when something was last changed" });
+  }
+
   private insertVersion(
     versionId: string,
     documentId: string,
@@ -707,6 +722,7 @@ export abstract class Documents extends CustomFields {
     now: string,
     message: string | null,
     parent: string | null,
+    { editedAt = null }: { editedAt?: string | null } = {},
   ): void {
     this.db.versions.add({
       id: versionId,
@@ -716,6 +732,7 @@ export abstract class Documents extends CustomFields {
       createdAt: now,
       message,
       parentVersionId: parent,
+      editedAt,
     });
     this.insertRefs(documentId, versionId, data);
     this.pruneVersions(documentId);

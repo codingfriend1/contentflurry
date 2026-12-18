@@ -768,12 +768,7 @@ export abstract class Access extends Store {
         ? row.publishedVersionId
         : (row.draftVersionId ?? row.publishedVersionId);
     if (!versionId) throw new ContentFlurryError("CF-DOC001", { what: row.type, id });
-    return this.asDoc(
-      row,
-      versionId,
-      this.versionData(versionId),
-      this.versionCreatedAt(versionId),
-    );
+    return this.asDoc(row, versionId, this.versionData(versionId), this.versionEditedAt(versionId));
   }
 
   /** An item as it leaves the broker, before `view` takes out what someone may not read. */

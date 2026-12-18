@@ -235,7 +235,7 @@ export abstract class Reading extends Images {
     const texts = new Map(
       this.db
         .ask<{ id: string; data: string; createdAt: string }>(
-          `SELECT id, ${data} AS data, created_at FROM versions v WHERE id IN (SELECT value FROM json_each(?))`,
+          `SELECT id, ${data} AS data, COALESCE(edited_at, created_at) AS created_at FROM versions v WHERE id IN (SELECT value FROM json_each(?))`,
           ...(options.fields ? [JSON.stringify(options.fields)] : []),
           JSON.stringify(rows.map((r) => r.versionId)),
         )

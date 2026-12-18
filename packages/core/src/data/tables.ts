@@ -243,6 +243,8 @@ const versions = table({
     createdAt: time(),
     message: text().optional().about("writing"),
     parentVersionId: text().optional(),
+    /** When what it says last changed, where that isn't when it was saved: from an import, or a tidy-up. */
+    editedAt: time().optional(),
   },
 });
 
