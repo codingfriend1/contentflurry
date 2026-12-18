@@ -88,7 +88,15 @@ describe("site server", () => {
     expect(elsewhere).toContain("New page name");
     expect(elsewhere).toContain("You're previewing a draft");
     expect(elsewhere).toContain(`/_preview/${renamed.id}?by=o&amp;token=`);
-    expect(elsewhere).toContain('href="/_theme/styles.css"');
+    const styles = /href="(\/_theme\/styles\.css\?v=[\w-]+)"/.exec(elsewhere)?.[1] ?? "";
+    expect(styles).not.toBe("");
+    // Named with its fingerprint, the styles can be kept for a year; the bare address is asked again.
+    const kept = await app.request(styles);
+    expect(kept.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
+    expect(await kept.text()).toBe(await (await app.request("/_theme/styles.css")).text());
+    expect((await app.request("/_theme/styles.css?v=old")).headers.get("cache-control")).toBe(
+      "no-cache",
+    );
     expect(await (await app.request("/sermons/grace")).text()).not.toContain("New page name");
     expect((await app.request(`/_preview/${draft.id}?token=1.bad`)).status).toBe(403);
     const expired = previewPath(secret, draft.id, owner.id, Date.now() - 1);

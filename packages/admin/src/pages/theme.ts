@@ -41,7 +41,11 @@ const showPreview = (
   href: string,
 ) =>
   c.html(
-    (page.html ?? "").replaceAll(`href="/_theme/${sheet}.css"`, () => `href="${href}"`),
+    // The live site's pages name their styles with a fingerprint, which a preview's sheet doesn't share.
+    (page.html ?? "").replace(
+      new RegExp(`href="/_theme/${sheet}\\.css(?:\\?v=[\\w-]+)?"`, "g"),
+      () => `href="${href}"`,
+    ),
     page.status as 200,
     {
       "Content-Security-Policy": previewCsp,

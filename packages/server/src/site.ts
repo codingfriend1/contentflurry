@@ -755,11 +755,21 @@ export async function createSite(
   app.use("/_theme/styles.css", etag());
   app.use("/_theme/tokens.css", etag());
   app.get("/_theme/styles.css", (c) =>
-    c.body(renderer.css, 200, {
-      "Content-Type": "text/css; charset=utf-8",
-      "Cache-Control": "no-cache",
-      ...keptByCdn([]),
-    }),
+    // Pages name the styles with their fingerprint, so that address never changes and can be kept.
+    c.body(
+      renderer.css,
+      200,
+      c.req.query("v") === renderer.cssVersion
+        ? {
+            "Content-Type": "text/css; charset=utf-8",
+            "Cache-Control": "public, max-age=31536000, immutable",
+          }
+        : {
+            "Content-Type": "text/css; charset=utf-8",
+            "Cache-Control": "no-cache",
+            ...keptByCdn([]),
+          },
+    ),
   );
   // The owner's design settings, as CSS variables that override the theme's defaults.
   app.get("/_theme/tokens.css", (c) =>

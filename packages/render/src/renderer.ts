@@ -374,6 +374,8 @@ export const addedCss = focusCss + noteCss;
 /** How many pages are drawn at the same time. */
 const drawingAtOnce = 2;
 
+const themeStyles = 'href="/_theme/styles.css"';
+
 export class Renderer {
   private readonly broker: Broker;
   private theme: LoadedTheme;
@@ -468,6 +470,20 @@ export class Renderer {
   get css(): string {
     return this.fontsVersioned(this.theme.css);
   }
+
+  /**
+   * A short fingerprint of the live theme's styles. Pages name the stylesheet with it, so browsers
+   * and the network in front can keep it for a year and still get a new one when the theme changes.
+   */
+  get cssVersion(): string {
+    let known = this.cssHashes.get(this.theme);
+    if (!known) {
+      known = createHash("sha256").update(this.css).digest("base64url").slice(0, 12);
+      this.cssHashes.set(this.theme, known);
+    }
+    return known;
+  }
+  private cssHashes = new WeakMap<LoadedTheme, string>();
 
   /**
    * A short fingerprint of a theme font, which its address carries so a browser can keep it for a
@@ -891,7 +907,25 @@ export class Renderer {
     return { ...result, html };
   }
 
-  private async renderUncached(
+  /**
+   * A page as the theme draws it, its stylesheet named with its fingerprint. That's done before the
+   * page is kept, and switching themes forgets every kept page. A static copy has no use for it.
+   */
+  private async renderUncached(...args: Parameters<Renderer["drawPage"]>): Promise<RenderResult> {
+    const result = await this.drawPage(...args);
+    if (this.staticSite || !result.html?.includes(themeStyles)) return result;
+    const theme = args[3] ?? this.theme;
+    if (theme !== this.theme) return result;
+    return {
+      ...result,
+      html: result.html.replaceAll(
+        themeStyles,
+        () => `href="/_theme/styles.css?v=${this.cssVersion}"`,
+      ),
+    };
+  }
+
+  private async drawPage(
     address: string,
     locale: string,
     preview?: Doc,

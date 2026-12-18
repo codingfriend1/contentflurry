@@ -512,7 +512,7 @@ Once your theme is on npm, anyone can try it on their site by its name.
 
 For a new version, raise both version numbers, add to `releases` and publish again. Each owner sees what's new and decides.
 
-A site takes only your `.tsx`, `.ts`, `.jsx` and `.js` files, `styles.css`, `theme.json`, and the `.woff2` files in `fonts/`, with `index.tsx` at the top. It has to be a whole theme, so one with `extends` can't be shared. It never installs other packages, so a theme can import only its own files and the theme SDK. It can have 200 of those files, 1 MB in all, and 12 fonts of up to 512 KB each. In `styles.css`, write a font's address as `/_theme/fonts/name.woff2`. The site adds the font's fingerprint to that address in your styles and pages, so browsers keep it for a year and get a new one as soon as it changes.
+A site takes only your `.tsx`, `.ts`, `.jsx` and `.js` files, `styles.css`, `theme.json`, and the `.woff2` files in `fonts/`, with `index.tsx` at the top. It has to be a whole theme, so one with `extends` can't be shared. It never installs other packages, so a theme can import only its own files and the theme SDK. It can have 200 of those files, 1 MB in all, and 12 fonts of up to 512 KB each. In `styles.css`, write a font's address as `/_theme/fonts/name.woff2`. The site adds the font's fingerprint to that address in your styles and pages, so browsers keep it for a year and get a new one as soon as it changes. It does the same for your stylesheet: link it as `<link rel="stylesheet" href="/_theme/styles.css" />`, exactly so, and pages name it with its fingerprint.
 
 ## With Claude
 
