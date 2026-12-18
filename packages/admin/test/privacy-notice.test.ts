@@ -18,7 +18,7 @@ describe("the privacy notice", () => {
     expect(privacyNotice(site)).toContain("We don't set cookies for visitors.");
     const voting = privacyNotice({ ...site, votes: true });
     expect(voting).not.toContain("We don't set cookies");
-    expect(voting).toContain("counts your browser once, for a year");
+    expect(voting).toContain("tells us it's the same browser, for a year");
     expect(voting).not.toContain("**Signing in:**");
   });
 

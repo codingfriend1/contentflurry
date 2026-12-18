@@ -240,6 +240,7 @@ export {
   weekdays,
 } from "./data/plugin-jobs.ts";
 export { prefixProblem } from "./data/prefix.ts";
+export { mostRemembered, mostRememberedDays } from "./data/remembered.ts";
 export {
   checkStorage,
   explainTrouble,

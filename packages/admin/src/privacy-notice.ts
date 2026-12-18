@@ -19,7 +19,7 @@ export function privacyNotice(site: {
   members: boolean;
   /** Whether readers can comment. */
   comments: boolean;
-  /** Whether an active plugin lets visitors choose something, such as a heart or an answer. */
+  /** Whether an active plugin lets visitors choose something, such as a heart, or keeps something for them, such as a cart. */
   votes: boolean;
   /** Whether people can get new pages by email. */
   subscribers: boolean;
@@ -44,7 +44,7 @@ export function privacyNotice(site: {
       : []),
     ...(site.votes
       ? [
-          "- **Choosing something:** if you press a heart, pick an answer or choose anything else on a page, one with a random number counts your browser once, for a year. It says nothing about who you are.",
+          "- **Choosing or keeping something:** if you press a heart, pick an answer, put something in a cart or choose anything else on a page, one with a random number tells us it's the same browser, for a year. It counts you once, and finds what we kept for you. It says nothing about who you are.",
         ]
       : []),
   ];

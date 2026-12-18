@@ -13,6 +13,7 @@ import { Counts } from "./counts.ts";
 import { endKeys } from "./erase.ts";
 import { type BrokerHost, type MemberHost, Members } from "./members.ts";
 import { prefixProblem } from "./prefix.ts";
+import { Remembered } from "./remembered.ts";
 import { Subscribers } from "./subscribers.ts";
 import { Views } from "./views.ts";
 import { Votes } from "./votes.ts";
@@ -68,6 +69,9 @@ export class Broker extends Services {
 
   /** Numbers plugins keep, such as stock, changed all or nothing (D-207). */
   readonly counts = new Counts(this.lent());
+
+  /** What plugins keep for visitors who haven't signed in, such as a cart (D-208). */
+  readonly remembered = new Remembered(this.lent());
 
   /** What visitors press in a plugin's piece of a page. */
   readonly votes = new Votes({

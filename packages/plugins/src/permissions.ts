@@ -111,6 +111,7 @@ export function asksOf(info: {
   routes: Record<string, unknown>;
   hooks: Record<string, { from: string }>;
   votes: Record<string, { what: string }>;
+  remembers: Record<string, { what: string; days: number }>;
   parts: readonly string[];
 }): string[] {
   return [
@@ -122,6 +123,9 @@ export function asksOf(info: {
     ...Object.keys(info.on).map(eventAsk),
     ...Object.entries(info.sends).map(([name, sent]) => sendAsk(name, sent)),
     ...Object.entries(info.votes).map(([name, { what }]) => `votes:${name}:${what}`),
+    ...Object.entries(info.remembers).map(
+      ([name, { what, days }]) => `remembers:${name}:${days}:${what}`,
+    ),
     ...new Set(Object.values(info.schedules).map(scheduleAsk)),
     ...Object.entries(info.services).map(([name, { host, why, key }]) =>
       serviceAsk(name, host, why, canSend(info), key?.account?.scopes),
@@ -137,7 +141,7 @@ export function asksOf(info: {
 
 /** Whether something approved is one of those, and so gives no right to read or change anything. */
 export const isAsk = (p: string): boolean =>
-  /^(event|schedule|send|check|service|hooks|pages|shown|votes|browser):/.test(p);
+  /^(event|schedule|send|check|service|hooks|pages|shown|votes|remembers|browser):/.test(p);
 
 /** One for all of them: what they can't do is the same, however many there are. */
 const partsAsk = "browser:parts";
@@ -210,6 +214,10 @@ export function describePermission(
   }
   if (p === partsAsk)
     return "Run its own code in your visitors' browsers, in a locked frame. It sees what people do inside that frame, but not the page around it or anyone's sign-in";
+  if (p.startsWith("remembers:")) {
+    const [, , days = "", ...what] = p.split(":");
+    return `Keep ${what.join(":")} for each visitor who hasn't signed in, for ${days} ${days === "1" ? "day" : "days"} after they last change it. Nobody can tell who it belongs to`;
+  }
   if (p.startsWith("votes:"))
     return `Count ${p.slice(p.indexOf(":", 6) + 1)}. Each visitor counts once, and nobody can see who it was`;
   const [area, action, target = "*"] = p.split(":");

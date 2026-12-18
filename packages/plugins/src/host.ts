@@ -14,6 +14,7 @@ import {
   kindNameProblem,
   type Logger,
   type Most,
+  mostRememberedDays,
   type Need,
   needSchema,
   type PluginJob,
@@ -148,6 +149,8 @@ export interface PluginInfo {
   sends: Record<string, SentEvent>;
   /** What visitors can choose on a page, each once. */
   votes: Record<string, { what: string; values: string[]; likes: string[] }>;
+  /** What it keeps for each visitor who hasn't signed in, such as a cart. */
+  remembers: Record<string, { what: string; days: number }>;
   /** Outside services it contacts. */
   services: Record<string, PluginService>;
   handlers: string[];
@@ -326,6 +329,16 @@ const manifestSchema = z.strictObject({
       }),
     )
     .default({}),
+  /** Name → what it keeps for each visitor, such as a cart, and for how long (D-208). */
+  remembers: z
+    .record(
+      z.string().regex(/^[a-z][a-z0-9-]{0,39}$/, "use lowercase letters, digits and dashes"),
+      z.strictObject({
+        what: z.string().min(1).max(120),
+        days: z.number().int().min(1).max(mostRememberedDays),
+      }),
+    )
+    .default({}),
   /** Name → an outside service it contacts with `ctx.fetch`. */
   services: servicesSchema,
   /** Name → when to run which handler. */
@@ -378,6 +391,8 @@ const ctx = Object.freeze({
   emailOwner: (subject, text) => call("emailOwner", { subject, text }),
   send: (event, data) => call("send", { event, data }),
   votes: (name, id) => call("votes", { name, id }),
+  recall: (name) => call("recall", { name }),
+  remember: (name, value) => call("remember", { name, value }),
   vote: (name, id, value = "yes") => call("vote", { name, id, value }),
   mostVoted: (name, limit = 10) => call("mostVoted", { name, limit }),
   stats: (question) => call("stats", question),
@@ -1049,6 +1064,8 @@ export class PluginHost {
           return this.broker.causedBy(name, job?.depth ?? 0, () => {
             if (fn === "votes" || fn === "vote" || fn === "mostVoted")
               return this.voting(principal, plugin.info, fn, args, voter, still);
+            if (fn === "recall" || fn === "remember")
+              return this.remembering(principal, plugin.info, fn, args, voter, still);
             if (fn !== "send") return this.hostCall(principal, fn, args);
             if (++sent > maxSends)
               throw new SandboxError("error", `A handler can send ${maxSends} events at most.`);
@@ -1479,6 +1496,35 @@ export class PluginHost {
     );
     if (done && value !== null) voter.voted = true;
     return this.broker.votes.count(p, name, id, voter.key);
+  }
+
+  /** What's kept for the visitor who's asking, such as their cart (D-208). */
+  private remembering(
+    p: Principal,
+    info: PluginInfo,
+    fn: "recall" | "remember",
+    args: unknown,
+    voter: Voter | undefined,
+    still: boolean,
+  ): unknown {
+    const { name, value } = (isRecord(args) ? args : {}) as Record<string, unknown>;
+    const kept =
+      typeof name === "string" && Object.hasOwn(info.remembers, name) && info.remembers[name];
+    if (typeof name !== "string" || !kept)
+      throw new SandboxError(
+        "error",
+        `ctx.${fn}: "${String(name)}" isn't in the plugin's \`remembers\`.`,
+      );
+    // A page everyone gets is the same for everyone, so it never knows who's looking.
+    if (fn === "recall") return voter ? this.broker.remembered.recall(p, name, voter.key) : null;
+    if (still || !voter)
+      throw new SandboxError(
+        "error",
+        "ctx.remember only works in a route, when a visitor presses something.",
+      );
+    this.broker.remembered.remember(p, name, voter.key, value ?? null, kept.days);
+    if (value !== null && value !== undefined) voter.voted = true;
+    return null;
   }
 
   private send(p: Principal, info: PluginInfo, args: unknown): null {
