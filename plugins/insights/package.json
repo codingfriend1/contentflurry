@@ -6,6 +6,12 @@
   "type": "module",
   "releases": [
     {
+      "version": "1.2.0",
+      "changes": [
+        "A cleaner page: a switch for the range of days, the most-read pages with a bar each, and where readers came from beside how they read, each part of the whole as one coloured bar."
+      ]
+    },
+    {
       "version": "1.1.0",
       "changes": [
         "How people find your site in Google: clicks, searches and pages, from Google Search Console once you connect it."

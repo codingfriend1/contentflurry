@@ -1060,7 +1060,9 @@ describe("the insights plugin", () => {
     expect(html).toContain("<td>Google</td>");
     expect(html).toContain("To the end");
     expect(html.indexOf("Less than a quarter")).toBeLessThan(html.indexOf("To the end"));
-    expect(await p.adminPage("insights", { days: "7" })).toContain("<strong>Last 7 days</strong>");
+    expect(await p.adminPage("insights", { days: "7" })).toContain(
+      '<span class="cf-choice" aria-current="true">7 days</span>',
+    );
     // The year before isn't kept, so there's nothing to compare with.
     const year = await p.adminPage("insights", { days: "365" });
     expect(year).toContain("<strong>4</strong>");
@@ -1127,7 +1129,7 @@ describe("the insights plugin", () => {
     const month = await p.adminPage("insights");
     expect(month).toContain("of these days are still missing");
     expect(month).toContain("<td>garlic soup</td>");
-    expect(month).toContain('<table tabindex="0">');
+    expect(month).toContain('<table tabindex="0" class="cf-table">');
     expect(month).toContain(
       'href="https://site.example/blog/soup" rel="noopener noreferrer">/blog/soup</a>',
     );

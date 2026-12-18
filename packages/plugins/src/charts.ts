@@ -4,7 +4,7 @@
 
 import { escapeHtml } from "@contentflurry/render";
 
-const most = { points: 1000, series: 6, bars: 50, trend: 400 };
+const most = { points: 1000, series: 6, bars: 50, trend: 400, parts: 6 };
 
 const num = (v: unknown): number => {
   const n = typeof v === "number" ? v : Number(v);
@@ -100,7 +100,7 @@ function bars(a: Record<string, unknown>): string {
     `<ul class="cf-bars">${rows
       .map(
         (r) =>
-          `<li><span class="cf-bar-name">${e(r.name)}</span><svg viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><rect class="cf-s1" width="${((100 * r.value) / top).toFixed(2)}" height="8" rx="2"/></svg><span class="cf-bar-value">${e(shown(r.value))}${r.note ? ` <small>${e(r.note)}</small>` : ""}</span></li>`,
+          `<li><span class="cf-bar-name">${e(r.name)}</span><svg viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><rect class="cf-track" width="100" height="8" rx="4"/><rect class="cf-s1" width="${((100 * r.value) / top).toFixed(2)}" height="8" rx="4"/></svg><span class="cf-bar-value">${e(shown(r.value))}${r.note ? ` <small>${e(r.note)}</small>` : ""}</span></li>`,
       )
       .join("")}</ul>`,
   );
@@ -129,7 +129,48 @@ function stat(a: Record<string, unknown>): string {
       .join(" ");
     spark = `<svg class="cf-spark" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true"><path class="cf-line cf-s1" d="${d}"/></svg>`;
   }
-  return `<div class="cf-stat"><span class="cf-stat-label">${e(label)}</span><strong>${e(value)}</strong>${change}${spark}</div>`;
+  const note = a.note ? `<span class="cf-stat-note">${e(text(a.note, 60))}</span>` : "";
+  // Words, such as a name, are set smaller than a number so they fit without breaking.
+  const words = typeof a.value === "string" && /[a-z]{3}/i.test(value) ? " cf-stat-words" : "";
+  return `<div class="cf-stat${words}"><span class="cf-stat-label">${e(label)}</span><strong>${e(value)}</strong>${change}${note}${spark}</div>`;
+}
+
+function split(a: Record<string, unknown>): string {
+  const label = text(a.label) || "Shares";
+  const parts = list(a.parts, most.parts).map((p) => {
+    const r = record(p);
+    return { name: text(r.name, 60), value: Math.max(0, num(r.value)) };
+  });
+  const whole = parts.reduce((t, p) => t + p.value, 0);
+  const pct = (v: number) => (whole ? Math.round((100 * v) / whole) : 0);
+  let x = 0;
+  const rects = parts
+    .map((p, j) => {
+      const w = whole ? (100 * p.value) / whole : 0;
+      const r = `<rect class="cf-s${j + 1}" x="${x.toFixed(2)}" width="${w.toFixed(2)}" height="10"/>`;
+      x += w;
+      return r;
+    })
+    .join("");
+  const summary = `${label}: ${parts.map((p) => `${p.name} ${pct(p.value)}%`).join(", ")}`;
+  if (a.compact)
+    return `<svg class="cf-split cf-split-small" viewBox="0 0 100 10" preserveAspectRatio="none" role="img" aria-label="${e(summary)}"><rect class="cf-track" width="100" height="10"/>${rects}</svg>`;
+  return figure(
+    label,
+    `<svg class="cf-split" viewBox="0 0 100 10" preserveAspectRatio="none" role="img" aria-label="${e(summary)}"><rect class="cf-track" width="100" height="10"/>${rects}</svg><ul class="cf-key cf-split-key">${parts
+      .map(
+        (p, j) =>
+          `<li><span class="cf-dot cf-s${j + 1}"></span>${e(p.name)} <strong>${pct(p.value)}%</strong> <small>${e(shown(p.value))}</small></li>`,
+      )
+      .join("")}</ul>`,
+  );
+}
+
+function meter(a: Record<string, unknown>): string {
+  const value = Math.max(0, num(a.value));
+  const max = Math.max(value, num(a.max)) || 1;
+  const words = typeof a.shown === "string" ? text(a.shown, 30) : shown(value);
+  return `<span class="cf-meter"><svg viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true"><rect class="cf-track" width="100" height="6" rx="3"/><rect class="cf-s1" width="${((100 * value) / max).toFixed(2)}" height="6" rx="3"/></svg><span>${e(words)}</span></span>`;
 }
 
 /** HTML for a `chart(...)` node, or nothing for a kind there isn't. */
@@ -138,5 +179,7 @@ export function chartToHtml(attrs: unknown): string {
   if (a.kind === "line") return line(a);
   if (a.kind === "bars") return bars(a);
   if (a.kind === "stat") return stat(a);
+  if (a.kind === "split") return split(a);
+  if (a.kind === "meter") return meter(a);
   return "";
 }

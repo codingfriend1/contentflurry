@@ -1,3 +1,4 @@
+import { chart, layout } from "@contentflurry/plugin-sdk";
 import { describe, expect, it } from "vitest";
 import { fragmentToHtml } from "../src/index.ts";
 
@@ -88,6 +89,57 @@ describe("fragmentToHtml", () => {
     expect(html).toContain('sandbox="allow-scripts allow-top-navigation-by-user-activation"');
     expect(html).toContain("<noscript><p>&lt;i&gt;</p></noscript>");
     expect(() => draw({ part: "other", title: "x" })).toThrow("has no interactive/other.tsx");
+  });
+
+  it("lays out an admin page with cards, choices, tables, shares and meters", () => {
+    const nodes = [
+      layout.choices("Range", [
+        { label: "Week", href: "?days=7", current: true },
+        { label: "Month", href: "?days=30" },
+      ]),
+      layout.columns(
+        layout.card(
+          { title: "Pages", more: { label: "All", href: "?all=1" } },
+          layout.table({
+            columns: ["Page", { label: "Views", numbers: true }],
+            rows: [
+              ["Home", chart.meter({ value: 5, max: 10, shown: "5" })],
+              ["About", 12345],
+            ],
+          }),
+        ),
+        layout.card(
+          { title: "Devices" },
+          chart.split({
+            label: "On what",
+            parts: [
+              { name: "Phone", value: 3 },
+              { name: "<PC>", value: 1 },
+            ],
+          }),
+          chart.split({ label: "Small", parts: [{ name: "A", value: 1 }], compact: true }),
+          chart.stat({ label: "Top", value: "Phone", note: "75% of views" }),
+        ),
+      ),
+    ];
+    const html = fragmentToHtml(nodes, {
+      plugin: "demo",
+      adminPage: "/admin/plugins/demo/pages/x",
+    });
+    expect(html).toContain(
+      '<div class="cf-choices" role="group" aria-label="Range"><span class="cf-choice" aria-current="true">Week</span><a class="cf-choice" href="/admin/plugins/demo/pages/x?days=30">Month</a></div>',
+    );
+    expect(html).toContain('<div class="cf-columns"><section class="cf-card">');
+    expect(html).toContain('<a href="/admin/plugins/demo/pages/x?all=1">All</a>');
+    expect(html).toContain('<th scope="col" class="cf-num">Views</th>');
+    expect(html).toContain('<td class="cf-num">12,345</td>');
+    expect(html).toContain('<rect class="cf-s1" width="50.00" height="6" rx="3"/>');
+    expect(html).toContain("Phone <strong>75%</strong> <small>3</small>");
+    expect(html).toContain("&lt;PC&gt; <strong>25%</strong>");
+    expect(html).toContain('aria-label="Small: A 100%"');
+    expect(html).not.toContain("<figcaption>Small</figcaption>");
+    expect(html).toContain('<div class="cf-stat cf-stat-words">');
+    expect(html).toContain('<span class="cf-stat-note">75% of views</span>');
   });
 
   it("draws charts and same-page links only on the plugin's admin page", () => {

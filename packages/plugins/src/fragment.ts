@@ -15,7 +15,7 @@ const allowed: Record<string, readonly string[]> = {
   section: common,
   aside: common,
   p: common,
-  span: common,
+  span: [...common, "aria-current"],
   strong: common,
   em: common,
   small: common,

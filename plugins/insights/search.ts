@@ -1,4 +1,10 @@
-import { chart, el, type FragmentNode, type PluginContext } from "@contentflurry/plugin-sdk";
+import {
+  chart,
+  el,
+  type FragmentNode,
+  layout,
+  type PluginContext,
+} from "@contentflurry/plugin-sdk";
 
 // What Google Search Console knows about the site: how often it showed up in Google and was clicked.
 // Admin pages can't wait for another service, so a schedule copies each day into one stored item,
@@ -194,9 +200,9 @@ export function searchSection(
   all: string[],
   table: (head: string[], rows: (string | number | FragmentNode)[][]) => FragmentNode,
 ): FragmentNode {
-  const heading = el("h2", null, "In Google search");
+  const title = "In Google search";
   const say = (...words: (string | FragmentNode)[]) =>
-    el("section", null, heading, el("p", null, ...words));
+    layout.card({ title }, el("p", null, ...words));
   const settings = el("a", { href: "/admin/plugins/insights/settings" }, "Open the settings");
   if (!ctx.connected("google"))
     return say(
@@ -233,10 +239,8 @@ export function searchSection(
         place(r.position),
       ]),
     );
-  return el(
-    "section",
-    null,
-    heading,
+  return layout.card(
+    { title },
     chart.stats(
       chart.stat({ label: "Clicks", value: clicks }),
       chart.stat({ label: "Shown in results", value: impressions }),
