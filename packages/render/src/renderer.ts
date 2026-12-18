@@ -10,6 +10,7 @@ import {
   countScript,
   type Doc,
   errorFields,
+  factsOf,
   htmlToText,
   isContentFlurryError,
   isTimeZone,
@@ -30,6 +31,7 @@ import {
   type ThemeOption,
   type ThemePlace,
   type ThemeRecommendations,
+  textFacts,
   themePlaces,
   themeSettingsFor,
   typeNames,
@@ -1044,8 +1046,17 @@ export class Renderer {
             tags.add(`type:${type}`);
           if (options.most) tags.add("popularity");
           // Also what its address is made of.
-          const route = this.broker.types[String(a.type)]?.route;
-          const read = fields && [...fields, ...(route ? routeParams(route) : [])];
+          const def = this.broker.types[String(a.type)];
+          const route = def?.route;
+          // What's worked out from the text needs the text, which stays out here.
+          const facts = textFacts.filter((f) => fields?.includes(f));
+          const own = fields?.filter((f) => !facts.includes(f as (typeof facts)[number]));
+          const texts = facts.length
+            ? Object.entries(def?.fields ?? {}).flatMap(([n, f]) =>
+                f.kind === "richText" ? [n] : [],
+              )
+            : [];
+          const read = own && [...own, ...texts, ...(route ? routeParams(route) : [])];
           return this.broker
             .query(viewer, String(a.type), {
               ...options,
@@ -1053,7 +1064,12 @@ export class Renderer {
               locale,
               drafts: false,
             })
-            .map((d) => toData(draft(d), fields));
+            .map((d) => {
+              const shown = toData(draft(d), own);
+              if (!facts.length) return shown;
+              const all = factsOf(this.broker.types[d.type], d.data);
+              return { ...shown, ...Object.fromEntries(facts.map((f) => [f, all[f]])) };
+            });
         }
         case "get":
           try {

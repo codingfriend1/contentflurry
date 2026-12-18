@@ -2,7 +2,7 @@
 
 The choices that shape ContentFlurry, and why. How the code works is in [the code docs](README.md).
 
-Add a decision to the subject it belongs to, with the next number: **D-202**. When one changes, rewrite it here under its number or remove it, so this page only says what's true today. The history is in git. Numbers aren't used twice, so some are missing.
+Add a decision to the subject it belongs to, with the next number: **D-203**. When one changes, rewrite it here under its number or remove it, so this page only says what's true today. The history is in git. Numbers aren't used twice, so some are missing.
 
 ## Foundations
 
@@ -121,6 +121,7 @@ Add a decision to the subject it belongs to, with the next number: **D-202**. Wh
 ## Themes and pages
 
 - **D-005. Pages are kept until something they read changes.** Stale pages are the worst bug, so tags are simple, and a test compares kept pages with fresh ones.
+- **D-202. A list can have what's worked out from the text without the text.** A query's `fields` can ask for `words`, `summary` and `embeds`. They're worked out where the data is, as the list is read, and only they go into the sandbox: carrying 200 bodies there took a second. They aren't stored, so nothing has to be kept up to date, and they're on the item, not in `data`, so they never take the place of a field with the same name.
 - **D-194. Publishing one post keeps the pages of the others.** A page found at its own address can only change when its item does, or when addresses move for a whole type or a redirect is made. So it isn't tagged with every address that comes or goes, and only the lists, the home page and pages that weren't there are drawn again. On a site with 500 posts, that keeps 500 pages instead of none.
 - **D-195. The site compresses what it sends, but not for someone signed in.** Many hosts do it in front of the site, and a plain Node server doesn't, so pages took five times longer to arrive there. Compressing a page with a secret in it, beside words a visitor can choose, can give the secret away a little at a time (BREACH). A request with a cookie or a key gets the page as it is.
 - **D-020. Themes run in QuickJS, in WebAssembly.** Node's own permissions don't block the network in every version. In the sandbox there's only what we hand in.
