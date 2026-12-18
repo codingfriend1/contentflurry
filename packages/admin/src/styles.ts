@@ -220,6 +220,15 @@ button:hover, .button:hover { border-color:var(--muted); }
 .stack { flex-direction:column; align-items:stretch; }
 .stack button { width:100%; }
 form.inline { display:inline; }
+/* Room between a field, a list or a form and the buttons or choices that come after it, wherever
+   a page puts them straight after each other instead of in a .field. */
+:is(.card, form, section, details) > :is(input:not([type=hidden]), select, textarea, .picker, .check, .list, .conditions, form) + .actions { margin-top:.75rem; }
+:is(.card, form, section) > :is(input:not([type=hidden]):not([type=checkbox]):not([type=radio]), select, textarea, .picker, .conditions) + .check { margin-top:.75rem; }
+:is(.card, form, section) > .check + :is(label:not(.check), .field, .conditions) { margin-top:1rem; }
+/* A card after a form's buttons. */
+:is(.actions, form:has(> .actions:last-child)) + .card { margin-top:1.5rem; }
+.role-form > .filters { margin-bottom:1rem; }
+.comment-answer { margin-top:.35rem; }
 .history { padding-left:1.2rem; }
 .history li { margin-bottom:.75rem; display:flex; flex-direction:column; gap:.25rem; }
 .warning { color:var(--warn); }
@@ -405,7 +414,11 @@ circle.cf-s1, circle.cf-s2, circle.cf-s3, circle.cf-s4, circle.cf-s5, circle.cf-
 .access-found { margin:0; padding:0; list-style:none; display:grid; gap:.3rem; }
 .some-form { display:grid; gap:1rem; }
 .some-form details > summary { cursor:pointer; font-weight:600; }
-.condition { display:grid; grid-template-columns:10rem 11rem 1fr; gap:.4rem .75rem; align-items:center; padding:.5rem 0; border-top:1px solid var(--line); }
+/* A row that wraps, so it never grows past a narrow column. */
+.condition { display:flex; flex-wrap:wrap; gap:.4rem .75rem; align-items:center; padding:.5rem 0; border-top:1px solid var(--line); }
+.condition > .label { flex:0 0 10rem; }
+.condition > select { flex:0 1 11rem; width:auto; min-width:0; }
+.condition > .values { flex:1 1 15rem; min-width:0; }
 .condition .values { display:flex; flex-wrap:wrap; gap:.4rem; align-items:center; }
 .condition:has([name*=op_] option:is([value=""],[value=empty],[value=filled]):checked) .values,
 .condition:not(:has(option[value=between]:checked)) .to,
@@ -419,7 +432,8 @@ circle.cf-s1, circle.cf-s2, circle.cf-s3, circle.cf-s4, circle.cf-s5, circle.cf-
 .condition:not(:has(option[value=looks]:checked)) .pattern { display:none; }
 .condition .values input { width:auto; flex:0 1 15rem; }
 .condition .to { display:flex; gap:.4rem; align-items:center; }
-.condition .values > select { min-width:15rem; }
+.condition .values > select { min-width:min(15rem, 100%); }
+.condition .values .picker { flex:1 1 15rem; min-width:0; }
 .field-grid:has([name=every][value=all]:checked) .levels,
 /* Fields are about seeing and writing, and "published" is one to write. */
 .some-form:not(:has([name=can]:is([value=see],[value=write]):checked)) .field-grid,
@@ -437,7 +451,7 @@ circle.cf-s1, circle.cf-s2, circle.cf-s3, circle.cf-s4, circle.cf-s5, circle.cf-
 .field-form:not(:has([name=kind][value=reference]:checked)) .for-reference,
 .field-form:not(:has([name=kind]:is([value=choice],[value=reference]):checked)) .for-many { display:none; }
 .read-only > div { white-space:pre-wrap; overflow-wrap:anywhere; }
-@media (max-width: 50rem) { .condition { grid-template-columns:1fr; } }
+@media (max-width: 50rem) { .condition > * { flex-basis:100%; } .condition > select { flex:1 1 100%; } }
 .access-list { margin:0; padding:0; list-style:none; }
 .access-list li { display:grid; grid-template-columns:4rem 13rem 1fr; gap:.75rem; align-items:center; padding:.6rem 0; border-top:1px solid var(--line); }
 .access-list .badge { justify-self:start; }

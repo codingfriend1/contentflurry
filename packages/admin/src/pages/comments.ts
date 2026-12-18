@@ -110,7 +110,7 @@ export function commentRoutes(app: Hono, admin: Admin): void {
         <label for="address">Did someone ask to be forgotten? Type their address to delete what they wrote</label>
         <input id="address" name="address" type="email" required autocomplete="off" />
         <div class="actions"><button class="danger">Delete their comments</button></div></form>
-      ${n ? button(c, "/admin/comments/addresses/all", "Forget every address", "quiet", "Forget every address from your old site? The comments stay, but nobody can claim them any more. It can't be undone.") : ""}</section>`;
+      ${n ? html`<div class="actions">${button(c, "/admin/comments/addresses/all", "Forget every address", "", "Forget every address from your old site? The comments stay, but nobody can claim them any more. It can't be undone.")}</div>` : ""}</section>`;
   };
   app.post("/admin/comments/addresses", (c) => {
     const n = comments.forgetAddresses(me(), String(formData(c).address ?? ""));
