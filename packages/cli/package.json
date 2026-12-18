@@ -5,6 +5,7 @@
     {
       "version": "0.13.1",
       "changes": [
+        "`setup-link` says when it doesn't have the site's secret, instead of printing a link the site turns away.",
         "A new site's server.js starts on hosts that load it with require(), such as Hostinger. In a site made before, replace its last line with: main([\"start\", import.meta.dirname], process.env, process.version).then((code) => process.exit(code));"
       ]
     },

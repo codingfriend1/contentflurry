@@ -1,4 +1,4 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -162,6 +162,16 @@ describe("contentflurry CLI", () => {
     expect(output).toMatch(
       /sign in as the owner and add a passkey .*http:\/\/localhost:\d+\/admin\/login\?n=.*next=/,
     );
+  });
+
+  it("won't print a link the site would turn away, when its secret is only in the host's settings", async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), "cf-hosted-"));
+    writeFileSync(join(dataDir, "site.db"), "");
+    const env = { CONTENTFLURRY_DATA_DIR: dataDir };
+    const refused = await run(["setup-link", fixture("basic-site")], env);
+    expect(refused.code).toBe(1);
+    expect(refused.output).toContain("CF-CLI008");
+    expect(existsSync(join(dataDir, "secret.key"))).toBe(false);
   });
 
   it("prints help", async () => {

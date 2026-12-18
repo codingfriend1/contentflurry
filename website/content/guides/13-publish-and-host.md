@@ -35,7 +35,7 @@ To sign in the first time (or after losing every passkey), open a terminal on th
 npx contentflurry setup-link
 ```
 
-It prints a one-time link to your public address. Open it, add a passkey, and from then on sign in with the passkey.
+It prints a one-time link to your public address. Open it, add a passkey, and from then on sign in with the passkey. Run it with the same settings the site has: where the secret is set only in your host's panel, set `CONTENTFLURRY_SECRET` in the terminal too, or it says so instead of printing a link the site would turn away.
 
 ### On a VPS
 

@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { stdout } from "node:process";
 import { pathToFileURL } from "node:url";
 import {
@@ -231,6 +231,15 @@ export async function main(
         // The owner's way back in without Claude, for example after losing every passkey. Anyone
         // who can run this already controls the site's files, so it's safe to print here.
         const parsed = readEnv(env);
+        // A site whose secret is only in its host's settings: a new one made here would sign a link
+        // the site turns away.
+        const data = resolve(siteDir, parsed.dataDir);
+        if (
+          !parsed.secret &&
+          existsSync(join(data, "site.db")) &&
+          !existsSync(join(data, "secret.key"))
+        )
+          throw new ContentFlurryError("CF-CLI008", { dir: data });
         const log = createLogger({
           level: parsed.logLevel,
           ...logFormatFor(env, process.stderr.isTTY === true),
