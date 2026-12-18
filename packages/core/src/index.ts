@@ -326,6 +326,7 @@ export {
   moreScript,
   pagePolicy,
   pageScript,
+  playScript,
   scriptHash,
 } from "./net/page-policy.ts";
 export { isPublicAddress } from "./net/public-address.ts";

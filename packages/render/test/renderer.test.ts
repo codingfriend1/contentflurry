@@ -2,7 +2,13 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { Broker, markdownToDoc, openDatabase, type Principal } from "@contentflurry/core";
+import {
+  Broker,
+  markdownToDoc,
+  openDatabase,
+  type Principal,
+  playScript,
+} from "@contentflurry/core";
 import { f } from "@contentflurry/schema";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { compileTheme, type LoadedTheme, loadTheme, Renderer } from "../src/index.ts";
@@ -165,7 +171,13 @@ describe("Renderer with the starter theme", () => {
     expect(html.match(/id="fnref-a"/g)?.length).toBe(1);
     expect(html).toContain('<li id="fn-a">');
     expect(html).toContain("<th><p>A</p></th>");
-    expect(html).toContain('src="https://www.youtube-nocookie.com/embed/kJ6QruGbbwc"');
+    // Only loaded once someone presses play, so it starts then.
+    expect(html).toContain(
+      '<a href="https://www.youtube.com/watch?v=kJ6QruGbbwc" data-play="https://www.youtube-nocookie.com/embed/kJ6QruGbbwc?autoplay=1" data-title="Video">',
+    );
+    expect(html).toContain("Plays from YouTube");
+    expect(html).not.toContain("<iframe");
+    expect(html).toContain(`<script>${playScript}</script>`);
   });
 
   it("keeps pages for members apart, and never keeps one made private while it was being drawn", async () => {

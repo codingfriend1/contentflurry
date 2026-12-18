@@ -3,7 +3,7 @@ import { videoPlayers } from "@contentflurry/schema/video";
 import { viewAfterSeconds } from "../data/views.ts";
 
 /**
- * One of four scripts a public page can run. It gives each interactive part the height it asks for. Parts
+ * One of five scripts a public page can run. It gives each interactive part the height it asks for. Parts
  * run in frames of their own, cut off from the site (D-127), so they can't do it themselves.
  */
 export const pageScript =
@@ -79,6 +79,26 @@ export const moreScript = `addEventListener("click",async(e)=>{
 })`;
 
 /**
+ * The fourth: a video's player loads only when someone presses play (D-201), so nobody's browser asks
+ * YouTube or Vimeo for anything before they chose to watch. The link is the video's own page, which
+ * opens without scripts; `data-play` is the player, and only one of the players is taken.
+ */
+export const playScript = `addEventListener("click",(e)=>{
+  const link=e.target.closest?.("a[data-play]"),to=link?.dataset.play||"";
+  if(!link||e.defaultPrevented||e.button||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;
+  if(!${JSON.stringify(videoPlayers.split(" "))}.some((at)=>to.startsWith(at+"/")))return;
+  e.preventDefault();
+  const frame=document.createElement("iframe");
+  frame.src=to;
+  frame.title=link.dataset.title||link.textContent.trim();
+  frame.allow="autoplay; encrypted-media; fullscreen; picture-in-picture";
+  frame.allowFullscreen=true;
+  frame.referrerPolicy="strict-origin-when-cross-origin";
+  link.replaceWith(frame);
+  frame.focus();
+})`;
+
+/**
  * And the last, only while the owner counts readers (D-176): for how long someone was really there and how
  * far they got down the text, told to the site itself when they leave. It stores nothing on their device,
  * and does nothing in a browser that asks not to be followed.
@@ -116,4 +136,4 @@ export const scriptHash = (script: string): string =>
  * to another website, along with what the visitor typed.
  */
 export const pagePolicy = (forms: "'self'" | "'none'"): string =>
-  `default-src 'self'; script-src ${scriptHash(pageScript)} ${scriptHash(answerScript)} ${scriptHash(moreScript)} ${scriptHash(countScript)}; img-src 'self' https: data:; media-src 'self' https:; frame-src 'self' ${videoPlayers}; object-src 'none'; base-uri 'self'; form-action ${forms}`;
+  `default-src 'self'; script-src ${scriptHash(pageScript)} ${scriptHash(answerScript)} ${scriptHash(moreScript)} ${scriptHash(playScript)} ${scriptHash(countScript)}; img-src 'self' https: data:; media-src 'self' https:; frame-src 'self' ${videoPlayers}; object-src 'none'; base-uri 'self'; form-action ${forms}`;

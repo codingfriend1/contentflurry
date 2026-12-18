@@ -74,7 +74,7 @@ Choose **+ Block** above the body, or type `/` on an empty line, for everything 
 
 You type into them in place. When the cursor is in one, a bar above the text changes it: the kind of callout, where a button goes, or how many features are in the row. Press Enter on an empty line to leave a block.
 
-**Video** shows a YouTube or Vimeo player. Choose it and paste the video's address, or paste the address on an empty line. Any form of it works, also a Short, a live stream, or one shared from a certain minute. In Markdown, it's the address alone on its line. The player is YouTube's private one, which sets no tracking cookies until someone presses play, but YouTube does see that the page was opened.
+**Video** shows a YouTube or Vimeo player. Choose it and paste the video's address, or paste the address on an empty line. Any form of it works, also a Short, a live stream, or one shared from a certain minute. In Markdown, it's the address alone on its line. Visitors see a picture with the video's title and a play button, and the player loads from YouTube or Vimeo only when they press it. Until then, neither company learns that someone opened the page. The player is YouTube's private one, which sets no tracking cookies.
 
 Your theme may have blocks of its own in the same list, such as **Key points** in Editorial. In Markdown, that one is `::: key-points`. If you switch to a theme without it, the words stay and look like the rest of the text.
 

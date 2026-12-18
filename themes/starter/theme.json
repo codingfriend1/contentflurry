@@ -1,7 +1,13 @@
 {
   "id": "starter",
-  "version": "1.8.0",
+  "version": "1.9.0",
   "releases": [
+    {
+      "version": "1.9.0",
+      "changes": [
+        "A video shows a picture to press, and loads from YouTube or Vimeo only then, so visitors' browsers ask them for nothing before someone chooses to watch."
+      ]
+    },
     {
       "version": "1.8.0",
       "changes": [

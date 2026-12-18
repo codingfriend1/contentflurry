@@ -22,6 +22,7 @@ import {
   parseThemeId,
   parseThemeOptions,
   parseThemeRecommends,
+  playScript,
   type QueryOptions,
   resolveThemeOptions,
   sizedName,
@@ -127,6 +128,9 @@ const answeringPiece = ' data-answers="/_p/';
 
 /** How the SDK's `ShowMore` marks its link. */
 const moreLink = ' data-more="';
+
+/** How a video waiting to be played marks its link, the SDK's `Video` or a theme's own. */
+const playLink = " data-play=";
 
 /** See `fresh` in `SlotFiller`. */
 export const freshAt = (n: number): string => `<cf-fresh-here n="${n}"></cf-fresh-here>`;
@@ -846,6 +850,8 @@ export class Renderer {
       html = html.replace(/<\/head>/i, () => `<script>${answerScript}</script></head>`);
     if (html.includes(moreLink))
       html = html.replace(/<\/head>/i, () => `<script>${moreScript}</script></head>`);
+    if (html.includes(playLink))
+      html = html.replace(/<\/head>/i, () => `<script>${playScript}</script></head>`);
     return html === result.html ? result : { ...result, html };
   }
 

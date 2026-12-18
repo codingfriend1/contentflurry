@@ -2,7 +2,7 @@
 
 The choices that shape ContentFlurry, and why. How the code works is in [the code docs](README.md).
 
-Add a decision to the subject it belongs to, with the next number: **D-201**. When one changes, rewrite it here under its number or remove it, so this page only says what's true today. The history is in git. Numbers aren't used twice, so some are missing.
+Add a decision to the subject it belongs to, with the next number: **D-202**. When one changes, rewrite it here under its number or remove it, so this page only says what's true today. The history is in git. Numbers aren't used twice, so some are missing.
 
 ## Foundations
 
@@ -25,6 +25,7 @@ Add a decision to the subject it belongs to, with the next number: **D-201**. Wh
 - **D-026. Footnotes, tables and videos are part of the format.** An imported post must come through editing unchanged. Videos use the players that track least.
 - **D-089. Old HTML is kept as a block, and cleaned each time it's drawn.** A short list of what's allowed is written out as new HTML, so a better list also covers pages already saved.
 - **D-123. Callouts, banners, buttons and features are core blocks.** Every theme draws them, so content doesn't break when the theme changes.
+- **D-201. A video loads only when someone presses play.** Until then the page shows a picture with the title, a play button and whose player it is, so a reader's browser asks YouTube or Vimeo for nothing they didn't choose (invariant 10). It's a link to the video's own page, which a small script of core's swaps for the player, as any link marked `data-play` with a player's address. Browsers load a frame early, even a lazy one in a closed `<details>`, so the frame can't be in the page. Without scripts, the link still opens the video.
 - **D-162. The editor shows a video's own player.** It's what visitors get, from the only two companies the admin's pages may show: YouTube, at the address that sets no tracking cookies before playing, and Vimeo.
 - **D-136. A theme's own block is a name around ordinary blocks.** In another theme only the look goes, never the words.
 - **D-148. One set of fields, `f`.** It describes content, and the settings of plugins and themes. Someone who can describe one can describe the others.
