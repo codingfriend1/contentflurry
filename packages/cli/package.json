@@ -13,7 +13,8 @@
         "Put all your posts in order on the Posts page, and the built-in themes' home pages follow it. An import brings the order a WordPress plugin gave them.",
         "Themes can say when a post was last changed, with `editedAt`. An import keeps when each was last changed on the old site, and a script's tidy-up can keep it too.",
         "A plugin's content can be shown by themes without pages of its own, such as videos from another site, with `shown: true`. Plugins can change and trash their own content with `ctx.update` and `ctx.trash`.",
-        "Browsers keep an old address's redirect for an hour, not forever, so changing addresses again sends visitors to the right place."
+        "Browsers keep an old address's redirect for an hour, not forever, so changing addresses again sends visitors to the right place.",
+        "The privacy notice's draft names each cookie the site can set, such as one for hearts and answers, and says why the site may keep each thing."
       ]
     },
     {

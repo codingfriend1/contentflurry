@@ -98,7 +98,7 @@ Anyone can write a comment, so we treat each as hostile. It's plain text, escape
 
 No telemetry, no third-party requests unless you set up a webhook, email or a plugin that contacts a service, no cookies for visitors until they sign in or press something like a heart, and plugin data that holds personal details (like a subscriber list) is seen only by people who manage the site, and hidden from AI and other plugins unless you grant it by name.
 
-**Site health → Privacy** in the admin lists everything the site keeps about people, why, and for how long. The list is checked against the database on every change to ContentFlurry, so nothing personal can be added without being listed. Ended sign-ins, used links and old activity are deleted automatically. The same page can start a privacy notice for your visitors: a draft that matches your site, with the parts only you know left in square brackets.
+**Site health → Privacy** in the admin lists everything the site keeps about people, why, and for how long. The list is checked against the database on every change to ContentFlurry, so nothing personal can be added without being listed. Ended sign-ins, used links and old activity are deleted automatically. The same page can start a privacy notice for your visitors: a draft that matches your site, with the parts only you know left in square brackets. It names each cookie the site can set, which are only those someone needs for what they did, such as signing in or pressing a heart, and says why the site may keep each thing.
 
 ## If you find a problem
 

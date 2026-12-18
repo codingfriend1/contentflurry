@@ -5,6 +5,7 @@ import {
   checkToken,
   commentLength,
   commentNameLength,
+  heldCommentMinutes as heldMinutes,
   isContentFlurryError,
   type MemberSession,
   signedToken,
@@ -18,7 +19,6 @@ type Answer = Response | Promise<Response>;
 type Wrapped = (c: Context, next: Next) => Answer | Promise<void>;
 
 export const heldCookie = "cf_member_comment";
-const heldMinutes = 30;
 /** The most comments held at once, so nobody can fill the memory. The oldest make way. */
 const mostHeld = 2000;
 

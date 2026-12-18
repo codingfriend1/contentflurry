@@ -178,6 +178,7 @@ export {
   Comments,
   commentLength,
   commentNameLength,
+  heldCommentMinutes,
   type ImportedComment,
   type OwnComment,
   type PageComments,
