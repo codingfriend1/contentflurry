@@ -1308,8 +1308,11 @@ export class Renderer {
         title: listed || homeTitle || siteTitle,
         siteTitle,
         url: path,
-        description: listed ? "" : homeDescription || String(s.tagline ?? ""),
+        description: listed
+          ? `${listed} on ${siteTitle}.`
+          : homeDescription || String(s.tagline ?? ""),
         image: picture(s.shareImage),
+        home,
         ownTitle: homeTitle,
         icon,
         feeds,
@@ -1319,11 +1322,15 @@ export class Renderer {
     const d = doc.data;
     const ownTitle = homeTitle || String(d.searchTitle ?? "");
     const title = ownTitle || String(d.title ?? d.name ?? siteTitle);
+    const own = this.postsBy(doc.type) ? this.urlOf(doc) : null;
+    // What the owner wrote for search engines stays whole. Anything else is cut where search
+    // results cut it, at a word.
     const description =
       homeDescription ||
-      plainText(d.searchDescription || d.excerpt || d.description || d.body || "", 200);
+      (typeof d.searchDescription === "string" && d.searchDescription.trim()) ||
+      plainText(d.excerpt || d.description || d.body || "", 155) ||
+      (own ? `Everything about ${title} on ${siteTitle}.` : "");
     const image = picture(d.cover) ?? picture(s.shareImage);
-    const own = this.postsBy(doc.type) ? this.urlOf(doc) : null;
     tags.add("names");
     // A role isn't a person's name, so search engines only hear a name someone chose.
     const author = () => {
@@ -1346,10 +1353,12 @@ export class Renderer {
       // Its own feed comes first, since some readers take only that one.
       feeds: own ? [{ title: `${title} · ${siteTitle}`, url: feedUrl(own) }, ...feeds] : feeds,
       hidden: s.hideFromSearch === true || d.hideFromSearch === true,
+      home,
+      trail: home ? [] : [{ title: siteTitle, url: "/" }, ...this.filedUnder(doc, tags)],
       article: isArticle
         ? {
             publishedAt: (d.publishedAt as string | undefined) ?? null,
-            updatedAt: doc.updatedAt,
+            updatedAt: doc.editedAt,
             author: author(),
           }
         : null,
@@ -1521,6 +1530,25 @@ export class Renderer {
   }
 
   /** Which field of a post points to this type, such as `categories`. */
+  /** The first thing an item is filed under that has a page, such as its first category, for a trail. */
+  private filedUnder(doc: Doc, tags: Set<string>): { title: string; url: string }[] {
+    for (const [name, field] of Object.entries(this.broker.types[doc.type]?.fields ?? {})) {
+      if (field.kind !== "reference" || !field.to || !this.postsBy(field.to)) continue;
+      const value = doc.data[name];
+      const id = Array.isArray(value) ? value[0] : value;
+      if (typeof id !== "string") continue;
+      tags.add(`doc:${id}`);
+      try {
+        const up = this.broker.get(renderPrincipal, id);
+        const url = this.urlOf(up);
+        if (url) return [{ title: String(up.data.title ?? up.data.name ?? ""), url }];
+      } catch {
+        // Not published: no step for it.
+      }
+    }
+    return [];
+  }
+
   private postsBy(type: string): string | undefined {
     const fields = Object.entries(this.broker.types.post?.fields ?? {});
     return fields.find(([, f]) => f.kind === "reference" && f.to === type)?.[0];

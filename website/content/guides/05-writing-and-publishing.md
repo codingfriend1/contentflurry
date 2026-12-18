@@ -191,7 +191,7 @@ Once the page is live, the same place has buttons to change it. That counts at o
 
 ## Search engines
 
-Under **Details → Search engines** you can give a post or page its own title and description for search results, or ask search engines not to list it. That also takes it out of your sitemap. Leave these empty and your site uses the page's title and its excerpt or first lines.
+Under **Details → Search engines** you can give a post or page its own title and description for search results, or ask search engines not to list it. That also takes it out of your sitemap. Leave these empty and your site uses the page's title and its excerpt or first lines, cut at a word near 155 characters, where search results cut it. A category or tag without a description says "Everything about" its name. Search engines also get the dates of each post, the trail to it (your home page, its first category, the post), and on the home page, where your search is. A theme that writes its own description keeps it.
 
 Hiding a page only asks search engines to leave it out. Anyone with the address can still open it. To keep a page private, [choose who can open it](#choose-who-can-open-a-page) or leave it as a draft.
 
