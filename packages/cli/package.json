@@ -1,7 +1,14 @@
 {
   "name": "@contentflurry/cli",
-  "version": "0.13.3",
+  "version": "0.13.4",
   "releases": [
+    {
+      "version": "0.13.4",
+      "changes": [
+        "Images get copies 160, 320 and 720 pixels wide too, so a logo or a picture of someone sends a small file. Images already in the library get them in the background when the site starts.",
+        "Browsers keep a theme's fonts for a year, and still get a new one as soon as it changes."
+      ]
+    },
     {
       "version": "0.13.3",
       "changes": [

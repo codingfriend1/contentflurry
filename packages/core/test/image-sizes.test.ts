@@ -38,7 +38,7 @@ describe("resized images", () => {
   it("makes WebP copies only at widths smaller than the original", async () => {
     const made = await makeSizes(await photo(), "image/png");
     expect([made.width, made.height]).toEqual([1200, 300]);
-    expect(made.sizes.map((s) => s.width)).toEqual([480, 960]);
+    expect(made.sizes.map((s) => s.width)).toEqual([160, 320, 480, 720, 960]);
     for (const s of made.sizes) expect(sniffImage(s.bytes)).toBe("image/webp");
   });
 
@@ -49,10 +49,10 @@ describe("resized images", () => {
     expect(added.srcset).toBe("");
 
     const m = await makeMediaSizes(broker, added);
-    expect(m.widths).toEqual([480, 960]);
+    expect(m.widths).toEqual([160, 320, 480, 720, 960]);
     expect([m.width, m.height]).toEqual([1200, 300]);
     expect(m.srcset).toBe(
-      `/media/${m.id}/w480.webp 480w, /media/${m.id}/w960.webp 960w, /media/${m.id}/wide.png 1200w`,
+      `${[160, 320, 480, 720, 960].map((w) => `/media/${m.id}/w${w}.webp ${w}w`).join(", ")}, /media/${m.id}/wide.png 1200w`,
     );
     expect(existsSync(broker.mediaSizeFile(imageWorker, m.id, 480) ?? "")).toBe(true);
     expect(broker.mediaSizeFile(imageWorker, m.id, 1600)).toBeNull();
@@ -64,6 +64,20 @@ describe("resized images", () => {
     });
     expect(await fillMediaSizes(broker)).toBe(1);
     expect(broker.media(owner, broken.id).widths).toEqual([]);
+    expect(await fillMediaSizes(broker)).toBe(0);
+
+    // An image made when there were fewer widths gets the others once.
+    const older = await makeMediaSizes(
+      broker,
+      broker.addMedia(owner, { bytes: await photo(40), filename: "old.png" }),
+    );
+    broker.setMediaSizes(imageWorker, older.id, { width: 1200, height: 300, sizes: [] });
+    // As stored before 160, 320 and 720 were made.
+    (broker as unknown as { db: ReturnType<typeof openDatabase> }).db.media
+      .find({ id: older.id })
+      .set({ variants: [480, 960] });
+    expect(await fillMediaSizes(broker)).toBe(1);
+    expect(broker.media(owner, older.id).widths).toEqual([160, 320, 480, 720, 960]);
     expect(await fillMediaSizes(broker)).toBe(0);
   });
 

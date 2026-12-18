@@ -127,7 +127,7 @@ Layouts get `ctx`, which reads the site's published content:
 - Add `fields: ["categories"]` when you need only some fields, such as to count the posts in each category. Each item's `data` then has only those, and a long list is much quicker to read. A list that shows a reading time, a summary or a video can ask for `"words"`, `"summary"` (the start of the text, about 300 characters) and `"embeds"` (the addresses of its videos) instead of the text: they're on each item, as `post.words`, and `readingTime(post.words)` takes the number. On 200 long posts, that's about ten times faster.
 - `ctx.get(id)` and `ctx.bySlug("page", "about")` fetch one. Asking for the same item again in one page costs nothing.
 - `ctx.linked(doc, "categories")` gives the items a field links to, always as a list, without those that aren't live.
-- `ctx.media(doc.data.cover)` gives an image's address, size and alt text. Crop it with `object-fit: cover`, and the part its owner chose stays in view by itself.
+- `ctx.media(doc.data.cover)` gives an image's address, size and alt text. Crop it with `object-fit: cover`, and the part its owner chose stays in view by itself. Its `srcset` lists WebP copies 160, 320, 480, 720, 960 and 1600 pixels wide, as many as are smaller than the original. Give the `<img>` a `sizes` that says how wide it's shown, and a browser takes the smallest copy that's sharp enough.
 - `mainMenu(ctx)`, from the SDK, gives the menu the owner made, with its dropdowns, or the site's pages when there's none.
 - `ctx.author(doc.id)` gives `{ name }`: the public name of whoever made the page, or their role. It's `null` when nobody on the team did.
 - `ctx.site` holds site settings; `ctx.path` is the current address.
@@ -512,7 +512,7 @@ Once your theme is on npm, anyone can try it on their site by its name.
 
 For a new version, raise both version numbers, add to `releases` and publish again. Each owner sees what's new and decides.
 
-A site takes only your `.tsx`, `.ts`, `.jsx` and `.js` files, `styles.css`, `theme.json`, and the `.woff2` files in `fonts/`, with `index.tsx` at the top. It has to be a whole theme, so one with `extends` can't be shared. It never installs other packages, so a theme can import only its own files and the theme SDK. It can have 200 of those files, 1 MB in all, and 12 fonts of up to 512 KB each. In `styles.css`, write a font's address as `/_theme/fonts/name.woff2`.
+A site takes only your `.tsx`, `.ts`, `.jsx` and `.js` files, `styles.css`, `theme.json`, and the `.woff2` files in `fonts/`, with `index.tsx` at the top. It has to be a whole theme, so one with `extends` can't be shared. It never installs other packages, so a theme can import only its own files and the theme SDK. It can have 200 of those files, 1 MB in all, and 12 fonts of up to 512 KB each. In `styles.css`, write a font's address as `/_theme/fonts/name.woff2`. The site adds the font's fingerprint to that address in your styles and pages, so browsers keep it for a year and get a new one as soon as it changes.
 
 ## With Claude
 

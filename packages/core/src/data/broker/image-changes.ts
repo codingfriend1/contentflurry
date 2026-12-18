@@ -4,7 +4,7 @@ import { join } from "node:path";
 import type { Principal } from "../../access/principal.ts";
 import { textOf } from "../../content/search.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
-import { sizedName } from "../../media/sizes.ts";
+import { imageWidths, sizedName } from "../../media/sizes.ts";
 import { stripLocation } from "../../media/strip-location.ts";
 import { namesImage, swapImage } from "../../media/swap.ts";
 import { trashDays, uuidv7 } from "./helpers.ts";
@@ -324,6 +324,20 @@ export abstract class ImageChanges extends LinkedChoices {
     return rows.map((r) => this.mediaById(r.id));
   }
 
+  /** Images with copies made before a width was added to `imageWidths`, which lack that one. */
+  mediaMissingWidths(p: Principal): Media[] {
+    this.allow(p, { can: "write", table: "images", to: "make resized copies of images" });
+    return this.db.media
+      .find({ variants: { $exists: true } })
+      .oldest("createdAt")
+      .all()
+      .filter((r) => {
+        const has = r.variants ?? [];
+        return has.length > 0 && imageWidths.some((w) => w < (r.width ?? 0) && !has.includes(w));
+      })
+      .map((r) => this.mediaById(r.id));
+  }
+
   /**
    * Stores the resized copies of an image (an empty list records that none could be made, so it
    * isn't tried again), and fills in its size when the upload didn't know it.
@@ -347,6 +361,8 @@ export abstract class ImageChanges extends LinkedChoices {
       width: m.width ?? (input.width || null),
       height: m.height ?? (input.height || null),
     });
+    // Pages drawn before list the copies it had then.
+    this.emitTags([`media:${id}`]);
     return this.mediaFor(p, this.mediaById(id));
   }
 
