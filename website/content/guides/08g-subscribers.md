@@ -11,7 +11,7 @@ Subscribers are off until you turn them on.
 ## Turn them on
 
 1. Set up [email](/guides/email).
-2. Open **People → Subscribers**. Choose what they hear about. Posts are ticked to start with.
+2. Open **Members → Subscribers**. Choose what they hear about. Posts are ticked to start with.
 3. Choose where the form shows, such as the bottom of every page. It also has a page of its own at `/subscribe`, for a menu or a button. If you have a page of your own at that address, yours is the one that shows.
 4. Set the most emails your site may send in 24 hours. [More about that below](#how-many-you-can-send).
 5. Choose [when the emails go out](#what-goes-out-and-when).
@@ -25,7 +25,7 @@ They type their address, and your site emails them a button to press. They're on
 
 ## Bring over a list you have
 
-Choose **Bring over a list** under **People → Subscribers**, and give it a CSV file from the service you used.
+Choose **Bring over a list** under **Members → Subscribers**, and give it a CSV file from the service you used.
 
 - **MailPoet:** in WordPress, open **MailPoet → Subscribers → Export**. Choose the list and keep the email and status fields. Choose **CSV**, not Excel.
 - **Mailchimp:** open **Audience → Export audience** and choose **Export CSV**. Mailchimp emails you when it's ready. Use the file of subscribed contacts.
@@ -43,12 +43,12 @@ Always use a file you just exported. Someone who stops here is deleted, so your 
 
 When something goes live for the first time, everyone on the list gets one email with its title, its summary and a link. If it has no summary, it's the start of the text.
 
-Under **People → Subscribers → Settings**, you choose when:
+Under **Members → Subscribers → Settings**, you choose when:
 
 - **10 minutes after each one.** This is how it starts out.
 - **Once a day**, at a time you choose. Everything new since the last time goes out in one email, and a day with nothing new has no email. The time goes by your site's time zone. What you publish in the last 10 minutes before it waits for the next day.
 
-An email can't be taken back, so there are always 10 minutes to notice a mistake. Until it goes out, **People → Subscribers** has **Don't send it**. Taking the page down stops it too. The email says what the page says when it's sent, so a typo you fix before then is fixed there as well.
+An email can't be taken back, so there are always 10 minutes to notice a mistake. Until it goes out, **Members → Subscribers** has **Don't send it**. Taking the page down stops it too. The email says what the page says when it's sent, so a typo you fix before then is fixed there as well.
 
 Nothing goes out for:
 
@@ -61,7 +61,7 @@ In the editor, the **Publish** tab says what will happen to this one. You can le
 
 ## How the emails look
 
-**People → Subscribers → Look** shows an email with your newest posts, and what you can change about it:
+**Members → Subscribers → Look** shows an email with your newest posts, and what you can change about it:
 
 - your logo at the top, from your site's settings, or your site's name
 - the cover picture of each post
@@ -93,7 +93,7 @@ To stay out of spam folders, set up [SPF and DKIM](/guides/email#keeping-message
 
 Every email has a link that stops them. It opens a page with one button, and pressing it deletes the address. Mail apps such as Gmail also show an unsubscribe button of their own, if your site has an `https` address. The links keep working after you turn subscribers off.
 
-If someone writes to you instead, find their address under **People → Subscribers** and press **Remove**.
+If someone writes to you instead, find their address under **Members → Subscribers** and press **Remove**.
 
 If an address stops existing, your mail provider sends a message about it to the mailbox you send from. Remove those by hand.
 

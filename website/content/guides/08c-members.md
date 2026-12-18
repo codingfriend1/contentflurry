@@ -10,7 +10,7 @@ Your site keeps one personal detail about a member, their email address. It neve
 
 ## Turn it on
 
-Members can sign in by email, so [set up email](/guides/email) first. Then open **People → Members** and choose:
+Members can sign in by email, so [set up email](/guides/email) first. Then open **Members** and choose:
 
 - **Who can join.** Anyone with an email address, or only people you add. If it's only people you add, they get an email telling them how to sign in, and their address is deleted after 30 days if they never do.
 - **How long to wait** before you can help someone who lost their passkey. Three days is a good start. [Why there's a wait](#when-a-member-loses-their-passkey).
@@ -70,7 +70,7 @@ The wait is there because the request may come from someone who got into their m
 
 ## Look after members
 
-Choose someone under **People → Members** to:
+Choose someone under **Members** to:
 
 - remove a passkey, such as one on a stolen phone
 - sign them out everywhere
@@ -95,4 +95,4 @@ Backups hold members too. Restoring one keeps pages closed if only members can o
 
 ## Turn it off
 
-**People → Members → Settings → Turn members off** signs everyone out. Their accounts are kept until you delete them or turn members on again. Pages for members stay closed: visitors see the same "not found" page as for an address that doesn't exist.
+**Members → Settings → Turn members off** signs everyone out. Their accounts are kept until you delete them or turn members on again. Pages for members stay closed: visitors see the same "not found" page as for an address that doesn't exist.

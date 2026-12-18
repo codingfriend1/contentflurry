@@ -125,13 +125,7 @@ export function adminAreas(admin: Session) {
   const areas = (): Area[] =>
     manages()
       ? allAreas()
-      : [
-          ...allAreas().filter((a) => !adminOnly.has(a.label) && (!a.blurb || a.pages.length)),
-          // Someone who only looks after members sees that and nothing else about people.
-          ...(seesMembers()
-            ? [{ label: "People", href: membersPage.href, pages: [membersPage] }]
-            : []),
-        ];
+      : allAreas().filter((a) => !adminOnly.has(a.label) && (!a.blurb || a.pages.length));
   const allAreas = (): Area[] => [
     { label: "Home", href: "/admin", pages: [] },
     {
@@ -183,6 +177,20 @@ export function adminAreas(admin: Session) {
           })),
       ],
     },
+    // Readers apart from the team, so customers and staff are never in one list.
+    ...(seesMembers() || (options.sendMail && manages())
+      ? [
+          {
+            label: "Members",
+            href: seesMembers() ? membersPage.href : subscribersPage.href,
+            blurb: "Readers with an account, and who gets your posts by email.",
+            pages: [
+              ...(seesMembers() ? [membersPage] : []),
+              ...(options.sendMail && manages() ? [subscribersPage] : []),
+            ],
+          },
+        ]
+      : []),
     {
       label: "People",
       href: "/admin/area/people",
@@ -193,8 +201,6 @@ export function adminAreas(admin: Session) {
           href: "/admin/people",
           blurb: "Invite people, and see and change what each one can do.",
         },
-        ...(seesMembers() ? [membersPage] : []),
-        ...(options.sendMail && manages() ? [subscribersPage] : []),
         {
           label: "Groups",
           href: "/admin/groups",

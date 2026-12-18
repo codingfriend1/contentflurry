@@ -198,6 +198,11 @@ it("shows the owner the list, what's going out, and how to stop it", async () =>
   const page = await open("/admin/subscribers");
   expect(page).toContain("sam@example.com");
   expect(page).toContain("Goes out at");
+  // Readers have a menu of their own, apart from the team.
+  const sub = /<div class="subnav" role="group" aria-label="([^"]+)">([\s\S]*?)<\/div>/.exec(page);
+  expect(sub?.[1]).toBe("Members");
+  expect(sub?.[2]).toContain('href="/admin/members"');
+  expect(sub?.[2]).not.toContain('href="/admin/people"');
   expect(await open("/admin/subscribers/settings")).toContain("The most in 24 hours");
 });
 
