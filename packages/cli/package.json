@@ -1,7 +1,13 @@
 {
   "name": "@contentflurry/cli",
-  "version": "0.13.6",
+  "version": "0.13.7",
   "releases": [
+    {
+      "version": "0.13.7",
+      "changes": [
+        "Plugins can keep their own copy of a picture from a service they use, such as a video's picture, with ctx.saveImage. It goes in the media library, so pages show it without visitors contacting the other site."
+      ]
+    },
     {
       "version": "0.13.6",
       "changes": [

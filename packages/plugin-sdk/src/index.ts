@@ -103,6 +103,17 @@ export interface PluginContext<S = Record<string, SettingValue>> {
    */
   fetch(service: string, path: string, options?: FetchOptions): Promise<ServiceAnswer>;
   /**
+   * Save an image from one of your `services` to the media library, such as a video's picture, so
+   * pages show your own copy: `await ctx.saveImage("pictures", "/vi/abc/hq.jpg", { alt: "…" })`.
+   * Needs `media:write`. The same picture saved again is the same image. Send `If-None-Match` with
+   * the last answer's `etag` header, and an unchanged picture answers 304 with no image.
+   */
+  saveImage(
+    service: string,
+    path: string,
+    options?: FetchOptions & { filename?: string; alt?: string },
+  ): Promise<SavedImage>;
+  /**
    * How often pages were read, grouped one way, such as `ctx.stats({ from, to, by: "day" })`. Needs
    * `readers:read`. Nothing in it is about one person. It works on admin pages, in routes, events and
    * schedules, but not in a piece of a page, which would be out of date after every reader.
@@ -203,6 +214,15 @@ export interface ServiceAnswer {
   text(): string;
   // biome-ignore lint/suspicious/noExplicitAny: the plugin knows what its service answers
   json(): any;
+}
+
+export interface SavedImage {
+  status: number;
+  ok: boolean;
+  /** Names are in lowercase. */
+  headers: Record<string, string>;
+  /** The image in the media library, to put in a `media` field. Null when nothing was saved. */
+  image: { id: string } | null;
 }
 
 /** An outside service the plugin contacts. The owner approves the address. */

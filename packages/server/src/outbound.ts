@@ -14,7 +14,8 @@ export interface OutboundOptions {
 }
 
 export type OutboundResult =
-  { status: number; headers: Record<string, string>; body: string } | { problem: string };
+  | { status: number; headers: Record<string, string>; body: string; bytes?: Uint8Array }
+  | { problem: string };
 
 export class PrivateAddress extends Error {}
 
@@ -81,11 +82,16 @@ export function sendOutside(
             typeof value === "string" ? [[name, value]] : [],
           ),
         );
-        const answer = (text: string) =>
-          settle({ status: response.statusCode ?? 0, headers, body: text });
+        const answer = (bytes: Buffer) =>
+          settle({
+            status: response.statusCode ?? 0,
+            headers,
+            body: bytes.toString("utf8"),
+            bytes,
+          });
         const max = options.maxBytes;
         if (max === undefined) {
-          answer("");
+          answer(Buffer.alloc(0));
           response.destroy();
           return;
         }
@@ -98,7 +104,7 @@ export function sendOutside(
           settle({ problem: "Its answer is too large" });
           response.destroy();
         });
-        response.on("end", () => answer(Buffer.concat(parts).toString("utf8")));
+        response.on("end", () => answer(Buffer.concat(parts)));
         response.on("error", failed);
       },
     );

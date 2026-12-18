@@ -1,4 +1,7 @@
 import { generateKeyPairSync } from "node:crypto";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   Broker,
   type Principal as CorePrincipal,
@@ -23,8 +26,15 @@ export interface TestPluginOptions {
   now?: string;
   /** The site's address, as `ctx.siteUrl`. Default: `https://site.example`. */
   siteUrl?: string | null;
-  /** What outside services answer. Default: 200 and `{}`. Throw to act as one that's down. */
-  answer?: (request: SentRequest) => { status?: number; body?: unknown };
+  /**
+   * What outside services answer. Default: 200 and `{}`. A `Uint8Array` body is sent as it is, such
+   * as an image for `ctx.saveImage`. Throw to act as one that's down.
+   */
+  answer?: (request: SentRequest) => {
+    status?: number;
+    body?: unknown;
+    headers?: Record<string, string>;
+  };
   /** Which of its services the owner connected. Default: all. */
   connected?: string[];
 }
@@ -34,6 +44,8 @@ interface SentRequest {
   method: string;
   path: string;
   body: string | undefined;
+  /** Names are in lowercase. */
+  headers: Record<string, string>;
 }
 
 /** A view of a page, as the site counts one. Anything left out is a phone opening `/`, direct. */
@@ -87,7 +99,7 @@ export interface TestPlugin {
 
 /**
  * Runs the plugin in `dir` on a small site in memory: the same sandbox, permissions and checks as a
- * real one, with nothing written to disk or sent.
+ * real one, with nothing sent, and only images it saves written to a temporary folder.
  */
 export async function testPlugin(
   dir: string,
@@ -97,7 +109,9 @@ export async function testPlugin(
   const { name, permissions, fragments, routes, on, schedules } = plugin.info;
   const clock = options.now ? { clock: () => new Date(options.now as string) } : {};
   const db = openDatabase(":memory:");
-  const broker = new Broker({ db, types: options.types ?? {}, ...clock });
+  // Images a plugin saves go in a folder that's thrown away with the system's other temporary files.
+  const mediaDir = mkdtempSync(join(tmpdir(), "cf-plugin-test-"));
+  const broker = new Broker({ db, types: options.types ?? {}, mediaDir, ...clock });
   broker.setPluginTypes(pluginTypes([plugin]));
   // A test may fail a handler on purpose, more often than a site would put up with.
   const requests: SentRequest[] = [];
@@ -110,7 +124,7 @@ export async function testPlugin(
     ...clock,
     outside: {
       secret: "test",
-      async request(address, { method, body }) {
+      async request(address, { method, body, headers: sentHeaders }) {
         // Signing in to Google with a service account isn't what a plugin's test is about.
         if (address === accountTokenAddress)
           return {
@@ -122,13 +136,22 @@ export async function testPlugin(
         const service = url.hostname.endsWith(".filled-in.example")
           ? (url.hostname.split(".")[0] ?? "")
           : (Object.entries(plugin.info.services).find(([, s]) => s.host === url.host)?.[0] ?? "");
-        const request = { service, method, path: url.pathname + url.search, body };
+        const request = {
+          service,
+          method,
+          path: url.pathname + url.search,
+          body,
+          headers: Object.fromEntries(
+            Object.entries(sentHeaders).map(([k, v]) => [k.toLowerCase(), v]),
+          ),
+        };
         requests.push(request);
         try {
-          const { status = 200, body = {} } = options.answer?.(request) ?? {};
+          const { status = 200, body = {}, headers = {} } = options.answer?.(request) ?? {};
+          if (body instanceof Uint8Array) return { status, headers, body: "", bytes: body };
           return {
             status,
-            headers: {},
+            headers,
             body: typeof body === "string" ? body : JSON.stringify(body),
           };
         } catch (err) {

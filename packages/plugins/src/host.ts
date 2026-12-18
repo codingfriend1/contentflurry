@@ -380,6 +380,14 @@ const ctx = Object.freeze({
     const { status, headers, body } = r.value;
     return { status, ok: status >= 200 && status < 300, headers, text: () => body, json: () => JSON.parse(body) };
   },
+  saveImage: async (service, path, options) => {
+    if (!globalThis.__cf_ask)
+      throw new Error("ctx.saveImage doesn't work here: a page or a check never waits for another service. Use it in a form, an event or a schedule.");
+    const r = JSON.parse(await globalThis.__cf_ask("saveImage", JSON.stringify({ service, path, options })));
+    if ("error" in r) throw new Error(r.error);
+    const { status, headers, image } = r.value;
+    return { status, ok: status >= 200 && status < 300, headers, image };
+  },
   log: (message) => call("log", { message: String(message) }),
 });
 const value = await plugin.handlers[input.handler](input.payload, ctx);
@@ -901,6 +909,53 @@ export class PluginHost {
    * plugin. `still`: a page is waiting for it, so it can't contact other services. `tags` gets what
    * it read.
    */
+  /**
+   * Fetch an image from one of the plugin's services and add it to the media library. The bytes never
+   * reach the plugin's sandbox: it gets the image's id. The same picture saved again is the same image.
+   */
+  private async saveImage(
+    name: string,
+    plugin: LoadedPlugin,
+    args: unknown,
+    budget: RequestBudget,
+    signal: AbortSignal,
+    depth: number,
+  ): Promise<{ status: number; headers: Record<string, string>; image: { id: string } | null }> {
+    const principal = this.principalOf(name);
+    if (!this.broker.may(principal, "create", "images"))
+      throw new SandboxError(
+        "error",
+        'ctx.saveImage needs "media:write" in its permissions, and the owner\'s approval.',
+      );
+    const a = isRecord(args) ? args : {};
+    const { filename, alt, ...options } = isRecord(a.options) ? a.options : {};
+    const answer = await (this.outside as Services).fetch(
+      name,
+      plugin.info.services,
+      { ...a, options },
+      budget,
+      signal,
+      true,
+    );
+    const { status, headers, bytes } = answer;
+    if (status !== 200 || !bytes) return { status, headers, image: null };
+    const named = typeof filename === "string" && filename.trim() ? filename : String(a.path);
+    try {
+      const media = this.broker.causedBy(name, depth, () =>
+        this.broker.addMedia(principal, {
+          bytes,
+          filename: (named.split(/[?#]/)[0] ?? "").split("/").filter(Boolean).at(-1) ?? "image",
+          ...(typeof alt === "string" ? { alt } : {}),
+        }),
+      );
+      return { status, headers, image: { id: media.id } };
+    } catch (err) {
+      if (isContentFlurryError(err))
+        throw new SandboxError("error", `ctx.saveImage: ${err.message}`);
+      throw err;
+    }
+  }
+
   async call(
     name: string,
     handler: string,
@@ -980,14 +1035,16 @@ export class PluginHost {
         ...(still
           ? {}
           : {
-              later: async (_fn: string, args: unknown) => {
+              later: async (fn: string, args: unknown) => {
                 stillOn();
                 if (!this.outside)
                   throw new SandboxError(
                     "error",
                     "Plugins can't contact other services on this site.",
                   );
-                return this.outside.fetch(name, plugin.info.services, args, budget, signal);
+                if (fn !== "saveImage")
+                  return this.outside.fetch(name, plugin.info.services, args, budget, signal);
+                return this.saveImage(name, plugin, args, budget, signal, job?.depth ?? 0);
               },
             }),
       });
