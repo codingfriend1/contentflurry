@@ -675,6 +675,37 @@ For the owner, it takes five steps:
 
 If Google says that creating keys isn't allowed, your project is in an organization that blocks it, which is how new organizations start. Someone who manages the organization can turn off the `iam.disableServiceAccountKeyCreation` and `iam.managed.disableServiceAccountKeyCreation` rules for this one project in [Organization policies](https://console.cloud.google.com/iam-admin/orgpolicies); [Google explains it here](https://docs.cloud.google.com/organization-policy/manage-baseline-constraints). Or make the project with a personal Google account that isn't in an organization.
 
+### Hear from a service
+
+Payment, booking and form services tell you when something happens, such as a payment going through. List each address in `hooks`, with the handler and which of your `services` sends it:
+
+```ts
+services: {
+  cards: {
+    host: "api.stripe.com",
+    why: "take payments",
+    key: { label: "Secret key", url: "https://dashboard.stripe.com/apikeys" },
+    signs: { style: "stripe", url: "https://dashboard.stripe.com/webhooks" },
+  },
+},
+hooks: { paid: { run: "paid", from: "cards" } },
+handlers: {
+  paid: ({ json }, ctx) => {
+    if (json?.type !== "checkout.session.completed") return;
+    const id = json.data.object.id;
+    // A service may send the same message twice.
+    if (ctx.query("shop_order", { where: { payment: id }, drafts: true }).length) return;
+    ctx.create("shop_order", { payment: id });
+  },
+},
+```
+
+- **The address** is `/_hook/<plugin>/<name>` on the site. The owner sees it under the plugin's **Settings**, with a button to copy it, and pastes it into the service.
+- **`signs`** means the service signs what it sends, with a secret the owner types in beside the key. The site checks each message and answers 401 to anything else, so your handler only gets what the service sent, and never sees the secret. `stripe` checks a `Stripe-Signature` header and refuses one more than 5 minutes old. `hmac` checks an HMAC-SHA256 of the body in the `header` you name, after its `prefix`, written in `hex` or `base64`, which is how GitHub, Shopify and many others sign.
+- **Without `signs`**, anyone could send there, and `signed` is false. Ask the service with `ctx.fetch` whether it's so before you act on it.
+- **The handler** gets `body`, exactly as sent, `json` when it's JSON, and `headers`. It answers 200 unless you return `{ status }` with a 4xx or 5xx status. When it throws, the site answers 500, and most services try again later.
+- A message can be 512 KB, and a plugin can get 120 a minute. In a test, `plugin.hook("paid", { ... })` sends one as signed.
+
 ## When one of these fails
 
 It's tried again after 1 minute, 5 minutes and 30 minutes. If that doesn't help, the owner sees what went wrong on **Home** and under **Plugins**, where they can try again. The plugin stays on.

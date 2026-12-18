@@ -2,7 +2,7 @@
 
 The choices that shape ContentFlurry, and why. How the code works is in [the code docs](README.md).
 
-Add a decision to the subject it belongs to, with the next number: **D-206**. When one changes, rewrite it here under its number or remove it, so this page only says what's true today. The history is in git. Numbers aren't used twice, so some are missing.
+Add a decision to the subject it belongs to, with the next number: **D-207**. When one changes, rewrite it here under its number or remove it, so this page only says what's true today. The history is in git. Numbers aren't used twice, so some are missing.
 
 ## Foundations
 
@@ -156,6 +156,7 @@ Add a decision to the subject it belongs to, with the next number: **D-206**. Wh
 - **D-110. What a plugin tells other plugins is listed in words, and approved.** Otherwise one that may collect addresses could pass them to one that may not.
 - **D-113. A plugin can only warn before publishing.** Code we didn't write shouldn't decide what goes live. The worst a bad one can do is nag.
 - **D-117. A plugin contacts only the services the owner approved.** The core adds the key, so the plugin never has it. No check can stop a plugin sending what it may read, so the approval says plainly what that is.
+- **D-206. A service can tell a plugin something, and the site checks the service's signature.** Shops, donations, bookings and memberships hear from a payment service when a payment goes through, so a plugin lists `hooks`, each at `/_hook/<plugin>/<name>` and from one of its `services`. A service that signs has its signing secret typed in by the owner and kept like a key, and the site checks each message before the plugin hears of it, so a plugin never holds the secret and can't forget to check. Stripe's style, with a time that keeps an old message from being sent again, and a plain HMAC of the body cover most services. One that doesn't sign is passed on marked unsigned, for the plugin to ask the service. Services send again when unsure, so plugins note what they've handled.
 - **D-182. Google is reached with a service account the owner adds, not an app of ours.** Signing in for a person needs an app registered with Google, which every owner of their own server would have to make. A service account is a key file, so it is locked and tied to its address like other keys. The site signs in at a fixed address, never the one in the file, the token goes to nobody but Google, and the plugin only ever has the answer.
 - **D-101. Plugins are added in the admin, and updated only when someone says so.** What's shown is what's approved. Removing one keeps what it collected.
 - **D-105. A plugin can come from npm by its name.** npm itself never runs, because package scripts and dependencies are the risky part.

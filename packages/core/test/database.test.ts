@@ -44,7 +44,7 @@ it("brings a site from 0.6.0 up to date, so it's the same as a new one, with eve
     DROP TABLE view_settings; DROP TABLE views; DROP TABLE views_left_out; DROP TABLE popularity;
     DROP TABLE subscriber_settings; DROP TABLE subscribers; DROP TABLE mailings;
     DROP TABLE subscriber_mail; DROP TABLE subscriber_hours; DROP TABLE type_called;
-    ALTER TABLE versions DROP COLUMN edited_at;
+    ALTER TABLE versions DROP COLUMN edited_at; ALTER TABLE plugin_services DROP COLUMN signing_key;
     PRAGMA user_version = ${firstVersion};
   `);
   old.close();
@@ -61,6 +61,7 @@ it("keeps the list and its settings when their emails get a look and a time", ()
   old.exec(`
     DROP TABLE subscriber_settings; DROP TABLE mailings; DROP TABLE subscriber_mail;
     DROP TABLE type_called; ALTER TABLE versions DROP COLUMN edited_at;
+    ALTER TABLE plugin_services DROP COLUMN signing_key;
     ${upgrades[1]
       ?.split("CREATE TABLE")
       .filter((sql) => /^ (subscriber_settings|mailings|subscriber_mail) /.test(sql))
@@ -91,5 +92,5 @@ it("has a new version number whenever the schema changes", () => {
   // fails: add the change to `upgrades`, then run the test again with `-u`.
   const without = schema.replace(/--.*/g, "").replace(/\s+/g, " ");
   const mark = createHash("sha256").update(without).digest("hex").slice(0, 12);
-  expect(`${latestVersion} ${mark}`).toMatchInlineSnapshot(`"81 cab8086e8a8f"`);
+  expect(`${latestVersion} ${mark}`).toMatchInlineSnapshot(`"82 d53a3107d94f"`);
 });

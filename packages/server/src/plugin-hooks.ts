@@ -1,0 +1,58 @@
+import { Counter, problemFor } from "@contentflurry/core";
+import type { PluginHost } from "@contentflurry/plugins";
+import type { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
+import { sendProblem } from "./errors.ts";
+
+/** More than any payment or booking service sends in one message. */
+const hookBytes = 512 * 1024;
+
+/**
+ * Where outside services tell a plugin something, such as that a payment went through (D-206), at
+ * `/_hook/<plugin>/<hook>`. A service that signs has its signature checked before the plugin hears of
+ * the message. A service that doesn't is passed on as unsigned, for the plugin to check with it.
+ *
+ * A service sends again when the answer isn't a success, so a plugin that fails answers 500.
+ */
+export function pluginHooks(app: Hono, plugins: PluginHost): void {
+  const heard = new Counter(120);
+  app.post(
+    "/_hook/:plugin/:hook",
+    bodyLimit({ maxSize: hookBytes, onError: (c) => sendProblem(c, problemFor(413)) }),
+    async (c) => {
+      const name = c.req.param("plugin");
+      const hook = c.req.param("hook");
+      const it = plugins.hookOf(name, hook);
+      if (!it || !plugins.isActive(name)) return c.notFound();
+      if (heard.full(name)) return sendProblem(c, problemFor(429));
+      heard.add(name);
+      const body = await c.req.text();
+      const signed = plugins.hookSigned(name, hook, body, (h) => c.req.header(h));
+      if (signed === false)
+        return c.json({ problem: "The signature is missing or doesn't match." }, 401);
+      const headers: Record<string, string> = {};
+      for (const [k, v] of Object.entries(c.req.header()))
+        if (!/^(cookie|authorization)$/i.test(k)) headers[k.toLowerCase()] = v.slice(0, 2000);
+      let json: unknown = null;
+      try {
+        json = JSON.parse(body);
+      } catch {}
+      try {
+        const answer = (await plugins.call(
+          name,
+          it.run,
+          { hook, body, json, headers, signed: signed === true },
+          { visitor: true },
+        )) as { status?: unknown } | null;
+        const status = Number(answer?.status ?? 200);
+        return c.json(
+          { received: true },
+          // A failure the plugin chose, or else a success.
+          (Number.isInteger(status) && status >= 400 && status <= 599 ? status : 200) as 200,
+        );
+      } catch {
+        return c.json({ problem: "The plugin couldn't take it. Send it again later." }, 500);
+      }
+    },
+  );
+}
