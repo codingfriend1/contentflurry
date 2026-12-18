@@ -905,11 +905,6 @@ export class PluginHost {
   }
 
   /**
-   * Run a handler. `visitor`: it got what a visitor typed, so failing on it says nothing about the
-   * plugin. `still`: a page is waiting for it, so it can't contact other services. `tags` gets what
-   * it read.
-   */
-  /**
    * Fetch an image from one of the plugin's services and add it to the media library. The bytes never
    * reach the plugin's sandbox: it gets the image's id. The same picture saved again is the same image.
    */
@@ -956,6 +951,11 @@ export class PluginHost {
     }
   }
 
+  /**
+   * Run a handler. `visitor`: it got what a visitor typed, so failing on it says nothing about the
+   * plugin. `still`: a page is waiting for it, so it can't contact other services. `tags` gets what
+   * it read.
+   */
   async call(
     name: string,
     handler: string,
