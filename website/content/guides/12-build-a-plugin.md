@@ -643,6 +643,7 @@ handlers: {
 - **`body`** is sent as JSON, or as it is when it's text. Use `form` for services that want form fields.
 - **The answer** has `status`, `ok`, `headers`, `text()` and `json()`. Redirects aren't followed. `ctx.fetch` throws when there's no answer, so store what matters before you call it.
 - **It works in routes, events and schedules.** Pages and checks before publishing never wait for another service. Fetch on a schedule, store the result, and show that.
+- **Keep a picture of your own** with `ctx.saveImage(service, path, { alt })`, such as a video's picture, so pages don't send visitors to another site for it. It needs `media:write`, adds the image to the media library, and answers with `image.id` to put in a `media` field. The same picture saved again is the same image. To check for a new one cheaply, send `If-None-Match` with the `etag` header from last time: an unchanged one answers 304 and `image` is null. An image can be 10 MB.
 
 A request can take 10 seconds, and a handler can make 10 of them and wait 30 seconds in all. An answer can be 1 MB. A plugin can make 500 requests an hour.
 

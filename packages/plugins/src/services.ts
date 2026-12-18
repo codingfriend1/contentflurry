@@ -17,6 +17,8 @@ const maxAtOnce = 10;
 const requestMs = 10_000;
 const waitMs = 30_000;
 const maxBytes = 1024 * 1024;
+/** How large an image saved from a service may be. */
+const maxImageBytes = 10 * 1024 * 1024;
 
 /** Headers that decide where a request goes or how it's read are never the plugin's to set. */
 const reserved =
@@ -93,7 +95,14 @@ export type OutsideRequest = (
   message: { method: string; headers: Record<string, string>; body?: string | undefined },
   options: { timeoutMs: number; maxBytes: number; signal: AbortSignal },
 ) => Promise<
-  { status: number; headers: Record<string, string>; body: string } | { problem: string }
+  | {
+      status: number;
+      headers: Record<string, string>;
+      body: string;
+      /** The answer as it came, for an image. Without it, `body` is read as text. */
+      bytes?: Uint8Array;
+    }
+  | { problem: string }
 >;
 
 /** What the owner sees of a service: never the key, only whether there is one. */
@@ -177,7 +186,13 @@ export class Services {
     args: unknown,
     budget: RequestBudget,
     signal: AbortSignal,
-  ): Promise<{ status: number; headers: Record<string, string>; body: string }> {
+    image = false,
+  ): Promise<{
+    status: number;
+    headers: Record<string, string>;
+    body: string;
+    bytes?: Uint8Array;
+  }> {
     const a = isRecord(args) ? args : {};
     const service = String(a.service);
     const declared = Object.hasOwn(services, service) ? services[service] : undefined;
@@ -221,7 +236,7 @@ export class Services {
     try {
       result = await this.request(url, message, {
         timeoutMs: Math.min(requestMs, left),
-        maxBytes,
+        maxBytes: image ? maxImageBytes : maxBytes,
         signal,
       });
     } finally {
@@ -246,7 +261,9 @@ export class Services {
     return {
       status: result.status,
       headers: Object.fromEntries(Object.entries(result.headers).map(([k, v]) => [k, hide(v)])),
-      body: hide(result.body),
+      ...(image
+        ? { body: "", bytes: result.bytes ?? new TextEncoder().encode(result.body) }
+        : { body: hide(result.body) }),
     };
   }
 

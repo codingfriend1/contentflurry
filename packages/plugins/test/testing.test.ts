@@ -54,6 +54,37 @@ describe("testPlugin", () => {
     await expect(site.slot("header")).rejects.toThrow("It has: footer.");
   });
 
+  it("answers with an image for ctx.saveImage, and shows the headers sent", async () => {
+    const site = await testPlugin(
+      folder({
+        "plugin.ts": `import { definePlugin, f, type } from "@contentflurry/plugin-sdk";
+export default definePlugin({
+  name: "pics", version: "1.0.0", description: "For tests.",
+  permissions: ["media:write"],
+  services: { pictures: { host: "img.example.com", why: "keep pictures" } },
+  types: { pics_kept: type.collection({ fields: { picture: f.media() } }) },
+  routes: { keep: "keep" },
+  handlers: {
+    keep: async (_: any, ctx: any) => {
+      const r = await ctx.saveImage("pictures", "/a.jpg", { headers: { "If-None-Match": "x" } });
+      ctx.create("pics_kept", { picture: r.image.id });
+      return { message: r.headers.etag };
+    },
+  },
+});`,
+      }),
+      {
+        answer: () => ({
+          headers: { etag: "e1" },
+          body: Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]),
+        }),
+      },
+    );
+    expect(await site.post("keep")).toEqual({ message: "e1" });
+    expect(site.requests()).toMatchObject([{ path: "/a.jpg", headers: { "if-none-match": "x" } }]);
+    expect(site.stored("pics_kept")).toEqual([{ picture: expect.any(String) }]);
+  });
+
   it("keeps running a plugin that keeps failing, and says where it fails", async () => {
     const site = await testPlugin(folder({ "plugin.ts": plugin("return nope.x;") }));
     for (let i = 0; i < 5; i++)

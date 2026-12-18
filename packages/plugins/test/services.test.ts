@@ -49,7 +49,11 @@ async function site(
   let time = Date.parse("2026-12-15T12:00:00Z");
   const clock = () => new Date(time);
   const plugin = await loadPlugin(folder(body));
-  const broker = new Broker({ db: openDatabase(":memory:"), clock });
+  const broker = new Broker({
+    db: openDatabase(":memory:"),
+    clock,
+    mediaDir: mkdtempSync(join(tmpdir(), "cf-media-")),
+  });
   broker.setPluginTypes(pluginTypes([plugin]));
   broker.principal(owner);
   const sent: {
@@ -78,6 +82,49 @@ async function site(
 }
 
 describe("contacting outside services", () => {
+  it("saves a picture from a service to the media library, once", async () => {
+    const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+    const keep = (
+      perms: string,
+    ) => `services: { pictures: { host: "img.example.com", why: "keep video pictures" } },
+      ${perms}
+      handlers: {
+        keep: async ({ tag } = {}, ctx) => {
+          const r = await ctx.saveImage("pictures", "/vi/abc/hq.jpg?x=1", {
+            alt: "A video", headers: tag ? { "If-None-Match": tag } : {},
+          });
+          return [r.status, r.ok, r.headers.etag ?? "", r.image];
+        },
+      }`;
+    const { broker, host, sent } = await site(
+      keep(`permissions: ["media:write"],`),
+      async (_, m) =>
+        m.headers["if-none-match"] === "e1"
+          ? { status: 304, headers: { etag: "e1" }, body: "" }
+          : { status: 200, headers: { etag: "e1" }, body: "", bytes: png },
+    );
+    const [status, ok, etag, image] = (await host.call("mail", "keep", {})) as [
+      number,
+      boolean,
+      string,
+      { id: string },
+    ];
+    expect([status, ok, etag]).toEqual([200, true, "e1"]);
+    expect(broker.media(owner, image.id)).toMatchObject({ filename: "hq.png", alt: "A video" });
+    // The same picture again is the same image, and an unchanged one isn't sent at all.
+    expect(((await host.call("mail", "keep", {})) as unknown[])[3]).toEqual(image);
+    expect(await host.call("mail", "keep", { tag: "e1" })).toEqual([304, false, "e1", null]);
+    expect(sent.at(-1)?.headers["if-none-match"]).toBe("e1");
+
+    const refused = await site(keep(""), async () => ({
+      status: 200,
+      headers: {},
+      body: "",
+      bytes: png,
+    }));
+    await expect(refused.host.call("mail", "keep", {})).rejects.toThrow(/needs "media:write"/);
+  });
+
   it("says where, and everything that could go there, before it's approved", async () => {
     const { info } = await loadPlugin(
       folder(`${services()} permissions: ["content:readDrafts:post", "media:read"],
