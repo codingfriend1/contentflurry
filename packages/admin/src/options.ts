@@ -115,6 +115,8 @@ export interface AdminOptions {
     showsComments?(): boolean;
     /** Whether the live theme has a list of what's read most. */
     showsMostRead?(): boolean;
+    /** The site's name and logo, for the sign-in page. Only what the public site shows anyway. */
+    brand?(): { title: string; logo: { url: string } | null };
     /** Blocks of the live theme's own, for the text of a page. */
     blocks?(): readonly ThemeBlock[];
     renderWithDesign?(path: string, data: Data): Promise<{ status: number; html?: string }>;

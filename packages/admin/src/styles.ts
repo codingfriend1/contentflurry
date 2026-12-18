@@ -96,6 +96,8 @@ label.inline { display:inline-flex; align-items:center; gap:.35rem; font-weight:
 .user-menu form { margin:0; }
 .avatar { width:30px; height:30px; flex:none; border-radius:50%; display:grid; place-items:center; background:var(--accent-soft); color:var(--accent); font-size:.75rem; font-weight:700; }
 .narrow { max-width:32rem; margin:2rem auto; }
+.sign-in-logo { display:block; max-width:min(100%, 14rem); max-height:4.5rem; width:auto; height:auto; margin:0 0 1rem; }
+.sign-in-site { margin:0 0 .25rem; font-weight:600; color:var(--muted); }
 .people li { display:flex; justify-content:space-between; gap:1rem; flex-wrap:wrap; align-items:flex-start; }
 .row-actions { display:flex; gap:.5rem; flex-wrap:wrap; align-items:center; }
 .row-actions form { display:inline-flex; gap:.35rem; align-items:center; }

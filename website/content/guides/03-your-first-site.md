@@ -52,7 +52,7 @@ export default {
 
 ## Sign in again later
 
-Once you've added a passkey, go to http://localhost:4321/admin/login and choose **Sign in with a passkey**. If you ever lose every passkey, run this in your site's folder:
+Once you've added a passkey, go to http://localhost:4321/admin/login and choose **Sign in with a passkey**. The page shows your site's logo from its settings, or its name. If you ever lose every passkey, run this in your site's folder:
 
 ```bash
 npx contentflurry setup-link

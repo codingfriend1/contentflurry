@@ -1,7 +1,13 @@
 {
   "name": "@contentflurry/cli",
-  "version": "0.13.8",
+  "version": "0.13.9",
   "releases": [
+    {
+      "version": "0.13.9",
+      "changes": [
+        "The admin's sign-in page shows the site's logo, or its name when it has none."
+      ]
+    },
     {
       "version": "0.13.8",
       "changes": [

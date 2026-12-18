@@ -678,6 +678,7 @@ export async function createSite(
       showsComments: () => renderer.showsComments,
       showsMostRead: () => renderer.showsMostRead,
       blocks: () => renderer.blocks,
+      brand: () => ({ title: renderer.siteInfo().title, logo: renderer.logo() }),
       renderWithDesign: (path, data) => renderer.renderWithDesign(path, data),
     },
     publicUrl,
