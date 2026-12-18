@@ -149,6 +149,8 @@ export interface PluginInfo {
   sends: Record<string, SentEvent>;
   /** What visitors can choose on a page, each once. */
   votes: Record<string, { what: string; values: string[]; likes: string[] }>;
+  /** Why it emails people who give it their address. */
+  emails?: { what: string } | undefined;
   /** What it keeps for each visitor who hasn't signed in, such as a cart. */
   remembers: Record<string, { what: string; days: number }>;
   /** Outside services it contacts. */
@@ -253,6 +255,8 @@ const manifestSchema = z.strictObject({
   notes: z.strictObject({ run: z.string(), prepare: z.string().optional() }).optional(),
   /** Route name → handler, served at `POST /_p/<plugin>/<route>`. */
   routes: z.record(z.string().regex(/^[a-z][a-z0-9-]*$/), z.string()).default({}),
+  /** Why it emails people who give it their address, such as receipts (D-209). */
+  emails: z.strictObject({ what: z.string().min(1).max(120) }).optional(),
   /** Name → where a service sends messages, at `POST /_hook/<plugin>/<name>` (D-206). */
   hooks: z
     .record(
@@ -389,6 +393,7 @@ const ctx = Object.freeze({
   update: (id, data) => call("update", { id, data }),
   trash: (id) => call("trash", { id }),
   emailOwner: (subject, text) => call("emailOwner", { subject, text }),
+  email: (to, subject, text) => call("email", { to, subject, text }),
   send: (event, data) => call("send", { event, data }),
   votes: (name, id) => call("votes", { name, id }),
   recall: (name) => call("recall", { name }),
@@ -586,6 +591,8 @@ export interface PluginStatus {
 export interface OwnerMessage {
   at: string;
   plugin: string;
+  /** Someone who gave the plugin their address, when it isn't for the owner. */
+  to?: string;
   subject: string;
   text: string;
 }
@@ -654,6 +661,8 @@ export class PluginHost {
   private readonly stopping = new AbortController();
   /** Called with what plugins send each other, for a plugin's own tests. */
   onSend?: (event: string, data: Record<string, unknown>) => void;
+  /** Called when a plugin's email to someone is on its way, so it can go now. */
+  onMail?: () => void;
 
   constructor(options: {
     broker: Broker;
@@ -1064,6 +1073,7 @@ export class PluginHost {
           return this.broker.causedBy(name, job?.depth ?? 0, () => {
             if (fn === "votes" || fn === "vote" || fn === "mostVoted")
               return this.voting(principal, plugin.info, fn, args, voter, still);
+            if (fn === "email") return this.emailSomeone(principal, plugin.info, args, still);
             if (fn === "recall" || fn === "remember")
               return this.remembering(principal, plugin.info, fn, args, voter, still);
             if (fn !== "send") return this.hostCall(principal, fn, args);
@@ -1456,6 +1466,17 @@ export class PluginHost {
     return this.outside.signed(name, it.from, it.service, body, header, Date.now());
   }
 
+  /** Whether a route may send a visitor to this address: one of its services' `redirects` (D-209). */
+  redirectsTo(name: string, to: unknown): to is string {
+    if (typeof to !== "string" || !URL.canParse(to)) return false;
+    const url = new URL(to);
+    if (url.protocol !== "https:" || url.username || url.password) return false;
+    const plugin = this.plugins.get(name);
+    return Object.values(plugin?.info.services ?? {}).some((s) =>
+      (s.redirects ?? []).includes(url.hostname),
+    );
+  }
+
   /** The handler for `POST /_p/<plugin>/<route>`, or null when there's none. */
   routeHandler(name: string, route: string): string | null {
     const plugin = this.plugins.get(name);
@@ -1496,6 +1517,41 @@ export class PluginHost {
     );
     if (done && value !== null) voter.voted = true;
     return this.broker.votes.count(p, name, id, voter.key);
+  }
+
+  /** Email someone who gave the plugin their address, such as a receipt (D-209). */
+  private emailSomeone(p: Principal, info: PluginInfo, args: unknown, still: boolean): boolean {
+    if (!info.emails)
+      throw new SandboxError("error", "ctx.email: say why in the plugin's `emails` first.");
+    if (still)
+      throw new SandboxError(
+        "error",
+        "ctx.email doesn't work while a page or a check waits. Use it in a route, a hook, an event or a schedule.",
+      );
+    const { to, subject, text } = (isRecord(args) ? args : {}) as Record<string, unknown>;
+    const str = (v: unknown) => (typeof v === "string" ? v : "");
+    const message = {
+      at: this.clock().toISOString(),
+      plugin: p.name,
+      to: str(to),
+      subject: str(subject).slice(0, 200),
+      text: str(text).slice(0, 10_000),
+    };
+    const queued = this.broker.mailFromPluginTo(
+      p,
+      message.to,
+      message.subject,
+      message.text,
+      info.emails.what,
+    );
+    this.outbox.unshift(message);
+    this.outbox.length = Math.min(this.outbox.length, 100);
+    if (queued) this.onMail?.();
+    // Never the address or the subject.
+    this.log?.info(queued ? "A plugin emailed someone" : "A plugin's email wasn't sent", {
+      plugin: p.name,
+    });
+    return queued;
   }
 
   /** What's kept for the visitor who's asking, such as their cart (D-208). */

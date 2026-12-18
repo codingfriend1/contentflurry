@@ -894,6 +894,7 @@ export class Members {
     const { email } = this.byId(id);
     this.db.memberCodes.find({ email }, { personId: id }).remove();
     this.db.memberMail.find({ email }).remove();
+    this.db.pluginMail.find({ email }).remove();
     this.signIns.removePasskeys(id);
     this.signIns.endAll(id);
     this.db.memberHelp.find({ memberId: id }).remove();

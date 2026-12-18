@@ -88,6 +88,11 @@ export const personalData = {
     why: "So each works once, for the right person, and a notice arrives even if your mail provider is down for a while.",
     kept: "Codes and links for {codeMinutes} minutes, then deleted within an hour. Emails until they're sent, and at most {mailDays} days",
   },
+  pluginMail: {
+    what: "Emails a plugin sends someone who gave it their address, such as a receipt: the address, and what it says",
+    why: "So it arrives even if your mail provider is down for a while.",
+    kept: "What it says until it's sent. The address {mailDays} days, so nobody gets too many",
+  },
   invites: {
     what: "Invites and sign-in links: who they're for",
     why: "So a link works once, for the right person.",

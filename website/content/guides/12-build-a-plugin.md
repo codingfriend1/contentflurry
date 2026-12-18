@@ -265,6 +265,32 @@ handlers: {
 - **Name** each count with lowercase letters, digits and dashes, and choose its keys, such as a product's id. Keys are for things, not people.
 - Counts are the plugin's own, need no permission, and stay if the plugin is removed and added again. `ctx.adjust` works in routes, hooks, events and schedules, not while a page or a check waits.
 
+## Send buyers to pay, and email them a receipt
+
+A shop, a booking or a donation usually hands the visitor to a payment service's own page, and hears back through a [hook](#hear-from-a-service). Say which pages of the service visitors may be sent to, and why you email people:
+
+```ts
+services: {
+  cards: { host: "api.cards.example", why: "take payments", redirects: ["pay.cards.example"], signs: { style: "stripe" } },
+},
+emails: { what: "receipts for what you bought" },
+routes: { buy: "buy" },
+hooks: { paid: { run: "paid", from: "cards" } },
+handlers: {
+  buy: async (_, ctx) => {
+    const session = await ctx.fetch("cards", "/v1/sessions", { method: "POST" /* … */ });
+    return { redirect: session.json.url }; // https://pay.cards.example/…
+  },
+  paid: ({ json }, ctx) => {
+    ctx.email(json.email, "Your receipt", `Thank you. We've got your order ${json.id}.`);
+  },
+},
+```
+
+- **`redirect`** from a route can be a path on your site, or `https://` one of the hosts in a service's `redirects`. Anything else is ignored, so a link someone slips into a form can't send visitors elsewhere.
+- **`ctx.email(to, subject, text)`** sends plain text to one address that someone gave you or that the service sent. Core adds your site's name and address, and `emails.what` as the reason they got it. It returns false when email is off, after 100 in an hour from your plugin, or after 5 in an hour to one address. Once sent, only the address is kept, for counting.
+- It works in routes, hooks, events and schedules, not while a page or a check waits.
+
 ## Keep something for a visitor, such as a cart
 
 A visitor who hasn't signed in can still have a cart, a half-finished booking or a saved choice. Say what you keep and for how long, and the owner approves it:

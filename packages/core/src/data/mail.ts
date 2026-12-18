@@ -59,6 +59,20 @@ export interface NewMailSettings {
 }
 
 /** A message waiting to go to the owner. `path` is the admin page to open. */
+/** An email a plugin sends someone who gave it their address, such as a receipt (D-209). */
+export interface PluginMail {
+  id: string;
+  plugin: string;
+  to: string;
+  subject: string;
+  text: string;
+  /** Why they get it, in the plugin's words that the owner approved. */
+  why: string;
+}
+/** How many a plugin may send in an hour, and one address may get from all of them. */
+export const pluginMailPerHour = 100;
+export const pluginMailPerAddress = 5;
+
 export interface OwnerMail {
   id: string;
   topic: MailTopic;

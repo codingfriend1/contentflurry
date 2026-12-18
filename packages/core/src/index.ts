@@ -198,6 +198,9 @@ export {
   type NewMailSettings,
   type OwnerMail,
   oneLine,
+  type PluginMail,
+  pluginMailPerAddress,
+  pluginMailPerHour,
 } from "./data/mail.ts";
 export {
   helpWaitChoices,

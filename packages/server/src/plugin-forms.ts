@@ -101,7 +101,8 @@ export function pluginForms(
         path: "/_p",
         maxAge: 365 * 86_400,
       });
-    if (isPath(answer.redirect))
+    // A path on this site, or a page of one of the plugin's services that the owner approved.
+    if (isPath(answer.redirect) || plugins.redirectsTo(name, answer.redirect))
       return inPlace
         ? c.json({ go: answer.redirect }, 200, privately)
         : c.redirect(answer.redirect, 303);

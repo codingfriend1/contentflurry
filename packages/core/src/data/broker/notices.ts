@@ -14,6 +14,9 @@ import {
   type OwnerMail,
   oneLine,
   openPassword,
+  type PluginMail,
+  pluginMailPerAddress,
+  pluginMailPerHour,
   sealPassword,
 } from "../mail.ts";
 import {
@@ -178,6 +181,59 @@ export abstract class Notices extends Access {
       text: text.slice(0, 10_000),
       path: "/admin/plugins",
     });
+  }
+
+  /**
+   * Email someone who gave a plugin their address, or that a service sent it, such as a receipt
+   * (D-209). Whether it's on its way: not when email is off, or the plugin or the address has had its
+   * share this hour.
+   */
+  mailFromPluginTo(p: Principal, to: string, subject: string, text: string, why: string): boolean {
+    if (p.kind !== "plugin") throw new Error("Only a plugin sends these.");
+    const email = to.trim().toLowerCase();
+    if (!isMailAddress(email))
+      throw new ContentFlurryError("CF-PLG020", { reason: "that isn't an email address" });
+    if (!this.readMail()) return false;
+    const now = this.now();
+    const hour = new Date(Date.parse(now) - 3_600_000).toISOString();
+    const { pluginMail } = this.db;
+    if (pluginMail.find({ plugin: p.id, at: { $gt: hour } }).count() >= pluginMailPerHour)
+      return false;
+    if (pluginMail.find({ email, at: { $gt: hour } }).count() >= pluginMailPerAddress) return false;
+    pluginMail.wait(now, {
+      plugin: p.id,
+      email,
+      subject: oneLine(subject, 200) || `A message from ${p.name}`,
+      text: text.slice(0, 10_000),
+      why: oneLine(why, 120),
+    });
+    return true;
+  }
+
+  /** The next email from a plugin that's due. Say how it went with `recordPluginMail`. */
+  takePluginMail(): PluginMail | null {
+    const mail = this.db.pluginMail.take(this.now());
+    return (
+      mail && {
+        id: mail.id,
+        plugin: mail.plugin,
+        to: mail.email,
+        subject: mail.subject,
+        text: mail.text,
+        why: mail.why,
+      }
+    );
+  }
+
+  /** `problem` is null when it was sent. */
+  recordPluginMail(id: string, problem: string | null): void {
+    const now = this.now();
+    if (problem) this.db.pluginMail.failed(now, id, problem);
+    else
+      this.tx(() => {
+        this.db.pluginMail.done(now, id);
+        this.db.pluginMail.find({ id }).set({ subject: "", text: "" });
+      });
   }
 
   /** Leave a message for the owner, if email is on and they want this kind. Safe inside a transaction. */

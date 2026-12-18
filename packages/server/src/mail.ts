@@ -10,6 +10,7 @@ import {
   type MemberMail,
   type OwnerMail,
   oneLine,
+  type PluginMail,
   type SubscriberMail,
 } from "@contentflurry/core";
 import nodemailer from "nodemailer";
@@ -198,6 +199,16 @@ export function ownerLetter(
   };
 }
 
+/** An email from a plugin. Core adds who it's from and why they got it, so nobody wonders. */
+export function pluginLetter(mail: PluginMail, site: { name: string; url: string }): Letter {
+  return {
+    to: mail.to,
+    subject: mail.subject,
+    paragraphs: [mail.text],
+    after: [`From ${site.name || site.url}, ${site.url}\nWhy you got this: ${mail.why}`],
+  };
+}
+
 export function startMail(options: {
   broker: Broker;
   secret: string;
@@ -236,6 +247,24 @@ export function startMail(options: {
       if (timers.closing.aborted) return;
       broker.members.recordMail(mail.id, problem);
       if (problem) log.warn("Couldn't email a member; it's tried again later", { why: problem });
+    }
+  };
+  // Emails plugins send people who gave them their address, such as receipts, one at a time (D-209).
+  const tellPeople = async () => {
+    if (!broker.mailAccount(options.secret)) return;
+    while (!timers.closing.aborted) {
+      const mail = broker.takePluginMail();
+      if (!mail) return;
+      const problem = await send(
+        pluginLetter(mail, { name: oneLine(options.siteName(), 80), url: options.siteUrl() }),
+      );
+      if (timers.closing.aborted) return;
+      broker.recordPluginMail(mail.id, problem);
+      if (problem)
+        log.warn("Couldn't send a plugin's email; it's tried again later", {
+          plugin: mail.plugin,
+          why: problem,
+        });
     }
   };
   let restUntil = 0;
@@ -297,6 +326,7 @@ export function startMail(options: {
     timers.every(10 * seconds, "Emailing members", tellMembers),
     timers.every(10 * seconds, "Emailing subscribers", tellSubscribers),
     timers.every(10 * seconds, "Emailing the owner", tellOwner),
+    timers.every(10 * seconds, "Emailing for plugins", tellPeople),
   ];
   return { send, flush: async () => void (await Promise.all(now.map((tell) => tell()))) };
 }

@@ -76,6 +76,19 @@ export const servicesSchema = z
               .optional(),
           })
           .optional(),
+        /** Pages of the service a route may send visitors to, such as `checkout.stripe.com` (D-209). */
+        redirects: z
+          .array(
+            z
+              .string()
+              .refine(
+                (h) => serviceHost(h) === h,
+                'use an exact address like "checkout.example.com", without https:// or a path',
+              ),
+          )
+          .min(1)
+          .max(5)
+          .optional(),
         /** The service signs what it sends the plugin's hooks, with a secret the owner types in (D-206). */
         signs: z
           .strictObject({

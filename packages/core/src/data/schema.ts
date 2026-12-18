@@ -193,6 +193,24 @@ CREATE TABLE plugin_remembered (
   PRIMARY KEY (plugin, name, visitor)
 );
 CREATE INDEX plugin_remembered_by_expires_at ON plugin_remembered (expires_at);`,
+  // 0.14.0: emails plugins send people who gave them their address.
+  `
+CREATE TABLE plugin_mail (
+  id TEXT NOT NULL,
+  at TEXT NOT NULL,
+  tries INTEGER NOT NULL DEFAULT 0,
+  next_at TEXT,
+  done_at TEXT,
+  problem TEXT,
+  plugin TEXT NOT NULL,
+  email TEXT NOT NULL,
+  subject TEXT NOT NULL,
+  text TEXT NOT NULL,
+  why TEXT NOT NULL,
+  PRIMARY KEY (id)
+);
+CREATE INDEX plugin_mail_by_email ON plugin_mail (email);
+CREATE INDEX plugin_mail_by_next_at ON plugin_mail (next_at);`,
 ];
 
 /** The version of a database that has everything. */

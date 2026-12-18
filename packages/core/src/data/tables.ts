@@ -853,6 +853,24 @@ const mailSettings = settings({
   },
 });
 
+/** Emails plugins send people who gave them their address, such as receipts (D-209). */
+const pluginMail = queue({
+  about: "nothing",
+  restore: "never",
+  retry: mailRetries,
+  days: keepMailDays,
+  // What it said goes once it's sent. The address stays, to count how many one person got.
+  keepDone: true,
+  index: ["email"],
+  columns: {
+    plugin: text(),
+    email: text().about("pluginMail"),
+    subject: text().about("pluginMail"),
+    text: text().about("pluginMail"),
+    why: text(),
+  },
+});
+
 /** Messages to the owner that haven't gone out yet. */
 const mailWaiting = queue({
   about: "nothing",
@@ -990,6 +1008,7 @@ export const tables = {
   webhookDeliveries,
   mailSettings,
   mailWaiting,
+  pluginMail,
   cdnSettings,
   offsiteSettings,
   offsiteFiles,

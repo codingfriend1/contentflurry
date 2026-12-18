@@ -104,8 +104,8 @@ export interface TestPlugin {
   run(schedule: string): Promise<void>;
   /** The fields of everything of a type, drafts too: what the plugin stored. */
   stored(type: string): Record<string, unknown>[];
-  /** What the plugin sent the owner, oldest first. */
-  emails(): { subject: string; text: string }[];
+  /** What the plugin emailed, oldest first: the owner, or `to` someone who gave it their address. */
+  emails(): { to?: string; subject: string; text: string }[];
   /** Count these views, for `ctx.stats`. A read is worked out as on a site. */
   views(...views: TestView[]): void;
   /** The HTML of one of its admin pages, with what's after `?` in its address. */
@@ -293,7 +293,10 @@ export async function testPlugin(
       await call(found.run, { id: "test", at: at(), schedule });
     },
     stored: (type) => broker.query(owner, type, { drafts: true, limit: 200 }).map((d) => d.data),
-    emails: () => host.outbox.map(({ subject, text }) => ({ subject, text })).reverse(),
+    emails: () =>
+      host.outbox
+        .map(({ to, subject, text }) => ({ ...(to ? { to } : {}), subject, text }))
+        .reverse(),
     views(...views) {
       if (!broker.views.since()) broker.views.turn(owner, true);
       for (const { day, ...view } of views) {
