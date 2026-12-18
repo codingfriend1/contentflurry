@@ -1,4 +1,4 @@
-import { createPrivateKey, createSign } from "node:crypto";
+import { createHmac, createPrivateKey, createSign, timingSafeEqual } from "node:crypto";
 import type { Broker, Principal } from "@contentflurry/core";
 import { serviceHost } from "@contentflurry/core";
 import { SandboxError } from "@contentflurry/render";
@@ -76,6 +76,30 @@ export const servicesSchema = z
               .optional(),
           })
           .optional(),
+        /** The service signs what it sends the plugin's hooks, with a secret the owner types in (D-206). */
+        signs: z
+          .strictObject({
+            style: z.enum(["stripe", "hmac"]),
+            label: z.string().min(1).max(60).default("Signing secret"),
+            url: z
+              .url({ protocol: /^https$/, error: "use an address that starts with https://" })
+              .max(300)
+              .optional(),
+            header: z
+              .string()
+              .regex(/^[A-Za-z0-9-]{1,60}$/, "use a header name like X-Signature")
+              .optional(),
+            prefix: z
+              .string()
+              .regex(/^[\x21-\x7e]{0,30}$/, "use plain letters")
+              .optional(),
+            encoding: z.enum(["hex", "base64"]).default("hex"),
+          })
+          .refine((s) => s.style !== "hmac" || s.header, {
+            path: ["header"],
+            error: 'with `style: "hmac"`, say which `header` has the signature',
+          })
+          .optional(),
       })
       // Its token opens the owner's Google account, so it's of no use to anyone but Google.
       .refine((s) => !s.key?.account || /^[a-z0-9.-]+\.googleapis\.com$/.test(s.host ?? ""), {
@@ -117,6 +141,8 @@ export interface ServiceStatus {
   optional: boolean;
   /** `account`: the key is a service account's JSON key, pasted whole. */
   key: { label: string; url?: string | undefined; saved: boolean; account: boolean } | null;
+  /** The secret it signs messages to the plugin with. */
+  signs: { label: string; url?: string | undefined; saved: boolean } | null;
   ready: boolean;
 }
 
@@ -155,7 +181,7 @@ export class Services {
     plugin: string,
     service: string,
     declared: PluginService,
-    sent: { host?: string; key?: string },
+    sent: { host?: string; key?: string; signing?: string },
   ): string[] {
     const name = declared.host ?? service;
     const host = declared.host ?? serviceHost(sent.host ?? "");
@@ -173,9 +199,15 @@ export class Services {
       key = JSON.stringify(account);
     } else if (!/^[\x21-\x7e]{0,1000}$/.test(key))
       return [`The key for ${name} has spaces or characters a key can't have. Copy it again.`];
+    const signing = sent.signing?.trim() ?? "";
+    if (!/^[\x21-\x7e]{0,1000}$/.test(signing))
+      return [
+        `The ${declared.signs?.label.toLowerCase() ?? "secret"} for ${name} has spaces or characters it can't have. Copy it again.`,
+      ];
     this.broker.savePluginService(p, this.secret, plugin, service, {
       host,
       ...(key && declared.key ? { key } : {}),
+      ...(signing && declared.signs ? { signing } : {}),
     });
     return [];
   }
@@ -273,6 +305,45 @@ export class Services {
     const saved = this.broker.pluginServiceAccount(this.secret, plugin, service);
     const host = declared.host ?? saved?.host;
     return Boolean(host && (!declared.key || (saved?.host === host && saved.key)));
+  }
+
+  /**
+   * Whether a message to a plugin's hook came from the service, by the secret it signs with (D-206).
+   * Null when the service doesn't sign, so the plugin has to ask it.
+   */
+  signed(
+    plugin: string,
+    service: string,
+    declared: PluginService,
+    body: string,
+    header: (name: string) => string | undefined,
+    now: number,
+  ): boolean | null {
+    const signs = declared.signs;
+    if (!signs) return null;
+    const saved = this.broker.pluginServiceAccount(this.secret, plugin, service);
+    const secret = saved?.signing;
+    if (!secret || (declared.host ?? saved.host) !== saved.host) return false;
+    const mac = (text: string, encoding: "hex" | "base64") =>
+      createHmac("sha256", secret).update(text).digest(encoding);
+    const same = (a: string, b: string) =>
+      a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+    if (signs.style === "stripe") {
+      // t=<seconds>,v1=<hex>[,v1=<hex>]: the time is signed too, so an old message can't be sent again.
+      const parts = (header("stripe-signature") ?? "").split(",").map((p) => p.trim().split("="));
+      const at = Number(parts.find(([k]) => k === "t")?.[1]);
+      if (!Number.isInteger(at) || Math.abs(now / 1000 - at) > 300) return false;
+      const wanted = mac(`${at}.${body}`, "hex");
+      return parts.some(([k, v]) => k === "v1" && v !== undefined && same(v, wanted));
+    }
+    const sent = header(String(signs.header).toLowerCase()) ?? "";
+    const prefix = signs.prefix ?? "";
+    if (!sent.startsWith(prefix)) return false;
+    const signature = sent.slice(prefix.length).trim();
+    return same(
+      signs.encoding === "hex" ? signature.toLowerCase() : signature,
+      mac(body, signs.encoding),
+    );
   }
 
   /** Forget a plugin's tokens, when it's turned off, changed or removed. */

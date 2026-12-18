@@ -526,6 +526,8 @@ const pluginServices = table({
     service: text().key(),
     host: text(),
     secretKey: text().optional(),
+    /** What the service signs messages to the plugin with (D-206), sealed like the key. */
+    signingKey: text().optional(),
   },
 });
 

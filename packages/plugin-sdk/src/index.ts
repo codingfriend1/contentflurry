@@ -252,6 +252,33 @@ export interface Service {
      */
     account?: { scopes: string[] };
   };
+  /**
+   * The service signs what it sends to your `hooks`, with a secret the owner types in. The site checks
+   * each message before your handler gets it, and your plugin never sees the secret. `stripe` checks
+   * a `Stripe-Signature` header. `hmac` checks an HMAC-SHA256 of the body in `header`, such as
+   * `X-Hub-Signature-256` with `prefix` `sha256=`.
+   */
+  signs?: {
+    style: "stripe" | "hmac";
+    /** What the service calls the secret. Default `Signing secret`. */
+    label?: string;
+    /** The page where the owner finds it. */
+    url?: string;
+    /** For `hmac`: the header with the signature. */
+    header?: string;
+    /** For `hmac`: what comes before the signature in the header, such as `sha256=`. */
+    prefix?: string;
+    /** For `hmac`: how the signature is written. Default `hex`. */
+    encoding?: "hex" | "base64";
+  };
+}
+
+/** Where an outside service tells the plugin something, such as that a payment went through. */
+export interface Hook {
+  /** The handler, which gets `HookRequest`. */
+  run: string;
+  /** Which of your `services` sends it. With `signs`, only what it signed arrives. */
+  from: string;
 }
 
 export type Handler<S = Record<string, SettingValue>> = (
@@ -322,6 +349,12 @@ export interface PluginManifest<S extends Settings = Settings> {
   notes?: { run: string; prepare?: string };
   /** Route name → handler, served at `POST /_p/<plugin>/<route>`. Handlers get `RouteRequest`. */
   routes?: Record<string, string>;
+  /**
+   * Name → where a service sends messages, served at `POST /_hook/<plugin>/<name>`, such as
+   * `{ paid: { run: "paid", from: "stripe" } }`. The owner pastes that address into the service.
+   * A service may send the same message twice, so note what you've handled, such as by its id.
+   */
+  hooks?: Record<string, Hook>;
   /**
    * Pages it adds to the admin, such as `{ stats: { title: "Stats", run: "statsPage" } }`, up to 5.
    * Each is at `/admin/plugins/<plugin>/pages/<name>`, for people whose role lets them see plugins.
@@ -534,6 +567,26 @@ export interface RouteRequest {
   /** Whether it's from someone signed in as a member. Null on a site without members. */
   visitor: "guest" | "member" | null;
 }
+
+/** A message from an outside service, for a handler in `hooks`. */
+export interface HookRequest {
+  hook: string;
+  /** Exactly what was sent. */
+  body: string;
+  /** The body read as JSON, or null when it isn't. */
+  json: unknown;
+  /** Its headers, with lowercase names, without cookies. */
+  headers: Record<string, string>;
+  /**
+   * Whether the site checked the service's signature. When it's false, anyone could have sent it, so
+   * ask the service with `ctx.fetch` whether it's so before you rely on it.
+   */
+  signed: boolean;
+}
+
+/** What a hook handler returns: nothing for 200, or the status to answer with. */
+// biome-ignore lint/suspicious/noConfusingVoidType: a handler may have no `return`
+export type HookResponse = { status: number } | void;
 
 /**
  * What a route handler returns: a message to show, a site path to go to, or what a piece that

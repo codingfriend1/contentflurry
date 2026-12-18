@@ -9,7 +9,13 @@ import {
   openDatabase,
   type View,
 } from "@contentflurry/core";
-import type { EventName, RouteResponse, SiteEvent, TypeDef } from "@contentflurry/plugin-sdk";
+import type {
+  EventName,
+  HookResponse,
+  RouteResponse,
+  SiteEvent,
+  TypeDef,
+} from "@contentflurry/plugin-sdk";
 import { loadPlugin, PluginHost, pluginTypes } from "./host.ts";
 import { accountTokenAddress } from "./services.ts";
 
@@ -70,6 +76,15 @@ export interface TestPlugin {
     /** The page a piece that `answers` was on, and who sent it. Default: someone called `sam`. */
     from?: TestVisitor & { page?: SiteEvent["data"] },
   ): Promise<RouteResponse>;
+  /**
+   * A service sends a message to one of the plugin's hooks. It arrives `signed` unless you say not,
+   * as the site passes on only what it checked when the service signs. Returns what the handler answered.
+   */
+  hook(
+    name: string,
+    body: unknown,
+    options?: { headers?: Record<string, string>; signed?: boolean },
+  ): Promise<HookResponse>;
   /** Call any handler directly. */
   call(handler: string, input?: unknown): Promise<unknown>;
   /**
@@ -217,6 +232,32 @@ export async function testPlugin(
           { voter: { key: who } },
         ),
       ) as Promise<RouteResponse>;
+    },
+    async hook(hook, sent, { headers = {}, signed } = {}) {
+      const it = plugin.info.hooks[hook];
+      if (!it) throw new Error(listed(`hook called "${hook}"`, plugin.info.hooks));
+      const body = typeof sent === "string" ? sent : JSON.stringify(sent);
+      let json: unknown = null;
+      try {
+        json = JSON.parse(body);
+      } catch {}
+      const lower = Object.fromEntries(
+        Object.entries(headers).map(([k, v]) => [k.toLowerCase(), v]),
+      );
+      return explained(() =>
+        host.call(
+          name,
+          it.run,
+          {
+            hook,
+            body,
+            json,
+            headers: lower,
+            signed: signed ?? Boolean(plugin.info.services[it.from]?.signs),
+          },
+          { visitor: true },
+        ),
+      ) as Promise<HookResponse>;
     },
     add(type, data) {
       // An address is required to publish, but seldom what a test is about.

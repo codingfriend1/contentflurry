@@ -55,6 +55,7 @@ function canSend(info: {
   on: Record<string, string>;
   types: Record<string, unknown>;
   routes: Record<string, unknown>;
+  hooks: Record<string, unknown>;
   votes: Record<string, unknown>;
 }): string[] {
   return [
@@ -62,6 +63,7 @@ function canSend(info: {
       .filter((p) => /^(content:(read|readDrafts):|media:read$|readers:read$)/.test(p))
       .sort(),
     ...(Object.keys(info.routes).length ? ["forms"] : []),
+    ...(Object.keys(info.hooks).length ? ["hooks"] : []),
     ...(Object.keys(info.types).length ? ["stored"] : []),
     ...(Object.keys(info.votes).length ? ["votes"] : []),
     ...(Object.keys(info.on).some((e) => pluginEvent.test(e)) ? ["told"] : []),
@@ -70,6 +72,7 @@ function canSend(info: {
 
 function sentWords(what: string): string {
   if (what === "forms") return "what people type into its forms";
+  if (what === "hooks") return "what services send it";
   if (what === "stored") return "everything it has stored";
   if (what === "votes") return "how often visitors chose something, and on which page";
   if (what === "told") return "what other plugins tell it";
@@ -100,11 +103,13 @@ export function asksOf(info: {
       host?: string | undefined;
       why: string;
       key?: { account?: { scopes: string[] } | undefined } | undefined;
+      signs?: unknown;
     }
   >;
   permissions: readonly string[];
   types: Record<string, { route?: string | undefined; shown?: boolean | undefined }>;
   routes: Record<string, unknown>;
+  hooks: Record<string, { from: string }>;
   votes: Record<string, { what: string }>;
   parts: readonly string[];
 }): string[] {
@@ -121,12 +126,18 @@ export function asksOf(info: {
     ...Object.entries(info.services).map(([name, { host, why, key }]) =>
       serviceAsk(name, host, why, canSend(info), key?.account?.scopes),
     ),
+    ...new Set(
+      Object.values(info.hooks).map(({ from }) => {
+        const s = info.services[from];
+        return `hooks:${from}:${JSON.stringify([s?.host ?? "", Boolean(s?.signs)])}`;
+      }),
+    ),
   ];
 }
 
 /** Whether something approved is one of those, and so gives no right to read or change anything. */
 export const isAsk = (p: string): boolean =>
-  /^(event|schedule|send|check|service|pages|shown|votes|browser):/.test(p);
+  /^(event|schedule|send|check|service|hooks|pages|shown|votes|browser):/.test(p);
 
 /** One for all of them: what they can't do is the same, however many there are. */
 const partsAsk = "browser:parts";
@@ -180,6 +191,14 @@ export function describePermission(
       reads.length
         ? `It could send there ${list.format(reads.map(sentWords))}`
         : "It can't read anything on your site to send there"
+    }`;
+  }
+  if (p.startsWith("hooks:")) {
+    const [host, signed] = JSON.parse(p.slice(p.indexOf(":", 6) + 1)) as [string, boolean];
+    return `Hear from ${host || "the service you fill in"} at an address of its own, such as when a payment goes through. ${
+      signed
+        ? "The site checks each message is signed with a secret you add"
+        : "Anyone could send there, so the plugin has to ask the service whether it's so"
     }`;
   }
   if (p.startsWith("event:") && pluginEvent.test(p.slice(6))) {

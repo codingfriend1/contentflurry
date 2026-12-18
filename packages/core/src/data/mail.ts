@@ -97,7 +97,7 @@ export const oneLine = (text: string, max: number): string =>
     .slice(0, max);
 
 /** What a saved password is for. Each has a key of its own, so one can't be put in another's place. */
-type Purpose = "mail-password" | "offsite-key" | "plugin-key" | "cdn-token";
+type Purpose = "mail-password" | "offsite-key" | "plugin-key" | "plugin-signing" | "cdn-token";
 
 const keyFor = (siteSecret: string, purpose: Purpose) =>
   Buffer.from(hkdfSync("sha256", siteSecret, "", `contentflurry:${purpose}`, 32));

@@ -171,6 +171,8 @@ CREATE TABLE type_called (
 );`,
   // 0.13.0: when what an item says last changed, apart from when it was saved.
   "ALTER TABLE versions ADD COLUMN edited_at TEXT;",
+  // 0.14.0: the secret a service signs what it sends a plugin with.
+  "ALTER TABLE plugin_services ADD COLUMN signing_key TEXT;",
 ];
 
 /** The version of a database that has everything. */

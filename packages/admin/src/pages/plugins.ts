@@ -28,6 +28,7 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
     hasServices,
     settingsPicker,
     manages,
+    originOf,
   } = admin;
 
   // Plugins: the owner sees each permission in plain words and approves exactly that list.
@@ -335,6 +336,12 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
     return c.redirect(`/admin/plugins?done=removed&plugin=${encodeURIComponent(name)}`, 303);
   });
 
+  /** The plugin's hooks that a service sends to (D-206). */
+  const hooksFrom = (name: string, service: string) =>
+    Object.entries(options.plugins?.status(name).plugin.info.hooks ?? {})
+      .filter(([, h]) => h.from === service)
+      .map(([hook]) => hook);
+
   /** Where a plugin sends things: what's still needed, the owner's keys, and its latest requests (D-117). */
   const servicesCards = (c: Context, name: string, problem?: { service: string; text: string }) => {
     const host = options.plugins;
@@ -353,7 +360,14 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
           ${wrong ? html`<p class="warning" role="alert">${wrong}</p>` : ""}
           ${s.asksHost ? html`<label for="${id}-host">Address</label>${s.help ? html`<p class="muted" id="${id}-help">${s.help}</p>` : ""}<input id="${id}-host" name="host" value="${s.host ?? ""}" placeholder="api.example.com" required spellcheck="false" autocapitalize="none" ${s.help ? html`aria-describedby="${id}-help"` : ""} />` : ""}
           ${s.key ? html`<label for="${id}-key">${s.key.label}</label>${s.key.url ? html`<p class="muted">Find it at <a href="${s.key.url}" target="_blank" rel="noopener noreferrer">${s.key.url}</a></p>` : ""}${s.key.account ? html`<textarea id="${id}-key" name="key" rows="4" class="code" autocomplete="off" spellcheck="false" placeholder="${s.key.saved ? "Saved. Paste a new one to replace it" : '{"type": "service_account", …}'}" ${s.key.saved ? "" : "required"}></textarea>` : html`<input id="${id}-key" type="password" name="key" autocomplete="off" spellcheck="false" placeholder="${s.key.saved ? "Saved. Type a new one to replace it" : ""}" ${s.key.saved ? "" : "required"} />`}` : ""}
-          ${s.asksHost || s.key ? html`<div class="actions"><button class="${s.ready ? "" : "primary"}" aria-label="Save ${s.asksHost ? s.service : s.host}">Save</button></div>` : ""}
+          ${s.signs ? html`<label for="${id}-signing">${s.signs.label}</label>${s.signs.url ? html`<p class="muted">Find it at <a href="${s.signs.url}" target="_blank" rel="noopener noreferrer">${s.signs.url}</a></p>` : ""}<input id="${id}-signing" type="password" name="signing" autocomplete="off" spellcheck="false" placeholder="${s.signs.saved ? "Saved. Type a new one to replace it" : ""}" ${s.signs.saved ? "" : "required"} />` : ""}
+          ${hooksFrom(name, s.service).map(
+            (
+              hook,
+            ) => html`<p class="muted">Where ${s.asksHost ? s.service : s.host} sends “${hook}” to. Paste it into the service:</p>
+            <div class="copy-row"><input readonly class="mono" value="${originOf(c)}/_hook/${name}/${hook}" aria-label="Address for “${hook}”" /><button type="button" data-copy hidden>Copy</button></div>`,
+          )}
+          ${s.asksHost || s.key || s.signs ? html`<div class="actions"><button class="${s.ready ? "" : "primary"}" aria-label="Save ${s.asksHost ? s.service : s.host}">Save</button></div>` : ""}
         </form>`;
       })}</section>
       <section class="card"><h2>Latest requests</h2>
@@ -501,6 +515,7 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
     const [text] = options.plugins.saveService(me(), name, service, {
       host: String(body.host ?? ""),
       key: String(body.key ?? ""),
+      signing: String(body.signing ?? ""),
     });
     if (text) return pluginSettingsPage(c, name, { service: { service, text } });
     return c.redirect(`/admin/plugins/${name}/settings?done=service`, 303);

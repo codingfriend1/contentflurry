@@ -407,19 +407,27 @@ export abstract class Extensions extends Leaving {
   pluginServices(
     p: Principal,
     plugin: string,
-  ): { service: string; host: string; hasKey: boolean }[] {
+  ): { service: string; host: string; hasKey: boolean; hasSigning: boolean }[] {
     this.allow(p, { can: "write", table: "plugins", to: "see plugins" });
     const rows = this.db.pluginServices.find({ plugin }).all();
-    return rows.map((r) => ({ service: r.service, host: r.host, hasKey: r.secretKey !== null }));
+    return rows.map((r) => ({
+      service: r.service,
+      host: r.host,
+      hasKey: r.secretKey !== null,
+      hasSigning: r.signingKey !== null,
+    }));
   }
 
-  /** Save where a service is and its key. Without a key, the one for the same address stays. */
+  /**
+   * Save where a service is, its key and the secret it signs with. Without a key or a secret, the one
+   * for the same address stays.
+   */
   savePluginService(
     p: Principal,
     siteSecret: string,
     plugin: string,
     service: string,
-    input: { host: string; key?: string },
+    input: { host: string; key?: string; signing?: string },
   ): void {
     this.allow(p, {
       can: "write",
@@ -437,16 +445,32 @@ export abstract class Extensions extends Leaving {
       throw new Error("The address wasn't checked first.");
     const before = this.db.pluginServices.find({ plugin, service }).first();
     const same = before?.host === input.host;
-    if (same && !input.key) return;
+    if (same && !input.key && !input.signing) return;
     // A key never follows to another address, or changing the address would give it away.
-    const sealed = input.key ? sealPassword(siteSecret, input.key, "plugin-key") : null;
+    const sealed = input.key
+      ? sealPassword(siteSecret, input.key, "plugin-key")
+      : same
+        ? (before?.secretKey ?? null)
+        : null;
+    const signing = input.signing
+      ? sealPassword(siteSecret, input.signing, "plugin-signing")
+      : same
+        ? (before?.signingKey ?? null)
+        : null;
+    const what = [input.key && "its key", input.signing && "its signing secret"].filter(Boolean);
     this.change(() => {
-      this.db.pluginServices.put({ plugin, service, host: input.host, secretKey: sealed });
+      this.db.pluginServices.put({
+        plugin,
+        service,
+        host: input.host,
+        secretKey: sealed,
+        signingKey: signing,
+      });
       this.audit(
         p,
         "plugin.service",
         `plugin:${plugin}`,
-        `Set ${input.host}${input.key ? " and its key" : ""} for plugin ${plugin}`,
+        `Set ${input.host}${what.length ? ` and ${what.join(" and ")}` : ""} for plugin ${plugin}`,
       );
     });
   }
@@ -456,12 +480,13 @@ export abstract class Extensions extends Leaving {
     siteSecret: string,
     plugin: string,
     service: string,
-  ): { host: string; key: string | null } | null {
+  ): { host: string; key: string | null; signing: string | null } | null {
     const row = this.db.pluginServices.find({ plugin, service }).first();
     return row
       ? {
           host: row.host,
           key: row.secretKey && openPassword(siteSecret, row.secretKey, "plugin-key"),
+          signing: row.signingKey && openPassword(siteSecret, row.signingKey, "plugin-signing"),
         }
       : null;
   }

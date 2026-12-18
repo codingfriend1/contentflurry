@@ -67,6 +67,7 @@ import { News } from "./news.ts";
 import { type Offsite, startOffsite } from "./offsite.ts";
 import { sendOutside } from "./outbound.ts";
 import { pluginForms } from "./plugin-forms.ts";
+import { pluginHooks } from "./plugin-hooks.ts";
 import { startPluginJobs } from "./plugin-jobs.ts";
 import { readingCounts } from "./reading.ts";
 import type { S3Options } from "./s3.ts";
@@ -724,6 +725,7 @@ export async function createSite(
     isMember,
     isTeam: (c) => Boolean(broker.sessionPrincipal(getCookie(c, sessionCookie) ?? "")),
   });
+  pluginHooks(app, plugins);
   pluginForms(app, {
     plugins,
     pageAt: (path, member) => renderer.pageAt(path, member),
@@ -825,7 +827,7 @@ export async function createSite(
   });
   app.get("/robots.txt", (c) =>
     c.text(
-      `User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /_preview/\nDisallow: /_p/\nDisallow: /api/\n\nSitemap: ${origin(c)}/sitemap.xml\n`,
+      `User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /_preview/\nDisallow: /_p/\nDisallow: /_hook/\nDisallow: /api/\n\nSitemap: ${origin(c)}/sitemap.xml\n`,
     ),
   );
   app.get("/sitemap.xml", (c) =>

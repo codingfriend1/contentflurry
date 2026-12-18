@@ -133,6 +133,8 @@ export interface PluginInfo {
   /** Finds words in the text of a page that open a note, and gets what it needs for them. */
   notes?: { run: string; prepare?: string | undefined } | undefined;
   routes: Record<string, string>;
+  /** Where outside services send it messages, by name: the handler and which service (D-206). */
+  hooks: Record<string, { run: string; from: string }>;
   /** Pages it adds to the admin, by the name in their address. */
   admin: Record<string, PluginAdminPage>;
   /** What it checks before it happens, such as `publish:post` → handler. */
@@ -248,6 +250,14 @@ const manifestSchema = z.strictObject({
   notes: z.strictObject({ run: z.string(), prepare: z.string().optional() }).optional(),
   /** Route name → handler, served at `POST /_p/<plugin>/<route>`. */
   routes: z.record(z.string().regex(/^[a-z][a-z0-9-]*$/), z.string()).default({}),
+  /** Name → where a service sends messages, at `POST /_hook/<plugin>/<name>` (D-206). */
+  hooks: z
+    .record(
+      z.string().regex(/^[a-z][a-z0-9-]{0,39}$/, "use lowercase letters, digits and dashes"),
+      z.strictObject({ run: z.string(), from: z.string() }),
+    )
+    .refine((all) => Object.keys(all).length <= 10, "a plugin can have 10 hooks at most")
+    .default({}),
   /** Name → a page in the admin, at `/admin/plugins/<plugin>/pages/<name>`. */
   admin: z
     .record(
@@ -477,12 +487,16 @@ export async function loadPluginFiles(
       dir,
       `the permission "${unsupported}" isn't available to plugins. Use one like "content:read:post", "content:write:post", "media:read" or "email:send"`,
     );
+  const strange = Object.entries(info.hooks).find(([, h]) => !Object.hasOwn(info.services, h.from));
+  if (strange)
+    fail(dir, `hooks.${strange[0]}: "${strange[1].from}" isn't one of the plugin's \`services\``);
   const badEvent = Object.keys(info.on).map(eventProblem).find(Boolean);
   if (badEvent) fail(dir, `on: ${badEvent}`);
   const missing = [
     ...Object.values(info.fragments).map((f) => f.run),
     ...Object.values(info.notes ?? {}).flatMap((run) => run ?? []),
     ...Object.values(info.routes),
+    ...Object.values(info.hooks).map((h) => h.run),
     ...Object.values(info.admin).map((a) => a.run),
     ...Object.values(info.before),
     ...Object.values(info.on),
@@ -763,7 +777,8 @@ export class PluginHost {
       const mine = saved.find((s) => s.service === service);
       const host = declared.host ?? mine?.host ?? null;
       const hasKey = Boolean(mine?.hasKey && mine.host === host);
-      const { key } = declared;
+      const hasSigning = Boolean(mine?.hasSigning && mine.host === host);
+      const { key, signs } = declared;
       return {
         service,
         why: declared.why,
@@ -774,7 +789,8 @@ export class PluginHost {
         key: key
           ? { label: key.label, url: key.url, saved: hasKey, account: Boolean(key.account) }
           : null,
-        ready: host !== null && (!key || hasKey),
+        signs: signs ? { label: signs.label, url: signs.url, saved: hasSigning } : null,
+        ready: host !== null && (!key || hasKey) && (!signs || hasSigning),
       };
     });
   }
@@ -784,7 +800,7 @@ export class PluginHost {
     p: Principal,
     name: string,
     service: string,
-    sent: { host?: string; key?: string },
+    sent: { host?: string; key?: string; signing?: string },
   ): string[] {
     const { services } = this.status(name).plugin.info;
     const declared = Object.hasOwn(services, service) ? services[service] : undefined;
@@ -1391,6 +1407,29 @@ export class PluginHost {
       `/admin/plugins/${name}/pages/${page}`,
     );
     return { title: it.title, lede: it.lede, html };
+  }
+
+  /** The handler for `POST /_hook/<plugin>/<hook>` and the service that sends it, or null. */
+  hookOf(name: string, hook: string): { run: string; from: string; service: PluginService } | null {
+    const plugin = this.plugins.get(name);
+    const it = plugin && Object.hasOwn(plugin.info.hooks, hook) ? plugin.info.hooks[hook] : null;
+    const service = it && plugin?.info.services[it.from];
+    return it && service ? { ...it, service } : null;
+  }
+
+  /**
+   * Whether a message to a plugin's hook was signed by its service (D-206): null when the service
+   * doesn't sign, so the plugin has to ask it.
+   */
+  hookSigned(
+    name: string,
+    hook: string,
+    body: string,
+    header: (name: string) => string | undefined,
+  ): boolean | null {
+    const it = this.hookOf(name, hook);
+    if (!it || !this.outside) return false;
+    return this.outside.signed(name, it.from, it.service, body, header, Date.now());
   }
 
   /** The handler for `POST /_p/<plugin>/<route>`, or null when there's none. */
