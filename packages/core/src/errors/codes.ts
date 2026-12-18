@@ -479,6 +479,10 @@ export const errorCodes = {
     message: "A plugin can't keep that for a visitor: {reason}.",
     fix: "Change the plugin's code, or the `remembers` in its plugin.ts.",
   },
+  "CF-PLG020": {
+    message: "A plugin can't send that email: {reason}.",
+    fix: "Change the plugin's code. It emails one address at a time, that someone gave it.",
+  },
   "CF-THM001": {
     message: "“{path}” can't be part of a theme.",
     fix: "Use .tsx, .ts, .jsx or .js files in the theme folder or its subfolders, plus one styles.css and one theme.json.",

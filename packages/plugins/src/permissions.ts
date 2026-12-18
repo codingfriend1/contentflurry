@@ -3,6 +3,8 @@ import {
   type Permission,
   type PluginSchedule,
   pluginEvents,
+  pluginMailPerAddress,
+  pluginMailPerHour,
   published,
 } from "@contentflurry/core";
 
@@ -104,6 +106,7 @@ export function asksOf(info: {
       why: string;
       key?: { account?: { scopes: string[] } | undefined } | undefined;
       signs?: unknown;
+      redirects?: readonly string[] | undefined;
     }
   >;
   permissions: readonly string[];
@@ -112,6 +115,7 @@ export function asksOf(info: {
   hooks: Record<string, { from: string }>;
   votes: Record<string, { what: string }>;
   remembers: Record<string, { what: string; days: number }>;
+  emails?: { what: string } | undefined;
   parts: readonly string[];
 }): string[] {
   return [
@@ -130,6 +134,10 @@ export function asksOf(info: {
     ...Object.entries(info.services).map(([name, { host, why, key }]) =>
       serviceAsk(name, host, why, canSend(info), key?.account?.scopes),
     ),
+    ...Object.entries(info.services).flatMap(([name, { redirects }]) =>
+      redirects?.length ? [`redirects:${name}:${JSON.stringify(redirects)}`] : [],
+    ),
+    ...(info.emails ? [`emails:${info.emails.what}`] : []),
     ...new Set(
       Object.values(info.hooks).map(({ from }) => {
         const s = info.services[from];
@@ -141,7 +149,9 @@ export function asksOf(info: {
 
 /** Whether something approved is one of those, and so gives no right to read or change anything. */
 export const isAsk = (p: string): boolean =>
-  /^(event|schedule|send|check|service|hooks|pages|shown|votes|remembers|browser):/.test(p);
+  /^(event|schedule|send|check|service|hooks|pages|shown|votes|remembers|redirects|emails|browser):/.test(
+    p,
+  );
 
 /** One for all of them: what they can't do is the same, however many there are. */
 const partsAsk = "browser:parts";
@@ -214,6 +224,12 @@ export function describePermission(
   }
   if (p === partsAsk)
     return "Run its own code in your visitors' browsers, in a locked frame. It sees what people do inside that frame, but not the page around it or anyone's sign-in";
+  if (p.startsWith("redirects:")) {
+    const hosts = JSON.parse(p.slice(p.indexOf(":", 10) + 1)) as string[];
+    return `Send visitors to ${list.format(hosts)} when they press something, such as to pay. They leave your site for that page`;
+  }
+  if (p.startsWith("emails:"))
+    return `Email people at an address they give it, or that a service sends it, for: “${p.slice(7)}”. Each email says it's from your site and why. At most ${pluginMailPerHour} an hour, and ${pluginMailPerAddress} to one address`;
   if (p.startsWith("remembers:")) {
     const [, , days = "", ...what] = p.split(":");
     return `Keep ${what.join(":")} for each visitor who hasn't signed in, for ${days} ${days === "1" ? "day" : "days"} after they last change it. Nobody can tell who it belongs to`;

@@ -77,6 +77,13 @@ export interface PluginContext<S = Record<string, SettingValue>> {
   /** Needs `email:send`. Goes to the site owner only. */
   emailOwner(subject: string, text: string): void;
   /**
+   * Email someone who gave you their address, or that a service sent you, such as a receipt. Say why
+   * in your `emails`, which the owner approves, and the email says so at the end. Plain text. Returns
+   * whether it's on its way: not when email is off, or after 100 in an hour, or 5 to one address.
+   * Not while a page or a check waits.
+   */
+  email(to: string, subject: string, text: string): boolean;
+  /**
    * Tell other plugins something, such as `ctx.send("order-paid", { email })`. It has to be in your
    * `sends`. Nobody has to be listening, and you don't find out who is.
    */
@@ -273,6 +280,11 @@ export interface Service {
     account?: { scopes: string[] };
   };
   /**
+   * Its own pages a route may send visitors to with `{ redirect: "https://…" }`, such as
+   * `["checkout.stripe.com"]`. The owner approves them.
+   */
+  redirects?: string[];
+  /**
    * The service signs what it sends to your `hooks`, with a secret the owner types in. The site checks
    * each message before your handler gets it, and your plugin never sees the secret. `stripe` checks
    * a `Stripe-Signature` header. `hmac` checks an HMAC-SHA256 of the body in `header`, such as
@@ -407,6 +419,11 @@ export interface PluginManifest<S extends Settings = Settings> {
    * days after it last changed, at most 90, e.g. `{ cart: { what: "what's in their cart", days: 30 } }`.
    */
   remembers?: Record<string, { what: string; days: number }>;
+  /**
+   * Why you email people who give you their address, for `ctx.email`, e.g. `{ what: "receipts for
+   * what they bought" }`. The owner approves it, and each email ends with it.
+   */
+  emails?: { what: string };
   /** Outside services → what `ctx.fetch` can reach, e.g. `{ mailer: { host: "api.example.com", why: "…", key: {} } }`. */
   services?: Record<string, Service>;
   /** Handlers that run by themselves, e.g. `{ digest: { every: "day", at: "08:00", run: "sendDigest" } }`. They get `ScheduledRun`. */
@@ -635,6 +652,7 @@ export type HookResponse = { status: number } | void;
  */
 export type RouteResponse =
   | { message: string; back?: string }
+  /** A path on your site, or `https://` a page in one of your services' `redirects`. */
   | { redirect: string }
   | { show: FragmentNode | FragmentNode[] }
   // biome-ignore lint/suspicious/noConfusingVoidType: a handler may have no `return`
