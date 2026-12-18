@@ -92,8 +92,12 @@ export abstract class Store {
 
   protected readonly confirmChanges: boolean;
   protected backupFailing = false;
-  protected liveMedia: { version: number; everyone: Set<string>; members: Set<string> } | null =
-    null;
+  protected liveMedia: {
+    version: number;
+    everyone: Set<string>;
+    /** Each with the levels of the pages that use it; null for every member. */
+    members: Map<string, Set<string | null>>;
+  } | null = null;
 
   constructor(options: BrokerOptions) {
     this.siteUrl = options.siteUrl;

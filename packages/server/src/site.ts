@@ -802,7 +802,8 @@ export async function createSite(
   app.get("/media/:id/:name", async (c) => {
     const id = c.req.param("id");
     const open = broker.mediaIsPublic(id);
-    if (!open && !(broker.mediaIsForMembers(id) && isMember(c))) {
+    const levels = open ? false : isMember(c);
+    if (!open && !(levels && broker.mediaIsForMembers(id, levels))) {
       const person = broker.sessionPrincipal(getCookie(c, sessionCookie) ?? "");
       const allowed =
         (person && broker.may(person, "see", "images")) ||

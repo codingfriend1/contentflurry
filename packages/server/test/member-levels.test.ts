@@ -90,8 +90,8 @@ beforeEach(async () => {
 });
 afterEach(() => site.close());
 
-const post = (slug: string, level: string | null) => {
-  const doc = site.broker.createDraft(owner(), "post", { title: `Title ${slug}`, slug });
+const post = (slug: string, level: string | null, more: Record<string, unknown> = {}) => {
+  const doc = site.broker.createDraft(owner(), "post", { title: `Title ${slug}`, slug, ...more });
   site.broker.setAudience(owner(), doc.id, "members", level);
   site.broker.publish(owner(), doc.id);
   return `/blog/${slug}`;
@@ -189,5 +189,19 @@ describe("member levels", () => {
     expect(site.broker.members.levelsOf(sam)).toEqual([
       expect.objectContaining({ until: "2099-01-31T23:59:59.000Z", by: "user:owner" }),
     ]);
+  });
+
+  it("keeps its images for members with the level", async () => {
+    const image = site.broker.addMedia(owner(), {
+      bytes: Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 1]),
+      filename: "a.jpg",
+    });
+    post("letters", "donations/supporter", { cover: image.id, excerpt: "The quokka letter" });
+    const v = new Visitor();
+    await v.signIn();
+    expect((await v.get(image.url)).status).toBe(404);
+    await give({ email: sam });
+    expect((await v.get(image.url)).status).toBe(200);
+    expect(await (await v.get("/search?q=quokka")).text()).toContain("Title letters");
   });
 });

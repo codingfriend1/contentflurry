@@ -337,35 +337,51 @@ export abstract class Images extends People {
     return Boolean(row && ((row.open && !row.deletedAt) || this.liveMediaIds().everyone.has(id)));
   }
 
-  /** Whether a signed-in member may open an image because a page for members uses it. */
-  mediaIsForMembers(id: string): boolean {
-    return this.liveMediaIds().members.has(id);
+  /**
+   * Whether a signed-in member with these levels may open an image because a page they can open uses
+   * it (D-212). Without levels: whether any page for members uses it.
+   */
+  mediaIsForMembers(id: string, levels?: readonly string[]): boolean {
+    const by = this.liveMediaIds().members.get(id);
+    if (!by) return false;
+    return !levels || by.has(null) || levels.some((l) => by.has(l));
   }
 
   /**
    * Ids named in anything live, kept until something is published, unpublished or redirected. The
    * database's own counter notices another program, such as Claude's connection, changing it.
    */
-  private liveMediaIds(): { everyone: Set<string>; members: Set<string> } {
+  private liveMediaIds(): { everyone: Set<string>; members: Map<string, Set<string | null>> } {
     const version = this.dataVersion();
-    if (this.liveMedia?.version !== version)
-      this.liveMedia = { version, everyone: this.idsIn("live"), members: this.idsIn("members") };
+    if (this.liveMedia?.version !== version) {
+      const members = new Map<string, Set<string | null>>();
+      for (const [id, level] of this.idsIn("members"))
+        members.set(id, (members.get(id) ?? new Set()).add(level));
+      this.liveMedia = {
+        version,
+        everyone: new Set(this.idsIn("live").map(([id]) => id)),
+        members,
+      };
+    }
     return this.liveMedia;
   }
 
-  /** Ids named in pages open to everyone ("live"), or in pages for members. */
-  private idsIn(which: "live" | "members"): Set<string> {
+  /**
+   * Ids named in pages open to everyone ("live"), or in pages for members, each with the level of a
+   * page that names it (null for every member).
+   */
+  private idsIn(which: "live" | "members"): [string, string | null][] {
     const audience = which === "live" ? "everyone" : "members";
-    const ids = new Set<string>();
-    const add = (text: string) => {
-      for (const [id] of text.matchAll(anyId)) ids.add(id);
+    const ids: [string, string | null][] = [];
+    const add = (text: string, level: string | null = null) => {
+      for (const [id] of text.matchAll(anyId)) ids.push([id, level]);
     };
     const rows = this.db
       .prepare(
-        `SELECT d.type, v.data FROM documents d JOIN versions v ON v.id = d.published_version_id WHERE d.deleted_at IS NULL AND d.audience = ?`,
+        `SELECT d.type, d.level, v.data FROM documents d JOIN versions v ON v.id = d.published_version_id WHERE d.deleted_at IS NULL AND d.audience = ?`,
       )
-      .iterate(audience) as Iterable<{ type: string; data: string }>;
-    for (const row of rows) if (!this.collectedTypes.has(row.type)) add(row.data);
+      .iterate(audience) as Iterable<{ type: string; level: string | null; data: string }>;
+    for (const row of rows) if (!this.collectedTypes.has(row.type)) add(row.data, row.level);
     if (which === "live") {
       for (const { toPath } of this.db.ask<{ toPath: string }>(
         "SELECT to_path FROM redirects WHERE to_path LIKE '/media/%'",

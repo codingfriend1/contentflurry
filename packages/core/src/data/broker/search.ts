@@ -86,7 +86,12 @@ export abstract class Search extends Reading {
    * The same words with likely typos put right, for when nothing matched. A word is changed only if
    * the site never uses it, to the closest one that it does use (the most common of those).
    */
-  private corrected(words: readonly string[], opens: readonly Audience[]): string[] {
+  private corrected(
+    words: readonly string[],
+    opens: readonly Audience[],
+    /** SQL on `d` for the levels they open, or "" (D-212). */
+    level = "",
+  ): string[] {
     this.db.exec(`
       CREATE VIRTUAL TABLE IF NOT EXISTS temp.typed USING fts5(word, tokenize = 'porter unicode61 remove_diacritics 2');
       CREATE VIRTUAL TABLE IF NOT EXISTS temp.typed_words USING fts5vocab(temp, typed, row);
@@ -101,9 +106,11 @@ export abstract class Search extends Reading {
     // A word that's only on pages they can't open counts as unknown, or how a typo is put right would
     // tell them it's there.
     const onOpenPage = `EXISTS (SELECT 1 FROM temp.search_places s JOIN search x ON x.rowid = s.doc
-      JOIN documents d ON d.id = x.doc_id WHERE s.term = w.term AND d.audience IN (${listed(opens)}))`;
+      JOIN documents d ON d.id = x.doc_id WHERE s.term = w.term AND d.audience IN (${listed(opens)})${level ? ` AND ${level}` : ""})`;
     const others = audiences.filter((a) => !opens.includes(a));
-    const some = others.length > 0 && this.db.documents.find({ audience: { $in: others } }).any();
+    const some =
+      (others.length > 0 && this.db.documents.find({ audience: { $in: others } }).any()) ||
+      (level !== "" && this.db.documents.find({ level: { $exists: true } }).any());
     const known = this.db.prepare(
       `SELECT 1 FROM search_words w WHERE w.term >= ?1 AND w.term < ?1 || char(1114111)${some ? ` AND ${onOpenPage}` : ""} LIMIT 1`,
     );
@@ -204,6 +211,7 @@ export abstract class Search extends Reading {
       typed,
       // What they see of every type they searched.
       audiences.filter((a) => types.every((t) => this.audiencesOf(p, t).includes(a))),
+      types.map((t) => this.levelSql(p, t)).find(Boolean) ?? "",
     );
     const all = find(ftsQuery(words.join(" ")) ?? match, words, true);
     if (all.length || words.length === 1) return all;

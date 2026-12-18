@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { slips } from "../src/content/search.ts";
 import {
   Broker,
@@ -156,5 +156,33 @@ describe("slips", () => {
     expect(slips("grace", "garce", 2)).toBe(1);
     expect(slips("grace", "brake", 2)).toBe(2);
     expect(slips("grace", "freedom", 2)).toBe(3);
+  });
+});
+
+describe("search for members with levels (D-212)", () => {
+  it("puts a typo right only with words on pages they can open", () => {
+    const { broker } = site();
+    const d = broker.createDraft(owner, "post", {
+      title: "Letters",
+      slug: "letters",
+      body: body("The quokka letter"),
+    });
+    broker.setAudience(owner, d.id, "members", "donations/supporter");
+    broker.publish(owner, d.id);
+    const member = (levels: string[]): Principal => ({
+      id: "system:render-member",
+      kind: "system",
+      name: "Member",
+      permissions: [
+        { can: ["see"], tables: ["*"], fields: ["all"], whose: "any", if: { published: true } },
+      ],
+      member: true,
+      levels,
+    });
+    const fixed = vi.spyOn(broker as unknown as { corrected: () => string[] }, "corrected");
+    expect(broker.search(member([]), "quokkka")).toEqual([]);
+    expect(fixed.mock.results.at(-1)?.value).toEqual(["quokkka"]);
+    expect(broker.search(member(["donations/supporter"]), "quokkka")).toHaveLength(1);
+    expect(fixed.mock.results.at(-1)?.value).toEqual(["quokka"]);
   });
 });
