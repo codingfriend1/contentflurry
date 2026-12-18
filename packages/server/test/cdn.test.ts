@@ -132,7 +132,8 @@ describe("Cloudflare", () => {
   it("keeps nothing while it's off", async () => {
     const page = await edge.origin("/", "");
     expect(page.headers.get("cache-tag")).toBeNull();
-    expect(page.headers.get("cdn-cache-control")).toBe("no-store");
+    // Only the minute any network in front of the site may keep a page for (D-203).
+    expect(page.headers.get("cache-control")).toBe("public, max-age=0, s-maxage=60");
     post("Any", "any");
     await vi.advanceTimersByTimeAsync(60_000);
     expect(edge.asked).toEqual([]);

@@ -5,6 +5,7 @@
     {
       "version": "0.13.2",
       "changes": [
+        "A network in front of the site, such as a host's, may keep a page anyone can open for a minute, and browsers get a short answer when a page hasn't changed. A page made private can take that minute to disappear.",
         "Pages tell search engines more: descriptions cut at a word near 155 characters, one for every category and tag, each post's dates, the trail to it and where the site's search is. WordPress's sitemap and comments feed addresses lead to the site's own."
       ]
     },

@@ -187,6 +187,8 @@ In the editor, go to **Publish** and look under **Who can open it**:
 
 Everyone else who opens a page for your team sees the ordinary “page not found”, so they can't tell it's there. It's left out of lists, search, the sitemap, the feed and an exported copy of your site, and its images stay private too. It doesn't take comments. A menu you made by hand stays as you made it, so don't name the page there.
 
+A page everyone could open may be kept for up to a minute by a network your host puts in front of your site, such as Hostinger's. So after you make a page private or unpublish it, it can take a minute before it's gone for everyone. Pages for members or your team are never kept.
+
 Once the page is live, the same place has buttons to change it. That counts at once, even with changes waiting to be published. Claude can read these pages to help you, but can't change who opens one.
 
 ## Search engines

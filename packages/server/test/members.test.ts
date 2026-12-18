@@ -655,8 +655,8 @@ describe("pages only members can open", () => {
     const guest = new Visitor();
     const before = await guest.get(path);
     expect(before.status).toBe(200);
-    expect(before.headers.get("cache-control")).toBe("private, no-cache");
-    expect(before.headers.get("vary")).toBe("Cookie");
+    // The same for everyone, so a network in front may keep it a minute (D-203).
+    expect(before.headers.get("cache-control")).toBe("public, max-age=0, s-maxage=60");
     site.broker.setAudience(owner, id, "members");
     expect((await guest.get(path)).status).toBe(303);
     const v = new Visitor();
@@ -674,7 +674,9 @@ describe("pages only members can open", () => {
     const res = await new Visitor().get(path);
     expect(res.status).toBe(404);
     expect(await res.text()).not.toMatch(/Title plans|quokka/);
-    expect((await new Visitor().get(open.path)).headers.get("cache-control")).toBeNull();
+    expect((await new Visitor().get(open.path)).headers.get("cache-control")).toBe(
+      "public, max-age=0, s-maxage=60",
+    );
   });
 
   it("offers signing in on the site only where there are members", async () => {

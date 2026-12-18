@@ -116,6 +116,30 @@ describe("public-site basics", () => {
     }
   });
 
+  it("lets a network keep a page a minute, and tells a browser it hasn't changed", async () => {
+    const { app, broker } = await site();
+    const first = await app.request("http://localhost/blog/grace");
+    expect(first.headers.get("cache-control")).toBe("public, max-age=0, s-maxage=60");
+    const tag = first.headers.get("etag") ?? "";
+    expect(tag).toMatch(/^"[\w-]{27}"$/);
+    const again = await app.request("http://localhost/blog/grace", {
+      headers: { "If-None-Match": `W/${tag}` },
+    });
+    expect(again.status).toBe(304);
+    expect(await again.text()).toBe("");
+    const post = broker.bySlug(owner, "post", "grace") as { id: string; versionId: string };
+    broker.updateDraft(owner, post.id, { title: "Mercy" }, { baseVersionId: post.versionId });
+    broker.publish(owner, post.id);
+    const changed = await app.request("http://localhost/blog/grace", {
+      headers: { "If-None-Match": tag },
+    });
+    expect(changed.status).toBe(200);
+    expect(changed.headers.get("etag")).not.toBe(tag);
+    // Nothing that isn't there is kept.
+    const missing = await app.request("http://localhost/nothing");
+    expect(missing.headers.get("cache-control") ?? "").not.toContain("public");
+  });
+
   it("shows dates in the site's time zone and style", async () => {
     const { app, broker } = await site();
     const info = broker.query(owner, "site", { limit: 1 })[0] as { id: string };
