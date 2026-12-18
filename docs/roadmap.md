@@ -1,6 +1,6 @@
 # Roadmap
 
-What ContentFlurry does since **0.13.9**, and what comes next.
+What ContentFlurry does since **0.14.0**, and what comes next.
 
 ## Done
 
@@ -33,6 +33,7 @@ What ContentFlurry does since **0.13.9**, and what comes next.
 - Interactive parts, such as a calculator, in a locked frame
 - Buttons visitors press, such as hearts and questions, counted without knowing who
 - Notes on words in the text, such as what a term means
+- What shops, memberships, donations and bookings need, without a shop in core: signed webhooks from a payment service, sending buyers to its page to pay, receipts by email, counts such as stock, a visitor's cart, money fields, orders kept by the rules for personal data, and member levels
 - Five to start with: contact form, related posts, reactions, insights with Google search, and Mailchimp
 - More from npm, if npm signed it, with updates and undo
 
@@ -40,7 +41,8 @@ What ContentFlurry does since **0.13.9**, and what comes next.
 - Passkeys, sign-in links, and signing in by email if you want it
 - Roles made of permissions, down to single fields, and for a team or region
 - Groups, sharing, access that ends, and an activity log that shows when something else changed it
-- Members and comments, with email about answers
+- Members and comments, with email about answers, under a menu of their own
+- Member levels, such as Supporter, that plugins give and pages can be kept for
 - Subscribers who get new posts by email, through the site's own mail account: after each post or once a day, in the owner's or the theme's design, with a list brought over from another service
 
 **AI and other tools**
@@ -84,7 +86,7 @@ None is started, and each gets its own decision first.
 
 ## Later
 
-Writing together at the same time, translations of content, a form builder, Postgres for very large sites, and shops.
+Writing together at the same time, translations of content, a form builder, Postgres for very large sites, and a shop plugin built on what core now has.
 
 ## Not planned
 
