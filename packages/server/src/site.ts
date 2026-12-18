@@ -827,7 +827,11 @@ export async function createSite(
     }),
   );
   // WordPress's feed addresses, which feed readers already follow.
-  for (const old of ["/feed", "/feed/", "/rss", "/rss/"]) {
+  // And their sitemaps'. A comments feed has no match, so it's the site's feed.
+  for (const old of ["/wp-sitemap.xml", "/sitemap_index.xml"]) {
+    app.get(old, (c) => c.redirect("/sitemap.xml", 301));
+  }
+  for (const old of ["/feed", "/feed/", "/rss", "/rss/", "/comments/feed", "/comments/feed/"]) {
     app.get(old, (c) => c.redirect("/feed.xml", 301));
   }
   // A feed for each category and tag, next to its page.

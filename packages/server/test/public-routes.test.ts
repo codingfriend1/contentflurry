@@ -70,6 +70,52 @@ describe("public-site basics", () => {
     expect(renderer.feedItems().map((i) => i.title)).toEqual(["Grace <today>"]);
   });
 
+  it("tells search engines the trail to a page, its dates and where to search", async () => {
+    const { app, broker } = await site();
+    const text = async (path: string) => (await app.request(`http://localhost${path}`)).text();
+    const soups = broker.createDraft(owner, "category", { name: "Soups", slug: "soups" });
+    broker.publish(owner, soups.id);
+    const long = "Warm lentils with onion and a little lemon for a cold night. ".repeat(6);
+    const post = broker.createDraft(owner, "post", {
+      title: "Lentil",
+      slug: "lentil",
+      categories: [soups.id],
+      publishedAt: "2026-01-02T03:04:05.000Z",
+      body: {
+        type: "doc",
+        content: [{ type: "paragraph", content: [{ type: "text", text: long }] }],
+      },
+    });
+    broker.publish(owner, post.id);
+    const page = await text("/blog/lentil");
+    expect(page).toContain(
+      '<meta property="article:published_time" content="2026-01-02T03:04:05.000Z">',
+    );
+    expect(page).toContain('<meta property="article:modified_time"');
+    expect(page).toContain(
+      '"itemListElement":[{"@type":"ListItem","position":1,"name":"Fixture & Co","item":"http://localhost/"},{"@type":"ListItem","position":2,"name":"Soups","item":"http://localhost/category/soups"},{"@type":"ListItem","position":3,"name":"Lentil","item":"http://localhost/blog/lentil"}]',
+    );
+    // Cut at a word where search results cut it.
+    const said = /<meta name="description" content="([^"]*)">/.exec(page)?.[1] ?? "";
+    expect(said.length).toBeLessThanOrEqual(155);
+    expect(said).toMatch(/ \w+…$/);
+    // A category without words of its own still says something.
+    expect(await text("/category/soups")).toContain(
+      '<meta name="description" content="Everything about Soups on Fixture &amp; Co.">',
+    );
+    const home = await text("/");
+    expect(home).toContain('"@type":"SearchAction"');
+    expect(home).toContain('"urlTemplate":"http://localhost/search?q={search_term_string}"');
+    expect(home).not.toContain("BreadcrumbList");
+    for (const old of ["/wp-sitemap.xml", "/comments/feed/"]) {
+      const res = await app.request(`http://localhost${old}`);
+      expect(res.status).toBe(301);
+      expect(res.headers.get("location")).toBe(
+        old.includes("sitemap") ? "/sitemap.xml" : "/feed.xml",
+      );
+    }
+  });
+
   it("shows dates in the site's time zone and style", async () => {
     const { app, broker } = await site();
     const info = broker.query(owner, "site", { limit: 1 })[0] as { id: string };

@@ -1,7 +1,13 @@
 {
   "name": "@contentflurry/cli",
-  "version": "0.13.1",
+  "version": "0.13.2",
   "releases": [
+    {
+      "version": "0.13.2",
+      "changes": [
+        "Pages tell search engines more: descriptions cut at a word near 155 characters, one for every category and tag, each post's dates, the trail to it and where the site's search is. WordPress's sitemap and comments feed addresses lead to the site's own."
+      ]
+    },
     {
       "version": "0.13.1",
       "changes": [

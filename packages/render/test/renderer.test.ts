@@ -559,7 +559,8 @@ export default function Savings({ rate }) {
     expect(frame).toContain('sandbox="allow-scripts allow-top-navigation-by-user-activation"');
     expect(frame).not.toContain("<b>");
     expect(html).toContain("<noscript><p>Ask us</p></noscript>");
-    expect(html.match(/<script/g)).toHaveLength(1);
+    // Ours, and the home page's data for search engines, which runs nothing.
+    expect(html.match(/<script(?! type="application\/ld\+json")/g)).toHaveLength(1);
     expect((await r.render("/nope")).html).not.toContain("<script");
 
     const name = /interactive\/(savings-[0-9a-f]{16}\.html)/.exec(frame)?.[1] ?? "";

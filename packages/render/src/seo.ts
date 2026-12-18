@@ -55,6 +55,10 @@ export interface PageMeta {
   description: string;
   image?: { url: string; alt: string; width?: number | null; height?: number | null } | null;
   article?: { publishedAt?: string | null; updatedAt: string; author?: string | null } | null;
+  /** The pages above this one, from the home page, such as Home → a category → this article. */
+  trail?: { title: string; url: string }[];
+  /** The home page tells search engines where the site's search is. */
+  home?: boolean;
   /** A title the owner wrote for search engines, in place of the one the theme makes. */
   ownTitle?: string | null;
   icon?: string | null;
@@ -84,9 +88,46 @@ export function headTags(meta: PageMeta): string {
       tags.push(`<meta property="og:image:alt" content="${escapeXml(meta.image.alt)}">`);
     tags.push(`<meta name="twitter:card" content="summary_large_image">`);
   }
+  const ld = (data: object) =>
+    // `<` is escaped so text in the data can't close the script element.
+    `<script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", ...data }).replaceAll("<", "\\u003c")}</script>`;
+  if (meta.home)
+    tags.push(
+      ld({
+        "@type": "WebSite",
+        name: meta.siteTitle,
+        url: abs("/"),
+        potentialAction: {
+          "@type": "SearchAction",
+          target: {
+            "@type": "EntryPoint",
+            urlTemplate: `${abs("/search")}?q={search_term_string}`,
+          },
+          "query-input": "required name=search_term_string",
+        },
+      }),
+    );
+  if (meta.trail?.length)
+    tags.push(
+      ld({
+        "@type": "BreadcrumbList",
+        itemListElement: [...meta.trail, { title: meta.title, url: meta.url }].map((at, i) => ({
+          "@type": "ListItem",
+          position: i + 1,
+          name: at.title,
+          item: abs(at.url),
+        })),
+      }),
+    );
   if (meta.article) {
-    const ld = {
-      "@context": "https://schema.org",
+    if (meta.article.publishedAt)
+      tags.push(
+        `<meta property="article:published_time" content="${escapeXml(meta.article.publishedAt)}">`,
+      );
+    tags.push(
+      `<meta property="article:modified_time" content="${escapeXml(meta.article.updatedAt)}">`,
+    );
+    const data = {
       "@type": "BlogPosting",
       headline: meta.title,
       url: abs(meta.url),
@@ -97,10 +138,7 @@ export function headTags(meta: PageMeta): string {
       ...(meta.article.author ? { author: { "@type": "Person", name: meta.article.author } } : {}),
       publisher: { "@type": "Organization", name: meta.siteTitle },
     };
-    // `<` is escaped so text in the data can't close the script element.
-    tags.push(
-      `<script type="application/ld+json">${JSON.stringify(ld).replaceAll("<", "\\u003c")}</script>`,
-    );
+    tags.push(ld(data));
   }
   return tags.join("");
 }
