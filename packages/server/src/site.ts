@@ -150,13 +150,6 @@ const builtInPlugins = [
       "A page of charts in the admin: what's read, where readers came from, how far they got and on what device. It uses the count of readers under Readers, which never knows who anyone is.",
   },
   {
-    id: "book",
-    pkg: "@contentflurry/plugin-book",
-    label: "Books",
-    blurb:
-      "Books made of chapters, with a contents list on each book and links from one chapter to the next. You write them like posts.",
-  },
-  {
     id: "contact",
     pkg: "@contentflurry/plugin-contact",
     label: "Contact form",

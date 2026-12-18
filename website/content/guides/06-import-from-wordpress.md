@@ -94,7 +94,7 @@ Usernames, email addresses and descriptions stay behind. An import with the comm
 If you wrote something there besides posts and pages, such as books, events or recipes, the import lists each with how many there are. You don't have to make the type first. For each, choose:
 
 - **A new content type**: say what one of them is called, such as "Book". It's made [like one of your own](/guides/content-types#make-a-content-type), keeps the old addresses, and gets its categories and tags.
-- **A content type you have**: such as the one from the [Books](/guides/plugins#write-a-book) plugin, or your posts. If it has no place for the text, the summary or the picture, it gets a new field for that. A type in your settings file gets its fields there, so the report says what stayed behind.
+- **A content type you have**: such as one you made, one from a plugin, or your posts. If it has no place for the text, the summary or the picture, it gets a new field for that. A type in your settings file gets its fields there, so the report says what stayed behind.
 - **Leave them behind**.
 
 If you put them in an order by hand, that's listed with your custom fields as **Order**, a number to sort by.

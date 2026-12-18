@@ -96,9 +96,9 @@ describe("contentflurry theme test", () => {
     const plugins = readdirSync(shelf, { withFileTypes: true })
       .filter((f) => f.isDirectory())
       .map((f) => join(shelf, f.name));
-    expect(plugins.length).toBeGreaterThan(5);
+    expect(plugins.length).toBeGreaterThan(4);
     const { code, output } = await run("theme", "test", siteDir(undefined, plugins));
-    expect(output).toContain("[ok] Books: ");
+    expect(output).toContain("[ok] Posts: ");
     expect(output).not.toContain("[problem]");
     expect(code).toBe(0);
   }, 30_000);

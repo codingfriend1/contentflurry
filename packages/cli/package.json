@@ -5,7 +5,7 @@
     {
       "version": "0.13.8",
       "changes": [
-        "The Slack and Weekly summary plugins no longer come with ContentFlurry. A site that added one keeps its copy."
+        "The Books, Slack and Weekly summary plugins no longer come with ContentFlurry. A site that added one keeps its copy."
       ]
     },
     {

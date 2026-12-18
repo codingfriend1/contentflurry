@@ -102,7 +102,7 @@ export default {
 
 Restart the site and **Events** appears under **Content**, with a form built from its fields. Change its fields in this file, not in the admin.
 
-A plugin can bring types too. For books, add the [Books](/guides/plugins#write-a-book) plugin. If you already made a type with the same name in the admin, and the plugin's has pages, the plugin takes it over: everything you wrote stays, at the same address, and fields the plugin doesn't have stay as your own. You're told before you turn it on.
+A plugin can bring types too. If you already made a type with the same name in the admin, and the plugin's has pages, the plugin takes it over: everything you wrote stays, at the same address, and fields the plugin doesn't have stay as your own. You're told before you turn it on.
 
 ## Collections and singletons
 

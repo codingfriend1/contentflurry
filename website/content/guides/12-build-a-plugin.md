@@ -164,8 +164,6 @@ types: {
 
 A schedule can keep them up to date: `ctx.create` and `ctx.publish` add one, `ctx.update(id, { title })` changes one as a draft for `ctx.publish`, and `ctx.trash(id)` takes one away. The owner can bring it back from the trash for 30 days. As with a `route`, a type that stored things in private stays private.
 
-The [Books](https://github.com/codingfriend1/contentflurry/tree/main/plugins/book) plugin is a complete example, with two types that belong together.
-
 ## Choose where it starts
 
 Themes share four places: `top` and `footer` on every page, and `article.start` and `article.end` on articles. A piece starts in the one you name, and the owner can move it under **Design → Plugin places**. So make it look right anywhere, or say more about it:
@@ -752,7 +750,6 @@ The plugins that [come with ContentFlurry](/guides/plugins) each show one way to
 |---|---|
 | A piece of a page that shows your content | [Related posts](https://github.com/codingfriend1/contentflurry/tree/main/plugins/related-posts) |
 | Buttons visitors press, and counting them | [Reactions](https://github.com/codingfriend1/contentflurry/tree/main/plugins/reactions) |
-| A kind of content with its own pages | [Books](https://github.com/codingfriend1/contentflurry/tree/main/plugins/book) |
 | A form, and a list of what people send | [Contact form](https://github.com/codingfriend1/contentflurry/tree/main/plugins/contact) |
 | A form that hands what people type to a service, without keeping it | [Mailchimp](https://github.com/codingfriend1/contentflurry/tree/main/plugins/mailchimp) |
 | Something that reacts when content goes live, and contacts a service | [Mailchimp](https://github.com/codingfriend1/contentflurry/tree/main/plugins/mailchimp) |
