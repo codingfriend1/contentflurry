@@ -1,7 +1,13 @@
 {
   "name": "@contentflurry/cli",
-  "version": "0.13.7",
+  "version": "0.13.8",
   "releases": [
+    {
+      "version": "0.13.8",
+      "changes": [
+        "The Slack and Weekly summary plugins no longer come with ContentFlurry. A site that added one keeps its copy."
+      ]
+    },
     {
       "version": "0.13.7",
       "changes": [

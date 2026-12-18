@@ -1,6 +1,6 @@
 # Roadmap
 
-What ContentFlurry does since **0.13.7**, and what comes next.
+What ContentFlurry does since **0.13.8**, and what comes next.
 
 ## Done
 
@@ -33,7 +33,7 @@ What ContentFlurry does since **0.13.7**, and what comes next.
 - Interactive parts, such as a calculator, in a locked frame
 - Buttons visitors press, such as hearts and questions, counted without knowing who
 - Notes on words in the text, such as what a term means
-- Eight to start with: contact form, related posts, reactions, books, insights with Google search, weekly summary, Mailchimp and Slack
+- Six to start with: contact form, related posts, reactions, books, insights with Google search, and Mailchimp
 - More from npm, if npm signed it, with updates and undo
 
 **People**
@@ -62,7 +62,7 @@ What ContentFlurry does since **0.13.7**, and what comes next.
 
 ## Next
 
-- **Try it for real**: Cloudflare with a live account, Slack, Mailchimp, and a large WordPress export
+- **Try it for real**: Cloudflare with a live account, Mailchimp, and a large WordPress export
 - **Signing in for agents that can't use a key**
 - **The admin in other languages**
 - **Docker**

@@ -17,8 +17,6 @@
     "@contentflurry/plugin-mailchimp": "workspace:*",
     "@contentflurry/plugin-reactions": "workspace:*",
     "@contentflurry/plugin-related-posts": "workspace:*",
-    "@contentflurry/plugin-slack": "workspace:*",
-    "@contentflurry/plugin-weekly-summary": "workspace:*",
     "@contentflurry/plugins": "workspace:*",
     "@contentflurry/render": "workspace:*",
     "@contentflurry/schema": "workspace:*",
