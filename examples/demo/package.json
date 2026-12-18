@@ -4,7 +4,7 @@
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
-  "description": "A public demo of ContentFlurry with sample content, as run at demo.contentflurry.com.",
+  "description": "A public demo of ContentFlurry with sample content, where each visitor gets a private copy.",
   "scripts": {
     "start": "node server.mjs"
   },

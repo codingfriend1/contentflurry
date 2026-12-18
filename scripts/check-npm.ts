@@ -135,10 +135,13 @@ try {
     app.removeAllListeners("exit");
     app.kill();
   }
-  // The file that hosts start has to load too. It refuses to run without live settings.
-  const live = spawnSync(process.execPath, ["server.js"], { cwd: site, env, encoding: "utf8" });
-  if (live.status !== 1 || !live.stdout.includes("CONTENTFLURRY_PUBLIC_URL"))
-    throw new Error(`server.js didn't check the settings:\n${live.stdout}${live.stderr}`);
+  // The file that hosts start has to load too, also with require() as Hostinger's does. It refuses
+  // to run without live settings.
+  for (const how of [["server.js"], ["-e", 'require("./server.js")']]) {
+    const live = spawnSync(process.execPath, how, { cwd: site, env, encoding: "utf8" });
+    if (live.status !== 1 || !live.stdout.includes("CONTENTFLURRY_PUBLIC_URL"))
+      throw new Error(`server.js didn't check the settings:\n${live.stdout}${live.stderr}`);
+  }
   say("A new site installs, starts and answers.");
 } finally {
   registry.close();
