@@ -161,7 +161,7 @@ CREATE TABLE popularity (
 INSERT INTO popularity
   SELECT document_id, views, reads, most_read, most_liked, '{}' FROM before_popularity;
 DROP TABLE before_popularity;`,
-  // 0.12.0: what a site calls a kind of content.
+  // 0.13.0: what a site calls a kind of content.
   `
 CREATE TABLE type_called (
   type TEXT NOT NULL,
@@ -169,7 +169,7 @@ CREATE TABLE type_called (
   many TEXT NOT NULL,
   PRIMARY KEY (type)
 );`,
-  // 0.12.0: when what an item says last changed, apart from when it was saved.
+  // 0.13.0: when what an item says last changed, apart from when it was saved.
   "ALTER TABLE versions ADD COLUMN edited_at TEXT;",
 ];
 

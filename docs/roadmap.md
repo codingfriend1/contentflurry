@@ -1,6 +1,6 @@
 # Roadmap
 
-What ContentFlurry does since **0.12.0**, and what comes next.
+What ContentFlurry does since **0.13.0**, and what comes next.
 
 ## Done
 
