@@ -1,7 +1,13 @@
 {
   "name": "@contentflurry/cli",
-  "version": "0.13.2",
+  "version": "0.13.3",
   "releases": [
+    {
+      "version": "0.13.3",
+      "changes": [
+        "A visit to the site's name with or without www goes to its own address, so search engines see one site."
+      ]
+    },
     {
       "version": "0.13.2",
       "changes": [

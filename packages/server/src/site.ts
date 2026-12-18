@@ -536,6 +536,21 @@ export async function createSite(
   const app = new Hono();
   noteVisitors(app, env.proxies ?? 0);
   logRequests(app, log);
+  // The site's name with or without "www." gets a copy of every page from many hosts, which search
+  // engines count twice. Only that one other name is sent on (D-204): a host may reach the site by a
+  // name of its own, and sending that away would leave nobody able to reach it.
+  const home = publicUrl ? new URL(publicUrl) : null;
+  const twin = home
+    ? home.hostname.startsWith("www.")
+      ? home.hostname.slice(4)
+      : `www.${home.hostname}`
+    : null;
+  app.use("*", async (c, next) => {
+    const at = new URL(c.req.url);
+    if (!home || at.hostname !== twin || !["GET", "HEAD"].includes(c.req.method)) return next();
+    c.header("Cache-Control", "public, max-age=3600");
+    return c.redirect(`${home.origin}${at.pathname}${at.search}`, 301);
+  });
   compressAnswers(app);
   limitBodies(app, (c) => broker.sessionPrincipal(getCookie(c, sessionCookie) ?? "") !== null);
   // Where a temporary redirect goes can depend on who asks, such as from /account to signing in. Some

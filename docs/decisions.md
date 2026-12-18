@@ -2,7 +2,7 @@
 
 The choices that shape ContentFlurry, and why. How the code works is in [the code docs](README.md).
 
-Add a decision to the subject it belongs to, with the next number: **D-204**. When one changes, rewrite it here under its number or remove it, so this page only says what's true today. The history is in git. Numbers aren't used twice, so some are missing.
+Add a decision to the subject it belongs to, with the next number: **D-205**. When one changes, rewrite it here under its number or remove it, so this page only says what's true today. The history is in git. Numbers aren't used twice, so some are missing.
 
 ## Foundations
 
@@ -204,6 +204,7 @@ Add a decision to the subject it belongs to, with the next number: **D-204**. Wh
 - **D-095. Setting up storage starts with the company.** Each names the same four values differently, so its own words are used, and an error says which box and why.
 - **D-085. Email goes through an account the owner already has.** SMTP works with all of them. The password is locked and tied to its server.
 - **D-125. What visitors send is limited, and counted by an address they can't make up.** Nothing a visitor does can turn off a plugin.
+- **D-204. The site's name with or without www leads to its address.** Many hosts serve a site at both, and search engines then find every page twice. Only that one other name is sent on, with a 301 for GET and HEAD. A host can also reach the site by a name of its own, such as a preview address or `localhost` for its checks, and sending any other name to the address could lock out the host's own proxy.
 - **D-203. A page for everyone may be kept a minute anywhere on the way.** It's the same for whoever asks, signed in or not (invariant 4), so it says `public, s-maxage=60`, and a host's network in front of the site answers a crowd for it. Browsers ask each time and get a 304 with its ETag when it hasn't changed. The cost is a minute: a page made private or unpublished can still be seen that long. Pages for members or the team, errors and anything with Cloudflare set up, which is told of each change instead, aren't kept this way.
 - **D-129. Cloudflare can keep copies of pages.** The site clears what changed, twice, because a page can arrive there just after a change. Copies last an hour at most.
 - **D-171. What comes from npm has to carry npm's signature.** A checksum comes from the same place as the file, so it only shows that the file arrived whole. npm's keys are part of ContentFlurry, because a key that's asked for could be changed as well. When npm gets a new key, a site has to be updated by hand once.

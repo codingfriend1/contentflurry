@@ -9,8 +9,11 @@ import { createSite } from "../src/index.ts";
 const fixture = fileURLToPath(new URL("../../testing/fixtures/basic-site", import.meta.url));
 const owner = { id: "user:owner", kind: "user", name: "Owner", roles: ["owner"] } as const;
 
-async function site(dir = fixture) {
-  const env = readEnv({ CONTENTFLURRY_DATA_DIR: mkdtempSync(join(tmpdir(), "cf-public-")) });
+async function site(dir = fixture, more: Record<string, string> = {}) {
+  const env = readEnv({
+    CONTENTFLURRY_DATA_DIR: mkdtempSync(join(tmpdir(), "cf-public-")),
+    ...more,
+  });
   const s = await createSite(dir, env, createLogger({ sink: () => {} }));
   const info = s.broker.createDraft(owner, "site", { title: "Fixture & Co", tagline: "Notes" });
   s.broker.publish(owner, info.id);
@@ -138,6 +141,21 @@ describe("public-site basics", () => {
     // Nothing that isn't there is kept.
     const missing = await app.request("http://localhost/nothing");
     expect(missing.headers.get("cache-control") ?? "").not.toContain("public");
+  });
+
+  it("sends the site's name with www, or without, to its own address", async () => {
+    const { app } = await site(fixture, { CONTENTFLURRY_PUBLIC_URL: "https://example.com" });
+    const res = await app.request("https://www.example.com/blog/grace?x=1");
+    expect(res.status).toBe(301);
+    expect(res.headers.get("location")).toBe("https://example.com/blog/grace?x=1");
+    // Other names, such as the host's own or a check from the server itself, still get the site.
+    expect((await app.request("http://localhost/blog/grace")).status).toBe(200);
+    expect((await app.request("https://example.hostingersite.com/blog/grace")).status).toBe(200);
+    expect((await app.request("https://example.com/blog/grace")).status).toBe(200);
+    const back = await site(fixture, { CONTENTFLURRY_PUBLIC_URL: "https://www.example.com" });
+    expect((await back.app.request("https://example.com/")).headers.get("location")).toBe(
+      "https://www.example.com/",
+    );
   });
 
   it("shows dates in the site's time zone and style", async () => {

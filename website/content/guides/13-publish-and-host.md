@@ -20,7 +20,7 @@ Unlike `dev`, it listens where the host tells it, stops cleanly when the host re
 
 | Setting | For |
 |---|---|
-| `CONTENTFLURRY_PUBLIC_URL` | Your site's `https://` address. Passkeys, sign-in links, feeds and sitemaps use it, because behind a host's proxy the app itself only sees plain `http`. With an `https` address, sign-in cookies are only ever sent over `https`. |
+| `CONTENTFLURRY_PUBLIC_URL` | Your site's `https://` address. Passkeys, sign-in links, feeds and sitemaps use it, because behind a host's proxy the app itself only sees plain `http`. With an `https` address, sign-in cookies are only ever sent over `https`. A visit to the same name with or without `www.` is sent to this address, so search engines see one site. |
 | `PORT` or `CONTENTFLURRY_PORT` | The port to listen on. Most hosts set `PORT` for you. |
 | `CONTENTFLURRY_HOST` | Where to listen. The default, `127.0.0.1`, is right behind your own web server; use `0.0.0.0` when the host's proxy connects from outside the machine. |
 | `CONTENTFLURRY_PROXIES` | How many services with a public address stand between visitors and your own web server. Leave it out unless you use a content delivery network; with one, such as Cloudflare, it's `1`. Limits on repeated tries count visitors by address, and this tells your visitors and that network apart. |
