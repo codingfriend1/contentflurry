@@ -26,7 +26,7 @@ const filters = [
 ] as const;
 
 /**
- * People → Members (D-087): who has an account on the public site, how they join, and getting someone
+ * Members (D-087): who has an account on the public site, how they join, and getting someone
  * back in who lost their passkey. Every change here is checked again by the broker, and the member is
  * told about it by email.
  */
