@@ -381,6 +381,8 @@ const ctx = Object.freeze({
   vote: (name, id, value = "yes") => call("vote", { name, id, value }),
   mostVoted: (name, limit = 10) => call("mostVoted", { name, limit }),
   stats: (question) => call("stats", question),
+  counts: (count, keys) => call("counts", { count, keys }),
+  adjust: (changes) => call("adjust", { changes }),
   connected: (service) => call("connected", { service }),
   fetch: async (service, path, options) => {
     if (!globalThis.__cf_ask)
@@ -1022,6 +1024,11 @@ export class PluginHost {
               "error",
               'ctx.stats changes with every reader, so a piece of a page can\'t use it. Use it on an admin page, or order a list with `most: "read"`.',
             );
+          if (fn === "adjust" && (still || tags))
+            throw new SandboxError(
+              "error",
+              "ctx.adjust doesn't work while a page or a check waits. Use it in a route, a hook, an event or a schedule.",
+            );
           if (fn === "connected") {
             if (tags)
               throw new SandboxError(
@@ -1541,6 +1548,10 @@ export class PluginHost {
         }
       case "stats":
         return this.broker.views.stats(p, a as unknown as StatsQuestion);
+      case "counts":
+        return this.broker.counts.read(p, str(a.count), Array.isArray(a.keys) ? a.keys : []);
+      case "adjust":
+        return this.broker.counts.change(p, Array.isArray(a.changes) ? a.changes : []);
       case "bySlug": {
         const doc = this.broker.bySlug(p, str(a.type), str(a.slug));
         return doc ? this.toPluginDoc(doc) : null;
