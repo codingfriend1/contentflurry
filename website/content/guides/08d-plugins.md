@@ -15,7 +15,6 @@ Open **Plugins**. Under **Add a plugin** are the ones that come with ContentFlur
 | Insights | A page of charts in the admin: what's read, where readers came from, how far they got and on what. See [below](#see-whats-read) |
 | Related posts | Shows a few posts about the same things under each post. See [below](#show-related-posts) |
 | Reactions | Visitors give a heart, a thumbs up or stars to what you write. See [below](#hearts-likes-and-stars) |
-| Books | Books made of chapters, with a contents list and links from one chapter to the next. See [below](#write-a-book) |
 | Contact form | Adds a form to your contact page. You get each message without showing your own address |
 | Mailchimp | A signup form for your Mailchimp audience, and an email there for each new post. See [below](#keep-your-list-in-mailchimp) |
 
@@ -108,23 +107,6 @@ Under **Settings** you choose:
 The same page lists what people like most. To show that list on your site, open a page, press **+ Block** and choose the list under Reactions.
 
 Pressing again takes it back. Each browser counts once, so someone with a phone and a computer can give two. Nobody has to say who they are, and your site can't tell either: it keeps the page, the answer and a scrambled number, with no name, address or time. The number comes from a cookie that's set when someone presses, and your pages never get it.
-
-## Write a book
-
-Add the **Books** plugin, and **Books** and **Book chapters** appear under **Content**. You write them in the same editor as posts, with drafts, previews, versions and scheduling.
-
-1. Under **Content → Books**, write the book: its title, who wrote it, a summary, a cover and an introduction. Publish it.
-2. Under **Content → Book chapters**, write each chapter. Choose its book, and give it a number for its place. To put one between 2 and 3, use 2.5.
-3. To show all your books on one page, open that page, press **+ Block** and choose **Book**.
-
-The book's page lists its chapters. Each chapter says which book it's in and links to the one before and after. Only published chapters are listed and counted, so you can put a book out one chapter at a time.
-
-Books live at `/books/…` and chapters at `/chapters/…`. Change that under **Settings → Addresses**. Old links keep working.
-
-Only you and managers can work on your books at first. To let others, or Claude, join in, go to **People → Roles** and choose **Choose who** next to Books, and again next to Book chapters.
-
-If you remove the plugin, your books and chapters stay, with their pages. Only the contents list and the links between chapters go, and come back with the plugin.
-
 
 ## Keep your list in Mailchimp
 

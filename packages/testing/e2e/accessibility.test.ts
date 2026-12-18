@@ -1,5 +1,4 @@
 import { createRequire } from "node:module";
-import { markdownToDoc } from "@contentflurry/core";
 import type { AxeResults } from "axe-core";
 import type { BrowserContext, Page } from "playwright-core";
 import { afterAll, describe, expect, it } from "vitest";
@@ -183,13 +182,6 @@ describe.each(["editorial", "starter"])("the %s theme", (theme) => {
     await s.site.pluginVersions.add(s.owner, "reactions", []);
     const reactions = s.site.plugins.status("reactions").plugin.info.permissions;
     s.site.broker.approvePlugin(s.owner, "reactions", reactions);
-    await s.site.pluginVersions.add(s.owner, "book", ["pages:book", "pages:book_chapter"]);
-    const put = (type: string, data: Record<string, unknown>) =>
-      s.site.broker.publish(s.owner, s.site.broker.createDraft(s.owner, type, data).id);
-    const book = put("book", { title: "The garlic book", slug: "garlic", author: "Ann" });
-    for (const [i, title] of ["Planting", "Watering", "Harvest"].entries())
-      put("book_chapter", { title, slug: title.toLowerCase(), book: book.id, number: i + 1 });
-    put("page", { title: "Books", slug: "library", body: markdownToDoc("::plugin book") });
     const garlic = s.site.broker.bySlug(s.owner, "post", "planting-garlic");
     for (const [title, slug] of [
       ["Saving seeds", "saving-seeds"],

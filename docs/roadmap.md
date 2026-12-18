@@ -33,7 +33,7 @@ What ContentFlurry does since **0.13.8**, and what comes next.
 - Interactive parts, such as a calculator, in a locked frame
 - Buttons visitors press, such as hearts and questions, counted without knowing who
 - Notes on words in the text, such as what a term means
-- Six to start with: contact form, related posts, reactions, books, insights with Google search, and Mailchimp
+- Five to start with: contact form, related posts, reactions, insights with Google search, and Mailchimp
 - More from npm, if npm signed it, with updates and undo
 
 **People**
