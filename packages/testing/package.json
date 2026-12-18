@@ -10,6 +10,6 @@
     "@contentflurry/plugin-sdk": "workspace:*",
     "@contentflurry/schema": "workspace:*",
     "@contentflurry/server": "workspace:*",
-    "@hono/node-server": "2.1.11"
+    "@hono/node-server": "2.1.13"
   }
 }
