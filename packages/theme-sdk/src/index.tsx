@@ -14,6 +14,12 @@ export interface DocData {
    */
   editedAt: string;
   data: Record<string, unknown>;
+  /** How many words its rich text has. Only when a query's `fields` asks for `"words"`. */
+  words?: number;
+  /** Its first words as plain text, about 300 characters. Only when `fields` asks for `"summary"`. */
+  summary?: string;
+  /** The addresses of its embeds, such as videos, in order. Only when `fields` asks for `"embeds"`. */
+  embeds?: string[];
 }
 
 export interface MediaData {
@@ -79,6 +85,10 @@ export interface QueryOptions {
   /**
    * Only these fields in each item's `data`, such as `["categories"]` to count the posts in each. A long
    * list without its texts is much quicker to read. Leave it out for every field.
+   *
+   * It can also ask for what core works out from the text, so the text needn't come along: `"words"`
+   * (for a reading time), `"summary"` (the start as plain text, for when there's no excerpt) and
+   * `"embeds"` (the addresses of its videos). They're on the item itself, not in `data`.
    */
   fields?: string[];
 }
@@ -405,9 +415,13 @@ export function mainMenu(ctx: RenderContext): MenuItem[] {
     .flatMap((p) => (p.url ? [{ label: String(p.data.title), url: p.url }] : []));
 }
 
-/** Minutes to read a rich text value, at 230 words a minute. */
+/**
+ * Minutes to read a rich text value, at 230 words a minute. In a list, ask the query for `"words"`
+ * and give that instead, so the text needn't be read.
+ */
 export function readingTime(value: unknown): number {
-  const words = plainText(value).split(/\s+/).filter(Boolean).length;
+  const words =
+    typeof value === "number" ? value : plainText(value).split(/\s+/).filter(Boolean).length;
   return Math.max(1, Math.round(words / 230));
 }
 

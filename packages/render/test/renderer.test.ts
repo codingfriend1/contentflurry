@@ -722,6 +722,37 @@ export default defineTheme({
     expect(await inside(r)).toBe("{&quot;title&quot;:&quot;Stew&quot;}/blog/soup");
   });
 
+  it("gives what's worked out from the text without the text", async () => {
+    publish("post", {
+      title: "Soup",
+      slug: "soup",
+      body: {
+        type: "doc",
+        content: [
+          {
+            type: "paragraph",
+            content: [
+              { type: "text", text: "Hot " },
+              { type: "text", text: "lent", marks: [{ type: "bold" }] },
+              { type: "text", text: "il soup." },
+            ],
+          },
+          { type: "embed", attrs: { url: "https://youtu.be/abcdefghij1" } },
+          { type: "paragraph", content: [{ type: "text", text: "Serve warm." }] },
+        ],
+      },
+    });
+    const r = new Renderer({
+      broker,
+      theme: themeWith(
+        `({ ctx }) => <p>{ctx.query("post", { fields: ["title", "words", "summary", "embeds"] }).map((p) => JSON.stringify([p.data, p.words, p.summary, p.embeds]))}</p>`,
+      ),
+    });
+    expect((await inside(r))?.replaceAll("&quot;", '"')).toBe(
+      '[{"title":"Soup"},5,"Hot lentil soup. Serve warm.",["https://youtu.be/abcdefghij1"]]',
+    );
+  });
+
   it("sends a page it keeps while another is still being drawn", async () => {
     const r = new Renderer({
       broker,
