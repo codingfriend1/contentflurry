@@ -202,28 +202,39 @@ const manifestSchema = z.strictObject({
       z.string().refine((type) => !kindNameProblem(type), {
         error: (issue) => kindNameProblem(String(issue.input)) ?? "use another name",
       }),
-      z.strictObject({
-        kind: z.literal("collection"),
-        fields: z.record(
-          z.string().refine((name) => !fieldNameProblem(name), {
-            error: (issue) => fieldNameProblem(String(issue.input)) ?? "use another name",
-          }),
-          field,
+      z
+        .strictObject({
+          kind: z.literal("collection"),
+          fields: z.record(
+            z.string().refine((name) => !fieldNameProblem(name), {
+              error: (issue) => fieldNameProblem(String(issue.input)) ?? "use another name",
+            }),
+            field,
+          ),
+          title: z.string().optional(),
+          /** Gives each item a page anyone can read, such as `/books/:slug`. Without it, the type is private. */
+          route: z
+            .string()
+            .regex(/^\/[^:]+\/:slug$/, 'end it with "/:slug", like "/books/:slug"')
+            .refine((r) => !prefixProblem(r.slice(1, -"/:slug".length)), {
+              error: (issue) =>
+                prefixProblem(String(issue.input).slice(1, -"/:slug".length)) ??
+                "use another address",
+            })
+            .optional(),
+          /** What's live is for anyone to read and for themes to show, without pages, such as videos from another site. */
+          shown: z.boolean().optional(),
+          /** Each item is about one person, such as an order: the field with their email, and how long it's kept (D-211). */
+          personal: z
+            .strictObject({ email: z.string(), days: z.number().int().min(1).max(3650) })
+            .optional(),
+        })
+        .refine(
+          (t) =>
+            !t.personal ||
+            (t.fields[t.personal.email] as { kind?: string } | undefined)?.kind === "text",
+          { path: ["personal", "email"], error: 'name one of its text fields, such as "email"' },
         ),
-        title: z.string().optional(),
-        /** Gives each item a page anyone can read, such as `/books/:slug`. Without it, the type is private. */
-        route: z
-          .string()
-          .regex(/^\/[^:]+\/:slug$/, 'end it with "/:slug", like "/books/:slug"')
-          .refine((r) => !prefixProblem(r.slice(1, -"/:slug".length)), {
-            error: (issue) =>
-              prefixProblem(String(issue.input).slice(1, -"/:slug".length)) ??
-              "use another address",
-          })
-          .optional(),
-        /** What's live is for anyone to read and for themes to show, without pages, such as videos from another site. */
-        shown: z.boolean().optional(),
-      }),
     )
     .default({}),
   /** What the owner can change in the admin; handlers read it as `ctx.settings`. */
@@ -402,6 +413,7 @@ const ctx = Object.freeze({
   recall: (name) => call("recall", { name }),
   money: (amount, currency) => call("money", { amount, currency }),
   remember: (name, value) => call("remember", { name, value }),
+  member: () => call("member", {}),
   vote: (name, id, value = "yes") => call("vote", { name, id, value }),
   mostVoted: (name, limit = 10) => call("mostVoted", { name, limit }),
   stats: (question) => call("stats", question),
@@ -507,6 +519,9 @@ export async function loadPluginFiles(
     fail(dir, `${issue?.path.join(".") || "manifest"}: ${why ?? "is not valid"}`);
   }
   const info = { ...parsed.data, parts: [...interactive.parts.keys()] };
+  // The address is how a person's items are found, by the site and by the plugin.
+  for (const t of Object.values(info.types))
+    if (t.personal) Object.assign(t.fields[t.personal.email] ?? {}, { indexed: true });
   const unsupported = info.permissions.find((p) => !isSupportedPermission(p));
   if (unsupported)
     fail(
@@ -1012,6 +1027,7 @@ export class PluginHost {
       still = false,
       tags,
       voter,
+      member,
     }: {
       job?: PluginJob;
       visitor?: boolean;
@@ -1019,6 +1035,8 @@ export class PluginHost {
       tags?: Set<string>;
       /** Whoever is asking, when it's for one visitor. The plugin is never told. */
       voter?: Voter | undefined;
+      /** The member who's signed in and sent a form, for `ctx.member` (D-211). */
+      member?: { id: string; email: string } | null | undefined;
     } = {},
   ): Promise<unknown> {
     const { plugin, state, unapproved } = this.status(name);
@@ -1078,6 +1096,14 @@ export class PluginHost {
             if (fn === "votes" || fn === "vote" || fn === "mostVoted")
               return this.voting(principal, plugin.info, fn, args, voter, still);
             if (fn === "email") return this.emailSomeone(principal, plugin.info, args, still);
+            if (fn === "member") {
+              if (!Object.values(plugin.info.types).some((t) => t.personal))
+                throw new SandboxError(
+                  "error",
+                  "ctx.member: only a plugin with a type that's `personal` knows who's signed in.",
+                );
+              return still ? null : (member ?? null);
+            }
             if (fn === "recall" || fn === "remember")
               return this.remembering(principal, plugin.info, fn, args, voter, still);
             if (fn !== "send") return this.hostCall(principal, fn, args);

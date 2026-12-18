@@ -110,7 +110,14 @@ export function asksOf(info: {
     }
   >;
   permissions: readonly string[];
-  types: Record<string, { route?: string | undefined; shown?: boolean | undefined }>;
+  types: Record<
+    string,
+    {
+      route?: string | undefined;
+      shown?: boolean | undefined;
+      personal?: { email: string; days: number } | undefined;
+    }
+  >;
   routes: Record<string, unknown>;
   hooks: Record<string, { from: string }>;
   votes: Record<string, { what: string }>;
@@ -138,6 +145,9 @@ export function asksOf(info: {
       redirects?.length ? [`redirects:${name}:${JSON.stringify(redirects)}`] : [],
     ),
     ...(info.emails ? [`emails:${info.emails.what}`] : []),
+    ...Object.entries(info.types).flatMap(([type, t]) =>
+      t.personal ? [`personal:${type}:${t.personal.days}`] : [],
+    ),
     ...new Set(
       Object.values(info.hooks).map(({ from }) => {
         const s = info.services[from];
@@ -149,7 +159,7 @@ export function asksOf(info: {
 
 /** Whether something approved is one of those, and so gives no right to read or change anything. */
 export const isAsk = (p: string): boolean =>
-  /^(event|schedule|send|check|service|hooks|pages|shown|votes|remembers|redirects|emails|browser):/.test(
+  /^(event|schedule|send|check|service|hooks|pages|shown|votes|remembers|redirects|emails|personal|browser):/.test(
     p,
   );
 
@@ -227,6 +237,10 @@ export function describePermission(
   if (p.startsWith("redirects:")) {
     const hosts = JSON.parse(p.slice(p.indexOf(":", 10) + 1)) as string[];
     return `Send visitors to ${list.format(hosts)} when they press something, such as to pay. They leave your site for that page`;
+  }
+  if (p.startsWith("personal:")) {
+    const [, type = "", days = ""] = p.split(":");
+    return `Keep ${things(type)}, each about one person with their email address, for ${days} days after it last changes. Each is in that person's data when they download it, and goes when they're erased. It can see the email address of a member who's signed in and sends one of its forms, to find theirs`;
   }
   if (p.startsWith("emails:"))
     return `Email people at an address they give it, or that a service sends it, for: “${p.slice(7)}”. Each email says it's from your site and why. At most ${pluginMailPerHour} an hour, and ${pluginMailPerAddress} to one address`;

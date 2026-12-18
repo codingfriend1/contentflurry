@@ -732,6 +732,10 @@ export async function createSite(
     plugins,
     pageAt: (path, member) => renderer.pageAt(path, member),
     visitor: (c) => (hasMembers() ? (isMember(c) ? "member" : "guest") : null),
+    member: (c) => {
+      const signedIn = mail ? broker.members.session(getCookie(c, memberCookie) ?? "") : null;
+      return signedIn ? { id: signedIn.member.id, email: signedIn.member.email } : null;
+    },
     secure: publicUrl?.startsWith("https:") ?? false,
     headers: publicHeaders,
   });
@@ -988,6 +992,7 @@ export async function createSite(
         "plugins' requests": broker.prunePluginCalls(),
         views: broker.views.prune(),
         "things kept for visitors": broker.remembered.prune(),
+        "items about people": broker.pruneKeptAbout(),
         "subscribers who never confirmed": broker.subscribers.prune(),
       };
       for (const [what, count] of Object.entries(removed))

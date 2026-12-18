@@ -64,6 +64,8 @@ export interface TestView extends Partial<Omit<View, "id">> {
 export interface TestVisitor {
   name?: string;
   member?: boolean;
+  /** A member who's signed in with this address, for `ctx.member`. */
+  email?: string;
 }
 
 export interface TestPlugin {
@@ -220,7 +222,7 @@ export async function testPlugin(
         host.fragment(name, handler, { slot, ...on, visitor: kindOf(as) }, new Set(), { voter }),
       );
     },
-    async post(route, form = {}, { page, name: who = "sam", ...as } = {}) {
+    async post(route, form = {}, { page, name: who = "sam", email, ...as } = {}) {
       const handler = routes[route];
       if (!handler) throw new Error(listed(`route called "${route}"`, routes));
       const about = page ? { id: page.id, type: page.type ?? "" } : null;
@@ -228,8 +230,8 @@ export async function testPlugin(
         host.call(
           name,
           handler,
-          { route, form, page: about, visitor: kindOf(as) },
-          { voter: { key: who } },
+          { route, form, page: about, visitor: kindOf(email ? { member: true } : as) },
+          { voter: { key: who }, member: email ? { id: who, email } : null },
         ),
       ) as Promise<RouteResponse>;
     },

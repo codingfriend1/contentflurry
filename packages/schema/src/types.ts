@@ -14,6 +14,11 @@ export interface TypeDef {
   shown?: boolean;
   /** Field used as the document's label. */
   title?: string;
+  /**
+   * Each item is about one person, such as an order (D-211). `email` is the field with their address.
+   * Items are in that person's export, go when they're erased, and go `days` after they last changed.
+   */
+  personal?: { email: string; days: number };
 }
 
 export const type = {
