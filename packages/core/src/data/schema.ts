@@ -169,6 +169,8 @@ CREATE TABLE type_called (
   many TEXT NOT NULL,
   PRIMARY KEY (type)
 );`,
+  // 0.12.0: when what an item says last changed, apart from when it was saved.
+  "ALTER TABLE versions ADD COLUMN edited_at TEXT;",
 ];
 
 /** The version of a database that has everything. */
