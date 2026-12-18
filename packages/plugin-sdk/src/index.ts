@@ -564,8 +564,22 @@ export function interactive(
 }
 
 type ChartLine = { label: string; x: string[]; series: { name: string; values: number[] }[] };
+type ChartSplit = {
+  label: string;
+  parts: { name: string; value: number }[];
+  /** Only the bar, small enough for a table: the label and shares are read out, not shown. */
+  compact?: boolean;
+};
+type ChartMeter = { value: number; max: number; shown?: string };
 type ChartBars = { label: string; bars: { name: string; value: number; note?: string }[] };
-type ChartStat = { label: string; value: number | string; previous?: number; trend?: number[] };
+type ChartStat = {
+  label: string;
+  value: number | string;
+  previous?: number;
+  trend?: number[];
+  /** A short line under the number, such as "46% of them". */
+  note?: string;
+};
 
 /**
  * Charts for an admin page. Describe one with numbers, and the admin draws it, with its numbers as a
@@ -595,6 +609,99 @@ export const chart = {
   }),
   /** Several `stat`s in a row that wraps on small screens. */
   stats: (...stats: FragmentNode[]): FragmentNode => el("div", { class: "cf-stats" }, ...stats),
+  /** Parts of one whole as one bar, each with its share, up to 6. */
+  split: (options: ChartSplit): FragmentNode => ({
+    tag: "chart",
+    attrs: { kind: "split", ...options },
+  }),
+  /** A short bar for a number in a table, as long as `value` is of `max`, then `shown` or the number. */
+  meter: (options: ChartMeter): FragmentNode => ({
+    tag: "chart",
+    attrs: { kind: "meter", ...options },
+  }),
+};
+
+/** 12345 as "12,345". The sandbox's own toLocaleString doesn't group digits. */
+export const grouped = (n: number): string =>
+  String(n).replace(/^(-?\d+)/, (d) => d.replace(/\B(?=(\d{3})+$)/g, ","));
+
+type Cell = string | number | FragmentNode;
+type Column = string | { label: string; numbers?: boolean };
+
+/**
+ * How an admin page is laid out, with the admin's own look. Each is a node like `el` makes.
+ *
+ * ```ts
+ * layout.choices("Range of days", [{ label: "7 days", href: "?days=7", current: true }]);
+ * layout.columns(layout.card({ title: "Sources" }, chart.bars(…)), layout.card({ title: "Pages" }, …));
+ * layout.table({ columns: ["Page", { label: "Views", numbers: true }], rows: [["Home", 120]] });
+ * ```
+ */
+export const layout = {
+  /** A card with a title, and a link at its top for more, such as "All articles". */
+  card: (
+    options: { title: string; more?: { label: string; href: string } },
+    ...children: (FragmentNode | false | null | undefined)[]
+  ): FragmentNode =>
+    el(
+      "section",
+      { class: "cf-card" },
+      el(
+        "div",
+        { class: "cf-card-head" },
+        el("h2", null, options.title),
+        options.more && el("a", { href: options.more.href }, options.more.label),
+      ),
+      ...children,
+    ),
+  /** Cards side by side on wide screens, one under another on narrow ones. */
+  columns: (...children: (FragmentNode | false | null | undefined)[]): FragmentNode =>
+    el("div", { class: "cf-columns" }, ...children),
+  /** Links to the same page, one of them the one showing, such as a range of days. */
+  choices: (
+    label: string,
+    choices: { label: string; href: string; current?: boolean }[],
+  ): FragmentNode =>
+    el(
+      "div",
+      { class: "cf-choices", role: "group", "aria-label": label },
+      ...choices.map((c) =>
+        c.current
+          ? el("span", { class: "cf-choice", "aria-current": "true" }, c.label)
+          : el("a", { class: "cf-choice", href: c.href }, c.label),
+      ),
+    ),
+  /** A table whose number columns line up on the right. Numbers are shown as 12,345. */
+  table: (options: { columns: Column[]; rows: Cell[][] }): FragmentNode => {
+    const numbers = options.columns.map((c) => typeof c === "object" && Boolean(c.numbers));
+    const cls = (i: number) => (numbers[i] ? { class: "cf-num" } : null);
+    return el(
+      "table",
+      { class: "cf-table" },
+      el(
+        "thead",
+        null,
+        el(
+          "tr",
+          null,
+          ...options.columns.map((c, i) =>
+            el("th", { scope: "col", ...cls(i) }, typeof c === "string" ? c : c.label),
+          ),
+        ),
+      ),
+      el(
+        "tbody",
+        null,
+        ...options.rows.map((r) =>
+          el(
+            "tr",
+            null,
+            ...r.map((c, i) => el("td", cls(i), typeof c === "number" ? grouped(c) : c)),
+          ),
+        ),
+      ),
+    );
+  },
 };
 
 export function definePlugin<S extends Settings = Record<never, never>>(

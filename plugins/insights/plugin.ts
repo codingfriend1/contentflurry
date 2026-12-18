@@ -5,6 +5,8 @@ import {
   el,
   type FragmentNode,
   f,
+  grouped,
+  layout,
   type PluginContext,
   type StatsQuestion,
   type StatsRow,
@@ -75,26 +77,26 @@ const minutes = (seconds: number) =>
 const totals = (ctx: Ctx, q: StatsQuestion) =>
   ctx.stats(q)[0] ?? { key: "all", views: 0, reads: 0, seconds: 0, depth: 0 };
 
-function section(title: string, ...children: (FragmentNode | false | null)[]): FragmentNode {
-  return el("section", null, el("h2", null, title), ...children);
+const card = (title: string, ...children: (FragmentNode | false | null)[]) =>
+  layout.card({ title }, ...children);
+
+/** A table with its first column words and the rest numbers. */
+function table(head: string[], rows: (string | number | FragmentNode)[][]): FragmentNode {
+  return layout.table({
+    columns: head.map((label, i) => (i ? { label, numbers: true } : label)),
+    rows,
+  });
 }
 
-/** 12345 as 12,345. The sandbox's own toLocaleString doesn't group digits. */
-const grouped = (n: number) => String(n).replace(/\B(?=(\d{3})+$)/g, ",");
-
-function table(head: string[], rows: (string | number | FragmentNode)[][]): FragmentNode {
-  return el(
-    "table",
-    null,
-    el("thead", null, el("tr", null, ...head.map((h) => el("th", { scope: "col" }, h)))),
-    el(
-      "tbody",
-      null,
-      ...rows.map((r) =>
-        el("tr", null, ...r.map((c) => el("td", null, typeof c === "number" ? grouped(c) : c))),
-      ),
-    ),
-  );
+/** Parts of the whole in the order given, with words for each key. */
+function split(label: string, rows: StatsRow[], words: Record<string, string>, order: string[]) {
+  return chart.split({
+    label,
+    parts: order.map((key) => ({
+      name: words[key] ?? key,
+      value: rows.find((r) => r.key === key)?.views ?? 0,
+    })),
+  });
 }
 
 /** Bars in the order given, with words for each key and its share of the whole. */
@@ -112,15 +114,13 @@ function bars(label: string, rows: StatsRow[], words: Record<string, string>, or
 
 function rangeLinks(days: string, page: string | null): FragmentNode {
   const more = page ? `&page=${encodeURIComponent(page)}` : "";
-  return el(
-    "p",
-    { class: "cf-ranges", "aria-label": "Range of days" },
-    ...Object.entries(ranges).flatMap(([key, words], i) => [
-      i ? " · " : "",
-      key === days
-        ? el("strong", null, `Last ${words}`)
-        : el("a", { href: `?days=${key}${more}` }, `Last ${words}`),
-    ]),
+  return layout.choices(
+    "Range of days",
+    Object.entries(ranges).map(([key, words]) => ({
+      label: words,
+      href: `?days=${key}${more}`,
+      current: key === days,
+    })),
   );
 }
 
@@ -160,7 +160,7 @@ function headline(ctx: Ctx, range: Ranges, only: Partial<StatsQuestion>) {
 }
 
 function nothingYet(): FragmentNode {
-  return section(
+  return card(
     "Nothing counted in these days",
     el(
       "p",
@@ -180,50 +180,58 @@ function whole(ctx: Ctx, days: string, range: Ranges): FragmentNode[] {
   const sites = ctx.stats({ ...range.now, by: "site", limit: 10 }).filter((r) => r.key);
   const campaigns = ctx.stats({ ...range.now, by: "campaign", limit: 10 }).filter((r) => r.key);
   const leftOut = ctx.stats({ ...range.now, by: "leftOut" }).reduce((t, r) => t + r.views, 0);
+  const pagesCard = card(
+    "What's read",
+    table(
+      ["Page", "Views", "Reads", "Read rate", "Time on it", "How far"],
+      pages.map((p) => [
+        p.id
+          ? el("a", { href: `?days=${days}&page=${encodeURIComponent(p.id)}` }, p.title ?? p.key)
+          : (p.title ?? p.key),
+        chart.meter({ value: p.views, max: pages[0]?.views ?? 1, shown: grouped(p.views) }),
+        p.reads,
+        `${share(p.reads, p.views)}%`,
+        minutes(p.seconds),
+        `${p.depth}%`,
+      ]),
+    ),
+  );
   return [
     rangeLinks(days, null),
     top.tiles,
-    section("Every day", top.trend),
-    section(
-      "What's read",
-      table(
-        ["Page", "Views", "Reads", "Read rate", "Time on it", "How far"],
-        pages.map((p) => [
-          p.id
-            ? el("a", { href: `?days=${days}&page=${encodeURIComponent(p.id)}` }, p.title ?? p.key)
-            : (p.title ?? p.key),
-          p.views,
-          p.reads,
-          `${share(p.reads, p.views)}%`,
-          minutes(p.seconds),
-          `${p.depth}%`,
-        ]),
+    card("Every day", top.trend),
+    pagesCard,
+    layout.columns(
+      card(
+        "Where readers came from",
+        bars("How they found you", ctx.stats({ ...range.now, by: "source" }), sources),
+        sites.length > 0 &&
+          table(
+            ["Website or app", "Views", "Reads"],
+            sites.map((s) => [s.key, s.views, s.reads]),
+          ),
+        campaigns.length > 0 &&
+          table(
+            ["Campaign", "Views", "Reads"],
+            campaigns.map((s) => [s.key, s.views, s.reads]),
+          ),
       ),
-    ),
-    section(
-      "Where readers came from",
-      bars("How they found you", ctx.stats({ ...range.now, by: "source" }), sources),
-      sites.length > 0 &&
-        table(
-          ["Website or app", "Views", "Reads"],
-          sites.map((s) => [s.key, s.views, s.reads]),
+      card(
+        "How they read",
+        split(
+          "How far down they got",
+          ctx.stats({ ...range.now, by: "depth" }),
+          depths,
+          depthOrder,
         ),
-      campaigns.length > 0 &&
-        table(
-          ["Campaign", "Views", "Reads"],
-          campaigns.map((s) => [s.key, s.views, s.reads]),
+        split(
+          "How long they stayed",
+          ctx.stats({ ...range.now, by: "time" }),
+          times,
+          Object.keys(times),
         ),
-    ),
-    section(
-      "How they read",
-      bars("How far down they got", ctx.stats({ ...range.now, by: "depth" }), depths, depthOrder),
-      bars(
-        "How long they stayed",
-        ctx.stats({ ...range.now, by: "time" }),
-        times,
-        Object.keys(times),
+        split("On what", ctx.stats({ ...range.now, by: "device" }), devices, Object.keys(devices)),
       ),
-      bars("On what", ctx.stats({ ...range.now, by: "device" }), devices, Object.keys(devices)),
     ),
     searchSection(ctx, range.all, table),
     leftOut > 0 &&
@@ -239,7 +247,7 @@ function onePage(ctx: Ctx, days: string, range: Ranges, id: string): FragmentNod
   const top = headline(ctx, range, { page: id });
   const about = ctx.stats({ ...range.now, by: "page", page: id, limit: 1 })[0];
   const back = el("p", null, el("a", { href: `?days=${days}` }, "← All pages"));
-  if (!about) return [back, rangeLinks(days, id), section("No views of this page in these days")];
+  if (!about) return [back, rangeLinks(days, id), card("No views of this page in these days")];
   const path = about.url ?? about.key;
   const next = ctx.stats({ ...range.now, by: "page", cameFrom: path, limit: 8 });
   const before = ctx
@@ -250,27 +258,29 @@ function onePage(ctx: Ctx, days: string, range: Ranges, id: string): FragmentNod
     el("h2", null, el("a", { href: path }, about.title ?? path)),
     rangeLinks(days, id),
     top.tiles,
-    section("Every day", top.trend),
-    section(
-      "How they read it",
-      bars(
-        "How far down they got",
-        ctx.stats({ ...range.now, page: id, by: "depth" }),
-        depths,
-        depthOrder,
+    card("Every day", top.trend),
+    layout.columns(
+      card(
+        "How they read it",
+        split(
+          "How far down they got",
+          ctx.stats({ ...range.now, page: id, by: "depth" }),
+          depths,
+          depthOrder,
+        ),
+        split(
+          "How long they stayed",
+          ctx.stats({ ...range.now, page: id, by: "time" }),
+          times,
+          Object.keys(times),
+        ),
       ),
-      bars(
-        "How long they stayed",
-        ctx.stats({ ...range.now, page: id, by: "time" }),
-        times,
-        Object.keys(times),
+      card(
+        "Where readers came from",
+        bars("How they found it", ctx.stats({ ...range.now, page: id, by: "source" }), sources),
       ),
     ),
-    section(
-      "Where readers came from",
-      bars("How they found it", ctx.stats({ ...range.now, page: id, by: "source" }), sources),
-    ),
-    section(
+    card(
       "Before and after",
       before.length > 0 &&
         table(
@@ -291,7 +301,7 @@ function onePage(ctx: Ctx, days: string, range: Ranges, id: string): FragmentNod
 
 export default definePlugin({
   name: "insights",
-  version: "1.1.0",
+  version: "1.2.0",
   description:
     "Adds a page of charts to the admin: what's read, where readers came from, how far they got and on what, and how people find you in Google if you connect Search Console.",
   permissions: ["readers:read"],
