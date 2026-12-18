@@ -1,4 +1,5 @@
 import type { FieldDef } from "@contentflurry/schema";
+import { currencyProblem } from "@contentflurry/schema";
 import type { Principal } from "../../access/principal.ts";
 import { fieldNameProblem } from "../../access/role.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
@@ -113,6 +114,12 @@ export abstract class CustomFields extends CustomTypes {
       case "url":
         return { kind: field.kind, ...about };
       case "number":
+        if (field.currency !== undefined) {
+          const problem = currencyProblem(field.currency);
+          if (problem) refuse(problem);
+          return { kind: "number", int: true, currency: field.currency, indexed: true, ...about };
+        }
+        return { kind: "number", indexed: true, ...about };
       case "boolean":
       case "datetime":
         return { kind: field.kind, indexed: true, ...about };

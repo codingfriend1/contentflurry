@@ -13,7 +13,7 @@ import {
   zoneOffset,
 } from "@contentflurry/core";
 import { textPieceName } from "@contentflurry/plugins";
-import type { FieldDef } from "@contentflurry/schema";
+import { type FieldDef, moneyText } from "@contentflurry/schema";
 import { html } from "hono/html";
 import { shortDate, siteZone, when } from "./dates.ts";
 import { type Html, typeWords } from "./html.ts";
@@ -419,6 +419,9 @@ export function formFields(admin: Session & Areas & Frame & SiteWords & RoleWord
       case "datetime":
         return html`<div class="field">${lbl}<input type="datetime-local" id="${id}" name="${name}" value="${typeof value === "string" ? toZoned(value, siteZone.getStore() ?? "UTC") : ""}" /><input type="hidden" name="${name}__was" value="${typeof value === "string" ? value : ""}" />${help}</div>`;
       case "number":
+        // Money is typed as 12.50 and saved as 1250, with its currency beside the box (D-210).
+        if (field.currency)
+          return html`<div class="field">${lbl}<span class="money"><span class="muted" aria-hidden="true">${field.currency}</span><input id="${id}" name="${name}" inputmode="decimal" autocomplete="off" value="${typeof value === "number" ? moneyText(value, field.currency) : ""}" placeholder="0.00" aria-describedby="${id}-currency" ${req} /></span><small class="visually-hidden" id="${id}-currency">In ${field.currency}</small>${help}</div>`;
         return html`<div class="field">${lbl}<input type="number" id="${id}" name="${name}" value="${value ?? ""}" ${field.min === undefined ? "" : html`min="${field.min}"`} ${field.max === undefined ? "" : html`max="${field.max}"`} step="${field.step ?? (field.int ? 1 : "any")}" ${req} />${help}</div>`;
       case "media":
         if (!field.many) return mediaInput(id, name, field, value, help);

@@ -98,6 +98,8 @@ export interface PluginContext<S = Record<string, SettingValue>> {
    * null in a page everyone gets: use a piece that `answers` to show it.
    */
   recall(name: string): unknown;
+  /** An amount from a money field for people to read: `ctx.money(1250, "USD")` → `$12.50`. */
+  money(amount: number, currency: string): string;
   /**
    * Keep something for the visitor who pressed something, such as their cart, or forget it with
    * null. It has to be in your `remembers`, works in routes, and goes the number of days you said

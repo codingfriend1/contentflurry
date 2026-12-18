@@ -1,4 +1,5 @@
 import type { TypeDef } from "@contentflurry/schema";
+import { currencyProblem } from "@contentflurry/schema";
 import { z } from "zod";
 import { fieldNameProblem, kindNameProblem } from "../access/role.ts";
 
@@ -37,6 +38,11 @@ export const configSchema = z.strictObject({
           for (const name of Object.keys(def.fields)) {
             const message = fieldNameProblem(name);
             if (message) ctx.addIssue({ code: "custom", message, path: ["fields", name] });
+            const field = def.fields[name];
+            const money = field?.kind === "number" && field.currency !== undefined;
+            const wrong = money ? currencyProblem(field.currency) : null;
+            if (wrong)
+              ctx.addIssue({ code: "custom", message: wrong, path: ["fields", name, "currency"] });
           }
         }),
     )

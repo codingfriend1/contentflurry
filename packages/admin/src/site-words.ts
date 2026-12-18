@@ -10,6 +10,7 @@ import {
   type ThemeOption,
   themeSettingsFor,
 } from "@contentflurry/core";
+import { moneyFromText } from "@contentflurry/schema";
 import type { Context } from "hono";
 import { html } from "hono/html";
 import { andList } from "./role-words.ts";
@@ -29,6 +30,8 @@ export function sentOptions(
     if (o.kind === "choice" && o.many) {
       if (all.length) raw[key] = all.filter(Boolean);
     } else if (o.kind === "boolean" && last !== undefined) raw[key] = last === "true";
+    else if (o.kind === "number" && o.currency && last !== undefined)
+      raw[key] = last.trim() ? (moneyFromText(last, o.currency) ?? last) : "";
     else if (last !== undefined) raw[key] = last;
   }
   return raw;

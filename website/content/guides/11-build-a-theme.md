@@ -134,7 +134,7 @@ Layouts get `ctx`, which reads the site's published content:
 
 `formatDate` follows the time zone and date style the owner chose, so use it instead of formatting dates yourself. If the owner puts a page first, your `home` layout draws the list of posts at `/blog` (or wherever posts live) instead of `/`.
 
-The SDK also has `RichText`, `headings` (for a table of contents), `readingTime`, `plainText`, `formatDate`, `Video` and `Highlight`. `<Video url={…} title={…} poster={…} />` shows a picture to press before the player loads, so nobody's browser asks YouTube or Vimeo for anything until then. `poster` is an optional picture of your own; style the rest with `.embed-video`.
+The SDK also has `RichText`, `headings` (for a table of contents), `readingTime`, `plainText`, `formatDate`, `formatMoney`, `Video` and `Highlight`. `formatMoney(doc.data.price, "USD")` turns a money field's cents into `$12.50`. `<Video url={…} title={…} poster={…} />` shows a picture to press before the player loads, so nobody's browser asks YouTube or Vimeo for anything until then. `poster` is an optional picture of your own; style the rest with `.embed-video`.
 
 ## Fields the owner added
 

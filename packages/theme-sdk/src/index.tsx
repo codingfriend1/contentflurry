@@ -1,4 +1,8 @@
 import { videoEmbed, videoPage, videoPlayer, videoProviders } from "@contentflurry/schema/video";
+
+/** An amount from a money field for people to read: `formatMoney(1250, "USD")` → `$12.50`. */
+export { formatMoney } from "@contentflurry/schema/money";
+
 import { type ComponentChildren, h, type VNode } from "preact";
 
 // Runs inside the theme sandbox: no Node APIs, and only imports the renderer puts there.
