@@ -49,6 +49,11 @@ export const errorCodes = {
     message: "{dir} has files in it that aren't from an export, so nothing was changed.",
     fix: "An export replaces everything in its folder. Choose a new or empty one, such as `--out ./dist`.",
   },
+  "CF-CLI008": {
+    message:
+      "{dir} has a site in it, but not its secret, so a sign-in link from here wouldn't work.",
+    fix: "Run it with the same CONTENTFLURRY_SECRET the site runs with, such as from your host's terminal where it's set.",
+  },
   "CF-AUTH005": {
     message: "{name}'s data can't be erased yet: {reason}.",
     fix: "Sort that out, then erase again. Nothing was deleted.",
