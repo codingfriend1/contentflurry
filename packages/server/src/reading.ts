@@ -21,7 +21,7 @@ export function readingCounts(
   options: {
     broker: Broker;
     renderer: Renderer;
-    isMember: (c: Context) => boolean;
+    isMember: (c: Context) => false | readonly string[];
     /** Someone signed in to the admin, who doesn't count as a reader. */
     isTeam: (c: Context) => boolean;
   },

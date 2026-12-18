@@ -4,7 +4,7 @@ import { textOf } from "../../content/search.ts";
 import { ContentFlurryError, isContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { keyIdPrefix } from "../api-keys.ts";
 import { mostColumn } from "../views.ts";
-import { dateField, listed, originOf, sitePostOrder, trashDays } from "./helpers.ts";
+import { dateField, originOf, sitePostOrder, trashDays } from "./helpers.ts";
 import { Images } from "./images.ts";
 import type {
   Data,
@@ -285,7 +285,7 @@ export abstract class Reading extends Images {
     if (scope) {
       clauses.push(scope.sql);
       params.push(...scope.params);
-    } else clauses.push(`d.audience IN (${listed(this.audiencesOf(p, type))})`);
+    } else clauses.push(this.seenSql(p, type));
     for (const [name, value] of Object.entries(options.where ?? {})) {
       const field = Object.hasOwn(def.fields, name) ? def.fields[name] : undefined;
       if (field?.kind === "reference") {
@@ -366,7 +366,7 @@ export abstract class Reading extends Images {
     const scope = this.draftScope(p, type) ?? { sql: "1 = 0", params: [] };
     const live = !this.holds(p, "read", type)
       ? "NULL"
-      : `CASE WHEN d.audience IN (${listed(this.audiencesOf(p, type))}) THEN d.published_version_id END`;
+      : `CASE WHEN ${this.seenSql(p, type)} THEN d.published_version_id END`;
     const version = `CASE WHEN ${scope.sql} THEN COALESCE(d.draft_version_id, d.published_version_id) ELSE ${live} END`;
     const rows = this.db.ask<{
       id: string;
@@ -663,6 +663,12 @@ export abstract class Reading extends Images {
     return (
       this.query(p, type, { where: { slug }, limit: 1, ...(locale ? { locale } : {}) })[0] ?? null
     );
+  }
+
+  /** The level the page at a path is kept for, if any (D-212). */
+  levelAt(path: string, locale = this.defaultLocale): string | null {
+    const route = this.db.routes.find({ path, locale }).first();
+    return (route && this.db.documents.find({ id: route.documentId }).first()?.level) ?? null;
   }
 
   /** Resolve a public URL path to a published document or a redirect. */

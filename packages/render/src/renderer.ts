@@ -88,6 +88,23 @@ const memberPrincipal: Principal = {
   member: true,
 };
 
+/**
+ * Who a page is drawn for: false for everyone, or a signed-in member with the levels they have, such
+ * as `["donations/supporter"]`. `true` is a member without levels.
+ */
+export type DrawnFor = boolean | readonly string[];
+
+/** Members with the same levels share their pages. */
+const viewerOf = (member: DrawnFor): Principal =>
+  !member
+    ? renderPrincipal
+    : member === true || !member.length
+      ? memberPrincipal
+      : { ...memberPrincipal, levels: member };
+
+const keyOf = (member: DrawnFor): string =>
+  !member ? "guest" : member === true ? "member" : `member:${[...member].sort().join(",")}`;
+
 /** Previews show drafts, so they are never cached and are only reachable with a signed link. */
 export const previewPrincipal: Principal = {
   id: "system:preview",
@@ -593,9 +610,9 @@ export class Renderer {
   async render(
     address: string,
     locale = this.broker.defaultLocale,
-    member = false,
+    member: DrawnFor = false,
   ): Promise<RenderResult> {
-    const key = `${locale}|${member ? "member" : "guest"}|${pageAddress(address).key}`;
+    const key = `${locale}|${keyOf(member)}|${pageAddress(address).key}`;
     this.checkOutside();
     if (this.cacheEnabled) {
       const hit = this.cache.get(key);
@@ -636,8 +653,8 @@ export class Renderer {
   }
 
   /** The item a visitor finds at an address, for a plugin's piece there. */
-  pageAt(path: string, member = false): { id: string; type: string } | null {
-    const viewer = member ? memberPrincipal : renderPrincipal;
+  pageAt(path: string, member: DrawnFor = false): { id: string; type: string } | null {
+    const viewer = viewerOf(member);
     const locale = this.broker.defaultLocale;
     const match = path === "/" ? null : this.broker.resolvePath(viewer, path, locale);
     const doc =
@@ -650,7 +667,7 @@ export class Renderer {
     query: string,
     show = searchStep,
     locale = this.broker.defaultLocale,
-    member = false,
+    member: DrawnFor = false,
   ): Promise<RenderResult> {
     try {
       return await this.drawWhole(
@@ -936,11 +953,11 @@ export class Renderer {
     theme = this.theme,
     searchFor?: { query: string; show: number },
     previewHere = true,
-    member = false,
+    member: DrawnFor = false,
     email?: { module: string; ids: readonly string[]; words: object },
   ): Promise<RenderResult> {
     const { path, view, more } = pageAddress(address);
-    const viewer = member ? memberPrincipal : renderPrincipal;
+    const viewer = viewerOf(member);
     // `routes` changes when addresses move for a whole type, or with a redirect. `paths`, when one comes or goes.
     const tags = new Set<string>(["routes", "paths", "type:site", "members"]);
     let closed = false;

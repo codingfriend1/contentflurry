@@ -4,6 +4,7 @@ import { htmlBlocksIn } from "../../content/html-blocks.ts";
 import { ContentFlurryError, isContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { purgeDocuments } from "../erase.ts";
 import { oneLine } from "../mail.ts";
+import { isLevelName } from "../members.ts";
 import { allSaid, PublishStopped } from "../plugin-jobs.ts";
 import { announce } from "../subscribers.ts";
 import { CustomFields } from "./custom-fields.ts";
@@ -472,7 +473,15 @@ export abstract class Documents extends CustomFields {
    * version, so neither an old version nor a waiting draft can change it. Only people decide this:
    * an agent, a key or a plugin could otherwise put a private page in front of everyone.
    */
-  setAudience(p: Principal, id: string, audience: Audience): Doc {
+  setAudience(p: Principal, id: string, audience: Audience, level: string | null = null): Doc {
+    if (level !== null && audience !== "members")
+      throw new ContentFlurryError("CF-MEM009", {
+        reason: "only a page for members can be kept for a level",
+      });
+    if (level !== null && !isLevelName(level))
+      throw new ContentFlurryError("CF-MEM009", {
+        reason: "a level is named like donations/supporter",
+      });
     const row = this.row(id);
     const live = row.publishedVersionId !== null;
     this.allow(p, {
@@ -489,18 +498,19 @@ export abstract class Documents extends CustomFields {
       throw new ContentFlurryError("CF-MEM009", {
         reason: `a ${row.type} has no page of its own to open`,
       });
-    if (row.audience === audience) return this.view(p, this.load(id, "head"));
+    if (row.audience === audience && (row.level ?? null) === level)
+      return this.view(p, this.load(id, "head"));
     const path = this.livePath(id);
-    const changed = { ...row, audience };
+    const changed = { ...row, audience, level };
     this.change(() => {
       // Told before and after, so for outside tools it leaves the site or appears on it.
       if (live) this.notifyContent("content.unpublished", row, path);
-      this.db.documents.find({ id }).set({ audience, updatedAt: this.now() });
+      this.db.documents.find({ id }).set({ audience, level, updatedAt: this.now() });
       this.audit(
         p,
         "content.audience",
         id,
-        `Let ${audience === "everyone" ? audience : `only ${audience === "team" ? "the team" : audience}`} open this ${row.type}`,
+        `Let ${audience === "everyone" ? audience : `only ${audience === "team" ? "the team" : level ? `members with the level ${level}` : audience}`} open this ${row.type}`,
       );
       if (live) this.notifyContent("content.published", changed, path);
       // Pages open to everyone aren't found by the name of one that isn't.

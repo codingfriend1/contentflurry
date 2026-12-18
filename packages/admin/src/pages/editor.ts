@@ -252,8 +252,10 @@ export function editorRoutes(app: Hono, admin: Admin): void {
   const saveAudience = (doc: Doc, body: Record<string, unknown>) => {
     const audience = audiences.find((a) => a === body._audience);
     if (!audience) return;
-    if (doc.publishedVersionId || audience === body._audience_was) return;
-    broker.setAudience(me(), doc.id, audience);
+    const level = audience === "members" ? levelFrom(body._level) : null;
+    if (doc.publishedVersionId) return;
+    if (audience === body._audience_was && (level ?? "") === (body._level_was ?? "")) return;
+    broker.setAudience(me(), doc.id, audience, level);
   };
 
   // Who it's by. An autosave leaves it alone, since a live page shows the new name at once.
@@ -353,9 +355,18 @@ export function editorRoutes(app: Hono, admin: Admin): void {
   );
   action("/admin/unpublish/:id", "unpublished", (id) => broker.unpublish(me(), id));
   for (const audience of audiences)
-    action(`/admin/audience/:id/${audience}`, `for-${audience}`, (id) =>
-      broker.setAudience(me(), id, audience),
+    action(`/admin/audience/:id/${audience}`, `for-${audience}`, (id, c) =>
+      broker.setAudience(
+        me(),
+        id,
+        audience,
+        audience === "members" ? levelFrom(formData(c)._level) : null,
+      ),
     );
+  /** One of the levels plugins give, or null for every member. */
+  const levelFrom = (value: unknown): string | null =>
+    levels().find((l) => l.level === value)?.level ?? null;
+  const levels = () => options.plugins?.levels() ?? [];
   // The time comes from a datetime-local field, which has no time zone: it's the time where the site is.
   action("/admin/schedule/:id", "scheduled", (id, c) => {
     const at = formData(c).publish_at;
@@ -853,13 +864,36 @@ export function editorRoutes(app: Hono, admin: Admin): void {
         ? ""
         : html`<p class="notice">Members are turned off, so visitors can't open this page at all. ${manages() ? html`<a href="/admin/members">Turn members on</a>` : "Ask an admin to turn members on."}</p>`;
     const offered = audiences.filter((a) => a !== "members" || on || now === a);
-    if (doc?.publishedVersionId)
-      return html`${off}<p><strong>${audienceWords[now].name}.</strong> ${audienceWords[now].live}</p>
+    // Pages for members can be kept for a level a plugin gives, such as Supporter (D-212).
+    const given = on ? levels() : [];
+    const level = doc?.level ?? null;
+    const levelName = given.find((l) => l.level === level)?.name ?? level;
+    const levelPick = (id: string) =>
+      given.length
+        ? html`<label class="field" for="${id}">Which members
+            <select id="${id}" name="_level">
+              <option value="">Every member</option>
+              ${given.map((l) => html`<option value="${l.level}" ${l.level === level ? "selected" : ""}>${l.name}s only</option>`)}
+            </select></label>`
+        : "";
+    if (doc?.publishedVersionId) {
+      const nowName =
+        now === "members" && levelName
+          ? `Only members who are ${levelName}s`
+          : audienceWords[now].name;
+      const changeLevel =
+        mayPublish && given.length && offered.includes("members")
+          ? html`${levelPick("level-live")}${now === "members" ? act(`/admin/audience/${doc.id}/members`, "Change which members", "", `Change which members can open this page? ${mayHaveCopies}`) : ""}`
+          : "";
+      return html`${off}<p><strong>${nowName}.</strong> ${audienceWords[now].live}</p>${changeLevel}
         ${mayPublish ? offered.filter((a) => a !== now).map((a) => act(`/admin/audience/${doc.id}/${a}`, audienceWords[a].button, "", audienceWords[a].ask)) : ""}`;
+    }
     return html`${off}<div role="radiogroup" aria-label="Who can open it">
         ${offered.map((a) => html`<label class="check"><input type="radio" name="_audience" value="${a}" ${now === a ? "checked" : ""} /> <span><strong>${audienceWords[a].name}</strong> <span class="muted">${audienceWords[a].before}</span></span></label>`)}
       </div>
-      <input type="hidden" name="_audience_was" value="${now}" />`;
+      ${levelPick("level")}
+      <input type="hidden" name="_audience_was" value="${now}" />
+      <input type="hidden" name="_level_was" value="${level ?? ""}" />`;
   }
 
   // Who it's by, for who manages people. Someone who left is still named, until it's given to another.

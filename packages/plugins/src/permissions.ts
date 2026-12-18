@@ -123,6 +123,7 @@ export function asksOf(info: {
   votes: Record<string, { what: string }>;
   remembers: Record<string, { what: string; days: number }>;
   emails?: { what: string } | undefined;
+  levels: Record<string, { name: string; what: string }>;
   parts: readonly string[];
 }): string[] {
   return [
@@ -145,6 +146,7 @@ export function asksOf(info: {
       redirects?.length ? [`redirects:${name}:${JSON.stringify(redirects)}`] : [],
     ),
     ...(info.emails ? [`emails:${info.emails.what}`] : []),
+    ...Object.values(info.levels).map((l) => `levels:${l.name}:${l.what}`),
     ...Object.entries(info.types).flatMap(([type, t]) =>
       t.personal ? [`personal:${type}:${t.personal.days}`] : [],
     ),
@@ -159,7 +161,7 @@ export function asksOf(info: {
 
 /** Whether something approved is one of those, and so gives no right to read or change anything. */
 export const isAsk = (p: string): boolean =>
-  /^(event|schedule|send|check|service|hooks|pages|shown|votes|remembers|redirects|emails|personal|browser):/.test(
+  /^(event|schedule|send|check|service|hooks|pages|shown|votes|remembers|redirects|emails|personal|levels|browser):/.test(
     p,
   );
 
@@ -241,6 +243,10 @@ export function describePermission(
   if (p.startsWith("personal:")) {
     const [, type = "", days = ""] = p.split(":");
     return `Keep ${things(type)}, each about one person with their email address, for ${days} days after it last changes. Each is in that person's data when they download it, and goes when they're erased. It can see the email address of a member who's signed in and sends one of its forms, to find theirs`;
+  }
+  if (p.startsWith("levels:")) {
+    const [, name = "", ...what] = p.split(":");
+    return `Give members the level “${name}”, for ${what.join(":")}. Pages you keep for it open only for them, and it goes when the plugin says or when you take it away`;
   }
   if (p.startsWith("emails:"))
     return `Email people at an address they give it, or that a service sends it, for: “${p.slice(7)}”. Each email says it's from your site and why. At most ${pluginMailPerHour} an hour, and ${pluginMailPerAddress} to one address`;

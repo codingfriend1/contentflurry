@@ -24,6 +24,12 @@ Open a page or post, go to **Publish**, and under **Who can open it** choose **O
 
 Once the page is live, the same place has a button that opens it to everyone, or closes it again. That counts at once, even with changes waiting to be published.
 
+### Keep a page for a level, such as Supporters
+
+A plugin can give members a level, such as **Supporter** when they give each month. When one does, **Who can open it** also asks **Which members**: choose **Supporters only**, and only members with that level open the page. Others who are signed in see that it's for Supporters, with a link to where they can become one if the plugin gave it.
+
+Each member's page under **Members** lists their levels, until when, and which plugin gave them. You can take one away, or give one yourself, such as to a friend, with an end date or without. A level given to an address that hasn't joined yet is theirs once they do. When you delete a member, their levels go too.
+
 A page for members is left out of everything a visitor can see: lists and menus your theme makes, search, the sitemap, the feed and an exported copy of your site. Images that only such pages use open for members only.
 
 What to know before you rely on it:

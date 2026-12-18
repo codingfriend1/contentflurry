@@ -81,7 +81,7 @@ export function mountAdmin(app: Hono, options: AdminOptions): void {
     routes(pages, admin);
   // People sign in to the public site with a code by email, so without email there are no members.
   if (options.sendMail) {
-    memberRoutes(pages, admin);
+    memberRoutes(pages, admin, () => options.plugins?.levels() ?? []);
     commentRoutes(pages, admin);
     subscriberRoutes(pages, admin);
   }

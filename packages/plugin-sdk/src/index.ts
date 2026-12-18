@@ -84,6 +84,14 @@ export interface PluginContext<S = Record<string, SettingValue>> {
    */
   email(to: string, subject: string, text: string): boolean;
   /**
+   * Give whoever has this address one of your `levels`, such as `"supporter"`, until a time (an ISO
+   * date), or for as long as you don't end it. Someone who hasn't joined has it once they do. Giving
+   * it again changes when it ends. Not while a page or a check waits.
+   */
+  grantLevel(email: string, level: string, until?: string | null): void;
+  /** Take one of your levels away, such as when a subscription is cancelled. */
+  endLevel(email: string, level: string): void;
+  /**
    * Tell other plugins something, such as `ctx.send("order-paid", { email })`. It has to be in your
    * `sends`. Nobody has to be listening, and you don't find out who is.
    */
@@ -431,6 +439,12 @@ export interface PluginManifest<S extends Settings = Settings> {
    * what they bought" }`. The owner approves it, and each email ends with it.
    */
   emails?: { what: string };
+  /**
+   * Levels you give members, which open pages the owner keeps for them, e.g. `{ supporter: { name:
+   * "Supporter", what: "people who give each month", join: "/give" } }`. `join` is where a member
+   * who doesn't have it yet is sent. The owner approves each.
+   */
+  levels?: Record<string, { name: string; what: string; join?: string }>;
   /** Outside services → what `ctx.fetch` can reach, e.g. `{ mailer: { host: "api.example.com", why: "…", key: {} } }`. */
   services?: Record<string, Service>;
   /** Handlers that run by themselves, e.g. `{ digest: { every: "day", at: "08:00", run: "sendDigest" } }`. They get `ScheduledRun`. */
