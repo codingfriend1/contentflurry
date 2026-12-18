@@ -11,7 +11,6 @@
     {
       "version": "0.13.1",
       "changes": [
-        "Pages tell search engines more: descriptions cut at a word near 155 characters, one for every category and tag, each post's dates, the trail to it and where the site's search is. WordPress's sitemap and comments feed addresses lead to the site's own.",
         "A theme's list can ask for each item's word count, summary and videos without its text, which makes a long list about ten times quicker to draw.",
         "`setup-link` says when it doesn't have the site's secret, instead of printing a link the site turns away.",
         "A new site's server.js starts on hosts that load it with require(), such as Hostinger. In a site made before, replace its last line with: main([\"start\", import.meta.dirname], process.env, process.version).then((code) => process.exit(code));"
