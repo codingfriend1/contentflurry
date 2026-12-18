@@ -1,7 +1,13 @@
 {
   "name": "@contentflurry/cli",
-  "version": "0.13.5",
+  "version": "0.13.6",
   "releases": [
+    {
+      "version": "0.13.6",
+      "changes": [
+        "Browsers and the network in front of the site keep a theme's stylesheet for a year, and still get a new one as soon as the theme changes."
+      ]
+    },
     {
       "version": "0.13.5",
       "changes": [
