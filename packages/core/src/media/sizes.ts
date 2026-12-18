@@ -5,8 +5,11 @@ import { dirname, join } from "node:path";
 // Resized copies of uploaded images, so pages send phones a small file instead of the original.
 // jSquash runs the codecs as WebAssembly: no native modules to build, nothing outside the process.
 
-/** Widths made for each image, smallest first. Only widths smaller than the original are made. */
-export const imageWidths = [480, 960, 1600] as const;
+/**
+ * Widths made for each image, smallest first. Only widths smaller than the original are made. The
+ * small ones are for icons, logos and pictures of people; 720 for a column of text on a computer.
+ */
+export const imageWidths = [160, 320, 480, 720, 960, 1600] as const;
 
 /** The file name of a resized copy. */
 export const sizedName = (width: number) => `w${width}.webp`;

@@ -782,13 +782,16 @@ export async function createSite(
     });
   });
   app.get("/_theme/fonts/:name", (c) => {
-    const font = renderer.font(c.req.param("name"));
+    const name = c.req.param("name");
+    const font = renderer.font(name);
     if (!font) return c.notFound();
+    // Pages and styles name each font with its fingerprint, so that address never changes.
+    const current = c.req.query("v") === renderer.fontVersion(name);
     return c.body(new Uint8Array(font), 200, {
       "Content-Type": "font/woff2",
       // Interactive parts count as another website, and browsers ask for this for fonts.
       "Access-Control-Allow-Origin": "*",
-      "Cache-Control": "public, max-age=86400",
+      "Cache-Control": current ? "public, max-age=31536000, immutable" : "public, max-age=86400",
       "X-Content-Type-Options": "nosniff",
     });
   });

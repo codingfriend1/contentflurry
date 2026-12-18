@@ -41,8 +41,28 @@ export async function makeMediaSizes(
   }
 }
 
-/** Makes copies for every image that doesn't have them yet, one at a time, and returns how many. */
+/**
+ * Makes copies for every image that doesn't have them yet, one at a time, and returns how many. Then
+ * the widths that images made earlier lack, once each: a failure there keeps the copies they have.
+ */
 export async function fillMediaSizes(broker: Broker, stop?: AbortSignal): Promise<number> {
+  let done = await fillNew(broker, stop);
+  for (const media of stop?.aborted ? [] : broker.mediaMissingWidths(imageWorker)) {
+    if (stop?.aborted) return done;
+    try {
+      const file = broker.mediaFile(imageWorker, media.id);
+      const made = await makeSizesApart(new Uint8Array(await readFile(file.path)), media.mime);
+      if (stop?.aborted) return done;
+      if (made.sizes.length) broker.setMediaSizes(imageWorker, media.id, made);
+    } catch {
+      // Its file is gone or can't be read: it keeps what it has.
+    }
+    done++;
+  }
+  return done;
+}
+
+async function fillNew(broker: Broker, stop?: AbortSignal): Promise<number> {
   let done = 0;
   for (;;) {
     if (stop?.aborted) return done;

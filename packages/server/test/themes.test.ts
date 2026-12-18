@@ -39,6 +39,9 @@ const changeHome = (text: string, sources: Record<string, string>) => ({
   "layouts/index.tsx": (sources["layouts/index.tsx"] ?? "").replace("No posts yet.", text),
 });
 
+/** Styles as the theme wrote them, without the fingerprints the site adds to its fonts' addresses. */
+const unversioned = (css: string) => css.replace(/\?v=[\w-]{12}/g, "");
+
 describe("theme versions", () => {
   it("an agent proposes, the owner previews and switches, and can switch back", async () => {
     const { app, broker, themes, cookie, post } = await site();
@@ -272,7 +275,7 @@ describe("updating a theme", () => {
     await broker.useVersion(ownerPrincipal, "theme", siteTheme, id);
     expect(themes.update(ownerPrincipal, siteTheme)).toMatchObject({ changed: true, clashes: [] });
     await post("/admin/theme/update");
-    const live = await (await app.request("/_theme/styles.css")).text();
+    const live = unversioned(await (await app.request("/_theme/styles.css")).text());
     expect(live).toBe(`.claude { color: red; }\n${css}${addedCss}`);
     const page = await (await app.request("/admin/theme", { headers: { cookie } })).text();
     expect(page).toContain(`Updated Editorial to ${newest}, with Claude&#39;s changes`);
@@ -314,7 +317,9 @@ describe("updating a theme", () => {
 
     await broker.useVersion(ownerPrincipal, "theme", siteTheme, id);
     await post("/admin/theme/update", { plain: "1" });
-    expect(await (await app.request("/_theme/styles.css")).text()).toBe(css + addedCss);
+    expect(unversioned(await (await app.request("/_theme/styles.css")).text())).toBe(
+      css + addedCss,
+    );
   });
 
   it("combines text only where the two sides changed different lines", () => {

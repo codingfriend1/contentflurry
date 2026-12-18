@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, relative, sep } from "node:path";
@@ -465,7 +466,30 @@ export class Renderer {
   }
 
   get css(): string {
-    return this.theme.css;
+    return this.fontsVersioned(this.theme.css);
+  }
+
+  /**
+   * A short fingerprint of a theme font, which its address carries so a browser can keep it for a
+   * year and still get a new one the moment it changes.
+   */
+  fontVersion(name: string): string | undefined {
+    const font = this.font(name);
+    if (!font) return undefined;
+    let known = this.fontHashes.get(font);
+    if (!known) {
+      known = createHash("sha256").update(font).digest("base64url").slice(0, 12);
+      this.fontHashes.set(font, known);
+    }
+    return known;
+  }
+  private fontHashes = new WeakMap<Buffer, string>();
+
+  private fontsVersioned(text: string): string {
+    return text.replace(/\/_theme\/fonts\/([\w.-]+)(?![\w.?-])/g, (url, name: string) => {
+      const v = this.fontVersion(name);
+      return v ? `${url}?v=${v}` : url;
+    });
   }
 
   /** Which theme is live, for keeping its settings apart from other themes'. */
@@ -854,6 +878,8 @@ export class Renderer {
       html = html.replace(/<\/head>/i, () => `<script>${moreScript}</script></head>`);
     if (html.includes(playLink))
       html = html.replace(/<\/head>/i, () => `<script>${playScript}</script></head>`);
+    // A theme's preload link has to name the same address as its styles, or the font comes twice.
+    if (html.includes("/_theme/fonts/")) html = this.fontsVersioned(html);
     return html === result.html ? result : { ...result, html };
   }
 

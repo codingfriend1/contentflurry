@@ -79,6 +79,15 @@ describe("themes from npm", () => {
     expect(await s.home()).toContain("Ahoy");
     const live = await s.app.request("http://localhost/_theme/fonts/harbor.woff2");
     expect(await live.text()).toBe(String(font));
+    // The styles name it with its fingerprint, which may be kept for a year.
+    const styles = await (await s.app.request("http://localhost/_theme/styles.css")).text();
+    const at = /\/_theme\/fonts\/harbor\.woff2\?v=[\w-]{12}/.exec(styles)?.[0] ?? "";
+    expect(at).not.toBe("");
+    const kept = await s.app.request(`http://localhost${at}`);
+    expect(kept.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
+    expect(live.headers.get("cache-control")).toBe("public, max-age=86400");
+    const old = await s.app.request("http://localhost/_theme/fonts/harbor.woff2?v=old");
+    expect(old.headers.get("cache-control")).toBe("public, max-age=86400");
     expect(await s.look("/admin/theme")).toContain(`https://www.npmjs.com/package/${pkg}`);
   });
 
