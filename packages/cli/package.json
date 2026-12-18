@@ -5,6 +5,7 @@
     {
       "version": "0.13.5",
       "changes": [
+        "Plugin pages can use cards, columns, a range switch, number tables, share bars and meters, drawn with the admin's look. Insights uses them for a cleaner page.",
         "A long list drawn just after the site starts, on a busy shared server, no longer shows readers an error. The site's own time answering a theme no longer counts against the theme."
       ]
     },
