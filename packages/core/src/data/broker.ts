@@ -9,6 +9,7 @@ import { Services } from "./broker/services.ts";
 import type { BrokerOptions } from "./broker/store.ts";
 import type { ActivityEntry } from "./broker/types.ts";
 import { type CommentHost, Comments } from "./comments.ts";
+import { Counts } from "./counts.ts";
 import { endKeys } from "./erase.ts";
 import { type BrokerHost, type MemberHost, Members } from "./members.ts";
 import { prefixProblem } from "./prefix.ts";
@@ -64,6 +65,9 @@ export class Broker extends Services {
     pathOf: (id) => this.livePath(id),
     changed: (tags) => this.emitTags(tags),
   });
+
+  /** Numbers plugins keep, such as stock, changed all or nothing (D-207). */
+  readonly counts = new Counts(this.lent());
 
   /** What visitors press in a plugin's piece of a page. */
   readonly votes = new Votes({

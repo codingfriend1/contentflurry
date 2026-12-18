@@ -471,6 +471,10 @@ export const errorCodes = {
       "A plugin can't have the content type “{type}”, because your site already has one with that name.",
     fix: "Rename the type in the plugin. A plugin can only take over a type made under Content → Content types, and only if it gives the type a `route`.",
   },
+  "CF-PLG018": {
+    message: "A plugin's count can't be changed like that: {reason}",
+    fix: "Change the plugin's code. Counts change by whole numbers, with names like “stock”.",
+  },
   "CF-THM001": {
     message: "“{path}” can't be part of a theme.",
     fix: "Use .tsx, .ts, .jsx or .js files in the theme folder or its subfolders, plus one styles.css and one theme.json.",

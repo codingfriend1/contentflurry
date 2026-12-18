@@ -243,6 +243,28 @@ After a form is sent, the piece draws itself again for that visitor, and the res
 
 The owner finds the totals on your plugin's **Settings** page.
 
+## Keep counts, such as stock
+
+Some numbers must never go wrong when two people act at once: what's left in stock, seats at an event, places in a class. Keep them with `ctx.adjust`, which changes several at once, all or nothing:
+
+```ts
+routes: { buy: "buy" },
+handlers: {
+  buy: ({ form }, ctx) => {
+    const cart: string[] = form.ids.split(",");
+    const left = ctx.adjust(cart.map((id) => ({ count: "stock", key: id, by: -1, min: 0 })));
+    if (!left) return { message: "Sorry, one of those just sold out." };
+    // …hand over to payment
+  },
+},
+```
+
+- **`ctx.adjust`** returns what each became, or null when one would go below its `min` or above its `max`. Then nothing changed, so a cart either gets everything in it or nothing. Two people can't both get the last one.
+- **`by`** adds a whole number, or takes it away when it's below 0, and **`to`** sets it, such as when the owner counts the shelf again.
+- **`ctx.counts("stock", ids)`** reads them, 0 for one never set. A page that shows them is cached like any other, so give the piece `fresh` if it should keep up.
+- **Name** each count with lowercase letters, digits and dashes, and choose its keys, such as a product's id. Keys are for things, not people.
+- Counts are the plugin's own, need no permission, and stay if the plugin is removed and added again. `ctx.adjust` works in routes, hooks, events and schedules, not while a page or a check waits.
+
 ## Run code in the visitor's browser
 
 Buttons that count and questions that follow each other need no code in the browser: [let visitors press something](#let-visitors-press-something). For a calculator, a game or a list people can sort, add an interactive part. Put it in your plugin's `interactive` folder, with a [Preact](https://preactjs.com/guide/v10/hooks) component as its default export:

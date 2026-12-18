@@ -561,6 +561,18 @@ const votes = table({
   },
 });
 
+/** Numbers a plugin keeps, such as what's left in stock (D-207). Keys are for things, not people. */
+const pluginCounts = table({
+  about: "nothing",
+  restore: "replace",
+  columns: {
+    plugin: text().key(),
+    name: text().key(),
+    key: text().key(),
+    value: number(),
+  },
+});
+
 /** Since when pages count how often they're read. Empty while they don't. */
 const viewSettings = settings({ about: "nothing", restore: "replace", columns: { since: time() } });
 
@@ -938,6 +950,7 @@ export const tables = {
   pluginSchedules,
   pluginServices,
   pluginCalls,
+  pluginCounts,
   votes,
   viewSettings,
   views,

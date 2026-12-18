@@ -119,6 +119,15 @@ export interface PluginContext<S = Record<string, SettingValue>> {
    * schedules, but not in a piece of a page, which would be out of date after every reader.
    */
   stats(question: StatsQuestion): StatsRow[];
+  /** The plugin's own numbers, such as `ctx.counts("stock", [product.id])`. One never set is 0. */
+  counts(count: string, keys: string[]): Record<string, number>;
+  /**
+   * Change some of the plugin's numbers, all or nothing, such as taking one of each thing in a cart
+   * out of stock with `ctx.adjust(cart.map((id) => ({ count: "stock", key: id, by: -1, min: 0 })))`.
+   * Returns what each became, or null when one would go past its `min` or `max`, and then nothing
+   * changed. Two people can't both get the last one. Not while a page or a check waits.
+   */
+  adjust(changes: CountChange[]): number[] | null;
   /**
    * Whether the owner has filled in what a service needs, such as `ctx.connected("google")`. For one
    * that's `optional`. It works where `stats` does.
@@ -566,6 +575,22 @@ export interface RouteRequest {
   page: { id: string; type: string } | null;
   /** Whether it's from someone signed in as a member. Null on a site without members. */
   visitor: "guest" | "member" | null;
+}
+
+/** A change to one of a plugin's numbers, for `ctx.adjust`. */
+export interface CountChange {
+  /** Which count, such as `stock`: lowercase letters, digits and dashes. */
+  count: string;
+  /** Which one of it, such as a product's id. Keys are for things, never people. */
+  key: string;
+  /** Add this whole number, or take it away when it's below 0. */
+  by?: number;
+  /** Or set it to this. */
+  to?: number;
+  /** The least it may become, such as 0 for stock. */
+  min?: number;
+  /** The most it may become, such as how many fit in a class. */
+  max?: number;
 }
 
 /** A message from an outside service, for a handler in `hooks`. */

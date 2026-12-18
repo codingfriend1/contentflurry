@@ -173,6 +173,15 @@ CREATE TABLE type_called (
   "ALTER TABLE versions ADD COLUMN edited_at TEXT;",
   // 0.14.0: the secret a service signs what it sends a plugin with.
   "ALTER TABLE plugin_services ADD COLUMN signing_key TEXT;",
+  // 0.14.0: numbers plugins keep, such as stock.
+  `
+CREATE TABLE plugin_counts (
+  plugin TEXT NOT NULL,
+  name TEXT NOT NULL,
+  key TEXT NOT NULL,
+  value INTEGER NOT NULL,
+  PRIMARY KEY (plugin, name, key)
+);`,
 ];
 
 /** The version of a database that has everything. */
