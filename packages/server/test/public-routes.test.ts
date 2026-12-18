@@ -158,6 +158,22 @@ describe("public-site basics", () => {
     );
   });
 
+  it("shows whose site it is on the admin's sign-in page: its logo, or its name", async () => {
+    const { app, broker } = await site();
+    const signIn = async () => (await app.request("http://localhost/admin")).text();
+    expect(await signIn()).toContain('<p class="sign-in-site">Fixture &amp; Co</p>');
+    const info = broker.query(owner, "site", { limit: 1 })[0] as { id: string; versionId: string };
+    const logo = broker.addMedia(owner, {
+      filename: "logo.png",
+      bytes: Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 4]),
+    });
+    broker.updateDraft(owner, info.id, { logo: logo.id }, { baseVersionId: info.versionId });
+    broker.publish(owner, info.id);
+    expect(await signIn()).toContain(
+      `<img class="sign-in-logo" src="${logo.url}" alt="Fixture &amp; Co" />`,
+    );
+  });
+
   it("shows dates in the site's time zone and style", async () => {
     const { app, broker } = await site();
     const info = broker.query(owner, "site", { limit: 1 })[0] as { id: string };

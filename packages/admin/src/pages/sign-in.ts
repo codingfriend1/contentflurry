@@ -13,7 +13,14 @@ import { emailSignInForm, emailSignInRoutes } from "./email-sign-in.ts";
 
 /** Getting in: a passkey, a one-time link, or an invite. Then the check every other page goes through. */
 export function signInRoutes(app: Hono, admin: Admin): void {
-  const { passkeys, cookieOpts, broker, secret, now, page, csrf, takeHeld, signedIn } = admin;
+  const { passkeys, cookieOpts, broker, secret, now, page, csrf, takeHeld, signedIn, options } =
+    admin;
+  // Whoever signs in sees whose site it is: its logo, or its name.
+  const brand = () => {
+    const { title = "", logo = null } = options.site?.brand?.() ?? {};
+    if (logo) return html`<img class="sign-in-logo" src="${logo.url}" alt="${title}" />`;
+    return title ? html`<p class="sign-in-site">${title}</p>` : "";
+  };
 
   const usedNonces = new Set<string>();
 
@@ -134,7 +141,7 @@ export function signInRoutes(app: Hono, admin: Admin): void {
         heading: false,
         status: 401,
         script: "passkey",
-        body: html`<section class="card narrow" data-passkey-area><h1>Sign in to your site</h1>
+        body: html`<section class="card narrow" data-passkey-area>${brand()}<h1>Sign in to your site</h1>
         <p><button class="primary" data-passkey-signin hidden>Sign in with a passkey</button></p>
         <p class="muted" data-passkey-status role="status"></p>
         ${emailSignInForm(admin)}
