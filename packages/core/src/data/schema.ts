@@ -182,6 +182,17 @@ CREATE TABLE plugin_counts (
   value INTEGER NOT NULL,
   PRIMARY KEY (plugin, name, key)
 );`,
+  // 0.14.0: what plugins keep for visitors, such as a cart.
+  `
+CREATE TABLE plugin_remembered (
+  plugin TEXT NOT NULL,
+  name TEXT NOT NULL,
+  visitor TEXT NOT NULL,
+  value TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  PRIMARY KEY (plugin, name, visitor)
+);
+CREATE INDEX plugin_remembered_by_expires_at ON plugin_remembered (expires_at);`,
 ];
 
 /** The version of a database that has everything. */

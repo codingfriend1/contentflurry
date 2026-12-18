@@ -475,6 +475,10 @@ export const errorCodes = {
     message: "A plugin's count can't be changed like that: {reason}",
     fix: "Change the plugin's code. Counts change by whole numbers, with names like “stock”.",
   },
+  "CF-PLG019": {
+    message: "A plugin can't keep that for a visitor: {reason}.",
+    fix: "Change the plugin's code, or the `remembers` in its plugin.ts.",
+  },
   "CF-THM001": {
     message: "“{path}” can't be part of a theme.",
     fix: "Use .tsx, .ts, .jsx or .js files in the theme folder or its subfolders, plus one styles.css and one theme.json.",

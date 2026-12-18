@@ -265,6 +265,28 @@ handlers: {
 - **Name** each count with lowercase letters, digits and dashes, and choose its keys, such as a product's id. Keys are for things, not people.
 - Counts are the plugin's own, need no permission, and stay if the plugin is removed and added again. `ctx.adjust` works in routes, hooks, events and schedules, not while a page or a check waits.
 
+## Keep something for a visitor, such as a cart
+
+A visitor who hasn't signed in can still have a cart, a half-finished booking or a saved choice. Say what you keep and for how long, and the owner approves it:
+
+```ts
+remembers: { cart: { what: "what's in their cart", days: 30 } },
+routes: { add: "add" },
+fragments: { header: { run: "cart", answers: true } },
+handlers: {
+  add: ({ form }, ctx) => {
+    const cart = (ctx.recall("cart") as string[] | null) ?? [];
+    ctx.remember("cart", [...cart, form.id]);
+  },
+  cart: (_, ctx) => el("p", null, `${((ctx.recall("cart") as string[] | null) ?? []).length} in your cart`),
+},
+```
+
+- **`ctx.remember(name, value)`** keeps up to 10,000 characters as JSON for the visitor who pressed something, in a route. `null` forgets it. It goes `days` after it last changed, at most 90.
+- **`ctx.recall(name)`** gives it back, or null. A page everyone gets never knows who's looking, so it's null there. Show it in a piece that `answers`.
+- The site finds it by the same random number in the visitor's browser as their votes, scrambled for each plugin and name, so nobody can tell that two belong to the same person. Keep ids and amounts, never a name or an address: ask for those when they check out, and keep them with the order.
+- It isn't in backups, and the privacy notice says it's kept.
+
 ## Run code in the visitor's browser
 
 Buttons that count and questions that follow each other need no code in the browser: [let visitors press something](#let-visitors-press-something). For a calculator, a game or a list people can sort, add an interactive part. Put it in your plugin's `interactive` folder, with a [Preact](https://preactjs.com/guide/v10/hooks) component as its default export:

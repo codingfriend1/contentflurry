@@ -985,6 +985,7 @@ export async function createSite(
         "messages and jobs": broker.tidyQueues(),
         "plugins' requests": broker.prunePluginCalls(),
         views: broker.views.prune(),
+        "things kept for visitors": broker.remembered.prune(),
         "subscribers who never confirmed": broker.subscribers.prune(),
       };
       for (const [what, count] of Object.entries(removed))

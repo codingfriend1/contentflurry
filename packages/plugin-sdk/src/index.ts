@@ -87,6 +87,17 @@ export interface PluginContext<S = Record<string, SettingValue>> {
    */
   votes(name: string, id: string): Votes;
   /**
+   * What the plugin kept for the visitor who's asking, such as `ctx.recall("cart")`, or null. It's
+   * null in a page everyone gets: use a piece that `answers` to show it.
+   */
+  recall(name: string): unknown;
+  /**
+   * Keep something for the visitor who pressed something, such as their cart, or forget it with
+   * null. It has to be in your `remembers`, works in routes, and goes the number of days you said
+   * after it last changed. Up to 10,000 characters as JSON. Keep ids and amounts, never who they are.
+   */
+  remember(name: string, value: unknown): void;
+  /**
    * Choose for the visitor who pressed something, or take it back with `null`. It works in routes, on
    * a page that's live. A second choice replaces the first.
    */
@@ -391,6 +402,11 @@ export interface PluginManifest<S extends Settings = Settings> {
    * your posts" } }`. The site counts each browser once and never knows whose it is.
    */
   votes?: Record<string, VoteKind>;
+  /**
+   * What you keep for each visitor who hasn't signed in → in words for the owner, and for how many
+   * days after it last changed, at most 90, e.g. `{ cart: { what: "what's in their cart", days: 30 } }`.
+   */
+  remembers?: Record<string, { what: string; days: number }>;
   /** Outside services → what `ctx.fetch` can reach, e.g. `{ mailer: { host: "api.example.com", why: "…", key: {} } }`. */
   services?: Record<string, Service>;
   /** Handlers that run by themselves, e.g. `{ digest: { every: "day", at: "08:00", run: "sendDigest" } }`. They get `ScheduledRun`. */

@@ -573,6 +573,20 @@ const pluginCounts = table({
   },
 });
 
+/** What a plugin keeps for one visitor, such as a cart, by a scrambled number from their browser (D-208). */
+const pluginRemembered = table({
+  about: "remembered",
+  restore: "never",
+  index: ["expiresAt"],
+  columns: {
+    plugin: text().key().about("nothing"),
+    name: text().key().about("nothing"),
+    visitor: text().key(),
+    value: json<unknown>(),
+    expiresAt: time().about("nothing"),
+  },
+});
+
 /** Since when pages count how often they're read. Empty while they don't. */
 const viewSettings = settings({ about: "nothing", restore: "replace", columns: { since: time() } });
 
@@ -951,6 +965,7 @@ export const tables = {
   pluginServices,
   pluginCalls,
   pluginCounts,
+  pluginRemembered,
   votes,
   viewSettings,
   views,
