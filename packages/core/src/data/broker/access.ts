@@ -291,9 +291,16 @@ export abstract class Access extends Store {
   protected seenSql(p: Principal, type: string, as = "d"): string {
     const at = as ? `${as}.` : "";
     const open = `${at}audience IN (${listed(this.audiencesOf(p, type))})`;
-    if (!p.member || !this.byLevel(p, type)) return open;
+    const level = this.levelSql(p, type, as);
+    return level ? `${open} AND ${level}` : open;
+  }
+
+  /** SQL for the levels `p` opens, on a table called `as`, or "" when levels don't limit them. */
+  protected levelSql(p: Principal, type: string, as = "d"): string {
+    if (!p.member || !this.byLevel(p, type)) return "";
+    const at = as ? `${as}.` : "";
     const levels = (p.levels ?? []).map((l) => `'${l.replaceAll("'", "''")}'`).join(", ");
-    return `${open} AND (${at}level IS NULL${levels ? ` OR ${at}level IN (${levels})` : ""})`;
+    return `(${at}level IS NULL${levels ? ` OR ${at}level IN (${levels})` : ""})`;
   }
 
   /** Whether `p` can see a field on every item they can open, so a list can show it or filter by it. */
