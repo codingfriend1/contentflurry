@@ -449,6 +449,7 @@ export default definePlugin({
 |---|---|
 | `f.text` | A line of text. `multiline` makes the box larger, `maxLength` limits it, and `required` means it can't be empty |
 | `f.number`, `f.int` | A number, with `min`, `max` and `step` |
+| `f.money` | An amount in a currency, such as `f.money({ currency: "USD", label: "Suggested gift", default: 2500 })`. You get cents: `2500` is $25. `ctx.money(2500, "USD")` writes it for people |
 | `f.boolean` | A switch |
 | `f.choice` | One of a few, such as `f.choice({ left: "Left", right: "Right" }, { label: "Side" })`, or any number with `many: true` |
 | `f.media` | An image from the library. You get its id |

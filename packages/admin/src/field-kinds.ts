@@ -14,7 +14,8 @@ export const fieldKinds = {
     "With headings, lists and links, in the visual editor",
     (o) => f.richText(o),
   ],
-  number: ["Number", "Such as a price or a page count", (o) => f.number(o)],
+  number: ["Number", "Such as a page count", (o) => f.number(o)],
+  money: ["Money", "Such as a price, in one currency", (o) => f.money({ currency: "USD", ...o })],
   boolean: ["Yes or no", "A box to tick", (o) => f.boolean(o)],
   choice: ["Choice", "From a list you make", (o) => f.choice([], o)],
   datetime: ["Date and time", "Such as when an event starts", (o) => f.datetime(o)],
@@ -33,6 +34,7 @@ export const isFieldKind = (kind: unknown): kind is FieldKind =>
 export const kindOf = (field: FieldDef): FieldKind => {
   if (field.kind === "richText") return "rich";
   if (field.kind === "text") return field.multiline ? "long" : "text";
+  if (field.kind === "number" && field.currency) return "money";
   return isFieldKind(field.kind) ? field.kind : "text";
 };
 
@@ -45,6 +47,7 @@ export const kindWords = (field: FieldDef, plural = typeNames): string => {
     return `${name}: ${choices.slice(0, 5).join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
   }
   if (field.kind === "reference") return `${name}: ${plural(field.to).toLowerCase()}`;
+  if (field.kind === "number" && field.currency) return `${name}: ${field.currency}`;
   return name;
 };
 

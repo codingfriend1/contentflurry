@@ -268,6 +268,10 @@ export function compileTheme(
     "video.ts",
     "video.js",
   ]);
+  modules["@contentflurry/schema/money"] = shared("@contentflurry/schema", [
+    "money.ts",
+    "money.js",
+  ]);
   const says = (what: RegExp) =>
     Object.entries(sources).some(([file, text]) => /\.[jt]sx?$/.test(file) && what.test(text));
   return {

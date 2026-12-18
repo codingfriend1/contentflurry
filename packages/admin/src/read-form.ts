@@ -6,7 +6,7 @@ import {
   slugify,
   toZoned,
 } from "@contentflurry/core";
-import type { TypeDef } from "@contentflurry/schema";
+import { moneyFromText, type TypeDef } from "@contentflurry/schema";
 import { normalizeDoc } from "../editor/normalize.ts";
 import { siteZone } from "./dates.ts";
 
@@ -64,7 +64,11 @@ export function readFields(def: TypeDef, body: Record<string, string | string[] 
         data[name] = [raw].flat().at(-1) === "true";
         break;
       case "number":
-        data[name] = str ? Number(str) : null;
+        data[name] = !str
+          ? null
+          : field.currency
+            ? (moneyFromText(str, field.currency) ?? Number.NaN)
+            : Number(str);
         break;
       case "datetime": {
         // The box shows minutes only; an untouched date keeps its seconds.

@@ -1,4 +1,5 @@
 import type { FieldDef } from "@contentflurry/schema";
+import { currencyProblem } from "@contentflurry/schema";
 import { z } from "zod";
 
 /*
@@ -45,6 +46,12 @@ export const settingField = z
         max: z.number().optional(),
         step: z.number().positive().optional(),
         int: z.boolean().optional(),
+        currency: z
+          .string()
+          .refine((c) => !currencyProblem(c), {
+            error: (issue) => currencyProblem(issue.input) ?? "use a currency such as USD",
+          })
+          .optional(),
       }),
       z.strictObject({ kind: z.literal("boolean"), ...about, default: z.boolean().optional() }),
       z.strictObject({
@@ -145,7 +152,7 @@ export function settingValue(field: SettingField, saved: unknown): SettingValue 
 
 function nearest(field: SettingField & { kind: "number" }, n: number): number {
   const from = field.min ?? 0;
-  const step = field.step ?? (field.int ? 1 : 0);
+  const step = field.step ?? (field.int || field.currency ? 1 : 0);
   let v = step ? from + Math.round((n - from) / step) * step : n;
   if (field.min !== undefined) v = Math.max(field.min, v);
   if (field.max !== undefined) v = Math.min(field.max, v);

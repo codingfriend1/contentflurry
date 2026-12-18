@@ -403,6 +403,8 @@ circle.cf-s1, circle.cf-s2, circle.cf-s3, circle.cf-s4, circle.cf-s5, circle.cf-
   .cf-bars svg { grid-row:2; grid-column:1 / -1; width:100%; }
   .cf-meter svg { display:none; }
 }
+.money { display:flex; align-items:center; gap:.5rem; }
+.money > input { flex:1; min-width:0; }
 .visually-hidden { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
 .page-head { display:flex; align-items:flex-end; justify-content:space-between; gap:1rem; margin-bottom:1.25rem; }
 .page-head h1 { margin:0; }
@@ -449,6 +451,7 @@ circle.cf-s1, circle.cf-s2, circle.cf-s3, circle.cf-s4, circle.cf-s5, circle.cf-
 .field-kinds small { display:block; font-weight:400; }
 .field-form:not(:has([name=kind][value=choice]:is(:checked,[type=hidden]))) .for-choice,
 .field-form:not(:has([name=kind][value=reference]:checked)) .for-reference,
+.field-form:not(:has([name=kind][value=money]:checked)) .for-money,
 .field-form:not(:has([name=kind]:is([value=choice],[value=reference]):checked)) .for-many { display:none; }
 .read-only > div { white-space:pre-wrap; overflow-wrap:anywhere; }
 @media (max-width: 50rem) { .condition > * { flex-basis:100%; } .condition > select { flex:1 1 100%; } }

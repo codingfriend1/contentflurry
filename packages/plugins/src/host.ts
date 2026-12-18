@@ -57,7 +57,7 @@ import {
   type SandboxLimits,
   type SandboxRun,
 } from "@contentflurry/render";
-import type { TypeDef } from "@contentflurry/schema";
+import { currencyProblem, formatMoney, type TypeDef } from "@contentflurry/schema";
 import { z } from "zod";
 import { fragmentToHtml } from "./fragment.ts";
 import {
@@ -186,7 +186,10 @@ const place = z
 const clockTime = z
   .string()
   .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "use a 24-hour time like 08:00 or 17:30");
-const field = z.looseObject({ kind: z.string() });
+const field = z.looseObject({ kind: z.string() }).superRefine((def, ctx) => {
+  const problem = "currency" in def ? currencyProblem(def.currency) : null;
+  if (problem) ctx.addIssue({ code: "custom", message: problem, path: ["currency"] });
+});
 const condition = ruleConditionSchema as unknown as z.ZodType<RuleCondition>;
 const need = needSchema as unknown as z.ZodType<Need>;
 const manifestSchema = z.strictObject({
@@ -397,6 +400,7 @@ const ctx = Object.freeze({
   send: (event, data) => call("send", { event, data }),
   votes: (name, id) => call("votes", { name, id }),
   recall: (name) => call("recall", { name }),
+  money: (amount, currency) => call("money", { amount, currency }),
   remember: (name, value) => call("remember", { name, value }),
   vote: (name, id, value = "yes") => call("vote", { name, id, value }),
   mostVoted: (name, limit = 10) => call("mostVoted", { name, limit }),
@@ -1650,6 +1654,15 @@ export class PluginHost {
         }
       case "stats":
         return this.broker.views.stats(p, a as unknown as StatsQuestion);
+      case "money": {
+        const currency = str(a.currency);
+        if (currencyProblem(currency) || !Number.isSafeInteger(a.amount))
+          throw new SandboxError(
+            "error",
+            'ctx.money takes a whole amount and a currency, such as ctx.money(1250, "USD").',
+          );
+        return formatMoney(a.amount as number, currency);
+      }
       case "counts":
         return this.broker.counts.read(p, str(a.count), Array.isArray(a.keys) ? a.keys : []);
       case "adjust":

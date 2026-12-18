@@ -194,6 +194,7 @@ export function typeRoutes(app: Hono, admin: Admin): void {
             saved
               ? ""
               : html`<div class="field for-reference"><label for="to">What it links to</label><select id="to" name="to">${links.map(([t]) => html`<option value="${t}" ${t === text("to", "post") ? "selected" : ""}>${plural(t)}</option>`)}</select></div>
+          <div class="field for-money"><label for="currency">Currency</label><input id="currency" name="currency" value="${text("currency", "USD")}" maxlength="3" size="4" autocapitalize="characters" pattern="[A-Za-z]{3}" aria-describedby="currency-about" /><small id="currency-about" class="muted">Three letters, such as USD, EUR or GBP. It can't change later.</small></div>
           <label class="check for-many"><input type="checkbox" name="many" value="1" ${sent.many ? "checked" : ""} /> More than one can be chosen</label>`
           }
           <div class="field"><label for="help">Hint <span class="muted">(optional)</span></label><input id="help" name="help" value="${text("help", saved?.field.help)}" maxlength="200" aria-describedby="help-about" /><small id="help-about" class="muted">Shown under the field, for whoever writes.</small></div>
@@ -247,6 +248,10 @@ export function typeRoutes(app: Hono, admin: Admin): void {
         });
         if (made.kind === "choice") made.choices = choicesFrom(lines);
         if (made.kind === "reference") made.to = String(body.to ?? "");
+        if (made.kind === "number" && made.currency)
+          made.currency = String(body.currency ?? "")
+            .trim()
+            .toUpperCase();
         if ((made.kind === "choice" || made.kind === "reference") && body.many === "1")
           made.many = true;
         name = broker.addField(me(), type, made);

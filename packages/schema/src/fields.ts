@@ -49,7 +49,7 @@ export function fieldToZod(def: FieldDef): z.ZodType {
         .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "use lowercase letters, numbers and dashes");
       break;
     case "number": {
-      let n = def.int ? z.number().int() : z.number();
+      let n = def.int || def.currency ? z.number().int() : z.number();
       if (def.min !== undefined) n = n.min(def.min);
       if (def.max !== undefined) n = n.max(def.max);
       s = n;
@@ -87,6 +87,10 @@ export function plainFieldSchema(field: FieldDef): Record<string, unknown> {
   const note = [field.label, field.help].filter(Boolean).join(". ");
   const about: Record<string, string> = {
     richText: "Markdown.",
+    number:
+      field.kind === "number" && field.currency
+        ? `An amount of ${field.currency} in its smallest unit, such as cents: 1250 is 12.50.`
+        : "",
     media: field.kind === "media" && field.many ? "Ids of images." : "The id of an image.",
     reference:
       field.kind === "reference"

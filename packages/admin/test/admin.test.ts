@@ -2196,6 +2196,31 @@ describe("fields of your own", () => {
     expect((await get("/admin/new/post")).text).toContain("Difficulty");
   });
 
+  it("takes money as people write it, and keeps it in cents", async () => {
+    const wrong = await post("/admin/types/field?type=post", {
+      label: "Price",
+      kind: "money",
+      currency: "XX",
+    });
+    expect(wrong.status).toBe(422);
+    await post("/admin/types/field?type=post", { label: "Price", kind: "money", currency: "eur" });
+    expect(broker.types.post?.fields.price).toMatchObject({ kind: "number", currency: "EUR" });
+    expect((await get("/admin/types")).text).toContain("Money: EUR");
+    await post("/admin/save/post", {
+      _id: "",
+      _version: "",
+      title: "For sale",
+      slug: "for-sale",
+      price: "€1,012.5",
+      _then: "publish",
+    });
+    const saved = broker.bySlug(ownerPrincipal, "post", "for-sale");
+    expect(saved?.data.price).toBe(101250);
+    const form = (await get(`/admin/edit/${saved?.id}`)).text;
+    expect(form).toContain('value="1012.50"');
+    expect(form).toContain('inputmode="decimal"');
+  });
+
   it("shows a second formatted text once, next to the text", async () => {
     await post("/admin/types/field?type=post", { label: "In short", kind: "rich" });
     const { text } = await get("/admin/new/post");

@@ -23,7 +23,7 @@ You can [rename it, move what's in it to another type, or remove it](#rename-com
 Posts and pages come with a title, a text, a cover and a few more. Categories and tags start with only a name. Add your own under **Content → Content types**, such as a subtitle, a reading level or an event date:
 
 1. Choose **Add a field** next to the type, such as Posts.
-2. Give it a name and choose its kind: short, long or formatted text, a number, yes or no, a choice, a date, a web address, an image, or a link to other content.
+2. Give it a name and choose its kind: short, long or formatted text, a number, money, yes or no, a choice, a date, a web address, an image, or a link to other content. Money asks which currency, such as USD, and you type amounts the usual way, such as 12.50.
 3. Save it. It's now in every post, under **Details**. Formatted text is next to the main text. Categories and tags have no tabs, so it's with the rest.
 
 It's a field like any other from then on: it has drafts and history, Claude and the [web API](/guides/web-api) can read it, and a [rule](/guides/writing-and-publishing#make-it-a-rule) can ask for it before publishing. What's in it is public once the post is, like its title. Only the owner and managers add and change fields.
@@ -117,6 +117,7 @@ A plugin can bring types too. If you already made a type with the same name in t
 | `f.richText()` | Formatted text with the visual editor |
 | `f.slug()` | The address part, filled from another field with `{ from: "title" }` |
 | `f.number()`, `f.int()`, `f.boolean()` | Numbers and yes/no |
+| `f.money({ currency: "USD" })` | An amount, such as a price. It's saved in cents (or the currency's smallest unit), so 12.50 is `1250`, and people type and see 12.50. Show it with `formatMoney(doc.data.price, "USD")` |
 | `f.choice({ draft: "Draft", final: "Final" })` | One of a few, with the words people see. `f.choice(["S", "M"])` works when those are the same. Add `many: true` for any number of them |
 | `f.datetime()` | A date and time |
 | `f.url()` | A checked web address |

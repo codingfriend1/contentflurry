@@ -35,6 +35,8 @@ export type FieldDef =
       max?: number;
       step?: number;
       int?: boolean;
+      /** An amount of money in this currency, such as USD, saved in its smallest unit (cents). */
+      currency?: string;
       default?: number;
     } & Common)
   | ({ kind: "boolean"; default?: boolean } & Common)
@@ -95,6 +97,15 @@ export const f = {
   number: (o: Options<"number"> = {}): Field<number> => ({ kind: "number", ...o }),
   /** A whole number. */
   int: (o: Options<"number"> = {}): Field<number> => ({ kind: "number", int: true, ...o }),
+  /**
+   * An amount of money, such as a price: `f.money({ currency: "USD" })`. It's saved in the currency's
+   * smallest unit, so $12.50 is 1250, and the admin shows and takes it as 12.50.
+   */
+  money: (o: Options<"number", "int" | "step"> & { currency: string }): Field<number> => ({
+    kind: "number",
+    int: true,
+    ...o,
+  }),
   boolean: (o: Options<"boolean"> = {}): Field<boolean> => ({ kind: "boolean", ...o }),
   datetime: (o: Options<"datetime"> = {}): Field<string> => ({ kind: "datetime", ...o }),
   /** One of a few, or with `many` any number of them: `f.choice({ left: "Left", right: "Right" })`. */
