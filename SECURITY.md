@@ -38,6 +38,6 @@ These are known, and aren't problems by themselves:
 
 ## Testing
 
-Try it on your own copy: `npx create-contentflurry` makes one in a minute. Please don't test on other people's sites, and don't slow down or fill up [the demo](https://demo.contentflurry.com).
+Try it on your own copy: `npx create-contentflurry` makes one in a minute. Please don't test on other people's sites.
 
 What protects a site today is in the [security guide](https://contentflurry.com/guides/security).

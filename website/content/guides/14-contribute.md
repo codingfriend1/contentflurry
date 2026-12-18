@@ -33,7 +33,7 @@ pnpm dev
 | `packages/cli`, `packages/create-contentflurry` | The `contentflurry` command and the installer |
 | `themes/`, `plugins/` | Built-in themes and plugins |
 | `website/` | contentflurry.com, including these guides |
-| `examples/demo` | demo.contentflurry.com |
+| `examples/demo` | A demo site where each visitor gets a private copy |
 | `docs/` | How the code fits together, the decisions and the roadmap |
 
 ## Run the checks

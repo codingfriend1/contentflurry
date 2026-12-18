@@ -9,7 +9,7 @@ An open-source publishing platform that keeps what made WordPress win (you own i
 - **AI agents as accountable users** that propose changes for human approval through MCP
 - **Runs on one small server** with SQLite; a CDN is optional
 
-**[Website and guides](https://contentflurry.com)** · **[Try the demo](https://demo.contentflurry.com)** · **[npm](https://www.npmjs.com/package/contentflurry)**
+**[Website and guides](https://contentflurry.com)** · **[npm](https://www.npmjs.com/package/contentflurry)**
 
 ## Status
 

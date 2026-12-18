@@ -1,7 +1,13 @@
 {
   "name": "@contentflurry/cli",
-  "version": "0.13.0",
+  "version": "0.13.1",
   "releases": [
+    {
+      "version": "0.13.1",
+      "changes": [
+        "A new site's server.js starts on hosts that load it with require(), such as Hostinger. In a site made before, replace its last line with: main([\"start\", import.meta.dirname], process.env, process.version).then((code) => process.exit(code));"
+      ]
+    },
     {
       "version": "0.13.0",
       "changes": [

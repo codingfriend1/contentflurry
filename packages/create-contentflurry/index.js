@@ -69,7 +69,8 @@ export default {
     "server.js": `// For hosts that start a site by running one file. On your own computer, use: npm run dev
 import { main } from "contentflurry";
 
-process.exit(await main(["start", import.meta.dirname], process.env, process.version));
+// No top-level await: some hosts, Hostinger's among them, load this file with require().
+main(["start", import.meta.dirname], process.env, process.version).then((code) => process.exit(code));
 `,
     // data/ holds people's names, sign-ins and drafts, so it must never end up in a public repository.
     ".gitignore": "node_modules/\ndata/\ndist/\n.env\n.env.*\n",

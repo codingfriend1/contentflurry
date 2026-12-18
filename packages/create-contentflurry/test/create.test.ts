@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -42,6 +43,25 @@ describe("create-contentflurry", () => {
     writeFileSync(join(dir, "node_modules/contentflurry/tsconfig.json"), "{}");
     const config = await import(join(dir, "contentflurry.config.ts"));
     expect(parseConfig(config.default).theme).toBe("@contentflurry/theme-editorial");
+  });
+
+  it("has a server.js that hosts can load with require(), as Hostinger's does", async () => {
+    const dir = fresh();
+    await make([dir]);
+    const lib = join(dir, "node_modules/contentflurry");
+    mkdirSync(lib, { recursive: true });
+    writeFileSync(join(lib, "package.json"), '{"type":"module","exports":"./index.js"}');
+    writeFileSync(
+      join(lib, "index.js"),
+      "export const main = async (args) => { console.log(args[0]); return 7; };",
+    );
+    const ran = spawnSync(process.execPath, ["-e", 'require("./server.js")'], {
+      cwd: dir,
+      encoding: "utf8",
+    });
+    expect(ran.stderr).toBe("");
+    expect(ran.stdout).toBe("start\n");
+    expect(ran.status).toBe(7);
   });
 
   it("never touches a folder that has files in it", async () => {
