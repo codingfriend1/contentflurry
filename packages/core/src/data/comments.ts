@@ -23,6 +23,8 @@ export const commentNameLength = 60;
 const importedLength = 20_000;
 /** How long a removed comment can be put back. */
 export const removedCommentDays = 30;
+/** How long what someone wrote waits for them to confirm their address, in their browser's cookie. */
+export const heldCommentMinutes = 30;
 /** The most shown on one page, newest kept. */
 const mostShown = 1000;
 /** The most of one member's comments that can wait at once. */

@@ -1,4 +1,9 @@
-import { removedCommentDays, unconfirmedDays } from "@contentflurry/core";
+import {
+  codeMinutes,
+  heldCommentMinutes,
+  removedCommentDays,
+  unconfirmedDays,
+} from "@contentflurry/core";
 
 /**
  * A first draft of a privacy notice for the public site, in Markdown. It says only what the site
@@ -14,6 +19,8 @@ export function privacyNotice(site: {
   members: boolean;
   /** Whether readers can comment. */
   comments: boolean;
+  /** Whether an active plugin lets visitors choose something, such as a heart or an answer. */
+  votes: boolean;
   /** Whether people can get new pages by email. */
   subscribers: boolean;
   /** How long each view of a page is kept, or null while they aren't counted. */
@@ -23,6 +30,37 @@ export function privacyNotice(site: {
     ({ name, hosts }) =>
       `- **${name}:** [say what it collects from visitors, why, and how long you keep it, or delete this line]${hosts.length ? ` It can send things to ${hosts.join(" and ")}: [say which company that is, and what it gets]` : ""}`,
   );
+  const signIn = site.members || site.comments;
+  const cookies = [
+    ...(signIn
+      ? [
+          `- **Signing in:** one cookie keeps you signed in for ${site.sessionDays} days, and another remembers for ${codeMinutes} minutes that we emailed you a code.`,
+        ]
+      : []),
+    ...(site.comments
+      ? [
+          `- **Commenting:** one keeps what you wrote for ${heldCommentMinutes} minutes, while you confirm your email address.`,
+        ]
+      : []),
+    ...(site.votes
+      ? [
+          "- **Choosing something:** if you press a heart, pick an answer or choose anything else on a page, one with a random number counts your browser once, for a year. It says nothing about who you are.",
+        ]
+      : []),
+  ];
+  const reasons = [
+    "- **Our server's notes:** we need them to keep the site working and safe. That's in our legitimate interest, and yours.",
+    ...(signIn
+      ? [
+          `- **Your account${site.comments ? " and your comments" : ""}:** you asked for ${site.comments ? "them" : "it"}, and we need what we keep to give ${site.comments ? "them" : "it"} to you.`,
+        ]
+      : []),
+    ...(site.subscribers
+      ? ["- **Our emails:** you agreed to get them, and can stop at any time."]
+      : []),
+    "- **Accounts of those who help run this site:** we need them to work together, and the record of what they change keeps the site safe.",
+    ...(plugins.length ? ["- **Other features:** [say why for each, or delete this line]"] : []),
+  ];
   return `This notice explains what ${site.name || "this site"} keeps about you, and why.
 
 ## Who runs this site
@@ -31,7 +69,13 @@ export function privacyNotice(site: {
 
 ## When you visit
 
-${site.members ? "We only set cookies when you sign in" : "We don't set cookies for visitors"}, and we don't track you or show ads.
+We don't track you or show ads. ${
+    cookies.length
+      ? `We only set a cookie when you do something that needs one, so we don't ask first:
+
+${cookies.join("\n")}`
+      : "We don't set cookies for visitors."
+  }
 
 Our server notes each request, with a shortened version of your internet address, to keep the site working and safe. Our hosting company, [name of your host], may keep its own logs.
 ${site.viewDays ? `\nWe count how often each page is read: the day, how long and how far down, which website or app the visit came from, and whether it was on a phone, a tablet or a computer. We store nothing on your device for this, and we can't tell who you are or that two visits were yours. We delete each count after ${site.viewDays} days. If your browser asks not to be tracked, we don't count you.\n` : ""}
@@ -80,6 +124,10 @@ We keep the name you gave, the passkeys you add, which devices you're signed in 
 - Sign-ins end after ${site.sessionDays} days. One cookie keeps you signed in.
 - The record of activity is kept for ${site.activityDays} days.
 - Your name stays until you ask us to erase it. Backups made before then can hold it for about five weeks, or until we delete them.
+
+## Why we may keep it
+
+${reasons.join("\n")}
 
 ## Your choices
 
