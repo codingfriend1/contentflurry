@@ -5,7 +5,8 @@
     {
       "version": "0.13.3",
       "changes": [
-        "A visit to the site's name with or without www goes to its own address, so search engines see one site."
+        "A visit to the site's name with or without www goes to its own address, so search engines see one site.",
+        "Security fixes from the web server (Hono and its Node.js adapter) and the Markdown reader, which a very long crafted Markdown file could keep busy."
       ]
     },
     {
@@ -160,6 +161,6 @@
     "@contentflurry/render": "workspace:*",
     "@contentflurry/schema": "workspace:*",
     "@contentflurry/server": "workspace:*",
-    "@hono/node-server": "2.1.11"
+    "@hono/node-server": "2.1.13"
   }
 }
