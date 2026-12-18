@@ -1,4 +1,4 @@
-import { videoPlayer } from "@contentflurry/schema/video";
+import { videoEmbed, videoPage, videoPlayer, videoProviders } from "@contentflurry/schema/video";
 import { type ComponentChildren, h, type VNode } from "preact";
 
 // Runs inside the theme sandbox: no Node APIs, and only imports the renderer puts there.
@@ -295,20 +295,34 @@ function renderText(node: PMNode, state: RenderState): ComponentChildren {
   return out;
 }
 
-/** A YouTube or Vimeo player for a video address; nothing for other addresses. */
-export function Video({ url, title }: { url: string; title?: string | undefined }): VNode | null {
-  const player = videoPlayer(url);
-  if (!player) return null;
+/**
+ * A YouTube or Vimeo video for its address; nothing for other addresses. The page shows a picture to
+ * press, and core's script puts the player in its place only then, so nobody's browser asks YouTube
+ * or Vimeo for anything before they chose to watch. Without scripts, it opens the video's own page.
+ * `poster` is a picture of your own to show until then.
+ */
+export function Video({
+  url,
+  title,
+  poster,
+}: {
+  url: string;
+  title?: string | undefined;
+  poster?: string | undefined;
+}): VNode | null {
+  const video = videoEmbed(url);
+  const player = videoPlayer(url, { play: true });
+  const page = videoPage(url);
+  if (!video || !player || !page) return null;
+  const name = title ?? "Video";
   return (
     <div class="embed embed-video">
-      <iframe
-        src={player}
-        title={title ?? "Video"}
-        loading="lazy"
-        allow="encrypted-media; fullscreen; picture-in-picture"
-        allowFullScreen
-        referrerpolicy="strict-origin-when-cross-origin"
-      />
+      <a href={page} data-play={player} data-title={name}>
+        {poster ? <img class="embed-poster" src={poster} alt="" /> : null}
+        <span class="embed-play" aria-hidden="true" />
+        <span class="embed-title">{name}</span>
+        <span class="embed-from">Plays from {videoProviders[video.provider]}</span>
+      </a>
     </div>
   );
 }

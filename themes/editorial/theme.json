@@ -1,7 +1,13 @@
 {
   "id": "editorial",
-  "version": "2.5.0",
+  "version": "2.6.0",
   "releases": [
+    {
+      "version": "2.6.0",
+      "changes": [
+        "A video shows a picture to press, and loads from YouTube or Vimeo only then, so visitors' browsers ask them for nothing before someone chooses to watch."
+      ]
+    },
     {
       "version": "2.5.0",
       "changes": [

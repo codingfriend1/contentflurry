@@ -29,15 +29,34 @@ export function videoEmbed(url: string): VideoLink | null {
   return { provider: "vimeo", id, ...(key ? { key } : {}) };
 }
 
-/** The address of its player, the one that keeps the least about who watches. */
-export function videoPlayer(url: string): string | null {
+/**
+ * The address of its player, the one that keeps the least about who watches. With `play`, it starts
+ * as it opens, for a player that's only loaded once the visitor pressed play.
+ */
+export function videoPlayer(url: string, { play = false }: { play?: boolean } = {}): string | null {
   const video = videoEmbed(url);
   if (!video) return null;
   // This one sets no tracking cookies until the visitor presses play.
-  if (video.provider === "youtube")
-    return `https://www.youtube-nocookie.com/embed/${video.id}${video.start ? `?start=${video.start}` : ""}`;
-  return `https://player.vimeo.com/video/${video.id}?${video.key ? `h=${video.key}&` : ""}dnt=1`;
+  if (video.provider === "youtube") {
+    const query = [video.start ? `start=${video.start}` : "", play ? "autoplay=1" : ""]
+      .filter(Boolean)
+      .join("&");
+    return `https://www.youtube-nocookie.com/embed/${video.id}${query ? `?${query}` : ""}`;
+  }
+  return `https://player.vimeo.com/video/${video.id}?${video.key ? `h=${video.key}&` : ""}dnt=1${play ? "&autoplay=1" : ""}`;
 }
+
+/** The video's own page, for opening it where scripts don't run. */
+export function videoPage(url: string): string | null {
+  const video = videoEmbed(url);
+  if (!video) return null;
+  if (video.provider === "youtube")
+    return `https://www.youtube.com/watch?v=${video.id}${video.start ? `&t=${video.start}s` : ""}`;
+  return `https://vimeo.com/${video.id}${video.key ? `/${video.key}` : ""}`;
+}
+
+/** Whose player it is, for saying where a video plays from. */
+export const videoProviders = { youtube: "YouTube", vimeo: "Vimeo" } as const;
 
 /** Where the players are, for a page's security policy. */
 export const videoPlayers = "https://www.youtube-nocookie.com https://player.vimeo.com";

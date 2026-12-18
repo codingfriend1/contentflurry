@@ -33,6 +33,16 @@ describe("a video's address", () => {
     expect(videoPlayer("https://vimeo.com/12345678")).toBe(`${at}?dnt=1`);
     expect(videoPlayer("https://vimeo.com/12345678/abcdef1234")).toBe(`${at}?h=abcdef1234&dnt=1`);
     expect(videoPlayer(`${at}?h=abcdef1234`)).toBe(`${at}?h=abcdef1234&dnt=1`);
+    expect(videoPlayer("https://vimeo.com/12345678", { play: true })).toBe(
+      `${at}?dnt=1&autoplay=1`,
+    );
+  });
+
+  it("starts as it opens, for a player loaded once someone pressed play", () => {
+    expect(videoPlayer(`https://youtu.be/${id}`, { play: true })).toBe(`${player}?autoplay=1`);
+    expect(videoPlayer(`https://youtu.be/${id}?t=90`, { play: true })).toBe(
+      `${player}?start=90&autoplay=1`,
+    );
   });
 
   it.each([

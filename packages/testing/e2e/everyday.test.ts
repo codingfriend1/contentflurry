@@ -215,11 +215,32 @@ describe("writing", () => {
     await page.getByRole("button", { name: "Save and publish now" }).click();
     await expect.poll(async () => (await visit("/blog/two-films")).status).toBe(200);
     const { text } = await visit("/blog/two-films");
-    expect(text.match(/<iframe src="[^"]+"/g)).toEqual([
-      '<iframe src="https://www.youtube-nocookie.com/embed/abcdefghij1"',
-      '<iframe src="https://www.youtube-nocookie.com/embed/abcdefghij2?start=65"',
+    expect(text.match(/ data-play="[^"]+"/g)).toEqual([
+      ' data-play="https://www.youtube-nocookie.com/embed/abcdefghij1?autoplay=1"',
+      ' data-play="https://www.youtube-nocookie.com/embed/abcdefghij2?start=65&amp;autoplay=1"',
     ]);
     expect(asked.every((url) => url.startsWith("https://www.youtube-nocookie.com/"))).toBe(true);
+
+    // A reader's browser asks YouTube for nothing until they press play.
+    const reader = await (await s.visitor()).newPage();
+    const played: string[] = [];
+    await reader.route(/youtube/, (route) => {
+      played.push(route.request().url());
+      return route.fulfill({ contentType: "text/html", body: "<title>Player</title>" });
+    });
+    await reader.goto("/blog/two-films");
+    const film = reader.getByRole("link", { name: /Plays from YouTube/ }).first();
+    await film.scrollIntoViewIfNeeded();
+    await reader.waitForLoadState("networkidle");
+    expect(played).toEqual([]);
+    await film.focus();
+    await reader.keyboard.press("Enter");
+    await expect
+      .poll(() => played)
+      .toEqual(["https://www.youtube-nocookie.com/embed/abcdefghij1?autoplay=1"]);
+    // The player takes its place, and the keyboard is in it.
+    expect(await reader.evaluate(() => document.activeElement?.tagName)).toBe("IFRAME");
+    expect(s.problems).toEqual([]);
   });
 
   it("adds a callout, a row of features, and a banner with a button", async () => {
