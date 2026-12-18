@@ -74,6 +74,29 @@ describe("theme sandbox escape suite", () => {
     ).rejects.toThrow(/not found/);
   });
 
+  it("doesn't count the site's own slow answers against the theme, but stops a theme that keeps asking", async () => {
+    const busy = (ms: number) => {
+      for (const until = performance.now() + ms; performance.now() < until; );
+      return 1;
+    };
+    // Each answer takes longer than the theme's whole time, as on a busy server just after starting.
+    const slow = {
+      entry: `let n = 0; for (let i = 0; i < 3; i++) { n += JSON.parse(__cf_call("get", "{}")).value; for (let j = 0; j < 2e5; j++); } globalThis.__cf_result = String(n);`,
+      modules: {},
+      host: () => busy(300),
+      input: {},
+      limits: { timeoutMs: 100 },
+    };
+    expect(await runInSandbox(slow)).toBe("3");
+    expect(runInSandboxNow(slow)).toBe("3");
+    const endless = {
+      ...slow,
+      entry: `for (;;) JSON.parse(__cf_call("get", "{}"));`,
+      host: () => busy(50),
+    };
+    await expect(runInSandbox(endless)).rejects.toMatchObject({ kind: "timeout" });
+  }, 20_000);
+
   it("stops an endless loop", async () => {
     await expect(run("for (;;) {}", { timeoutMs: 200 })).rejects.toMatchObject({ kind: "timeout" });
   });

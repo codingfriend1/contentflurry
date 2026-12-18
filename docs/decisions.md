@@ -2,7 +2,7 @@
 
 The choices that shape ContentFlurry, and why. How the code works is in [the code docs](README.md).
 
-Add a decision to the subject it belongs to, with the next number: **D-205**. When one changes, rewrite it here under its number or remove it, so this page only says what's true today. The history is in git. Numbers aren't used twice, so some are missing.
+Add a decision to the subject it belongs to, with the next number: **D-206**. When one changes, rewrite it here under its number or remove it, so this page only says what's true today. The history is in git. Numbers aren't used twice, so some are missing.
 
 ## Foundations
 
@@ -204,6 +204,7 @@ Add a decision to the subject it belongs to, with the next number: **D-205**. Wh
 - **D-095. Setting up storage starts with the company.** Each names the same four values differently, so its own words are used, and an error says which box and why.
 - **D-085. Email goes through an account the owner already has.** SMTP works with all of them. The password is locked and tied to its server.
 - **D-125. What visitors send is limited, and counted by an address they can't make up.** Nothing a visitor does can turn off a plugin.
+- **D-205. A theme's time is its own code's.** Just after a site starts on a small shared server, a new thread and the site's first answers to a theme's queries can take longer than the theme's whole two seconds, so readers saw an error on a page that's drawn in a tenth of that later. A new thread's start doesn't count, and the site's time answering a theme's calls adds to its time, up to 5 seconds a run, so a theme that asks without end still stops.
 - **D-204. The site's name with or without www leads to its address.** Many hosts serve a site at both, and search engines then find every page twice. Only that one other name is sent on, with a 301 for GET and HEAD. A host can also reach the site by a name of its own, such as a preview address or `localhost` for its checks, and sending any other name to the address could lock out the host's own proxy.
 - **D-203. A page for everyone may be kept a minute anywhere on the way.** It's the same for whoever asks, signed in or not (invariant 4), so it says `public, s-maxage=60`, and a host's network in front of the site answers a crowd for it. Browsers ask each time and get a 304 with its ETag when it hasn't changed. The cost is a minute: a page made private or unpublished can still be seen that long. Pages for members or the team, errors and anything with Cloudflare set up, which is told of each change instead, aren't kept this way.
 - **D-129. Cloudflare can keep copies of pages.** The site clears what changed, twice, because a page can arrive there just after a change. Copies last an hour at most.

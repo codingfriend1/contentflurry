@@ -68,6 +68,11 @@ export type FromSandbox =
 
 /** How long QuickJS gets to stop code itself before the thread is ended. */
 const graceMs = 500;
+/**
+ * The most time the site's own answers may add to a run. Just after starting, on a small shared
+ * server, they can take longer than a theme's whole time, which isn't the theme's doing.
+ */
+const answeringMs = 5000;
 /** A thread starts in about 10 ms, but the computer may be busy. */
 const startMs = 30_000;
 /** How many threads wait for the next run. A plugin that waits for an answer, or a check that runs while a page is drawn, needs another. */
@@ -185,6 +190,7 @@ function* steps(options: SandboxRun, meanwhile = false): Generator<Promise<void>
       later: Boolean(later),
     });
     let deadline = performance.now() + limits.timeoutMs + graceMs;
+    let answering = 0;
     for (;;) {
       const ms = Math.max(0, deadline - performance.now());
       let said = meanwhile ? undefined : thread.line.hear(ms);
@@ -193,13 +199,20 @@ function* steps(options: SandboxRun, meanwhile = false): Generator<Promise<void>
           said = got;
         });
       if (!said) throw new SandboxError("timeout", `The ${kind} took too long.`);
-      if (said.kind === "call") {
+      if (said.kind === "ready") {
+        // A new thread's own start isn't the code's time either.
+        deadline = performance.now() + limits.timeoutMs + graceMs;
+      } else if (said.kind === "call") {
+        const from = performance.now();
         let reply: string;
         try {
           reply = answer(options.host(said.name, argsIn(said.args)));
         } catch (err) {
           reply = refusal(err);
         }
+        const took = Math.min(performance.now() - from, answeringMs - answering);
+        answering += took;
+        deadline += took;
         thread.line.say(reply);
       } else if (said.kind === "ask") {
         const { id, name, args } = said;
@@ -218,7 +231,7 @@ function* steps(options: SandboxRun, meanwhile = false): Generator<Promise<void>
           });
         deadline += performance.now() - from;
         thread.line.say(answers.splice(0));
-      } else if (said.kind !== "ready") {
+      } else {
         usable = !said.broken;
         if (said.kind === "done") return said.result;
         const err = new SandboxError(said.why, said.message);

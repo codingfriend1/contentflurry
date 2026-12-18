@@ -56,8 +56,12 @@ function run(job: Job): End {
 
   const evaluate = (): End => {
     const call = vm.newFunction("__cf_call", (nameH, argsH) => {
+      const from = Date.now();
       site.say({ kind: "call", name: vm.getString(nameH), args: vm.getString(argsH) });
-      return vm.newString(site.hear() as string);
+      const answer = site.hear() as string;
+      // The site's time answering isn't the code's: the site counts that, up to a limit of its own.
+      deadline += Date.now() - from;
+      return vm.newString(answer);
     });
     vm.setProp(vm.global, "__cf_call", call);
     call.dispose();

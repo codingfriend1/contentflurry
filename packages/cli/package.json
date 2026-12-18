@@ -1,7 +1,13 @@
 {
   "name": "@contentflurry/cli",
-  "version": "0.13.4",
+  "version": "0.13.5",
   "releases": [
+    {
+      "version": "0.13.5",
+      "changes": [
+        "A long list drawn just after the site starts, on a busy shared server, no longer shows readers an error. The site's own time answering a theme no longer counts against the theme."
+      ]
+    },
     {
       "version": "0.13.4",
       "changes": [

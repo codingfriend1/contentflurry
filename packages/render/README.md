@@ -25,7 +25,7 @@ await runInSandbox({
 });
 ```
 
-There are no files, network, environment or processes inside, because nothing hands them in. Each run gets a new runtime, so nothing is left from the one before. Time spent waiting for `later` calls doesn't count towards the limit.
+There are no files, network, environment or processes inside, because nothing hands them in. Each run gets a new runtime, so nothing is left from the one before. Time spent waiting for `later` calls doesn't count towards the limit, and neither does a new thread's start or the site's time answering `host` calls, up to 5 seconds in all for a run (D-205).
 
 It happens in a thread of its own, [`sandbox-worker.ts`](src/sandbox-worker.ts):
 
