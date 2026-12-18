@@ -50,6 +50,8 @@ Your site compresses pages, styles and scripts itself, so the web server in fron
 
 With a content delivery network in front of Caddy, also [list its addresses as trusted proxies](https://caddyserver.com/docs/caddyfile/options#trusted-proxies). Otherwise Caddy leaves out who the visitor was, and everyone counts as one person for the limits on repeated tries.
 
+Pages anyone can open say that a network in front of your site may keep them for a minute, which most hosts' networks do. Browsers ask each time whether a page changed, and get a short answer when it hasn't. Pages for members or your team, the admin and anything for someone signed in are never kept.
+
 ### Let Cloudflare keep your pages
 
 This is optional, and works with Cloudflare's free plan. If your site goes through Cloudflare, it can keep copies of your pages near your visitors. They open faster, and a sudden crowd hardly reaches your server.

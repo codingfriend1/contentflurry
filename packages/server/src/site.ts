@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -95,6 +96,8 @@ export interface Site {
 }
 
 const previewCss = `.cf-preview-bar{position:sticky;top:0;z-index:2147483647;display:flex;gap:.75rem;justify-content:center;align-items:center;flex-wrap:wrap;padding:.5rem 1rem;background:#2f6f5e;color:#fff;font:14px/1.4 system-ui,sans-serif;text-align:center}.cf-preview-bar a{color:#fff;font-weight:600;text-decoration:underline}`;
+/** How long a network in front of the site may keep a page for everyone (D-203). */
+const sharedSeconds = 60;
 const escapeAttr = (text: string) =>
   text.replace(
     /[&"<>]/g,
@@ -921,10 +924,23 @@ export async function createSite(
             // Anything on the site can matter to a part that's drawn again.
             Boolean(result.fresh),
           );
-    return c.body(withOrigin(result.html ?? "", c), result.status as 200, {
-      ...kept,
-      ...pageHeaders(forMember),
-    });
+    const html = withOrigin(result.html ?? "", c);
+    // A page for everyone is the same for whoever asks, signed in or not, so a network in front of
+    // the site may keep it a minute, and a browser asks whether it changed (D-203). Cloudflare, when
+    // it's set up, is told of each change instead.
+    const shared = !forMember && result.status === 200 && !Object.keys(kept).length;
+    if (!shared) return c.body(html, result.status as 200, { ...kept, ...pageHeaders(forMember) });
+    const tag = `"${createHash("sha256").update(html).digest("base64url").slice(0, 27)}"`;
+    const headers = {
+      ...publicHeaders,
+      "Content-Type": "text/html; charset=utf-8",
+      "Cache-Control": `public, max-age=0, s-maxage=${sharedSeconds}`,
+      ETag: tag,
+    };
+    const asked = c.req.header("if-none-match") ?? "";
+    if (asked.split(",").some((t) => t.trim().replace(/^W\//, "") === tag))
+      return c.body(null, 304, headers);
+    return c.body(html, 200, headers);
   });
   // The first time at once, for what came due while the site was off.
   timers.every(
