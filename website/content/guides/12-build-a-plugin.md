@@ -321,6 +321,29 @@ handlers: {
 - **After `days`** without a change, an item goes by itself. Choose what the law asks of a shop where you sell, such as seven years for receipts.
 - **`ctx.member()`** is the member who's signed in and sent the form, or null, and only for a plugin with a `personal` type. Orders from before they had an account are found by the same address, so a guest who signs up later sees theirs. Keep addresses in lowercase, as members' are, and the field is indexed for you.
 
+## Give members a level, such as Supporter
+
+A level opens pages the owner keeps for it, such as letters for people who give each month. Name your levels, and give one when a service says someone paid:
+
+```ts
+levels: {
+  supporter: { name: "Supporter", what: "people who give each month", join: "/give" },
+},
+hooks: { paid: { run: "paid", from: "cards" } },
+handlers: {
+  paid: ({ json }, ctx) => {
+    if (json.type === "renewed") ctx.grantLevel(json.email, "supporter", json.paidUntil);
+    if (json.type === "cancelled") ctx.endLevel(json.email, "supporter");
+  },
+},
+```
+
+- **By address**, so a guest who gives before they join has the level once they do.
+- **`until`** is an ISO date. Leave it out for a level that lasts until you end it. Give it again at each payment to move the end.
+- **`join`** is where a signed-in member without the level is sent from a page kept for it. Without it, they're told to ask whoever runs the site.
+- **Only your own levels.** Each is named for your plugin, such as `donations/supporter`, and the owner approves each in words.
+- Not while a page or a check waits. Use it in a route, a hook, an event or a schedule.
+
 ## Keep something for a visitor, such as a cart
 
 A visitor who hasn't signed in can still have a cart, a half-finished booking or a saved choice. Say what you keep and for how long, and the owner approves it:

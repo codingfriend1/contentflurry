@@ -211,6 +211,17 @@ CREATE TABLE plugin_mail (
 );
 CREATE INDEX plugin_mail_by_email ON plugin_mail (email);
 CREATE INDEX plugin_mail_by_next_at ON plugin_mail (next_at);`,
+  // 0.14.0: member levels, and pages kept for one.
+  `
+ALTER TABLE documents ADD COLUMN level TEXT;
+CREATE TABLE member_levels (
+  email TEXT NOT NULL,
+  level TEXT NOT NULL,
+  until TEXT,
+  by TEXT NOT NULL,
+  at TEXT NOT NULL,
+  PRIMARY KEY (email, level)
+);`,
 ];
 
 /** The version of a database that has everything. */

@@ -151,6 +151,8 @@ export interface PluginInfo {
   votes: Record<string, { what: string; values: string[]; likes: string[] }>;
   /** Why it emails people who give it their address. */
   emails?: { what: string } | undefined;
+  /** Levels it gives members, such as Supporter, and where to get each. */
+  levels: Record<string, { name: string; what: string; join?: string | undefined }>;
   /** What it keeps for each visitor who hasn't signed in, such as a cart. */
   remembers: Record<string, { what: string; days: number }>;
   /** Outside services it contacts. */
@@ -271,6 +273,23 @@ const manifestSchema = z.strictObject({
   routes: z.record(z.string().regex(/^[a-z][a-z0-9-]*$/), z.string()).default({}),
   /** Why it emails people who give it their address, such as receipts (D-209). */
   emails: z.strictObject({ what: z.string().min(1).max(120) }).optional(),
+  /** Levels it gives members, which open pages kept for them (D-212). */
+  levels: z
+    .record(
+      z.string().regex(/^[a-z][a-z0-9_-]{0,39}$/, "use lowercase letters, digits, - and _"),
+      z.strictObject({
+        /** What members see, such as "Supporter". */
+        name: z.string().min(1).max(40),
+        /** Who gets it, for the owner. */
+        what: z.string().min(1).max(120),
+        /** Where to get it, such as the page with the plan. */
+        join: z
+          .string()
+          .regex(/^\/[^\s]*$/, "use a path on this site, such as /give")
+          .optional(),
+      }),
+    )
+    .default({}),
   /** Name → where a service sends messages, at `POST /_hook/<plugin>/<name>` (D-206). */
   hooks: z
     .record(
@@ -408,6 +427,8 @@ const ctx = Object.freeze({
   trash: (id) => call("trash", { id }),
   emailOwner: (subject, text) => call("emailOwner", { subject, text }),
   email: (to, subject, text) => call("email", { to, subject, text }),
+  grantLevel: (email, level, until) => call("grantLevel", { email, level, until: until ?? null }),
+  endLevel: (email, level) => call("endLevel", { email, level }),
   send: (event, data) => call("send", { event, data }),
   votes: (name, id) => call("votes", { name, id }),
   recall: (name) => call("recall", { name }),
@@ -1096,6 +1117,8 @@ export class PluginHost {
             if (fn === "votes" || fn === "vote" || fn === "mostVoted")
               return this.voting(principal, plugin.info, fn, args, voter, still);
             if (fn === "email") return this.emailSomeone(principal, plugin.info, args, still);
+            if (fn === "grantLevel" || fn === "endLevel")
+              return this.leveling(principal, plugin.info, fn, args, still);
             if (fn === "member") {
               if (!Object.values(plugin.info.types).some((t) => t.personal))
                 throw new SandboxError(
@@ -1582,6 +1605,51 @@ export class PluginHost {
       plugin: p.name,
     });
     return queued;
+  }
+
+  /** Give or take away a level of the plugin's own (D-212). */
+  private leveling(
+    p: Principal,
+    info: PluginInfo,
+    fn: "grantLevel" | "endLevel",
+    args: unknown,
+    still: boolean,
+  ): void {
+    const { email, level, until } = (isRecord(args) ? args : {}) as Record<string, unknown>;
+    const name = typeof level === "string" ? level : "";
+    if (!Object.hasOwn(info.levels, name))
+      throw new SandboxError("error", `ctx.${fn}: "${name}" isn't one of the plugin's \`levels\`.`);
+    if (still)
+      throw new SandboxError(
+        "error",
+        `ctx.${fn} doesn't work while a page or a check waits. Use it in a route, a hook, an event or a schedule.`,
+      );
+    const address = typeof email === "string" ? email : "";
+    try {
+      if (fn === "endLevel") this.broker.members.endLevel(p, address, `${p.name}/${name}`);
+      else
+        this.broker.members.grantLevel(
+          p,
+          address,
+          `${p.name}/${name}`,
+          typeof until === "string" ? until : null,
+        );
+    } catch (err) {
+      if (isContentFlurryError(err)) throw new SandboxError("error", `ctx.${fn}: ${err.message}`);
+      throw err;
+    }
+  }
+
+  /** Every level that plugins give, for the editor and the page a member can't open yet. */
+  levels(): { level: string; name: string; what: string; join: string | null }[] {
+    return [...this.plugins.values()].flatMap(({ info }) =>
+      Object.entries(info.levels).map(([key, l]) => ({
+        level: `${info.name}/${key}`,
+        name: l.name,
+        what: l.what,
+        join: l.join ?? null,
+      })),
+    );
   }
 
   /** What's kept for the visitor who's asking, such as their cart (D-208). */

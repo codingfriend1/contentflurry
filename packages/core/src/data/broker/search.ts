@@ -168,7 +168,7 @@ export abstract class Search extends Reading {
     const closed = types
       .map(
         (t) =>
-          ` AND NOT (type = ? AND doc_id IN (SELECT id FROM documents WHERE audience NOT IN (${listed(this.audiencesOf(p, t))})))`,
+          ` AND NOT (type = ? AND doc_id IN (SELECT id FROM documents WHERE NOT (${this.seenSql(p, t, "")})))`,
       )
       .join("");
     const find = (query: string, words: readonly string[], close: boolean) => {

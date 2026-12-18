@@ -48,6 +48,7 @@ import {
 import { type Context, Hono } from "hono";
 import { getCookie } from "hono/cookie";
 import { etag } from "hono/etag";
+import { html as page } from "hono/html";
 import { logActivity, logRequests } from "./access-log.ts";
 import { apiProblem, keyGate, siteApi } from "./api.ts";
 import { type Cdn, type CdnRequest, cdnSeconds, startCdn } from "./cdn.ts";
@@ -66,6 +67,7 @@ import { memberCss } from "./member-styles.ts";
 import { News } from "./news.ts";
 import { type Offsite, startOffsite } from "./offsite.ts";
 import { sendOutside } from "./outbound.ts";
+import { plainPage } from "./plain-page.ts";
 import { pluginForms } from "./plugin-forms.ts";
 import { pluginHooks } from "./plugin-hooks.ts";
 import { startPluginJobs } from "./plugin-jobs.ts";
@@ -558,8 +560,11 @@ export async function createSite(
   const showErrors = Boolean(options.showErrors) && !env.publicUrl?.startsWith("https:");
   // Members sign in only where the site can send them codes (see memberPages).
   const hasMembers = () => Boolean(mail && broker.members.settings());
-  const isMember = (c: Context) =>
-    Boolean(mail && broker.members.session(getCookie(c, memberCookie) ?? ""));
+  /** False, or the levels of the member who's signed in, which can be none (D-212). */
+  const isMember = (c: Context): false | string[] => {
+    const signedIn = mail && broker.members.session(getCookie(c, memberCookie) ?? "");
+    return signedIn ? signedIn.levels : false;
+  };
   /**
    * The page at an address, for someone who works here and may see all of it. Also at its old address,
    * or with a slash too many, since a visitor's answer doesn't lead to a page for the team.
@@ -580,7 +585,7 @@ export async function createSite(
   };
   // What a signed-in member gets is never kept, and the same address can show something else after
   // signing in or out, so nothing on the way may keep a guest's copy for someone else either.
-  const pageHeaders = (forMember: boolean): Record<string, string> => ({
+  const pageHeaders = (forMember: unknown): Record<string, string> => ({
     ...publicHeaders,
     "Content-Type": "text/html; charset=utf-8",
     ...(forMember
@@ -730,7 +735,7 @@ export async function createSite(
   pluginHooks(app, plugins);
   pluginForms(app, {
     plugins,
-    pageAt: (path, member) => renderer.pageAt(path, member),
+    pageAt: (path, c) => renderer.pageAt(path, isMember(c)),
     visitor: (c) => (hasMembers() ? (isMember(c) ? "member" : "guest") : null),
     member: (c) => {
       const signedIn = mail ? broker.members.session(getCookie(c, memberCookie) ?? "") : null;
@@ -914,8 +919,21 @@ export async function createSite(
         );
       }
       if (doc?.audience === "members") {
-        forMember = true;
-        result = await renderer.render(address, undefined, true);
+        forMember = doc.level ? [doc.level] : [];
+        result = await renderer.render(address, undefined, forMember);
+      } else if (result.private && forMember) {
+        // Signed in, without the level it's kept for.
+        c.header("Cache-Control", "private, no-store");
+        c.header("X-Robots-Tag", "noindex");
+        const level = plugins.levels().find((l) => l.level === broker.levelAt(url.pathname));
+        return plainPage(c, {
+          siteName: renderer.siteInfo().title,
+          title: level ? `For ${level.name}s` : "For members",
+          css: "/account/style.css",
+          status: 403,
+          body: page`<h1>${level ? `This page is for ${level.name}s` : "This page isn't open to you"}</h1>
+            ${level?.join ? page`<p><a class="button" href="${level.join}">Become one</a></p>` : page`<p class="soft">Ask whoever runs the site.</p>`}`,
+        });
       } else if (result.private && hasMembers()) {
         c.header("Cache-Control", "private, no-store");
         c.header("X-Robots-Tag", "noindex");
@@ -992,6 +1010,7 @@ export async function createSite(
         "plugins' requests": broker.prunePluginCalls(),
         views: broker.views.prune(),
         "things kept for visitors": broker.remembered.prune(),
+        "levels that ended": broker.members.pruneLevels(),
         "items about people": broker.pruneKeptAbout(),
         "subscribers who never confirmed": broker.subscribers.prune(),
       };

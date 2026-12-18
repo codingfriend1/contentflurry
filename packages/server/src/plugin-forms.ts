@@ -18,7 +18,8 @@ export function pluginForms(
   app: Hono,
   options: {
     plugins: PluginHost;
-    pageAt: (path: string, member: boolean) => { id: string; type: string } | null;
+    /** The page a visitor finds at a path, as the one who sent the form. */
+    pageAt: (path: string, c: Context) => { id: string; type: string } | null;
     visitor: (c: Context) => Visitor;
     /** The member who's signed in, for plugins that keep things about people (D-211). */
     member?: (c: Context) => { id: string; email: string } | null;
@@ -35,7 +36,7 @@ export function pluginForms(
   const pieceOf = (c: Context) => {
     const visitor = options.visitor(c);
     const path = c.req.query("path") ?? null;
-    const page = path === null ? null : options.pageAt(path, visitor === "member");
+    const page = path === null ? null : options.pageAt(path, c);
     return { piece: c.req.query("piece"), at: { path, page, visitor } };
   };
 

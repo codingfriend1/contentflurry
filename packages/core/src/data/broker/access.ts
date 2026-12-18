@@ -19,7 +19,7 @@ import { fixedRoles, isFixed } from "../../access/starting-roles.ts";
 import { SignIns } from "../../accounts/sign-ins.ts";
 import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { keyIdPrefix } from "../api-keys.ts";
-import { fixedFirst, originOf } from "./helpers.ts";
+import { fixedFirst, listed, originOf } from "./helpers.ts";
 import { Store } from "./store.ts";
 import {
   type Audience,
@@ -278,7 +278,22 @@ export abstract class Access extends Store {
   }
 
   protected opens(p: Principal, row: DocRow): boolean {
-    return this.audiencesOf(p, row.type, row).includes(row.audience);
+    if (!this.audiencesOf(p, row.type, row).includes(row.audience)) return false;
+    return !row.level || !this.byLevel(p, row.type, row) || Boolean(p.levels?.includes(row.level));
+  }
+
+  /** Whether a page kept for a level is only for members who have it, for `p`: not for who works here. */
+  private byLevel(p: Principal, type: string, doc?: Origin): boolean {
+    return this.audiencesOf(p, type, doc).length < audiences.length;
+  }
+
+  /** SQL for the items `p` can open, as `opens` says, on a table called `as`. */
+  protected seenSql(p: Principal, type: string, as = "d"): string {
+    const at = as ? `${as}.` : "";
+    const open = `${at}audience IN (${listed(this.audiencesOf(p, type))})`;
+    if (!p.member || !this.byLevel(p, type)) return open;
+    const levels = (p.levels ?? []).map((l) => `'${l.replaceAll("'", "''")}'`).join(", ");
+    return `${open} AND (${at}level IS NULL${levels ? ` OR ${at}level IN (${levels})` : ""})`;
   }
 
   /** Whether `p` can see a field on every item they can open, so a list can show it or filter by it. */
@@ -779,6 +794,7 @@ export abstract class Access extends Store {
       locale: row.locale,
       status: row.status,
       audience: row.audience,
+      level: row.level ?? null,
       slug: row.slug,
       versionId,
       data: this.withoutRemoved(row.type, data),

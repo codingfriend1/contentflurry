@@ -58,8 +58,24 @@ export interface Member {
   lastSeenAt: string | null;
 }
 
+/** Levels are named for the plugin that gives them and their own name, such as `donations/supporter`. */
+export const isLevelName = (name: string): boolean =>
+  /^[a-z][a-z0-9-]{0,39}\/[a-z][a-z0-9_-]{0,39}$/.test(name);
+
+/** A level a member has, such as Supporter (D-212). */
+export interface MemberLevel {
+  level: string;
+  /** When it ends, or null for as long as it's not taken away. */
+  until: string | null;
+  /** A plugin's name, or the id of who gave it in the admin. */
+  by: string;
+  at: string;
+}
+
 export interface MemberSession {
   member: Member;
+  /** The levels they have now, for the pages kept for them. */
+  levels: string[];
   /** Whether they proved who they are in the last few minutes. */
   fresh: boolean;
   /** Names the session without giving away its token, for checking forms. */
@@ -133,6 +149,7 @@ export interface MemberExport {
   comments: { at: string; name: string; text: string; status: string; page: string }[];
   /** What plugins and the site keep about them, such as orders, with what each says. */
   kept: KeptAbout[];
+  levels: MemberLevel[];
   activity: { at: string; summary: string }[];
 }
 
@@ -396,7 +413,8 @@ export class Members {
     const member = this.byId(found.personId);
     if (member.bannedAt) return null;
     this.signIns.seen(token);
-    return { member, fresh: found.fresh, name: found.name };
+    const levels = this.levelsOf(member.email).map((l) => l.level);
+    return { member, levels, fresh: found.fresh, name: found.name };
   }
 
   signOut(token: string): void {
@@ -530,6 +548,7 @@ export class Members {
       throw new ContentFlurryError("CF-MEM002", {});
     this.host.tx(() => {
       this.db.members.find({ id: member.id }).set({ email: row.email });
+      this.db.memberLevels.find({ email: member.email }).set({ email: row.email });
       this.host.comments().claim(member.id, row.email);
       this.codes.forget(member.email);
       this.signIns.endAll(member.id, token);
@@ -610,6 +629,64 @@ export class Members {
     this.manage(p, "see members", false, "see");
     const member = this.byId(id);
     return { ...member, keys: this.passkeys(member), devices: this.signIns.devices(id) };
+  }
+
+  // ---------- levels (D-212) ----------
+
+  /** The levels whoever has this address has now, oldest first. One that ended is left out. */
+  levelsOf(address: string): MemberLevel[] {
+    const now = this.host.now();
+    return this.db.memberLevels
+      .find({ email: cleanAddress(address) })
+      .oldest("at")
+      .all()
+      .filter((l) => !l.until || l.until > now)
+      .map(({ level, until, by, at }) => ({ level, until: until ?? null, by, at }));
+  }
+
+  /**
+   * Give whoever has this address a level until a time, or with null for as long as it isn't taken
+   * away. Someone who isn't a member yet has it once they join. Giving it again changes when it ends.
+   * People need to manage members; a plugin, to have the level.
+   */
+  grantLevel(p: Principal, address: string, level: string, until: string | null): void {
+    if (p.kind !== "plugin") this.manage(p, "give members a level", true);
+    if (!isLevelName(level)) throw refused("a level is named like donations/supporter");
+    if (until !== null && Number.isNaN(Date.parse(until)))
+      throw refused("say when it ends as a date");
+    const email = this.address(address);
+    this.host.change(() => {
+      this.db.memberLevels.put({
+        email,
+        level,
+        until: until ? new Date(until).toISOString() : null,
+        by: p.id,
+        at: this.host.now(),
+      });
+      const member = this.byEmail(email);
+      this.host.audit(
+        p,
+        "member.level",
+        member ? memberPrefix + member.id : "members",
+        `Gave ${member ? "a member" : "someone who hasn't joined yet"} the level ${level}`,
+      );
+    });
+  }
+
+  /** Take a level away. */
+  endLevel(p: Principal, address: string, level: string): void {
+    if (p.kind !== "plugin") this.manage(p, "take a member's level away", true);
+    const email = cleanAddress(address);
+    this.host.change(() => {
+      this.db.memberLevels.find({ email, level }).remove();
+      this.host.audit(p, "member.unlevel", "members", `Took the level ${level} away`);
+    });
+  }
+
+  /** Remove levels that ended over a day ago. */
+  pruneLevels(): number {
+    const before = new Date(Date.parse(this.host.now()) - 86_400_000).toISOString();
+    return this.db.memberLevels.find({ until: { $lt: before } }).remove();
   }
 
   /** How many wait for an answer, for the menu. Zero for anyone who can't see members. */
@@ -889,6 +966,7 @@ export class Members {
         : null,
       comments: this.host.comments().exported(member.id),
       kept: this.host.keptAbout(member.email),
+      levels: this.levelsOf(member.email),
       activity: this.db.auditLog
         .find({ principalId: key }, { target: key })
         .oldest("at")
@@ -908,6 +986,7 @@ export class Members {
     this.db.memberHelp.find({ memberId: id }).remove();
     this.host.comments().forget(id);
     this.host.forgetAbout(email);
+    this.db.memberLevels.find({ email }).remove();
     this.db.members.find({ id }).remove();
   }
 

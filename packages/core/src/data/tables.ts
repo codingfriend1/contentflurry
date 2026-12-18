@@ -228,6 +228,8 @@ const documents = table({
     createdAt: time(),
     updatedAt: time(),
     deletedAt: time().optional(),
+    /** With `audience: "members"`: only members with this level open it, such as `donations/supporter` (D-212). */
+    level: text().optional(),
   },
 });
 
@@ -674,6 +676,23 @@ const members = table({
   },
 });
 
+/**
+ * Levels members have, such as Supporter, given by a plugin or the owner, maybe until a date (D-212).
+ * By address, so one given to someone who hasn't joined yet is theirs once they do.
+ */
+const memberLevels = table({
+  about: "members",
+  restore: "members",
+  columns: {
+    email: text().key(),
+    level: text().key(),
+    until: time().optional(),
+    /** A plugin's name, or the id of who gave it in the admin. */
+    by: text().about("nothing"),
+    at: time(),
+  },
+});
+
 const memberPasskeys = passkeyTable("memberSignIns", "members");
 
 const memberSessions = sessionTable("memberSignIns");
@@ -991,6 +1010,7 @@ export const tables = {
   popularity,
   memberSettings,
   members,
+  memberLevels,
   memberPasskeys,
   memberSessions,
   memberCodes,
