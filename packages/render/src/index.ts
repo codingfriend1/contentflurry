@@ -24,6 +24,7 @@ export {
   readThemeSources,
   renderPrincipal,
   themeSourceLimits,
+  unfinished,
 } from "./renderer.ts";
 export { resolveModule, type SandboxKind } from "./resolve-module.ts";
 export type { HostCall, SandboxLimits, SandboxRun } from "./sandbox.ts";

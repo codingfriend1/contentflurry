@@ -104,7 +104,7 @@ export class SitePlugins extends SiteExtensions {
     for (const { name, files } of this.broker.removedPlugins()) {
       if (this.folders.has(name)) continue;
       try {
-        const types = pluginTypes([await loadPluginFiles(files, name)]);
+        const types = pluginTypes([await this.load(name, files)]);
         this.broker.setPluginTypes(types);
         this.broker.pluginGone(Object.keys(types));
       } catch (err) {
@@ -201,7 +201,7 @@ export class SitePlugins extends SiteExtensions {
         return `your site had another plugin called “${name}”, and what that one kept isn't for this one`;
       if (before) {
         try {
-          own = Object.keys((await loadPluginFiles(before.files, name)).info.types);
+          own = Object.keys((await this.load(name, before.files)).info.types);
         } catch {
           // It can't say what was its own, so nothing is.
         }
@@ -408,13 +408,32 @@ export class SitePlugins extends SiteExtensions {
     return this.host.has(name) ? { ...this.host.status(name).plugin.sources } : {};
   }
 
+  /**
+   * A stored version. One that comes with ContentFlurry but is too old to run here makes way for the
+   * one this ContentFlurry has, so it isn't lost and can be updated. What's new in what it asks for
+   * still waits for the owner.
+   */
+  private async load(name: string, files: Files, version?: string): Promise<LoadedPlugin> {
+    try {
+      return await loadPluginFiles(files, name, version);
+    } catch (err) {
+      const entry = this.shelf.find((e) => e.id === name);
+      if (!entry || this.folders.has(name)) throw err;
+      this.log.warn("A built-in plugin's stored version can't run here, so the newest one does", {
+        plugin: name,
+        ...errorFields(err),
+      });
+      return loadPluginFiles(readPluginSources(entry.folder), name);
+    }
+  }
+
   private async switchTo(
     name: string,
     files: Record<string, string> | null,
     version?: string,
   ): Promise<void> {
     try {
-      const plugin = files ? await loadPluginFiles(files, name, version) : this.folders.get(name);
+      const plugin = files ? await this.load(name, files, version) : this.folders.get(name);
       if (!plugin) {
         if (this.host.has(name))
           this.broker.pluginGone(Object.keys(this.host.status(name).plugin.info.types));

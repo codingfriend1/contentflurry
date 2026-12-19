@@ -63,6 +63,7 @@ import {
   SandboxError,
   type SandboxLimits,
   type SandboxRun,
+  unfinished,
 } from "@contentflurry/render";
 import { currencyProblem, formatMoney, type TypeDef } from "@contentflurry/schema";
 import { z } from "zod";
@@ -1576,6 +1577,7 @@ export class PluginHost {
         if (drawn && widget.instead) instead = true;
       } catch {
         // Already logged and counted by `call`.
+        tags.add(unfinished);
       }
     }
     return { html, tags: [...tags], instead, fresh };
@@ -1633,7 +1635,7 @@ export class PluginHost {
   /**
    * The words in the text of a page that open a note (D-179). A plugin gets only text it may read
    * anyway, which for a preview (`draft`) means drafts too. What it lacks for a note it gets later, apart from the page, and then the page is drawn
-   * again. A plugin that fails leaves its notes out.
+   * again. A plugin that fails leaves its notes out, and the page is drawn again next time.
    */
   async notes(
     page: { id: string; type: string },
@@ -1672,6 +1674,7 @@ export class PluginHost {
         if (info.notes.prepare) this.broker.prepareNotes(principal, found.data.missing);
       } catch {
         // Already logged and counted by `call`.
+        tags.add(unfinished);
       }
     }
     return { notes, tags: [...tags] };

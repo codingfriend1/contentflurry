@@ -6,6 +6,7 @@ import { createLoginLink, ownerPrincipal } from "@contentflurry/admin";
 import {
   createLogger,
   markdownToDoc,
+  openDatabase,
   parseThemeReleases,
   readEnv,
   siteTheme,
@@ -273,6 +274,35 @@ describe("plugins that come with ContentFlurry", () => {
     await s.press("/admin/plugins", "/admin/plugins/contact/use", { version: old ?? "" });
     expect(await s.publicPage("/contact")).toContain("Old heading");
     expect(s.pluginVersions.update(s.owner, "contact")?.to).toBe(newest);
+  });
+
+  it("make way for the newest when a stored version is too old to run", async () => {
+    const dir = newDir();
+    const first = await open(dir);
+    contactPage(first);
+    await first.press("/admin/plugins/add/contact", "/admin/plugins/add/contact");
+    await first.send("/_p/contact/send", { email: "ann@example.com", message: "Hi" });
+    first.close();
+    // As ContentFlurry 0.14 wrote them, with something plugins can't import any more.
+    const db = openDatabase(join(dir, "data/site.db"));
+    const { files } = db.extensionVersions.find({ name: "contact" }).first() ?? {};
+    const old = {
+      "plugin.tsx": `import { el } from "@contentflurry/plugin-sdk";\n${files?.["plugin.tsx"]}\nexport const old = el;`,
+    };
+    db.extensionVersions
+      .find({ name: "contact" })
+      .set({ files: { ...files, ...old }, base: { name: "contact", files: { ...files, ...old } } });
+    db.close();
+
+    const s = await open(dir);
+    expect(s.plugins.isActive("contact")).toBe(true);
+    expect(await s.publicPage("/contact")).toContain("cf-contact");
+    expect(s.broker.query(s.owner, "contact_message", { drafts: true })).toHaveLength(1);
+    // Removed, it can still come back to what it kept.
+    await s.press("/admin/plugins", "/admin/plugins/contact/remove");
+    await s.press("/admin/plugins/add/contact", "/admin/plugins/add/contact");
+    expect(s.plugins.isActive("contact")).toBe(true);
+    s.close();
   });
 
   it("stay off when they're updated while off", async () => {
