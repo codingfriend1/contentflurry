@@ -1,4 +1,4 @@
-import { type CustomField, isContentFlurryError } from "@contentflurry/core";
+import { type CustomField, isContentFlurryError, oneOf } from "@contentflurry/core";
 import type { FieldDef } from "@contentflurry/schema";
 import type { Context, Hono } from "hono";
 import { html } from "hono/html";
@@ -15,7 +15,6 @@ import { countOf } from "../role-words.ts";
 import { formData } from "../session.ts";
 import type { Admin } from "../tools.ts";
 import { changeTypeRoutes } from "./change-type.ts";
-import { oneOf } from "./import-types.ts";
 
 /** What can be written on the site: types it makes (D-165), and fields it adds (D-163). */
 export function typeRoutes(app: Hono, admin: Admin): void {
@@ -101,7 +100,12 @@ export function typeRoutes(app: Hono, admin: Admin): void {
     });
   });
 
-  const newType = (c: Context, name = "", problem?: { message: string; fix: string }) =>
+  const newType = (
+    c: Context,
+    name = "",
+    several = "",
+    problem?: { message: string; fix: string },
+  ) =>
     page(c, {
       title: "Add a content type",
       back: ["Content types", "/admin/types"],
@@ -109,6 +113,7 @@ export function typeRoutes(app: Hono, admin: Admin): void {
       body: html`${problem ? html`<section class="card error" role="alert"><h2>${problem.message}</h2><p>${problem.fix}</p></section>` : ""}
         <section class="card"><form method="post" action="/admin/types/new">${hidden(c)}
           <div class="field"><label for="name">What is one of them called?</label><input id="name" name="name" value="${name}" maxlength="40" required placeholder="Book" aria-describedby="name-about" /><small id="name-about" class="muted">Such as Book, Recipe or Case study. You add its fields next.</small></div>
+          <div class="field"><label for="several">What are several of them called?</label><input id="several" name="several" value="${several}" maxlength="40" aria-describedby="several-about" /><small id="several-about" class="muted">Leave it empty for the usual word, such as Books. Fill it in for one like Children.</small></div>
           <div class="actions"><button class="primary">Add content type</button><a class="button quiet" href="/admin/types">Cancel</a></div>
         </form></section>`,
     });
@@ -117,11 +122,12 @@ export function typeRoutes(app: Hono, admin: Admin): void {
     return newType(c);
   });
   app.post("/admin/types/new", (c) => {
-    const name = String(formData(c).name ?? "");
+    const form = formData(c);
+    const [name, several] = [String(form.name ?? ""), String(form.several ?? "")];
     try {
-      return c.redirect(`/admin/types?made=${broker.addType(me(), name)}`, 303);
+      return c.redirect(`/admin/types?made=${broker.addType(me(), name, several)}`, 303);
     } catch (err) {
-      if (isContentFlurryError(err, "CF-DOC015")) return newType(c, name, err);
+      if (isContentFlurryError(err, "CF-DOC015")) return newType(c, name, several, err);
       throw err;
     }
   });

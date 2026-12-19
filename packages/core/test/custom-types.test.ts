@@ -30,7 +30,7 @@ const fix = (run: () => unknown) => {
   return "nothing went wrong";
 };
 const plugin = {
-  film: type.collection({
+  films: type.collection({
     route: "/films/:slug",
     title: "title",
     fields: { title: f.text({ required: true }), slug: f.slug({ required: true, unique: true }) },
@@ -41,9 +41,9 @@ const plugin = {
 describe("content types of your own", () => {
   it("is a type like any other, also after the site starts again", () => {
     const { broker, open } = site();
-    expect(broker.addType(owner, "Case study")).toBe("case_study");
-    broker.addField(owner, "case_study", f.text({ label: "Client" }));
-    const { id } = broker.createDraft(owner, "case_study", {
+    expect(broker.addType(owner, "Case study")).toBe("case_studies");
+    broker.addField(owner, "case_studies", f.text({ label: "Client" }));
+    const { id } = broker.createDraft(owner, "case_studies", {
       title: "A bridge",
       slug: "a-bridge",
       client: "The town",
@@ -54,14 +54,19 @@ describe("content types of your own", () => {
       expect(b.get(visitor, id).data).toMatchObject({ client: "The town" });
       expect(b.get(visitor, id).data.publishedAt).toBeTruthy();
     }
-    expect(site().broker.types).not.toHaveProperty("case_study");
+    expect(site().broker.types).not.toHaveProperty("case_studies");
+    expect(broker.addType(owner, "t-shirt by McCoy")).toBe("t_shirt_by_mccoys");
+    expect(open().called("t_shirt_by_mccoys")).toEqual({
+      one: "T-shirt by McCoy",
+      many: "T-shirt by McCoys",
+    });
   });
 
   it("is closed until a role opens it, and only the owner and managers make one", () => {
     const { broker } = site();
     broker.addType(owner, "Book");
-    expect(broker.may(editor, "see", "book")).toBe(false);
-    expect(() => broker.createDraft(editor, "book", { title: "X", slug: "x" })).toThrow();
+    expect(broker.may(editor, "see", "books")).toBe(false);
+    expect(() => broker.createDraft(editor, "books", { title: "X", slug: "x" })).toThrow();
     for (const p of [editor, visitor, { ...owner, id: "agent:c", kind: "agent" } as Principal])
       expect(() => broker.addType(p, "Film")).toThrow();
   });
@@ -83,28 +88,28 @@ describe("content types of your own", () => {
   it("goes away once nothing is left in it", () => {
     const { broker } = site();
     broker.addType(owner, "Book");
-    broker.addField(owner, "book", f.text({ label: "Writer" }));
-    broker.setAddresses(owner, { book: "library" });
-    const { id } = broker.createDraft(owner, "book", { title: "X", slug: "x" });
-    expect(fix(() => broker.removeType(owner, "book"))).toContain("1 book is still here");
+    broker.addField(owner, "books", f.text({ label: "Writer" }));
+    broker.setAddresses(owner, { books: "library" });
+    const { id } = broker.createDraft(owner, "books", { title: "X", slug: "x" });
+    expect(fix(() => broker.removeType(owner, "books"))).toContain("1 book is still here");
     broker.trash(owner, id);
-    expect(fix(() => broker.removeType(owner, "book"))).toContain("in the trash");
+    expect(fix(() => broker.removeType(owner, "books"))).toContain("in the trash");
     broker.purge(owner, [id]);
-    broker.removeType(owner, "book");
-    expect(broker.types.book).toBeUndefined();
+    broker.removeType(owner, "books");
+    expect(broker.types.books).toBeUndefined();
     expect(() => broker.removeType(owner, "posts")).toThrow();
     // Made again, it starts empty.
     broker.addType(owner, "Book");
-    expect(broker.types.book?.route).toBe("/books/:slug");
-    expect(broker.types.book?.fields).not.toHaveProperty("writer");
+    expect(broker.types.books?.route).toBe("/books/:slug");
+    expect(broker.types.books?.fields).not.toHaveProperty("writer");
   });
 
   it("becomes a plugin's when one brings the same type, with everything in it", () => {
     const { broker, open } = site();
     broker.addType(owner, "Film");
-    const year = broker.addField(owner, "film", f.number({ label: "Year" }));
-    broker.addField(owner, "film", f.text({ label: "Crew" }));
-    const { id } = broker.createDraft(owner, "film", {
+    const year = broker.addField(owner, "films", f.number({ label: "Year" }));
+    broker.addField(owner, "films", f.text({ label: "Crew" }));
+    const { id } = broker.createDraft(owner, "films", {
       title: "Heat",
       slug: "heat",
       excerpt: "Two men",
@@ -122,9 +127,9 @@ describe("content types of your own", () => {
       },
     });
     for (const b of [broker, open()]) {
-      b.setPluginTypes({ film });
+      b.setPluginTypes({ films: film });
       b.fitContent();
-      const { fields = {}, route } = b.types.film ?? {};
+      const { fields = {}, route } = b.types.films ?? {};
       // The year is the plugin's field now, and what it has no place for is still there.
       expect(fields.year?.kind).toBe("text");
       expect(Object.keys(fields)).toEqual(expect.arrayContaining(["crew", "excerpt"]));
@@ -134,19 +139,19 @@ describe("content types of your own", () => {
       expect(route).toBe("/films/:slug");
       expect(b.resolvePath(visitor, "/films/heat").kind).toBe("document");
       expect(b.customTypes(owner)).toEqual([]);
-      expect(b.adoptedTypes(owner)).toEqual([{ type: "film", items: 1 }]);
-      expect(() => b.removeType(owner, "film")).toThrow();
+      expect(b.adoptedTypes(owner)).toEqual([{ type: "films", items: 1 }]);
+      expect(() => b.removeType(owner, "films")).toThrow();
     }
     // Without the plugin it's the site's own again.
     const without = open();
     without.fitContent();
-    expect(without.customTypes(owner)).toEqual(["film"]);
+    expect(without.customTypes(owner)).toEqual(["films"]);
     expect(without.get(visitor, id).data.title).toBe("Heat");
     // What only the plugin had a field for stays saved, also after an edit.
     const { versionId } = without.get(owner, id);
     without.updateDraft(owner, id, { title: "Heat!" }, { baseVersionId: versionId });
     const back = open();
-    back.setPluginTypes({ film });
+    back.setPluginTypes({ films: film });
     back.fitContent();
     expect(back.get(owner, id, { draft: true }).data).toMatchObject({
       title: "Heat!",
@@ -154,16 +159,16 @@ describe("content types of your own", () => {
     });
     // One that would hide it can't have it.
     const { route: _, ...hidden } = film;
-    expect(fix(() => without.setPluginTypes({ film: hidden }))).toContain("already has one");
-    expect(without.types.film?.route).toBe("/films/:slug");
+    expect(fix(() => without.setPluginTypes({ films: hidden }))).toContain("already has one");
+    expect(without.types.films?.route).toBe("/films/:slug");
   });
 
   it("is the site's own again as soon as the plugin that took it over is removed", () => {
     const { broker } = site();
     broker.addType(owner, "Film");
-    broker.addField(owner, "film", f.text({ label: "Crew" }));
+    broker.addField(owner, "films", f.text({ label: "Crew" }));
     broker.setPluginTypes({
-      film: type.collection({
+      films: type.collection({
         route: "/movies/:slug",
         title: "title",
         fields: { title: f.text(), slug: f.slug({ from: "title" }) },
@@ -176,38 +181,38 @@ describe("content types of your own", () => {
         fields: {
           title: f.text(),
           slug: f.slug({ from: "title" }),
-          film: f.reference("film"),
+          film: f.reference("films"),
         },
       }),
     });
-    expect(() => broker.removeType(owner, "film")).toThrow();
-    broker.pluginGone(["film", "scene", "menus"]);
-    expect(broker.customTypes(owner)).toEqual(["film"]);
+    expect(() => broker.removeType(owner, "films")).toThrow();
+    broker.pluginGone(["films", "scene", "menus"]);
+    expect(broker.customTypes(owner)).toEqual(["films"]);
     expect(broker.types.scene).toBeUndefined();
-    expect(broker.types.film?.fields).toHaveProperty("crew");
+    expect(broker.types.films?.fields).toHaveProperty("crew");
     expect(broker.types.menus).toBeDefined();
-    broker.removeType(owner, "film");
+    broker.removeType(owner, "films");
   });
 
   it("comes back with a backup", async () => {
     const { broker } = site();
     broker.addType(owner, "Book");
-    broker.addField(owner, "book", f.text({ label: "Writer" }));
+    broker.addField(owner, "books", f.text({ label: "Writer" }));
     const backup = broker.backup(owner);
-    broker.removeType(owner, "book");
+    broker.removeType(owner, "books");
     broker.addType(owner, "Recipe");
     await broker.restore(owner, backup.name);
-    expect(broker.types.book?.fields).toHaveProperty("writer");
-    expect(broker.types.recipe).toBeUndefined();
+    expect(broker.types.books?.fields).toHaveProperty("writer");
+    expect(broker.types.recipes).toBeUndefined();
   });
 
   it("adds fields to a plugin's type that has pages, and to no other", () => {
     const { broker } = site();
     broker.setPluginTypes(plugin);
-    broker.addField(owner, "film", f.number({ label: "Minutes" }));
+    broker.addField(owner, "films", f.number({ label: "Minutes" }));
     broker.setPluginTypes(plugin);
-    expect(Object.keys(broker.types.film?.fields ?? {})).toEqual(["title", "slug", "minutes"]);
-    expect(plugin.film.fields).not.toHaveProperty("minutes");
+    expect(Object.keys(broker.types.films?.fields ?? {})).toEqual(["title", "slug", "minutes"]);
+    expect(plugin.films.fields).not.toHaveProperty("minutes");
     expect(broker.takesFields("signup")).toBe(false);
     expect(broker.takesFields("menus")).toBe(false);
   });
@@ -253,7 +258,7 @@ describe("calling categories something else", () => {
     expect(() => broker.callType(editor, "categories", books)).toThrow();
     expect(() => broker.callType(owner, "menus", books)).toThrow();
     broker.addType(owner, "Recipe");
-    expect(() => broker.callType(owner, "recipe", books)).toThrow();
+    expect(() => broker.callType(owner, "recipes", books)).toThrow();
   });
 });
 

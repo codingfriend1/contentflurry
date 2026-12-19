@@ -34,7 +34,7 @@ export abstract class LinkedChoices extends Documents {
    * Turn the choices of a field into items of another type. The field keeps its name and its place, and
    * links to them from then on, so nothing anyone chose is lost:
    *
-   *     broker.linkChoices(p, "posts", "genre", { add: "Genre" }); // { to: "genre", made: 12, waiting: 0 }
+   *     broker.linkChoices(p, "posts", "genre", { add: "Genre" }); // { to: "genres", made: 12, waiting: 0 }
    *
    * `where` can also be a type there is. An item there with the same title is used as it is. `waiting` is
    * how many of the new ones a rule keeps from being published. Those are drafts.

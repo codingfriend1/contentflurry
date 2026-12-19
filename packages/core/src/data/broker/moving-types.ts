@@ -7,7 +7,7 @@ import { ContentFlurryError } from "../../errors/content-flurry-error.ts";
 import { purgeDocuments } from "../erase.ts";
 import { converted, followType, renameType } from "../fit-content.ts";
 import { Backups } from "./backups.ts";
-import { nameFrom, prefixFor } from "./custom-types.ts";
+import { named, prefixFor } from "./custom-types.ts";
 import { buildPath } from "./documents.ts";
 import type { Data, DocRow } from "./types.ts";
 
@@ -143,7 +143,7 @@ export abstract class MovingTypes extends Backups {
    * Move everything of one kind of content to another, with its history, comments, hearts and authors.
    * Live pages stay live, and their old addresses redirect:
    *
-   *     broker.moveItems(p, "book", "publication", { title: "title", isbn: { add: true }, mood: null });
+   *     broker.moveItems(p, "books", "publications", { title: "title", isbn: { add: true }, mood: null });
    *
    * A field with something in it has to be named. Whatever has nowhere to go is left out for good, and
    * the site is backed up first. With `remove`, a kind this site made goes once it's empty.
@@ -343,9 +343,10 @@ export abstract class MovingTypes extends Backups {
    * Call a kind this site made something else, and get its new name. Its pages stay where they are, and
    * whoever works with it still does:
    *
-   *     broker.renameType(p, "book", "Publication"); // "publication", still at /books/…
+   *     broker.renameType(p, "books", "Publication"); // "publications", still at /books/…
+   *     broker.renameType(p, "childs", "Child", "Children"); // "children"
    */
-  renameType(p: Principal, type: string, called: string): string {
+  renameType(p: Principal, type: string, called: string, many = ""): string {
     this.allow(p, {
       can: "write",
       table: "settings",
@@ -353,25 +354,28 @@ export abstract class MovingTypes extends Backups {
       person: true,
     });
     this.knowMade(type);
-    const name = nameFrom(called);
-    if (name === type) return type;
-    this.freeToGo(type);
-    const problem = this.typeProblem(called);
+    const { type: name, words } = named(called, many);
+    const was = this.called(type);
+    if (words.one === was.one && words.many === was.many) return type;
+    if (name !== type) this.freeToGo(type);
+    const problem = this.typeProblem(called, many, type);
     if (problem) refuse(problem);
     const at = this.chosenPrefixes().get(type) ?? prefixFor(type);
     this.change(() => {
-      this.db.customTypes.find({ type }).set({ type: name });
-      this.db.customFields.find({ type }).set({ type: name });
-      this.relink(type, name);
-      this.db.documents.find({ type }).set({ type: name });
-      this.db.addresses.find({ type }).remove();
-      if (at !== prefixFor(name)) this.db.addresses.put({ type: name, prefix: at });
-      renameType(this.db, type, name);
+      this.db.customTypes.find({ type }).set({ type: name, ...words });
+      if (name !== type) {
+        this.db.customFields.find({ type }).set({ type: name });
+        this.relink(type, name);
+        this.db.documents.find({ type }).set({ type: name });
+        this.db.addresses.find({ type }).remove();
+        if (at !== prefixFor(name)) this.db.addresses.put({ type: name, prefix: at });
+        renameType(this.db, type, name);
+      }
       this.audit(
         p,
         "type.rename",
         `type:${name}`,
-        `Renamed the content type “${this.called(type).one}” to “${this.called(name).one}”`,
+        `Renamed the content type “${was.one}” to “${words.one}”`,
       );
     });
     this.typesChanged();

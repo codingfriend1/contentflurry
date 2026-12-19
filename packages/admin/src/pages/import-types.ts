@@ -1,4 +1,4 @@
-import { type Broker, htmlToText, typeNames as plural } from "@contentflurry/core";
+import { type Broker, htmlToText, oneOf, typeNames as plural } from "@contentflurry/core";
 import {
   canHold,
   type KindChoice,
@@ -11,21 +11,11 @@ import { countOf } from "../role-words.ts";
 
 // Where each content type of an old site goes, such as its books (D-166). Asked before its fields.
 
-/** “Books” becomes “Book”, as a start: whoever imports can change it. */
-export const oneOf = (label: string) =>
-  label
-    .replace(/([^aeiou\s])ies$/i, (all, letter) =>
-      /^(mov|ser|cook)/i.test(all) ? all : `${letter}y`,
-    )
-    .replace(/(ch|sh|x|ss)es$/i, "$1")
-    .replace(/([^s])s$/i, "$1")
-    .trim()
-    .slice(0, 40);
 const letters = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, "");
 
 /** The type that's called one of these. One a plugin brings can have its name in front, as in `shop_book`. */
 export function alike(types: readonly string[], ...called: string[]): string | undefined {
-  const words = called.map(letters).filter(Boolean);
+  const words = called.flatMap((word) => [letters(word), letters(plural(word))]).filter(Boolean);
   const is = (type: string) =>
     words.some((word) => word === letters(type) || word === letters(plural(type)));
   return types.find(is) ?? types.find((t) => t.includes("_") && is(t.slice(t.indexOf("_") + 1)));

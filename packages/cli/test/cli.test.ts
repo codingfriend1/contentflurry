@@ -197,12 +197,12 @@ describe("contentflurry import", () => {
     const meta = (key: string, value: string) =>
       `<wp:postmeta><wp:meta_key>${key}</wp:meta_key><wp:meta_value>${value}</wp:meta_value></wp:postmeta>`;
     const item = (id: number, type: string, name: string, more = "") =>
-      `<item><title>${name}</title><link>${at}/${type === "posts" ? "blog" : "books"}/${name}/</link><wp:post_id>${id}</wp:post_id><wp:post_date>2024-03-03 17:00:00</wp:post_date><wp:post_name>${name}</wp:post_name><wp:status>publish</wp:status><wp:post_type>${type}</wp:post_type><content:encoded>Hello.</content:encoded>${more}</item>`;
+      `<item><title>${name}</title><link>${at}/${type === "post" ? "blog" : "books"}/${name}/</link><wp:post_id>${id}</wp:post_id><wp:post_date>2024-03-03 17:00:00</wp:post_date><wp:post_name>${name}</wp:post_name><wp:status>publish</wp:status><wp:post_type>${type}</wp:post_type><content:encoded>Hello.</content:encoded>${more}</item>`;
     const xml = join(folder, "export.xml");
     writeFileSync(
       xml,
       `<?xml version="1.0" encoding="UTF-8" ?><rss version="2.0" xmlns:wp="http://wordpress.org/export/1.2/" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel><title>Old</title><link>${at}</link><wp:base_blog_url>${at}</wp:base_blog_url>
-      ${item(1, "posts", "soup", meta("subtitle", "Hot") + meta("rmp_avg_rating", "4.5"))}
+      ${item(1, "post", "soup", meta("subtitle", "Hot") + meta("rmp_avg_rating", "4.5"))}
       ${item(2, "book", "emma")}
       </channel></rss>`,
     );

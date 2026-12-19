@@ -17,8 +17,6 @@ import {
   isContentFlurryError,
   logFormatFor,
   readEnv,
-  typeName,
-  typeNames,
 } from "@contentflurry/core";
 import { importWordPress, readWordPress } from "@contentflurry/import-wordpress";
 import { createSite, findPort, openInBrowser } from "@contentflurry/server";
@@ -346,12 +344,14 @@ export async function main(
             redirects: report.redirects,
           }),
         );
-        for (const [type, n] of Object.entries(report.others))
+        for (const [type, n] of Object.entries(report.others)) {
+          const { one, many } = site.broker.called(type);
           out(
             t("importOthers", {
-              what: `${n.created} ${(n.created === 1 ? typeName : typeNames)(type).toLowerCase()}`,
+              what: `${n.created} ${(n.created === 1 ? one : many).toLowerCase()}`,
             }),
           );
+        }
         for (const note of [...report.steps.map((step) => step.says), ...report.notes])
           out(t("importNote", { note }));
         return 0;

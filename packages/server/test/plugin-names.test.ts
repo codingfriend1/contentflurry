@@ -69,7 +69,7 @@ it.each([
 
 const films = (route: string) => `import { definePlugin, f, type } from "@contentflurry/plugin-sdk";
 export default definePlugin({ name: "film", version: "1.0.0", description: "Films", handlers: {},
-  types: { film: type.collection({ ${route} title: "title", fields: {
+  types: { films: type.collection({ ${route} title: "title", fields: {
     title: f.text({ required: true }), slug: f.slug({ from: "title", unique: true, required: true }), year: f.text() } }) } });`;
 
 it("gives a plugin a content type the site made before it, with what's in it", async () => {
@@ -77,7 +77,7 @@ it("gives a plugin a content type the site made before it, with what's in it", a
   const s = await open();
   const owner = s.broker.principal(ownerPrincipal);
   s.broker.addType(owner, "Film");
-  const { id } = s.broker.createDraft(owner, "film", { title: "Heat", slug: "heat" });
+  const { id } = s.broker.createDraft(owner, "films", { title: "Heat", slug: "heat" });
   s.broker.publish(owner, id);
   s.close();
 
@@ -86,13 +86,13 @@ it("gives a plugin a content type the site made before it, with what's in it", a
   const refused = await open();
   expect(refused.plugins.has("film")).toBe(false);
   expect(problems.join()).toContain("already has one with that name");
-  expect(refused.broker.customTypes(owner)).toEqual(["film"]);
+  expect(refused.broker.customTypes(owner)).toEqual(["films"]);
   refused.close();
 
   write("film", films('route: "/movies/:slug",'));
   const used = await open();
   expect(used.plugins.has("film")).toBe(true);
-  expect(used.broker.types.film?.fields).toHaveProperty("year");
+  expect(used.broker.types.films?.fields).toHaveProperty("year");
   expect((await used.app.request("/films/heat")).status).toBe(200);
   used.close();
 });

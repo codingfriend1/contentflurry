@@ -90,7 +90,7 @@ describe("Renderer with the starter theme", () => {
     expect((await renderer.render("/books")).status).toBe(404);
     broker.addType(owner, "Book");
     expect((await renderer.render("/books")).status).toBe(404);
-    publish("book", {
+    publish("books", {
       title: "Emma",
       slug: "emma",
       body: para("Handsome, clever"),
@@ -104,7 +104,7 @@ describe("Renderer with the starter theme", () => {
     expect(list.html).toContain("<h1>Books</h1>");
     expect(list.html).toContain('<a href="/books/emma">Emma</a>');
     expect(list.html).toContain("<title>Books · ");
-    expect(list.tags).toContain("type:book");
+    expect(list.tags).toContain("type:books");
     expect(renderer.sitemapEntries().map((e) => e.url)).toContain("/books");
     // A page of the owner's own goes first.
     publish("pages", { title: "Our library", slug: "books" });
@@ -116,9 +116,9 @@ describe("Renderer with the starter theme", () => {
     const field = broker.addField(
       owner,
       "posts",
-      f.reference("genre", { label: "Genres", many: true }),
+      f.reference("genres", { label: "Genres", many: true }),
     );
-    const crime = publish("genre", {
+    const crime = publish("genres", {
       title: "Crime",
       slug: "crime",
       excerpt: "Who did it?",

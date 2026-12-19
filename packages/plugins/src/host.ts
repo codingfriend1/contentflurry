@@ -25,6 +25,7 @@ import {
   type PublishVerdict,
   placeId,
   placeLabel,
+  pluralOf,
   prefixProblem,
   published,
   type QueryWhere,
@@ -592,9 +593,11 @@ export async function loadPluginFiles(
       `there is no handler called "${missing}"${info.handlers.length ? `. Its handlers are ${info.handlers.map((h) => `"${h}"`).join(", ")}` : ""}`,
     );
   const prefix = `${info.name.replaceAll("-", "_")}_`;
-  const badType = Object.keys(info.types).find((t) => !t.startsWith(prefix) && `${t}_` !== prefix);
-  if (badType)
-    fail(dir, `the type "${badType}" must start with "${prefix}", or be "${prefix.slice(0, -1)}"`);
+  const several = pluralOf(prefix.slice(0, -1));
+  const badType = Object.keys(info.types).find(
+    (t) => !t.startsWith(prefix) && `${t}_` !== prefix && t !== several,
+  );
+  if (badType) fail(dir, `the type "${badType}" must start with "${prefix}", or be "${several}"`);
   const noSlug = Object.entries(info.types).find(
     ([, t]) =>
       t.route &&

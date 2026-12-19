@@ -1,9 +1,4 @@
-import {
-  isContentFlurryError,
-  typeName as label,
-  type Place,
-  typeNames,
-} from "@contentflurry/core";
+import { isContentFlurryError, type Place, severalOf, wordsFor } from "@contentflurry/core";
 import type { Context, Hono } from "hono";
 import { html } from "hono/html";
 import type { Html } from "../html.ts";
@@ -46,7 +41,6 @@ export function changeTypeRoutes(app: Hono, admin: Admin): (c: Context) => Html 
   const change = (
     c: Context,
     type: string,
-    name?: string,
     problem?: Problem,
     sent?: { one: string; many: string },
   ) => {
@@ -57,10 +51,7 @@ export function changeTypeRoutes(app: Hono, admin: Admin): (c: Context) => Html 
     // A plugin's books are what books most often go to.
     const likely = alike(places, type);
     const now = broker.called(type);
-    const first = {
-      one: broker.types[type]?.one ?? label(type),
-      many: broker.types[type]?.label ?? typeNames(type),
-    };
+    const first = wordsFor(type, broker.types[type]);
     const inside = own ? broker.typeContents(me(), type) : null;
     return page(c, {
       title: plural(type),
@@ -70,7 +61,8 @@ export function changeTypeRoutes(app: Hono, admin: Admin): (c: Context) => Html 
         ${
           own
             ? html`<section class="card"><h2>Rename</h2><form method="post" action="/admin/types/rename?${query({ type })}">${hidden(c)}
-          <div class="field"><label for="name">What is one of them called?</label><input id="name" name="name" value="${name ?? label(type)}" maxlength="40" required aria-describedby="name-about" /><small id="name-about" class="muted">Their pages stay at <code>${at(type)}</code>, until you change that under <a href="/admin/addresses">Addresses</a>. If your theme or an app uses the name <code>${type}</code>, change it there too.</small></div>
+          <div class="field"><label for="name">What is one of them called?</label><input id="name" name="name" value="${sent?.one ?? now.one}" maxlength="40" required aria-describedby="name-about" /></div>
+          <div class="field"><label for="several">Several of them, if it isn't ${severalOf(now.one).toLowerCase()}</label><input id="several" name="several" value="${sent?.many ?? (now.many === severalOf(now.one) ? "" : now.many)}" maxlength="40" aria-describedby="name-about" /><small id="name-about" class="muted">Their pages stay at <code>${at(type)}</code>, until you change that under <a href="/admin/addresses">Addresses</a>. If your theme or an app uses the name <code>${type}</code>, change it there too.</small></div>
           <div class="actions"><button class="primary">Rename</button></div></form></section>`
             : ""
         }
@@ -111,13 +103,14 @@ export function changeTypeRoutes(app: Hono, admin: Admin): (c: Context) => Html 
 
   app.post("/admin/types/rename", (c) => {
     const type = asked(c);
-    const name = String(formData(c).name ?? "");
+    const { name = "", several = "" } = formData(c);
+    const sent = { one: String(name), many: String(several) };
     return orAgain(
       () => {
-        const now = broker.renameType(me(), type, name);
+        const now = broker.renameType(me(), type, sent.one, sent.many);
         return c.redirect(`/admin/types?${query({ renamed: now })}`, 303);
       },
-      (problem) => change(c, type, name, problem),
+      (problem) => change(c, type, problem, sent),
     );
   });
 
@@ -130,7 +123,7 @@ export function changeTypeRoutes(app: Hono, admin: Admin): (c: Context) => Html 
         broker.callType(me(), type, first ? null : sent);
         return c.redirect(`/admin/types?${query({ called: type })}`, 303);
       },
-      (problem) => change(c, type, undefined, problem, sent),
+      (problem) => change(c, type, problem, sent),
     );
   });
 
@@ -141,7 +134,7 @@ export function changeTypeRoutes(app: Hono, admin: Admin): (c: Context) => Html 
       .trim()
       .toLowerCase();
     if (items && sure !== many(type))
-      return change(c, type, undefined, {
+      return change(c, type, {
         message: `Nothing was deleted. To be sure, type “${plural(type)}” first.`,
         fix: "It's at the bottom of this page. To keep what's in it, move everything to another type.",
       });
@@ -151,7 +144,7 @@ export function changeTypeRoutes(app: Hono, admin: Admin): (c: Context) => Html 
         const said = query({ gone: plural(type), items: String(items) });
         return c.redirect(`/admin/types?${said}`, 303);
       },
-      (problem) => change(c, type, undefined, problem),
+      (problem) => change(c, type, problem),
     );
   });
 
