@@ -83,6 +83,11 @@ export const personalData = {
     why: "So the plugin can find them again, such as to send news about what they bought.",
     kept: "Until you or the plugin remove them, they're erased, or the plugin had nothing to do with them for as long as it says on the Plugins page",
   },
+  mailStops: {
+    what: "Who pressed “Stop these emails” in an email from a plugin: their address",
+    why: "So the plugin's emails to everyone leave them out from then on.",
+    kept: "Until they ask for those emails again, or they're erased",
+  },
   memberSignIns: {
     what: "Members' passkeys and sign-ins: a public key and its name, and the kind of browser and device",
     why: "To sign in without a password, and let them spot a sign-in that isn't theirs.",

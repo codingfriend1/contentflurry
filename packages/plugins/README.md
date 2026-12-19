@@ -24,10 +24,11 @@ It names what it needs in `permissions`:
 | `content:publish:<type>` | Publish and unpublish |
 | `content:delete:<type>` | Move to the trash |
 | `media:read`, `media:write` | See images, add images |
-| `email:send` | Send email to the owner, and to nobody else |
+| `people:email:owner` | Send email to the owner, and to nobody else |
 | `groups:create` | Make groups of members its definition doesn't name |
 | `people:read:members`, `…:staff`, `…:subscribers` | Find the site's people. Staff without addresses |
 | `people:create:subscribers` | Have the site ask someone to confirm they want its emails |
+| `people:email:staff`, `people:email:members`, `people:email:subscribers` | Email everyone of a kind, without their addresses. Subscribers only about a live page |
 | `people:ban:members`, `people:remove:members`, `people:remove:subscribers` | Ban, erase, or take off the list |
 | `readers:read` | How often pages are read, in totals, with `stats.views` |
 

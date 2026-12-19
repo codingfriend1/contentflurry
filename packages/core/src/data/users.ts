@@ -48,7 +48,7 @@ interface UsersHost extends BrokerHost {
 }
 
 /** What a plugin can be allowed to do with people it doesn't keep itself: `read:members`. */
-export type PeopleVerb = "read" | "create" | "ban" | "remove";
+export type PeopleVerb = "read" | "create" | "email" | "ban" | "remove";
 
 /** The kinds every site has. A plugin can't call its own one of these. */
 export const siteKinds = ["members", "staff", "subscribers"] as const;
@@ -108,6 +108,31 @@ export class Users {
     return this.db.ask<{ n: number }>(`SELECT count(*) AS n FROM (${sql})`, ...params)[0]?.n ?? 0;
   }
 
+  /** Who it is that `person` names, such as `members/1f3c…`, as the link in an email does. */
+  named(person: string): User | null {
+    const [kind = "", id = ""] = person.split("/");
+    return this.look(kind, { id }, 1, 0)[0] ?? null;
+  }
+
+  /** Someone wants no more emails to everyone from this plugin, or changed their mind. */
+  hearFrom(plugin: string, person: string, on: boolean): void {
+    const user = this.named(person);
+    if (!user) return;
+    const stop = { plugin, email: user.email };
+    this.host.tx(() => {
+      if (on) this.db.mailStops.find(stop).remove();
+      else {
+        this.db.mailStops.put({ ...stop, at: this.host.now() });
+        const waiting = { person: { $exists: true }, nextAt: { $exists: true } };
+        this.db.pluginMail.find({ ...stop, ...waiting }).remove();
+      }
+    });
+  }
+
+  hearsFrom(plugin: string, email: string): boolean {
+    return !this.db.mailStops.find({ plugin, email }).any();
+  }
+
   /** Whoever something is about to be done to, for who may do that. They aren't shown to anyone. */
   toChange(p: Principal, verb: PeopleVerb, kind: string, query: UserQuery): User[] {
     this.may(p, verb, kind);
@@ -149,11 +174,14 @@ export class Users {
     for (const { kind, ...row } of this.db.users.find({ email: from }).all())
       if (!this.db.users.find({ kind, email: to }).any())
         this.db.users.find({ kind, email: from }).set({ email: to, id: row.id });
+    for (const { plugin, at } of this.db.mailStops.find({ email: from }).all())
+      this.db.mailStops.put({ plugin, email: to, at });
     this.forget(from);
   }
 
   forget(email: string): void {
     this.db.users.find({ email }).remove();
+    this.db.mailStops.find({ email }).remove();
   }
 
   /** Forget who the plugin had nothing to do with for as long as it said. */

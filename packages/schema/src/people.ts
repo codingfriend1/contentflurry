@@ -97,6 +97,11 @@ export interface PeopleActions {
   leaveGroups(names: string[]): Promise<number>;
   /** The names of your groups they're in. */
   getGroups(): Promise<string[]>;
+  /**
+   * Email each of them, without learning their addresses. Plain text. Members and your own kinds get
+   * why, from your `emails`, and a link to stop them. Says how many it's on its way to.
+   */
+  email(message: { subject: string; text: string }): Promise<number>;
   /** Take them off the email list. */
   unsubscribe(): Promise<number>;
   /** Stop the members with these addresses from signing in and commenting. They're told by email. */
@@ -106,6 +111,9 @@ export interface PeopleActions {
   remove(): Promise<number>;
 }
 
+/** The same on someone you `await`ed, whose `email` is their address. */
+export type PersonActions = Omit<PeopleActions, "email">;
+
 export interface FindPeople {
   query?: PeopleQuery;
   /** Default 50, and at most 500. Actions after `find` are for every match without one. */
@@ -114,14 +122,14 @@ export interface FindPeople {
 }
 
 /** A list that isn't fetched until you `await` it. */
-export interface FoundPeople<P> extends PromiseLike<(P & PeopleActions)[]>, PeopleActions {
+export interface FoundPeople<P> extends PromiseLike<(P & PersonActions)[]>, PeopleActions {
   count(): Promise<number>;
 }
 
 export interface PeopleOf<P> {
   get(
     which: string | { query: PeopleQuery },
-  ): PromiseLike<(P & PeopleActions) | null> & PeopleActions;
+  ): PromiseLike<(P & PersonActions) | null> & PeopleActions;
   find(options?: FindPeople): FoundPeople<P>;
 }
 
@@ -140,14 +148,18 @@ export type People = {
   /** Who works on the site. Their addresses are never shared. */
   staff: PeopleOf<{ id: string; kind: "staff"; name: string; roles: string[] }>;
   /** Who gets new posts by email. */
-  subscribers: PeopleOf<Person> & {
+  subscribers: Omit<PeopleOf<Person>, "find"> & {
+    find(options?: FindPeople): Omit<FoundPeople<Person>, "email"> & {
+      /** Everyone on the list gets the site's own email about a live page, once. */
+      email(about: { doc: string }): Promise<number>;
+    };
     /** They get an email to confirm it, so it says nothing about whether they're on the list. */
     create(person: { email: string }): Promise<void>;
   };
 } & {
   [kind: string]: PeopleOf<Person> & {
     /** Keep someone, or keep them for longer when they're there already. */
-    create(person: { email: string }): Promise<Person & PeopleActions>;
+    create(person: { email: string }): Promise<Person & PersonActions>;
   };
 };
 
@@ -169,13 +181,18 @@ export function peopleFor(call: PeopleCall): People {
       joinGroups: (groups, options) => ask("joinGroups", { which, groups, until: options?.until }),
       leaveGroups: (groups) => ask("leaveGroups", { which, groups }),
       getGroups: () => ask("getGroups", { which }),
+      email: (message) => ask("email", { which, message }),
       unsubscribe: () => ask("unsubscribe", { which }),
       ban: () => ask("ban", { which }),
       unban: () => ask("unban", { which }),
       remove: () => ask("remove", { which }),
     });
-    const person = (found: { id: string }) =>
-      found && { ...found, ...actions({ query: { id: found.id } }) };
+    // On someone who's been found, `email` is their address.
+    const person = (found: { id: string }) => {
+      if (!found) return found;
+      const { email: _, ...does } = actions({ query: { id: found.id } });
+      return { ...found, ...does };
+    };
     return {
       get: (which: string | { query: PeopleQuery }) => {
         const query = typeof which === "string" ? { id: which } : which.query;
@@ -200,7 +217,7 @@ export function peopleFor(call: PeopleCall): People {
       create: ({ email }: { email: string }) => ask("create", { email }).then(person),
     };
   };
-  return new Proxy({} as People, {
+  return new Proxy({} as unknown as People, {
     get: (_, name) =>
       // `then` would make `await people` hang, and nothing is called by a symbol.
       typeof name !== "string" || name === "then" || name === "toJSON" ? undefined : kind(name),

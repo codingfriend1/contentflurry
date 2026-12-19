@@ -304,7 +304,7 @@ describe("checking before something is published", () => {
     load(
       "rule",
       `before: { "${on}": "check" }, permissions: ["content:read:posts"],
-       handlers: { check: async ({ doc, content, emailOwner }) => { ${body} } }`,
+       handlers: { check: async ({ doc, content, people }) => { ${body} } }`,
     );
   const cover = `if (doc.title !== "Good") return "Call it Good.";`;
   const stopped = expect.objectContaining({ code: "CF-PLG014" });
@@ -357,7 +357,11 @@ describe("checking before something is published", () => {
       `await content.rule_note.create({ text: "x" });`,
       /can only read/,
     ],
-    ["tries to pass it on", `await emailOwner({ subject: "a", text: "b" });`, /can only read/],
+    [
+      "tries to pass it on",
+      `await people.staff.find({ query: { role: "owner" } }).email({ subject: "a", text: "b" });`,
+      /can only read/,
+    ],
   ])("lets it through when the check %s, and says so", async (_, body, why) => {
     const { broker, work, post } = await site(await rule(body));
     expect(broker.publish(owner, post("one").id).publishedVersionId).not.toBeNull();

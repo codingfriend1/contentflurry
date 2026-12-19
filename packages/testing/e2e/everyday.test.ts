@@ -343,7 +343,7 @@ describe("writing", () => {
 
   it("puts a contact form in the text, and says when its plugin is off", async () => {
     const { site, owner } = s;
-    await site.pluginVersions.add(owner, "contact", ["email:send"]);
+    await site.pluginVersions.add(owner, "contact", ["people:email:owner"]);
     const page = await (await s.signedIn()).newPage();
     const keys = page.keyboard;
     await page.goto("/admin/new/posts");

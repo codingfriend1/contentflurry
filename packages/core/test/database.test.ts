@@ -11,9 +11,9 @@ import { openDatabase } from "../src/index.ts";
 const file = () => join(mkdtempSync(join(tmpdir(), "cf-database-")), "site.db");
 
 /** The last version before 0.15.0, and what undoes the changes since. Staff teams were called groups until 0.15.0. */
-const version0143 = latestVersion - 4;
+const version0143 = latestVersion - 5;
 const before0150 = `
-  DROP TABLE users; DROP TABLE "groups"; ALTER TABLE group_members RENAME TO member_levels;
+  DROP TABLE mail_stops; ALTER TABLE plugin_mail DROP COLUMN person; DROP TABLE users; DROP TABLE "groups"; ALTER TABLE group_members RENAME TO member_levels;
   ALTER TABLE member_levels RENAME COLUMN in_group TO level; ALTER TABLE documents RENAME COLUMN for_group TO level;
   ALTER TABLE teams RENAME TO "groups"; DROP INDEX team_members_by_principal_id;
   ALTER TABLE team_members RENAME COLUMN team_id TO group_id; ALTER TABLE team_members RENAME TO group_members;
@@ -157,7 +157,7 @@ it("has a new version number whenever the schema changes", () => {
   // fails: add the change to `upgrades`, then run the test again with `-u`.
   const without = schema.replace(/--.*/g, "").replace(/\s+/g, " ");
   const mark = createHash("sha256").update(without).digest("hex").slice(0, 12);
-  expect(`${latestVersion} ${mark}`).toMatchInlineSnapshot(`"91 26aafa0d55c2"`);
+  expect(`${latestVersion} ${mark}`).toMatchInlineSnapshot(`"92 29ddf82375f3"`);
 });
 
 it("calls posts, pages, categories, tags and menus by their plural names, wherever a site keeps one", () => {
@@ -182,7 +182,7 @@ it("calls posts, pages, categories, tags and menus by their plural names, wherev
       '${json([{ can: ["see"], tables: ["post", "menus", "images"], fields: ["tag"], if: true }])}', '${at}', '${at}');
     INSERT INTO sensitive_actions (action, decided_at) VALUES ('publish post', '${at}'), ('change design', '${at}');
     INSERT INTO plugins (name, status, approved, updated_at) VALUES ('digest', 'active',
-      '${json(["content:read:post", "check:publish:page", "event:content.published:*", "event:content.published:post", "votes:post:post"])}', '${at}');
+      '${json(["content:read:post", "check:publish:page", "event:content.published:*", "event:content.published:post", "votes:post:post", "email:send"])}', '${at}');
     INSERT INTO imports (source, external_id, local_id) VALUES ('w', 'post:1', 'a'), ('w', 'chosen:tag:2', 'b');
     INSERT INTO search (doc_id, type, locale, title, body, names) VALUES ('a', 'post', 'en', 'A post', 'post', '');
     ${before0150}
@@ -236,6 +236,7 @@ it("calls posts, pages, categories, tags and menus by their plural names, wherev
     "event:content.published:*",
     "event:content.published:posts",
     "votes:post:post",
+    "people:email:owner",
   ]);
   expect(all("SELECT external_id FROM imports ORDER BY external_id")).toEqual([
     "chosen:tags:2",

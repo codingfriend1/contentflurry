@@ -75,6 +75,7 @@ import { pluginHooks } from "./plugin-hooks.ts";
 import { startPluginJobs } from "./plugin-jobs.ts";
 import { readingCounts } from "./reading.ts";
 import type { S3Options } from "./s3.ts";
+import { stopMailPages } from "./stop-mail-pages.ts";
 import { subscribeForm, subscribePages } from "./subscribe-pages.ts";
 import { hours, minutes, seconds, startTimers } from "./timers.ts";
 import { startUpdates, type Updater } from "./updates.ts";
@@ -696,6 +697,7 @@ export async function createSite(
     },
     publicUrl,
   });
+  if (mail) stopMailPages(app, { broker, secret, siteName });
   if (mail)
     subscribePages(app, {
       broker,

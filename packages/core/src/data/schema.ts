@@ -278,6 +278,17 @@ CREATE TABLE users (
 );
 CREATE INDEX users_by_email ON users (email);
 `,
+  // 0.15.0: plugins email everyone of a kind. One that could email the owner still can.
+  `
+ALTER TABLE plugin_mail ADD COLUMN person TEXT;
+CREATE TABLE mail_stops (
+  plugin TEXT NOT NULL,
+  email TEXT NOT NULL,
+  at TEXT NOT NULL,
+  PRIMARY KEY (plugin, email)
+);
+UPDATE plugins SET approved = replace(approved, '"email:send"', '"people:email:owner"');
+`,
 ];
 
 /** The version of a database that has everything. */

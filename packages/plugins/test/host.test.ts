@@ -55,7 +55,7 @@ describe("plugin loading", () => {
     });
     expect(Object.keys(p.info.types)).toEqual(["probe_note"]);
     expect(describePermission("content:read:posts")).toBe("Read your posts (published)");
-    expect(describePermission("email:send")).toBe("Send email to you, the site owner");
+    expect(describePermission("people:email:owner")).toBe("Send email to you, the site owner");
   });
 
   it.each([
@@ -117,7 +117,7 @@ describe("plugin sandbox", () => {
       if (input === "own") return (await ctx.content.probe_note.create({ text: "hi" })).type;
       if (input === "posts") return ctx.content.posts.create({ title: "Spam", slug: "spam" });
       if (input === "drafts") return await ctx.content.posts.find({ drafts: true });
-      if (input === "email") return ctx.emailOwner({ subject: "Hi", text: "There" });
+      if (input === "email") return ctx.people.staff.find({ query: { role: "owner" } }).email({ subject: "Hi", text: "There" });
       return (await ctx.content.posts.find()).map((p) => p.title);
     `);
     const post = broker.createDraft(owner, "posts", { title: "Hello", slug: "hello" });
@@ -195,17 +195,16 @@ describe("plugin sandbox", () => {
     );
   });
 
-  it("emails only the owner, and only with email:send", async () => {
+  it("emails only the owner, and only with people:email:owner", async () => {
     const plugin = await loadPlugin(
       pluginDir(
-        manifest('await ctx.emailOwner({ subject: "New signup", text: "a@b.example" });').replace(
-          '["content:read:posts"]',
-          '["email:send"]',
-        ),
+        manifest(
+          'await ctx.people.staff.find({ query: { role: "owner" } }).email({ subject: "New signup", text: "a@b.example" });',
+        ).replace('["content:read:posts"]', '["people:email:owner"]'),
       ),
     );
     const h = new PluginHost({ broker, plugins: [plugin] });
-    broker.approvePlugin(owner, "probe", ["email:send"]);
+    broker.approvePlugin(owner, "probe", ["people:email:owner"]);
     await h.call("probe", "run", {});
     expect(h.outbox[0]).toMatchObject({ plugin: "probe", subject: "New signup" });
   });

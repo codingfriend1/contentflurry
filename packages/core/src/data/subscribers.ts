@@ -89,8 +89,8 @@ export interface SubscriberMail {
 /** What subscribers need from the broker, besides what it lends everyone. */
 interface SubscriberHost extends BrokerHost {
   mailIsOn(): boolean;
-  /** Refuses a plugin that may not take someone off. */
-  mayRemove(p: Principal): void;
+  /** Refuses a plugin that may not do this with subscribers. */
+  plugin(p: Principal, verb: "remove" | "email"): void;
   /** The site's time zone. */
   zone(): string;
   /** The types with pages of their own. */
@@ -292,7 +292,7 @@ export class Subscribers {
 
   /** Take someone off, such as when they wrote to ask for it. */
   remove(p: Principal, id: string): void {
-    if (p.kind === "plugin") this.host.mayRemove(p);
+    if (p.kind === "plugin") this.host.plugin(p, "remove");
     else this.mayManage(p, "remove a subscriber");
     this.host.change(() => {
       this.forget(id);
@@ -412,19 +412,27 @@ export class Subscribers {
   choose(p: Principal, documentId: string, send: boolean): void {
     const page = this.db.documents.find({ id: documentId, deletedAt: { $exists: false } }).first();
     if (!page) throw new ContentFlurryError("CF-DOC001", { what: "document", id: documentId });
-    this.host.allow(p, {
-      can: "publish",
-      table: page.type,
-      to: "choose whether subscribers hear about this",
-      record: page,
-      person: true,
-    });
+    if (p.kind === "plugin") this.host.plugin(p, "email");
+    else
+      this.host.allow(p, {
+        can: "publish",
+        table: page.type,
+        to: "choose whether subscribers hear about this",
+        record: page,
+        person: true,
+      });
     if (!this.hearAbout(page.type))
       throw refused(`subscribers don't get emails about a ${page.type.replaceAll("_", " ")}`);
     const now = this.host.now();
     const status = this.db.mailings.find({ documentId }).first()?.status;
     if (send && (status === "sending" || status === "sent"))
       throw refused("subscribers already got an email about this");
+    // Asking again would only push it back.
+    if (p.kind === "plugin" && status === "waiting") return;
+    if (p.kind === "plugin" && status === "off")
+      throw refused("someone chose not to email subscribers about this");
+    if (p.kind === "plugin" && !page.publishedVersionId)
+      throw refused("only a page that's live can go to subscribers");
     if (send && page.publishedVersionId && page.audience !== "everyone")
       throw refused("only a page that everyone can open can go to subscribers");
     this.host.change(() => {

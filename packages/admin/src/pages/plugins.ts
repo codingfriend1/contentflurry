@@ -276,7 +276,7 @@ export function pluginRoutes(app: Hono, admin: Admin): void {
           <ul>${offer.asks.map((a) => html`<li>${a}</li>`)}
             ${keeps.length ? html`<li>Keep its own list of ${andList(keeps)} on your site. You find it under Plugins. Claude can't see it unless you allow that.</li>` : ""}</ul>
           <p class="muted">It can't do anything else. It runs in a sandbox, with no access to your files, passwords or other sites.</p>
-          ${broker.mailSettings(me()) || !offer.permissions.includes("email:send") || !options.sendMail ? "" : html`<p class="warning">Your site can't send email yet, so you'll find new messages under Plugins only. <a href="/admin/email">Set up email</a></p>`}
+          ${broker.mailSettings(me()) || !offer.permissions.includes("people:email:owner") || !options.sendMail ? "" : html`<p class="warning">Your site can't send email yet, so you'll find new messages under Plugins only. <a href="/admin/email">Set up email</a></p>`}
           ${pluginPlace(offer.id)}
           <form method="post" action="/admin/plugins/add/${offer.id}">${hidden(c)}${permissionFields(offer.permissions)}
             <div class="actions"><button class="primary">Add and turn on</button><a class="button" href="/admin/plugins">Cancel</a></div></form>

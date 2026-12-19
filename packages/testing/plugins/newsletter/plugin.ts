@@ -10,7 +10,7 @@ export default definePlugin({
   version: "1.2.2",
   description:
     "Adds an email signup form to your pages, keeps the list on your site and tells you about each new subscriber.",
-  permissions: ["email:send"],
+  permissions: ["people:email:owner"],
   types: {
     newsletter_subscriber: type.collection({
       title: "email",
@@ -92,7 +92,7 @@ export default definePlugin({
           options.note && el("p", null, el("small", null, options.note)),
         ),
       ),
-    subscribe: async ({ req, options, content, emailOwner, events }) => {
+    subscribe: async ({ req, options, content, people, events }) => {
       const form = req.form();
       const thanks = { message: options.thanks };
       if (form.website) return thanks;
@@ -106,7 +106,9 @@ export default definePlugin({
       const list = content.newsletter_subscriber;
       if (!(await list.get({ query: { email } }))) {
         await list.create({ email, page: String(form.page ?? "").slice(0, 200) });
-        await emailOwner({ subject: "New newsletter subscriber", text: `${email} subscribed.` });
+        await people.staff
+          .find({ query: { role: "owner" } })
+          .email({ subject: "New newsletter subscriber", text: `${email} subscribed.` });
         await events.send("subscribed", { email });
       }
       return thanks;

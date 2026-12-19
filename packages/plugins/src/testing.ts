@@ -108,7 +108,7 @@ export interface TestPlugin {
   run(schedule: string): Promise<void>;
   /** The fields of everything of a type, drafts too: what the plugin stored. */
   stored(type: string): Record<string, unknown>[];
-  /** What the plugin emailed, oldest first: the owner, or `to` someone who gave it their address. */
+  /** What the plugin emailed, oldest first: staff, or `to` an address or a kind of people. */
   emails(): { to?: string; subject: string; text: string }[];
   /** Count these views, for `stats.views`. A read is worked out as on a site. */
   views(...views: TestView[]): void;

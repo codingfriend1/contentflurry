@@ -14,7 +14,7 @@ export default definePlugin({
   version: "1.3.2",
   description:
     "Adds a contact form to your contact page, keeps the messages on your site and tells you about each one.",
-  permissions: ["email:send"],
+  permissions: ["people:email:owner"],
   types: {
     contact_message: type.collection({
       title: "email",
@@ -111,7 +111,7 @@ export default definePlugin({
         ),
       );
     },
-    send: async ({ req, options, content, emailOwner }) => {
+    send: async ({ req, options, content, people }) => {
       const form = req.form();
       const thanks = { message: options.thanks };
       if (form.website) return thanks;
@@ -136,7 +136,7 @@ export default definePlugin({
           message: `Your message is longer than ${maxMessage} characters, so it wasn't sent. Please go back and make it shorter.`,
         };
       await content.contact_message.create({ email, ...(name ? { name } : {}), message });
-      await emailOwner({
+      await people.staff.find({ query: { role: "owner" } }).email({
         subject: "New message",
         text: `From ${name ? `${name}, ` : ""}${email}\n\n${message}`,
       });

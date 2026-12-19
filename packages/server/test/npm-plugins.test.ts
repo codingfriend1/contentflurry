@@ -79,7 +79,7 @@ describe("plugins from npm", () => {
     expect(await s.look((await check()).headers.get("location") ?? "")).toContain("up to date");
     s.publish(
       "1.1.0",
-      { text: "A bigger wave", more: 'permissions: ["email:send"],' },
+      { text: "A bigger wave", more: 'permissions: ["people:email:owner"],' },
       { manifest: { releases: [{ version: "1.1.0", changes: ["Waves harder."] }] } },
     );
     const told = await s.look((await check()).headers.get("location") ?? "");
@@ -91,7 +91,10 @@ describe("plugins from npm", () => {
     // npm moved on while the page was open.
     const stale = await s.post("/admin/plugins/update/waves", { version: "1.0.5" });
     expect(await stale.text()).toContain("CF-EXT004");
-    await s.post("/admin/plugins/update/waves", { version: "1.1.0", permission: "email:send" });
+    await s.post("/admin/plugins/update/waves", {
+      version: "1.1.0",
+      permission: "people:email:owner",
+    });
     expect(await s.home()).toContain("A bigger wave");
 
     const list = await s.look("/admin/plugins");

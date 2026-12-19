@@ -23,10 +23,10 @@ export default definePlugin({
     form: async (ctx: any) => {
       ${form}
     },
-    send: async ({ req, content, emailOwner, now }: any) => {
+    send: async ({ req, content, people, now }: any) => {
       const { text } = req.form();
       await content.probe_note.create({ text });
-      await emailOwner({ subject: "New note", text });
+      await people.staff.find({ query: { role: "owner" } }).email({ subject: "New note", text });
       return { message: now };
     },
   },
@@ -39,7 +39,7 @@ describe("testPlugin", () => {
       folder({
         "plugin.ts": plugin(
           'return el("p", null, ctx.path, ...(await ctx.content.posts.find()).map((d: any) => d.title));',
-          '\n  permissions: ["content:read:posts", "email:send"],',
+          '\n  permissions: ["content:read:posts", "people:email:owner"],',
         ),
       }),
       { now: "2030-01-02T03:04:05.000Z" },

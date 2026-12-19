@@ -87,7 +87,7 @@ sign: async ({ req, content, options }) => { /* … */ }
 | `widget.area` | The place on the page a piece is drawn for, such as `footer` |
 | `path` | The address of the page, such as `/about` |
 | `events`, `services`, `votes`, `counts`, `stats` | Each is described below |
-| `email`, `emailOwner` | Send an email |
+| `email` | [Email someone](#email-people) who gave you their address |
 | `now`, `today`, `siteUrl`, `money`, `log` | The time, the day where the site is, its address, an amount written for people, and a line in the site's log |
 
 `doc` has all its fields when your plugin may read that kind of content, with `content:read:posts` for a post. Without that permission it has only its `id`, `type`, `url` and `status`, which is enough for a heart or a form.
@@ -480,6 +480,7 @@ await people.customers.find({ query: { group: "vip" } }).leaveGroups(["vip"]);
 | What you can do | What it does |
 |---|---|
 | `.joinGroups(names, { until })`, `.leaveGroups(names)`, `.getGroups()` | Your own [groups](#put-members-in-a-group-such-as-supporters) |
+| `.email({ subject, text })` | [Emails](#email-people) each of them, without telling you their addresses |
 | `.ban()`, `.unban()` | Stops the member with that address from signing in and commenting. They're told by email |
 | `.remove()` | Erases them: a member's account and everything about them, or someone of your kind with what your own types keep about them |
 | `.unsubscribe()` | Takes them off the email list |
@@ -487,9 +488,34 @@ await people.customers.find({ query: { group: "vip" } }).leaveGroups(["vip"]);
 
 - **Query** by `id`, `email` or `group`, and members by `banned`. `people.staff` has `id` and `role`, such as `owner`, and gives names and roles, never addresses.
 - **Your own kinds need no permission**: the owner approves them with your plugin. For the site's people, ask for what you do: `people:read:members`, `people:read:staff`, `people:read:subscribers`, `people:create:subscribers`, `people:ban:members`, `people:remove:members` and `people:remove:subscribers`. The actions find people first, so for members you need `people:read:members` to put them in groups.
+- **On someone you awaited**, `email` is their address. To email one person, leave out the first `await`: `await people.customers.get(id).email({ subject, text })`.
 - **`.ban()`, `.unban()` and `.remove()` need a `query`** after `find`, so a mistake is never about everyone. Staff can only be changed in the admin.
 - **Let someone sign up themselves** with `await user.subscribe(form.email)`. Without an address, it's for the member who's signed in.
 - Not in a piece of a page. A check before publishing can only read.
+
+## Email people
+
+Say why people hear from you in `emails`, which the owner approves and every email ends with. Then there are four ways, all in plain text:
+
+```ts
+emails: { what: "you bought something in our shop" },
+// in a handler
+await user.email({ subject: "Your receipt", text });                   // whoever sent the form
+await email({ to: order.email, subject: "Your receipt", text });       // someone who gave you their address
+await people.customers.find({ query: { group: "vip" } }).email({ subject: "New mugs", text });
+await people.staff.find({ query: { role: "owner" } }).email({ subject: "New order", text });
+```
+
+| Who | What you need | Good to know |
+|---|---|---|
+| Whoever sent the form, or an address you have | `emails` | 100 an hour, and 5 to one address. It says whether it's on its way |
+| People of your own kind | `emails` | Up to 1,000 at a time, sent 100 an hour. Each has a link that stops them, and who pressed it is left out from then on. It says how many it's going to |
+| Members | `emails` and `people:email:members` | The same. Banned members are left out |
+| The owner | `people:email:owner` | Sent with the site's other notices, if the owner wants those from plugins |
+| Anyone else on staff | `people:email:staff` | Only who added an address to their account |
+| Subscribers | `people:email:subscribers` | `people.subscribers.find().email({ doc: doc.id })`. They signed up for new posts, so they get the site's own email about one that's live, and each only once |
+
+Nothing is sent while the site's email is off. A check before publishing can't email anyone.
 
 ## Keep something for a visitor, such as a cart
 
@@ -790,11 +816,12 @@ export default definePlugin({
   name: "announcer",
   version: "1.0.0",
   description: "Emails you when a post goes live.",
-  permissions: ["content:read:posts", "email:send"],
+  permissions: ["content:read:posts", "people:email:owner"],
   on: { "content.published:posts": "announce" },
   handlers: {
-    announce: async ({ doc, emailOwner }) => {
-      await emailOwner({ subject: "A post is live", text: `${doc?.title} is at ${doc?.url}` });
+    announce: async ({ doc, people }) => {
+      const owners = people.staff.find({ query: { role: "owner" } });
+      await owners.email({ subject: "A post is live", text: `${doc?.title} is at ${doc?.url}` });
     },
   },
 });

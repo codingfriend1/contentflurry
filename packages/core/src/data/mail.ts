@@ -68,7 +68,13 @@ export interface PluginMail {
   text: string;
   /** Why they get it, in the plugin's words that the owner approved. */
   why: string;
+  /** Who it's for, for the link that stops these. Null for one to someone who gave their address. */
+  person: string | null;
 }
+/** How many people one email to everyone of a kind may go to. They leave 100 an hour. */
+export const pluginMailAtOnce = 1000;
+/** And how many may wait for a plugin, which is a day of them. */
+export const pluginMailWaiting = 2400;
 /** How many a plugin may send in an hour, and one address may get from all of them. */
 export const pluginMailPerHour = 100;
 export const pluginMailPerAddress = 5;
