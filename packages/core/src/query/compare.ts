@@ -15,6 +15,9 @@ export interface Test<T = Plain> {
   $exists?: boolean;
 }
 
+/** In SQL. `IS NOT` also finds rows without a value, as `$ne` should. */
+export const signs = { $gt: ">", $gte: ">=", $lt: "<", $lte: "<=", $ne: "IS NOT" };
+
 /** Whether this is a comparison, and not a value to look for. */
 export const isTest = (wanted: unknown): wanted is Test<unknown> =>
   typeof wanted === "object" &&

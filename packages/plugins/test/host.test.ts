@@ -124,6 +124,36 @@ describe("plugin sandbox", () => {
     ).not.toContain("Spam");
   });
 
+  it("works with content by its name, with the same permissions", async () => {
+    const { broker, h } = await host(`
+      const { posts, probe_note: notes } = ctx.content;
+      if (input === "read") return (await posts.find()).map((p) => [p.title, p.url]);
+      if (input === "drafts") return await posts.find({ query: { status: "draft" } });
+      if (input === "write") return await posts.create({ title: "Spam", slug: "spam" });
+      if (input === "remove") return await posts.find().remove();
+      const note = await notes.create({ text: "hi" });
+      await notes.update(note.id, { text: "bye" });
+      return [await notes.get(note.id), await notes.find().count()];
+    `);
+    broker.publish(owner, broker.createDraft(owner, "posts", { title: "A", slug: "a" }).id);
+    expect(await h.call("probe", "run", "read")).toEqual([["A", "/blog/a"]]);
+    expect(await h.call("probe", "run", "own")).toEqual([
+      expect.objectContaining({ type: "probe_note", text: "bye" }),
+      1,
+    ]);
+    await expect(h.call("probe", "run", "drafts")).rejects.toThrow(/content:readDrafts:posts/);
+    // Three failures in a row would turn it off.
+    await h.call("probe", "run", "read");
+    await expect(h.call("probe", "run", "write")).rejects.toThrow(/content:write:posts/);
+    await expect(h.call("probe", "run", "remove")).rejects.toThrow(/content:delete:posts/);
+    await h.call("probe", "run", "read");
+    // While a page is drawn, it only reads, even what's its own.
+    const tags = new Set<string>();
+    expect(await h.call("probe", "run", "read", { tags })).toEqual([["A", "/blog/a"]]);
+    expect(tags).toContain("type:posts");
+    await expect(h.call("probe", "run", "own", { tags })).rejects.toThrow(/can only read/);
+  });
+
   it("leaves other plugins' lists out of everything it may read, but not its own", async () => {
     const all = "content:readDrafts:*";
     const ask = (name: string, own: string) =>

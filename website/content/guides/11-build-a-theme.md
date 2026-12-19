@@ -136,6 +136,24 @@ Layouts get `ctx`, which reads the site's published content:
 
 The SDK also has `RichText`, `headings` (for a table of contents), `readingTime`, `plainText`, `formatDate`, `formatMoney`, `Video` and `Highlight`. `formatMoney(doc.data.price, "USD")` turns a money field's cents into `$12.50`. `<Video url={…} title={…} poster={…} />` shows a picture to press before the player loads, so nobody's browser asks YouTube or Vimeo for anything until then. `poster` is an optional picture of your own; style the rest with `.embed-video`.
 
+### By name
+
+`ctx.content` reads the same content by its name, in a layout that's `async`:
+
+```tsx
+home: async ({ ctx }) => {
+  const posts = await ctx.content.posts.find({
+    query: { categories: { slug: "dinner" } },
+    sort: { publishedAt: -1 },
+    limit: 5,
+    with: { categories: true },
+  });
+  return <ul>{posts.map((post) => <li><a href={post.url}>{post.title}</a> in {post.categories[0]?.name}</li>)}</ul>;
+},
+```
+
+An item's fields are on it, as `post.title`. `get` gives one or null, `find` a list, and `related` what's linked: `await category.related("posts")`. [Work with content](/guides/build-a-plugin#work-with-content) has all of it. A theme can only read, and only what's live. It takes the place of `ctx.query` and the others in the next version.
+
 ## Fields the owner added
 
 The owner can [add fields](/guides/content-types#add-a-field) to their content. Read one by the name on the **Content → Content types** page. It may be empty, or not be there on another site, so check first:

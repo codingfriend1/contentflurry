@@ -227,6 +227,59 @@ it("calls posts, pages, categories, tags and menus by their plural names, wherev
   now.close();
 });
 
+it("gives fields a site added another name when every item has that word now", () => {
+  const path = file();
+  const old = openDatabase(path);
+  const at = "2026-01-01T00:00:00.000Z";
+  const json = (value: unknown) => JSON.stringify(value);
+  const add = (id: string, type: string, data: object) =>
+    old.exec(`
+      INSERT INTO documents (id, type, locale, slug, status, created_by, created_at, updated_at)
+        VALUES ('${id}', '${type}', 'en', '${id}', 'draft', 'p', '${at}', '${at}');
+      INSERT INTO versions (id, document_id, data, created_by, created_at)
+        VALUES ('v${id}', '${id}', '${json(data)}', 'p', '${at}');`);
+  add("a", "post", { title: "A", status: "To read", related: ["b"] });
+  add("b", "page", { title: "B", status: "Mine" });
+  old.exec(`
+    INSERT INTO custom_fields (type, name, field, position) VALUES
+      ('post', 'status', '${json({ kind: "text", label: "Status" })}', 1), ('post', 'status_value', '${json({ kind: "text", label: "Other" })}', 2),
+      ('post', 'related', '${json({ kind: "reference", to: "page", many: true, label: "Related" })}', 3);
+    INSERT INTO refs (from_document_id, from_version_id, field_path, to_id) VALUES ('a', 'va', 'related', 'b');
+    INSERT INTO rules (id, rule, level) VALUES ('r', '${json({ type: "post", when: [{ field: "status", op: "is", value: "status" }], must: [{ field: "related", op: "filled" }, { check: "summary" }] })}', 'stop');
+    INSERT INTO roles (id, name, description, permissions, created_at, updated_at) VALUES ('mine', 'Mine', '',
+      '${json([{ can: ["see"], tables: ["post"], fields: ["status", "title"], whose: "any", if: { status: "To read" } }])}', '${at}', '${at}');
+    PRAGMA user_version = ${latestVersion - 1};`);
+  old.close();
+  const now = openDatabase(path);
+  expect(now.customFields.oldest("position").all()).toMatchObject([
+    { name: "status_value_2", field: { label: "Status" } },
+    { name: "status_value" },
+    { name: "related_value" },
+  ]);
+  expect(now.versions.find({ id: "va" }).first()?.data).toEqual({
+    title: "A",
+    status_value_2: "To read",
+    related_value: ["b"],
+  });
+  // A page never had such a field from this site, so what's there isn't touched.
+  expect(now.versions.find({ id: "vb" }).first()?.data).toEqual({ title: "B", status: "Mine" });
+  expect(now.prepare("SELECT field_path FROM refs").all()).toEqual([
+    { field_path: "related_value" },
+  ]);
+  expect(now.rules.all()).toMatchObject([
+    {
+      rule: {
+        when: [{ field: "status_value_2", value: "status" }],
+        must: [{ field: "related_value" }, { check: "summary" }],
+      },
+    },
+  ]);
+  expect(now.roles.find({ id: "mine" }).first()?.permissions).toMatchObject([
+    { fields: ["status_value_2", "title"], if: { status_value_2: "To read" } },
+  ]);
+  now.close();
+});
+
 it("leaves a site as it was when it can't be backed up before an update", () => {
   const path = file();
   const old = openDatabase(path);

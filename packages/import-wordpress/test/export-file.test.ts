@@ -555,7 +555,8 @@ describe("custom fields in an export file", () => {
       excerpt: "First line\nSecond & last",
       pages: 120,
       event_day: "2024-05-01T17:00:00.000Z",
-      related: [two?.id],
+      // Every item has `related` already, so the field goes by another name.
+      related_2: [two?.id],
       level: "h",
       photo: expect.any(String),
     });

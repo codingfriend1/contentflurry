@@ -193,7 +193,8 @@ export abstract class Store {
       summary: event.summary.slice(0, 200),
       ip: event.ip ? shortIp(event.ip) : null,
     };
-    this.logEntry(entry);
+    if (this.refused && event.action === "request.denied") this.refused.push(entry);
+    else this.logEntry(entry);
   }
 
   // ---------- types and their fields ----------
@@ -334,6 +335,10 @@ export abstract class Store {
   // Entries written inside a transaction are announced only once it commits, so the log never
   // shows a change that was rolled back.
   private pendingActivity: ActivityEntry[] | null = null;
+  /** Pages to draw again once `together` is done. Null when it isn't running. */
+  private pendingTags: string[] | null = null;
+  /** What was refused during `together`: it stays in the log when everything else is undone. */
+  private refused: ActivityEntry[] | null = null;
   private announce(entry: ActivityEntry): void {
     if (!this.onActivity) return;
     if (this.pendingActivity) this.pendingActivity.push(entry);
@@ -367,6 +372,7 @@ export abstract class Store {
 
   /** Save everything `fn` does, or nothing when it throws. */
   protected tx<T>(fn: () => T): T {
+    if (this.pendingTags) return this.part(fn);
     this.db.exec("BEGIN IMMEDIATE");
     this.pendingActivity = [];
     try {
@@ -383,8 +389,56 @@ export abstract class Store {
     }
   }
 
+  /**
+   * Make several changes as one: all of them, or none when one fails. Pages are only drawn again once
+   * it's all saved.
+   */
+  together<T>(fn: () => T): T {
+    if (this.pendingTags) return this.part(fn);
+    let tags: string[] = [];
+    const refused: ActivityEntry[] = [];
+    this.refused = refused;
+    try {
+      const result = this.tx(() => {
+        this.pendingTags = [];
+        try {
+          const done = fn();
+          tags = this.pendingTags;
+          return done;
+        } finally {
+          this.pendingTags = null;
+        }
+      });
+      if (tags.length) this.emitTags([...new Set(tags)]);
+      return result;
+    } finally {
+      this.refused = null;
+      for (const entry of refused) this.logEntry(entry);
+    }
+  }
+
+  /** One of the changes in `together`. When it fails, only its own part is undone. */
+  private part<T>(fn: () => T): T {
+    const [lines, tags] = [this.pendingActivity?.length ?? 0, this.pendingTags?.length ?? 0];
+    this.db.exec("SAVEPOINT part");
+    try {
+      const result = fn();
+      this.db.exec("RELEASE part");
+      return result;
+    } catch (err) {
+      this.db.exec("ROLLBACK TO part; RELEASE part");
+      this.pendingActivity?.splice(lines);
+      this.pendingTags?.splice(tags);
+      throw err;
+    }
+  }
+
   protected emitTags(tags: string[]): void {
     this.liveMedia = null;
+    if (this.pendingTags) {
+      this.pendingTags.push(...tags);
+      return;
+    }
     for (const listener of this.listeners) listener(tags);
   }
 

@@ -366,3 +366,4 @@ export {
   signedToken,
   verify,
 } from "./security/signing.ts";
+export { ContentService, type ContentServiceOptions } from "./services/content.ts";

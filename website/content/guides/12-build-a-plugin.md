@@ -120,6 +120,45 @@ To follow a link, such as from a post to its categories, use `ctx.linked(post, "
 
 The [Related posts](https://github.com/codingfriend1/contentflurry/tree/main/plugins/related-posts) plugin is a complete example.
 
+## Work with content
+
+`ctx.content` has every kind of content by its name, and one rule: **a verb on a kind acts on one item, and the same verb after `find` acts on everything that matches.**
+
+```ts
+const { posts } = ctx.content;
+
+await posts.get(id);                                        // one, or null
+await posts.get({ query: { slug: "soup" } });
+await posts.create({ title: "Soup", slug: "soup" });        // a draft
+await posts.update(id, { excerpt: "Warm" });                // only these fields
+await posts.publish(id);
+await posts.remove(id);                                     // to the trash, for 30 days
+
+const newest = await posts.find({
+  query: { categories: { slug: "dinner" }, publishedAt: { $gt: "2026-12-01" } },
+  sort: { publishedAt: -1 },
+  limit: 10,
+  skip: 20,
+  fields: { title: true, cover: true },
+  with: { categories: true },
+});
+
+await posts.find({ query: { status: "draft" } }).publish(); // how many it published
+await posts.find({ query: { categories: id } }).count();
+```
+
+An item has its fields on it: `post.title`, next to `id`, `type`, `slug`, `url`, `status` and `editedAt`. So a field of your own can't be called one of those, or `comments`, `authors` or `related`.
+
+- **`query`** takes the value of an indexed field, or a comparison: `$gt`, `$gte`, `$lt`, `$lte`, `$ne`, `$in` and `$exists`. For a field that links to other content, give an id, or what the linked item has to have.
+- **`sort`** takes one indexed field: `1` is A to Z and oldest first, `-1` the other way around. `{ reads: -1 }` is what's read most, and `{ likes: -1 }` what's liked most.
+- **`fields`** brings only those that are `true`. With only `false` ones, it's all but those: `{ body: false }`.
+- **`with`** puts linked items in place of their ids, so `post.categories[0].name` works. It can go on: `with: { categories: { fields: { name: true } } }`.
+- **`related`** follows a link from either side: `await post.related("categories")`, and `await category.related("posts", { limit: 5 })`.
+- **Drafts** stay out, except in a kind without pages, which is never published. Ask with `drafts: true` or `query: { status: "draft" }`.
+- **`update`, `publish` and `remove` after `find`** change every match or, when one can't be, none of them. They change 1,000 items at most, so give a `limit` when there can be more.
+
+Each needs its permission: `content:read:posts`, and `readDrafts`, `write`, `publish` or `delete`. `update` starts with what's written so far, so it needs `readDrafts` too. A piece of a page and a check before publishing can only read. The other ways to reach content on this page, such as `ctx.query`, still work, and this one takes their place in the next version.
+
 ## Bring a kind of content
 
 Give a type a `route`, and it's content like posts are, under **Content** in the admin. Each item gets a page, and it's in search, the sitemap and the web API once it's published.

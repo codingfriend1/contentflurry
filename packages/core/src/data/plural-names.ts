@@ -1,3 +1,4 @@
+import { itemWords } from "@contentflurry/schema/content";
 import { pluralOf, typeName, typeNames } from "../content/type-names.ts";
 import type { Bare } from "./database.ts";
 
@@ -60,14 +61,77 @@ export function pluralNames(db: Bare): void {
   const all = { ...madeHere(db), ...names };
   // Those this site made go first, since one can have a name that's taken now.
   for (const [old, name] of Object.entries(all)) rename(db, old, name);
-  for (const [table, column, change] of inside(all)) {
-    const write = db.prepare(`UPDATE ${table} SET ${column} = ? WHERE rowid = ?`);
-    const rows = db.prepare(`SELECT rowid AS id, ${column} AS text FROM ${table}`).all();
-    for (const { id, text } of rows as { id: number; text: string | null }[]) {
-      if (!text) continue;
-      const next = JSON.stringify(change(JSON.parse(text)));
-      if (next !== text) write.run(next, id);
+  for (const [table, column, change] of inside(all)) rewrite(db, table, column, change);
+}
+
+/**
+ * Fields a site added whose name every item has for something now, such as `status`: they're `status_value`
+ * from now on, with what was written in them. People see the field's label, which stays.
+ */
+export function freeItemWords(db: Bare): void {
+  const own = db.prepare("SELECT type, name FROM custom_fields").all() as Record<string, string>[];
+  const used = new Set(own.map((f) => f.name));
+  for (const word of itemWords.filter((w) => used.has(w))) {
+    let name = `${word}_value`;
+    for (let n = 2; used.has(name); n++) name = `${word}_value_${n}`;
+    const now: Change = (field) => (field === word ? name : field);
+    const keys: Change = (fields) =>
+      typeof fields === "object" && fields
+        ? Object.fromEntries(Object.entries(fields).map(([key, v]) => [now(key), v]))
+        : fields;
+    const condition = parts({ field: now, than: now });
+    for (const { type } of own.filter((f) => f.name === word)) {
+      // biome-ignore lint/style/noNonNullAssertion: the column is never empty
+      const of = type!;
+      db.prepare("UPDATE custom_fields SET name = ? WHERE type = ? AND name = ?").run(
+        name,
+        of,
+        word,
+      );
+      db.prepare(
+        "UPDATE refs SET field_path = ? WHERE field_path = ? AND from_document_id IN (SELECT id FROM documents WHERE type = ?)",
+      ).run(name, word, of);
+      rewrite(
+        db,
+        "versions",
+        "data",
+        keys,
+        "document_id IN (SELECT id FROM documents WHERE type = ?)",
+        of,
+      );
+      const rule = parts({ when: each(condition), must: each(condition) });
+      rewrite(db, "rules", "rule", rule, "json_extract(rule, '$.type') = ?", of);
+      rewrite(
+        db,
+        "roles",
+        "permissions",
+        each((permission) => {
+          const { tables } = permission as { tables: string[] };
+          return tables.includes(of)
+            ? parts({ fields: each(now), if: keys })(permission)
+            : permission;
+        }),
+      );
     }
+  }
+}
+
+function rewrite(
+  db: Bare,
+  table: string,
+  column: string,
+  change: Change,
+  where = "1",
+  ...params: string[]
+) {
+  const write = db.prepare(`UPDATE ${table} SET ${column} = ? WHERE rowid = ?`);
+  const rows = db
+    .prepare(`SELECT rowid AS id, ${column} AS text FROM ${table} WHERE ${where}`)
+    .all(...params);
+  for (const { id, text } of rows as { id: number; text: string | null }[]) {
+    if (!text) continue;
+    const next = JSON.stringify(change(JSON.parse(text)));
+    if (next !== text) write.run(next, id);
   }
 }
 

@@ -25,6 +25,10 @@ broker.resolvePath(visitor, "/blog/hours");           // a document, a redirect,
 broker.may(me, "publish", { id });                    // whether to show the button
 ```
 
+Themes and plugins ask through [`content.posts.find(…)`](../services/content.ts) (D-216), which turns their words into these calls.
+
+`broker.together(() => { … })` makes several changes as one: all of them, or none when one fails.
+
 What leaves the broker holds only the fields that person can see.
 
 ## Drafts and versions

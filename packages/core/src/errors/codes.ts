@@ -260,6 +260,15 @@ export const errorCodes = {
     message: "The {type} list can't follow the order of `{field}` without knowing which one.",
     fix: "Say which, such as `where: { {field}: doc.id }`.",
   },
+  "CF-QRY005": {
+    message:
+      "`{test}` doesn't work on the field `{field}` of {type}, or has nothing to compare with.",
+    fix: "Use $gt, $gte, $lt, $lte, $ne, $in or $exists, with a value that fits. A field that holds several, or links to other content, takes $in, $ne and $exists.",
+  },
+  "CF-QRY006": {
+    message: "Something asked of `content.{type}.{verb}` isn't right: {reason}.",
+    fix: "“Work with content” in the plugin guide shows how to ask.",
+  },
   "CF-MEM001": {
     message: "That code isn't right.",
     fix: "Check the latest email we sent you, and type the code again.",

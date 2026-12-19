@@ -1,5 +1,7 @@
+import type { Content } from "@contentflurry/schema/content";
 import { videoEmbed, videoPage, videoPlayer, videoProviders } from "@contentflurry/schema/video";
 
+export type { Content, ContentOf, FindOptions, Item } from "@contentflurry/schema/content";
 /** An amount from a money field for people to read: `formatMoney(1250, "USD")` → `$12.50`. */
 export { formatMoney } from "@contentflurry/schema/money";
 
@@ -123,6 +125,11 @@ export interface RenderContext {
   site: Record<string, unknown>;
   /** The owner's choices for the options this theme declares in theme.json, or their defaults. */
   options: Record<string, string | number | boolean | string[]>;
+  /**
+   * The site's content, by the name of each kind: `await ctx.content.posts.find({ limit: 5 })`. A verb on
+   * a kind acts on one item, and the same verb after `find` on every match.
+   */
+  content: Content;
   query(type: string, options?: QueryOptions): DocData[];
   get(id: string): DocData | null;
   bySlug(type: string, slug: string): DocData | null;

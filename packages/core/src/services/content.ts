@@ -1,0 +1,357 @@
+import {
+  type Content,
+  contentFor,
+  type FindOptions,
+  type With,
+} from "@contentflurry/schema/content";
+import type { Principal } from "../access/principal.ts";
+import { buildPath } from "../data/broker/documents.ts";
+import type { Data, Doc, QueryOptions, QueryWhere } from "../data/broker/types.ts";
+import type { Broker } from "../data/broker.ts";
+import { ContentFlurryError, isContentFlurryError } from "../errors/content-flurry-error.ts";
+
+/** The most that a verb after `find` changes in one go. */
+const mostAtOnce = 1000;
+
+export interface ContentServiceOptions {
+  locale?: string;
+  /** Told what was looked at, as cache tags, so a page that shows it is drawn again when it changes. */
+  onRead?: (tag: string) => void;
+  /** Only what's live, whoever it's for, as on a page. */
+  live?: boolean;
+  /** Who a change is by, in the history: “Changed by the shop plugin”. */
+  says?: string;
+  /** The last word on the fields of one, such as to give its images their sizes. */
+  fields?: (doc: Doc, wanted: readonly string[] | null) => Data;
+}
+
+type Ask = Record<string, unknown>;
+type Shape = { fields?: unknown; with?: unknown; drafts?: boolean };
+
+const isRecord = (v: unknown): v is Ask => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/**
+ * What `content.posts.find(…)` does in a theme, a plugin and the admin (D-216). It adds a shape to the
+ * broker and no permissions: each read and write is the broker's, for the one principal it was made for.
+ */
+export class ContentService {
+  private readonly broker: Broker;
+  private readonly p: Principal;
+  private readonly options: ContentServiceOptions;
+
+  constructor(broker: Broker, p: Principal, options: ContentServiceOptions = {}) {
+    this.broker = broker;
+    this.p = p;
+    this.options = options;
+  }
+
+  /** For code that isn't in a sandbox: `new ContentService(broker, me).client().posts.find()`. */
+  client(): Content {
+    return contentFor((type, verb, ask) => this.call(type, verb, ask));
+  }
+
+  /** One call, as it comes out of a sandbox. Nothing in `ask` is known to be what it should be. */
+  call(type: string, verb: string, ask: Ask): unknown {
+    const wrong = (reason: string): never => {
+      throw new ContentFlurryError("CF-QRY006", { type, verb, reason });
+    };
+    if (!Object.hasOwn(this.broker.types, type))
+      throw new ContentFlurryError("CF-DOC005", {
+        type,
+        known: Object.keys(this.broker.types).join(", "),
+      });
+    const options = ask.options === undefined ? {} : ask.options;
+    if (!isRecord(options)) return wrong("its options aren't an object");
+    const data = () => (isRecord(ask.data) ? ask.data : wrong("there are no fields to save"));
+    if (ask.every) {
+      if (verb === "count") return this.ids(type, options, Number.POSITIVE_INFINITY).length;
+      const change = { update: () => data(), publish: () => null, remove: () => null }[verb];
+      if (!change) return wrong("it can't be done to every match");
+      const to = change();
+      return this.broker.together(() => {
+        const ids = this.ids(type, options, mostAtOnce);
+        for (const id of ids) this.change(verb, id, to);
+        return ids.length;
+      });
+    }
+    switch (verb) {
+      case "get": {
+        if (typeof ask.which !== "string") return this.first(type, options);
+        this.options.onRead?.(`doc:${ask.which}`);
+        const doc = this.read(type, ask.which, this.seesDrafts(type, options));
+        return doc && (this.shown(type, [doc], options)[0] ?? null);
+      }
+      case "find":
+        return this.find(type, options);
+      case "related":
+        if (typeof ask.id !== "string" || typeof ask.to !== "string")
+          return wrong("it needs an id, and the field or type to follow");
+        return this.related(type, ask.id, ask.to, options);
+      case "create":
+        return this.one(
+          this.broker.createDraft(this.p, type, data(), {
+            ...(typeof options.locale === "string" ? { locale: options.locale } : {}),
+            ...(this.options.says ? { message: `Created by ${this.options.says}` } : {}),
+          }),
+        );
+      case "update":
+      case "publish":
+      case "remove": {
+        const id = this.which(type, ask.which);
+        if (!id) throw new ContentFlurryError("CF-DOC001", { what: type, id: "that matches" });
+        return this.one(this.change(verb, id, verb === "update" ? data() : null));
+      }
+      default:
+        return wrong("there is no such verb");
+    }
+  }
+
+  /** The id of the one that's meant, which has to be of this type. */
+  private which(type: string, which: unknown): string | null {
+    if (typeof which === "string") {
+      if (this.broker.typeOf(which) === type) return which;
+      throw new ContentFlurryError("CF-DOC001", { what: type, id: which });
+    }
+    if (!isRecord(which) || !isRecord(which.query))
+      throw new ContentFlurryError("CF-QRY006", {
+        type,
+        verb: "update",
+        reason: "say which one, by its id or with a query",
+      });
+    // What's to be changed can be a draft. Someone who sees none still gets what's live.
+    const drafts = this.broker.seesDraftsOf(this.p, type);
+    return this.ids(type, { query: which.query, drafts, limit: 1 }, 1)[0] ?? null;
+  }
+
+  private change(verb: string, id: string, data: Data | null): Doc {
+    if (verb === "publish") return this.broker.publish(this.p, id);
+    if (verb === "remove") {
+      const draft = this.broker.seesDraftsOf(this.p, this.broker.typeOf(id));
+      const doc = this.broker.get(this.p, id, { draft });
+      this.broker.trash(this.p, id);
+      return doc;
+    }
+    const head = this.broker.get(this.p, id, { draft: true });
+    return this.broker.updateDraft(this.p, id, data ?? {}, {
+      baseVersionId: head.versionId,
+      ...(this.options.says ? { message: `Changed by ${this.options.says}` } : {}),
+    });
+  }
+
+  private read(type: string, id: string, drafts: boolean): Doc | null {
+    try {
+      const doc = this.broker.get(this.p, id, { draft: drafts });
+      return doc.type === type ? doc : null;
+    } catch (err) {
+      if (isContentFlurryError(err, "CF-DOC001")) return null;
+      throw err;
+    }
+  }
+
+  /** Types without pages keep what's written in them as it is, so there's nothing to publish first. */
+  private seesDrafts(type: string, options: Ask): boolean {
+    if (this.options.live) {
+      if (!options.drafts) return false;
+      throw new ContentFlurryError("CF-QRY006", {
+        type,
+        verb: "find",
+        reason: "a page only shows what's live, so `drafts` doesn't work here",
+      });
+    }
+    if (typeof options.drafts === "boolean") return options.drafts;
+    const { status } = isRecord(options.query) ? options.query : {};
+    return this.broker.isPrivateType(type) || (status !== undefined && status !== "published");
+  }
+
+  /** What the broker's query needs, from what was asked. */
+  private asked(type: string, options: Ask): QueryOptions {
+    const wrong = (reason: string): never => {
+      throw new ContentFlurryError("CF-QRY006", { type, verb: "find", reason });
+    };
+    const { query = {}, sort = {}, limit, skip, locale = this.options.locale } = options;
+    if (!isRecord(query)) return wrong("`query` isn't an object");
+    if (!isRecord(sort)) return wrong("`sort` isn't an object, such as { publishedAt: -1 }");
+    for (const [name, n] of Object.entries({ limit, skip }))
+      if (n !== undefined && !(Number.isInteger(n) && (n as number) >= 0))
+        return wrong(`\`${name}\` isn't a whole number`);
+    const { status, ...rest } = query;
+    if (this.options.live && status !== undefined && status !== "published")
+      return wrong("a page only shows what's live, so `status` can only be `published`");
+    const where = status === undefined || status === "published" ? rest : query;
+    const by = Object.entries(sort);
+    const [field, way] = by[0] ?? [];
+    if (by.length > 1) return wrong("it can sort by one field");
+    if (field && way !== 1 && way !== -1) return wrong(`\`sort.${field}\` is 1 or -1`);
+    const most =
+      field && !Object.hasOwn(this.broker.types[type]?.fields ?? {}, field)
+        ? ({ reads: "read", likes: "liked" } as const)[field as "reads" | "likes"]
+        : undefined;
+    if (most && way !== -1) return wrong(`\`sort.${field}\` is -1, for the most first`);
+    const drafts = this.seesDrafts(type, options);
+    const asked: QueryOptions = {
+      where: where as QueryWhere,
+      drafts,
+      ...(most ? { most } : field ? { orderBy: [field, way === 1 ? "asc" : "desc"] } : {}),
+      ...(limit === undefined ? {} : { limit: limit as number }),
+      ...(skip === undefined ? {} : { skip: skip as number }),
+      ...(typeof locale === "string" ? { locale } : {}),
+    };
+    for (const t of this.broker.typesIn(type, asked.where, asked.orderBy))
+      this.options.onRead?.(`type:${t}`);
+    if (most) this.options.onRead?.("popularity");
+    return asked;
+  }
+
+  private ids(type: string, options: Ask, most: number): string[] {
+    const asked = this.asked(type, options);
+    const { limit = Number.POSITIVE_INFINITY, skip = 0 } = asked;
+    const ids: string[] = [];
+    while (ids.length < limit) {
+      const step = this.broker.query(this.p, type, {
+        ...asked,
+        fields: [],
+        limit: Math.min(500, limit - ids.length),
+        skip: skip + ids.length,
+      });
+      ids.push(...step.map((d) => d.id));
+      if (ids.length > most)
+        throw new ContentFlurryError("CF-QRY006", {
+          type,
+          verb: "find",
+          reason: `it matches more than ${most} items, the most to change at once. Give a \`limit\``,
+        });
+      if (step.length < 500) break;
+    }
+    return ids;
+  }
+
+  private first(type: string, options: Ask) {
+    if (!isRecord(options.query))
+      throw new ContentFlurryError("CF-QRY006", {
+        type,
+        verb: "get",
+        reason: "say which one, by its id or with a query",
+      });
+    return this.find(type, { ...options, limit: 1 })[0] ?? null;
+  }
+
+  private find(type: string, options: Ask): Data[] {
+    const asked = this.asked(type, options);
+    if (asked.limit === 0) return [];
+    const wanted = this.wanted(type, options);
+    // The address is made of the slug.
+    const fields = wanted && [...new Set([...wanted, "slug"])];
+    const docs = this.broker.query(this.p, type, { ...asked, ...(fields ? { fields } : {}) });
+    return this.shown(type, docs, { ...options, drafts: asked.drafts === true });
+  }
+
+  /** The fields that come along, or null for all of them. */
+  private wanted(type: string, { fields, with: along }: Shape): string[] | null {
+    if (fields === undefined) return null;
+    if (!isRecord(fields) || !Object.values(fields).every((v) => typeof v === "boolean"))
+      throw new ContentFlurryError("CF-QRY006", {
+        type,
+        verb: "find",
+        reason: "`fields` says true or false for each, such as { title: true }",
+      });
+    const said = (is: boolean) => Object.keys(fields).filter((name) => fields[name] === is);
+    const only = said(true);
+    if (only.length) return [...only, ...(isRecord(along) ? Object.keys(along) : [])];
+    const without = said(false);
+    return Object.keys(this.broker.types[type]?.fields ?? {}).filter((f) => !without.includes(f));
+  }
+
+  private related(type: string, id: string, to: string, options: Ask): Data[] {
+    const def = this.broker.types[type];
+    const field = def?.fields[to];
+    if (field?.kind === "reference") {
+      this.options.onRead?.(`doc:${id}`);
+      const doc = this.read(type, id, this.seesDrafts(type, {}));
+      const ids = [doc?.data[to] ?? []].flat().map(String);
+      return this.inOrder(field.to, ids, options);
+    }
+    // The other way around: what links here, such as a category's posts.
+    const links = Object.entries(this.broker.types[to]?.fields ?? {}).filter(
+      ([, f]) => f.kind === "reference" && f.to === type,
+    );
+    const name = links[0]?.[0];
+    if (!name || links.length > 1)
+      throw new ContentFlurryError("CF-QRY006", {
+        type,
+        verb: "related",
+        reason: name
+          ? `${to} link to ${type} in more than one field. Use content.${to}.find with a query`
+          : `\`${to}\` isn't a field that links to other content, or a type that links to ${type}`,
+      });
+    const query = isRecord(options.query) ? options.query : {};
+    return this.find(to, { ...options, query: { ...query, [name]: id } });
+  }
+
+  /** These items, in this order, without those that aren't there for whoever asks. */
+  private inOrder(type: string, ids: readonly string[], options: Ask): Data[] {
+    if (!ids.length) return [];
+    for (const id of ids) this.options.onRead?.(`doc:${id}`);
+    const query = { ...(isRecord(options.query) ? options.query : {}), id: { $in: ids } };
+    const found = this.find(type, { limit: Math.min(ids.length, 500), ...options, query });
+    if (options.sort) return found;
+    const place = new Map(ids.map((id, i) => [id, i]));
+    return found.sort((a, b) => (place.get(String(a.id)) ?? 0) - (place.get(String(b.id)) ?? 0));
+  }
+
+  private one(doc: Doc): Data {
+    return this.item(doc, null, doc.status);
+  }
+
+  private item(doc: Doc, wanted: readonly string[] | null, status: string): Data {
+    const route = this.broker.types[doc.type]?.route;
+    const data = this.options.fields?.(doc, wanted) ?? doc.data;
+    const own = wanted
+      ? Object.fromEntries(wanted.filter((f) => Object.hasOwn(data, f)).map((f) => [f, data[f]]))
+      : data;
+    return {
+      ...own,
+      id: doc.id,
+      type: doc.type,
+      slug: doc.slug,
+      url: route && doc.slug ? buildPath(route, { slug: doc.slug }) : null,
+      status,
+      editedAt: doc.editedAt,
+    };
+  }
+
+  private shown(type: string, docs: readonly Doc[], options: Shape): Data[] {
+    const wanted = this.wanted(type, options);
+    // A visitor isn't told that a live page has changes waiting.
+    const drafts = this.seesDrafts(type, options as Ask);
+    const items = docs.map((doc) => {
+      this.options.onRead?.(`doc:${doc.id}`);
+      return this.item(doc, wanted, drafts ? doc.status : "published");
+    });
+    if (options.with !== undefined) this.bring(type, items, options.with);
+    return items;
+  }
+
+  /** Put linked items where their ids are, all of one field in one go. */
+  private bring(type: string, items: Data[], along: unknown): void {
+    const wrong = (reason: string) =>
+      new ContentFlurryError("CF-QRY006", { type, verb: "find", reason });
+    if (!isRecord(along)) throw wrong("`with` isn't an object, such as { categories: true }");
+    for (const [name, how] of Object.entries(along as With)) {
+      if (!how) continue;
+      const field = this.broker.types[type]?.fields[name];
+      if (field?.kind !== "reference")
+        throw wrong(`\`with.${name}\` isn't a field that links to other content`);
+      const ids = [...new Set(items.flatMap((i) => [i[name] ?? []].flat().map(String)))];
+      const found = new Map<string, Data>();
+      for (let n = 0; n < ids.length; n += 500)
+        for (const one of this.inOrder(field.to, ids.slice(n, n + 500), {
+          ...(isRecord(how) ? { fields: how.fields, with: how.with } : {}),
+        } as FindOptions & Ask))
+          found.set(String(one.id), one);
+      for (const item of items) {
+        const linked = [item[name] ?? []].flat().flatMap((id) => found.get(String(id)) ?? []);
+        item[name] = field.many ? linked : (linked[0] ?? null);
+      }
+    }
+  }
+}

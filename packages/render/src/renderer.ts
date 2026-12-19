@@ -7,6 +7,7 @@ import {
   answerScript,
   type Broker,
   blockHtml,
+  ContentService,
   cleanHtml,
   countScript,
   type Doc,
@@ -284,6 +285,10 @@ export function compileTheme(
     "video.ts",
     "video.js",
   ]);
+  modules["@contentflurry/schema/content"] = shared("@contentflurry/schema", [
+    "content.ts",
+    "content.js",
+  ]);
   modules["@contentflurry/schema/money"] = shared("@contentflurry/schema", [
     "money.ts",
     "money.js",
@@ -314,6 +319,7 @@ export function loadTheme(dir: string): LoadedTheme {
 const start = `
 import { Fragment, h } from "preact";
 import { renderToString } from "preact-render-to-string";
+import { contentFor } from "@contentflurry/schema/content";
 const input = JSON.parse(globalThis.__cf_input);
 globalThis.__cf_dates = input.dates;
 const answer = (text) => {
@@ -333,6 +339,7 @@ const get = (id) => {
 const ctx = Object.freeze({
   path: input.path, locale: input.locale, now: input.now, site: input.site, options: Object.freeze(input.options ?? {}), search: input.search ?? undefined, static: input.static === true, member: input.member,
   view: input.view, more: Object.freeze(input.more),
+  content: contentFor((type, verb, ask) => call("content", { type, verb, ask })),
   query: (type, options) => call("query", { type, options }),
   get,
   bySlug: (type, slug) => call("bySlug", { type, slug }),
@@ -1105,6 +1112,12 @@ export class Renderer {
     const design =
       preview?.type === "design" ? preview : this.broker.query(viewer, "design", { limit: 1 })[0];
     const options = resolveThemeOptions(theme.options, themeSettingsFor(design?.data, theme.id));
+    const content = new ContentService(this.broker, viewer, {
+      locale,
+      onRead: (tag) => tags.add(tag),
+      live: true,
+      fields: (d) => this.sized(draft(d).data, tags) as Doc["data"],
+    });
     const host = (name: string, args: unknown): unknown => {
       const a = (args ?? {}) as {
         type?: string;
@@ -1115,6 +1128,12 @@ export class Renderer {
         options?: Omit<QueryOptions, "fields"> & { fields?: unknown };
       };
       switch (name) {
+        case "content": {
+          const { verb, ask } = args as { verb?: unknown; ask?: unknown };
+          if (!["get", "find", "related", "count"].includes(String(verb)))
+            throw new SandboxError("error", "A theme can only read content.");
+          return content.call(String(a.type), String(verb), (ask ?? {}) as Record<string, unknown>);
+        }
         case "query": {
           const { fields, ...options } = a.options ?? {};
           if (
