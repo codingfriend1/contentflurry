@@ -1,0 +1,10 @@
+{
+  "id": "website",
+  "version": "0.0.0",
+  "options": {
+    "hero": {
+      "kind": "media",
+      "label": "Picture at the top of the home page"
+    }
+  }
+}

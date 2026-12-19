@@ -1,0 +1,48 @@
+# Stock WordPress and MySQL for the speed comparison. Both share one CPU core (cpuset "1"), the
+# same one core ContentFlurry gets, and nothing is cached: no page cache plugin and no object cache.
+name: cf-compare-wordpress
+services:
+  db:
+    image: mysql:8.4
+    cpuset: "1"
+    environment:
+      MYSQL_DATABASE: wordpress
+      MYSQL_USER: wordpress
+      MYSQL_PASSWORD: wordpress
+      MYSQL_RANDOM_ROOT_PASSWORD: "1"
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uwordpress", "-pwordpress"]
+      interval: 2s
+      retries: 60
+  wordpress:
+    image: wordpress:php8.3-apache
+    cpuset: "1"
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8081:80"
+    environment:
+      WORDPRESS_DB_HOST: db
+      WORDPRESS_DB_USER: wordpress
+      WORDPRESS_DB_PASSWORD: wordpress
+      WORDPRESS_DB_NAME: wordpress
+    volumes:
+      - wordpress:/var/www/html
+  cli:
+    image: wordpress:cli-php8.3
+    profiles: ["cli"]
+    user: "33:33"
+    depends_on:
+      - wordpress
+    environment:
+      WORDPRESS_DB_HOST: db
+      WORDPRESS_DB_USER: wordpress
+      WORDPRESS_DB_PASSWORD: wordpress
+      WORDPRESS_DB_NAME: wordpress
+    volumes:
+      - wordpress:/var/www/html
+      - ./:/compare:ro
+      - ${SEED_DIR:-./.seed}:/seed:ro
+volumes:
+  wordpress:

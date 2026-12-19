@@ -86,8 +86,10 @@ img {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
   min-height: 3.75rem;
+  padding-block: 0.4rem;
 }
 .brand {
   display: flex;
@@ -99,14 +101,23 @@ img {
   font-size: 1.1rem;
 }
 .mark {
-  width: 1.5rem;
-  height: 1.5rem;
-  border-radius: 7px;
-  background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 55%, #a7d8c4));
+  width: 1.75rem;
+  height: 1.75rem;
+  flex: none;
+}
+.mark-prompt {
+  stroke: var(--accent);
+}
+.mark-cursor {
+  fill: var(--accent);
+}
+.mark-spark {
+  fill: #5fae90;
 }
 .top nav {
   display: flex;
-  gap: 1.25rem;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
   font-size: 0.95rem;
 }
 .top nav a {
@@ -170,6 +181,17 @@ img {
   gap: 0.75rem;
   margin: 2rem 0 1rem;
 }
+.hero-shot {
+  margin: 3rem 0 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+  box-shadow: 0 24px 60px -24px color-mix(in srgb, var(--text) 35%, transparent);
+}
+.hero-shot img {
+  display: block;
+  width: 100%;
+}
 .note {
   font-size: 0.9rem;
   color: var(--muted);
@@ -195,11 +217,18 @@ img {
   color: var(--muted);
 }
 .steps,
-.guide-index {
+.guide-index,
+.paths,
+.pillars,
+.proof,
+.compare {
   padding: 2rem 1.25rem 3rem;
 }
 .steps h2,
-.guide-index h2 {
+.paths h2,
+.pillars h2,
+.proof h2,
+.compare h2 {
   font-size: 1.6rem;
   letter-spacing: -0.01em;
 }
@@ -214,7 +243,7 @@ img {
   grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
   gap: 1.5rem 2rem;
 }
-.guide-groups h3 {
+.guide-groups h2 {
   font-size: 0.85rem;
   text-transform: uppercase;
   letter-spacing: 0.06em;
@@ -269,6 +298,115 @@ img {
   color: var(--muted);
   font-size: 0.95rem;
   margin-top: 0.2rem;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.top nav .cta {
+  color: var(--accent);
+}
+.pillar-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
+  gap: 1rem;
+  margin-top: 1.5rem;
+}
+.pillar {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 1.4rem 1.5rem;
+}
+.pillar.wide {
+  grid-column: 1 / -1;
+}
+/* Three across, with security beside privacy, so the eight pillars fill three full rows. */
+@media (min-width: 60rem) {
+  .pillar-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .pillar.wide {
+    grid-column: span 2;
+  }
+}
+.pillar h3 {
+  font-size: 1.15rem;
+  margin: 0 0 0.4rem;
+}
+.pillar p {
+  margin: 0 0 0.8rem;
+}
+.pillar ul {
+  margin: 0 0 0.8rem;
+  padding-left: 1.2rem;
+}
+.pillar > a {
+  font-weight: 650;
+}
+.proof dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: 1rem;
+  margin: 1.5rem 0 1rem;
+}
+.proof dl div {
+  padding: 1.2rem 1.3rem;
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+}
+.proof dt {
+  font-size: 2rem;
+  font-weight: 750;
+  color: var(--accent);
+  letter-spacing: -0.02em;
+}
+.proof dd {
+  margin: 0.2rem 0 0;
+}
+.compare table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.compare th,
+.compare td {
+  text-align: left;
+  vertical-align: top;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--line);
+}
+.compare tbody th {
+  white-space: nowrap;
+}
+/* On a phone each row becomes a small card, so nothing is squeezed into thin columns. */
+@media (max-width: 40rem) {
+  .compare thead {
+    display: none;
+  }
+  .compare tr,
+  .compare tbody th,
+  .compare td {
+    display: block;
+  }
+  .compare tbody th {
+    border-bottom: 0;
+    padding-bottom: 0;
+  }
+  .compare td::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: var(--muted);
+  }
 }
 
 /* Guides */
@@ -452,5 +590,15 @@ img {
   }
   .top nav .optional {
     display: none;
+  }
+  .top nav {
+    gap: 0.25rem 1rem;
+  }
+}
+/* On phones, wrap code instead of making a box that only scrolls with a mouse or finger. */
+@media (max-width: 40rem) {
+  .prose pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
   }
 }

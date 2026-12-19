@@ -1,6 +1,6 @@
 // Builds ContentFlurry's own website: loads the Markdown guides in content/guides into a fresh
 // site and exports it as plain files. Run with `pnpm website:build`; output goes to website/dist.
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { copyFileSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -23,22 +23,8 @@ const dataDir = mkdtempSync(join(tmpdir(), "cf-website-"));
 const env = readEnv({ ...process.env, CONTENTFLURRY_DATA_DIR: dataDir });
 const log = createLogger({ level: "warn" });
 
-const site = await createSite(here, env, log);
-const owner = site.broker.principal(ownerPrincipal);
-const publish = (type: string, data: Record<string, unknown>) =>
-  site.broker.publish(owner, site.broker.createDraft(owner, type, data).id);
-
-publish("site", {
-  title: "ContentFlurry",
-  tagline: "open-source publishing for the AI age",
-  timezone: "UTC",
-});
-
-const dir = join(here, "content", "guides");
-for (const file of readdirSync(dir)
-  .filter((f) => f.endsWith(".md"))
-  .sort()) {
-  const text = readFileSync(join(dir, file), "utf8");
+/** A Markdown file's front matter block, as plain key: value lines, and the text after it. */
+function frontMatter(file: string, text: string) {
   const match = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(text);
   if (!match) throw new Error(`${file} needs a front matter block`);
   const meta = Object.fromEntries(
@@ -47,13 +33,59 @@ for (const file of readdirSync(dir)
       return [line.slice(0, at).trim(), line.slice(at + 1).trim()];
     }),
   );
+  return { meta, body: match[2] as string };
+}
+
+const site = await createSite(here, env, log);
+const owner = site.broker.principal(ownerPrincipal);
+const publish = (type: string, data: Record<string, unknown>) =>
+  site.broker.publish(owner, site.broker.createDraft(owner, type, data).id);
+
+publish("site", {
+  title: "ContentFlurry",
+  tagline: "the better, more secure WordPress alternative, built on Node.js",
+  timezone: "UTC",
+});
+
+// The admin with a made-up blog in it (the seed site from scripts/compare-wordpress), shown at
+// the top of the home page.
+const hero = site.broker.addMedia(owner, {
+  bytes: readFileSync(join(here, "content", "admin-posts.png")),
+  filename: "admin-posts.png",
+  alt: "The ContentFlurry admin showing a list of 500 posts, with search, filters by category and tag, and a New post button.",
+});
+publish("design", { themeSettings: { website: { hero: hero.id } } });
+
+publish("page", {
+  title: "Guides",
+  slug: "guides",
+  searchDescription: "Every ContentFlurry guide, by section.",
+});
+
+// Pages such as /bloggers, from content/pages/<slug>.md.
+const pagesDir = join(here, "content", "pages");
+for (const file of readdirSync(pagesDir).filter((f) => f.endsWith(".md"))) {
+  const { meta, body } = frontMatter(file, readFileSync(join(pagesDir, file), "utf8"));
+  publish("page", {
+    title: meta.title,
+    slug: file.replace(/\.md$/, ""),
+    searchDescription: meta.summary,
+    body: markdownToDoc(body),
+  });
+}
+
+const dir = join(here, "content", "guides");
+for (const file of readdirSync(dir)
+  .filter((f) => f.endsWith(".md"))
+  .sort()) {
+  const { meta, body } = frontMatter(file, readFileSync(join(dir, file), "utf8"));
   publish("guide", {
     title: meta.title,
     slug: file.replace(/^\d+[a-z]?-/, "").replace(/\.md$/, ""),
     summary: meta.summary,
     section: meta.section,
     order: Number(meta.order),
-    body: markdownToDoc(match[2] as string),
+    body: markdownToDoc(body),
   });
 }
 
@@ -82,5 +114,6 @@ publish("guide", {
 });
 
 const report = await exportSite(here, join(here, "dist"), publicUrl, env, log);
+copyFileSync(join(here, "favicon.svg"), join(report.outDir, "favicon.svg"));
 rmSync(dataDir, { recursive: true, force: true });
 process.stdout.write(`Built ${report.pages} pages and ${report.files} files in ${report.outDir}\n`);
