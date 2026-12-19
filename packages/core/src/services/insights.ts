@@ -71,7 +71,11 @@ export class InsightsService {
   order(asked: string): string {
     const [, before = "", name = ""] = /^(votes\.|polls\.)?(.+)$/.exec(asked) ?? [];
     const own = !name.includes(":") && !["views", "reads", "likes"].includes(asked);
-    if (!own) return asked;
+    if (!own) {
+      if (!this.all && !name.startsWith(`${this.me}:`))
+        wrong(`\`${asked}\` isn't the plugin's own, so it needs the readers:read permission`);
+      return asked;
+    }
     const counted = this.counted().find(({ plugin }) => plugin === this.me);
     const names = before
       ? before === "votes."
@@ -172,10 +176,6 @@ export class InsightsService {
     if (!by || more.length || way !== -1)
       return wrong('find needs `by`, such as "day", or one `sort`, such as { views: -1 }');
     const key = this.order(by);
-    if (!this.all && !key.includes(":"))
-      return wrong(`\`${by}\` needs the readers:read permission`);
-    if (!this.all && !key.replace(/^(votes|polls)\./, "").startsWith(`${this.me}:`))
-      return wrong(`\`${by}\` is another plugin's, which needs the readers:read permission`);
     this.options.onRead?.(`insights:by:${key}`);
     const limit = Math.min(Math.max(Math.floor(Number(ask.limit) || 10), 1), 500);
     const found: Data[] = [];

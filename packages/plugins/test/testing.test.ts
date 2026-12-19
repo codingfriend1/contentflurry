@@ -263,6 +263,12 @@ export default definePlugin({
       return vote ? user[vote](doc.id) : user.poll(doc.id, why, "why");
     },
     unclear: ({ doc, user }) => user.poll(doc.id, "clear"),
+    top: async ({ req, content, insights }) => {
+      const sort = { [req.form().by]: -1 } as const;
+      const order = { ["insights." + req.form().by]: -1 } as const;
+      return [await insights.find({ sort }), await content.posts.find({ sort: order })].map((l) => l.length);
+    },
+    order: ({ content }) => content.posts.find({ sort: { "insights.reads": -1 } }),
     all: async ({ doc, insights }) => [
       await insights.get({ query: { type: "posts" } }),
       await insights.get(doc.id, days),
@@ -321,6 +327,19 @@ export default definePlugin({
     const v = await testPlugin(counts("[]"), { now });
     const third = v.add("posts", { title: "Soup", slug: "soup" });
     await expect(v.widget("sneak", { page: third })).rejects.toThrow(/page or a check/);
+  });
+
+  it("puts things in order only by what the plugin may read", async () => {
+    const t = await testPlugin(counts('["content:read:posts"]'), { now });
+    const page = t.add("posts", { title: "Soup", slug: "soup" });
+    await t.action("press", { vote: "vote" }, { page, name: "one" });
+    expect(await t.action("top", { by: "votes.hearts" })).toEqual([1, 1]);
+    for (const by of ["views", "likes", "votes.reactions:hearts"])
+      await expect(t.action("top", { by })).rejects.toThrow(/needs the readers:read permission/);
+    await expect(t.action("order")).rejects.toThrow(/needs the readers:read permission/);
+    const may = await testPlugin(counts('["content:read:posts", "readers:read"]'), { now });
+    may.add("posts", { title: "Soup", slug: "soup" });
+    expect(await may.action("order")).toHaveLength(1);
   });
 
   it("can't load with a name that means two things, or be asked about nothing", async () => {

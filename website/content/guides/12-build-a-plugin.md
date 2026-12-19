@@ -219,7 +219,7 @@ await posts.find({ query: { categories: id } }).count();
 An item has its fields on it: `post.title`, next to `id`, `type`, `slug`, `url`, `status` and `editedAt`. So a field of your own can't be called one of those, or `comments`, `insights`, `authors` or `related`.
 
 - **`query`** takes the value of an indexed field, or a comparison: `$gt`, `$gte`, `$lt`, `$lte`, `$ne`, `$in` and `$exists`. For a field that links to other content, give an id, or what the linked item has to have.
-- **`sort`** takes one indexed field: `1` is A to Z and oldest first, `-1` the other way around. `{ "insights.reads": -1 }` is what's read most. `insights.views`, `insights.likes` and your own, such as `insights.votes.hearts`, work too.
+- **`sort`** takes one indexed field: `1` is A to Z and oldest first, `-1` the other way around. Your own counts work too, such as `{ "insights.votes.hearts": -1 }` for the most hearts. With `readers:read`, so do `insights.reads`, `insights.views` and `insights.likes`.
 - **`fields`** brings only those that are `true`. With only `false` ones, it's all but those: `{ body: false }`.
 - **`with`** puts linked items in place of their ids, so `post.categories[0].name` works. It can go on: `with: { categories: { fields: { name: true } } }`. `with: { insights: true }` brings [what's counted](#see-whats-counted) about each, as `post.insights`.
 - **`related`** follows a link from either side: `await post.related("categories")`, and `await category.related("posts", { limit: 5 })`.
@@ -594,7 +594,7 @@ await people.customers.find({ query: { group: "vip" } }).leaveGroups(["vip"]);
 - **Query** by `id`, `email` or `group`, and members by `banned`. `people.staff` has `id` and `role`, such as `owner`, and gives names and roles, never addresses.
 - **Your own kinds need no permission**: the owner approves them with your plugin. For the site's people, ask for what you do: `people:read:members`, `people:read:staff`, `people:read:subscribers`, `people:create:subscribers`, `people:ban:members`, `people:remove:members` and `people:remove:subscribers`. The actions find people first, so for members you need `people:read:members` to put them in groups.
 - **On someone you awaited**, `email` is their address. To email one person, leave out the first `await`: `await people.customers.get(id).email({ subject, text })`.
-- **`.ban()`, `.unban()` and `.remove()` need a `query`** after `find`, so a mistake is never about everyone. Staff can only be changed in the admin.
+- **`.ban()`, `.unban()`, `.remove()` and `.unsubscribe()` need a `query`** after `find`, so a mistake is never about everyone. Staff can only be changed in the admin.
 - **Let someone sign up themselves** with `await user.subscribe(form.email)`. Without an address, it's for the member who's signed in.
 - Not in a widget. A check before publishing can only read.
 

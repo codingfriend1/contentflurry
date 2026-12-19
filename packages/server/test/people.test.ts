@@ -73,6 +73,7 @@ const steps = {
   news: ({ people, email }) => people.subscribers.find().email({ doc: email }),
   ad: ({ people }) => people.subscribers.find().email({ subject: "Buy", text: "Now" }),
   stop: ({ people, email }) => people.members.get({ query: { email } }).unsubscribe(),
+  stopAll: ({ people }) => people.subscribers.find().unsubscribe(),
 };
 ${plugin("desk", [
   "people:read:members",
@@ -240,6 +241,7 @@ describe("people, by kind", () => {
     site.broker.members.add(owner(), sam);
     expect(await atDesk("members")).toMatchObject([{ email: sam, kind: "members", banned: false }]);
     await expect(atDesk("banAll")).rejects.toThrow("say who with a `query`");
+    await expect(atDesk("stopAll")).rejects.toThrow("say who with a `query`");
     expect(await atDesk("ban")).toBe(1);
     expect(await atDesk("ban")).toBe(0);
     expect(await atDesk("banned")).toBe(1);

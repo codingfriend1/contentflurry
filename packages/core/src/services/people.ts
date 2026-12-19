@@ -122,6 +122,7 @@ export class PeopleService {
         return this.broker.emailUsers(p, kind, found, { ...message, why });
       }
       case "unsubscribe": {
+        sayWho();
         users.may(p, "remove", "subscribers");
         const found = kind === "subscribers" ? chosen("remove") : chosen("read");
         const listed = found.flatMap(({ email }) =>

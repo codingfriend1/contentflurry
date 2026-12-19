@@ -118,6 +118,7 @@ export function fragmentToHtml(node: unknown, options: FragmentOptions, depth = 
     for (const [key, value] of Object.entries(shown))
       if (value !== null) out += ` ${key}="${escapeHtml(String(value))}"`;
   }
+  let rel: string[] = [];
   for (const [written, raw] of Object.entries(
     typeof attrs === "object" && attrs !== null ? attrs : {},
   )) {
@@ -127,6 +128,10 @@ export function fragmentToHtml(node: unknown, options: FragmentOptions, depth = 
     const spoken = key.startsWith("aria-");
     if (raw === false && !spoken) continue;
     let value = String(raw);
+    if (key === "rel") {
+      rel = value.toLowerCase().split(/\s+/).filter(Boolean);
+      continue;
+    }
     if (key === "href" && options.adminPage && value.startsWith("?"))
       value = options.adminPage + value;
     if (key === "href" && !/^(\/(?!\/)|https?:\/\/|#|mailto:)/i.test(value)) continue;
@@ -145,12 +150,9 @@ export function fragmentToHtml(node: unknown, options: FragmentOptions, depth = 
     out += raw === true && !spoken ? ` ${key}` : ` ${key}="${escapeHtml(value)}"`;
   }
   // A link out of the site never passes on the page's address or gets access to it.
-  if (
-    tag === "a" &&
-    /^https?:/i.test(String((attrs as Record<string, unknown> | undefined)?.href ?? ""))
-  ) {
-    if (!/\brel=/.test(out)) out += ' rel="noopener noreferrer"';
-  }
+  const outside = tag === "a" && / href="https?:/i.test(out) ? ["noopener", "noreferrer"] : [];
+  const says = [...new Set([...rel.filter((word) => word !== "opener"), ...outside])].join(" ");
+  if (says) out += ` rel="${escapeHtml(says)}"`;
   out += ">";
   if (voidTags.has(tag)) return out;
   if (Array.isArray(children)) out += fragmentToHtml(children, options, depth + 1);
