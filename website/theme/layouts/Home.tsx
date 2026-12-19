@@ -61,14 +61,14 @@ export function Home({ ctx }: LayoutProps) {
       <section class="wrap paths" aria-labelledby="paths-title">
         <h2 id="paths-title">Start where you are</h2>
         <div class="belief-links">
-          <a href="/guides/import-from-wordpress">
+          <a href="/bloggers">
             <strong>I have a WordPress blog</strong>
             <span>
               Bring posts, drafts, comments, images and custom fields over. Old addresses keep
               working.
             </span>
           </a>
-          <a href="/guides/build-a-theme">
+          <a href="/developers">
             <strong>I build sites</strong>
             <span>A small, typed core with Preact themes, single-file plugins and a web API.</span>
           </a>
@@ -108,7 +108,7 @@ export function Home({ ctx }: LayoutProps) {
         </div>
       </section>
 
-      <section class="wrap proof" aria-labelledby="proof-title">
+      <section class="wrap proof" id="proof" aria-labelledby="proof-title">
         <h2 id="proof-title">Proof, not promises</h2>
         <dl>
           <div>

@@ -101,10 +101,18 @@ img {
   font-size: 1.1rem;
 }
 .mark {
-  width: 1.5rem;
-  height: 1.5rem;
-  border-radius: 7px;
-  background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 55%, #a7d8c4));
+  width: 1.75rem;
+  height: 1.75rem;
+  flex: none;
+}
+.mark-prompt {
+  stroke: var(--accent);
+}
+.mark-cursor {
+  fill: var(--accent);
+}
+.mark-spark {
+  fill: #5fae90;
 }
 .top nav {
   display: flex;
@@ -584,5 +592,12 @@ img {
   }
   .top nav {
     gap: 1rem;
+  }
+}
+/* On phones, wrap code instead of making a box that only scrolls with a mouse or finger. */
+@media (max-width: 40rem) {
+  .prose pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
   }
 }

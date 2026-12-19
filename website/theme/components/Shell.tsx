@@ -1,5 +1,6 @@
 import type { DocumentProps } from "@contentflurry/theme-sdk";
 import { repo } from "./data.ts";
+import { Logo } from "./Logo.tsx";
 import { license } from "./pitch.ts";
 
 export function Shell({ ctx, title, description, children }: DocumentProps) {
@@ -11,6 +12,7 @@ export function Shell({ ctx, title, description, children }: DocumentProps) {
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>{title}</title>
         {description ? <meta name="description" content={description} /> : null}
+        <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
         <link rel="stylesheet" href="/_theme/styles.css" />
         <link rel="alternate" type="application/rss+xml" title="ContentFlurry" href="/feed.xml" />
       </head>
@@ -21,10 +23,16 @@ export function Shell({ ctx, title, description, children }: DocumentProps) {
         <header class="top">
           <div class="wrap top-inner">
             <a class="brand" href="/">
-              <span class="mark" aria-hidden="true" />
+              <Logo />
               ContentFlurry
             </a>
             <nav aria-label="Main">
+              <a href="/bloggers" aria-current={here("/bloggers")}>
+                Bloggers
+              </a>
+              <a href="/developers" aria-current={here("/developers")}>
+                Developers
+              </a>
               <a href="/#compare">Compare</a>
               <a href="/guides" aria-current={here("/guides")}>
                 Guides
