@@ -187,6 +187,10 @@ export interface NewsItem {
   image: { url: string; alt: string } | null;
 }
 
+/** A tag for a page that lacks something because a plugin failed, so it's drawn again next time. */
+export const unfinished = "unfinished";
+const mayStore = (result: RenderResult) => result.status < 500 && !result.tags.includes(unfinished);
+
 export interface RenderResult {
   status: number;
   html?: string;
@@ -700,8 +704,7 @@ export class Renderer {
     try {
       const result = await work;
       // Something changed while this was drawn, so it may show what was just made private.
-      if (this.cacheEnabled && result.status < 500 && this.purges === started)
-        this.store(key, result);
+      if (this.cacheEnabled && mayStore(result) && this.purges === started) this.store(key, result);
       return this.counted(await this.complete(result));
     } catch (err) {
       // The log leaves out what followed the `?`, which can say something about a visitor.
@@ -892,7 +895,7 @@ export class Renderer {
    * meanwhile, since whoever keeps it was told about that before it had the page.
    */
   mayKeep(result: RenderResult, changes: number, most: number): number {
-    if (!this.cacheEnabled || result.status >= 500 || this.purges !== changes) return 0;
+    if (!this.cacheEnabled || !mayStore(result) || this.purges !== changes) return 0;
     const left = result.fresh?.left(this.clock().getTime()) ?? most;
     return Math.max(0, Math.min(most, left));
   }

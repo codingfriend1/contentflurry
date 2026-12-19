@@ -1,7 +1,14 @@
 {
   "name": "@contentflurry/cli",
-  "version": "0.15.0",
+  "version": "0.15.1",
   "releases": [
+    {
+      "version": "0.15.1",
+      "changes": [
+        "Plugins that come with ContentFlurry, such as Insights and Contact form, keep working after an update from 0.14. In 0.15.0 they went missing until you added them again, and one that had stored something, such as messages, couldn't be.",
+        "When a plugin doesn't answer in time while a page is drawn, the page is drawn again the next time someone opens it, instead of staying without what the plugin adds."
+      ]
+    },
     {
       "version": "0.15.0",
       "changes": [

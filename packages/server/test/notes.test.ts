@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { ownerPrincipal } from "@contentflurry/admin";
 import { createLogger, markdownToDoc, readEnv } from "@contentflurry/core";
 import { testPlugin } from "@contentflurry/plugins";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createSite } from "../src/index.ts";
 
 /** Explains cooking terms, with what a dictionary says. It's the one in the guide to plugins. */
@@ -122,6 +122,12 @@ describe("notes on words in the text", () => {
     expect(await look("/blog/more")).toContain("What roux means");
     await s.runPluginJobs?.();
     expect(asked).toHaveLength(1);
+    // A busy moment leaves notes out of one answer, not out of the page from then on.
+    publish("busy", "One more roux");
+    const host = s.plugins as unknown as { call(): Promise<unknown> };
+    vi.spyOn(host, "call").mockRejectedValueOnce(new Error("took too long"));
+    expect(await look("/blog/busy")).not.toContain("What roux means");
+    expect(await look("/blog/busy")).toContain("What roux means");
     // A draft, and a page for members only, aren't the plugin's to read.
     const draft = s.broker.createDraft(owner, "posts", { title: "Draft", slug: "draft" });
     expect((await s.plugins.notes(draft, ["roux"], true)).notes).toEqual([]);
